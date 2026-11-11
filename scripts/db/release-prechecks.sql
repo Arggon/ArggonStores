@@ -20,10 +20,12 @@
 \else
   \set migrator 'github-actions-arggonstores'
 \endif
-SELECT set_config('rp.phase', :'phase', false) AS phase_set, set_config('rp.migrator', :'migrator', false) AS migrator_set \gset rp_
+/* Security P3-7: pin the session search_path BEFORE BEGIN; every pre-BEGIN call is pg_catalog-qualified */ SELECT pg_catalog.set_config('search_path', 'pg_catalog, public, pg_temp', false) AS sp, pg_catalog.set_config('rp.phase', :'phase', false) AS phase_set, pg_catalog.set_config('rp.migrator', :'migrator', false) AS migrator_set \gset rp_
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '60s';
 SET LOCAL lock_timeout = '2s';
+SET LOCAL search_path = pg_catalog, public, pg_temp;  -- Security P3-1: fixed path for every unqualified name (e.g. P01 __EFMigrationsHistory)
+SHOW search_path;
 DO $rp$
 DECLARE
   phase     text := current_setting('rp.phase');

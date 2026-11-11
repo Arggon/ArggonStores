@@ -882,8 +882,34 @@ stages:
                         command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
                         scripts/deploy/run-release-prechecks.sh
                     env:
-                      AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                      # Security P3-1: every overridable setting the wrapper reads is
+                      # pinned here so a Library or queue-time edit cannot steer the run.
+                      # An explicit mapping shadows group and queue-time values.
+                      AZURE_RESOURCE_GROUP: 'ArggonStoresProd'
                       RELEASE_PRECHECKS_PHASE: '${{ parameters.releasePrechecksPhase }}'
+                      PG_SERVER: 'postgres-zte5gyclyjcfe'
+                      PG_DATABASE: 'stores'
+                      PGHOST: ''
+                      PGHOSTADDR: ''
+                      PGPORT: ''
+                      PGSERVICE: ''
+                      PGSERVICEFILE: ''
+                      PGSYSCONFDIR: ''
+                      PGDATABASE: ''
+                      PGUSER: ''
+                      PGSSLCERT: ''
+                      PGSSLKEY: ''
+                      PGSSLMODE: 'verify-full'
+                      PGSSLROOTCERT: 'system'
+                      AZ: 'az'
+                      PSQL: 'psql'
+                      SQL_FILE: 'scripts/db/release-prechecks.sql'
+                      PIN_FILE: 'scripts/db/release-prechecks.sha256'
+                      D3_SQL_FILE: 'scripts/db/d3-owner-checks.sql'
+                      D3_PIN_FILE: 'scripts/db/d3-owner-checks.sha256'
+                      EXPECTED_MIGRATOR: 'github-actions-arggonstores'
+                      EXPECTED_MIGRATOR_OID: 'fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
+                      EXPECTED_API_LOGIN: 'api_identity-zte5gyclyjcfe'
       - ${{ if ne(parameters.releasePrechecksOnly, true) }}:
         - deployment: deploy
           displayName: deploy

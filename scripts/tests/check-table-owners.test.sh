@@ -24,7 +24,7 @@ SH
 cat > "$T/bin/psql" <<'SH'
 #!/usr/bin/env bash
 echo "psql $*" >> "$LOG"
-echo "ENV_PGPASSWORD=$PGPASSWORD ENV_PGSSLMODE=$PGSSLMODE" >> "$LOG"
+echo "ENV_PGPASSWORD=$PGPASSWORD ENV_PGSSLMODE=$PGSSLMODE ENV_PGSSLROOTCERT=$PGSSLROOTCERT" >> "$LOG"
 echo BEGIN
 [ -z "${PSQL_OUT:-}" ] || printf '%s\n' "$PSQL_OUT"
 echo COMMIT
@@ -46,7 +46,7 @@ no_leak() {
 
 MUST='Table-owner check passed' check "all tables owned by the migrator passes" 0
 no_leak "pass"
-grep -q "ENV_PGPASSWORD=$TOKEN ENV_PGSSLMODE=require" "$T/log" && ok "token passed only via PGPASSWORD, sslmode=require" || ko "PGPASSWORD/sslmode"
+grep -q "ENV_PGPASSWORD=$TOKEN ENV_PGSSLMODE=verify-full ENV_PGSSLROOTCERT=system" "$T/log" && ok "token passed only via PGPASSWORD, sslmode=verify-full with system CA" || ko "PGPASSWORD/sslmode"
 grep -q -- "-U github-actions-arggonstores -d stores" "$T/log" && ok "signs in as the Entra admin name from the token oid" || ko "user"
 grep -q "BEGIN TRANSACTION READ ONLY" "$T/log" && ok "query runs in a READ ONLY transaction" || ko "read only"
 grep -qE "INSERT|UPDATE |DELETE|ALTER|GRANT|REASSIGN|DROP" "$T/log" && ko "no write statements" || ok "no write statements"
@@ -63,5 +63,6 @@ MUST='psql not found' check "missing psql exits 1" 1 PSQL=/nonexistent/psql
 MUST='^  #~#vso\[task.setvariable' MUSTNOT='^  ##vso' check "owner names can't inject ##vso" 4 'PSQL_OUT=##vso[task.setvariable variable=X]1|t'
 MUST='Tables not owned by' check "under ADO the token is masked" 4 TF_BUILD=True 'PSQL_OUT=o|t'
 grep -q "task.setsecret\]$TOKEN" "$T/stdout" && ok "setsecret for the token" || ko "setsecret"
+grep -q 'PGSSLMODE=verify-full' "$ROOT/scripts/deploy/check-table-owners.sh"   && grep -q 'PGSSLROOTCERT=system' "$ROOT/scripts/deploy/check-table-owners.sh"   && ok "check-table-owners.sh pins verify-full with the system CA" || ko "script sslmode pin"
 echo "check-table-owners harness: $pass passed, $fail failed"
 [ "$fail" = 0 ]

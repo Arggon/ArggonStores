@@ -45,7 +45,7 @@ SELECT tableowner || '|' || tablename FROM pg_catalog.pg_tables
  ORDER BY tableowner, tablename;
 COMMIT;"
 set +e
-out="$(PGPASSWORD="$token" PGSSLMODE=require PGCONNECT_TIMEOUT=20 PGOPTIONS="-c statement_timeout=30000" \
+out="$(PGPASSWORD="$token" PGSSLMODE=verify-full PGSSLROOTCERT=system PGCONNECT_TIMEOUT=20 PGOPTIONS="-c statement_timeout=30000" \
   "$PSQL" -X -q -A -t -v ON_ERROR_STOP=1 -h "$PG_SERVER.postgres.database.azure.com" -p 5432 -U "$user" -d "$PG_DATABASE" -c "$sql" 2>&1)"
 rc=$?
 set -e
