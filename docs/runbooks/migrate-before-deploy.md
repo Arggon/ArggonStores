@@ -304,7 +304,8 @@ afterwards (unlike the D2-only variable in [Timeouts](#timeouts)).
 ## Release prechecks only (G7)
 
 A fourth runtime pair, `releasePrechecksOnly` (default `false`) and `releasePrechecksPhase`
-(`dayA` or `dayB`, default `dayB`), runs the pinned kit `scripts/db/release-prechecks.sql` as
+(`dayA`, `dayB` or `dayA-post`, default `dayB`; `dayA-post` is described in
+[dayA-post](#daya-post-after-w2-before-w3)), runs the pinned kit `scripts/db/release-prechecks.sql` as
 the migrator (`github-actions-arggonstores`), then runs `scripts/db/d3-owner-checks.sql`
 non-strict (no `-v strict`) in **both** phases, and then stops. It does not apply migrations, does
 not run `aspire deploy`, and does not start the `db-scripts` job. The compiled `deploy` job is
@@ -324,12 +325,18 @@ connection and variable group approvals, if still configured (checks 13 and 14 i
 `check-run-parameters.sh` refuses `releasePrechecksOnly` together with any migrate or deploy
 flag (`migrateOnly`, `migrationDryRun`, `migrationsApplied`, a non-`latest` target, a timeout
 override, or any API rollout parameter), refuses a non-master branch, and requires
-`releasePrechecksPhase` to be `dayA` or `dayB`. The wrapper verifies both kit sha256 pins
+`releasePrechecksPhase` to be `dayA`, `dayB` or `dayA-post`. The wrapper verifies both kit sha256 pins
 (`release-prechecks.sql` and `d3-owner-checks.sql`) before any token is fetched, signs in with
 an Entra `oss-rdbms` token the same way [the table-owner gate](#gate) does, sets
 `PGOPTIONS='-c default_transaction_read_only=on'` on the `psql` children, and fails the job on
 a pin mismatch, a non-migrator identity, any `FAIL`, a missing dayB `PASS C14` / `INFO C14b` /
-`INFO C14c` line, or a non-zero `psql` exit (including d3). The token and connection string are
+`INFO C14c` line, any `WARNING:` line from release-prechecks, or a non-zero `psql` exit (including d3). Before d3
+the wrapper logs the session `SHOW search_path` (d3-owner-checks does not pin it). Before the first
+check in every phase, a fixed **session guard** query (`SESSION_GUARD_SQL`) must return exactly one
+row showing `is_superuser=off`, `arggon.check_ci` unset or empty (kit test mode off) and a read-only
+session, or the run stops (exit 1) with fixed text. It logs the session `search_path`; requiring an
+exact value waits on Data confirming prod's value (`EXPECTED_SESSION_SEARCH_PATH`, TODO). The guard
+and the `SHOW` run with `statement_timeout=120s` and `lock_timeout=2s`. The token and connection string are
 never echoed. Both pins will be re-bumped to the final kit in a later commit after Security's
 gate; the copies and pins in this PR are the current committed bytes.
 
@@ -347,7 +354,8 @@ promotion; it does not need a separate freeze exception.
    `migrationsApplied` and the API rollout parameters at their defaults.
 3. After Postgres is Ready, approve the `production` environment (check 2; 12 and 15 are
    automatic). Do not also approve a `migrateOnly` W3 run until this job has passed and
-   go/no-go #1 is done: the exclusive lock would otherwise let W3 start as soon as G7 finishes.
+   go/no-go #1 is done: the exclusive lock would otherwise let W3 start as soon as G7 finishes
+   (approval comes before the lock; see [lockBehavior: sequential (check 15)](#lockbehavior-sequential-check-15)).
 4. In the `releasePrechecks` step log, treat a **dayB** run as **GO** only if all of these appear
    and the step exits 0 (the wrapper enforces the C14 lines; a missing column is not a PASS):
    - `PASS C02 running as migrator`
@@ -359,6 +367,72 @@ promotion; it does not need a separate freeze exception.
 5. Any `FAIL`, a non-zero exit (including d3, which exits 3 on a FAIL), or a missing banner or
    required C14 line is **NO-GO for W3**. On dayA, require `PASS C02`, `RELEASE PRECHECK dayA PASSED`,
    and a 0 exit from non-strict `d3-owner-checks` (the D3/W2 entry gate).
+
+### dayA-post (after W2, before W3)
+
+`releasePrechecksPhase=dayA-post` uses the same job, identity (the migrator), environment checks
+and read-only session, but replaces `release-prechecks.sql` with the post-W2 hard stops of
+RELEASE-PLAN L293/L233, in this order:
+
+1. `scripts/db/release-postchecks.sql -v phase=dayA` (P05 covers G6/C04 owners after W2);
+2. `scripts/db/grant-assertions.sql -v phase=dayA` (any MISSING or EXTRA row is a stop);
+3. the logged `SHOW search_path`, then `d3-owner-checks.sql` non-strict, as in the other phases.
+
+Both SQL files are byte copies of kit FINAL-KIT-SET-20261110-2135 (see
+`scripts/db/README-release-checks.md`). The wrapper checks each copy against its `.sha256` pin
+**and** a hard-coded 2135 sha before any token is fetched, so a pin-file edit (even with the SQL)
+exits 2. No `-v admin_set_role`, no grants, no ad hoc SQL. Release-prechecks does not run in
+dayA-post, and postchecks / grant-assertions never run in dayA or dayB.
+
+**Expected WARNING.** A healthy Day A postchecks run prints exactly one WARNING, on purpose (M57 is
+absent at Day A, so option B is inert; kit `sql/release-postchecks.sql:192`):
+
+```
+WARNING:  strict DEFINER EXECUTE: option B exception requires M57 in __EFMigrationsHistory (absent); inert, azure_pg_admin lines FAIL
+```
+
+It is allowed only in the dayA-post postchecks output, as a whole line, **exactly once**. Zero,
+two, any other WARNING, or the same line in grant-assertions or a dayA/dayB precheck is NO-GO.
+
+**When and who.** Queue it about 30 minutes before its slot (about 07:50 for 08:20), on `master`
+at the same release commit, with `releasePrechecksOnly=true` and `releasePrechecksPhase=dayA-post`
+and every other parameter at its default. Its CI stage runs on the self-hosted agent while W2
+runs; the job then waits at the `production` checks (2, 12, 15). Approve it only after the W2 run
+has finished and W2's post-run checks have passed. Read [lockBehavior: sequential (check 15)](#lockbehavior-sequential-check-15)
+before approving any release run: never approve W3 until this dayA-post run has **finished and is GO**.
+
+**GO** only if the step exits 0 and the log shows the `Kit pin OK` lines for both files, then:
+- `Session guard OK: is_superuser=off, arggon.check_ci unset/empty, read-only=on; session search_path=…`;
+- ` pg_catalog, public, pg_temp` (the pinned search_path, once per file);
+- `NOTICE:  INFO P00 phase=dayA user=github-actions-arggonstores now_utc=…`;
+- `NOTICE:  PASS P01 head=20261024180000_AddAppDbRole rows=45 (expected rows: dayA 45, dayB 99 if prod history == master)`;
+- `NOTICE:  PASS P05 all public objects owned by migrator`;
+- `NOTICE:  RELEASE POSTCHECK dayA PASSED` and `Release postchecks dayA passed as github-actions-arggonstores`;
+- the empty diff block (` what | kind | obj | col | priv `, its separator, `(0 rows)`) and `GRANT ASSERTIONS PASSED`, then `Grant assertions dayA passed as github-actions-arggonstores`;
+- `d3-owner-checks passed (non-strict) as github-actions-arggonstores`.
+
+Anything else (any `##vso[task.logissue type=error]… NO-GO before W3.`, exit 1, 2 or 3) is
+**NO-GO before W3**. `rows=45` is 41 master rows plus W1 (3) and W2 (1); if the G7 precheck shows
+a different master row count, Data and Security amend the pin before W2, never on the day.
+Evidence is the ADO build id plus this step log.
+
+### lockBehavior: sequential (check 15)
+
+The pipeline sets top-level `lockBehavior: sequential` for the Exclusive lock on the `production`
+environment (check 15). ADO's default, `runLatest`, cancels older runs waiting on the lock, which
+could silently skip a waiting dayA-post if a W3 run were also waiting. With `sequential`:
+
+- **(a) Approval comes before the lock.** ADO evaluates the environment approval (check 2)
+  **before** the exclusive lock (check 15). An approved run that is waiting on the lock **starts
+  by itself when the lock frees, whatever the previous run's result.** **Never approve the next run
+  (dayA-post, and above all W3) until the previous run has FINISHED and is GO.** If W3 is approved
+  while dayA-post is still waiting or running, W3 executes even after a dayA-post NO-GO.
+- **(b) Every approved waiting run executes, in order, stale or duplicate ones included.** Under
+  `runLatest` ADO would have cancelled them. **Cancel any queued run you no longer want before
+  approving anything.** `check-run-commit.sh` only checks checkout == `BUILD_SOURCEVERSION`; it
+  does **not** check that a run is on the release commit, so it won't stop a stale run.
+- **(c) It covers the whole pipeline**, not only the release checks: normal master deploys and
+  `migrateOnly` runs (W1, W2, W3, …) queue on the same lock the same way.
 
 If this path is not on `master` in time, the plan's fallback is to re-run the M05 db-scripts
 dry-run job just before W3, which covers C14 only, not the rest of G7.

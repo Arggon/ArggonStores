@@ -3,6 +3,23 @@
 # the read-only gates run before the deploy step (which applies the migrations bundle), and the
 # migrationDryRun runtime parameter maps to DRY_RUN=1. Bash + grep only.
 set -uo pipefail
+# ADO runs any "##vso[" or "##[" it sees on a step's stdout/stderr as a logging command (build
+# 1533 executed a raw ##vso[task.complete] from a test name). So this suite runs itself as a
+# child with all output captured, prints that output neutralized (##vso -> #\#vso, ##[ -> #\#[,
+# any case), and fails (meta-test) if the raw output had any ##vso[ or ##[ at all. Tests still
+# feed the real "##vso[" strings to the code under test; only what the harness prints changes.
+if [ -z "${ADO_SAFE_HARNESS_CHILD:-}" ]; then
+  _ado_f=(); [[ $- == *e* ]] && _ado_f+=(-e); [ -o pipefail ] && _ado_f+=(-o pipefail)
+  _ado_cap="$(mktemp)"
+  ADO_SAFE_HARNESS_CHILD=1 bash "${_ado_f[@]}" "${BASH_SOURCE[0]}" "$@" > "$_ado_cap" 2>&1 && _ado_rc=0 || _ado_rc=$?
+  sed -e 's/##vso/#\\#vso/Ig' -e 's/##\[/#\\#[/g' "$_ado_cap"
+  if grep -qiE '##vso\[|##\[' "$_ado_cap"; then
+    echo "FAIL meta: this suite printed a raw ADO logging command prefix (shown neutralized above)"; _ado_rc=1
+  else
+    echo "ok   meta: no raw ##vso[ or ##[ in this suite's output" | sed -e 's/##vso/#\\#vso/g' -e 's/##\[/#\\#[/g'
+  fi
+  rm -f "$_ado_cap"; exit "$_ado_rc"
+fi
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 Y="$ROOT/azure-pipelines.yml"; fail=0; pass=0
 ok() { pass=$((pass+1)); echo "ok   $1"; }; ko() { fail=$((fail+1)); echo "FAIL $1"; }
@@ -178,8 +195,41 @@ grep -A10 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | grep -q 'type: stri
   && grep -A10 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | grep -Eq "default: 'dayB'$CR?\$" \
   && ok "releasePrechecksPhase is a string runtime parameter, default dayB" || ko "releasePrechecksPhase parameter/default"
 ph="$(grep -A12 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | sed -n '/values:/,/^- name:\|^trigger:/p')"
-grep -Eq "^      - 'dayA'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayB'$CR?\$" <<<"$ph" \
-  && [ "$(grep -cE "^      - " <<<"$ph")" = 2 ] && ok "releasePrechecksPhase is a closed set (dayA, dayB)" || ko "releasePrechecksPhase values"
+grep -Eq "^      - 'dayA'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayB'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayA-post'$CR?\$" <<<"$ph" \
+  && [ "$(grep -cE "^      - " <<<"$ph")" = 3 ] && ok "releasePrechecksPhase is a closed set (dayA, dayB, dayA-post)" || ko "releasePrechecksPhase values"
+# check 15 (exclusive lock on production): a later run must not cancel a waiting release run.
+# ADO accepts only lockBehavior: sequential | runLatest (build 1529 rejected 'sequence').
+# Exactly one top-level key, its value in that enum and equal to sequential, no stage/job override.
+lock_ok() { # $1 = YAML text
+  local vals
+  vals="$(grep -E '^lockBehavior:' <<<"$1" | sed -E "s/^lockBehavior:[[:space:]]*//; s/[[:space:]]*$CR?\$//")"
+  [ "$(grep -c . <<<"$vals")" = 1 ] || return 1
+  case "$vals" in sequential|runLatest) ;; *) return 1 ;; esac
+  [ "$vals" = sequential ] || return 1
+  ! grep -qE '^[[:space:]]+lockBehavior:' <<<"$1"
+}
+_yml="$(cat "$Y")"
+lock_ok "$_yml" && ok "top-level lockBehavior: sequential (check 15; documented enum sequential|runLatest), set once, not overridden per stage/job" || ko "top-level lockBehavior must be exactly 'sequential'"
+for _bad in sequence runLatest "'sequential'" "sequential x"; do
+  lock_ok "${_yml/lockBehavior: sequential/lockBehavior: $_bad}" && ko "lockBehavior check accepted '$_bad'" || ok "lockBehavior check rejects '$_bad'"
+done
+lock_ok "${_yml/lockBehavior: sequential/lockBehavior: sequential$'\n'lockBehavior: sequential}" && ko "lockBehavior check accepted a duplicate key" || ok "lockBehavior check rejects a duplicate top-level key"
+lock_ok "${_yml/stages:/stages:$'\n'  lockBehavior: runLatest}" && ko "lockBehavior check accepted a nested override" || ok "lockBehavior check rejects a nested (stage/job) override"
+lock_ok "${_yml/lockBehavior: sequential/}" && ko "lockBehavior check accepted a missing key" || ok "lockBehavior check rejects a missing key"
+unset _yml _bad
+# Architect M1: the runbook documents how sequential really behaves (a, b, c).
+_mbd="$(tr -d '\r' < "$ROOT/docs/runbooks/migrate-before-deploy.md" | tr '\n' ' ' | tr -s ' ')"
+grep -qF '### lockBehavior: sequential (check 15)' "$ROOT/docs/runbooks/migrate-before-deploy.md" \
+  && grep -qF '(a) Approval comes before the lock.** ADO evaluates the environment approval (check 2) **before** the exclusive lock (check 15).' <<<"$_mbd" \
+  && grep -qF "starts by itself when the lock frees, whatever the previous run's result.** **Never approve the next run (dayA-post, and above all W3) until the previous run has FINISHED and is GO.**" <<<"$_mbd" \
+  && ok "runbook M1(a): approval before the lock; never approve the next run until the previous one finished and is GO" || ko "runbook M1(a)"
+grep -qF '(b) Every approved waiting run executes, in order, stale or duplicate ones included.**' <<<"$_mbd" \
+  && grep -qF 'Cancel any queued run you no longer want before approving anything.**' <<<"$_mbd" \
+  && grep -qF "it does **not** check that a run is on the release commit, so it won't stop a stale run." <<<"$_mbd" \
+  && ok "runbook M1(b): every approved waiting run executes (stale too); cancel first; check-run-commit.sh doesn't catch stale runs" || ko "runbook M1(b)"
+grep -qF '(c) It covers the whole pipeline**, not only the release checks: normal master deploys and `migrateOnly` runs' <<<"$_mbd" \
+  && ok "runbook M1(c): sequential covers the whole pipeline (normal deploys and migrateOnly runs)" || ko "runbook M1(c)"
+unset _mbd
 rp_if="$(line 'if eq(parameters.releasePrechecksOnly, true)')"
 dp_if="$(line 'if ne(parameters.releasePrechecksOnly, true)')"
 rp_job="$(line '- deployment: releasePrechecks')"
@@ -224,6 +274,11 @@ _p36_check "quoted-double-with-space \"EXPECTED_LAST_APPLIED\" :" "             
 _p36_check "plain EXPECTED_PENDING:" "                      EXPECTED_PENDING: \$(EXPECTED_PENDING)"
 unset -f _p36_check
 unset _p36_insert
+# dayA-post: the four new kit pins are quoted literals on the releasePrechecks step only.
+grep -q "POST_SQL_FILE: 'scripts/db/release-postchecks.sql'" <<<"$blk" && grep -q "POST_PIN_FILE: 'scripts/db/release-postchecks.sha256'" <<<"$blk" \
+  && grep -q "GA_SQL_FILE: 'scripts/db/grant-assertions.sql'" <<<"$blk" && grep -q "GA_PIN_FILE: 'scripts/db/grant-assertions.sha256'" <<<"$blk" \
+  && [ "$(grep -cE '^[[:space:]]+(POST|GA)_(SQL|PIN)_FILE:' "$Y")" = 4 ] \
+  && ok "releasePrechecks step env pins POST_/GA_ SQL and pin files (dayA-post), and nothing else maps them" || ko "dayA-post env pins"
 grep -q "PG_SERVER: 'postgres-zte5gyclyjcfe'" <<<"$blk"   && grep -q "PG_DATABASE: 'stores'" <<<"$blk"   && grep -q "AZURE_RESOURCE_GROUP: 'ArggonStoresProd'" <<<"$blk"   && grep -q "PGSSLMODE: 'verify-full'" <<<"$blk"   && grep -q "PGSSLROOTCERT: 'system'" <<<"$blk"   && grep -q "AZ: 'az'" <<<"$blk" && grep -q "PSQL: 'psql'" <<<"$blk"   && ok "releasePrechecks step env pins host, db, ssl, tools and the resource group"   || ko "releasePrechecks step env pins"
 ! grep -qE 'PG_SERVER: *\$\(PG_SERVER\)|PG_DATABASE: *\$\(PG_DATABASE\)' <<<"$blk"   && ok "releasePrechecks host/db pins are literals (not variable-group mappings)"   || ko "releasePrechecks host/db must not come from the variable group"
 # Day C admin step / Legal #1299 condition 3 / Security #1299 P2-2: never call public

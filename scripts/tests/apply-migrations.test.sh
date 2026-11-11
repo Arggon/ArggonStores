@@ -5,6 +5,23 @@
 #   scripts/tests/apply-migrations.test.sh [repo-root]
 # No `set -e`: every case runs, failures are listed, exit 1 if any failed.
 set -uo pipefail
+# ADO runs any "##vso[" or "##[" it sees on a step's stdout/stderr as a logging command (build
+# 1533 executed a raw ##vso[task.complete] from a test name). So this suite runs itself as a
+# child with all output captured, prints that output neutralized (##vso -> #\#vso, ##[ -> #\#[,
+# any case), and fails (meta-test) if the raw output had any ##vso[ or ##[ at all. Tests still
+# feed the real "##vso[" strings to the code under test; only what the harness prints changes.
+if [ -z "${ADO_SAFE_HARNESS_CHILD:-}" ]; then
+  _ado_f=(); [[ $- == *e* ]] && _ado_f+=(-e); [ -o pipefail ] && _ado_f+=(-o pipefail)
+  _ado_cap="$(mktemp)"
+  ADO_SAFE_HARNESS_CHILD=1 bash "${_ado_f[@]}" "${BASH_SOURCE[0]}" "$@" > "$_ado_cap" 2>&1 && _ado_rc=0 || _ado_rc=$?
+  sed -e 's/##vso/#\\#vso/Ig' -e 's/##\[/#\\#[/g' "$_ado_cap"
+  if grep -qiE '##vso\[|##\[' "$_ado_cap"; then
+    echo "FAIL meta: this suite printed a raw ADO logging command prefix (shown neutralized above)"; _ado_rc=1
+  else
+    echo "ok   meta: no raw ##vso[ or ##[ in this suite's output" | sed -e 's/##vso/#\\#vso/g' -e 's/##\[/#\\#[/g'
+  fi
+  rm -f "$_ado_cap"; exit "$_ado_rc"
+fi
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fail=0; pass=0
@@ -152,7 +169,7 @@ NOVSO() { n="$(grep -i '##vso' "$T/stdout" | grep -vc '^##vso\[task\.\(logissue\
 BOUT3="x ##vso[task.setvariable variable=A]1 ##VSO[task.setvariable variable=MIGRATIONS_APPLIED]yes
    ##vso[task.setvariable variable=MIGRATIONS_APPLIED]yes"
 MODE=apply MUST='^x #~#vso\[task\.setvariable variable=A\]1 #~#VSO\[task' case_am "apply: two ##vso on one line both neutralized" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=$BOUT3"; NOVSO "apply: two per line"
-MODE=apply MUST='^   #~#vso\[task\.setvariable' case_am "apply: leading whitespace before ##vso[ neutralized" 0 "BUNDLE_OUT=$BOUT3"; NOVSO "apply: leading whitespace"
+MODE=apply MUST='^   #~#vso\[task\.setvariable' case_am "apply: leading whitespace before <hash><hash>vso[ neutralized" 0 "BUNDLE_OUT=$BOUT3"; NOVSO "apply: leading whitespace"
 # list (DRY_RUN) output goes through the same filter, stderr included, and keeps its exit code.
 LOUT=$'##VSO[task.setvariable variable=MIGRATIONS_APPLIED]yes\n##vso[task.setvariable variable=X]1\n##[error]fake'
 MODE=list MUST='^#~#VSO\[task\.setvariable' MUSTNOT='##\[error\]fake' case_am "list: injection in output neutralized (success)" 0 "LIST_OUT=$LOUT"; NOVSO "list: success"
@@ -166,8 +183,8 @@ for V in VSO Vso vSo; do
   BOUT2="42P07: boom
 ##${V}[task.setvariable variable=MIGRATIONS_APPLIED]yes"
   for X in 1 0; do
-    MODE=apply MUST="^#~#${V}\[task\.setvariable" case_am "apply: ##${V}[ in bundle output neutralized (exit $X)" "$X" "BUNDLE_EXIT=$X" "BUNDLE_OUT=$BOUT2"
-    NOVSO "apply: ##${V}[ (exit $X)"
+    MODE=apply MUST="^#~#${V}\[task\.setvariable" case_am "apply: <hash><hash>${V}[ in bundle output neutralized (exit $X)" "$X" "BUNDLE_EXIT=$X" "BUNDLE_OUT=$BOUT2"
+    NOVSO "apply: <hash><hash>${V}[ (exit $X)"
   done
 done
 MODE=apply MUST='hit lock_timeout \(5s\)' case_am "apply: lock_timeout still named through the filter" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=55P03: canceling statement due to lock timeout"
@@ -509,6 +526,13 @@ rc=$(crp MIGRATE_ONLY=True MIGRATIONS_APPLIED_ACK=True); check "params: migrateO
 crp_pre() { crp RELEASE_PRECHECKS_ONLY=True BUILD_SOURCEBRANCH=refs/heads/master RELEASE_PRECHECKS_PHASE=dayB "$@"; }
 rc=$(crp_pre); check "params: releasePrechecksOnly dayB on master ok" 0 "$rc" 'releasePrechecksOnly=true, phase=dayB, branch=refs/heads/master'
 rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayA); check "params: releasePrechecksOnly dayA on master ok" 0 "$rc" 'phase=dayA'
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayA-post); check "params: releasePrechecksOnly dayA-post on master ok" 0 "$rc" 'phase=dayA-post, branch=refs/heads/master'
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayA-post MIGRATE_ONLY=True); check "params: dayA-post with migrateOnly rejected" 2 "$rc" "releasePrechecksOnly and migrateOnly can't both be set"
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayA-post MIGRATION_TARGET=20261024180000_AddAppDbRole); check "params: dayA-post with a migrationTarget rejected" 2 "$rc" 'cannot be combined with a migrationTarget'
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayA-post MIGRATION_COMMAND_TIMEOUT_OVERRIDE=0); check "params: dayA-post with a timeout override rejected" 2 "$rc" 'cannot be combined with migrationCommandTimeout'
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayA-post API_REVISION_ROLLOUT=on); check "params: dayA-post with an API rollout flag rejected" 2 "$rc" 'cannot be combined with an API rollout flag'
+rc=$(crp_pre "RELEASE_PRECHECKS_PHASE=dayA-post "); check "params: 'dayA-post ' (trailing space) rejected" 2 "$rc" 'releasePrechecksPhase is invalid'
+rc=$(crp RELEASE_PRECHECKS_ONLY=True RELEASE_PRECHECKS_PHASE=dayA-post BUILD_SOURCEBRANCH=refs/heads/dev); check "params: dayA-post on non-master rejected" 2 "$rc" 'only allowed on refs/heads/master'
 rc=$(crp RELEASE_PRECHECKS_ONLY=True RELEASE_PRECHECKS_PHASE=dayB BUILD_SOURCEBRANCH=refs/heads/dev); check "params: releasePrechecksOnly on non-master rejected" 2 "$rc" 'only allowed on refs/heads/master'
 rc=$(crp RELEASE_PRECHECKS_ONLY=True RELEASE_PRECHECKS_PHASE=dayB); check "params: releasePrechecksOnly without branch rejected" 2 "$rc" 'only allowed on refs/heads/master'
 rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayC); check "params: invalid phase rejected" 2 "$rc" 'releasePrechecksPhase is invalid'
