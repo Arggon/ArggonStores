@@ -118,8 +118,9 @@ public class StoreService : IStoreService
     // exception handler's generic 500.
     // Duplicate subdomain/username deliberately stay Error.Validation (400), not
     // Error.Conflict (409): spec rate-limiting-087 pins duplicates to "400 Bad
-    // Request with a descriptive validation message", and the CI deploy job treats
-    // a 400 whose body contains "already exists" as idempotent success.
+    // Request with a descriptive validation message". deploy-prod.sh no longer
+    // POSTs /api/stores/register; the Day C admin step verifies the existing
+    // account with a login smoke test and never depends on public self-signup.
     public async Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, string? clientIpAddress = null, string? clientUserAgent = null, CancellationToken cancellationToken = default)
     {
         if (!request.AcceptTerms || !request.AcceptDpa)

@@ -515,6 +515,65 @@ or as the first Day C observations, and fix the code before any cutover if eithe
 `DRY_RUN=1` runs step 1 and prints the plan; it never changes the revision mode, traffic, labels
 or revisions. Ingress is never disabled (that would drop `customDomains`).
 
+### Self-signup gate and admin-provision read-backs (Day B and Day C)
+
+Security #1299 P2-2 / Legal condition 3: the Day C admin step in `deploy-prod.sh` must
+**never** open the self-signup / agreement-publication gate, not even briefly during
+the deploy window, and must not use public self-signup (`POST /api/stores/register`).
+The script verifies the existing admin with the login smoke test only. Do not set or
+toggle either env var (any letter case) to provision.
+
+Draft PR #1305 renames the switch from `MerchantAgreement:SelfSignupEnabled` (env
+`MerchantAgreement__SelfSignupEnabled`) to `MerchantAgreement:Published` (env
+`MerchantAgreement__Published`, default `false`). After #1305 the old key is no
+longer read, but a leftover or mixed-case value on **either** key is still STOP
+until we are sure the running image ignores the old name. Read back **both**.
+
+**Day B (07:25–07:33 ART) env read-back, and the same check on Day C before the
+deploy, on the new 0% `rel` revision, and after cutover.** Read-only; prints only
+matching env names, never values of other secrets. Match **both** names
+**regardless of case** (`jq ascii_downcase`): a lowercase or mixed-case key opens
+the gate too.
+
+```bash
+# Current (Day B / Day C 07:25) api revision:
+az containerapp show -g ArggonStoresProd -n api \
+  --query "properties.template.containers[].env[]" -o json \
+| jq -r '.[] | select((.name | ascii_downcase) == "merchantagreement__selfsignupenabled"
+                   or (.name | ascii_downcase) == "merchantagreement__published")
+         | "\(.name)=\(.value // ("secretRef:" + (.secretRef // "?")))"'
+
+# Day C, after the hold labels the new revision rel (no rel before §8.2 step 2):
+az containerapp revision show -g ArggonStoresProd -n api --revision <new-0%-revision> \
+  --query "properties.template.containers[].env[]" -o json \
+| jq -r '.[] | select((.name | ascii_downcase) == "merchantagreement__selfsignupenabled"
+                   or (.name | ascii_downcase) == "merchantagreement__published")
+         | "\(.name)=\(.value // ("secretRef:" + (.secretRef // "?")))"'
+```
+
+**OK:** no line (both names absent) or every printed line is `=false` (any case,
+e.g. `=false` / `=False`). **STOP** if **either** key is `true`, empty, a
+`secretRef`, any other value, unreadable, or a differently cased name whose value
+is not false. Either one true is STOP.
+
+**Post-Day C** (new image up: on the `rel` label URL after the hold, and again on
+the public host after cutover): `GET /api/stores/agreement-versions` (optional
+`?locale=es-AR`) must return **HTTP 200** with `selfSignupOpen: false`. Anything
+else is **STOP** (non-200, missing/null/true field, or a failed request).
+
+```bash
+# After cutover (public host). On the 0% revision, use the label URL
+# https://api---rel.ashypebble-004eaa31.brazilsouth.azurecontainerapps.io instead.
+code="$(curl -sS -o /tmp/agreement-versions.json -w '%{http_code}' --max-time 15 \
+  "https://api.arggonstores.com/api/stores/agreement-versions?locale=es-AR")"
+[ "$code" = "200" ] && jq -e '.selfSignupOpen == false' /tmp/agreement-versions.json \
+  || { echo "STOP: agreement-versions HTTP $code, selfSignupOpen is not false" >&2; exit 1; }
+```
+
+On Day B / Day C 07:25 the running master image may predate #1299 and omit
+`selfSignupOpen`; a missing field on that image is not a STOP (treat it as closed).
+Once the Day C image is up, HTTP 200 with `selfSignupOpen: false` is required.
+
 ### Day C: hold, go/no-go #2, cutover
 
 1. **Hold run:** manual master run with `apiRevisionRollout=labeled`, `apiTrafficShift=false`
@@ -532,8 +591,12 @@ or revisions. Ingress is never disabled (that would drop `customDomains`).
    ```
    (only with `<new>`=0 / `<prev>`=100: removes `rel` and deactivates `<new>`; traffic unchanged;
    az only, no build and no SWA token).
-4. **Go/no-go #2** (FLAGS-OFF re-read on `api` and the `rel` revision, check-app-role vs the B-0
-   baseline) and Gonzalo's OK.
+4. **Go/no-go #2** (FLAGS-OFF re-read on `api` and the `rel` revision; SelfSignup
+   and Published env read-back, case-insensitive on both keys, each absent or
+   false, either one true is STOP; after the new image is up,
+   `GET /api/stores/agreement-versions` HTTP 200 with `selfSignupOpen: false`;
+   check-app-role vs the B-0 baseline) and Gonzalo's OK. See the Self-signup
+   read-back section above.
 5. **Cutover run (Security S7):** queue a manual run of the pipeline on `master` **at the held
    commit** `<held sha>` (the `Held revision <new> records release commit <sha>` line of the hold
    run) with `apiRevisionRollout=cutover`, `apiTrafficShift=false`, and the same `apiPrevBakeMinutes` /
