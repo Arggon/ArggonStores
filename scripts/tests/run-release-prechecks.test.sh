@@ -371,7 +371,7 @@ for which in release-postchecks grant-assertions; do
   (cd "$R" && sha256sum "scripts/db/$which.sql" > "scripts/db/$which.sha256")
   : > "$T/log"; rm -f "$T/log.n"
   (cd "$R" && env -i PATH="/usr/bin:/bin" LOG="$T/log" AZ="$T/bin/az" PSQL="$T/bin/psql" AZURE_RESOURCE_GROUP=rg RELEASE_PRECHECKS_PHASE=dayA-post \
-     POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" PSQL_OUT2="$D3_PASS" scripts/deploy/run-release-prechecks.sh) >"$T/stdout" 2>&1; rc=$?
+     POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" PSQL_OUT2="$D3_PASS" scripts/deploy/run-release-prechecks.sh) >"$T/stdout" 2>&1 && rc=0 || rc=$?
   cat "$T/stdout" "$T/log" > "$T/out"
   if [ "$rc" = 2 ] && grep -qF "Kit pin OK: scripts/db/$which.sql" "$T/out" && grep -qF "$which.sql is not the 2135 kit file; stopped." "$T/out" && ! grep -q 'get-access-token' "$T/out" && ! grep -q '^psql ' "$T/out"; then
     ok "dayA-post (S5): pin-file-only edit of $which (new .sql + new .sha256) exits 2, no token"
@@ -439,7 +439,7 @@ R="$T/repo-symlink"; rm -rf "$R"; mkdir -p "$R/scripts/deploy" "$R/scripts/db"
 cp "$ROOT/scripts/deploy/run-release-prechecks.sh" "$R/scripts/deploy/"; cp "$ROOT"/scripts/db/*.sql "$ROOT"/scripts/db/*.sha256 "$R/scripts/db/"
 mv "$R/scripts/db/grant-assertions.sql" "$R/ga-real.sql"; ln -s ../../ga-real.sql "$R/scripts/db/grant-assertions.sql"
 : > "$T/log"; rm -f "$T/log.n"
-(cd "$R" && env -i PATH="/usr/bin:/bin" LOG="$T/log" AZ="$T/bin/az" PSQL="$T/bin/psql" AZURE_RESOURCE_GROUP=rg RELEASE_PRECHECKS_PHASE=dayA-post scripts/deploy/run-release-prechecks.sh) >"$T/stdout" 2>&1; rc=$?
+(cd "$R" && env -i PATH="/usr/bin:/bin" LOG="$T/log" AZ="$T/bin/az" PSQL="$T/bin/psql" AZURE_RESOURCE_GROUP=rg RELEASE_PRECHECKS_PHASE=dayA-post scripts/deploy/run-release-prechecks.sh) >"$T/stdout" 2>&1 && rc=0 || rc=$?
 [ "$rc" = 2 ] && grep -q 'grant-assertions.sql must not be a symlink' "$T/stdout" && ! grep -q 'get-access-token' "$T/log" \
   && ok "dayA-post (T-SYMLINK): a symlinked grant-assertions.sql exits 2 before any token" || ko "T-SYMLINK (exit $rc)"
 # T-PHASE.
