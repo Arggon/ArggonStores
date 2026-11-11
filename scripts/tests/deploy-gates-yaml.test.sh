@@ -164,7 +164,7 @@ done
 grep -q 'APPDIR="$(mktemp -d)"' "$RH" && grep -q 'chmod 700 "$APPDIR"' "$RH" && grep -q "trap 'rm -rf \"\$APPDIR\"' EXIT" "$RH" && ! grep -qE '(^|[ >])app(-r3)?\.yaml' <(tr -d '\r' < "$RH" | grep -v 'APPDIR/app') \
   && ok "rehearsal (Security P3-E): app.yaml / app-r3.yaml only under a mktemp -d dir with chmod 700 and a trap" || ko "rehearsal P3-E app.yaml temp dir"
 grep -q 'secretref:rehearsal-dummy' "$RH" && grep -q 'DUMMY_SECRET' "$RH" && ok "rehearsal (Security P3-A): dummy secret referenced by an env var, checked before/after" || ko "rehearsal P3-A dummy secret"
-# #1298 follow-up + #1306 P3-1/L1: 7d else-branch wording, and the wrapper uses an
+# #1298 follow-up + #1306 P3-1/L1/L4/L5: 7d else-branch wording, and the wrapper uses an
 # exact long-option allowlist, refuses attached -g/-u and unlisted --*, and anchors az rest.
 W="$(tr -d '\r' < "$RH" | sed -n "/<<'WRAP'\$/,/^WRAP\$/p")"
 tr -d '\r' < "$RH" | grep -q 'Stop here, do not run the rest of 7d' \
@@ -174,7 +174,14 @@ printf '%s\n' "$W" | grep -Fq -- '-g?*|-u?*' \
   && printf '%s\n' "$W" | grep -Fq 'account|login|logout' \
   && printf '%s\n' "$W" | grep -Fq 'subscriptions/[^/]+/resourceGroups/' \
   && printf '%s\n' "$W" | grep -Fq 'case "$a" in @*) no "$@"' \
-  && ok "rehearsal 7d wrapper: allowlists exact long flags, refuses attached -g/-u and unlisted --*, account|login|logout, anchors az rest to ARM /providers/, and refuses any argv token starting with @" || ko "rehearsal 7d wrapper pins"
+  && printf '%s\n' "$W" | grep -Fq 'cmd=${a,,}' \
+  && printf '%s\n' "$W" | grep -Fq '"${a,,}" = rest' \
+  && printf '%s\n' "$W" | grep -Fq 'case "${al,,}"' \
+  && printf '%s\n' "$W" | grep -Fq "%2e" \
+  && printf '%s\n' "$W" | grep -Fq '%2f' \
+  && printf '%s\n' "$W" | grep -Fq "'/./'" \
+  && printf '%s\n' "$W" | grep -Fq "'/../'" \
+  && ok "rehearsal 7d wrapper: allowlists exact long flags, refuses attached -g/-u and unlisted --*, account|login|logout, anchors az rest to ARM /providers/, refuses any argv token starting with @, lowercases command tokens (L5), and refuses rest URL dot-segments/%2e/%2f/backslash (L4)" || ko "rehearsal 7d wrapper pins"
 # Day C admin step / Legal #1299 condition 3 / Security #1299 P2-2: never call public
 # self-signup, never set or toggle either gate key (any letter case, even briefly),
 # and never record draft agreement acceptances. #1305 renames the switch to

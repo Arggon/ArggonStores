@@ -232,9 +232,14 @@ exact allowlist (`--url`/`--uri` and their `=` forms, `--output`, `--query`, `--
 `--body`, `--headers`, `--name`, `--revision`, `--revision-weight`, `--yaml`); anything
 else that starts with `--` is refused, including `--resource-group`, `--resource`, `--re`,
 `--subscription`, `--su`, `--ids`, and any other abbreviation. It also refuses `account`,
-`login` and `logout` regardless of `-g`, and accepts
+`login` and `logout` regardless of `-g` (command tokens are matched in
+lowercase, so `ACCOUNT` and `REST` classify the same as `account` and `rest`,
+and `revision Deactivate` is withheld like `deactivate`). It accepts
 `az rest` only when `rest` is an exact subcommand token and `--url` / `--uri` / `-u` is
-`https://management.azure.com/subscriptions/<id>/resourceGroups/rg-arggon-rehearsal-1280/providers/...`.
+`https://management.azure.com/subscriptions/<id>/resourceGroups/rg-arggon-rehearsal-1280/providers/...`,
+and refuses a URL that contains `/./`, `/../`, a trailing `/.` or `/..` segment,
+`%2e`/`%2f` (any case), or a backslash (az's urllib3 would otherwise normalize
+those past the rehearsal-RG anchor).
 It passes every other call to the real az, so the
 PATCH is real and verified and only the deactivate fails, which is the state a failed deactivate or
 an errored PATCH leaves. The RG is checked first; nothing is restored unless it is the rehearsal RG:
@@ -278,20 +283,27 @@ for a in "$@"; do
     --*) no "$@" ;;
     -) ;;
     *)
-      [ -n "$cmd" ] || cmd=$a
-      [ "$a" = rest ] && rest=1
+      # Reviewer #1306 L5: az (knack) lowercases command nouns, so classify
+      # tokens in lowercase (cmd, rest, and the deactivate check below).
+      [ -n "$cmd" ] || cmd=${a,,}
+      [ "${a,,}" = rest ] && rest=1
       ;;
   esac
 done
 [ -z "$skip" ] || no "$@"
 case "$cmd" in account|login|logout) no "$@" ;; esac
 if [ "$rest" = 1 ]; then
+  # Reviewer #1306 L4: urllib3 normalizes /./, /../, %2e/%2f and backslash, so refuse them.
+  ul=${url,,}; up=${url%%[?#]*}
+  [[ "$url" == *\\* || "$url" == *'/./'* || "$url" == *'/../'* || "$up" == */. || "$up" == */.. || "$ul" == *%2e* || "$ul" == *%2f* ]] && no "$@"
   [[ "$url" =~ ^https://management\.azure\.com/subscriptions/[^/]+/resourceGroups/"$R"/providers/ ]] || no "$@"
   [ "$g" -eq 0 ] || { [ "$g" -eq 1 ] && [ "$gv" = "$R" ]; } || no "$@"
 else
   [ "$g" -eq 1 ] && [ "$gv" = "$R" ] || no "$@"
 fi
-case "$*" in "containerapp revision deactivate "*) echo "az-nodeact: deactivate withheld (rehearsal 7d)" >&2; exit 1 ;; esac
+# Reviewer #1306 L5: withhold deactivate case-insensitively.
+al="$*"
+case "${al,,}" in "containerapp revision deactivate "*) echo "az-nodeact: deactivate withheld (rehearsal 7d)" >&2; exit 1 ;; esac
 exec az "$@"
 WRAP
 chmod 700 "$APPDIR/az-nodeact"

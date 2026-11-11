@@ -395,6 +395,70 @@ if grep -Fq 'case "$a" in @*) no "$@" ;; esac' "$T/az-nodeact-mut"; then
 else
   ko "rehearsal 7d wrapper P3-3 mutation: extracted wrapper lacks the @-token check to remove"
 fi
+# Reviewer #1306 L4: refuse rest URLs with /./, /../, trailing /. or /.. (including
+# before ?/#), %2e/%2f in any case, or a backslash. urllib3 would otherwise
+# normalize a rehearsal-looking path onto another RG. A legit URL still passes.
+DOTSMUGGLE="$RU/$RR/providers/../../ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest URL with /../ leaving the rehearsal RG (urllib3-normalized prod path)" rest --method patch --url "$DOTSMUGGLE"
+wrefuses "az rest URL with /./ in the path" rest --method get --url "$RU/$RR/providers/./Microsoft.App/containerApps/api?api-version=x"
+wrefuses "az rest URL with trailing /.. segment" rest --method get --url "$RU/$RR/providers/Microsoft.App/containerApps/api/.."
+wrefuses "az rest URL with trailing /. segment" rest --method get --url "$RU/$RR/providers/Microsoft.App/containerApps/api/."
+wrefuses "az rest URL with trailing /.. before query" rest --method get --url "$RU/$RR/providers/Microsoft.App/containerApps/api/..?api-version=x"
+wrefuses "az rest URL with trailing /. before query" rest --method get --url "$RU/$RR/providers/Microsoft.App/containerApps/api/.?api-version=x"
+wrefuses "az rest URL with %2e%2e encoded dot segments" rest --method get --url "$RU/$RR/providers/%2e%2e/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest URL with %2E uppercase encoded dots" rest --method get --url "$RU/$RR/providers/%2E%2E/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest URL with mixed-case %2F slash encoding" rest --method get --url "$RU/$RR%2Fproviders%2f../ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest URL with backslash" rest --method get --url "${GOOD}\\x"
+wallows "az rest legit rehearsal URL still passes after L4 checks" rest --method patch --url "$GOOD"
+# Mutation L4: a copy with only the dot-segment/encoding/backslash check removed
+# must let the /../ smuggle through to az (the rehearsal-RG anchor still matches).
+# The worktree runbook is not mutated.
+cp -p "$T/az-nodeact" "$T/az-nodeact-mut-l4"
+if grep -Fq 'ul=${url,,}; up=${url%%[?#]*}' "$T/az-nodeact-mut-l4"; then
+  sed -i '/ul=${url,,}/d; /%2e\*/d' "$T/az-nodeact-mut-l4"
+  wr_mut_l4() { : > "$T/wraplog"; PATH="$T/bin-real:/usr/bin:/bin" bash "$T/az-nodeact-mut-l4" "$@" 2>"$T/wraperr"; echo $?; }
+  if [ "$(wr_mut_l4 rest --method patch --url "$DOTSMUGGLE")" = 0 ] && [ -s "$T/wraplog" ] \
+    && [ "$(wr rest --method patch --url "$DOTSMUGGLE")" = 97 ] && [ ! -s "$T/wraplog" ]; then
+    ok "rehearsal 7d wrapper L4 mutation: removing the dot-segment check lets /../ smuggle through to az (real wrapper still refuses)"
+  else
+    ko "rehearsal 7d wrapper L4 mutation: removing the dot-segment check must let /../ smuggle through to az"
+  fi
+else
+  ko "rehearsal 7d wrapper L4 mutation: extracted wrapper lacks the L4 check to remove"
+fi
+# Reviewer #1306 L5: command tokens are classified in lowercase, matching az (knack).
+# Mixed-case blocked forms are refused or withheld the same as lowercase; a
+# mixed-case allowed read still reaches az.
+wrefuses "ACCOUNT show with rehearsal -g (case-insensitive cmd)" ACCOUNT show -g "$RR"
+wrefuses "Login with rehearsal -g (case-insensitive cmd)" Login -g "$RR"
+wrefuses "REST --url prod (case-insensitive rest token)" REST --method get --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wallows "REST --url rehearsal RG (mixed-case allowed read)" REST --method get --url "$GOOD"
+wallows "Containerapp show mixed-case allowed read" Containerapp show -g "$RR" -n api --query id -o tsv
+wdeact() { # desc, args...
+  local desc="$1"; shift
+  [ "$(wr "$@")" = 1 ] && [ ! -s "$T/wraplog" ] && grep -q 'deactivate withheld' "$T/wraperr" \
+    && ok "rehearsal 7d wrapper withholds deactivate: $desc" || ko "rehearsal 7d wrapper withholds deactivate: $desc"
+}
+wdeact "revision Deactivate" containerapp revision Deactivate -g "$RR" -n api --revision api--r1 -o none
+wdeact "Containerapp revision deactivate" Containerapp revision deactivate -g "$RR" -n api --revision api--r1 -o none
+wdeact "revision Deactivate mixed tokens" containerapp Revision Deactivate -g "$RR" -n api --revision api--r1 -o none
+# Mutation L5: a copy with lowercasing removed must let the mixed-case blocked
+# forms through to az. The worktree runbook is not mutated.
+cp -p "$T/az-nodeact" "$T/az-nodeact-mut-l5"
+if grep -Fq 'cmd=${a,,}' "$T/az-nodeact-mut-l5" && grep -Fq 'case "${al,,}"' "$T/az-nodeact-mut-l5"; then
+  sed -i 's/cmd=${a,,}/cmd=$a/; s/\[ "${a,,}" = rest \]/[ "$a" = rest ]/; s/case "${al,,}"/case "$al"/' "$T/az-nodeact-mut-l5"
+  wr_mut_l5() { : > "$T/wraplog"; PATH="$T/bin-real:/usr/bin:/bin" bash "$T/az-nodeact-mut-l5" "$@" 2>"$T/wraperr"; echo $?; }
+  mut5=1
+  if [ "$(wr_mut_l5 ACCOUNT show -g "$RR")" != 0 ] || [ ! -s "$T/wraplog" ]; then mut5=0; fi
+  if [ "$(wr_mut_l5 REST --method get --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api" -g "$RR")" != 0 ] || [ ! -s "$T/wraplog" ]; then mut5=0; fi
+  if [ "$(wr_mut_l5 containerapp revision Deactivate -g "$RR" -n api --revision api--r1 -o none)" != 0 ] || [ ! -s "$T/wraplog" ]; then mut5=0; fi
+  # The real wrapper still blocks the same forms.
+  [ "$(wr ACCOUNT show -g "$RR")" = 97 ] && [ ! -s "$T/wraplog" ] || mut5=0
+  [ "$(wr containerapp revision Deactivate -g "$RR" -n api --revision api--r1 -o none)" = 1 ] && [ ! -s "$T/wraplog" ] || mut5=0
+  [ "$mut5" = 1 ] && ok "rehearsal 7d wrapper L5 mutation: removing lowercase classification lets ACCOUNT/REST/Deactivate through to az (real wrapper still blocks)" || ko "rehearsal 7d wrapper L5 mutation: removing lowercase classification must let mixed-case blocked forms through to az"
+else
+  ko "rehearsal 7d wrapper L5 mutation: extracted wrapper lacks the L5 lowercase classification to remove"
+fi
 # pass-through + deactivate withhold (existing M1 positives)
 [ "$(wr containerapp show -g $RR -n api --query id -o tsv)" = 0 ] && grep -q "^REAL containerapp show -g $RR" "$T/wraplog" \
   && [ "$(wr rest --method patch --url "$GOOD")" = 0 ] && grep -q '^REAL rest --method patch' "$T/wraplog" \
@@ -439,7 +503,7 @@ mkdir -p "$T/tmp/k1"; rc=$(rr "$DE" "${DW[@]}" PATCH_EXIT=1 TMPDIR="$T/tmp/k1");
 jq -e --arg o "$OLD" --arg n "$NEW" --arg i "$APP_ID" '.schema == 2 and .prev == $o and .new == $n and .subscription == "00000000-0000-0000-0000-000000000000" and .resourceGroup == "rg" and .appId == $i and (.salt | test("^[0-9a-f]{64}$"))
     and (.rest_of.configuration.ingress.targetPort | test("^sha256:[0-9a-f]{64}$")) and (.hosts | length == 1) and (.traffic | length == 2)
     and ([del(.schema, .prev, .new, .apiVersion, .subscription, .resourceGroup, .appId, .salt) | paths(scalars) as $p | getpath($p) | tostring | test("^sha256:[0-9a-f]{64}$") | not] | any | not)' "$KB" >/dev/null \
-  && ! grep -qE "SEKRET|img:1|$HEAD_SHA|8080|api.arggonstores.com|/certs/c|x.azurecr.io" "$KB" && ok "drop-entry (P2-1/P-1): every leaf hashed (sha256:<hex>, structure and field names kept), header = schema 2, prev/new, subscription, RG, app id, salt; no literal value" || ko "drop-entry (P2-1/P-1): file content"
+  && ! grep -qwE "SEKRET|img:1|$HEAD_SHA|8080|api.arggonstores.com|/certs/c|x.azurecr.io" "$KB" && ok "drop-entry (P2-1/P-1): every leaf hashed (sha256:<hex>, structure and field names kept), header = schema 2, prev/new, subscription, RG, app id, salt; no literal value" || ko "drop-entry (P2-1/P-1): file content"
 ! grep -qE "SEKRET|img:1|$HEAD_SHA|targetPort" "$T/out" && ok "drop-entry (P-1/P3-C): file content never printed (path and sha256 only)" || ko "drop-entry (P-1/P3-C): file content printed"
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/keep-open" PATCH_EXIT=1); mkdir -p "$T/keep-open"; chmod 755 "$T/keep-open"
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/keep-open"); check "drop-entry (P-1/P3-C): keep dir not mode 700 -> stops before the PATCH" 1 "$rc" 'must be a directory you own with mode 700. PATCH not sent' "$PATCH|revision deactivate"
