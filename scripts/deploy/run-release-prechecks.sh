@@ -960,29 +960,33 @@ else
   if [ "$rc" -ne 0 ]; then
     echo "##vso[task.logissue type=error]Release precheck psql exited $rc; precheck stopped." >&2; exit 1
   fi
-  if printf '%s\n' "$out" | grep -qE 'NOTICE:[[:space:]]+FAIL |^FAIL |FAIL C[0-9]'; then
+  # Security P3-2 (SIGPIPE under pipefail): read the captured output with here-strings, never
+  # `printf ... | grep -q`. grep -q exits on the first match and can kill the writer with SIGPIPE;
+  # with pipefail that surfaces as a spurious "did not print" NO-GO, and on the WARNING check it
+  # would silently skip the stop. A here-string is a single command (trailing newline preserved).
+  if grep -qE 'NOTICE:[[:space:]]+FAIL |^FAIL |FAIL C[0-9]' <<<"$out"; then
     echo "##vso[task.logissue type=error]Release precheck reported FAIL; precheck stopped." >&2; exit 1
   fi
-  if ! printf '%s\n' "$out" | grep -qF "PASS C02 running as migrator"; then
+  if ! grep -qF "PASS C02 running as migrator" <<<"$out"; then
     echo "##vso[task.logissue type=error]Release precheck did not print PASS C02 running as migrator; precheck stopped." >&2; exit 1
   fi
-  if ! printf '%s\n' "$out" | grep -qF "RELEASE PRECHECK ${phase} PASSED"; then
+  if ! grep -qF "RELEASE PRECHECK ${phase} PASSED" <<<"$out"; then
     echo "##vso[task.logissue type=error]Release precheck did not print RELEASE PRECHECK ${phase} PASSED; precheck stopped." >&2; exit 1
   fi
   # L1: dayB GO requires the C14 lines (a missing column prints INFO C14 ... absent and must not pass).
   if [ "$phase" = dayB ]; then
-    if ! printf '%s\n' "$out" | grep -qF 'PASS C14 no duplicate (Provider,ProviderPaymentId)'; then
+    if ! grep -qF 'PASS C14 no duplicate (Provider,ProviderPaymentId)' <<<"$out"; then
       echo "##vso[task.logissue type=error]Release precheck dayB did not print PASS C14 no duplicate (Provider,ProviderPaymentId); precheck stopped." >&2; exit 1
     fi
-    if ! printf '%s\n' "$out" | grep -qF 'INFO C14b'; then
+    if ! grep -qF 'INFO C14b' <<<"$out"; then
       echo "##vso[task.logissue type=error]Release precheck dayB did not print INFO C14b; precheck stopped." >&2; exit 1
     fi
-    if ! printf '%s\n' "$out" | grep -qF 'INFO C14c'; then
+    if ! grep -qF 'INFO C14c' <<<"$out"; then
       echo "##vso[task.logissue type=error]Release precheck dayB did not print INFO C14c; precheck stopped." >&2; exit 1
     fi
   fi
   # Security S2: the dayA-post WARNING allowance never applies here; any WARNING is NO-GO.
-  if printf '%s\n' "$out" | strip_prefix | grep -qF -- 'WARNING:'; then
+  if grep -qF -- 'WARNING:' <<<"$(strip_prefix <<<"$out")"; then
     echo "##vso[task.logissue type=error]Release precheck printed a WARNING; precheck stopped." >&2; exit 1
   fi
   echo "Release precheck $phase passed as $user" | neutralize
