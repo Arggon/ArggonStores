@@ -11,7 +11,9 @@
 #   MIGRATION_TARGET         latest | a migration ID of this commit (only with migrateOnly)
 #   MIGRATION_COMMAND_TIMEOUT_OVERRIDE  default | whole seconds (0 = no command timeout, migrateOnly only)
 #   RELEASE_PRECHECKS_ONLY   True|False (releasePrechecksOnly)
-#   RELEASE_PRECHECKS_PHASE  dayA|dayB (only with releasePrechecksOnly)
+#   RELEASE_PRECHECKS_PHASE  dayA|dayB|dayA-post|dayB-post|dayC-w3t-verify|dayB-validate (only with releasePrechecksOnly)
+#   VALIDATE_STAGE           dayB-preW3|dayB-postW3|dayC-run0, required with dayB-validate (no default); notSet
+#                            (the yml placeholder) for every other phase and for deploy / migrateOnly runs
 #   BUILD_SOURCEBRANCH       refs/heads/master required when releasePrechecksOnly
 #   API_REVISION_ROLLOUT, API_TRAFFIC_SHIFT, API_PREV_BAKE_MINUTES, API_SECURITY_FIX
 # Exit 0 ok, 2 invalid.
@@ -23,14 +25,23 @@ is_true() { case "${1:-}" in True|true|TRUE) return 0 ;; *) return 1 ;; esac; }
 target="${MIGRATION_TARGET:-latest}"
 timeout="${MIGRATION_COMMAND_TIMEOUT_OVERRIDE:-default}"
 phase="${RELEASE_PRECHECKS_PHASE:-}"
+stage="${VALIDATE_STAGE:-notSet}"
 branch="${BUILD_SOURCEBRANCH:-}"
 
 if is_true "${RELEASE_PRECHECKS_ONLY:-}"; then
   [ "$branch" = "refs/heads/master" ] || err "releasePrechecksOnly is only allowed on refs/heads/master."
   case "$phase" in
-    dayA|dayB) ;;
-    *) err "releasePrechecksPhase is invalid: use dayA or dayB." ;;
+    dayA|dayB|dayA-post|dayB-post|dayC-w3t-verify|dayB-validate) ;;
+    *) err "releasePrechecksPhase is invalid: use dayA, dayB, dayA-post, dayB-post, dayC-w3t-verify or dayB-validate." ;;
   esac
+  if [ "$phase" = dayB-validate ]; then
+    case "$stage" in
+      dayB-preW3|dayB-postW3|dayC-run0) ;;
+      *) err "validateStage is missing or invalid: dayB-validate needs dayB-preW3, dayB-postW3 or dayC-run0 (no default)." ;;
+    esac
+  else
+    [ "$stage" = notSet ] || err "validateStage is only allowed with releasePrechecksPhase=dayB-validate."
+  fi
   is_true "${MIGRATE_ONLY:-}" && err "releasePrechecksOnly and migrateOnly can't both be set: pick one."
   is_true "${MIGRATION_DRY_RUN:-}" && err "releasePrechecksOnly and migrationDryRun can't both be set: pick one."
   is_true "${MIGRATIONS_APPLIED_ACK:-}" && err "releasePrechecksOnly and migrationsApplied can't both be set: pick one."
@@ -44,6 +55,9 @@ if is_true "${RELEASE_PRECHECKS_ONLY:-}"; then
   is_true "${API_SECURITY_FIX:-}" && err "releasePrechecksOnly cannot be combined with an API rollout flag: it does not deploy."
 fi
 
+if ! is_true "${RELEASE_PRECHECKS_ONLY:-}"; then
+  [ "$stage" = notSet ] || err "validateStage is only allowed with releasePrechecksOnly and releasePrechecksPhase=dayB-validate."
+fi
 if is_true "${MIGRATE_ONLY:-}"; then
   is_true "${MIGRATION_DRY_RUN:-}" && err "migrateOnly and migrationDryRun can't both be set: pick one."
   is_true "${MIGRATIONS_APPLIED_ACK:-}" && err "migrateOnly and migrationsApplied can't both be set: migrateOnly applies the migrations itself."
@@ -62,7 +76,11 @@ if [ "$timeout" != "default" ]; then
   fi
 fi
 if is_true "${RELEASE_PRECHECKS_ONLY:-}"; then
-  echo "Run parameters OK: releasePrechecksOnly=true, phase=$phase, branch=refs/heads/master"
+  if [ "$phase" = dayB-validate ]; then
+    echo "Run parameters OK: releasePrechecksOnly=true, phase=$phase, validateStage=$stage, branch=refs/heads/master"
+  else
+    echo "Run parameters OK: releasePrechecksOnly=true, phase=$phase, branch=refs/heads/master"
+  fi
 else
   echo "Run parameters OK: migrateOnly=$(is_true "${MIGRATE_ONLY:-}" && echo true || echo false), target=$([ "$target" = latest ] && echo latest || echo "$target"), command timeout=$([ "$timeout" = default ] && echo 'default (vargroup or 900s)' || echo "${timeout}s")"
 fi
