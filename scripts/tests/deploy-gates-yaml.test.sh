@@ -83,7 +83,7 @@ mo="$(line 'name: migrateOnlyApply')"
 # insertion (the one immediately after the migrateOnly/target/timeout ${{ if }}).
 rp="$(awk '/if or\(eq\(parameters.migrateOnly, true\)/{n=NR} n && /name: runParameters/{print n+2; exit}' "$Y")"
 [ -n "$mo" ] && [ -n "$rp" ] && [ "$rp" -lt "$pm" ] && [ "$to" -lt "$mo" ] && [ "$mo" -lt "$dp" ] && ok "order: run-parameter check < gates < migrateOnly apply < deployProd" || ko "release-prep step order"
-sed -n "$((rp-2)),$((rp-1))p" "$Y" | grep -q "if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'))" && ok "run-parameter check is inserted only when a value differs from its default" || ko "run-parameter check insertion"
+sed -n "$((rp-2)),$((rp-1))p" "$Y" | grep -q "if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'), ne(parameters.validateStage, 'notSet'))" && ok "run-parameter check is inserted only when a value differs from its default" || ko "run-parameter check insertion"
 sed -n "$((mo-2)),$((mo-1))p" "$Y" | grep -q 'if eq(parameters.migrateOnly, true)' && ok "migrateOnly apply step is inserted only when migrateOnly=true" || ko "migrateOnly apply insertion"
 blk="$(sed -n "${mo:-1},$((${dp:-1}-1))p" "$Y")"
 grep -q 'apply-migrations.sh apply' <<<"$blk" && grep -q 'apply-migrations.sh verify' <<<"$blk" && ok "migrateOnly apply step applies then verifies" || ko "migrateOnly apply/verify"
@@ -179,8 +179,21 @@ grep -A10 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | grep -q 'type: stri
   && ok "releasePrechecksPhase is a string runtime parameter, default dayB" || ko "releasePrechecksPhase parameter/default"
 ph="$(grep -A12 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | sed -n '/values:/,/^- name:\|^trigger:/p')"
 grep -Eq "^      - 'dayA'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayB'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayA-post'$CR?\$" <<<"$ph" \
-  && grep -Eq "^      - 'dayB-post'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayC-w3t-verify'$CR?\$" <<<"$ph" \
-  && [ "$(grep -cE "^      - " <<<"$ph")" = 5 ] && ok "releasePrechecksPhase is a closed set (dayA, dayB, dayA-post, dayB-post, dayC-w3t-verify)" || ko "releasePrechecksPhase values"
+  && grep -Eq "^      - 'dayB-post'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayC-w3t-verify'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayB-validate'$CR?\$" <<<"$ph" \
+  && [ "$(grep -cE "^      - " <<<"$ph")" = 6 ] && ok "releasePrechecksPhase is a closed set (dayA, dayB, dayA-post, dayB-post, dayC-w3t-verify, dayB-validate)" || ko "releasePrechecksPhase values"
+# PR-2 validateStage: string, closed values, placeholder default notSet (ADO needs a default for CI/PR runs;
+# the wrapper and check-run-parameters.sh refuse notSet for dayB-validate, so it is never a usable stage).
+vs="$(grep -A12 -E -- "- name: validateStage$CR?\$" "$Y" | tr -d '\r')"
+vsv="$(sed -n '/values:/,/^  - name:\|^trigger:/p' <<<"$vs" | grep -E '^      - ')"
+grep -q 'type: string' <<<"$vs" && grep -qx "    default: 'notSet'" <<<"$vs" \
+  && [ "$vsv" = "$(printf "      - '%s'\n" notSet dayB-preW3 dayB-postW3 dayC-run0)" ] \
+  && ok "validateStage: string, values exactly notSet|dayB-preW3|dayB-postW3|dayC-run0, default the refused placeholder notSet" || ko "validateStage parameter"
+[ "$(grep -cF "scripts/deploy/run-release-prechecks.sh --validate-stage '\${{ parameters.validateStage }}'" "$Y")" = 1 ] \
+  && [ "$(grep -c 'run-release-prechecks.sh' "$Y")" = 1 ] \
+  && ok "validateStage reaches the wrapper only as one literal, quoted argv value (closed value list)" || ko "validateStage argv"
+[ "$(grep -cF "VALIDATE_STAGE: '\${{ parameters.validateStage }}'" "$Y")" = 2 ] \
+  && grep -qF "ne(parameters.validateStage, 'notSet')) }}:" "$Y" \
+  && ok "validateStage is checked by check-run-parameters.sh on the prechecks job and on deploy/migrateOnly runs" || ko "validateStage parameter check wiring"
 # check 15 (exclusive lock on production): a later run must not cancel a waiting release run.
 # ADO accepts only lockBehavior: sequential | runLatest (build 1529 rejected 'sequence').
 # Exactly one top-level key, its value in that enum and equal to sequential, no stage/job override.
@@ -236,7 +249,8 @@ echo "$blk" | grep -qE 'deploy-prod\.sh|apply-migrations\.sh|UseDotNet@2|Aspire.
   && ko "releasePrechecks job must not migrate, deploy, or start db-scripts" || ok "releasePrechecks job has no migrate, deploy or db-scripts steps"
 grep -nE ': *\$\{\{ *parameters\.releasePrechecksPhase *\}\}' "$Y" | grep -q . && ko "unquoted releasePrechecksPhase insertion" || ok "releasePrechecksPhase env insertions are quoted"
 awk '/inlineScript: \||- bash: \|/{s=1; i=match($0,/[^ ]/); next} s && match($0,/[^ ]/) && RSTART<=i {s=0} s' "$Y" \
-  | grep -qE '\$\{\{ *parameters\.releasePrechecks' && ko "releasePrechecks parameter interpolated into a script" || ok "no releasePrechecks parameter is interpolated into a script body"
+  | grep -vF "run-release-prechecks.sh --validate-stage '\${{ parameters.validateStage }}'" \
+  | grep -qE '\$\{\{ *parameters\.(releasePrechecks|validateStage)' && ko "releasePrechecks parameter interpolated into a script" || ok "no releasePrechecks parameter is interpolated into a script body"
 # Queue-time EXPECTED_PENDING / EXPECTED_LAST_APPLIED are migrate/deploy only (G7 / Security P3-1 / P3-6).
 # The releasePrechecks job must not map them. EXPECTED_MIGRATOR* pins on the prechecks
 # step are hardcoded literals, not those queue-time variables. The regex also catches
