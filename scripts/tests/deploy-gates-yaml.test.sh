@@ -97,8 +97,12 @@ awk '/inlineScript: \||- bash: \|/{s=1; i=match($0,/[^ ]/); next} s && match($0,
 grep -qE -- '- bash: .*\$\{\{ *parameters\.' "$Y" && ko "parameter in a one-line bash step" || ok "no parameter in a one-line bash step"
 sed -n "${dp:-1},$((${dp:-1}+6))p" "$Y" | grep -A1 'if eq(parameters.migrateOnly, true)' | grep -q 'condition: false' && ok "deployProd (aspire deploy) is skipped when migrateOnly=true" || ko "deployProd skip"
 [ "$(grep -c 'deploy-prod.sh' <(grep -v '^ *#' "$Y"))" = 1 ] && ok "deploy-prod.sh runs only in deployProd" || ko "deploy-prod.sh referenced outside deployProd"
+# Read the tail into a variable first: under pipefail, `sed -n "$s,\$p" | grep -m1` was flaky
+# (ADO 1530) because grep -m1 can exit before sed's last write, sed dies of SIGPIPE (141) and
+# the check fails although the YAML is right. Same assertion, no early-exit reader on a pipe.
 for s in "$mo" "$dp"; do
-  sed -n "$s,\$p" "$Y" | grep -m1 -A1 "if eq(parameters.migrationCommandTimeout, 'default')" | grep -q 'MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)' && ok "default timeout keeps DEPLOY_MIGRATION_COMMAND_TIMEOUT (line $s)" || ko "default timeout mapping (line $s)"
+  tail_="$(sed -n "$s,\$p" "$Y")"; dflt="$(grep -m1 -A1 "if eq(parameters.migrationCommandTimeout, 'default')" <<<"$tail_")"
+  grep -q 'MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)' <<<"$dflt" && ok "default timeout keeps DEPLOY_MIGRATION_COMMAND_TIMEOUT (line $s)" || ko "default timeout mapping (line $s)"
 done
 # Security P3-1: the commit guard runs on EVERY prod run: an unconditional step right after the
 # deploy checkout, before any DB or Azure step (migrateOnly included), and again in deploy-prod.sh.
