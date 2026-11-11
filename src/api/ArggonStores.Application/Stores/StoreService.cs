@@ -4,13 +4,11 @@ using ArggonStores.Application.Legal;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Store;
 using ArggonStores.Domain.Abstractions;
-using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.ValueObjects;
 using ErrorOr;
-using Microsoft.Extensions.Options;
 using System.Net.Mail;
 using System.Text.RegularExpressions;
 
