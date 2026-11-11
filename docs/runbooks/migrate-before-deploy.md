@@ -335,7 +335,11 @@ a pin mismatch, a non-migrator identity, any `FAIL`, a missing dayB `PASS C14` /
 the wrapper logs the session `SHOW search_path` (d3-owner-checks does not pin it). Before the first
 check in every phase, a fixed **session guard** query (`SESSION_GUARD_SQL`) must return exactly one
 row showing `is_superuser=off`, `arggon.check_ci` unset or empty (kit test mode off) and a read-only
-session, or the run stops (exit 1) with fixed text. It logs the session `search_path`; requiring an
+session, or the run stops (exit 1) with fixed text. Each condition is computed in SQL as its own
+boolean and the row must match the whole line
+`session_guard|super_off=true|check_ci_empty=true|read_only=true|search_path_hex=<hex>` (no prefix
+match; `search_path` is hex-encoded and decoded only for the log), so no setting value can spoof a
+field (Reviewer G-1 on #1312, fixed in PR-2). It logs the session `search_path`; requiring an
 exact value waits on Data confirming prod's value (`EXPECTED_SESSION_SEARCH_PATH`, TODO). The guard
 and the `SHOW` run with `statement_timeout=120s` and `lock_timeout=2s`. The token and connection string are
 never echoed. Both pins will be re-bumped to the final kit in a later commit after Security's

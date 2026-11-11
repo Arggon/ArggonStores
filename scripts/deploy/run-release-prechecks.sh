@@ -119,13 +119,17 @@ D3_DAYB_POST_LINES=34
 # M57 is absent at Day A, so option B is inert). Whole line after the psql prefix strip, two
 # spaces after "WARNING:". Allowed exactly once, and only for postchecks in dayA-post.
 POST_DAYA_WARN_ALLOW='WARNING:  strict DEFINER EXECUTE: option B exception requires M57 in __EFMigrationsHistory (absent); inert, azure_pg_admin lines FAIL'
-# Session guard (Security P2-1/P3-1): one fixed query, run through run_psql before the first
-# database check in every phase. It must return exactly one row:
-#   session_guard|<is_superuser>|<arggon.check_ci, '' if unset>|<transaction_read_only>|<search_path>
-# and the first four fields must be exactly session_guard|off||on| (not superuser, kit test mode
-# off, read-only session). PR-2's phases call session_guard too.
-SESSION_GUARD_SQL="SELECT 'session_guard|'||current_setting('is_superuser')||'|'||coalesce(current_setting('arggon.check_ci',true),'')||'|'||current_setting('transaction_read_only')||'|'||current_setting('search_path')"
-SESSION_GUARD_PREFIX='session_guard|off||on|'
+# Session guard (Security P2-1/P3-1; G-1 hardening in PR-2): one fixed query, run through run_psql
+# before the first database check in every phase. Each condition is computed IN SQL as its own
+# boolean, so no server-side setting text can reach the verdict fields (G-1: a crafted
+# arggon.check_ci such as '|on|x' could shift the old '|'-joined raw fields past a prefix test).
+# It must return exactly one row, and that row must match the WHOLE line
+#   session_guard|super_off=true|check_ci_empty=true|read_only=true|search_path_hex=<hex>
+# where <hex> is [0-9a-f]* only (search_path is hex-encoded so it can carry no '|', newline or
+# ##vso; it is decoded only for the fixed-format log line). No prefix match.
+SESSION_GUARD_SQL="SELECT 'session_guard|super_off='||(current_setting('is_superuser')='off')::text||'|check_ci_empty='||(coalesce(current_setting('arggon.check_ci',true),'')='')::text||'|read_only='||(current_setting('transaction_read_only')='on')::text||'|search_path_hex='||encode(convert_to(current_setting('search_path'),'UTF8'),'hex')"
+SESSION_GUARD_OK_FIELDS='session_guard|super_off=true|check_ci_empty=true|read_only=true|search_path_hex='
+SESSION_GUARD_LINE_ERE='^session_guard\|super_off=true\|check_ci_empty=true\|read_only=true\|search_path_hex=([0-9a-f][0-9a-f])*$'
 # TODO(search_path, Data): prod's session search_path is NOT confirmed yet. While this is empty the
 # guard only LOGS search_path (fixed format); set it to the confirmed value (e.g. '"$user", public')
 # to make the guard require it exactly. Change it only with Data's confirmation and Security's ack.
@@ -429,7 +433,7 @@ run_psql_ro() { run_psql --pgoptions-extra "$RO_SESSION_PGOPTIONS" "$@"; }
 # and WARNING checks run on this stripped copy, never on the neutralized print.
 # Session guard (Security P2-1): fixed query, fixed NO-GO text, exactly one guard row.
 session_guard() {
-  local g_out g_rc g_line
+  local g_out g_rc g_line g_sp_hex
   echo "== Session guard (superuser off, kit test mode off, read-only) on $PG_SERVER/$PG_DATABASE as $user" | neutralize
   set +e
   g_out="$(run_psql --short-timeouts -At -c "$SESSION_GUARD_SQL")"
@@ -443,13 +447,16 @@ session_guard() {
     echo "##vso[task.logissue type=error]Session guard did not return exactly one guard row; stopped before any check. NO-GO." >&2; exit 1
   fi
   g_line="$g_out"
-  if [[ "$g_line" != "$SESSION_GUARD_PREFIX"* ]]; then
+  # G-1: the whole line must match (anchored ERE; the only variable part is even-length lowercase hex).
+  if ! grep -Eqx -- "$SESSION_GUARD_LINE_ERE" <<<"$g_line"; then
     echo "##vso[task.logissue type=error]Session guard: superuser, kit test mode or a non-read-only session; stopped before any check. NO-GO." >&2; exit 1
   fi
-  if [ -n "$EXPECTED_SESSION_SEARCH_PATH" ] && [ "$g_line" != "$SESSION_GUARD_PREFIX$EXPECTED_SESSION_SEARCH_PATH" ]; then
+  g_sp_hex="${g_line#"$SESSION_GUARD_OK_FIELDS"}"
+  if [ -n "$EXPECTED_SESSION_SEARCH_PATH" ] && [ "$g_line" != "$SESSION_GUARD_OK_FIELDS$(printf '%s' "$EXPECTED_SESSION_SEARCH_PATH" | od -An -tx1 -v | tr -d ' \n')" ]; then
     echo "##vso[task.logissue type=error]Session guard: search_path is not the expected value; stopped before any check. NO-GO." >&2; exit 1
   fi
-  printf 'Session guard OK: is_superuser=off, arggon.check_ci unset/empty, read-only=on; session search_path=%s\n' "${g_line#"$SESSION_GUARD_PREFIX"}" | neutralize
+  printf 'Session guard OK: is_superuser=off, arggon.check_ci unset/empty, read-only=on; session search_path=%s\n' \
+    "$(printf '%b' "$(sed 's/../\\x&/g' <<<"$g_sp_hex")" | tr -c '[:print:]' '?')" | neutralize
 }
 session_guard
 
