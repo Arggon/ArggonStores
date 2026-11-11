@@ -40,6 +40,10 @@ public static class MerchantAgreementOptionsRegistration
             .Configure(_ => EnsurePublishedIsBoolean(section))
             .Bind(section)
             .ValidateOnStart();
+        // Architect (#1305 review): the legacy key is inert; say so at startup instead of letting
+        // whoever set it believe it opens or closes anything.
+        services.AddHostedService(sp => new LegacySelfSignupKeyWarning(
+            section, sp.GetRequiredService<ILogger<LegacySelfSignupKeyWarning>>()));
         return services;
     }
 
@@ -57,5 +61,50 @@ public static class MerchantAgreementOptionsRegistration
             Microsoft.Extensions.Options.Options.DefaultName,
             typeof(MerchantAgreementOptions),
             [InvalidPublishedMessage]);
+    }
+}
+
+/// <summary>
+/// Logs one startup Warning when the legacy <c>MerchantAgreement:SelfSignupEnabled</c> key (#1299,
+/// renamed to <c>MerchantAgreement:Published</c> in the follow-up) is present in live config, for
+/// example as a Container App env var. The key is no longer read, so it opens and closes nothing.
+/// The message names the keys only and never the configured value.
+/// </summary>
+public sealed class LegacySelfSignupKeyWarning : IHostedService
+{
+    public const string LegacyKey = MerchantAgreementOptions.SectionName + ":SelfSignupEnabled";
+    public const string LegacyEnvVar = MerchantAgreementOptions.SectionName + "__SelfSignupEnabled";
+
+    private readonly IConfiguration _merchantAgreementSection;
+    private readonly ILogger<LegacySelfSignupKeyWarning> _logger;
+
+    public LegacySelfSignupKeyWarning(IConfiguration merchantAgreementSection, ILogger<LegacySelfSignupKeyWarning> logger)
+    {
+        _merchantAgreementSection = merchantAgreementSection;
+        _logger = logger;
+    }
+
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        WarnIfPresent();
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>Returns true when the legacy key is present (even empty) and the Warning was logged.</summary>
+    public bool WarnIfPresent()
+    {
+        if (_merchantAgreementSection["SelfSignupEnabled"] is null)
+            return false;
+
+        _logger.LogWarning(
+            "{LegacyKey} (env {LegacyEnvVar}) is set but is no longer read: it opens and closes nothing. "
+            + "The release gate is {PublishedKey} (env {PublishedEnvVar}). Remove the old setting.",
+            LegacyKey,
+            LegacyEnvVar,
+            MerchantAgreementOptionsRegistration.PublishedKey,
+            MerchantAgreementOptionsRegistration.PublishedEnvVar);
+        return true;
     }
 }

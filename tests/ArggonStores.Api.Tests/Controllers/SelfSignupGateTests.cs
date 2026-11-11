@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.Controllers;
 
@@ -70,6 +71,7 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
         var body = await response.Content.ReadAsStringAsync();
         using var doc = JsonDocument.Parse(body);
         Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosed, doc.RootElement.GetProperty(CartErrorCodes.CodeKey).GetString());
+        Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosedDetailEn, doc.RootElement.GetProperty(MerchantAgreementErrorCodes.DetailEnKey).GetString());
         Assert.Contains("borradores no vigentes", doc.RootElement.GetProperty("detail").GetString());
         Assert.Equal(before, await CountRowsAsync(factory));
     }
@@ -323,6 +325,77 @@ public class MerchantAgreementOptionsRegistrationTests
             Assert.Single(validation!.Failures));
         Assert.DoesNotContain("garbage", validation.Message, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("t-1", validation.Message);
+    }
+}
+
+/// <summary>
+/// Architect (#1305 review): a present legacy <c>MerchantAgreement:SelfSignupEnabled</c> key logs one
+/// startup Warning that names the key and never the value; an absent key logs nothing.
+/// </summary>
+public class LegacySelfSignupKeyWarningTests
+{
+    private sealed class ListLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception)));
+    }
+
+    private static IConfiguration Section(Dictionary<string, string?> values) =>
+        new ConfigurationBuilder().AddInMemoryCollection(values).Build().GetSection("MerchantAgreement");
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    [InlineData("")]
+    [InlineData("legacy-Sentinel-9c1e")]
+    public async Task LegacyKeyPresent_LogsOneWarning_NamingOnlyTheKey(string value)
+    {
+        var logger = new ListLogger<ArggonStores.Api.Options.LegacySelfSignupKeyWarning>();
+        var warning = new ArggonStores.Api.Options.LegacySelfSignupKeyWarning(
+            Section(new() { ["MerchantAgreement:SelfSignupEnabled"] = value, ["MerchantAgreement:Published"] = "false" }),
+            logger);
+
+        await warning.StartAsync(CancellationToken.None);
+
+        var (level, message) = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, level);
+        Assert.Contains("MerchantAgreement:SelfSignupEnabled", message);
+        Assert.Contains("MerchantAgreement__SelfSignupEnabled", message);
+        Assert.Contains("MerchantAgreement:Published", message);
+        Assert.DoesNotContain("Sentinel", message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("true", message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task LegacyKeyAbsent_LogsNothing()
+    {
+        var logger = new ListLogger<ArggonStores.Api.Options.LegacySelfSignupKeyWarning>();
+        var warning = new ArggonStores.Api.Options.LegacySelfSignupKeyWarning(
+            Section(new() { ["MerchantAgreement:Published"] = "true" }), logger);
+
+        await warning.StartAsync(CancellationToken.None);
+
+        Assert.Empty(logger.Entries);
+    }
+
+    [Fact]
+    public void AddMerchantAgreementOptions_RegistersTheWarning()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        ArggonStores.Api.Options.MerchantAgreementOptionsRegistration.AddMerchantAgreementOptions(services, configuration);
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Contains(
+            provider.GetServices<Microsoft.Extensions.Hosting.IHostedService>(),
+            s => s is ArggonStores.Api.Options.LegacySelfSignupKeyWarning);
     }
 }
 

@@ -62,7 +62,6 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             trial,
             acceptance,
             tenant,
-            Options.Create(new MerchantAgreementOptions { Published = published }),
             timeProvider);
     }
 

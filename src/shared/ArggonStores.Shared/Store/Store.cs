@@ -186,6 +186,20 @@ public static class MerchantAgreementErrorCodes
     /// (<c>MerchantAgreement:Published</c>): the Terms/DPA are drafts, so nothing is recorded.
     /// </summary>
     public const string AcceptanceClosed = "MerchantAgreement.AcceptanceClosed";
+
+    /// <summary>
+    /// ProblemDetails extension carrying an English version of the closed-gate message next to the
+    /// es-AR <c>detail</c> (Legal's copy, unchanged). Clients still key off the code.
+    /// </summary>
+    public const string DetailEnKey = "detailEn";
+
+    /// <summary>English counterpart of the es-AR <see cref="SelfSignupClosed"/> message.</summary>
+    public const string SelfSignupClosedDetailEn =
+        "Store signup is closed for now: the Merchant Agreement and its Annex A (DPA) are still drafts and not in force.";
+
+    /// <summary>English counterpart of the es-AR <see cref="AcceptanceClosed"/> message.</summary>
+    public const string AcceptanceClosedDetailEn =
+        "Acceptance of the Merchant Agreement and its Annex A (DPA) is closed: they are drafts and not in force.";
 }
 
 /// <summary>Whether the store has accepted the currently published Terms and DPA versions.</summary>

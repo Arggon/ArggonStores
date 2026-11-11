@@ -31,6 +31,9 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
+    /// <inheritdoc />
+    public bool IsPublished => _options.Published;
+
     public async Task<MerchantAgreementCurrentVersionsDto> GetCurrentVersionsAsync(
         string? locale = null,
         CancellationToken cancellationToken = default)
@@ -49,7 +52,7 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
             // Release gate (task-release-merchant-agreement-draft-gate): lets Create Store show
             // the closed notice up front instead of failing on submit. Driven by
             // MerchantAgreement:Published, the same switch that gates acceptances.
-            SelfSignupOpen = _options.Published,
+            SelfSignupOpen = IsPublished,
             TermsDocumentPath = loc == MerchantAgreementDocument.LocaleEn
                 ? "docs/en/legal/merchant-agreement.md"
                 : "docs/es-AR/legal/acuerdo-con-el-comercio.md",
@@ -115,12 +118,12 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         // Release gate (Legal M1 on #1299): while MerchantAgreement:Published is off (the
         // default) the Terms/DPA are drafts, so nobody may accept them. Checked first, before any
         // read or write: a closed gate never writes a MerchantAgreementAcceptances row.
-        if (!_options.Published)
+        if (!IsPublished)
         {
             return Error.Validation(
                 MerchantAgreementErrorCodes.AcceptanceClosed,
                 "La aceptación del Acuerdo con el Comercio y su Anexo A (DPA) está cerrada: son borradores y no están vigentes.",
-                new Dictionary<string, object>());
+                new Dictionary<string, object> { [MerchantAgreementErrorCodes.DetailEnKey] = MerchantAgreementErrorCodes.AcceptanceClosedDetailEn });
         }
 
         if (!request.AcceptTerms && !request.AcceptDpa)
@@ -181,7 +184,7 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
     {
         // Defense in depth: RegisterAsync already refuses while the gate is closed, so this
         // only throws if a future caller skips that check. Fail closed, never record a draft.
-        if (!_options.Published)
+        if (!IsPublished)
         {
             throw new InvalidOperationException(
                 "Merchant Agreement acceptances are closed (MerchantAgreement:Published is off).");

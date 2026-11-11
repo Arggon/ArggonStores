@@ -11,8 +11,8 @@ Source: Legal on #1299 (conditions 1, 2 and 4, and M1), leaf
 | Env var (api Container App) | `MerchantAgreement__Published` |
 | Default | `false` (key absent = closed) |
 | Type | bool: `true` or `false`, any case. **Absent means closed.** An empty value is not absent: it, like `1`, `yes` or any other non-bool, fails the API at startup (`ValidateOnStart`, Security P2-1), so that revision never takes traffic. To close, remove the setting or set `false`; never set it to empty. |
-| Replaced key | `MerchantAgreement:SelfSignupEnabled` (from #1299). It is **no longer read**: setting it opens nothing. |
-| Code | `MerchantAgreementOptions.Published` (`src/api/ArggonStores.Domain/Configuration/MerchantAgreementOptions.cs`) |
+| Replaced key | `MerchantAgreement:SelfSignupEnabled` (from #1299). It is **no longer read**: setting it opens nothing. If it is present (any value, even empty), the API logs one startup Warning naming the key (never the value) so it can be removed. |
+| Code | `MerchantAgreementOptions.Published` (`src/api/ArggonStores.Domain/Configuration/MerchantAgreementOptions.cs`), decided in one place: `IMerchantAgreementAcceptanceService.IsPublished`. Self-signup (`StoreService.RegisterAsync`) and acceptance both ask it. |
 
 ## What it gates
 
@@ -21,8 +21,8 @@ user or `MerchantAgreementAcceptances` row is written.
 
 | Path | Refusal while closed |
 |---|---|
-| `POST /api/stores/register` (anonymous self-signup) | 400 ProblemDetails, `code: "MerchantAgreement.SelfSignupClosed"` |
-| `POST /api/stores/{id}/agreement-acceptance` (Manager re-acceptance) | 400 ProblemDetails, `code: "MerchantAgreement.AcceptanceClosed"` |
+| `POST /api/stores/register` (anonymous self-signup) | 400 ProblemDetails, `code: "MerchantAgreement.SelfSignupClosed"`, es-AR `detail` plus English `detailEn` |
+| `POST /api/stores/{id}/agreement-acceptance` (Manager re-acceptance) | 400 ProblemDetails, `code: "MerchantAgreement.AcceptanceClosed"`, es-AR `detail` plus English `detailEn` |
 | `GET /api/stores/agreement-versions` (public) | not refused; reports `"selfSignupOpen": false` |
 
 The Create Store page (`/marketplace/create-store`) reads `selfSignupOpen` and shows the
@@ -32,9 +32,11 @@ gate: the server refuses on its own.
 Standing rules while the versions are drafts: no re-accept UI, and no acceptance of a draft
 through any endpoint. Never commit `true` in any `appsettings*.json`, `infra/`, `aspire/`,
 `azure-pipelines*.yml`, `scripts/`, `.github/` or `launchSettings.json` file.
-`SelfSignupGateConfigTests` fails the build if one of those files mentions the key (any case, `:`
-or `__` form, or the legacy `SelfSignupEnabled` name), or if a shipped `appsettings*.json` sets it
-to anything but `false`.
+`SelfSignupGateConfigTests` fails the build if one of those files **sets** the key or the legacy
+`SelfSignupEnabled` name (any case, `:` or `__` form: an assignment, an env-list `name:` entry,
+`WithEnvironment("KEY", v)`, `X["KEY"] = v`, `--KEY v`, or a nested JSON/YAML key), or if a shipped
+`appsettings*.json` sets it to anything but `false`. Mentions (comments, STOP/echo text, jq,
+JMESPath or `${KEY:-false}` read-backs) don't fail it.
 
 ## Who flips it, and the approval chain
 
@@ -62,7 +64,8 @@ Before:
       applied in prod, Gonzalo's OK via Agent Lead).
 - [ ] `GET /api/stores/agreement-versions?locale=es-AR` returns the **final** `termsVersion` /
       `dpaVersion` (not a `*-draft-*` id), and `/acuerdo` and `/dpa` show no draft banner.
-- [ ] Read-back while still closed (below) passes.
+- [ ] Read-back while still closed (below) passes, including the DB read-back (step 5): note
+      the count it prints.
 
 Flip:
 - [ ] Set `MerchantAgreement__Published=true` on the api Container App (new revision).
@@ -75,14 +78,18 @@ After, both paths:
 - [ ] **Acceptance:** a Manager `POST /api/stores/{id}/agreement-acceptance` with
       `{"acceptTerms":true,"acceptDpa":true}` returns 200 with `allCurrent: true`; it no longer
       returns `MerchantAgreement.AcceptanceClosed`.
+- [ ] **DB:** the step 5 count rose by exactly the rows of that controlled test signup (2); any
+      other new row is a STOP to report.
 - [ ] Report the revision, the read-back output and the test store to Agent Lead.
 
 ## Read-back while closed (Day B precheck, before the Day C deploy, and any time)
 
 Read-only. Nothing here writes data.
 
-1. `MerchantAgreement__Published` is **absent or exactly `false`** on the api Container App (match the name case-insensitively; config keys ignore case), and
-   `MerchantAgreement__SelfSignupEnabled` is absent (it is ignored anyway).
+1. (G-7) `MerchantAgreement__Published` is **absent or exactly `false`** on the api Container App
+   (match the name case-insensitively; config keys ignore case). This is the gate. Also read back
+   the legacy `MerchantAgreement__SelfSignupEnabled`: it must be absent or `false` too, as
+   `docs/runbooks/public-origin.md` requires, until the running image is one that ignores it.
 2. `GET /api/stores/agreement-versions?locale=es-AR` returns `"selfSignupOpen": false` (a JSON
    bool).
 3. `POST /api/stores/register` returns 400 with `code: "MerchantAgreement.SelfSignupClosed"`. Use
@@ -91,8 +98,19 @@ Read-only. Nothing here writes data.
 4. Where a Manager session exists, `POST /api/stores/{id}/agreement-acceptance` returns 400 with
    `code: "MerchantAgreement.AcceptanceClosed"`, and `GET /api/stores/{id}/agreement-acceptance`
    shows no new accepted version.
+5. DB read-back (read-only, a single `SELECT`, no writes). Run it as a role that sees every
+   store, such as the migrator, with `<release ts>` set to the UTC time the release's api revision
+   started. While closed, the count must be **0**: no acceptance was recorded through any path,
+   including in the window before #1305 shipped.
 
-Known gap: `scripts/deploy/deploy-prod.sh` provisions the admin account through
-`POST /api/stores/register`, so it gets `SelfSignupClosed` while the gate is closed. That is the
-correct refusal. Admin provisioning needs its own path (DevOps), which must not record draft
-acceptances and must not turn this switch on.
+   ```sql
+   SELECT count(*) AS acceptances_since_release
+   FROM "MerchantAgreementAcceptances"
+   WHERE "AcceptedAtUtc" > TIMESTAMPTZ '<release ts>';
+   ```
+
+Admin provisioning: `scripts/deploy/deploy-prod.sh` does **not** use self-signup. Its Day C admin
+step is login-only: it never POSTs `/api/stores/register`, never sends `acceptTerms`/`acceptDpa`,
+never sets or toggles either gate key, and stops the deploy if the admin login fails (#1303,
+`docs/runbooks/public-origin.md`). A missing admin is provisioned through an approved ops path that
+records no draft acceptance and leaves this switch off.
