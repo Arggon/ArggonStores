@@ -359,6 +359,42 @@ wrefuses "az rest URL smuggled after a non-ARM host (anchor ^)" rest --method ge
 wrefuses "az rest URL in the rehearsal RG with a path segment but missing /providers/" rest --method get --url "$RU/$RR/x"
 wallows "containerapp restore (token restore is not rest)" containerapp restore -g "$RR" -n api
 wrefuses "dangling --output after rehearsal -g" containerapp show -g "$RR" -n api --output
+# Security #1306 P3-3: az (knack) expands a standalone @file argument before
+# parsing, so a decoy -g $RR plus @file containing --resource-group=PROD,
+# -gPROD, --ids=... or --subscription=... would reach az. Refuse any argv
+# token that starts with @ (including option values; -g @file and --url @file
+# already fail and must keep failing).
+ATDIR="$T/atfiles"; mkdir -p "$ATDIR"
+printf '%s\n' '--resource-group=ArggonStoresProd' > "$ATDIR/rg"
+printf '%s\n' '-gArggonStoresProd' > "$ATDIR/gattached"
+printf '%s\n' '--ids=/subscriptions/0/resourceGroups/ArggonStoresProd/providers/Microsoft.App/containerApps/api' > "$ATDIR/ids"
+printf '%s\n' '--subscription=11111111-1111-1111-1111-111111111111' > "$ATDIR/sub"
+wrefuses "standalone @file with --resource-group=PROD after decoy rehearsal -g" containerapp show -g "$RR" -n api @"$ATDIR/rg"
+wrefuses "standalone @file with -gPROD after decoy rehearsal -g" containerapp show -g "$RR" -n api @"$ATDIR/gattached"
+wrefuses "standalone @file with --ids=PROD after decoy rehearsal -g" containerapp show -g "$RR" -n api @"$ATDIR/ids"
+wrefuses "standalone @file with --subscription= after decoy rehearsal -g" containerapp show -g "$RR" -n api @"$ATDIR/sub"
+wrefuses "-g @file as the option value" containerapp show -g @"$ATDIR/rg" -n api
+wrefuses "--url @file as the option value" rest --method get --url @"$ATDIR/rg"
+wallows "legit command with no @ token still passes" containerapp show -g "$RR" -n api --query id -o tsv
+# Mutation: a copy of the wrapper with only the @-token check removed must let
+# the standalone @file cases through to az. The worktree runbook is not mutated.
+cp -p "$T/az-nodeact" "$T/az-nodeact-mut"
+if grep -Fq 'case "$a" in @*) no "$@" ;; esac' "$T/az-nodeact-mut"; then
+  sed -i '/case "\$a" in @\*) no "\$@" ;; esac/d' "$T/az-nodeact-mut"
+  wr_mut() { : > "$T/wraplog"; PATH="$T/bin-real:/usr/bin:/bin" bash "$T/az-nodeact-mut" "$@" 2>"$T/wraperr"; echo $?; }
+  mut_ok=1
+  for f in rg gattached ids sub; do
+    if [ "$(wr_mut containerapp show -g "$RR" -n api @"$ATDIR/$f")" != 0 ] || [ ! -s "$T/wraplog" ]; then
+      mut_ok=0
+    fi
+  done
+  # -g @file / --url @file must still fail on the mutated copy via the existing RG/URL checks.
+  [ "$(wr_mut containerapp show -g @"$ATDIR/rg" -n api)" = 97 ] && [ ! -s "$T/wraplog" ] || mut_ok=0
+  [ "$(wr_mut rest --method get --url @"$ATDIR/rg")" = 97 ] && [ ! -s "$T/wraplog" ] || mut_ok=0
+  [ "$mut_ok" = 1 ] && ok "rehearsal 7d wrapper P3-3 mutation: removing the @-token check lets standalone @file through to az (option-value @file still refused)" || ko "rehearsal 7d wrapper P3-3 mutation: removing the @-token check must let standalone @file through to az"
+else
+  ko "rehearsal 7d wrapper P3-3 mutation: extracted wrapper lacks the @-token check to remove"
+fi
 # pass-through + deactivate withhold (existing M1 positives)
 [ "$(wr containerapp show -g $RR -n api --query id -o tsv)" = 0 ] && grep -q "^REAL containerapp show -g $RR" "$T/wraplog" \
   && [ "$(wr rest --method patch --url "$GOOD")" = 0 ] && grep -q '^REAL rest --method patch' "$T/wraplog" \

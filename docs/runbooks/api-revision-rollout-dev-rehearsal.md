@@ -253,6 +253,9 @@ R=rg-arggon-rehearsal-1280
 no() { echo "az-nodeact: refused, not $R: $1 $2" >&2; exit 97; }
 cmd= rest=0 g=0 gv= url= skip=
 for a in "$@"; do
+  # Security #1306 P3-3: az (knack) expands a standalone @file token before
+  # parsing, so refuse any argv token that starts with @ (including values).
+  case "$a" in @*) no "$@" ;; esac
   if [ -n "$skip" ]; then
     case "$skip" in g) g=$((g+1)); gv=$a ;; url) url=$a ;; esac
     skip=

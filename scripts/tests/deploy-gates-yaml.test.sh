@@ -173,7 +173,8 @@ printf '%s\n' "$W" | grep -Fq -- '-g?*|-u?*' \
   && printf '%s\n' "$W" | grep -Fq -- '--*) no "$@"' \
   && printf '%s\n' "$W" | grep -Fq 'account|login|logout' \
   && printf '%s\n' "$W" | grep -Fq 'subscriptions/[^/]+/resourceGroups/' \
-  && ok "rehearsal 7d wrapper: allowlists exact long flags, refuses attached -g/-u and unlisted --*, account|login|logout, and anchors az rest to ARM /providers/" || ko "rehearsal 7d wrapper pins"
+  && printf '%s\n' "$W" | grep -Fq 'case "$a" in @*) no "$@"' \
+  && ok "rehearsal 7d wrapper: allowlists exact long flags, refuses attached -g/-u and unlisted --*, account|login|logout, anchors az rest to ARM /providers/, and refuses any argv token starting with @" || ko "rehearsal 7d wrapper pins"
 # Day C admin step / Legal #1299 condition 3 / Security #1299 P2-2: never call public
 # self-signup, never set or toggle either gate key (any letter case, even briefly),
 # and never record draft agreement acceptances. #1305 renames the switch to
