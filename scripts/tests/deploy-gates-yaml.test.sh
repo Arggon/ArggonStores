@@ -260,6 +260,27 @@ grep -qF 'Any NO-GO from `dayB-post` or `dayC-w3t-verify` means **STOP: Day C is
 ! grep -qiF 'manual equivalent' "$ROOT/docs/runbooks/migrate-before-deploy.md" \
   && grep -qF 'This fence is rehearsal/clone-only and is never run against prod; a failed or unavailable pipeline phase is Day C **NO-GO**, with no manual fallback.' <<<"$(tr -d '\r' < "$ROOT/docs/runbooks/migrate-before-deploy.md" | tr '\n' ' ' | tr -s ' ')" \
   && ok "runbook #1313 P2-1: no 'manual equivalent' wording; the Day C fence paragraph says rehearsal/clone-only, no manual fallback" || ko "runbook #1313 P2-1 fence wording"
+# #1313 Architect M3: the dayB-validate section states the Day B approval rules, including the
+# dayB-postW3 rule, and links them to lockBehavior: sequential (check 15), like the Day C rules.
+_dbv="$(tr -d '\r' < "$ROOT/docs/runbooks/migrate-before-deploy.md" | sed -n '/^### dayB-validate (Day B before W3/,/^## If the migration step fails/p' | tr '\n' ' ' | tr -s ' ')"
+[ -n "$_dbv" ] && grep -qF '#### Day B approval rules Approval comes before the lock, so a queued run must never be approved early; see [lockBehavior: sequential (check 15)](#lockbehavior-sequential-check-15).' <<<"$_dbv" \
+  && ok "runbook #1313 M3(a): the Day B approval rules link to lockBehavior: sequential (check 15)" || ko "runbook #1313 M3(a)"
+grep -qF '**Never approve the next Day B wave after the VB1 slot (the fill-trigger run / W4, per the Day B queue order) until `dayB-postW3` is GO.**' <<<"$_dbv" \
+  && ok "runbook #1313 M3(b): never approve the next Day B wave after the VB1 slot until dayB-postW3 is GO" || ko "runbook #1313 M3(b)"
+grep -qF '**Never approve W3 until `dayB-preW3` is GO**' <<<"$_dbv" \
+  && grep -qF '**Never approve W3T until `dayC-run0` is GO.**' <<<"$_dbv" \
+  && ok "runbook #1313 M3(c): the preW3/run0 next-wave rules are kept alongside the dayB-postW3 rule" || ko "runbook #1313 M3(c)"
+grep -qF 'd3 S02/S05 pin mismatch; STOP, escalate to Data and Security' <<<"$_dbv" \
+  && ok "runbook #1313 (Architect note): the dayB-validate d3 STOP text escalates instead of asking for a re-pin" || ko "runbook #1313 d3 escalate"
+# #1313 N6/N7: the AzureCLI displayName and the G7 intro phase list name dayB-validate.
+grep -q "displayName: 'Gate: release checks as the migrator (read-only; prechecks dayA/dayB, dayA-post, dayB-post, dayC-w3t-verify or dayB-validate)'" "$Y" \
+  && ok "azure-pipelines.yml: the releasePrechecks AzureCLI displayName names dayB-validate (N6)" || ko "N6 displayName"
+_rb="$(tr -d '\r' < "$ROOT/docs/runbooks/migrate-before-deploy.md" | tr '\n' ' ' | tr -s ' ')"
+grep -qF '`releasePrechecksPhase`' <<<"$_rb" && grep -qF '`dayA`, `dayB`, `dayA-post`, `dayB-post`, `dayC-w3t-verify` or `dayB-validate`, default `dayB`' <<<"$_rb" \
+  && ok "runbook G7 intro phase list includes dayB-validate (N7)" || ko "N7 G7 intro list"
+grep -qF 'requires `releasePrechecksPhase` to be `dayA`, `dayB`, `dayA-post`, `dayB-post`, `dayC-w3t-verify` or `dayB-validate`' <<<"$_rb" \
+  && ok "runbook G7 check-run-parameters phase list includes dayB-validate (N7)" || ko "N7 params phase list"
+unset _dbv _rb
 unset _dc
 unset _mbd
 rp_if="$(line 'if eq(parameters.releasePrechecksOnly, true)')"

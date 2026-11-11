@@ -304,9 +304,11 @@ afterwards (unlike the D2-only variable in [Timeouts](#timeouts)).
 ## Release prechecks only (G7)
 
 A fourth runtime pair, `releasePrechecksOnly` (default `false`) and `releasePrechecksPhase`
-(`dayA`, `dayB`, `dayA-post`, `dayB-post` or `dayC-w3t-verify`, default `dayB`; `dayA-post` is described in
+(`dayA`, `dayB`, `dayA-post`, `dayB-post`, `dayC-w3t-verify` or `dayB-validate`, default `dayB`;
+`dayA-post` is described in
 [dayA-post](#daya-post-after-w2-before-w3), the Day C phases in
-[dayB-post](#dayb-post-day-c-after-w4m57-and-dayc-w3t-verify-day-c-after-w3t-before-w4)), runs the pinned kit `scripts/db/release-prechecks.sql` as
+[dayB-post](#dayb-post-day-c-after-w4m57-and-dayc-w3t-verify-day-c-after-w3t-before-w4) and the
+Day B gates in [dayB-validate](#dayb-validate-day-b-before-w3-day-b-vb1-slot-after-w3-day-c-run-0)), runs the pinned kit `scripts/db/release-prechecks.sql` as
 the migrator (`github-actions-arggonstores`), then runs `scripts/db/d3-owner-checks.sql`
 non-strict (no `-v strict`) in **both** phases, and then stops. It does not apply migrations, does
 not run `aspire deploy`, and does not start the `db-scripts` job. The compiled `deploy` job is
@@ -326,7 +328,7 @@ connection and variable group approvals, if still configured (checks 13 and 14 i
 `check-run-parameters.sh` refuses `releasePrechecksOnly` together with any migrate or deploy
 flag (`migrateOnly`, `migrationDryRun`, `migrationsApplied`, a non-`latest` target, a timeout
 override, or any API rollout parameter), refuses a non-master branch, and requires
-`releasePrechecksPhase` to be `dayA`, `dayB`, `dayA-post`, `dayB-post` or `dayC-w3t-verify`. The wrapper verifies both kit sha256 pins
+`releasePrechecksPhase` to be `dayA`, `dayB`, `dayA-post`, `dayB-post`, `dayC-w3t-verify` or `dayB-validate`. The wrapper verifies both kit sha256 pins
 (`release-prechecks.sql` and `d3-owner-checks.sql`) before any token is fetched, signs in with
 an Entra `oss-rdbms` token the same way [the table-owner gate](#gate) does, sets
 `PGOPTIONS='-c default_transaction_read_only=on'` on the `psql` children, and fails the job on
@@ -347,13 +349,17 @@ gate; the copies and pins in this PR are the current committed bytes.
 
 ### How Gonzalo queues it
 
-Day A, Day B and Day C are planned as one day. The dayB precheck runs **only after W2**, and
-only with Gonzalo's explicit OK. This path lands on `dev` and reaches `master` with the Day A
-promotion; it does not need a separate freeze exception.
+The release plan (§7, accepted default G-5) runs on **three consecutive weekday mornings**,
+07:30–09:00 ART: **Day A** (W1 + W2), **Day B** (W3) and **Day C** (the fill trigger, W4 and the
+app deploy). Day B and Day C merge into one morning **only** if the B-0 PITR-clone rehearsal shows
+W3 + W4 + the deploy clearly under 35 minutes (G-12); that merge is a decision taken from the
+rehearsal evidence, never an assumption. On each of those mornings the dayB precheck runs **only
+after W2**, and only with Gonzalo's explicit OK. This path lands on `dev` and reaches `master` with
+the Day A promotion; it does not need a separate freeze exception.
 
-1. Confirm Postgres is Ready after the 07:13 ART start (`az postgres flexible-server show -g ArggonStoresProd -s postgres-zte5gyclyjcfe --query state`).
+1. On each morning, confirm Postgres is Ready after the 07:13 ART start (`az postgres flexible-server show -g ArggonStoresProd -s postgres-zte5gyclyjcfe --query state`).
 2. Queue a manual run of pipeline `Arggon.ArggonStores` on **`master`** at about **07:00 ART**
-   (America/Buenos_Aires) so the CI stage (~11 min) can finish: Pipelines → Run pipeline →
+   (America/Buenos_Aires) on that morning's slot, so the CI stage (~11 min) can finish: Pipelines → Run pipeline →
    branch `master`. Tick **`releasePrechecksOnly`**. Set **`releasePrechecksPhase`** to
    **`dayB`** (or **`dayA`** for the Day A slot). Leave `migrateOnly`, `migrationDryRun`,
    `migrationsApplied` and the API rollout parameters at their defaults.
@@ -538,17 +544,37 @@ including a missing table or a query error, is NO-GO with `validateStage does no
 head`. A partial W3 (the CIC migrations M05/M12/M13/M18/M25/M26 and M23's VALIDATE are
 non-transactional) shows up as a mid-W3 head and is refused. The ids and row counts are wrapper
 constants. The counts are inferred from master = 41 history rows. If Day A's G7 C03 does not show
-41, they are re-pinned through a gate together with #1312's P01. After the head check:
-`scripts/db/dayc/validate-prechecks.sql`, which must print `INFO VB1c PaymentTransactions.StoreId
-not created yet …` in every stage. Then `scripts/db/d3-owner-checks.sql`, with the same arguments
-as in dayB-post, is judged **only on S02 and S05**. Each must match its pinned pattern in
-`d3-owner-checks.dayB-post.shapes` exactly once. Otherwise the run stops with
-`d3 S02/S05 pin mismatch; STOP, re-pin before M57`.
+41, they are re-pinned through a gate together with #1312's P01.
+
+Before the head check, the wrapper runs the **R-D8 / G-8 hard gate** (Data condition 5): the pinned,
+read-only `scripts/db/dayc/rd8-catalog-preview.sql` counts the catalog rows created between the Day A
+wave and Day B, i.e. the rows still at the `AddCatalogOwnership` default that a re-run of
+`AddCatalogOwnership.BackfillSql` as the migrator would now store-own (the single-active-linker rule
+for products; all active products store-owned by one store for categories). On `dayB-preW3` a count
+greater than 0 is **NO-GO** with a fixed text, before the history-head check and before any
+go/no-go #1: re-run the backfill as the migrator, then re-run the phase. On `dayB-postW3` and
+`dayC-run0` the count is **INFO only**: the rows never produce a GO/NO-GO verdict (a non-zero count
+emits the single `SucceededWithIssues` notification) and the run stays GO.
+
+After the head check: `scripts/db/dayc/validate-prechecks.sql`, which must print `INFO VB1c
+PaymentTransactions.StoreId not created yet …` in every stage. Then `scripts/db/d3-owner-checks.sql`,
+with the same arguments as in dayB-post, is judged **only on S02 and S05**. Each must match its
+pinned pattern in `d3-owner-checks.dayB-post.shapes` exactly once. Otherwise the run stops with
+`d3 S02/S05 pin mismatch; STOP, escalate to Data and Security`.
 
 As on Day C, the pipeline phase is the **only** allowed runner of these checks against prod; there
-is no manual fallback. Any dayB-validate NO-GO (including a pipeline-only failure) means **STOP**: do
-not approve the next wave (W3 after `dayB-preW3`, W3T after `dayC-run0`), and escalate to Data and
-Security. No same-day edits to the constants, pins or check files.
+is no manual fallback. Any dayB-validate NO-GO (including a pipeline-only failure) means **STOP**:
+escalate to Data and Security. No same-day edits to the constants, pins or check files.
+
+#### Day B approval rules
+
+Approval comes before the lock, so a queued run must never be approved early; see
+[lockBehavior: sequential (check 15)](#lockbehavior-sequential-check-15).
+
+- **Never approve W3 until `dayB-preW3` is GO** (rc 0 at the W2 head, R-D8 preview 0).
+- **Never approve the next Day B wave after the VB1 slot (the fill-trigger run / W4, per the Day B
+  queue order) until `dayB-postW3` is GO.**
+- **Never approve W3T until `dayC-run0` is GO.**
 
 ## If the migration step fails
 

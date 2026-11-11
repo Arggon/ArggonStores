@@ -99,6 +99,8 @@ case "$f" in
   */grant-assertions.sql) [ -z "${GA_OUT:-}" ] || printf '%s\n' "$GA_OUT"; exit "${GA_EXIT:-0}" ;;
   */w3t-verify-1036.sql) [ -z "${W3T_OUT:-}" ] || printf '%s\n' "$W3T_OUT"; exit "${W3T_EXIT:-0}" ;;
   */validate-prechecks.sql) [ -z "${VAL_OUT:-}" ] || printf '%s\n' "$VAL_OUT"; exit "${VAL_EXIT:-0}" ;;
+  # R-D8/G-8 catalog preview: default a clean 0-row line; RD8_OUT (empty = no row) and RD8_EXIT override.
+  */rd8-catalog-preview.sql) [ -z "${RD8_OUT+x}" ] && printf '%s\n' 'rd8|catalog_rows|0' || { [ -z "$RD8_OUT" ] || printf '%s\n' "$RD8_OUT"; }; exit "${RD8_EXIT:-0}" ;;
   */d3-owner-checks.sql) if [ -n "${D3_OUT:-}" ]; then printf '%s\n' "$D3_OUT"; exit "${D3_EXIT:-0}"; fi ;;
 esac
 if [ "$n" -eq 1 ]; then
@@ -582,7 +584,7 @@ W3H='head|20261103140000_AddWebhookEventsPlatformProviderReferenceUnique|rows|67
 W3TH='head|20261103180000_AddPaymentTransactionStoreIdFillTrigger1036|rows|68'
 DBV=(RELEASE_PRECHECKS_PHASE=dayB-validate "VAL_OUT=$VAL_B" "D3_OUT=$D3_H")
 VS_NOGO='validateStage does not match migration head; NO-GO\.'
-S0X_NOGO='d3 S02/S05 pin mismatch; STOP, re-pin before M57'
+S0X_NOGO='d3 S02/S05 pin mismatch; STOP, escalate to Data and Security'
 head_for() { case "$1" in dayB-preW3) echo "$W2H";; *) echo "$W3H";; esac; }
 # argv / parameter refusal: exit 2 before the token
 WARGS=()
@@ -630,8 +632,8 @@ grep -qx "W2_HEAD_MIGRATION_ID='20261024180000_AddAppDbRole'" "$ROOT/scripts/dep
   && ok "T-VS-CONST: head ids and row counts are plain constants (45, 67) with the master=41 re-gate comment" || ko "T-VS-CONST constants"
 # Healthy run: order and argv.
 rc="$(run "${DBV[@]}")"
-[ "$rc" = 0 ] && [ "$(seq_of)" = "GUARD HEAD GUARD validate-prechecks.sql SHOW GUARD d3-owner-checks.sql " ] \
-  && ok "dayB-validate (T-BV-ORDER): guard first, then head, validate, d3 (each check after a guard)" || ko "dayB-validate order ($(seq_of))"
+[ "$rc" = 0 ] && [ "$(seq_of)" = "GUARD rd8-catalog-preview.sql HEAD GUARD validate-prechecks.sql SHOW GUARD d3-owner-checks.sql " ] \
+  && ok "dayB-validate (T-BV-ORDER): guard first, then the R-D8 preview, head, validate, d3 (each check after a guard)" || ko "dayB-validate order ($(seq_of))"
 hl="$(grep "^psql .*-c SELECT 'head|'" "$T/log")"
 [[ "$hl" == *"-At -c SELECT 'head|'||coalesce(max(\"MigrationId\"),'')||'|rows|'||count(*) FROM public.\"__EFMigrationsHistory\" "* ]] \
   && grep -A1 "^psql .*-c SELECT 'head|'" "$T/log" | grep -qF 'ENV_PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=120s -c lock_timeout=2s ' \
@@ -642,6 +644,38 @@ WARGS=(--validate-stage dayC-run0); run "${DBV[@]}" "HEAD_OUT=$W3H" >/dev/null |
 WARGS=(); run "${DBP[@]}" >/dev/null || true; a_dbp="$(d3a)"
 [ -n "$a_pre" ] && [ "$a_pre" = "$a_post" ] && [ "$a_pre" = "$a_run0" ] && [ "$a_pre" = "$a_dbp" ] && grep -q -- "-v migrator=github-actions-arggonstores -v api_login=api_identity-zte5gyclyjcfe -f <kit>/d3-owner-checks.sql" <<<"$a_pre" \
   && ok "dayB-validate (T-D3-ARGV-STAGES): d3 argv, PGOPTIONS and LC env identical across the 3 stages and dayB-post" || ko "d3 argv across stages"
+# --- R-D8 / G-8 hard gate (Data condition 5 / PR-2): pinned read-only catalog-rows preview ---
+RD8_NOGO='G-8/R-D8: catalog rows created after the Day A wave need AddCatalogOwnership\.BackfillSql re-run as the migrator before W3\. NO-GO\.'
+RD8_BAD='R-D8/G-8 catalog preview did not return exactly one rd8\|catalog_rows\|<n> line; stopped\. NO-GO\.'
+RD8_LIT='##vso[task.complete result=SucceededWithIssues;]'
+WARGS=(--validate-stage dayB-preW3)
+MUST='R-D8/G-8 preview: 0 catalog rows created after the Day A wave' check "dayB-validate (T-RD8-PRE-OK): preW3 with 0 catalog rows created after Day A passes the preview" 0 "${DBV[@]}"
+MUST="$RD8_NOGO" MUSTNOT='-f [^ ]*/(validate-prechecks|d3-owner-checks)\.sql' check "dayB-validate (T-RD8-PRE): preW3 with catalog rows created after Day A is NO-GO before validate/d3" 1 "${DBV[@]}" 'RD8_OUT=rd8|catalog_rows|3'
+MUST='R-D8 catalog preview \(rc=0, rows=3\)' MUSTNOT='-f [^ ]*/(validate-prechecks|d3-owner-checks)\.sql' check "dayB-validate (T-RD8-PRE): the count is logged before the preW3 NO-GO" 1 "${DBV[@]}" 'RD8_OUT=rd8|catalog_rows|3'
+for bad in '' 'rd8|catalog_rows|' 'rd8|catalog_rows|-1' 'rd8|catalog_rows|x' 'RD8|catalog_rows|1' 'rd8|catalog_rows|1 ' 'rd8|catalog_rows|1|x' $'rd8|catalog_rows|1\nrd8|catalog_rows|2'; do
+  MUST="$RD8_BAD" MUSTNOT='-f [^ ]*/(validate-prechecks|d3-owner-checks)\.sql' check "dayB-validate (T-RD8-BAD): malformed preview output ${bad@Q} is NO-GO before validate/d3" 1 "${DBV[@]}" "RD8_OUT=$bad"
+done
+MUST="$RD8_BAD" MUSTNOT='-f [^ ]*/(validate-prechecks|d3-owner-checks)\.sql' check "dayB-validate (T-RD8-BAD): a failing preview query is NO-GO before validate/d3" 1 "${DBV[@]}" RD8_EXIT=3
+# postW3 / run0: INFO only, a single SucceededWithIssues literal, still GO. Never a verdict on the rows.
+for st in dayB-postW3 dayC-run0; do
+  WARGS=(--validate-stage "$st")
+  rc="$(run "${DBV[@]}" "HEAD_OUT=$W3H" 'RD8_OUT=rd8|catalog_rows|2')"
+  if [ "$rc" = 0 ] && [ "$(grep -cF "$RD8_LIT" "$T/out")" = 1 ] && ! grep -qF 'task.logissue type=error' "$T/out" && grep -qF "dayB-validate ($st) passed" "$T/out"; then
+    ok "dayB-validate (T-RD8-INFO): $st with rows>0 is INFO only (one SucceededWithIssues literal), never a row verdict"
+  else ko "dayB-validate (T-RD8-INFO) $st (exit $rc)"; fi
+  rc="$(run "${DBV[@]}" "HEAD_OUT=$W3H" 'RD8_OUT=rd8|catalog_rows|0')"
+  if [ "$rc" = 0 ] && ! grep -qF "$RD8_LIT" "$T/out" && grep -qF 'R-D8/G-8 preview: 0 catalog rows created after the Day A wave (INFO only' "$T/out"; then
+    ok "dayB-validate (T-RD8-INFO): $st with 0 rows stays GO and emits no notification"
+  else ko "dayB-validate (T-RD8-INFO-ZERO) $st (exit $rc)"; fi
+done
+WARGS=(--validate-stage dayB-preW3)
+# Single literal / fixed-text static checks.
+[ "$(grep -cF "$RD8_LIT" "$ROOT/scripts/deploy/run-release-prechecks.sh")" = 1 ] \
+  && ok "T-RD8-LIT: exactly one SucceededWithIssues notification literal in the wrapper" || ko "T-RD8-LIT wrapper literal count"
+grep -qF '##vso[task.logissue type=error]G-8/R-D8: catalog rows created after the Day A wave need AddCatalogOwnership.BackfillSql re-run as the migrator before W3. NO-GO.' "$ROOT/scripts/deploy/run-release-prechecks.sh" \
+  && ! grep -E '##vso\[.*\$\{?(rd8|RD8|MIGRATION|SQL)' "$ROOT/scripts/deploy/run-release-prechecks.sh" \
+  && ok "T-RD8-VSO: the R-D8 NO-GO is a fixed literal and no ##vso line interpolates R-D8 SQL or rows" || ko "T-RD8-VSO fixed text"
+WARGS=()
 # d3 S02/S05 only
 WARGS=(--validate-stage dayB-preW3)
 S02L="$(grep 'NOTICE:  S02 ' <<<"$D3_H")"; S05L="$(grep 'NOTICE:  S05 ' <<<"$D3_H")"
@@ -670,8 +704,8 @@ dayB=4: GUARD release-prechecks.sql SHOW d3-owner-checks.sql
 dayA-post=5: GUARD release-postchecks.sql grant-assertions.sql SHOW d3-owner-checks.sql 
 dayB-post=13: GUARD SHOW GUARD grant-assertions.sql SHOW GUARD check-app-role@3e4ad07a-strict-followup.sql SHOW GUARD release-postchecks.sql SHOW GUARD d3-owner-checks.sql 
 dayC-w3t-verify=5: GUARD GUARD w3t-verify-1036.sql GUARD validate-prechecks.sql 
-dayB-validate=7: GUARD HEAD GUARD validate-prechecks.sql SHOW GUARD d3-owner-checks.sql '
-[ "$(cat "$T/calls")" = "$exp_calls" ] && ok "T-CALLS: exact psql call count and order per phase (dayA 4, dayB 4, dayA-post 5, dayB-post 13, dayC-w3t-verify 5, dayB-validate 7)" || ko "T-CALLS: $(tr '\n' '|' < "$T/calls")"
+dayB-validate=8: GUARD rd8-catalog-preview.sql HEAD GUARD validate-prechecks.sql SHOW GUARD d3-owner-checks.sql '
+[ "$(cat "$T/calls")" = "$exp_calls" ] && ok "T-CALLS: exact psql call count and order per phase (dayA 4, dayB 4, dayA-post 5, dayB-post 13, dayC-w3t-verify 5, dayB-validate 8)" || ko "T-CALLS: $(tr '\n' '|' < "$T/calls")"
 
 # Compare parity (Security): the wrapper's d3 verdict equals Data's reference compare
 # (fixtures/dayb-post/d3-baseline-compare.ref.sh, sha ac495d75) on healthy and NO-GO outputs.
@@ -793,6 +827,9 @@ pin_edit scripts/db/dayc/validate-prechecks.sql dayC-w3t-verify 'validate-preche
 pin_edit scripts/db/d3-owner-checks.sql dayB-post 'd3-owner-checks.sql is not the pinned file; stopped.'
 pin_edit scripts/db/dayc/d3-owner-checks.dayB-post.exact dayB-post 'a d3 baseline file is not the pinned file; stopped.'
 pin_edit scripts/db/dayc/d3-owner-checks.dayB-post.shapes dayB-post 'a d3 baseline file is not the pinned file; stopped.'
+WARGS=(--validate-stage dayB-preW3)
+pin_edit scripts/db/dayc/rd8-catalog-preview.sql dayB-validate 'R-D8 catalog preview (rd8-catalog-preview.sql) is not the pinned gated file; stopped.'
+WARGS=()
 pin_edit 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql' dayB-post 'is not the gated fa3c6c86 file; stopped.'
 mk_pinrepo; rm "$R2/scripts/db/dayc/d3-owner-checks.dayB-post.shapes"
 MUST='a d3 baseline file is missing, empty or a symlink' MUSTNOT='get-access-token' RUNROOT="$R2" check "(T-PIN-BASE) a missing d3 baseline exits 2 before any token" 2 "${DBP[@]}"
@@ -836,6 +873,16 @@ MUST='W3T_SQL_FILE must be scripts/db/dayc/w3t-verify-1036.sql' MUSTNOT='get-acc
 MUST='VALIDATE_SQL_FILE must be scripts/db/dayc/validate-prechecks.sql' MUSTNOT='get-access-token' check "VALIDATE_SQL_FILE other path exits 2" 2 "${DCV[@]}" VALIDATE_SQL_FILE=scripts/db/dayc/../dayc/validate-prechecks.sql
 MUST='W3T_PIN_FILE is invalid' MUSTNOT='get-access-token' check "W3T_PIN_FILE with .. exits 2" 2 "${DCV[@]}" W3T_PIN_FILE=scripts/db/../db/dayc/w3t-verify-1036.sha256
 MUST='VALIDATE_PIN_FILE is invalid' MUSTNOT='get-access-token' check "VALIDATE_PIN_FILE with .. exits 2" 2 "${DCV[@]}" VALIDATE_PIN_FILE=scripts/../scripts/db/dayc/validate-prechecks.sha256
+# R-D8/G-8 preview seam: TF_BUILD refusals, exact paths, and a healthy pinned-defaults run.
+WARGS=(--validate-stage dayB-preW3)
+for v in 'RD8_SQL_FILE=scripts/db/dayc/validate-prechecks.sql' "RD8_PIN_FILE=$T/x.sha256"; do
+  MUST="${v%%=*} is pinned for CI and was overridden" MUSTNOT='get-access-token' check_ci "TF_BUILD (T-CI-OVR-NEW): ${v%%=*} override is refused" 2 RELEASE_PRECHECKS_PHASE=dayB-validate "$v"
+done
+MUST='RD8_SQL_FILE must be scripts/db/dayc/rd8-catalog-preview.sql' MUSTNOT='get-access-token' check "RD8_SQL_FILE other path exits 2" 2 "${DBV[@]}" RD8_SQL_FILE=./scripts/db/dayc/rd8-catalog-preview.sql
+MUST='RD8_PIN_FILE is invalid' MUSTNOT='get-access-token' check "RD8_PIN_FILE with .. exits 2" 2 "${DBV[@]}" RD8_PIN_FILE=scripts/db/../db/dayc/rd8-catalog-preview.sha256
+rc="$(run_ci "${DBV[@]}")"
+[ "$rc" = 0 ] && grep -q 'dayB-validate (dayB-preW3) passed' "$T/out" && ok "TF_BUILD: dayB-validate passes with the pinned R-D8 defaults" || ko "TF_BUILD dayB-validate (exit $rc)"
+WARGS=()
 rc="$(run_ci "${DCV[@]}")"
 [ "$rc" = 0 ] && grep -q 'validate-prechecks (dayC) passed' "$T/out" && ok "TF_BUILD: dayC-w3t-verify passes with the pinned defaults" || ko "TF_BUILD dayC (exit $rc)"
 rc="$(run_ci "${DBP[@]}")"

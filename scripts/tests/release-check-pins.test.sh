@@ -35,7 +35,8 @@ for pair in CAR_SHA:scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql 
             D3_SHA:scripts/db/d3-owner-checks.sql \
             W3T_SHA:scripts/db/dayc/w3t-verify-1036.sql \
             D3_EXACT_SHA:scripts/db/dayc/d3-owner-checks.dayB-post.exact \
-            D3_SHAPES_SHA:scripts/db/dayc/d3-owner-checks.dayB-post.shapes; do
+            D3_SHAPES_SHA:scripts/db/dayc/d3-owner-checks.dayB-post.shapes \
+            RD8_SHA:scripts/db/dayc/rd8-catalog-preview.sql; do
   c="PINNED_${pair%%:*}"; f="${pair#*:}"; v="$(const "$c")"
   case "$v" in
     PLACEHOLDER-*)
@@ -60,7 +61,8 @@ for lit in PINNED_CAR_SHA:fa3c6c862ebd8fa044fed26cef9d9fb7c839de0cca767da2f42a73
            PINNED_W3T_SHA:76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c \
            PINNED_D3_EXACT_SHA:fefa7021bee89f8824433f486568e5fad205d46063ba620eda405581d0a32895 \
            PINNED_D3_SHAPES_SHA:61b8a3bc3367c9bfc66e47d2a969e65dae2efa08c47676fec26d85f85d5f9419 \
-           PINNED_SCAN_SHA:25b0123733a40696d30e757cb3bb8457e71c95cb1d50037a6244463f4047fba3; do
+           PINNED_SCAN_SHA:25b0123733a40696d30e757cb3bb8457e71c95cb1d50037a6244463f4047fba3 \
+           PINNED_RD8_SHA:0ca0b87fcae4848ea1baa66b06db2bba930c4df5930d542e57751a47fd7a8b3e; do
   [ "$(const "${lit%%:*}")" = "${lit#*:}" ] && ok "${lit%%:*} is the approved literal ${lit#*:}" || ko "${lit%%:*} is not the approved ${lit#*:}"
 done
 echo "release-check-pins: $pass passed, $fail failed ($pending PENDING placeholder pins)"

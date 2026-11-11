@@ -19,10 +19,11 @@
 # then the byte copy scripts/db/dayc/validate-prechecks.sql (VB1/VB1c re-run, "before W4"). No d3.
 # Phase dayB-validate (Day B 07:35 before W3, Day B VB1 slot after W3, Day C run 0): REQUIRES the
 # literal argv `--validate-stage dayB-preW3|dayB-postW3|dayC-run0` (no default; missing/invalid exits 2
-# before the token). Order: session guard, exact history-head check for the stage (one
-# head|<id>|rows|<n> line, whole-line compare against wrapper constants), validate-prechecks with
-# VB1c 'not created yet' required, then d3-owner-checks judged on S02/S05 only (pinned shapes).
-# Branches only on the parameter, never on live data.
+# before the token). Order: session guard, then the pinned R-D8/G-8 catalog-rows preview (preW3: >0
+# is NO-GO before any other check; postW3/run0: INFO only, never a verdict on the rows), the exact
+# history-head check for the stage (one head|<id>|rows|<n> line, whole-line compare against wrapper
+# constants), validate-prechecks with VB1c 'not created yet' required, then d3-owner-checks judged on
+# S02/S05 only (pinned shapes). Branches only on the parameter, never on live data.
 #
 # Auth: same as check-table-owners.sh (AzureCLI@2 session, Entra token as
 # password, admin name looked up by the token's oid). The token only lives in
@@ -142,6 +143,22 @@ W2_HEAD_ROWS=45
 W3_TARGET_MIGRATION_ID='20261103140000_AddWebhookEventsPlatformProviderReferenceUnique'
 W3_TARGET_ROWS=67
 HISTORY_HEAD_SQL="SELECT 'head|'||coalesce(max(\"MigrationId\"),'')||'|rows|'||count(*) FROM public.\"__EFMigrationsHistory\""
+# R-D8 / G-8 hard gate (Data condition 5 / PR-2; release-plan G-8). A read-only preview of the
+# catalog rows created between the Day A wave and Day B: rows still at the AddCatalogOwnership
+# default that a re-run of AddCatalogOwnership.BackfillSql (as the migrator) would now store-own.
+# Runs in the dayB-validate phase only, by validateStage:
+#   * dayB-preW3: >0 is NO-GO (fixed text), before the history-head check and before any
+#     go/no-go #1; the backfill must be re-run as the migrator first.
+#   * dayB-postW3 / dayC-run0: INFO only. The rows never produce a GO/NO-GO verdict; a non-zero
+#     count emits the single ADO SucceededWithIssues notification literal (INFO, still GO).
+# The preview SQL is a pinned file (its .sha256 and this hard-coded sha, both checked before any
+# token). It is a SELECT-only read-only query, and no SQL or query output ever enters a ##vso line.
+PINNED_RD8_SQL_FILE='scripts/db/dayc/rd8-catalog-preview.sql'
+PINNED_RD8_PIN_FILE='scripts/db/dayc/rd8-catalog-preview.sha256'
+PINNED_RD8_SHA='0ca0b87fcae4848ea1baa66b06db2bba930c4df5930d542e57751a47fd7a8b3e'
+RD8_LINE_ERE='^rd8\|catalog_rows\|[0-9]+$'
+# A single fixed notification literal for the non-preW3 stages (INFO only; the rows are never a verdict).
+RD8_INFO_NOTICE='##vso[task.complete result=SucceededWithIssues;]'
 # azure-pipelines.yml's validateStage placeholder for every phase except dayB-validate (see the yml
 # comment: ADO cannot start a CI/PR run of a parameter without a default). It is never a valid stage.
 VALIDATE_STAGE_NOT_SET='notSet'
@@ -187,6 +204,8 @@ W3T_SQL_FILE="${W3T_SQL_FILE:-$PINNED_W3T_SQL_FILE}"
 W3T_PIN_FILE="${W3T_PIN_FILE:-$PINNED_W3T_PIN_FILE}"
 VALIDATE_SQL_FILE="${VALIDATE_SQL_FILE:-$PINNED_VALIDATE_SQL_FILE}"
 VALIDATE_PIN_FILE="${VALIDATE_PIN_FILE:-$PINNED_VALIDATE_PIN_FILE}"
+RD8_SQL_FILE="${RD8_SQL_FILE:-$PINNED_RD8_SQL_FILE}"
+RD8_PIN_FILE="${RD8_PIN_FILE:-$PINNED_RD8_PIN_FILE}"
 EXPECTED_MIGRATOR="${EXPECTED_MIGRATOR:-$PINNED_EXPECTED_MIGRATOR}"
 EXPECTED_MIGRATOR_OID="${EXPECTED_MIGRATOR_OID:-$PINNED_EXPECTED_MIGRATOR_OID}"
 EXPECTED_API_LOGIN="${EXPECTED_API_LOGIN:-$PINNED_EXPECTED_API_LOGIN}"
@@ -226,6 +245,8 @@ if [ -n "${TF_BUILD:-}" ]; then
   [ "$W3T_PIN_FILE" = "$PINNED_W3T_PIN_FILE" ] || refuse_override W3T_PIN_FILE
   [ "$VALIDATE_SQL_FILE" = "$PINNED_VALIDATE_SQL_FILE" ] || refuse_override VALIDATE_SQL_FILE
   [ "$VALIDATE_PIN_FILE" = "$PINNED_VALIDATE_PIN_FILE" ] || refuse_override VALIDATE_PIN_FILE
+  [ "$RD8_SQL_FILE" = "$PINNED_RD8_SQL_FILE" ] || refuse_override RD8_SQL_FILE
+  [ "$RD8_PIN_FILE" = "$PINNED_RD8_PIN_FILE" ] || refuse_override RD8_PIN_FILE
   [ "$EXPECTED_MIGRATOR" = "$PINNED_EXPECTED_MIGRATOR" ] || refuse_override EXPECTED_MIGRATOR
   [ "$EXPECTED_MIGRATOR_OID" = "$PINNED_EXPECTED_MIGRATOR_OID" ] || refuse_override EXPECTED_MIGRATOR_OID
   [ "$EXPECTED_API_LOGIN" = "$PINNED_EXPECTED_API_LOGIN" ] || refuse_override EXPECTED_API_LOGIN
@@ -296,6 +317,11 @@ case "$VALIDATE_SQL_FILE" in
 esac
 [[ "$W3T_PIN_FILE" == *".."* ]] && { echo "##vso[task.logissue type=error]W3T_PIN_FILE is invalid." >&2; exit 2; }
 [[ "$VALIDATE_PIN_FILE" == *".."* ]] && { echo "##vso[task.logissue type=error]VALIDATE_PIN_FILE is invalid." >&2; exit 2; }
+case "$RD8_SQL_FILE" in
+  scripts/db/dayc/rd8-catalog-preview.sql) ;;
+  *) echo "##vso[task.logissue type=error]RD8_SQL_FILE must be scripts/db/dayc/rd8-catalog-preview.sql." >&2; exit 2 ;;
+esac
+[[ "$RD8_PIN_FILE" == *".."* ]] && { echo "##vso[task.logissue type=error]RD8_PIN_FILE is invalid." >&2; exit 2; }
 
 command -v "$PSQL" >/dev/null || { echo "##vso[task.logissue type=error]psql not found on this agent (install postgresql-client)." >&2; exit 1; }
 neutralize() { sed -u 's/##\([vV][sS][oO]\)/#~#\1/g; s/##\[/#~#[/g'; }
@@ -350,6 +376,7 @@ CAR_COPY=""
 SCAN_COPY=""
 W3T_COPY=""
 VALIDATE_COPY=""
+RD8_COPY=""
 D3_EXACT_COPY=""
 D3_SHAPES_COPY=""
 if [ "$phase" = dayA-post ]; then
@@ -393,6 +420,10 @@ elif [ "$phase" = dayB-validate ]; then
   prepare_kit "$VALIDATE_SQL_FILE" "$VALIDATE_PIN_FILE" "validate-prechecks.sql" VALIDATE_COPY
   [ "$(sha256sum -- "$VALIDATE_COPY" | awk '{print $1}')" = "$PINNED_VALIDATE_SHA" ] \
     || { echo "##vso[task.logissue type=error]validate-prechecks.sql is not the 2135 kit file; stopped." >&2; exit 2; }
+  # R-D8/G-8 preview: pinned SQL + hard-coded sha, both before the token (like every other check).
+  prepare_kit "$RD8_SQL_FILE" "$RD8_PIN_FILE" "rd8-catalog-preview.sql" RD8_COPY
+  [ "$(sha256sum -- "$RD8_COPY" | awk '{print $1}')" = "$PINNED_RD8_SHA" ] \
+    || { echo "##vso[task.logissue type=error]R-D8 catalog preview (rd8-catalog-preview.sql) is not the pinned gated file; stopped." >&2; exit 2; }
 elif [ "$phase" = dayC-w3t-verify ]; then
   prepare_kit "$W3T_SQL_FILE" "$W3T_PIN_FILE" "w3t-verify-1036.sql" W3T_COPY
   prepare_kit "$VALIDATE_SQL_FILE" "$VALIDATE_PIN_FILE" "validate-prechecks.sql" VALIDATE_COPY
@@ -847,6 +878,35 @@ elif [ "$phase" = dayC-w3t-verify ]; then
   run_validate dayC
 elif [ "$phase" = dayB-validate ]; then
   # ---- dayB-validate (validateStage is a closed, already-validated value; never derived from the DB) ----
+  # 0) R-D8 / G-8 hard gate (Data condition 5 / PR-2). Read-only preview of the catalog rows
+  #    created between the Day A wave and Day B, through the verified pinned copy before any other
+  #    check. dayB-preW3: >0 is NO-GO before the history-head check (and before any go/no-go #1).
+  #    dayB-postW3 / dayC-run0: INFO only; a non-zero count emits the single SucceededWithIssues
+  #    notification literal and the run stays GO. No SQL or query output in any ##vso line.
+  echo "== R-D8/G-8 preview ($validate_stage): catalog rows created after the Day A wave" | neutralize
+  set +e; rd8_out="$(run_psql_ro -At -f "$RD8_COPY")"; rd8_rc=$?; set -e
+  rd8_line="$(printf '%s\n' "$rd8_out" | grep -v -e '^$' || true)"
+  rd8_n=""
+  if [ "$rd8_rc" -eq 0 ] && [ "$(grep -c . <<<"$rd8_line")" = 1 ] && grep -Eqx -- "$RD8_LINE_ERE" <<<"$rd8_line"; then
+    rd8_n="${rd8_line##*|}"
+  fi
+  # Verdict first (query error, no row, extra rows or any other shape = fail closed), then the log.
+  printf 'R-D8 catalog preview (rc=%s, rows=%s): %s\n' "$((rd8_rc))" "${rd8_n:-unknown}" \
+    "$(printf '%s' "$rd8_line" | head -c 200 | tr '\n' ' ' | tr -c '[:print:]' '?')" | neutralize || true
+  if [ -z "$rd8_n" ]; then
+    echo "##vso[task.logissue type=error]R-D8/G-8 catalog preview did not return exactly one rd8|catalog_rows|<n> line; stopped. NO-GO." >&2; exit 1
+  fi
+  if [ "$validate_stage" = dayB-preW3 ]; then
+    if [ "$rd8_n" -gt 0 ]; then
+      echo "##vso[task.logissue type=error]G-8/R-D8: catalog rows created after the Day A wave need AddCatalogOwnership.BackfillSql re-run as the migrator before W3. NO-GO." >&2; exit 1
+    fi
+    echo "R-D8/G-8 preview: 0 catalog rows created after the Day A wave; no AddCatalogOwnership.BackfillSql re-run needed" | neutralize
+  else
+    echo "R-D8/G-8 preview: $rd8_n catalog rows created after the Day A wave (INFO only at $validate_stage; never a GO/NO-GO verdict on the rows)" | neutralize
+    if [ "$rd8_n" -gt 0 ]; then
+      printf '%s\n' "$RD8_INFO_NOTICE"
+    fi
+  fi
   # 1) Exact history head for the stage (the session guard above already ran as the first db call).
   case "$validate_stage" in
     dayB-preW3) exp_head="head|$W2_HEAD_MIGRATION_ID|rows|$W2_HEAD_ROWS" ;;
@@ -884,7 +944,7 @@ elif [ "$phase" = dayB-validate ]; then
   fi
   if [ "$(grep -c '^NOTICE:  S02 ' <<<"$d3_n" || true)" != 1 ] || [ "$(grep -cxE -- "$D3_S02_ERE" <<<"$d3_n" || true)" != 1 ] \
      || [ "$(grep -c '^NOTICE:  S05 ' <<<"$d3_n" || true)" != 1 ] || [ "$(grep -cxE -- "$D3_S05_ERE" <<<"$d3_n" || true)" != 1 ]; then
-    echo "##vso[task.logissue type=error]d3 S02/S05 pin mismatch; STOP, re-pin before M57" >&2; exit 1
+    echo "##vso[task.logissue type=error]d3 S02/S05 pin mismatch; STOP, escalate to Data and Security" >&2; exit 1
   fi
   echo "d3 S02/S05 match the pinned shapes as $user" | neutralize
   echo "dayB-validate ($validate_stage) passed as $user" | neutralize
