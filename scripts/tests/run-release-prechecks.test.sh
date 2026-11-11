@@ -32,6 +32,8 @@ post_fixture() { # $1 = the WARNING line(s) block (may be empty)
 }
 POST_PASS="$(post_fixture "${PP}${WARN_LINE}")"
 GA_PASS="$(printf '%s' "$SP_TABLE"; printf '%s\n' '' ' what | kind | obj | col | priv ' '------+------+-----+-----+------' '(0 rows)' '' 'DO' 'GRANT ASSERTIONS PASSED' 'ROLLBACK')"
+# dayB-post fixtures (scripts/tests/fixtures/dayb-post/README.md): the healthy session guard row.
+GUARD_OK=$'                     session_guard                     \n-------------------------------------------------------\n SESSION-GUARD su=off sess_su=f ci= tpi= texp= ttoday=\n(1 row)\n'
 mkdir -p "$T/bin"
 cat > "$T/bin/az" <<SH
 #!/usr/bin/env bash
@@ -59,9 +61,15 @@ echo "ENV_PGPASSWORD=$PGPASSWORD ENV_PGSSLMODE=$PGSSLMODE ENV_PGSSLROOTCERT=$PGS
 # dayA-post: route by the -f file (release-postchecks / grant-assertions); else the call order.
 f=""; prev=""
 for a in "$@"; do [ "$prev" = "-f" ] && f="$a"; prev="$a"; done
+# dayB-post: the session guard row (psql -c before -f, same session) comes first.
+case "$*" in *"-c SELECT 'SESSION-GUARD"*) [ -z "${GUARD_OUT:-}" ] || printf '%s\n' "$GUARD_OUT" ;; esac
 case "$f" in
+  */check-app-role@3e4ad07a-strict-followup.sql) [ -z "${CAR_OUT:-}" ] || printf '%s\n' "$CAR_OUT"; exit "${CAR_EXIT:-0}" ;;
   */release-postchecks.sql) [ -z "${POST_OUT:-}" ] || printf '%s\n' "$POST_OUT"; exit "${POST_EXIT:-0}" ;;
   */grant-assertions.sql) [ -z "${GA_OUT:-}" ] || printf '%s\n' "$GA_OUT"; exit "${GA_EXIT:-0}" ;;
+  */w3t-verify-1036.sql) [ -z "${W3T_OUT:-}" ] || printf '%s\n' "$W3T_OUT"; exit "${W3T_EXIT:-0}" ;;
+  */validate-prechecks.sql) [ -z "${VAL_OUT:-}" ] || printf '%s\n' "$VAL_OUT"; exit "${VAL_EXIT:-0}" ;;
+  */d3-owner-checks.sql) if [ -n "${D3_OUT:-}" ]; then printf '%s\n' "$D3_OUT"; exit "${D3_EXIT:-0}"; fi ;;
 esac
 if [ "$n" -eq 1 ]; then
   [ -z "${PSQL_OUT:-}" ] || printf '%s\n' "$PSQL_OUT"
@@ -73,7 +81,7 @@ SH
 chmod +x "$T/bin/"*
 ok() { pass=$((pass+1)); echo "ok   $1"; }
 ko() { fail=$((fail+1)); echo "FAIL $1"; sed "s/$MARK/<TOKEN>/g; s/^/     /" "$T/out"; }
-run() { : > "$T/log"; rm -f "$T/log.n"; (cd "$ROOT" && env -i PATH="/usr/bin:/bin" LOG="$T/log" AZ="$T/bin/az" PSQL="$T/bin/psql" AZURE_RESOURCE_GROUP=rg RELEASE_PRECHECKS_PHASE=dayB PSQL_OUT="$PASS_OUT" PSQL_OUT2="$D3_PASS" POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" "$@" scripts/deploy/run-release-prechecks.sh) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
+run() { : > "$T/log"; rm -f "$T/log.n"; (cd "${RUNROOT:-$ROOT}" && env -i PATH="/usr/bin:/bin" LOG="$T/log" AZ="$T/bin/az" PSQL="$T/bin/psql" AZURE_RESOURCE_GROUP=rg RELEASE_PRECHECKS_PHASE=dayB PSQL_OUT="$PASS_OUT" PSQL_OUT2="$D3_PASS" POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" GUARD_OUT="$GUARD_OK" "$@" scripts/deploy/run-release-prechecks.sh) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
 check() { local name="$1" want="$2"; shift 2; local rc; rc="$(run "$@")"; local good=1
   [ "$rc" = "$want" ] || good=0
   [ -z "${MUST:-}" ] || grep -qE -- "$MUST" "$T/out" || good=0
@@ -148,7 +156,7 @@ MUST='psql not found' check "missing psql exits 1" 1 PSQL=/nonexistent/psql
 # Under TF_BUILD the AZ/PSQL seams are refused, so put the stubs on PATH under their real names.
 run_ci() {
   : > "$T/log"; rm -f "$T/log.n"
-  (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log"     AZURE_RESOURCE_GROUP=ArggonStoresProd RELEASE_PRECHECKS_PHASE=dayB     PSQL_OUT="$PASS_OUT" PSQL_OUT2="$D3_PASS" POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" TF_BUILD=True "$@"     scripts/deploy/run-release-prechecks.sh) >"$T/stdout" 2>&1
+  (cd "${RUNROOT:-$ROOT}" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log"     AZURE_RESOURCE_GROUP=ArggonStoresProd RELEASE_PRECHECKS_PHASE=dayB     PSQL_OUT="$PASS_OUT" PSQL_OUT2="$D3_PASS" POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" GUARD_OUT="$GUARD_OK" TF_BUILD=True "$@"     scripts/deploy/run-release-prechecks.sh) >"$T/stdout" 2>&1
   local rc=$?
   cat "$T/stdout" "$T/log" > "$T/out"
   echo $rc
@@ -449,5 +457,194 @@ seq_="$(grep '^psql ' "$T/log" | sed -E 's/.*-f [^ ]*\/([a-z0-9-]+\.sql).*/\1/; 
   && ok "dayA-post (T-A-ORDER/ARGS): postchecks, GA, SHOW search_path, d3; no admin_set_role" || ko "T-A-ORDER ($seq_, exit $rc)"
 MUST='SHOW search_path before d3-owner-checks failed' MUSTNOT='-f .*/d3-owner-checks\.sql' check "a failing SHOW search_path before d3 stops the run" 1 SHOW_EXIT=2
 
+# ======================= dayB-post (Day C, after W4/M57) and dayC-w3t-verify =======================
+# ADDENDUM-dayB-post (e2b3794) + ADDENDUM-2 (ff8c5d32). Fixtures: scripts/tests/fixtures/dayb-post/.
+FX="$ROOT/scripts/tests/fixtures/dayb-post"
+GA_B="$(cat "$FX/ga_dayb.txt")"; CAR_H="$(cat "$FX/car_healthy.txt")"
+P07_ACC="$(cat "$FX/p07_accepted.txt")"; P07_PASS="$(cat "$FX/p07_pass.txt")"
+D3_H="$(cat "$FX/d3_post_w4.txt")"; D3_H2="$(cat "$FX/d3_post_w4_rerun.txt")"
+W3T_H="$(cat "$FX/w3t_healthy.txt")"; VAL_B="$(cat "$FX/validate_dayb.txt")"; VAL_C="$(cat "$FX/validate_dayc.txt")"
+GUARD_SU=$'                     session_guard                     \n-------------------------------------------------------\n SESSION-GUARD su=on sess_su=t ci=1 tpi=on texp= ttoday=\n(1 row)\n'
+GUARD_TM=$'                     session_guard                     \n-------------------------------------------------------\n SESSION-GUARD su=off sess_su=f ci=1 tpi= texp= ttoday=\n(1 row)\n'
+# The repo wrapper carries PLACEHOLDER pins for Data's revised w3t-verify and d3 baselines: both
+# phases must fail closed (exit 2, no token) there.
+MUST='w3t-verify-1036.sql (is missing or unreadable|sha256 pin is missing|is not the gated file)' MUSTNOT='get-access-token' check "dayC-w3t-verify: placeholder/missing w3t pin fails closed before any token (repo head)" 2 RELEASE_PRECHECKS_PHASE=dayC-w3t-verify
+grep -q "^PINNED_W3T_SHA='PLACEHOLDER-" "$ROOT/scripts/deploy/run-release-prechecks.sh" && echo "note PENDING: PINNED_W3T_SHA is a PLACEHOLDER (awaiting Data's revised w3t-verify-1036.sql)"
+grep -q "^PINNED_D3_EXACT_SHA='PLACEHOLDER-" "$ROOT/scripts/deploy/run-release-prechecks.sh" && echo "note PENDING: PINNED_D3_{EXACT,SHAPES}_SHA are PLACEHOLDERs (awaiting Data's revised d3 baselines)"
+# Scratch repo copy with the stand-in files and the wrapper's placeholder constants pinned to them.
+NR="$T/repo-new"
+mk_newrepo() {
+  rm -rf "$NR"; mkdir -p "$NR/scripts"; cp -R "$ROOT/scripts/deploy" "$ROOT/scripts/db" "$NR/scripts/"
+  local W="$NR/scripts/db/dayc/w3t-verify-1036.sql" E="$NR/scripts/db/dayc/d3-owner-checks.dayB-post.exact" S="$NR/scripts/db/dayc/d3-owner-checks.dayB-post.shapes"
+  [ -f "$W" ] || cp "$FX/w3t-verify-1036.test.sql" "$W"
+  [ -f "$E" ] || cp "$FX/d3_baseline.test.exact" "$E"
+  [ -f "$S" ] || cp "$FX/d3_baseline.test.shapes" "$S"
+  [ -f "$NR/scripts/db/dayc/w3t-verify-1036.sha256" ] || (cd "$NR" && sha256sum scripts/db/dayc/w3t-verify-1036.sql > scripts/db/dayc/w3t-verify-1036.sha256)
+  sed -i -E "s/^PINNED_W3T_SHA='PLACEHOLDER-[^']*'/PINNED_W3T_SHA='$(sha256sum "$W" | cut -d' ' -f1)'/; s/^PINNED_D3_EXACT_SHA='PLACEHOLDER-[^']*'/PINNED_D3_EXACT_SHA='$(sha256sum "$E" | cut -d' ' -f1)'/; s/^PINNED_D3_SHAPES_SHA='PLACEHOLDER-[^']*'/PINNED_D3_SHAPES_SHA='$(sha256sum "$S" | cut -d' ' -f1)'/" "$NR/scripts/deploy/run-release-prechecks.sh"
+}
+mk_newrepo
+export RUNROOT="$NR"
+DBP=(RELEASE_PRECHECKS_PHASE=dayB-post "GA_OUT=$GA_B" "CAR_OUT=$CAR_H" "POST_OUT=$P07_ACC" "D3_OUT=$D3_H")
+DCV=(RELEASE_PRECHECKS_PHASE=dayC-w3t-verify "W3T_OUT=$W3T_H" "VAL_OUT=$VAL_C")
+seq_of() { grep '^psql ' "$T/log" | sed -E 's/.*-f [^ ]*\/([A-Za-z0-9@._-]+\.sql).*/\1/; s/.*-c SHOW search_path.*/SHOW/' | tr '\n' ' '; }
+
+# --- dayB-post healthy (T-B-HEALTHY-ACC / -PASS), order, argv, PGOPTIONS ---
+MUST='d3-owner-checks matched the committed baseline' check "dayB-post (T-B-HEALTHY-ACC): GA, check-app-role, postchecks (P07 ACCEPTED), d3 baseline pass (rc 0)" 0 "${DBP[@]}"
+no_leak "dayB-post pass"
+s_="$(seq_of)"
+[ "$s_" = "SHOW grant-assertions.sql SHOW check-app-role@3e4ad07a-strict-followup.sql SHOW release-postchecks.sql SHOW d3-owner-checks.sql " ] \
+  && ok "dayB-post: order SHOW, GA, SHOW, CAR, SHOW, postchecks, SHOW, d3 (no release-prechecks)" || ko "dayB-post order ($s_)"
+MUST='d3-owner-checks matched the committed baseline' check "dayB-post (T-B-HEALTHY-PASS): P07 PASS form also passes" 0 "${DBP[@]}" "POST_OUT=$P07_PASS"
+# T-D3-ARGV: exact argv of the d3 call; its SHOW search_path is the call right before it.
+rc="$(run "${DBP[@]}")"
+d3_line="$(grep -E '^psql .*-f [^ ]*/d3-owner-checks\.sql' "$T/log")"
+kd="$(sed -E 's/.*-f ([^ ]*)\/d3-owner-checks\.sql.*/\1/' <<<"$d3_line")"
+want_d3="psql -X -v ON_ERROR_STOP=1 -c $(sed -n "s/^SESSION_GUARD_SQL=\"\(.*\)\"$/\1/p" "$ROOT/scripts/deploy/run-release-prechecks.sh") -v migrator=github-actions-arggonstores -v api_login=api_identity-zte5gyclyjcfe -f $kd/d3-owner-checks.sql -h postgres-zte5gyclyjcfe.postgres.database.azure.com -p 5432 -U github-actions-arggonstores -d stores"
+[ "$rc" = 0 ] && [ "$(grep -c -- '-f [^ ]*/d3-owner-checks\.sql' "$T/log")" = 1 ] && [ "$d3_line" = "$want_d3" ] \
+  && [ "$(grep '^psql ' "$T/log" | tail -2 | head -1 | grep -c -- '-c SHOW search_path')" = 1 ] \
+  && ok "dayB-post (T-D3-ARGV): d3 argv is exactly guard + -v migrator + -v api_login (constant) + -f kitdir copy; SHOW comes right before" || ko "T-D3-ARGV ($d3_line)"
+EXPECTED_API_LOGIN_T=x; MUST='d3-owner-checks matched the committed baseline' check "dayB-post: EXPECTED_API_LOGIN override does not reach d3 (constant api_login)" 0 "${DBP[@]}" EXPECTED_API_LOGIN=other_login
+grep -E -- '-f [^ ]*/d3-owner-checks\.sql' "$T/log" | grep -q -- '-v api_login=api_identity-zte5gyclyjcfe' && ok "dayB-post: d3 api_login stays the wrapper constant" || ko "d3 api_login constant"
+rc="$(run "${DBP[@]}")"
+n_ro="$(grep -c '^ENV_PGPASSWORD=.* ENV_PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=120s -c lock_timeout=2s ENV_PGHOSTADDR' "$T/log" || true)"
+n_car="$(grep -c 'ENV_PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=60s -c lock_timeout=2s -c search_path=pg_catalog,public,pg_temp ENV_' "$T/log" || true)"
+[ "$n_ro" = 2 ] && [ "$n_car" = 2 ] && ok "dayB-post (T-PGOPTS): d3 + its SHOW at 120s; check-app-role + its SHOW at 60s with session search_path" || ko "dayB-post PGOPTIONS (ro $n_ro, car $n_car)"
+grep -qE '^psql call d3-owner-checks\.sql rc=0 elapsed_ms=[0-9]+$' "$T/stdout" && grep -qE '^psql call grant-assertions\.sql rc=0 elapsed_ms=[0-9]+$' "$T/stdout" \
+  && [ "$(grep -cE '^psql call (inline|[A-Za-z0-9@._-]+\.sql) rc=[0-9]+ elapsed_ms=[0-9]+$' "$T/stdout")" = 8 ] \
+  && ok "dayB-post: elapsed time logged per psql call, fixed format (8 calls)" || ko "dayB-post elapsed log"
+if grep -E '^psql .*-f [^ ]*/(grant-assertions|check-app-role@3e4ad07a-strict-followup|release-postchecks)\.sql' "$T/log" | grep -qE 'admin_set_role|api_login|db_scripts_login'; then
+  ko "dayB-post (T-B-NO-ADMINSETROLE): GA/CAR/P07 argv carries admin_set_role/api_login/db_scripts_login"
+else ok "dayB-post (T-B-NO-ADMINSETROLE): GA/CAR/P07 get -v migrator only"; fi
+[ "$(grep -c '^psql ' "$T/log")" = 8 ] && ! grep -v '^ENV_' "$T/log" | grep -q "$MARK" && [ "$(grep -c "^ENV_PGPASSWORD=$TOKEN " "$T/log")" = 8 ] \
+  && ok "dayB-post (T-B-ARGV): token in no argv of the 8 psql calls, only in PGPASSWORD" || ko "T-B-ARGV"
+
+# --- d3 baseline (T-D3-BASE-OK / -NEG) ---
+D3_REORD="$( { grep 'NOTICE:' <<<"$D3_H"; grep -v 'NOTICE:' <<<"$D3_H"; } )"
+MUST='d3-owner-checks matched the committed baseline' check "dayB-post (T-D3-BASE-OK): rerun output (proof 34) matches" 0 "${DBP[@]}" "D3_OUT=$D3_H2"
+MUST='d3-owner-checks matched the committed baseline' check "dayB-post (T-D3-BASE-OK): NOTICE/stdout interleave reordered still matches" 0 "${DBP[@]}" "D3_OUT=$D3_REORD"
+MUST='differs from the committed baseline \(exact line\)' check "dayB-post (T-D3-BASE-NEG): one exact line changed is NO-GO" 1 "${DBP[@]}" "D3_OUT=${D3_H/createrole=true, arggon_app/createrole=false, arggon_app}"
+MUST='differs from the committed baseline \(shape line\)' check "dayB-post (T-D3-BASE-NEG): a shape detail containing | is NO-GO" 1 "${DBP[@]}" "D3_OUT=${D3_H/S01 api login in no pg_\* predefined role | PASS | none/S01 api login in no pg_* predefined role | PASS | none | x}"
+MUST='printed WARNING, ERROR or FAIL' check "dayB-post (T-D3-BASE-NEG): D13 FAIL is NO-GO" 1 "${DBP[@]}" "D3_OUT=${D3_H/D13 api login not superuser\/azure_pg_admin | INFO/D13 api login not superuser/azure_pg_admin | FAIL}"
+MUST='NOTICE lines outside the committed baseline' check "dayB-post (T-D3-BASE-NEG): a 22nd NOTICE is NO-GO" 1 "${DBP[@]}" "D3_OUT=$D3_H"$'\nNOTICE:  D99 extra | PASS | x'
+MUST='differs from the committed baseline' check "dayB-post (T-D3-BASE-NEG): a duplicated exact line is NO-GO" 1 "${DBP[@]}" "D3_OUT=$D3_H"$'\nNOTICE:  D09 migrator CREATE on public | PASS | true | expected: true'
+MUST='differs from the committed baseline' check "dayB-post (T-D3-BASE-NEG): strict 1 output is NO-GO" 1 "${DBP[@]}" "D3_OUT=${D3_H//strict 0/strict 1}"
+MUST='d3-owner-checks psql exited non-zero' check "dayB-post: d3 psql rc 3 is NO-GO" 1 "${DBP[@]}" D3_EXIT=3
+MUST='printed WARNING' check "dayB-post: a WARNING in d3 is NO-GO" 1 "${DBP[@]}" "D3_OUT=$D3_H"$'\n'"$WARN_LINE"
+MUST='SHOW search_path before a Day C check failed' MUSTNOT='^psql .*-f ' check "dayB-post: a failing logged SHOW search_path stops the run before any check" 1 "${DBP[@]}" SHOW_EXIT=2
+
+# --- session guard (D2(c) and P2-1) ---
+MUST='session was a superuser or had Day C test mode set' check "dayB-post: superuser guard row on GA/CAR/P07 is NO-GO" 1 "${DBP[@]}" "GUARD_OUT=$GUARD_SU"
+MUST='session was a superuser or had Day C test mode set' check "dayB-post: test-mode guard row (ci=1) is NO-GO" 1 "${DBP[@]}" "GUARD_OUT=$GUARD_TM"
+MUST='did not print its session guard row exactly once' check "dayB-post: missing guard row is NO-GO" 1 "${DBP[@]}" GUARD_OUT=
+MUST='did not print its guard row exactly once' check "dayB-post (P2-1): a second guard row in the d3 stream is NO-GO" 1 "${DBP[@]}" "D3_OUT=$D3_H"$'\n SESSION-GUARD su=off sess_su=f ci= tpi= texp= ttoday='
+
+# --- dayB-post content NO-GOs (T-B-*) ---
+OPT_HDR_T='NOTICE:  strict DEFINER EXECUTE: option B accepted by Gonzalo 2026-11-10 09:45 ART (#1291); expires at step 3 completion or Day C + 14 days, whichever is first (c_dayc_expiry 2026-11-26)'
+for st in GA CAR POST; do
+  case $st in GA) base="$GA_B" ;; CAR) base="$CAR_H" ;; POST) base="$P07_ACC" ;; esac
+  MUST='NO-GO for Day C' check "dayB-post (T-B-WARN): the dayA-allowed WARNING in $st is NO-GO" 1 "${DBP[@]}" "${st}_OUT=$base"$'\n'"psql:/x.sql:1: $WARN_LINE"
+  MUST='NO-GO for Day C' check "dayB-post (T-B-WARN): WARNING: mid-line in $st is NO-GO" 1 "${DBP[@]}" "${st}_OUT=$base"$'\nINFO  x WARNING: y'
+  MUST='NO-GO for Day C' check "dayB-post (T-B-OID): the migrator oid in $st is NO-GO" 1 "${DBP[@]}" "${st}_OUT=$base"$'\nNOTICE:  INFO oid fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
+done
+for st in CAR POST; do
+  case $st in CAR) base="$CAR_H" ;; POST) base="$P07_ACC" ;; esac
+  for stop in 'option B exception EXPIRED' 'requires M57 in __EFMigrationsHistory (absent)' 'option B exception inert'; do
+    MUST='NO-GO for Day C' check "dayB-post (T-B-STOPSTR): '$stop' in $st with psql rc 0 is NO-GO" 1 "${DBP[@]}" "${st}_OUT=$base"$'\nNOTICE:  strict DEFINER EXECUTE: '"$stop"
+  done
+  MUST='option B accepted header exactly once|dayc_scan stopped on the (check-app-role|postchecks \(P07\)) stream' check "dayB-post (T-B-HEADER-MISSING-$st) is NO-GO" 1 "${DBP[@]}" "${st}_OUT=$(grep -vF "$OPT_HDR_T" <<<"$base")"
+  l1="$(grep -m1 'option B L1 accepted' <<<"$CAR_H")"
+  MUST='NO-GO for Day C' check "dayB-post (T-B-LDUP): a duplicated L-line in $st is NO-GO" 1 "${DBP[@]}" "${st}_OUT=$base"$'\n'"$l1"
+  MUST='NO-GO for Day C' check "dayB-post (T-B-L31): a 31st L-line in $st is NO-GO" 1 "${DBP[@]}" "${st}_OUT=$base"$'\n'"${l1/purge_/zz_purge_}"
+done
+l1="$(grep -m1 'option B L1 accepted' <<<"$CAR_H")"
+MUST='NO-GO for Day C' check "dayB-post (T-B-LNEAR): a near-miss L-line (one space) in CAR is NO-GO" 1 "${DBP[@]}" "CAR_OUT=${CAR_H/"$l1"/"${l1/ via / via  }"}"
+MUST='NO-GO for Day C' check "dayB-post (T-B-XSTREAM): P00 on the CAR stream is NO-GO" 1 "${DBP[@]}" "CAR_OUT=$CAR_H"$'\nNOTICE:  INFO P00 phase=dayB user=github-actions-arggonstores now_utc=2026-11-12 10:50:00Z'
+MUST='NO-GO for Day C' check "dayB-post (T-B-XSTREAM): an L-line on the P07 stream is NO-GO" 1 "${DBP[@]}" "POST_OUT=$P07_ACC"$'\n'"$l1"
+MUST='check-app-role psql exited non-zero|dayc_scan stopped' check "dayB-post: check-app-role rc 3 is NO-GO" 1 "${DBP[@]}" CAR_EXIT=3
+MUST='grant-assertions dayB psql exited non-zero' MUSTNOT='-f .*/check-app-role' check "dayB-post: GA rc 3 stops before check-app-role" 1 "${DBP[@]}" GA_EXIT=3
+MUST='P01 is not the M57 head' check "dayB-post: P01 rows=98 is NO-GO" 1 "${DBP[@]}" "POST_OUT=${P07_ACC/rows=99 (expected/rows=98 (expected}"
+MUST='P00 is not phase=dayB as the migrator' check "dayB-post: P00 for another user is NO-GO" 1 "${DBP[@]}" "POST_OUT=${P07_ACC/P00 phase=dayB user=github-actions-arggonstores/P00 phase=dayB user=postgres}"
+
+# --- dayC-w3t-verify (T-C-*) ---
+MUST='validate-prechecks \(dayC\) passed' check "dayC-w3t-verify (T-C-HEALTHY): w3t-verify then validate (VB1c PASS), rc 0" 0 "${DCV[@]}"
+no_leak "dayC-w3t-verify pass"
+s_="$(seq_of)"
+[ "$s_" = "w3t-verify-1036.sql validate-prechecks.sql " ] && ok "dayC-w3t-verify: order w3t-verify, validate; no d3/prechecks/postchecks/GA" || ko "dayC order ($s_)"
+wl="$(grep -E '^psql .*-f [^ ]*/w3t-verify-1036\.sql' "$T/log")"; vl="$(grep -E '^psql .*-f [^ ]*/validate-prechecks\.sql' "$T/log")"
+[ "$(grep -oE -- '-v [^ ]+' <<<"$wl" | tr '\n' ' ')" = "-v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores " ] \
+  && [ "$(grep -oE -- '-v [^ ]+' <<<"$vl" | tr '\n' ' ')" = "-v ON_ERROR_STOP=1 " ] \
+  && grep -qF -- "-c SELECT 'SESSION-GUARD" <<<"$wl" && grep -qF -- "-c SELECT 'SESSION-GUARD" <<<"$vl" \
+  && ok "dayC-w3t-verify (T-ARGV-NEW): w3t gets only -v migrator, validate no -v (beyond psql's ON_ERROR_STOP); both send the guard" || ko "T-ARGV-NEW ($wl | $vl)"
+[ "$(grep -c '^ENV_PGPASSWORD=.* ENV_PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=120s -c lock_timeout=2s ENV_PGHOSTADDR' "$T/log")" = 2 ] \
+  && ! grep -v '^ENV_' "$T/log" | grep -q "$MARK" && ok "dayC-w3t-verify (T-PGOPTS/S3): both calls 120s/2s read-only; token only in PGPASSWORD" || ko "dayC PGOPTIONS/S3"
+MUST='VB1c line is not the one this phase expects' check "dayC-w3t-verify (T-C-VB1c-SWAP): Day B VB1c in dayC is NO-GO" 1 "${DCV[@]}" "VAL_OUT=$VAL_B"
+for neg in w3head trg col fn; do
+  NEG_OUT="$(cat "$FX/w3t_neg_$neg.txt")"
+  MUST='w3t-verify psql exited non-zero' MUSTNOT='-f .*/validate-prechecks\.sql' check "dayC-w3t-verify (T-C-NEG-$neg): psql rc 3 is NO-GO, validate does not run" 1 "${DCV[@]}" W3T_EXIT=3 "W3T_OUT=$NEG_OUT"
+  MUST='w3t-verify printed WARNING, FAIL or ERROR' check "dayC-w3t-verify (T-C-NEG-$neg): FAIL text with rc 0 is still NO-GO" 1 "${DCV[@]}" "W3T_OUT=$NEG_OUT"
+done
+for r in 67 69; do
+  MUST='W01 is not the W3T head' check "dayC-w3t-verify (T-C-ROWS): rows=$r is NO-GO" 1 "${DCV[@]}" "W3T_OUT=${W3T_H/rows=68/rows=$r}"
+done
+MUST='w3t-verify printed WARNING' check "dayC-w3t-verify (T-WARN-NEW): the dayA-allowed WARNING in w3t-verify is NO-GO" 1 "${DCV[@]}" "W3T_OUT=$W3T_H"$'\n'"$WARN_LINE"
+MUST='validate-prechecks printed WARNING' check "dayC-w3t-verify (T-WARN-NEW): a WARNING in validate is NO-GO" 1 "${DCV[@]}" "VAL_OUT=$VAL_C"$'\nWARNING:  x'
+MUST='W00 is not the migrator' check "dayC-w3t-verify: W00 for another user is NO-GO" 1 "${DCV[@]}" "W3T_OUT=${W3T_H/W00 user=github-actions-arggonstores/W00 user=postgres}"
+MUST='required line missing or repeated' check "dayC-w3t-verify: W3T VERIFY PASSED twice is NO-GO" 1 "${DCV[@]}" "W3T_OUT=$W3T_H"$'\nNOTICE:  W3T VERIFY PASSED'
+MUST='did not log the pinned search_path' check "dayC-w3t-verify: w3t without the pinned search_path is NO-GO" 1 "${DCV[@]}" "W3T_OUT=${W3T_H/ pg_catalog, public, pg_temp/ public}"
+MUST='superuser, had test mode set, or did not print its guard row' MUSTNOT='-f .*/validate-prechecks\.sql' check "dayC-w3t-verify (P2-1): superuser guard on w3t-verify is NO-GO" 1 "${DCV[@]}" "GUARD_OUT=$GUARD_SU"
+MUST='superuser, had test mode set, or did not print its guard row' check "dayC-w3t-verify (P2-1): test-mode guard is NO-GO" 1 "${DCV[@]}" "GUARD_OUT=$GUARD_TM"
+MUST='superuser, had test mode set, or did not print its guard row' check "dayC-w3t-verify (P2-1): missing guard is NO-GO" 1 "${DCV[@]}" GUARD_OUT=
+MUST='superuser, had test mode set, or did not print its guard row' check "dayC-w3t-verify (P2-1): a repeated guard row in validate is NO-GO" 1 "${DCV[@]}" "VAL_OUT=$VAL_C"$'\n SESSION-GUARD su=off sess_su=f ci= tpi= texp= ttoday='
+# T-V-VA / T-V-VB3
+MUST='unevaluated constraint' check "validate (T-V-VA): INFO VA  ... not evaluated is NO-GO" 1 "${DCV[@]}" "VAL_OUT=${VAL_C/NOTICE:  INFO VA no NOT VALID constraints present/NOTICE:  INFO VA  x on y (type t) not evaluated}"
+MUST='printed WARNING, FAIL' check "validate (T-V-VA): FAIL VA is NO-GO" 1 "${DCV[@]}" "VAL_OUT=${VAL_C/NOTICE:  INFO VA no NOT VALID constraints present/NOTICE:  FAIL VA x on y: 2 violations}"
+MUST='Part A output is not all-zero' check "validate (T-V-VA): PASS VA with nonzero violations is NO-GO" 1 "${DCV[@]}" "VAL_OUT=${VAL_C/NOTICE:  INFO VA no NOT VALID constraints present/NOTICE:  PASS VA x on y: 3 violations}"
+MUST='validate-prechecks \(dayC\) passed' check "validate: PASS VA lines with 0 violations pass" 0 "${DCV[@]}" "VAL_OUT=${VAL_C/NOTICE:  INFO VA no NOT VALID constraints present/NOTICE:  PASS VA ck_a on t1: 0 violations$'\n'NOTICE:  PASS VA fk_b on t2: 0 violations}"
+MUST='VB3 line has an unexpected shape' check "validate (T-V-VB3): VB3 for another table is NO-GO" 1 "${DCV[@]}" "VAL_OUT=${VAL_C/VB3 OperationalPurgeAuthorizations/VB3 OtherTable}"
+MUST='VB3 line has an unexpected shape' check "validate (T-V-VB3): VB3 different text is NO-GO" 1 "${DCV[@]}" "VAL_OUT=${VAL_C/(expected 0 before its VALIDATE on prod; Part A judges violations)/(ok)}"
+MUST='validate-prechecks psql exited non-zero' check "validate: psql rc 3 is NO-GO" 1 "${DCV[@]}" VAL_EXIT=3
+
+# --- pins (T-PIN-*, S5) on scratch repo copies: one changed byte with a regenerated .sha256 ---
+pin_edit() { # $1 repo-relative file, $2 phase, $3 expected stop text
+  local R2="$T/repo-pin"; rm -rf "$R2"; cp -R "$NR" "$R2"
+  printf '\n-- edited\n' >> "$R2/$1"
+  [ ! -f "$R2/${1%.*}.sha256" ] || (cd "$R2" && sha256sum "$1" > "${1%.*}.sha256")
+  RUNROOT="$R2" run RELEASE_PRECHECKS_PHASE="$2" >/dev/null
+  rc="$(RUNROOT="$R2" run RELEASE_PRECHECKS_PHASE="$2")"
+  [ "$rc" = 2 ] && grep -qF -- "$3" "$T/out" && ! grep -q 'get-access-token' "$T/out" && ! grep -q '^psql ' "$T/out" \
+    && ok "(T-PIN) edited $1 with a matching pin exits 2 before any token ($2)" || ko "T-PIN $1 (exit $rc)"
+}
+pin_edit scripts/db/dayc/w3t-verify-1036.sql dayC-w3t-verify 'w3t-verify-1036.sql is not the gated file; stopped.'
+pin_edit scripts/db/dayc/validate-prechecks.sql dayC-w3t-verify 'validate-prechecks.sql is not the 2135 kit file; stopped.'
+pin_edit scripts/db/d3-owner-checks.sql dayB-post 'd3-owner-checks.sql is not the pinned file; stopped.'
+pin_edit scripts/db/dayc/d3-owner-checks.dayB-post.exact dayB-post 'a d3 baseline file is not the pinned file; stopped.'
+pin_edit scripts/db/dayc/d3-owner-checks.dayB-post.shapes dayB-post 'a d3 baseline file is not the pinned file; stopped.'
+pin_edit 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql' dayB-post 'is not the gated fa3c6c86 file; stopped.'
+R2="$T/repo-pin"; rm -rf "$R2"; cp -R "$NR" "$R2"; rm "$R2/scripts/db/dayc/d3-owner-checks.dayB-post.shapes"
+MUST='a d3 baseline file is missing, empty or a symlink' MUSTNOT='get-access-token' RUNROOT="$R2" check "(T-PIN-BASE) a missing d3 baseline exits 2 before any token" 2 "${DBP[@]}"
+ln -s ../../../../x "$R2/scripts/db/dayc/d3-owner-checks.dayB-post.shapes"
+MUST='a d3 baseline file is missing, empty or a symlink' MUSTNOT='get-access-token' RUNROOT="$R2" check "(T-PIN-BASE) a symlinked d3 baseline exits 2 before any token" 2 "${DBP[@]}"
+
+# --- TF_BUILD overrides and exact paths for the new seams (T-CI-OVR-NEW) ---
+for v in W3T_SQL_FILE=scripts/db/dayc/validate-prechecks.sql "W3T_PIN_FILE=$T/x.sha256" VALIDATE_SQL_FILE=scripts/db/dayc/w3t-verify-1036.sql "VALIDATE_PIN_FILE=$T/x.sha256" \
+         'CAR_SQL_FILE=scripts/db/dayc/x.sql' "CAR_PIN_FILE=$T/x.sha256"; do
+  MUST="${v%%=*} is pinned for CI and was overridden" MUSTNOT='get-access-token' check_ci "TF_BUILD (T-CI-OVR-NEW): ${v%%=*} override is refused" 2 RELEASE_PRECHECKS_PHASE=dayC-w3t-verify "$v"
+done
+MUST='W3T_SQL_FILE must be scripts/db/dayc/w3t-verify-1036.sql' MUSTNOT='get-access-token' check "W3T_SQL_FILE other path exits 2" 2 "${DCV[@]}" W3T_SQL_FILE=./scripts/db/dayc/w3t-verify-1036.sql
+MUST='VALIDATE_SQL_FILE must be scripts/db/dayc/validate-prechecks.sql' MUSTNOT='get-access-token' check "VALIDATE_SQL_FILE other path exits 2" 2 "${DCV[@]}" VALIDATE_SQL_FILE=scripts/db/dayc/../dayc/validate-prechecks.sql
+MUST='W3T_PIN_FILE is invalid' MUSTNOT='get-access-token' check "W3T_PIN_FILE with .. exits 2" 2 "${DCV[@]}" W3T_PIN_FILE=scripts/db/../db/dayc/w3t-verify-1036.sha256
+MUST='VALIDATE_PIN_FILE is invalid' MUSTNOT='get-access-token' check "VALIDATE_PIN_FILE with .. exits 2" 2 "${DCV[@]}" VALIDATE_PIN_FILE=scripts/../scripts/db/dayc/validate-prechecks.sha256
+rc="$(run_ci "${DCV[@]}")"
+[ "$rc" = 0 ] && grep -q 'validate-prechecks (dayC) passed' "$T/out" && ok "TF_BUILD: dayC-w3t-verify passes with the pinned defaults (scratch pins)" || ko "TF_BUILD dayC (exit $rc)"
+rc="$(run_ci "${DBP[@]}")"
+[ "$rc" = 0 ] && grep -q 'd3-owner-checks matched the committed baseline' "$T/out" && ok "TF_BUILD: dayB-post passes with the pinned defaults (scratch pins)" || ko "TF_BUILD dayB-post (exit $rc)"
+MUST='RELEASE_PRECHECKS_PHASE is invalid' MUSTNOT='get-access-token' check "T-PHASE: 'dayC-w3t-verify ' (trailing space) exits 2" 2 "RELEASE_PRECHECKS_PHASE=dayC-w3t-verify "
+MUST='RELEASE_PRECHECKS_PHASE is invalid' MUSTNOT='get-access-token' check "T-PHASE: 'dayc-w3t-verify' (case) exits 2" 2 RELEASE_PRECHECKS_PHASE=dayc-w3t-verify
+unset RUNROOT
+
+# T-NOGO-TEXT (S4): every nogo_c message and the guard_split message are literals with no '$'.
+nc="$(grep -oE 'nogo_c "[^"]*"' "$ROOT/scripts/deploy/run-release-prechecks.sh")"
+[ "$(grep -c . <<<"$nc")" -ge 40 ] && ! grep -q '\$' <<<"$nc" && ! grep -vE '^[[:space:]]*#' "$ROOT/scripts/deploy/run-release-prechecks.sh" | grep -qE 'nogo_c [^"(]' \
+  && ok "S4 (T-NOGO-TEXT): every nogo_c message is a fixed literal" || ko "S4: a nogo_c message is not a fixed literal ($(grep -c . <<<"$nc"))"
 echo "run-release-prechecks harness: $pass passed, $fail failed"
 [ "$fail" = 0 ]

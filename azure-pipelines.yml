@@ -103,13 +103,15 @@ parameters:
     type: boolean
     default: false
   - name: releasePrechecksPhase
-    displayName: 'Release checks phase (releasePrechecksOnly only): dayA, dayB, or dayA-post (after W2: release-postchecks dayA + grant-assertions dayA + d3-owner-checks)'
+    displayName: 'Release checks phase (releasePrechecksOnly only): dayA, dayB, dayA-post (after W2: release-postchecks dayA + grant-assertions dayA + d3-owner-checks), dayB-post (after W4: grant-assertions dayB + check-app-role strict + release-postchecks dayB + d3 vs baseline), or dayC-w3t-verify (after W3T, before W4: w3t-verify-1036 + validate-prechecks)'
     type: string
     default: 'dayB'
     values:
       - 'dayA'
       - 'dayB'
       - 'dayA-post'
+      - 'dayB-post'
+      - 'dayC-w3t-verify'
 
 trigger:
   # batch: one queued build per pipeline+branch. With 1 self-hosted job, a running
@@ -223,6 +225,10 @@ stages:
           displayName: Run the prod table-owner gate harness (hermetic; bash + jq)
         - bash: ./scripts/tests/run-release-prechecks.test.sh
           displayName: Run the release-prechecks wrapper harness (hermetic; bash + jq)
+        - bash: ./scripts/tests/dayc-scan-parity.test.sh
+          displayName: Run the dayc_scan lib vs runbook parity check (hermetic; bash + awk)
+        - bash: ./scripts/tests/release-check-pins.test.sh
+          displayName: Run the release-check content-sha pin parity check (hermetic; bash only)
         - bash: ./scripts/tests/deploy-gates-yaml.test.sh
           displayName: Run the deploy-stage gate wiring check (hermetic; bash + python3)
         - bash: ./scripts/tests/post-deploy-smoke.test.sh
@@ -918,6 +924,12 @@ stages:
                       POST_PIN_FILE: 'scripts/db/release-postchecks.sha256'
                       GA_SQL_FILE: 'scripts/db/grant-assertions.sql'
                       GA_PIN_FILE: 'scripts/db/grant-assertions.sha256'
+                      CAR_SQL_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql'
+                      CAR_PIN_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sha256'
+                      W3T_SQL_FILE: 'scripts/db/dayc/w3t-verify-1036.sql'
+                      W3T_PIN_FILE: 'scripts/db/dayc/w3t-verify-1036.sha256'
+                      VALIDATE_SQL_FILE: 'scripts/db/dayc/validate-prechecks.sql'
+                      VALIDATE_PIN_FILE: 'scripts/db/dayc/validate-prechecks.sha256'
                       EXPECTED_MIGRATOR: 'github-actions-arggonstores'
                       EXPECTED_MIGRATOR_OID: 'fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
                       EXPECTED_API_LOGIN: 'api_identity-zte5gyclyjcfe'

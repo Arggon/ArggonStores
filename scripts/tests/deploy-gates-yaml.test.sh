@@ -179,7 +179,8 @@ grep -A10 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | grep -q 'type: stri
   && ok "releasePrechecksPhase is a string runtime parameter, default dayB" || ko "releasePrechecksPhase parameter/default"
 ph="$(grep -A12 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | sed -n '/values:/,/^- name:\|^trigger:/p')"
 grep -Eq "^      - 'dayA'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayB'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayA-post'$CR?\$" <<<"$ph" \
-  && [ "$(grep -cE "^      - " <<<"$ph")" = 3 ] && ok "releasePrechecksPhase is a closed set (dayA, dayB, dayA-post)" || ko "releasePrechecksPhase values"
+  && grep -Eq "^      - 'dayB-post'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayC-w3t-verify'$CR?\$" <<<"$ph" \
+  && [ "$(grep -cE "^      - " <<<"$ph")" = 5 ] && ok "releasePrechecksPhase is a closed set (dayA, dayB, dayA-post, dayB-post, dayC-w3t-verify)" || ko "releasePrechecksPhase values"
 # check 15 (exclusive lock on production): a later run must not cancel a waiting release run.
 [ "$(grep -cE "^lockBehavior:" "$Y")" = 1 ] && grep -Eq "^lockBehavior: sequence$CR?\$" "$Y" \
   && [ "$(grep -cE '^[[:space:]]+lockBehavior:' "$Y")" = 0 ] \
@@ -233,6 +234,13 @@ grep -q "POST_SQL_FILE: 'scripts/db/release-postchecks.sql'" <<<"$blk" && grep -
   && grep -q "GA_SQL_FILE: 'scripts/db/grant-assertions.sql'" <<<"$blk" && grep -q "GA_PIN_FILE: 'scripts/db/grant-assertions.sha256'" <<<"$blk" \
   && [ "$(grep -cE '^[[:space:]]+(POST|GA)_(SQL|PIN)_FILE:' "$Y")" = 4 ] \
   && ok "releasePrechecks step env pins POST_/GA_ SQL and pin files (dayA-post), and nothing else maps them" || ko "dayA-post env pins"
+# dayB-post / dayC-w3t-verify: the CAR, W3T and VALIDATE pins are quoted literals on the releasePrechecks step only.
+grep -q "CAR_SQL_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql'" <<<"$blk" && grep -q "CAR_PIN_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sha256'" <<<"$blk" \
+  && grep -q "W3T_SQL_FILE: 'scripts/db/dayc/w3t-verify-1036.sql'" <<<"$blk" && grep -q "W3T_PIN_FILE: 'scripts/db/dayc/w3t-verify-1036.sha256'" <<<"$blk" \
+  && grep -q "VALIDATE_SQL_FILE: 'scripts/db/dayc/validate-prechecks.sql'" <<<"$blk" && grep -q "VALIDATE_PIN_FILE: 'scripts/db/dayc/validate-prechecks.sha256'" <<<"$blk" \
+  && [ "$(grep -cE '^[[:space:]]+(CAR|W3T|VALIDATE)_(SQL|PIN)_FILE:' "$Y")" = 6 ] \
+  && ! grep -qE '^[[:space:]]+(D3_DAYB_POST_API_LOGIN|PINNED_[A-Z0-9_]+|RO_STATEMENT_TIMEOUT):' "$Y" \
+  && ok "releasePrechecks step env pins CAR_/W3T_/VALIDATE_ SQL and pin files, nothing else maps them, no constant has an env seam" || ko "dayB-post/dayC env pins"
 grep -q "PG_SERVER: 'postgres-zte5gyclyjcfe'" <<<"$blk"   && grep -q "PG_DATABASE: 'stores'" <<<"$blk"   && grep -q "AZURE_RESOURCE_GROUP: 'ArggonStoresProd'" <<<"$blk"   && grep -q "PGSSLMODE: 'verify-full'" <<<"$blk"   && grep -q "PGSSLROOTCERT: 'system'" <<<"$blk"   && grep -q "AZ: 'az'" <<<"$blk" && grep -q "PSQL: 'psql'" <<<"$blk"   && ok "releasePrechecks step env pins host, db, ssl, tools and the resource group"   || ko "releasePrechecks step env pins"
 ! grep -qE 'PG_SERVER: *\$\(PG_SERVER\)|PG_DATABASE: *\$\(PG_DATABASE\)' <<<"$blk"   && ok "releasePrechecks host/db pins are literals (not variable-group mappings)"   || ko "releasePrechecks host/db must not come from the variable group"
 # Day C admin step / Legal #1299 condition 3 / Security #1299 P2-2: never call public

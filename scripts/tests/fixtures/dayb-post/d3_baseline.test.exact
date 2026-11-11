@@ -1,0 +1,17 @@
+NOTICE:  D01 table owners | PASS | all owned by github-actions-arggonstores | expected: 0 not owned by migrator
+NOTICE:  D02 sequence owners | PASS | all owned by github-actions-arggonstores | expected: 0 not owned by migrator
+NOTICE:  D03 view owners | PASS | all owned by github-actions-arggonstores | expected: 0 not owned by migrator
+NOTICE:  D04 function/procedure owners | PASS | all owned by github-actions-arggonstores | expected: 0 not owned by migrator
+NOTICE:  D05 enum/domain/range/composite type owners | PASS | all owned by github-actions-arggonstores | expected: 0 not owned by migrator
+NOTICE:  D06 __EFMigrationsHistory owner | PASS | github-actions-arggonstores | expected: github-actions-arggonstores
+NOTICE:  D08 migrator CREATEROLE or arggon_app exists | PASS | createrole=true, arggon_app exists=true | expected: either true
+NOTICE:  D09 migrator CREATE on public | PASS | true | expected: true
+NOTICE:  D10 api login is not the migrator | PASS | api_identity-zte5gyclyjcfe | expected: <> github-actions-arggonstores
+NOTICE:  D11 api login owns no object in public (incl. via any membership) | PASS | none | expected: 0
+NOTICE:  D12 api login not a member of the migrator | PASS | false | expected: false
+NOTICE:  S06 migrator default privileges grant nothing to PUBLIC | PASS | none | expected: none
+NOTICE:  D3 owner checks: ALL PASS (migrator github-actions-arggonstores, strict 0)
+d3-owner-checks: strict 0
+ kind | obj | owner 
+------+-----+-------
+(0 rows)

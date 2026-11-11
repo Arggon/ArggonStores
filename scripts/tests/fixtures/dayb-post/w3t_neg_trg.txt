@@ -1,0 +1,16 @@
+BEGIN
+SET
+SET
+SET
+         search_path         
+-----------------------------
+ pg_catalog, public, pg_temp
+(1 row)
+
+psql:/kit/w3t-verify-1036.sql:73: NOTICE:  INFO W00 user=github-actions-arggonstores now_utc=2026-11-11 10:51:35Z
+psql:/kit/w3t-verify-1036.sql:73: NOTICE:  PASS W01 head=20261103180000_AddPaymentTransactionStoreIdFillTrigger1036 rows=68
+psql:/kit/w3t-verify-1036.sql:73: NOTICE:  FAIL W02 trigger trg_payment_transactions_fill_store_id_1036 tgenabled=D internal=f tgtype=23 fn_ok=t
+psql:/kit/w3t-verify-1036.sql:73: NOTICE:  PASS W04 PaymentTransactions."StoreId" present, uuid, NULLable
+psql:/kit/w3t-verify-1036.sql:73: NOTICE:  PASS W03 function public.payment_transactions_fill_store_id_1036() SECURITY INVOKER, returns trigger, plpgsql, search_path pinned, owner=migrator
+psql:/kit/w3t-verify-1036.sql:73: ERROR:  W3T VERIFY FAILED: W02 trigger state
+CONTEXT:  PL/pgSQL function inline_code_block line 54 at RAISE
