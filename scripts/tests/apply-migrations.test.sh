@@ -505,6 +505,23 @@ done
 rc=$(crp MIGRATE_ONLY=True MIGRATION_TARGET=latest MIGRATION_COMMAND_TIMEOUT_OVERRIDE=0); check "params: timeout 0 with migrateOnly ok (Day A W1)" 0 "$rc" 'command timeout=0s'
 rc=$(crp MIGRATE_ONLY=True MIGRATION_DRY_RUN=True); check "params: migrateOnly + migrationDryRun rejected" 2 "$rc" "can't both be set"
 rc=$(crp MIGRATE_ONLY=True MIGRATIONS_APPLIED_ACK=True); check "params: migrateOnly + migrationsApplied rejected" 2 "$rc" "can't both be set"
+# releasePrechecksOnly (G7 read-only kit precheck): master only, dayA|dayB, no migrate/deploy flags.
+crp_pre() { crp RELEASE_PRECHECKS_ONLY=True BUILD_SOURCEBRANCH=refs/heads/master RELEASE_PRECHECKS_PHASE=dayB "$@"; }
+rc=$(crp_pre); check "params: releasePrechecksOnly dayB on master ok" 0 "$rc" 'releasePrechecksOnly=true, phase=dayB, branch=refs/heads/master'
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayA); check "params: releasePrechecksOnly dayA on master ok" 0 "$rc" 'phase=dayA'
+rc=$(crp RELEASE_PRECHECKS_ONLY=True RELEASE_PRECHECKS_PHASE=dayB BUILD_SOURCEBRANCH=refs/heads/dev); check "params: releasePrechecksOnly on non-master rejected" 2 "$rc" 'only allowed on refs/heads/master'
+rc=$(crp RELEASE_PRECHECKS_ONLY=True RELEASE_PRECHECKS_PHASE=dayB); check "params: releasePrechecksOnly without branch rejected" 2 "$rc" 'only allowed on refs/heads/master'
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayC); check "params: invalid phase rejected" 2 "$rc" 'releasePrechecksPhase is invalid'
+rc=$(crp_pre "RELEASE_PRECHECKS_PHASE=dayB$INJ"); check "params: phase injection rejected, not echoed" 2 "$rc" 'releasePrechecksPhase is invalid' "$VSO_BAD"
+rc=$(crp_pre MIGRATE_ONLY=True); check "params: releasePrechecksOnly + migrateOnly rejected" 2 "$rc" "can't both be set"
+rc=$(crp_pre MIGRATION_DRY_RUN=True); check "params: releasePrechecksOnly + migrationDryRun rejected" 2 "$rc" "can't both be set"
+rc=$(crp_pre MIGRATIONS_APPLIED_ACK=True); check "params: releasePrechecksOnly + migrationsApplied rejected" 2 "$rc" "can't both be set"
+rc=$(crp_pre MIGRATION_TARGET=20261024180000_AddAppDbRole); check "params: releasePrechecksOnly + migrationTarget rejected" 2 "$rc" 'cannot be combined with a migrationTarget'
+rc=$(crp_pre MIGRATION_COMMAND_TIMEOUT_OVERRIDE=900); check "params: releasePrechecksOnly + migrationCommandTimeout rejected" 2 "$rc" 'cannot be combined with migrationCommandTimeout'
+rc=$(crp_pre API_REVISION_ROLLOUT=labeled); check "params: releasePrechecksOnly + apiRevisionRollout rejected" 2 "$rc" 'cannot be combined with an API rollout flag'
+rc=$(crp_pre API_TRAFFIC_SHIFT=True); check "params: releasePrechecksOnly + apiTrafficShift rejected" 2 "$rc" 'cannot be combined with an API rollout flag'
+rc=$(crp_pre API_SECURITY_FIX=True); check "params: releasePrechecksOnly + apiSecurityFix rejected" 2 "$rc" 'cannot be combined with an API rollout flag'
+rc=$(crp_pre API_PREV_BAKE_MINUTES=0); check "params: releasePrechecksOnly + apiPrevBakeMinutes rejected" 2 "$rc" 'cannot be combined with an API rollout flag'
 
 echo "apply-migrations harness: $pass passed, $fail failed"
 [ "$fail" = 0 ]

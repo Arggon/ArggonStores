@@ -39,7 +39,7 @@ grep -A12 -E -- "- name: apiPrevBakeMinutes$CR?\$" "$Y" | grep -q 'type: string'
 grep -A4 -E -- "- name: apiSecurityFix$CR?\$" "$Y" | grep -q 'type: boolean' && grep -A4 -E -- "- name: apiSecurityFix$CR?\$" "$Y" | grep -Eq "default: false$CR?\$" && ok "apiSecurityFix is a boolean runtime parameter, default false" || ko "apiSecurityFix parameter/default"
 grep -q "API_PREV_BAKE_MINUTES: '\${{ parameters.apiPrevBakeMinutes }}'" <<<"$dpb" && grep -q "API_SECURITY_FIX: '\${{ parameters.apiSecurityFix }}'" <<<"$dpb" && ok "deployProd maps API_PREV_BAKE_MINUTES / API_SECURITY_FIX from the parameters (quoted)" || ko "deployProd bake/security env mapping"
 for v in API_REVISION_ROLLOUT API_TRAFFIC_SHIFT API_PREV_BAKE_MINUTES API_SECURITY_FIX; do
-  [ "$(grep -cE "^ *$v:" "$Y")" = 1 ] && grep -qE "^ *$v:" <<<"$dpb" && ok "$v is mapped on deployProd only" || ko "$v mapped outside deployProd (or not at all)"
+  c="$(grep -cE "^ *$v:" "$Y")"; grep -qE "^ *$v:" <<<"$dpb" && [ "$c" = 2 ] && ok "$v is mapped on deployProd and the releasePrechecks validator only" || ko "$v mapped outside deployProd (or not at all)"
   grep -qE "^ *$v: *\\\$\(" "$Y" && ko "$v must not come from the variable group" || ok "$v never mapped from a (sticky) variable"
 done
 grep -nE ': *\$\{\{ *parameters\.(apiRevisionRollout|apiTrafficShift|apiPrevBakeMinutes|apiSecurityFix) *\}\}' "$Y" | grep -q . && ko "unquoted API rollout parameter insertion" || ok "API rollout parameter insertions are quoted"
@@ -78,7 +78,10 @@ for n in migrateOnly:boolean:false migrationTarget:string:latest migrationComman
   # The CI checkout is CRLF (.gitattributes eol=crlf): allow an optional CR before end of line.
   grep -A4 -E -- "- name: $pn$CR?\$" "$Y" | grep -q "type: $pt" && grep -A4 -E -- "- name: $pn$CR?\$" "$Y" | grep -Eq "default: $pd$CR?\$" && ok "$pn is a $pt runtime parameter, default $pd" || ko "$pn parameter/default"
 done
-mo="$(line 'name: migrateOnlyApply')"; rp="$(line 'name: runParameters')"
+mo="$(line 'name: migrateOnlyApply')"
+# The releasePrechecks job also has a runParameters step; use the deploy job's
+# insertion (the one immediately after the migrateOnly/target/timeout ${{ if }}).
+rp="$(awk '/if or\(eq\(parameters.migrateOnly, true\)/{n=NR} n && /name: runParameters/{print n+2; exit}' "$Y")"
 [ -n "$mo" ] && [ -n "$rp" ] && [ "$rp" -lt "$pm" ] && [ "$to" -lt "$mo" ] && [ "$mo" -lt "$dp" ] && ok "order: run-parameter check < gates < migrateOnly apply < deployProd" || ko "release-prep step order"
 sed -n "$((rp-2)),$((rp-1))p" "$Y" | grep -q "if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'))" && ok "run-parameter check is inserted only when a value differs from its default" || ko "run-parameter check insertion"
 sed -n "$((mo-2)),$((mo-1))p" "$Y" | grep -q 'if eq(parameters.migrateOnly, true)' && ok "migrateOnly apply step is inserted only when migrateOnly=true" || ko "migrateOnly apply insertion"
@@ -99,11 +102,14 @@ for s in "$mo" "$dp"; do
 done
 # Security P3-1: the commit guard runs on EVERY prod run: an unconditional step right after the
 # deploy checkout, before any DB or Azure step (migrateOnly included), and again in deploy-prod.sh.
-co="$(sed -n "${stage:-1},\$p" "$Y" | grep -n -m1 -- '- checkout: self' | cut -d: -f1)"; co=$(( ${stage:-1} + ${co:-1} - 1 ))
-rc_="$(line 'name: runCommit')"
+# The releasePrechecks job also has a runCommit step; pin the deploy job's (the one after
+# `deployment: deploy`), same first-match fix as runParameters.
+deploy_job="$(line '- deployment: deploy')"
+co="$(sed -n "${deploy_job:-1},\$p" "$Y" | grep -n -m1 -- '- checkout: self' | cut -d: -f1)"; co=$(( ${deploy_job:-1} + ${co:-1} - 1 ))
+rc_="$(awk -v s="${deploy_job:-0}" 'NR>=s && /name: runCommit/{print NR; exit}' "$Y")"
 [ -n "$rc_" ] && sed -n "$((rc_-1))p" "$Y" | grep -Eq -- "- bash: scripts/deploy/check-run-commit.sh$CR?\$" && ok "runCommit step runs scripts/deploy/check-run-commit.sh" || ko "runCommit step"
-first_az="$(sed -n "${stage:-1},\$p" "$Y" | grep -n -m1 'task: AzureCLI@2' | cut -d: -f1)"; first_az=$(( ${stage:-1} + ${first_az:-1} - 1 ))
-[ -n "$rc_" ] && [ "$co" -lt "$rc_" ] && [ "$rc_" -lt "$first_az" ] && [ "$rc_" -lt "$pm" ] && [ "$rc_" -lt "$(line 'name: migrateOnlyApply')" ] && [ "$rc_" -lt "$dp" ] \
+first_az="$(sed -n "${deploy_job:-1},\$p" "$Y" | grep -n -m1 'task: AzureCLI@2' | cut -d: -f1)"; first_az=$(( ${deploy_job:-1} + ${first_az:-1} - 1 ))
+[ -n "$rc_" ] && [ -n "$deploy_job" ] && [ "$co" -lt "$rc_" ] && [ "$rc_" -lt "$first_az" ] && [ "$rc_" -lt "$pm" ] && [ "$rc_" -lt "$(line 'name: migrateOnlyApply')" ] && [ "$rc_" -lt "$dp" ] \
   && ok "runCommit runs after the checkout and before every AzureCLI step (gates, migrateOnly apply, deployProd)" || ko "runCommit order"
 [ -n "$rc_" ] && ! sed -n "$((rc_-3)),$((rc_-2))p" "$Y" | grep -q '\${{ *if' && ! sed -n "$rc_,$((rc_+3))p" "$Y" | grep -qE 'condition:|continueOnError' \
   && ok "runCommit is unconditional (every prod run, any rollout mode, migrateOnly too)" || ko "runCommit must not be conditional"
@@ -164,6 +170,62 @@ done
 grep -q 'APPDIR="$(mktemp -d)"' "$RH" && grep -q 'chmod 700 "$APPDIR"' "$RH" && grep -q "trap 'rm -rf \"\$APPDIR\"' EXIT" "$RH" && ! grep -qE '(^|[ >])app(-r3)?\.yaml' <(tr -d '\r' < "$RH" | grep -v 'APPDIR/app') \
   && ok "rehearsal (Security P3-E): app.yaml / app-r3.yaml only under a mktemp -d dir with chmod 700 and a trap" || ko "rehearsal P3-E app.yaml temp dir"
 grep -q 'secretref:rehearsal-dummy' "$RH" && grep -q 'DUMMY_SECRET' "$RH" && ok "rehearsal (Security P3-A): dummy secret referenced by an env var, checked before/after" || ko "rehearsal P3-A dummy secret"
+# G7 releasePrechecksOnly: slim production job, mutually exclusive with deploy.
+grep -A6 -E -- "- name: releasePrechecksOnly$CR?\$" "$Y" | grep -q 'type: boolean' \
+  && grep -A6 -E -- "- name: releasePrechecksOnly$CR?\$" "$Y" | grep -Eq "default: false$CR?\$" \
+  && ok "releasePrechecksOnly is a boolean runtime parameter, default false" || ko "releasePrechecksOnly parameter/default"
+grep -A10 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | grep -q 'type: string' \
+  && grep -A10 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | grep -Eq "default: 'dayB'$CR?\$" \
+  && ok "releasePrechecksPhase is a string runtime parameter, default dayB" || ko "releasePrechecksPhase parameter/default"
+ph="$(grep -A12 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | sed -n '/values:/,/^- name:\|^trigger:/p')"
+grep -Eq "^      - 'dayA'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayB'$CR?\$" <<<"$ph" \
+  && [ "$(grep -cE "^      - " <<<"$ph")" = 2 ] && ok "releasePrechecksPhase is a closed set (dayA, dayB)" || ko "releasePrechecksPhase values"
+rp_if="$(line 'if eq(parameters.releasePrechecksOnly, true)')"
+dp_if="$(line 'if ne(parameters.releasePrechecksOnly, true)')"
+rp_job="$(line '- deployment: releasePrechecks')"
+[ -n "$rp_if" ] && [ -n "$dp_if" ] && [ -n "$rp_job" ] && [ "$rp_if" -lt "$rp_job" ] && [ "$rp_job" -lt "$dp_if" ] && [ "$dp_if" -lt "$(line '- deployment: deploy')" ] \
+  && ok "releasePrechecks and deploy jobs are mutually exclusive template branches" || ko "job mutual exclusion"
+blk="$(sed -n "${rp_if},${dp_if}p" "$Y")"
+grep -q 'environment: production' <<<"$blk" && ok "releasePrechecks uses the production environment" || ko "prechecks environment"
+grep -q 'vmImage: ubuntu-24.04' <<<"$blk" && ok "releasePrechecks runs on Microsoft-hosted ubuntu-24.04" || ko "prechecks pool"
+grep -q 'azureSubscription: arggonstores-prod-azure' <<<"$blk" && ok "releasePrechecks uses arggonstores-prod-azure" || ko "prechecks service connection"
+grep -q 'scripts/deploy/run-release-prechecks.sh' <<<"$blk" && ok "releasePrechecks runs run-release-prechecks.sh" || ko "prechecks script"
+grep -q 'scripts/deploy/check-run-parameters.sh' <<<"$blk" && ok "releasePrechecks always validates run parameters" || ko "prechecks parameter check"
+# releasePrechecks also has its own unconditional runCommit after checkout, before its AzureCLI.
+pre_co="$(awk -v s="${rp_job:-0}" 'NR>=s && /- checkout: self/{print NR; exit}' "$Y")"
+pre_rc="$(awk -v s="${rp_job:-0}" 'NR>=s && /name: runCommit/{print NR; exit}' "$Y")"
+pre_az="$(awk -v s="${rp_job:-0}" 'NR>=s && /task: AzureCLI@2/{print NR; exit}' "$Y")"
+[ -n "$pre_co" ] && [ -n "$pre_rc" ] && [ "$pre_co" -lt "$pre_rc" ] && [ "$pre_rc" -lt "$pre_az" ] && [ "$pre_rc" -lt "$dp_if" ] \
+  && ! sed -n "$((pre_rc-3)),$((pre_rc-2))p" "$Y" | grep -q '\${{ *if' && ok "releasePrechecks runCommit is after checkout and before its AzureCLI" || ko "prechecks runCommit order"
+grep -q "RELEASE_PRECHECKS_PHASE: '\${{ parameters.releasePrechecksPhase }}'" <<<"$blk" && ok "phase reaches the job only through quoted env" || ko "phase env"
+echo "$blk" | grep -qE 'deploy-prod\.sh|apply-migrations\.sh|UseDotNet@2|Aspire.Cli|containerapp job start' \
+  && ko "releasePrechecks job must not migrate, deploy, or start db-scripts" || ok "releasePrechecks job has no migrate, deploy or db-scripts steps"
+grep -nE ': *\$\{\{ *parameters\.releasePrechecksPhase *\}\}' "$Y" | grep -q . && ko "unquoted releasePrechecksPhase insertion" || ok "releasePrechecksPhase env insertions are quoted"
+awk '/inlineScript: \||- bash: \|/{s=1; i=match($0,/[^ ]/); next} s && match($0,/[^ ]/) && RSTART<=i {s=0} s' "$Y" \
+  | grep -qE '\$\{\{ *parameters\.releasePrechecks' && ko "releasePrechecks parameter interpolated into a script" || ok "no releasePrechecks parameter is interpolated into a script body"
+# Queue-time EXPECTED_PENDING / EXPECTED_LAST_APPLIED are migrate/deploy only (G7 / Security P3-1 / P3-6).
+# The releasePrechecks job must not map them. EXPECTED_MIGRATOR* pins on the prechecks
+# step are hardcoded literals, not those queue-time variables. The regex also catches
+# quoted keys and a space before the colon (valid YAML; the old unanchored "KEY:" form missed them).
+pending_re='^[[:space:]]*['\''"]?EXPECTED_(PENDING|LAST_APPLIED)['\''"]?[[:space:]]*:'
+! grep -qE "$pending_re" <<<"$blk"   && ok "releasePrechecks job maps no EXPECTED_PENDING / EXPECTED_LAST_APPLIED"   || ko "releasePrechecks job must not map EXPECTED_PENDING or EXPECTED_LAST_APPLIED"
+# Security P3-6: negative fixtures planted inside the releasePrechecks job (step env).
+_p36_insert="$(grep -n "EXPECTED_API_LOGIN:" <<<"$blk" | head -1 | cut -d: -f1)"
+[ -n "$_p36_insert" ] && ok "P3-6 plant anchor is the releasePrechecks EXPECTED_API_LOGIN pin" || ko "P3-6 plant anchor missing EXPECTED_API_LOGIN in releasePrechecks"
+_p36_check() {
+  local label="$1" line="$2" planted
+  planted="$(awk -v n="$_p36_insert" -v pl="$line" 'NR==n{print; print pl; next}1' <<<"$blk")"
+  grep -qE "$pending_re" <<<"$planted" \
+    && ok "P3-6 regex catches $label in releasePrechecks" \
+    || ko "P3-6 regex missed $label in releasePrechecks"
+}
+_p36_check "quoted-single 'EXPECTED_PENDING':" "                      'EXPECTED_PENDING': \$(EXPECTED_PENDING)"
+_p36_check "quoted-double-with-space \"EXPECTED_LAST_APPLIED\" :" "                      \"EXPECTED_LAST_APPLIED\" : \$(EXPECTED_LAST_APPLIED)"
+_p36_check "plain EXPECTED_PENDING:" "                      EXPECTED_PENDING: \$(EXPECTED_PENDING)"
+unset -f _p36_check
+unset _p36_insert
+grep -q "PG_SERVER: 'postgres-zte5gyclyjcfe'" <<<"$blk"   && grep -q "PG_DATABASE: 'stores'" <<<"$blk"   && grep -q "AZURE_RESOURCE_GROUP: 'ArggonStoresProd'" <<<"$blk"   && grep -q "PGSSLMODE: 'verify-full'" <<<"$blk"   && grep -q "PGSSLROOTCERT: 'system'" <<<"$blk"   && grep -q "AZ: 'az'" <<<"$blk" && grep -q "PSQL: 'psql'" <<<"$blk"   && ok "releasePrechecks step env pins host, db, ssl, tools and the resource group"   || ko "releasePrechecks step env pins"
+! grep -qE 'PG_SERVER: *\$\(PG_SERVER\)|PG_DATABASE: *\$\(PG_DATABASE\)' <<<"$blk"   && ok "releasePrechecks host/db pins are literals (not variable-group mappings)"   || ko "releasePrechecks host/db must not come from the variable group"
 # Day C admin step / Legal #1299 condition 3 / Security #1299 P2-2: never call public
 # self-signup, never set or toggle either gate key (any letter case, even briefly),
 # and never record draft agreement acceptances. #1305 renames the switch to
