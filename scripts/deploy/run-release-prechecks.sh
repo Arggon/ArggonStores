@@ -395,7 +395,7 @@ if [ "$phase" = dayA-post ]; then
     || { echo "##vso[task.logissue type=error]grant-assertions.sql is not the 2135 kit file; stopped." >&2; exit 2; }
 elif [ "$phase" = dayB-post ]; then
   # Day C (Security D1): each .sha256 pin AND the hard-coded content sha, on the verified
-  # copies, in run order (GA, check-app-role, postchecks), before any token is fetched.
+  # copies, in run order (GA, check-app-role, postchecks, validate-prechecks), before any token is fetched.
   prepare_kit "$GA_SQL_FILE" "$GA_PIN_FILE" "grant-assertions.sql" GA_COPY
   prepare_kit "$CAR_SQL_FILE" "$CAR_PIN_FILE" "check-app-role@3e4ad07a-strict-followup.sql" CAR_COPY
   prepare_kit "$POST_SQL_FILE" "$POST_PIN_FILE" "release-postchecks.sql" POST_COPY
@@ -600,14 +600,20 @@ run_validate() {
   for l in 'NOTICE:  PASS C07 no invalid indexes' 'NOTICE:  PASS C08 no index builds in progress' \
            'NOTICE:  PASS C09 no long or idle-in-transaction sessions' \
            'NOTICE:  PASS VB1 every PaymentTransaction has a parent order with a StoreId' 'NOTICE:  PASS VB1b parent stores exist' \
-           'NOTICE:  PASS VB2 receptor columns not created yet: 0 violations by construction (all start NULL / 0)' \
            'NOTICE:  VALIDATE PRECHECK PASSED'; do
     [ "$(cnt_fx "$l" "$v_n")" = 1 ] || nogo_c "validate-prechecks required line missing or repeated"
   done
+  # VB1c and VB2 are slot-dependent: at the W3 head (dayB) the #1036 column and the M55 receptor
+  # columns are absent (INFO / not-created); at M57 (dayC, now dayB-post) both exist and must PASS.
+  # A mismatched form is NO-GO, so a phase queued at the wrong slot cannot pass.
   if [ "$1" = dayB ]; then l='NOTICE:  INFO VB1c PaymentTransactions.StoreId not created yet (fill-trigger migration / M27 pending)'
   else l='NOTICE:  PASS VB1c StoreId column present and equals parent order StoreId on every row'; fi
   [ "$(cnt_fx "$l" "$v_n")" = 1 ] || nogo_c "validate-prechecks VB1c line is not the one this phase expects"
   [ "$(grep -c 'VB1c' <<<"$v_n" || true)" = 1 ] || nogo_c "validate-prechecks VB1c line is not the one this phase expects"
+  if [ "$1" = dayB ]; then l='NOTICE:  PASS VB2 receptor columns not created yet: 0 violations by construction (all start NULL / 0)'
+  else l='NOTICE:  PASS VB2 Stores satisfy all #1266 CHECKs'; fi
+  [ "$(cnt_fx "$l" "$v_n")" = 1 ] || nogo_c "validate-prechecks VB2 line is not the one this phase expects"
+  [ "$(grep -c 'VB2' <<<"$v_n" || true)" = 1 ] || nogo_c "validate-prechecks VB2 line is not the one this phase expects"
   # Part A: exactly the single 'none' line, or only 0-violation PASS lines (data-dependent names).
   va="$(grep -E '^NOTICE:  [A-Z]+ VA ' <<<"$v_n" || true)"
   if [ "$va" != 'NOTICE:  INFO VA no NOT VALID constraints present' ]; then
@@ -615,7 +621,9 @@ run_validate() {
       nogo_c "validate-prechecks Part A output is not all-zero"
     fi
   fi
-  if grep -E '^NOTICE:  [A-Z]+ VB3' <<<"$v_n" | grep -vqxE 'NOTICE:  INFO VB3 OperationalPurgeAuthorizations rows=[0-9]+ \(expected 0 before its VALIDATE on prod; Part A judges violations\)'; then
+  # The kit iterates the fixed W4 retention set; before W4 only the first table exists, after W4 all
+  # four do, so the shape check accepts any of the kit's four names (an unknown table is still NO-GO).
+  if grep -E '^NOTICE:  [A-Z]+ VB3' <<<"$v_n" | grep -vqxE 'NOTICE:  INFO VB3 (OperationalPurgeAuthorizations|PlatformSubscriptionInvoices|PlatformSubscriptionCreditNotes|SubscriptionConstancias) rows=[0-9]+ \(expected 0 before its VALIDATE on prod; Part A judges violations\)'; then
     nogo_c "validate-prechecks VB3 line has an unexpected shape"
   fi
   echo "validate-prechecks ($1) passed as $user" | neutralize

@@ -792,6 +792,16 @@ wl="$(grep -E '^psql .*-f [^ ]*/w3t-verify-1036\.sql' "$T/log")"
 MUST='w3t-verify passed as' MUSTNOT='-f [^ ]*/validate-prechecks\.sql' check "dayC-w3t-verify (T-C-1571): W3T-applied/M27-pending FAIL VB1c (ADO 1571) is tolerated; validate not run" 0 "${DCV[@]}" "VAL_OUT=$VAL_1571" VAL_EXIT=1
 # And dayB-post, after M28, is where the VB1c PASS is required: the Day B INFO form is NO-GO there.
 MUST='VB1c line is not the one this phase expects' check "dayB-post (T-B-VB1c-SWAP): the Day B INFO VB1c form is NO-GO after M28 (expects PASS)" 1 "${DBP[@]}" "VAL_OUT=$VAL_B"
+MUST='validate-prechecks psql exited non-zero' check "dayB-post (T-B-1571-FAIL): the exact ADO 1571 FAIL VB1c output (VAL_EXIT=1) is NO-GO after M28" 1 "${DBP[@]}" "VAL_OUT=$VAL_1571" VAL_EXIT=1
+# VB2 is slot-dependent too: the pre-W4 "not created yet" form (M55 receptor columns absent) must be
+# NO-GO at the dayB-post/M57 slot, and the post-M57 PASS form must be NO-GO at dayB-validate's W3 head.
+VAL_C_PREW4_VB2="$(sed 's|PASS VB2 Stores satisfy all #1266 CHECKs|PASS VB2 receptor columns not created yet: 0 violations by construction (all start NULL / 0)|' <<<"$VAL_C")"
+MUST='VB2 line is not the one this phase expects' check "dayB-post (T-B-VB2-SLOT): the pre-W4 VB2 'not created yet' form is NO-GO at M57" 1 "${DBP[@]}" "VAL_OUT=$VAL_C_PREW4_VB2"
+# Pre-W3 VB1c (the W3 head has no StoreId column) but post-M57 VB2: only the VB2 slot must be refused.
+VAL_C_POSTVB2_PREVB1C="$(sed 's|PASS VB1c StoreId column present and equals parent order StoreId on every row|INFO VB1c PaymentTransactions.StoreId not created yet (fill-trigger migration / M27 pending)|' <<<"$VAL_C")"
+WARGS=(--validate-stage dayB-postW3)
+MUST='VB2 line is not the one this phase expects' check "dayB-validate (T-VS-VB2-SLOT): the post-M57 VB2 PASS form is NO-GO at the W3 head" 1 "${DBV[@]}" "HEAD_OUT=$W3H" "VAL_OUT=$VAL_C_POSTVB2_PREVB1C"
+WARGS=()
 for neg in trg col fn m57 when w05; do
   NEG_OUT="$(cat "$FX/w3t_neg_$neg.txt")"
   MUST='w3t-verify psql exited non-zero' MUSTNOT='-f .*/validate-prechecks\.sql' check "dayC-w3t-verify (T-C-NEG-$neg): psql rc 3 is NO-GO, validate does not run" 1 "${DCV[@]}" W3T_EXIT=3 "W3T_OUT=$NEG_OUT"

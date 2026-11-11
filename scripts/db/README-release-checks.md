@@ -37,7 +37,7 @@ and a hard-coded `PINNED_*_SHA` constant, both checked on the private 0700 copy 
 |---|---|---|
 | `dayc/check-app-role@3e4ad07a-strict-followup.sql` | `fa3c6c86…` | dayB-post |
 | `dayc/w3t-verify-1036.sql` | `76e2075b…` | dayC-w3t-verify |
-| `dayc/validate-prechecks.sql` | `d63c482a…` | dayC-w3t-verify, dayB-validate |
+| `dayc/validate-prechecks.sql` | `d63c482a…` | dayB-post, dayB-validate |
 | `dayc/d3-owner-checks.dayB-post.shapes` / `.exact` | `61b8a3bc…` / `fefa7021…` | dayB-post |
 | `dayc/rd8-catalog-preview.sql` (R-D8 / G-8, read-only SELECT, `public.`-qualified) | `ef935ff1…` | dayB-validate |
 

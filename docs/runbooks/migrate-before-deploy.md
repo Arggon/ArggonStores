@@ -621,8 +621,10 @@ Once the resumed wave completes, run that wave's checks again from the release p
 folder, **even if they already ran before the failed attempt** (a failed `CREATE INDEX
 CONCURRENTLY` can leave INVALID indexes or locks, C07/C08): after W2, `sql/grant-assertions.sql
 -v phase=dayA`; after W4, `sql/grant-assertions.sql -v phase=dayB` (both hard stops, any
-MISSING/EXTRA row = stop); and before the next wave (W3, W4), `sql/validate-prechecks.sql`
-(zero violations). Only then take that wave's go/no-go.
+MISSING/EXTRA row = stop); and before W3, `sql/validate-prechecks.sql` (zero violations; at the W3
+head VB1c is the "not created yet" INFO form). Do **not** run validate-prechecks before W4: W3T
+leaves the `StoreId` column present but unbackfilled, so the post-M28 VB1c form only runs in the
+pipeline's `dayB-post` after W4/M28. Only then take that wave's go/no-go.
 
 ## Rollback
 
