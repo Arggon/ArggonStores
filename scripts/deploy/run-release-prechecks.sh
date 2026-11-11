@@ -174,11 +174,14 @@ fi
 echo "== Release prechecks phase=$phase on $PG_SERVER/$PG_DATABASE as $user (read-only)" | neutralize
 
 run_psql() {
-  # Security P3-1/P3-3: drop inherited libpq redirects; pin verify-full + system CA.
-  env -u PGHOST -u PGHOSTADDR -u PGPORT -u PGSERVICE -u PGSERVICEFILE -u PGSYSCONFDIR \
-    -u PGDATABASE -u PGUSER -u PGSSLCERT -u PGSSLKEY \
-    PGPASSWORD="$token" PGSSLMODE=verify-full PGSSLROOTCERT=system PGCONNECT_TIMEOUT=20 \
+  # Security P3-1/P3-3/P3-5: drop inherited libpq redirects; pin verify-full + system CA.
+  # Prefix assignments (not env NAME=value) keep the token off /usr/bin/env's argv.
+  # Do not add PGPASSWORD, PGSSLMODE, PGSSLROOTCERT, PGCONNECT_TIMEOUT or PGOPTIONS
+  # to the env -u list — env would unset them after the prefix and psql would get no token.
+  PGPASSWORD="$token" PGSSLMODE=verify-full PGSSLROOTCERT=system PGCONNECT_TIMEOUT=20 \
     PGOPTIONS='-c default_transaction_read_only=on' \
+    env -u PGHOST -u PGHOSTADDR -u PGPORT -u PGSERVICE -u PGSERVICEFILE -u PGSYSCONFDIR \
+    -u PGDATABASE -u PGUSER -u PGSSLCERT -u PGSSLKEY \
     "$PSQL" -X -v ON_ERROR_STOP=1 "$@" \
       -h "$PG_SERVER.postgres.database.azure.com" -p 5432 -U "$user" -d "$PG_DATABASE" 2>&1
 }

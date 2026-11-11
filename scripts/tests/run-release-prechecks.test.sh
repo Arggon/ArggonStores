@@ -128,6 +128,39 @@ no_leak "ado mask"
 # Defense in depth: inherited PGHOSTADDR does not reach psql on a passing CI run (YAML pins it empty).
 if grep -q 'ENV_PGHOSTADDR=<unset>' "$T/log"; then ok "PGHOSTADDR is unset in the psql child"; else ko "PGHOSTADDR reached psql"; fi
 
+# Security P3-5: the token must reach psql's environment with its exact value, and
+# must never appear in any argv (including /usr/bin/env). An env shim logs argv
+# only; the assigned names must not be in the env -u list or this fails.
+mkdir -p "$T/envbin"
+cat > "$T/envbin/env" <<'SH'
+#!/bin/bash
+{
+  printf 'ENV argv:'
+  for a in "$@"; do
+    printf ' %s' "$a"
+  done
+  printf '\n'
+} >> "$LOG"
+exec /usr/bin/env "$@"
+SH
+chmod +x "$T/envbin/env"
+rc="$(run "PATH=$T/envbin:/usr/bin:/bin")"
+if [ "$rc" != 0 ]; then
+  ko "P3-5 env-shim run (exit $rc)"
+elif ! grep -q '^ENV argv:' "$T/log"; then
+  ko "P3-5: env shim did not log argv"
+elif [ "$(grep -c '^ENV argv:' "$T/log")" != 2 ]; then
+  ko "P3-5: expected env argv logs for both psql runs ($(grep -c '^ENV argv:' "$T/log"), want 2)"
+elif ! grep -qF "ENV_PGPASSWORD=$TOKEN ENV_PGSSLMODE=verify-full ENV_PGSSLROOTCERT=system" "$T/log"; then
+  ko "P3-5: token did not reach psql environment with exact value"
+elif grep '^ENV argv:' "$T/log" | grep -qF "$MARK"; then
+  ko "P3-5: token appears in env argv"
+elif grep -v -e '^ENV_' -e '^ENV argv:' "$T/log" | grep -qF "$MARK"; then
+  ko "P3-5: token appears in argv"
+else
+  ok "P3-5: exact token in psql environment, never in any argv"
+fi
+
 # Security P3-1: any non-default overridable setting is refused when TF_BUILD is set, before a token is fetched.
 # run_ci puts stubs on PATH as az/psql and does not set the AZ/PSQL seams.
 check_ci() {
