@@ -79,17 +79,8 @@ PINNED_SCAN_SHA='25b0123733a40696d30e757cb3bb8457e71c95cb1d50037a6244463f4047fba
 # its session gets read-only (run_psql), the timeouts and search_path at session level, for that
 # one call only (and for the SHOW search_path logged right before it).
 CAR_SESSION_PGOPTIONS='-c statement_timeout=60s -c lock_timeout=2s -c search_path=pg_catalog,public,pg_temp'
-# Security D2(c): every dayB-post check session (GA, check-app-role, postchecks) first prints this
-# row from the same session (psql -c before -f). Test mode (arggon.check_ci=1 plus a superuser
-# session) or a superuser session is NO-GO: the row must equal SESSION_GUARD_OK exactly.
-SESSION_GUARD_SQL="SELECT 'SESSION-GUARD su=' || pg_catalog.current_setting('is_superuser') || ' sess_su=' || (SELECT CASE WHEN r.rolsuper THEN 't' ELSE 'f' END FROM pg_catalog.pg_roles r WHERE r.rolname = session_user) || ' ci=' || coalesce(pg_catalog.current_setting('arggon.check_ci', true), '') || ' tpi=' || coalesce(pg_catalog.current_setting('arggon.check_test_platform_implicit', true), '') || ' texp=' || coalesce(pg_catalog.current_setting('arggon.check_test_dayc_expiry', true), '') || ' ttoday=' || coalesce(pg_catalog.current_setting('arggon.check_test_today', true), '') AS session_guard"
-SESSION_GUARD_OK=' SESSION-GUARD su=off sess_su=f ci= tpi= texp= ttoday='
-# Security P2-1 (ADDENDUM-2 ack): every new-phase psql call (w3t-verify, validate, d3 in dayB-post)
-# sends the guard first; its output must START with exactly this 4-line block (blank lines dropped),
-# with SESSION-GUARD exactly once in the stream. The block is then removed before the content checks,
-# so the files' own fixed lines (e.g. d3's "(1 row)") keep their baseline counts.
-SESSION_GUARD_BLOCK_OK="$(printf '%s\n' '                     session_guard                     ' \
-  '-------------------------------------------------------' "$SESSION_GUARD_OK" '(1 row)')"
+# Security D2(c) / ADDENDUM-2 P2-1: every Day C check psql call is preceded by #1312's session_guard
+# (one fixed SESSION_GUARD_SQL: not superuser, kit test mode off, read-only; search_path logged only).
 # ADDENDUM-2 (Day C verify and d3 in dayB-post). New pinned files; each content sha is a second pin
 # (a .sha256 edit alone, or pin + SQL, cannot move them) and, like every PINNED_*_SHA, a Security gate.
 PINNED_W3T_SQL_FILE='scripts/db/dayc/w3t-verify-1036.sql'
@@ -128,6 +119,17 @@ D3_DAYB_POST_LINES=34
 # M57 is absent at Day A, so option B is inert). Whole line after the psql prefix strip, two
 # spaces after "WARNING:". Allowed exactly once, and only for postchecks in dayA-post.
 POST_DAYA_WARN_ALLOW='WARNING:  strict DEFINER EXECUTE: option B exception requires M57 in __EFMigrationsHistory (absent); inert, azure_pg_admin lines FAIL'
+# Session guard (Security P2-1/P3-1): one fixed query, run through run_psql before the first
+# database check in every phase. It must return exactly one row:
+#   session_guard|<is_superuser>|<arggon.check_ci, '' if unset>|<transaction_read_only>|<search_path>
+# and the first four fields must be exactly session_guard|off||on| (not superuser, kit test mode
+# off, read-only session). PR-2's phases call session_guard too.
+SESSION_GUARD_SQL="SELECT 'session_guard|'||current_setting('is_superuser')||'|'||coalesce(current_setting('arggon.check_ci',true),'')||'|'||current_setting('transaction_read_only')||'|'||current_setting('search_path')"
+SESSION_GUARD_PREFIX='session_guard|off||on|'
+# TODO(search_path, Data): prod's session search_path is NOT confirmed yet. While this is empty the
+# guard only LOGS search_path (fixed format); set it to the confirmed value (e.g. '"$user", public')
+# to make the guard require it exactly. Change it only with Data's confirmation and Security's ack.
+EXPECTED_SESSION_SEARCH_PATH=''
 PINNED_EXPECTED_MIGRATOR='github-actions-arggonstores'
 PINNED_EXPECTED_MIGRATOR_OID='fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
 PINNED_EXPECTED_API_LOGIN='api_identity-zte5gyclyjcfe'
@@ -382,15 +384,22 @@ fi
 if [ "$user" != "$EXPECTED_MIGRATOR" ]; then
   echo "##vso[task.logissue type=error]Release prechecks must run as the migrator $EXPECTED_MIGRATOR, not as another Entra admin; precheck stopped." >&2; exit 3
 fi
-echo "== Release prechecks phase=$phase on $PG_SERVER/$PG_DATABASE as $user (read-only)" | neutralize
+echo "== Release checks phase=$phase on $PG_SERVER/$PG_DATABASE as $user (read-only)" | neutralize
 
 run_psql() {
-  # Security D2(a): an optional first argument pair `--pgoptions-extra '<-c ...>'` appends session
-  # settings to PGOPTIONS for that one call. There is one run_psql (never fork it), so the env -u
-  # list and the PGPASSWORD-prefix-only token handling cannot drift between calls.
-  local pgoptions='-c default_transaction_read_only=on' t0
+  # Optional leading flags (any order, each at most once):
+  #   --short-timeouts (session guard, SHOW search_path; Security P3-2): statement_timeout=120s, lock_timeout=2s.
+  #   --pgoptions-extra '<-c ...>' (Security D2(a), PR-2): appends session settings for that one call.
+  # There is one run_psql (never fork it), so the env -u list and the token handling cannot drift.
+  local pgopt='-c default_transaction_read_only=on' t0
   t0="$(date +%s%3N)"
-  if [ "${1-}" = --pgoptions-extra ]; then pgoptions="$pgoptions $2"; shift 2; fi
+  while :; do
+    case "${1:-}" in
+      --short-timeouts) pgopt="$pgopt -c statement_timeout=120s -c lock_timeout=2s"; shift ;;
+      --pgoptions-extra) pgopt="$pgopt $2"; shift 2 ;;
+      *) break ;;
+    esac
+  done
   # Security P3-1/P3-3/P3-5: drop inherited libpq redirects; pin verify-full + system CA.
   # Prefix assignments (not env NAME=value) keep the token off /usr/bin/env's argv.
   # Do not add PGPASSWORD, PGSSLMODE, PGSSLROOTCERT, PGCONNECT_TIMEOUT or PGOPTIONS
@@ -398,7 +407,7 @@ run_psql() {
   # Also drop SSL_CERT_FILE / SSL_CERT_DIR: OpenSSL honors them and could redirect
   # the trust store under sslrootcert=system.
   PGPASSWORD="$token" PGSSLMODE=verify-full PGSSLROOTCERT=system PGCONNECT_TIMEOUT=20 \
-    PGOPTIONS="$pgoptions" \
+    PGOPTIONS="$pgopt" \
     env -u PGHOST -u PGHOSTADDR -u PGPORT -u PGSERVICE -u PGSERVICEFILE -u PGSYSCONFDIR \
     -u PGDATABASE -u PGUSER -u PGSSLCERT -u PGSSLKEY -u SSL_CERT_FILE -u SSL_CERT_DIR \
     "$PSQL" -X -v ON_ERROR_STOP=1 "$@" \
@@ -418,20 +427,36 @@ run_psql_ro() { run_psql --pgoptions-extra "$RO_SESSION_PGOPTIONS" "$@"; }
 
 # Drop the "psql:<file>:<line>: " prefix psql puts on server messages under -f. Required-line
 # and WARNING checks run on this stripped copy, never on the neutralized print.
+# Session guard (Security P2-1): fixed query, fixed NO-GO text, exactly one guard row.
+session_guard() {
+  local g_out g_rc g_line
+  echo "== Session guard (superuser off, kit test mode off, read-only) on $PG_SERVER/$PG_DATABASE as $user" | neutralize
+  set +e
+  g_out="$(run_psql --short-timeouts -At -c "$SESSION_GUARD_SQL")"
+  g_rc=$?
+  set -e
+  if [ "$g_rc" -ne 0 ]; then
+    echo "##vso[task.logissue type=error]Session guard psql failed; stopped before any check. NO-GO." >&2; exit 1
+  fi
+  g_out="$(printf '%s\n' "$g_out" | grep -v -e '^$' || true)"
+  if [ "$(grep -c . <<<"$g_out")" != 1 ] || [ "$(grep -c '^session_guard|' <<<"$g_out")" != 1 ]; then
+    echo "##vso[task.logissue type=error]Session guard did not return exactly one guard row; stopped before any check. NO-GO." >&2; exit 1
+  fi
+  g_line="$g_out"
+  if [[ "$g_line" != "$SESSION_GUARD_PREFIX"* ]]; then
+    echo "##vso[task.logissue type=error]Session guard: superuser, kit test mode or a non-read-only session; stopped before any check. NO-GO." >&2; exit 1
+  fi
+  if [ -n "$EXPECTED_SESSION_SEARCH_PATH" ] && [ "$g_line" != "$SESSION_GUARD_PREFIX$EXPECTED_SESSION_SEARCH_PATH" ]; then
+    echo "##vso[task.logissue type=error]Session guard: search_path is not the expected value; stopped before any check. NO-GO." >&2; exit 1
+  fi
+  printf 'Session guard OK: is_superuser=off, arggon.check_ci unset/empty, read-only=on; session search_path=%s\n' "${g_line#"$SESSION_GUARD_PREFIX"}" | neutralize
+}
+session_guard
+
 strip_prefix() { sed -E 's/^psql:[^[:space:]]+:[0-9]+: //'; }
 # Security S4: $1 is always a fixed literal; never psql output or a variable.
 nogo() { echo "##vso[task.logissue type=error]$1; NO-GO before W3." >&2; exit 1; }
 cnt_fx() { grep -cFx -- "$1" <<<"$2" || true; }
-# Security P2-1: $1 is a raw stream (blank lines dropped). Prints the stream without the leading
-# guard block, or exits NO-GO (fixed text) unless it starts with SESSION_GUARD_BLOCK_OK and holds
-# SESSION-GUARD exactly once (superuser, test mode, a missing or a repeated guard are all NO-GO).
-guard_split() {
-  if [ "$(head -n 4 <<<"$1")" != "$SESSION_GUARD_BLOCK_OK" ] || [ "$(grep -cF 'SESSION-GUARD' <<<"$1" || true)" != 1 ]; then
-    echo "##vso[task.logissue type=error]a Day C session was a superuser, had test mode set, or did not print its guard row exactly once; NO-GO for Day C." >&2
-    return 1
-  fi
-  tail -n +5 <<<"$1"
-}
 # Day C (dayB-post) twin of nogo, same rules (S4): $1 is always a fixed literal.
 nogo_c() { echo "##vso[task.logissue type=error]$1; NO-GO for Day C." >&2; exit 1; }
 # validate-prechecks (byte copy of the 2135 kit file): no -v at all (the file reads none). $1 is the
@@ -439,14 +464,14 @@ nogo_c() { echo "##vso[task.logissue type=error]$1; NO-GO for Day C." >&2; exit 
 run_validate() {
   local v_raw v_rc v_n l va
   echo "== validate-prechecks ($1) on $PG_SERVER/$PG_DATABASE as $user (read-only)" | neutralize
-  set +e; v_raw="$(run_psql_ro -c "$SESSION_GUARD_SQL" -f "$VALIDATE_COPY")"; v_rc=$?; set -e
+  session_guard
+  set +e; v_raw="$(run_psql_ro -f "$VALIDATE_COPY")"; v_rc=$?; set -e
   printf '%s\n' "$v_raw" | { grep -v -e '^$' || true; } | neutralize
   if [ "$v_rc" -ne 0 ]; then
     echo "validate-prechecks psql rc=$((v_rc))" | neutralize
     nogo_c "validate-prechecks psql exited non-zero"
   fi
-  v_n="$(guard_split "$(grep -v -e '^$' <<<"$v_raw" || true)")" || exit 1
-  v_n="$(strip_prefix <<<"$v_n")"
+  v_n="$(printf '%s\n' "$v_raw" | strip_prefix)"
   if grep -qE '^(ERROR|FATAL|PANIC):|WARNING:|^NOTICE:  FAIL |FAILED|^NOTICE:  INFO VA  ' <<<"$v_n"; then
     nogo_c "validate-prechecks printed WARNING, FAIL, ERROR or an unevaluated constraint"
   fi
@@ -547,6 +572,7 @@ elif [ "$phase" = dayB-post ]; then
   dayc_sp() { # $1: fixed label; the rest: optional --pgoptions-extra pair for the next check's session
     local label="$1" o r; shift
     echo "SHOW search_path (before $label):" | neutralize
+    [ "$#" -gt 0 ] || set -- --short-timeouts # P3-2; check-app-role's SHOW uses its own 60s session
     set +e; o="$(run_psql "$@" -At -c 'SHOW search_path')"; r=$?; set -e
     printf '%s\n' "$o" | neutralize
     if [ "$r" -ne 0 ]; then nogo_c "SHOW search_path before a Day C check failed"; fi
@@ -559,7 +585,6 @@ elif [ "$phase" = dayB-post ]; then
     fi
     if grep -qiF 'fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc' <<<"$1"; then nogo_c "a dayB-post stream names the migrator object id"; fi
     if grep -qE 'check_ci|check_test_' <<<"$1"; then nogo_c "a dayB-post stream shows Day C test mode settings"; fi
-    if [ "$(grep -cF 'SESSION-GUARD' <<<"$1" || true)" != 1 ]; then nogo_c "a dayB-post stream did not print its session guard row exactly once"; fi
   }
   dayc_lines30() { # Security D3: exactly 30 unique option B L-lines, each one of the 30 LALLOW lines
     local l
@@ -580,8 +605,9 @@ elif [ "$phase" = dayB-post ]; then
   # 1) grant-assertions -v phase=dayB (hard stop; same contract as dayA-post, no WARNING).
   dayc_sp "grant-assertions dayB"
   echo "== grant-assertions dayB on $PG_SERVER/$PG_DATABASE as $user" | neutralize
+  session_guard
   set +e
-  ga_out="$(run_psql -c "$SESSION_GUARD_SQL" -v phase=dayB -v migrator="$EXPECTED_MIGRATOR" -f "$GA_COPY")"
+  ga_out="$(run_psql -v phase=dayB -v migrator="$EXPECTED_MIGRATOR" -f "$GA_COPY")"
   ga_rc=$?
   set -e
   ga_out="$(printf '%s\n' "$ga_out" | grep -v -e '^$' || true)"
@@ -601,14 +627,15 @@ elif [ "$phase" = dayB-post ]; then
   if ! { grep -qFx '(0 rows)' <<<"$ga_n" && grep -qFx 'GRANT ASSERTIONS PASSED' <<<"$ga_n"; }; then
     nogo_c "grant-assertions dayB did not print (0 rows) and GRANT ASSERTIONS PASSED"
   fi
-  echo "grant-assertions dayB output checks OK (session guard checked after all three streams)" | neutralize
+  echo "grant-assertions dayB output checks OK (session guard ran before it)" | neutralize
 
   # 2) check-app-role @3e4ad07a: read-only, timeouts and search_path at session level (D2).
   dayc_sp "check-app-role" --pgoptions-extra "$CAR_SESSION_PGOPTIONS"
   echo "== check-app-role @3e4ad07a (L325 hard stop) on $PG_SERVER/$PG_DATABASE as $user" | neutralize
   car_t0=$SECONDS
+  session_guard
   set +e
-  car_raw="$(run_psql --pgoptions-extra "$CAR_SESSION_PGOPTIONS" -c "$SESSION_GUARD_SQL" -v migrator="$EXPECTED_MIGRATOR" -f "$CAR_COPY")"
+  car_raw="$(run_psql --pgoptions-extra "$CAR_SESSION_PGOPTIONS" -v migrator="$EXPECTED_MIGRATOR" -f "$CAR_COPY")"
   car_rc=$?
   set -e
   echo "check-app-role took $((SECONDS - car_t0))s (statement_timeout=60s)" | neutralize
@@ -627,13 +654,14 @@ elif [ "$phase" = dayB-post ]; then
     || nogo_c "check-app-role did not print the R-D2 10 of 10 line"
   grep -qFx "NOTICE:  app role check passed: arggon_app and its members own nothing in public; the only accepted ADMIN member is the named migrator's admin-only membership (\"github-actions-arggonstores\")" <<<"$car_n" \
     || nogo_c "check-app-role did not print app role check passed"
-  echo "check-app-role output checks OK (option B lines and session guard checked after all three streams)" | neutralize
+  echo "check-app-role output checks OK (option B lines checked after all three streams)" | neutralize
 
   # 3) release-postchecks -v phase=dayB (P07/P07x full), -v migrator only.
   dayc_sp "release-postchecks dayB"
   echo "== Release postchecks dayB (P07/P07x) on $PG_SERVER/$PG_DATABASE as $user" | neutralize
+  session_guard
   set +e
-  post_raw="$(run_psql -c "$SESSION_GUARD_SQL" -v migrator="$EXPECTED_MIGRATOR" -v phase=dayB -f "$POST_COPY")"
+  post_raw="$(run_psql -v migrator="$EXPECTED_MIGRATOR" -v phase=dayB -f "$POST_COPY")"
   post_rc=$?
   set -e
   printf '%s\n' "$post_raw" | { grep -v -e '^$' || true; } | neutralize
@@ -656,21 +684,16 @@ elif [ "$phase" = dayB-post ]; then
   grep -qFx 'NOTICE:  PASS P07x only arggon_app and the owner can EXECUTE the SECURITY DEFINER functions in public' <<<"$post_n" \
     || nogo_c "release-postchecks dayB did not print PASS P07x"
   grep -qFx 'NOTICE:  RELEASE POSTCHECK dayB PASSED' <<<"$post_n" || nogo_c "release-postchecks did not print RELEASE POSTCHECK dayB PASSED"
-  echo "release-postchecks dayB output checks OK (option B lines, session guard and P00 identity checked next)" | neutralize
+  echo "release-postchecks dayB output checks OK (option B lines and P00 identity checked next)" | neutralize
 
   # Session evidence, checked for all three streams before d3 and before any pass line (all
   # NO-GO). Grouped last so one log shows every content check above as well.
   # Security D3: exactly 30 unique option B L-lines per stream (CAR and P07), each a LALLOW line.
   dayc_lines30 "$car_n" || nogo_c "check-app-role did not print exactly the 30 unique option B L-lines"
   dayc_lines30 "$post_n" || nogo_c "release-postchecks dayB did not print exactly the 30 unique option B L-lines"
-  # Security D2(c): no stream may come from a superuser or test-mode session.
-  for s_n in "$ga_n" "$car_n" "$post_n"; do
-    [ "$(cnt_fx "$SESSION_GUARD_OK" "$s_n")" = 1 ] || nogo_c "a dayB-post session was a superuser or had Day C test mode set"
-  done
   # P00: phase=dayB as the migrator (fully anchored, the fence's re_p00).
   grep -qEx "NOTICE:  INFO P00 phase=dayB user=${PINNED_EXPECTED_MIGRATOR} now_utc=[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}Z" <<<"$post_n" \
     || nogo_c "release-postchecks P00 is not phase=dayB as the migrator"
-  echo "Session guard OK on all three dayB-post sessions (not superuser, no test-mode settings)" | neutralize
   echo "Grant assertions dayB passed as $user" | neutralize
   echo "check-app-role (L325) passed as $user" | neutralize
   echo "Release postchecks dayB passed as $user" | neutralize
@@ -682,8 +705,9 @@ elif [ "$phase" = dayB-post ]; then
   set +e; sp_out="$(run_psql_ro -At -c 'SHOW search_path')"; sp_rc=$?; set -e
   printf '%s\n' "$sp_out" | neutralize
   if [ "$sp_rc" -ne 0 ]; then nogo_c "SHOW search_path before d3-owner-checks failed"; fi
+  session_guard
   set +e
-  d3_raw="$(LC_ALL='' LC_MESSAGES=C run_psql_ro -c "$SESSION_GUARD_SQL" -v migrator="$EXPECTED_MIGRATOR" -v api_login="$D3_DAYB_POST_API_LOGIN" -f "$D3_COPY")"
+  d3_raw="$(LC_ALL='' LC_MESSAGES=C run_psql_ro -v migrator="$EXPECTED_MIGRATOR" -v api_login="$D3_DAYB_POST_API_LOGIN" -f "$D3_COPY")"
   d3_rc=$?
   set -e
   printf '%s\n' "$d3_raw" | { grep -v -e '^$' || true; } | neutralize
@@ -691,8 +715,7 @@ elif [ "$phase" = dayB-post ]; then
     echo "d3-owner-checks psql rc=$((d3_rc))" | neutralize
     nogo_c "d3-owner-checks psql exited non-zero"
   fi
-  d3_n="$(guard_split "$(grep -v -e '^$' <<<"$d3_raw" || true)")" || exit 1
-  d3_n="$(strip_prefix <<<"$d3_n")"
+  d3_n="$(printf '%s\n' "$d3_raw" | strip_prefix)"
   if grep -qE '^(WARNING|ERROR|FATAL|PANIC):|WARNING:| \| FAIL \| ' <<<"$d3_n"; then nogo_c "d3-owner-checks printed WARNING, ERROR or FAIL"; fi
   # rev1 P3-1 multiset compare (reference draft/proof/d3-baseline-compare.sh): blank lines dropped;
   # each shape matches exactly one line and is removed; the LC_ALL=C sorted rest equals the sorted
@@ -710,8 +733,9 @@ elif [ "$phase" = dayC-w3t-verify ]; then
   # ---- Day C, between W3T and W4 (RELEASE-PLAN L321/L323): w3t-verify, then validate-prechecks ----
   # Positional gate: no branching on the live head; a run at any other head FAILs. No WARNING allowed.
   echo "== w3t-verify-1036 on $PG_SERVER/$PG_DATABASE as $user (read-only)" | neutralize
+  session_guard
   set +e
-  w_raw="$(run_psql_ro -c "$SESSION_GUARD_SQL" -v migrator="$EXPECTED_MIGRATOR" -f "$W3T_COPY")"
+  w_raw="$(run_psql_ro -v migrator="$EXPECTED_MIGRATOR" -f "$W3T_COPY")"
   w_rc=$?
   set -e
   printf '%s\n' "$w_raw" | { grep -v -e '^$' || true; } | neutralize
@@ -719,8 +743,7 @@ elif [ "$phase" = dayC-w3t-verify ]; then
     echo "w3t-verify psql rc=$((w_rc))" | neutralize
     nogo_c "w3t-verify psql exited non-zero"
   fi
-  w_n="$(guard_split "$(grep -v -e '^$' <<<"$w_raw" || true)")" || exit 1
-  w_n="$(strip_prefix <<<"$w_n")"
+  w_n="$(printf '%s\n' "$w_raw" | strip_prefix)"
   if grep -qE '^(ERROR|FATAL|PANIC):|WARNING:|^NOTICE:  FAIL |FAILED' <<<"$w_n"; then nogo_c "w3t-verify printed WARNING, FAIL or ERROR"; fi
   [ "$(cnt_fx ' pg_catalog, public, pg_temp' "$w_n")" = 1 ] || nogo_c "w3t-verify did not log the pinned search_path exactly once"
   grep -qxE "NOTICE:  INFO W00 user=${PINNED_EXPECTED_MIGRATOR} now_utc=[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}Z" <<<"$w_n" \
@@ -791,7 +814,7 @@ echo "== d3-owner-checks (non-strict) on $PG_SERVER/$PG_DATABASE as $user" | neu
 # Security final-gate P3: d3-owner-checks does not pin search_path itself; log the session value first.
 echo "SHOW search_path (before d3-owner-checks):" | neutralize
 set +e
-sp_out="$(run_psql -At -c 'SHOW search_path')"
+sp_out="$(run_psql --short-timeouts -At -c 'SHOW search_path')"
 sp_rc=$?
 set -e
 printf '%s\n' "$sp_out" | neutralize

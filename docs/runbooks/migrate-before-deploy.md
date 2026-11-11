@@ -332,7 +332,12 @@ an Entra `oss-rdbms` token the same way [the table-owner gate](#gate) does, sets
 `PGOPTIONS='-c default_transaction_read_only=on'` on the `psql` children, and fails the job on
 a pin mismatch, a non-migrator identity, any `FAIL`, a missing dayB `PASS C14` / `INFO C14b` /
 `INFO C14c` line, any `WARNING:` line from release-prechecks, or a non-zero `psql` exit (including d3). Before d3
-the wrapper logs the session `SHOW search_path` (d3-owner-checks does not pin it). The token and connection string are
+the wrapper logs the session `SHOW search_path` (d3-owner-checks does not pin it). Before the first
+check in every phase, a fixed **session guard** query (`SESSION_GUARD_SQL`) must return exactly one
+row showing `is_superuser=off`, `arggon.check_ci` unset or empty (kit test mode off) and a read-only
+session, or the run stops (exit 1) with fixed text. It logs the session `search_path`; requiring an
+exact value waits on Data confirming prod's value (`EXPECTED_SESSION_SEARCH_PATH`, TODO). The guard
+and the `SHOW` run with `statement_timeout=120s` and `lock_timeout=2s`. The token and connection string are
 never echoed. Both pins will be re-bumped to the final kit in a later commit after Security's
 gate; the copies and pins in this PR are the current committed bytes.
 
@@ -350,7 +355,8 @@ promotion; it does not need a separate freeze exception.
    `migrationsApplied` and the API rollout parameters at their defaults.
 3. After Postgres is Ready, approve the `production` environment (check 2; 12 and 15 are
    automatic). Do not also approve a `migrateOnly` W3 run until this job has passed and
-   go/no-go #1 is done: the exclusive lock would otherwise let W3 start as soon as G7 finishes.
+   go/no-go #1 is done: the exclusive lock would otherwise let W3 start as soon as G7 finishes
+   (approval comes before the lock; see [lockBehavior: sequential (check 15)](#lockbehavior-sequential-check-15)).
 4. In the `releasePrechecks` step log, treat a **dayB** run as **GO** only if all of these appear
    and the step exits 0 (the wrapper enforces the C14 lines; a missing column is not a PASS):
    - `PASS C02 running as migrator`
@@ -393,10 +399,11 @@ two, any other WARNING, or the same line in grant-assertions or a dayA/dayB prec
 at the same release commit, with `releasePrechecksOnly=true` and `releasePrechecksPhase=dayA-post`
 and every other parameter at its default. Its CI stage runs on the self-hosted agent while W2
 runs; the job then waits at the `production` checks (2, 12, 15). Approve it only after the W2 run
-has finished and W2's post-run checks have passed. The pipeline sets `lockBehavior: sequential`, so
-a later queued run waits its turn on the check 15 exclusive lock instead of cancelling this one.
+has finished and W2's post-run checks have passed. Read [lockBehavior: sequential (check 15)](#lockbehavior-sequential-check-15)
+before approving any release run: never approve W3 until this dayA-post run has **finished and is GO**.
 
 **GO** only if the step exits 0 and the log shows the `Kit pin OK` lines for both files, then:
+- `Session guard OK: is_superuser=off, arggon.check_ci unset/empty, read-only=on; session search_path=…`;
 - ` pg_catalog, public, pg_temp` (the pinned search_path, once per file);
 - `NOTICE:  INFO P00 phase=dayA user=github-actions-arggonstores now_utc=…`;
 - `NOTICE:  PASS P01 head=20261024180000_AddAppDbRole rows=45 (expected rows: dayA 45, dayB 99 if prod history == master)`;
@@ -410,6 +417,24 @@ Anything else (any `##vso[task.logissue type=error]… NO-GO before W3.`, exit 1
 a different master row count, Data and Security amend the pin before W2, never on the day.
 Evidence is the ADO build id plus this step log.
 
+### lockBehavior: sequential (check 15)
+
+The pipeline sets top-level `lockBehavior: sequential` for the Exclusive lock on the `production`
+environment (check 15). ADO's default, `runLatest`, cancels older runs waiting on the lock, which
+could silently skip a waiting dayA-post if a W3 run were also waiting. With `sequential`:
+
+- **(a) Approval comes before the lock.** ADO evaluates the environment approval (check 2)
+  **before** the exclusive lock (check 15). An approved run that is waiting on the lock **starts
+  by itself when the lock frees, whatever the previous run's result.** **Never approve the next run
+  (dayA-post, and above all W3) until the previous run has FINISHED and is GO.** If W3 is approved
+  while dayA-post is still waiting or running, W3 executes even after a dayA-post NO-GO.
+- **(b) Every approved waiting run executes, in order, stale or duplicate ones included.** Under
+  `runLatest` ADO would have cancelled them. **Cancel any queued run you no longer want before
+  approving anything.** `check-run-commit.sh` only checks checkout == `BUILD_SOURCEVERSION`; it
+  does **not** check that a run is on the release commit, so it won't stop a stale run.
+- **(c) It covers the whole pipeline**, not only the release checks: normal master deploys and
+  `migrateOnly` runs (W1, W2, W3, …) queue on the same lock the same way.
+
 If this path is not on `master` in time, the plan's fallback is to re-run the M05 db-scripts
 dry-run job just before W3, which covers C14 only, not the rest of G7.
 
@@ -418,9 +443,10 @@ dry-run job just before W3, which covers C14 only, not the rest of G7.
 Both use the same job, identity (the migrator), environment checks and read-only session as
 dayA-post. Every check file is a pinned byte copy: the wrapper checks its `.sha256` pin **and** a
 hard-coded content sha (`PINNED_*_SHA` in `scripts/deploy/run-release-prechecks.sh`) before any
-token is fetched. Changing any `PINNED_*_SHA` needs a new Security gate. Every Day C psql session
-first prints a session guard row (`SESSION-GUARD su=off sess_su=f ci= tpi= texp= ttoday=`, exactly
-once); a superuser session or any Day C test-mode setting is NO-GO. Each psql call logs a
+token is fetched. Changing any `PINNED_*_SHA` needs a new Security gate. The wrapper's session
+guard (one fixed query, as in every phase) also runs right before each Day C check call; a
+superuser session, kit test mode or a non-read-only session is NO-GO, and search_path is only
+logged. Each psql call logs a
 fixed-format `psql call <file> rc=<n> elapsed_ms=<n>` line. No WARNING is allowed on any Day C
 stream.
 
