@@ -6,6 +6,13 @@ namespace ArggonStores.Application.Legal;
 
 public interface IMerchantAgreementAcceptanceService
 {
+    /// <summary>
+    /// The single release-gate decision (<c>MerchantAgreement:Published</c>, default off): while
+    /// false the Terms/DPA are drafts, so self-signup (<c>RegisterAsync</c>) and every acceptance
+    /// write refuse. Every caller asks this instead of reading the options itself.
+    /// </summary>
+    bool IsPublished { get; }
+
     Task<MerchantAgreementCurrentVersionsDto> GetCurrentVersionsAsync(
         string? locale = null,
         CancellationToken cancellationToken = default);

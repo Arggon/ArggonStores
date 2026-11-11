@@ -1,4 +1,10 @@
 using System.IdentityModel.Tokens.Jwt;
+using Npgsql;
+using Moq;
+using Microsoft.Extensions.Logging;
+using ArggonStores.Shared.Retention;
+using ArggonStores.Application.Retention;
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Reflection;
@@ -463,6 +469,49 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
     }
 
     [Fact]
+    public async Task Export_WhenMarkThrows42501_Returns200_AndDoesNotSetExportCompletedAt()
+    {
+        var suspendedAt = DateTime.UtcNow.AddDays(-10);
+        await SuspendStoreViaGapClockAsync(StoreA, suspendedAt);
+
+        var pg = new PostgresException(
+            "permission denied for function purge_state_mark_export_completed",
+            "ERROR",
+            "ERROR",
+            "42501");
+        var (status, logs, measured) = await ExportWithThrowingMarkerAsync(pg);
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        var state = await LoadPurgeStateAsync(StoreA);
+        Assert.True(state is null || state.ExportCompletedAt is null);
+        Assert.Contains(logs, m =>
+            m.Contains(StoreA.ToString(), StringComparison.Ordinal)
+            && m.Contains("42501", StringComparison.Ordinal)
+            && m.Contains("Export completion mark failed", StringComparison.Ordinal)
+            && !m.Contains("permission denied", StringComparison.Ordinal));
+        Assert.True(measured >= 1, $"expected failed counter increment, got {measured}");
+    }
+
+    [Fact]
+    public async Task Export_WhenMarkThrowsGenericException_Returns200_AndDoesNotSetExportCompletedAt()
+    {
+        var suspendedAt = DateTime.UtcNow.AddDays(-10);
+        await SuspendStoreViaGapClockAsync(StoreA, suspendedAt);
+
+        var (status, logs, measured) = await ExportWithThrowingMarkerAsync(
+            new InvalidOperationException("boom-secret"));
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        var state = await LoadPurgeStateAsync(StoreA);
+        Assert.True(state is null || state.ExportCompletedAt is null);
+        Assert.Contains(logs, m =>
+            m.Contains(StoreA.ToString(), StringComparison.Ordinal)
+            && m.Contains("Export completion mark failed", StringComparison.Ordinal)
+            && !m.Contains("boom-secret", StringComparison.Ordinal));
+        Assert.True(measured >= 1, $"expected failed counter increment, got {measured}");
+    }
+
+    [Fact]
     public async Task Export_WhenExportCompletedAtAlreadySet_KeepsFirstTimestamp()
     {
         var suspendedAt = DateTime.UtcNow.AddDays(-10);
@@ -765,6 +814,128 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
             return await ctx.StoreOperationalPurgeStates
                 .AsNoTracking()
                 .SingleOrDefaultAsync(s => s.StoreId == storeId);
+        }
+    }
+
+    [Fact]
+    public async Task Export_IncludesReceptorProfileFields_FormatVersion4()
+    {
+        var updated = new DateTime(2026, 11, 10, 3, 0, 0, DateTimeKind.Utc);
+        await using (var ctx = _fixture.CreateContext())
+        {
+            var store = await ctx.Stores.SingleAsync(s => s.Id == StoreA);
+            store.SetReceptorProfile("Monotributo", 91, 80, "20123456786", "Kiosco Export SA", updated);
+            await ctx.SaveChangesAsync();
+        }
+
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
+
+        var jsonResponse = await client.GetAsync("/api/export/merchant?format=json");
+        Assert.Equal(HttpStatusCode.OK, jsonResponse.StatusCode);
+        var doc = JsonSerializer.Deserialize<MerchantDataExportDocument>(
+            await jsonResponse.Content.ReadAsStringAsync(),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Equal("4", doc.FormatVersion);
+        Assert.Equal("Monotributo", doc.Store.ReceptorConditionKey);
+        Assert.Equal(91, doc.Store.ReceptorCondicionIvaId);
+        Assert.Equal(80, doc.Store.ReceptorDocTipo);
+        Assert.Equal("20123456786", doc.Store.ReceptorDocNro);
+        Assert.Equal("Kiosco Export SA", doc.Store.ReceptorName);
+        Assert.Equal(1, doc.Store.ReceptorProfileVersion);
+        Assert.Equal(updated, doc.Store.ReceptorUpdatedAt);
+
+        var csvResponse = await client.GetAsync("/api/export/merchant?format=csv");
+        Assert.Equal(HttpStatusCode.OK, csvResponse.StatusCode);
+        var csv = await csvResponse.Content.ReadAsStringAsync();
+        Assert.Contains("receptorConditionKey", csv, StringComparison.Ordinal);
+        Assert.Contains("receptorDocNro", csv, StringComparison.Ordinal);
+        Assert.Contains("20123456786", csv, StringComparison.Ordinal);
+        Assert.Contains("Kiosco Export SA", csv, StringComparison.Ordinal);
+        Assert.Contains("Monotributo", csv, StringComparison.Ordinal);
+    }
+
+    private async Task<(HttpStatusCode Status, List<string> ErrorLogs, long Measured)> ExportWithThrowingMarkerAsync(
+        Exception thrown)
+    {
+        var logs = new ListLoggerProvider();
+        var measured = 0L;
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Meter.Name == ExportMarkMeters.Name
+                && instrument.Name == ExportMarkMetrics.FailedCounterName)
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, measurement, _, _) =>
+        {
+            Interlocked.Add(ref measured, measurement);
+        });
+        listener.Start();
+
+        using var factory = new IntegrationTestFactory(
+            _fixture.ConnectionString,
+            new Dictionary<string, string?>
+            {
+                ["Billing:SubscriptionsEnabled"] = "true",
+            },
+            services =>
+            {
+                services.AddLogging(b => b.AddProvider(logs));
+                foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IOperationalPurgeRepository)).ToList())
+                    services.Remove(descriptor);
+
+                var mock = new Mock<IOperationalPurgeRepository>(MockBehavior.Loose);
+                mock.Setup(p => p.MarkExportCompletedAsync(
+                        It.IsAny<Guid>(),
+                        It.IsAny<DateTime>(),
+                        It.IsAny<DateTime>(),
+                        It.IsAny<string>(),
+                        It.IsAny<string>(),
+                        It.IsAny<Guid>(),
+                        It.IsAny<CancellationToken>()))
+                    .ThrowsAsync(thrown);
+                services.AddScoped(_ => mock.Object);
+            });
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
+        var response = await client.GetAsync("/api/export/merchant?format=json");
+        return (response.StatusCode, logs.Errors.ToList(), measured);
+    }
+
+    private sealed class ListLoggerProvider : ILoggerProvider
+    {
+        public List<string> Errors { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new CaptureLogger(this, categoryName);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class CaptureLogger(ListLoggerProvider owner, string category) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter)
+            {
+                if (logLevel < LogLevel.Error)
+                    return;
+                if (!category.Contains("MerchantDataExportService", StringComparison.Ordinal))
+                    return;
+                lock (owner.Errors)
+                    owner.Errors.Add(formatter(state, exception));
+            }
         }
     }
 

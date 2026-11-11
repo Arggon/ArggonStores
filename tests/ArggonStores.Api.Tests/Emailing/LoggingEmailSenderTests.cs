@@ -31,8 +31,9 @@ public class LoggingEmailSenderTests
             TextBody = "Reminder",
         });
 
-        Assert.True(result.Succeeded);
-        Assert.Equal("log", result.ProviderMessageId);
+        Assert.False(result.Succeeded);
+        Assert.Equal("provider-log", result.Error);
+        Assert.Null(result.ProviderMessageId);
 
         var entry = Assert.Single(logger.Entries, e => e.Level == LogLevel.Information);
         Assert.Contains("Provider=Log", entry.Message, StringComparison.Ordinal);

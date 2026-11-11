@@ -259,7 +259,15 @@ h1, h2, h3, .font-headline {
 
 .glass-modal {
   backdrop-filter: blur(20px);
-  background: rgba(247, 249, 251, 0.85);
+  background: rgba(247, 249, 251, 0.94);
+}
+
+/* Engines/renderers without backdrop-filter showed the table behind the modal
+   sharply (Pedidos QA P3): fall back to an opaque surface. */
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-modal {
+    background: rgb(247, 249, 251);
+  }
 }
 
 ::-webkit-scrollbar {

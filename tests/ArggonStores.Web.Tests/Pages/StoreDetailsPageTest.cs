@@ -19,13 +19,16 @@ public class StoreDetailsPageTest : BunitContext
 
     private readonly Mock<IAuthState> _authState = new();
     private readonly Mock<IStoreCrudService> _storeCrud = new();
+    private readonly Mock<IStoreAccessState> _storeAccess = new();
 
     public StoreDetailsPageTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
         _authState.SetupGet(a => a.StoreId).Returns(StoreId.ToString());
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
         Services.AddSingleton(_authState.Object);
         Services.AddSingleton(_storeCrud.Object);
+        Services.AddSingleton(_storeAccess.Object);
     }
 
     private static StoreDto SampleStore(string? footerMessage = "Gracias por su compra") => new()
@@ -48,6 +51,29 @@ public class StoreDetailsPageTest : BunitContext
         var cut = Render<StoreDetails>();
         cut.WaitForAssertion(() => Assert.Contains("Tienda Central", cut.Markup));
         return cut;
+    }
+
+    // 973 S2b follow-up: store-details Save disappears in read-only states.
+    [Fact]
+    public void SaveButton_Hidden_WhenCatalogMutateDenied()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+
+        var cut = RenderWithStore();
+
+        Assert.Empty(cut.FindAll("[data-testid='store-details-save']"));
+        Assert.DoesNotContain("Guardar", cut.Markup);
+        // The read view keeps the store data visible...
+        Assert.Contains("Av. Siempreviva 742", cut.Markup);
+
+        // ...but the form is inert: no field accepts input that could never be saved.
+        Assert.True(cut.Find("#store-cuit").HasAttribute("disabled"));
+        Assert.True(cut.Find("#store-footer-message").HasAttribute("disabled"));
+        Assert.True(cut.Find("#store-iva-condition").HasAttribute("disabled"));
+        Assert.Single(cut.FindAll("[data-testid='store-details-readonly-note']"));
+        Assert.Contains("Solo lectura", cut.Find("[data-testid='store-details-readonly-note']").TextContent);
+        Assert.Contains("Datos generales de tu tienda", cut.Markup);
+        Assert.DoesNotContain("Editá los datos generales", cut.Markup);
     }
 
     [Fact]
@@ -334,5 +360,17 @@ public class StoreDetailsPageTest : BunitContext
                 r.ActivityStartDate == new DateOnly(2020, 3, 1) &&
                 !r.ClearActivityStartDate),
             It.IsAny<CancellationToken>()), Times.Once);
+    }
+    // task-974-receptor-doc-required AC-18: ticket fiscal data points to the subscription invoice form.
+    [Fact]
+    public void FiscalData_HasReceptorHint_LinkingToMiSuscripcion()
+    {
+        var cut = RenderWithStore();
+
+        var hint = cut.Find("#store-fiscal-data [data-testid='store-fiscal-receptor-hint']");
+        Assert.Contains("Estos datos son para el ticket. Los datos para la factura de tu suscripción se cargan en Mi suscripción.", hint.TextContent);
+        var link = hint.QuerySelector("a")!;
+        Assert.Equal("/inventory/subscription#receptor-billing", link.GetAttribute("href"));
+        Assert.Equal("Mi suscripción", link.TextContent.Trim());
     }
 }

@@ -58,7 +58,7 @@ public class PlatformSubscriptionInvoice974MigrationTests
                      "IX_PlatformSubscriptionCreditNotes_LegalHold",
                      "UQ_PlatformSubInv_OneUnknownPerPos",
                      "UQ_PlatformSubCN_OneUnknownPerPos",
-                     "IX_PlatformSubscriptionInvoiceAttempts_InvoiceId",
+                     "IX_PlatformSubscriptionInvoiceAttempts_InvoiceId_StoreId",
                      "IX_PlatformSubscriptionInvoiceAttempts_StoreId",
                      "UQ_PlatformSubInvAtt_Invoice_AttemptKey",
                      "IX_PlatformSubscriptionInvoiceAttempts_StoreId_RetainUntil",
@@ -1724,6 +1724,205 @@ public class PlatformSubscriptionInvoice974MigrationTests
     }
 
     [Fact]
+    public async Task AttemptTables_BlockUpdateAndTruncate_AppendOnly()
+    {
+        // Security / Data L2 at c49328a8: BEFORE UPDATE (+ TRUNCATE) raise like RetentionEvents.
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+
+        foreach (var table in new[]
+                 {
+                     "PlatformSubscriptionInvoiceAttempts",
+                     "PlatformSubscriptionCreditNoteAttempts"
+                 })
+        {
+            await using (var cmd = new NpgsqlCommand(
+                """
+                SELECT COUNT(*) FROM pg_trigger tg
+                JOIN pg_proc p ON p.oid = tg.tgfoid
+                WHERE tg.tgrelid = @reg::regclass
+                  AND NOT tg.tgisinternal
+                  AND tg.tgenabled IN ('O', 'A')
+                  AND p.proname = 'platform_subscription_attempt_block_update';
+                """,
+                conn))
+            {
+                cmd.Parameters.AddWithValue("reg", $"public.\"{table}\"");
+                Assert.True((long)(await cmd.ExecuteScalarAsync())! >= 1L, table + " UPDATE guard");
+            }
+
+            await using (var cmd = new NpgsqlCommand($"""TRUNCATE public."{table}";""", conn))
+            {
+                var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
+                Assert.Equal("42501", ex.SqlState);
+                Assert.Contains("TRUNCATE", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        // Seed under replica to skip FKs; UPDATE under origin must raise 42501 (append-only).
+        var storeId = Guid.NewGuid();
+        var invoiceId = Guid.NewGuid();
+        var fy = new DateOnly(DateTime.UtcNow.Year, 12, 31);
+        var retain = fy.AddYears(10);
+        Guid id;
+        await using (var tx = await conn.BeginTransactionAsync())
+        {
+            await using (var role = new NpgsqlCommand(
+                "SET LOCAL session_replication_role = 'replica';", conn, (NpgsqlTransaction)tx))
+            {
+                await role.ExecuteNonQueryAsync();
+            }
+
+            await using (var seed = new NpgsqlCommand(
+                """
+                INSERT INTO "PlatformSubscriptionInvoiceAttempts" (
+                    "Id", "StoreId", "InvoiceId", "AttemptKey", "AttemptedCbteNro",
+                    "Outcome", "ReasonCode", "FiscalYearEnd", "RetainUntil", "LegalHold", "CreatedAt")
+                VALUES (
+                    gen_random_uuid(), @store, @inv, @key, 1,
+                    0, 0, @fy, @ret, false, now())
+                RETURNING "Id";
+                """,
+                conn,
+                (NpgsqlTransaction)tx))
+            {
+                seed.Parameters.AddWithValue("store", storeId);
+                seed.Parameters.AddWithValue("inv", invoiceId);
+                seed.Parameters.AddWithValue("key", $"upd-guard-{storeId:N}"[..40]);
+                seed.Parameters.AddWithValue("fy", fy);
+                seed.Parameters.AddWithValue("ret", retain);
+                id = (Guid)(await seed.ExecuteScalarAsync())!;
+            }
+
+            await tx.CommitAsync();
+        }
+
+        await using (var upd = new NpgsqlCommand(
+            """
+            UPDATE public."PlatformSubscriptionInvoiceAttempts"
+               SET "LegalHold" = "LegalHold"
+             WHERE "Id" = @id;
+            """,
+            conn))
+        {
+            upd.Parameters.AddWithValue("id", id);
+            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await upd.ExecuteNonQueryAsync());
+            Assert.Equal("42501", ex.SqlState);
+            Assert.Contains("append-only", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task PurgeExpired_RejectsAsOfAfterArtToday_InvoiceAndCreditNote()
+    {
+        // Security / Data L4: refuse p_as_of later than ART today.
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        var storeId = Guid.NewGuid();
+        await using (var setGuc = new NpgsqlCommand(
+            $"SELECT set_config('app.store_id', '{storeId}', false);", conn))
+        {
+            await setGuc.ExecuteNonQueryAsync();
+        }
+
+        foreach (var fn in new[]
+                 {
+                     "platform_subscription_invoice_attempts_purge_expired",
+                     "platform_subscription_credit_note_attempts_purge_expired"
+                 })
+        {
+            await using var cmd = new NpgsqlCommand(
+                $"""
+                SELECT public.{fn}(
+                    @store,
+                    ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date + 1),
+                    10);
+                """,
+                conn);
+            cmd.Parameters.AddWithValue("store", storeId);
+            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteScalarAsync());
+            Assert.Equal("22023", ex.SqlState);
+            Assert.Contains("ART today", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+        }
+        await using (var resetGuc = new NpgsqlCommand("SELECT set_config('app.store_id', '', false);", conn))
+        {
+            await resetGuc.ExecuteNonQueryAsync();
+        }
+    }
+
+    [Fact]
+    public async Task PurgeExpired_RejectsNullAsOf_InvoiceAndCreditNote()
+    {
+        // #1202 Security P3: NULL p_as_of → 22004 (same contract as p_store_id).
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        var storeId = Guid.NewGuid();
+        await using (var setGuc = new NpgsqlCommand(
+            $"SELECT set_config('app.store_id', '{storeId}', false);", conn))
+        {
+            await setGuc.ExecuteNonQueryAsync();
+        }
+
+        foreach (var fn in new[]
+                 {
+                     "platform_subscription_invoice_attempts_purge_expired",
+                     "platform_subscription_credit_note_attempts_purge_expired"
+                 })
+        {
+            await using var cmd = new NpgsqlCommand(
+                $"""SELECT public.{fn}(@store, NULL::date, 10);""",
+                conn);
+            cmd.Parameters.AddWithValue("store", storeId);
+            var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteScalarAsync());
+            Assert.Equal("22004", ex.SqlState);
+            Assert.Contains("p_as_of", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+        }
+        await using (var resetGuc = new NpgsqlCommand("SELECT set_config('app.store_id', '', false);", conn))
+        {
+            await resetGuc.ExecuteNonQueryAsync();
+        }
+    }
+
+    [Fact]
+    public async Task PurgeExpired_AllowsAsOfEqualToArtToday_InvoiceAndCreditNote()
+    {
+        // #1202 Security P3: ART today is the inclusive ceiling (must not raise 22023).
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        var storeId = Guid.NewGuid();
+        await using (var setGuc = new NpgsqlCommand(
+            $"SELECT set_config('app.store_id', '{storeId}', false);", conn))
+        {
+            await setGuc.ExecuteNonQueryAsync();
+        }
+
+        foreach (var fn in new[]
+                 {
+                     "platform_subscription_invoice_attempts_purge_expired",
+                     "platform_subscription_credit_note_attempts_purge_expired"
+                 })
+        {
+            await using var cmd = new NpgsqlCommand(
+                $"""
+                SELECT public.{fn}(
+                    @store,
+                    (now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date,
+                    10);
+                """,
+                conn);
+            cmd.Parameters.AddWithValue("store", storeId);
+            var result = await cmd.ExecuteScalarAsync();
+            Assert.NotNull(result);
+            Assert.True(Convert.ToInt64(result) >= 0L, fn + " returned negative");
+        }
+        await using (var resetGuc = new NpgsqlCommand("SELECT set_config('app.store_id', '', false);", conn))
+        {
+            await resetGuc.ExecuteNonQueryAsync();
+        }
+    }
+
+
+    [Fact]
     public async Task Unknown974_ParallelCreditNotes_SerializeViaParentForUpdate()
     {
         var now = DateTime.UtcNow;
@@ -2521,6 +2720,89 @@ public class PlatformSubscriptionInvoice974MigrationTests
     }
 
     [Fact]
+    public async Task PurgeExpired_RequiresMatchingStoreGuc_InvoiceAndCreditNote()
+    {
+        // #1189 / Architect H8 on #1170: the DEFINER purge must bind p_store_id to the ambient
+        // transaction-local app.store_id (RunAs) instead of trusting the argument alone.
+        var storeId = Guid.NewGuid();
+        foreach (var fn in new[]
+                 {
+                     "platform_subscription_invoice_attempts_purge_expired",
+                     "platform_subscription_credit_note_attempts_purge_expired"
+                 })
+        {
+            await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+            await conn.OpenAsync();
+            try
+            {
+                await ExecAsync(conn, "SELECT set_config('app.store_id', '', false);");
+                var missing = await Assert.ThrowsAsync<PostgresException>(() => ScalarAsync<long>(conn,
+                    $"SELECT public.{fn}('{storeId}'::uuid, ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date), 10);"));
+                Assert.Equal("22023", missing.SqlState);
+                Assert.Contains("Store context is required", missing.MessageText, StringComparison.Ordinal);
+
+                await ExecAsync(conn, $"SELECT set_config('app.store_id', '{Guid.NewGuid()}', false);");
+                var mismatch = await Assert.ThrowsAsync<PostgresException>(() => ScalarAsync<long>(conn,
+                    $"SELECT public.{fn}('{storeId}'::uuid, ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date), 10);"));
+                Assert.Equal("22023", mismatch.SqlState);
+                Assert.Contains("Store context mismatch", mismatch.MessageText, StringComparison.Ordinal);
+
+                await ExecAsync(conn, "SELECT set_config('app.store_id', '00000000-0000-0000-0000-000000000000', false);");
+                var zeroUuid = await Assert.ThrowsAsync<PostgresException>(() => ScalarAsync<long>(conn,
+                    $"SELECT public.{fn}('{storeId}'::uuid, ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date), 10);"));
+                Assert.Equal("22023", zeroUuid.SqlState);
+                Assert.Contains("Store context mismatch", zeroUuid.MessageText, StringComparison.Ordinal);
+
+                await ExecAsync(conn, "SELECT set_config('app.store_id', 'not-a-uuid', false);");
+                var nonUuid = await Assert.ThrowsAsync<PostgresException>(() => ScalarAsync<long>(conn,
+                    $"SELECT public.{fn}('{storeId}'::uuid, ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date), 10);"));
+                Assert.Equal("22023", nonUuid.SqlState);
+                Assert.Contains("Store context is required", nonUuid.MessageText, StringComparison.Ordinal);
+
+                await ExecAsync(conn, $"SELECT set_config('app.store_id', '{storeId}', false);");
+                Assert.Equal(0L, await ScalarAsync<long>(conn,
+                    $"SELECT public.{fn}('{storeId}'::uuid, ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date), 10);"));
+            }
+            finally
+            {
+                await ExecAsync(conn, "SELECT set_config('app.store_id', '', false);");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task PurgeExpired_WithMatchingGuc_DeletesOnlyExpiredNonLegalHoldRows()
+    {
+        // Retention formula is fiscalYearEnd + 10y, so an old fiscal year gives a past RetainUntil.
+        var (storeId, invoiceId) = await SeedExpiredInvoiceAttemptsAsync();
+        var (otherStoreId, otherInvoiceId) = await SeedExpiredInvoiceAttemptsAsync();
+
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        try
+        {
+            await ExecAsync(conn, $"SELECT set_config('app.store_id', '{storeId}', false);");
+            var deleted = await ScalarAsync<long>(conn,
+                $"SELECT public.platform_subscription_invoice_attempts_purge_expired('{storeId}'::uuid, ((now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date), 10);");
+            Assert.Equal(1L, deleted);
+
+            var remaining = await ScalarAsync<long>(conn,
+                $"""SELECT count(*) FROM public."PlatformSubscriptionInvoiceAttempts" WHERE "InvoiceId" = '{invoiceId}'::uuid;""");
+            Assert.Equal(1L, remaining);
+            Assert.Equal(1L, await ScalarAsync<long>(conn,
+                $"""SELECT count(*) FROM public."PlatformSubscriptionInvoiceAttempts" WHERE "InvoiceId" = '{invoiceId}'::uuid AND "LegalHold";"""));
+            // Another store's expired attempts are untouched (guard binds p_store_id to the GUC).
+            Assert.Equal(2L, await ScalarAsync<long>(conn,
+                $"""SELECT count(*) FROM public."PlatformSubscriptionInvoiceAttempts" WHERE "InvoiceId" = '{otherInvoiceId}'::uuid;"""));
+            Assert.True(otherStoreId != storeId);
+        }
+        finally
+        {
+            await ExecAsync(conn, "SELECT set_config('app.store_id', '', false);");
+        }
+    }
+
+    [Fact]
     public async Task Unknown974_Architect_H10_PgCurrentXactIdCast_WorksOnTestImage()
     {
         // Prod Azure Flexible Server is PG ≥15; Api.Tests use postgres:16 (same major family).
@@ -2546,4 +2828,97 @@ public class PlatformSubscriptionInvoice974MigrationTests
         Assert.Equal("xid", reader.GetString(2));
     }
 
+
+    private async Task<(Guid StoreId, Guid InvoiceId)> SeedExpiredInvoiceAttemptsAsync()
+    {
+        var now = DateTime.UtcNow;
+        var storeId = Guid.NewGuid();
+        var fyEnd = new DateOnly(2015, 12, 31);
+        var retain = FiscalArchiveGuards.ComputeRetainUntil(fyEnd, fiscalArchiveYears: 10);
+        var paymentId = $"pay-1189-{storeId:N}"[..28];
+
+        await using (var seed = _fixture.CreateContext())
+        {
+            seed.Stores.Add(new Store(
+                storeId, "Purge1189", "Addr", null, null, null, null, null, null,
+                $"p1189-{storeId:N}"[..20], now));
+            if (!await seed.SubscriptionPlans.AnyAsync(p => p.Id == SubscriptionPlan.SeedIds.B0))
+            {
+                seed.SubscriptionPlans.Add(SubscriptionPlan.Create(
+                    SubscriptionPlan.SeedIds.B0, "B0", "Emprendedor", 19999m, 0m, 1_500_001m,
+                    isSelfServe: true, now));
+            }
+            await seed.SaveChangesAsync();
+        }
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+
+        var issuer = PlatformFiscalIssuer.Create(
+            code: $"issuer-{storeId:N}"[..20],
+            cuit: "20111111112",
+            legalName: "Purge Issuer",
+            ivaCondition: "Monotributo",
+            defaultInvoiceLetter: "C",
+            defaultCbteTipo: 11,
+            defaultCreditNoteCbteTipo: 13,
+            manualPointOfSale: 1,
+            automatedRecePointOfSale: 2,
+            environment: "Homologacion",
+            issuingMode: "ManualComprobantesEnLinea",
+            utcNow: now,
+            isActive: false);
+        using (tenant.RunAsPlatform("test-1189-issuer"))
+        {
+            ctx.PlatformFiscalIssuers.Add(issuer);
+            await ctx.SaveChangesAsync();
+        }
+
+        Guid invoiceId;
+        using (tenant.RunAs(storeId, "test-1189-invoice"))
+        {
+            var sub = StoreSubscription.CreateTrial(storeId, now, SubscriptionPlan.SeedIds.B0);
+            ctx.StoreSubscriptions.Add(sub);
+            var charge = SubscriptionCharge.CreateApproved(
+                storeId, sub.Id, SubscriptionPlan.SeedIds.B0, 19999m, paymentId, now);
+            ctx.SubscriptionCharges.Add(charge);
+            var hook = SubscriptionInvoiceHook.CreatePending(storeId, sub.Id, paymentId, 19999m, now);
+            ctx.SubscriptionInvoiceHooks.Add(hook);
+            await ctx.SaveChangesAsync();
+
+            var inv = PlatformSubscriptionInvoice.CreatePending(
+                storeId, sub.Id, charge.Id, hook.Id, paymentId, issuer.Id, "Homologacion",
+                "80", "20111111112", "Receiver SA", "Monotributo", 19999m,
+                "ManualComprobantesEnLinea", fyEnd, retain, now);
+            inv.AssignNumber(1, 11, 9001, now);
+            ctx.PlatformSubscriptionInvoices.Add(inv);
+            await ctx.SaveChangesAsync();
+            invoiceId = inv.Id;
+
+            ctx.PlatformSubscriptionInvoiceAttempts.Add(PlatformSubscriptionInvoiceAttempt.Create(
+                storeId, inv.Id, PlatformSubscriptionInvoiceAttempt.BuildAttemptKey(9001, "issue", 1),
+                9001, PlatformSubscriptionInvoiceAttemptOutcome.RejectedClearR,
+                PlatformSubscriptionInvoiceAttemptReason.ClearRejectedR, fyEnd, retain, now));
+            ctx.PlatformSubscriptionInvoiceAttempts.Add(PlatformSubscriptionInvoiceAttempt.Create(
+                storeId, inv.Id, PlatformSubscriptionInvoiceAttempt.BuildAttemptKey(9001, "consult", 1),
+                9001, PlatformSubscriptionInvoiceAttemptOutcome.RejectedClearR,
+                PlatformSubscriptionInvoiceAttemptReason.ClearRejectedR, fyEnd, retain, now,
+                legalHold: true));
+            await ctx.SaveChangesAsync();
+        }
+
+        return (storeId, invoiceId);
+    }
+
+    private static async Task ExecAsync(NpgsqlConnection connection, string sql)
+    {
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<T> ScalarAsync<T>(NpgsqlConnection connection, string sql)
+    {
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        return (T)(await cmd.ExecuteScalarAsync())!;
+    }
 }

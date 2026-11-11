@@ -55,6 +55,13 @@ public abstract class PlaywrightPageTestBase : PageTest
 
     protected string PosBaseUrl => _fixture.PosBaseUrl;
 
+    // This test's private rate-limit partition (the X-Forwarded-For value the browser
+    // route and LoginViaApiAsync send). Tests that call Fixture.ApiClient directly —
+    // seeding carts/orders through the storefront API, for instance — must send it too:
+    // those calls otherwise share the suite-wide loopback bucket, where the Order policy
+    // (10 creations / 60s) is exhausted by a handful of theories (PR #843 e2e failure).
+    protected string RateLimitPartitionIp => _rateLimitPartitionIp;
+
     private static string NextRateLimitPartitionIp()
     {
         var octet = ((Interlocked.Increment(ref _nextPartitionOctet) - 1) % 254) + 1;

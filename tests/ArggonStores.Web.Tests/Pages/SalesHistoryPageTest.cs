@@ -21,6 +21,7 @@ public class SalesHistoryPageTest : BunitContext
     private readonly Mock<IReceiptPrintService> _receiptPrintService = new();
     private readonly Mock<IDateTimeZoneService> _dateTimeZoneService = new();
     private readonly Mock<IKeyboardShortcutService> _shortcuts = new();
+    private readonly Mock<IStoreAccessState> _storeAccess = new();
     private readonly Guid _storeId = Guid.NewGuid();
 
     private KeyBinding? _escapeBinding;
@@ -43,6 +44,9 @@ public class SalesHistoryPageTest : BunitContext
 
         Services.AddSingleton(_receiptPrintService.Object);
         Services.AddSingleton(_dateTimeZoneService.Object);
+        // 973 S2b follow-up: void is a PosSale write; default full caps.
+        _storeAccess.SetupGet(a => a.CanCreatePosSale).Returns(true);
+        Services.AddSingleton(_storeAccess.Object);
         // The card print path renders <Receipt>, which resolves these services
         // (same registrations as ReceiptComponentTest).
         Services.AddSingleton(new Mock<IStoreCrudService>().Object);
@@ -99,6 +103,32 @@ public class SalesHistoryPageTest : BunitContext
                     TotalCount = 1,
                 }, false, false, null, false));
         Services.AddSingleton(_saleService.Object);
+    }
+
+    // 973 S2b follow-up: no void affordance when POS create is denied.
+    [Fact]
+    public void PosDenied_HidesVoidActions_KeepsReprint()
+    {
+        _storeAccess.SetupGet(a => a.CanCreatePosSale).Returns(false);
+
+        var cut = Render<SalesHistory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
+        Assert.DoesNotContain("Anular", cut.Markup);
+        Assert.NotEmpty(cut.FindAll("[data-testid='sale-reprint-button']"));
+
+        // The third hide site: the sale-detail modal must not offer "Anular venta".
+        cut.Find("tbody tr").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Cambio", cut.Markup));
+        Assert.DoesNotContain("Anular venta", cut.Markup);
+    }
+
+    [Fact]
+    public void PosAllowed_ShowsVoidActions()
+    {
+        var cut = Render<SalesHistory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Anular", cut.Markup));
     }
 
     [Fact]

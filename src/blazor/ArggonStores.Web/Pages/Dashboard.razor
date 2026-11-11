@@ -6,6 +6,7 @@
 @inject NavigationManager Navigation
 @using Microsoft.Extensions.Logging
 @inject ILogger<Dashboard> Logger
+@inject IStoreAccessState StoreAccess
 
 <PageTitle>Panel - ArggonStores Manager</PageTitle>
 
@@ -168,7 +169,10 @@ else if (stats != null)
                                                             <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
                                                                 @alert.CurrentStock / @alert.MinStock
                                                             </span>
-                                                            <a href="/inventory/products?productId=@alert.ProductId" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+                                                            @if (CanMutateCatalog)
+                                                            {
+                                                                <a href="/inventory/products?productId=@alert.ProductId" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+                                                            }
                                                         </div>
                                                     </td>
                                                 </tr>
@@ -186,7 +190,10 @@ else if (stats != null)
                                                 <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
                                                     @alert.CurrentStock / @alert.MinStock
                                                 </span>
-                                                <a href="/inventory/products?productId=@alert.ProductId" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+                                                @if (CanMutateCatalog)
+                                                {
+                                                    <a href="/inventory/products?productId=@alert.ProductId" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+                                                }
                                             </div>
                                         </div>
                                     }
@@ -225,7 +232,10 @@ else if (stats != null)
                                                             <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
                                                                 @alert.CurrentStock / @alert.MinStock
                                                             </span>
-                                                            <a href="/inventory/products?productId=@alert.ProductId" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+                                                            @if (CanMutateCatalog)
+                                                            {
+                                                                <a href="/inventory/products?productId=@alert.ProductId" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+                                                            }
                                                         </div>
                                                     </td>
                                                 </tr>
@@ -243,7 +253,10 @@ else if (stats != null)
                                                 <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
                                                     @alert.CurrentStock / @alert.MinStock
                                                 </span>
-                                                <a href="/inventory/products?productId=@alert.ProductId" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+                                                @if (CanMutateCatalog)
+                                                {
+                                                    <a href="/inventory/products?productId=@alert.ProductId" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+                                                }
                                             </div>
                                         </div>
                                     }
@@ -364,6 +377,11 @@ else if (stats != null)
 </div>
 
 @code {
+    // 973 S2b follow-up: the restock deep-link opens the inventory stock editor,
+    // which S2b suppresses in read-only states — hide the affordance instead of
+    // leaving a silent no-op. API StoreAccessGate remains the source of truth.
+    private bool CanMutateCatalog => StoreAccess.CanMutateCatalog;
+
     private DashboardStatsResponse? stats;
     // Load-state channels (bug-misleading-failure-states), same split as Orders:
     // statsLoadError is the exception path (the request threw), statsLoadFailed

@@ -136,7 +136,9 @@ Sin `[RequireStore]`. TODO: confirmar si las categorías son globales o por tien
 | GET | /api/stores/{id}/settings/mercadopago/oauth/start?ticket= | anónimo (usa ticket) | PublicRead | :165-168 |
 | GET | /api/stores/settings/mercadopago/oauth/callback | anónimo | PublicRead | :196-199 |
 | GET | /api/stores/subdomain/{subdomain} | staff; subdomain must resolve to **your** store (404 when missing/inactive/not-yours — no existence oracle; full StoreDto incl. fiscal). Public fields: GET /api/public/stores/{subdomain} | AuthenticatedApi | :404 |
-| POST | /api/stores/register | anónimo (alta de tienda) | Register | :274-277 |
+| GET | /api/stores/agreement-versions?locale= | anónimo; versiones vigentes del Acuerdo y del DPA más `selfSignupOpen` (bool, `MerchantAgreement:Published`) | PublicRead | :336 |
+| POST | /api/stores/{id}/agreement-acceptance | Manager, `id` = tu tienda. **Cerrado mientras `MerchantAgreement:Published` esté apagado** (por defecto): 400 `MerchantAgreement.AcceptanceClosed`, no registra nada | AuthenticatedApi | :390-398 |
+| POST | /api/stores/register | anónimo (alta de tienda). **Cerrado mientras `MerchantAgreement:Published` esté apagado** (por defecto): 400 `MerchantAgreement.SelfSignupClosed`, no escribe nada. Ver `docs/runbooks/merchant-agreement-published-gate.md` | Register | :443-446 |
 | PUT | /api/stores/{id} | Manager, `id` = tu tienda | — | :294-297 |
 | DELETE | /api/stores/{id} | Manager, `id` = tu tienda | — | :309-312 |
 | GET | /api/stores/{storeId}/version | staff, tu tienda | — | :321-322 |

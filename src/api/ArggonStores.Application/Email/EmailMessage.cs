@@ -17,4 +17,15 @@ public sealed class EmailMessage
     /// Never put personal data, tokens, or the Subject here. Logged instead of Subject.
     /// </summary>
     public string? MessageType { get; init; }
+
+    /// <summary>
+    /// Deterministic per-notice key mapped to the provider repeatability / operation id
+    /// (Architect #1176 M3). Example: <c>constancia-acuse:{tramiteId}:{kind}</c>.
+    /// </summary>
+    public string? IdempotencyKey { get; init; }
+
+    /// <summary>
+    /// Tenant scope for send records. Required when persisting a send/outbox row.
+    /// </summary>
+    public Guid? StoreId { get; init; }
 }

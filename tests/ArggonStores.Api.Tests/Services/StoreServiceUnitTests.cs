@@ -25,7 +25,8 @@ public class StoreServiceUnitTests
         out Mock<IUserRepository> userRepository,
         out Mock<IStoreSettingsRepository> settingsRepository,
         out Mock<IUnitOfWork> unitOfWork,
-        out Mock<IPasswordHasher> passwordHasher)
+        out Mock<IPasswordHasher> passwordHasher,
+        bool published = true)
     {
         storeRepository = new Mock<IStoreRepository>();
         userRepository = new Mock<IUserRepository>();
@@ -43,7 +44,7 @@ public class StoreServiceUnitTests
             new Mock<IMerchantAgreementAcceptanceRepository>().Object,
             docs.Object,
             unitOfWork.Object,
-            Options.Create(new MerchantAgreementOptions()));
+            Options.Create(new MerchantAgreementOptions { Published = published }));
 
         var tenant = new Mock<ITenantContext>();
         tenant.Setup(t => t.RunAs(It.IsAny<Guid>(), It.IsAny<string>()))
@@ -75,6 +76,83 @@ public class StoreServiceUnitTests
             AcceptTerms = true,
             AcceptDpa = true,
         };
+    }
+
+    // ── RegisterAsync: self-signup release gate (task-release-merchant-agreement-draft-gate) ──
+
+    [Fact]
+    public void MerchantAgreementOptions_Published_DefaultsOff()
+    {
+        Assert.False(new MerchantAgreementOptions().Published);
+    }
+
+    /// <summary>
+    /// Architect (#1305 review): the acceptance service is the single gate decision. StoreService
+    /// asks <see cref="IMerchantAgreementAcceptanceService.IsPublished"/> and reads no options itself.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Register_AsksTheAcceptanceServiceForTheGate(bool published)
+    {
+        var acceptance = new Mock<IMerchantAgreementAcceptanceService>();
+        acceptance.SetupGet(a => a.IsPublished).Returns(published);
+        var storeRepository = new Mock<IStoreRepository>();
+        var service = new StoreService(
+            storeRepository.Object,
+            new Mock<IUserRepository>().Object,
+            new Mock<IStoreSettingsRepository>().Object,
+            new Mock<IUnitOfWork>().Object,
+            new Mock<IPasswordHasher>().Object,
+            new Mock<IRefreshTokenRepository>().Object,
+            new Mock<IStoreActivityChecker>().Object,
+            new Mock<ITrialSubscriptionOnRegister>().Object,
+            acceptance.Object,
+            new Mock<ITenantContext>().Object);
+        var request = BuildRequest();
+        request.Name = string.Empty; // open gate stops at the next validation, before any write
+
+        var result = await service.RegisterAsync(request);
+
+        acceptance.VerifyGet(a => a.IsPublished, Times.Once);
+        Assert.True(result.IsError);
+        Assert.Equal(
+            published ? "Store.Name" : MerchantAgreementErrorCodes.SelfSignupClosed,
+            result.FirstError.Code);
+        if (!published)
+        {
+            Assert.Equal(
+                MerchantAgreementErrorCodes.SelfSignupClosedDetailEn,
+                result.FirstError.Metadata![MerchantAgreementErrorCodes.DetailEnKey]);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task Register_SelfSignupGateOff_RefusesBeforeAnyLookupOrWrite(bool terms, bool dpa)
+    {
+        var service = CreateService(
+            out var storeRepository, out var userRepository, out var settingsRepository, out var unitOfWork, out _,
+            published: false);
+        var request = BuildRequest();
+        request.AcceptTerms = terms;
+        request.AcceptDpa = dpa;
+
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosed, result.FirstError.Code);
+        // Coded + metadata => the controller emits ProblemDetails with a machine-readable code.
+        Assert.NotNull(result.FirstError.Metadata);
+        Assert.Contains("borradores no vigentes", result.FirstError.Description);
+        storeRepository.Verify(r => r.GetBySubdomainAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        userRepository.Verify(r => r.GetByUsernameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Never);
+        userRepository.Verify(r => r.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
+        settingsRepository.Verify(r => r.AddAsync(It.IsAny<StoreSettings>(), It.IsAny<CancellationToken>()), Times.Never);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     // ── RegisterAsync: validation (typed ErrorOr errors) ─────────────

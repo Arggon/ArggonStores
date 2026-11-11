@@ -2,6 +2,7 @@ using ArggonStores.Application.Billing;
 using ArggonStores.Infrastructure.Billing;
 using MercadoPago.Client;
 using MercadoPago.Client.AuthorizedPayment;
+using MercadoPago.Client.Payment;
 using MercadoPago.Client.Preapproval;
 using MercadoPago.Http;
 using MpPreapproval = MercadoPago.Resource.PreApproval.Preapproval;
@@ -45,6 +46,7 @@ public class PlatformMercadoPagoClientIdempotencyTests
             }),
             new PreapprovalClient(),
             new AuthorizedPaymentClient(),
+            new PaymentClient(),
             NullLogger<PlatformMercadoPagoClient>.Instance,
             createPreapproval: (_, options, _) =>
             {
@@ -80,6 +82,7 @@ public class PlatformMercadoPagoClientIdempotencyTests
             Options.Create(new PlatformMercadoPagoOptions { AccessToken = "APP_USR-unit-token" }),
             new PreapprovalClient(),
             new AuthorizedPaymentClient(),
+            new PaymentClient(),
             NullLogger<PlatformMercadoPagoClient>.Instance,
             createPreapproval: (_, options, _) =>
             {

@@ -8,8 +8,8 @@ selected by `Email:Provider`.
 
 | Value | Implementation | When to use |
 |---|---|---|
-| `Off` (default) | `NoOpEmailSender` | CI, tests, and any environment until a real relay is configured. Silently succeeds. |
-| `Log` | `LoggingEmailSender` | Local API without Aspire/Docker only. Logs masked recipient + MessageType + body byte lengths. **Rejected** outside Development/Testing (`ValidateOnStart`). |
+| `Off` (default) | `NoOpEmailSender` | CI, tests, and any environment until a real relay is configured. Returns `Failed(provider-off)` (not Delivered). With `Billing:AcuseEmailDeliveryEnabled=true` or `Billing:ConstanciaEmailDeliveryEnabled=true`, Production/Staging **reject** Off at startup (`ValidateOnStart`). |
+| `Log` | `LoggingEmailSender` | Local API without Aspire/Docker only. Logs masked recipient + MessageType + body byte lengths; returns `Failed(provider-log)` (not Delivered). **Rejected** outside Development/Testing (`ValidateOnStart`); also rejected in Production/Staging when acuse or constancia email delivery is enabled. |
 | `Smtp` | `SmtpEmailSender` | Real SMTP relay (SendGrid recommended) or the Aspire Mailpit container in local AppHost. |
 
 Config section: `Email` (`Email__*` env vars). Secrets (`Email__Smtp__Password`)
@@ -73,6 +73,17 @@ Amazon SES SMTP, Brevo, or any STARTTLS SMTP relay works with the same
 SendGrid unless cost or Azure-billing constraints force SES/Brevo.
 
 **Update (Gonzalo decision, 2026-11-04): ACS Email chosen for prod** despite the 2028-09-30 retirement. See [acs-email-setup.md](acs-email-setup.md); `Email:Provider=Acs` arrives in a separate app PR.
+
+## Billing delivery flags (#1206)
+
+Two independent flags (both default `false` in `appsettings.json`; no prod override):
+
+| Flag | Gates | Prod enablement |
+|---|---|---|
+| `Billing:AcuseEmailDeliveryEnabled` | Cancel acuse send (`EmailConstanciaDelivery`), 24h `EmailAcuseReconcileTracker` / `EmailAcuseReconcileService` | May turn on once ACS is live and the [#1204](https://github.com/Arggon/ArggonStores/issues/1204) checklist for acuse is met (domain verified, `Email__Provider=Acs` + managed identity, Legal/counsel + Gonzalo OK, EmailMetrics monitoring). Does **not** require the art. 10 ter constancia sender. |
+| `Billing:ConstanciaEmailDeliveryEnabled` | Future art. 10 ter constancia email path (`ConstanciaArt10TerEmailGate`) | Stays **off** until #1184 + counsel and the remaining #1204 items that apply to constancia (nullable DecidedAt/EffectiveAt, refund-decided from ledger, etc.). |
+
+Startup (`ConstanciaEmailDeliveryProviderValidator`): either flag `true` with `Email:Provider` Off/Log outside Development/Testing aborts the host. Off/Log adapters still return non-Delivered outcomes, so a local flag-on run cannot record a false Delivered.
 
 ## Out of scope (follow-ups)
 

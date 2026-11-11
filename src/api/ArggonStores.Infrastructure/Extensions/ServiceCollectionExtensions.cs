@@ -69,7 +69,7 @@ public static class ServiceCollectionExtensions
         }
 
         // ADR-0008 / #1006 S1: scoped tenant source for request and background scopes.
-        services.AddScoped<ITenantContext, TenantContext>();
+        services.AddTenantContext();
 
         services.AddDistributedMemoryCache();
         services.AddRepositories();
@@ -81,6 +81,17 @@ public static class ServiceCollectionExtensions
         // IConfiguration lookup is thread-safe and the policy is stateless.
         services.AddSingleton<ITaxPolicy, ConfiguredTaxPolicy>();
 
+        return services;
+    }
+
+    /// <summary>
+    /// ADR-0008 / #1006: scoped <see cref="TenantContext"/> used by the API host and the
+    /// DbScripts host, so the implementation and lifetime cannot drift. It starts unset
+    /// (no store, not platform).
+    /// </summary>
+    public static IServiceCollection AddTenantContext(this IServiceCollection services)
+    {
+        services.AddScoped<ITenantContext, TenantContext>();
         return services;
     }
 
@@ -143,6 +154,7 @@ public static class ServiceCollectionExtensions
         // Repositories
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IPlatformAuditRepository, PlatformAuditRepository>();
+        services.AddScoped<IMonotributoTripwireAuditRepository, MonotributoTripwireAuditRepository>();
         services.AddScoped<ISaleRepository, SaleRepository>();
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IStoreRepository, StoreRepository>();
@@ -172,6 +184,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IStoreSubscriptionRepository, StoreSubscriptionRepository>();
         services.AddScoped<ISubscriptionCancellationRequestRepository, SubscriptionCancellationRequestRepository>();
         services.AddScoped<ISubscriptionConstanciaRepository, SubscriptionConstanciaRepository>();
+        services.AddScoped<ISubscriptionChargeRefundAttemptRepository, SubscriptionChargeRefundAttemptRepository>();
+        services.AddScoped<ISubscriptionConstanciaDeliveryRepository, SubscriptionConstanciaDeliveryRepository>();
+        services.AddScoped<IEmailSendRecordRepository, EmailSendRecordRepository>();
         services.AddScoped<ArggonStores.Application.Export.IMerchantDataExportRepository, MerchantDataExportRepository>();
 
         // Unit of Work

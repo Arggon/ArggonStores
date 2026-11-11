@@ -13,6 +13,7 @@ public class OrdersAttentionPageTest : BunitContext
 {
     private readonly Mock<IOrderService> _orderService = new();
     private readonly Mock<IAuthState> _authState = new();
+    private readonly Mock<IStoreAccessState> _storeAccess = new();
 
     public OrdersAttentionPageTest()
     {
@@ -23,6 +24,9 @@ public class OrdersAttentionPageTest : BunitContext
         Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(_authState.Object);
         Services.AddSingleton(_orderService.Object);
+        // 973 S2b follow-up: the Orders page gates its writes on the access state.
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
+        Services.AddSingleton(_storeAccess.Object);
 
         var zone = new Mock<IDateTimeZoneService>();
         zone.Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -123,6 +127,7 @@ public class OrdersAttentionPageTest : BunitContext
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
         cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Pagos en Mercado Pago:", cut.Markup));
 
         var banner = cut.Find("[data-testid='order-attention-banner']");
         // Designer P3-2: static content, no live role announced over the dialog name.
@@ -156,6 +161,53 @@ public class OrdersAttentionPageTest : BunitContext
         JSInterop.VerifyFocusAsyncInvoke();
         // #790 P2-1: the button names the flag it displayed.
         _orderService.Verify(s => s.ResolveAttentionAsync(flagged.Id, "RefundRequired", flagged.AttentionRaisedAt!.Value, It.IsAny<IReadOnlyList<PartialRefundStockRestoreLine>?>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    // 973 S2b follow-up: attention resolve is a CatalogMutate write — no button,
+    // no stock picker, and the banner (read-only info) still renders.
+    [Fact]
+    public void ReadOnly_Detail_HidesAttentionResolve()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+        var flagged = CancelledPaidOrder() with
+        {
+            Status = "Paid",
+            AttentionReason = "PartialRefund",
+            Items =
+            [
+                new EcommerceOrderItemDto
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = Guid.NewGuid(),
+                    ProductName = "Leche",
+                    Quantity = 3m,
+                    QuantityRestored = 0m,
+                    UnitPrice = 1000m,
+                    LineTotal = 3000m,
+                },
+            ],
+        };
+        SetupList(flagged);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Pagos en Mercado Pago:", cut.Markup));
+        Assert.NotNull(cut.Find("[data-testid='order-attention-banner']"));
+        Assert.NotNull(cut.Find("[data-testid='order-attention-payment-111']"));
+        Assert.NotNull(cut.Find("[data-testid='order-attention-payment-222']"));
+        Assert.Empty(cut.FindAll("[data-testid='order-attention-resolve']"));
+        Assert.Empty(cut.FindAll("[data-testid='order-partial-refund-stock-picker']"));
+
+        // The banner must not instruct the manager to use the hidden controls.
+        var banner = cut.Find("[data-testid='order-attention-banner']").TextContent;
+        Assert.Contains("modo restringido", banner);
+        Assert.DoesNotContain("elegí qué reponer", banner);
+        Assert.DoesNotContain("Marcar como resuelto", banner);
+        _orderService.Verify(s => s.ResolveAttentionAsync(
+            It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(),
+            It.IsAny<IReadOnlyList<PartialRefundStockRestoreLine>?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -230,6 +282,8 @@ public class OrdersAttentionPageTest : BunitContext
         cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
 
         Assert.Contains("min-h-11", cut.Find("[data-testid='order-attention-resolve']").ClassList);
+        // Pedidos P3: the button sits inside a hyphens-auto banner; "Mar-car"/"re-suelto" must not hyphenate.
+        Assert.Contains("hyphens-none", cut.Find("[data-testid='order-attention-resolve']").ClassList);
     }
 
     [Fact]
@@ -285,6 +339,11 @@ public class OrdersAttentionPageTest : BunitContext
         Assert.Contains("flex-wrap", header.ClassList);
         Assert.Contains("flex-wrap", cut.Find("[data-testid='orders-attention-filter']").ParentElement!.ClassList);
         Assert.Contains("whitespace-nowrap", cut.Find($"[data-testid='order-attention-badge-desktop-{flagged.Id}']").ClassList);
+        // #843 designer gate: one-line table pills only fit if the Estado column is wide
+        // enough. w-[7rem] left 88px of content for a 124px status pill and a 142px
+        // attention badge, which painted 42px past the cell border into Pago/Total.
+        var estadoHeader = cut.FindAll("table[data-testid='orders-table-desktop'] thead th")[2];
+        Assert.Contains("w-[10rem]", estadoHeader.ClassList);
 
         cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
         var banner = cut.Find("[data-testid='order-attention-banner']");
@@ -310,6 +369,35 @@ public class OrdersAttentionPageTest : BunitContext
         Assert.Contains("p-4", dialog.ClassList);
         Assert.Contains("sm:p-6", dialog.ClassList);
         Assert.Contains("max-w-full", cut.Find("[data-testid='orders-attention-filter']").ClassList);
+    }
+
+    [Fact]
+    public void MobileCard_PillsWrapInsteadOfForcingTheCardWider()
+    {
+        // #843 designer gate: at 360px/200% text the phone card has ~198px of content.
+        // A shrink-0/nowrap status pill is ~247px and the "Reembolso pendiente" badge
+        // ~283px, so they painted 16/52px past the card and scrolled `main` sideways.
+        // Both phone pills now opt out of the one-line hold and wrap by words instead
+        // (hyphens-none still forbids hyphenation); the desktop table keeps one-line
+        // pills because its Estado column is wide enough.
+        var flagged = CancelledPaidOrder();
+        SetupList(flagged);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
+
+        var card = cut.Find($"[data-testid='order-card-{flagged.Id}']");
+        var statusPill = card.QuerySelectorAll("span").First(s => s.TextContent.Trim() == "Anulada");
+        Assert.Contains("max-w-full", statusPill.ClassList);
+        Assert.Contains("hyphens-none", statusPill.ClassList);
+        Assert.DoesNotContain("whitespace-nowrap", statusPill.ClassList);
+        Assert.DoesNotContain("shrink-0", statusPill.ClassList);
+
+        var mobileBadge = cut.Find($"[data-testid='order-attention-badge-mobile-{flagged.Id}']");
+        Assert.Contains("max-w-full", mobileBadge.ClassList);
+        Assert.Contains("hyphens-none", mobileBadge.ClassList);
+        Assert.DoesNotContain("whitespace-nowrap", mobileBadge.ClassList);
+        Assert.DoesNotContain("shrink-0", mobileBadge.ClassList);
     }
 
     [Fact]
@@ -356,6 +444,10 @@ public class OrdersAttentionPageTest : BunitContext
 
         var info = cut.Find("[data-testid='order-refunded-info']");
         Assert.Contains("Reembolsado", info.TextContent);
+        // Pedidos P3: the status pill stays on one line and never shrinks/hyphenates.
+        var pill = info.QuerySelector("span.rounded-full")!;
+        Assert.Equal("Reembolsado", pill.TextContent.Trim());
+        foreach (var c in new[] { "whitespace-nowrap", "shrink-0", "hyphens-none" }) Assert.Contains(c, pill.ClassList);
         Assert.Contains($"Motivo: {label}", info.TextContent);
         Assert.Contains("Stock repuesto automáticamente", cut.Find("[data-testid='order-stock-restored']").TextContent);
         // A refunded order offers no Cancel action.
@@ -716,6 +808,7 @@ public class OrdersAttentionPageTest : BunitContext
         };
         SetupList(flagged);
         IReadOnlyList<PartialRefundStockRestoreLine>? captured = null;
+
         _orderService
             .Setup(s => s.ResolveAttentionAsync(
                 flagged.Id,
@@ -731,6 +824,8 @@ public class OrdersAttentionPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
         cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
 
+        // Allowed path: the banner still teaches the visible stock picker.
+        cut.WaitForAssertion(() => Assert.Contains("elegí qué reponer", cut.Markup));
         Assert.NotNull(cut.Find("[data-testid='order-partial-refund-stock-picker']"));
         Assert.Contains("¿Qué mercadería te devolvieron?", cut.Find("[data-testid='order-partial-refund-stock-picker']").TextContent);
         var qty = cut.Find($"[data-testid='order-partial-refund-qty-{itemId}']");

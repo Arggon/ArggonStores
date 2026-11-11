@@ -27,4 +27,10 @@ public sealed class PlatformMercadoPagoOptions
     /// Defaults true so local/dev never send owners to live checkout without an explicit flip.
     /// </summary>
     public bool UseSandbox { get; set; } = true;
+
+    /// <summary>
+    /// #1220: when <see cref="UseSandbox"/> is false, live arrepentimiento refunds still require this
+    /// latch (copied from Billing:ArrepentimientoLiveRefundsEnabled at startup). Default false.
+    /// </summary>
+    public bool AllowLiveArrepentimientoRefunds { get; set; }
 }

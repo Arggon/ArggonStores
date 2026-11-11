@@ -9,6 +9,7 @@
 @using ArggonStores.Web.Helpers
 @using ArggonStores.Web.Models
 @inject ILogger<Orders> Logger
+@inject IStoreAccessState StoreAccess
 
 <PageTitle>Pedidos - ArggonStores Manager</PageTitle>
 
@@ -121,11 +122,19 @@
                     <tr>
                         <th class="px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Cliente</th>
                         <th class="px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Pedido</th>
-                        <th class="w-[7rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
+                        @* #843 designer gate: the one-line status pill is 124px and the
+                           "Reembolso pendiente" attention badge 142px at text-xs; with the old
+                           w-[7rem]/88px content they painted 42px past the cell border into
+                           Pago/Total. 10rem leaves 136px of content, so both pills stay inside
+                           the cell at lg/xl (100% and scaled). *@
+                        <th class="w-[10rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
                         <th class="hidden xl:table-cell w-[7.5rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold" data-testid="orders-th-pago-desktop">Pago</th>
                         <th class="w-[6rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
                         <th class="hidden xl:table-cell w-[9.5rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold" data-testid="orders-th-fecha-desktop">Fecha</th>
-                        <th class="w-[16rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold" data-testid="orders-th-acciones-desktop">Acciones</th>
+                        @if (CanMutateCatalog)
+                        {
+                            <th class="w-[16rem] px-3 py-4 text-start text-on-surface-variant uppercase tracking-wider text-xs font-semibold" data-testid="orders-th-acciones-desktop">Acciones</th>
+                        }
                     </tr>
                 </thead>
                 <tbody>
@@ -147,18 +156,18 @@
                                 <div class="truncate" title="#@order.OrderToken">#@order.OrderToken</div>
                             </td>
                             <td class="px-3 py-4 text-sm">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass(order.Status)">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full hyphens-none shrink-0 whitespace-nowrap text-xs font-medium @GetStatusClass(order.Status)">
                                     @OrderStatusDisplay.GetOrderStatusLabel(order.Status)
                                 </span>
                                 @if (OrderAttentionDisplay.ShowRowBadge(order))
                                 {
-                                    <span data-testid="@($"order-attention-badge-desktop-{order.Id}")" class="@($"mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap {OrderAttentionDisplay.GetBadgeClasses(order.AttentionReason)}")">
+                                    <span data-testid="@($"order-attention-badge-desktop-{order.Id}")" class="@($"mt-1 inline-flex items-center px-2 py-0.5 rounded-full hyphens-none shrink-0 text-xs font-semibold whitespace-nowrap {OrderAttentionDisplay.GetBadgeClasses(order.AttentionReason)}")">
                                         @OrderAttentionDisplay.GetBadgeLabel(order.AttentionReason)
                                     </span>
                                 }
                             </td>
                             <td class="hidden xl:table-cell px-3 py-4 text-sm">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full hyphens-none shrink-0 whitespace-nowrap text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
                                     @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
                                 </span>
                             </td>
@@ -168,6 +177,8 @@
                                to the row's open-details handlers — click and keydown
                                alike (Enter on a focused button must not also open the
                                modal). *@
+                            @if (CanMutateCatalog)
+                            {
                             <td class="px-3 py-4 text-sm" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
                                 <div class="flex gap-2">
                                     @if (order.Status == "PendingPayment")
@@ -193,6 +204,7 @@
                                     }
                                 </div>
                             </td>
+                            }
                         </tr>
                     }
                 </tbody>
@@ -225,19 +237,22 @@
                                 <span class="block text-sm font-semibold text-on-surface truncate" title="@order.CustomerName">@order.CustomerName</span>
                                 <span class="block text-xs text-on-surface-variant font-mono mt-0.5 [overflow-wrap:anywhere]">#@order.OrderToken</span>
                             </span>
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass(order.Status) shrink-0">
+                            @* #843 designer gate: a shrink-0/nowrap pill stays 247px on its own
+                               line at 360px/200% text and paints past the card; max-w-full lets
+                               it wrap by words instead (hyphens-none keeps it un-hyphenated). *@
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full hyphens-none max-w-full text-xs font-medium @GetStatusClass(order.Status)">
                                 @OrderStatusDisplay.GetOrderStatusLabel(order.Status)
                             </span>
                         </span>
 
                         @if (OrderAttentionDisplay.ShowRowBadge(order))
                         {
-                            <span data-testid="@($"order-attention-badge-mobile-{order.Id}")" class="@($"self-start inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold {OrderAttentionDisplay.GetBadgeClasses(order.AttentionReason)}")">
+                            <span data-testid="@($"order-attention-badge-mobile-{order.Id}")" class="@($"self-start inline-flex items-center px-2 py-0.5 rounded-full hyphens-none max-w-full text-xs font-semibold {OrderAttentionDisplay.GetBadgeClasses(order.AttentionReason)}")">
                                 @OrderAttentionDisplay.GetBadgeLabel(order.AttentionReason)
                             </span>
                         }
                         <span class="flex flex-wrap items-center gap-2 w-full">
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full hyphens-none shrink-0 whitespace-nowrap text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
                                 @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
                             </span>
                             <span class="text-base font-bold text-on-surface ml-auto min-w-0 [overflow-wrap:break-word]">@FormatMoney(order.Total)</span>
@@ -248,6 +263,8 @@
 
                     @* The status buttons are siblings of the open-details button
                        (#804), not inside it, so no stopPropagation is needed here. *@
+                    @if (CanMutateCatalog)
+                    {
                     <div class="flex flex-wrap gap-2 mt-2 pt-2 border-t border-outline-variant/20" data-testid="@($"order-actions-{order.Id}")">
                         @if (order.Status == "PendingPayment")
                         {
@@ -271,6 +288,7 @@
                             </button>
                         }
                     </div>
+                    }
                 </div>
             }
 
@@ -386,9 +404,11 @@
                         }
                         @* #804: break-word only breaks a word that can't fit on its own line
                            ("Reembolsado." at 360px/200% text); lang="es" + hyphens-auto make that
-                           break a hyphenated one (#824 QA P3). The mono ids keep anywhere. *@
+                           break a hyphenated one (#824 QA P3). The mono ids keep anywhere. break-word stays
+                           only as the fallback for engines without a Spanish dictionary (never break-all);
+                           buttons and pills opt out with hyphens-none / whitespace-nowrap. *@
                         <div lang="es" class="min-w-0 flex-1 [overflow-wrap:break-word] hyphens-auto">
-                            <p class="font-semibold" id="order-attention-message">@OrderAttentionDisplay.GetBannerMessage(selectedOrder.AttentionReason, selectedOrder.Status)</p>
+                            <p class="font-semibold" id="order-attention-message">@OrderAttentionDisplay.GetBannerMessage(selectedOrder.AttentionReason, selectedOrder.Status, CanMutateCatalog)</p>
                             @if (selectedOrder.AttentionRaisedAt is { } raisedAt)
                             {
                                 <p class="text-xs mt-1">Alerta desde: @FormatCreatedAt(raisedAt)</p>
@@ -405,7 +425,7 @@
                                     }
                                 </ul>
                             }
-                            @if (AuthState.IsManager)
+                            @if (AuthState.IsManager && CanMutateCatalog)
                             {
                                 @if (string.Equals(selectedOrder.AttentionReason, "PartialRefund", StringComparison.OrdinalIgnoreCase))
                                 {
@@ -441,7 +461,7 @@
                                         disabled="@isResolvingAttention"
                                         aria-busy="@(isResolvingAttention ? "true" : "false")"
                                         @onclick="() => ResolveAttention(selectedOrder)"
-                                        class="mt-3 inline-flex min-h-11 max-w-full items-center gap-2 px-4 py-2 rounded-md text-sm font-semibold text-left whitespace-normal [overflow-wrap:normal] break-normal bg-surface-container-lowest text-on-surface border border-outline-variant/30 hover:bg-surface-container transition-colors disabled:opacity-60">
+                                        class="mt-3 inline-flex min-h-11 max-w-full items-center gap-2 px-4 py-2 rounded-md text-sm font-semibold text-left whitespace-normal [overflow-wrap:normal] break-normal hyphens-none bg-surface-container-lowest text-on-surface border border-outline-variant/30 hover:bg-surface-container transition-colors disabled:opacity-60">
                                     <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span>
                                     @(isResolvingAttention ? "Marcando como resuelto…" : "Marcar como resuelto")
                                 </button>
@@ -516,7 +536,7 @@
             @if (selectedOrder.Status == "Refunded")
             {
                 <div data-testid="order-refunded-info" lang="es" class="mb-6 min-w-0 [overflow-wrap:break-word] hyphens-auto rounded-xl border border-outline-variant/20 bg-surface-container/30 p-4 text-sm text-on-surface">
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass("Refunded")">@OrderStatusDisplay.GetOrderStatusLabel("Refunded")</span>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full hyphens-none shrink-0 whitespace-nowrap text-xs font-medium @GetStatusClass("Refunded")">@OrderStatusDisplay.GetOrderStatusLabel("Refunded")</span>
                     <span class="ml-2">Motivo: @OrderAttentionDisplay.GetRefundedReasonLabel(selectedOrder.AttentionReason)</span>
                     @if (selectedOrder.StockRestoredAt is { } restoredAt)
                     {
@@ -581,7 +601,7 @@
                 <div class="min-w-0">
                     <div class="mb-2">
                         <span class="text-sm text-on-surface-variant mr-2">Estado:</span>
-                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @GetStatusClass(selectedOrder.Status)">
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-full hyphens-none shrink-0 whitespace-nowrap text-xs font-medium @GetStatusClass(selectedOrder.Status)">
                             @OrderStatusDisplay.GetOrderStatusLabel(selectedOrder.Status)
                         </span>
                     </div>
@@ -609,6 +629,10 @@
 }
 
 @code {
+    // 973 S2b follow-up: order status writes are CatalogMutate (API 403s in
+    // read-only states); hide the action column/card row but keep the read view.
+    private bool CanMutateCatalog => StoreAccess.CanMutateCatalog;
+
     private List<EcommerceOrderDto> orders = new();
     private string selectedStatus = "";
     private int currentPage = 1;
@@ -746,6 +770,8 @@
 
     private async Task ResolveAttention(EcommerceOrderDto order)
     {
+        // 973 S2b follow-up: resolving an attention flag is a CatalogMutate write.
+        if (!CanMutateCatalog) return;
         if (isResolvingAttention || order.AttentionRaisedAt is null)
         {
             return;
@@ -793,6 +819,8 @@
 
     private async Task UpdateStatus(Guid id, string newStatus)
     {
+        if (!CanMutateCatalog) return;
+
         try
         {
             await OrderService.UpdateOrderStatusAsync(id, newStatus);

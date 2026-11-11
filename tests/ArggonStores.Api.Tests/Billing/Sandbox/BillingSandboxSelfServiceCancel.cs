@@ -43,6 +43,7 @@ public sealed class BillingSandboxSelfServiceCancel
             new HarnessStoreRepository(),
             new PlaceholderConstanciaTemplateRenderer(),
             new NoOpConstanciaDelivery(),
+            new NoOpConstanciaViewDelivery(),
             _ledger,
             harness.PlatformMp,
             cache,
@@ -251,19 +252,55 @@ public sealed class BillingSandboxSelfServiceCancel
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Items.FirstOrDefault(c => c.TramiteId == tramiteId));
 
+        public Task<IReadOnlyList<SubscriptionConstancia>> ListByStoreIdAsync(
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<SubscriptionConstancia>>(
+                Items.Where(c => c.StoreId == storeId)
+                    .OrderByDescending(c => c.CreatedAt)
+                    .ThenByDescending(c => c.Id)
+                    .ToList());
+
+        public Task<SubscriptionConstancia?> FindByIdForStoreAsync(
+            Guid id,
+            Guid storeId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Items.FirstOrDefault(c => c.Id == id && c.StoreId == storeId));
+
         public Task<IReadOnlyList<SubscriptionConstancia>> ListOverduePendingAsync(
             DateTime nowUtc,
             Guid? afterId,
             int take,
             CancellationToken cancellationToken = default)
         {
-            var q = Items.Where(c =>
-                c.DeliveryStatus == SubscriptionConstancia.DeliveryStatusPending
-                && c.DueByAt <= nowUtc);
+            // Pending = no Delivered delivery row; sandbox has none, so DueByAt alone.
+            var q = Items.Where(c => c.DueByAt <= nowUtc);
             if (afterId is { } after)
                 q = q.Where(c => c.Id > after);
             return Task.FromResult<IReadOnlyList<SubscriptionConstancia>>(
                 q.OrderBy(c => c.Id).Take(take).ToList());
+        }
+
+        public Task<SubscriptionConstancia?> FindLatestArrepentimientoForSubscriptionAsync(
+            Guid storeSubscriptionId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(
+                Items
+                    .Where(c => c.StoreSubscriptionId == storeSubscriptionId
+                        && c.Kind == SubscriptionCancelReasons.Arrepentimiento)
+                    .OrderByDescending(c => c.Version)
+                    .ThenByDescending(c => c.CreatedAt)
+                    .FirstOrDefault());
+
+        public Task<int> GetMaxVersionForCancellationRequestAsync(
+            Guid cancellationRequestId,
+            CancellationToken cancellationToken = default)
+        {
+            var max = Items
+                .Where(c => c.CancellationRequestId == cancellationRequestId)
+                .Select(c => (int?)c.Version)
+                .Max();
+            return Task.FromResult(max ?? 0);
         }
     }
 

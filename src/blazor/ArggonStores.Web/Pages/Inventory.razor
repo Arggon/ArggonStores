@@ -9,18 +9,25 @@
     <div class="grid items-center justify-between">
         <div>
             <h1 class="text-lg lg:text-2xl font-bold font-headline text-on-surface">Inventario</h1>
-            <p class="text-sm text-on-surface-variant mt-0.5">Administrá tus productos y stock</p>
+            <p class="text-sm text-on-surface-variant mt-0.5">@(CanMutateCatalog ? "Administrá tus productos y stock" : "Tus productos y stock")</p>
         </div>
-        <div class="flex gap-3">
-            <button type="button" @onclick="OpenCategoryManager" class="flex items-center gap-2 px-4 py-2.5 bg-surface-container-high text-on-surface rounded-lg font-medium text-sm hover:bg-surface-container-highest transition-all duration-300">
-                <span class="material-symbols-outlined text-[18px]">category</span>
-                Gestionar categorías
-            </button>
-            <button type="button" @onclick="OpenProductPicker" class="flex items-center gap-2 px-4 py-2.5 bg-primary text-on-primary rounded-lg font-medium text-sm hover:bg-primary/90 transition-all duration-300">
-                <span class="material-symbols-outlined text-[18px]">add</span>
-                Agregar producto
-            </button>
-        </div>
+        @* 973 S2b: catalog mutate entry points disappear when the store's
+           capabilities deny writes (ReadOnly / BillingOnly / Suspended /
+           Cancelled). The API StoreAccessGate stays the source of truth; this is
+           UX so the manager never walks into a 403. *@
+        @if (CanMutateCatalog)
+        {
+            <div class="flex gap-3">
+                <button type="button" @onclick="OpenCategoryManager" class="flex items-center gap-2 px-4 py-2.5 bg-surface-container-high text-on-surface rounded-lg font-medium text-sm hover:bg-surface-container-highest transition-all duration-300">
+                    <span class="material-symbols-outlined text-[18px]">category</span>
+                    Gestionar categorías
+                </button>
+                <button type="button" @onclick="OpenProductPicker" class="flex items-center gap-2 px-4 py-2.5 bg-primary text-on-primary rounded-lg font-medium text-sm hover:bg-primary/90 transition-all duration-300">
+                    <span class="material-symbols-outlined text-[18px]">add</span>
+                    Agregar producto
+                </button>
+            </div>
+        }
     </div>
 
     <div class="flex gap-4">
@@ -62,7 +69,10 @@
                     <th class="text-start p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Precio</th>
                     <th class="text-start p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Stock</th>
                     <th class="hidden lg:table-cell text-start p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
-                    <th class="text-start p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Editar</th>
+                    @if (CanMutateCatalog)
+                    {
+                        <th class="text-start p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Editar</th>
+                    }
                 </tr>
             </thead>
             <tbody>
@@ -85,7 +95,7 @@
                                    and its tooltip hide (stored rates stay untouched). *@
                                 <span data-testid="inventory-tax-rate-warning"
                                       class="ml-2 inline-flex items-center gap-0.5 align-middle text-error text-xs font-medium"
-                                      title="Tasa de impuesto inválida: @Formatting.FormatTaxRatePercent(product.TaxRate)%. Editá el producto para corregirla.">
+                                      title="@TaxWarningTooltip(product)">
                                     <span class="material-symbols-outlined text-[16px]">warning</span>
                                     IVA @Formatting.FormatTaxRatePercent(product.TaxRate)%
                                 </span>
@@ -99,30 +109,49 @@
                            click opens (cell keeps its table semantics; the visible
                            focus indicator is an inset ring, which overflow-auto would
                            otherwise clip). *@
-                        <td class="p-2 lg:p-4 text-sm text-on-surface focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-primary"
-                            tabindex="0"
-                            @onclick="() => OpenPriceModal(product)"
-                            @onkeydown="e => HandlePriceCellKeyDown(e, product)">
-                            <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@FormatMoney(product.Price)</span>
-                        </td>
-                        <td class="p-2 lg:p-4 text-sm font-medium @(product.Stock < 10 ? "text-error" : "text-on-surface") focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-primary"
-                            tabindex="0"
-                            @onclick="() => OpenStockModal(product)"
-                            @onkeydown="e => HandleStockCellKeyDown(e, product)">
-                            <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@Formatting.FormatQuantity(product.Stock, product.UnitType)</span>
-                        </td>
+                        @if (CanMutateCatalog)
+                        {
+                            <td class="p-2 lg:p-4 text-sm text-on-surface focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-primary"
+                                tabindex="0"
+                                @onclick="() => OpenPriceModal(product)"
+                                @onkeydown="e => HandlePriceCellKeyDown(e, product)">
+                                <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@FormatMoney(product.Price)</span>
+                            </td>
+                        }
+                        else
+                        {
+                            @* 973 S2b: keep the value readable in place, but drop the
+                               editor affordance (cursor, underline, tabindex, handlers). *@
+                            <td class="p-2 lg:p-4 text-sm text-on-surface" data-testid="inventory-price-readonly">@FormatMoney(product.Price)</td>
+                        }
+                        @if (CanMutateCatalog)
+                        {
+                            <td class="p-2 lg:p-4 text-sm font-medium @(product.Stock < 10 ? "text-error" : "text-on-surface") focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-primary"
+                                tabindex="0"
+                                @onclick="() => OpenStockModal(product)"
+                                @onkeydown="e => HandleStockCellKeyDown(e, product)">
+                                <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@Formatting.FormatQuantity(product.Stock, product.UnitType)</span>
+                            </td>
+                        }
+                        else
+                        {
+                            <td class="p-2 lg:p-4 text-sm font-medium @(product.Stock < 10 ? "text-error" : "text-on-surface")" data-testid="inventory-stock-readonly">@Formatting.FormatQuantity(product.Stock, product.UnitType)</td>
+                        }
                         <td class="hidden lg:table-cell p-2 lg:p-4">
                             <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @(product.IsActive ? "bg-primary/10 text-primary" : "bg-error-container text-error")">
                                 @(product.IsActive ? "Activo" : "Inactivo")
                             </span>
                         </td>
-                        <td class="p-2 lg:p-4">
-                            <div class="flex items-center justify-start gap-1">
-                                <button @onclick="() => OpenEditProductModal(product)" class="text-on-surface-variant hover:text-primary transition-colors p-1 rounded-full hover:bg-primary/10" title="Editar producto">
-                                    <span class="material-symbols-outlined text-[20px]">edit</span>
-                                </button>
-                            </div>
-                        </td>
+                        @if (CanMutateCatalog)
+                        {
+                            <td class="p-2 lg:p-4">
+                                <div class="flex items-center justify-start gap-1">
+                                    <button @onclick="() => OpenEditProductModal(product)" class="text-on-surface-variant hover:text-primary transition-colors p-1 rounded-full hover:bg-primary/10" title="Editar producto">
+                                        <span class="material-symbols-outlined text-[20px]">edit</span>
+                                    </button>
+                                </div>
+                            </td>
+                        }
                     </tr>
                 }
             </tbody>

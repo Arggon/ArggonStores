@@ -37,6 +37,7 @@ placeholders:
   - "{{TramiteId}} — código de identificación del trámite"
   - "{{StoreName}} — nombre de la tienda"
   - "{{RequestedAt}} — dd/MM/yyyy HH:mm, hora Argentina (America/Argentina/Buenos_Aires)"
+  - "{{IssuedAt}} — fecha y hora de emisión de esta constancia, dd/MM/yyyy HH:mm ART (CreatedAt)"
   - "{{DecidedAt}} — dd/MM/yyyy HH:mm, hora Argentina"
   - "{{HasDeliveryChannel}} — true solo cuando hay canal real; si false, omitir la fila"
   - "{{ChannelLabel}} — etiqueta plana del canal (p. ej. Correo electrónico); omitir si stub"
@@ -55,9 +56,10 @@ Te enviamos esta constancia gratuita para dejar asentado tu trámite de **{{Kind
 | Código de identificación | **{{TramiteId}}** |
 | Tienda | {{StoreName}} |
 | Pedido registrado | {{RequestedAt}} (hora Argentina) |
-| Trámite efectivizado | {{DecidedAt}} (hora Argentina) |
-{{#if HasDeliveryChannel}}
-| Medio de entrega de esta constancia | {{ChannelLabel}} a {{MaskedEmail}} |
+| Emisión de esta constancia | {{IssuedAt}} (hora Argentina) |
+{{#if IsRefundDecided}}| Trámite efectivizado | {{EffectiveAt}} (hora Argentina) |
+{{/if}}{{#if IsRefundPending}}| Trámite efectivizado | Pendiente de resolución |
+{{/if}}{{#if HasDeliveryChannel}}| Medio de entrega de esta constancia | {{ChannelLabel}} a {{MaskedEmail}} |
 {{/if}}
 
 ## Qué quedó registrado
@@ -65,8 +67,11 @@ Te enviamos esta constancia gratuita para dejar asentado tu trámite de **{{Kind
 {{#if KindIsBaja}}
 Tu baja quedó registrada y tiene efecto desde **{{DecidedAt}}** (hora Argentina), bajo el código **{{TramiteId}}**.
 {{/if}}
-{{#if KindIsArrepentimiento}}
+{{#if KindIsArrepentimientoRefundDecided}}
 Tu arrepentimiento quedó registrado el **{{RequestedAt}}** (hora Argentina). La decisión sobre el reintegro quedó asentada el **{{DecidedAt}}** (hora Argentina), bajo el código **{{TramiteId}}**.
+{{/if}}
+{{#if KindIsArrepentimientoRefundPending}}
+Tu arrepentimiento quedó registrado el **{{RequestedAt}}** (hora Argentina). La decisión sobre el reintegro todavía está pendiente. Cuando quede asentada, vas a poder consultarla en Mi suscripción con el código **{{TramiteId}}**.
 {{/if}}
 
 Conservá este código: te identifica ante nosotros si necesitás consultar el estado del trámite.

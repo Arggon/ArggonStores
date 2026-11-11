@@ -29,8 +29,9 @@ public class ConstanciaOverdueTrackerTests
             StoreId = StoreId,
             Kind = SubscriptionCancelReasons.Baja,
             RequestedAtUtc = requested,
+
+            IssuedAtUtc = requested,
             DecidedAtUtc = requested,
-            Channel = SubscriptionConstancia.ChannelPending,
         });
         var row = SubscriptionConstancia.Create(
             StoreId, SubId, CancelId, SubscriptionCancelReasons.Baja, "BAJA-OVERDUE-1",
@@ -46,6 +47,13 @@ public class ConstanciaOverdueTrackerTests
         constancias
             .Setup(r => r.FindByTramiteIdAsync("BAJA-OVERDUE-1", It.IsAny<CancellationToken>()))
             .ReturnsAsync(row);
+
+        var deliveries = new Mock<ISubscriptionConstanciaDeliveryRepository>(MockBehavior.Strict);
+        deliveries.Setup(d => d.HasDeliveredAsync(row.Id, StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        deliveries.Setup(d => d.GetDerivedDeliveryStatusAsync(
+                row.Id, StoreId, It.IsAny<CancellationToken>(), It.IsAny<string>()))
+            .ReturnsAsync(SubscriptionConstancia.DeliveryStatusPending);
 
         var events = new List<StoreSubscriptionEvent>();
         var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
@@ -75,6 +83,7 @@ public class ConstanciaOverdueTrackerTests
         var tracker = new ConstanciaOverdueTracker(
             Options.Create(new BillingOptions { SubscriptionsEnabled = true }),
             constancias.Object,
+            deliveries.Object,
             subs.Object,
             uow.Object,
             tenant,
@@ -102,6 +111,7 @@ public class ConstanciaOverdueTrackerTests
         var tracker = new ConstanciaOverdueTracker(
             Options.Create(new BillingOptions { SubscriptionsEnabled = false }),
             constancias.Object,
+            Mock.Of<ISubscriptionConstanciaDeliveryRepository>(MockBehavior.Strict),
             Mock.Of<IStoreSubscriptionRepository>(MockBehavior.Strict),
             Mock.Of<IUnitOfWork>(MockBehavior.Strict),
             new FakeTenant(),
@@ -110,6 +120,32 @@ public class ConstanciaOverdueTrackerTests
 
         Assert.Equal(0, await tracker.SweepAsync());
         constancias.VerifyNoOtherCalls();
+    }
+
+
+    [Fact]
+    public async Task Sweep_SkipsDelivered_EvenWhenPastDue()
+    {
+        // Contract: ListOverduePendingAsync excludes Delivered; tracker must not alert.
+        var now = DateTime.Parse("2026-11-06T12:00:00Z").ToUniversalTime();
+        var constancias = new Mock<ISubscriptionConstanciaRepository>(MockBehavior.Strict);
+        constancias
+            .Setup(r => r.ListOverduePendingAsync(now, null, 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<SubscriptionConstancia>());
+
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        var tracker = new ConstanciaOverdueTracker(
+            Options.Create(new BillingOptions { SubscriptionsEnabled = true }),
+            constancias.Object,
+            Mock.Of<ISubscriptionConstanciaDeliveryRepository>(MockBehavior.Strict),
+            subs.Object,
+            Mock.Of<IUnitOfWork>(MockBehavior.Strict),
+            new FakeTenant(),
+            new FakeTime(now),
+            NullLogger<ConstanciaOverdueTracker>.Instance);
+
+        Assert.Equal(0, await tracker.SweepAsync());
+        subs.VerifyNoOtherCalls();
     }
 
     private sealed class FakeTenant : ITenantContext

@@ -17,6 +17,7 @@ public class DashboardPageTest : BunitContext
     private readonly Mock<IDashboardService> _dashboardService;
     private readonly Mock<IAuthState> _authState = new();
     private readonly Mock<IDateTimeZoneService> _dateTimeZoneService = new();
+    private readonly Mock<IStoreAccessState> _storeAccess = new();
     private readonly Guid _storeId = Guid.NewGuid();
 
     public DashboardPageTest()
@@ -25,8 +26,10 @@ public class DashboardPageTest : BunitContext
 
         _authState.SetupGet(a => a.IsAuthenticated).Returns(true);
         _authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
         Services.AddSingleton(_authState.Object);
         Services.AddSingleton(_dateTimeZoneService.Object);
+        Services.AddSingleton(_storeAccess.Object);
 
         _dateTimeZoneService
             .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -175,6 +178,25 @@ public class DashboardPageTest : BunitContext
         {
             Assert.Contains(links, l => l.GetAttribute("href") == $"/inventory/products?productId={alert.ProductId}");
         }
+    }
+
+    // 973 S2b follow-up: the "Reabastecer" deep-link now lands on a suppressed
+    // stock editor in read-only states, so the affordance is hidden (alerts stay).
+    [Fact]
+    public void RestockLinks_Hidden_WhenCatalogMutateDenied()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+        var stats = MakeStats();
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(stats, false, false, null, false));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Sin stock", cut.Markup));
+        Assert.Contains("Manzanas", cut.Markup);
+        Assert.DoesNotContain("Reabastecer", cut.Markup);
+        Assert.DoesNotContain(cut.FindAll("a"), a => a.GetAttribute("href")?.Contains("productId=") == true);
     }
 
     [Fact]

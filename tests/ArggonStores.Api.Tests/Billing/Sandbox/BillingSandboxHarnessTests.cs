@@ -226,7 +226,7 @@ public class BillingSandboxHarnessTests
         const decimal b0Amount = 19999m;
         const decimal b1Amount = 44999m;
         var (sub, pre) = await h.StartActiveWithAuthorizedPreapprovalAsync(amountArs: b0Amount);
-        Assert.Equal(b0Amount, (await h.PlatformMp.GetPreapprovalAsync(pre.Id))!.AutoRecurringAmount);
+        Assert.Equal(b0Amount, (await h.PlatformMp.GetPreapprovalAsync(pre.Id)).SnapshotOrNull()!.AutoRecurringAmount);
 
         h.NoticeBandUpgrade(sub, SubscriptionPlan.SeedIds.B1);
         h.AdvanceDays(15);
@@ -236,13 +236,13 @@ public class BillingSandboxHarnessTests
             await h.ApplyDueBandUpgradeAsync(sub, SubscriptionPlan.SeedIds.B1, b1Amount));
         Assert.Equal(SubscriptionPlan.SeedIds.B1, sub.PlanId);
         // MP still on B0 after failed PUT.
-        Assert.Equal(b0Amount, (await h.PlatformMp.GetPreapprovalAsync(pre.Id))!.AutoRecurringAmount);
+        Assert.Equal(b0Amount, (await h.PlatformMp.GetPreapprovalAsync(pre.Id)).SnapshotOrNull()!.AutoRecurringAmount);
         Assert.Equal(1, h.PlatformMp.UpdatePreapprovalAmountCalls);
 
         // Next sweep reconcile → PUT B1.
         var put = await h.ReconcilePreapprovalAmountIfNeededAsync(sub, b1Amount);
         Assert.True(put);
-        Assert.Equal(b1Amount, (await h.PlatformMp.GetPreapprovalAsync(pre.Id))!.AutoRecurringAmount);
+        Assert.Equal(b1Amount, (await h.PlatformMp.GetPreapprovalAsync(pre.Id)).SnapshotOrNull()!.AutoRecurringAmount);
         Assert.Equal(2, h.PlatformMp.UpdatePreapprovalAmountCalls);
     }
 
@@ -256,7 +256,7 @@ public class BillingSandboxHarnessTests
         var put = await h.ReconcilePreapprovalAmountIfNeededAsync(sub, b0Amount);
         Assert.False(put);
         Assert.Equal(before, h.PlatformMp.UpdatePreapprovalAmountCalls);
-        Assert.Equal(b0Amount, (await h.PlatformMp.GetPreapprovalAsync(pre.Id))!.AutoRecurringAmount);
+        Assert.Equal(b0Amount, (await h.PlatformMp.GetPreapprovalAsync(pre.Id)).SnapshotOrNull()!.AutoRecurringAmount);
     }
 
     [Fact]
@@ -320,7 +320,7 @@ public class BillingSandboxHarnessTests
         Assert.Equal(SubscriptionStatus.Cancelled, sub.Status);
         Assert.Equal(SubscriptionCancelReasons.Arrepentimiento, sub.CancelReason);
         Assert.Equal(1, h.PlatformMp.CancelPreapprovalCalls);
-        Assert.Equal("cancelled", (await h.PlatformMp.GetPreapprovalAsync(pre.Id))!.Status);
+        Assert.Equal("cancelled", (await h.PlatformMp.GetPreapprovalAsync(pre.Id)).SnapshotOrNull()!.Status);
         Assert.Single(cancel.RequestLog);
         Assert.Equal(ok.Response.TramiteId, cancel.RequestLog[0].TramiteId);
         Assert.Equal(SubscriptionCancelReasons.Arrepentimiento, cancel.RequestLog[0].Kind);
@@ -345,7 +345,7 @@ public class BillingSandboxHarnessTests
         Assert.Equal(SubscriptionStatus.Cancelled, sub.Status);
         Assert.Equal(SubscriptionCancelReasons.Baja, sub.CancelReason);
         Assert.Equal(1, h.PlatformMp.CancelPreapprovalCalls);
-        var snap = await h.PlatformMp.GetPreapprovalAsync(pre.Id);
+        var snap = (await h.PlatformMp.GetPreapprovalAsync(pre.Id)).SnapshotOrNull();
         Assert.Equal("cancelled", snap!.Status);
 
         Assert.Single(cancel.RequestLog);

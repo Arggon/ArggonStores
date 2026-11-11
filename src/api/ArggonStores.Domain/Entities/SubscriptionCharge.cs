@@ -22,6 +22,8 @@ public sealed class SubscriptionCharge : ITenantScoped
     public string Status { get; private set; } = "Pending";
     /// <summary>Late success on Cancelled: fee recorded for refund workflow (Data: NOT NULL DEFAULT false).</summary>
     public bool RefundPending { get; private set; }
+    /// <summary>#1210 Finance N4: true after MP refund Succeeded until ARCA NC is issued (deferred leaf).</summary>
+    public bool NcPending { get; private set; }
     /// <summary>POS GMV_90 (ARS) for the ART window that informed the band at charge time (#973 PD5).</summary>
     public decimal? Gmv90Ars { get; private set; }
     /// <summary>First ART calendar date of the GMV window (inclusive).</summary>
@@ -103,6 +105,33 @@ public sealed class SubscriptionCharge : ITenantScoped
         if (RefundPending)
             return;
         RefundPending = true;
+        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+    }
+
+    /// <summary>#1210: clear refund-pending once MP refund settles (Succeeded).</summary>
+    public void ClearRefundPending(DateTime utcNow)
+    {
+        if (!RefundPending)
+            return;
+        RefundPending = false;
+        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+    }
+
+    /// <summary>#1210 Finance N4: mark that a Factura C credit note is still owed after refund settle.</summary>
+    public void MarkNcPending(DateTime utcNow)
+    {
+        if (NcPending)
+            return;
+        NcPending = true;
+        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+    }
+
+    /// <summary>Clear when ARCA NC is recorded (future #1210 arca-nc leaf).</summary>
+    public void ClearNcPending(DateTime utcNow)
+    {
+        if (!NcPending)
+            return;
+        NcPending = false;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 }

@@ -124,12 +124,19 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.Contains("""NEW."CreatedXactId" := pg_current_xact_id()""", def, StringComparison.Ordinal);
         }
 
-        // Security P3 / #1124/#1150: DEFINER owners match migrator-owned mint (or table owner);
-        // NOLOGIN unless bootstrap superuser (check-app-role).
+        // #1196: DEFINER owners match purge_authorization_mint (no table-owner fallback);
+        // NOLOGIN unless bootstrap superuser (check-app-role). Same pin for attempts purge.
         await using (var cmd = new NpgsqlCommand(
             """
             SELECT bool_and(
-                       pg_get_userbyid(p.proowner) <> 'arggon_app'
+                       pg_get_userbyid(p.proowner) = (
+                           SELECT pg_get_userbyid(m.proowner)
+                           FROM pg_proc m
+                           WHERE m.pronamespace = 'public'::regnamespace
+                             AND m.prosecdef
+                             AND m.proname = 'purge_authorization_mint'
+                           LIMIT 1)
+                       AND pg_get_userbyid(p.proowner) <> 'arggon_app'
                        AND (NOT r.rolcanlogin OR r.rolsuper))
             FROM pg_proc p
             JOIN pg_roles r ON r.oid = p.proowner
@@ -137,7 +144,9 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
               AND p.prosecdef
               AND p.proname IN (
                   'subscription_constancia_release_legal_hold',
-                  'subscription_constancia_retention_audit');
+                  'subscription_constancia_retention_audit',
+                  'platform_subscription_invoice_attempts_purge_expired',
+                  'platform_subscription_credit_note_attempts_purge_expired');
             """,
             conn))
         {

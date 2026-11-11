@@ -40,6 +40,7 @@ public class RequestSelfServiceCancelHandlerTests
             Mock.Of<IStoreRepository>(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()) == Task.FromResult<Store?>(null)),
             new PlaceholderConstanciaTemplateRenderer(),
             new NoOpConstanciaDelivery(),
+            new NoOpConstanciaViewDelivery(),
             ledger,
             platformMp,
             accessCache,
@@ -68,7 +69,7 @@ public class RequestSelfServiceCancelHandlerTests
     {
         var raw = new string('x', 501);
         Assert.False(RequestSelfServiceCancelHandler.TrySanitizeNote(raw, out _, out var error));
-        Assert.Equal("note_too_long", error!.Code);
+        Assert.Equal(SelfServiceCancelErrorCodes.NoteTooLong, error!.Code);
     }
 
     [Fact]
@@ -101,7 +102,7 @@ public class RequestSelfServiceCancelHandlerTests
             Note = new string('x', 501),
         });
         var bad = Assert.IsType<RequestSelfServiceCancelResult.BadRequest>(result);
-        Assert.Equal("note_too_long", bad.Code);
+        Assert.Equal(SelfServiceCancelErrorCodes.NoteTooLong, bad.Code);
     }
 
     [Fact]
@@ -196,7 +197,7 @@ public class RequestSelfServiceCancelHandlerTests
             Kind = SubscriptionCancelReasons.Arrepentimiento,
         });
         var conflict = Assert.IsType<RequestSelfServiceCancelResult.Conflict>(result);
-        Assert.Equal("window_closed", conflict.Code);
+        Assert.Equal(SelfServiceCancelErrorCodes.WindowClosed, conflict.Code);
     }
 
     [Fact]
@@ -224,7 +225,7 @@ public class RequestSelfServiceCancelHandlerTests
             Kind = SubscriptionCancelReasons.Arrepentimiento,
         });
         var conflict = Assert.IsType<RequestSelfServiceCancelResult.Conflict>(result);
-        Assert.Equal("not_eligible", conflict.Code);
+        Assert.Equal(SelfServiceCancelErrorCodes.NotEligible, conflict.Code);
     }
 
     [Theory]
@@ -260,7 +261,7 @@ public class RequestSelfServiceCancelHandlerTests
             Kind = SubscriptionCancelReasons.Baja,
         });
         var conflict = Assert.IsType<RequestSelfServiceCancelResult.Conflict>(result);
-        Assert.Equal("not_eligible", conflict.Code);
+        Assert.Equal(SelfServiceCancelErrorCodes.NotEligible, conflict.Code);
         Assert.Equal(otherReason, sub.CancelReason);
     }
 
@@ -297,7 +298,7 @@ public class RequestSelfServiceCancelHandlerTests
             Kind = SubscriptionCancelReasons.Baja,
         });
         var up = Assert.IsType<RequestSelfServiceCancelResult.UpstreamUnavailable>(result);
-        Assert.Equal("mp_unavailable", up.Code);
+        Assert.Equal(SelfServiceCancelErrorCodes.MpUnavailable, up.Code);
         Assert.NotEqual(SubscriptionStatus.Cancelled, sub.Status);
         Assert.Equal(1, fakeMp.GetPreapprovalCalls);
         Assert.Equal(1, fakeMp.CancelPreapprovalCalls);
@@ -338,7 +339,7 @@ public class RequestSelfServiceCancelHandlerTests
             Kind = SubscriptionCancelReasons.Baja,
         });
         var conflict = Assert.IsType<RequestSelfServiceCancelResult.Conflict>(result);
-        Assert.Equal("mp_preapproval_mismatch", conflict.Code);
+        Assert.Equal(SelfServiceCancelErrorCodes.MpPreapprovalMismatch, conflict.Code);
         Assert.NotEqual(SubscriptionStatus.Cancelled, sub.Status);
         Assert.Equal(1, fakeMp.GetPreapprovalCalls);
         Assert.Equal(0, fakeMp.CancelPreapprovalCalls);
@@ -347,6 +348,526 @@ public class RequestSelfServiceCancelHandlerTests
             Times.Never);
     }
 
+    [Fact]
+    public async Task Handle_EmptyLocalExternalReference_DoesNotCancel()
+    {
+        var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
+        var time = new FakeTime(now);
+        var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-9), now.AddDays(-9), now.AddDays(-9).AddMonths(1));
+        sub.LinkMpPreapproval("preapproval-sandbox-1", now.AddDays(-9));
+        SetSubscriptionProp(sub, nameof(StoreSubscription.ExternalReference), "   ");
+
+        var fakeMp = new ArggonStores.Tests.Billing.Sandbox.FakePlatformMercadoPagoClient();
+        fakeMp.SeedPreapproval("preapproval-sandbox-1", $"store:{StoreId}");
+
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+        var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
+
+        var handler = CreateHandler(
+            subs.Object, cancelRepo.Object,
+            Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
+            fakeMp,
+            Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
+            time);
+
+        var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
+        {
+            StoreId = StoreId,
+            Kind = SubscriptionCancelReasons.Baja,
+        });
+        var conflict = Assert.IsType<RequestSelfServiceCancelResult.Conflict>(result);
+        Assert.Equal(SelfServiceCancelErrorCodes.MpPreapprovalMismatch, conflict.Code);
+        Assert.Equal(0, fakeMp.CancelPreapprovalCalls);
+        Assert.NotEqual(SubscriptionStatus.Cancelled, sub.Status);
+    }
+
+    [Fact]
+    public async Task Handle_EmptyRemoteExternalReference_DoesNotCancel()
+    {
+        var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
+        var time = new FakeTime(now);
+        var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-9), now.AddDays(-9), now.AddDays(-9).AddMonths(1));
+        sub.LinkMpPreapproval("preapproval-sandbox-1", now.AddDays(-9));
+
+        var fakeMp = new ArggonStores.Tests.Billing.Sandbox.FakePlatformMercadoPagoClient();
+        fakeMp.SeedPreapproval("preapproval-sandbox-1", sub.ExternalReference);
+        fakeMp.SetPreapprovalExternalReference("preapproval-sandbox-1", " ");
+
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+        var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
+
+        var handler = CreateHandler(
+            subs.Object, cancelRepo.Object,
+            Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
+            fakeMp,
+            Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
+            time);
+
+        var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
+        {
+            StoreId = StoreId,
+            Kind = SubscriptionCancelReasons.Baja,
+        });
+        var conflict = Assert.IsType<RequestSelfServiceCancelResult.Conflict>(result);
+        Assert.Equal(SelfServiceCancelErrorCodes.MpPreapprovalMismatch, conflict.Code);
+        Assert.Equal(0, fakeMp.CancelPreapprovalCalls);
+    }
+
+    [Fact]
+    public async Task Handle_MpRejected_Returns502_NoStateChange()
+    {
+        var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
+        var time = new FakeTime(now);
+        var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-9), now.AddDays(-9), now.AddDays(-9).AddMonths(1));
+        sub.LinkMpPreapproval("preapproval-sandbox-1", now.AddDays(-9));
+
+        var fakeMp = new ArggonStores.Tests.Billing.Sandbox.FakePlatformMercadoPagoClient();
+        fakeMp.SeedPreapproval("preapproval-sandbox-1", sub.ExternalReference);
+        fakeMp.CancelPreapprovalFault = new PlatformMercadoPagoRequestException("nope", statusCode: 400);
+
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+        var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
+
+        var handler = CreateHandler(
+            subs.Object, cancelRepo.Object,
+            Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
+            fakeMp,
+            Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
+            time);
+
+        var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
+        {
+            StoreId = StoreId,
+            Kind = SubscriptionCancelReasons.Baja,
+        });
+        var up = Assert.IsType<RequestSelfServiceCancelResult.UpstreamUnavailable>(result);
+        Assert.Equal(SelfServiceCancelErrorCodes.MpRejected, up.Code);
+        Assert.NotEqual(SubscriptionStatus.Cancelled, sub.Status);
+        Assert.Equal(1, fakeMp.CancelPreapprovalCalls);
+        cancelRepo.Verify(
+            r => r.AddAsync(It.IsAny<SubscriptionCancellationRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_PostCancelGetNull_FinalizesLocally()
+    {
+        var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
+        var time = new FakeTime(now);
+        var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-9), now.AddDays(-9), now.AddDays(-9).AddMonths(1));
+        sub.LinkMpPreapproval("preapproval-sandbox-1", now.AddDays(-9));
+
+        var fakeMp = new ArggonStores.Tests.Billing.Sandbox.FakePlatformMercadoPagoClient();
+        // No seed → GET null (404 recovery after prior MP cancel).
+
+        SubscriptionCancellationRequest? saved = null;
+        var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
+        cancelRepo
+            .Setup(r => r.FindLatestByStoreAndKindAsync(StoreId, SubscriptionCancelReasons.Baja, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => saved);
+        cancelRepo
+            .Setup(r => r.AddAsync(It.IsAny<SubscriptionCancellationRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<SubscriptionCancellationRequest, CancellationToken>((r, _) => saved = r)
+            .Returns(Task.CompletedTask);
+
+        var constanciaRepo = new Mock<ISubscriptionConstanciaRepository>(MockBehavior.Loose);
+        constanciaRepo.Setup(r => r.AddAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+        subs.Setup(s => s.AddEventAsync(It.IsAny<StoreSubscriptionEvent>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var cache = new Mock<IStoreSubscriptionAccessCache>(MockBehavior.Strict);
+        cache.Setup(c => c.Invalidate(StoreId));
+
+        var handler = new RequestSelfServiceCancelHandler(
+            Options.Create(new BillingOptions { SubscriptionsEnabled = true, SelfServiceCancelEnabled = true }),
+            subs.Object,
+            cancelRepo.Object,
+            constanciaRepo.Object,
+            Mock.Of<IStoreRepository>(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()) == Task.FromResult<Store?>(null)),
+            new PlaceholderConstanciaTemplateRenderer(),
+            new NoOpConstanciaDelivery(),
+            new NoOpConstanciaViewDelivery(),
+            Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
+            fakeMp,
+            cache.Object,
+            new PassthroughUnitOfWork(),
+            time,
+            NullLogger<RequestSelfServiceCancelHandler>.Instance);
+
+        var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
+        {
+            StoreId = StoreId,
+            Kind = SubscriptionCancelReasons.Baja,
+        });
+        var ok = Assert.IsType<RequestSelfServiceCancelResult.Ok>(result);
+        Assert.False(string.IsNullOrWhiteSpace(ok.Response.TramiteId));
+        Assert.Equal(SubscriptionStatus.Cancelled, sub.Status);
+        Assert.Equal(0, fakeMp.CancelPreapprovalCalls);
+        Assert.Equal(1, fakeMp.GetPreapprovalCalls);
+    }
+
+    [Fact]
+    public async Task Handle_MpGetInvalidNullSnapshot_KeepsPending_NoFinalize()
+    {
+        // #1264: Invalid (null/malformed snapshot) must not finalize — MP may still charge.
+        var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
+        var time = new FakeTime(now);
+        var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-9), now.AddDays(-9), now.AddDays(-9).AddMonths(1));
+        sub.LinkMpPreapproval("preapproval-sandbox-1", now.AddDays(-9));
+
+        var fakeMp = new ArggonStores.Tests.Billing.Sandbox.FakePlatformMercadoPagoClient();
+        fakeMp.NextGetResult = PlatformPreapprovalGetResult.Invalid.Instance;
+
+        var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+
+        var handler = CreateHandler(
+            subs.Object, cancelRepo.Object,
+            Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
+            fakeMp,
+            Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
+            time);
+
+        var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
+        {
+            StoreId = StoreId,
+            Kind = SubscriptionCancelReasons.Baja,
+        });
+        var up = Assert.IsType<RequestSelfServiceCancelResult.UpstreamUnavailable>(result);
+        Assert.Equal(SelfServiceCancelErrorCodes.MpUnavailable, up.Code);
+        Assert.NotEqual(SubscriptionStatus.Cancelled, sub.Status);
+        Assert.Equal(0, fakeMp.CancelPreapprovalCalls);
+        Assert.Equal(1, fakeMp.GetPreapprovalCalls);
+        cancelRepo.Verify(
+            r => r.AddAsync(It.IsAny<SubscriptionCancellationRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_MpGetEmptyId_KeepsPending_NoFinalize()
+    {
+        var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
+        var time = new FakeTime(now);
+        var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-9), now.AddDays(-9), now.AddDays(-9).AddMonths(1));
+        sub.LinkMpPreapproval("preapproval-sandbox-1", now.AddDays(-9));
+
+        var fakeMp = new ArggonStores.Tests.Billing.Sandbox.FakePlatformMercadoPagoClient();
+        fakeMp.SeedPreapproval("preapproval-sandbox-1", sub.ExternalReference);
+        fakeMp.SetPreapprovalId("preapproval-sandbox-1", "");
+
+        var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+
+        var handler = CreateHandler(
+            subs.Object, cancelRepo.Object,
+            Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
+            fakeMp,
+            Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
+            time);
+
+        var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
+        {
+            StoreId = StoreId,
+            Kind = SubscriptionCancelReasons.Baja,
+        });
+        var up = Assert.IsType<RequestSelfServiceCancelResult.UpstreamUnavailable>(result);
+        Assert.Equal(SelfServiceCancelErrorCodes.MpUnavailable, up.Code);
+        Assert.NotEqual(SubscriptionStatus.Cancelled, sub.Status);
+        Assert.Equal(0, fakeMp.CancelPreapprovalCalls);
+        cancelRepo.Verify(
+            r => r.AddAsync(It.IsAny<SubscriptionCancellationRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_MpAlreadyCancelledAtMp_FinalizesWithoutCallingCancel()
+    {
+        var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
+        var time = new FakeTime(now);
+        var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-9), now.AddDays(-9), now.AddDays(-9).AddMonths(1));
+        sub.LinkMpPreapproval("preapproval-sandbox-1", now.AddDays(-9));
+
+        var fakeMp = new ArggonStores.Tests.Billing.Sandbox.FakePlatformMercadoPagoClient();
+        fakeMp.SeedPreapproval("preapproval-sandbox-1", sub.ExternalReference, status: "cancelled");
+
+        SubscriptionCancellationRequest? saved = null;
+        var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
+        cancelRepo
+            .Setup(r => r.FindLatestByStoreAndKindAsync(StoreId, SubscriptionCancelReasons.Baja, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => saved);
+        cancelRepo
+            .Setup(r => r.AddAsync(It.IsAny<SubscriptionCancellationRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<SubscriptionCancellationRequest, CancellationToken>((r, _) => saved = r)
+            .Returns(Task.CompletedTask);
+
+        var constanciaRepo = new Mock<ISubscriptionConstanciaRepository>(MockBehavior.Loose);
+        constanciaRepo.Setup(r => r.AddAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+        subs.Setup(s => s.AddEventAsync(It.IsAny<StoreSubscriptionEvent>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var cache = new Mock<IStoreSubscriptionAccessCache>(MockBehavior.Strict);
+        cache.Setup(c => c.Invalidate(StoreId));
+
+        var handler = new RequestSelfServiceCancelHandler(
+            Options.Create(new BillingOptions { SubscriptionsEnabled = true, SelfServiceCancelEnabled = true }),
+            subs.Object,
+            cancelRepo.Object,
+            constanciaRepo.Object,
+            Mock.Of<IStoreRepository>(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()) == Task.FromResult<Store?>(null)),
+            new PlaceholderConstanciaTemplateRenderer(),
+            new NoOpConstanciaDelivery(),
+            new NoOpConstanciaViewDelivery(),
+            Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
+            fakeMp,
+            cache.Object,
+            new PassthroughUnitOfWork(),
+            time,
+            NullLogger<RequestSelfServiceCancelHandler>.Instance);
+
+        var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
+        {
+            StoreId = StoreId,
+            Kind = SubscriptionCancelReasons.Baja,
+        });
+        Assert.IsType<RequestSelfServiceCancelResult.Ok>(result);
+        Assert.Equal(SubscriptionStatus.Cancelled, sub.Status);
+        Assert.Equal(0, fakeMp.CancelPreapprovalCalls);
+        Assert.Equal(1, fakeMp.GetPreapprovalCalls);
+    }
+
+    [Fact]
+    public async Task Handle_MpIdMismatch_DoesNotFinalize_AuditsWithoutSecrets()
+    {
+        var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
+        var time = new FakeTime(now);
+        var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-9), now.AddDays(-9), now.AddDays(-9).AddMonths(1));
+        sub.LinkMpPreapproval("preapproval-sandbox-1", now.AddDays(-9));
+
+        var fakeMp = new ArggonStores.Tests.Billing.Sandbox.FakePlatformMercadoPagoClient();
+        fakeMp.SeedPreapproval("preapproval-sandbox-1", sub.ExternalReference);
+        fakeMp.SetPreapprovalId("preapproval-sandbox-1", "preapproval-other-id");
+
+        var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+
+        var handler = CreateHandler(
+            subs.Object, cancelRepo.Object,
+            Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
+            fakeMp,
+            Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
+            time);
+
+        var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
+        {
+            StoreId = StoreId,
+            Kind = SubscriptionCancelReasons.Baja,
+        });
+        var conflict = Assert.IsType<RequestSelfServiceCancelResult.Conflict>(result);
+        Assert.Equal(SelfServiceCancelErrorCodes.MpPreapprovalMismatch, conflict.Code);
+        Assert.NotEqual(SubscriptionStatus.Cancelled, sub.Status);
+        Assert.Equal(0, fakeMp.CancelPreapprovalCalls);
+        Assert.DoesNotContain("preapproval-sandbox-1", conflict.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("preapproval-other-id", conflict.Detail, StringComparison.Ordinal);
+        cancelRepo.Verify(
+            r => r.AddAsync(It.IsAny<SubscriptionCancellationRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_MpAlreadyCancelledIdMismatch_DoesNotFinalize()
+    {
+        // Id bind runs before the cancelled-status shortcut; a cancelled remote with the wrong id must not finalize.
+        var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
+        var time = new FakeTime(now);
+        var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-9), now.AddDays(-9), now.AddDays(-9).AddMonths(1));
+        sub.LinkMpPreapproval("preapproval-sandbox-1", now.AddDays(-9));
+
+        var fakeMp = new ArggonStores.Tests.Billing.Sandbox.FakePlatformMercadoPagoClient();
+        fakeMp.SeedPreapproval("preapproval-sandbox-1", sub.ExternalReference, status: "cancelled");
+        fakeMp.SetPreapprovalId("preapproval-sandbox-1", "preapproval-other-id");
+
+        var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+
+        var handler = CreateHandler(
+            subs.Object, cancelRepo.Object,
+            Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
+            fakeMp,
+            Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
+            time);
+
+        var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
+        {
+            StoreId = StoreId,
+            Kind = SubscriptionCancelReasons.Baja,
+        });
+        var conflict = Assert.IsType<RequestSelfServiceCancelResult.Conflict>(result);
+        Assert.Equal(SelfServiceCancelErrorCodes.MpPreapprovalMismatch, conflict.Code);
+        Assert.NotEqual(SubscriptionStatus.Cancelled, sub.Status);
+        Assert.Equal(0, fakeMp.CancelPreapprovalCalls);
+        cancelRepo.Verify(
+            r => r.AddAsync(It.IsAny<SubscriptionCancellationRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Theory]
+    [InlineData(503, false)]
+    [InlineData(429, true)]
+    public async Task Handle_MpGetUpstreamFault_KeepsPending_NoFinalize(int statusCode, bool rateLimited)
+    {
+        var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
+        var time = new FakeTime(now);
+        var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-9), now.AddDays(-9), now.AddDays(-9).AddMonths(1));
+        sub.LinkMpPreapproval("preapproval-sandbox-1", now.AddDays(-9));
+
+        var fakeMp = new ArggonStores.Tests.Billing.Sandbox.FakePlatformMercadoPagoClient();
+        fakeMp.NextGetFault = new PlatformMercadoPagoUpstreamException("upstream get", statusCode, rateLimited);
+
+        var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+
+        var handler = CreateHandler(
+            subs.Object, cancelRepo.Object,
+            Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
+            fakeMp,
+            Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
+            time);
+
+        var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
+        {
+            StoreId = StoreId,
+            Kind = SubscriptionCancelReasons.Baja,
+        });
+        var up = Assert.IsType<RequestSelfServiceCancelResult.UpstreamUnavailable>(result);
+        Assert.Equal(SelfServiceCancelErrorCodes.MpUnavailable, up.Code);
+        Assert.NotEqual(SubscriptionStatus.Cancelled, sub.Status);
+        Assert.Equal(0, fakeMp.CancelPreapprovalCalls);
+        Assert.Equal(1, fakeMp.GetPreapprovalCalls);
+        cancelRepo.Verify(
+            r => r.AddAsync(It.IsAny<SubscriptionCancellationRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_MpGetRejected_KeepsPending_ReturnsMpRejected()
+    {
+        var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
+        var time = new FakeTime(now);
+        var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-9), now.AddDays(-9), now.AddDays(-9).AddMonths(1));
+        sub.LinkMpPreapproval("preapproval-sandbox-1", now.AddDays(-9));
+
+        var fakeMp = new ArggonStores.Tests.Billing.Sandbox.FakePlatformMercadoPagoClient();
+        fakeMp.NextGetFault = new PlatformMercadoPagoRequestException("get rejected", 401);
+
+        var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+
+        var handler = CreateHandler(
+            subs.Object, cancelRepo.Object,
+            Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
+            fakeMp,
+            Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
+            time);
+
+        var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
+        {
+            StoreId = StoreId,
+            Kind = SubscriptionCancelReasons.Baja,
+        });
+        var up = Assert.IsType<RequestSelfServiceCancelResult.UpstreamUnavailable>(result);
+        Assert.Equal(SelfServiceCancelErrorCodes.MpRejected, up.Code);
+        Assert.NotEqual(SubscriptionStatus.Cancelled, sub.Status);
+        Assert.Equal(0, fakeMp.CancelPreapprovalCalls);
+        cancelRepo.Verify(
+            r => r.AddAsync(It.IsAny<SubscriptionCancellationRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_DomainRace_ReturnsSpanishNotEligible_NotEnglishMessage()
+    {
+        var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
+        var time = new FakeTime(now);
+        var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-9), now.AddDays(-9), now.AddDays(-9).AddMonths(1));
+
+        var calls = 0;
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                calls++;
+                if (calls >= 2)
+                {
+                    // Phase 3: already cancelled for a different reason → DomainValidationException.
+                    SetSubscriptionProp(sub, nameof(StoreSubscription.Status), SubscriptionStatus.Cancelled);
+                    SetSubscriptionProp(sub, nameof(StoreSubscription.CancelReason), SubscriptionCancelReasons.Arrepentimiento);
+                    SetSubscriptionProp(sub, nameof(StoreSubscription.CancelledAt), now);
+                }
+                return sub;
+            });
+
+        var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
+        cancelRepo
+            .Setup(r => r.FindLatestByStoreAndKindAsync(StoreId, SubscriptionCancelReasons.Arrepentimiento, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SubscriptionCancellationRequest?)null);
+
+        var handler = CreateHandler(
+            subs.Object, cancelRepo.Object,
+            Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
+            Mock.Of<IPlatformMercadoPagoClient>(MockBehavior.Strict),
+            Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
+            time);
+
+        var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
+        {
+            StoreId = StoreId,
+            Kind = SubscriptionCancelReasons.Baja,
+        });
+        var conflict = Assert.IsType<RequestSelfServiceCancelResult.Conflict>(result);
+        Assert.Equal(SelfServiceCancelErrorCodes.NotEligible, conflict.Code);
+        Assert.Equal("La suscripción ya está cancelada.", conflict.Detail);
+        Assert.DoesNotContain("Subscription is already", conflict.Detail, StringComparison.Ordinal);
+    }
 
     [Fact]
     public async Task Handle_DeliveryThrowsAfterCommit_StillReturnsSuccess()
@@ -395,6 +916,7 @@ public class RequestSelfServiceCancelHandlerTests
             Mock.Of<IStoreRepository>(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()) == Task.FromResult<Store?>(null)),
             new PlaceholderConstanciaTemplateRenderer(),
             delivery.Object,
+            new NoOpConstanciaViewDelivery(),
             Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
             fakeMp,
             cache.Object,
@@ -413,19 +935,163 @@ public class RequestSelfServiceCancelHandlerTests
         delivery.Verify(d => d.DeliverAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    private static RequestSelfServiceCancelHandler CreateHandler(bool subscriptionsEnabled, bool selfService) =>
-        CreateHandler(
-            Mock.Of<IStoreSubscriptionRepository>(MockBehavior.Strict),
-            Mock.Of<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict),
+    [Fact]
+    public async Task Handle_Baja_ConstanciaUsesRealDecisionDate_IsRefundDecided()
+    {
+        var now = DateTime.Parse("2026-11-03T18:45:00Z").ToUniversalTime();
+        var time = new FakeTime(now);
+        var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-9), now.AddDays(-9), now.AddDays(-9).AddMonths(1));
+
+        SubscriptionConstancia? savedConstancia = null;
+        var constanciaRepo = new Mock<ISubscriptionConstanciaRepository>(MockBehavior.Strict);
+        constanciaRepo
+            .Setup(r => r.AddAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()))
+            .Callback<SubscriptionConstancia, CancellationToken>((c, _) => savedConstancia = c)
+            .Returns(Task.CompletedTask);
+
+        var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
+        cancelRepo
+            .Setup(r => r.FindLatestByStoreAndKindAsync(StoreId, SubscriptionCancelReasons.Baja, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SubscriptionCancellationRequest?)null);
+        cancelRepo
+            .Setup(r => r.AddAsync(It.IsAny<SubscriptionCancellationRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+        subs.Setup(s => s.AddEventAsync(It.IsAny<StoreSubscriptionEvent>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var cache = new Mock<IStoreSubscriptionAccessCache>(MockBehavior.Strict);
+        cache.Setup(c => c.Invalidate(StoreId));
+
+        var handler = new RequestSelfServiceCancelHandler(
+            Options.Create(new BillingOptions { SubscriptionsEnabled = true, SelfServiceCancelEnabled = true }),
+            subs.Object,
+            cancelRepo.Object,
+            constanciaRepo.Object,
+            Mock.Of<IStoreRepository>(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()) == Task.FromResult<Store?>(null)),
+            new LegalConstanciaTemplateRenderer(),
+            new NoOpConstanciaDelivery(),
+            new NoOpConstanciaViewDelivery(),
             Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
             Mock.Of<IPlatformMercadoPagoClient>(MockBehavior.Strict),
-            Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
-            TimeProvider.System,
-            options: new BillingOptions
-            {
-                SubscriptionsEnabled = subscriptionsEnabled,
-                SelfServiceCancelEnabled = selfService,
-            });
+            cache.Object,
+            new PassthroughUnitOfWork(),
+            time,
+            NullLogger<RequestSelfServiceCancelHandler>.Instance);
+
+        var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
+        {
+            StoreId = StoreId,
+            Kind = SubscriptionCancelReasons.Baja,
+        });
+        Assert.IsType<RequestSelfServiceCancelResult.Ok>(result);
+        Assert.NotNull(savedConstancia);
+        Assert.Equal(now, savedConstancia!.DecidedAt);
+        Assert.Equal(now, savedConstancia.EffectiveAt);
+        Assert.DoesNotContain(
+            "La decisión sobre el reintegro",
+            savedConstancia.ContentBody,
+            StringComparison.Ordinal);
+        // Baja line uses DecidedAt; table uses EffectiveAt.
+        Assert.Contains("03/11/2026 15:45", savedConstancia.ContentBody, StringComparison.Ordinal);
+        Assert.Contains("| Trámite efectivizado | 03/11/2026 15:45 (hora Argentina) |", savedConstancia.ContentBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("Pendiente de resolución", savedConstancia.ContentBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("todavía está pendiente", savedConstancia.ContentBody, StringComparison.Ordinal);
+        Assert.Contains("Tu baja quedó registrada", savedConstancia.ContentBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("quedó asentada el pendiente", savedConstancia.ContentBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Handle_Arrepentimiento_RefundPending_ConstanciaUsesPendingWording()
+    {
+        var now = DateTime.Parse("2026-11-03T18:45:00Z").ToUniversalTime();
+        var time = new FakeTime(now);
+        var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-5), SubscriptionPlan.SeedIds.B0);
+        sub.ActivateFromTrialWithPeriod(now.AddDays(-3), now.AddDays(-3), now.AddDays(-3).AddMonths(1));
+
+        var charge = SubscriptionCharge.CreateApproved(
+            StoreId, sub.Id, SubscriptionPlan.SeedIds.B0, 19999m, "pay-arrep-1", now.AddDays(-3));
+        var ledger = new Mock<ISubscriptionBillingLedger>(MockBehavior.Strict);
+        ledger.Setup(l => l.ListApprovedChargesForSubscriptionAsync(sub.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { charge });
+
+        SubscriptionConstancia? savedConstancia = null;
+        var constanciaRepo = new Mock<ISubscriptionConstanciaRepository>(MockBehavior.Strict);
+        constanciaRepo
+            .Setup(r => r.AddAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()))
+            .Callback<SubscriptionConstancia, CancellationToken>((c, _) => savedConstancia = c)
+            .Returns(Task.CompletedTask);
+
+        var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
+        cancelRepo
+            .Setup(r => r.FindLatestByStoreAndKindAsync(StoreId, SubscriptionCancelReasons.Arrepentimiento, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SubscriptionCancellationRequest?)null);
+        cancelRepo
+            .Setup(r => r.AddAsync(It.IsAny<SubscriptionCancellationRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var subs = new Mock<IStoreSubscriptionRepository>(MockBehavior.Strict);
+        subs.Setup(s => s.GetTrackedByStoreIdForUpdateAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sub);
+        subs.Setup(s => s.AddEventAsync(It.IsAny<StoreSubscriptionEvent>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var cache = new Mock<IStoreSubscriptionAccessCache>(MockBehavior.Strict);
+        cache.Setup(c => c.Invalidate(StoreId));
+
+        var handler = new RequestSelfServiceCancelHandler(
+            Options.Create(new BillingOptions { SubscriptionsEnabled = true, SelfServiceCancelEnabled = true }),
+            subs.Object,
+            cancelRepo.Object,
+            constanciaRepo.Object,
+            Mock.Of<IStoreRepository>(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()) == Task.FromResult<Store?>(null)),
+            new LegalConstanciaTemplateRenderer(),
+            new NoOpConstanciaDelivery(),
+            new NoOpConstanciaViewDelivery(),
+            ledger.Object,
+            Mock.Of<IPlatformMercadoPagoClient>(MockBehavior.Strict),
+            cache.Object,
+            new PassthroughUnitOfWork(),
+            time,
+            NullLogger<RequestSelfServiceCancelHandler>.Instance);
+
+        var result = await handler.HandleAsync(new RequestSelfServiceCancelCommand
+        {
+            StoreId = StoreId,
+            Kind = SubscriptionCancelReasons.Arrepentimiento,
+        });
+        Assert.IsType<RequestSelfServiceCancelResult.Ok>(result);
+        Assert.True(charge.RefundPending);
+        Assert.NotNull(savedConstancia);
+        Assert.Contains(
+            "vas a poder consultarla en Mi suscripción con el código **",
+            savedConstancia!.ContentBody,
+            StringComparison.Ordinal);
+        Assert.Contains(savedConstancia.TramiteId, savedConstancia.ContentBody, StringComparison.Ordinal);
+        Assert.Contains("| Trámite efectivizado | Pendiente de resolución |", savedConstancia.ContentBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("quedó asentada el", savedConstancia.ContentBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("Pendiente de resolución (hora Argentina)", savedConstancia.ContentBody, StringComparison.Ordinal);
+        Assert.False(ConstanciaArt10TerEmailGate.IsReady(savedConstancia, isRefundDecided: false, out var reason));
+        Assert.Equal(ConstanciaArt10TerEmailGate.BlockReasonArrepentimientoDecisionPending, reason);
+    }
+
+    private static RequestSelfServiceCancelHandler CreateHandler(bool subscriptionsEnabled, bool selfService) =>
+    CreateHandler(
+        Mock.Of<IStoreSubscriptionRepository>(MockBehavior.Strict),
+        Mock.Of<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict),
+        Mock.Of<ISubscriptionBillingLedger>(MockBehavior.Strict),
+        Mock.Of<IPlatformMercadoPagoClient>(MockBehavior.Strict),
+        Mock.Of<IStoreSubscriptionAccessCache>(MockBehavior.Strict),
+        TimeProvider.System,
+        options: new BillingOptions
+        {
+            SubscriptionsEnabled = subscriptionsEnabled,
+            SelfServiceCancelEnabled = selfService,
+        });
 
     private static void ForceCancel(StoreSubscription sub, string reason, DateTime at)
     {
@@ -454,6 +1120,13 @@ public class RequestSelfServiceCancelHandlerTests
         public void ClearChangeTracker()
         {
         }
+    }
+
+    private static void SetSubscriptionProp(StoreSubscription sub, string name, object? value)
+    {
+        var prop = typeof(StoreSubscription).GetProperty(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException(name);
+        prop.SetValue(sub, value);
     }
 
     private sealed class FakeTime(DateTime utcNow) : TimeProvider

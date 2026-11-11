@@ -142,6 +142,13 @@ Only after **PR #1180 has merged** (required step; see the gate above): set the 
 Then send a smoke email to a team inbox and check the headers for SPF, DKIM and
 DMARC=pass.
 
+To start sending the Disp. 954 art. 5 cancel **acuse** (código de trámite) in prod,
+also set `Billing__AcuseEmailDeliveryEnabled=true` — only after the relevant
+[#1204](https://github.com/Arggon/ArggonStores/issues/1204) items are closed
+(ACS domain + `Email__Provider=Acs`, Legal/counsel + Gonzalo OK, EmailMetrics).
+Leave `Billing__ConstanciaEmailDeliveryEnabled=false` until the art. 10 ter
+constancia sender and its #1204 blockers land (#1206).
+
 ### 6. DMARC tightening (needs Gonzalo OK at each stage)
 
 1. Run `p=none` for 2–4 weeks and review the `rua` reports. All legitimate mail should

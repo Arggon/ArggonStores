@@ -96,8 +96,11 @@ public class PosDbContext : DbContext
     public DbSet<StoreSubscriptionEvent> StoreSubscriptionEvents => Set<StoreSubscriptionEvent>();
     public DbSet<SubscriptionInvoiceHook> SubscriptionInvoiceHooks => Set<SubscriptionInvoiceHook>();
     public DbSet<SubscriptionCharge> SubscriptionCharges => Set<SubscriptionCharge>();
+    public DbSet<SubscriptionChargeRefundAttempt> SubscriptionChargeRefundAttempts => Set<SubscriptionChargeRefundAttempt>();
     public DbSet<SubscriptionCancellationRequest> SubscriptionCancellationRequests => Set<SubscriptionCancellationRequest>();
     public DbSet<SubscriptionConstancia> SubscriptionConstancias => Set<SubscriptionConstancia>();
+    public DbSet<SubscriptionConstanciaDelivery> SubscriptionConstanciaDeliveries => Set<SubscriptionConstanciaDelivery>();
+    public DbSet<EmailSendRecord> EmailSendRecords => Set<EmailSendRecord>();
     public DbSet<PlatformFiscalIssuer> PlatformFiscalIssuers => Set<PlatformFiscalIssuer>();
     public DbSet<PlatformSubscriptionInvoice> PlatformSubscriptionInvoices => Set<PlatformSubscriptionInvoice>();
     public DbSet<PlatformSubscriptionCreditNote> PlatformSubscriptionCreditNotes => Set<PlatformSubscriptionCreditNote>();
@@ -111,6 +114,7 @@ public class PosDbContext : DbContext
     public DbSet<OperationalPurgeStepAudit> OperationalPurgeStepAudits => Set<OperationalPurgeStepAudit>();
     public DbSet<OperationalPurgeAuthorization> OperationalPurgeAuthorizations => Set<OperationalPurgeAuthorization>();
     public DbSet<PlatformAudit> PlatformAudits => Set<PlatformAudit>();
+    public DbSet<MonotributoTripwireAudit> MonotributoTripwireAudits => Set<MonotributoTripwireAudit>();
 
     internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
         price => price.Value,
@@ -1116,6 +1120,16 @@ public class PosDbContext : DbContext
             entity.Property(s => s.GrossIncomeNumber)
                 .HasMaxLength(50);
 
+            // #974 receptor billing profile (task-974-receptor-doc-required).
+            entity.Property(s => s.ReceptorConditionKey)
+                .HasMaxLength(30);
+
+            entity.Property(s => s.ReceptorDocNro)
+                .HasMaxLength(11);
+
+            entity.Property(s => s.ReceptorName)
+                .HasMaxLength(200);
+
             entity.Property(s => s.Subdomain)
                 .IsRequired()
                 .HasMaxLength(100);
@@ -1510,6 +1524,9 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new SubscriptionChargeConfiguration());
         modelBuilder.ApplyConfiguration(new SubscriptionCancellationRequestConfiguration());
         modelBuilder.ApplyConfiguration(new SubscriptionConstanciaConfiguration());
+        modelBuilder.ApplyConfiguration(new SubscriptionChargeRefundAttemptConfiguration());
+        modelBuilder.ApplyConfiguration(new SubscriptionConstanciaDeliveryConfiguration());
+        modelBuilder.ApplyConfiguration(new EmailSendRecordConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformFiscalIssuerConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformSubscriptionInvoiceConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformSubscriptionCreditNoteConfiguration());
@@ -1525,6 +1542,7 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new OperationalPurgeStepAuditConfiguration());
         modelBuilder.ApplyConfiguration(new OperationalPurgeAuthorizationConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformAuditConfiguration());
+        modelBuilder.ApplyConfiguration(new MonotributoTripwireAuditConfiguration());
 
         ApplyTenantQueryFilters(modelBuilder);
     }

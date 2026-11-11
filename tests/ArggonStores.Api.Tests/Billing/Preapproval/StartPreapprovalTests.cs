@@ -68,7 +68,8 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task T_mp_1_ClientAmount_Rejected_And_ServerPlanAmount_Used()
     {
-        await SeedSubscriptionAsync(SubscriptionStatus.Trial);
+        // #1103: mid-trial start is blocked; this test targets the client-field/amount gate only.
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
 
         using var client = AuthedClient();
         var bad = await client.PostAsJsonAsync("/api/billing/preapproval/start", new
@@ -100,7 +101,8 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task T_mp_2_ReturnsInitPoint_And_PersistsMpPreapprovalId()
     {
-        await SeedSubscriptionAsync(SubscriptionStatus.Trial);
+        // #1103: mid-trial start is blocked; use a billing-capable non-trial status.
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
         using var client = AuthedClient();
         var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { returnUrl = "https://pos.example/x" });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -128,6 +130,88 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         using var doc = JsonDocument.Parse(await again.Content.ReadAsStringAsync());
         Assert.Equal("preapproval_already_linked", doc.RootElement.GetProperty("code").GetString());
+    }
+
+    [Theory]
+    // Protocol-relative / scheme tricks.
+    [InlineData("//evil.com/x")]
+    [InlineData("///evil.com")]
+    [InlineData("https:evil.com")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:text/html,<script>alert(1)</script>")]
+    // Userinfo / authority confusion.
+    [InlineData("https://pos.example@evil.com/x")]
+    [InlineData("https://allowed@evil.com")]
+    [InlineData("https://pos.example:443@evil.com/x")]
+    [InlineData("https://evil.com\\@pos.example")]
+    [InlineData("https://pos.example\\@evil.com")]
+    // Lookalike / suffix / prefix hosts.
+    [InlineData("https://pos.example.evil.com/x")]
+    [InlineData("https://evil.com/pos.example")]
+    [InlineData("https://pos.examp1e.com/x")]
+    [InlineData("https://pos.example..evil.com/x")]
+    // Trailing dot / mixed case trailing dot / non-default port / http.
+    [InlineData("https://pos.example./billing")]
+    [InlineData("https://POS.EXAMPLE./billing")]
+    [InlineData("https://pos.example:8443/billing")]
+    [InlineData("http://pos.example/billing")]
+    // Encoded characters / whitespace.
+    [InlineData("https://pos%2Eexample/billing")]
+    [InlineData("https://pos.example%2F.evil.com")]
+    [InlineData("https://pos.example /billing")]
+    [InlineData(" https://pos.example.evil.com")]
+    // Unparsable.
+    [InlineData("not a url")]
+    public async Task T_mp_12_Hostile_ReturnUrl_IsRejected(string returnUrl)
+    {
+        // #1104 Reviewer L1: hostile returnUrl inputs must be rejected with `return_url_forbidden`
+        // before any MP call (the redirect target is an external boundary; never trust client Host).
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
+        using var client = AuthedClient();
+
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { returnUrl });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("return_url_forbidden", doc.RootElement.GetProperty("code").GetString());
+        Assert.Equal(0, _fakeMp.CreatePreapprovalCalls);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task T_mp_14_Missing_ReturnUrl_IsOmitted(string? returnUrl)
+    {
+        // No redirect target requested → no BackUrl sent to MP (not an error).
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
+        using var client = AuthedClient();
+
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { returnUrl });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(_fakeMp.LastCreateRequest);
+        Assert.Null(_fakeMp.LastCreateRequest!.BackUrl);
+    }
+
+    [Theory]
+    [InlineData("HTTPS://POS.EXAMPLE/billing", "https://pos.example/billing")]
+    [InlineData("https://pos.example:443/billing", "https://pos.example/billing")]
+    [InlineData("  https://pos.example/billing  ", "https://pos.example/billing")]
+    [InlineData("https://pos.example/billing?x=1#frag", "https://pos.example/billing?x=1")]
+    [InlineData("https://pos.example", "https://pos.example/")]
+    public async Task T_mp_13_Safe_ReturnUrl_IsNormalized_NotEchoed(string returnUrl, string expectedBackUrl)
+    {
+        // Accepted inputs are canonicalized (scheme/host case, default port, trimmed, no fragment)
+        // before being sent to MP as BackUrl; the raw client string is never echoed.
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
+        using var client = AuthedClient();
+
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { returnUrl });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(_fakeMp.LastCreateRequest);
+        Assert.Equal(expectedBackUrl, _fakeMp.LastCreateRequest!.BackUrl);
     }
 
     [Fact]
@@ -188,6 +272,55 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         Assert.Equal(0, _fakeMp.CreatePreapprovalCalls);
     }
 
+    [Fact]
+    public async Task T_mp_9_MidTrial_Start_IsBlocked_WithClearError()
+    {
+        // #1103 Finance N1 (option B): a seller inside the free trial cannot start the hosted
+        // preapproval; MP's auto_recurring.start_date is only honoured with end_date, so sending it
+        // without end_date could charge immediately on authorization. The start is blocked instead.
+        await SeedSubscriptionAsync(SubscriptionStatus.Trial);
+        DateTime trialEnd;
+        await using (var db = _fixture.CreateContext())
+            trialEnd = (await db.StoreSubscriptions.SingleAsync(x => x.StoreId == StoreId)).TrialEndsAt;
+
+        using var client = AuthedClient();
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("trial_active", doc.RootElement.GetProperty("code").GetString());
+        var detail = doc.RootElement.GetProperty("detail").GetString();
+        Assert.Contains(trialEnd.ToString("yyyy-MM-dd"), detail, StringComparison.Ordinal);
+        Assert.Equal(0, _fakeMp.CreatePreapprovalCalls);
+    }
+
+    [Fact]
+    public async Task T_mp_10_StaleTrial_Status_Start_IsAllowed()
+    {
+        // Status still Trial but the trial end is in the past (sweeper lag): starting is allowed.
+        await SeedSubscriptionAsync(
+            SubscriptionStatus.Trial, trialEndsAt: DateTime.UtcNow.AddMinutes(-5));
+
+        using var client = AuthedClient();
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, _fakeMp.CreatePreapprovalCalls);
+    }
+
+    [Fact]
+    public async Task T_mp_11_ResubscribeMidTrial_StartsImmediately()
+    {
+        // Finance C3 rule: only an ACTIVE trial blocks the start. A cancelled seller who resubscribes
+        // mid-trial is not deferred to the former trial end (billing-only access must not last 3 months).
+        await SeedSubscriptionAsync(
+            SubscriptionStatus.Cancelled, trialEndsAt: DateTime.UtcNow.AddDays(30));
+
+        using var client = AuthedClient();
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, _fakeMp.CreatePreapprovalCalls);
+    }
+
     private async Task SeedB0PlanAsync()
     {
         await using var context = _fixture.CreateContext();
@@ -205,7 +338,10 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         await context.SaveChangesAsync();
     }
 
-    private async Task SeedSubscriptionAsync(SubscriptionStatus status, SubscriptionAccessMode? accessMode = null)
+    private async Task SeedSubscriptionAsync(
+        SubscriptionStatus status,
+        SubscriptionAccessMode? accessMode = null,
+        DateTime? trialEndsAt = null)
     {
         await using var db = _fixture.CreateContext();
         var existing = await db.StoreSubscriptions.SingleOrDefaultAsync(s => s.StoreId == StoreId);
@@ -222,6 +358,8 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
             SetProp(sub, nameof(StoreSubscription.AccessMode), (SubscriptionAccessMode?)null);
         if (status is SubscriptionStatus.PastDue or SubscriptionStatus.AwaitingPaymentMethod)
             SetProp(sub, nameof(StoreSubscription.GraceStartedAt), now);
+        if (trialEndsAt is not null)
+            SetProp(sub, nameof(StoreSubscription.TrialEndsAt), trialEndsAt.Value);
 
         db.StoreSubscriptions.Add(sub);
         await db.SaveChangesAsync();

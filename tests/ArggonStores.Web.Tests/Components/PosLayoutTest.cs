@@ -1,5 +1,7 @@
 using ArggonStores.Web.Layouts;
+using System.Reflection;
 using Bunit.TestDoubles;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.SignalR.Client;
 
@@ -87,7 +89,7 @@ public class PosLayoutTest : BunitContext
         return keyboard;
     }
 
-    private void RegisterServices(bool allowPosSale = true)
+    private void RegisterServices(bool allowPosSale = true, TaskCompletionSource? accessLoadGate = null)
     {
         _authIsAuthenticated = true;
         _auth = new Mock<IAuthState>();
@@ -157,8 +159,26 @@ public class PosLayoutTest : BunitContext
         access.SetupGet(a => a.BannerRole).Returns(allowPosSale ? "status" : "alert");
         access.SetupGet(a => a.BillingCtaHref).Returns("/inventory/subscription");
         access.SetupGet(a => a.BillingCtaLabel).Returns("Ir a Facturación");
-        access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        if (accessLoadGate is null)
+        {
+            access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        }
+        else
+        {
+            access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(accessLoadGate.Task);
+        }
+
+        access.Setup(a => a.RefreshAfterAccessDeniedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
         Services.AddSingleton(access.Object);
+    }
+
+    private static int LocationChangedHandlerCount(NavigationManager nav)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var field = typeof(NavigationManager).GetField("_locationChanged", flags)
+            ?? throw new InvalidOperationException("NavigationManager._locationChanged backing field not found.");
+        return (field.GetValue(nav) as Delegate)?.GetInvocationList().Length ?? 0;
     }
 
     [Fact]
@@ -508,17 +528,100 @@ public class PosLayoutTest : BunitContext
     }
 
     [Fact]
-    public void T_ui_pos_restricted_ShowsExplanatoryStateWithCta()
+    public void T_ui_s2a_pos_denied_RedirectsToBillingHome()
     {
+        // #973 S2a: deep-link /pos with !CanCreatePosSale must leave the dead shell.
+        // Target = Mi suscripción (Facturación); Designer PASSed target+copy.
         RegisterServices(allowPosSale: false);
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
+        nav.NavigateTo(AppRoutes.Home);
 
         var cut = Render<PosLayout>();
 
-        var panel = cut.Find("[data-testid='pos-access-restricted']");
-        Assert.Contains("POS no disponible", panel.TextContent);
-        Assert.Contains("suspendida", panel.TextContent);
-        var cta = cut.Find("[data-testid='pos-access-cta']");
-        Assert.Equal("/inventory/subscription", cta.GetAttribute("href"));
-        Assert.Contains("Ir a Facturación", cta.TextContent);
+        cut.WaitForAssertion(() =>
+        {
+            var redirect = Assert.Single(nav.History, h => h.Uri == "inventory/subscription");
+            Assert.True(redirect.Options.ReplaceHistoryEntry);
+        });
+        Assert.NotEmpty(cut.FindAll("[data-testid='pos-access-redirecting']"));
+        Assert.Empty(cut.FindAll("[data-testid='pos-access-restricted']"));
+    }
+
+    [Fact]
+    public void T_ui_s2a_pos_allowed_DoesNotRedirect()
+    {
+        RegisterServices(allowPosSale: true);
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
+        nav.NavigateTo(AppRoutes.Home);
+
+        Render<PosLayout>();
+
+        Assert.DoesNotContain(nav.History, h => h.Uri == "inventory/subscription");
+    }
+
+    [Fact]
+    public void T_ui_s2a_non_pos_host_denied_DoesNotRedirect()
+    {
+        // Reviewer blocker: PosLayout is DefaultLayout for / and /not-found.
+        // ReadOnly (!CanCreatePosSale) must NOT be yanked to Facturación off /pos.
+        RegisterServices(allowPosSale: false);
+        // Default Bunit URI is http://localhost/ (root) — a non-/pos host.
+
+        var cut = Render<PosLayout>(p => p.Add(c => c.Body, (RenderFragment)(b =>
+        {
+            b.OpenElement(0, "p");
+            b.AddAttribute(1, "data-testid", "non-pos-host-body");
+            b.AddContent(2, "host body");
+            b.CloseElement();
+        })));
+
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
+        Assert.DoesNotContain(nav.History, h => h.Uri == "inventory/subscription");
+        Assert.Empty(cut.FindAll("[data-testid='pos-access-redirecting']"));
+        Assert.Contains("host body", cut.Find("[data-testid='non-pos-host-body']").TextContent);
+    }
+
+    [Fact]
+    public async Task T_ui_s2a_dispose_during_access_load_DoesNotLeaveLocationChangedHandler()
+    {
+        // Reviewer P2: Dispose during EnsureLoadedAsync must not leave LocationChanged attached.
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        RegisterServices(allowPosSale: false, accessLoadGate: gate);
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
+        nav.NavigateTo(AppRoutes.Home);
+
+        var cut = Render<PosLayout>();
+        Assert.Equal(0, LocationChangedHandlerCount(nav));
+
+        await cut.Instance.DisposeAsync();
+        gate.SetResult();
+        // Flush the OnInitializedAsync continuation that was waiting on EnsureLoadedAsync.
+        await Task.Yield();
+        await cut.InvokeAsync(() => { });
+
+        Assert.Equal(0, LocationChangedHandlerCount(nav));
+        nav.NavigateTo(AppRoutes.Home);
+        Assert.DoesNotContain(nav.History, h => h.Uri == "inventory/subscription");
+    }
+
+    [Fact]
+    public void T_ui_s2a_layout_reuse_root_to_pos_denied_Redirects()
+    {
+        // Index (/) keeps PosLayout mounted; marketplace-off navigates to /pos — must still redirect.
+        RegisterServices(allowPosSale: false);
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
+        // Default URI is / — non-POS host.
+        var cut = Render<PosLayout>();
+        Assert.DoesNotContain(nav.History, h => h.Uri == "inventory/subscription");
+        Assert.True(LocationChangedHandlerCount(nav) >= 1);
+
+        nav.NavigateTo(AppRoutes.Home);
+
+        cut.WaitForAssertion(() =>
+        {
+            var redirect = Assert.Single(nav.History, h => h.Uri == "inventory/subscription");
+            Assert.True(redirect.Options.ReplaceHistoryEntry);
+        });
+        Assert.NotEmpty(cut.FindAll("[data-testid='pos-access-redirecting']"));
     }
 }

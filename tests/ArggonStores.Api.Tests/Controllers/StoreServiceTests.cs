@@ -31,7 +31,8 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
     private static StoreService CreateService(
         PosDbContext context,
         bool subscriptionsEnabled = false,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        bool published = true)
     {
         var unitOfWork = new UnitOfWork(context);
         var billing = Options.Create(new BillingOptions { SubscriptionsEnabled = subscriptionsEnabled });
@@ -45,7 +46,7 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             new MerchantAgreementAcceptanceRepository(context),
             new MerchantAgreementDocumentRepository(context),
             unitOfWork,
-            Options.Create(new MerchantAgreementOptions()),
+            Options.Create(new MerchantAgreementOptions { Published = published }),
             timeProvider);
         return new StoreService(
             new StoreRepository(context),
@@ -101,6 +102,40 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         Assert.NotNull(store);
         Assert.Equal("Test Store", store.Name);
         Assert.Equal("teststore", store.Subdomain);
+    }
+
+    [Fact]
+    public async Task RegisterStore_SelfSignupGateOff_WritesNothing()
+    {
+        // task-release-merchant-agreement-draft-gate: with the gate at its default (off),
+        // a fully valid, fully accepted signup is refused and no store, user, settings or
+        // Merchant Agreement acceptance row is written against the draft Terms/DPA.
+        await _fixture.ResetDatabaseAsync();
+        using var context = _fixture.CreateContext();
+        var stores = await context.Stores.IgnoreQueryFilters().CountAsync();
+        var users = await context.Users.IgnoreQueryFilters().CountAsync();
+        var acceptances = await context.MerchantAgreementAcceptances.IgnoreQueryFilters().CountAsync();
+        var settings = await context.StoreSettings.IgnoreQueryFilters().CountAsync();
+
+        var service = CreateService(context, published: false);
+        var result = await service.RegisterAsync(new CreateStoreDto
+        {
+            Name = "Gate Store",
+            Address = "123 Test St",
+            Subdomain = "gatestore",
+            OwnerUsername = "gatestore-owner",
+            OwnerPassword = "Test123!",
+            AcceptTerms = true,
+            AcceptDpa = true,
+        });
+
+        Assert.True(result.IsError);
+        Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosed, result.FirstError.Code);
+        context.ChangeTracker.Clear();
+        Assert.Equal(stores, await context.Stores.IgnoreQueryFilters().CountAsync());
+        Assert.Equal(users, await context.Users.IgnoreQueryFilters().CountAsync());
+        Assert.Equal(acceptances, await context.MerchantAgreementAcceptances.IgnoreQueryFilters().CountAsync());
+        Assert.Equal(settings, await context.StoreSettings.IgnoreQueryFilters().CountAsync());
     }
 
     [Fact]

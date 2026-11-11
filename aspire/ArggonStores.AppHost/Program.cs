@@ -1,6 +1,7 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.AppContainers;
 using Azure.Provisioning.AppContainers;
+using System.Text.RegularExpressions;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -64,6 +65,121 @@ var forwardedHeadersKnownNetwork = !string.IsNullOrWhiteSpace(builder.Configurat
 var taxesEnabled = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:taxes-enabled"])
     ? builder.AddParameter("taxes-enabled")
     : null;
+// Transition CORS origins (public origin / arggonstores.com, docs/runbooks/public-origin.md):
+// optional comma- or space-separated list of extra origins the API accepts besides pos-origin
+// (Cors__AllowedOrigins__0). deploy-prod.sh passes the SWA default origin here when
+// PUBLIC_ORIGIN moves pos-origin to the custom domain, so the old URL keeps working. Same
+// presence pattern as taxes-enabled (DASHED key, only configured values are injected, local
+// dev never prompts). Origins are non-secret and validated now so a typo fails the deploy
+// before anything is published, instead of silently breaking CORS.
+var corsAdditionalOrigins = ParseCorsAdditionalOrigins(
+    builder.Configuration["Parameters:cors-additional-origins"],
+    allowHttpLoopback: !builder.ExecutionContext.IsPublishMode);
+// API custom domain (domain step 2, docs/runbooks/public-origin.md): optional
+// api-custom-domain (e.g. api.arggonstores.com) + api-custom-domain-certificate (name of the
+// managed certificate bound in the portal). OFF unless configured (same presence pattern as
+// taxes-enabled): declaring a custom domain makes ACA validate its DNS records and
+// certificate at deploy time, so it is only set once the portal shows the domain Secured.
+// When on, every `aspire deploy` re-declares the binding and the API's public base URL becomes
+// https://<domain>. When OFF, the generated Bicep has no customDomains, so a deploy REMOVES any
+// existing binding (portal-made too): once the domain is Secured, never deploy prod without
+// both values, and keep ConfigureCustomDomain across Aspire upgrades. Aspire does not create
+// the certificate: api-custom-domain-certificate names the existing portal managed certificate.
+// The default ACA FQDN keeps serving: ingress is unchanged and webhooks are host-agnostic.
+// Values are normalized in ONE place (deploy-prod.sh lowercases/validates); the AppHost
+// rejects anything not already normalized, so the Bicep parameter (raw config value) and
+// ARGGONSTORES_API_BASE_URL can never disagree.
+// Optional api-public-host (API_PUBLIC_HOST, rollback "keep binding" mode, runbook Step 2
+// rollback): when set to a host other than the custom domain (the Container App's
+// *.azurecontainerapps.io FQDN), the binding stays declared but the public API base URL
+// (webhook notification_url of new payments) goes back to the Container App endpoint.
+var apiCustomDomainValue = builder.Configuration["Parameters:api-custom-domain"];
+var apiCustomDomainCertificateValue = builder.Configuration["Parameters:api-custom-domain-certificate"];
+var apiPublicHostValue = builder.Configuration["Parameters:api-public-host"];
+IResourceBuilder<ParameterResource>? apiCustomDomain = null;
+IResourceBuilder<ParameterResource>? apiCustomDomainCertificate = null;
+var apiCustomDomainIsPublic = false;
+if (!string.IsNullOrEmpty(apiCustomDomainValue) || !string.IsNullOrEmpty(apiCustomDomainCertificateValue))
+{
+    if (string.IsNullOrEmpty(apiCustomDomainValue)
+        || string.IsNullOrEmpty(apiCustomDomainCertificateValue)
+        || !IsNormalizedHostName(apiCustomDomainValue))
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-custom-domain (a lowercase host name such as api.arggonstores.com) and " +
+            "Parameters:api-custom-domain-certificate (the managed certificate name) must be set together.");
+    }
+
+    if (!Regex.IsMatch(apiCustomDomainCertificateValue, "^[A-Za-z0-9][A-Za-z0-9._-]{0,259}$"))
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-custom-domain-certificate must be the managed certificate resource name " +
+            "(letters, digits, '.', '_' or '-').");
+    }
+
+    apiCustomDomain = builder.AddParameter("api-custom-domain");
+    apiCustomDomainCertificate = builder.AddParameter("api-custom-domain-certificate");
+    apiCustomDomainIsPublic = string.IsNullOrEmpty(apiPublicHostValue) || apiPublicHostValue == apiCustomDomainValue;
+}
+
+if (!string.IsNullOrEmpty(apiPublicHostValue)
+    && apiPublicHostValue != apiCustomDomainValue
+    && (apiCustomDomain is null
+        || !IsNormalizedHostName(apiPublicHostValue)
+        || !apiPublicHostValue.EndsWith(".azurecontainerapps.io", StringComparison.Ordinal)))
+{
+    throw new InvalidOperationException(
+        "Parameters:api-public-host must be the API custom domain or, with a custom domain configured, " +
+        "the Container App's *.azurecontainerapps.io host (keep-binding rollback).");
+}
+
+// Zero-percent API rollout (docs/runbooks/public-origin.md "Zero-percent API rollout"): optional
+// api-previous-revision (the revision serving 100% now, read by deploy-prod.sh with az before the
+// deploy; only passed when API_REVISION_ROLLOUT=labeled). When set, the published Container App is
+// in Multiple revision mode and its ingress traffic keeps that revision at 100% while the new
+// (latest) revision gets 0% and the label `rel` (https://api---rel.<env domain>), so the deploy can
+// smoke the new revision before shifting traffic. OFF unless configured (same presence pattern as
+// taxes-enabled): when unset the Bicep is unchanged (Single mode, no traffic block, 100% to the new
+// revision at once). Ingress itself is never touched, so customDomains above stay declared.
+const string ApiRolloutLabel = "rel";
+var apiPreviousRevisionValue = builder.Configuration["Parameters:api-previous-revision"];
+IResourceBuilder<ParameterResource>? apiPreviousRevision = null;
+if (!string.IsNullOrEmpty(apiPreviousRevisionValue))
+{
+    if (!IsApiRevisionName(apiPreviousRevisionValue))
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-previous-revision must be an existing revision name of Container App api " +
+            "(api--<suffix>, lowercase letters, digits and '-').");
+    }
+
+    apiPreviousRevision = builder.AddParameter("api-previous-revision");
+}
+
+// Release commit of a labeled deploy (#1280 Security S7): recorded on the new revision as env
+// ARGGON_RELEASE_COMMIT, so the pipeline cutover (apiRevisionRollout=cutover) can prove the held
+// revision was deployed from its own commit before it shifts traffic and publishes the SPA. Only
+// with api-previous-revision (deploy-prod.sh passes both on a labeled run); unset = no env, so an
+// off deploy is unchanged.
+var apiReleaseCommitValue = builder.Configuration["Parameters:api-release-commit"];
+IResourceBuilder<ParameterResource>? apiReleaseCommit = null;
+if (!string.IsNullOrEmpty(apiReleaseCommitValue))
+{
+    if (!Regex.IsMatch(apiReleaseCommitValue, "^[0-9a-f]{40}$"))
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-release-commit must be a full 40-character lowercase git commit sha.");
+    }
+
+    if (apiPreviousRevision is null)
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-release-commit is only for a zero-percent rollout (with api-previous-revision).");
+    }
+
+    apiReleaseCommit = builder.AddParameter("api-release-commit");
+}
+
 var seedDefaultPassword = builder.AddParameter("seed-default-password", secret: true);
 var seedDefaultUsername = builder.AddParameter("seed-default-username");
 var seedDefaultRole = builder.AddParameter("seed-default-role");
@@ -107,7 +223,7 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithReference(storesDb)
     .WaitFor(storesDb)
     .WithHttpHealthCheck("/health/ready")
-    .PublishAsAzureContainerApp((_, containerApp) =>
+    .PublishAsAzureContainerApp((infra, containerApp) =>
     {
         // Cost optimization: scale-to-zero on the Consumption plan stops
         // vCPU/memory billing when there is no HTTP traffic (the platform
@@ -117,6 +233,31 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
             MinReplicas = 0,
             MaxReplicas = 10,
         };
+
+        if (apiCustomDomain is not null && apiCustomDomainCertificate is not null)
+        {
+            containerApp.ConfigureCustomDomain(apiCustomDomain, apiCustomDomainCertificate);
+        }
+
+        // Zero-percent rollout (api-previous-revision above): the current revision keeps 100%,
+        // the new one starts at 0% behind the `rel` label. deploy-prod.sh smokes the label URL and
+        // only then shifts traffic (az containerapp ingress traffic set). Only the traffic list and
+        // the revision mode change; the ingress (external, target port, customDomains) is kept.
+        if (apiPreviousRevision is not null)
+        {
+            containerApp.Configuration.ActiveRevisionsMode = ContainerAppActiveRevisionsMode.Multiple;
+            containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
+            {
+                RevisionName = apiPreviousRevision.AsProvisioningParameter(infra),
+                Weight = 100,
+            });
+            containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
+            {
+                IsLatestRevision = true,
+                Weight = 0,
+                Label = ApiRolloutLabel,
+            });
+        }
     })
     // Aspire injects as ConnectionStrings__stores-db, but API expects DefaultConnection
     .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
@@ -211,8 +352,17 @@ if (taxesEnabled is not null)
     api.WithEnvironment("Features__Taxes__Enabled", taxesEnabled);
 }
 
-// API base URL comes from the AppHost-managed endpoint
-api.WithEnvironment("ARGGONSTORES_API_BASE_URL", api.GetEndpoint("http"));
+// API base URL comes from the AppHost-managed endpoint, or the custom domain when configured
+// (step 2): it builds the MercadoPago webhook notification_url of NEW payments. Payments created
+// before the switch keep their old-host notification_url, which still works.
+if (apiCustomDomainIsPublic)
+{
+    api.WithEnvironment("ARGGONSTORES_API_BASE_URL", $"https://{apiCustomDomainValue}");
+}
+else
+{
+    api.WithEnvironment("ARGGONSTORES_API_BASE_URL", api.GetEndpoint("http"));
+}
 
 // ═══════════════════════════════════════════
 // DbScripts — one-time database operations (ACA manual job)
@@ -256,12 +406,21 @@ api.WithEnvironment("Reconcile__Enabled", "false");
 api.WithEnvironment("Reconcile__PeriodMinutes", "15");
 api.WithEnvironment("Reconcile__InitialDelaySeconds", "60");
 api.WithEnvironment("Cors__AllowedOrigins__0", posOrigin);
+for (var i = 0; i < corsAdditionalOrigins.Count; i++)
+{
+    api.WithEnvironment($"Cors__AllowedOrigins__{i + 1}", corsAdditionalOrigins[i]);
+}
 // #884: MP storefront preference back_urls / auto_return. Same origin as the
 // Blazor SWA/dev host (never the API host or the request Host header).
 api.WithEnvironment("PosSettings__StorefrontBaseUrl", posOrigin);
 // ACA maps the api endpoint to container port 8080 (HTTP_PORTS), but Program.cs
 // hardcodes ListenAnyIP(5000) whenever ASPNETCORE_URLS is unset — which ACA is.
 // Pin ASPNETCORE_URLS outside dev so the app binds the ACA target port.
+if (apiReleaseCommit is not null)
+{
+    api.WithEnvironment("ARGGON_RELEASE_COMMIT", apiReleaseCommit);
+}
+
 if (builder.Environment.EnvironmentName != "Development")
 {
     api.WithEnvironment("ASPNETCORE_URLS", "http://+:8080");
@@ -278,3 +437,50 @@ else
 builder.AddAzureContainerAppEnvironment("aca-env");
 
 builder.Build().Run();
+
+// A Container App api revision name as ACA reports it: api--<suffix> (lowercase letters, digits,
+// single '-' separators inside the suffix), at most 64 characters.
+static bool IsApiRevisionName(string value) =>
+    value.Length <= 64 && Regex.IsMatch(value, "^api--[a-z0-9]+(-[a-z0-9]+)*$");
+
+// A lowercase, trimmed DNS host name with at least one dot (e.g. api.arggonstores.com).
+static bool IsNormalizedHostName(string value) =>
+    value == value.Trim().ToLowerInvariant()
+    && Uri.CheckHostName(value) == UriHostNameType.Dns
+    && value.Contains('.', StringComparison.Ordinal);
+
+// Normalizes Parameters:cors-additional-origins into exact browser origins (scheme://host[:port],
+// lowercase, no trailing slash, de-duplicated). https only, except http for localhost/127.0.0.1
+// in local runs; a published (prod) manifest never allows an http loopback origin.
+static IReadOnlyList<string> ParseCorsAdditionalOrigins(string? raw, bool allowHttpLoopback)
+{
+    var origins = new List<string>();
+    if (string.IsNullOrWhiteSpace(raw))
+    {
+        return origins;
+    }
+
+    foreach (var entry in raw.Split([',', ' ', ';', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries))
+    {
+        var candidate = entry.Trim().TrimEnd('/');
+        if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
+            || uri.PathAndQuery != "/"
+            || !string.IsNullOrEmpty(uri.Fragment)
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || !(uri.Scheme == Uri.UriSchemeHttps
+                 || (allowHttpLoopback && uri.Scheme == Uri.UriSchemeHttp && (uri.IsLoopback || uri.Host == "localhost"))))
+        {
+            throw new InvalidOperationException(
+                $"Parameters:cors-additional-origins entry '{entry}' is not a valid origin. " +
+                "Use https://host[:port] with no path, query or fragment (http only for localhost, and never when publishing).");
+        }
+
+        var origin = uri.GetLeftPart(UriPartial.Authority).ToLowerInvariant();
+        if (!origins.Contains(origin, StringComparer.Ordinal))
+        {
+            origins.Add(origin);
+        }
+    }
+
+    return origins;
+}

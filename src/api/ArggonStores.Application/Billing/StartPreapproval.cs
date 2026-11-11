@@ -167,6 +167,20 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
         }
 
         var now = _time.GetUtcNow().UtcDateTime;
+
+        // #1103 Finance N1: MP's auto_recurring.start_date is only honoured together with end_date,
+        // so a mid-trial hosted preapproval could be charged immediately on authorization. Block the
+        // start for an active trial instead (the accepted alternative in the leaf): the seller
+        // configures the payment method once the trial ends. An explicitly resubscribing seller
+        // (cancelled/suspended) and every non-trial status start immediately.
+        if (sub.Status is SubscriptionStatus.Trial && sub.TrialEndsAt > now)
+        {
+            return StartGate.Exit(new StartPreapprovalResult.Conflict(
+                "trial_active",
+                $"Tu prueba gratuita termina el {sub.TrialEndsAt:yyyy-MM-dd}. "
+                + "Vas a poder configurar el medio de pago de la suscripción a partir de esa fecha."));
+        }
+
         var isResubscribe = false;
         if (sub.Status is SubscriptionStatus.Cancelled or SubscriptionStatus.Suspended)
         {

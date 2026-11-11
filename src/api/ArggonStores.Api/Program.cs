@@ -241,6 +241,14 @@ builder.Services.AddSwaggerGen(options =>
 builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSettings"));
 builder.Services.Configure<ArggonStores.Application.Billing.BillingOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Billing.BillingOptions.SectionName));
+
+builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<ArggonStores.Application.Billing.BillingOptions>, ArggonStores.Api.Options.BillingOptionsValidator>();
+builder.Services.AddOptions<ArggonStores.Application.Billing.BillingOptions>().ValidateOnStart();
+builder.Services.AddOptions<ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions>()
+    .PostConfigure<Microsoft.Extensions.Options.IOptions<ArggonStores.Application.Billing.BillingOptions>>((mp, billing) =>
+    {
+        mp.AllowLiveArrepentimientoRefunds = billing.Value.ArrepentimientoLiveRefundsEnabled;
+    });
 builder.Services.Configure<ArggonStores.Application.Orders.ReconcileOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Orders.ReconcileOptions.SectionName));
 builder.Services.Configure<ArggonStores.Application.Retention.RetentionOptions>(
@@ -255,13 +263,47 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.IBandEvaluationProce
 builder.Services.AddScoped<ArggonStores.Application.Billing.IStoreVolumeSnapshotSource, ArggonStores.Infrastructure.Billing.SaleStoreVolumeSnapshotSource>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IStartPreapprovalHandler, ArggonStores.Application.Billing.StartPreapprovalHandler>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IRequestSelfServiceCancelHandler, ArggonStores.Application.Billing.RequestSelfServiceCancelHandler>();
-builder.Services.AddSingleton<ArggonStores.Application.Billing.Constancia.IConstanciaTemplateRenderer, ArggonStores.Application.Billing.Constancia.PlaceholderConstanciaTemplateRenderer>();
-builder.Services.AddSingleton<ArggonStores.Application.Billing.Constancia.IConstanciaDelivery, ArggonStores.Application.Billing.Constancia.NoOpConstanciaDelivery>();
+builder.Services.AddSingleton<ArggonStores.Application.Billing.Constancia.IConstanciaTemplateRenderer, ArggonStores.Application.Billing.Constancia.LegalConstanciaTemplateRenderer>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IConstanciaDelivery, ArggonStores.Application.Billing.Constancia.EmailConstanciaDelivery>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IConstanciaViewDelivery, ArggonStores.Application.Billing.Constancia.ConstanciaViewDelivery>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.ISubscriptionConstanciaQueries, ArggonStores.Application.Billing.Constancia.SubscriptionConstanciaQueries>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IConstanciaOverdueTracker, ArggonStores.Application.Billing.Constancia.ConstanciaOverdueTracker>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Constancia.IEmailAcuseReconcileTracker, ArggonStores.Application.Billing.Constancia.EmailAcuseReconcileTracker>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.IArrepentimientoRefundTracker, ArggonStores.Application.Billing.ArrepentimientoRefundTracker>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Monotributo.IMonotributoTripwireTracker, ArggonStores.Application.Billing.Monotributo.MonotributoTripwireTracker>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Monotributo.IMonotributoRollingIngresoQuery, ArggonStores.Infrastructure.Billing.Monotributo.MonotributoRollingIngresoQuery>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Monotributo.IMonotributoPayingMrrQuery, ArggonStores.Infrastructure.Billing.Monotributo.MonotributoPayingMrrQuery>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IApplySubscriptionPayment, ArggonStores.Application.Billing.ApplySubscriptionPayment>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionBillingLedger, ArggonStores.Infrastructure.Billing.SubscriptionBillingLedger>();
+// #974 Slice 2b: platform subscription invoice outbox (worker no-op unless Billing:PlatformInvoicingEnabled).
+// The ARCA adapter (#2d) and platform issuer seed register the remaining ports when they land.
+builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformSubscriptionInvoiceOutbox,
+    ArggonStores.Infrastructure.Billing.Invoicing.PlatformSubscriptionInvoiceOutbox>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformSubscriptionInvoiceStore,
+    ArggonStores.Infrastructure.Billing.Invoicing.PlatformSubscriptionInvoiceStore>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformSubscriptionInvoiceProcessor,
+    ArggonStores.Application.Billing.Invoicing.PlatformSubscriptionInvoiceProcessor>();
+// #974 receptor (task-974-receptor-doc-required): single config point Billing:Receptor. The seed
+// stays EMPTY until the contador signs the CondicionIVAReceptorId table (fail-closed). The ARCA
+// adapter (task-974-rece-wsfe-adapter) replaces ConfigSeedReceptorConditionSource when it lands.
+builder.Services.AddOptions<ArggonStores.Application.Billing.Receptor.BillingReceptorOptions>()
+    .Bind(builder.Configuration.GetSection(ArggonStores.Application.Billing.Receptor.BillingReceptorOptions.SectionName))
+    .ValidateOnStart();
+builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<ArggonStores.Application.Billing.Receptor.BillingReceptorOptions>, ArggonStores.Api.Options.BillingReceptorOptionsValidator>();
+builder.Services.AddSingleton<ArggonStores.Application.Billing.Receptor.IReceptorConditionSource,
+    ArggonStores.Application.Billing.Receptor.ConfigSeedReceptorConditionSource>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Receptor.IReceptorConditionCatalog,
+    ArggonStores.Application.Billing.Receptor.ReceptorConditionCatalog>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Receptor.IReceptorProfileRepository,
+    ArggonStores.Infrastructure.Billing.Receptor.ReceptorProfileRepository>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Receptor.IReceptorProfileService,
+    ArggonStores.Application.Billing.Receptor.ReceptorProfileService>();
+builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformFiscalIssuerResolver,
+    ArggonStores.Infrastructure.Billing.Invoicing.PlatformFiscalIssuerResolver>();
 builder.Services.Configure<ArggonStores.Application.Billing.CorsOriginOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Billing.CorsOriginOptions.SectionName));
+// Security P3 (#1267): malformed Cors:AllowedOrigins (PUBLIC_ORIGIN) fails startup in prod-like envs.
+builder.Services.AddCorsOriginValidation();
 builder.Services.Configure<ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions>(
     builder.Configuration.GetSection(ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions.SectionName));
 // Env overrides (ADO / deploy) — never log values.
@@ -527,9 +569,30 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.Constancia
     initialDelay: TimeSpan.FromSeconds(constanciaJobSection.GetValue("InitialDelaySeconds", 180)),
     period: TimeSpan.FromSeconds(constanciaJobSection.GetValue("PeriodSeconds", 3600)),
     timeProvider: sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddHostedService<ArggonStores.Api.Services.ArrepentimientoRefundService>();
+builder.Services.AddHostedService<ArggonStores.Api.Services.MonotributoIssuerCuitWarningService>();
+var monotributoJobSection = builder.Configuration.GetSection("Billing:MonotributoTripwireJob");
+builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MonotributoTripwireService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.MonotributoTripwireService>>(),
+    initialDelay: TimeSpan.FromSeconds(monotributoJobSection.GetValue("InitialDelaySeconds", 420)),
+    period: TimeSpan.FromSeconds(monotributoJobSection.GetValue("PeriodSeconds", 86400)),
+    timeProvider: sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.EmailAcuseReconcileService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.EmailAcuseReconcileService>>()));
 builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.OperationalPurgeService(
     sp.GetRequiredService<IServiceScopeFactory>(),
     sp.GetRequiredService<ILogger<ArggonStores.Api.Services.OperationalPurgeService>>(),
+    timeProvider: sp.GetRequiredService<TimeProvider>()));
+
+// #974 Slice 2b: platform subscription invoice outbox (default off; manual mode does not call ARCA).
+var invoicingJobSection = builder.Configuration.GetSection("Billing:InvoicingJob");
+builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.PlatformSubscriptionInvoiceService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.PlatformSubscriptionInvoiceService>>(),
+    initialDelay: TimeSpan.FromSeconds(invoicingJobSection.GetValue("InitialDelaySeconds", 120)),
+    period: TimeSpan.FromSeconds(invoicingJobSection.GetValue("PeriodSeconds", 60)),
     timeProvider: sp.GetRequiredService<TimeProvider>()));
 
 // #748b MP order reconcile (shopper payments). Default Enabled=false until Gonzalo OK.
@@ -563,8 +626,8 @@ builder.Services.AddSingleton<ArggonStores.Application.Export.IMerchantDataExpor
 builder.Services.AddScoped<ArggonStores.Application.Export.IMerchantDataExportService, ArggonStores.Application.Export.MerchantDataExportService>();
 builder.Services.AddScoped<ArggonStores.Application.Customers.IStoreCustomerService, ArggonStores.Application.Customers.StoreCustomerService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
-builder.Services.Configure<MerchantAgreementOptions>(
-    builder.Configuration.GetSection(MerchantAgreementOptions.SectionName));
+// ValidateOnStart: a malformed MerchantAgreement:Published stops startup instead of 500ing every store request (#1299 P2-1).
+builder.Services.AddMerchantAgreementOptions(builder.Configuration);
 builder.Services.AddScoped<ArggonStores.Application.Legal.IMerchantAgreementAcceptanceService, ArggonStores.Application.Legal.MerchantAgreementAcceptanceService>();
 builder.Services.AddScoped<IStoreService, StoreService>();
 builder.Services.AddScoped<IStoreProductService, StoreProductService>();

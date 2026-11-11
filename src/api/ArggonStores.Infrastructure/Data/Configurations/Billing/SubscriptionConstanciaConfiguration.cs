@@ -15,6 +15,7 @@ public sealed class SubscriptionConstanciaConfiguration
             t.HasCheckConstraint(
                 "CK_SubscriptionConstancias_Kind",
                 $"\"Kind\" IN ('{SubscriptionCancelReasons.Baja}','{SubscriptionCancelReasons.Arrepentimiento}')");
+            // Append-only: channel/status stay at create-time Pending/Pendiente forever.
             t.HasCheckConstraint(
                 "CK_SubscriptionConstancias_Channel",
                 $"\"Channel\" IN ('{SubscriptionConstancia.ChannelPending}')");
@@ -29,9 +30,13 @@ public sealed class SubscriptionConstanciaConfiguration
                 """);
         });
         entity.HasKey(e => e.Id);
+        // AK for composite FKs from delivery rows (tenant-scoped).
+        entity.HasAlternateKey(e => new { e.Id, e.StoreId })
+            .HasName("AK_SubscriptionConstancias_Id_StoreId");
 
         entity.Property(e => e.Kind).IsRequired().HasMaxLength(SubscriptionConstancia.KindMaxLength);
         entity.Property(e => e.TramiteId).IsRequired().HasMaxLength(SubscriptionConstancia.TramiteIdMaxLength);
+        entity.Property(e => e.Version).IsRequired().HasDefaultValue(1);
         entity.Property(e => e.Channel).IsRequired().HasMaxLength(SubscriptionConstancia.ChannelMaxLength);
         entity.Property(e => e.DeliveryStatus).IsRequired().HasMaxLength(SubscriptionConstancia.DeliveryStatusMaxLength);
         entity.Property(e => e.ContentBody).IsRequired().HasMaxLength(SubscriptionConstancia.ContentMaxLength);
@@ -39,23 +44,29 @@ public sealed class SubscriptionConstanciaConfiguration
         entity.Property(e => e.RequestedAt).IsRequired();
         entity.Property(e => e.DueByAt).IsRequired();
         entity.Property(e => e.CreatedAt).IsRequired();
-        entity.Property(e => e.DecidedAt).IsRequired();
-        entity.Property(e => e.EffectiveAt).IsRequired();
+        // #745 B2 / #1184 blocker 7: NULL while an arrepentimiento is pending (no false decision date).
+        entity.Property(e => e.DecidedAt).IsRequired(false);
+        entity.Property(e => e.EffectiveAt).IsRequired(false);
         entity.Property(e => e.RetainUntil).IsRequired();
         entity.Property(e => e.LegalHold).IsRequired();
 
-        entity.HasIndex(e => e.CancellationRequestId)
+        // #1210: append-only versions share CancellationRequestId / TramiteId.
+        entity.HasIndex(e => new { e.CancellationRequestId, e.Version })
             .IsUnique()
-            .HasDatabaseName("UQ_SubscriptionConstancias_CancellationRequestId");
+            .HasDatabaseName("UQ_SubscriptionConstancias_CancellationRequestId_Version");
+
+        entity.HasIndex(e => new { e.TramiteId, e.Version })
+            .IsUnique()
+            .HasDatabaseName("UQ_SubscriptionConstancias_TramiteId_Version");
 
         entity.HasIndex(e => e.TramiteId)
-            .IsUnique()
-            .HasDatabaseName("UQ_SubscriptionConstancias_TramiteId");
+            .HasDatabaseName("IX_SubscriptionConstancias_TramiteId");
 
-        // Data #1175 M1: partial so future Delivered/Sent rows do not bloat the sweep index.
-        entity.HasIndex(e => new { e.DeliveryStatus, e.DueByAt, e.Id })
-            .HasFilter($"\"DeliveryStatus\" = '{SubscriptionConstancia.DeliveryStatusPending}'")
-            .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep");
+        // Sweep keyset: DueByAt + Id; delivered exclusion is NOT EXISTS on deliveries.
+        // Partial on create-time Pending (column never flips; matches Architect H5 restore).
+        entity.HasIndex(e => new { e.DueByAt, e.Id })
+            .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep")
+            .HasFilter("\"DeliveryStatus\" = 'Pending'");
 
         entity.HasIndex(e => new { e.StoreId, e.RetainUntil })
             .HasDatabaseName("IX_SubscriptionConstancias_StoreId_RetainUntil");
@@ -77,7 +88,6 @@ public sealed class SubscriptionConstanciaConfiguration
             .OnDelete(DeleteBehavior.Restrict)
             .IsRequired();
 
-        // Data #1175 M2: pin Constancia.StoreId to CancellationRequest.StoreId.
         entity.HasOne<SubscriptionCancellationRequest>()
             .WithMany()
             .HasForeignKey(e => new { e.CancellationRequestId, e.StoreId })
