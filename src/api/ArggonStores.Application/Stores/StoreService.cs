@@ -4,11 +4,13 @@ using ArggonStores.Application.Legal;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Store;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.ValueObjects;
 using ErrorOr;
+using Microsoft.Extensions.Options;
 using System.Net.Mail;
 using System.Text.RegularExpressions;
 
@@ -123,6 +125,20 @@ public class StoreService : IStoreService
     // account with a login smoke test and never depends on public self-signup.
     public async Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, string? clientIpAddress = null, string? clientUserAgent = null, CancellationToken cancellationToken = default)
     {
+        // Release gate (task-release-merchant-agreement-draft-gate, plan O6 / G-7): self-signup
+        // stays closed while MerchantAgreement:Published is off (the default), because the
+        // Terms/DPA are still unreviewed drafts. The acceptance service is the single place that
+        // decides the gate (IsPublished), so every acceptance path shares one source. Checked
+        // first, before any lookup or write, so a closed signup never records an acceptance and
+        // never reveals whether a subdomain or username exists.
+        if (!_merchantAgreementAcceptance.IsPublished)
+        {
+            return Error.Validation(
+                MerchantAgreementErrorCodes.SelfSignupClosed,
+                "El alta de tiendas está cerrada por ahora: el Acuerdo con el Comercio y su Anexo A (DPA) todavía son borradores no vigentes.",
+                new Dictionary<string, object> { [MerchantAgreementErrorCodes.DetailEnKey] = MerchantAgreementErrorCodes.SelfSignupClosedDetailEn });
+        }
+
         if (!request.AcceptTerms || !request.AcceptDpa)
             return Error.Validation("MerchantAgreement.AcceptanceRequired", "You must accept the Merchant Agreement and the DPA to register a store.");
 

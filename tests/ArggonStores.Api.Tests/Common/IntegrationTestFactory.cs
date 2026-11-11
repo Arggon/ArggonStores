@@ -45,6 +45,14 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
     /// </summary>
     public string ConnectionString => _connectionString;
 
+    /// <summary>
+    /// Opens the default-off self-signup gate (<c>MerchantAgreement:Published</c>,
+    /// task-release-merchant-agreement-draft-gate) for suites that exercise a successful
+    /// <c>POST /api/stores/register</c>. Gate-off behavior is pinned in <c>SelfSignupGateTests</c>.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string?> AgreementPublishedConfig =
+        new Dictionary<string, string?> { ["MerchantAgreement:Published"] = "true" };
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");

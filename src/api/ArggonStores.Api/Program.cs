@@ -626,8 +626,8 @@ builder.Services.AddSingleton<ArggonStores.Application.Export.IMerchantDataExpor
 builder.Services.AddScoped<ArggonStores.Application.Export.IMerchantDataExportService, ArggonStores.Application.Export.MerchantDataExportService>();
 builder.Services.AddScoped<ArggonStores.Application.Customers.IStoreCustomerService, ArggonStores.Application.Customers.StoreCustomerService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
-builder.Services.Configure<MerchantAgreementOptions>(
-    builder.Configuration.GetSection(MerchantAgreementOptions.SectionName));
+// ValidateOnStart: a malformed MerchantAgreement:Published stops startup instead of 500ing every store request (#1299 P2-1).
+builder.Services.AddMerchantAgreementOptions(builder.Configuration);
 builder.Services.AddScoped<ArggonStores.Application.Legal.IMerchantAgreementAcceptanceService, ArggonStores.Application.Legal.MerchantAgreementAcceptanceService>();
 builder.Services.AddScoped<IStoreService, StoreService>();
 builder.Services.AddScoped<IStoreProductService, StoreProductService>();

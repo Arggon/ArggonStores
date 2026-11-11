@@ -523,7 +523,7 @@ the deploy window, and must not use public self-signup (`POST /api/stores/regist
 The script verifies the existing admin with the login smoke test only. Do not set or
 toggle either env var (any letter case) to provision.
 
-Draft PR #1305 renames the switch from `MerchantAgreement:SelfSignupEnabled` (env
+PR #1305 renames the switch from `MerchantAgreement:SelfSignupEnabled` (env
 `MerchantAgreement__SelfSignupEnabled`) to `MerchantAgreement:Published` (env
 `MerchantAgreement__Published`, default `false`). After #1305 the old key is no
 longer read, but a leftover or mixed-case value on **either** key is still STOP
@@ -564,9 +564,11 @@ else is **STOP** (non-200, missing/null/true field, or a failed request).
 ```bash
 # After cutover (public host). On the 0% revision, use the label URL
 # https://api---rel.ashypebble-004eaa31.brazilsouth.azurecontainerapps.io instead.
-code="$(curl -sS -o /tmp/agreement-versions.json -w '%{http_code}' --max-time 15 \
+_av="$(mktemp)"
+trap 'rm -f "$_av"' EXIT
+code="$(curl -sS -o "$_av" -w '%{http_code}' --max-time 15 \
   "https://api.arggonstores.com/api/stores/agreement-versions?locale=es-AR")"
-[ "$code" = "200" ] && jq -e '.selfSignupOpen == false' /tmp/agreement-versions.json \
+[ "$code" = "200" ] && jq -e '.selfSignupOpen == false' "$_av" \
   || { echo "STOP: agreement-versions HTTP $code, selfSignupOpen is not false" >&2; exit 1; }
 ```
 
@@ -600,7 +602,7 @@ Once the Day C image is up, HTTP 200 with `selfSignupOpen: false` is required.
 5. **Cutover run (Security S7):** queue a manual run of the pipeline on `master` **at the held
    commit** `<held sha>` (the `Held revision <new> records release commit <sha>` line of the hold
    run) with `apiRevisionRollout=cutover`, `apiTrafficShift=false`, and the same `apiPrevBakeMinutes` /
-   `apiSecurityFix`. It needs the same checks 13/14/15 and `production` approval as any deploy.
+   `apiSecurityFix`. It needs the same checks 2/12/15 and `production` approval as any deploy (environment approval, master-only branch control, exclusive lock).
    Nothing pending is expected: if the release's expected pending list is set (`EXPECTED_PENDING`
    in the group or `release/expected-pending.txt`), the read-only pending-list gate fails closed
    on a cutover run, so clear it after the hold (Gonzalo's change). The run, in order:

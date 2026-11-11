@@ -8,12 +8,14 @@
 
 <div class="flex flex-col min-h-screen bg-surface">
     <header @ref="_headerRef"
-            class="sticky top-0 z-40 h-16 bg-chrome-dark flex items-center justify-between gap-2 px-4 sm:px-6 shrink-0 min-w-0 transition-all duration-300">
+            class="sticky top-0 z-40 min-h-16 py-2 bg-chrome-dark flex items-center justify-between gap-2 px-4 sm:px-6 shrink-0 min-w-0 transition-all duration-300">
         @if (FeatureFlags.IsMarketplaceEnabled)
         {
             <a href="/marketplace" class="flex items-center gap-2.5 group min-w-0">
                 <img src="logo.svg" alt="" class="w-7 h-7 text-white shrink-0" />
-                <span class="text-xl font-extrabold text-white tracking-tight font-headline min-w-0 truncate">ArggonStores</span>
+                @* 200% text zoom (QA #1299): wrap at the word boundary (Arggon / Stores) instead of
+                   clipping the name with an ellipsis; the header grows (min-h-16) rather than cutting it. *@
+                <span class="text-xl font-extrabold text-white tracking-tight font-headline leading-tight min-w-0 break-words">Arggon<wbr />Stores</span>
             </a>
         }
 

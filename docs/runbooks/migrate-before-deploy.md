@@ -68,7 +68,7 @@ SELECT pg_has_role(current_user, pg_get_userbyid(
 ```
 
 After migrate, run `psql "$CONN" -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -f scripts/db/check-app-role.sql`
-as a **non-superuser**. `-v migrator` is required whenever the migrator holds Postgres 16's
+as a **non-superuser**. On Day C after M57, do not use that repo copy: run the kit's pinned files as in the #1291 hard stop below (RELEASE-PLAN.md W4 07:50 hard stop). `-v migrator` is required whenever the migrator holds Postgres 16's
 implicit ADMIN-only membership in `arggon_app` (it created the role); only that exact
 membership of that role is accepted (see `ArggonManager/docs/runbooks/app-db-role.md` step 3). The same `-v migrator`
 also enables Security's temporary R-D2 exception: the LOGIN migrator may own exactly the 10
@@ -206,7 +206,7 @@ DRY_RUN needs a reviewed one-off change to `'1'`.
 ### Entra admin for the deploy principal
 
 The `arggonstores-prod-azure` principal was added as a Microsoft Entra admin on the server
-(Gonzalo, Option A). Existing admins `api_identity-zte5gyclyjcfe` and
+(Gonzalo, #820 Option A; unrelated to #1291's withdrawn option A). Existing admins `api_identity-zte5gyclyjcfe` and
 `db_scripts_identity-zte5gyclyjcfe` stay. To check it:
 `az postgres flexible-server microsoft-entra-admin list -g ArggonStoresProd -s postgres-zte5gyclyjcfe`.
 To undo it: `az postgres flexible-server microsoft-entra-admin delete -g ArggonStoresProd -s postgres-zte5gyclyjcfe -i <objectId>`.
@@ -240,7 +240,8 @@ Manual steps:
 ## Release-prep parameters
 
 Three runtime parameters of the manual prod deploy (Run pipeline > master) support a staged
-release (schema first, app later). Their defaults change nothing: with all three at their
+release (schema first, app later). A separate read-only path, `releasePrechecksOnly`, is
+documented in [Release prechecks only (G7)](#release-prechecks-only-g7). Their defaults change nothing: with all three at their
 default the compiled pipeline is identical to before (the validation and migrate-only steps are
 inserted only when a value differs). The deploy stage still runs only on a manual master run,
 and still needs the `production` environment approval.
@@ -299,6 +300,68 @@ Read the IDs from the release plan of the release commit; the pipeline rejects a
 in that commit. Each run logs `command timeout <n>s` at sign-in; record it in the release
 manifest. Because `0` is set per run, there is nothing to delete from the variable group
 afterwards (unlike the D2-only variable in [Timeouts](#timeouts)).
+
+## Release prechecks only (G7)
+
+A fourth runtime pair, `releasePrechecksOnly` (default `false`) and `releasePrechecksPhase`
+(`dayA` or `dayB`, default `dayB`), runs the pinned kit `scripts/db/release-prechecks.sql` as
+the migrator (`github-actions-arggonstores`), then runs `scripts/db/d3-owner-checks.sql`
+non-strict (no `-v strict`) in **both** phases, and then stops. It does not apply migrations, does
+not run `aspire deploy`, and does not start the `db-scripts` job. The compiled `deploy` job is
+absent when the parameter is true; a slim Microsoft-hosted job takes its place. G5 and G6 are
+not in this job (Data: no — every `migrateOnly` run still re-runs them before apply). Day A
+**does** run `d3-owner-checks.sql` (Data: yes), and so does dayB, because dayB is only queued
+after W2.
+
+The job still uses the `production` environment, so it is gated by check **2** (Gonzalo's
+approval), check **12** (branch control, `refs/heads/master` only) and check **15** (exclusive
+lock). Those are the environment checks (older docs that said 13/14/15 for this trio were
+stale). The approval card still reads "Approve the ArggonStores production deploy (master)." —
+on a prechecks-only run that card is for the read-only kit precheck, not a deploy. Service
+connection and variable group approvals, if still configured (checks 13 and 14 in
+[azure-deploy.md](../../ArggonManager/docs/azure-deploy.md)), may also prompt.
+
+`check-run-parameters.sh` refuses `releasePrechecksOnly` together with any migrate or deploy
+flag (`migrateOnly`, `migrationDryRun`, `migrationsApplied`, a non-`latest` target, a timeout
+override, or any API rollout parameter), refuses a non-master branch, and requires
+`releasePrechecksPhase` to be `dayA` or `dayB`. The wrapper verifies both kit sha256 pins
+(`release-prechecks.sql` and `d3-owner-checks.sql`) before any token is fetched, signs in with
+an Entra `oss-rdbms` token the same way [the table-owner gate](#gate) does, sets
+`PGOPTIONS='-c default_transaction_read_only=on'` on the `psql` children, and fails the job on
+a pin mismatch, a non-migrator identity, any `FAIL`, a missing dayB `PASS C14` / `INFO C14b` /
+`INFO C14c` line, or a non-zero `psql` exit (including d3). The token and connection string are
+never echoed. Both pins will be re-bumped to the final kit in a later commit after Security's
+gate; the copies and pins in this PR are the current committed bytes.
+
+### How Gonzalo queues it
+
+Day A, Day B and Day C are planned as one day. The dayB precheck runs **only after W2**, and
+only with Gonzalo's explicit OK. This path lands on `dev` and reaches `master` with the Day A
+promotion; it does not need a separate freeze exception.
+
+1. Confirm Postgres is Ready after the 07:13 ART start (`az postgres flexible-server show -g ArggonStoresProd -s postgres-zte5gyclyjcfe --query state`).
+2. Queue a manual run of pipeline `Arggon.ArggonStores` on **`master`** at about **07:00 ART**
+   (America/Buenos_Aires) so the CI stage (~11 min) can finish: Pipelines → Run pipeline →
+   branch `master`. Tick **`releasePrechecksOnly`**. Set **`releasePrechecksPhase`** to
+   **`dayB`** (or **`dayA`** for the Day A slot). Leave `migrateOnly`, `migrationDryRun`,
+   `migrationsApplied` and the API rollout parameters at their defaults.
+3. After Postgres is Ready, approve the `production` environment (check 2; 12 and 15 are
+   automatic). Do not also approve a `migrateOnly` W3 run until this job has passed and
+   go/no-go #1 is done: the exclusive lock would otherwise let W3 start as soon as G7 finishes.
+4. In the `releasePrechecks` step log, treat a **dayB** run as **GO** only if all of these appear
+   and the step exits 0 (the wrapper enforces the C14 lines; a missing column is not a PASS):
+   - `PASS C02 running as migrator`
+   - `PASS C14 no duplicate (Provider,ProviderPaymentId)`
+   - `INFO C14b` (NULL `ProviderPaymentId` count)
+   - `INFO C14c` (whether `UX_PaymentTransactions_Provider_ProviderPaymentId` is present)
+   - `RELEASE PRECHECK dayB PASSED`
+   - `d3-owner-checks` printed as non-strict (`d3-owner-checks: strict 0`) and exited 0
+5. Any `FAIL`, a non-zero exit (including d3, which exits 3 on a FAIL), or a missing banner or
+   required C14 line is **NO-GO for W3**. On dayA, require `PASS C02`, `RELEASE PRECHECK dayA PASSED`,
+   and a 0 exit from non-strict `d3-owner-checks` (the D3/W2 entry gate).
+
+If this path is not on `master` in time, the plan's fallback is to re-run the M05 db-scripts
+dry-run job just before W3, which covers C14 only, not the rest of G7.
 
 ## If the migration step fails
 
@@ -389,7 +452,256 @@ This backfill does not change flags. `Billing:PlatformInvoicingEnabled` and the 
 - **Effective-only paths** (`has_function_privilege` true with no ACL entry, e.g. inherited through `azure_pg_admin` on Azure Flexible Server, or a member of `arggon_app`) can't be revoked by a migration: one WARNING per role and function naming the path (`membership inherit chain a -> b -> owner`, `role-admin/CREATEROLE` or `unknown`), plus a summary NOTICE. Leftover direct or PUBLIC entries on the 10, and leftover function default-ACL entries for a non-`arggon_app` grantee, always raise (fail closed).
 - **PostgreSQL 16+:** the inherit-chain walk reads `pg_auth_members.inherit_option`, which exists only on PG16+. Prod is PostgreSQL 16 (the rehearsal clone restored from prod reports 16.15).
 - **Precondition, export hook:** the Engineer's best-effort export marker must ship **before or with** M57. The merchant export always succeeds; a failure to write the `purge_state_mark_export_completed` marker logs an Error and increments a meter, and a missing marker means "not exported" for the purge gate. Without it, a 42501 on the marker would fail the Manager's export once the API login loses EXECUTE.
-- **Hard stop right after M57 (Day C, same go/no-go):** `check-app-role.sql` and P07/P07x (`release-postchecks.sql`) run immediately after it and can't be skipped. No flag, env var or pipeline parameter downgrades them; the only exceptions are the named `admin_set_role` and, if Gonzalo picks option B, a named, expiring path exception. **An M57 WARNING plus a failing P07:** the clone's q12 (2026-11-10) showed the `azure_pg_admin` path is NOT a PUBLIC entry: it is platform-implicit (no ACL entry, no membership edge), so M57 cannot remove it and a WARNING plus a P07 FAIL for the API login, `db_scripts_identity` and `azure_pg_admin` is expected. **STOP** unless Gonzalo has accepted option **B** (Security's named, expiring exception for exactly those three lines on the 10 helpers, until step 3 or Day C + 14 days, with M57 applied and the three flags false; anything else still STOPs); otherwise Day C waits for step 3. Option A (Entra admin removal) is withdrawn: Aspire re-adds the Entra admins on every deploy.
+- **Hard stop right after M57 (Day C, same go/no-go):** run **check-app-role** and **P07/P07x** from the kit's pinned, sha256-verified copy of the gated #1294 head (`rehearsal/check-app-role@<first 8 of the pinned commit>-strict-followup.sql` and the kit's `sql/release-postchecks.sql`). The gated Day C set publishes both: `sql/optb-pin.sha256` for check-app-role (exactly two lines; `sql/sync-optb-constants.sh --check` verifies that pin and that the three option-B constants in `release-postchecks.sql` match the pinned copy — it does not hash the postchecks file itself), and a separate `sql/release-postchecks.sha256` (GNU `sha256sum` format, exactly one line `<sha256>  sql/release-postchecks.sql`, published at kit regen after the expiry commit, in the Security-gated Day C set). Immediately before the 07:50 step (RELEASE-PLAN.md W4 07:50 hard stop), from the kit root, `sql/sync-optb-constants.sh --check` and the postchecks pin check below must both pass; log both outputs and line 1 of `sql/optb-pin.sha256`. The check is three steps. (1) The Security-gated Day C set records the sha256 of both `sql/release-postchecks.sha256` and `sql/optb-pin.sha256` (or their exact contents). Those recorded values come from Security's gated review (posted outside the kit), never from a value on the kit disk. The fence's first check compares both files to hard-coded `EXPECT_OPTB_PIN_SHA` and `EXPECT_POSTCHECKS_SHA` (filled at the re-pin from Security's final Day C set-gate PASS, [comment 6782877373](https://github.com/Arggon/ArggonStores/pull/1297#issuecomment-6782877373): `EXPECT_OPTB_PIN_SHA` = `824482ed5fdee80148bded2cd118a0602bbdbe133e631e2a88d4c65ab37f486c`, `EXPECT_POSTCHECKS_SHA` = `e2b9d9a76f7fb3d4a8c28190cecffe232d52504eac01c0cb0ee55f5a1364ecbc` — the sha256 of the pin file `sql/release-postchecks.sha256`, not of `release-postchecks.sql` `51001fc6…`; never from a value on the kit disk. These values hold only for the frozen kit FINAL-KIT-SET-20261110-2054: any change to the postchecks SQL, the optb pin, the pinned check-app-role copy or the sync script voids them and needs a new set gate. Values in any earlier comment, including 6778838334, are not usable.). It STOPs if either is unfilled (still the placeholder, or not exactly 64 hex) or does not match `sha256sum` of the file. This whole-file sha comparison already covers a second line or a swapped path. "Published in the gated set" without this compare is not a pin. (2) Then, from the kit root, run the fail-closed one-liner below (never `--ignore-missing`). It refuses a symlinked `sql/` directory (`test ! -L sql`) and refuses symlinks on `sql/release-postchecks.sha256`, `sql/release-postchecks.sql` and `sql/optb-pin.sha256`. The sha file and `sql/optb-pin.sha256` must exist as readable, non-empty regular files (`test -f`, `test -r`, `test -s`) before the `! grep -qF` checks — otherwise grep's exit 2 (missing/unreadable/directory) would be treated as success. `sql/release-postchecks.sql` must exist as a readable regular file (`test -f`, `test -r`). The sha file must be exactly one line whose path field is exactly `sql/release-postchecks.sql` (no other path, no `..`); the exact-path regex escapes the dot (`sql/release-postchecks\.sql$`). It rejects the full superseded hashes with fixed-string matches (`grep -qF`): postchecks `61dca2a8c4b47f4c001c94d667ac706891e5c15b7995d40d0c960d4b1524aec6`, `389ccf060f3aef0e01970c60fb34d18ad2625164a529f40a7d64b5b4a1c991b3`, `78f4c28a8ed1e7e88c993c433427e62d4852e62a195dba6bb520c11610e6992a`, `fbc117df6006124441dad776c9663182e5b73b64aa179e19b83818d91104ce87` (briefly the live kit `release-postchecks.sql` at about 17:55 ART; Reviewer [5849796025](https://github.com/Arggon/ArggonStores/pull/1297#pullrequestreview-5849796025)) and `bf3e6fb085e5e9632edbc91219af27d19de439c0c6969624508441260fe707ab` (superseded by the post-#1301 regen `51001fc6…`, 19:51 ART; `51001fc6` is final only if Security's Day C set gate names it), and in `sql/optb-pin.sha256` the superseded pin hashes, the full 40-char commit `1895e2eaef93250e404ee67ebed345634d1ddbd7` and the full pinned-file sha `30c12005d0ef4f6834fd810562aa5db40fcf04521917487b3435a39cb66fb709`. The Day C pin is `3e4ad07a` (same blob `fa3c6c86…` as the earlier Security-gated `3be1c510`; `c_dayc_expiry` is `2026-11-26`); the `1895e2ea` pin is superseded and is not for Day C. Any other content or a nonzero exit is **STOP**. Log the output (the block sets `umask 077` and refuses a symlinked log before the writable check `: >> "$log"`; it is run under `tee -a` with `PIPESTATUS[0]` and `[1]` checked, or `script -e -c`, so exit 1 keeps the log; a bare `cmd | tee log` would mask the exit code). `CONN` must be exported; an empty or unset `CONN` is `STOP: CONN empty` and must not fall back to the libpq `PG*` environment. Keep this explicit one-line / exact-path / full-hash / symlink / exists-and-readable check: GNU coreutils `--strict` fails improper lines, but a second valid line, a different path (including `..`), or a symlink to identical content can still exit 0, so `sha256sum --strict -c` alone is not enough. An empty, missing, unreadable, directory or placeholder file is **STOP**. (3) After the guard passes, run `psql` of that exact path, with `-v phase=dayB` (the kit's post-W4/M57 phase: `release-postchecks.sql` only accepts `dayA`/`dayB`, and `dayB` expects `20261110140000_RevokeNonAppDefinerExecute1291`). `psql` is **not** inside the pin-check braces: `{ guard && sha256sum --strict -c "$f"; } || { echo "STOP: pin check failed" >&2; exit 1; }`. After the guard, the fence runs the pinned check-app-role (`rehearsal/check-app-role@…-strict-followup.sql`, sha verified against `sql/optb-pin.sha256` line 2 with the same `test ! -L`/`-f`/`-r`/`-s` and `sha256sum --strict -c` of that line; a failure prints `STOP: check-app-role pin check failed`) and then `psql … -v phase=dayB` of `sql/release-postchecks.sql`. Before each check psql it logs that file's sha256 and the session's `SHOW search_path` (one `psql -X -At -c 'SHOW search_path'` on the same `$CONN`; Security P3-7: each kit check file then pins `pg_catalog, public, pg_temp` with `pg_catalog.set_config` before `BEGIN` and logs `SHOW search_path` again). It captures both outputs and does **not** `psql || exit` before the scan: at the gated #1294 head, an expired, M57-absent or inert option-B exception raises WARNING/NOTICE and can still exit 0 when there is no admin path. The fence scans each stream regardless of the psql exit code (Security P2-1, [comment 6778838334](https://github.com/Arggon/ArggonStores/pull/1294#issuecomment-6778838334)). **STOP** if a stream contains `option B exception EXPIRED`, `requires M57 in __EFMigrationsHistory (absent)`, or `option B exception inert`. It positively requires the header `option B accepted by Gonzalo 2026-11-10 09:45 ART (#1291)`, and every `option B L… accepted` line, after the prefix strip, must be one of the 30 exact lines (3 per helper; `grep -Fx`): L1 `"api_identity-zte5gyclyjcfe"` on the exact h10 signature via `INHERIT membership "api_identity-zte5gyclyjcfe" -> azure_pg_admin`, L2 `"db_scripts_identity-zte5gyclyjcfe"` on the exact h10 signature via `INHERIT membership "db_scripts_identity-zte5gyclyjcfe" -> azure_pg_admin`, or L3 `azure_pg_admin` on the exact h10 signature via `platform-implicit path (no ACL entry, no membership; pg_has_role USAGE into the owner and arggon_app)`, each ending `(expires c_dayc_expiry 2026-11-26)`; any other such accepted line is **STOP**. A Day C output line that names `github-actions-arggonstores` is **STOP** unless it matches a whole-line allowlist scoped to that stream (`grep -Exq` or `grep -Fx`, with the Architect `psql_pre`; Security P2-A / P2-M1 / P3-16 / P3-17): on the postchecks (P07) stream, kit P00 (`INFO P00 phase=dayB user=github-actions-arggonstores …`), kit P06m (`INFO P06m member=github-actions-arggonstores admin=t inherit=f set=f …`), or one of the 10 exact `PASS P07 public.<helper>(<exact args>) owner=github-actions-arggonstores …` whole lines (`grep -Fx`; kit `sql/release-postchecks.sql` L151 format, signatures L390–L399); on the check-app-role stream, L1500 (`app role check passed: … the named migrator's admin-only membership ("github-actions-arggonstores")`) or one of the 11 exact R-D2 notice lines (10 L1029 lines with `oidvectortypes` args, e.g. `public.purge_state_transition(uuid, text, text, text, uuid)`, plus L1495; `grep -Fx`; real-psql M57 capture). A `PASS P07 … owner=` or R-D2 line for a non-helper or a near-miss signature is **STOP**. A cross-stream hit (L1500 on P07, or P00/P06m on check-app-role) is **STOP**. `fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc` is **STOP** on any line (no allowlist for the OID). The same output gate applies to P07x (the frozen kit already emits these strings). Scan temp files are removed by an `EXIT` trap. A later nonzero psql rc prints `STOP: check-app-role failed` or `STOP: postchecks (P07) failed`. `psql` is reachable only after the guard passes. Each wrapper must abort the session; reading `$?` by eye is not enough. `$CONN` is a placeholder and must be exported (`export CONN=…`); never put a secret in this command.
+
+```bash
+# From the kit root. $CONN is a placeholder; never put a secret in this command.
+# export CONN=… — must be exported: the quoted heredoc is expanded by the child bash.
+# An empty CONN would let psql fall back to the libpq PG* env vars; the guard
+# tests -n "$CONN" and STOPs if empty (`STOP: CONN empty`).
+# -v phase=dayB is the kit's post-W4/M57 phase (Day C after M57): release-postchecks.sql
+# only accepts dayA/dayB, and dayB expects 20261110140000_RevokeNonAppDefinerExecute1291.
+# Run under tee (or script -e -c) so exit 1 keeps the log. A bare `cmd | tee log`
+# masks the exit code. Check PIPESTATUS[0] and [1]; log writable first.
+# EXPECT_* are filled from Security's final Day C set-gate PASS (#1297 comment
+# 6782877373, posted outside the kit), never from a value on the kit disk.
+# P2-1 / P2-A (Security comments 6778838334, 6779595926; Lead/Reviewer
+# 5849796025 / 5849724206): after the pin guard, run the pinned
+# check-app-role through the same wrapper (pin/sha of optb-pin line 2, tee,
+# PIPESTATUS). Scan check-app-role and P07x/postchecks output regardless of
+# the psql exit code. Do not `psql || exit` before the scan: an expired /
+# M57-absent / inert exception can WARN and still exit 0. The same output
+# gate applies to P07x (the frozen kit already emits these strings).
+# A line naming github-actions-arggonstores must match a whole-line
+# allowlist scoped to the stream (grep -Exq / grep -Fx; Architect
+# psql_pre). postchecks (P07): P00, P06m, or one of the 10 exact PASS
+# P07 owner= whole lines (kit L151 / L390-L399). check-app-role: L1500
+# or one of the 11 exact R-D2 notice lines (10 L1029 with oidvectortypes
+# args plus L1495). A cross-stream hit is STOP. Every option B L<n>
+# accepted line must be one of the 30 exact lines (3 per helper; exact
+# role, signature and via path, ending '(expires c_dayc_expiry
+# 2026-11-26)'; grep -Fx). fc7e6736 is STOP on any line (no allowlist
+# for the OID). EXPECT_* come only from Security's final Day C set-gate
+# comment 6782877373, never from 6778838334.
+# Security P3-7: log sha256 of each check file and one
+# `psql -X -At -c 'SHOW search_path'` on the same $CONN before each
+# check psql. The kit check file then pins search_path and logs it again.
+# Superseded postchecks hashes include 61dca2a8, 389ccf06, 78f4c28a,
+# fbc117df (briefly the live release-postchecks.sql at about 17:55 ART)
+# and bf3e6fb0 (superseded by the post-#1301 regen 51001fc6, 19:51 ART;
+# 51001fc6 is final only if Security's Day C set gate names it). Re-pin
+# rule: remove the final sha from this list if present (51001fc6 was not).
+log=dayc-0750-postchecks.log
+umask 077
+test ! -L "$log" || { echo "STOP: log is a symlink" >&2; exit 1; }
+: >> "$log" || { echo "STOP: cannot write $log" >&2; exit 1; }
+bash -euo pipefail <<'EOF' 2>&1 | tee -a "$log"
+# Filled at the re-pin from Security's final Day C set-gate PASS, #1297
+# comment 6782877373 (posted outside the kit). EXPECT_POSTCHECKS_SHA is the
+# sha256 of the pin file sql/release-postchecks.sha256, not of the .sql (51001fc6).
+EXPECT_OPTB_PIN_SHA=824482ed5fdee80148bded2cd118a0602bbdbe133e631e2a88d4c65ab37f486c
+EXPECT_POSTCHECKS_SHA=e2b9d9a76f7fb3d4a8c28190cecffe232d52504eac01c0cb0ee55f5a1364ecbc
+echo "$EXPECT_OPTB_PIN_SHA" | grep -Eq '^[0-9a-f]{64}$' || { echo "STOP: EXPECT_OPTB_PIN_SHA unfilled or not 64 hex" >&2; exit 1; }
+echo "$EXPECT_POSTCHECKS_SHA" | grep -Eq '^[0-9a-f]{64}$' || { echo "STOP: EXPECT_POSTCHECKS_SHA unfilled or not 64 hex" >&2; exit 1; }
+got=$(sha256sum sql/optb-pin.sha256 sql/release-postchecks.sha256) || { echo "STOP: cannot hash pin files" >&2; exit 1; }
+printf '%s\n' "$got"
+got_optb=$(printf '%s\n' "$got" | awk '/sql\/optb-pin\.sha256$/{print $1}')
+got_post=$(printf '%s\n' "$got" | awk '/sql\/release-postchecks\.sha256$/{print $1}')
+[ -n "$got_optb" ] && [ "$got_optb" = "$EXPECT_OPTB_PIN_SHA" ] || { echo "STOP: sql/optb-pin.sha256 does not match EXPECT_OPTB_PIN_SHA" >&2; exit 1; }
+[ -n "$got_post" ] && [ "$got_post" = "$EXPECT_POSTCHECKS_SHA" ] || { echo "STOP: sql/release-postchecks.sha256 does not match EXPECT_POSTCHECKS_SHA" >&2; exit 1; }
+f=sql/release-postchecks.sha256
+test -n "${CONN-}" || { echo "STOP: CONN empty" >&2; exit 1; }
+{ test ! -L sql && test ! -L "$f" && test -f "$f" && test -r "$f" && test -s "$f" && test ! -L sql/release-postchecks.sql && test -f sql/release-postchecks.sql && test -r sql/release-postchecks.sql && test ! -L sql/optb-pin.sha256 && test -f sql/optb-pin.sha256 && test -r sql/optb-pin.sha256 && test -s sql/optb-pin.sha256 && [ "$(grep -c ^ "$f")" = 1 ] && grep -Eq '^[0-9a-f]{64}  sql/release-postchecks\.sql$' "$f" && ! grep -qF 61dca2a8c4b47f4c001c94d667ac706891e5c15b7995d40d0c960d4b1524aec6 "$f" && ! grep -qF 389ccf060f3aef0e01970c60fb34d18ad2625164a529f40a7d64b5b4a1c991b3 "$f" && ! grep -qF 78f4c28a8ed1e7e88c993c433427e62d4852e62a195dba6bb520c11610e6992a "$f" && ! grep -qF fbc117df6006124441dad776c9663182e5b73b64aa179e19b83818d91104ce87 "$f" && ! grep -qF bf3e6fb085e5e9632edbc91219af27d19de439c0c6969624508441260fe707ab "$f" && ! grep -qF 1895e2eaef93250e404ee67ebed345634d1ddbd7 sql/optb-pin.sha256 && ! grep -qF 30c12005d0ef4f6834fd810562aa5db40fcf04521917487b3435a39cb66fb709 sql/optb-pin.sha256 && sha256sum --strict -c "$f"; } || { echo "STOP: pin check failed" >&2; exit 1; }
+# Pinned check-app-role: same pin/sha wrapper as the other pinned checks.
+rolepin=$(awk 'NR==2' sql/optb-pin.sha256) || { echo "STOP: check-app-role pin check failed" >&2; exit 1; }
+printf '%s\n' "$rolepin" | grep -Eq '^[0-9a-f]{64}  rehearsal/check-app-role@[0-9a-f]{8}-strict-followup\.sql$' || { echo "STOP: check-app-role pin check failed" >&2; exit 1; }
+rolef=${rolepin#*  }
+{ test ! -L rehearsal && test ! -L "$rolef" && test -f "$rolef" && test -r "$rolef" && test -s "$rolef" && [ "$(grep -c ^ sql/optb-pin.sha256)" = 2 ] && printf '%s\n' "$rolepin" | sha256sum --strict -c; } || { echo "STOP: check-app-role pin check failed" >&2; exit 1; }
+dayc_scan() {
+  # Security P2-1 / P2-A / P2-M1 / P2-L1 / P3-16 / P3-17: scan regardless of
+  # psql rc. $1 is a file of captured output. $2 is the psql rc (optional,
+  # default 0). $3 is the stream label: check-app-role or postchecks (P07).
+  # Optional psql:<file>:<n>: prefix (Architect psql_pre).
+  # fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc is STOP on any line (no allowlist).
+  # A line naming github-actions-arggonstores must match a whole-line
+  # allowlist scoped to that stream (grep -Exq or grep -Fx after the prefix
+  # strip):
+  #   postchecks (P07): P00, P06m (grep -Exq), or one of the 10 exact
+  #     PASS P07 owner= whole lines (grep -Fx; kit L151 / L390-L399).
+  #   check-app-role: L1500 (grep -Exq), or one of the 11 exact R-D2
+  #     notice lines (10 L1029 with oidvectortypes args plus L1495;
+  #     grep -Fx; real-psql M57 capture).
+  # A non-helper or near-miss signature STOPs. A cross-stream hit STOPs
+  # (L1500 is not accepted on P07; P00/P06m are not accepted on
+  # check-app-role). Every option B L<n> accepted line, after the prefix
+  # strip, must be one of the 30 exact lines (3 per helper; exact role,
+  # exact signature, exact via path, ending '(expires c_dayc_expiry
+  # 2026-11-26)'; grep -Fx).
+  local log=$1 rc=${2-0} label=${3:-Day C log} line found bare ok
+  local psql_pre='(psql:[^[:space:]]+:[0-9]+: )?'
+  local re_p00="${psql_pre}NOTICE:  INFO P00 phase=dayB user=github-actions-arggonstores now_utc=[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}Z"
+  local re_p06m="${psql_pre}NOTICE:  INFO P06m member=github-actions-arggonstores admin=t inherit=f set=f  \(PG16: creator gets ADMIN-only membership\)"
+  local re_l1500="${psql_pre}NOTICE:  app role check passed: arggon_app and its members own nothing in public; the only accepted ADMIN member is the named migrator's admin-only membership \(\"github-actions-arggonstores\"\)"
+  for s in \
+    'option B exception EXPIRED' \
+    'requires M57 in __EFMigrationsHistory (absent)' \
+    'option B exception inert'
+  do
+    if grep -qF -- "$s" "$log"; then
+      echo "STOP: Day C log contains '$s'" >&2
+      exit 1
+    fi
+  done
+  while IFS= read -r line || [ -n "$line" ]; do
+    if printf '%s\n' "$line" | grep -qiF 'fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'; then
+      echo "STOP: Day C log names fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc" >&2
+      exit 1
+    fi
+    if printf '%s\n' "$line" | grep -qF 'github-actions-arggonstores'; then
+      bare=$line
+      printf '%s\n' "$line" | grep -qE '^psql:[^[:space:]]+:[0-9]+: ' \
+        && bare=$(printf '%s\n' "$line" | sed -E 's/^psql:[^[:space:]]+:[0-9]+: //')
+      ok=0
+      if [ "$label" = "postchecks (P07)" ]; then
+        if printf '%s\n' "$line" | grep -Exq "$re_p00|$re_p06m"; then
+          ok=1
+        elif grep -Fxq -- "$bare" <<'P07ALLOW'
+NOTICE:  PASS P07 public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid) owner=github-actions-arggonstores owner_login=t api_exec=f config=search_path=pg_catalog, public
+NOTICE:  PASS P07 public.purge_state_mark_export_completed(uuid,timestamp with time zone,timestamp with time zone,text,text,uuid) owner=github-actions-arggonstores owner_login=t api_exec=f config=search_path=pg_catalog, public
+NOTICE:  PASS P07 public.purge_state_ensure_pending(uuid,timestamp with time zone,timestamp with time zone) owner=github-actions-arggonstores owner_login=t api_exec=f config=search_path=pg_catalog, public
+NOTICE:  PASS P07 public.purge_state_transition(uuid,text,text,text,uuid) owner=github-actions-arggonstores owner_login=t api_exec=f config=search_path=pg_catalog, public
+NOTICE:  PASS P07 public.platform_subscription_invoice_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text) owner=github-actions-arggonstores owner_login=t api_exec=f config=search_path=pg_catalog, public
+NOTICE:  PASS P07 public.platform_subscription_credit_note_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text) owner=github-actions-arggonstores owner_login=t api_exec=f config=search_path=pg_catalog, public
+NOTICE:  PASS P07 public.platform_subscription_invoice_attempts_purge_expired(uuid,date,integer) owner=github-actions-arggonstores owner_login=t api_exec=f config=search_path=pg_catalog, public, pg_temp
+NOTICE:  PASS P07 public.platform_subscription_credit_note_attempts_purge_expired(uuid,date,integer) owner=github-actions-arggonstores owner_login=t api_exec=f config=search_path=pg_catalog, public, pg_temp
+NOTICE:  PASS P07 public.subscription_constancia_retention_audit() owner=github-actions-arggonstores owner_login=t api_exec=f config=search_path=pg_catalog, public, pg_temp
+NOTICE:  PASS P07 public.subscription_constancia_release_legal_hold(uuid,text,uuid) owner=github-actions-arggonstores owner_login=t api_exec=f config=search_path=pg_catalog, public, pg_temp
+P07ALLOW
+        then
+          ok=1
+        fi
+      elif [ "$label" = "check-app-role" ]; then
+        if printf '%s\n' "$line" | grep -Exq "$re_l1500"; then
+          ok=1
+        elif grep -Fxq -- "$bare" <<'RD2ALLOW'
+NOTICE:  R-D2: SECURITY DEFINER helper public.platform_subscription_credit_note_attempts_purge_expired(uuid, date, integer) owner "github-actions-arggonstores" can LOGIN: accepted only as the -v migrator, temporary until the NOLOGIN owner D3
+NOTICE:  R-D2: SECURITY DEFINER helper public.platform_subscription_credit_note_mark_authorized(uuid, text, date, date, text, text, text, text, text, text, text) owner "github-actions-arggonstores" can LOGIN: accepted only as the -v migrator, temporary until the NOLOGIN owner D3
+NOTICE:  R-D2: SECURITY DEFINER helper public.platform_subscription_invoice_attempts_purge_expired(uuid, date, integer) owner "github-actions-arggonstores" can LOGIN: accepted only as the -v migrator, temporary until the NOLOGIN owner D3
+NOTICE:  R-D2: SECURITY DEFINER helper public.platform_subscription_invoice_mark_authorized(uuid, text, date, date, text, text, text, text, text, text, text) owner "github-actions-arggonstores" can LOGIN: accepted only as the -v migrator, temporary until the NOLOGIN owner D3
+NOTICE:  R-D2: SECURITY DEFINER helper public.purge_authorization_mint(uuid, text, text, text, bigint, text, text, uuid) owner "github-actions-arggonstores" can LOGIN: accepted only as the -v migrator, temporary until the NOLOGIN owner D3
+NOTICE:  R-D2: SECURITY DEFINER helper public.purge_state_ensure_pending(uuid, timestamp with time zone, timestamp with time zone) owner "github-actions-arggonstores" can LOGIN: accepted only as the -v migrator, temporary until the NOLOGIN owner D3
+NOTICE:  R-D2: SECURITY DEFINER helper public.purge_state_mark_export_completed(uuid, timestamp with time zone, timestamp with time zone, text, text, uuid) owner "github-actions-arggonstores" can LOGIN: accepted only as the -v migrator, temporary until the NOLOGIN owner D3
+NOTICE:  R-D2: SECURITY DEFINER helper public.purge_state_transition(uuid, text, text, text, uuid) owner "github-actions-arggonstores" can LOGIN: accepted only as the -v migrator, temporary until the NOLOGIN owner D3
+NOTICE:  R-D2: SECURITY DEFINER helper public.subscription_constancia_release_legal_hold(uuid, text, uuid) owner "github-actions-arggonstores" can LOGIN: accepted only as the -v migrator, temporary until the NOLOGIN owner D3
+NOTICE:  R-D2: SECURITY DEFINER helper public.subscription_constancia_retention_audit() owner "github-actions-arggonstores" can LOGIN: accepted only as the -v migrator, temporary until the NOLOGIN owner D3
+NOTICE:  R-D2 SECURITY DEFINER owner exception active: 10 of 10 named helpers owned by the LOGIN migrator "github-actions-arggonstores", temporary until the NOLOGIN owner D3
+RD2ALLOW
+        then
+          ok=1
+        fi
+      fi
+      if [ "$ok" -ne 1 ]; then
+        echo "STOP: Day C log names github-actions-arggonstores outside the allowlisted line shapes" >&2
+        exit 1
+      fi
+    fi
+  done < "$log"
+  if ! grep -qF 'option B accepted by Gonzalo 2026-11-10 09:45 ART (#1291)' "$log"; then
+    if grep -qE 'ERROR:|FATAL:|psql: error' "$log"; then
+      echo "STOP: $label psql ERROR (rc=$rc)" >&2
+      grep -E 'ERROR:|FATAL:|psql: error' "$log" | head -3 >&2
+      exit 1
+    fi
+    if [ "$rc" -ne 0 ]; then
+      echo "STOP: $label failed (rc=$rc)" >&2
+      exit 1
+    fi
+    echo "STOP: missing option B accepted by Gonzalo header" >&2
+    exit 1
+  fi
+  found=$(grep -E 'option B L[0-9]+ accepted:' "$log" || true)
+  if [ -n "$found" ]; then
+    while IFS= read -r line; do
+      bare=$line
+      printf '%s\n' "$line" | grep -qE '^psql:[^[:space:]]+:[0-9]+: ' \
+        && bare=$(printf '%s\n' "$line" | sed -E 's/^psql:[^[:space:]]+:[0-9]+: //')
+      grep -Fxq -- "$bare" <<'LALLOW' \
+        || { echo "STOP: option B accepted line is not one of the 30 exact L1/L2/L3 lines" >&2; exit 1; }
+NOTICE:  strict DEFINER EXECUTE: option B L1 accepted: "api_identity-zte5gyclyjcfe" on public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid) via INHERIT membership "api_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L1 accepted: "api_identity-zte5gyclyjcfe" on public.purge_state_mark_export_completed(uuid,timestamp with time zone,timestamp with time zone,text,text,uuid) via INHERIT membership "api_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L1 accepted: "api_identity-zte5gyclyjcfe" on public.purge_state_ensure_pending(uuid,timestamp with time zone,timestamp with time zone) via INHERIT membership "api_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L1 accepted: "api_identity-zte5gyclyjcfe" on public.purge_state_transition(uuid,text,text,text,uuid) via INHERIT membership "api_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L1 accepted: "api_identity-zte5gyclyjcfe" on public.platform_subscription_invoice_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text) via INHERIT membership "api_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L1 accepted: "api_identity-zte5gyclyjcfe" on public.platform_subscription_credit_note_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text) via INHERIT membership "api_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L1 accepted: "api_identity-zte5gyclyjcfe" on public.platform_subscription_invoice_attempts_purge_expired(uuid,date,integer) via INHERIT membership "api_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L1 accepted: "api_identity-zte5gyclyjcfe" on public.platform_subscription_credit_note_attempts_purge_expired(uuid,date,integer) via INHERIT membership "api_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L1 accepted: "api_identity-zte5gyclyjcfe" on public.subscription_constancia_retention_audit() via INHERIT membership "api_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L1 accepted: "api_identity-zte5gyclyjcfe" on public.subscription_constancia_release_legal_hold(uuid,text,uuid) via INHERIT membership "api_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L2 accepted: "db_scripts_identity-zte5gyclyjcfe" on public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid) via INHERIT membership "db_scripts_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L2 accepted: "db_scripts_identity-zte5gyclyjcfe" on public.purge_state_mark_export_completed(uuid,timestamp with time zone,timestamp with time zone,text,text,uuid) via INHERIT membership "db_scripts_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L2 accepted: "db_scripts_identity-zte5gyclyjcfe" on public.purge_state_ensure_pending(uuid,timestamp with time zone,timestamp with time zone) via INHERIT membership "db_scripts_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L2 accepted: "db_scripts_identity-zte5gyclyjcfe" on public.purge_state_transition(uuid,text,text,text,uuid) via INHERIT membership "db_scripts_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L2 accepted: "db_scripts_identity-zte5gyclyjcfe" on public.platform_subscription_invoice_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text) via INHERIT membership "db_scripts_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L2 accepted: "db_scripts_identity-zte5gyclyjcfe" on public.platform_subscription_credit_note_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text) via INHERIT membership "db_scripts_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L2 accepted: "db_scripts_identity-zte5gyclyjcfe" on public.platform_subscription_invoice_attempts_purge_expired(uuid,date,integer) via INHERIT membership "db_scripts_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L2 accepted: "db_scripts_identity-zte5gyclyjcfe" on public.platform_subscription_credit_note_attempts_purge_expired(uuid,date,integer) via INHERIT membership "db_scripts_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L2 accepted: "db_scripts_identity-zte5gyclyjcfe" on public.subscription_constancia_retention_audit() via INHERIT membership "db_scripts_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L2 accepted: "db_scripts_identity-zte5gyclyjcfe" on public.subscription_constancia_release_legal_hold(uuid,text,uuid) via INHERIT membership "db_scripts_identity-zte5gyclyjcfe" -> azure_pg_admin (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L3 accepted: azure_pg_admin on public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid) via platform-implicit path (no ACL entry, no membership; pg_has_role USAGE into the owner and arggon_app) (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L3 accepted: azure_pg_admin on public.purge_state_mark_export_completed(uuid,timestamp with time zone,timestamp with time zone,text,text,uuid) via platform-implicit path (no ACL entry, no membership; pg_has_role USAGE into the owner and arggon_app) (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L3 accepted: azure_pg_admin on public.purge_state_ensure_pending(uuid,timestamp with time zone,timestamp with time zone) via platform-implicit path (no ACL entry, no membership; pg_has_role USAGE into the owner and arggon_app) (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L3 accepted: azure_pg_admin on public.purge_state_transition(uuid,text,text,text,uuid) via platform-implicit path (no ACL entry, no membership; pg_has_role USAGE into the owner and arggon_app) (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L3 accepted: azure_pg_admin on public.platform_subscription_invoice_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text) via platform-implicit path (no ACL entry, no membership; pg_has_role USAGE into the owner and arggon_app) (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L3 accepted: azure_pg_admin on public.platform_subscription_credit_note_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text) via platform-implicit path (no ACL entry, no membership; pg_has_role USAGE into the owner and arggon_app) (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L3 accepted: azure_pg_admin on public.platform_subscription_invoice_attempts_purge_expired(uuid,date,integer) via platform-implicit path (no ACL entry, no membership; pg_has_role USAGE into the owner and arggon_app) (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L3 accepted: azure_pg_admin on public.platform_subscription_credit_note_attempts_purge_expired(uuid,date,integer) via platform-implicit path (no ACL entry, no membership; pg_has_role USAGE into the owner and arggon_app) (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L3 accepted: azure_pg_admin on public.subscription_constancia_retention_audit() via platform-implicit path (no ACL entry, no membership; pg_has_role USAGE into the owner and arggon_app) (expires c_dayc_expiry 2026-11-26)
+NOTICE:  strict DEFINER EXECUTE: option B L3 accepted: azure_pg_admin on public.subscription_constancia_release_legal_hold(uuid,text,uuid) via platform-implicit path (no ACL entry, no membership; pg_has_role USAGE into the owner and arggon_app) (expires c_dayc_expiry 2026-11-26)
+LALLOW
+    done <<FOUND
+$found
+FOUND
+  fi
+}
+echo "check-app-role: $(sha256sum "$rolef")"
+echo "SHOW search_path (before check-app-role):"
+psql -X -At -d "$CONN" -c 'SHOW search_path' || { echo "STOP: cannot SHOW search_path before check-app-role" >&2; exit 1; }
+car_rc=0
+car_out=$(psql "$CONN" -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -f "$rolef" 2>&1) || car_rc=$?
+printf '%s\n' "$car_out"
+echo "release-postchecks.sql: $(sha256sum sql/release-postchecks.sql)"
+echo "SHOW search_path (before postchecks):"
+psql -X -At -d "$CONN" -c 'SHOW search_path' || { echo "STOP: cannot SHOW search_path before postchecks" >&2; exit 1; }
+p07_rc=0
+p07_out=$(psql "$CONN" -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -v phase=dayB -f sql/release-postchecks.sql 2>&1) || p07_rc=$?
+printf '%s\n' "$p07_out"
+carf=
+p07f=
+carf=$(mktemp ./dayc-car.XXXXXX) || { echo "STOP: cannot write scan temp" >&2; exit 1; }
+trap 'rm -f "$carf" "${p07f-}"' EXIT
+p07f=$(mktemp ./dayc-p07.XXXXXX) || { echo "STOP: cannot write scan temp" >&2; exit 1; }
+printf '%s\n' "$car_out" > "$carf"
+printf '%s\n' "$p07_out" > "$p07f"
+# Scan each stream on its own so a missing header or STOP string on
+# check-app-role cannot be masked by P07x, or the other way around.
+# The same output gate applies to P07x (the frozen kit already emits these strings).
+# A real psql ERROR / nonzero rc is reported as an ERROR (or failed rc),
+# not as a missing header (Reviewer L3).
+dayc_scan "$carf" "$car_rc" "check-app-role"
+dayc_scan "$p07f" "$p07_rc" "postchecks (P07)"
+rm -f -- "$carf" "$p07f"
+[ "$car_rc" -eq 0 ] || { echo "STOP: check-app-role failed" >&2; exit 1; }
+[ "$p07_rc" -eq 0 ] || { echo "STOP: postchecks (P07) failed" >&2; exit 1; }
+EOF
+rcs=("${PIPESTATUS[@]}")
+[ "${rcs[0]}" -eq 0 ] && [ "${rcs[1]}" -eq 0 ] || { echo "STOP: guard/psql rc=${rcs[0]} tee rc=${rcs[1]}" >&2; exit 1; }
+```
+
+A missing, unpublished or placeholder Day C sha set, or one that still names any of the superseded hashes (`61dca2a8…`, `389ccf06…`, `78f4c28a…`, `fbc117df…`, `bf3e6fb0…`, or the pin hashes `1895e2ea` / `30c12005…`), is **STOP**. `--check` passing alone is not sufficient: it only proves the kit is consistent with the current pin `3e4ad07a`, not that `EXPECT_*` match Security's set-gate. **Do not use** the release-commit `scripts/db/check-app-role.sql`. #1290 and then #1294 merge only after M57 has run on prod, so neither is in the release commit. Day A and Day B keep using the release commit (#1286 only). No flag, env var or pipeline parameter downgrades these checks; the only exceptions are the named `admin_set_role` and Gonzalo's accepted option **B**: a named, expiring path exception for exactly three implicit lines on the 10 helpers only, matched on role plus path, never by prefix — L1 `api_identity-zte5gyclyjcfe` via `azure_pg_admin`, L2 `db_scripts_identity-zte5gyclyjcfe` via `azure_pg_admin`, L3 `azure_pg_admin`'s platform-implicit path — until step 3 (IaC) is completed on prod or Day C + 14 days, whichever comes first, with M57 applied and the three flags (PlatformInvoicing, OperationalPurge, PlatformAdmin) verified false. The #1293 export-hook precondition above is also a Day C precondition. **An M57 WARNING plus a failing P07** for those three lines is expected: the clone's q12 (2026-11-10) showed the `azure_pg_admin` path is platform-implicit (no ACL entry, no membership edge), so M57 cannot remove it. Option A (Entra admin removal before Day C) is withdrawn: Aspire re-adds the Entra admins on every deploy.
+- **Expiry:** the bound is until step 3 (IaC) is completed on prod or Day C + 14 days, whichever comes first. `c_dayc_expiry` is the ART calendar date Day C + 14; the exception holds through that date inclusive (ART today ≤ `c_dayc_expiry`) and is expired from 00:00 ART the next day (the SQL compares `(now() AT TIME ZONE 'America/Argentina/Buenos_Aires')::date` to `c_dayc_expiry` and, when today > `c_dayc_expiry`, raises WARNING `option B exception EXPIRED`; the exception is inert and every azure_pg_admin line FAILs. That WARNING can arrive with exit 0 when there is no admin path; the Day C fence STOPs on `option B exception EXPIRED`, `requires M57 in __EFMigrationsHistory (absent)` or `option B exception inert` regardless of the exit code, and must never treat that output as green). The date is set (`c_dayc_expiry` = 2026-11-26 at the latest Security-gated code `3be1c510`). An inert exception (`c_dayc_expiry` NULL) is a **STOP** on Day C. If Day C slips, a new gated commit is required, never an in-place bump of the date. An expired, M57-absent or inert exception on Day C is **STOP**. Any extension needs a new acceptance from Gonzalo.
+- **Day C STOP rule:** run each of those files by its kit path. Log each file's sha256, the session's `SHOW search_path` (one `psql -X -At -c 'SHOW search_path'` on the same `$CONN`, logged before each check psql runs; Security P3-7: each kit check file then pins `pg_catalog, public, pg_temp` with `pg_catalog.set_config` before `BEGIN` and logs `SHOW search_path` again; the pinned `scripts/db/d3-owner-checks.sql` copy does **not** pin `search_path` itself, so every d3-owner-checks psql run, including the Day C baseline compare, also logs one `psql -X -At -c 'SHOW search_path'` on the same `$CONN` immediately before it — Security final-gate P3), the full P07/P07x output, the `--check` output, line 1 of `sql/optb-pin.sha256`, and the postchecks pin-check output. (1) The fence's first check compares `sha256sum` of both `sql/optb-pin.sha256` and `sql/release-postchecks.sha256` to hard-coded `EXPECT_OPTB_PIN_SHA` and `EXPECT_POSTCHECKS_SHA` (filled at the re-pin from Security's final Day C set-gate PASS, [comment 6782877373](https://github.com/Arggon/ArggonStores/pull/1297#issuecomment-6782877373): `EXPECT_OPTB_PIN_SHA` = `824482ed5fdee80148bded2cd118a0602bbdbe133e631e2a88d4c65ab37f486c`, `EXPECT_POSTCHECKS_SHA` = `e2b9d9a76f7fb3d4a8c28190cecffe232d52504eac01c0cb0ee55f5a1364ecbc` — the sha256 of the pin file `sql/release-postchecks.sha256`, not of `release-postchecks.sql` `51001fc6…`; never from a value on the kit disk. These values hold only for the frozen kit FINAL-KIT-SET-20261110-2054: any change to the postchecks SQL, the optb pin, the pinned check-app-role copy or the sync script voids them and needs a new set gate. Values in any earlier comment, including 6778838334, are not usable.). It STOPs if either is unfilled (still the placeholder, or not exactly 64 hex) or does not match the file. A mismatch is **STOP**. This whole-file sha comparison already covers a second line or a swapped path. (2–3) Only then run the wrapped runbook one-liner (`test ! -L sql`; `test -f`/`-r`/`-s` on the sha file and `sql/optb-pin.sha256` and `test -f`/`-r` on `sql/release-postchecks.sql`, plus `test ! -L` on all three; `sha256sum --strict -c`, never `--ignore-missing`; exactly one line, exact path `sql/release-postchecks\.sql`; `grep -qF` of the full superseded hashes `61dca2a8c4b47f4c001c94d667ac706891e5c15b7995d40d0c960d4b1524aec6`, `389ccf060f3aef0e01970c60fb34d18ad2625164a529f40a7d64b5b4a1c991b3`, `78f4c28a8ed1e7e88c993c433427e62d4852e62a195dba6bb520c11610e6992a`, `fbc117df6006124441dad776c9663182e5b73b64aa179e19b83818d91104ce87` (briefly the live kit `release-postchecks.sql` at about 17:55 ART; Reviewer [5849796025](https://github.com/Arggon/ArggonStores/pull/1297#pullrequestreview-5849796025)) and `bf3e6fb085e5e9632edbc91219af27d19de439c0c6969624508441260fe707ab` (superseded by the post-#1301 regen `51001fc6…`, 19:51 ART; `51001fc6` is final only if Security's Day C set gate names it), plus the pin hashes `1895e2eaef93250e404ee67ebed345634d1ddbd7` and `30c12005d0ef4f6834fd810562aa5db40fcf04521917487b3435a39cb66fb709`; then, only after the guard, `psql … -v phase=dayB` (the kit's post-W4/M57 phase) with a separate `STOP: postchecks (P07) failed` if it fails). A pin-check failure prints `STOP: pin check failed`. After the guard, the fence also runs the pinned check-app-role (sha verified against `sql/optb-pin.sha256` line 2; `STOP: check-app-role pin check failed`) and scans each of the check-app-role and P07x/postchecks streams regardless of the psql exit code: **STOP** on `option B exception EXPIRED`, `requires M57 in __EFMigrationsHistory (absent)` or `option B exception inert`; require the header `option B accepted by Gonzalo 2026-11-10 09:45 ART (#1291)`; every `option B L… accepted` line, after the prefix strip, must be one of the 30 exact lines (3 per helper; `grep -Fx`; exact role, exact h10 signature, exact via path, ending `(expires c_dayc_expiry 2026-11-26)`); a line naming `github-actions-arggonstores` is **STOP** unless it matches a whole-line allowlist scoped to that stream (`grep -Exq` or `grep -Fx`, with the Architect `psql_pre`): on the postchecks (P07) stream, kit P00, kit P06m, or one of the 10 exact `PASS P07 public.<helper>(<exact args>) owner=github-actions-arggonstores …` whole lines (`grep -Fx`; kit `sql/release-postchecks.sql` L151 format, signatures L390–L399); on the check-app-role stream, L1500 or one of the 11 exact R-D2 notice lines (10 L1029 with `oidvectortypes` args plus L1495; `grep -Fx`). A `PASS P07 … owner=` or R-D2 line for a non-helper or a near-miss signature is **STOP**. A cross-stream hit is **STOP**. `fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc` is **STOP** on any line (no allowlist for the OID). The same gate applies to P07x (the frozen kit already emits these strings). Scan temps are removed by an `EXIT` trap. A later nonzero rc prints `STOP: check-app-role failed` or `STOP: postchecks (P07) failed`. An empty or unset `CONN` prints `STOP: CONN empty`. Run under `tee -a` with `PIPESTATUS[0]` and `[1]` checked (or `script -e -c`); log writable first (`umask 077`, `test ! -L` on the log before `: >>`). The guard must abort the session; reading `$?` by eye is not enough. `$CONN` must be exported. **STOP** if `sql/release-postchecks.sha256` is missing, unpublished, empty or a placeholder, if it is not exactly one line whose path field is exactly `sql/release-postchecks.sql` (no other path, no `..`), if the wrapped runbook one-liner fails, if `sql/sync-optb-constants.sh --check` fails, if the on-disk `sql/optb-pin.sha256` or `sql/release-postchecks.sha256` differs from the exact contents (or sha256) recorded in Security's gated Day C set, if the check-app-role sha differs from `sql/optb-pin.sha256`, if the Day C set still names any of the superseded hashes (`61dca2a8…`, `389ccf06…`, `78f4c28a…`, `fbc117df…`, `bf3e6fb0…`, or the pin hashes `1895e2ea` / `30c12005…`), or on any failure beyond the three accepted lines (L1 `api_identity-zte5gyclyjcfe` via `azure_pg_admin`, L2 `db_scripts_identity-zte5gyclyjcfe` via `azure_pg_admin`, L3 `azure_pg_admin`'s platform-implicit path, on the 10 helpers only). No cutover; the dev app stays at 0% or isn't deployed; the master app keeps serving; no ad hoc GRANT/REVOKE. `--check` passing alone is not sufficient (it only proves the kit is consistent with the current pin `3e4ad07a`, not that `EXPECT_*` match Security's set-gate). Gonzalo decides; any extension needs a new acceptance from him.
+- **Pin lifecycle:** the Day C pin is `3e4ad07a` (same blob `fa3c6c86…` as the earlier Security-gated `3be1c510`; `c_dayc_expiry` is `2026-11-26`). The `1895e2ea` / `30c12005…` pin (then expiry NULL) is superseded and is not for Day C. `bf3e6fb0…` (superseded by the post-#1301 regen `51001fc6…`, 19:51 ART; `51001fc6` is final only if Security's Day C set gate names it) stays on the superseded-hash list; Security's final set gate ([comment 6782877373](https://github.com/Arggon/ArggonStores/pull/1297#issuecomment-6782877373)) names `51001fc6…` via `sql/release-postchecks.sha256`. If Day C slips, the fence's 30 accepted `option B L…` lines (each ending `(expires c_dayc_expiry 2026-11-26)`) must be regenerated, with the new expiry, in the same new Security-gated set as the new expiry commit (Reviewer L2); until then the fence STOPs every healthy run. `EXPECT_*` come only from Security's final Day C set-gate comment (the one that says it is the set PASS); values in any earlier comment, including 6778838334, are not usable. The path is `rehearsal/check-app-role@<first 8 of the pinned commit>-strict-followup.sql`. The pin moves only in the Security-gated set together with the expiry commit. The re-pin step (remove the final sha from the superseded list, if present) found the final `release-postchecks.sql` sha `51001fc6…` was not on the list, so nothing was removed; `bf3e6fb0…` stays. At merge time, #1294's repo `scripts/db/check-app-role.sql` must equal the pinned sha. **Any** commit on #1290 or #1294 after the pinned head needs Security's re-gate and a re-pin. The #1291 step 3 PR removes all three constants (`c_dayc_expiry`, `c_optb_api_login`, `c_optb_db_scripts_login`) and never bumps the date.
+- **Day C preconditions (all, or NO-GO):** (1) the Day C date is set first; (2) a Security-gated commit on #1294 sets `c_dayc_expiry` to a concrete Day C + 14 date (it may include the pg_temp fix; the latest Security-gated #1294 code is `3be1c510` with `c_dayc_expiry` = 2026-11-26; the Day C pin is `3e4ad07a`; Security gates any further delta from that gated code); (3) a slip needs a new gated commit, never an in-place edit of the kit or the pinned copy; (4) **any** commit on #1290 or #1294 after the pin needs Security's re-gate and a re-pin; (5) at merge time, #1294's `scripts/db/check-app-role.sql` must equal the pinned sha; (6) the #1293 export hook is shipped (see the export-hook precondition above); (7) Gonzalo's OK for the merges and for Day C. Also: M57 applied on prod; FLAGS-OFF (PlatformInvoicing, OperationalPurge, PlatformAdmin all effectively false); the kit's pinned copy has the expiry set; `sql/optb-pin.sha256` and `sql/release-postchecks.sha256` are published in the gated Day C set; the postchecks pin is exactly one line naming exactly `sql/release-postchecks.sql`; the on-disk pin files first match `sha256sum sql/optb-pin.sha256 sql/release-postchecks.sha256` against the sha256 (or exact contents) recorded in Security's gated review (posted outside the kit, never from a value on the kit disk; this whole-file sha comparison already covers a second line or a swapped path); the wrapped runbook one-liner (symlinks refused, including `sql/`; pin files must exist and be readable and non-empty before the `! grep -qF` checks; `sha256sum --strict -c`, never `--ignore-missing`; exact path `sql/release-postchecks\.sql`; `grep -qF` of the full superseded hashes; then the pinned check-app-role (sha verified against `sql/optb-pin.sha256` line 2) and `psql … -v phase=dayB` (the kit's post-W4/M57 phase) only after the guard, with the P2-1 output scan of each stream regardless of psql rc (STOP on `option B exception EXPIRED`, `requires M57 in __EFMigrationsHistory (absent)` or `option B exception inert`; require the `option B accepted by Gonzalo 2026-11-10 09:45 ART (#1291)` header; every `option B L… accepted` line must be one of the 30 exact lines (3 per helper; `grep -Fx`; exact role, exact h10 signature, exact via path, ending `(expires c_dayc_expiry 2026-11-26)`); STOP on `github-actions-arggonstores` unless the line matches a whole-line allowlist scoped to that stream (`grep -Exq` / `grep -Fx`, Architect `psql_pre`): on postchecks (P07), P00 / P06m or one of the 10 exact `PASS P07 public.<helper>(<exact args>) owner=github-actions-arggonstores …` whole lines (`grep -Fx`; kit L151 / L390–L399); on check-app-role, L1500 or one of the 11 exact R-D2 notice lines (10 L1029 with `oidvectortypes` args plus L1495; `grep -Fx`); a non-helper, near-miss, or cross-stream hit is **STOP**; `fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc` is **STOP** on any line; same gate applies to P07x (the frozen kit already emits these strings); scan temps removed by an `EXIT` trap); a later nonzero rc prints `STOP: check-app-role failed` or `STOP: postchecks (P07) failed`; run under `tee -a` with `PIPESTATUS[0]` and `[1]` checked; log writable first (`umask 077`, refuse a symlinked log); `CONN` must be exported and non-empty; the wrapper aborts the session, and reading `$?` by eye is not enough) and `--check` then both pass; and those outputs are logged (a missing, unpublished, empty or placeholder set, one that still names any of the superseded hashes (`61dca2a8…`, `389ccf06…`, `78f4c28a…`, `fbc117df…`, `bf3e6fb0…`, or the pin hashes `1895e2ea` / `30c12005…`), a path other than `sql/release-postchecks.sql`, or any difference from the gated set, is STOP; `--check` or `sha256sum --strict -c` alone is not sufficient). #1290 and then #1294 merge only after M57 has run on prod. Day A and Day B keep using the release commit (#1286 only).
 - **Not touched (PR-B):** the table and sequence default ACLs and direct grants for the API login. The app still connects as the API login until PR-B and needs its table DML. PR-B's revokes are re-checked by the strict DEFINER EXECUTE check (#1290) plus a table-ACL assertion so the API login ends with no direct grants.
 - **Idempotent:** a re-run prints only the "nothing to" NOTICEs. **Down** is a documented no-op: the pre-state was a Security finding, never created by a migration, and the grantee differs per environment. Down sets `lock_timeout` like every other migration and takes no locks. In a W4 rollback EF runs M57's Down first (a no-op), then `20261110013000` (#1259) and `20261110002435` (#1266) as described above.
 

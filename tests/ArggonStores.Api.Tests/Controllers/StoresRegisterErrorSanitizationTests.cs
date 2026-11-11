@@ -68,7 +68,7 @@ public class StoresRegisterErrorSanitizationTests
             await context.SaveChangesAsync();
         }
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig);
         using var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest(SeededSubdomain), JsonOptions);
@@ -83,7 +83,7 @@ public class StoresRegisterErrorSanitizationTests
     {
         await _fixture.ResetDatabaseAsync();
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig);
         using var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest("under_score"), JsonOptions);
@@ -100,7 +100,7 @@ public class StoresRegisterErrorSanitizationTests
     {
         await _fixture.ResetDatabaseAsync();
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig);
         using var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest(subdomain), JsonOptions);
@@ -129,7 +129,7 @@ public class StoresRegisterErrorSanitizationTests
     {
         await _fixture.ResetDatabaseAsync();
 
-        return new IntegrationTestFactory(_fixture.ConnectionString)
+        return new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig)
             .WithWebHostBuilder(builder =>
             {
                 builder.ConfigureServices(services =>

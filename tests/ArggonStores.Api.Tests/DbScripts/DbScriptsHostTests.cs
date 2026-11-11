@@ -3,6 +3,7 @@ using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace ArggonStores.Tests.DbScripts;
 
@@ -90,7 +91,67 @@ public class DbScriptsHostTests
         Assert.Contains("Unknown command: no-such-command", error.ToString());
     }
 
-    internal static Action<IConfigurationBuilder> UseConnection(string connectionString) =>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task RunAsync_MissingOrEmptyConnectionString_Returns1_WithClearMessage(string? connectionString)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = await DbScriptsHost.RunAsync(
+            ["check-missing-store-prices"],
+            output,
+            error,
+            UseConnection(connectionString));
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal(DbScriptsHost.MissingConnectionStringMessage + Environment.NewLine, error.ToString());
+        Assert.Empty(output.ToString());
+    }
+
+    [Fact]
+    public void Host_ForcesValidateOnBuild_EvenInProduction()
+    {
+        // Control: the default Production host does NOT validate on build, so the same
+        // unresolvable singleton builds fine there. That keeps the assertion below meaningful.
+        var plain = Host.CreateApplicationBuilder(["--environment=Production"]);
+        plain.Services.AddSingleton<NeedsUnregisteredDependency>();
+        using (var plainHost = plain.Build())
+            Assert.Equal(Environments.Production, plainHost.Services.GetRequiredService<IHostEnvironment>().EnvironmentName);
+
+        // The real DbScripts builder path rejects it at Build: ValidateOnBuild is on in Production.
+        var ex = Assert.Throws<AggregateException>(() => DbScriptsHost.Build(
+            ["--environment=Production"],
+            UseConnection(UnreachableConnection),
+            services => services.AddSingleton<NeedsUnregisteredDependency>()));
+        Assert.Contains(ex.InnerExceptions, e =>
+            e.Message.Contains(nameof(NeedsUnregisteredDependency), StringComparison.Ordinal)
+            && e.Message.Contains(nameof(IUnregisteredDependency), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Host_ForcesValidateScopes_EvenInProduction()
+    {
+        using var host = DbScriptsHost.Build(["--environment=Production"], UseConnection(UnreachableConnection));
+        Assert.Equal(Environments.Production, host.Services.GetRequiredService<IHostEnvironment>().EnvironmentName);
+        using var scope = host.Services.CreateScope();
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<PosDbContext>());
+
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => host.Services.GetRequiredService<PosDbContext>());
+        Assert.Contains("from root provider", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal interface IUnregisteredDependency;
+
+    internal sealed class NeedsUnregisteredDependency(IUnregisteredDependency dependency)
+    {
+        public IUnregisteredDependency Dependency { get; } = dependency;
+    }
+
+    internal static Action<IConfigurationBuilder> UseConnection(string? connectionString) =>
         configuration => configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:DefaultConnection"] = connectionString
