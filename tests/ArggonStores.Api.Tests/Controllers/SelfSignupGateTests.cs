@@ -361,33 +361,40 @@ public class SelfSignupGateConfigTests
     }
 
     /// <summary>
-    /// Matches a line that <em>sets</em> a gate key, not one that merely mentions it (Reviewer M-A, M-B, L1;
-    /// Security P2/P3). Key = <c>MerchantAgreement:Published</c> or the legacy
+    /// Matches a line that <em>sets</em> a gate key, not one that merely mentions or reads it
+    /// (Reviewer M-A, M-B, L1, L2; Security P2/P3). KEY = <c>MerchantAgreement:Published</c> or the legacy
     /// <c>MerchantAgreement:SelfSignupEnabled</c> (#1299; no longer read, but still must not be set),
-    /// in its <c>:</c> or <c>__</c> form, any case:
-    /// <list type="bullet">
-    /// <item>the key followed by <c>=</c> or <c>:</c> (env/CLI <c>KEY=</c>, <c>--set-env-vars KEY=</c>,
-    /// YAML <c>KEY: v</c>, JSON <c>"KEY": v</c>, one-line <c>{"KEY": true}</c>);</item>
-    /// <item>a quoted key followed by <c>,</c> or <c>]</c>: Aspire <c>.WithEnvironment("KEY", v)</c>,
-    /// <c>context.EnvironmentVariables["KEY"] = v</c>, PowerShell
-    /// <c>[Environment]::SetEnvironmentVariable("KEY", v)</c>, C# <c>Configuration["KEY"] = v</c>
-    /// (not <c>)</c>, so a jq <c>select(.name=="KEY")</c> read-back passes);</item>
-    /// <item>a space-separated CLI switch <c>--KEY true|false|$var</c>;</item>
-    /// <item>an env-list entry (<c>name: KEY</c>, <c>"name": "KEY"</c>);</item>
-    /// <item>one-line nested <c>"MerchantAgreement": { "Published"|"SelfSignupEnabled": v }</c>;</item>
-    /// <item>a nested <c>SelfSignupEnabled:</c> key at the start of a line, after <c>{</c> or <c>,</c>,
-    /// or quoted. A bare nested <c>Published:</c> is too common a word to flag on its own.</item>
+    /// in its <c>:</c> or <c>__</c> form, any case. Each alternative has a must-match case only it catches:
+    /// <list type="number">
+    /// <item>KEY followed by <c>=</c> or <c>:</c>: env/CLI <c>KEY=</c>, <c>--set-env-vars KEY=</c>,
+    /// YAML <c>KEY: v</c>, JSON <c>"KEY": v</c>, one-line <c>{"KEY": true}</c>;</item>
+    /// <item><c>WithEnvironment("KEY", v)</c> / <c>SetEnvironmentVariable("KEY", v)</c> (Aspire AppHost,
+    /// PowerShell, C#). A bare quoted <c>"KEY",</c> is not enough, so jq <c>IN("KEY", ...)</c> lists pass;</item>
+    /// <item>an indexer assignment <c>X["KEY"] = v</c> (<c>Configuration[...]</c>,
+    /// <c>context.EnvironmentVariables[...]</c>); a read or <c>==</c> comparison passes;</item>
+    /// <item>a space-separated switch <c>--KEY true|false|$var</c>;</item>
+    /// <item>an env-list entry <c>name: KEY</c> / <c>"name": "KEY"</c>;</item>
+    /// <item>one-line nested <c>MerchantAgreement: { Published|SelfSignupEnabled: v }</c> (first key);</item>
+    /// <item>a quoted nested <c>"SelfSignupEnabled":</c> at the start of a line (multi-line JSON);</item>
+    /// <item>an unquoted nested <c>SelfSignupEnabled: v</c> YAML line with no trailing <c>,</c> <c>;</c>
+    /// <c>)</c>, so a C# named argument <c>selfSignupEnabled: false,</c> / <c>...);</c> passes;</item>
+    /// <item>a nested <c>SelfSignupEnabled:</c> anywhere inside a one-line <c>{ ... }</c> with no
+    /// parentheses in between, so <c>Run(store, selfSignupEnabled: false)</c> passes.</item>
     /// </list>
-    /// Same approach as #1303's <c>gate_pat</c> in <c>scripts/tests/deploy-gates-yaml.test.sh</c>.
+    /// A bare nested <c>Published:</c> is too common a word to flag on its own; alternative 6 covers it
+    /// under <c>MerchantAgreement</c>. Same approach as #1303's <c>gate_pat</c> in
+    /// <c>scripts/tests/deploy-gates-yaml.test.sh</c>.
     /// </summary>
     private static readonly System.Text.RegularExpressions.Regex GateKey = new(
         @"merchantagreement(?::|__)(?:published|selfsignupenabled)[""']?\s*[:=]"
-        + @"|[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*[,\]]"
+        + @"|(?:withenvironment|setenvironmentvariable)\s*\(\s*[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*,"
+        + @"|\[\s*[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*\]\s*=(?!=)"
         + @"|--merchantagreement(?::|__)(?:published|selfsignupenabled)\s+[""']?(?:true\b|false\b|\$)"
         + @"|\bname[""']?\s*[:=]\s*[""']?merchantagreement(?::|__)(?:published|selfsignupenabled)\b"
         + @"|merchantagreement[""']?\s*:\s*\{\s*[""']?(?:published|selfsignupenabled)[""']?\s*:"
-        + @"|(?:^|[{,])\s*[""']?selfsignupenabled[""']?\s*:"
-        + @"|[""']selfsignupenabled[""']\s*:",
+        + @"|^\s*[""']selfsignupenabled[""']\s*:"
+        + @"|^\s*selfsignupenabled\s*:[^,;)]*$"
+        + @"|\{[^{}()]*?\bselfsignupenabled[""']?\s*:",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
@@ -515,6 +522,11 @@ public class SelfSignupGateConfigTests
     [InlineData("MerchantAgreement: { SelfSignupEnabled: true }")]
     [InlineData("env: { MerchantAgreement__SelfSignupEnabled: 'true' }")]
     [InlineData("[Environment]::SetEnvironmentVariable(\"MerchantAgreement__SelfSignupEnabled\", \"true\", \"Process\")")]
+    // Reviewer L1 (#1299 review 5851780055): pins for the nested alternatives (7, 8, 9).
+    [InlineData("    \"SelfSignupEnabled\": true,")]
+    [InlineData("MerchantAgreement: { TermsVersion: v1, SelfSignupEnabled: true }")]
+    [InlineData("{ \"TermsVersion\": \"v1\", \"SelfSignupEnabled\": true }")]
+    [InlineData("Environment.SetEnvironmentVariable(\"MerchantAgreement__Published\", \"true\");")]
     public void GateKeyMatcher_IsCaseInsensitive_InBothForms(string line)
     {
         Assert.Matches(GateKey, line);
@@ -555,6 +567,17 @@ public class SelfSignupGateConfigTests
     [InlineData("val=$(printenv \"MerchantAgreement__SelfSignupEnabled\")")]
     [InlineData("jq -r '.[] | select(.name==\"MerchantAgreement__Published\") | .value'")]
     [InlineData("echo \"STOP: --MerchantAgreement:SelfSignupEnabled must never be passed\"")]
+    // Reviewer L2: comma-separated key lists, indexer reads/comparisons, C# named arguments.
+    [InlineData("az containerapp show -n api -g rg --query properties.template.containers[0].env -o json | jq -r '.[] | select(.name | IN(\"MerchantAgreement__SelfSignupEnabled\",\"MerchantAgreement__Published\")) | \"\\(.name)=\\(.value)\"'")]
+    [InlineData("jq -r '.[] | select(.name | IN(\"MerchantAgreement__Published\", \"MerchantAgreement__SelfSignupEnabled\")) | .value'")]
+    [InlineData("keys=(\"MerchantAgreement__Published\", \"MerchantAgreement__SelfSignupEnabled\")")]
+    [InlineData("if (cfg[\"MerchantAgreement:Published\"] == \"true\") throw new InvalidOperationException();")]
+    [InlineData("var raw = configuration[\"MerchantAgreement:SelfSignupEnabled\"];")]
+    [InlineData("var opts = new GateOptions(selfSignupEnabled: true);")]
+    [InlineData("    Run(store, selfSignupEnabled: false)")]
+    [InlineData("        selfSignupEnabled: false,")]
+    [InlineData("        selfSignupEnabled: config.Open);")]
+    [InlineData("var opts = new GateOptions(published: true);")]
     public void GateKeyMatcher_IgnoresMentions(string line)
     {
         Assert.Empty(GateSettingLines(line));
