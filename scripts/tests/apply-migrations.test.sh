@@ -509,6 +509,13 @@ rc=$(crp MIGRATE_ONLY=True MIGRATIONS_APPLIED_ACK=True); check "params: migrateO
 crp_pre() { crp RELEASE_PRECHECKS_ONLY=True BUILD_SOURCEBRANCH=refs/heads/master RELEASE_PRECHECKS_PHASE=dayB "$@"; }
 rc=$(crp_pre); check "params: releasePrechecksOnly dayB on master ok" 0 "$rc" 'releasePrechecksOnly=true, phase=dayB, branch=refs/heads/master'
 rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayA); check "params: releasePrechecksOnly dayA on master ok" 0 "$rc" 'phase=dayA'
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayA-post); check "params: releasePrechecksOnly dayA-post on master ok" 0 "$rc" 'phase=dayA-post, branch=refs/heads/master'
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayA-post MIGRATE_ONLY=True); check "params: dayA-post with migrateOnly rejected" 2 "$rc" "releasePrechecksOnly and migrateOnly can't both be set"
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayA-post MIGRATION_TARGET=20261024180000_AddAppDbRole); check "params: dayA-post with a migrationTarget rejected" 2 "$rc" 'cannot be combined with a migrationTarget'
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayA-post MIGRATION_COMMAND_TIMEOUT_OVERRIDE=0); check "params: dayA-post with a timeout override rejected" 2 "$rc" 'cannot be combined with migrationCommandTimeout'
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayA-post API_REVISION_ROLLOUT=on); check "params: dayA-post with an API rollout flag rejected" 2 "$rc" 'cannot be combined with an API rollout flag'
+rc=$(crp_pre "RELEASE_PRECHECKS_PHASE=dayA-post "); check "params: 'dayA-post ' (trailing space) rejected" 2 "$rc" 'releasePrechecksPhase is invalid'
+rc=$(crp RELEASE_PRECHECKS_ONLY=True RELEASE_PRECHECKS_PHASE=dayA-post BUILD_SOURCEBRANCH=refs/heads/dev); check "params: dayA-post on non-master rejected" 2 "$rc" 'only allowed on refs/heads/master'
 rc=$(crp RELEASE_PRECHECKS_ONLY=True RELEASE_PRECHECKS_PHASE=dayB BUILD_SOURCEBRANCH=refs/heads/dev); check "params: releasePrechecksOnly on non-master rejected" 2 "$rc" 'only allowed on refs/heads/master'
 rc=$(crp RELEASE_PRECHECKS_ONLY=True RELEASE_PRECHECKS_PHASE=dayB); check "params: releasePrechecksOnly without branch rejected" 2 "$rc" 'only allowed on refs/heads/master'
 rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayC); check "params: invalid phase rejected" 2 "$rc" 'releasePrechecksPhase is invalid'
