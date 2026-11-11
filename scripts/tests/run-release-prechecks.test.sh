@@ -496,7 +496,7 @@ GA_B="$(cat "$FX/ga_dayb.txt")"; CAR_H="$(cat "$FX/car_healthy.txt")"
 P07_ACC="$(cat "$FX/p07_accepted.txt")"; P07_PASS="$(cat "$FX/p07_pass.txt")"
 D3_H="$(cat "$FX/d3_post_w4.txt")"; D3_H2="$(cat "$FX/d3_post_w4_rerun.txt")"
 W3T_H="$(cat "$FX/w3t_healthy.txt")"; VAL_B="$(cat "$FX/validate_dayb.txt")"; VAL_C="$(cat "$FX/validate_dayc.txt")"
-# The exact 2026-11-11 ADO 1571 false NO-GO: W3T applied, M27 pending, the pre-existing payment row
+# Reconstructed 2026-11-11 ADO 1571 false NO-GO (pinned kit branches): W3T applied, M27 pending, the payment row
 # has a NULL StoreId, so the post-M28 VB1c form FAILs. dayC-w3t-verify must NOT evaluate it.
 VAL_1571="$(cat "$FX/validate_dayc_w3t_pending_fail.txt")"
 DBP=(RELEASE_PRECHECKS_PHASE=dayB-post "GA_OUT=$GA_B" "CAR_OUT=$CAR_H" "POST_OUT=$P07_ACC" "D3_OUT=$D3_H" "VAL_OUT=$VAL_C")
