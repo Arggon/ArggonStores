@@ -155,7 +155,7 @@ HISTORY_HEAD_SQL="SELECT 'head|'||coalesce(max(\"MigrationId\"),'')||'|rows|'||c
 # token). It is a SELECT-only read-only query, and no SQL or query output ever enters a ##vso line.
 PINNED_RD8_SQL_FILE='scripts/db/dayc/rd8-catalog-preview.sql'
 PINNED_RD8_PIN_FILE='scripts/db/dayc/rd8-catalog-preview.sha256'
-PINNED_RD8_SHA='0ca0b87fcae4848ea1baa66b06db2bba930c4df5930d542e57751a47fd7a8b3e'
+PINNED_RD8_SHA='ef935ff1efece83afb12d4d3b9b56f026ecf9ca1f5d37762310171d9df1fea32'
 RD8_LINE_ERE='^rd8\|catalog_rows\|[0-9]+$'
 # A single fixed notification literal for the non-preW3 stages (INFO only; the rows are never a verdict).
 RD8_INFO_NOTICE='##vso[task.complete result=SucceededWithIssues;]'

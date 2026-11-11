@@ -652,6 +652,7 @@ WARGS=(--validate-stage dayB-preW3)
 MUST='R-D8/G-8 preview: 0 catalog rows created after the Day A wave' check "dayB-validate (T-RD8-PRE-OK): preW3 with 0 catalog rows created after Day A passes the preview" 0 "${DBV[@]}"
 MUST="$RD8_NOGO" MUSTNOT='-f [^ ]*/(validate-prechecks|d3-owner-checks)\.sql' check "dayB-validate (T-RD8-PRE): preW3 with catalog rows created after Day A is NO-GO before validate/d3" 1 "${DBV[@]}" 'RD8_OUT=rd8|catalog_rows|3'
 MUST='R-D8 catalog preview \(rc=0, rows=3\)' MUSTNOT='-f [^ ]*/(validate-prechecks|d3-owner-checks)\.sql' check "dayB-validate (T-RD8-PRE): the count is logged before the preW3 NO-GO" 1 "${DBV[@]}" 'RD8_OUT=rd8|catalog_rows|3'
+MUST="$RD8_NOGO" MUSTNOT='-f [^ ]*/(validate-prechecks|d3-owner-checks)\.sql' check "dayB-validate (T-RD8-PRE-ONE): preW3 with exactly one catalog row created after Day A is NO-GO before validate/d3" 1 "${DBV[@]}" 'RD8_OUT=rd8|catalog_rows|1'
 for bad in '' 'rd8|catalog_rows|' 'rd8|catalog_rows|-1' 'rd8|catalog_rows|x' 'RD8|catalog_rows|1' 'rd8|catalog_rows|1 ' 'rd8|catalog_rows|1|x' $'rd8|catalog_rows|1\nrd8|catalog_rows|2'; do
   MUST="$RD8_BAD" MUSTNOT='-f [^ ]*/(validate-prechecks|d3-owner-checks)\.sql' check "dayB-validate (T-RD8-BAD): malformed preview output ${bad@Q} is NO-GO before validate/d3" 1 "${DBV[@]}" "RD8_OUT=$bad"
 done
@@ -663,6 +664,10 @@ for st in dayB-postW3 dayC-run0; do
   if [ "$rc" = 0 ] && [ "$(grep -cF "$RD8_LIT" "$T/out")" = 1 ] && ! grep -qF 'task.logissue type=error' "$T/out" && grep -qF "dayB-validate ($st) passed" "$T/out"; then
     ok "dayB-validate (T-RD8-INFO): $st with rows>0 is INFO only (one SucceededWithIssues literal), never a row verdict"
   else ko "dayB-validate (T-RD8-INFO) $st (exit $rc)"; fi
+  rc="$(run "${DBV[@]}" "HEAD_OUT=$W3H" 'RD8_OUT=rd8|catalog_rows|1')"
+  if [ "$rc" = 0 ] && [ "$(grep -cF "$RD8_LIT" "$T/out")" = 1 ] && ! grep -qF 'task.logissue type=error' "$T/out" && grep -qF "dayB-validate ($st) passed" "$T/out"; then
+    ok "dayB-validate (T-RD8-INFO-ONE): $st with exactly one catalog row is INFO only (one SucceededWithIssues literal), never a row verdict"
+  else ko "dayB-validate (T-RD8-INFO-ONE) $st (exit $rc)"; fi
   rc="$(run "${DBV[@]}" "HEAD_OUT=$W3H" 'RD8_OUT=rd8|catalog_rows|0')"
   if [ "$rc" = 0 ] && ! grep -qF "$RD8_LIT" "$T/out" && grep -qF 'R-D8/G-8 preview: 0 catalog rows created after the Day A wave (INFO only' "$T/out"; then
     ok "dayB-validate (T-RD8-INFO): $st with 0 rows stays GO and emits no notification"

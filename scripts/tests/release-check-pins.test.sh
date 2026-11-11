@@ -53,6 +53,18 @@ for pin in scripts/db/dayc/*.sha256; do
   (cd "$ROOT" && [ "$(grep -c '' "$pin")" = 1 ] && grep -qxE "[0-9a-f]{64}  ${pin%.sha256}\.sql" "$pin" && sha256sum -c --status "$pin") \
     && ok "$pin is one line naming its own path and matches" || ko "$pin"
 done
+# R-D8 preview (Data must-fix 1 on #1313): every relation must be schema-qualified (`public.`), so a
+# session search_path carrying a same-named shadow schema cannot make the G-8 hard gate return a
+# false 0. `single_linker` is a CTE, not a relation. Qualified forms must be present too.
+if grep -Eq '(FROM|JOIN)[[:space:]]+"(Products|Categories|StoreProducts)"' "$ROOT/scripts/db/dayc/rd8-catalog-preview.sql"; then
+  ko "rd8-catalog-preview.sql has an unqualified relation (depends on session search_path)"
+elif grep -qF 'FROM public."StoreProducts"' "$ROOT/scripts/db/dayc/rd8-catalog-preview.sql" \
+     && grep -qF 'FROM public."Categories" c' "$ROOT/scripts/db/dayc/rd8-catalog-preview.sql" \
+     && [ "$(grep -cF 'public."Products"' "$ROOT/scripts/db/dayc/rd8-catalog-preview.sql")" = 4 ]; then
+  ok "rd8-catalog-preview.sql qualifies every relation (public.); no unqualified relation"
+else
+  ko "rd8-catalog-preview.sql public. qualification is incomplete"
+fi
 # The kit manifest line 96 sha for validate-prechecks.sql (2135 kit, not a draft).
 [ "$(const PINNED_VALIDATE_SHA)" = d63c482adf0f049244658a29f9d95f7d1fbf34393d09cf6b71ffdcbe406c0d5e ] && ok "validate-prechecks.sql is the 2135 kit manifest line 96 file (d63c482a)" || ko "validate sha is not d63c482a"
 # Architect M2 (#1313): the approved values are asserted LITERALLY (as #1312 does for its kit shas),
@@ -62,7 +74,7 @@ for lit in PINNED_CAR_SHA:fa3c6c862ebd8fa044fed26cef9d9fb7c839de0cca767da2f42a73
            PINNED_D3_EXACT_SHA:fefa7021bee89f8824433f486568e5fad205d46063ba620eda405581d0a32895 \
            PINNED_D3_SHAPES_SHA:61b8a3bc3367c9bfc66e47d2a969e65dae2efa08c47676fec26d85f85d5f9419 \
            PINNED_SCAN_SHA:25b0123733a40696d30e757cb3bb8457e71c95cb1d50037a6244463f4047fba3 \
-           PINNED_RD8_SHA:0ca0b87fcae4848ea1baa66b06db2bba930c4df5930d542e57751a47fd7a8b3e; do
+           PINNED_RD8_SHA:ef935ff1efece83afb12d4d3b9b56f026ecf9ca1f5d37762310171d9df1fea32; do
   [ "$(const "${lit%%:*}")" = "${lit#*:}" ] && ok "${lit%%:*} is the approved literal ${lit#*:}" || ko "${lit%%:*} is not the approved ${lit#*:}"
 done
 echo "release-check-pins: $pass passed, $fail failed ($pending PENDING placeholder pins)"
