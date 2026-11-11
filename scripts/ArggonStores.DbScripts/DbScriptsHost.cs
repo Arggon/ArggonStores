@@ -122,7 +122,10 @@ internal static class DbScriptsHost
         }
     }
 
-    internal static IHost Build(string[] args, Action<IConfigurationBuilder>? configure = null)
+    internal static IHost Build(
+        string[] args,
+        Action<IConfigurationBuilder>? configure = null,
+        Action<IServiceCollection>? configureServices = null)
     {
         var builder = Host.CreateApplicationBuilder(args);
         builder.Configuration
@@ -147,6 +150,8 @@ internal static class DbScriptsHost
         // ADR-0008 / #1006: PosDbContext requires ITenantContext. Same AddTenantContext()
         // registration as the API host; it starts unset (no store, not platform).
         builder.Services.AddTenantContext();
+        // Tests only: extra registrations, applied last so ValidateOnBuild covers them.
+        configureServices?.Invoke(builder.Services);
         return builder.Build();
     }
 
