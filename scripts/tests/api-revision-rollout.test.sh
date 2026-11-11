@@ -205,6 +205,9 @@ _x() {
   fi
   "$@" </dev/null
 }
+# A successful acked re-run deletes the kept file (Architect H3); rr/rk put run 1's copy back
+# before each case. Defined before rr/rk so their first calls find it (no-op until kept_of sets KB).
+kb_back() { [ -z "${KB:-}" ] || [ -e "$KB" ] || [ ! -f "$T/kb.bak" ] || cp -p "$T/kb.bak" "$KB"; }
 # The helper on its own.
 rr() { reset; kb_back; (cd "$ROOT" && _x env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" STATE="$T/state" AZURE_RESOURCE_GROUP=rg APP_JSON0="$APP_JSON0" DROP_ENTRY_KEEP_DIR="$T/keep" "${@:2}" \
   bash scripts/deploy/api-revision-rollout.sh $1) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
@@ -497,8 +500,6 @@ APP_DONE="$(jq -c --arg o "$OLD" '.properties.configuration.ingress.traffic |= m
 # Architect P-1 / Security P3-C: run 1 keeps its secret-stripped before-state (mode 600, 700 dir,
 # outside the temp dir) BEFORE the PATCH and prints only its path and sha256.
 kept_of() { KB="$(sed -n 's/.*DROP_ENTRY_BEFORE=\([^ ]*\) DROP_ENTRY_BEFORE_SHA=.*/\1/p' "$T/stdout")"; KS="$(sed -n 's/.*DROP_ENTRY_BEFORE_SHA=\([0-9a-f]*\).*/\1/p' "$T/stdout")"; ACK=("DROP_ENTRY_REVERIFIED=$OLD" "DROP_ENTRY_BEFORE=$KB" "DROP_ENTRY_BEFORE_SHA=$KS"); [ ! -f "$KB" ] || cp -p "$KB" "$T/kb.bak"; }
-# A successful acked re-run deletes the kept file (Architect H3); put run 1's copy back for the next case.
-kb_back() { [ -z "${KB:-}" ] || [ -e "$KB" ] || [ ! -f "$T/kb.bak" ] || cp -p "$T/kb.bak" "$KB"; }
 mkdir -p "$T/tmp/k1"; rc=$(rr "$DE" "${DW[@]}" PATCH_EXIT=1 TMPDIR="$T/tmp/k1"); kept_of
 [ "$rc" = 1 ] && [ -f "$KB" ] && [ "$(dirname "$KB")" = "$T/keep" ] && [ -z "$(ls -A "$T/tmp/k1")" ] && grep -q "^az rest --method patch" "$T/log" \
   && ok "drop-entry (P-1/P3-C): run 1 writes the before-state file before the PATCH, outside the trap-cleaned temp dir (kept even when the PATCH fails)" || ko "drop-entry (P-1/P3-C): kept before-state file"
