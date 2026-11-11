@@ -219,13 +219,15 @@ run green-web 0
 run green-web 0 --method squash --delete-branch
 run green-script-change 0 # a green harness on a gate change reaches the merge
 
-# Production environment checks are 2 (Gonzalo approval), 12 (master-only) and 15 (exclusive lock).
+# Prod checks are 2/12/13/14/15 (environment approval, branch control, service-connection
+# approval, variable-group approval, exclusive lock). Pin the Reviewer's wording; do not
+# treat 13/14 as stale (they are live on the service connection and variable group).
 TOTAL=$((TOTAL + 1))
-if grep -q 'checks 2/12/15 still apply' "$GATE" && ! grep -q 'checks 13/14/15' "$GATE"; then
+if grep -q 'checks 2/12/13/14/15 still apply (environment approval 2, branch control 12, service-connection approval 13, variable-group approval 14, exclusive lock 15)' "$GATE"; then
   printf '\n=== stale-env-check-ids (static) ===\n  PASS\n'
   PASSED=$((PASSED + 1))
 else
-  printf '\n=== stale-env-check-ids (static) ===\n  FAIL: merge-pr.sh must say checks 2/12/15, not 13/14/15\n'
+  printf '\n=== stale-env-check-ids (static) ===\n  FAIL: merge-pr.sh must say checks 2/12/13/14/15 still apply (environment approval 2, branch control 12, service-connection approval 13, variable-group approval 14, exclusive lock 15)\n'
   FAILED_CASES+=("stale-env-check-ids")
 fi
 

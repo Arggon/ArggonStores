@@ -225,10 +225,14 @@ first make a run 1 that keeps one: give `api--r1` back its weight-0 entry, then 
 with the deactivate withheld once. `AZ` is the helper's az seam, rehearsal-only (Architect M1): the
 helper refuses a non-default `AZ` under any CI marker and unless `AZURE_RESOURCE_GROUP` starts with
 `rg-arggon-rehearsal-`. The wrapper lives in step 2's private `$APPDIR`, refuses any call that does
-not target `rg-arggon-rehearsal-1280` (exactly one `-g rg-arggon-rehearsal-1280`; never
-`--resource-group` in any form — `--resource-group X`, `--resource-group=X`, or abbreviated
-`--resource-group*` prefixes — and never `-g=X`; never `--subscription` in the space, `=` or
-`--subscription*` forms), refuses `account`, `login` and `logout` regardless of `-g`, and accepts
+not target `rg-arggon-rehearsal-1280`. The only allowed resource-group form is exactly one
+space-form `-g rg-arggon-rehearsal-1280` (the helper emits only that). Concatenated short-option values
+(`-gX`, `-g=X`, `-uX`, `-u=X`) are refused, as is a second `-g`. Long options are an
+exact allowlist (`--url`/`--uri` and their `=` forms, `--output`, `--query`, `--method`,
+`--body`, `--headers`, `--name`, `--revision`, `--revision-weight`, `--yaml`); anything
+else that starts with `--` is refused, including `--resource-group`, `--resource`, `--re`,
+`--subscription`, `--su`, `--ids`, and any other abbreviation. It also refuses `account`,
+`login` and `logout` regardless of `-g`, and accepts
 `az rest` only when `rest` is an exact subcommand token and `--url` / `--uri` / `-u` is
 `https://management.azure.com/subscriptions/<id>/resourceGroups/rg-arggon-rehearsal-1280/providers/...`.
 It passes every other call to the real az, so the
@@ -254,18 +258,22 @@ for a in "$@"; do
     skip=
     continue
   fi
-  n=${a%%=*}
-  case "$n" in
-    --resource-g|--resource-gr|--resource-gro|--resource-grou|--resource-group|--resource-group*) no "$@" ;;
-    --sub|--subs|--subsc|--subscr|--subscri|--subscrip|--subscript|--subscripti|--subscriptio|--subscription|--subscription*) no "$@" ;;
-  esac
+  # Security #1306 P3-1 / Reviewer L1: only exactly one space-form -g <RG> may
+  # name a resource group. Concatenated short-option values (-gX/-uX, including =) are refused.
+  # Long options are an exact allowlist; any other --* (unique-prefix / --ids /
+  # --su / --resource / unlisted abbreviation) is refused. --url/--uri are
+  # allowlisted so az rest can be URL-anchored; concatenated -u is not.
   case "$a" in
-    -g=*) no "$@" ;;
+    -g?*|-u?*) no "$@" ;;
     -g) skip=g ;;
-    --url|--uri|-u) skip=url ;;
-    --url=*|--uri=*|-u=*) url=${a#*=} ;;
-    -o|--output|--query|--method|--body|--headers|--name|-n|--revision|--revision-weight|--yaml|--ids|--resource) skip=val ;;
-    --*=*|--*|-) ;;
+    -u) skip=url ;;
+    -o|-n) skip=val ;;
+    --url|--uri) skip=url ;;
+    --url=*|--uri=*) url=${a#*=} ;;
+    --output|--query|--method|--body|--headers|--name|--revision|--revision-weight|--yaml) skip=val ;;
+    --output=*|--query=*|--method=*|--body=*|--headers=*|--name=*|--revision=*|--revision-weight=*|--yaml=*) ;;
+    --*) no "$@" ;;
+    -) ;;
     *)
       [ -n "$cmd" ] || cmd=$a
       [ "$a" = rest ] && rest=1

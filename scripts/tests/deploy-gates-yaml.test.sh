@@ -164,15 +164,16 @@ done
 grep -q 'APPDIR="$(mktemp -d)"' "$RH" && grep -q 'chmod 700 "$APPDIR"' "$RH" && grep -q "trap 'rm -rf \"\$APPDIR\"' EXIT" "$RH" && ! grep -qE '(^|[ >])app(-r3)?\.yaml' <(tr -d '\r' < "$RH" | grep -v 'APPDIR/app') \
   && ok "rehearsal (Security P3-E): app.yaml / app-r3.yaml only under a mktemp -d dir with chmod 700 and a trap" || ko "rehearsal P3-E app.yaml temp dir"
 grep -q 'secretref:rehearsal-dummy' "$RH" && grep -q 'DUMMY_SECRET' "$RH" && ok "rehearsal (Security P3-A): dummy secret referenced by an env var, checked before/after" || ko "rehearsal P3-A dummy secret"
-# #1298 follow-up: 7d else-branch wording, and the wrapper refuses --resource-group* / --subscription* / account|login|logout and anchors az rest.
+# #1298 follow-up + #1306 P3-1/L1: 7d else-branch wording, and the wrapper uses an
+# exact long-option allowlist, refuses attached -g/-u and unlisted --*, and anchors az rest.
 W="$(tr -d '\r' < "$RH" | sed -n "/<<'WRAP'\$/,/^WRAP\$/p")"
 tr -d '\r' < "$RH" | grep -q 'Stop here, do not run the rest of 7d' \
   && ok "rehearsal 7d else-branch: says stop here, do not run the rest of 7d" || ko "rehearsal 7d else-branch wording"
-printf '%s\n' "$W" | grep -Fq -- '--resource-group*' \
-  && printf '%s\n' "$W" | grep -Fq -- '--subscription*' \
+printf '%s\n' "$W" | grep -Fq -- '-g?*|-u?*' \
+  && printf '%s\n' "$W" | grep -Fq -- '--*) no "$@"' \
   && printf '%s\n' "$W" | grep -Fq 'account|login|logout' \
   && printf '%s\n' "$W" | grep -Fq 'subscriptions/[^/]+/resourceGroups/' \
-  && ok "rehearsal 7d wrapper: refuses --resource-group* / --subscription* / account|login|logout and anchors az rest to ARM /providers/" || ko "rehearsal 7d wrapper pins"
+  && ok "rehearsal 7d wrapper: allowlists exact long flags, refuses attached -g/-u and unlisted --*, account|login|logout, and anchors az rest to ARM /providers/" || ko "rehearsal 7d wrapper pins"
 # Day C admin step / Legal #1299 condition 3 / Security #1299 P2-2: never call public
 # self-signup, never set or toggle either gate key (any letter case, even briefly),
 # and never record draft agreement acceptances. #1305 renames the switch to

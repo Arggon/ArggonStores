@@ -309,6 +309,21 @@ wrefuses "--subscription space form plus rehearsal -g" containerapp show -g "$RR
 wrefuses "--subscription= form plus rehearsal -g" containerapp show --subscription=other -g "$RR" -n api
 wrefuses "abbreviated --sub plus rehearsal -g" containerapp show -g "$RR" -n api --sub other
 wrefuses "--subscription without -g" containerapp show --subscription other -n api
+# Security #1306 P3-1 / Reviewer L1: unique-prefix, attached, --ids, and unlisted
+# long-option forms that az 2.91 would accept after a decoy space-form -g $RR.
+wrefuses "attached -gPROD after decoy rehearsal -g" containerapp show -g "$RR" -gArggonStoresProd -n api
+wrefuses "attached -gPROD before rehearsal -g" containerapp show -gArggonStoresProd -g "$RR" -n api
+wrefuses "--resource space form after decoy rehearsal -g" containerapp show -g "$RR" --resource ArggonStoresProd -n api
+wrefuses "--resource= after decoy rehearsal -g" containerapp show -g "$RR" --resource=ArggonStoresProd -n api
+wrefuses "--resource- after decoy rehearsal -g" containerapp show -g "$RR" --resource- ArggonStoresProd -n api
+wrefuses "--resourc after decoy rehearsal -g" containerapp show -g "$RR" --resourc ArggonStoresProd -n api
+wrefuses "--re after decoy rehearsal -g" containerapp show -g "$RR" --re ArggonStoresProd -n api
+wrefuses "--resource PROD then rehearsal -g (reverse order, still refused)" containerapp show --resource ArggonStoresProd -g "$RR" -n api
+wrefuses "--ids prod ARM id after decoy rehearsal -g" containerapp show -g "$RR" --ids /subscriptions/0/resourceGroups/ArggonStoresProd/providers/Microsoft.App/containerApps/api
+wrefuses "--su subscription after decoy rehearsal -g" containerapp show -g "$RR" -n api --su 11111111-1111-1111-1111-111111111111
+wrefuses "--s unlisted abbreviation after decoy rehearsal -g" containerapp show -g "$RR" -n api --s other
+wrefuses "attached -u prod URL after a rehearsal --url" rest --method get --url "$GOOD" -uhttps://management.azure.com/subscriptions/0/resourceGroups/ArggonStoresProd/providers/Microsoft.App/containerApps/api
+wrefuses "unlisted long option --only-show-errors" containerapp show --only-show-errors -g "$RR" -n api
 # --- account / login / logout, with and without -g
 wrefuses "account show (no -g)" account show
 wrefuses "account show with rehearsal -g" account show -g "$RR"
@@ -319,7 +334,7 @@ wrefuses "login (no -g)" login
 wrefuses "login with rehearsal -g" login -g "$RR"
 wrefuses "logout (no -g)" logout
 wrefuses "logout with rehearsal -g" logout -g "$RR"
-wrefuses "global flag then account (az --only-show-errors account show -g R)" --only-show-errors account show -g "$RR"
+wrefuses "global flag then account (az --output json account show -g R)" --output json account show -g "$RR"
 # --- az rest: exact subcommand token + anchored --url (not a substring)
 wrefuses "az rest URL in another RG" rest --method get --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
 wrefuses "az rest substring URL smuggling /resourceGroups/\$R/ in the query" rest --method get --url "$RU/ArggonStoresProd/x?y=/resourceGroups/$RR/providers/x"
@@ -334,10 +349,16 @@ wallows "az rest --url anchored to the rehearsal RG /providers/" rest --method p
 wallows "az rest --url= equals form, rehearsal RG" rest --method get --url="$GOOD"
 wallows "az rest --uri space form, rehearsal RG" rest --method get --uri "$GOOD"
 wallows "az rest -u rehearsal RG" rest --method get -u "$GOOD"
-wallows "flags first, then rest, with a rehearsal URL" --only-show-errors rest --method get --url "$GOOD"
+wallows "flags first, then rest, with a rehearsal URL" --output json rest --method get --url "$GOOD"
 # unrelated args that only contain the substring "rest" must not be treated as az rest
 wallows "containerapp show --query restore (substring rest is not the subcommand)" containerapp show -g "$RR" -n api --query restore
 wallows "containerapp show -n interest (token is not rest)" containerapp show -g "$RR" -n interest
+# Reviewer L2: cases that fail if the URL ^ anchor, /providers/ required, exact
+# 'rest' token, or dangling-option check is removed.
+wrefuses "az rest URL smuggled after a non-ARM host (anchor ^)" rest --method get --url "https://evil.example/?x=https://management.azure.com/subscriptions/0/resourceGroups/$RR/providers/x"
+wrefuses "az rest URL in the rehearsal RG with a path segment but missing /providers/" rest --method get --url "$RU/$RR/x"
+wallows "containerapp restore (token restore is not rest)" containerapp restore -g "$RR" -n api
+wrefuses "dangling --output after rehearsal -g" containerapp show -g "$RR" -n api --output
 # pass-through + deactivate withhold (existing M1 positives)
 [ "$(wr containerapp show -g $RR -n api --query id -o tsv)" = 0 ] && grep -q "^REAL containerapp show -g $RR" "$T/wraplog" \
   && [ "$(wr rest --method patch --url "$GOOD")" = 0 ] && grep -q '^REAL rest --method patch' "$T/wraplog" \
@@ -404,9 +425,9 @@ grep -q 'salt="$(head -c 32 /dev/urandom' "$ROOT/scripts/deploy/api-revision-rol
 # Architect H2 / Security P3-2: no keep dir inside a git work tree or under /workspace (realpath resolved).
 git init -q "$T/repo" 2>/dev/null; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/repo/keep"); check "drop-entry (H2): keep dir inside a git work tree -> refused before the PATCH" 1 "$rc" 'is inside a git repository \(work tree, .git or bare repo\).*PATCH not sent' "$PATCH|revision deactivate"
 mkdir -p "$T/repo/sub"; ln -sfn "$T/repo/sub" "$T/via-link"; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/via-link/keep"); check "drop-entry (H2): keep dir reached through a symlinked parent into a work tree -> refused (realpath)" 1 "$rc" "-> $T/repo/sub/keep\\) is inside a git repository" "$PATCH|revision deactivate"
-if [ -d /workspace ] && [ -w /workspace ] && WS="$(mktemp -d /workspace/.drop-entry-keep-test.XXXXXX 2>/dev/null)"; then
-# Architect M2 / Security P3-1: inside .git, with GIT_CEILING_DIRECTORIES, a bare repo, a .git in a
-# parent that git doesn't report, and any git error: all refused before the PATCH (fail closed).
+# Architect M2 / Security P3-1 (Reviewer L3: always run, not gated on a writable /workspace):
+# inside .git, with GIT_CEILING_DIRECTORIES, a bare repo, a .git in a parent that git
+# doesn't report, and any git error: all refused before the PATCH (fail closed).
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/repo/.git/kk"); check "drop-entry (M2): keep dir inside <repo>/.git/ -> refused" 1 "$rc" 'is inside a git repository \(work tree, .git or bare repo\).*PATCH not sent' "$PATCH|revision deactivate"
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/repo/ceil" "GIT_CEILING_DIRECTORIES=$T/repo" GIT_DISCOVERY_ACROSS_FILESYSTEM=0); check "drop-entry (M2): repo dir with GIT_CEILING_DIRECTORIES=<repo> set -> still refused" 1 "$rc" 'is inside a git repository \(work tree, .git or bare repo\).*PATCH not sent' "$PATCH|revision deactivate"
 git init -q --bare "$T/bare.git" 2>/dev/null; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/bare.git/kk"); check "drop-entry (M2): keep dir inside a bare repo (no .git entry; git rev-parse --git-dir finds it) -> refused" 1 "$rc" 'is inside a git repository \(work tree, .git or bare repo\).*PATCH not sent' "$PATCH|revision deactivate"
@@ -416,9 +437,10 @@ printf '#!/usr/bin/env bash\necho "fatal: detected dubious ownership in reposito
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/repo/walk" "PATH=$T/bin-git-no:$T/bin:/usr/bin:/bin"); check "drop-entry (M2): git says 'not a git repository' but a parent holds .git -> refused by the parent walk" 1 "$rc" 'is inside a git repository \(work tree, .git or bare repo\).*PATCH not sent' "$PATCH|revision deactivate"
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/keep-gerr" "PATH=$T/bin-git-err:$T/bin:/usr/bin:/bin"); check "drop-entry (M2): git error (dubious ownership) -> refused, fail closed" 1 "$rc" 'git could not tell whether the keep dir .* is inside a git repository \(git exit 128\); refused \(fail closed\). PATCH not sent' "$PATCH|revision deactivate"
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/keep-gno" "PATH=$T/bin-git-no:$T/bin:/usr/bin:/bin"); check "drop-entry (M2): control: outside any repo and git says 'not a git repository' -> accepted" 0 "$rc" 'Before-state deleted'
-# Security P3-4: a relative DROP_ENTRY_KEEP_DIR still prints an absolute DROP_ENTRY_BEFORE.
+# Security P3-4 (Reviewer L3: always run): a relative DROP_ENTRY_KEEP_DIR still prints an absolute DROP_ENTRY_BEFORE.
 REL="$(realpath -m --relative-to="$ROOT" "$T/keep-rel")"; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$REL" DEACT_EXIT=1)
 check "drop-entry (P3-4): relative DROP_ENTRY_KEEP_DIR ($REL) -> DROP_ENTRY_BEFORE printed as an absolute path" 1 "$rc" "DROP_ENTRY_BEFORE=$T/keep-rel/drop-entry-$OLD-"
+if [ -d /workspace ] && [ -w /workspace ] && WS="$(mktemp -d /workspace/.drop-entry-keep-test.XXXXXX 2>/dev/null)"; then
   ln -sfn "$WS" "$T/ws-link"; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/ws-link/keep"); rm -rf -- "$WS"
   check "drop-entry (H2): keep dir that resolves under /workspace -> refused before the PATCH" 1 "$rc" "-> /workspace/.* is under /workspace.*PATCH not sent" "$PATCH|revision deactivate"
 else ok "drop-entry (H2): /workspace not writable here; the under-/workspace refusal is covered by the static check below"; fi
