@@ -367,7 +367,8 @@ public class SelfSignupGateConfigTests
     /// in its <c>:</c> or <c>__</c> form, any case. Each alternative has a must-match case only it catches:
     /// <list type="number">
     /// <item>KEY followed by <c>=</c> or <c>:</c>: env/CLI <c>KEY=</c>, <c>--set-env-vars KEY=</c>,
-    /// YAML <c>KEY: v</c>, JSON <c>"KEY": v</c>, one-line <c>{"KEY": true}</c>;</item>
+    /// YAML <c>KEY: v</c>, JSON <c>"KEY": v</c>, one-line <c>{"KEY": true}</c>; not a shell
+    /// read-with-default <c>${KEY:-false}</c> (Security P3-B);</item>
     /// <item><c>WithEnvironment("KEY", v)</c> / <c>SetEnvironmentVariable("KEY", v)</c> (Aspire AppHost,
     /// PowerShell, C#). A bare quoted <c>"KEY",</c> is not enough, so jq <c>IN("KEY", ...)</c> lists pass;</item>
     /// <item>an indexer assignment <c>X["KEY"] = v</c> (<c>Configuration[...]</c>,
@@ -386,7 +387,7 @@ public class SelfSignupGateConfigTests
     /// <c>scripts/tests/deploy-gates-yaml.test.sh</c>.
     /// </summary>
     private static readonly System.Text.RegularExpressions.Regex GateKey = new(
-        @"merchantagreement(?::|__)(?:published|selfsignupenabled)[""']?\s*[:=]"
+        @"(?<!\$\{)merchantagreement(?::|__)(?:published|selfsignupenabled)[""']?\s*[:=]"
         + @"|(?:withenvironment|setenvironmentvariable)\s*\(\s*[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*,"
         + @"|\[\s*[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*\]\s*=(?!=)"
         + @"|--merchantagreement(?::|__)(?:published|selfsignupenabled)\s+[""']?(?:true\b|false\b|\$)"
@@ -400,10 +401,13 @@ public class SelfSignupGateConfigTests
     /// <summary>
     /// Lines of <paramref name="text"/> that set the gate. Whole-line <c>#</c> and <c>//</c> comments
     /// are skipped (like #1303's guard), so "never set the key" notes and STOP/echo messages
-    /// that only name the key pass.
+    /// that only name the key pass. A line that starts with <c>,</c> is first joined to a previous
+    /// line ending in a quote, so <c>WithEnvironment("KEY"</c> / <c>, "true")</c> split over two
+    /// lines is still caught (Security P3-A).
     /// </summary>
     internal static IReadOnlyList<string> GateSettingLines(string text) =>
-        text.Split('\n')
+        LeadingCommaAfterQuote.Replace(text, "$1,")
+            .Split('\n')
             .Select(l => l.TrimEnd('\r'))
             .Where(l =>
             {
@@ -412,6 +416,10 @@ public class SelfSignupGateConfigTests
             })
             .Where(l => GateKey.IsMatch(l))
             .ToList();
+
+    private static readonly System.Text.RegularExpressions.Regex LeadingCommaAfterQuote = new(
+        @"([""'])[ \t]*\r?\n\s*,",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static readonly HashSet<string> SkippedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -578,6 +586,11 @@ public class SelfSignupGateConfigTests
     [InlineData("        selfSignupEnabled: false,")]
     [InlineData("        selfSignupEnabled: config.Open);")]
     [InlineData("var opts = new GateOptions(published: true);")]
+    // Security P3-B (#1299 comment 6783539196): JMESPath and shell read-backs.
+    [InlineData("az containerapp show -n api -g rg --query \"properties.template.containers[0].env[?name=='MerchantAgreement__SelfSignupEnabled'].value\" -o tsv")]
+    [InlineData("az containerapp show -n api -g rg --query \"properties.template.containers[0].env[?name=='MerchantAgreement__Published'].value\" -o tsv")]
+    [InlineData("open=\"${MerchantAgreement__SelfSignupEnabled:-false}\"")]
+    [InlineData("[ \"${MerchantAgreement__Published:-false}\" = false ] || { echo STOP; exit 1; }")]
     public void GateKeyMatcher_IgnoresMentions(string line)
     {
         Assert.Empty(GateSettingLines(line));
@@ -616,6 +629,16 @@ public class SelfSignupGateConfigTests
 
     /// <summary>The per-file check <see cref="DeploySurfaces_DoNotSetSelfSignupGate"/> applies.</summary>
     private static bool SetsGate(string path) => GateSettingLines(File.ReadAllText(path)).Count > 0;
+
+    /// <summary>Security P3-A: a line break before the comma still counts as a setting.</summary>
+    [Theory]
+    [InlineData("api.WithEnvironment(\"MerchantAgreement__SelfSignupEnabled\"\n    , \"true\");")]
+    [InlineData("api.WithEnvironment(\"MerchantAgreement__Published\"\r\n    , \"true\");")]
+    [InlineData("[Environment]::SetEnvironmentVariable('MerchantAgreement__Published'  \n,'true')")]
+    public void GateSettingLines_CatchesLineBreakBeforeComma(string text)
+    {
+        Assert.Single(GateSettingLines(text));
+    }
 
     [Fact]
     public void DeploySurfaces_DoNotSetSelfSignupGate()
