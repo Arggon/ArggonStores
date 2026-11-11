@@ -1,3 +1,4 @@
+using ArggonStores.Infrastructure.Tenancy;
 using Microsoft.Extensions.Logging;
 using ArggonStores.Tests.Common;
 using ArggonStores.Application.Orders;
@@ -41,6 +42,11 @@ public class WebhookEventProcessorUnitTests
         return resolver;
     }
 
+    private static IMercadoPagoPaymentVerifier CreateVerifier(IStoreMercadoPagoResolver? resolver = null) =>
+        new MercadoPagoPaymentVerifier(
+            resolver ?? CreateResolver().Object,
+            Options.Create(new PosSettings { CurrencyCode = Currency }));
+
     private static WebhookEventProcessor NewProcessor(
         IMercadoPagoPaymentReader paymentReader,
         IOrderService orderService,
@@ -50,8 +56,7 @@ public class WebhookEventProcessorUnitTests
             paymentReader,
             orderService,
             webhookEventRepository,
-            resolver ?? CreateResolver().Object,
-            Options.Create(new PosSettings { CurrencyCode = Currency }),
+            CreateVerifier(resolver),
             NullLogger<WebhookEventProcessor>.Instance);
 
     private static WebhookEventProcessor CreateProcessor(
@@ -164,8 +169,7 @@ public class WebhookEventProcessorUnitTests
             paymentReader.Object,
             orderService.Object,
             webhookEventRepository.Object,
-            CreateResolver().Object,
-            Options.Create(new PosSettings()),
+            CreateVerifier(),
             logger);
         var webhookEvent = BuildClaimedWebhookEvent();
         var orderId = Guid.NewGuid();
@@ -228,8 +232,7 @@ public class WebhookEventProcessorUnitTests
             paymentReader.Object,
             orderService.Object,
             webhookEventRepository.Object,
-            CreateResolver().Object,
-            Options.Create(new PosSettings()),
+            CreateVerifier(),
             NullLogger<WebhookEventProcessor>.Instance);
         var webhookEvent = BuildClaimedWebhookEvent();
         var orderId = Guid.NewGuid();
@@ -251,10 +254,124 @@ public class WebhookEventProcessorUnitTests
             Times.Once);
     }
 
+    // ── #749 refunds, chargebacks, mediation, partial refunds ───────
+
+    [Theory]
+    [InlineData("refunded", PaymentReversal.Refunded, EcommerceOrderStatus.Paid)]
+    [InlineData("charged_back", PaymentReversal.ChargedBack, EcommerceOrderStatus.Paid)]
+    [InlineData("in_mediation", PaymentReversal.InMediation, EcommerceOrderStatus.Paid)]
+    [InlineData("refunded", PaymentReversal.Refunded, EcommerceOrderStatus.PendingPayment)]
+    [InlineData("charged_back", PaymentReversal.ChargedBack, EcommerceOrderStatus.Refunded)]
+    public async Task Process_Reversal_IsAppliedAndProcessed_NotDeadLettered(string providerStatus, PaymentReversal expected, EcommerceOrderStatus orderStatus)
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var webhookEventRepository);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment(providerStatus, orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId, status: orderStatus));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(WebhookEventStatus.Processed, webhookEvent.Status);
+        orderService.Verify(
+            s => s.ApplyPaymentReversalAsync(orderId, PaymentReference, expected, providerStatus, It.IsAny<decimal?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        orderService.Verify(s => s.UpdatePaymentStatusAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+        webhookEventRepository.Verify(r => r.SaveOutcomeAsync(webhookEvent, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Process_ApprovedWithRefundedAmount_OnPaidOrder_IsPartialRefund()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out _);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+        var payment = BuildPayment("approved", orderId);
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MercadoPagoPaymentDetails
+            {
+                Id = payment.Id,
+                Status = payment.Status,
+                ExternalReference = payment.ExternalReference,
+                TransactionAmount = payment.TransactionAmount,
+                TransactionAmountRefunded = 30m,
+                CurrencyId = payment.CurrencyId,
+                CollectorId = payment.CollectorId
+            });
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId, status: EcommerceOrderStatus.Paid));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.True(result.Succeeded);
+        orderService.Verify(
+            s => s.ApplyPaymentReversalAsync(orderId, PaymentReference, PaymentReversal.PartialRefund, "approved", 30m, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task Process_Reversal_OrderConcurrencyException_IsRetryable_NotDeadLettered()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var webhookEventRepository);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("refunded", orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId, status: EcommerceOrderStatus.Paid));
+        orderService
+            .Setup(s => s.ApplyPaymentReversalAsync(orderId, PaymentReference, PaymentReversal.Refunded, "refunded", It.IsAny<decimal?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OrderConcurrencyException("lost the restore race"));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.False(result.Succeeded);
+        Assert.True(result.IsRetryableFailure);
+        Assert.NotEqual(WebhookEventStatus.Failed, webhookEvent.Status);
+        Assert.NotEqual(WebhookEventStatus.Processed, webhookEvent.Status);
+        webhookEventRepository.Verify(r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Process_InMediation_OnPendingOrder_KeepsPendingMapping()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out _);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("in_mediation", orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPendingPaymentOrder(orderId));
+
+        await processor.ProcessAsync(webhookEvent);
+
+        orderService.Verify(
+            s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, PaymentStatus.Pending.ToString(), "in_mediation", It.IsAny<CancellationToken>()),
+            Times.Once);
+        orderService.Verify(
+            s => s.ApplyPaymentReversalAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<PaymentReversal>(), It.IsAny<string?>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
     // ── Permanent failures ──────────────────────────────────────────
 
     [Theory]
-    [InlineData("charged_back")]
+    [InlineData("authorized_unknown")]
     [InlineData("")]
     public async Task Process_UnmappedStatus_MarksFailedPermanently(string providerStatus)
     {
@@ -529,7 +646,8 @@ public class WebhookEventProcessorUnitTests
             saleService.Object,
             stockVersionService.Object,
             new Mock<IOrderChangedPublisher>().Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            new TenantContext(NullLogger<TenantContext>.Instance));
 
         var processor = NewProcessor(paymentReader.Object, realOrderService, webhookEventRepository.Object);
 
@@ -547,7 +665,7 @@ public class WebhookEventProcessorUnitTests
             .ReturnsAsync(order);
         // First delivery locks a PendingPayment row; the replay locks the now-Paid row.
         orderRepository
-            .SetupSequence(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .SetupSequence(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.PendingPayment)
             .ReturnsAsync(EcommerceOrderStatus.Paid);
         unitOfWork
@@ -805,7 +923,7 @@ public class WebhookEventProcessorUnitTests
             .ReturnsAsync(paidByWinner);
         // The row lock taken inside the transaction sees the winner's committed Paid.
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.Paid);
         unitOfWork
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
@@ -865,7 +983,7 @@ public class WebhookEventProcessorUnitTests
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.Cancelled);
         unitOfWork
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
@@ -897,7 +1015,7 @@ public class WebhookEventProcessorUnitTests
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((EcommerceOrderStatus?)null);
         unitOfWork
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
@@ -940,7 +1058,7 @@ public class WebhookEventProcessorUnitTests
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => BuildPendingPaymentOrder(orderId));
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.PendingPayment);
         // Reserved order: the paid transition consumes the reservation.
         orderRepository
@@ -985,7 +1103,8 @@ public class WebhookEventProcessorUnitTests
             saleService.Object,
             new Mock<IStockVersionService>().Object,
             new Mock<IOrderChangedPublisher>().Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            new TenantContext(NullLogger<TenantContext>.Instance));
         return (service, orderRepository, unitOfWork, saleService);
     }
 
@@ -1022,8 +1141,20 @@ public class WebhookEventProcessorUnitTests
         ];
         order.PaymentTransactions =
         [
-            new PaymentTransaction(Guid.NewGuid(), orderId, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow)
+            new PaymentTransaction(Guid.NewGuid(), storeId ?? StoreId, orderId, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow)
         ];
         return order;
     }
+
+    [Fact]
+    public void MercadoPagoRateLimitedException_IsTransient_ForWebhookRetry()
+    {
+        var method = typeof(WebhookEventProcessor).GetMethod(
+            "IsTransient",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        Assert.NotNull(method);
+        var result = (bool)method!.Invoke(null, [new MercadoPagoRateLimitedException("429", TimeSpan.FromSeconds(1), 429)])!;
+        Assert.True(result);
+    }
+
 }

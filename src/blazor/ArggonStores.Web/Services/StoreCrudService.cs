@@ -1,5 +1,6 @@
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Store;
+using ArggonStores.Web.Models;
 
 namespace ArggonStores.Web.Services;
 
@@ -14,28 +15,12 @@ public class StoreCrudService : IStoreCrudService
         _cache = cache;
     }
 
-    private static readonly QueryOptions StoreListOptions = new()
-    {
-        StaleTime = TimeSpan.FromMinutes(5),
-        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30),
-        RetryCount = 2,
-    };
-
     private static readonly QueryOptions StoreDetailOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(2),
         AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15),
         RetryCount = 2,
     };
-
-    public Task<QueryResult<List<StoreSummaryDto>>> GetStoresAsync(CancellationToken ct = default)
-    {
-        var key = QueryKeys.Stores();
-        return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<List<StoreSummaryDto>>("/api/stores", ct),
-            StoreListOptions,
-            ct);
-    }
 
     public Task<QueryResult<StoreDto>> GetStoreAsync(Guid id, CancellationToken ct = default)
     {
@@ -46,25 +31,32 @@ public class StoreCrudService : IStoreCrudService
             ct);
     }
 
-    public Task<QueryResult<StoreDto>> GetStoreBySubdomainAsync(string subdomain, CancellationToken ct = default)
-    {
-        var key = QueryKeys.StoreBySubdomain(subdomain);
-        return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<StoreDto>($"/api/stores/subdomain/{subdomain}", ct),
-            StoreDetailOptions,
-            ct);
-    }
-
-    public Task<StoreDto> CreateStoreAsync(CreateStoreDto request, CancellationToken ct = default)
-    {
-        _cache.InvalidateByPrefix("stores");
-        return _apiClient.PostAsync<StoreDto>("/api/stores", request, ct);
-    }
-
     public Task<RegisterStoreResponseDto> RegisterStoreAsync(CreateStoreDto request, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("stores");
         return _apiClient.PublicPostAsync<RegisterStoreResponseDto>("/api/stores/register", request, ct);
+    }
+
+    public Task<MerchantAgreementCurrentVersionsDto> GetAgreementVersionsAsync(string? locale = null, CancellationToken ct = default)
+    {
+        var q = string.IsNullOrWhiteSpace(locale) ? "" : $"?locale={Uri.EscapeDataString(locale)}";
+        return _apiClient.PublicGetAsync<MerchantAgreementCurrentVersionsDto>($"/api/stores/agreement-versions{q}", ct);
+    }
+
+    public Task<MerchantAgreementAcceptanceStatusDto> GetAgreementAcceptanceAsync(Guid storeId, CancellationToken ct = default)
+        => _apiClient.GetAsync<MerchantAgreementAcceptanceStatusDto>($"/api/stores/{storeId}/agreement-acceptance", ct);
+
+    public async Task<MerchantAgreementAcceptedDocumentDto?> GetAcceptedTermsDocumentAsync(Guid storeId, CancellationToken ct = default)
+    {
+        try
+        {
+            return await _apiClient.GetAsync<MerchantAgreementAcceptedDocumentDto>(
+                $"/api/stores/{storeId}/agreement-acceptance/terms", ct);
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            return null;
+        }
     }
 
     public Task<StoreDto> UpdateStoreAsync(Guid id, UpdateStoreDto request, CancellationToken ct = default)

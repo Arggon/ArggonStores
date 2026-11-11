@@ -1,0 +1,8 @@
+#!/bin/bash
+# Run a heavy build/test one at a time across all bots. Re-entrant: nested calls reuse the held lock.
+# Build servers (MSBuild node reuse, VBCSCompiler) are disabled so no daemon inherits and holds the lock.
+export MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0 UseSharedCompilation=false
+export PATH="/workspace/.dotnet:$PATH" DOTNET_ROOT=/workspace/.dotnet
+if [ -n "$HEAVY_LOCK_HELD" ]; then exec "$@"; fi
+export HEAVY_LOCK_HELD=1
+exec flock /tmp/heavy-build.lock nice -n 10 "$@"

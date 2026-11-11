@@ -1,0 +1,100 @@
+# Consent and data-subject rights notice (Ley 25.326) (draft)
+
+> **Draft — not in force in production.** Framework text for data subjects (shoppers, store staff and, where applicable, the Merchant as a person). Subject to licensed Argentine lawyer review. Complements `/privacy` and the [inventory](personal-data-inventory.md).
+>
+> Draft version: `2026-10-28-draft-741`. Last updated: 29/10/2026 (America/Buenos_Aires).
+
+**This is not legal advice.** Spanish text in `docs/es-AR/legal/aviso-consentimiento-y-derechos.md` is authoritative on conflict.
+
+---
+
+## 1. Controller
+
+The controller of ArggonStores' **own** databases (marketplace shopper accounts, store staff accounts, store and SaaS subscription data) is the **holder of the ArggonStores CUIT**.
+
+- Legal name, CUIT and domicile: *TODO (CUIT holder, #739/#741) — to be completed before publication.*
+- National Database Registry (AAIP) number: *TODO (#741) — administrative filing by the CUIT holder via TAD; do not invent a number.*
+- Rights channel: `/contact` (a privacy email will be published when available).
+
+For **Merchant end-customer** data in POS / storefront, the Merchant is **controller** and ArggonStores acts as **processor** under the [Merchant Agreement](merchant-agreement.md) and [Annex A](data-processing-annex.md) (#744).
+
+---
+
+## 2. Purposes and information (art. 6)
+
+| Purpose | Typical data | Character |
+|---|---|---|
+| Create and manage shopper or store-staff accounts | Name, email, phone, credentials | Required for the service |
+| Process orders and delivery / pickup | Order and shipping data | Required to fulfil the order |
+| Bill the Merchant's SaaS subscription | Merchant identity, plan, payment metadata (no PAN/CVV) | Required for the SaaS contract |
+| Platform tax duties | Minimum billing data | Legal duty (hypothesis; contador) |
+| Security / abuse prevention | Session tokens, device fingerprint | Required / **TODO (lawyer):** exact basis |
+
+**TODO (product / lawyer):** field-by-field mandatory vs optional inventory (also open in `/privacy`).
+
+Refusal to supply required data prevents completing registration, an order, or store signup.
+
+---
+
+## 3. Consent
+
+3.1. Processing rests, as applicable, on performance of the contractual / service relationship, legal duties and, where the law requires it, the data subject's **free, informed and express consent** (Ley 25.326 arts. 5–6).
+
+3.2. **Intended acceptance standard** (product / eng — checkboxes not yet wired on `dev`; see also #1004 for Merchant Terms/DPA). When creating an account, the data subject / Merchant:
+
+1. acknowledges having read the [Privacy Policy](/privacy) (Ley 25.326 art. 6 information);
+2. accepts the [Terms of Service](/terms) (contractual relationship);
+3. **only if** a purpose requires specific consent (e.g. Platform marketing or an international transfer based solely on consent), ticks a **separate**, unchecked box with that purpose's text.
+
+Purposes necessary to provide the service and meet legal duties are disclosed in `/privacy` and are not conditioned on a single generic “consent”. ArggonStores does **not** seek Platform marketing consent toward Merchant customers today (Annex A). A single “I accept Privacy and Terms” tick must **not** be the sole art. 5 consent for the Brazil South transfer.
+
+3.3. Consent for other purposes (e.g. Platform marketing to the Merchant's customers) is **not** sought today; Annex A states those data are not used for unrelated Platform marketing.
+
+---
+
+## 4. Access, rectification and deletion (arts. 14–16)
+
+| Right | Statutory response time (toward the controller) | How to exercise (ArggonStores own databases) |
+|---|---|---|
+| **Access** (art. 14) | Within **ten (10) calendar days** | Account profile (edit today; **export: TODO #742**) or `/contact` |
+| **Rectification** (art. 16) | Within **five (5) business days** | Profile / `/contact` |
+| **Deletion / update** (art. 16) | Within **five (5) business days** | `/contact` (**account delete: TODO #742**; fiscal-archive limits) |
+
+For Merchant customer data under Annex A, data subjects should contact the **Merchant** first. ArggonStores will assist within product capabilities (Annex A §A.9).
+
+Merchant data export promised in Terms still has **no endpoint/UI on `dev`** (#1002).
+
+---
+
+## 5. Recipients and international transfers
+
+- **Stores** involved in an order (data needed to fulfil it).
+- **Mercado Pago** (payments and subscription preapproval); no PAN/CVV on ArggonStores infra.
+- **Microsoft Azure**, production region **Brazil South**. Brazil is not an AAIP adequate country. The art. 12 transfer is covered by contractual clauses under Disp. **60-E/2016** Annex II and/or AAIP Res. **198/2023**, plus Microsoft's DPA, once executed by counsel (**TODO lawyer / prod blocker:** execute; if the contract differs from the model, present to AAIP within 30 calendar days).
+  - **Merchant end-customers** (POS / storefront): Merchant (controller) → ArggonStores (processor, Annex A) → Azure Brazil South (sub-processor); the Merchant authorizes that path via the DPA.
+  - **Platform-own databases** (marketplace shoppers, store staff, SaaS billing): the CUIT holder (controller) transfers to Azure under the Platform's own clauses / Microsoft DPA; the Merchant Annex A does **not** by itself cover that path.
+
+See the [inventory](personal-data-inventory.md). Geo-redundant backup: **not enabled** (#940).
+
+---
+
+## 6. Supervisory authority (AAIP)
+
+THE AGENCY FOR ACCESS TO PUBLIC INFORMATION, as the Control Body of Law No. 25.326, has the power to handle complaints and claims filed by those whose rights are affected by non-compliance with personal data protection rules.
+
+More information: https://www.argentina.gob.ar/aaip/datospersonales  
+(legend required by AAIP Res. 14/2018; also reproduced in `/privacy`).
+
+---
+
+## 7. Retention (summary)
+
+- Merchant operational data after suspension for end-of-trial without payment method: **90 days**, with ≥7 days' notice before operational deletion (Terms/Privacy policy; **TODO eng:** job #1003).
+- Platform Factura C / NC fiscal archive: **ten (10) years**.
+- Marketplace shopper data: while the account is active and for order, claim and legal periods; account deletion **TODO #742**.
+
+---
+
+## 8. Status
+
+Draft until lawyer review, AAIP registration (#741), CUIT-holder identity (#739) and the product TODOs above ship.

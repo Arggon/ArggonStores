@@ -4,6 +4,7 @@
 @using ArggonStores.Web.Components.UI
 @using ArggonStores.Web.Models
 @inject IStoreCustomerService CustomerService
+@inject IStoreAccessState StoreAccess
 
 <PageTitle>Clientes - ArggonStores Manager</PageTitle>
 
@@ -23,10 +24,13 @@
                    placeholder="Buscar por nombre, DNI/CUIT, email o teléfono"
                    aria-label="Buscar clientes"
                    class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5 sm:w-80" />
-            <button data-testid="customers-new" @onclick="OpenCreate"
-                    class="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-primary text-on-primary text-sm font-semibold rounded-xl hover:bg-primary-container transition-colors">
-                <span class="material-symbols-outlined text-[20px]">person_add</span> Nuevo cliente
-            </button>
+            @if (CanMutateCatalog)
+            {
+                <button data-testid="customers-new" @onclick="OpenCreate"
+                        class="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-primary text-on-primary text-sm font-semibold rounded-xl hover:bg-primary-container transition-colors">
+                    <span class="material-symbols-outlined text-[20px]">person_add</span> Nuevo cliente
+                </button>
+            }
         </div>
     </div>
 
@@ -44,7 +48,7 @@
     {
         <div data-testid="customers-empty">
             <EmptyState Icon="group" Title="@(string.IsNullOrWhiteSpace(search) ? "Todavía no tenés clientes" : "Sin resultados")"
-                        Description="@(string.IsNullOrWhiteSpace(search) ? "Agregá tu primer cliente con «Nuevo cliente»." : "Probá con otra búsqueda.")" />
+                        Description="@(string.IsNullOrWhiteSpace(search) ? (CanMutateCatalog ? "Agregá tu primer cliente con «Nuevo cliente»." : "Cuando agregues tu primer cliente, va a aparecer acá.") : "Probá con otra búsqueda.")" />
         </div>
     }
     else
@@ -87,12 +91,15 @@
                                     <button data-testid="customer-history-open" @onclick="() => OpenHistory(c)" class="p-2 hover:bg-surface-container-high rounded-lg" title="Historial de compras" aria-label="@($"Historial de compras de {c.FullName}")">
                                         <span class="material-symbols-outlined text-on-surface-variant text-[20px]">receipt_long</span>
                                     </button>
-                                    <button @onclick="() => OpenEdit(c)" class="p-2 hover:bg-surface-container-high rounded-lg" title="Editar" aria-label="@($"Editar {c.FullName}")">
-                                        <span class="material-symbols-outlined text-on-surface-variant text-[20px]">edit</span>
-                                    </button>
-                                    <button @onclick="() => deleting = c" class="p-2 hover:bg-surface-container-high rounded-lg" title="Eliminar" aria-label="@($"Eliminar {c.FullName}")">
-                                        <span class="material-symbols-outlined text-error text-[20px]">delete</span>
-                                    </button>
+                                    @if (CanMutateCatalog)
+                                    {
+                                        <button @onclick="() => OpenEdit(c)" class="p-2 hover:bg-surface-container-high rounded-lg" title="Editar" aria-label="@($"Editar {c.FullName}")">
+                                            <span class="material-symbols-outlined text-on-surface-variant text-[20px]">edit</span>
+                                        </button>
+                                        <button @onclick="() => deleting = c" class="p-2 hover:bg-surface-container-high rounded-lg" title="Eliminar" aria-label="@($"Eliminar {c.FullName}")">
+                                            <span class="material-symbols-outlined text-error text-[20px]">delete</span>
+                                        </button>
+                                    }
                                 </td>
                             </tr>
                         }
@@ -134,9 +141,9 @@
             }
         </div>
         <div class="flex gap-4 mt-6">
-            <button @onclick="CloseForm" class="flex-1 px-5 py-3 bg-surface-container-high text-on-surface font-medium rounded-xl">Cancelar</button>
+            <button @onclick="CloseForm" class="flex-1 px-5 py-3 text-on-surface-variant font-medium rounded-lg hover:bg-surface-container-high">Cancelar</button>
             <button data-testid="customer-save" @onclick="Save" disabled="@saving"
-                    class="flex-1 px-5 py-3 bg-primary text-on-primary font-medium rounded-xl disabled:opacity-50">Guardar</button>
+                    class="flex-1 px-5 py-3 bg-primary text-on-primary font-medium rounded-xl hover:bg-primary-container disabled:opacity-50">Guardar</button>
         </div>
     }
 </ModalSheet>
@@ -188,14 +195,18 @@
     {
         <p class="text-on-surface">¿Querés eliminar a <strong>@deleting.FullName</strong>? No se borran sus pedidos.</p>
         <div class="flex gap-4 mt-6">
-            <button @onclick="() => deleting = null" class="flex-1 px-5 py-3 bg-surface-container-high text-on-surface font-medium rounded-xl">Cancelar</button>
+            <button @onclick="() => deleting = null" class="flex-1 px-5 py-3 text-on-surface-variant font-medium rounded-lg hover:bg-surface-container-high">Cancelar</button>
             <button data-testid="customer-delete-confirm" @onclick="ConfirmDelete" disabled="@saving"
-                    class="flex-1 px-5 py-3 bg-error text-white font-medium rounded-xl disabled:opacity-50">Eliminar</button>
+                    class="flex-1 px-5 py-3 bg-error text-on-error font-medium rounded-lg hover:bg-error/90 disabled:opacity-50">Eliminar</button>
         </div>
     }
 </ModalSheet>
 
 @code {
+    // 973 S2b follow-up: customer writes are CatalogMutate (API 403s in read-only
+    // states); hide the affordances and keep the list/search/history view.
+    private bool CanMutateCatalog => StoreAccess.CanMutateCatalog;
+
     private const string InputClass = "w-full px-4 py-3 bg-surface-container-high border border-transparent rounded-xl text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/50";
 
     private List<StoreCustomerDto>? customers;
@@ -256,6 +267,8 @@
 
     private void OpenCreate()
     {
+        if (!CanMutateCatalog) return;
+
         editingId = null;
         formError = null;
         editing = new SaveStoreCustomerRequest();
@@ -263,6 +276,8 @@
 
     private void OpenEdit(StoreCustomerDto c)
     {
+        if (!CanMutateCatalog) return;
+
         editingId = c.Id;
         formError = null;
         editing = new SaveStoreCustomerRequest { FullName = c.FullName, DocumentNumber = c.DocumentNumber, Email = c.Email, Phone = c.Phone, Notes = c.Notes };
@@ -276,6 +291,7 @@
 
     private async Task Save()
     {
+        if (!CanMutateCatalog) return;
         if (editing == null) return;
         if (string.IsNullOrWhiteSpace(editing.FullName))
         {
@@ -311,6 +327,7 @@
 
     private async Task ConfirmDelete()
     {
+        if (!CanMutateCatalog) return;
         if (deleting == null) return;
         saving = true;
         try

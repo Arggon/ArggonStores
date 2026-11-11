@@ -19,6 +19,17 @@
     <InternalsVisibleTo Include="ArggonStores.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+        <EmbeddedResource Include="..\..\..\docs\legal\constancia-art10ter.es-AR.md"
+                      Link="Billing\Constancia\constancia-art10ter.md"
+                      LogicalName="ArggonStores.Application.Billing.Constancia.constancia-art10ter.es-AR.md"
+                      WithCulture="false" />
+        <EmbeddedResource Include="..\..\..\docs\legal\acuse-pedido.es-AR.md"
+                      Link="Billing\Constancia\acuse-pedido.md"
+                      LogicalName="ArggonStores.Application.Billing.Constancia.acuse-pedido.es-AR.md"
+                      WithCulture="false" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

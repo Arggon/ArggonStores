@@ -109,6 +109,7 @@ builder.Services.AddSingleton<IAuthState, AuthState>();
 // TokenManager — the subscription that keeps OnRefreshNeeded from being dead code.
 builder.Services.AddSingleton<ProactiveTokenRefresher>();
 builder.Services.AddScoped<IApiClient, ApiClient>();
+builder.Services.AddScoped<IStoreAccessState, StoreAccessState>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IFeatureFlags, FeatureFlags>();
 // Singleton: consumed by singleton AuthState (see note above).
@@ -120,6 +121,9 @@ builder.Services.AddScoped<IStoreProductClientService, StoreProductClientService
 builder.Services.AddScoped<IStoreInventoryClientService, StoreInventoryClientService>();
 builder.Services.AddScoped<IStorePricingClientService, StorePricingClientService>();
 builder.Services.AddScoped<IMarketplaceClientService, MarketplaceClientService>();
+builder.Services.AddScoped<ISubscriptionBillingClient, SubscriptionBillingClient>();
+builder.Services.AddScoped<IReceptorBillingClient, ReceptorBillingClient>();
+builder.Services.AddScoped<IReceptorBillingState, ReceptorBillingState>();
 builder.Services.AddScoped<ICartState, PosCartState>();
 builder.Services.AddScoped<IPosQuickAddService, PosQuickAddService>();
 builder.Services.AddScoped<IProductService, ProductService>();
@@ -141,6 +145,7 @@ builder.Services.AddScoped<IAddressService, AddressService>();
 builder.Services.AddScoped<ICustomerAccountClient, CustomerAccountClient>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IReportService, ReportService>();
+builder.Services.AddScoped<IMerchantDataExportClient, MerchantDataExportClient>();
 builder.Services.AddScoped<IStoreCustomerService, StoreCustomerService>();
 builder.Services.AddScoped<IPaymentPreferenceService, PaymentPreferenceService>();
 builder.Services.AddScoped<IBarcodeScanService, BarcodeScanService>();

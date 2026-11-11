@@ -1,4 +1,5 @@
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -29,17 +30,20 @@ public class MercadoPagoHealthCheck : IHealthCheck
         try
         {
             await using var scope = _scopeFactory.CreateAsyncScope();
+            using var platformScope = scope.ServiceProvider.GetRequiredService<ITenantContext>()
+                .RunAsPlatform("health-mercadopago");
             var dbContext = scope.ServiceProvider.GetRequiredService<PosDbContext>();
             var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
 
-            var enabledStores = await dbContext.StoreSettings
+            // The settings query hits the DB too, so it gets the same bound (#829 follow-up).
+            var enabledStores = await HealthCheckTimeout.RunAsync(ct => dbContext.StoreSettings
                 .Where(settings => settings.MercadoPagoEnabled == true)
                 .Select(settings => new
                 {
                     settings.StoreId,
                     settings.MercadoPagoAccessTokenEncrypted
                 })
-                .ToListAsync(cancellationToken);
+                .ToListAsync(ct), HealthCheckTimeout.Database, cancellationToken);
 
             if (enabledStores.Count == 0)
             {
@@ -85,7 +89,9 @@ public class MercadoPagoHealthCheck : IHealthCheck
         }
         catch (Exception ex)
         {
-            return HealthCheckResult.Unhealthy($"MercadoPago health check failed: {ex.Message}");
+            // Issue #791: no raw exception or provider text in the description; the exception
+            // is attached and logged server-side by the health response writer.
+            return HealthCheckResult.Unhealthy("MercadoPago health check failed", ex);
         }
     }
 

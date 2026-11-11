@@ -64,6 +64,8 @@ public record CreateOrUpdateCartRequest
 /// <summary>Individual item within an ecommerce order.</summary>
 public record EcommerceOrderItemDto
 {
+    /// <summary>Identifier of this order line.</summary>
+    public Guid Id { get; init; }
     /// <summary>Identifier of the ordered product.</summary>
     public Guid ProductId { get; init; }
     /// <summary>Display name of the product at the time of order.</summary>
@@ -74,6 +76,12 @@ public record EcommerceOrderItemDto
     public decimal UnitPrice { get; init; }
     /// <summary>Quantity ordered.</summary>
     public decimal Quantity { get; init; }
+    /// <summary>
+    /// Units already restored to inventory for this line (#749). Omitted when zero so
+    /// customer-facing payloads stay unchanged.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public decimal QuantityRestored { get; init; }
     /// <summary>Tax rate applied to this line item.</summary>
     public decimal TaxRate { get; init; }
     /// <summary>Subtotal for this line before tax.</summary>
@@ -113,6 +121,8 @@ public record EcommerceOrderDto
     public string? Notes { get; init; }
     /// <summary>Token for anonymous order access without authentication.</summary>
     public string? OrderToken { get; init; }
+    /// <summary>#885: Mercado Pago is still reviewing a payment for this order (storefront status lookup only).</summary>
+    public bool PaymentInReview { get; init; }
     /// <summary>Order subtotal before taxes.</summary>
     public decimal SubTotal { get; init; }
     /// <summary>Total tax amount.</summary>
@@ -178,6 +188,29 @@ public record OrderPaymentDto
     public string? ProviderStatus { get; init; }
 }
 
+/// <summary>One append-only attention history row of an order (staff-only, #783).</summary>
+public record OrderAttentionHistoryDto
+{
+    /// <summary>Most recent rows the API returns per order; a full page means older rows may be hidden (#851).</summary>
+    public const int Limit = 200;
+
+    /// <summary>"Raised" or "Resolved".</summary>
+    public string Event { get; init; } = string.Empty;
+    /// <summary>The reason raised or resolved (same names as EcommerceOrderDto.AttentionReason).</summary>
+    public string Reason { get; init; } = string.Empty;
+    /// <summary>Store admins (Manager) only: MercadoPago payment id that triggered a raise. Never sent to other staff.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PaymentId { get; init; }
+    /// <summary>When it happened (UTC).</summary>
+    public DateTimeOffset At { get; init; }
+    /// <summary>Store admins (Manager) only: user who resolved it. Never sent to other staff.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ResolvedByUserId { get; init; }
+    /// <summary>Store admins (Manager) only: full name of the user who resolved it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ResolvedByName { get; init; }
+}
+
 /// <summary>Count of orders with an active attention flag (#758).</summary>
 public record OrderAttentionCountDto
 {
@@ -233,6 +266,8 @@ public record PublicOrderDto
     public DateTimeOffset? PaidAt { get; init; }
     /// <summary>Items included in the order.</summary>
     public List<EcommerceOrderItemDto> Items { get; init; } = [];
+    /// <summary>#885: Mercado Pago is still reviewing a payment for this order; no retry offered.</summary>
+    public bool PaymentInReview { get; init; }
 }
 
 /// <summary>Public-facing shopping cart details returned by the storefront API.</summary>
@@ -314,4 +349,20 @@ public record ResolveAttentionRequest
 {
     public string ExpectedReason { get; init; } = string.Empty;
     public DateTimeOffset? ExpectedRaisedAt { get; init; }
+
+    /// <summary>
+    /// Optional returned lines when resolving a PartialRefund attention item (#749 option B).
+    /// Null or empty restores nothing (default). Ignored for other reasons (server rejects
+    /// non-empty picks on non-PartialRefund resolves).
+    /// </summary>
+    public List<PartialRefundStockRestoreLine>? StockRestores { get; init; }
+}
+
+/// <summary>One order line and quantity to restore when resolving a PartialRefund (#749).</summary>
+public record PartialRefundStockRestoreLine
+{
+    /// <summary>EcommerceOrderItem.Id of the returned line.</summary>
+    public Guid OrderItemId { get; init; }
+    /// <summary>Units to restore; must be &gt; 0 and ≤ remaining unrestored on that line.</summary>
+    public decimal Quantity { get; init; }
 }

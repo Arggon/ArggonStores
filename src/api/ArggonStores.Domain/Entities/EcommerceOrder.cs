@@ -1,9 +1,10 @@
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-public class EcommerceOrder
+public class EcommerceOrder : ITenantScoped
 {
     public EcommerceOrder()
     {
@@ -182,6 +183,24 @@ public class EcommerceOrder
         return true;
     }
 
+    /// <summary>
+    /// #749 (PM call 3): the system resolves an active flag on its own (no Manager), e.g. a
+    /// RefundRequired order whose payment was refunded in MercadoPago. Only when
+    /// <paramref name="expected"/> is the active reason. ResolvedBy stays null.
+    /// </summary>
+    public bool AutoResolveAttention(OrderAttentionReason expected, DateTime now)
+    {
+        if (!NeedsAttention || AttentionReason != expected)
+        {
+            return false;
+        }
+
+        AttentionResolvedAt = now;
+        AttentionResolvedBy = null;
+        UpdatedAt = now;
+        return true;
+    }
+
     public void MarkStockReserved()
     {
         StockReserved = true;
@@ -241,6 +260,29 @@ public class EcommerceOrder
             Status = mapped;
             UpdatedAt = DateTime.UtcNow;
         }
+    }
+
+    /// <summary>
+    /// #749: a Paid order fully refunded or charged back in MercadoPago. Only from Paid
+    /// (an already Refunded order is an idempotent no-op); never through the manual status
+    /// endpoint. Stock is restored by OrderService under the same row lock.
+    /// </summary>
+    public bool MarkRefunded(DateTime now)
+    {
+        if (Status == EcommerceOrderStatus.Refunded)
+        {
+            return false;
+        }
+
+        if (Status != EcommerceOrderStatus.Paid)
+        {
+            throw new DomainValidationException($"Only paid orders can be marked as refunded (order is {Status}).");
+        }
+
+        Status = EcommerceOrderStatus.Refunded;
+        PaymentStatus = PaymentStatus.Refunded;
+        UpdatedAt = now;
+        return true;
     }
 
     public void SetProcessedBy(string? processedBy)
@@ -334,10 +376,41 @@ public class EcommerceOrderItem
     public decimal LineTaxTotal { get; private set; }
     public decimal LineTotal { get; private set; }
 
+    /// <summary>
+    /// Units of this line already restored to inventory (#749). Never exceeds
+    /// <see cref="Quantity"/>. Full-order restores (#823) and merchant-picked
+    /// PartialRefund resolves both advance it.
+    /// </summary>
+    public decimal QuantityRestored { get; private set; }
+
+    /// <summary>Units still eligible to restore for this line.</summary>
+    public decimal RemainingRestorable => Quantity - QuantityRestored;
+
     public EcommerceOrder Order { get; set; } = null!;
+
+    /// <summary>
+    /// Records that <paramref name="quantity"/> more units were restored (#749).
+    /// Returns false when quantity is not positive or would exceed what was sold.
+    /// </summary>
+    public bool TryRecordRestoredQuantity(decimal quantity)
+    {
+        if (quantity <= 0m || quantity > RemainingRestorable)
+        {
+            return false;
+        }
+
+        QuantityRestored += quantity;
+        return true;
+    }
+
+    /// <summary>Marks the line fully restored (full-order refund/cancel path).</summary>
+    public void MarkFullyRestored()
+    {
+        QuantityRestored = Quantity;
+    }
 }
 
-public class PaymentTransaction
+public class PaymentTransaction : ITenantScoped
 {
     public PaymentTransaction()
     {
@@ -345,6 +418,7 @@ public class PaymentTransaction
 
     public PaymentTransaction(
         Guid id,
+        Guid storeId,
         Guid ecommerceOrderId,
         string provider,
         decimal amount,
@@ -354,7 +428,10 @@ public class PaymentTransaction
         string? providerInitPoint = null,
         DateTime? completedAt = null)
     {
+        if (storeId == Guid.Empty)
+            throw new DomainValidationException("Store id is required.");
         Id = id;
+        StoreId = storeId;
         EcommerceOrderId = ecommerceOrderId;
         Provider = provider;
         Amount = amount;
@@ -365,8 +442,13 @@ public class PaymentTransaction
         CompletedAt = completedAt;
     }
 
+    /// <summary>
+    /// Convenience when <see cref="EcommerceOrderId"/> is filled by the order navigation
+    /// on SaveChanges. Still requires an explicit <paramref name="storeId"/> (#1036 S4).
+    /// </summary>
     public PaymentTransaction(
         Guid id,
+        Guid storeId,
         string provider,
         decimal amount,
         PaymentStatus status,
@@ -374,11 +456,15 @@ public class PaymentTransaction
         string? providerReference = null,
         string? providerInitPoint = null,
         DateTime? completedAt = null)
-        : this(id, default, provider, amount, status, createdAt, providerReference, providerInitPoint, completedAt)
+        : this(id, storeId, default, provider, amount, status, createdAt, providerReference, providerInitPoint, completedAt)
     {
     }
 
     public Guid Id { get; private set; }
+
+    /// <summary>Denormalized from <see cref="EcommerceOrder.StoreId"/> (ADR-0008 S4 / #1036).</summary>
+    public Guid StoreId { get; private set; }
+
     public Guid EcommerceOrderId { get; private set; }
     public string Provider { get; private set; } = string.Empty;
     /// <summary>
@@ -394,10 +480,17 @@ public class PaymentTransaction
     public decimal? RefundedAmount { get; private set; }
 
     /// <summary>
-    /// Global partial unique index on (Provider, ProviderPaymentId). Created by the
-    /// backfill-payment-ids DbScripts job after the duplicate check, not by a migration.
+    /// Global partial unique index on (Provider, ProviderPaymentId). Built CONCURRENTLY by
+    /// AddProviderPaymentIdUniqueIndex (#782) and by the backfill-payment-ids DbScripts job
+    /// after the duplicate check; intentionally not modelled in EF.
     /// </summary>
     public const string ProviderPaymentIdUniqueIndexName = "UX_PaymentTransactions_Provider_ProviderPaymentId";
+
+    /// <summary>#1036 L1: composite FK matching denorm StoreId to parent order (SQL migration; not modelled in EF).</summary>
+    public const string OrderStoreMatchForeignKeyName = "FK_PaymentTransactions_EcommerceOrders_Id_StoreId";
+
+    /// <summary>#1036 L1: unique (Id, StoreId) on EcommerceOrders supporting the composite FK.</summary>
+    public const string EcommerceOrdersIdStoreIdUniqueIndexName = "UQ_EcommerceOrders_Id_StoreId";
     public string? ProviderInitPoint { get; private set; }
     public decimal Amount { get; private set; }
     public PaymentStatus Status { get; private set; }
@@ -436,6 +529,15 @@ public class PaymentTransaction
         ProviderStatus = string.IsNullOrWhiteSpace(providerStatus) ? status.ToString() : providerStatus.Trim();
         ProviderStatusAt = now;
         CompletedAt = status == PaymentStatus.Pending ? null : now;
+    }
+
+    /// <summary>
+    /// #749: amount MercadoPago reports as refunded on this payment, clamped to
+    /// [0, Amount] (CK_PaymentTransactions_RefundedAmount).
+    /// </summary>
+    public void RecordRefundedAmount(decimal refundedAmount)
+    {
+        RefundedAmount = Math.Clamp(refundedAmount, 0m, Amount);
     }
 
     public void SetProviderReference(string providerReference)

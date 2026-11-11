@@ -1,3 +1,4 @@
+using ArggonStores.Domain.ValueObjects;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -67,7 +68,7 @@ public class StoresRegisterErrorSanitizationTests
             await context.SaveChangesAsync();
         }
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig);
         using var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest(SeededSubdomain), JsonOptions);
@@ -82,16 +83,30 @@ public class StoresRegisterErrorSanitizationTests
     {
         await _fixture.ResetDatabaseAsync();
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig);
         using var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest("under_score"), JsonOptions);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
-        Assert.Equal(
-            "Store subdomain is invalid. Use only lowercase letters, numbers, and hyphens (max 63 characters).",
-            body);
+        Assert.Equal("El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.", body);
+    }
+
+    [Theory]
+    [InlineData("Admin")]
+    [InlineData("  WWW  ")]
+    public async Task Register_WhenSubdomainReserved_Returns400WithReservedMessage(string subdomain)
+    {
+        await _fixture.ResetDatabaseAsync();
+
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig);
+        using var client = factory.CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest(subdomain), JsonOptions);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("Ese subdominio está reservado. Elegí otro.", await response.Content.ReadAsStringAsync());
     }
 
     private static CreateStoreDto ValidRequest(string subdomain) => new()
@@ -100,7 +115,9 @@ public class StoresRegisterErrorSanitizationTests
         Address = "Test St 123",
         Subdomain = subdomain,
         OwnerUsername = $"owner_{subdomain.Replace("-", "_")}",
-        OwnerPassword = "SanitizePass123!"
+        OwnerPassword = "SanitizePass123!",
+        AcceptTerms = true,
+        AcceptDpa = true,
     };
 
     /// <summary>
@@ -112,7 +129,7 @@ public class StoresRegisterErrorSanitizationTests
     {
         await _fixture.ResetDatabaseAsync();
 
-        return new IntegrationTestFactory(_fixture.ConnectionString)
+        return new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig)
             .WithWebHostBuilder(builder =>
             {
                 builder.ConfigureServices(services =>
@@ -124,7 +141,7 @@ public class StoresRegisterErrorSanitizationTests
 
     private sealed class ThrowingStoreService : IStoreService
     {
-        public Task<List<StoreSummaryDto>> GetAllAsync(CancellationToken cancellationToken = default)
+        public Task<StoreSummaryDto?> GetSummaryByIdAsync(Guid id, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<List<StoreSummaryDto>> GetActiveStoresAsync(CancellationToken cancellationToken = default)
@@ -136,10 +153,7 @@ public class StoresRegisterErrorSanitizationTests
         public Task<StoreDto?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<ErrorOr<StoreDto>> CreateAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
+        public Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, string? clientIpAddress = null, string? clientUserAgent = null, CancellationToken cancellationToken = default)
             => throw new DomainValidationException(InternalDetail);
 
         public Task<ErrorOr<StoreDto>> UpdateAsync(Guid id, UpdateStoreDto request, CancellationToken cancellationToken = default)

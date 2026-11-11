@@ -32,6 +32,12 @@ public partial class StoreDetails
     [Inject]
     private ILogger<StoreDetails> Logger { get; set; } = default!;
 
+    // 973 S2b follow-up: same read-only UX contract as Inventory/StoreSettings.
+    [Inject]
+    private IStoreAccessState StoreAccess { get; set; } = default!;
+
+    private bool CanMutateCatalog => StoreAccess.CanMutateCatalog;
+
     private StoreDto? store;
     private bool loading = true;
     private bool saving;
@@ -42,6 +48,8 @@ public partial class StoreDetails
     private string name = string.Empty;
     private string address = string.Empty;
     private string subdomain = string.Empty;
+    // #766: existing stores are grandfathered, so the rule only runs when the name changes.
+    private string loadedSubdomain = string.Empty;
     private string? footerMessage;
     private string cuit = string.Empty;
     private string legalName = string.Empty;
@@ -89,6 +97,7 @@ public partial class StoreDetails
         name = value.Name;
         address = value.Address;
         subdomain = value.Subdomain;
+        loadedSubdomain = value.Subdomain;
         footerMessage = value.FooterMessage;
         cuit = value.Cuit ?? string.Empty;
         legalName = value.LegalName ?? string.Empty;
@@ -117,6 +126,8 @@ public partial class StoreDetails
 
     private async Task Save()
     {
+        if (!CanMutateCatalog) return;
+
         if (store == null || saving)
         {
             return;
@@ -208,6 +219,12 @@ public partial class StoreDetails
         if (string.IsNullOrWhiteSpace(subdomain))
         {
             validationErrors[nameof(subdomain)] = "El subdominio es obligatorio.";
+        }
+        else if (!string.Equals(StoreSubdomain.Normalize(subdomain), StoreSubdomain.Normalize(loadedSubdomain), StringComparison.Ordinal)
+                 && StoreSubdomain.Validate(StoreSubdomain.Normalize(subdomain)) is { } subdomainRuleError)
+        {
+            // Same text the API returns (shared StoreSubdomain).
+            validationErrors[nameof(subdomain)] = subdomainRuleError;
         }
 
         if (!string.IsNullOrWhiteSpace(cuit) && !CuitRules.IsValid(cuit))

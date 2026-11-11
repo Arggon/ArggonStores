@@ -8,6 +8,8 @@
 @inject IKeyboardShortcutService KeyboardShortcutService
 @inject IJSRuntime JS
 @inject ILogger<ManagerLayout> Logger
+@inject IStoreAccessState StoreAccess
+@inject IReceptorBillingState Receptor
 
 <div id="layout-manager" class="@@container flex flex-col h-screen bg-surface overflow-hidden">
     <header class="h-12 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
@@ -49,9 +51,12 @@
                     Ecommerce no disponible
                 </button>
             }
-            <a href="/pos" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" title="Ver POS">
-                <span class="material-symbols-outlined text-[20px]">point_of_sale</span>
-            </a>
+            @if (StoreAccess.CanCreatePosSale)
+            {
+                <a href="/pos" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" title="Ver POS" data-testid="manager-pos-link">
+                    <span class="material-symbols-outlined text-[20px]">point_of_sale</span>
+                </a>
+            }
             <div class="hidden sm:block text-right">
                 <p class="text-xs font-bold text-white">@(AuthState.User?.FullName ?? AuthState.User?.Username ?? "")</p>
                 <p class="text-[10px] text-white/50">Gerente de tienda</p>
@@ -61,6 +66,28 @@
             </button>
         </div>
     </header>
+
+    @if (StoreAccess.ShowAccessBanner)
+    {
+        var bannerChrome = StoreAccess.BannerSeverity == "error"
+            ? "bg-error-container text-on-surface"
+            : "bg-warning-container text-on-warning-container";
+        <div class="@bannerChrome px-4 py-2 text-sm flex flex-wrap items-center gap-2 min-w-0" role="@StoreAccess.BannerRole" data-testid="store-access-banner" data-severity="@StoreAccess.BannerSeverity">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true" data-testid="store-access-banner-icon">@StoreAccess.BannerIcon</span>
+            <p class="flex-1 min-w-0 [overflow-wrap:anywhere]">@StoreAccess.BannerText</p>
+            <a href="@StoreAccess.BillingCtaHref" class="shrink-0 inline-flex items-center justify-center min-h-11 px-3 rounded-lg border border-current/30 font-semibold underline-offset-2 hover:underline" data-testid="store-access-banner-cta">@StoreAccess.BillingCtaLabel</a>
+        </div>
+    }
+    else if (StoreAccess.SubscriptionsEnabled && Receptor.HasPendingFailure && !Receptor.SavedAfterFailure && !IsInventorySubscriptionPage)
+    {
+        @* task-974-receptor-doc-required (SPEC §2 C, D6): fail-closed invoice banner; never stacks with the access banner.
+           F8 / R-17: hide on /inventory/subscription so it does not duplicate the page callout. *@
+        <div class="bg-error-container text-on-surface px-4 py-2 text-sm flex flex-wrap items-center gap-2 min-w-0" role="status" data-testid="receptor-layout-banner">
+            <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">error</span>
+            <p class="flex-1 min-w-0 [overflow-wrap:anywhere]">@ReceptorCopy.LayoutBanner</p>
+            <a href="@ReceptorCopy.SectionHref" class="shrink-0 inline-flex items-center justify-center min-h-11 px-3 rounded-lg border border-current/30 font-semibold underline-offset-2 hover:underline" data-testid="receptor-layout-banner-cta">@ReceptorCopy.LayoutBannerCta</a>
+        </div>
+    }
 
     <div class="flex flex-1 overflow-hidden relative">
         @if (mobileSidebarOpen)
@@ -148,6 +175,18 @@
 
 @code {
     private bool mobileSidebarOpen = false;
+
+    // F8: the layout banner duplicates the in-page fail-closed callout on Mi suscripción.
+    private bool IsInventorySubscriptionPage
+    {
+        get
+        {
+            var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+            var path = relative.Split('?', '#')[0].Trim('/');
+            return path.Equals(AppRoutes.InventorySubscription, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     private string? _storeSubdomain;
     private bool _storeLoadFailed;
     private IAsyncDisposable? _escapeHandle;
@@ -174,21 +213,37 @@
         public bool Disabled { get; set; }
     }
 
-    private readonly List<NavItem> NavItems = new()
-    {
-        new() { Icon = "dashboard", Label = "Panel", To = "/inventory" },
-        new() { Icon = "inventory_2", Label = "Inventario", To = "/inventory/products" },
-        new() { Icon = "receipt_long", Label = "Pedidos", To = "/inventory/orders" },
-        new() { Icon = "point_of_sale", Label = "Ventas", To = "/inventory/sales-history" },
-        new() { Icon = "account_balance_wallet", Label = "Caja", To = "/inventory/cash-shifts" },
-        new() { Icon = "fact_check", Label = "Reconciliación", To = "/inventory/cash-reconciliation" },
-        new() { Icon = "store", Label = "Mi tienda", To = "/inventory/store-details" },
-        new() { Icon = "tune", Label = "Configuración", To = "/inventory/store-settings" },
-        new() { Icon = "group", Label = "Clientes", To = "/inventory/customers" },
-        new() { Icon = "bar_chart", Label = "Reportes", To = "/inventory/reports" },
-    };
+    private List<NavItem> NavItems => BuildNavItems();
 
-private static bool IsGroupDivider(int index) => index == 4;
+    private List<NavItem> BuildNavItems()
+    {
+        // Gate sidebar by caps (Designer P1): ops/catalog entries disable when the
+        // store cannot use them; billing/export/meta stay for Suspended recovery.
+        // #1023: Exportar datos nav (dev) stays available whenever CanExport is true.
+        var browse = StoreAccess.CanBrowseStorefront;
+        var pos = StoreAccess.CanCreatePosSale;
+        var billingOrBrowse = StoreAccess.CanUseBilling || browse;
+        // #1067: omit Mi suscripción when Billing:SubscriptionsEnabled is off (Designer).
+        return
+        [
+            new() { Icon = "dashboard", Label = "Panel", To = "/inventory", Disabled = !browse },
+            new() { Icon = "inventory_2", Label = "Inventario", To = "/inventory/products", Disabled = !browse },
+            new() { Icon = "receipt_long", Label = "Pedidos", To = "/inventory/orders", Disabled = !browse },
+            new() { Icon = "point_of_sale", Label = "Ventas", To = "/inventory/sales-history", Disabled = !pos && !browse },
+            new() { Icon = "account_balance_wallet", Label = "Caja", To = "/inventory/cash-shifts", Disabled = !pos },
+            new() { Icon = "fact_check", Label = "Reconciliación", To = "/inventory/cash-reconciliation", Disabled = !pos },
+            new() { Icon = "store", Label = "Mi tienda", To = "/inventory/store-details", Disabled = !billingOrBrowse },
+            ..(StoreAccess.SubscriptionsEnabled
+                ? [new NavItem { Icon = "credit_card", Label = "Mi suscripción", To = "/inventory/subscription", Disabled = !StoreAccess.CanUseBilling }]
+                : Array.Empty<NavItem>()),
+            new() { Icon = "tune", Label = "Configuración", To = "/inventory/store-settings", Disabled = !billingOrBrowse },
+            new() { Icon = "group", Label = "Clientes", To = "/inventory/customers", Disabled = !browse },
+            new() { Icon = "bar_chart", Label = "Reportes", To = "/inventory/reports", Disabled = !StoreAccess.CanExport },
+            new() { Icon = "download", Label = "Exportar datos", To = "/inventory/data-export", Disabled = !StoreAccess.CanExport },
+        ];
+    }
+
+    private static bool IsGroupDivider(int index) => index == 4;
 
     private void ToggleMobileSidebar()
     {
@@ -209,6 +264,23 @@ private static bool IsGroupDivider(int index) => index == 4;
 
     protected override async Task OnInitializedAsync()
     {
+        await StoreAccess.EnsureLoadedAsync();
+        // Dispose may have run while access was loading — do not subscribe after teardown.
+        if (_disposed)
+        {
+            return;
+        }
+
+        // #973: caps refresh on 403 store_access_denied (and billing Invalidate) notifies here
+        // so the banner / inert nav update without a full page reload.
+        StoreAccess.OnChange += OnStoreAccessChanged;
+        Receptor.Changed += OnStoreAccessChanged;
+        if (StoreAccess.SubscriptionsEnabled && StoreAccess.CanUseBilling)
+        {
+            // Fire-and-forget: the banner appears via Changed; failures leave it hidden.
+            _ = Receptor.EnsureProfileAsync();
+        }
+
         // Same Escape binding as PosLayout: the mobile sidebar closes no matter
         // where focus rests (spec keyboard-navigation-060).
         _escapeHandle = await KeyboardShortcutService.RegisterAsync(
@@ -341,6 +413,8 @@ private static bool IsGroupDivider(int index) => index == 4;
         }
         if (_escapeHandle != null)
             await _escapeHandle.DisposeAsync();
+        StoreAccess.OnChange -= OnStoreAccessChanged;
+        Receptor.Changed -= OnStoreAccessChanged;
         AuthState.OnChange -= OnAuthStateChanged;
         await BarcodeScanService.StopListeningAsync();
         await KeyboardShortcutService.StopListeningAsync(KeyboardScope.EscapeOnly);
@@ -361,6 +435,11 @@ private static bool IsGroupDivider(int index) => index == 4;
     // logout, instead of re-rendering the authed shell with a dead session. The
     // authenticated check comes first so a cleared session routes to login, never
     // to the manager Home fallback.
+    private void OnStoreAccessChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
     private void OnAuthStateChanged()
     {
         StateHasChanged();

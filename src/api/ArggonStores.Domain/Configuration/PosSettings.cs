@@ -20,6 +20,16 @@ public class PosSettings
     public string TerminalId { get; set; } = "T001";
     public string ApiBaseUrl { get; set; } = "http://localhost:5000";
 
+    /// <summary>
+    /// Public base URL of the storefront web app (e.g. https://www.example.com), used to
+    /// build Mercado Pago <c>back_urls</c> (#884). Always taken from configuration, never
+    /// from the request Host header. Empty means no back_urls are sent (shopper stays on
+    /// MP, as before). <c>auto_return</c> is only sent when this is an https URL, because
+    /// MP rejects it otherwise (local http dev configs still get the back_urls).
+    /// Env: PosSettings__StorefrontBaseUrl.
+    /// </summary>
+    public string? StorefrontBaseUrl { get; set; }
+
     [Obsolete("Global MercadoPago credentials are deprecated in favor of per-store credentials resolved via IStoreMercadoPagoResolver. Kept only for rollback.")]
     public MercadoPagoSettings MercadoPago { get; set; } = new();
 

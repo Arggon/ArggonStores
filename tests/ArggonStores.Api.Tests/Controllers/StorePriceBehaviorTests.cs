@@ -46,7 +46,7 @@ public class StorePriceBehaviorTests : IClassFixture<PostgreSqlDatabaseFixture<S
     public StorePriceBehaviorTests(PostgreSqlDatabaseFixture<StorePriceBehaviorTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
@@ -502,6 +502,7 @@ public class StorePriceBehaviorTests : IClassFixture<PostgreSqlDatabaseFixture<S
         };
 
         var sharedProduct = new Product(SharedProductId, "9000000000001", "Shared Product", null, UnitType.Unit, 0.10m, CategoryId, now, true);
+        sharedProduct.AssignOwner(StoreAId);
 
         var noPriceRowProduct = new Product(NoPriceRowProductId, "9000000000002", "No Price Row Product", null, UnitType.Unit, 0.10m, CategoryId, now, true);
 

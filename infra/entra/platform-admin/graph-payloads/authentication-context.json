@@ -1,0 +1,16 @@
+{
+  "_comment": "#1093 S2 — Authentication context (ACR) placeholder. Replace id at S2-apply (ADR-0010 decision 5). DO NOT POST until Gonzalo OK.",
+  "method": "POST",
+  "url": "https://graph.microsoft.com/v1.0/identity/conditionalAccess/authenticationContextClassReferences",
+  "body": {
+    "id": "c1",
+    "displayName": "PlatformAdmin step-up (acr:platformadmin-stepup)",
+    "description": "Placeholder ACR for PlatformAdmin phishing-resistant MFA step-up (ADR-0010 F4). Config key until live id is recorded: acr:platformadmin-stepup",
+    "isAvailable": true
+  },
+  "configKeyPlaceholder": "acr:platformadmin-stepup",
+  "notes": [
+    "After create, write the live ACR id back to app config and the ADR amendment note.",
+    "PIM for Groups 'On activation, require CA authentication context' must reference this id."
+  ]
+}

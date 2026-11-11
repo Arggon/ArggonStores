@@ -37,6 +37,10 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
 
     private const string CallbackPath = "/api/stores/settings/mercadopago/oauth/callback";
     private const string CookiePrefix = "__Host-mp_oauth_nonce_";
+    /// <summary>Manager SPA origin used as Referer on legitimate <c>/oauth/start</c> navigations (#752).</summary>
+    private const string PosOrigin = "https://pos.arggon.test";
+    /// <summary>Second allowed origin (public-origin transition: the old SWA host stays allowed).</summary>
+    private const string LegacyPosOrigin = "https://legacy-pos.arggon.test";
 
     private readonly PostgreSqlDatabaseFixture<MercadoPagoOAuthStateTests> _fixture;
     private readonly Mock<IMercadoPagoOAuthService> _oauthService = new();
@@ -59,7 +63,16 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
             .Setup(s => s.HandleAuthorizationCallbackAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result.Success);
 
-        _factory = new IntegrationTestFactory(fixture.ConnectionString).WithWebHostBuilder(builder =>
+        // #752: start requires Origin/Referer in Cors:AllowedOrigins. Tests send Referer: PosOrigin.
+        var extra = new Dictionary<string, string?>
+        {
+            ["Cors:AllowAnyOrigin"] = "false",
+            ["Cors:AllowedOrigins:0"] = PosOrigin,
+            // Public-origin transition (docs/runbooks/public-origin.md): AppHost emits the extra
+            // origins as Cors__AllowedOrigins__1..N.
+            ["Cors:AllowedOrigins:1"] = LegacyPosOrigin
+        };
+        _factory = new IntegrationTestFactory(fixture.ConnectionString, extra).WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IMercadoPagoOAuthService>();
@@ -145,7 +158,7 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         var first = await AuthorizeAsync();
         await AuthorizeAsync();
 
-        using var response = await _client.GetAsync(StartPath(StoreId, first));
+        using var response = await SendStartAsync(StoreId, first);
         AssertRedirect(response, "error");
         AssertNonceCookieCleared(response, StoreId);
     }
@@ -157,7 +170,7 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     {
         var ticket = await AuthorizeAsync();
 
-        using var response = await _client.GetAsync(StartPath(StoreId, ticket));
+        using var response = await SendStartAsync(StoreId, ticket);
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.StartsWith("https://auth.mercadopago.com/authorization?state=", response.Headers.Location!.OriginalString);
@@ -185,12 +198,12 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     public async Task Start_WithReusedTicket_IsRejected()
     {
         var ticket = await AuthorizeAsync();
-        using (var first = await _client.GetAsync(StartPath(StoreId, ticket)))
+        using (var first = await SendStartAsync(StoreId, ticket))
         {
             Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
         }
 
-        using var reuse = await _client.GetAsync(StartPath(StoreId, ticket));
+        using var reuse = await SendStartAsync(StoreId, ticket);
         AssertRedirect(reuse, "error");
         AssertNonceCookieCleared(reuse, StoreId);
         _oauthService.Verify(s => s.GetAuthorizationUrlAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
@@ -201,12 +214,12 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     {
         var ticket = await AuthorizeAsync();
 
-        using var wrongStore = await _client.GetAsync(StartPath(OtherStoreId, ticket));
+        using var wrongStore = await SendStartAsync(OtherStoreId, ticket);
         AssertRedirect(wrongStore, "error");
         Assert.DoesNotContain(SetCookieHeaders(wrongStore), h => h.StartsWith(CookieName(OtherStoreId) + "=", StringComparison.Ordinal) && CookieValue(h, OtherStoreId).Length > 0);
         _oauthService.Verify(s => s.GetAuthorizationUrlAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        using var rightStore = await _client.GetAsync(StartPath(StoreId, ticket));
+        using var rightStore = await SendStartAsync(StoreId, ticket);
         Assert.Equal(HttpStatusCode.Redirect, rightStore.StatusCode);
         Assert.StartsWith("https://auth.mercadopago.com/", rightStore.Headers.Location!.OriginalString);
     }
@@ -247,10 +260,8 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     [InlineData("not-a-ticket")]
     public async Task Start_WithMissingOrForgedTicket_IsRejected(string? ticket)
     {
-        var url = ticket is null
-            ? $"/api/stores/{StoreId}/settings/mercadopago/oauth/start"
-            : StartPath(StoreId, ticket);
-        using var response = await _client.GetAsync(url);
+        // Allowed Referer so the #752 origin gate does not mask the ticket check.
+        using var response = await SendStartAsync(StoreId, ticket, referer: PosOrigin);
 
         AssertRedirect(response, "error");
         AssertNonceCookieCleared(response, StoreId);
@@ -289,7 +300,7 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         });
 
         var ticket = await AuthorizeAsync(browser, StoreId);
-        using var start = await browser.GetAsync(StartPath(StoreId, ticket));
+        using var start = await SendStartAsync(StoreId, ticket, client: browser);
         Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
         var state = StateFromLocation(start);
 
@@ -301,7 +312,7 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
 
         // Another browser (empty jar) cannot complete a flow with a leaked state link.
         var ticket2 = await AuthorizeAsync(browser, StoreId);
-        using var start2 = await browser.GetAsync(StartPath(StoreId, ticket2));
+        using var start2 = await SendStartAsync(StoreId, ticket2, client: browser);
         var state2 = StateFromLocation(start2);
         using var victim = _factory.CreateClient(new WebApplicationFactoryClientOptions
         {
@@ -327,11 +338,11 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         });
 
         var ticketA = await AuthorizeAsync(browser, StoreId);
-        using var startA = await browser.GetAsync(StartPath(StoreId, ticketA));
+        using var startA = await SendStartAsync(StoreId, ticketA, client: browser);
         var stateA = StateFromLocation(startA);
 
         var ticketB = await AuthorizeAsync(browser, OtherStoreId, OtherManagerId);
-        using var startB = await browser.GetAsync(StartPath(OtherStoreId, ticketB));
+        using var startB = await SendStartAsync(OtherStoreId, ticketB, client: browser);
         var stateB = StateFromLocation(startB);
 
         using var callbackA = await browser.GetAsync($"{CallbackPath}?state={Uri.EscapeDataString(stateA)}&code=code-a");
@@ -524,6 +535,88 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         Assert.Equal(new MercadoPagoOAuthStateGrant(StoreId, ManagerId), grant);
     }
 
+
+    // ── Security #752: Origin/Referer gate on /oauth/start ───────────────────
+
+    [Fact]
+    public async Task Start_WithAllowedReferer_RedirectsToMercadoPago()
+    {
+        var ticket = await AuthorizeAsync();
+        using var response = await SendStartAsync(StoreId, ticket, referer: PosOrigin);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.StartsWith("https://auth.mercadopago.com/", response.Headers.Location!.OriginalString);
+        Assert.True(response.Headers.TryGetValues("Referrer-Policy", out var policies));
+        Assert.Contains("no-referrer", policies);
+    }
+
+    [Fact]
+    public async Task Start_WithSecondAllowedOriginReferer_RedirectsToMercadoPago()
+    {
+        var ticket = await AuthorizeAsync();
+        using var response = await SendStartAsync(StoreId, ticket, referer: LegacyPosOrigin + "/inventory/store-settings");
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.StartsWith("https://auth.mercadopago.com/", response.Headers.Location!.OriginalString);
+    }
+
+    [Theory]
+    [InlineData(PosOrigin)]
+    [InlineData(LegacyPosOrigin)]
+    public async Task CorsPreflight_FromEachAllowedOrigin_EchoesThatOrigin(string origin)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Options, $"/api/stores/{StoreId}/settings/mercadopago/oauth/authorize");
+        request.Headers.Add("Origin", origin);
+        request.Headers.Add("Access-Control-Request-Method", "GET");
+        using var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.True(response.Headers.TryGetValues("Access-Control-Allow-Origin", out var allowed));
+        Assert.Equal(origin, Assert.Single(allowed));
+    }
+
+    [Fact]
+    public async Task CorsPreflight_FromUnlistedOrigin_GetsNoAllowOrigin()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Options, $"/api/stores/{StoreId}/settings/mercadopago/oauth/authorize");
+        request.Headers.Add("Origin", "https://evil.example");
+        request.Headers.Add("Access-Control-Request-Method", "GET");
+        using var response = await _client.SendAsync(request);
+
+        Assert.False(response.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
+    [Fact]
+    public async Task Start_MissingOriginAndReferer_RedirectsToError_AndDoesNotCallMp()
+    {
+        var ticket = await AuthorizeAsync();
+        using var response = await SendStartAsync(StoreId, ticket, referer: null, origin: null);
+        AssertRedirect(response, "error");
+        _oauthService.Verify(
+            s => s.GetAuthorizationUrlAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Start_CrossSiteReferer_RedirectsToError()
+    {
+        var ticket = await AuthorizeAsync();
+        using var response = await SendStartAsync(StoreId, ticket, referer: "https://evil.example");
+        AssertRedirect(response, "error");
+        _oauthService.Verify(
+            s => s.GetAuthorizationUrlAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Start_MismatchedOriginDespiteGoodReferer_RedirectsToError()
+    {
+        var ticket = await AuthorizeAsync();
+        using var response = await SendStartAsync(StoreId, ticket, referer: PosOrigin, origin: "https://evil.example");
+        AssertRedirect(response, "error");
+        _oauthService.Verify(
+            s => s.GetAuthorizationUrlAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
     private Task<string> AuthorizeAsync() => AuthorizeAsync(_client, StoreId);
 
     private static async Task<string> AuthorizeAsync(HttpClient client, Guid storeId, Guid? managerId = null)
@@ -537,10 +630,36 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     private async Task<(string State, string Nonce)> StartFlowAsync()
     {
         var ticket = await AuthorizeAsync();
-        using var response = await _client.GetAsync(StartPath(StoreId, ticket));
+        using var response = await SendStartAsync(StoreId, ticket);
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.True(response.Headers.TryGetValues("Referrer-Policy", out var policies));
+        Assert.Contains("no-referrer", policies);
         var cookie = Assert.Single(SetCookieHeaders(response), h => h.StartsWith(CookieName(StoreId) + "=", StringComparison.Ordinal));
         return (StateFromLocation(response), CookieValue(cookie, StoreId));
+    }
+
+    private Task<HttpResponseMessage> SendStartAsync(
+        Guid storeId,
+        string? ticket,
+        string? referer = PosOrigin,
+        string? origin = null,
+        HttpClient? client = null)
+    {
+        var path = string.IsNullOrEmpty(ticket)
+            ? $"/api/stores/{storeId}/settings/mercadopago/oauth/start"
+            : StartPath(storeId, ticket);
+        var request = new HttpRequestMessage(HttpMethod.Get, path);
+        if (referer is not null)
+        {
+            request.Headers.Referrer = new Uri(referer.TrimEnd('/') + "/inventory/store-settings");
+        }
+
+        if (origin is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Origin", origin);
+        }
+
+        return (client ?? _client).SendAsync(request);
     }
 
     private Task<HttpResponseMessage> SendAuthorizeAsync(Guid storeId) => SendAuthorizeAsync(_client, storeId, ManagerId);

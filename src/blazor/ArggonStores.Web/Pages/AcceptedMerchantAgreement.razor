@@ -1,0 +1,89 @@
+@page "/inventory/acuerdo-aceptado"
+@layout Layouts.ManagerLayout
+@inject IStoreCrudService StoreService
+@inject IAuthState AuthState
+@inject IDateTimeZoneService DateTimeZone
+@inject ILogger<AcceptedMerchantAgreement> Logger
+
+<PageTitle>Acuerdo aceptado - ArggonStores Manager</PageTitle>
+
+<div class="p-4 sm:p-6 animate-fade-in min-w-0 max-w-4xl mx-auto">
+    <div class="flex items-center gap-3 mb-6 min-w-0">
+        <span class="material-symbols-outlined text-on-surface-variant shrink-0">gavel</span>
+        <div class="min-w-0 break-words">
+            <h1 lang="es" class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Acuerdo con el Comercio</h1>
+            <p class="text-on-surface-variant">Texto exacto que aceptaste para esta tienda.</p>
+        </div>
+    </div>
+
+    @if (_failed)
+    {
+        <p class="text-sm text-error" role="alert" data-testid="accepted-agreement-failed">No pudimos cargar el Acuerdo que aceptaste.</p>
+        <p class="text-sm mt-3">
+            <a class="underline font-semibold text-on-surface" href="/inventory/store-settings">Volver a configuración</a>
+        </p>
+    }
+    else if (_document is null)
+    {
+        <p class="text-sm text-on-surface-variant" role="status">Cargando el Acuerdo aceptado…</p>
+    }
+    else
+    {
+        <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex flex-col gap-3 mb-6 min-w-0 break-words" data-testid="accepted-agreement-chrome">
+            @if (MerchantAgreementVersionDisplay.FormatUserFacingLabel(_document.Version) is { } label)
+            {
+                <p class="text-sm text-on-surface">
+                    <span class="font-medium">Versión que aceptaste:</span>
+                    <span data-testid="accepted-agreement-version-label">@label</span>
+                </p>
+            }
+            <p class="text-sm text-on-surface-variant" data-testid="accepted-agreement-accepted-at">
+                Aceptado el @_acceptedDateLabel.
+            </p>
+            <p class="text-sm">
+                <a class="underline font-semibold text-on-surface" href="/inventory/store-settings">Volver a configuración</a>
+            </p>
+        </div>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere" data-testid="accepted-agreement-body">
+            <pre class="font-body text-sm md:text-base text-on-surface-variant leading-relaxed whitespace-pre-wrap break-words wrap-anywhere [overflow-wrap:anywhere] m-0">@_document.BodyText</pre>
+        </article>
+    }
+</div>
+
+@code {
+    private MerchantAgreementAcceptedDocumentDto? _document;
+    private string _acceptedDateLabel = string.Empty;
+    private bool _failed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Guid.TryParse(AuthState.StoreId, out var storeId) || storeId == Guid.Empty)
+        {
+            _failed = true;
+            return;
+        }
+
+        try
+        {
+            _document = await StoreService.GetAcceptedTermsDocumentAsync(storeId);
+            if (_document is null)
+            {
+                _failed = true;
+                return;
+            }
+
+            var zone = await DateTimeZone.GetTargetZoneAsync(storeId);
+            _acceptedDateLabel = DateTimeZone.Format(_document.AcceptedAtUtc, "dd/MM/yyyy", zone);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to load accepted Merchant Agreement for store {StoreId}.", storeId);
+            _failed = true;
+        }
+    }
+}

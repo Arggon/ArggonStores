@@ -1,0 +1,171 @@
+using System.Reflection;
+using System.Text;
+using ArggonStores.Domain.Entities;
+using Microsoft.EntityFrameworkCore.Migrations;
+
+namespace ArggonStores.Infrastructure.Legal;
+
+/// <summary>
+/// Seeds append-only <c>MerchantAgreementDocuments</c> from embedded UTF-8 LF snapshots
+/// under <c>Legal/Published/</c>. Hashes are verified against the raw embedded bytes
+/// (same digest the runtime and drift test use) so a mismatched resource fails the
+/// migration instead of publishing a wrong digest.
+/// </summary>
+internal static class MerchantAgreementDocumentSeed
+{
+    private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] Draft744 =
+    [
+        (new Guid("f4e22d01-e0b5-5939-98d5-db9b3d87fdbe"), 1, "es-AR", "2026-10-28-draft-744", "4568fbe09bc31f906fbbdad6cf374acf9e4dc29a21895565051610d5ddfc943e", "es-AR_terms_2026-10-28-draft-744.md"),
+        (new Guid("296ade87-10e0-5140-99b3-40b7947e5459"), 2, "es-AR", "2026-10-28-draft-744", "a1acd7301fdf4a594955f0b307a620e154eca215cfa8f7bda0bcfe7d6a72d101", "es-AR_dpa_2026-10-28-draft-744.md"),
+        (new Guid("9a1e5050-74f3-58cd-a37b-a87e0269c365"), 1, "en", "2026-10-28-draft-744", "f174e47f314b55b1a769bf296244caae67544b3ce1ed398b977c653b8fc0c102", "en_terms_2026-10-28-draft-744.md"),
+        (new Guid("313e690e-3149-5354-b61b-e024bab619c8"), 2, "en", "2026-10-28-draft-744", "f31648cfad4f8cde14b11b36298be745e0f6ff84628e8696703e6e4d73e668e0", "en_dpa_2026-10-28-draft-744.md"),
+    ];
+
+    private static readonly DateTime PublishedAtUtc = new(2026, 10, 28, 15, 0, 0, DateTimeKind.Utc);
+
+    public static void InsertDraft744(MigrationBuilder migrationBuilder)
+    {
+        var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
+        foreach (var row in Draft744)
+        {
+            var resourceName = asm.GetManifestResourceNames()
+                .Single(n => n.EndsWith(row.File, StringComparison.Ordinal));
+            using var stream = asm.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {row.File}");
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var actual = MerchantAgreementDocument.ComputeSha256Hex(bytes);
+            if (!string.Equals(actual, row.Sha256, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
+            }
+
+            // BodyText is the UTF-8 decode of the same bytes we hashed (LF, no BOM).
+            var body = Encoding.UTF8.GetString(bytes);
+
+            migrationBuilder.InsertData(
+                table: "MerchantAgreementDocuments",
+                columns: ["Id", "DocumentType", "Version", "Locale", "Sha256", "BodyText", "PublishedAtUtc"],
+                values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtc]);
+        }
+    }
+
+    private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] Draft1017Terms =
+    [
+        (new Guid("b44a248b-01f4-5783-b0cc-8dfcac7f3d63"), 1, "es-AR", "2026-10-29-draft-1017", "bf77a76aacede2c7e24cbd3e505efff2fa03ee3db05e27d4fd63d9deb8d5802a", "es-AR_terms_2026-10-29-draft-1017.md"),
+        (new Guid("a5221be8-6bcd-5fce-8d9a-646e2db6aa7b"), 1, "en", "2026-10-29-draft-1017", "9f66104ef5251fdd5dde134f7e7c019548b9876e8ee2d0e4b666b1091902a190", "en_terms_2026-10-29-draft-1017.md"),
+    ];
+
+    private static readonly DateTime PublishedAtUtc1017 = new(2026, 10, 29, 12, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>
+    /// Append-only Terms bump for #1017 (authority + Legal §5.2 wording). Does not touch draft-744 rows.
+    /// </summary>
+    public static void InsertDraft1017Terms(MigrationBuilder migrationBuilder)
+    {
+        var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
+        foreach (var row in Draft1017Terms)
+        {
+            var resourceName = asm.GetManifestResourceNames()
+                .Single(n => n.EndsWith(row.File, StringComparison.Ordinal));
+            using var stream = asm.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {row.File}");
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var actual = MerchantAgreementDocument.ComputeSha256Hex(bytes);
+            if (!string.Equals(actual, row.Sha256, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
+            }
+
+            var body = Encoding.UTF8.GetString(bytes);
+
+            migrationBuilder.InsertData(
+                table: "MerchantAgreementDocuments",
+                columns: ["Id", "DocumentType", "Version", "Locale", "Sha256", "BodyText", "PublishedAtUtc"],
+                values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtc1017]);
+        }
+    }
+
+    private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] Draft2Dpa =
+    [
+        (new Guid("d88f4a96-9e5c-52a5-b595-5fbe0aba79c2"), 2, "es-AR", "2026-10-31-draft-2", "73e35f017c10e9a3fccc618c11dc4875625008e864abd59b8c32b10222de7a16", "es-AR_dpa_2026-10-31-draft-2.md"),
+        (new Guid("406834b0-722e-5503-a3dc-662edc4e3a09"), 2, "en", "2026-10-31-draft-2", "a75c081f7031098b6490cbb5f2ec87d4ef52538d3794700ac091253333a13069", "en_dpa_2026-10-31-draft-2.md"),
+    ];
+
+    private static readonly DateTime PublishedAtUtcDraft2 = new(2026, 10, 31, 15, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>
+    /// Append-only DPA bump for draft-2 (issue #1062) (plain-language Annex A; no issue/TODO/code names). Does not touch draft-744 DPA rows.
+    /// </summary>
+    public static void InsertDraft2Dpa(MigrationBuilder migrationBuilder)
+    {
+        var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
+        foreach (var row in Draft2Dpa)
+        {
+            var resourceName = asm.GetManifestResourceNames()
+                .Single(n => n.EndsWith(row.File, StringComparison.Ordinal));
+            using var stream = asm.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {row.File}");
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var actual = MerchantAgreementDocument.ComputeSha256Hex(bytes);
+            if (!string.Equals(actual, row.Sha256, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
+            }
+
+            var body = Encoding.UTF8.GetString(bytes);
+
+            migrationBuilder.InsertData(
+                table: "MerchantAgreementDocuments",
+                columns: ["Id", "DocumentType", "Version", "Locale", "Sha256", "BodyText", "PublishedAtUtc"],
+                values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtcDraft2]);
+        }
+    }
+
+    private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] Draft3Terms =
+    [
+        (new Guid("29802e00-85ff-598f-9dfd-d898b1b9ffce"), 1, "es-AR", "2026-11-02-draft-3", "e2ce121b45e5a61ac54481c65842a212d2f50e1d745a1f235d859fedc62ec903", "es-AR_terms_2026-11-02-draft-3.md"),
+        (new Guid("57a621c0-b1ed-5059-9200-ca4dfb2dd881"), 1, "en", "2026-11-02-draft-3", "e5200f1138d29d4616cda921b2d4196b0b8063f579fa73fc503603a417fb4091", "en_terms_2026-11-02-draft-3.md"),
+    ];
+
+    private static readonly DateTime PublishedAtUtcDraft3 = new(2026, 11, 2, 15, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>
+    /// Append-only Terms bump for draft-3 (issue #1064a) (plain-language Acuerdo; no issue/TODO/code names). Does not touch prior Terms rows.
+    /// </summary>
+    public static void InsertDraft3Terms(MigrationBuilder migrationBuilder)
+    {
+        var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
+        foreach (var row in Draft3Terms)
+        {
+            var resourceName = asm.GetManifestResourceNames()
+                .Single(n => n.EndsWith(row.File, StringComparison.Ordinal));
+            using var stream = asm.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {row.File}");
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var actual = MerchantAgreementDocument.ComputeSha256Hex(bytes);
+            if (!string.Equals(actual, row.Sha256, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
+            }
+
+            var body = Encoding.UTF8.GetString(bytes);
+
+            migrationBuilder.InsertData(
+                table: "MerchantAgreementDocuments",
+                columns: ["Id", "DocumentType", "Version", "Locale", "Sha256", "BodyText", "PublishedAtUtc"],
+                values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtcDraft3]);
+        }
+    }
+}

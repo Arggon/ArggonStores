@@ -1,14 +1,27 @@
 // MercadoPago Payment Brick JS Interop for Blazor WASM
-// This module handles the JS interop between Blazor and the MercadoPago SDK
+// This module handles the JS interop between Blazor and the MercadoPago SDK.
+//
+// PCI DSS 4.0 6.4.3 / 11.6.1 (see ArggonManager/docs/security/payment-page-scripts.md):
+// - The only authorized third-party script URL is PINNED_SDK_URL below.
+// - loadSdk never accepts a caller-supplied URL; only the pin is used.
+// - SRI is not feasible: MP serves a floating /js/v2 bundle (no immutable
+//   content-addressed URL; bytes can change without a version bump). Integrity
+//   relies on CSP script-src allowlisting https://sdk.mercadopago.com plus this
+//   pin. Do not add integrity= unless MP publishes a stable hash for a pinned URL.
 
 (function (global) {
   'use strict';
+
+  // Exact authorized SDK URL (PCI 6.4.3 pin). Change only with a Security review
+  // and an update to docs/security/payment-page-scripts.md in the same PR.
+  var PINNED_SDK_URL = 'https://sdk.mercadopago.com/js/v2';
 
   var mp = {
     sdkLoaded: false,
     brickController: null,
     dotNetRef: null,
-    callbacks: {}
+    callbacks: {},
+    pinnedSdkUrl: PINNED_SDK_URL
   };
 
   // Set DotNet reference and callback method names from Blazor
@@ -27,7 +40,7 @@
     };
   };
 
-  // Load MercadoPago SDK script dynamically
+  // Load MercadoPago SDK script dynamically (only when Brick init runs).
   mp.loadSdk = function () {
     return new Promise(function (resolve, reject) {
       if (window.MercadoPago) {
@@ -37,7 +50,10 @@
       }
 
       var script = document.createElement('script');
-      script.src = 'https://sdk.mercadopago.com/js/v2';
+      script.src = PINNED_SDK_URL;
+      // No crossorigin attribute: without SRI it adds nothing, and it would turn
+      // the load into a CORS request that fails if MP ever drops its
+      // Access-Control-Allow-Origin header. Add it only together with integrity=.
       script.onload = function () {
         mp.sdkLoaded = true;
         resolve();

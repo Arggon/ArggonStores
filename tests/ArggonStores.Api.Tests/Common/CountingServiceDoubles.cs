@@ -24,10 +24,10 @@ public sealed class QueryCounter
 /// </summary>
 public sealed class CountingStoreService(IStoreService inner, QueryCounter counter) : IStoreService
 {
-    public Task<List<StoreSummaryDto>> GetAllAsync(CancellationToken cancellationToken = default)
+    public Task<StoreSummaryDto?> GetSummaryByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         counter.Increment();
-        return inner.GetAllAsync(cancellationToken);
+        return inner.GetSummaryByIdAsync(id, cancellationToken);
     }
 
     public Task<List<StoreSummaryDto>> GetActiveStoresAsync(CancellationToken cancellationToken = default)
@@ -48,16 +48,10 @@ public sealed class CountingStoreService(IStoreService inner, QueryCounter count
         return inner.GetBySubdomainAsync(subdomain, cancellationToken);
     }
 
-    public Task<ErrorOr<StoreDto>> CreateAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
+    public Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, string? clientIpAddress = null, string? clientUserAgent = null, CancellationToken cancellationToken = default)
     {
         counter.Increment();
-        return inner.CreateAsync(request, cancellationToken);
-    }
-
-    public Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
-    {
-        counter.Increment();
-        return inner.RegisterAsync(request, cancellationToken);
+        return inner.RegisterAsync(request, clientIpAddress, clientUserAgent, cancellationToken);
     }
 
     public Task<ErrorOr<StoreDto>> UpdateAsync(Guid id, UpdateStoreDto request, CancellationToken cancellationToken = default)

@@ -49,7 +49,7 @@ Para **reimprimir**:
 
 No se puede enviar el recibo por email ni por WhatsApp.
 
-> **El recibo no es una factura.** Hoy el recibo impreso y el PDF llevan la leyenda **DOCUMENTO NO VÁLIDO COMO FACTURA**. La app todavía no emite facturas electrónicas. TODO: actualizar cuando exista la facturación electrónica (ARCA).
+> **El recibo no es una factura.** Hoy el recibo impreso y el PDF llevan la leyenda **DOCUMENTO NO VÁLIDO COMO FACTURA**. La app todavía no emite facturas electrónicas. TODO: actualizar cuando exista la facturación electrónica (ARCA). Cómo facturar mientras tanto: [capítulo 5](05-ticket-y-factura.md).
 
 No hay una lista de impresoras compatibles. Si el navegador no soporta la impresión USB, vas a ver **WebUSB no soportado**. Si no encuentra una impresora, vas a ver **No se encontró una impresora térmica compatible**. Un consejo práctico (no es una garantía): usá Chrome o Edge en una computadora.
 
@@ -64,7 +64,7 @@ Los dos quedan registrados en el turno y se suman al cierre.
 El panel **Pedidos online** muestra los pedidos pendientes de la tienda online y se actualiza solo. El indicador de conexión te dice el estado:
 - **En vivo**: las actualizaciones llegan al instante.
 - **Reconectando**: se está reconectando sola; las actualizaciones pueden demorar.
-- **Sin conexión**: las actualizaciones en vivo están pausadas. Recargá la página.
+- **Sin conexión**: las actualizaciones en vivo están pausadas. Recargá la página; si sigue igual, avisale al encargado para que lo reporte a soporte.
 
 En cada pedido tocá **Ver detalle** para ver cliente, email, total, estado y productos. Los botones dependen del estado del pago:
 - **Pagar**: cuando el pago está pendiente.
@@ -100,5 +100,5 @@ Después, un Manager revisa el cierre en **Reconciliación de caja** (menú **Re
 | No aparece **Tarjeta (Mercado Pago)** | El Manager tiene que vincular Mercado Pago y activar el cobro con tarjeta. |
 | **WebUSB no soportado** | Usá Chrome o Edge en una computadora, o **Descargar PDF**. |
 | **No se encontró una impresora térmica compatible** o falla la impresión | Revisá la conexión USB y tocá **Reintentar**, o usá **Descargar PDF**. |
-| Pedidos en **Sin conexión** | Revisá internet y recargá la página. |
+| Pedidos en **Sin conexión** | Las actualizaciones de pedidos en vivo están pausadas. Recargá la página; si sigue igual, avisale al encargado para que lo reporte a soporte. |
 | "Escaneo omitido" | Volvé a escanear el producto. |

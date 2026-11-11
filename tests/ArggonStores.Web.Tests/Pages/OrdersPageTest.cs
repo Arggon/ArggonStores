@@ -18,6 +18,7 @@ public class OrdersPageTest : BunitContext
 
     private readonly Mock<IOrderService> _orderService = new();
     private readonly Mock<IDateTimeZoneService> _dateTimeZoneService = new();
+    private readonly Mock<IStoreAccessState> _storeAccess = new();
     private readonly Guid _storeId = Guid.NewGuid();
 
     public OrdersPageTest()
@@ -34,6 +35,9 @@ public class OrdersPageTest : BunitContext
 
         Services.AddSingleton(_orderService.Object);
         Services.AddSingleton(_dateTimeZoneService.Object);
+        // 973 S2b follow-up: order status writes are CatalogMutate; default full caps.
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
+        Services.AddSingleton(_storeAccess.Object);
 
         _dateTimeZoneService
             .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -65,6 +69,49 @@ public class OrdersPageTest : BunitContext
                     PageSize = 10,
                     TotalCount = 1,
                 }, false, false, null, false));
+    }
+
+    // 973 S2b follow-up: no order-status write affordances in read-only states.
+    [Fact]
+    public void ReadOnly_HidesOrderStatusActions()
+    {
+        _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
+        SetupSingleOrder(new EcommerceOrderDto
+        {
+            CustomerName = "Cliente Test",
+            Status = "PendingPayment",
+            PaymentStatus = "Pending",
+            Total = 100m,
+            CreatedAt = OrderCreatedAtUtc,
+        });
+
+        var cut = Render<Orders>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
+        Assert.DoesNotContain("Marcar como Pagado", cut.Markup);
+        Assert.DoesNotContain("Completar", cut.Markup);
+        Assert.DoesNotContain("Cancelar", cut.Markup);
+        // Header/body parity: the desktop action column is gone too.
+        Assert.Empty(cut.FindAll("[data-testid='orders-th-acciones-desktop']"));
+        Assert.DoesNotContain(cut.FindAll("div"), d => d.GetAttribute("data-testid")?.StartsWith("order-actions-") == true);
+    }
+
+    [Fact]
+    public void CanMutate_ShowsOrderStatusActions()
+    {
+        SetupSingleOrder(new EcommerceOrderDto
+        {
+            CustomerName = "Cliente Test",
+            Status = "PendingPayment",
+            PaymentStatus = "Pending",
+            Total = 100m,
+            CreatedAt = OrderCreatedAtUtc,
+        });
+
+        var cut = Render<Orders>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Marcar como Pagado", cut.Markup));
+        Assert.Single(cut.FindAll("[data-testid='orders-th-acciones-desktop']"));
     }
 
     [Fact]
@@ -255,46 +302,72 @@ public class OrdersPageTest : BunitContext
         Assert.DoesNotContain("Detalles del pedido", cut.Markup);
     }
 
-    [Theory]
-    [InlineData("Enter")]
-    [InlineData(" ")]
-    public void MobileCard_Focusable_AndEnterSpaceActivation_OpensOrderDetailModal(string key)
+    // #804 (axe nested-interactive): the mobile open-details target is a real
+    // <button> (native Enter/Space activation, no tabindex/role shim), and the
+    // status buttons are siblings of it rather than descendants.
+    [Fact]
+    public void MobileCard_IsNativeButton_AndClickOpensOrderDetailModal()
     {
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
 
-        Assert.Equal("0", MobileCard(cut).GetAttribute("tabindex"));
-        Assert.Equal("button", MobileCard(cut).GetAttribute("role"));
+        var card = MobileCard(cut);
+        Assert.Equal("BUTTON", card.TagName);
+        Assert.Equal("button", card.GetAttribute("type"));
+        Assert.Null(card.GetAttribute("role"));
+        Assert.Null(card.GetAttribute("tabindex"));
 
-        // Find+dispatch on the renderer's sync context (bUnit guidance, same
-        // rationale as the desktop-row tests).
-        cut.InvokeAsync(() => MobileCard(cut).KeyDown(key));
+        cut.InvokeAsync(() => MobileCard(cut).Click());
 
         Assert.Contains("Detalles del pedido", cut.Markup);
     }
 
+    // #824 QA P2/P3: the modal header wraps (title column min-w-0 flex-1) and the
+    // close button is a named 44px target that never shrinks; long Spanish words in
+    // the header hyphenate (lang="es" + hyphens-auto).
     [Fact]
-    public void MobileCard_NonActivationKey_DoesNotOpenOrderDetailModal()
+    public void DetailModal_Header_Wraps_AndCloseButtonIsNamed44pxTarget()
     {
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
+        cut.InvokeAsync(() => MobileCard(cut).Click());
 
-        cut.InvokeAsync(() => MobileCard(cut).KeyDown("ArrowDown"));
+        var header = cut.Find("[data-testid=order-detail-header]");
+        var title = header.FirstElementChild!;
+        Assert.Contains("min-w-0", title.ClassList);
+        Assert.Contains("flex-1", title.ClassList);
+        Assert.Equal("es", cut.Find("h2").GetAttribute("lang"));
+        Assert.Contains("hyphens-auto", cut.Find("h2").ClassList);
 
-        Assert.DoesNotContain("Detalles del pedido", cut.Markup);
+        var close = cut.Find("[data-testid=order-detail-close]");
+        Assert.Equal("Cerrar", close.GetAttribute("aria-label"));
+        Assert.Equal("button", close.GetAttribute("type"));
+        foreach (var cls in new[] { "shrink-0", "min-h-11", "min-w-11" })
+        {
+            Assert.Contains(cls, close.ClassList);
+        }
     }
 
     [Fact]
-    public void MobileCard_ActionsRow_KeyDown_DoesNotBubbleToCardOpenDetails()
+    public void MobileCard_StatusButtons_AreNotNestedInsideTheOpenDetailsButton()
     {
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
 
-        // The actions row owns the keydown stopPropagation (it keeps Enter on
-        // the status buttons from also opening the modal), so the keydown is
-        // dispatched on the row itself — the buttons inside have no keydown
-        // handler of their own for bUnit to dispatch on.
-        cut.InvokeAsync(() => MobileCard(cut).QuerySelector(".mt-2.pt-2")!.KeyDown("Enter"));
+        Assert.Empty(MobileCard(cut).QuerySelectorAll("button, a, [tabindex], [role=button]"));
+
+        var actions = cut.Find("[data-testid^='order-actions-']");
+        Assert.NotEmpty(actions.QuerySelectorAll("button"));
+        Assert.Null(actions.Closest("[data-testid^='order-card-']"));
+    }
+
+    [Fact]
+    public void MobileCard_StatusButton_DoesNotOpenOrderDetailModal()
+    {
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
+
+        cut.InvokeAsync(() => cut.Find("[data-testid^='order-actions-'] button").Click());
 
         Assert.DoesNotContain("Detalles del pedido", cut.Markup);
     }

@@ -136,10 +136,20 @@ public class StoreSettingsService : IStoreSettingsService
             return Result.Updated;
         }
 
+        // Normalize Windows-format identifiers ("Argentina Standard Time") to IANA
+        // before lookup. On Linux, TZConvert.GetTimeZoneInfo(WindowsId) throws even
+        // when TryWindowsToIana succeeds; ACA hosts are Linux.
+        var lookupId = requestedTimezone;
+        if (!requestedTimezone.Contains('/')
+            && TZConvert.TryWindowsToIana(requestedTimezone, out var ianaId))
+        {
+            lookupId = ianaId;
+        }
+
         TimeZoneInfo timeZone;
         try
         {
-            timeZone = TZConvert.GetTimeZoneInfo(requestedTimezone);
+            timeZone = TZConvert.GetTimeZoneInfo(lookupId);
         }
         catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
         {
@@ -147,17 +157,8 @@ public class StoreSettingsService : IStoreSettingsService
             return Error.Validation(description: $"La zona horaria \"{requestedTimezone}\" no es válida.");
         }
 
-        // Normalize Windows-format identifiers ("Argentina Standard Time") to their
-        // canonical IANA equivalent so the stored value is always IANA.
-        if (requestedTimezone.Contains('/') || !TZConvert.TryWindowsToIana(requestedTimezone, out var ianaId))
-        {
-            settings.UpdateTimezone(timeZone.Id);
-        }
-        else
-        {
-            settings.UpdateTimezone(ianaId);
-        }
-
+        // Always persist IANA (timeZone.Id after an IANA lookup).
+        settings.UpdateTimezone(timeZone.Id);
         return Result.Updated;
     }
 

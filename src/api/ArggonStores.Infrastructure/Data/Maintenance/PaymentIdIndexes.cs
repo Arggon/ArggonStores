@@ -20,8 +20,8 @@ public enum IndexState
 
 /// <summary>
 /// Catalog of the #759 indexes that are built CONCURRENTLY. Used by the
-/// AddAttentionAndRestoreIndexes migration, the backfill-payment-ids job (repair path)
-/// and the payment_indexes health check, so all three agree on names and definitions.
+/// AddAttentionAndRestoreIndexes / AddProviderPaymentIdUniqueIndex migrations, the
+/// backfill-payment-ids job (repair path) and the payment_indexes health check, so they agree on names and definitions.
 /// </summary>
 public static class PaymentIdIndexes
 {
@@ -40,15 +40,19 @@ public static class PaymentIdIndexes
         "StockMovements",
         $"""CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "{StockMovement.OrderStockRestoreUniqueIndexName}" ON "StockMovements" ("EcommerceOrderId", "ProductId", "Reason") WHERE "Reason" = 1;""");
 
-    /// <summary>Global MP payment id uniqueness; only built by the backfill job after the duplicate check.</summary>
+    /// <summary>Global MP payment id uniqueness; built by AddProviderPaymentIdUniqueIndex (#782) and by the backfill job after the duplicate check.</summary>
     public static readonly ConcurrentIndexDefinition ProviderPaymentIdUnique = new(
         PaymentTransaction.ProviderPaymentIdUniqueIndexName,
         "PaymentTransactions",
         $"""CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "{PaymentTransaction.ProviderPaymentIdUniqueIndexName}" ON "PaymentTransactions" ("Provider", "ProviderPaymentId") WHERE "ProviderPaymentId" IS NOT NULL;""");
 
-    /// <summary>The indexes the AddAttentionAndRestoreIndexes migration builds.</summary>
+    /// <summary>The indexes the AddAttentionAndRestoreIndexes migration builds (repaired by the backfill job).</summary>
     public static IReadOnlyList<ConcurrentIndexDefinition> MigrationIndexes { get; } =
         [AttentionFilter, AttentionResolvedBy, StockRestoreBackstop];
+
+    /// <summary>The index AddProviderPaymentIdUniqueIndex (#782) builds. Not in <see cref="MigrationIndexes"/> so the backfill job's RepairMigrationIndexes path stays unchanged.</summary>
+    public static IReadOnlyList<ConcurrentIndexDefinition> ProviderPaymentIdMigrationIndexes { get; } =
+        [ProviderPaymentIdUnique];
 
     /// <summary>Everything the health check watches.</summary>
     public static IReadOnlyList<ConcurrentIndexDefinition> All { get; } =

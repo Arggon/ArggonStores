@@ -61,6 +61,25 @@ public class CheckoutPageTest : BunitContext
         Services.AddSingleton(new Mock<IProductService>().Object);
         Services.AddSingleton(new Mock<ICategoryService>().Object);
         Services.AddSingleton(_barcodeScanService.Object);
+        // #973 S2: PosLayout reads IStoreAccessState; an unrestricted store keeps these tests about checkout.
+        var access = new Mock<IStoreAccessState>();
+        access.SetupGet(x => x.Loaded).Returns(true);
+        access.SetupGet(x => x.SubscriptionsEnabled).Returns(true);
+        access.SetupGet(x => x.Status).Returns("Active");
+        access.SetupGet(x => x.CanCreatePosSale).Returns(true);
+        access.SetupGet(x => x.CanBrowseStorefront).Returns(true);
+        access.SetupGet(x => x.CanMutateCatalog).Returns(true);
+        access.SetupGet(x => x.CanUseBilling).Returns(true);
+        access.SetupGet(x => x.CanExport).Returns(true);
+        access.SetupGet(x => x.ShowAccessBanner).Returns(false);
+        access.SetupGet(x => x.BannerText).Returns("");
+        access.SetupGet(x => x.BannerIcon).Returns("info");
+        access.SetupGet(x => x.BannerSeverity).Returns("warning");
+        access.SetupGet(x => x.BannerRole).Returns("status");
+        access.SetupGet(x => x.BillingCtaHref).Returns("/inventory/subscription");
+        access.SetupGet(x => x.BillingCtaLabel).Returns("Ir a Facturación");
+        access.Setup(x => x.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        Services.AddSingleton(access.Object);
         Services.AddSingleton(new Mock<IApiClient>().Object);
         // Shift modals self-inject ICashShiftService directly (repo pattern).
         Services.AddSingleton(new Mock<ICashShiftService>().Object);

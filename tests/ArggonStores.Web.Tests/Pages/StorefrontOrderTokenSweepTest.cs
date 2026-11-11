@@ -125,15 +125,43 @@ public class StorefrontOrderTokenSweepTest : BunitContext
     }
 
     // Backward compatibility: an envelope entry is consumable on the payment return —
-    // the inner token (not the JSON) reaches GetOrderStatusAsync, and a terminal
-    // status still removes the exact key.
+    // the inner token (not the JSON) reaches GetOrderStatusAsync. Designer P3 (#887):
+    // Paid keeps the token (hard-refresh receipt); Failed still removes the exact key.
     [Fact]
-    public async Task PaymentReturnWithEnvelopeEntry_UsesInnerToken_AndRemovesOnTerminalStatus()
+    public async Task PaymentReturnWithEnvelopeEntry_UsesInnerToken_AndRemovesOnFailedStatus()
     {
         var orderId = Guid.NewGuid();
         var tokenKey = $"order_token_{orderId}";
         var envelope = OrderTokenStorage.ToStorageValue("tok-env", DateTimeOffset.UtcNow);
         JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult(envelope);
+        JSInterop.SetupVoid("sessionStorage.setItem", _ => true).SetVoidResult();
+        JSInterop.SetupVoid("sessionStorage.removeItem", _ => true).SetVoidResult();
+        JSInterop.SetupVoid("localStorage.removeItem", _ => true).SetVoidResult();
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-env", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto { Id = orderId, OrderToken = "tok-env", PaymentStatus = "Failed" },
+                false, false, null, false));
+
+        Nav_NavigateTo($"/?orderId={orderId}&paymentStatus=failed");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Estado del pedido", cut.Markup));
+
+        _storefrontService.Verify(s => s.GetOrderStatusAsync("tok-env", It.IsAny<CancellationToken>()), Times.Once);
+        var invocations = JSInterop.Invocations["localStorage.removeItem"].ToList();
+        Assert.Single(invocations);
+        Assert.Equal(tokenKey, Assert.IsType<string>(invocations[0].Arguments[0]));
+    }
+
+    [Fact]
+    public void PaymentReturnWithEnvelopeEntry_Paid_KeepsToken()
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        var envelope = OrderTokenStorage.ToStorageValue("tok-env", DateTimeOffset.UtcNow);
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult(envelope);
+        JSInterop.SetupVoid("sessionStorage.setItem", _ => true).SetVoidResult();
         _storefrontService
             .Setup(s => s.GetOrderStatusAsync("tok-env", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
@@ -143,12 +171,9 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         Nav_NavigateTo($"/?orderId={orderId}&paymentStatus=approved");
         var cut = RenderStorefront();
 
-        cut.WaitForAssertion(() => Assert.Contains("Estado del pedido", cut.Markup));
-
+        cut.WaitForAssertion(() => Assert.Contains("Pago confirmado", cut.Markup));
         _storefrontService.Verify(s => s.GetOrderStatusAsync("tok-env", It.IsAny<CancellationToken>()), Times.Once);
-        var invocations = JSInterop.Invocations["localStorage.removeItem"].ToList();
-        Assert.Single(invocations);
-        Assert.Equal(tokenKey, Assert.IsType<string>(invocations[0].Arguments[0]));
+        Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "localStorage.removeItem");
     }
 
     // Backward compatibility: a LEGACY plain-token entry still reaches

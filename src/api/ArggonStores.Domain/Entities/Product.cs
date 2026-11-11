@@ -62,6 +62,18 @@ public class Product
     [JsonInclude]
     public bool IsActive { get; private set; }
 
+    /// <summary>
+    /// Who owns the catalog entry (issue #729). <see cref="OwnerType.Store"/> rows can
+    /// only be edited or deleted by <see cref="OwnerStoreId"/>; <see cref="OwnerType.Platform"/>
+    /// rows (shared by several stores) are read-only for every store.
+    /// </summary>
+    [JsonInclude]
+    public OwnerType OwnerType { get; private set; } = OwnerType.Platform;
+
+    /// <summary>Owning store; set exactly when <see cref="OwnerType"/> is <see cref="OwnerType.Store"/>.</summary>
+    [JsonInclude]
+    public Guid? OwnerStoreId { get; private set; }
+
     [JsonInclude]
     public DateTime CreatedAt { get; private set; }
 
@@ -85,6 +97,19 @@ public class Product
         CategoryId = categoryId;
         UpdatedAt = DateTime.UtcNow;
     }
+
+    public void AssignOwner(Guid storeId)
+    {
+        OwnerType = OwnerType.Store;
+        OwnerStoreId = storeId;
+    }
+
+    /// <summary>
+    /// Deny by default: only a Store-owned row owned by <paramref name="storeId"/> qualifies.
+    /// Platform rows and any unknown owner type are denied to every store.
+    /// Platform-owned catalog edits: see IPlatformCatalogService (#1093 S4).
+    /// </summary>
+    public bool IsOwnedBy(Guid storeId) => OwnerType == OwnerType.Store && OwnerStoreId == storeId;
 
     public void ChangeCategory(Guid categoryId)
     {

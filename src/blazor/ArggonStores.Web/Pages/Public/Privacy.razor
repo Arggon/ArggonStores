@@ -3,8 +3,21 @@
 
 <PageTitle>Política de privacidad - ArggonStores</PageTitle>
 
-@* Static legal page (task-issue-53 / issue #352): framework copy only — no binding
-   legal data. Spots requiring Legal review are marked with TODO(legal) comments. *@
+@* Legal draft for #743 (D2). Maps to d2-payments-requirements.md D2-11 and
+   provisional-comments/04-743-terms-privacy.md + 02-azure-region-transfer.md.
+   CUIT-holder / domicile / DB registration no. are BLOCKED on #739 / #741.
+   Cookie inventory + durations (code-verified 2026-10-28, Legal #987):
+     - arggonstores.customer.refresh — AccountController BuildCookieOptions MaxAge =
+       Jwt:RefreshTokenExpiryDays (default 7) / until logout
+     - arggonstores.session — AccountCookies.SessionHint; same MaxAge via BuildCookieOptions
+     - arggonstores.antiforgery — Program.cs AddAntiforgery Cookie.Name only; NO MaxAge/
+       Expiration set → browser session cookie (cleared on browser close). Legal copy locked.
+     - __Host-mp_oauth_nonce_{storeId} — StoresController MaxAge =
+       IMercadoPagoOAuthStateStore.Lifetime (10 minutes)
+   Cart: localStorage key storefront_cart_* (StorefrontCartState) until cleared — not a cookie.
+   No .AspNetCore.Culture cookie found in code.
+   DPA merchant page: none yet (#744) — public page TODO (no live PLACEHOLDER).
+   Not legal advice. Requires Legal review + Gonzalo approval before production. *@
 <section class="relative overflow-hidden bg-chrome-dark">
     <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient"></div>
 
@@ -22,78 +35,286 @@
 </section>
 
 <section class="max-w-4xl mx-auto px-6 py-16 md:py-20">
-    <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex items-start gap-4 mb-10">
+    <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex items-start gap-4 mb-10 min-w-0">
         <span class="material-symbols-outlined text-2xl text-primary shrink-0">info</span>
-        <p class="text-sm text-on-surface-variant leading-relaxed">
-            Este documento es un texto marco informativo y está sujeto a revisión legal.
-            <!-- TODO(legal): revisar --> El texto definitivo debe validar el alcance real del tratamiento de datos,
-            la base jurídica aplicable y la jurisdicción correspondiente antes de producción.
-        </p>
+        <div class="text-sm text-on-surface-variant leading-relaxed flex flex-col gap-2 min-w-0 break-words">
+            <p>
+                <strong class="text-on-surface">Borrador — no vigente en producción.</strong>
+                Este documento es un texto marco informativo y está <strong>sujeto a revisión legal</strong>.
+                No publica ni vincula hasta que Legal lo revise y se apruebe para publicación.
+            </p>
+            <p>
+                Versión de borrador: <span class="font-medium text-on-surface">2026-11-02-draft-1</span>.
+                Última actualización del borrador: <span class="font-medium text-on-surface">02/11/2026</span>
+                (America/Buenos_Aires).
+                @* TODO(legal): fijar fecha de vigencia al publicar. *@
+            </p>
+        </div>
     </div>
 
-    <div class="flex flex-col gap-10">
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+    <div class="flex flex-col gap-10 min-w-0 break-words wrap-anywhere">
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">1. Responsable del tratamiento</h2>
-            <p class="text-base text-on-surface-variant leading-relaxed">
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
                 ArggonStores opera la plataforma de marketplace donde tiendas locales publican y venden sus productos.
-                <!-- TODO(legal): revisar --> La identificación completa del responsable (razón social, domicilio y datos de registro)
-                debe ser completada por Legal.
+                El responsable del tratamiento de las bases propias de la plataforma es el titular del CUIT de ArggonStores
+                (Ley 25.326).
+            </p>
+            <ul class="flex flex-col gap-2 text-base text-on-surface-variant leading-relaxed">
+                <li>
+                    @* BLOCKED(#739/#741): fill razón social, CUIT, domicilio and AAIP inscription number before publish. *@
+                    Los datos de identificación del responsable (nombre, CUIT, domicilio) y el n.º de inscripción AAIP
+                    se publicarán en esta página tan pronto como estén disponibles.
+                </li>
+                <li>
+                    <strong class="text-on-surface">Canal para ejercer derechos (ARCO):</strong>
+                    <a href="/contact" class="text-primary font-medium hover:underline">/contact</a>
+                    @* TODO(business): correo dedicado de privacidad cuando exista. *@
+                </li>
+            </ul>
+            <p class="text-base text-on-surface-variant leading-relaxed mt-4 break-words">
+                @* Merchant DPA #744 / PR #998 — drafts under docs/es-AR/legal/; no public page yet. *@
+                Respecto de los datos de clientes finales que la tienda carga o genera en POS/storefront,
+                ArggonStores actúa en principio como <strong class="text-on-surface">encargado de tratamiento</strong>
+                y la tienda como responsable; el marco está en el
+                <strong class="text-on-surface">Acuerdo con el Comercio y su Anexo A (DPA)</strong>
+                (borrador; se publicará una página pública cuando Legal apruebe).
             </p>
         </article>
 
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">2. Datos que recopilamos</h2>
-            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
-                Para operar pedidos y entregas, tratamos los datos que nos proporcionas al registrarte o al finalizar una compra:
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                Para operar pedidos, cuentas y la suscripción SaaS, tratamos los datos que nos proporcionás al
+                registrarte, al finalizar una compra o al dar de alta una tienda (Ley 25.326 art. 6: finalidad,
+                destinatarios, carácter obligatorio u opcional):
             </p>
             <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed">
-                <li class="flex items-start gap-2.5">
+                <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
-                    Datos de cuenta: nombre, correo electrónico y teléfono.
+                    <span class="min-w-0 break-words">Datos de cuenta: nombre, correo electrónico y teléfono.</span>
                 </li>
-                <li class="flex items-start gap-2.5">
+                <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
-                    Datos de pedido: productos, cantidades, tienda y estado del pedido.
+                    <span class="min-w-0 break-words">Datos de pedido: productos, cantidades, tienda y estado del pedido.</span>
                 </li>
-                <li class="flex items-start gap-2.5">
+                <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
-                    Datos de entrega: dirección de envío cuando elegís envío a domicilio.
+                    <span class="min-w-0 break-words">Datos de entrega: dirección de envío cuando elegís envío a domicilio.</span>
                 </li>
-                <li class="flex items-start gap-2.5">
+                <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
-                    <!-- TODO(legal): revisar --> Datos de pago: gestionados por Mercado Pago como procesador; ArggonStores no almacena números de tarjeta.
+                    <span class="min-w-0 break-words">Datos de pago: gestionados por Mercado Pago como procesador; ArggonStores no almacena números de tarjeta (PAN/CVV).</span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">Datos de tienda / suscripción: identificación del comercio, plan y estado de facturación SaaS
+                    @* BLOCKED(#739): CUIT del comercio cuando exista alta ARCA. *@
+                    (detalle fiscal del comercio pendiente del alta correspondiente).</span>
+                </li>
+            </ul>
+            <p class="text-base text-on-surface-variant leading-relaxed mt-4 break-words">
+                Algunos datos son necesarios para prestar el servicio (cuenta, pedido, pago). Si no los brindás,
+                no podremos completar el pedido o el alta. Otros pueden ser opcionales
+                @* TODO(legal): marcar campo a campo. *@
+                (pendiente de detallar campo a campo).
+            </p>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">3. Uso de los datos</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed break-words">
+                Usamos tus datos para crear y administrar tu cuenta, procesar pedidos, coordinar la entrega o el retiro en tienda,
+                cobrar la suscripción SaaS a las tiendas, cumplir obligaciones fiscales y darte soporte.
+                No vendemos tus datos personales a terceros; las tiendas involucradas en tu pedido reciben únicamente
+                la información necesaria para cumplirlo.
+            </p>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">4. Destinatarios y subencargados</h2>
+            <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed">
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words"><strong class="text-on-surface">Tiendas:</strong> datos necesarios para preparar, entregar o retirar el pedido.</span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <strong class="text-on-surface">Mercado Pago:</strong> procesamiento de pagos y, para suscripciones,
+                        cobros recurrentes (preapproval). Ver términos de Mercado Pago.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        @* Azure Brazil South — provisional-comments/02-azure-region-transfer.md; DPA #744.
+                           BLOCKED(lawyer / art. 12): execute Disp. 60-E/2016 Anexo II and/or Res. AAIP 198/2023
+                           + Microsoft DPA review before production; if the contract differs from the approved
+                           models, present to AAIP within 30 días corridos (Disp. 60 art. 2). Do not ship to
+                           prod until this gate clears (see PR body). Infra detail (RG/hostnames) stays in the
+                           inventory draft, not on the public page. *@
+                        <strong class="text-on-surface">Microsoft Azure (hosting):</strong> infraestructura en
+                        <strong class="text-on-surface">Brazil South</strong>
+                        (no hay región Azure en Argentina).
+                        Brasil no figura en la lista argentina de países con nivel adecuado de protección.
+                        La transferencia internacional (Ley 25.326 art. 12) se cubre con cláusulas contractuales
+                        tipo <strong class="text-on-surface">Disp. DNPDP 60-E/2016 Anexo II</strong> y/o
+                        <strong class="text-on-surface">Res. AAIP 198/2023</strong>, junto al DPA de Microsoft,
+                        una vez ejecutadas por el abogado.
+                        <strong class="text-on-surface">Clientes finales del Comercio</strong> (POS / storefront):
+                        la cadena es El Comercio (responsable) → ArggonStores (encargado, Anexo A) → Microsoft Azure
+                        Brazil South (subencargado autorizado en el Anexo A); el Comercio autoriza esa ruta vía el DPA.
+                        <strong class="text-on-surface">Bases propias de la Plataforma</strong> (compradores del
+                        marketplace, personal de tienda, facturación SaaS): el titular del CUIT (responsable) transfiere
+                        a Azure bajo las cláusulas / DPA de Microsoft de la Plataforma; el Anexo A del Comercio
+                        <strong class="text-on-surface">no</strong> cubre por sí solo esa ruta.
+                        El backup geo-redundante de PostgreSQL en producción
+                        <strong class="text-on-surface">no está habilitado</strong>.
+                    </span>
                 </li>
             </ul>
         </article>
 
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">3. Uso de los datos</h2>
-            <p class="text-base text-on-surface-variant leading-relaxed">
-                Usamos tus datos para crear y administrar tu cuenta, procesar pedidos, coordinar la entrega o el retiro en tienda,
-                y darte soporte. <!-- TODO(legal): revisar --> No vendemos tus datos personales a terceros; las tiendas involucradas
-                en tu pedido reciben únicamente la información necesaria para cumplirlo.
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">5. Conservación y derechos</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                Conservamos tus datos mientras tu cuenta esté activa y, luego, por los plazos que siguen
+                (y los que la ley exija).
+            </p>
+            <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed mb-4">
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        @* #1071 / #1023: merchant CSV/JSON export is live. Purge remains off by default
+                           (OperationalPurgeEnabled=false). Transactional email notice (#1005) still pending. *@
+                        <strong class="text-on-surface">Datos operativos de la tienda</strong>
+                        (catálogo, pedidos, configuración, cuenta) tras una
+                        <strong class="text-on-surface">suspensión</strong> por fin de prueba sin medio de pago:
+                        se conservan <strong class="text-on-surface">90 días</strong> desde la suspensión.
+                        El Comercio puede <strong class="text-on-surface">exportar</strong> esos datos en CSV o JSON
+                        desde el panel de gestión en todos los estados de la cuenta (incluida Suspendida o Cancelada),
+                        sin condicionar la exportación al pago. La política prevé aviso con al menos
+                        <strong class="text-on-surface">7 días</strong> de antelación por correo e in-app antes del
+                        borrado operativo; el correo transaccional de aviso aún no está habilitado. El borrado
+                        operativo al vencimiento está previsto mediante un proceso automatizado
+                        <strong class="text-on-surface">controlado</strong> que
+                        <strong class="text-on-surface">no está habilitado por defecto en producción</strong>.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        @* Fiscal archive (PR #987). Purge off by default; email notice still pending (#1005). *@
+                        Al vencer el plazo de conservación operativa, la política prevé eliminar catálogo, pedidos, configuración y demás datos operativos del Comercio, luego del aviso de ≥7 días por correo e in-app (el correo transaccional aún no está habilitado; el borrado operativo no está habilitado por defecto en producción). Se conservan en un <strong class="text-on-surface">archivo fiscal separado</strong>, de acceso restringido: Facturas C y NC emitidas por ArggonStores (CAE/QR/XML), cobros y montos por banda, eventos de facturación (cambios de banda, avisos, bajas) y registros de pago/reembolso de Mercado Pago necesarios, durante <strong class="text-on-surface">diez (10) años</strong> desde el cierre del ejercicio al que correspondan, más los datos sujetos a retención legal hasta su liberación. Solo se conservan los datos de identificación del Comercio indispensables para esos registros.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        Datos de compradores del marketplace: mientras la cuenta esté activa y el tiempo adicional
+                        necesario para cumplir el pedido, reclamos y deberes legales.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        @* Legal must-fix #1011 / #1009 / #1072: TODO (abogado): confirmar el plazo de cinco años y la base jurídica de Acceptances. IP = length cap only (not octet anonymization). *@
+                        Con motivo de la prueba de aceptación de Términos y del Anexo de tratamiento, ArggonStores conserva la dirección IP de quien acepta (es un dato personal; se guarda completa, solo recortada a un largo máximo, y no se anonimiza) y el User-Agent, junto con la versión y huella del texto aceptado, durante <strong class="text-on-surface">cinco (5) años</strong> contados desde la finalización de la relación con El Comercio o con el titular de la cuenta, según corresponda. Estos registros no se eliminan con el borrado operativo a los 90 días.
+                    </span>
+                </li>
+            </ul>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                Podés ejercer los derechos de <strong class="text-on-surface">acceso, rectificación y eliminación</strong>
+                (Ley 25.326 arts. 14-16) desde tu perfil o escribiendo a
+                <a href="/contact" class="text-primary font-medium hover:underline">Contacto</a>.
+                Plazos de respuesta previstos por la ley: acceso dentro de
+                <strong class="text-on-surface">10 días</strong>; corrección dentro de
+                <strong class="text-on-surface">5 días hábiles</strong>.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed break-words">
+                LA AGENCIA DE ACCESO A LA INFORMACIÓN PÚBLICA, en su carácter de Órgano de Control de la Ley N° 25.326,
+                tiene la atribución de atender las denuncias y reclamos que interpongan quienes resulten afectados en sus
+                derechos por incumplimiento de las normas vigentes en materia de protección de datos personales.
+                Más información:
+                <a href="https://www.argentina.gob.ar/aaip/datospersonales"
+                   class="text-primary font-medium hover:underline break-all wrap-anywhere"
+                   rel="noopener noreferrer" target="_blank">argentina.gob.ar/aaip/datospersonales</a>
+                (texto exigido por Res. AAIP 14/2018).
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed mt-4 break-words">
+                @* Drafts under docs/es-AR/legal/ (#741); TODO(producto): link public pages when published. *@
+                El inventario técnico de tablas con datos personales y el aviso de consentimiento y derechos
+                están en borrador interno; se publicarán páginas públicas cuando estén disponibles.
             </p>
         </article>
 
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">4. Conservación y derechos</h2>
-            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
-                Conservamos tus datos mientras tu cuenta esté activa y, luego, solo por el tiempo necesario para cumplir
-                obligaciones legales y fiscales.
-                <!-- TODO(legal): revisar --> Definir plazos de conservación concretos según la normativa aplicable.
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">6. Cookies</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                @* Legal #987 (comment 6459656110) + code-verified durations (see file header). *@
+                Usamos únicamente cookies <strong class="text-on-surface">estrictamente necesarias</strong> para prestar el servicio
+                (no de analítica ni publicidad):
             </p>
-            <p class="text-base text-on-surface-variant leading-relaxed">
-                Podés acceder, rectificar o solicitar la eliminación de tus datos desde tu perfil o escribiendo a nuestro
-                canal de soporte (ver <a href="/contact" class="text-primary font-medium hover:underline">Contacto</a>).
+            <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed mb-4">
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <code class="text-on-surface break-all wrap-anywhere">arggonstores.customer.refresh</code>:
+                        sesión del comprador (token de actualización HttpOnly);
+                        @* Duration verified: AccountController MaxAge = Jwt:RefreshTokenExpiryDays (default 7). *@
+                        <strong class="text-on-surface">duración:</strong> la del refresh token configurado
+                        (7 días por defecto) / hasta cerrar sesión.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <code class="text-on-surface break-all wrap-anywhere">arggonstores.session</code>:
+                        marcador no secreto de sesión activa;
+                        @* Same BuildCookieOptions MaxAge as refresh cookie. *@
+                        <strong class="text-on-surface">duración:</strong> alineada a la sesión del comprador
+                        (mismos 7 días / hasta cerrar sesión).
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        @* Program.cs AddAntiforgery: no MaxAge/Expiration → browser session cookie.
+                           Legal #987 comment 6459839409 wording. *@
+                        <code class="text-on-surface break-all wrap-anywhere">arggonstores.antiforgery</code>:
+                        protección CSRF;
+                        <strong class="text-on-surface">duración:</strong> cookie de sesión (se elimina al cerrar el navegador), mientras el código no fije un plazo.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <code class="text-on-surface break-all wrap-anywhere">__Host-mp_oauth_nonce_*</code>:
+                        nonce del flujo OAuth de Mercado Pago de la tienda;
+                        <strong class="text-on-surface">duración:</strong> 10 minutos / hasta completar o abandonar el flujo.
+                    </span>
+                </li>
+            </ul>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                El carrito del storefront se guarda en <strong class="text-on-surface">localStorage</strong> del navegador
+                (no es cookie; clave <code class="text-on-surface break-all wrap-anywhere">storefront_cart_*</code>):
+                finalidad = recordar ítems entre visitas;
+                <strong class="text-on-surface">duración:</strong> hasta que lo vacíes o borres los datos del sitio.
+                Es estrictamente necesario para esa función de compra.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed break-words">
+                No usamos, en el código actual, cookies de analítica ni de publicidad.
+                Si en el futuro se agregan cookies no esenciales, se publicará un aviso / banner antes de activarlas.
             </p>
         </article>
 
-        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
-            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">5. Cambios en esta política</h2>
-            <p class="text-base text-on-surface-variant leading-relaxed">
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">7. Cambios en esta política</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed break-words">
                 Publicaremos aquí cualquier actualización de esta política, indicando la fecha de entrada en vigencia.
-                Última actualización: <span class="font-medium text-on-surface">pendiente de definición</span>.
-                <!-- TODO(legal): revisar -->
+                Última actualización (borrador): <span class="font-medium text-on-surface">02/11/2026</span>.
+                La publicación en producción requiere que Legal revise y se apruebe para publicación.
             </p>
         </article>
     </div>

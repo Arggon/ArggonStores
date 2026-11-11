@@ -1,0 +1,26 @@
+{
+  "_comment": "#1093 S2 — Token lifetime for the PlatformAdmin app. F6: access ≤ 15 min. F13: NO admin refresh token. DO NOT POST until Gonzalo OK.",
+  "method": "POST",
+  "url": "https://graph.microsoft.com/v1.0/policies/tokenLifetimePolicies",
+  "body": {
+    "definition": [
+      "{\"TokenLifetimePolicy\":{\"Version\":1,\"AccessTokenLifetime\":\"00:15:00\",\"MaxInactiveTime\":\"00:15:00\",\"MaxAgeSingleFactor\":\"00:15:00\",\"MaxAgeMultiFactor\":\"00:15:00\",\"MaxAgeSessionSingleFactor\":\"00:15:00\",\"MaxAgeSessionMultiFactor\":\"00:15:00\"}}"
+    ],
+    "displayName": "ArggonStores PlatformAdmin 15-minute access tokens (F6/F13)",
+    "isOrganizationDefault": false
+  },
+  "assignToApplication": {
+    "method": "POST",
+    "url": "https://graph.microsoft.com/v1.0/applications/{{PLATFORM_ADMIN_APP_OBJECT_ID}}/tokenLifetimePolicies/$ref",
+    "body": {
+      "@odata.id": "https://graph.microsoft.com/v1.0/policies/tokenLifetimePolicies/{{POLICY_ID}}"
+    }
+  },
+  "f13VerificationAtS2Apply": [
+    "App registration requiredResourceAccess does NOT include offline_access",
+    "App tag includes F13-no-refresh-token",
+    "isFallbackPublicClient is false",
+    "No refresh token is issued for the admin audience (prefer access-token-only; if a refresh is unavoidable it MUST be ACR-gated and short-lived)",
+    "Continuous Access Evaluation preferred when available"
+  ]
+}

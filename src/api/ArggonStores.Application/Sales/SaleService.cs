@@ -117,15 +117,10 @@ public class SaleService : ISaleService
 
         var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId, cancellationToken);
 
-        List<StoreInventory> inventories;
-        if (storeId != Guid.Empty)
-        {
-            inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId, productIds, cancellationToken);
-        }
-        else
-        {
-            inventories = await _storeInventoryRepository.GetStockForProductIdsAsync(productIds, cancellationToken);
-        }
+        // #1034: never load stock without a store. Guid.Empty (legacy/no-store) → empty list.
+        var inventories = storeId != Guid.Empty
+            ? await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId, productIds, cancellationToken)
+            : [];
 
         foreach (var requestItem in request.Items)
         {

@@ -4,6 +4,7 @@ using ArggonStores.Shared.Products;
 using ArggonStores.Web.Components.Inventory;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.Logging;
+using static ArggonStores.Web.Formatting;
 
 namespace ArggonStores.Web.Pages;
 
@@ -25,6 +26,9 @@ public partial class Inventory
     private ICategoryService CategoryService { get; set; } = default!;
 
     [Inject]
+    private IStoreAccessState StoreAccess { get; set; } = default!;
+
+    [Inject]
     private IBarcodeScanService BarcodeScanService { get; set; } = default!;
 
     // Nullable inject (same convention as Storefront.razor.cs): production DI
@@ -35,6 +39,33 @@ public partial class Inventory
 
     [SupplyParameterFromQuery(Name = "productId")]
     private Guid? TargetProductId { get; set; }
+
+    // 973 S2b: a store whose capabilities deny catalog writes keeps the read
+    // grid but loses every editor. UI only — the API StoreAccessGate remains the
+    // source of truth (a deep-linked write still gets 403 store_access_denied).
+    private bool CanMutateCatalog => StoreAccess.CanMutateCatalog;
+
+    // 973 S2b follow-up: the invalid-rate chip stays a valid warning in read-only
+    // mode, but its tooltip must not point at an editor the manager cannot open.
+    private string TaxWarningTooltip(ProductDto product)
+    {
+        var rate = FormatTaxRatePercent(product.TaxRate);
+        var fix = CanMutateCatalog
+            ? "Editá el producto para corregirla."
+            : "No se puede corregir mientras la tienda esté en solo lectura.";
+        return $"Tasa de impuesto inválida: {rate}%. {fix}";
+    }
+
+    private bool CanMutateCatalogOrSkip()
+    {
+        if (StoreAccess.CanMutateCatalog)
+        {
+            return true;
+        }
+
+        Logger.LogDebug("Catalog mutate blocked for this store; ignoring the UI action (973 S2b).");
+        return false;
+    }
 
     // Product-grid data plane (products + store-inventory merge, search/debounce,
     // pagination, staleness guards). Component-owned by design — see the class
@@ -98,7 +129,7 @@ public partial class Inventory
 
     private async Task AutoSelectRestockTarget()
     {
-        if (TargetProductId == null) return;
+        if (TargetProductId == null || !StoreAccess.CanMutateCatalog) return;
 
         var target = DataPlane.Products.FirstOrDefault(p => p.Id == TargetProductId.Value);
         if (target != null)
@@ -135,6 +166,8 @@ public partial class Inventory
     // --- Product Modal ---
     private void OpenCreateProductModal()
     {
+        if (!CanMutateCatalogOrSkip()) return;
+
         isEditingProduct = false;
         editingProductId = null;
         editingProductForModal = null;
@@ -143,6 +176,8 @@ public partial class Inventory
 
     private void OpenEditProductModal(ProductDto product)
     {
+        if (!CanMutateCatalogOrSkip()) return;
+
         isEditingProduct = true;
         editingProductId = product.Id;
         editingProductForModal = product;
@@ -165,6 +200,8 @@ public partial class Inventory
     // --- Product Picker ---
     private void OpenProductPicker()
     {
+        if (!CanMutateCatalogOrSkip()) return;
+
         showProductPicker = true;
     }
 
@@ -187,6 +224,8 @@ public partial class Inventory
     // --- Stock Modal ---
     private void OpenStockModal(ProductDto product)
     {
+        if (!CanMutateCatalogOrSkip()) return;
+
         editingStockProduct = product;
         showStockModal = true;
     }
@@ -213,6 +252,8 @@ public partial class Inventory
     // --- Price Modal ---
     private void OpenPriceModal(ProductDto product)
     {
+        if (!CanMutateCatalogOrSkip()) return;
+
         editingPriceProduct = product;
         showPriceModal = true;
     }
@@ -261,6 +302,8 @@ public partial class Inventory
     // --- Category Modal ---
     private void OpenCategoryManager()
     {
+        if (!CanMutateCatalogOrSkip()) return;
+
         showCategoryModal = true;
     }
 
@@ -278,6 +321,8 @@ public partial class Inventory
     // --- Delete ---
     private void OpenDeleteConfirm()
     {
+        if (!CanMutateCatalogOrSkip()) return;
+
         showDeleteConfirm = true;
     }
 
@@ -288,6 +333,7 @@ public partial class Inventory
 
     private async Task ConfirmDeleteProduct()
     {
+        if (!CanMutateCatalogOrSkip()) return;
         if (editingProductId == null) return;
 
         try

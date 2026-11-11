@@ -32,7 +32,7 @@ Tap **PAGAR AHORA** to open **Seleccioná el método de pago**:
 - **Reprinting:** use **Imprimir recibo** in **Pedidos online**, or **Reimprimir recibo** in **Historial de ventas** (`https://<production-domain>/inventory/sales-history`, Managers only).
 - There is no email or WhatsApp sending.
 
-> **The receipt is not an invoice.** Today the printed and PDF receipts carry the legend **DOCUMENTO NO VÁLIDO COMO FACTURA** ("not valid as an invoice"). The app doesn't issue electronic invoices yet. TODO: update once electronic invoicing (ARCA) exists.
+> **The receipt is not an invoice.** Today the printed and PDF receipts carry the legend **DOCUMENTO NO VÁLIDO COMO FACTURA** ("not valid as an invoice"). The app doesn't issue electronic invoices yet. TODO: update once electronic invoicing (ARCA) exists. How to invoice meanwhile: [chapter 5](receipt-not-invoice.md).
 
 There is no supported-printer list. If the browser lacks WebUSB, you'll see **WebUSB no soportado**. If no printer is found, you'll see **No se encontró una impresora térmica compatible**. Practical tip (not a guarantee): use desktop Chrome or Edge.
 
@@ -47,7 +47,7 @@ Both are recorded in the shift and counted at closing.
 The **Pedidos online** panel lists pending online orders and updates live. The connection status reads:
 - **En vivo**: live;
 - **Reconectando**: retrying on its own, updates may be delayed;
-- **Sin conexión**: live updates are paused; reload the page.
+- **Sin conexión**: live updates are paused; reload the page. If it persists, tell your manager so they can report it to support.
 
 **Ver detalle** shows the customer, email, total, status and products. The buttons follow the payment status:
 - **Pagar** when payment is pending;
@@ -76,5 +76,5 @@ Every action asks for confirmation.
 | No **Tarjeta (Mercado Pago)** option | The Manager must link Mercado Pago and enable card payments. |
 | **WebUSB no soportado** | Use desktop Chrome or Edge, or **Descargar PDF**. |
 | **No se encontró una impresora térmica compatible** or print fails | Check the USB connection, tap **Reintentar**, or use **Descargar PDF**. |
-| Orders show **Sin conexión** | Check the internet connection and reload the page. |
+| Orders show **Sin conexión** | Live order updates are paused. Reload the page. If it persists, tell your manager so they can report it to support. |
 | "Escaneo omitido" | Rescan the item. |

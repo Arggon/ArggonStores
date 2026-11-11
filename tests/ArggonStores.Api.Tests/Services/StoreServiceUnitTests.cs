@@ -1,7 +1,13 @@
+using ArggonStores.Domain.ValueObjects;
 using ArggonStores.Application.Auth;
+using ArggonStores.Application.Billing;
+using ArggonStores.Application.Legal;
 using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Configuration;
+using Microsoft.Extensions.Options;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Shared.Store;
 using ErrorOr;
@@ -11,12 +17,16 @@ namespace ArggonStores.Tests.Services;
 
 public class StoreServiceUnitTests
 {
+    private static Mock<IRefreshTokenRepository> _lastRefreshTokens = null!;
+    private static Mock<IStoreActivityChecker> _lastActivityChecker = null!;
+
     private static StoreService CreateService(
         out Mock<IStoreRepository> storeRepository,
         out Mock<IUserRepository> userRepository,
         out Mock<IStoreSettingsRepository> settingsRepository,
         out Mock<IUnitOfWork> unitOfWork,
-        out Mock<IPasswordHasher> passwordHasher)
+        out Mock<IPasswordHasher> passwordHasher,
+        bool published = true)
     {
         storeRepository = new Mock<IStoreRepository>();
         userRepository = new Mock<IUserRepository>();
@@ -26,12 +36,30 @@ public class StoreServiceUnitTests
 
         passwordHasher.Setup(h => h.Hash(It.IsAny<string>())).Returns("hashed-password");
 
+        var docs = new Mock<IMerchantAgreementDocumentRepository>();
+        docs.Setup(d => d.GetAsync(It.IsAny<MerchantAgreementDocumentType>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((MerchantAgreementDocumentType type, string ver, string loc, CancellationToken _) =>
+                MerchantAgreementDocument.Create(type, ver, loc, type.ToString() + "-body\n", DateTime.UtcNow));
+        var acceptance = new MerchantAgreementAcceptanceService(
+            new Mock<IMerchantAgreementAcceptanceRepository>().Object,
+            docs.Object,
+            unitOfWork.Object,
+            Options.Create(new MerchantAgreementOptions { Published = published }));
+
+        var tenant = new Mock<ITenantContext>();
+        tenant.Setup(t => t.RunAs(It.IsAny<Guid>(), It.IsAny<string>()))
+            .Returns(Mock.Of<IDisposable>());
         return new StoreService(
             storeRepository.Object,
             userRepository.Object,
             settingsRepository.Object,
             unitOfWork.Object,
-            passwordHasher.Object);
+            passwordHasher.Object,
+            (_lastRefreshTokens = new Mock<IRefreshTokenRepository>()).Object,
+            (_lastActivityChecker = new Mock<IStoreActivityChecker>()).Object,
+            new Mock<ITrialSubscriptionOnRegister>().Object,
+            acceptance,
+            tenant.Object);
     }
 
     private static CreateStoreDto BuildRequest(string? subdomain = "mystore", string? username = "owner", string? password = "secret123")
@@ -44,11 +72,109 @@ public class StoreServiceUnitTests
             Email = "owner@example.com",
             Subdomain = subdomain!,
             OwnerUsername = username,
-            OwnerPassword = password
+            OwnerPassword = password,
+            AcceptTerms = true,
+            AcceptDpa = true,
         };
     }
 
+    // ── RegisterAsync: self-signup release gate (task-release-merchant-agreement-draft-gate) ──
+
+    [Fact]
+    public void MerchantAgreementOptions_Published_DefaultsOff()
+    {
+        Assert.False(new MerchantAgreementOptions().Published);
+    }
+
+    /// <summary>
+    /// Architect (#1305 review): the acceptance service is the single gate decision. StoreService
+    /// asks <see cref="IMerchantAgreementAcceptanceService.IsPublished"/> and reads no options itself.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Register_AsksTheAcceptanceServiceForTheGate(bool published)
+    {
+        var acceptance = new Mock<IMerchantAgreementAcceptanceService>();
+        acceptance.SetupGet(a => a.IsPublished).Returns(published);
+        var storeRepository = new Mock<IStoreRepository>();
+        var service = new StoreService(
+            storeRepository.Object,
+            new Mock<IUserRepository>().Object,
+            new Mock<IStoreSettingsRepository>().Object,
+            new Mock<IUnitOfWork>().Object,
+            new Mock<IPasswordHasher>().Object,
+            new Mock<IRefreshTokenRepository>().Object,
+            new Mock<IStoreActivityChecker>().Object,
+            new Mock<ITrialSubscriptionOnRegister>().Object,
+            acceptance.Object,
+            new Mock<ITenantContext>().Object);
+        var request = BuildRequest();
+        request.Name = string.Empty; // open gate stops at the next validation, before any write
+
+        var result = await service.RegisterAsync(request);
+
+        acceptance.VerifyGet(a => a.IsPublished, Times.Once);
+        Assert.True(result.IsError);
+        Assert.Equal(
+            published ? "Store.Name" : MerchantAgreementErrorCodes.SelfSignupClosed,
+            result.FirstError.Code);
+        if (!published)
+        {
+            Assert.Equal(
+                MerchantAgreementErrorCodes.SelfSignupClosedDetailEn,
+                result.FirstError.Metadata![MerchantAgreementErrorCodes.DetailEnKey]);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task Register_SelfSignupGateOff_RefusesBeforeAnyLookupOrWrite(bool terms, bool dpa)
+    {
+        var service = CreateService(
+            out var storeRepository, out var userRepository, out var settingsRepository, out var unitOfWork, out _,
+            published: false);
+        var request = BuildRequest();
+        request.AcceptTerms = terms;
+        request.AcceptDpa = dpa;
+
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosed, result.FirstError.Code);
+        // Coded + metadata => the controller emits ProblemDetails with a machine-readable code.
+        Assert.NotNull(result.FirstError.Metadata);
+        Assert.Contains("borradores no vigentes", result.FirstError.Description);
+        storeRepository.Verify(r => r.GetBySubdomainAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        userRepository.Verify(r => r.GetByUsernameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Never);
+        userRepository.Verify(r => r.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
+        settingsRepository.Verify(r => r.AddAsync(It.IsAny<StoreSettings>(), It.IsAny<CancellationToken>()), Times.Never);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     // ── RegisterAsync: validation (typed ErrorOr errors) ─────────────
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Register_MissingAgreementAcceptance_ReturnsValidationError(bool terms, bool dpa)
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+        var request = BuildRequest();
+        request.AcceptTerms = terms;
+        request.AcceptDpa = dpa;
+
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal("MerchantAgreement.AcceptanceRequired", result.FirstError.Code);
+        storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
 
     [Fact]
     public async Task Register_MissingName_ReturnsValidationError()
@@ -98,12 +224,12 @@ public class StoreServiceUnitTests
     }
 
     [Theory]
-    [InlineData("under_score")]
-    [InlineData("has space")]
-    [InlineData("-leading")]
-    [InlineData("trailing-")]
-    [InlineData("abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789a")]
-    public async Task Register_InvalidSubdomain_ReturnsValidationError(string subdomain)
+    [InlineData("under_score", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
+    [InlineData("has space", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
+    [InlineData("-leading", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
+    [InlineData("trailing-", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
+    [InlineData("abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789a", "El subdominio puede tener hasta 63 caracteres. Probá con un nombre más corto.")]
+    public async Task Register_InvalidSubdomain_ReturnsValidationError(string subdomain, string expected)
     {
         var service = CreateService(out _, out _, out _, out _, out _);
 
@@ -114,7 +240,7 @@ public class StoreServiceUnitTests
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
         Assert.Equal("Store.Subdomain", result.FirstError.Code);
-        Assert.Equal("Store subdomain is invalid. Use only lowercase letters, numbers, and hyphens (max 63 characters).", result.FirstError.Description);
+        Assert.Equal(expected, result.FirstError.Description);
     }
 
     [Fact]
@@ -238,92 +364,88 @@ public class StoreServiceUnitTests
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // ── CreateAsync (typed ErrorOr errors) ───────────────────────────
+    // ── Lookup & lifecycle ───────────────────────────────────────────
 
-    [Fact]
-    public async Task Create_WithoutOwnerCredentials_DoesNotCreateUser()
+    // ── Subdomain rule (#766) ────────────────────────────────────────
+
+    [Theory]
+    [InlineData("ab", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
+    [InlineData("a", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
+    [InlineData("a--b", "El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.")]
+    public async Task Register_TooShortOrDoubleHyphenSubdomain_ReturnsVoseoMessage(string subdomain, string expected)
     {
-        var service = CreateService(out var storeRepository, out var userRepository, out _, out _, out _);
+        var service = CreateService(out _, out _, out _, out _, out _);
 
-        var request = BuildRequest(username: null, password: null);
+        var result = await service.RegisterAsync(BuildRequest(subdomain: subdomain));
 
-        var result = await service.CreateAsync(request);
-
-        Assert.False(result.IsError);
-        Assert.Equal("My Store", result.Value.Name);
-        storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Once);
-        userRepository.Verify(r => r.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.True(result.IsError);
+        Assert.Equal("Store.Subdomain", result.FirstError.Code);
+        Assert.Equal(expected, result.FirstError.Description);
     }
 
-    [Fact]
-    public async Task Create_WithOwnerCredentials_CreatesOwnerUser()
-    {
-        var service = CreateService(out _, out var userRepository, out _, out _, out _);
-
-        var result = await service.CreateAsync(BuildRequest());
-
-        Assert.False(result.IsError);
-        Assert.Equal("My Store", result.Value.Name);
-        userRepository.Verify(r => r.AddAsync(It.Is<User>(u =>
-            u.Username == "owner" && u.Role == UserRole.Manager && u.StoreId == result.Value.Id), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task Create_DuplicateSubdomain_ReturnsValidationErrorWithCuratedCopy()
+    [Theory]
+    [InlineData("admin")]
+    [InlineData("ADMIN")]
+    [InlineData(" Www ")]
+    public async Task Register_ReservedSubdomain_ReturnsReservedError(string subdomain)
     {
         var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
-        storeRepository
-            .Setup(r => r.GetBySubdomainAsync("mystore", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new Store(Guid.NewGuid(), "Existing", "1 St", null, null, null, null, null, null, "mystore", DateTime.UtcNow));
-
-        var result = await service.CreateAsync(BuildRequest());
+        var result = await service.RegisterAsync(BuildRequest(subdomain: subdomain));
 
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
         Assert.Equal("Store.Subdomain", result.FirstError.Code);
-        Assert.Equal("A store with this subdomain already exists.", result.FirstError.Description);
-    }
-
-    [Fact]
-    public async Task Create_DuplicateUsername_ReturnsValidationErrorWithCuratedCopy()
-    {
-        var service = CreateService(out _, out var userRepository, out _, out _, out _);
-
-        userRepository
-            .Setup(r => r.GetByUsernameAsync("owner", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new User { Id = Guid.NewGuid(), Username = "owner" });
-
-        var result = await service.CreateAsync(BuildRequest());
-
-        Assert.True(result.IsError);
-        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
-        Assert.Equal("Store.OwnerUsername", result.FirstError.Code);
-        Assert.Equal("A user with this username already exists.", result.FirstError.Description);
+        Assert.Equal(StoreSubdomain.ReservedMessage, result.FirstError.Description);
+        storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Theory]
-    [InlineData("", "Store.Name", "Store name is required.")]
-    [InlineData("   ", "Store.Address", "Store address is required.")]
-    public async Task Create_MissingRequiredField_ReturnsValidationError(string value, string code, string description)
+    [InlineData("a")]
+    [InlineData("A")]
+    public async Task Update_GrandfatheredSubdomainUnchanged_StillSaves(string requested)
     {
-        var service = CreateService(out _, out _, out _, out _, out _);
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+        var store = new Store(Guid.NewGuid(), "Legacy", "1 St", null, null, null, null, null, null, "a", DateTime.UtcNow);
+        storeRepository.Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>())).ReturnsAsync(store);
+        storeRepository.Setup(r => r.GetBySubdomainAsync("a", It.IsAny<CancellationToken>())).ReturnsAsync(store);
 
-        var request = BuildRequest();
-        if (code == "Store.Name")
-            request.Name = value;
-        else
-            request.Address = value;
+        var result = await service.UpdateAsync(store.Id, new UpdateStoreDto { Name = "Legacy Renamed", Subdomain = requested });
 
-        var result = await service.CreateAsync(request);
-
-        Assert.True(result.IsError);
-        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
-        Assert.Equal(code, result.FirstError.Code);
-        Assert.Equal(description, result.FirstError.Description);
+        Assert.False(result.IsError);
+        Assert.Equal("a", result.Value.Subdomain);
+        Assert.Equal("Legacy Renamed", result.Value.Name);
     }
 
-    // ── Lookup & lifecycle ───────────────────────────────────────────
+    [Theory]
+    [InlineData("Dashboard", "Ese subdominio está reservado. Elegí otro.")]
+    [InlineData("ab", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
+    public async Task Update_ChangedSubdomain_MustFollowRule(string requested, string message)
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+        var store = new Store(Guid.NewGuid(), "My Store", "1 St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
+        storeRepository.Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>())).ReturnsAsync(store);
+
+        var result = await service.UpdateAsync(store.Id, new UpdateStoreDto { Subdomain = requested });
+
+        Assert.True(result.IsError);
+        Assert.Equal("Store.Subdomain", result.FirstError.Code);
+        Assert.Equal(message, result.FirstError.Description);
+        Assert.Equal("mystore", store.Subdomain);
+    }
+
+    [Fact]
+    public async Task Update_ChangedValidSubdomain_IsNormalized()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+        var store = new Store(Guid.NewGuid(), "My Store", "1 St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
+        storeRepository.Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>())).ReturnsAsync(store);
+
+        var result = await service.UpdateAsync(store.Id, new UpdateStoreDto { Subdomain = " New-Store " });
+
+        Assert.False(result.IsError);
+        Assert.Equal("new-store", result.Value.Subdomain);
+    }
 
     // ── UpdateAsync: FooterMessage ───────────────────────────────────
 
@@ -490,6 +612,9 @@ public class StoreServiceUnitTests
         Assert.False(store.IsActive);
         storeRepository.Verify(r => r.Update(store), Times.Once);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        // #928: the store's staff are signed out and the cached "active" answer dropped.
+        _lastRefreshTokens.Verify(r => r.RevokeAllForStoreUsersAsync(store.Id, It.IsAny<CancellationToken>()), Times.Once);
+        _lastActivityChecker.Verify(c => c.Invalidate(store.Id), Times.Once);
     }
 
     [Fact]
@@ -515,19 +640,19 @@ public class StoreServiceUnitTests
     // ── Summary projections: FooterMessage ───────────────────────────
 
     [Fact]
-    public async Task GetAll_PopulatesFooterMessage()
+    public async Task GetSummaryById_PopulatesFooterMessage()
     {
         var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
         var store = new Store(Guid.NewGuid(), "My Store", "123 Main St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
         SetFooterMessage(store, "Gracias por su compra");
         storeRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync([store]);
+            .Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(store);
 
-        var result = await service.GetAllAsync();
+        var summary = await service.GetSummaryByIdAsync(store.Id);
 
-        var summary = Assert.Single(result);
+        Assert.NotNull(summary);
         Assert.Equal("Gracias por su compra", summary.FooterMessage);
     }
 

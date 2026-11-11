@@ -27,6 +27,8 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
     {
         await _fixture.ResetDatabaseAsync();
         await using var context = _fixture.CreateContext();
+        var now = DateTime.UtcNow;
+        await context.Stores.AddAsync(new Store(StoreId, "Pay Svc Store", "1 Test St", null, null, null, null, null, null, "pay-svc-1036", now));
         var order = CreateOrder(StoreId);
         await context.EcommerceOrders.AddAsync(order);
         await context.SaveChangesAsync();
@@ -299,7 +301,7 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
                 new EcommerceOrderItem(Guid.NewGuid(), productId ?? Guid.NewGuid(), "Test Product", "1234567890", 10m, 1m, 0.1m, 10m, 1m, 11m)
             ],
             PaymentTransactions = [
-                new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 11m, PaymentStatus.Pending, now, null, null, null)
+                new PaymentTransaction(Guid.NewGuid(), storeId, "MercadoPago", 11m, PaymentStatus.Pending, now, null, null, null)
             ]
         };
 
@@ -328,6 +330,10 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
                 PreferenceId = PreferenceId
             });
         }
+
+
+        public Task<MercadoPagoPreferenceResult?> GetPreferenceAsync(Guid storeId, string preferenceId, CancellationToken cancellationToken = default)
+            => Task.FromResult<MercadoPagoPreferenceResult?>(null);
 
         public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(Guid storeId, MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
         {

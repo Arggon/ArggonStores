@@ -68,7 +68,7 @@ These are the customers a cashier can pick in the POS (cashiers can't create the
 ## 5. Online orders
 **Pedidos** (`/inventory/orders`) lists your online store orders.
 
-**Statuses:** **Pendiente de pago**, **Pagada**, **Completada** and **Anulada**. Filter with **Todos los estados**. TODO: the **Reembolsado** status already appears in the UI, but the app doesn't set it yet (pending #823).
+**Statuses:** **Pendiente de pago**, **Pagada**, **Completada** and **Anulada**. Filter with **Todos los estados**. The app sets **Reembolsado** after a full refund or chargeback (see below).
 
 **Actions on each order:**
 - **Pendiente de pago**: **Marcar como Pagado**.
@@ -85,13 +85,43 @@ The **Necesita atención** button filters orders with an alert. The number is th
 | **Reembolso pendiente** | "Pedido cancelado con pago aprobado: reembolsalo en Mercado Pago." | Refund the payment in Mercado Pago. |
 | **Cobro duplicado** | "Cobro duplicado: el cliente pagó más de una vez. Reembolsá el pago que sobra en Mercado Pago." | Refund the extra payment in Mercado Pago. |
 | **En mediación** | "Pago en mediación en Mercado Pago: respondé el reclamo desde tu cuenta de Mercado Pago." | Answer the dispute in Mercado Pago. |
-| **Reembolso parcial** | "Reembolso parcial en Mercado Pago: el stock no se repuso automáticamente, revisá el pedido a mano." | Fix the stock manually if needed. |
-| **Reembolsado** | "Pago reembolsado en Mercado Pago. El pedido quedó como Reembolsado." | Information only. TODO: the app doesn't raise this alert yet (pending #823). |
-| **Contracargo** | "Contracargo: el cliente desconoció el pago en Mercado Pago. El pedido quedó como Reembolsado." | Information only. TODO: the app doesn't raise this alert yet (pending #823). |
+| **Reembolso parcial** | "Reembolso parcial en Mercado Pago: si te devolvieron mercadería, elegí qué reponer al marcar como resuelto. Si no elegís nada, se resuelve la alerta sin tocar el stock." | When you mark it resolved, pick the returned lines and quantities to restore. Leave everything at 0 to clear the alert without changing stock. |
+| **Reembolsado** | "Pago reembolsado en Mercado Pago. El pedido quedó como Reembolsado." | Information only. See [Refunds and chargebacks](#refunds-chargebacks-and-the-refunded-status). |
+| **Contracargo** | "Contracargo: el cliente desconoció el pago en Mercado Pago. El pedido quedó como Reembolsado." | Information only. See [Refunds and chargebacks](#refunds-chargebacks-and-the-refunded-status). |
 
 The banner lists the **Pagos en Mercado Pago** with their numbers. The app **doesn't refund money**. You refund from your own Mercado Pago account. Once it's handled, tap **Marcar como resuelto** ("Pedido marcado como resuelto"). If the alert changed while you were viewing it, refresh the order and try again.
 
-TODO (pending #823): a **Reembolsado** order shows the reason (**Reembolso** or **Contracargo**) and whether the stock was restored automatically ("El stock de este pedido no se repuso" means it wasn't).
+### Refunds, chargebacks and the Refunded status
+The app learns about refunds, chargebacks and mediations from Mercado Pago's notifications. **It doesn't move money on its own**: refunds are done by you (or settled by Mercado Pago) in your Mercado Pago account.
+
+| What happened in Mercado Pago | What the app does |
+|---|---|
+| Full refund or chargeback of a **Pagada** order | The order becomes **Reembolsado**, stock is restored **automatically, once**, and the **Reembolsado** or **Contracargo** alert appears. If the order had a recorded sale, that sale is voided. |
+| Full refund or chargeback of a **Completada** order | Only the alert appears and the refunded amount is recorded. Status and stock don't change: you decide what to do with returned goods. |
+| Order paid twice (**Cobro duplicado**) and one payment is refunded | The **Reembolsado** alert replaces **Cobro duplicado**, so the "Cobro duplicado" label is no longer shown. The order stays **Pagada** because the other payment covers it, and stock doesn't change. |
+| **Anulada** order with **Reembolso pendiente**, then refunded | The app records the refund on the payment and the **Reembolso pendiente** alert resolves itself. Stock doesn't change (it was restored on cancel). |
+| **Reembolso parcial** (partial refund) | Alert only (status stays Paid). When resolving, you pick which returned lines/quantities to restore; the default is restore nothing. A later full refund restores only what is still outstanding. |
+| **En mediación** (in mediation) | Alert only. Status and stock don't change. |
+
+> **Watch the alert text:** the **Reembolsado** and **Contracargo** alerts currently always say "El pedido quedó como Reembolsado." ("The order is now Refunded"), even for **Completada** and double-charge orders, which don't become **Reembolsado**. This is a known copy bug. Check the order's **Estado**: if it's still **Pagada** or **Completada**, ignore that sentence.
+
+A **Reembolsado** order shows the **Motivo** (**Reembolso** or **Contracargo**) and one of these texts:
+
+- "Stock repuesto automáticamente el … (movimiento de entrada en Inventario)." (stock restored automatically): the stock came back on its own as an inbound movement. The movement shows in **Panel → Movimientos recientes**. Nothing to do.
+- "El stock de este pedido no se repuso." (stock wasn't restored): check and fix it by hand in **Inventario**. TODO: the movement note (refund or chargeback, plus the Mercado Pago payment number) is saved, but the app doesn't show it today.
+
+To clear any of these alerts, review the case and tap **Marcar como resuelto**.
+
+### Alert history
+An order that had alerts shows a **Historial de alertas** section in its details: each time an alert was raised or resolved, in order. Each line shows:
+
+- **Alerta:** (raised) or **Resuelta:** (resolved), the alert label (for example **Cobro duplicado**) and the date and time;
+- **· Pago N.º …**: the Mercado Pago payment number, when the alert has one;
+- **· por …**: who marked it resolved. If it resolved on its own (for example, when a cancelled order's refund is recorded), no name appears.
+
+Only the **Manager** role sees the payment number and who resolved it; other staff see the line without them. Up to the latest 200 entries are shown. If the section fails to load you see "No se pudo cargar el historial de alertas."; refresh the order.
+
+> The history uses the same labels as the table above, so the note on the **Reembolsado**/**Contracargo** text applies here too (#864).
 
 ## 6. Sales history and voids
 **Ventas** (`/inventory/sales-history`) lists POS sales.
@@ -116,6 +146,8 @@ Voiding doesn't refund anything in Mercado Pago. For a card sale, refund the pay
 Tap **Guardar**. The receipt still says **DOCUMENTO NO VÁLIDO COMO FACTURA** (not a valid invoice). TODO: update once electronic invoicing (ARCA) exists.
 
 ## 8. Store settings
+> For Mercado Pago (linking, statuses and card payments), see [chapter 7](mercado-pago.md).
+
 In **Configuración de la tienda** (`/inventory/store-settings`):
 - **Exigir aprobador independiente**: on by default. While it's on, nobody can approve or adjust their own cash-shift close (see section 10).
 - **Ventas con envío a domicilio**: when off, the online store offers in-store pickup only.

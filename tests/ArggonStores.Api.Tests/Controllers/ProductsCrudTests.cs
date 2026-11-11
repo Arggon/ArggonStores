@@ -130,7 +130,8 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
         var content = await response.Content.ReadAsStringAsync();
-        Assert.Contains("name", content, StringComparison.OrdinalIgnoreCase);
+        // #854: the shared ProductValidator copy (plain-text 400 body).
+        Assert.Equal("Ingresá el nombre del producto.", content);
     }
 
     [Fact]
@@ -563,8 +564,8 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
             .WithUser(_seededCashierUserId, "cashier", "Test123!", "Test Cashier", UserRole.Cashier, _seededStoreId)
             .WithUser(_seededManagerUserId, "manager", "Manager123!", "Test Manager", UserRole.Manager, _seededStoreId)
             .WithCategory(_seededCategoryId, "Test Category")
-            .WithProduct(_seededProduct1Id, KnownBarcode, "Test Product One", UnitType.Unit, 0.10m, _seededCategoryId)
-            .WithProduct(_seededProduct2Id, KnownBarcode2, "Test Product Two", UnitType.Unit, 0.10m, _seededCategoryId)
+            .WithProduct(_seededProduct1Id, KnownBarcode, "Test Product One", UnitType.Unit, 0.10m, _seededCategoryId, ownerStoreId: _seededStoreId)
+            .WithProduct(_seededProduct2Id, KnownBarcode2, "Test Product Two", UnitType.Unit, 0.10m, _seededCategoryId, ownerStoreId: _seededStoreId)
             .WithStoreProduct(_seededStoreId, _seededProduct1Id)
             .WithStoreProduct(_seededStoreId, _seededProduct2Id)
             .SaveAsync(_fixture.ConnectionString);

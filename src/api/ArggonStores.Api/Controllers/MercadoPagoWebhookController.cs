@@ -1,8 +1,10 @@
+using ArggonStores.Domain.Webhooks;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ArggonStores.Api.RateLimiting;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -31,6 +33,7 @@ public class MercadoPagoWebhookController : ControllerBase
     private readonly IWebhookEventRepository _webhookEventRepository;
     private readonly IStoreMercadoPagoResolver _storeMercadoPagoResolver;
     private readonly IStoreSettingsRepository _storeSettingsRepository;
+    private readonly ITenantContext _tenantContext;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<MercadoPagoWebhookController> _logger;
 
@@ -38,6 +41,7 @@ public class MercadoPagoWebhookController : ControllerBase
         IWebhookEventRepository webhookEventRepository,
         IStoreMercadoPagoResolver storeMercadoPagoResolver,
         IStoreSettingsRepository storeSettingsRepository,
+        ITenantContext tenantContext,
         TimeProvider timeProvider,
         ILogger<MercadoPagoWebhookController> logger)
     {
@@ -45,6 +49,7 @@ public class MercadoPagoWebhookController : ControllerBase
         _webhookEventRepository = webhookEventRepository;
         _storeMercadoPagoResolver = storeMercadoPagoResolver;
         _storeSettingsRepository = storeSettingsRepository;
+        _tenantContext = tenantContext;
         _logger = logger;
     }
 
@@ -55,15 +60,23 @@ public class MercadoPagoWebhookController : ControllerBase
     // re-delivers later. Signature validation below remains the PRIMARY defense — a
     // request that passes the limiter is still untrusted until the HMAC check succeeds.
     [EnableRateLimiting(RateLimitPolicies.Webhook)]
+    // #845: MP notifications are a few hundred bytes; cap the body (default is 30 MB) so a
+    // replayed signed request cannot write huge payloads. Enforced by the server limit and,
+    // for hosts without that feature, by the bounded read below.
+    [RequestSizeLimit(WebhookRequeuePolicy.MaxBodyBytes)]
     public async Task<IActionResult> Receive()
     {
-        Request.EnableBuffering();
-
-        string rawBody;
-        using (var reader = new StreamReader(Request.Body, Encoding.UTF8, leaveOpen: true))
+        if (Request.ContentLength > WebhookRequeuePolicy.MaxBodyBytes)
         {
-            rawBody = await reader.ReadToEndAsync();
-            Request.Body.Position = 0;
+            _logger.LogWarning("MercadoPago webhook rejected: body larger than {MaxBodyBytes} bytes.", WebhookRequeuePolicy.MaxBodyBytes);
+            return StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+
+        var rawBody = await ReadBodyAsync(Request.Body, WebhookRequeuePolicy.MaxBodyBytes, HttpContext.RequestAborted);
+        if (rawBody is null)
+        {
+            _logger.LogWarning("MercadoPago webhook rejected: body larger than {MaxBodyBytes} bytes.", WebhookRequeuePolicy.MaxBodyBytes);
+            return StatusCode(StatusCodes.Status413PayloadTooLarge);
         }
 
         MercadoPagoWebhookNotification? notification;
@@ -161,10 +174,48 @@ public class MercadoPagoWebhookController : ControllerBase
         }
         else
         {
-            _logger.LogDebug(
-                "Duplicate MercadoPago webhook event ignored for {ProviderReference} of store {StoreId}.",
-                notification.PaymentId,
-                storeId);
+            var requeue = await _webhookEventRepository.RequeueOnNewDeliveryAsync(webhookEvent);
+            switch (requeue)
+            {
+                case WebhookRequeueResult.Requeued:
+                case WebhookRequeueResult.Deferred:
+                    // #823: a later notification for the same payment id (refund, chargeback,
+                    // mediation, partial refund): the stored event is processed again (#845:
+                    // after the cooldown, or once the in-flight worker finishes).
+                    _logger.LogInformation(
+                        "Requeued MercadoPago webhook event for {ProviderReference} of store {StoreId} on a new delivery ({Result}).",
+                        notification.PaymentId,
+                        storeId,
+                        requeue);
+                    break;
+                case WebhookRequeueResult.Throttled:
+                    _logger.LogWarning(
+                        "MercadoPago webhook event for {ProviderReference} of store {StoreId} is at its requeue cap; new delivery throttled, not dropped.",
+                        notification.PaymentId,
+                        storeId);
+                    break;
+                case WebhookRequeueResult.Contended:
+                    _logger.LogWarning(
+                        "MercadoPago webhook delivery for {ProviderReference} of store {StoreId} was dropped after repeated concurrent updates of the stored event.",
+                        notification.PaymentId,
+                        storeId);
+                    break;
+                case WebhookRequeueResult.NotEligible:
+                    // #864: one Warning line, no stack trace (a Failed event is left for the
+                    // operator's manual requeue, see docs/runbooks/requeue-failed-webhook-event.md).
+                    _logger.LogWarning(
+                        "Duplicate MercadoPago webhook delivery for {ProviderReference} of store {StoreId}: the stored event is Failed (or missing) and was not requeued (see docs/runbooks/requeue-failed-webhook-event.md).",
+                        notification.PaymentId,
+                        storeId);
+                    break;
+                default: // Duplicate, Coalesced (requeue already pending): routine MP redelivery.
+                    _logger.LogDebug(
+                        "Duplicate MercadoPago webhook event ignored for {ProviderReference} of store {StoreId} ({Result}).",
+                        notification.PaymentId,
+                        storeId,
+                        requeue);
+                    break;
+            }
         }
 
         return Ok();
@@ -185,8 +236,13 @@ public class MercadoPagoWebhookController : ControllerBase
         var cliente = Request.Query["cliente"].ToString().Trim();
         if (Guid.TryParse(cliente, out var storeIdFromQuery))
         {
-            var credentials = await _storeMercadoPagoResolver.ResolveAsync(storeIdFromQuery);
-            return credentials is null ? null : (storeIdFromQuery, credentials);
+            // Store known from cliente — RunAs that store before StoreSettings (ITenantScoped).
+            // Do not use RunAsPlatform here; platform is only for the cross-store user_id lookup.
+            using (_tenantContext.RunAs(storeIdFromQuery, "webhook-resolve-store-by-cliente"))
+            {
+                var credentials = await _storeMercadoPagoResolver.ResolveAsync(storeIdFromQuery);
+                return credentials is null ? null : (storeIdFromQuery, credentials);
+            }
         }
 
         if (string.IsNullOrWhiteSpace(notification?.UserId))
@@ -194,14 +250,24 @@ public class MercadoPagoWebhookController : ControllerBase
             return null;
         }
 
-        var storeIdFromUser = await _storeSettingsRepository.FindStoreIdByMercadoPagoUserAsync(notification.UserId);
+        // ADR-0008 / #1006 S2: StoreSettings is filtered; anonymous webhook resolution
+        // must elevate to platform only to match collector/user id across stores.
+        Guid? storeIdFromUser;
+        using (_tenantContext.RunAsPlatform("webhook-resolve-store-by-mp-user"))
+        {
+            storeIdFromUser = await _storeSettingsRepository.FindStoreIdByMercadoPagoUserAsync(notification.UserId);
+        }
         if (storeIdFromUser is null)
         {
             return null;
         }
 
-        var userCredentials = await _storeMercadoPagoResolver.ResolveAsync(storeIdFromUser.Value);
-        return userCredentials is null ? null : (storeIdFromUser.Value, userCredentials);
+        // Once the store is known, resolve credentials under that store (not platform).
+        using (_tenantContext.RunAs(storeIdFromUser.Value, "webhook-resolve-credentials-after-user-id"))
+        {
+            var userCredentials = await _storeMercadoPagoResolver.ResolveAsync(storeIdFromUser.Value);
+            return userCredentials is null ? null : (storeIdFromUser.Value, userCredentials);
+        }
     }
 
     private bool IsFresh(string signedTimestamp)
@@ -291,6 +357,34 @@ public class MercadoPagoWebhookController : ControllerBase
         }
 
         return !string.IsNullOrWhiteSpace(timestamp) && !string.IsNullOrWhiteSpace(signature);
+    }
+
+    /// <summary>Reads the body as UTF-8, or returns null once it exceeds <paramref name="maxBytes"/> (#845).</summary>
+    private static async Task<string?> ReadBodyAsync(Stream body, int maxBytes, CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream();
+        var chunk = new byte[8192];
+        int read;
+        try
+        {
+            while ((read = await body.ReadAsync(chunk, cancellationToken)) > 0)
+            {
+                if (buffer.Length + read > maxBytes)
+                {
+                    return null;
+                }
+
+                buffer.Write(chunk, 0, read);
+            }
+        }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            // #914: a chunked body (no Content-Length) trips the server's MaxRequestBodySize
+            // mid-read; treat it like the bounded-read overflow so the caller answers 413.
+            return null;
+        }
+
+        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 
     private static MercadoPagoWebhookNotification? ParseNotification(string rawBody)

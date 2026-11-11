@@ -7,21 +7,21 @@
 
 @if (IsOpen)
 {
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="HandleClose">
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in" @onclick="HandleClose">
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
-                     Class="glass-modal rounded-3xl p-6 w-full max-w-md max-h-[80vh] flex flex-col"
+                     Class="glass-modal rounded-3xl shadow-modal animate-modal-in p-6 w-full max-w-md max-h-[90vh] flex flex-col"
                      OnClose="HandleClose">
             <div class="flex items-center justify-between mb-4">
                 <h2 id="@titleId" class="text-xl font-bold text-on-surface">Gestionar categorías</h2>
-                <button @onclick="HandleClose" data-testid="category-modal-close" aria-label="Cerrar" class="text-on-surface-variant hover:text-on-surface">
+                <button @onclick="HandleClose" data-testid="category-modal-close" aria-label="Cerrar" class="min-h-11 min-w-11 inline-flex items-center justify-center text-on-surface-variant hover:text-on-surface">
                     <span class="material-symbols-outlined">close</span>
                 </button>
             </div>
 
             <div class="grid gap-2 mb-4">
                 <input type="text" @bind="newCategoryName" data-testid="category-modal-name" placeholder="Nueva categoría..." class="rounded-xl bg-surface-container-low px-4 py-2 focus:outline-none focus:ring-primary focus:ring-2" />
-                <button @onclick="CreateCategory" data-testid="category-modal-add" class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary/90 transition-colors">Agregar</button>
+                <button @onclick="CreateCategory" data-testid="category-modal-add" class="px-4 py-2 bg-primary text-on-primary rounded-xl font-medium hover:bg-primary-container transition-colors">Agregar</button>
             </div>
 
             @if (!string.IsNullOrEmpty(categoryError))
@@ -35,7 +35,7 @@
                     <div class="flex items-center justify-between py-2 border-b border-outline-variant/10 last:border-0" data-testid="@($"category-modal-row-{category.Id}")">
                         @if (editingCategoryId == category.Id)
                         {
-                            <input type="text" @bind="editCategoryName" @onblur="() => SaveCategory(category)" @onkeyup="@(e => HandleCategoryKey(e, category))" class="flex-1 rounded bg-surface-container px-2 py-1 focus:outline-none border border-primary mr-2" autofocus />
+                            <input type="text" @bind="editCategoryName" @onblur="() => SaveCategory(category)" @onkeyup="@(e => HandleCategoryKey(e, category))" class="flex-1 rounded-lg bg-surface-container px-2 py-1 focus:outline-none border border-primary mr-2" autofocus />
                         }
                         else
                         {
@@ -43,10 +43,10 @@
                         }
 
                         <div class="flex gap-1">
-                            <button @onclick="() => StartEditCategory(category)" data-testid="category-modal-edit" aria-label="@($"Editar categoría {category.Name}")" class="p-1 text-on-surface-variant hover:text-primary rounded hover:bg-primary/10">
+                            <button @onclick="() => StartEditCategory(category)" data-testid="category-modal-edit" aria-label="@($"Editar categoría {category.Name}")" class="min-h-11 min-w-11 inline-flex items-center justify-center p-1 text-on-surface-variant hover:text-primary rounded-lg hover:bg-primary/10">
                                 <span class="material-symbols-outlined text-[18px]">edit</span>
                             </button>
-                            <button @onclick="() => DeleteCategory(category.Id)" data-testid="category-modal-delete" aria-label="@($"Eliminar categoría {category.Name}")" class="p-1 text-on-surface-variant hover:text-error rounded hover:bg-error/10">
+                            <button @onclick="() => DeleteCategory(category.Id)" data-testid="category-modal-delete" aria-label="@($"Eliminar categoría {category.Name}")" class="min-h-11 min-w-11 inline-flex items-center justify-center p-1 text-on-surface-variant hover:text-error rounded-lg hover:bg-error/10">
                                 <span class="material-symbols-outlined text-[18px]">delete</span>
                             </button>
                         </div>

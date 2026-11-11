@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using ArggonStores.Application.Common;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Shared.Inventory;
 using ArggonStores.Tests.Common;
@@ -44,6 +45,8 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
         _fixture = fixture;
         _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
+
+    private static readonly Guid TestStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000730");
 
     public async Task InitializeAsync()
     {
@@ -208,10 +211,13 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
 
     private async Task SeedTestDataAsync()
     {
+        await new TestDataBuilder()
+            .WithStore(TestStoreId, "Backstop Test Store", "Test 730", "backstop-730")
+            .SaveAsync(_fixture.ConnectionString);
         await using var context = _fixture.CreateContext();
-        context.Categories.Add(new Category { Id = _rootCategoryId, Name = "Backstop" });
-        context.Categories.Add(new Category { Id = _otherRootId, Name = "SecondRoot" });
-        context.Categories.Add(new Category { Id = _childCategoryId, Name = "Anchor", ParentCategoryId = _rootCategoryId });
+        context.Categories.Add(new Category { Id = _rootCategoryId, Name = "Backstop", OwnerType = OwnerType.Store, OwnerStoreId = TestStoreId });
+        context.Categories.Add(new Category { Id = _otherRootId, Name = "SecondRoot", OwnerType = OwnerType.Store, OwnerStoreId = TestStoreId });
+        context.Categories.Add(new Category { Id = _childCategoryId, Name = "Anchor", ParentCategoryId = _rootCategoryId, OwnerType = OwnerType.Store, OwnerStoreId = TestStoreId });
         await context.SaveChangesAsync();
     }
 
@@ -229,6 +235,7 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
             new("UserId", Guid.NewGuid().ToString()),
             new("Username", "testmanager"),
             new(ClaimTypes.Role, "Manager"),
+            new("StoreId", TestStoreId.ToString()),
             new(JwtRegisteredClaimNames.Sub, "testmanager"),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };

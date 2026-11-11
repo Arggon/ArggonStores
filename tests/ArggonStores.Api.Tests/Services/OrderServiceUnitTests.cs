@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Application.Common;
 using ArggonStores.Application.Orders;
 using ArggonStores.Application.Sales;
@@ -71,7 +73,7 @@ public class OrderServiceUnitTests
             .ReturnsAsync(true);
         // The paid transition re-checks the committed status under the row lock (#746).
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.PendingPayment);
 
         var service = new OrderService(
@@ -85,6 +87,7 @@ public class OrderServiceUnitTests
             stockVersionService.Object,
             orderChangedPublisher.Object,
             new Mock<IDbExceptionInspector>().Object,
+            new TenantContext(NullLogger<TenantContext>.Instance),
             taxPolicy);
 
         return (service, orderChangedPublisher);
@@ -144,7 +147,7 @@ public class OrderServiceUnitTests
         // Every transition re-checks the committed status under the row lock (#746
         // round 4); the mocked row holds the order's current status.
         orderRepository
-            .Setup(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<CancellationToken>()))
+            .Setup(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => order.Status);
     }
 
@@ -226,7 +229,7 @@ public class OrderServiceUnitTests
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         order.PaymentTransactions =
         [
-            new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow)
+            new PaymentTransaction(Guid.NewGuid(), StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow)
         ];
         SetupOrder(orderRepository, order);
         orderRepository
@@ -796,7 +799,7 @@ public class OrderServiceUnitTests
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         order.PaymentTransactions =
         [
-            new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow)
+            new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow)
         ];
         SetupOrder(orderRepository, order);
         orderRepository
@@ -930,7 +933,7 @@ public class OrderServiceUnitTests
         var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out _, out _, out _, out _);
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         order.MarkStockReserved();
-        order.PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow)];
+        order.PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow)];
         orderRepository.Setup(r => r.GetWithTransactionsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
         SetupOrder(orderRepository, order);
         orderRepository.Setup(r => r.TryConsumeStockReservationAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
@@ -992,7 +995,7 @@ public class OrderServiceUnitTests
         var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out _, out _, out _, out _);
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         order.MarkStockReserved();
-        order.PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow)];
+        order.PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow)];
         orderRepository.Setup(r => r.GetWithTransactionsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
         SetupOrder(orderRepository, order);
         orderRepository.Setup(r => r.TryConsumeStockReservationAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
@@ -1012,7 +1015,7 @@ public class OrderServiceUnitTests
         SetupOrder(orderRepository, order);
         orderRepository
             .Setup(r => r.GetExpiredStockReservationsAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), 100, It.IsAny<CancellationToken>()))
-            .ReturnsAsync([order.Id]);
+            .ReturnsAsync([(order.Id, StoreId)]);
         orderRepository.Setup(r => r.TryConsumeStockReservationAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var cancelled = await service.ExpireStaleReservationsAsync(TimeSpan.FromMinutes(60), TimeSpan.FromHours(24));
@@ -1030,7 +1033,7 @@ public class OrderServiceUnitTests
         SetupOrder(orderRepository, order);
         orderRepository
             .Setup(r => r.GetExpiredStockReservationsAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), 100, It.IsAny<CancellationToken>()))
-            .ReturnsAsync([Guid.NewGuid()]);
+            .ReturnsAsync([(Guid.NewGuid(), StoreId)]);
 
         var cancelled = await service.ExpireStaleReservationsAsync(TimeSpan.FromMinutes(60), TimeSpan.FromHours(24));
 
