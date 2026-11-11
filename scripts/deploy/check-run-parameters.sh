@@ -11,7 +11,7 @@
 #   MIGRATION_TARGET         latest | a migration ID of this commit (only with migrateOnly)
 #   MIGRATION_COMMAND_TIMEOUT_OVERRIDE  default | whole seconds (0 = no command timeout, migrateOnly only)
 #   RELEASE_PRECHECKS_ONLY   True|False (releasePrechecksOnly)
-#   RELEASE_PRECHECKS_PHASE  dayA|dayB (only with releasePrechecksOnly)
+#   RELEASE_PRECHECKS_PHASE  dayA|dayB|dayA-post (only with releasePrechecksOnly)
 #   BUILD_SOURCEBRANCH       refs/heads/master required when releasePrechecksOnly
 #   API_REVISION_ROLLOUT, API_TRAFFIC_SHIFT, API_PREV_BAKE_MINUTES, API_SECURITY_FIX
 # Exit 0 ok, 2 invalid.
@@ -28,8 +28,8 @@ branch="${BUILD_SOURCEBRANCH:-}"
 if is_true "${RELEASE_PRECHECKS_ONLY:-}"; then
   [ "$branch" = "refs/heads/master" ] || err "releasePrechecksOnly is only allowed on refs/heads/master."
   case "$phase" in
-    dayA|dayB) ;;
-    *) err "releasePrechecksPhase is invalid: use dayA or dayB." ;;
+    dayA|dayB|dayA-post) ;;
+    *) err "releasePrechecksPhase is invalid: use dayA, dayB or dayA-post." ;;
   esac
   is_true "${MIGRATE_ONLY:-}" && err "releasePrechecksOnly and migrateOnly can't both be set: pick one."
   is_true "${MIGRATION_DRY_RUN:-}" && err "releasePrechecksOnly and migrationDryRun can't both be set: pick one."

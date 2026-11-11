@@ -178,8 +178,12 @@ grep -A10 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | grep -q 'type: stri
   && grep -A10 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | grep -Eq "default: 'dayB'$CR?\$" \
   && ok "releasePrechecksPhase is a string runtime parameter, default dayB" || ko "releasePrechecksPhase parameter/default"
 ph="$(grep -A12 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | sed -n '/values:/,/^- name:\|^trigger:/p')"
-grep -Eq "^      - 'dayA'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayB'$CR?\$" <<<"$ph" \
-  && [ "$(grep -cE "^      - " <<<"$ph")" = 2 ] && ok "releasePrechecksPhase is a closed set (dayA, dayB)" || ko "releasePrechecksPhase values"
+grep -Eq "^      - 'dayA'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayB'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayA-post'$CR?\$" <<<"$ph" \
+  && [ "$(grep -cE "^      - " <<<"$ph")" = 3 ] && ok "releasePrechecksPhase is a closed set (dayA, dayB, dayA-post)" || ko "releasePrechecksPhase values"
+# check 15 (exclusive lock on production): a later run must not cancel a waiting release run.
+[ "$(grep -cE "^lockBehavior:" "$Y")" = 1 ] && grep -Eq "^lockBehavior: sequence$CR?\$" "$Y" \
+  && [ "$(grep -cE '^[[:space:]]+lockBehavior:' "$Y")" = 0 ] \
+  && ok "top-level lockBehavior: sequence (check 15; never runLatest), set once, not overridden per stage/job" || ko "top-level lockBehavior must be exactly 'sequence'"
 rp_if="$(line 'if eq(parameters.releasePrechecksOnly, true)')"
 dp_if="$(line 'if ne(parameters.releasePrechecksOnly, true)')"
 rp_job="$(line '- deployment: releasePrechecks')"
@@ -224,6 +228,11 @@ _p36_check "quoted-double-with-space \"EXPECTED_LAST_APPLIED\" :" "             
 _p36_check "plain EXPECTED_PENDING:" "                      EXPECTED_PENDING: \$(EXPECTED_PENDING)"
 unset -f _p36_check
 unset _p36_insert
+# dayA-post: the four new kit pins are quoted literals on the releasePrechecks step only.
+grep -q "POST_SQL_FILE: 'scripts/db/release-postchecks.sql'" <<<"$blk" && grep -q "POST_PIN_FILE: 'scripts/db/release-postchecks.sha256'" <<<"$blk" \
+  && grep -q "GA_SQL_FILE: 'scripts/db/grant-assertions.sql'" <<<"$blk" && grep -q "GA_PIN_FILE: 'scripts/db/grant-assertions.sha256'" <<<"$blk" \
+  && [ "$(grep -cE '^[[:space:]]+(POST|GA)_(SQL|PIN)_FILE:' "$Y")" = 4 ] \
+  && ok "releasePrechecks step env pins POST_/GA_ SQL and pin files (dayA-post), and nothing else maps them" || ko "dayA-post env pins"
 grep -q "PG_SERVER: 'postgres-zte5gyclyjcfe'" <<<"$blk"   && grep -q "PG_DATABASE: 'stores'" <<<"$blk"   && grep -q "AZURE_RESOURCE_GROUP: 'ArggonStoresProd'" <<<"$blk"   && grep -q "PGSSLMODE: 'verify-full'" <<<"$blk"   && grep -q "PGSSLROOTCERT: 'system'" <<<"$blk"   && grep -q "AZ: 'az'" <<<"$blk" && grep -q "PSQL: 'psql'" <<<"$blk"   && ok "releasePrechecks step env pins host, db, ssl, tools and the resource group"   || ko "releasePrechecks step env pins"
 ! grep -qE 'PG_SERVER: *\$\(PG_SERVER\)|PG_DATABASE: *\$\(PG_DATABASE\)' <<<"$blk"   && ok "releasePrechecks host/db pins are literals (not variable-group mappings)"   || ko "releasePrechecks host/db must not come from the variable group"
 # Day C admin step / Legal #1299 condition 3 / Security #1299 P2-2: never call public

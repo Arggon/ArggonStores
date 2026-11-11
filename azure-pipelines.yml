@@ -20,6 +20,12 @@
 # master-only, so a dev push always runs the full ci + e2e and never deploys.
 # #820: manual-run ack for the #734 migrations gate (Run pipeline > parameters). Only for
 # releases whose migrations were applied by hand (skips the bundle step). Normal manual master deploys never need it: the bundle step sets the gate.
+# Exclusive lock on the `production` environment = check 15 (ArggonManager/docs/azure-deploy.md,
+# "Master deploy approvals"). ADO's default lockBehavior is runLatest, which lets a later run
+# cancel a release run still waiting on that lock; sequence makes waiting runs take the lock
+# in queue order instead (W1, W2, dayA-post, W3, ...). Top level, so it applies to every
+# environment lock in this pipeline.
+lockBehavior: sequence
 parameters:
   - name: migrationsApplied
     displayName: 'Prod migrations already applied by hand (MIGRATIONS_APPLIED=yes)'
@@ -97,12 +103,13 @@ parameters:
     type: boolean
     default: false
   - name: releasePrechecksPhase
-    displayName: 'Release prechecks phase (releasePrechecksOnly only): dayA or dayB'
+    displayName: 'Release checks phase (releasePrechecksOnly only): dayA, dayB, or dayA-post (after W2: release-postchecks dayA + grant-assertions dayA + d3-owner-checks)'
     type: string
     default: 'dayB'
     values:
       - 'dayA'
       - 'dayB'
+      - 'dayA-post'
 
 trigger:
   # batch: one queued build per pipeline+branch. With 1 self-hosted job, a running
@@ -907,6 +914,10 @@ stages:
                       PIN_FILE: 'scripts/db/release-prechecks.sha256'
                       D3_SQL_FILE: 'scripts/db/d3-owner-checks.sql'
                       D3_PIN_FILE: 'scripts/db/d3-owner-checks.sha256'
+                      POST_SQL_FILE: 'scripts/db/release-postchecks.sql'
+                      POST_PIN_FILE: 'scripts/db/release-postchecks.sha256'
+                      GA_SQL_FILE: 'scripts/db/grant-assertions.sql'
+                      GA_PIN_FILE: 'scripts/db/grant-assertions.sha256'
                       EXPECTED_MIGRATOR: 'github-actions-arggonstores'
                       EXPECTED_MIGRATOR_OID: 'fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
                       EXPECTED_API_LOGIN: 'api_identity-zte5gyclyjcfe'
