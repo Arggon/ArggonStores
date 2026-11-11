@@ -200,6 +200,19 @@ lock_ok "${_yml/lockBehavior: sequential/lockBehavior: sequential$'\n'lockBehavi
 lock_ok "${_yml/stages:/stages:$'\n'  lockBehavior: runLatest}" && ko "lockBehavior check accepted a nested override" || ok "lockBehavior check rejects a nested (stage/job) override"
 lock_ok "${_yml/lockBehavior: sequential/}" && ko "lockBehavior check accepted a missing key" || ok "lockBehavior check rejects a missing key"
 unset _yml _bad
+# Architect M1: the runbook documents how sequential really behaves (a, b, c).
+_mbd="$(tr -d '\r' < "$ROOT/docs/runbooks/migrate-before-deploy.md" | tr '\n' ' ' | tr -s ' ')"
+grep -qF '### lockBehavior: sequential (check 15)' "$ROOT/docs/runbooks/migrate-before-deploy.md" \
+  && grep -qF '(a) Approval comes before the lock.** ADO evaluates the environment approval (check 2) **before** the exclusive lock (check 15).' <<<"$_mbd" \
+  && grep -qF "starts by itself when the lock frees, whatever the previous run's result.** **Never approve the next run (dayA-post, and above all W3) until the previous run has FINISHED and is GO.**" <<<"$_mbd" \
+  && ok "runbook M1(a): approval before the lock; never approve the next run until the previous one finished and is GO" || ko "runbook M1(a)"
+grep -qF '(b) Every approved waiting run executes, in order, stale or duplicate ones included.**' <<<"$_mbd" \
+  && grep -qF 'Cancel any queued run you no longer want before approving anything.**' <<<"$_mbd" \
+  && grep -qF "it does **not** check that a run is on the release commit, so it won't stop a stale run." <<<"$_mbd" \
+  && ok "runbook M1(b): every approved waiting run executes (stale too); cancel first; check-run-commit.sh doesn't catch stale runs" || ko "runbook M1(b)"
+grep -qF '(c) It covers the whole pipeline**, not only the release checks: normal master deploys and `migrateOnly` runs' <<<"$_mbd" \
+  && ok "runbook M1(c): sequential covers the whole pipeline (normal deploys and migrateOnly runs)" || ko "runbook M1(c)"
+unset _mbd
 rp_if="$(line 'if eq(parameters.releasePrechecksOnly, true)')"
 dp_if="$(line 'if ne(parameters.releasePrechecksOnly, true)')"
 rp_job="$(line '- deployment: releasePrechecks')"

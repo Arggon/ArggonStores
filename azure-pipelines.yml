@@ -23,8 +23,12 @@
 # Exclusive lock on the `production` environment = check 15 (ArggonManager/docs/azure-deploy.md,
 # "Master deploy approvals"). ADO's default lockBehavior is runLatest, which lets a later run
 # cancel a release run still waiting on that lock; sequential makes waiting runs take the lock
-# in queue order instead (W1, W2, dayA-post, W3, ...). Top level, so it applies to every
-# environment lock in this pipeline.
+# in queue order instead (W1, W2, dayA-post, W3, ...). Top level, so it applies to the whole
+# pipeline (normal master deploys and migrateOnly runs too). Approval (check 2) comes BEFORE the
+# lock: an approved waiting run starts by itself when the lock frees, whatever the previous
+# result, and every approved waiting run executes (stale ones too). Never approve the next run
+# until the previous one has finished and is GO; cancel unwanted queued runs first.
+# docs/runbooks/migrate-before-deploy.md#lockbehavior-sequential-check-15
 lockBehavior: sequential
 parameters:
   - name: migrationsApplied
@@ -880,7 +884,7 @@ stages:
                       BUILD_SOURCEBRANCH: $(Build.SourceBranch)
                   - task: AzureCLI@2
                     name: releasePrechecks
-                    displayName: 'Gate: release-prechecks.sql as the migrator (read-only)'
+                    displayName: 'Gate: release checks as the migrator (read-only; prechecks dayA/dayB or dayA-post)'
                     inputs:
                       azureSubscription: arggonstores-prod-azure
                       scriptType: bash

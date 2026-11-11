@@ -55,6 +55,17 @@ PINNED_GA_SHA='698430610062300fa2684a147323aff7128f5789583bed44130f87d3ec0d2b44'
 # M57 is absent at Day A, so option B is inert). Whole line after the psql prefix strip, two
 # spaces after "WARNING:". Allowed exactly once, and only for postchecks in dayA-post.
 POST_DAYA_WARN_ALLOW='WARNING:  strict DEFINER EXECUTE: option B exception requires M57 in __EFMigrationsHistory (absent); inert, azure_pg_admin lines FAIL'
+# Session guard (Security P2-1/P3-1): one fixed query, run through run_psql before the first
+# database check in every phase. It must return exactly one row:
+#   session_guard|<is_superuser>|<arggon.check_ci, '' if unset>|<transaction_read_only>|<search_path>
+# and the first four fields must be exactly session_guard|off||on| (not superuser, kit test mode
+# off, read-only session). PR-2's phases call session_guard too.
+SESSION_GUARD_SQL="SELECT 'session_guard|'||current_setting('is_superuser')||'|'||coalesce(current_setting('arggon.check_ci',true),'')||'|'||current_setting('transaction_read_only')||'|'||current_setting('search_path')"
+SESSION_GUARD_PREFIX='session_guard|off||on|'
+# TODO(search_path, Data): prod's session search_path is NOT confirmed yet. While this is empty the
+# guard only LOGS search_path (fixed format); set it to the confirmed value (e.g. '"$user", public')
+# to make the guard require it exactly. Change it only with Data's confirmation and Security's ack.
+EXPECTED_SESSION_SEARCH_PATH=''
 PINNED_EXPECTED_MIGRATOR='github-actions-arggonstores'
 PINNED_EXPECTED_MIGRATOR_OID='fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
 PINNED_EXPECTED_API_LOGIN='api_identity-zte5gyclyjcfe'
@@ -221,9 +232,16 @@ fi
 if [ "$user" != "$EXPECTED_MIGRATOR" ]; then
   echo "##vso[task.logissue type=error]Release prechecks must run as the migrator $EXPECTED_MIGRATOR, not as another Entra admin; precheck stopped." >&2; exit 3
 fi
-echo "== Release prechecks phase=$phase on $PG_SERVER/$PG_DATABASE as $user (read-only)" | neutralize
+echo "== Release checks phase=$phase on $PG_SERVER/$PG_DATABASE as $user (read-only)" | neutralize
 
 run_psql() {
+  # Optional first argument --short-timeouts (session guard, SHOW search_path; Security P3-2):
+  # adds statement_timeout=120s and lock_timeout=2s. The kit files set their own SET LOCAL values.
+  local pgopt='-c default_transaction_read_only=on'
+  if [ "${1:-}" = --short-timeouts ]; then
+    pgopt="$pgopt -c statement_timeout=120s -c lock_timeout=2s"
+    shift
+  fi
   # Security P3-1/P3-3/P3-5: drop inherited libpq redirects; pin verify-full + system CA.
   # Prefix assignments (not env NAME=value) keep the token off /usr/bin/env's argv.
   # Do not add PGPASSWORD, PGSSLMODE, PGSSLROOTCERT, PGCONNECT_TIMEOUT or PGOPTIONS
@@ -231,7 +249,7 @@ run_psql() {
   # Also drop SSL_CERT_FILE / SSL_CERT_DIR: OpenSSL honors them and could redirect
   # the trust store under sslrootcert=system.
   PGPASSWORD="$token" PGSSLMODE=verify-full PGSSLROOTCERT=system PGCONNECT_TIMEOUT=20 \
-    PGOPTIONS='-c default_transaction_read_only=on' \
+    PGOPTIONS="$pgopt" \
     env -u PGHOST -u PGHOSTADDR -u PGPORT -u PGSERVICE -u PGSERVICEFILE -u PGSYSCONFDIR \
     -u PGDATABASE -u PGUSER -u PGSSLCERT -u PGSSLKEY -u SSL_CERT_FILE -u SSL_CERT_DIR \
     "$PSQL" -X -v ON_ERROR_STOP=1 "$@" \
@@ -240,6 +258,32 @@ run_psql() {
 
 # Drop the "psql:<file>:<line>: " prefix psql puts on server messages under -f. Required-line
 # and WARNING checks run on this stripped copy, never on the neutralized print.
+# Session guard (Security P2-1): fixed query, fixed NO-GO text, exactly one guard row.
+session_guard() {
+  local g_out g_rc g_line
+  echo "== Session guard (superuser off, kit test mode off, read-only) on $PG_SERVER/$PG_DATABASE as $user" | neutralize
+  set +e
+  g_out="$(run_psql --short-timeouts -At -c "$SESSION_GUARD_SQL")"
+  g_rc=$?
+  set -e
+  if [ "$g_rc" -ne 0 ]; then
+    echo "##vso[task.logissue type=error]Session guard psql failed; stopped before any check. NO-GO." >&2; exit 1
+  fi
+  g_out="$(printf '%s\n' "$g_out" | grep -v -e '^$' || true)"
+  if [ "$(grep -c . <<<"$g_out")" != 1 ] || [ "$(grep -c '^session_guard|' <<<"$g_out")" != 1 ]; then
+    echo "##vso[task.logissue type=error]Session guard did not return exactly one guard row; stopped before any check. NO-GO." >&2; exit 1
+  fi
+  g_line="$g_out"
+  if [[ "$g_line" != "$SESSION_GUARD_PREFIX"* ]]; then
+    echo "##vso[task.logissue type=error]Session guard: superuser, kit test mode or a non-read-only session; stopped before any check. NO-GO." >&2; exit 1
+  fi
+  if [ -n "$EXPECTED_SESSION_SEARCH_PATH" ] && [ "$g_line" != "$SESSION_GUARD_PREFIX$EXPECTED_SESSION_SEARCH_PATH" ]; then
+    echo "##vso[task.logissue type=error]Session guard: search_path is not the expected value; stopped before any check. NO-GO." >&2; exit 1
+  fi
+  printf 'Session guard OK: is_superuser=off, arggon.check_ci unset/empty, read-only=on; session search_path=%s\n' "${g_line#"$SESSION_GUARD_PREFIX"}" | neutralize
+}
+session_guard
+
 strip_prefix() { sed -E 's/^psql:[^[:space:]]+:[0-9]+: //'; }
 # Security S4: $1 is always a fixed literal; never psql output or a variable.
 nogo() { echo "##vso[task.logissue type=error]$1; NO-GO before W3." >&2; exit 1; }
@@ -351,7 +395,7 @@ echo "== d3-owner-checks (non-strict) on $PG_SERVER/$PG_DATABASE as $user" | neu
 # Security final-gate P3: d3-owner-checks does not pin search_path itself; log the session value first.
 echo "SHOW search_path (before d3-owner-checks):" | neutralize
 set +e
-sp_out="$(run_psql -At -c 'SHOW search_path')"
+sp_out="$(run_psql --short-timeouts -At -c 'SHOW search_path')"
 sp_rc=$?
 set -e
 printf '%s\n' "$sp_out" | neutralize
