@@ -14,7 +14,10 @@
 # Every job keeps its check name (= job name) for scripts/merge-pr.sh.
 
 # master push/merge: CI stage only. Prod deploys only from a manual "Run pipeline" on master
-# (CI stage, then the deploy stage; checks 13, 14 and 15 still apply). PRs never deploy.
+# (CI stage, then the deploy stage; checks 2/12/13/14/15 still apply: environment
+# production 2 Approval, 12 Branch control master, 15 ExclusiveLock; service connection
+# arggonstores-prod-azure 13 Approval, plus Branch control 4; variable group
+# arggonstores-prod 14 Approval, plus Branch control 6). PRs never deploy.
 # dev push: CI stage only (post-merge signal on the integration branch). The deploy
 # stage's condition requires refs/heads/master, and pr_result (master-reuse) is
 # master-only, so a dev push always runs the full ci + e2e and never deploys.
@@ -27,7 +30,8 @@ parameters:
     default: false
   # Prod deploy strategy runbook: a manual run with this ticked runs the read-only pre-deploy
   # gates (pending-migrations list, table-owner check) and deploy-prod.sh's DRY_RUN path, then
-  # stops: nothing is applied or deployed. Still needs the checks 13/14/15 approvals.
+  # stops: nothing is applied or deployed. Still needs checks 2/12/13/14/15
+  # (environment production 2/12/15, service connection 13, variable group 14).
   - name: migrationDryRun
     displayName: 'Dry run only: list pending prod migrations and run the gates, deploy nothing'
     type: boolean
@@ -804,7 +808,10 @@ stages:
     dependsOn: ci
     # Prod deploys only from a manual "Run pipeline" on master. A merge/push to master
     # (IndividualCI/BatchedCI) runs CI only; master build 629 (#941 merge) queued this
-    # stage on its own and had to be cancelled. Checks 13/14/15 are unchanged.
+    # stage on its own and had to be cancelled. Checks 2/12/13/14/15 still apply:
+    # environment production 2 (Approval), 12 (Branch control, master), 15 (ExclusiveLock);
+    # service connection arggonstores-prod-azure 13 (Approval, plus Branch control 4);
+    # variable group arggonstores-prod 14 (Approval, plus Branch control 6).
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), eq(variables['Build.Reason'], 'Manual'))
     variables:
       - group: arggonstores-prod
