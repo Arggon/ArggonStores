@@ -107,7 +107,7 @@ parameters:
     type: boolean
     default: false
   - name: releasePrechecksPhase
-    displayName: 'Release checks phase (releasePrechecksOnly only): dayA, dayB, dayA-post (after W2: release-postchecks dayA + grant-assertions dayA + d3-owner-checks), dayB-post (after W4: grant-assertions dayB + check-app-role strict + release-postchecks dayB + d3 vs baseline), dayC-w3t-verify (after W3T, before W4: w3t-verify-1036 + validate-prechecks), or dayB-validate (validate-prechecks + d3 S02/S05; needs validateStage)'
+    displayName: 'Release checks phase (releasePrechecksOnly only): dayA, dayB, dayA-post (after W2: release-postchecks dayA + grant-assertions dayA + d3-owner-checks), dayB-post (after W4: grant-assertions dayB + check-app-role strict + release-postchecks dayB + validate-prechecks [VB1c PASS] + d3 vs baseline), dayC-w3t-verify (after W3T, before W4: w3t-verify-1036 only; no VB1c pre-M27), or dayB-validate (validate-prechecks + d3 S02/S05; needs validateStage)'
     type: string
     default: 'dayB'
     values:

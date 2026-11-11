@@ -486,7 +486,11 @@ stream.
    session level;
 3. `SHOW search_path`, then `scripts/db/release-postchecks.sql -v phase=dayB` (P01 at the M57 head,
    99 rows; P07/P07x);
-4. `SHOW search_path`, then `scripts/db/d3-owner-checks.sql` non-strict (`-v migrator` and the wrapper
+4. `scripts/db/dayc/validate-prechecks.sql` (the 2135 kit byte copy, no `-v`), which must print
+   `PASS VB1c StoreId column present …` — the post-M28 form. This is the VB1c gate; it moved here
+   from `dayC-w3t-verify` because between W3T and M27 the column exists but is not backfilled yet
+   (2026-11-11 ADO 1571 false NO-GO). No d3-style baseline in this step.
+5. `SHOW search_path`, then `scripts/db/d3-owner-checks.sql` non-strict (`-v migrator` and the wrapper
    constant `-v api_login`, `LC_MESSAGES=C`), compared with the committed baseline as a multiset:
    blank lines dropped, each of the 8 anchored patterns in
    `scripts/db/dayc/d3-owner-checks.dayB-post.shapes` matches exactly one line and is removed, and
@@ -511,13 +515,16 @@ Nothing is fetched at run time and no code changes. GA, check-app-role and postc
 and the L325 expectations still hold. Data diffs the two pipeline logs by hand as evidence. That
 diff is not a gate.
 
-**`releasePrechecksPhase=dayC-w3t-verify`** (L321/L323, between W3T and W4): the pinned
+**`releasePrechecksPhase=dayC-w3t-verify`** (L321/L323, between W3T and W4): ONLY the pinned
 `scripts/db/dayc/w3t-verify-1036.sql` (`-v migrator` only; W01–W10, exactly 13 NOTICE lines, W03
-pins the function body md5 with an `INFO W03b` line naming the raw CRLF or LF form), then the kit byte copy
-`scripts/db/dayc/validate-prechecks.sql` (`d63c482a…`, no `-v`), both with
+pins the function body md5 with an `INFO W03b` line naming the raw CRLF or LF form), with
 `statement_timeout=120s`/`lock_timeout=2s` at session level. W01 is pinned to the W3T head with 68
-rows. It is a positional gate: at any other head it FAILs. Validate must print
-`PASS VB1c StoreId column present …`. No d3 in this phase.
+rows. It is a positional gate: at any other head it FAILs. **`validate-prechecks.sql`/VB1c is NOT
+run here.** W3T is the metadata-only bridge (it adds the nullable `StoreId` column and the NULL-only
+fill trigger, with no backfill by design) and M27 owns the backfill, so between W3T and M27 the
+post-M28 `PASS VB1c` form is unsatisfiable for any pre-existing payment row (2026-11-11 ADO 1571
+false NO-GO; Data sanction comment 6802692739 and Security co-sign 6802727815). VB1c now runs in
+`dayB-post` after W4/M27/M28 instead (`PASS VB1c` required). No d3 in this phase.
 
 Queue both like dayA-post (`releasePrechecksOnly=true`, the phase, every other parameter at its
 default, `master`, the release commit). Approve each only after the previous run has finished and
@@ -528,9 +535,11 @@ its checks have passed.
 Approval comes before the lock, so a queued run must never be approved early; see
 [lockBehavior: sequential (check 15)](#lockbehavior-sequential-check-15).
 
-- **Never approve the W4 stage until `dayC-w3t-verify` is GO** (rc 0 at the W3T head).
+- **Never approve the W4 stage until `dayC-w3t-verify` is GO** (rc 0 at the W3T head). It proves the
+  W3T bridge only and does not evaluate VB1c.
 - **Never approve the Day C app deploy (~07:58) until the `dayB-post` run at M57 is GO.** Re-run
-  `dayB-post` after cutover (L330, above).
+  `dayB-post` after cutover (L330, above). That run now also includes `validate-prechecks`/VB1c
+  (must be `PASS`), so it is the post-W4 VB1c gate as well as P08/grant-assertions/check-app-role/d3.
 
 #### Any NO-GO means STOP
 
@@ -538,7 +547,8 @@ Any NO-GO from `dayB-post` or `dayC-w3t-verify` means **STOP: Day C is NO-GO**. 
 Security. This includes a pipeline-only failure (the phase cannot be queued, has no agent, or exits
 non-zero for a reason outside the checks) and d3 baseline drift or an L-line count failure, even when
 the L325 lines look fine. **No same-day edits:** the baselines, pins, `PINNED_*_SHA` constants, check
-files and the wrapper are not changed on the day.
+files and the wrapper are not changed on the day. The post-W4 `validate-prechecks`/VB1c step in
+`dayB-post` is part of this STOP rule too.
 
 ### dayB-validate (Day B before W3, Day B VB1 slot after W3, Day C run 0)
 
