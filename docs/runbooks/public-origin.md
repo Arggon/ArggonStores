@@ -576,6 +576,42 @@ On Day B / Day C 07:25 the running master image may predate #1299 and omit
 `selfSignupOpen`; a missing field on that image is not a STOP (treat it as closed).
 Once the Day C image is up, HTTP 200 with `selfSignupOpen: false` is required.
 
+### Legal-conditioned feature flags read-back (Day B and Day C)
+
+Legal's release gate requires every Legal-conditioned toggle to read **false** on the running
+prod revision — at the Day B 07:25–07:33 ART precheck, on Day C before the deploy, on the new 0%
+`rel` revision after the hold, and after cutover. A missing variable is fine (the C# defaults are
+false). Match names **regardless of case**; **STOP** on `true`, an empty value, any other
+non-false value, an unreadable value, or a `secretRef` whose target is not false.
+
+This read-back is the control: the `arggonstores-prod` variable group is not in the repo, and the
+release must ship with every one of these off. Do not "fix" a failed smoke by flipping a key.
+
+```bash
+# Current (Day B / Day C 07:25) api revision; repeat on the 0% rel revision with
+# `az containerapp revision show -g ArggonStoresProd -n api --revision <new>` and after cutover.
+az containerapp show -g ArggonStoresProd -n api \
+  --query "properties.template.containers[].env[]" -o json \
+| jq -r '.[]
+  | (.name | ascii_downcase) as $n
+  | select($n | IN(
+      "retention__operationalpurgeenabled",
+      "billing__platforminvoicingenabled",
+      "billing__subscriptionsenabled",
+      "billing__selfservicecancelenabled",
+      "billing__acuseemaildeliveryenabled",
+      "billing__constanciaemaildeliveryenabled",
+      "billing__constanciaviewenabled",
+      "billing__arrepentimientoautorefundenabled",
+      "billing__arrepentimientoliverefundsenabled",
+      "billing__monotributotripwireenabled"))
+  | "\(.name)=\(.value // ("secretRef:" + (.secretRef // "?")))"'
+```
+
+**OK:** no line (all absent) or every printed line is `=false` (any casing, e.g. `=False`).
+**STOP** on any `=true`, `=`, `=1`, `=yes`, `=secretRef:*`, or any other value; report the key
+name and re-read before proceeding. The same list is the Day C go/no-go #2 FLAGS-OFF check.
+
 ### Day C: hold, go/no-go #2, cutover
 
 1. **Hold run:** manual master run with `apiRevisionRollout=labeled`, `apiTrafficShift=false`
