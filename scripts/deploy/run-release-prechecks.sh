@@ -178,10 +178,12 @@ run_psql() {
   # Prefix assignments (not env NAME=value) keep the token off /usr/bin/env's argv.
   # Do not add PGPASSWORD, PGSSLMODE, PGSSLROOTCERT, PGCONNECT_TIMEOUT or PGOPTIONS
   # to the env -u list — env would unset them after the prefix and psql would get no token.
+  # Also drop SSL_CERT_FILE / SSL_CERT_DIR: OpenSSL honors them and could redirect
+  # the trust store under sslrootcert=system.
   PGPASSWORD="$token" PGSSLMODE=verify-full PGSSLROOTCERT=system PGCONNECT_TIMEOUT=20 \
     PGOPTIONS='-c default_transaction_read_only=on' \
     env -u PGHOST -u PGHOSTADDR -u PGPORT -u PGSERVICE -u PGSERVICEFILE -u PGSYSCONFDIR \
-    -u PGDATABASE -u PGUSER -u PGSSLCERT -u PGSSLKEY \
+    -u PGDATABASE -u PGUSER -u PGSSLCERT -u PGSSLKEY -u SSL_CERT_FILE -u SSL_CERT_DIR \
     "$PSQL" -X -v ON_ERROR_STOP=1 "$@" \
       -h "$PG_SERVER.postgres.database.azure.com" -p 5432 -U "$user" -d "$PG_DATABASE" 2>&1
 }

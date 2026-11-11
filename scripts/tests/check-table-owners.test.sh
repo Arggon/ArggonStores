@@ -24,7 +24,7 @@ SH
 cat > "$T/bin/psql" <<'SH'
 #!/usr/bin/env bash
 echo "psql $*" >> "$LOG"
-echo "ENV_PGPASSWORD=$PGPASSWORD ENV_PGSSLMODE=$PGSSLMODE ENV_PGSSLROOTCERT=$PGSSLROOTCERT" >> "$LOG"
+echo "ENV_PGPASSWORD=$PGPASSWORD ENV_PGSSLMODE=$PGSSLMODE ENV_PGSSLROOTCERT=$PGSSLROOTCERT ENV_SSL_CERT_FILE=${SSL_CERT_FILE-<unset>} ENV_SSL_CERT_DIR=${SSL_CERT_DIR-<unset>}" >> "$LOG"
 echo BEGIN
 [ -z "${PSQL_OUT:-}" ] || printf '%s\n' "$PSQL_OUT"
 echo COMMIT
@@ -64,5 +64,35 @@ MUST='^  #~#vso\[task.setvariable' MUSTNOT='^  ##vso' check "owner names can't i
 MUST='Tables not owned by' check "under ADO the token is masked" 4 TF_BUILD=True 'PSQL_OUT=o|t'
 grep -q "task.setsecret\]$TOKEN" "$T/stdout" && ok "setsecret for the token" || ko "setsecret"
 grep -q 'PGSSLMODE=verify-full' "$ROOT/scripts/deploy/check-table-owners.sh"   && grep -q 'PGSSLROOTCERT=system' "$ROOT/scripts/deploy/check-table-owners.sh"   && ok "check-table-owners.sh pins verify-full with the system CA" || ko "script sslmode pin"
+# Inherited SSL_CERT_FILE / SSL_CERT_DIR must not reach psql; PGPASSWORD must, token never on argv.
+mkdir -p "$T/envbin"
+cat > "$T/envbin/env" <<'SH'
+#!/bin/bash
+{
+  printf 'ENV argv:'
+  for a in "$@"; do
+    printf ' %s' "$a"
+  done
+  printf '\n'
+} >> "$LOG"
+exec /usr/bin/env "$@"
+SH
+chmod +x "$T/envbin/env"
+rc="$(run "PATH=$T/envbin:/usr/bin:/bin" SSL_CERT_FILE=/tmp/p36-evil-ca.pem SSL_CERT_DIR=/tmp/p36-evil-certs)"
+if [ "$rc" != 0 ]; then
+  ko "owners env-shim run (exit $rc)"
+elif ! grep -qF "ENV_PGPASSWORD=$TOKEN ENV_PGSSLMODE=verify-full ENV_PGSSLROOTCERT=system" "$T/log"; then
+  ko "owners: token did not reach psql environment with exact value"
+elif ! grep -q '^ENV argv:' "$T/log"; then
+  ko "owners: env shim did not log argv"
+elif grep '^ENV argv:' "$T/log" | grep -qF "$MARK"; then
+  ko "owners: token appears in env argv"
+elif grep -v -e '^ENV_' -e '^ENV argv:' "$T/log" | grep -qF "$MARK"; then
+  ko "owners: token appears in argv"
+elif ! grep -q 'ENV_SSL_CERT_FILE=<unset> ENV_SSL_CERT_DIR=<unset>' "$T/log" || grep -qF '/tmp/p36-evil' "$T/log"; then
+  ko "owners: SSL_CERT_FILE/SSL_CERT_DIR reached psql"
+else
+  ok "owners: exact token in psql env, SSL cert redirects dropped, token never in any argv"
+fi
 echo "check-table-owners harness: $pass passed, $fail failed"
 [ "$fail" = 0 ]

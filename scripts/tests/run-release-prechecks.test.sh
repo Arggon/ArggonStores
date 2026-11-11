@@ -30,7 +30,7 @@ n=0
 n=$((n+1))
 printf '%s\n' "$n" > "$LOG.n"
 echo "psql $*" >> "$LOG"
-echo "ENV_PGPASSWORD=$PGPASSWORD ENV_PGSSLMODE=$PGSSLMODE ENV_PGSSLROOTCERT=$PGSSLROOTCERT ENV_PGOPTIONS=$PGOPTIONS ENV_PGHOSTADDR=${PGHOSTADDR-<unset>}" >> "$LOG"
+echo "ENV_PGPASSWORD=$PGPASSWORD ENV_PGSSLMODE=$PGSSLMODE ENV_PGSSLROOTCERT=$PGSSLROOTCERT ENV_PGOPTIONS=$PGOPTIONS ENV_PGHOSTADDR=${PGHOSTADDR-<unset>} ENV_SSL_CERT_FILE=${SSL_CERT_FILE-<unset>} ENV_SSL_CERT_DIR=${SSL_CERT_DIR-<unset>}" >> "$LOG"
 if [ "$n" -eq 1 ]; then
   [ -z "${PSQL_OUT:-}" ] || printf '%s\n' "$PSQL_OUT"
   exit "${PSQL_EXIT:-0}"
@@ -144,7 +144,7 @@ cat > "$T/envbin/env" <<'SH'
 exec /usr/bin/env "$@"
 SH
 chmod +x "$T/envbin/env"
-rc="$(run "PATH=$T/envbin:/usr/bin:/bin")"
+rc="$(run "PATH=$T/envbin:/usr/bin:/bin" SSL_CERT_FILE=/tmp/p36-evil-ca.pem SSL_CERT_DIR=/tmp/p36-evil-certs)"
 if [ "$rc" != 0 ]; then
   ko "P3-5 env-shim run (exit $rc)"
 elif ! grep -q '^ENV argv:' "$T/log"; then
@@ -159,6 +159,12 @@ elif grep -v -e '^ENV_' -e '^ENV argv:' "$T/log" | grep -qF "$MARK"; then
   ko "P3-5: token appears in argv"
 else
   ok "P3-5: exact token in psql environment, never in any argv"
+fi
+n_ssl="$(grep -c 'ENV_SSL_CERT_FILE=<unset> ENV_SSL_CERT_DIR=<unset>' "$T/log" || true)"
+if [ "$n_ssl" = 2 ] && ! grep -qF '/tmp/p36-evil' "$T/log"; then
+  ok "SSL_CERT_FILE/SSL_CERT_DIR do not reach psql"
+else
+  ko "SSL_CERT_FILE/SSL_CERT_DIR reached psql (n=$n_ssl, want 2 unset)"
 fi
 
 # Security P3-1: any non-default overridable setting is refused when TF_BUILD is set, before a token is fetched.
