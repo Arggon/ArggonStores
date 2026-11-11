@@ -26,7 +26,7 @@ public class StoreServiceUnitTests
         out Mock<IStoreSettingsRepository> settingsRepository,
         out Mock<IUnitOfWork> unitOfWork,
         out Mock<IPasswordHasher> passwordHasher,
-        bool selfSignupEnabled = true)
+        bool published = true)
     {
         storeRepository = new Mock<IStoreRepository>();
         userRepository = new Mock<IUserRepository>();
@@ -44,7 +44,7 @@ public class StoreServiceUnitTests
             new Mock<IMerchantAgreementAcceptanceRepository>().Object,
             docs.Object,
             unitOfWork.Object,
-            Options.Create(new MerchantAgreementOptions()));
+            Options.Create(new MerchantAgreementOptions { Published = published }));
 
         var tenant = new Mock<ITenantContext>();
         tenant.Setup(t => t.RunAs(It.IsAny<Guid>(), It.IsAny<string>()))
@@ -59,8 +59,7 @@ public class StoreServiceUnitTests
             (_lastActivityChecker = new Mock<IStoreActivityChecker>()).Object,
             new Mock<ITrialSubscriptionOnRegister>().Object,
             acceptance,
-            tenant.Object,
-            Options.Create(new MerchantAgreementOptions { SelfSignupEnabled = selfSignupEnabled }));
+            tenant.Object);
     }
 
     private static CreateStoreDto BuildRequest(string? subdomain = "mystore", string? username = "owner", string? password = "secret123")
@@ -82,9 +81,50 @@ public class StoreServiceUnitTests
     // ── RegisterAsync: self-signup release gate (task-release-merchant-agreement-draft-gate) ──
 
     [Fact]
-    public void MerchantAgreementOptions_SelfSignupEnabled_DefaultsOff()
+    public void MerchantAgreementOptions_Published_DefaultsOff()
     {
-        Assert.False(new MerchantAgreementOptions().SelfSignupEnabled);
+        Assert.False(new MerchantAgreementOptions().Published);
+    }
+
+    /// <summary>
+    /// Architect (#1305 review): the acceptance service is the single gate decision. StoreService
+    /// asks <see cref="IMerchantAgreementAcceptanceService.IsPublished"/> and reads no options itself.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Register_AsksTheAcceptanceServiceForTheGate(bool published)
+    {
+        var acceptance = new Mock<IMerchantAgreementAcceptanceService>();
+        acceptance.SetupGet(a => a.IsPublished).Returns(published);
+        var storeRepository = new Mock<IStoreRepository>();
+        var service = new StoreService(
+            storeRepository.Object,
+            new Mock<IUserRepository>().Object,
+            new Mock<IStoreSettingsRepository>().Object,
+            new Mock<IUnitOfWork>().Object,
+            new Mock<IPasswordHasher>().Object,
+            new Mock<IRefreshTokenRepository>().Object,
+            new Mock<IStoreActivityChecker>().Object,
+            new Mock<ITrialSubscriptionOnRegister>().Object,
+            acceptance.Object,
+            new Mock<ITenantContext>().Object);
+        var request = BuildRequest();
+        request.Name = string.Empty; // open gate stops at the next validation, before any write
+
+        var result = await service.RegisterAsync(request);
+
+        acceptance.VerifyGet(a => a.IsPublished, Times.Once);
+        Assert.True(result.IsError);
+        Assert.Equal(
+            published ? "Store.Name" : MerchantAgreementErrorCodes.SelfSignupClosed,
+            result.FirstError.Code);
+        if (!published)
+        {
+            Assert.Equal(
+                MerchantAgreementErrorCodes.SelfSignupClosedDetailEn,
+                result.FirstError.Metadata![MerchantAgreementErrorCodes.DetailEnKey]);
+        }
     }
 
     [Theory]
@@ -94,7 +134,7 @@ public class StoreServiceUnitTests
     {
         var service = CreateService(
             out var storeRepository, out var userRepository, out var settingsRepository, out var unitOfWork, out _,
-            selfSignupEnabled: false);
+            published: false);
         var request = BuildRequest();
         request.AcceptTerms = terms;
         request.AcceptDpa = dpa;

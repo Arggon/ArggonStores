@@ -8,13 +8,16 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.Controllers;
 
 /// <summary>
 /// task-release-merchant-agreement-draft-gate (release plan O6 / G-7): prod self-signup stays
-/// CLOSED through the default-off <c>MerchantAgreement:SelfSignupEnabled</c> gate until a lawyer
-/// reviews the Terms and DPA. Pins gate off (default, no config key) and gate on, over HTTP.
+/// CLOSED through the default-off <c>MerchantAgreement:Published</c> gate (formerly
+/// <c>MerchantAgreement:SelfSignupEnabled</c>) until a lawyer reviews the Terms and DPA. Pins
+/// gate off (default, no config key) and gate on, over HTTP. The acceptance endpoint's side of
+/// the same switch is pinned in <c>AgreementAcceptanceGateTests</c>.
 /// </summary>
 public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfSignupGateTests>>
 {
@@ -57,7 +60,7 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
     public async Task Register_GateOffByDefault_Returns400SelfSignupClosed_AndWritesNothing()
     {
         await _fixture.ResetDatabaseAsync();
-        // No MerchantAgreement:SelfSignupEnabled key at all: the shipped default.
+        // No MerchantAgreement:Published key at all: the shipped default.
         using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
         using var client = factory.CreateClient();
         var before = await CountRowsAsync(factory);
@@ -68,6 +71,7 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
         var body = await response.Content.ReadAsStringAsync();
         using var doc = JsonDocument.Parse(body);
         Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosed, doc.RootElement.GetProperty(CartErrorCodes.CodeKey).GetString());
+        Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosedDetailEn, doc.RootElement.GetProperty(MerchantAgreementErrorCodes.DetailEnKey).GetString());
         Assert.Contains("borradores no vigentes", doc.RootElement.GetProperty("detail").GetString());
         Assert.Equal(before, await CountRowsAsync(factory));
     }
@@ -78,7 +82,7 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
         await _fixture.ResetDatabaseAsync();
         using var factory = new IntegrationTestFactory(
             _fixture.ConnectionString,
-            new Dictionary<string, string?> { ["MerchantAgreement:SelfSignupEnabled"] = "false" });
+            new Dictionary<string, string?> { ["MerchantAgreement:Published"] = "false" });
         using var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest("gatefalsestore"));
@@ -91,7 +95,7 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
     public async Task Register_GateOff_DoesNotRevealExistingSubdomain()
     {
         await _fixture.ResetDatabaseAsync();
-        using (var open = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.SelfSignupOpenConfig))
+        using (var open = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig))
         using (var openClient = open.CreateClient())
         {
             var created = await openClient.PostAsJsonAsync("/api/stores/register", ValidRequest("takenstore"));
@@ -112,7 +116,7 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
     public async Task Register_GateOn_Returns201_AndRecordsBothAcceptances()
     {
         await _fixture.ResetDatabaseAsync();
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.SelfSignupOpenConfig);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig);
         using var client = factory.CreateClient();
         var before = await CountRowsAsync(factory);
 
@@ -142,7 +146,7 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
         await _fixture.ResetDatabaseAsync();
         var extra = configValue is null
             ? null
-            : new Dictionary<string, string?> { ["MerchantAgreement:SelfSignupEnabled"] = configValue };
+            : new Dictionary<string, string?> { ["MerchantAgreement:Published"] = configValue };
         using var factory = new IntegrationTestFactory(_fixture.ConnectionString, extra);
         using var client = factory.CreateClient();
 
@@ -151,6 +155,50 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
 
         Assert.NotNull(versions);
         Assert.Equal(expected, versions!.SelfSignupOpen);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("false", false)]
+    [InlineData("true", true)]
+    public async Task AgreementVersions_WireFormat_SelfSignupOpenIsRawCamelCaseJsonBool(string? configValue, bool expected)
+    {
+        await _fixture.ResetDatabaseAsync();
+        var extra = configValue is null
+            ? null
+            : new Dictionary<string, string?> { ["MerchantAgreement:Published"] = configValue };
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, extra);
+        using var client = factory.CreateClient();
+
+        var body = await client.GetStringAsync("/api/stores/agreement-versions?locale=es-AR");
+
+        // Raw contract (Reviewer Low on #1299): the property is camelCase `selfSignupOpen` and a
+        // JSON true/false, never a string, so the runbook read-back and older clients agree.
+        using var doc = JsonDocument.Parse(body);
+        Assert.True(doc.RootElement.TryGetProperty("selfSignupOpen", out var open), body);
+        Assert.Equal(expected ? JsonValueKind.True : JsonValueKind.False, open.ValueKind);
+        Assert.False(doc.RootElement.TryGetProperty("SelfSignupOpen", out _));
+    }
+
+    [Fact]
+    public async Task LegacySelfSignupEnabledKey_NoLongerOpensAnything()
+    {
+        await _fixture.ResetDatabaseAsync();
+        // The pre-rename key is not read: setting it must not open signup (fail-closed).
+        using var factory = new IntegrationTestFactory(
+            _fixture.ConnectionString,
+            new Dictionary<string, string?> { ["MerchantAgreement:SelfSignupEnabled"] = "true" });
+        using var client = factory.CreateClient();
+        var before = await CountRowsAsync(factory);
+
+        var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest("legacykeystore"));
+        var versions = await client.GetFromJsonAsync<MerchantAgreementCurrentVersionsDto>(
+            "/api/stores/agreement-versions?locale=es-AR", JsonOptions);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(MerchantAgreementErrorCodes.SelfSignupClosed, await response.Content.ReadAsStringAsync());
+        Assert.False(versions!.SelfSignupOpen);
+        Assert.Equal(before, await CountRowsAsync(factory));
     }
 
     /// <summary>
@@ -167,11 +215,11 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
     [InlineData("on")]
     [InlineData("\"true\"")]
     [InlineData(MalformedSentinel)]
-    public void Startup_MalformedSelfSignupEnabled_FailsStartup_WithClearKeyOnlyError(string configValue)
+    public void Startup_MalformedPublished_FailsStartup_WithClearKeyOnlyError(string configValue)
     {
         using var factory = new IntegrationTestFactory(
             _fixture.ConnectionString,
-            new Dictionary<string, string?> { ["MerchantAgreement:SelfSignupEnabled"] = configValue });
+            new Dictionary<string, string?> { ["MerchantAgreement:Published"] = configValue });
 
         var thrown = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
 
@@ -179,8 +227,8 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
         Assert.NotNull(validation);
         Assert.Equal(typeof(ArggonStores.Domain.Configuration.MerchantAgreementOptions), validation!.OptionsType);
         var message = validation.Message;
-        Assert.Contains("MerchantAgreement:SelfSignupEnabled", message);
-        Assert.Contains("MerchantAgreement__SelfSignupEnabled", message);
+        Assert.Contains("MerchantAgreement:Published", message);
+        Assert.Contains("MerchantAgreement__Published", message);
         Assert.Contains("not the same as absent", message);
         Assert.DoesNotContain(MalformedSentinel, message);
         Assert.DoesNotContain("Failed to convert", message);
@@ -218,11 +266,11 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
 /// </summary>
 public class MerchantAgreementOptionsRegistrationTests
 {
-    private static ServiceProvider BuildProvider(string? selfSignupEnabled, bool present = true)
+    private static ServiceProvider BuildProvider(string? published, bool present = true)
     {
         var values = new Dictionary<string, string?> { ["MerchantAgreement:TermsVersion"] = "t-1" };
         if (present)
-            values["MerchantAgreement:SelfSignupEnabled"] = selfSignupEnabled;
+            values["MerchantAgreement:Published"] = published;
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         var services = new ServiceCollection();
         ArggonStores.Api.Options.MerchantAgreementOptionsRegistration.AddMerchantAgreementOptions(services, configuration);
@@ -237,7 +285,7 @@ public class MerchantAgreementOptionsRegistrationTests
         provider.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate();
         var options = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<ArggonStores.Domain.Configuration.MerchantAgreementOptions>>().Value;
 
-        Assert.False(options.SelfSignupEnabled);
+        Assert.False(options.Published);
         Assert.Equal("t-1", options.TermsVersion);
     }
 
@@ -254,7 +302,7 @@ public class MerchantAgreementOptionsRegistrationTests
 
         provider.GetRequiredService<Microsoft.Extensions.Options.IStartupValidator>().Validate();
 
-        Assert.Equal(expected, provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<ArggonStores.Domain.Configuration.MerchantAgreementOptions>>().Value.SelfSignupEnabled);
+        Assert.Equal(expected, provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<ArggonStores.Domain.Configuration.MerchantAgreementOptions>>().Value.Published);
     }
 
     [Theory]
@@ -273,7 +321,7 @@ public class MerchantAgreementOptionsRegistrationTests
             ?? (ex as AggregateException)?.InnerExceptions.OfType<Microsoft.Extensions.Options.OptionsValidationException>().FirstOrDefault();
         Assert.NotNull(validation);
         Assert.Equal(
-            ArggonStores.Api.Options.MerchantAgreementOptionsRegistration.InvalidSelfSignupEnabledMessage,
+            ArggonStores.Api.Options.MerchantAgreementOptionsRegistration.InvalidPublishedMessage,
             Assert.Single(validation!.Failures));
         Assert.DoesNotContain("garbage", validation.Message, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("t-1", validation.Message);
@@ -281,9 +329,80 @@ public class MerchantAgreementOptionsRegistrationTests
 }
 
 /// <summary>
+/// Architect (#1305 review): a present legacy <c>MerchantAgreement:SelfSignupEnabled</c> key logs one
+/// startup Warning that names the key and never the value; an absent key logs nothing.
+/// </summary>
+public class LegacySelfSignupKeyWarningTests
+{
+    private sealed class ListLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = new();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Entries.Add((logLevel, formatter(state, exception)));
+    }
+
+    private static IConfiguration Section(Dictionary<string, string?> values) =>
+        new ConfigurationBuilder().AddInMemoryCollection(values).Build().GetSection("MerchantAgreement");
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    [InlineData("")]
+    [InlineData("legacy-Sentinel-9c1e")]
+    public async Task LegacyKeyPresent_LogsOneWarning_NamingOnlyTheKey(string value)
+    {
+        var logger = new ListLogger<ArggonStores.Api.Options.LegacySelfSignupKeyWarning>();
+        var warning = new ArggonStores.Api.Options.LegacySelfSignupKeyWarning(
+            Section(new() { ["MerchantAgreement:SelfSignupEnabled"] = value, ["MerchantAgreement:Published"] = "false" }),
+            logger);
+
+        await warning.StartAsync(CancellationToken.None);
+
+        var (level, message) = Assert.Single(logger.Entries);
+        Assert.Equal(LogLevel.Warning, level);
+        Assert.Contains("MerchantAgreement:SelfSignupEnabled", message);
+        Assert.Contains("MerchantAgreement__SelfSignupEnabled", message);
+        Assert.Contains("MerchantAgreement:Published", message);
+        Assert.DoesNotContain("Sentinel", message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("true", message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task LegacyKeyAbsent_LogsNothing()
+    {
+        var logger = new ListLogger<ArggonStores.Api.Options.LegacySelfSignupKeyWarning>();
+        var warning = new ArggonStores.Api.Options.LegacySelfSignupKeyWarning(
+            Section(new() { ["MerchantAgreement:Published"] = "true" }), logger);
+
+        await warning.StartAsync(CancellationToken.None);
+
+        Assert.Empty(logger.Entries);
+    }
+
+    [Fact]
+    public void AddMerchantAgreementOptions_RegistersTheWarning()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        ArggonStores.Api.Options.MerchantAgreementOptionsRegistration.AddMerchantAgreementOptions(services, configuration);
+        using var provider = services.BuildServiceProvider();
+
+        Assert.Contains(
+            provider.GetServices<Microsoft.Extensions.Hosting.IHostedService>(),
+            s => s is ArggonStores.Api.Options.LegacySelfSignupKeyWarning);
+    }
+}
+
+/// <summary>
 /// Committed config never opens the gate: prod (and every other shipped environment file)
-/// leaves <c>MerchantAgreement:SelfSignupEnabled</c> off, and no IaC, AppHost, script, pipeline,
-/// workflow or launchSettings file sets it (Security P3-2).
+/// leaves <c>MerchantAgreement:Published</c> off, and no IaC, AppHost, script, pipeline,
+/// workflow or launchSettings file sets it, nor the legacy <c>SelfSignupEnabled</c> key (Security P3-2).
 /// </summary>
 public class SelfSignupGateConfigTests
 {
@@ -307,44 +426,61 @@ public class SelfSignupGateConfigTests
             .Build();
 
         // Absent (closed) or exactly false. Empty or malformed would fail startup (P2-1); true opens the gate.
-        var raw = config["MerchantAgreement:SelfSignupEnabled"];
+        var raw = config["MerchantAgreement:Published"];
         Assert.True(
             raw is null || (bool.TryParse(raw, out var enabled) && !enabled),
-            $"{fileName} must leave MerchantAgreement:SelfSignupEnabled absent or false.");
+            $"{fileName} must leave MerchantAgreement:Published absent or false.");
+        Assert.Null(config["MerchantAgreement:SelfSignupEnabled"]);
     }
 
     /// <summary>
-    /// Matches a line that <em>sets</em> the gate, not one that merely mentions it (Reviewer M-A, M-B, L1).
-    /// Key = <c>MerchantAgreement:SelfSignupEnabled</c> in its <c>:</c> or <c>__</c> form, any case:
-    /// <list type="bullet">
-    /// <item>the key followed by <c>=</c> or <c>:</c> (env/CLI <c>KEY=</c>, <c>--set-env-vars KEY=</c>,
-    /// YAML <c>KEY: v</c>, JSON <c>"KEY": v</c>, one-line <c>{"KEY": true}</c>);</item>
-    /// <item>a quoted key followed by <c>,</c> or <c>]</c>: Aspire <c>.WithEnvironment("KEY", v)</c>,
-    /// PowerShell <c>[Environment]::SetEnvironmentVariable("KEY", v)</c>, C# <c>Configuration["KEY"] = v</c>
-    /// (not <c>)</c>, so a jq <c>select(.name=="KEY")</c> read-back passes);</item>
-    /// <item>a space-separated CLI switch <c>--KEY true|false|$var</c>;</item>
-    /// <item>an env-list entry (<c>name: KEY</c>, <c>"name": "KEY"</c>);</item>
-    /// <item>a nested <c>SelfSignupEnabled:</c> key at the start of a line, after <c>{</c> or <c>,</c>
-    /// (one-line YAML/JSON), or quoted (<c>"SelfSignupEnabled": v</c>).</item>
+    /// Matches a line that <em>sets</em> a gate key, not one that merely mentions or reads it
+    /// (Reviewer M-A, M-B, L1, L2; Security P2/P3). KEY = <c>MerchantAgreement:Published</c> or the legacy
+    /// <c>MerchantAgreement:SelfSignupEnabled</c> (#1299; no longer read, but still must not be set),
+    /// in its <c>:</c> or <c>__</c> form, any case. Each alternative has a must-match case only it catches:
+    /// <list type="number">
+    /// <item>KEY followed by <c>=</c> or <c>:</c>: env/CLI <c>KEY=</c>, <c>--set-env-vars KEY=</c>,
+    /// YAML <c>KEY: v</c>, JSON <c>"KEY": v</c>, one-line <c>{"KEY": true}</c>; not a shell
+    /// read-with-default <c>${KEY:-false}</c> (Security P3-B);</item>
+    /// <item><c>WithEnvironment("KEY", v)</c> / <c>SetEnvironmentVariable("KEY", v)</c> (Aspire AppHost,
+    /// PowerShell, C#). A bare quoted <c>"KEY",</c> is not enough, so jq <c>IN("KEY", ...)</c> lists pass;</item>
+    /// <item>an indexer assignment <c>X["KEY"] = v</c> (<c>Configuration[...]</c>,
+    /// <c>context.EnvironmentVariables[...]</c>); a read or <c>==</c> comparison passes;</item>
+    /// <item>a space-separated switch <c>--KEY true|false|$var</c>;</item>
+    /// <item>an env-list entry <c>name: KEY</c> / <c>"name": "KEY"</c>;</item>
+    /// <item>one-line nested <c>MerchantAgreement: { Published|SelfSignupEnabled: v }</c> (first key);</item>
+    /// <item>a quoted nested <c>"SelfSignupEnabled":</c> at the start of a line (multi-line JSON);</item>
+    /// <item>an unquoted nested <c>SelfSignupEnabled: v</c> YAML line with no trailing <c>,</c> <c>;</c>
+    /// <c>)</c>, so a C# named argument <c>selfSignupEnabled: false,</c> / <c>...);</c> passes;</item>
+    /// <item>a nested <c>SelfSignupEnabled:</c> anywhere inside a one-line <c>{ ... }</c> with no
+    /// parentheses in between, so <c>Run(store, selfSignupEnabled: false)</c> passes.</item>
     /// </list>
-    /// Same approach as #1303's <c>gate_pat</c> in <c>scripts/tests/deploy-gates-yaml.test.sh</c>.
+    /// A bare nested <c>Published:</c> is too common a word to flag on its own; alternative 6 covers it
+    /// under <c>MerchantAgreement</c>. Same approach as #1303's <c>gate_pat</c> in
+    /// <c>scripts/tests/deploy-gates-yaml.test.sh</c>.
     /// </summary>
     private static readonly System.Text.RegularExpressions.Regex GateKey = new(
-        @"merchantagreement(?::|__)selfsignupenabled[""']?\s*[:=]"
-        + @"|[""']merchantagreement(?::|__)selfsignupenabled[""']\s*[,\]]"
-        + @"|--merchantagreement(?::|__)selfsignupenabled\s+[""']?(?:true\b|false\b|\$)"
-        + @"|\bname[""']?\s*[:=]\s*[""']?merchantagreement(?::|__)selfsignupenabled\b"
-        + @"|(?:^|[{,])\s*[""']?selfsignupenabled[""']?\s*:"
-        + @"|[""']selfsignupenabled[""']\s*:",
+        @"(?<!\$\{)merchantagreement(?::|__)(?:published|selfsignupenabled)[""']?\s*[:=]"
+        + @"|(?:withenvironment|setenvironmentvariable)\s*\(\s*[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*,"
+        + @"|\[\s*[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*\]\s*=(?!=)"
+        + @"|--merchantagreement(?::|__)(?:published|selfsignupenabled)\s+[""']?(?:true\b|false\b|\$)"
+        + @"|\bname[""']?\s*[:=]\s*[""']?merchantagreement(?::|__)(?:published|selfsignupenabled)\b"
+        + @"|merchantagreement[""']?\s*:\s*\{\s*[""']?(?:published|selfsignupenabled)[""']?\s*:"
+        + @"|^\s*[""']selfsignupenabled[""']\s*:"
+        + @"|^\s*selfsignupenabled\s*:[^,;)]*$"
+        + @"|\{[^{}()]*?\bselfsignupenabled[""']?\s*:",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
     /// Lines of <paramref name="text"/> that set the gate. Whole-line <c>#</c> and <c>//</c> comments
     /// are skipped (like #1303's guard), so "never set the key" notes and STOP/echo messages
-    /// that only name the key pass.
+    /// that only name the key pass. A line that starts with <c>,</c> is first joined to a previous
+    /// line ending in a quote, so <c>WithEnvironment("KEY"</c> / <c>, "true")</c> split over two
+    /// lines is still caught (Security P3-A).
     /// </summary>
     internal static IReadOnlyList<string> GateSettingLines(string text) =>
-        text.Split('\n')
+        LeadingCommaAfterQuote.Replace(text, "$1,")
+            .Split('\n')
             .Select(l => l.TrimEnd('\r'))
             .Where(l =>
             {
@@ -353,6 +489,10 @@ public class SelfSignupGateConfigTests
             })
             .Where(l => GateKey.IsMatch(l))
             .ToList();
+
+    private static readonly System.Text.RegularExpressions.Regex LeadingCommaAfterQuote = new(
+        @"([""'])[ \t]*\r?\n\s*,",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static readonly HashSet<string> SkippedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -414,6 +554,24 @@ public class SelfSignupGateConfigTests
     }
 
     [Theory]
+    [InlineData("MerchantAgreement__Published=true")]
+    [InlineData("merchantagreement__published=true")]
+    [InlineData("\"MERCHANTAGREEMENT:PUBLISHED\": \"true\"")]
+    [InlineData("name: 'MerchantAgreement__Published'")]
+    [InlineData("--MerchantAgreement:published=True")]
+    [InlineData("  --set-env-vars MerchantAgreement__Published=true \\")]
+    [InlineData("      MERCHANTAGREEMENT__PUBLISHED: 'false'")]
+    [InlineData("        - name: merchantagreement__published")]
+    [InlineData("{ \"name\": \"MerchantAgreement__Published\", \"value\": \"true\" }")]
+    [InlineData("api.WithEnvironment(\"MerchantAgreement__Published\", \"true\")")]
+    [InlineData("context.EnvironmentVariables[\"MerchantAgreement__Published\"] = \"true\"")]
+    [InlineData("builder.Configuration[\"MerchantAgreement:Published\"] = \"true\";")]
+    [InlineData("[Environment]::SetEnvironmentVariable(\"MerchantAgreement__Published\", \"true\", \"Process\")")]
+    [InlineData("dotnet run -- --MerchantAgreement:Published true")]
+    [InlineData("{\"MerchantAgreement:Published\":true}")]
+    [InlineData("{\"MerchantAgreement\":{\"Published\":true}}")]
+    [InlineData("MerchantAgreement: { Published: true }")]
+    // The legacy key (#1299) is not read any more, but setting it deploy-side is still flagged.
     [InlineData("MerchantAgreement__SelfSignupEnabled=true")]
     [InlineData("merchantagreement__selfsignupenabled=true")]
     [InlineData("\"MERCHANTAGREEMENT:SELFSIGNUPENABLED\": \"true\"")]
@@ -445,6 +603,11 @@ public class SelfSignupGateConfigTests
     [InlineData("MerchantAgreement: { SelfSignupEnabled: true }")]
     [InlineData("env: { MerchantAgreement__SelfSignupEnabled: 'true' }")]
     [InlineData("[Environment]::SetEnvironmentVariable(\"MerchantAgreement__SelfSignupEnabled\", \"true\", \"Process\")")]
+    // Reviewer L1 (#1299 review 5851780055): pins for the nested alternatives (7, 8, 9).
+    [InlineData("    \"SelfSignupEnabled\": true,")]
+    [InlineData("MerchantAgreement: { TermsVersion: v1, SelfSignupEnabled: true }")]
+    [InlineData("{ \"TermsVersion\": \"v1\", \"SelfSignupEnabled\": true }")]
+    [InlineData("Environment.SetEnvironmentVariable(\"MerchantAgreement__Published\", \"true\");")]
     public void GateKeyMatcher_IsCaseInsensitive_InBothForms(string line)
     {
         Assert.Matches(GateKey, line);
@@ -474,10 +637,33 @@ public class SelfSignupGateConfigTests
     [InlineData("gate_pat='merchantagreement__(selfsignupenabled|published)[[:space:]]*=|merchantagreement:(selfsignupenabled|published)[[:space:]]*='")]
     [InlineData("    echo \"FAIL ${_f#\"$ROOT\"/} assigns MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published (any case)\"")]
     [InlineData("[ \"$gate_assign\" = 0 ] && ok \"no scripts/deploy/*.sh sets or toggles MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published (any letter case, Security #1299 P2-2 / #1305)\"   || ko \"deploy scripts must not set or toggle MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published in any letter case (Security #1299 P2-2 / #1305)\"")]
+    // The same for MerchantAgreement:Published (#1305) and the plain word "published".
+    [InlineData("# never set or toggle MerchantAgreement__Published")]
+    [InlineData("echo \"STOP: MerchantAgreement:Published stays absent or false until Legal publishes the texts\" >&2")]
+    [InlineData("public bool Published { get; set; }")]
+    [InlineData("    types: [published]")]
+    [InlineData("check \"off: SPA published as before, no rollout commands, no bake\" 0 \"$rc\"")]
     // Read-backs: a jq select on the env entry name, and a getenv call.
     [InlineData("az containerapp show -n api -g rg --query properties.template.containers[0].env | jq -r '.[] | select(.name==\"MerchantAgreement__SelfSignupEnabled\") | .value'")]
     [InlineData("val=$(printenv \"MerchantAgreement__SelfSignupEnabled\")")]
+    [InlineData("jq -r '.[] | select(.name==\"MerchantAgreement__Published\") | .value'")]
     [InlineData("echo \"STOP: --MerchantAgreement:SelfSignupEnabled must never be passed\"")]
+    // Reviewer L2: comma-separated key lists, indexer reads/comparisons, C# named arguments.
+    [InlineData("az containerapp show -n api -g rg --query properties.template.containers[0].env -o json | jq -r '.[] | select(.name | IN(\"MerchantAgreement__SelfSignupEnabled\",\"MerchantAgreement__Published\")) | \"\\(.name)=\\(.value)\"'")]
+    [InlineData("jq -r '.[] | select(.name | IN(\"MerchantAgreement__Published\", \"MerchantAgreement__SelfSignupEnabled\")) | .value'")]
+    [InlineData("keys=(\"MerchantAgreement__Published\", \"MerchantAgreement__SelfSignupEnabled\")")]
+    [InlineData("if (cfg[\"MerchantAgreement:Published\"] == \"true\") throw new InvalidOperationException();")]
+    [InlineData("var raw = configuration[\"MerchantAgreement:SelfSignupEnabled\"];")]
+    [InlineData("var opts = new GateOptions(selfSignupEnabled: true);")]
+    [InlineData("    Run(store, selfSignupEnabled: false)")]
+    [InlineData("        selfSignupEnabled: false,")]
+    [InlineData("        selfSignupEnabled: config.Open);")]
+    [InlineData("var opts = new GateOptions(published: true);")]
+    // Security P3-B (#1299 comment 6783539196): JMESPath and shell read-backs.
+    [InlineData("az containerapp show -n api -g rg --query \"properties.template.containers[0].env[?name=='MerchantAgreement__SelfSignupEnabled'].value\" -o tsv")]
+    [InlineData("az containerapp show -n api -g rg --query \"properties.template.containers[0].env[?name=='MerchantAgreement__Published'].value\" -o tsv")]
+    [InlineData("open=\"${MerchantAgreement__SelfSignupEnabled:-false}\"")]
+    [InlineData("[ \"${MerchantAgreement__Published:-false}\" = false ] || { echo STOP; exit 1; }")]
     public void GateKeyMatcher_IgnoresMentions(string line)
     {
         Assert.Empty(GateSettingLines(line));
@@ -491,6 +677,8 @@ public class SelfSignupGateConfigTests
     [Theory]
     [InlineData("api.WithEnvironment(\"MerchantAgreement__SelfSignupEnabled\", \"true\");")]
     [InlineData("context.EnvironmentVariables[\"MerchantAgreement__SelfSignupEnabled\"] = \"true\";")]
+    [InlineData("api.WithEnvironment(\"MerchantAgreement__Published\", \"true\");")]
+    [InlineData("context.EnvironmentVariables[\"MerchantAgreement__Published\"] = \"true\";")]
     public void DeploySurfaceScan_FlagsGatePlantedInAppHost(string planted)
     {
         var appHost = Path.Combine(RepoRoot, "aspire", "ArggonStores.AppHost", "Program.cs");
@@ -514,6 +702,16 @@ public class SelfSignupGateConfigTests
 
     /// <summary>The per-file check <see cref="DeploySurfaces_DoNotSetSelfSignupGate"/> applies.</summary>
     private static bool SetsGate(string path) => GateSettingLines(File.ReadAllText(path)).Count > 0;
+
+    /// <summary>Security P3-A: a line break before the comma still counts as a setting.</summary>
+    [Theory]
+    [InlineData("api.WithEnvironment(\"MerchantAgreement__SelfSignupEnabled\"\n    , \"true\");")]
+    [InlineData("api.WithEnvironment(\"MerchantAgreement__Published\"\r\n    , \"true\");")]
+    [InlineData("[Environment]::SetEnvironmentVariable('MerchantAgreement__Published'  \n,'true')")]
+    public void GateSettingLines_CatchesLineBreakBeforeComma(string text)
+    {
+        Assert.Single(GateSettingLines(text));
+    }
 
     [Fact]
     public void DeploySurfaces_DoNotSetSelfSignupGate()

@@ -32,11 +32,9 @@ public class StoreService : IStoreService
     private readonly TimeProvider _timeProvider;
     private readonly IMerchantAgreementAcceptanceService _merchantAgreementAcceptance;
     private readonly ITenantContext _tenantContext;
-    private readonly MerchantAgreementOptions _merchantAgreementOptions;
 
-    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker, ITrialSubscriptionOnRegister trialOnRegister, IMerchantAgreementAcceptanceService merchantAgreementAcceptance, ITenantContext tenantContext, IOptions<MerchantAgreementOptions> merchantAgreementOptions, TimeProvider? timeProvider = null)
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker, ITrialSubscriptionOnRegister trialOnRegister, IMerchantAgreementAcceptanceService merchantAgreementAcceptance, ITenantContext tenantContext, TimeProvider? timeProvider = null)
     {
-        _merchantAgreementOptions = merchantAgreementOptions.Value;
         _refreshTokenRepository = refreshTokenRepository;
         _storeActivityChecker = storeActivityChecker;
         _merchantAgreementAcceptance = merchantAgreementAcceptance;
@@ -128,16 +126,17 @@ public class StoreService : IStoreService
     public async Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, string? clientIpAddress = null, string? clientUserAgent = null, CancellationToken cancellationToken = default)
     {
         // Release gate (task-release-merchant-agreement-draft-gate, plan O6 / G-7): self-signup
-        // stays closed while MerchantAgreement:SelfSignupEnabled is off (the default), because the
-        // Terms/DPA are still unreviewed drafts. Checked first, before any lookup or write, so a
-        // closed signup never records an acceptance and never reveals whether a subdomain or
-        // username exists.
-        if (!_merchantAgreementOptions.SelfSignupEnabled)
+        // stays closed while MerchantAgreement:Published is off (the default), because the
+        // Terms/DPA are still unreviewed drafts. The acceptance service is the single place that
+        // decides the gate (IsPublished), so every acceptance path shares one source. Checked
+        // first, before any lookup or write, so a closed signup never records an acceptance and
+        // never reveals whether a subdomain or username exists.
+        if (!_merchantAgreementAcceptance.IsPublished)
         {
             return Error.Validation(
                 MerchantAgreementErrorCodes.SelfSignupClosed,
                 "El alta de tiendas está cerrada por ahora: el Acuerdo con el Comercio y su Anexo A (DPA) todavía son borradores no vigentes.",
-                new Dictionary<string, object>());
+                new Dictionary<string, object> { [MerchantAgreementErrorCodes.DetailEnKey] = MerchantAgreementErrorCodes.SelfSignupClosedDetailEn });
         }
 
         if (!request.AcceptTerms || !request.AcceptDpa)

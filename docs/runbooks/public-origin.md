@@ -523,7 +523,7 @@ the deploy window, and must not use public self-signup (`POST /api/stores/regist
 The script verifies the existing admin with the login smoke test only. Do not set or
 toggle either env var (any letter case) to provision.
 
-Draft PR #1305 renames the switch from `MerchantAgreement:SelfSignupEnabled` (env
+PR #1305 renames the switch from `MerchantAgreement:SelfSignupEnabled` (env
 `MerchantAgreement__SelfSignupEnabled`) to `MerchantAgreement:Published` (env
 `MerchantAgreement__Published`, default `false`). After #1305 the old key is no
 longer read, but a leftover or mixed-case value on **either** key is still STOP
