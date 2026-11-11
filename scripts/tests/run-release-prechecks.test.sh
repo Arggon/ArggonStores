@@ -58,6 +58,7 @@ n=$((n+1))
 printf '%s\n' "$n" > "$LOG.n"
 echo "psql $*" >> "$LOG"
 echo "ENV_PGPASSWORD=$PGPASSWORD ENV_PGSSLMODE=$PGSSLMODE ENV_PGSSLROOTCERT=$PGSSLROOTCERT ENV_PGOPTIONS=$PGOPTIONS ENV_PGHOSTADDR=${PGHOSTADDR-<unset>} ENV_SSL_CERT_FILE=${SSL_CERT_FILE-<unset>} ENV_SSL_CERT_DIR=${SSL_CERT_DIR-<unset>}" >> "$LOG"
+echo "ENV_LC LC_ALL=${LC_ALL-<unset>} LC_MESSAGES=${LC_MESSAGES-<unset>}" >> "$LOG"
 # dayA-post: route by the -f file (release-postchecks / grant-assertions); else the call order.
 f=""; prev=""
 for a in "$@"; do [ "$prev" = "-f" ] && f="$a"; prev="$a"; done
@@ -466,24 +467,6 @@ D3_H="$(cat "$FX/d3_post_w4.txt")"; D3_H2="$(cat "$FX/d3_post_w4_rerun.txt")"
 W3T_H="$(cat "$FX/w3t_healthy.txt")"; VAL_B="$(cat "$FX/validate_dayb.txt")"; VAL_C="$(cat "$FX/validate_dayc.txt")"
 GUARD_SU=$'                     session_guard                     \n-------------------------------------------------------\n SESSION-GUARD su=on sess_su=t ci=1 tpi=on texp= ttoday=\n(1 row)\n'
 GUARD_TM=$'                     session_guard                     \n-------------------------------------------------------\n SESSION-GUARD su=off sess_su=f ci=1 tpi= texp= ttoday=\n(1 row)\n'
-# The repo wrapper carries PLACEHOLDER pins for Data's revised w3t-verify and d3 baselines: both
-# phases must fail closed (exit 2, no token) there.
-MUST='w3t-verify-1036.sql (is missing or unreadable|sha256 pin is missing|is not the gated file)' MUSTNOT='get-access-token' check "dayC-w3t-verify: placeholder/missing w3t pin fails closed before any token (repo head)" 2 RELEASE_PRECHECKS_PHASE=dayC-w3t-verify
-grep -q "^PINNED_W3T_SHA='PLACEHOLDER-" "$ROOT/scripts/deploy/run-release-prechecks.sh" && echo "note PENDING: PINNED_W3T_SHA is a PLACEHOLDER (awaiting Data's revised w3t-verify-1036.sql)"
-grep -q "^PINNED_D3_EXACT_SHA='PLACEHOLDER-" "$ROOT/scripts/deploy/run-release-prechecks.sh" && echo "note PENDING: PINNED_D3_{EXACT,SHAPES}_SHA are PLACEHOLDERs (awaiting Data's revised d3 baselines)"
-# Scratch repo copy with the stand-in files and the wrapper's placeholder constants pinned to them.
-NR="$T/repo-new"
-mk_newrepo() {
-  rm -rf "$NR"; mkdir -p "$NR/scripts"; cp -R "$ROOT/scripts/deploy" "$ROOT/scripts/db" "$NR/scripts/"
-  local W="$NR/scripts/db/dayc/w3t-verify-1036.sql" E="$NR/scripts/db/dayc/d3-owner-checks.dayB-post.exact" S="$NR/scripts/db/dayc/d3-owner-checks.dayB-post.shapes"
-  [ -f "$W" ] || cp "$FX/w3t-verify-1036.test.sql" "$W"
-  [ -f "$E" ] || cp "$FX/d3_baseline.test.exact" "$E"
-  [ -f "$S" ] || cp "$FX/d3_baseline.test.shapes" "$S"
-  [ -f "$NR/scripts/db/dayc/w3t-verify-1036.sha256" ] || (cd "$NR" && sha256sum scripts/db/dayc/w3t-verify-1036.sql > scripts/db/dayc/w3t-verify-1036.sha256)
-  sed -i -E "s/^PINNED_W3T_SHA='PLACEHOLDER-[^']*'/PINNED_W3T_SHA='$(sha256sum "$W" | cut -d' ' -f1)'/; s/^PINNED_D3_EXACT_SHA='PLACEHOLDER-[^']*'/PINNED_D3_EXACT_SHA='$(sha256sum "$E" | cut -d' ' -f1)'/; s/^PINNED_D3_SHAPES_SHA='PLACEHOLDER-[^']*'/PINNED_D3_SHAPES_SHA='$(sha256sum "$S" | cut -d' ' -f1)'/" "$NR/scripts/deploy/run-release-prechecks.sh"
-}
-mk_newrepo
-export RUNROOT="$NR"
 DBP=(RELEASE_PRECHECKS_PHASE=dayB-post "GA_OUT=$GA_B" "CAR_OUT=$CAR_H" "POST_OUT=$P07_ACC" "D3_OUT=$D3_H")
 DCV=(RELEASE_PRECHECKS_PHASE=dayC-w3t-verify "W3T_OUT=$W3T_H" "VAL_OUT=$VAL_C")
 seq_of() { grep '^psql ' "$T/log" | sed -E 's/.*-f [^ ]*\/([A-Za-z0-9@._-]+\.sql).*/\1/; s/.*-c SHOW search_path.*/SHOW/' | tr '\n' ' '; }
@@ -503,7 +486,7 @@ want_d3="psql -X -v ON_ERROR_STOP=1 -c $(sed -n "s/^SESSION_GUARD_SQL=\"\(.*\)\"
 [ "$rc" = 0 ] && [ "$(grep -c -- '-f [^ ]*/d3-owner-checks\.sql' "$T/log")" = 1 ] && [ "$d3_line" = "$want_d3" ] \
   && [ "$(grep '^psql ' "$T/log" | tail -2 | head -1 | grep -c -- '-c SHOW search_path')" = 1 ] \
   && ok "dayB-post (T-D3-ARGV): d3 argv is exactly guard + -v migrator + -v api_login (constant) + -f kitdir copy; SHOW comes right before" || ko "T-D3-ARGV ($d3_line)"
-EXPECTED_API_LOGIN_T=x; MUST='d3-owner-checks matched the committed baseline' check "dayB-post: EXPECTED_API_LOGIN override does not reach d3 (constant api_login)" 0 "${DBP[@]}" EXPECTED_API_LOGIN=other_login
+MUST='d3-owner-checks matched the committed baseline' check "dayB-post: EXPECTED_API_LOGIN override does not reach d3 (constant api_login)" 0 "${DBP[@]}" EXPECTED_API_LOGIN=other_login
 grep -E -- '-f [^ ]*/d3-owner-checks\.sql' "$T/log" | grep -q -- '-v api_login=api_identity-zte5gyclyjcfe' && ok "dayB-post: d3 api_login stays the wrapper constant" || ko "d3 api_login constant"
 rc="$(run "${DBP[@]}")"
 n_ro="$(grep -c '^ENV_PGPASSWORD=.* ENV_PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=120s -c lock_timeout=2s ENV_PGHOSTADDR' "$T/log" || true)"
@@ -522,11 +505,20 @@ else ok "dayB-post (T-B-NO-ADMINSETROLE): GA/CAR/P07 get -v migrator only"; fi
 D3_REORD="$( { grep 'NOTICE:' <<<"$D3_H"; grep -v 'NOTICE:' <<<"$D3_H"; } )"
 MUST='d3-owner-checks matched the committed baseline' check "dayB-post (T-D3-BASE-OK): rerun output (proof 34) matches" 0 "${DBP[@]}" "D3_OUT=$D3_H2"
 MUST='d3-owner-checks matched the committed baseline' check "dayB-post (T-D3-BASE-OK): NOTICE/stdout interleave reordered still matches" 0 "${DBP[@]}" "D3_OUT=$D3_REORD"
-MUST='differs from the committed baseline \(exact line\)' check "dayB-post (T-D3-BASE-NEG): one exact line changed is NO-GO" 1 "${DBP[@]}" "D3_OUT=${D3_H/createrole=true, arggon_app/createrole=false, arggon_app}"
+MUST='differs from the committed baseline \(exact lines\)' check "dayB-post (T-D3-BASE-NEG): one exact line changed is NO-GO" 1 "${DBP[@]}" "D3_OUT=${D3_H/createrole=true, arggon_app/createrole=false, arggon_app}"
 MUST='differs from the committed baseline \(shape line\)' check "dayB-post (T-D3-BASE-NEG): a shape detail containing | is NO-GO" 1 "${DBP[@]}" "D3_OUT=${D3_H/S01 api login in no pg_\* predefined role | PASS | none/S01 api login in no pg_* predefined role | PASS | none | x}"
 MUST='printed WARNING, ERROR or FAIL' check "dayB-post (T-D3-BASE-NEG): D13 FAIL is NO-GO" 1 "${DBP[@]}" "D3_OUT=${D3_H/D13 api login not superuser\/azure_pg_admin | INFO/D13 api login not superuser/azure_pg_admin | FAIL}"
-MUST='NOTICE lines outside the committed baseline' check "dayB-post (T-D3-BASE-NEG): a 22nd NOTICE is NO-GO" 1 "${DBP[@]}" "D3_OUT=$D3_H"$'\nNOTICE:  D99 extra | PASS | x'
-MUST='differs from the committed baseline' check "dayB-post (T-D3-BASE-NEG): a duplicated exact line is NO-GO" 1 "${DBP[@]}" "D3_OUT=$D3_H"$'\nNOTICE:  D09 migrator CREATE on public | PASS | true | expected: true'
+MUST='exactly the baseline line count' check "dayB-post (T-D3-BASE-NEG): a 22nd NOTICE is NO-GO" 1 "${DBP[@]}" "D3_OUT=$D3_H"$'\nNOTICE:  D99 extra | PASS | x'
+MUST='exactly the baseline line count' check "dayB-post (T-D3-BASE-NEG rev1): one SET missing is NO-GO" 1 "${DBP[@]}" "D3_OUT=${D3_H/$'\nSET\n'/$'\n'}"
+MUST='exactly the baseline line count' check "dayB-post (T-D3-BASE-NEG rev1): an extra SET is NO-GO" 1 "${DBP[@]}" "D3_OUT=$D3_H"$'\nSET'
+MUST='differs from the committed baseline \(exact lines\)' check "dayB-post (T-D3-BASE-NEG rev1): SET replaced by RESET (count kept) is NO-GO" 1 "${DBP[@]}" "D3_OUT=${D3_H/$'\nSET\n'/$'\nRESET\n'}"
+MUST='differs from the committed baseline \(exact lines\)' check "dayB-post (T-D3-BASE-NEG rev1): set_config row strict 1 is NO-GO" 1 "${DBP[@]}" "D3_OUT=${D3_H/| 0          |/| 1          |}"
+MUST='differs from the committed baseline \(shape line\)' check "dayB-post (T-D3-BASE-NEG rev1): S05 with another owner is NO-GO" 1 "${DBP[@]}" "D3_OUT=$(sed -E 's/(S05 .*\(incl\. via membership\)) \| PASS \| none/\1 | INFO | owns via: azure_pg_admin, other_role/' <<<"$D3_H")"
+MUST='differs from the committed baseline \(shape line\)' check "dayB-post (T-D3-BASE-NEG rev1): S02 PASS with a value is NO-GO" 1 "${DBP[@]}" "D3_OUT=$(sed -E 's/(SUPERUSER) \| PASS \| none/\1 | PASS | CREATEDB/' <<<"$D3_H")"
+MUST='d3-owner-checks matched the committed baseline' check "dayB-post (T-D3-BASE-OK rev1): prod-like S02/S05 INFO values match" 0 "${DBP[@]}" "D3_OUT=$(sed -E 's/(SUPERUSER) \| PASS \| none/\1 | INFO | api_identity-zte5gyclyjcfe: CREATEROLE\/CREATEDB/; s/(S05 .*\(incl\. via membership\)) \| PASS \| none/\1 | INFO | owns via: azure_pg_admin/' <<<"$D3_H")"
+MUST='d3-owner-checks matched the committed baseline' check "dayB-post (T-D3-BASE-OK rev1): timed run at M57 (proof 81) matches" 0 "${DBP[@]}" "D3_OUT=$(cat "$FX/d3_m57_timed.txt")"
+rc="$(run "${DBP[@]}")"; grep -E -- '-f [^ ]*/d3-owner-checks\.sql' "$T/log" >/dev/null && [ "$rc" = 0 ] && grep -q '^ENV_LC .*LC_MESSAGES=C' "$T/log" && ok "dayB-post: d3 runs with LC_MESSAGES=C" || ko "d3 LC_MESSAGES"
+MUST='exactly the baseline line count' check "dayB-post (T-D3-BASE-NEG): a duplicated exact line is NO-GO" 1 "${DBP[@]}" "D3_OUT=$D3_H"$'\nNOTICE:  D09 migrator CREATE on public | PASS | true | expected: true'
 MUST='differs from the committed baseline' check "dayB-post (T-D3-BASE-NEG): strict 1 output is NO-GO" 1 "${DBP[@]}" "D3_OUT=${D3_H//strict 0/strict 1}"
 MUST='d3-owner-checks psql exited non-zero' check "dayB-post: d3 psql rc 3 is NO-GO" 1 "${DBP[@]}" D3_EXIT=3
 MUST='printed WARNING' check "dayB-post: a WARNING in d3 is NO-GO" 1 "${DBP[@]}" "D3_OUT=$D3_H"$'\n'"$WARN_LINE"
@@ -578,7 +570,7 @@ wl="$(grep -E '^psql .*-f [^ ]*/w3t-verify-1036\.sql' "$T/log")"; vl="$(grep -E 
 [ "$(grep -c '^ENV_PGPASSWORD=.* ENV_PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=120s -c lock_timeout=2s ENV_PGHOSTADDR' "$T/log")" = 2 ] \
   && ! grep -v '^ENV_' "$T/log" | grep -q "$MARK" && ok "dayC-w3t-verify (T-PGOPTS/S3): both calls 120s/2s read-only; token only in PGPASSWORD" || ko "dayC PGOPTIONS/S3"
 MUST='VB1c line is not the one this phase expects' check "dayC-w3t-verify (T-C-VB1c-SWAP): Day B VB1c in dayC is NO-GO" 1 "${DCV[@]}" "VAL_OUT=$VAL_B"
-for neg in w3head trg col fn; do
+for neg in trg col fn m57 when w05; do
   NEG_OUT="$(cat "$FX/w3t_neg_$neg.txt")"
   MUST='w3t-verify psql exited non-zero' MUSTNOT='-f .*/validate-prechecks\.sql' check "dayC-w3t-verify (T-C-NEG-$neg): psql rc 3 is NO-GO, validate does not run" 1 "${DCV[@]}" W3T_EXIT=3 "W3T_OUT=$NEG_OUT"
   MUST='w3t-verify printed WARNING, FAIL or ERROR' check "dayC-w3t-verify (T-C-NEG-$neg): FAIL text with rc 0 is still NO-GO" 1 "${DCV[@]}" "W3T_OUT=$NEG_OUT"
@@ -588,6 +580,11 @@ for r in 67 69; do
 done
 MUST='w3t-verify printed WARNING' check "dayC-w3t-verify (T-WARN-NEW): the dayA-allowed WARNING in w3t-verify is NO-GO" 1 "${DCV[@]}" "W3T_OUT=$W3T_H"$'\n'"$WARN_LINE"
 MUST='validate-prechecks printed WARNING' check "dayC-w3t-verify (T-WARN-NEW): a WARNING in validate is NO-GO" 1 "${DCV[@]}" "VAL_OUT=$VAL_C"$'\nWARNING:  x'
+MUST='unexpected NOTICE lines' check "dayC-w3t-verify (rev1): a 14th NOTICE line is NO-GO" 1 "${DCV[@]}" "W3T_OUT=$W3T_H"$'\nNOTICE:  INFO W99 extra'
+MUST='W03b is not one of the two pinned body forms' check "dayC-w3t-verify (rev1): W03b with another md5 is NO-GO" 1 "${DCV[@]}" "W3T_OUT=${W3T_H/0ddf983da9e77b987039e03ca5111c80 (CRLF/1e0000000000000000000000000000ff (CRLF}"
+MUST='validate-prechecks \(dayC\) passed' check "dayC-w3t-verify (rev1): W03b LF form passes" 0 "${DCV[@]}" "W3T_OUT=${W3T_H/0ddf983da9e77b987039e03ca5111c80 (CRLF/fc04e2883ad2b37b6723cfa91a2ee77d (LF}"
+MUST='W03b is not one of the two pinned body forms' check "dayC-w3t-verify (rev1): W03b md5/form mismatch (CRLF md5 labelled LF) is NO-GO" 1 "${DCV[@]}" "W3T_OUT=${W3T_H/(CRLF form)/(LF form)}"
+MUST='required line missing or repeated' check "dayC-w3t-verify (rev1): W03 body md5 changed is NO-GO" 1 "${DCV[@]}" "W3T_OUT=${W3T_H/body md5 fc04e2883ad2b37b6723cfa91a2ee77d/body md5 fc04e2883ad2b37b6723cfa91a2ee77e}"
 MUST='W00 is not the migrator' check "dayC-w3t-verify: W00 for another user is NO-GO" 1 "${DCV[@]}" "W3T_OUT=${W3T_H/W00 user=github-actions-arggonstores/W00 user=postgres}"
 MUST='required line missing or repeated' check "dayC-w3t-verify: W3T VERIFY PASSED twice is NO-GO" 1 "${DCV[@]}" "W3T_OUT=$W3T_H"$'\nNOTICE:  W3T VERIFY PASSED'
 MUST='did not log the pinned search_path' check "dayC-w3t-verify: w3t without the pinned search_path is NO-GO" 1 "${DCV[@]}" "W3T_OUT=${W3T_H/ pg_catalog, public, pg_temp/ public}"
@@ -605,8 +602,9 @@ MUST='VB3 line has an unexpected shape' check "validate (T-V-VB3): VB3 different
 MUST='validate-prechecks psql exited non-zero' check "validate: psql rc 3 is NO-GO" 1 "${DCV[@]}" VAL_EXIT=3
 
 # --- pins (T-PIN-*, S5) on scratch repo copies: one changed byte with a regenerated .sha256 ---
+mk_pinrepo() { R2="$T/repo-pin"; rm -rf "$R2"; mkdir -p "$R2/scripts"; cp -R "$ROOT/scripts/deploy" "$ROOT/scripts/db" "$R2/scripts/"; }
 pin_edit() { # $1 repo-relative file, $2 phase, $3 expected stop text
-  local R2="$T/repo-pin"; rm -rf "$R2"; cp -R "$NR" "$R2"
+  mk_pinrepo
   printf '\n-- edited\n' >> "$R2/$1"
   [ ! -f "$R2/${1%.*}.sha256" ] || (cd "$R2" && sha256sum "$1" > "${1%.*}.sha256")
   RUNROOT="$R2" run RELEASE_PRECHECKS_PHASE="$2" >/dev/null
@@ -620,7 +618,7 @@ pin_edit scripts/db/d3-owner-checks.sql dayB-post 'd3-owner-checks.sql is not th
 pin_edit scripts/db/dayc/d3-owner-checks.dayB-post.exact dayB-post 'a d3 baseline file is not the pinned file; stopped.'
 pin_edit scripts/db/dayc/d3-owner-checks.dayB-post.shapes dayB-post 'a d3 baseline file is not the pinned file; stopped.'
 pin_edit 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql' dayB-post 'is not the gated fa3c6c86 file; stopped.'
-R2="$T/repo-pin"; rm -rf "$R2"; cp -R "$NR" "$R2"; rm "$R2/scripts/db/dayc/d3-owner-checks.dayB-post.shapes"
+mk_pinrepo; rm "$R2/scripts/db/dayc/d3-owner-checks.dayB-post.shapes"
 MUST='a d3 baseline file is missing, empty or a symlink' MUSTNOT='get-access-token' RUNROOT="$R2" check "(T-PIN-BASE) a missing d3 baseline exits 2 before any token" 2 "${DBP[@]}"
 ln -s ../../../../x "$R2/scripts/db/dayc/d3-owner-checks.dayB-post.shapes"
 MUST='a d3 baseline file is missing, empty or a symlink' MUSTNOT='get-access-token' RUNROOT="$R2" check "(T-PIN-BASE) a symlinked d3 baseline exits 2 before any token" 2 "${DBP[@]}"
@@ -635,12 +633,11 @@ MUST='VALIDATE_SQL_FILE must be scripts/db/dayc/validate-prechecks.sql' MUSTNOT=
 MUST='W3T_PIN_FILE is invalid' MUSTNOT='get-access-token' check "W3T_PIN_FILE with .. exits 2" 2 "${DCV[@]}" W3T_PIN_FILE=scripts/db/../db/dayc/w3t-verify-1036.sha256
 MUST='VALIDATE_PIN_FILE is invalid' MUSTNOT='get-access-token' check "VALIDATE_PIN_FILE with .. exits 2" 2 "${DCV[@]}" VALIDATE_PIN_FILE=scripts/../scripts/db/dayc/validate-prechecks.sha256
 rc="$(run_ci "${DCV[@]}")"
-[ "$rc" = 0 ] && grep -q 'validate-prechecks (dayC) passed' "$T/out" && ok "TF_BUILD: dayC-w3t-verify passes with the pinned defaults (scratch pins)" || ko "TF_BUILD dayC (exit $rc)"
+[ "$rc" = 0 ] && grep -q 'validate-prechecks (dayC) passed' "$T/out" && ok "TF_BUILD: dayC-w3t-verify passes with the pinned defaults" || ko "TF_BUILD dayC (exit $rc)"
 rc="$(run_ci "${DBP[@]}")"
-[ "$rc" = 0 ] && grep -q 'd3-owner-checks matched the committed baseline' "$T/out" && ok "TF_BUILD: dayB-post passes with the pinned defaults (scratch pins)" || ko "TF_BUILD dayB-post (exit $rc)"
+[ "$rc" = 0 ] && grep -q 'd3-owner-checks matched the committed baseline' "$T/out" && ok "TF_BUILD: dayB-post passes with the pinned defaults" || ko "TF_BUILD dayB-post (exit $rc)"
 MUST='RELEASE_PRECHECKS_PHASE is invalid' MUSTNOT='get-access-token' check "T-PHASE: 'dayC-w3t-verify ' (trailing space) exits 2" 2 "RELEASE_PRECHECKS_PHASE=dayC-w3t-verify "
 MUST='RELEASE_PRECHECKS_PHASE is invalid' MUSTNOT='get-access-token' check "T-PHASE: 'dayc-w3t-verify' (case) exits 2" 2 RELEASE_PRECHECKS_PHASE=dayc-w3t-verify
-unset RUNROOT
 
 # T-NOGO-TEXT (S4): every nogo_c message and the guard_split message are literals with no '$'.
 nc="$(grep -oE 'nogo_c "[^"]*"' "$ROOT/scripts/deploy/run-release-prechecks.sh")"

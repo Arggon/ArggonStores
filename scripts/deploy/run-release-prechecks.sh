@@ -98,13 +98,13 @@ PINNED_VALIDATE_SQL_FILE='scripts/db/dayc/validate-prechecks.sql'
 PINNED_VALIDATE_PIN_FILE='scripts/db/dayc/validate-prechecks.sha256'
 PINNED_D3_EXACT_FILE='scripts/db/dayc/d3-owner-checks.dayB-post.exact'
 PINNED_D3_SHAPES_FILE='scripts/db/dayc/d3-owner-checks.dayB-post.shapes'
-# PLACEHOLDER pins (fail closed, exit 2 before the token): Data is revising w3t-verify-1036.sql and
-# the d3 baselines; the gated shas replace these with the files. Never ship a PLACEHOLDER to master.
-PINNED_W3T_SHA='PLACEHOLDER-awaiting-Data-revised-w3t-verify-1036'
+# ADDENDUM-2 rev1 (Data, 014dd04b): w3t-verify W01-W10, d3 baselines with S02/S05 narrowed and the
+# 13 fixed non-NOTICE lines pinned. SECURITY RE-GATE PENDING on all three.
+PINNED_W3T_SHA='ca99f27c5e348d66125a013f612301e4cd0757ce8c7f0a4ae32434e7ba4d1474'
 PINNED_VALIDATE_SHA='d63c482adf0f049244658a29f9d95f7d1fbf34393d09cf6b71ffdcbe406c0d5e'
 PINNED_D3_SHA='d47d9073c2ad010fe1a7e516582140f22f5da01b21f0628f0f93067e5d4b914f'
-PINNED_D3_EXACT_SHA='PLACEHOLDER-awaiting-Data-revised-d3-exact'
-PINNED_D3_SHAPES_SHA='PLACEHOLDER-awaiting-Data-revised-d3-shapes'
+PINNED_D3_EXACT_SHA='fefa7021bee89f8824433f486568e5fad205d46063ba620eda405581d0a32895'
+PINNED_D3_SHAPES_SHA='aa57aa0d28a1af7a28a997cd6d1f73f8ca9bad2365a5d9481a284f487d5b9cec'
 # --- SECURITY ACK PENDING (ADDENDUM-2 section 9); isolated here so each is a one-line change ---
 # Session statement_timeout for run_psql_ro (w3t-verify, validate-prechecks, d3 in dayB-post);
 # 120s = validate-prechecks' own SET LOCAL value. Files that SET LOCAL 60s keep 60s inside their txn.
@@ -115,6 +115,14 @@ RO_SESSION_PGOPTIONS="-c statement_timeout=$RO_STATEMENT_TIMEOUT -c lock_timeout
 # wrapper constant with no env seam, so no run (CI or local) can override it.
 # W3T head row count (67 at the W3 head + W3T); amend with Data and Security before W3T, never live.
 W3T_P01_LINE='NOTICE:  PASS W01 head=20261103180000_AddPaymentTransactionStoreIdFillTrigger1036 rows=68'
+# W03 body pin (rev1 P3-2; Security decides LF-normalized + both raw forms vs CRLF only). The md5 is
+# also inside w3t-verify-1036.sql, so a change here goes with a new file sha.
+W3T_W03_LINE='NOTICE:  PASS W03 function public.payment_transactions_fill_store_id_1036() SECURITY INVOKER, returns trigger, plpgsql, search_path pinned, owner=migrator, body md5 fc04e2883ad2b37b6723cfa91a2ee77d'
+W3T_W03B_ERE='NOTICE:  INFO W03b body raw md5=(0ddf983da9e77b987039e03ca5111c80 \(CRLF|fc04e2883ad2b37b6723cfa91a2ee77d \(LF) form\)'
+# The d3 S02/S05 and D07/D11b/D13 patterns live one per line in d3-owner-checks.dayB-post.shapes
+# (PINNED_D3_SHAPES_SHA above); narrowing or widening one is a new file + sha, nothing else.
+# d3 in dayB-post prints exactly this many non-blank lines (rev1 P3-1: 8 shapes + 26 exact).
+D3_DAYB_POST_LINES=34
 # --- end SECURITY ACK PENDING ---
 # The one WARNING a healthy release-postchecks dayA prints (kit sql/release-postchecks.sql:192;
 # M57 is absent at Day A, so option B is inert). Whole line after the psql prefix strip, two
@@ -675,7 +683,7 @@ elif [ "$phase" = dayB-post ]; then
   printf '%s\n' "$sp_out" | neutralize
   if [ "$sp_rc" -ne 0 ]; then nogo_c "SHOW search_path before d3-owner-checks failed"; fi
   set +e
-  d3_raw="$(run_psql_ro -c "$SESSION_GUARD_SQL" -v migrator="$EXPECTED_MIGRATOR" -v api_login="$D3_DAYB_POST_API_LOGIN" -f "$D3_COPY")"
+  d3_raw="$(LC_ALL='' LC_MESSAGES=C run_psql_ro -c "$SESSION_GUARD_SQL" -v migrator="$EXPECTED_MIGRATOR" -v api_login="$D3_DAYB_POST_API_LOGIN" -f "$D3_COPY")"
   d3_rc=$?
   set -e
   printf '%s\n' "$d3_raw" | { grep -v -e '^$' || true; } | neutralize
@@ -686,13 +694,17 @@ elif [ "$phase" = dayB-post ]; then
   d3_n="$(guard_split "$(grep -v -e '^$' <<<"$d3_raw" || true)")" || exit 1
   d3_n="$(strip_prefix <<<"$d3_n")"
   if grep -qE '^(WARNING|ERROR|FATAL|PANIC):|WARNING:| \| FAIL \| ' <<<"$d3_n"; then nogo_c "d3-owner-checks printed WARNING, ERROR or FAIL"; fi
-  while IFS= read -r l || [ -n "$l" ]; do
-    [ "$(cnt_fx "$l" "$d3_n")" = 1 ] || nogo_c "d3-owner-checks differs from the committed baseline (exact line)"
-  done < "$D3_EXACT_COPY"
+  # rev1 P3-1 multiset compare (reference draft/proof/d3-baseline-compare.sh): blank lines dropped;
+  # each shape matches exactly one line and is removed; the LC_ALL=C sorted rest equals the sorted
+  # .exact byte for byte; 34 non-blank lines in total. Independent of stdout/stderr interleave.
+  d3_n="$(grep -v -e '^$' <<<"$d3_n" || true)"
+  [ "$(grep -c '' <<<"$d3_n")" = "$D3_DAYB_POST_LINES" ] || nogo_c "d3-owner-checks did not print exactly the baseline line count"
+  d3_rest="$d3_n"
   while IFS= read -r re || [ -n "$re" ]; do
     [ "$(grep -cxE -- "$re" <<<"$d3_n" || true)" = 1 ] || nogo_c "d3-owner-checks differs from the committed baseline (shape line)"
+    d3_rest="$(grep -vxE -- "$re" <<<"$d3_rest" || true)"
   done < "$D3_SHAPES_COPY"
-  [ "$(grep -c '^NOTICE:' <<<"$d3_n" || true)" = 21 ] || nogo_c "d3-owner-checks printed NOTICE lines outside the committed baseline"
+  [ "$(LC_ALL=C sort <<<"$d3_rest")" = "$(LC_ALL=C sort "$D3_EXACT_COPY")" ] || nogo_c "d3-owner-checks differs from the committed baseline (exact lines)"
   echo "d3-owner-checks matched the committed baseline as $user" | neutralize
 elif [ "$phase" = dayC-w3t-verify ]; then
   # ---- Day C, between W3T and W4 (RELEASE-PLAN L321/L323): w3t-verify, then validate-prechecks ----
@@ -714,12 +726,20 @@ elif [ "$phase" = dayC-w3t-verify ]; then
   grep -qxE "NOTICE:  INFO W00 user=${PINNED_EXPECTED_MIGRATOR} now_utc=[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}Z" <<<"$w_n" \
     || nogo_c "w3t-verify W00 is not the migrator"
   [ "$(cnt_fx "$W3T_P01_LINE" "$w_n")" = 1 ] || nogo_c "w3t-verify W01 is not the W3T head with the pinned row count"
-  for l in 'NOTICE:  PASS W02 trigger trg_payment_transactions_fill_store_id_1036 on public."PaymentTransactions" tgenabled=O tgtype=23 fn=public.payment_transactions_fill_store_id_1036()' \
+  grep -qxE "$W3T_W03B_ERE" <<<"$w_n" || nogo_c "w3t-verify W03b is not one of the two pinned body forms"
+  for l in 'NOTICE:  PASS W02 trigger trg_payment_transactions_fill_store_id_1036 on public."PaymentTransactions" tgenabled=O tgtype=23 no WHEN, no column list, fn=public.payment_transactions_fill_store_id_1036()' \
            'NOTICE:  PASS W04 PaymentTransactions."StoreId" present, uuid, NULLable' \
-           'NOTICE:  PASS W03 function public.payment_transactions_fill_store_id_1036() SECURITY INVOKER, returns trigger, plpgsql, search_path pinned, owner=migrator' \
+           "$W3T_W03_LINE" \
+           'NOTICE:  PASS W05 all public objects owned by migrator' \
+           'NOTICE:  PASS W06 arggon_app exists, NOLOGIN, no elevated attrs' \
+           'NOTICE:  PASS W07 migrator CREATE on public survives REVOKE FROM PUBLIC' \
+           'NOTICE:  PASS W08 no prepared transactions' \
+           'NOTICE:  PASS W09 all user triggers enabled' \
+           'NOTICE:  PASS W10 migration advisory keys free' \
            'NOTICE:  W3T VERIFY PASSED'; do
     [ "$(cnt_fx "$l" "$w_n")" = 1 ] || nogo_c "w3t-verify required line missing or repeated"
   done
+  [ "$(grep -c '^NOTICE:' <<<"$w_n" || true)" = 13 ] || nogo_c "w3t-verify printed unexpected NOTICE lines"
   echo "w3t-verify passed as $user" | neutralize
   run_validate dayC
 else

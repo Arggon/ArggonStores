@@ -2,7 +2,7 @@
 ^NOTICE:  D11b api login does not own schema public or the database \(incl\. via membership\) \| (PASS|INFO) \| [^|]+ \| expected: none \(only-via-azure_pg_admin is INFO before PR-B, FAIL with strict\)$
 ^NOTICE:  D13 api login not superuser/azure_pg_admin \| (PASS|INFO) \| superuser or azure_pg_admin member=(true|false) \| expected: false \(INFO before PR-B; FAIL with -v strict=1\)$
 ^NOTICE:  S01 api login in no pg_\* predefined role \| (PASS|INFO) \| [^|]+ \| expected: none \(MEMBER, recursive\)$
-^NOTICE:  S02 api login \(and roles it can SET ROLE to\) has no CREATEROLE/CREATEDB/BYPASSRLS/REPLICATION/SUPERUSER \| (PASS|INFO) \| [^|]+ \| expected: none$
+^NOTICE:  S02 api login \(and roles it can SET ROLE to\) has no CREATEROLE/CREATEDB/BYPASSRLS/REPLICATION/SUPERUSER \| (PASS \| none|INFO \| api_identity-zte5gyclyjcfe: CREATEROLE/CREATEDB) \| expected: none$
 ^NOTICE:  S03 api login has no CREATE on the database or any schema, no TEMP on the database \| (PASS|INFO) \| [^|]+ \| expected: none$
 ^NOTICE:  S04 api login can execute no SECURITY DEFINER function \(outside -v secdef_allow\) \| (PASS|INFO) \| [^|]+ \| expected: none$
-^NOTICE:  S05 api login owns no object in any schema nor the database \(incl\. via membership\) \| (PASS|INFO) \| [^|]+ \| expected: none$
+^NOTICE:  S05 api login owns no object in any schema nor the database \(incl\. via membership\) \| (PASS \| none|INFO \| owns via: azure_pg_admin) \| expected: none$

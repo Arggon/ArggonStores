@@ -434,9 +434,11 @@ stream.
 3. `SHOW search_path`, then `scripts/db/release-postchecks.sql -v phase=dayB` (P01 at the M57 head,
    99 rows; P07/P07x);
 4. `SHOW search_path`, then `scripts/db/d3-owner-checks.sql` non-strict (`-v migrator` and the wrapper
-   constant `-v api_login`), compared order-independently with the committed baseline
-   `scripts/db/dayc/d3-owner-checks.dayB-post.exact` (whole lines, each exactly once) and
-   `.shapes` (anchored patterns for the environment-dependent lines), 21 NOTICE lines in total.
+   constant `-v api_login`, `LC_MESSAGES=C`), compared with the committed baseline as a multiset:
+   blank lines dropped, each of the 8 anchored patterns in
+   `scripts/db/dayc/d3-owner-checks.dayB-post.shapes` matches exactly one line and is removed, and
+   the sorted rest equals the sorted `scripts/db/dayc/d3-owner-checks.dayB-post.exact` (26 lines),
+   34 non-blank lines in total. Stdout/stderr interleave does not matter.
 
 The check-app-role and postchecks streams go through `scripts/deploy/lib/dayc-scan.sh`, a verbatim
 port of the `dayc_scan()` function in the Day C fence below (`scripts/tests/dayc-scan-parity.test.sh`
@@ -454,7 +456,8 @@ and the L325 expectations still hold. Data diffs the two pipeline logs by hand a
 diff is not a gate.
 
 **`releasePrechecksPhase=dayC-w3t-verify`** (L321/L323, between W3T and W4): the pinned
-`scripts/db/dayc/w3t-verify-1036.sql` (`-v migrator` only), then the kit byte copy
+`scripts/db/dayc/w3t-verify-1036.sql` (`-v migrator` only; W01–W10, exactly 13 NOTICE lines, W03
+pins the function body md5 with an `INFO W03b` line naming the raw CRLF or LF form), then the kit byte copy
 `scripts/db/dayc/validate-prechecks.sql` (`d63c482a…`, no `-v`), both with
 `statement_timeout=120s`/`lock_timeout=2s` at session level. W01 is pinned to the W3T head with 68
 rows. It is a positional gate: at any other head it FAILs. Validate must print

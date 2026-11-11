@@ -7,11 +7,18 @@ SET
  pg_catalog, public, pg_temp
 (1 row)
 
-psql:/kit/w3t-verify-1036.sql:73: NOTICE:  INFO W00 user=github-actions-arggonstores now_utc=2026-11-11 10:51:34Z
-psql:/kit/w3t-verify-1036.sql:73: NOTICE:  PASS W01 head=20261103180000_AddPaymentTransactionStoreIdFillTrigger1036 rows=68
-psql:/kit/w3t-verify-1036.sql:73: NOTICE:  PASS W02 trigger trg_payment_transactions_fill_store_id_1036 on public."PaymentTransactions" tgenabled=O tgtype=23 fn=public.payment_transactions_fill_store_id_1036()
-psql:/kit/w3t-verify-1036.sql:73: NOTICE:  PASS W04 PaymentTransactions."StoreId" present, uuid, NULLable
-psql:/kit/w3t-verify-1036.sql:73: NOTICE:  PASS W03 function public.payment_transactions_fill_store_id_1036() SECURITY INVOKER, returns trigger, plpgsql, search_path pinned, owner=migrator
-psql:/kit/w3t-verify-1036.sql:73: NOTICE:  W3T VERIFY PASSED
+psql:/kit/w3t-verify-1036.sql:130: NOTICE:  INFO W00 user=github-actions-arggonstores now_utc=2026-11-11 11:07:36Z
+psql:/kit/w3t-verify-1036.sql:130: NOTICE:  PASS W01 head=20261103180000_AddPaymentTransactionStoreIdFillTrigger1036 rows=68
+psql:/kit/w3t-verify-1036.sql:130: NOTICE:  PASS W02 trigger trg_payment_transactions_fill_store_id_1036 on public."PaymentTransactions" tgenabled=O tgtype=23 no WHEN, no column list, fn=public.payment_transactions_fill_store_id_1036()
+psql:/kit/w3t-verify-1036.sql:130: NOTICE:  PASS W04 PaymentTransactions."StoreId" present, uuid, NULLable
+psql:/kit/w3t-verify-1036.sql:130: NOTICE:  PASS W03 function public.payment_transactions_fill_store_id_1036() SECURITY INVOKER, returns trigger, plpgsql, search_path pinned, owner=migrator, body md5 fc04e2883ad2b37b6723cfa91a2ee77d
+psql:/kit/w3t-verify-1036.sql:130: NOTICE:  INFO W03b body raw md5=0ddf983da9e77b987039e03ca5111c80 (CRLF form)
+psql:/kit/w3t-verify-1036.sql:130: NOTICE:  PASS W05 all public objects owned by migrator
+psql:/kit/w3t-verify-1036.sql:130: NOTICE:  PASS W06 arggon_app exists, NOLOGIN, no elevated attrs
+psql:/kit/w3t-verify-1036.sql:130: NOTICE:  PASS W07 migrator CREATE on public survives REVOKE FROM PUBLIC
+psql:/kit/w3t-verify-1036.sql:130: NOTICE:  PASS W08 no prepared transactions
+psql:/kit/w3t-verify-1036.sql:130: NOTICE:  PASS W09 all user triggers enabled
+psql:/kit/w3t-verify-1036.sql:130: NOTICE:  PASS W10 migration advisory keys free
+psql:/kit/w3t-verify-1036.sql:130: NOTICE:  W3T VERIFY PASSED
 DO
 ROLLBACK
