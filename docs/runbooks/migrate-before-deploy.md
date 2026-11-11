@@ -517,6 +517,39 @@ non-zero for a reason outside the checks) and d3 baseline drift or an L-line cou
 the L325 lines look fine. **No same-day edits:** the baselines, pins, `PINNED_*_SHA` constants, check
 files and the wrapper are not changed on the day.
 
+### dayB-validate (Day B before W3, Day B VB1 slot after W3, Day C run 0)
+
+**`releasePrechecksPhase=dayB-validate`** needs **`validateStage`**: `dayB-preW3` (07:35, before W3,
+L307), `dayB-postW3` (VB1 slot after W3, L312) or `dayC-run0` (Day C, before W3T). The parameter
+defaults to the placeholder `notSet`, and dayB-validate refuses it (exit 2, before any token is
+fetched), so pick the stage on every queue. Any other phase, and any deploy or migrateOnly run,
+refuses a stage other than `notSet`. The stage reaches the wrapper only as a literal argument
+(`--validate-stage <stage>`). It never changes what runs. It must match the live migration
+history exactly:
+
+| validateStage | Required `head\|<MigrationId>\|rows\|<n>` from `public."__EFMigrationsHistory"` |
+|---|---|
+| `dayB-preW3` | `head\|20261024180000_AddAppDbRole\|rows\|45` (the W2 head) |
+| `dayB-postW3` | `head\|20261103140000_AddWebhookEventsPlatformProviderReferenceUnique\|rows\|67` (the W3 target) |
+| `dayC-run0` | the same W3 target line (this also proves W3T `20261103180000` and W4/M57 are absent) |
+
+The whole line must match exactly: no prefix match, and no missing or extra row. Anything else,
+including a missing table or a query error, is NO-GO with `validateStage does not match migration
+head`. A partial W3 (the CIC migrations M05/M12/M13/M18/M25/M26 and M23's VALIDATE are
+non-transactional) shows up as a mid-W3 head and is refused. The ids and row counts are wrapper
+constants. The counts are inferred from master = 41 history rows. If Day A's G7 C03 does not show
+41, they are re-pinned through a gate together with #1312's P01. After the head check:
+`scripts/db/dayc/validate-prechecks.sql`, which must print `INFO VB1c PaymentTransactions.StoreId
+not created yet …` in every stage. Then `scripts/db/d3-owner-checks.sql`, with the same arguments
+as in dayB-post, is judged **only on S02 and S05**. Each must match its pinned pattern in
+`d3-owner-checks.dayB-post.shapes` exactly once. Otherwise the run stops with
+`d3 S02/S05 pin mismatch; STOP, re-pin before M57`.
+
+As on Day C, the pipeline phase is the **only** allowed runner of these checks against prod; there
+is no manual fallback. Any dayB-validate NO-GO (including a pipeline-only failure) means **STOP**: do
+not approve the next wave (W3 after `dayB-preW3`, W3T after `dayC-run0`), and escalate to Data and
+Security. No same-day edits to the constants, pins or check files.
+
 ## If the migration step fails
 
 The deploy stops; the running app is untouched. Read the step log (the connection string is

@@ -74,6 +74,11 @@ case "$*" in
     if [ -n "${GUARD_BAD_FROM:-}" ] && [ "$g" -ge "$GUARD_BAD_FROM" ]; then printf '%s\n' 'session_guard|super_off=false|check_ci_empty=true|read_only=true|search_path_hex=222475736572222c207075626c6963'; exit 0; fi
     [ -z "${GUARD_OUT+x}" ] && printf '%s\n' 'session_guard|super_off=true|check_ci_empty=true|read_only=true|search_path_hex=222475736572222c207075626c6963' || { [ -z "$GUARD_OUT" ] || printf '%s\n' "$GUARD_OUT"; }
     exit "${GUARD_EXIT:-0}" ;;
+  *"-c SELECT 'head|'"*) echo "psql $*" >> "$LOG"
+    echo "ENV_PGPASSWORD=$PGPASSWORD ENV_PGSSLMODE=$PGSSLMODE ENV_PGSSLROOTCERT=$PGSSLROOTCERT ENV_PGOPTIONS=$PGOPTIONS ENV_PGHOSTADDR=${PGHOSTADDR-<unset>} ENV_SSL_CERT_FILE=${SSL_CERT_FILE-<unset>} ENV_SSL_CERT_DIR=${SSL_CERT_DIR-<unset>}" >> "$LOG"
+    # PR-2 dayB-validate: the history-head query (HEAD_OUT, default the W2 head; HEAD_EXIT).
+    [ -z "${HEAD_OUT+x}" ] && printf '%s\n' 'head|20261024180000_AddAppDbRole|rows|45' || { [ -z "$HEAD_OUT" ] || printf '%s\n' "$HEAD_OUT"; }
+    exit "${HEAD_EXIT:-0}" ;;
   *"-c SHOW search_path"*) echo "psql $*" >> "$LOG"
     echo "ENV_PGPASSWORD=$PGPASSWORD ENV_PGSSLMODE=$PGSSLMODE ENV_PGSSLROOTCERT=$PGSSLROOTCERT ENV_PGOPTIONS=$PGOPTIONS ENV_PGHOSTADDR=${PGHOSTADDR-<unset>} ENV_SSL_CERT_FILE=${SSL_CERT_FILE-<unset>} ENV_SSL_CERT_DIR=${SSL_CERT_DIR-<unset>}" >> "$LOG"
     echo '"$user", public'; exit "${SHOW_EXIT:-0}" ;;
@@ -106,7 +111,7 @@ SH
 chmod +x "$T/bin/"*
 ok() { pass=$((pass+1)); echo "ok   $1"; }
 ko() { fail=$((fail+1)); echo "FAIL $1"; sed "s/$MARK/<TOKEN>/g; s/^/     /" "$T/out"; }
-run() { : > "$T/log"; rm -f "$T/log.n" "$T/log.g"; (cd "${RUNROOT:-$ROOT}" && env -i PATH="/usr/bin:/bin" LOG="$T/log" AZ="$T/bin/az" PSQL="$T/bin/psql" AZURE_RESOURCE_GROUP=rg RELEASE_PRECHECKS_PHASE=dayB PSQL_OUT="$PASS_OUT" PSQL_OUT2="$D3_PASS" POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" "$@" scripts/deploy/run-release-prechecks.sh) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
+run() { : > "$T/log"; rm -f "$T/log.n" "$T/log.g"; (cd "${RUNROOT:-$ROOT}" && env -i PATH="/usr/bin:/bin" LOG="$T/log" AZ="$T/bin/az" PSQL="$T/bin/psql" AZURE_RESOURCE_GROUP=rg RELEASE_PRECHECKS_PHASE=dayB PSQL_OUT="$PASS_OUT" PSQL_OUT2="$D3_PASS" POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" "$@" scripts/deploy/run-release-prechecks.sh ${WARGS[@]+"${WARGS[@]}"}) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
 check() { local name="$1" want="$2"; shift 2; local rc; rc="$(run "$@")"; local good=1
   [ "$rc" = "$want" ] || good=0
   [ -z "${MUST:-}" ] || grep -qE -- "$MUST" "$T/out" || good=0
@@ -181,7 +186,7 @@ MUST='psql not found' check "missing psql exits 1" 1 PSQL=/nonexistent/psql
 # Under TF_BUILD the AZ/PSQL seams are refused, so put the stubs on PATH under their real names.
 run_ci() {
   : > "$T/log"; rm -f "$T/log.n" "$T/log.g"
-  (cd "${RUNROOT:-$ROOT}" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log"     AZURE_RESOURCE_GROUP=ArggonStoresProd RELEASE_PRECHECKS_PHASE=dayB     PSQL_OUT="$PASS_OUT" PSQL_OUT2="$D3_PASS" POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" TF_BUILD=True "$@"     scripts/deploy/run-release-prechecks.sh) >"$T/stdout" 2>&1
+  (cd "${RUNROOT:-$ROOT}" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log"     AZURE_RESOURCE_GROUP=ArggonStoresProd RELEASE_PRECHECKS_PHASE=dayB     PSQL_OUT="$PASS_OUT" PSQL_OUT2="$D3_PASS" POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" TF_BUILD=True "$@"     scripts/deploy/run-release-prechecks.sh ${WARGS[@]+"${WARGS[@]}"}) >"$T/stdout" 2>&1
   local rc=$?
   cat "$T/stdout" "$T/log" > "$T/out"
   echo $rc
@@ -400,7 +405,7 @@ for which in release-postchecks grant-assertions; do
   (cd "$R" && sha256sum "scripts/db/$which.sql" > "scripts/db/$which.sha256")
   : > "$T/log"; rm -f "$T/log.n" "$T/log.g"
   (cd "$R" && env -i PATH="/usr/bin:/bin" LOG="$T/log" AZ="$T/bin/az" PSQL="$T/bin/psql" AZURE_RESOURCE_GROUP=rg RELEASE_PRECHECKS_PHASE=dayA-post \
-     POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" PSQL_OUT2="$D3_PASS" scripts/deploy/run-release-prechecks.sh) >"$T/stdout" 2>&1 && rc=0 || rc=$?
+     POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" PSQL_OUT2="$D3_PASS" scripts/deploy/run-release-prechecks.sh ${WARGS[@]+"${WARGS[@]}"}) >"$T/stdout" 2>&1 && rc=0 || rc=$?
   cat "$T/stdout" "$T/log" > "$T/out"
   if [ "$rc" = 2 ] && grep -qF "Kit pin OK: scripts/db/$which.sql" "$T/out" && grep -qF "$which.sql is not the 2135 kit file; stopped." "$T/out" && ! grep -q 'get-access-token' "$T/out" && ! grep -q '^psql ' "$T/out"; then
     ok "dayA-post (S5): pin-file-only edit of $which (new .sql + new .sha256) exits 2, no token"
@@ -468,7 +473,7 @@ R="$T/repo-symlink"; rm -rf "$R"; mkdir -p "$R/scripts/deploy" "$R/scripts/db"
 cp "$ROOT/scripts/deploy/run-release-prechecks.sh" "$R/scripts/deploy/"; cp "$ROOT"/scripts/db/*.sql "$ROOT"/scripts/db/*.sha256 "$R/scripts/db/"
 mv "$R/scripts/db/grant-assertions.sql" "$R/ga-real.sql"; ln -s ../../ga-real.sql "$R/scripts/db/grant-assertions.sql"
 : > "$T/log"; rm -f "$T/log.n" "$T/log.g"
-(cd "$R" && env -i PATH="/usr/bin:/bin" LOG="$T/log" AZ="$T/bin/az" PSQL="$T/bin/psql" AZURE_RESOURCE_GROUP=rg RELEASE_PRECHECKS_PHASE=dayA-post scripts/deploy/run-release-prechecks.sh) >"$T/stdout" 2>&1 && rc=0 || rc=$?
+(cd "$R" && env -i PATH="/usr/bin:/bin" LOG="$T/log" AZ="$T/bin/az" PSQL="$T/bin/psql" AZURE_RESOURCE_GROUP=rg RELEASE_PRECHECKS_PHASE=dayA-post scripts/deploy/run-release-prechecks.sh ${WARGS[@]+"${WARGS[@]}"}) >"$T/stdout" 2>&1 && rc=0 || rc=$?
 [ "$rc" = 2 ] && grep -q 'grant-assertions.sql must not be a symlink' "$T/stdout" && ! grep -q 'get-access-token' "$T/log" \
   && ok "dayA-post (T-SYMLINK): a symlinked grant-assertions.sql exits 2 before any token" || ko "T-SYMLINK (exit $rc)"
 # T-PHASE.
@@ -476,7 +481,7 @@ MUST='RELEASE_PRECHECKS_PHASE is invalid' MUSTNOT='get-access-token' check "T-PH
 MUST='RELEASE_PRECHECKS_PHASE is invalid' MUSTNOT='##vso\[task.setvariable' check "T-PHASE: dayA-post + injected <hash><hash>vso is not echoed" 2 $'RELEASE_PRECHECKS_PHASE=dayA-post\n##vso[task.setvariable variable=X]1'
 # T-A-ARGS / T-A-ORDER: no admin_set_role; SHOW search_path is logged right before d3.
 rc="$(run "${DAP[@]}")"
-seq_="$(grep '^psql ' "$T/log" | sed -E 's/.*-f [^ ]*\/([a-z0-9-]+\.sql).*/\1/; s/.*-c SHOW search_path.*/SHOW/; s/.*-c SELECT .session_guard.*/GUARD/' | tr '\n' ' ')"
+seq_="$(grep '^psql ' "$T/log" | sed -E 's/.*-f [^ ]*\/([a-z0-9-]+\.sql).*/\1/; s/.*-c SHOW search_path.*/SHOW/; s/.*-c SELECT .session_guard.*/GUARD/; s/.*-c SELECT .head\|.*/HEAD/' | tr '\n' ' ')"
 [ "$rc" = 0 ] && [ "$seq_" = "GUARD release-postchecks.sql grant-assertions.sql SHOW d3-owner-checks.sql " ] && ! grep -q 'admin_set_role' "$T/log" \
   && grep -q 'SHOW search_path (before d3-owner-checks):' "$T/out" \
   && ok "dayA-post (T-A-ORDER/ARGS): postchecks, GA, SHOW search_path, d3; no admin_set_role" || ko "T-A-ORDER ($seq_, exit $rc)"
@@ -491,7 +496,7 @@ D3_H="$(cat "$FX/d3_post_w4.txt")"; D3_H2="$(cat "$FX/d3_post_w4_rerun.txt")"
 W3T_H="$(cat "$FX/w3t_healthy.txt")"; VAL_B="$(cat "$FX/validate_dayb.txt")"; VAL_C="$(cat "$FX/validate_dayc.txt")"
 DBP=(RELEASE_PRECHECKS_PHASE=dayB-post "GA_OUT=$GA_B" "CAR_OUT=$CAR_H" "POST_OUT=$P07_ACC" "D3_OUT=$D3_H")
 DCV=(RELEASE_PRECHECKS_PHASE=dayC-w3t-verify "W3T_OUT=$W3T_H" "VAL_OUT=$VAL_C")
-seq_of() { grep '^psql ' "$T/log" | sed -E 's/.*-f [^ ]*\/([A-Za-z0-9@._-]+\.sql).*/\1/; s/.*-c SHOW search_path.*/SHOW/; s/.*-c SELECT .session_guard.*/GUARD/' | tr '\n' ' '; }
+seq_of() { grep '^psql ' "$T/log" | sed -E 's/.*-f [^ ]*\/([A-Za-z0-9@._-]+\.sql).*/\1/; s/.*-c SHOW search_path.*/SHOW/; s/.*-c SELECT .session_guard.*/GUARD/; s/.*-c SELECT .head\|.*/HEAD/' | tr '\n' ' '; }
 
 # --- dayB-post healthy (T-B-HEALTHY-ACC / -PASS), order, argv, PGOPTIONS ---
 MUST='d3-owner-checks matched the committed baseline' check "dayB-post (T-B-HEALTHY-ACC): GA, check-app-role, postchecks (P07 ACCEPTED), d3 baseline pass (rc 0)" 0 "${DBP[@]}"
@@ -569,15 +574,104 @@ ro_baseline() {
 ro_baseline dayB-post "${DBP[@]}"
 ro_baseline dayC-w3t-verify "${DCV[@]}"
 
+# ===================== dayB-validate (validateStage, exact history head, VB1c, d3 S02/S05) =====================
+W2H='head|20261024180000_AddAppDbRole|rows|45'
+MIDH='head|20261102180000_HardenOperationalPurgeAuthorizationMint1003bAuth|rows|63'
+W3H='head|20261103140000_AddWebhookEventsPlatformProviderReferenceUnique|rows|67'
+# shellcheck disable=SC2034  # read indirectly (${!h}) by the stage x head matrix below
+W3TH='head|20261103180000_AddPaymentTransactionStoreIdFillTrigger1036|rows|68'
+DBV=(RELEASE_PRECHECKS_PHASE=dayB-validate "VAL_OUT=$VAL_B" "D3_OUT=$D3_H")
+VS_NOGO='validateStage does not match migration head; NO-GO\.'
+S0X_NOGO='d3 S02/S05 pin mismatch; STOP, re-pin before M57'
+head_for() { case "$1" in dayB-preW3) echo "$W2H";; *) echo "$W3H";; esac; }
+# argv / parameter refusal: exit 2 before the token
+WARGS=()
+MUST='validateStage is missing or invalid' MUSTNOT='get-access-token|^psql ' check "dayB-validate (T-VS-MISSING): no validateStage exits 2 before the token" 2 "${DBV[@]}"
+for bad in notSet '' dayB-prew3 'dayB-preW3 ' dayC-run1 dayB-post; do
+  WARGS=(--validate-stage "$bad")
+  MUST='validateStage is missing or invalid' MUSTNOT='get-access-token|^psql ' check "dayB-validate (T-VS-INVALID): validateStage '$bad' exits 2 before the token" 2 "${DBV[@]}"
+done
+WARGS=(--stage dayB-preW3); MUST='usage: run-release-prechecks.sh' MUSTNOT='get-access-token' check "T-VS-ARGV: an unknown flag exits 2" 2 "${DBV[@]}"
+WARGS=(--validate-stage); MUST='usage: run-release-prechecks.sh' MUSTNOT='get-access-token' check "T-VS-ARGV: a flag without a value exits 2" 2 "${DBV[@]}"
+WARGS=(--validate-stage dayB-preW3 extra); MUST='usage: run-release-prechecks.sh' MUSTNOT='get-access-token' check "T-VS-ARGV: an extra argument exits 2" 2 "${DBV[@]}"
+for ph in dayA dayB dayA-post dayB-post dayC-w3t-verify; do
+  WARGS=(--validate-stage dayB-preW3)
+  MUST='validateStage is only allowed with RELEASE_PRECHECKS_PHASE=dayB-validate' MUSTNOT='get-access-token' check "T-VS-OTHER: $ph refuses a validateStage" 2 RELEASE_PRECHECKS_PHASE=$ph
+done
+WARGS=(--validate-stage notSet); MUST='Release precheck dayB passed' check "T-VS-OTHER: dayB with the yml placeholder notSet runs unchanged" 0
+WARGS=(--validate-stage notSet); MUST='d3-owner-checks matched the committed baseline' check "T-VS-OTHER: dayB-post with notSet runs unchanged" 0 "${DBP[@]}"
+WARGS=()
+# Stages x heads: only (preW3, W2), (postW3, W3 target), (run0, W3 target) pass.
+for st in dayB-preW3 dayB-postW3 dayC-run0; do
+  WARGS=(--validate-stage "$st")
+  for h in W2H MIDH W3H W3TH; do
+    want=1; { [ "$st" = dayB-preW3 ] && [ $h = W2H ]; } && want=0; { [ "$st" != dayB-preW3 ] && [ $h = W3H ]; } && want=0
+    if [ $want = 0 ]; then MUST="dayB-validate \\($st\\) passed" check "dayB-validate (T-VS-HEAD): $st at $h passes" 0 "${DBV[@]}" "HEAD_OUT=${!h}"
+    else MUST="$VS_NOGO" MUSTNOT='-f [^ ]*/(validate-prechecks|d3-owner-checks)\.sql' check "dayB-validate (T-VS-HEAD): $st at $h is NO-GO before validate" 1 "${DBV[@]}" "HEAD_OUT=${!h}"; fi
+  done
+  hh="$(head_for "$st")"; hid="${hh%|rows|*}"; hn="${hh##*|}"
+  for wrong in "$hid|rows|$((hn-1))" "$hid|rows|$((hn+1))" "${hid}_x|rows|$hn" "${hh} " " $hh" "${hh}0" "$(sed 's/head|20/head|2/' <<<"$hh")" "$(tr 'A-Z' 'a-z' <<<"$hh")"; do
+    MUST="$VS_NOGO" MUSTNOT='-f [^ ]*/(validate-prechecks|d3-owner-checks)\.sql' check "dayB-validate (T-VS-EXACT): $st refuses near-miss '$wrong'" 1 "${DBV[@]}" "HEAD_OUT=$wrong"
+  done
+  MUST="$VS_NOGO" MUSTNOT='-f [^ ]*/validate-prechecks\.sql' check "dayB-validate (T-VS-MISSING-TABLE): $st with no history table is NO-GO" 1 "${DBV[@]}" $'HEAD_OUT=psql:<stdin>:1: ERROR:  relation "public.__EFMigrationsHistory" does not exist' HEAD_EXIT=1
+  MUST="$VS_NOGO" MUSTNOT='-f [^ ]*/validate-prechecks\.sql' check "dayB-validate (T-VS-QUERY-ERROR): $st with psql rc 2 (right line printed) is NO-GO" 1 "${DBV[@]}" "HEAD_OUT=$hh" HEAD_EXIT=2
+  MUST="$VS_NOGO" MUSTNOT='-f [^ ]*/validate-prechecks\.sql' check "dayB-validate (T-VS-NOROW): $st with no row is NO-GO" 1 "${DBV[@]}" "HEAD_OUT="
+  MUST="$VS_NOGO" MUSTNOT='-f [^ ]*/validate-prechecks\.sql' check "dayB-validate (T-VS-EXTRA-ROW): $st with an extra row is NO-GO" 1 "${DBV[@]}" "HEAD_OUT=$hh"$'\n'"$hh"
+  # VB1c 'not created yet' is required in every stage; the Day C PASS form is NO-GO.
+  MUST='VB1c line is not the one this phase expects; NO-GO \(dayB-validate '"$st"'\)' check "dayB-validate (T-BV-VB1c-SWAP): $st with the Day C VB1c PASS line is NO-GO" 1 "${DBV[@]}" "HEAD_OUT=$hh" "VAL_OUT=$VAL_C"
+done
+# The head constants are not overridable (no env seam): pointing an env var at the mid-W3 head changes nothing.
+WARGS=(--validate-stage dayB-preW3)
+MUST="$VS_NOGO" check "dayB-validate (T-VS-CONST): env W2_HEAD_MIGRATION_ID/W2_HEAD_ROWS do not move the expected head" 1 "${DBV[@]}" "HEAD_OUT=$MIDH" W2_HEAD_MIGRATION_ID=20261102180000_HardenOperationalPurgeAuthorizationMint1003bAuth W2_HEAD_ROWS=63
+grep -qx "W2_HEAD_MIGRATION_ID='20261024180000_AddAppDbRole'" "$ROOT/scripts/deploy/run-release-prechecks.sh" && grep -qx 'W2_HEAD_ROWS=45' "$ROOT/scripts/deploy/run-release-prechecks.sh" \
+  && grep -qx "W3_TARGET_MIGRATION_ID='20261103140000_AddWebhookEventsPlatformProviderReferenceUnique'" "$ROOT/scripts/deploy/run-release-prechecks.sh" && grep -qx 'W3_TARGET_ROWS=67' "$ROOT/scripts/deploy/run-release-prechecks.sh" \
+  && grep -q 'inferred from master=41\|INFERRED from master=41' "$ROOT/scripts/deploy/run-release-prechecks.sh" \
+  && ! grep -nE '(W2_HEAD|W3_TARGET)[A-Z_]*="\$\{' "$ROOT/scripts/deploy/run-release-prechecks.sh" | grep -q . \
+  && ok "T-VS-CONST: head ids and row counts are plain constants (45, 67) with the master=41 re-gate comment" || ko "T-VS-CONST constants"
+# Healthy run: order and argv.
+rc="$(run "${DBV[@]}")"
+[ "$rc" = 0 ] && [ "$(seq_of)" = "GUARD HEAD GUARD validate-prechecks.sql SHOW GUARD d3-owner-checks.sql " ] \
+  && ok "dayB-validate (T-BV-ORDER): guard first, then head, validate, d3 (each check after a guard)" || ko "dayB-validate order ($(seq_of))"
+hl="$(grep "^psql .*-c SELECT 'head|'" "$T/log")"
+[[ "$hl" == *"-At -c SELECT 'head|'||coalesce(max(\"MigrationId\"),'')||'|rows|'||count(*) FROM public.\"__EFMigrationsHistory\" "* ]] \
+  && grep -A1 "^psql .*-c SELECT 'head|'" "$T/log" | grep -qF 'ENV_PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=120s -c lock_timeout=2s ' \
+  && ok "dayB-validate (T-VS-SQL): one schema-qualified head|<id>|rows|<n> query through the read-only runner" || ko "head query argv"
+d3a() { grep -E '^psql .*-f [^ ]*/d3-owner-checks\.sql' "$T/log" | sed -E 's#-f [^ ]*/d3-owner-checks\.sql#-f <kit>/d3-owner-checks.sql#'; grep -A2 -E '^psql .*-f [^ ]*/d3-owner-checks\.sql' "$T/log" | grep -E '^ENV_(PGOPTIONS|LC)' | sed -E 's/ENV_PGPASSWORD=[^ ]* //'; }
+a_pre="$(d3a)"; WARGS=(--validate-stage dayB-postW3); run "${DBV[@]}" "HEAD_OUT=$W3H" >/dev/null || true; a_post="$(d3a)"
+WARGS=(--validate-stage dayC-run0); run "${DBV[@]}" "HEAD_OUT=$W3H" >/dev/null || true; a_run0="$(d3a)"
+WARGS=(); run "${DBP[@]}" >/dev/null || true; a_dbp="$(d3a)"
+[ -n "$a_pre" ] && [ "$a_pre" = "$a_post" ] && [ "$a_pre" = "$a_run0" ] && [ "$a_pre" = "$a_dbp" ] && grep -q -- "-v migrator=github-actions-arggonstores -v api_login=api_identity-zte5gyclyjcfe -f <kit>/d3-owner-checks.sql" <<<"$a_pre" \
+  && ok "dayB-validate (T-D3-ARGV-STAGES): d3 argv, PGOPTIONS and LC env identical across the 3 stages and dayB-post" || ko "d3 argv across stages"
+# d3 S02/S05 only
+WARGS=(--validate-stage dayB-preW3)
+S02L="$(grep 'NOTICE:  S02 ' <<<"$D3_H")"; S05L="$(grep 'NOTICE:  S05 ' <<<"$D3_H")"
+MUST='d3 S02/S05 match the pinned shapes' check "dayB-validate (T-S0X-OK): prod-like INFO forms of S02/S05 pass" 0 "${DBV[@]}" "D3_OUT=$(sed -e 's/| PASS | none | expected: none$/| X |/' <<<"$D3_H" | sed -e "s#^.*NOTICE:  S02 .*#${S02L%%| PASS*}| INFO | api_identity-zte5gyclyjcfe: CREATEROLE/CREATEDB | expected: none#" -e "s#^.*NOTICE:  S05 .*#${S05L%%| PASS*}| INFO | owns via: azure_pg_admin | expected: none#")"
+MUST='d3 S02/S05 match the pinned shapes' check "dayB-validate (T-S0X-ONLY): a D07 detail drift (not S02/S05) does not change the verdict" 0 "${DBV[@]}" "D3_OUT=${D3_H/api CREATE=false/api CREATE=maybe}"
+MUST="$S0X_NOGO" check "dayB-validate (T-S0X-NEG): S02 with an extra attribute" 1 "${DBV[@]}" "D3_OUT=${D3_H/$S02L/${S02L/| PASS | none |/| INFO | api_identity-zte5gyclyjcfe: CREATEROLE/CREATEDB/BYPASSRLS |}}"
+MUST="$S0X_NOGO" check "dayB-validate (T-S0X-NEG): S02 PASS with a value" 1 "${DBV[@]}" "D3_OUT=${D3_H/$S02L/${S02L/| PASS | none |/| PASS | CREATEDB |}}"
+MUST="$S0X_NOGO" check "dayB-validate (T-S0X-NEG): S05 with an extra owner" 1 "${DBV[@]}" "D3_OUT=${D3_H/$S05L/${S05L/| PASS | none |/| INFO | owns via: azure_pg_admin, other_role |}}"
+MUST="$S0X_NOGO" check "dayB-validate (T-S0X-NEG): S02 missing" 1 "${DBV[@]}" "D3_OUT=$(grep -v 'NOTICE:  S02 ' <<<"$D3_H")"
+MUST="$S0X_NOGO" check "dayB-validate (T-S0X-NEG): S05 duplicated" 1 "${DBV[@]}" "D3_OUT=$D3_H"$'\n'"$S05L"
+MUST='d3-owner-checks psql exited non-zero; NO-GO \(dayB-validate dayB-preW3\)' check "dayB-validate (T-S0X-RC): d3 psql rc 3 is NO-GO" 1 "${DBV[@]}" D3_EXIT=3
+MUST='validate-prechecks printed WARNING' MUSTNOT='-f [^ ]*/d3-owner-checks\.sql' check "dayB-validate (T-BV-WARN): a WARNING in validate is NO-GO before d3" 1 "${DBV[@]}" "VAL_OUT=$VAL_B"$'\nWARNING:  x'
+MUST='Session guard: superuser' MUSTNOT='-f [^ ]*/validate-prechecks\.sql' check "dayB-validate: a superuser guard row (first call) is NO-GO before the head check" 1 "${DBV[@]}" "GUARD_OUT=$(gl false true true '"$user", public')"
+MUST='Session guard: superuser' MUSTNOT='-f [^ ]*/d3-owner-checks\.sql' check "dayB-validate (P2-1): a superuser guard before d3 is NO-GO" 1 "${DBV[@]}" GUARD_BAD_FROM=3
+WARGS=()
+WARGS=(--validate-stage dayB-preW3); ro_baseline dayB-validate "${DBV[@]}"; WARGS=()
+# CI: validateStage under TF_BUILD (same refusals).
+MUST='validateStage is missing or invalid' MUSTNOT='get-access-token' check_ci "TF_BUILD: dayB-validate without validateStage exits 2" 2 RELEASE_PRECHECKS_PHASE=dayB-validate
+grep -n 'nogo_c ' "$ROOT/scripts/deploy/run-release-prechecks.sh" | grep -v 'nogo_c "' | grep -vE '^[0-9]+:[[:space:]]*#|nogo_c\(\)' | grep -q . && ko "T-NOGO-TEXT dayB-validate literals" || ok "T-NOGO-TEXT: dayB-validate NO-GO texts are fixed literals"
+
 # T-CALLS (PR-2 body, corrects #1312's stale body counts): exact psql call sequence per phase.
 calls_for() { local ph="$1"; shift; run RELEASE_PRECHECKS_PHASE="$ph" "$@" >/dev/null; echo "$ph=$(grep -c '^psql ' "$T/log"): $(seq_of)"; }
-{ calls_for dayA "PSQL_OUT=$DAYA_OUT"; calls_for dayB "PSQL_OUT=$PASS_OUT"; calls_for dayA-post; calls_for "${DBP[@]#RELEASE_PRECHECKS_PHASE=}"; calls_for "${DCV[@]#RELEASE_PRECHECKS_PHASE=}"; } > "$T/calls"
+{ calls_for dayA "PSQL_OUT=$DAYA_OUT"; calls_for dayB "PSQL_OUT=$PASS_OUT"; calls_for dayA-post; calls_for "${DBP[@]#RELEASE_PRECHECKS_PHASE=}"; calls_for "${DCV[@]#RELEASE_PRECHECKS_PHASE=}"; WARGS=(--validate-stage dayB-preW3); calls_for "${DBV[@]#RELEASE_PRECHECKS_PHASE=}"; WARGS=(); } > "$T/calls"
 exp_calls='dayA=4: GUARD release-prechecks.sql SHOW d3-owner-checks.sql 
 dayB=4: GUARD release-prechecks.sql SHOW d3-owner-checks.sql 
 dayA-post=5: GUARD release-postchecks.sql grant-assertions.sql SHOW d3-owner-checks.sql 
 dayB-post=13: GUARD SHOW GUARD grant-assertions.sql SHOW GUARD check-app-role@3e4ad07a-strict-followup.sql SHOW GUARD release-postchecks.sql SHOW GUARD d3-owner-checks.sql 
-dayC-w3t-verify=5: GUARD GUARD w3t-verify-1036.sql GUARD validate-prechecks.sql '
-[ "$(cat "$T/calls")" = "$exp_calls" ] && ok "T-CALLS: exact psql call count and order per phase (dayA 4, dayB 4, dayA-post 5, dayB-post 13, dayC-w3t-verify 5)" || ko "T-CALLS: $(tr '\n' '|' < "$T/calls")"
+dayC-w3t-verify=5: GUARD GUARD w3t-verify-1036.sql GUARD validate-prechecks.sql 
+dayB-validate=7: GUARD HEAD GUARD validate-prechecks.sql SHOW GUARD d3-owner-checks.sql '
+[ "$(cat "$T/calls")" = "$exp_calls" ] && ok "T-CALLS: exact psql call count and order per phase (dayA 4, dayB 4, dayA-post 5, dayB-post 13, dayC-w3t-verify 5, dayB-validate 7)" || ko "T-CALLS: $(tr '\n' '|' < "$T/calls")"
 
 # Compare parity (Security): the wrapper's d3 verdict equals Data's reference compare
 # (fixtures/dayb-post/d3-baseline-compare.ref.sh, sha ac495d75) on healthy and NO-GO outputs.
@@ -716,6 +810,9 @@ base_repin() { # $1 baseline file (repo-relative), $2 PINNED_* constant name, $3
 BL_NOGO='a d3 baseline file does not have the pinned line count'
 base_repin scripts/db/dayc/d3-owner-checks.dayB-post.shapes PINNED_D3_SHAPES_SHA '{print} NR==1{print}'
 MUST="$BL_NOGO" MUSTNOT='get-access-token' RUNROOT="$R2" check "(N1) a duplicated .shapes pattern line (re-pinned, 9 lines) exits 2 before any token" 2 "${DBP[@]}"
+WARGS=(--validate-stage dayB-preW3)
+MUST="$BL_NOGO" MUSTNOT='get-access-token' RUNROOT="$R2" check "(N1) dayB-validate: the same duplicated .shapes pattern exits 2 before any token" 2 "${DBV[@]}"
+WARGS=()
 base_repin scripts/db/dayc/d3-owner-checks.dayB-post.shapes PINNED_D3_SHAPES_SHA 'NR==1{f=$0} NR<8{print} NR==8{print f}'
 MUST="$BL_NOGO" MUSTNOT='get-access-token' RUNROOT="$R2" check "(N1) a duplicated .shapes pattern replacing a line (re-pinned, still 8 lines) exits 2 before any token" 2 "${DBP[@]}"
 base_repin scripts/db/dayc/d3-owner-checks.dayB-post.shapes PINNED_D3_SHAPES_SHA 'NR<8{print}'
@@ -807,7 +904,7 @@ grep -qx "EXPECTED_SESSION_SEARCH_PATH=''" "$ROOT/scripts/deploy/run-release-pre
 R="$T/repo-sp"; rm -rf "$R"; mkdir -p "$R/scripts/deploy" "$R/scripts/db"
 sed "s/^EXPECTED_SESSION_SEARCH_PATH=''\$/EXPECTED_SESSION_SEARCH_PATH='\"\$user\", public'/" "$ROOT/scripts/deploy/run-release-prechecks.sh" > "$R/scripts/deploy/run-release-prechecks.sh"; chmod +x "$R/scripts/deploy/run-release-prechecks.sh"
 cp "$ROOT"/scripts/db/*.sql "$ROOT"/scripts/db/*.sha256 "$R/scripts/db/"
-sp_run() { : > "$T/log"; rm -f "$T/log.n" "$T/log.g"; (cd "$R" && env -i PATH="/usr/bin:/bin" LOG="$T/log" AZ="$T/bin/az" PSQL="$T/bin/psql" AZURE_RESOURCE_GROUP=rg RELEASE_PRECHECKS_PHASE=dayA-post POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" PSQL_OUT2="$D3_PASS" "$@" scripts/deploy/run-release-prechecks.sh) >"$T/stdout" 2>&1; echo $?; }
+sp_run() { : > "$T/log"; rm -f "$T/log.n" "$T/log.g"; (cd "$R" && env -i PATH="/usr/bin:/bin" LOG="$T/log" AZ="$T/bin/az" PSQL="$T/bin/psql" AZURE_RESOURCE_GROUP=rg RELEASE_PRECHECKS_PHASE=dayA-post POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" PSQL_OUT2="$D3_PASS" "$@" scripts/deploy/run-release-prechecks.sh ${WARGS[@]+"${WARGS[@]}"}) >"$T/stdout" 2>&1; echo $?; }
 rc="$(sp_run)"; [ "$rc" = 0 ] && ok "guard with EXPECTED_SESSION_SEARCH_PATH set: the expected search_path passes" || ko "guard expected search_path (exit $rc)"
 rc="$(sp_run "GUARD_OUT=$(gl true true true 'public, "$user"')")"
 [ "$rc" = 1 ] && grep -qF 'Session guard: search_path is not the expected value; stopped before any check. NO-GO.' "$T/stdout" && ! grep -q -- '-f ' "$T/log" \

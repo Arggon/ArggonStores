@@ -17,6 +17,12 @@
 # dayB-post stream. The L330 re-run after cutover is the same phase, unchanged.
 # Phase dayC-w3t-verify (Day C, between W3T and W4): the pinned scripts/db/dayc/w3t-verify-1036.sql,
 # then the byte copy scripts/db/dayc/validate-prechecks.sql (VB1/VB1c re-run, "before W4"). No d3.
+# Phase dayB-validate (Day B 07:35 before W3, Day B VB1 slot after W3, Day C run 0): REQUIRES the
+# literal argv `--validate-stage dayB-preW3|dayB-postW3|dayC-run0` (no default; missing/invalid exits 2
+# before the token). Order: session guard, exact history-head check for the stage (one
+# head|<id>|rows|<n> line, whole-line compare against wrapper constants), validate-prechecks with
+# VB1c 'not created yet' required, then d3-owner-checks judged on S02/S05 only (pinned shapes).
+# Branches only on the parameter, never on live data.
 #
 # Auth: same as check-table-owners.sh (AzureCLI@2 session, Entra token as
 # password, admin name looked up by the token's oid). The token only lives in
@@ -25,7 +31,7 @@
 # fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc).
 #
 # Inputs: AZURE_RESOURCE_GROUP (required; CI pin: ArggonStoresProd),
-# RELEASE_PRECHECKS_PHASE (dayA|dayB|dayA-post|dayB-post|dayC-w3t-verify), PG_SERVER (default/CI pin
+# RELEASE_PRECHECKS_PHASE (dayA|dayB|dayA-post|dayB-post|dayC-w3t-verify|dayB-validate), PG_SERVER (default/CI pin
 # postgres-zte5gyclyjcfe), PG_DATABASE (default/CI pin stores).
 # Test seams (local only; refused when TF_BUILD is set): AZ, PSQL, PIN_FILE,
 # D3_PIN_FILE, POST_PIN_FILE, GA_PIN_FILE, CAR_PIN_FILE, W3T_PIN_FILE, VALIDATE_PIN_FILE, EXPECTED_MIGRATOR, EXPECTED_MIGRATOR_OID,
@@ -124,6 +130,21 @@ D3_DAYB_POST_LINES=34
 D3_SHAPES_LINES=8
 D3_EXACT_LINES=26
 # --- end Security-ACKed block ---
+# dayB-validate: validateStage must match the migration history head EXACTLY (Data, corrected spec;
+# Security ACK with conditions). One fixed-format line from public."__EFMigrationsHistory" through the
+# guarded read-only runner, compared as a WHOLE line with head|<id>|rows|<n> built from these constants.
+# NOT overridable (no env, argv or parameter seam); any change here is a Security re-gate.
+# The row counts are INFERRED from master=41 history rows (+ W1 3 + W2 1 = 45; + W3 M05..M26 22 = 67).
+# If Day A's G7 C03 does not show rows=41, they are re-pinned through a gate together with #1312's
+# P01 (rows=45). Note: w3t-verify's rows=68 (W3T_P01_LINE) is AFTER W3T.
+W2_HEAD_MIGRATION_ID='20261024180000_AddAppDbRole'
+W2_HEAD_ROWS=45
+W3_TARGET_MIGRATION_ID='20261103140000_AddWebhookEventsPlatformProviderReferenceUnique'
+W3_TARGET_ROWS=67
+HISTORY_HEAD_SQL="SELECT 'head|'||coalesce(max(\"MigrationId\"),'')||'|rows|'||count(*) FROM public.\"__EFMigrationsHistory\""
+# azure-pipelines.yml's validateStage placeholder for every phase except dayB-validate (see the yml
+# comment: ADO cannot start a CI/PR run of a parameter without a default). It is never a valid stage.
+VALIDATE_STAGE_NOT_SET='notSet'
 # The one WARNING a healthy release-postchecks dayA prints (kit sql/release-postchecks.sql:192;
 # M57 is absent at Day A, so option B is inert). Whole line after the psql prefix strip, two
 # spaces after "WARNING:". Allowed exactly once, and only for postchecks in dayA-post.
@@ -170,6 +191,14 @@ EXPECTED_MIGRATOR="${EXPECTED_MIGRATOR:-$PINNED_EXPECTED_MIGRATOR}"
 EXPECTED_MIGRATOR_OID="${EXPECTED_MIGRATOR_OID:-$PINNED_EXPECTED_MIGRATOR_OID}"
 EXPECTED_API_LOGIN="${EXPECTED_API_LOGIN:-$PINNED_EXPECTED_API_LOGIN}"
 phase="${RELEASE_PRECHECKS_PHASE:-}"
+# validateStage arrives ONLY as a literal argv value: `--validate-stage <stage>` (or no arguments).
+validate_stage=""
+case "$#" in
+  0) ;;
+  2) [ "$1" = --validate-stage ] || { echo "##vso[task.logissue type=error]usage: run-release-prechecks.sh [--validate-stage <stage>]" >&2; exit 2; }
+     validate_stage="$2" ;;
+  *) echo "##vso[task.logissue type=error]usage: run-release-prechecks.sh [--validate-stage <stage>]" >&2; exit 2 ;;
+esac
 
 refuse_override() {
   echo "##vso[task.logissue type=error]$1 is pinned for CI and was overridden; release precheck stopped." >&2
@@ -217,9 +246,20 @@ fi
 [[ "$PG_DATABASE" =~ ^[A-Za-z0-9_]+$ ]] || { echo "##vso[task.logissue type=error]PG_DATABASE is invalid: use letters, digits or '_'." >&2; exit 2; }
 [[ "$EXPECTED_API_LOGIN" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "##vso[task.logissue type=error]EXPECTED_API_LOGIN is invalid: use letters, digits, '_' or '-'." >&2; exit 2; }
 case "$phase" in
-  dayA|dayB|dayA-post|dayB-post|dayC-w3t-verify) ;;
-  *) echo "##vso[task.logissue type=error]RELEASE_PRECHECKS_PHASE is invalid: use dayA, dayB, dayA-post, dayB-post or dayC-w3t-verify." >&2; exit 2 ;;
+  dayA|dayB|dayA-post|dayB-post|dayC-w3t-verify|dayB-validate) ;;
+  *) echo "##vso[task.logissue type=error]RELEASE_PRECHECKS_PHASE is invalid: use dayA, dayB, dayA-post, dayB-post, dayC-w3t-verify or dayB-validate." >&2; exit 2 ;;
 esac
+if [ "$phase" = dayB-validate ]; then
+  case "$validate_stage" in
+    dayB-preW3|dayB-postW3|dayC-run0) ;;
+    *) echo "##vso[task.logissue type=error]validateStage is missing or invalid: dayB-validate needs dayB-preW3, dayB-postW3 or dayC-run0 (no default)." >&2; exit 2 ;;
+  esac
+else
+  case "$validate_stage" in
+    ''|"$VALIDATE_STAGE_NOT_SET") ;;
+    *) echo "##vso[task.logissue type=error]validateStage is only allowed with RELEASE_PRECHECKS_PHASE=dayB-validate." >&2; exit 2 ;;
+  esac
+fi
 case "$SQL_FILE" in
   scripts/db/release-prechecks.sql) ;;
   *) echo "##vso[task.logissue type=error]SQL_FILE must be scripts/db/release-prechecks.sql." >&2; exit 2 ;;
@@ -349,6 +389,10 @@ elif [ "$phase" = dayB-post ]; then
   LALLOW_SET="$(sed -n "/<<'LALLOW'/,/^LALLOW\$/p" "$SCAN_COPY" | grep '^NOTICE:  ' || true)"
   [ "$(sort -u <<<"$LALLOW_SET" | grep -c 'option B L')" = 30 ] && [ "$(grep -c . <<<"$LALLOW_SET")" = 30 ] \
     || { echo "##vso[task.logissue type=error]dayc-scan.sh does not carry the 30 exact option B lines; stopped." >&2; exit 2; }
+elif [ "$phase" = dayB-validate ]; then
+  prepare_kit "$VALIDATE_SQL_FILE" "$VALIDATE_PIN_FILE" "validate-prechecks.sql" VALIDATE_COPY
+  [ "$(sha256sum -- "$VALIDATE_COPY" | awk '{print $1}')" = "$PINNED_VALIDATE_SHA" ] \
+    || { echo "##vso[task.logissue type=error]validate-prechecks.sql is not the 2135 kit file; stopped." >&2; exit 2; }
 elif [ "$phase" = dayC-w3t-verify ]; then
   prepare_kit "$W3T_SQL_FILE" "$W3T_PIN_FILE" "w3t-verify-1036.sql" W3T_COPY
   prepare_kit "$VALIDATE_SQL_FILE" "$VALIDATE_PIN_FILE" "validate-prechecks.sql" VALIDATE_COPY
@@ -360,22 +404,35 @@ else
   prepare_kit "$SQL_FILE" "$PIN_FILE" "release-prechecks.sql" SQL_COPY
 fi
 prepare_kit "$D3_SQL_FILE" "$D3_PIN_FILE" "d3-owner-checks.sql" D3_COPY
+prepare_baseline() { # $1 repo path, $2 pinned sha, $3 nameref for the copy
+  local -n _bl="$3"
+  [ ! -L "$1" ] && [ ! -L "$(dirname "$1")" ] && [ -f "$1" ] && [ -r "$1" ] && [ -s "$1" ] \
+    || { echo "##vso[task.logissue type=error]a d3 baseline file is missing, empty or a symlink; stopped." >&2; exit 2; }
+  _bl="$kitdir/$(basename "$1")"
+  cp -- "$1" "$_bl"
+  chmod 600 "$_bl" || true
+  [ ! -L "$_bl" ] && [ "$(sha256sum -- "$_bl" | awk '{print $1}')" = "$2" ] \
+    || { echo "##vso[task.logissue type=error]a d3 baseline file is not the pinned file; stopped." >&2; exit 2; }
+  echo "Baseline pin OK: $1 (verified copy sha256 $2)" | neutralize
+}
+if [ "$phase" = dayB-validate ]; then
+  # d3 in dayB-validate is judged on S02/S05 only, against the same pinned .shapes file (verified copy).
+  [ "$(sha256sum -- "$D3_COPY" | awk '{print $1}')" = "$PINNED_D3_SHA" ] \
+    || { echo "##vso[task.logissue type=error]d3-owner-checks.sql is not the pinned file; stopped." >&2; exit 2; }
+  prepare_baseline "$PINNED_D3_SHAPES_FILE" "$PINNED_D3_SHAPES_SHA" D3_SHAPES_COPY
+  [ "$(grep -c '' "$D3_SHAPES_COPY")" = "$D3_SHAPES_LINES" ] && [ "$(grep -c . "$D3_SHAPES_COPY")" = "$D3_SHAPES_LINES" ] \
+    && [ "$(sort -u -- "$D3_SHAPES_COPY" | grep -c .)" = "$D3_SHAPES_LINES" ] \
+    || { echo "##vso[task.logissue type=error]a d3 baseline file does not have the pinned line count (.shapes 8 unique, .exact 26); stopped." >&2; exit 2; }
+  D3_S02_ERE="$(grep '^\^NOTICE:  S02 ' "$D3_SHAPES_COPY" || true)"
+  D3_S05_ERE="$(grep '^\^NOTICE:  S05 ' "$D3_SHAPES_COPY" || true)"
+  [ "$(grep -c . <<<"$D3_S02_ERE")" = 1 ] && [ "$(grep -c . <<<"$D3_S05_ERE")" = 1 ] \
+    || { echo "##vso[task.logissue type=error]the pinned d3 shapes file does not carry exactly one S02 and one S05 pattern; stopped." >&2; exit 2; }
+fi
 if [ "$phase" = dayB-post ]; then
   # d3 in dayB-post: its content sha, and the committed baseline files (no seam; copied into the
   # 0700 kitdir, verified, and read only from the copies), all before the token.
   [ "$(sha256sum -- "$D3_COPY" | awk '{print $1}')" = "$PINNED_D3_SHA" ] \
     || { echo "##vso[task.logissue type=error]d3-owner-checks.sql is not the pinned file; stopped." >&2; exit 2; }
-  prepare_baseline() { # $1 repo path, $2 pinned sha, $3 nameref for the copy
-    local -n _bl="$3"
-    [ ! -L "$1" ] && [ ! -L "$(dirname "$1")" ] && [ -f "$1" ] && [ -r "$1" ] && [ -s "$1" ] \
-      || { echo "##vso[task.logissue type=error]a d3 baseline file is missing, empty or a symlink; stopped." >&2; exit 2; }
-    _bl="$kitdir/$(basename "$1")"
-    cp -- "$1" "$_bl"
-    chmod 600 "$_bl" || true
-    [ ! -L "$_bl" ] && [ "$(sha256sum -- "$_bl" | awk '{print $1}')" = "$2" ] \
-      || { echo "##vso[task.logissue type=error]a d3 baseline file is not the pinned file; stopped." >&2; exit 2; }
-    echo "Baseline pin OK: $1 (verified copy sha256 $2)" | neutralize
-  }
   prepare_baseline "$PINNED_D3_EXACT_FILE" "$PINNED_D3_EXACT_SHA" D3_EXACT_COPY
   prepare_baseline "$PINNED_D3_SHAPES_FILE" "$PINNED_D3_SHAPES_SHA" D3_SHAPES_COPY
   [ "$(grep -c '' "$D3_SHAPES_COPY")" = "$D3_SHAPES_LINES" ] && [ "$(grep -c . "$D3_SHAPES_COPY")" = "$D3_SHAPES_LINES" ] \
@@ -477,8 +534,11 @@ strip_prefix() { sed -E 's/^psql:[^[:space:]]+:[0-9]+: //'; }
 # Security S4: $1 is always a fixed literal; never psql output or a variable.
 nogo() { echo "##vso[task.logissue type=error]$1; NO-GO before W3." >&2; exit 1; }
 cnt_fx() { grep -cFx -- "$1" <<<"$2" || true; }
-# Day C (dayB-post) twin of nogo, same rules (S4): $1 is always a fixed literal.
-nogo_c() { echo "##vso[task.logissue type=error]$1; NO-GO for Day C." >&2; exit 1; }
+# Day C (dayB-post) twin of nogo, same rules (S4): $1 is always a fixed literal. The suffix is a
+# fixed literal chosen by the (already validated) phase: dayB-validate also runs on Day B.
+NOGO_C_SUFFIX='NO-GO for Day C'
+[ "$phase" != dayB-validate ] || NOGO_C_SUFFIX="NO-GO (dayB-validate $validate_stage)"
+nogo_c() { echo "##vso[task.logissue type=error]$1; $NOGO_C_SUFFIX." >&2; exit 1; }
 # validate-prechecks (byte copy of the 2135 kit file): no -v at all (the file reads none). $1 is the
 # phase's fixed VB1c expectation (dayB: not created yet; dayC: PASS); never derived from the DB.
 run_validate() {
@@ -785,6 +845,49 @@ elif [ "$phase" = dayC-w3t-verify ]; then
   [ "$(grep -c '^NOTICE:' <<<"$w_n" || true)" = 13 ] || nogo_c "w3t-verify printed unexpected NOTICE lines"
   echo "w3t-verify passed as $user" | neutralize
   run_validate dayC
+elif [ "$phase" = dayB-validate ]; then
+  # ---- dayB-validate (validateStage is a closed, already-validated value; never derived from the DB) ----
+  # 1) Exact history head for the stage (the session guard above already ran as the first db call).
+  case "$validate_stage" in
+    dayB-preW3) exp_head="head|$W2_HEAD_MIGRATION_ID|rows|$W2_HEAD_ROWS" ;;
+    *) exp_head="head|$W3_TARGET_MIGRATION_ID|rows|$W3_TARGET_ROWS" ;; # dayB-postW3, dayC-run0
+  esac
+  echo "== validateStage=$validate_stage: migration history head must be exactly $exp_head" | neutralize
+  set +e; h_out="$(run_psql_ro -At -c "$HISTORY_HEAD_SQL")"; h_rc=$?; set -e
+  # Verdict first (query error, no row, extra rows or any difference = NO-GO), then the log line.
+  h_ok=0
+  if [ "$h_rc" -eq 0 ] && [ "$(grep -c '' <<<"$h_out")" = 1 ] && [ "$h_out" = "$exp_head" ]; then h_ok=1; fi
+  printf 'history head query (rc=%s): %s\n' "$((h_rc))" "$(printf '%s' "$h_out" | head -c 400 | tr '\n' ' ' | tr -c '[:print:]' '?')" | neutralize || true
+  if [ "$h_ok" != 1 ]; then
+    echo "##vso[task.logissue type=error]validateStage does not match migration head; NO-GO." >&2; exit 1
+  fi
+  echo "validateStage $validate_stage matches the migration history head" | neutralize
+  # 2) validate-prechecks: VB1c 'not created yet' is required in every stage (W3T, which creates
+  #    PaymentTransactions.StoreId, is after all three; dayC-run0's head proves W3T is absent).
+  run_validate dayB
+  # 3) d3-owner-checks judged on S02/S05 only (same argv as dayB-post's d3), against the pinned shapes.
+  echo "== d3-owner-checks S02/S05 (vs pinned shapes) on $PG_SERVER/$PG_DATABASE as $user" | neutralize
+  echo "SHOW search_path (before d3-owner-checks):" | neutralize
+  set +e; sp_out="$(run_psql_ro -At -c 'SHOW search_path')"; sp_rc=$?; set -e
+  printf '%s\n' "$sp_out" | neutralize
+  if [ "$sp_rc" -ne 0 ]; then nogo_c "SHOW search_path before d3-owner-checks failed"; fi
+  session_guard
+  set +e
+  d3_raw="$(LC_ALL='' LC_MESSAGES=C run_psql_ro -v migrator="$EXPECTED_MIGRATOR" -v api_login="$D3_DAYB_POST_API_LOGIN" -f "$D3_COPY")"
+  d3_rc=$?
+  set -e
+  printf '%s\n' "$d3_raw" | { grep -v -e '^$' || true; } | neutralize
+  d3_n="$(printf '%s\n' "$d3_raw" | strip_prefix)"
+  if [ "$d3_rc" -ne 0 ]; then
+    echo "d3-owner-checks psql rc=$((d3_rc))" | neutralize
+    nogo_c "d3-owner-checks psql exited non-zero"
+  fi
+  if [ "$(grep -c '^NOTICE:  S02 ' <<<"$d3_n" || true)" != 1 ] || [ "$(grep -cxE -- "$D3_S02_ERE" <<<"$d3_n" || true)" != 1 ] \
+     || [ "$(grep -c '^NOTICE:  S05 ' <<<"$d3_n" || true)" != 1 ] || [ "$(grep -cxE -- "$D3_S05_ERE" <<<"$d3_n" || true)" != 1 ]; then
+    echo "##vso[task.logissue type=error]d3 S02/S05 pin mismatch; STOP, re-pin before M57" >&2; exit 1
+  fi
+  echo "d3 S02/S05 match the pinned shapes as $user" | neutralize
+  echo "dayB-validate ($validate_stage) passed as $user" | neutralize
 else
   set +e
   out="$(run_psql -v phase="$phase" -v migrator="$EXPECTED_MIGRATOR" -f "$SQL_COPY")"
@@ -826,7 +929,7 @@ else
 fi
 
 case "$phase" in
-  dayB-post|dayC-w3t-verify) exit 0 ;; # d3 ran vs the baseline (dayB-post) or is not part of the phase
+  dayB-post|dayC-w3t-verify|dayB-validate) exit 0 ;; # d3 ran vs the baseline / S02-S05, or is not part of the phase
 esac
 # d3-owner-checks: non-strict (no -v strict; the kit defaults strict to 0), dayA/dayB/dayA-post,
 # after a passing release-prechecks (dayA/dayB) or postchecks + grant-assertions (dayA-post). Fail the job on a non-zero exit. Print Dnn lines as-is.
