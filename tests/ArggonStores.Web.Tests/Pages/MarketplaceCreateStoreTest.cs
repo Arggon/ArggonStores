@@ -123,6 +123,9 @@ public class MarketplaceCreateStoreTest : BunitContext
         // Legal condition 5 (#1299): the h1 states the closed state, and the body makes no
         // promise that final versions are coming (no "Hasta que…"), with a single "todavía" (N3).
         Assert.Equal("El alta de tiendas todavía no está abierta", cut.Find("h1").TextContent.Trim());
+        // QA #1299 (200% text zoom): whole words wrap; the headline never breaks mid-word.
+        Assert.Contains("break-words", cut.Find("h1").ClassList);
+        Assert.DoesNotContain("anywhere", cut.Markup);
         Assert.Single(cut.FindAll("h1"));
         Assert.DoesNotContain("Creá tu tienda", cut.Markup);
         Assert.Contains(

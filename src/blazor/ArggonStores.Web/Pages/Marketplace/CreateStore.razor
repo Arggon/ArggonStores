@@ -22,15 +22,15 @@
         @* Release gate (task-release-merchant-agreement-draft-gate): MerchantAgreement:Published is off.
            Legal condition 5: the title and h1 say the signup is not open; Designer N2: the h1 takes focus
            after a submit-time refusal. *@
-        <h1 @ref="_closedHeading" tabindex="-1" class="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight mb-1 [overflow-wrap:anywhere] focus:outline-none">@ClosedHeading</h1>
+        <h1 @ref="_closedHeading" tabindex="-1" class="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight mb-1 break-words focus:outline-none">@ClosedHeading</h1>
         <div class="mt-6 bg-surface-container-lowest rounded-2xl shadow-lg border border-outline-variant/15 p-6 sm:p-8 space-y-4 min-w-0" role="status" data-testid="signup-closed">
             <div class="flex items-start gap-3">
                 <div class="w-10 h-10 rounded-xl bg-primary/6 flex items-center justify-center shrink-0">
                     <span class="material-symbols-outlined text-primary text-xl" aria-hidden="true">info</span>
                 </div>
-                <p class="text-sm text-on-surface [overflow-wrap:anywhere]">El Acuerdo con el Comercio y su Anexo A (DPA) son borradores y no están vigentes. No podés crear una tienda desde acá.</p>
+                <p class="text-sm text-on-surface break-words">El Acuerdo con el Comercio y su Anexo A (DPA) son borradores y no están vigentes. No podés crear una tienda desde acá.</p>
             </div>
-            <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">
+            <p class="text-sm text-on-surface-variant break-words">
                 Podés leer los borradores: <a class="underline" href="/acuerdo" target="_blank" rel="noopener">Acuerdo con el Comercio<span class="sr-only"> (se abre en otra pestaña)</span></a>
                 y <a class="underline" href="/dpa" target="_blank" rel="noopener">Anexo A (DPA)<span class="sr-only"> (se abre en otra pestaña)</span></a>.
             </p>
@@ -39,8 +39,8 @@
     }
     else
     {
-        <h1 class="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight mb-1 [overflow-wrap:anywhere]">Creá tu tienda</h1>
-        <p class="text-sm text-on-surface-variant mb-6 [overflow-wrap:anywhere]">Alta de cuenta y tienda. Después ves las bandas de fee y confirmás el alta.</p>
+        <h1 class="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight mb-1 break-words">Creá tu tienda</h1>
+        <p class="text-sm text-on-surface-variant mb-6 break-words">Alta de cuenta y tienda. Después ves las bandas de fee y confirmás el alta.</p>
 
         <ol class="flex items-center gap-1 sm:gap-2 mb-6 min-w-0 overflow-x-hidden" aria-label="Pasos del alta">
             @for (var i = 1; i <= 3; i++)
@@ -68,13 +68,13 @@
                         <div class="w-10 h-10 rounded-xl bg-primary/6 flex items-center justify-center shrink-0">
                             <span class="material-symbols-outlined text-primary text-xl" aria-hidden="true">store</span>
                         </div>
-                        <h2 class="font-headline text-xl font-bold text-on-surface [overflow-wrap:anywhere]">Información de la tienda</h2>
+                        <h2 class="font-headline text-xl font-bold text-on-surface break-words">Información de la tienda</h2>
                     </div>
                     <div class="flex flex-col gap-5">
                         <Input Label="Nombre de la tienda" @bind-Value="request.Name" />
                         <div class="flex flex-col gap-1 min-w-0">
                             <Input Label="Subdominio" @bind-Value="request.Subdomain" />
-                            <p class="text-xs text-on-surface-variant pl-1 [overflow-wrap:anywhere]">Tu tienda estará en /marketplace/stores/@(request.Subdomain)</p>
+                            <p class="text-xs text-on-surface-variant pl-1 break-words">Tu tienda estará en /marketplace/stores/@(request.Subdomain)</p>
                         </div>
                         <Input Label="Dirección" @bind-Value="request.Address" />
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -89,7 +89,7 @@
                         <div class="w-10 h-10 rounded-xl bg-primary/6 flex items-center justify-center shrink-0">
                             <span class="material-symbols-outlined text-primary text-xl" aria-hidden="true">person</span>
                         </div>
-                        <h2 class="font-headline text-xl font-bold text-on-surface [overflow-wrap:anywhere]">Cuenta de administrador</h2>
+                        <h2 class="font-headline text-xl font-bold text-on-surface break-words">Cuenta de administrador</h2>
                     </div>
                     <div class="flex flex-col gap-5">
                         <Input Label="Usuario" @bind-Value="request.OwnerUsername" />
@@ -102,7 +102,7 @@
                     {
                         <div class="bg-error-container text-error rounded-xl p-4 text-sm font-medium mb-6 flex items-center gap-2 min-w-0" role="alert">
                             <span class="material-symbols-outlined text-lg shrink-0" aria-hidden="true">error</span>
-                            <span class="[overflow-wrap:anywhere]">@error</span>
+                            <span class="min-w-0 break-words">@error</span>
                         </div>
                     }
                     <Button Variant="gradient" Size="lg" OnClick="GoToStep2" class="w-full rounded-xl">Continuar</Button>
@@ -112,15 +112,15 @@
         else if (_step == 2)
         {
             <div class="bg-surface-container-lowest rounded-2xl shadow-lg border border-outline-variant/15 p-6 sm:p-8 space-y-4 min-w-0">
-                <h2 class="font-headline text-xl font-bold tracking-tight [overflow-wrap:anywhere]">Tu banda</h2>
-                <p class="text-sm text-on-surface [overflow-wrap:anywhere]">No tenés que elegir nada. Empezás en B0 y la banda se mueve sola según el promedio de 90 días de ventas pagadas.</p>
+                <h2 class="font-headline text-xl font-bold tracking-tight break-words">Tu banda</h2>
+                <p class="text-sm text-on-surface break-words">No tenés que elegir nada. Empezás en B0 y la banda se mueve sola según el promedio de 90 días de ventas pagadas.</p>
                 @if (_plans.Count > 0)
                 {
                     <ul class="space-y-3">
                         @foreach (var p in _plans)
                         {
                             <li class="rounded-xl border border-outline-variant/30 p-4 min-w-0 @(p.Code == "B0" ? "ring-2 ring-primary" : "")">
-                                <p class="font-semibold [overflow-wrap:anywhere]">Banda @p.Code · @p.DisplayName</p>
+                                <p class="font-semibold break-words">Banda @p.Code · @p.DisplayName</p>
                                 <FacturaCPriceBlock AmountArs="p.AmountArs" DesdePrefix="@(!p.IsSelfServe)" ShowFacturaLine="false" />
                             </li>
                         }
@@ -130,7 +130,7 @@
                 {
                     <p class="text-sm text-on-surface-variant" role="status">No pudimos cargar las bandas publicadas. Podés continuar y ver el fee en Confirmación cuando el servidor responda.</p>
                 }
-                <p class="text-xs text-on-surface-variant [overflow-wrap:anywhere]">Los precios son finales (régimen Factura C). Emisión electrónica de comprobantes de la suscripción: próximamente. Indexación trimestral por IPC INDEC con aviso de 30 días.</p>
+                <p class="text-xs text-on-surface-variant break-words">Los precios son finales (régimen Factura C). Emisión electrónica de comprobantes de la suscripción: próximamente. Indexación trimestral por IPC INDEC con aviso de 30 días.</p>
                 <div class="flex flex-wrap gap-2 pt-2">
                     <Button Variant="secondary" Size="lg" OnClick="() => _step = 1" class="rounded-xl">Volver</Button>
                     <Button Variant="gradient" Size="lg" OnClick="GoToConfirm" class="rounded-xl">Continuar</Button>
@@ -140,10 +140,10 @@
         else
         {
             <div class="bg-surface-container-lowest rounded-2xl shadow-lg border border-outline-variant/15 p-6 sm:p-8 space-y-4 min-w-0">
-                <h2 class="font-headline text-xl font-bold tracking-tight [overflow-wrap:anywhere]">Confirmación</h2>
+                <h2 class="font-headline text-xl font-bold tracking-tight break-words">Confirmación</h2>
                 @if (_subscriptionsEnabled)
                 {
-                    <p class="text-sm text-on-surface [overflow-wrap:anywhere]">
+                    <p class="text-sm text-on-surface break-words">
                         @if (_selfServiceCancelEnabled)
                         {
                             @:Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda. No hay cobro automático sin tu consentimiento. Podés darte de baja cuando quieras.
@@ -156,7 +156,7 @@
                 }
                 else
                 {
-                    <p class="text-sm text-on-surface [overflow-wrap:anywhere]">
+                    <p class="text-sm text-on-surface break-words">
                         Vas a crear la tienda y la cuenta de administrador. La prueba gratis de 3 meses se activa cuando la facturación de suscripción esté habilitada en el servidor.
                     </p>
                 }
@@ -181,13 +181,13 @@
                 }
                 else if (_agreementVersionsFailed || _agreementVersions is null)
                 {
-                    <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert">No pudimos cargar las versiones publicadas del Acuerdo y del DPA. Reintentá en un momento.</p>
+                    <p class="text-sm text-error break-words" role="alert">No pudimos cargar las versiones publicadas del Acuerdo y del DPA. Reintentá en un momento.</p>
                 }
                 else
                 {
                     <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
                         <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_acceptTerms" />
-                        <span class="[overflow-wrap:anywhere]">
+                        <span class="min-w-0 break-words">
                             Acepto el <a class="underline" href="/acuerdo" target="_blank" rel="noopener">Acuerdo con el Comercio<span class="sr-only"> (se abre en otra pestaña)</span></a>
                             <span class="text-on-surface-variant">@MerchantAgreementVersionDisplay.FormatUserFacingLabel(_agreementVersions.TermsVersion)</span>
                             y declaro tener autoridad para vincular a la tienda.
@@ -195,7 +195,7 @@
                     </label>
                     <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
                         <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_acceptDpa" />
-                        <span class="[overflow-wrap:anywhere]">
+                        <span class="min-w-0 break-words">
                             Acepto el <a class="underline" href="/dpa" target="_blank" rel="noopener">Anexo A — Encargado de tratamiento (DPA / Ley 25.326)<span class="sr-only"> (se abre en otra pestaña)</span></a>
                             <span class="text-on-surface-variant">@MerchantAgreementVersionDisplay.FormatUserFacingLabel(_agreementVersions.DpaVersion)</span>.
                         </span>
@@ -205,7 +205,7 @@
                 {
                     <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
                         <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_consentTrial" />
-                        <span class="[overflow-wrap:anywhere]">
+                        <span class="min-w-0 break-words">
                             @if (_selfServiceCancelEnabled)
                             {
                                 @:Entiendo cómo termina la prueba, cómo se cobra después y cómo cancelar con el BOTÓN DE BAJA DE SERVICIO.
@@ -222,7 +222,7 @@
                 {
                     <div class="bg-error-container text-error rounded-xl p-4 text-sm font-medium flex items-center gap-2 min-w-0" role="alert">
                         <span class="material-symbols-outlined text-lg shrink-0" aria-hidden="true">error</span>
-                        <span class="[overflow-wrap:anywhere]">@error</span>
+                        <span class="min-w-0 break-words">@error</span>
                     </div>
                 }
                 <div class="flex flex-wrap gap-2 pt-2">
