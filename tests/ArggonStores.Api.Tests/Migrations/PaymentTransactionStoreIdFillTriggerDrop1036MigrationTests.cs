@@ -81,7 +81,9 @@ public class PaymentTransactionStoreIdFillTriggerDrop1036MigrationTests : IAsync
         var drop = IndexOf(ids, DropMigrationSuffix);
         var releaseHead = IndexOf(ids, ReleaseHeadMigrationSuffix);
 
-        Assert.Equal(ids.Count - 1, drop);
+        // Not pinned as the assembly's last migration: later releases append migrations after
+        // this one (#1199 is already queued). The drop only has to sort after the release head,
+        // which the index/ordinal checks below assert.
         Assert.Equal(DropMigrationId, ids[drop]);
         Assert.True(releaseHead < drop);
         Assert.True(string.CompareOrdinal(ids[drop], ReleaseHeadMigration) > 0);
