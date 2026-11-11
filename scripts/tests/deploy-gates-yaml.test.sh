@@ -114,8 +114,12 @@ awk '/inlineScript: \||- bash: \|/{s=1; i=match($0,/[^ ]/); next} s && match($0,
 grep -qE -- '- bash: .*\$\{\{ *parameters\.' "$Y" && ko "parameter in a one-line bash step" || ok "no parameter in a one-line bash step"
 sed -n "${dp:-1},$((${dp:-1}+6))p" "$Y" | grep -A1 'if eq(parameters.migrateOnly, true)' | grep -q 'condition: false' && ok "deployProd (aspire deploy) is skipped when migrateOnly=true" || ko "deployProd skip"
 [ "$(grep -c 'deploy-prod.sh' <(grep -v '^ *#' "$Y"))" = 1 ] && ok "deploy-prod.sh runs only in deployProd" || ko "deploy-prod.sh referenced outside deployProd"
+# Read the tail into a variable first: under pipefail, `sed -n "$s,\$p" | grep -m1` was flaky
+# (ADO 1530) because grep -m1 can exit before sed's last write, sed dies of SIGPIPE (141) and
+# the check fails although the YAML is right. Same assertion, no early-exit reader on a pipe.
 for s in "$mo" "$dp"; do
-  sed -n "$s,\$p" "$Y" | grep -m1 -A1 "if eq(parameters.migrationCommandTimeout, 'default')" | grep -q 'MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)' && ok "default timeout keeps DEPLOY_MIGRATION_COMMAND_TIMEOUT (line $s)" || ko "default timeout mapping (line $s)"
+  tail_="$(sed -n "$s,\$p" "$Y")"; dflt="$(grep -m1 -A1 "if eq(parameters.migrationCommandTimeout, 'default')" <<<"$tail_")"
+  grep -q 'MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)' <<<"$dflt" && ok "default timeout keeps DEPLOY_MIGRATION_COMMAND_TIMEOUT (line $s)" || ko "default timeout mapping (line $s)"
 done
 # Security P3-1: the commit guard runs on EVERY prod run: an unconditional step right after the
 # deploy checkout, before any DB or Azure step (migrateOnly included), and again in deploy-prod.sh.
@@ -187,6 +191,27 @@ done
 grep -q 'APPDIR="$(mktemp -d)"' "$RH" && grep -q 'chmod 700 "$APPDIR"' "$RH" && grep -q "trap 'rm -rf \"\$APPDIR\"' EXIT" "$RH" && ! grep -qE '(^|[ >])app(-r3)?\.yaml' <(tr -d '\r' < "$RH" | grep -v 'APPDIR/app') \
   && ok "rehearsal (Security P3-E): app.yaml / app-r3.yaml only under a mktemp -d dir with chmod 700 and a trap" || ko "rehearsal P3-E app.yaml temp dir"
 grep -q 'secretref:rehearsal-dummy' "$RH" && grep -q 'DUMMY_SECRET' "$RH" && ok "rehearsal (Security P3-A): dummy secret referenced by an env var, checked before/after" || ko "rehearsal P3-A dummy secret"
+# #1298 follow-up + #1306 P3-1/L1/L4/L5: 7d else-branch wording, and the wrapper uses an
+# exact long-option allowlist, refuses attached -g/-u and unlisted --*, and anchors az rest.
+W="$(tr -d '\r' < "$RH" | sed -n "/<<'WRAP'\$/,/^WRAP\$/p")"
+tr -d '\r' < "$RH" | grep -q 'Stop here, do not run the rest of 7d' \
+  && ok "rehearsal 7d else-branch: says stop here, do not run the rest of 7d" || ko "rehearsal 7d else-branch wording"
+printf '%s\n' "$W" | grep -Fq -- '-g?*|-u?*' \
+  && printf '%s\n' "$W" | grep -Fq -- '--*) no "$@"' \
+  && printf '%s\n' "$W" | grep -Fq 'account|login|logout' \
+  && printf '%s\n' "$W" | grep -Fq 'subscriptions/[^/]+/resourceGroups/' \
+  && printf '%s\n' "$W" | grep -Fq 'case "$a" in @*) no "$@"' \
+  && printf '%s\n' "$W" | grep -Fq 'cmd=${a,,}' \
+  && printf '%s\n' "$W" | grep -Fq '"${a,,}" = rest' \
+  && printf '%s\n' "$W" | grep -Fq 'pos="$pos ${a,,}"' \
+  && printf '%s\n' "$W" | grep -Fq 'case "$pos " in " containerapp revision deactivate "*)' \
+  && printf '%s\n' "$W" | grep -Fq '[ "$skip" = body ] || no "$@"' \
+  && printf '%s\n' "$W" | grep -Fq -- '--*=@*) no "$@"' \
+  && printf '%s\n' "$W" | grep -Fq "%2e" \
+  && printf '%s\n' "$W" | grep -Fq '%2f' \
+  && printf '%s\n' "$W" | grep -Fq "'/./'" \
+  && printf '%s\n' "$W" | grep -Fq "'/../'" \
+  && ok "rehearsal 7d wrapper: allowlists exact long flags, refuses attached -g/-u and unlisted --*, account|login|logout, anchors az rest to ARM /providers/, refuses any argv token starting with @ except one --body value (M1), withholds deactivate on positional tokens (N3), lowercases command tokens (L5), and refuses rest URL dot-segments/%2e/%2f/backslash (L4)" || ko "rehearsal 7d wrapper pins"
 # G7 releasePrechecksOnly: slim production job, mutually exclusive with deploy.
 grep -A6 -E -- "- name: releasePrechecksOnly$CR?\$" "$Y" | grep -q 'type: boolean' \
   && grep -A6 -E -- "- name: releasePrechecksOnly$CR?\$" "$Y" | grep -Eq "default: false$CR?\$" \

@@ -225,8 +225,27 @@ first make a run 1 that keeps one: give `api--r1` back its weight-0 entry, then 
 with the deactivate withheld once. `AZ` is the helper's az seam, rehearsal-only (Architect M1): the
 helper refuses a non-default `AZ` under any CI marker and unless `AZURE_RESOURCE_GROUP` starts with
 `rg-arggon-rehearsal-`. The wrapper lives in step 2's private `$APPDIR`, refuses any call that does
-not target `rg-arggon-rehearsal-1280` (one `-g rg-arggon-rehearsal-1280`, or an `az rest` URL under
-`/resourceGroups/rg-arggon-rehearsal-1280/`), and passes every other call to the real az, so the
+not target `rg-arggon-rehearsal-1280`. The only allowed resource-group form is exactly one
+space-form `-g rg-arggon-rehearsal-1280` (the helper emits only that). Concatenated short-option values
+(`-gX`, `-g=X`, `-uX`, `-u=X`) are refused, as is a second `-g`. Long options are an
+exact allowlist (`--url`/`--uri` and their `=` forms, `--output`, `--query`, `--method`,
+`--body`, `--headers`, `--name`, `--revision`, `--revision-weight`, `--yaml`); anything
+else that starts with `--` is refused, including `--resource-group`, `--resource`, `--re`,
+`--subscription`, `--su`, `--ids`, and any other abbreviation. It also refuses `account`,
+`login` and `logout` regardless of `-g` (command tokens are matched in
+lowercase, so `ACCOUNT` and `REST` classify the same as `account` and `rest`,
+and `revision Deactivate` is withheld like `deactivate`). It accepts
+`az rest` only when `rest` is an exact subcommand token and `--url` / `--uri` / `-u` is
+`https://management.azure.com/subscriptions/<id>/resourceGroups/rg-arggon-rehearsal-1280/providers/...`,
+and refuses a URL that contains `/./`, `/../`, a trailing `/.` or `/..` segment,
+`%2e`/`%2f` (any case), or a backslash (az's urllib3 would otherwise normalize
+those past the rehearsal-RG anchor).
+It refuses any argv token that starts with `@` (az expands `@file` before parsing), and any
+`--option=@...`, except the value of a single `--body` (`--body @<path>` or `--body=@<path>`),
+which is how the helper sends the PATCH body; a second `--body` is refused. The deactivate is
+withheld by the command tokens alone, so a leading option (`-o none containerapp revision
+deactivate ...`) is still withheld.
+It passes every other call to the real az, so the
 PATCH is real and verified and only the deactivate fails, which is the state a failed deactivate or
 an errored PATCH leaves. The RG is checked first; nothing is restored unless it is the rehearsal RG:
 ```bash
@@ -234,7 +253,7 @@ if [ "$RG" = rg-arggon-rehearsal-1280 ] && [ "${AZURE_RESOURCE_GROUP:-}" = "$RG"
   az containerapp revision activate -g "$RG" -n api --revision api--r1 -o none
   az containerapp ingress traffic set -g "$RG" -n api --revision-weight api--r2=100 api--r1=0 -o none
 else
-  echo "STOP: RG / AZURE_RESOURCE_GROUP is not rg-arggon-rehearsal-1280; nothing restored"
+  echo "STOP: RG / AZURE_RESOURCE_GROUP is not rg-arggon-rehearsal-1280; nothing restored. Stop here, do not run the rest of 7d."
 fi
 az containerapp ingress traffic show -g "$RG" -n api -o json      # Expected: api--r2 at 100 and an api--r1 entry at 0
 cat > "$APPDIR/az-nodeact" <<'WRAP'
@@ -242,12 +261,65 @@ cat > "$APPDIR/az-nodeact" <<'WRAP'
 # Rehearsal 7d only: every call must target rg-arggon-rehearsal-1280; the deactivate is withheld.
 R=rg-arggon-rehearsal-1280
 no() { echo "az-nodeact: refused, not $R: $1 $2" >&2; exit 97; }
-case " $* " in *" --resource-group "*|*" -g "*" -g "*) no "$@" ;; esac
-case "$1" in
-  rest) case "$*" in *"/resourceGroups/$R/"*) ;; *) no "$@" ;; esac ;;
-  *) case " $* " in *" -g $R "*) ;; *) no "$@" ;; esac ;;
-esac
-case "$*" in "containerapp revision deactivate "*) echo "az-nodeact: deactivate withheld (rehearsal 7d)" >&2; exit 1 ;; esac
+cmd= rest=0 g=0 gv= url= skip= body=0 pos=
+for a in "$@"; do
+  if [ -n "$skip" ]; then
+    # Reviewer #1306 M1: the one @ token allowed is the value right after --body
+    # (the helper's `--body @"$tmp/patch.json"`); knack replaces it with the file
+    # content as that single value. An @ value of any other option is refused.
+    case "$a" in @*) [ "$skip" = body ] || no "$@" ;; esac
+    case "$skip" in g) g=$((g+1)); gv=$a ;; url) url=$a ;; esac
+    skip=
+    continue
+  fi
+  # Security #1306 P3-3: az (knack) expands a standalone @file token before
+  # parsing, so refuse any other argv token that starts with @.
+  case "$a" in @*) no "$@" ;; esac
+  # Security #1306 P3-1 / Reviewer L1: only exactly one space-form -g <RG> may
+  # name a resource group. Concatenated short-option values (-gX/-uX, including =) are refused.
+  # Long options are an exact allowlist; any other --* (unique-prefix / --ids /
+  # --su / --resource / unlisted abbreviation) is refused. --url/--uri are
+  # allowlisted so az rest can be URL-anchored; concatenated -u is not.
+  case "$a" in
+    -g?*|-u?*) no "$@" ;;
+    -g) skip=g ;;
+    -u) skip=url ;;
+    -o|-n) skip=val ;;
+    --url|--uri) skip=url ;;
+    --url=*|--uri=*) url=${a#*=} ;;
+    --body) body=$((body+1)); skip=body ;;
+    --body=*) body=$((body+1)) ;;
+    --*=@*) no "$@" ;;
+    --output|--query|--method|--headers|--name|--revision|--revision-weight|--yaml) skip=val ;;
+    --output=*|--query=*|--method=*|--headers=*|--name=*|--revision=*|--revision-weight=*|--yaml=*) ;;
+    --*) no "$@" ;;
+    -) ;;
+    *)
+      # Reviewer #1306 L5: az (knack) lowercases command nouns, so classify
+      # tokens in lowercase (cmd, rest, and the deactivate check below).
+      [ -n "$cmd" ] || cmd=${a,,}
+      [ "${a,,}" = rest ] && rest=1
+      # Reviewer #1306 N3: positional (command) tokens only, so a leading
+      # option such as -o none or -n api can't hide the deactivate.
+      pos="$pos ${a,,}"
+      ;;
+  esac
+done
+[ -z "$skip" ] || no "$@"
+[ "$body" -le 1 ] || no "$@"
+case "$cmd" in account|login|logout) no "$@" ;; esac
+if [ "$rest" = 1 ]; then
+  # Reviewer #1306 L4: urllib3 normalizes /./, /../, %2e/%2f and backslash, so refuse them.
+  ul=${url,,}; up=${url%%[?#]*}
+  [[ "$url" == *\\* || "$url" == *'/./'* || "$url" == *'/../'* || "$up" == */. || "$up" == */.. || "$ul" == *%2e* || "$ul" == *%2f* ]] && no "$@"
+  [[ "$url" =~ ^https://management\.azure\.com/subscriptions/[^/]+/resourceGroups/"$R"/providers/ ]] || no "$@"
+  [ "$g" -eq 0 ] || { [ "$g" -eq 1 ] && [ "$gv" = "$R" ]; } || no "$@"
+else
+  [ "$g" -eq 1 ] && [ "$gv" = "$R" ] || no "$@"
+fi
+# Reviewer #1306 L5/N3: withhold deactivate case-insensitively, matched on the
+# positional tokens wherever the options sit.
+case "$pos " in " containerapp revision deactivate "*) echo "az-nodeact: deactivate withheld (rehearsal 7d)" >&2; exit 1 ;; esac
 exec az "$@"
 WRAP
 chmod 700 "$APPDIR/az-nodeact"
