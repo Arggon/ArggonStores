@@ -552,6 +552,16 @@ ro_baseline() {
 ro_baseline dayB-post "${DBP[@]}"
 ro_baseline dayC-w3t-verify "${DCV[@]}"
 
+# T-CALLS (PR-2 body, corrects #1312's stale body counts): exact psql call sequence per phase.
+calls_for() { local ph="$1"; shift; run RELEASE_PRECHECKS_PHASE="$ph" "$@" >/dev/null; echo "$ph=$(grep -c '^psql ' "$T/log"): $(seq_of)"; }
+{ calls_for dayA "PSQL_OUT=$DAYA_OUT"; calls_for dayB "PSQL_OUT=$PASS_OUT"; calls_for dayA-post; calls_for "${DBP[@]#RELEASE_PRECHECKS_PHASE=}"; calls_for "${DCV[@]#RELEASE_PRECHECKS_PHASE=}"; } > "$T/calls"
+exp_calls='dayA=4: GUARD release-prechecks.sql SHOW d3-owner-checks.sql 
+dayB=4: GUARD release-prechecks.sql SHOW d3-owner-checks.sql 
+dayA-post=5: GUARD release-postchecks.sql grant-assertions.sql SHOW d3-owner-checks.sql 
+dayB-post=13: GUARD SHOW GUARD grant-assertions.sql SHOW GUARD check-app-role@3e4ad07a-strict-followup.sql SHOW GUARD release-postchecks.sql SHOW GUARD d3-owner-checks.sql 
+dayC-w3t-verify=5: GUARD GUARD w3t-verify-1036.sql GUARD validate-prechecks.sql '
+[ "$(cat "$T/calls")" = "$exp_calls" ] && ok "T-CALLS: exact psql call count and order per phase (dayA 4, dayB 4, dayA-post 5, dayB-post 13, dayC-w3t-verify 5)" || ko "T-CALLS: $(tr '\n' '|' < "$T/calls")"
+
 # Compare parity (Security): the wrapper's d3 verdict equals Data's reference compare
 # (fixtures/dayb-post/d3-baseline-compare.ref.sh, sha ac495d75) on healthy and NO-GO outputs.
 REF="$FX/d3-baseline-compare.ref.sh"
