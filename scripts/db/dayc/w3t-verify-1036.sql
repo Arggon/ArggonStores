@@ -85,7 +85,7 @@ BEGIN
       WHERE s.nspname = 'public' AND c.relkind IN ('r','p','S','v','m')
      UNION ALL
      SELECT p.proowner FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace s ON s.oid = p.pronamespace
-      LEFT JOIN pg_catalog.pg_depend d ON d.objid = p.oid AND d.deptype = 'e'
+      LEFT JOIN pg_catalog.pg_depend d ON d.classid = 'pg_catalog.pg_proc'::pg_catalog.regclass AND d.objid = p.oid AND d.deptype = 'e'
       WHERE s.nspname = 'public' AND d.objid IS NULL) x
    WHERE pg_catalog.pg_get_userbyid(o) <> mig;
   IF n > 0 THEN fails := fails || 'W05 owners'::text; RAISE NOTICE 'FAIL W05 % public objects not owned by migrator', n;

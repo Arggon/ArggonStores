@@ -91,11 +91,11 @@ PINNED_D3_EXACT_FILE='scripts/db/dayc/d3-owner-checks.dayB-post.exact'
 PINNED_D3_SHAPES_FILE='scripts/db/dayc/d3-owner-checks.dayB-post.shapes'
 # ADDENDUM-2 rev1 (Data, 014dd04b): w3t-verify W01-W10, d3 baselines with S02/S05 narrowed and the
 # 13 fixed non-NOTICE lines pinned. SECURITY RE-GATE PENDING on all three.
-PINNED_W3T_SHA='ca99f27c5e348d66125a013f612301e4cd0757ce8c7f0a4ae32434e7ba4d1474'
+PINNED_W3T_SHA='76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c'
 PINNED_VALIDATE_SHA='d63c482adf0f049244658a29f9d95f7d1fbf34393d09cf6b71ffdcbe406c0d5e'
 PINNED_D3_SHA='d47d9073c2ad010fe1a7e516582140f22f5da01b21f0628f0f93067e5d4b914f'
 PINNED_D3_EXACT_SHA='fefa7021bee89f8824433f486568e5fad205d46063ba620eda405581d0a32895'
-PINNED_D3_SHAPES_SHA='aa57aa0d28a1af7a28a997cd6d1f73f8ca9bad2365a5d9481a284f487d5b9cec'
+PINNED_D3_SHAPES_SHA='61b8a3bc3367c9bfc66e47d2a969e65dae2efa08c47676fec26d85f85d5f9419'
 # --- SECURITY ACK PENDING (ADDENDUM-2 section 9); isolated here so each is a one-line change ---
 # Session statement_timeout for run_psql_ro (w3t-verify, validate-prechecks, d3 in dayB-post);
 # 120s = validate-prechecks' own SET LOCAL value. Files that SET LOCAL 60s keep 60s inside their txn.
