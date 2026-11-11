@@ -64,27 +64,33 @@ Before:
       applied in prod, Gonzalo's OK via Agent Lead).
 - [ ] `GET /api/stores/agreement-versions?locale=es-AR` returns the **final** `termsVersion` /
       `dpaVersion` (not a `*-draft-*` id), and `/acuerdo` and `/dpa` show no draft banner.
-- [ ] Read-back while still closed (below) passes, including the DB read-back (step 5): note
-      the count it prints.
+- [ ] Read-back while still closed (below) passes, including the DB read-back (step 5;
+      Day C, after migration `20261028220249`, not a Day B precheck): note the count it
+      prints.
 
 Flip:
 - [ ] Set `MerchantAgreement__Published=true` on the api Container App (new revision).
 - [ ] The revision starts healthy (an empty or non-bool value would fail startup).
 
 After, both paths:
-- [ ] **Signup:** `GET /api/stores/agreement-versions` returns `"selfSignupOpen": true`, and
-      Create Store shows the form. One controlled test signup (an internal store) returns 201 and
-      writes two acceptance rows (Terms + DPA) at the final versions.
+- [ ] **Signup:** Do this only after Gonzalo's OK (step 3); `MerchantAgreement:Published`
+      stays false until he approves. Then `GET /api/stores/agreement-versions` returns
+      `"selfSignupOpen": true`, and Create Store shows the form. One controlled test signup
+      (an internal store) returns 201 and writes two acceptance rows (Terms + DPA) at the
+      final versions.
 - [ ] **Acceptance:** a Manager `POST /api/stores/{id}/agreement-acceptance` with
       `{"acceptTerms":true,"acceptDpa":true}` returns 200 with `allCurrent: true`; it no longer
       returns `MerchantAgreement.AcceptanceClosed`.
-- [ ] **DB:** the step 5 count rose by exactly the rows of that controlled test signup (2); any
+- [ ] **DB:** after that controlled test signup, the step 5 count must be exactly 2; any
       other new row is a STOP to report.
 - [ ] Report the revision, the read-back output and the test store to Agent Lead.
 
-## Read-back while closed (Day B precheck, before the Day C deploy, and any time)
+## Read-back while closed
 
-Read-only. Nothing here writes data.
+Read-only. Nothing here writes data. Steps 1–4 are a Day B precheck (before the Day C
+deploy) and can be repeated any time the gate is closed. Step 5 runs on Day C after
+migration `20261028220249_AddMerchantAgreementAcceptance` has been applied in prod; it
+is not a Day B precheck.
 
 1. (G-7) `MerchantAgreement__Published` is **absent or exactly `false`** on the api Container App
    (match the name case-insensitively; config keys ignore case). This is the gate. Also read back
@@ -98,15 +104,20 @@ Read-only. Nothing here writes data.
 4. Where a Manager session exists, `POST /api/stores/{id}/agreement-acceptance` returns 400 with
    `code: "MerchantAgreement.AcceptanceClosed"`, and `GET /api/stores/{id}/agreement-acceptance`
    shows no new accepted version.
-5. DB read-back (read-only, a single `SELECT`, no writes). Run it as a role that sees every
-   store, such as the migrator, with `<release ts>` set to the UTC time the release's api revision
-   started. While closed, the count must be **0**: no acceptance was recorded through any path,
-   including in the window before #1305 shipped.
+5. DB read-back (read-only, a single `SELECT`, no writes). Run only after migration
+   `20261028220249_AddMerchantAgreementAcceptance` has been applied in prod (Day C; the
+   table is not on `master` / in prod today, so this is not a Day B precheck). Run as a
+   login already in `arggon_app` (SELECT+INSERT on this table), inside a read-only
+   transaction. Do not use the migrator (table owner). While `MerchantAgreement:Published`
+   is off, the count must be **0**. After the controlled test signup, the same count must
+   be exactly 2.
 
    ```sql
-   SELECT count(*) AS acceptances_since_release
-   FROM "MerchantAgreementAcceptances"
-   WHERE "AcceptedAtUtc" > TIMESTAMPTZ '<release ts>';
+   BEGIN READ ONLY;
+   SELECT count(*) AS acceptance_rows
+   FROM public."MerchantAgreementAcceptances";
+   -- expect 0 while MerchantAgreement:Published is off
+   ROLLBACK;
    ```
 
 Admin provisioning: `scripts/deploy/deploy-prod.sh` does **not** use self-signup. Its Day C admin
