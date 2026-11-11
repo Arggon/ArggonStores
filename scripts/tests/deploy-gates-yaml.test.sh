@@ -230,6 +230,24 @@ grep -qF '(b) Every approved waiting run executes, in order, stale or duplicate 
   && ok "runbook M1(b): every approved waiting run executes (stale too); cancel first; check-run-commit.sh doesn't catch stale runs" || ko "runbook M1(b)"
 grep -qF '(c) It covers the whole pipeline**, not only the release checks: normal master deploys and `migrateOnly` runs' <<<"$_mbd" \
   && ok "runbook M1(c): sequential covers the whole pipeline (normal deploys and migrateOnly runs)" || ko "runbook M1(c)"
+# #1313 Architect M1 / Security P2-1: the Day C section (dayB-post / dayC-w3t-verify) states the
+# approval rules, the only-runner rule and STOP on any NO-GO; no "manual equivalent" anywhere.
+_dc="$(tr -d '\r' < "$ROOT/docs/runbooks/migrate-before-deploy.md" | sed -n '/^### dayB-post (Day C, after W4\/M57)/,/^## If the migration step fails/p' | tr '\n' ' ' | tr -s ' ')"
+[ -n "$_dc" ] && grep -qF '**Never approve the W4 stage until `dayC-w3t-verify` is GO** (rc 0 at the W3T head).' <<<"$_dc" \
+  && ok "runbook #1313 M1(a): never approve W4 until dayC-w3t-verify is GO" || ko "runbook #1313 M1(a)"
+grep -qF '**Never approve the Day C app deploy (~07:58) until the `dayB-post` run at M57 is GO.** Re-run `dayB-post` after cutover (L330, above).' <<<"$_dc" \
+  && ok "runbook #1313 M1(b): never approve the Day C app deploy until dayB-post at M57 is GO; re-run after cutover" || ko "runbook #1313 M1(b)"
+grep -qF '#### Day C approval rules Approval comes before the lock, so a queued run must never be approved early; see [lockBehavior: sequential (check 15)](#lockbehavior-sequential-check-15).' <<<"$_dc" \
+  && ok "runbook #1313 M1(c): the approval rules link to lockBehavior: sequential (check 15)" || ko "runbook #1313 M1(c)"
+grep -qF '`releasePrechecksPhase=dayB-post` and `releasePrechecksPhase=dayC-w3t-verify` are the **only** allowed runners of these checks against prod. The Day C fence below runs the same bytes and is for rehearsal or clone databases only; it is never run against prod. There is no manual fallback' <<<"$_dc" \
+  && ok "runbook #1313 M1(d)/P2-1: the pipeline phases are the only runners against prod; the fence is rehearsal/clone-only" || ko "runbook #1313 M1(d)"
+grep -qF 'Any NO-GO from `dayB-post` or `dayC-w3t-verify` means **STOP: Day C is NO-GO**. Escalate to Data and Security. This includes a pipeline-only failure' <<<"$_dc" \
+  && grep -qF 'and d3 baseline drift or an L-line count failure, even when the L325 lines look fine. **No same-day edits:**' <<<"$_dc" \
+  && ok "runbook #1313 M1(e): any NO-GO (pipeline-only, d3 or L-line drift) is STOP, Day C NO-GO, escalate; no same-day edits" || ko "runbook #1313 M1(e)"
+! grep -qiF 'manual equivalent' "$ROOT/docs/runbooks/migrate-before-deploy.md" \
+  && grep -qF 'This fence is rehearsal/clone-only and is never run against prod; a failed or unavailable pipeline phase is Day C **NO-GO**, with no manual fallback.' <<<"$(tr -d '\r' < "$ROOT/docs/runbooks/migrate-before-deploy.md" | tr '\n' ' ' | tr -s ' ')" \
+  && ok "runbook #1313 P2-1: no 'manual equivalent' wording; the Day C fence paragraph says rehearsal/clone-only, no manual fallback" || ko "runbook #1313 P2-1 fence wording"
+unset _dc
 unset _mbd
 rp_if="$(line 'if eq(parameters.releasePrechecksOnly, true)')"
 dp_if="$(line 'if ne(parameters.releasePrechecksOnly, true)')"

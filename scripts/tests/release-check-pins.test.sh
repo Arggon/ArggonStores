@@ -54,5 +54,14 @@ for pin in scripts/db/dayc/*.sha256; do
 done
 # The kit manifest line 96 sha for validate-prechecks.sql (2135 kit, not a draft).
 [ "$(const PINNED_VALIDATE_SHA)" = d63c482adf0f049244658a29f9d95f7d1fbf34393d09cf6b71ffdcbe406c0d5e ] && ok "validate-prechecks.sql is the 2135 kit manifest line 96 file (d63c482a)" || ko "validate sha is not d63c482a"
+# Architect M2 (#1313): the approved values are asserted LITERALLY (as #1312 does for its kit shas),
+# so a re-pin that changes a file and its constant together is a deliberate, visible test edit.
+for lit in PINNED_CAR_SHA:fa3c6c862ebd8fa044fed26cef9d9fb7c839de0cca767da2f42a734602990e91 \
+           PINNED_W3T_SHA:76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c \
+           PINNED_D3_EXACT_SHA:fefa7021bee89f8824433f486568e5fad205d46063ba620eda405581d0a32895 \
+           PINNED_D3_SHAPES_SHA:61b8a3bc3367c9bfc66e47d2a969e65dae2efa08c47676fec26d85f85d5f9419 \
+           PINNED_SCAN_SHA:25b0123733a40696d30e757cb3bb8457e71c95cb1d50037a6244463f4047fba3; do
+  [ "$(const "${lit%%:*}")" = "${lit#*:}" ] && ok "${lit%%:*} is the approved literal ${lit#*:}" || ko "${lit%%:*} is not the approved ${lit#*:}"
+done
 echo "release-check-pins: $pass passed, $fail failed ($pending PENDING placeholder pins)"
 [ "$fail" = 0 ]

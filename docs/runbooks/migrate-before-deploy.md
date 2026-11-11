@@ -476,10 +476,11 @@ keeps them byte-equal). Each of those streams must print the option B header onc
 unique option B L-lines**, each one of the fence's 30 exact lines. Fewer, more, a duplicate or a
 near-miss is NO-GO.
 
-`releasePrechecksPhase=dayB-post` is the **only** allowed runner of these checks against prod. It runs
-the same bytes as the Day C fence below, which is rehearsal/clone-only and is never run against prod.
-If the pipeline phase fails or is unavailable (cannot be queued, no agent, any non-zero exit), Day C
-is **NO-GO**. There is no manual fallback.
+**Only runner on prod.** `releasePrechecksPhase=dayB-post` and `releasePrechecksPhase=dayC-w3t-verify`
+are the **only** allowed runners of these checks against prod. The Day C fence below runs the same
+bytes and is for rehearsal or clone databases only; it is never run against prod. There is no manual
+fallback: if a phase fails or is unavailable (cannot be queued, no agent, any non-zero exit), Day C
+is **NO-GO** (see [Any NO-GO means STOP](#any-no-go-means-stop) below).
 
 **Re-run after cutover (L330, 08:35–09:00).** Queue the same phase (`dayB-post`) again at the same
 commit. It runs the same bytes and sha constants and compares d3 with the same committed baseline.
@@ -498,6 +499,23 @@ rows. It is a positional gate: at any other head it FAILs. Validate must print
 Queue both like dayA-post (`releasePrechecksOnly=true`, the phase, every other parameter at its
 default, `master`, the release commit). Approve each only after the previous run has finished and
 its checks have passed.
+
+#### Day C approval rules
+
+Approval comes before the lock, so a queued run must never be approved early; see
+[lockBehavior: sequential (check 15)](#lockbehavior-sequential-check-15).
+
+- **Never approve the W4 stage until `dayC-w3t-verify` is GO** (rc 0 at the W3T head).
+- **Never approve the Day C app deploy (~07:58) until the `dayB-post` run at M57 is GO.** Re-run
+  `dayB-post` after cutover (L330, above).
+
+#### Any NO-GO means STOP
+
+Any NO-GO from `dayB-post` or `dayC-w3t-verify` means **STOP: Day C is NO-GO**. Escalate to Data and
+Security. This includes a pipeline-only failure (the phase cannot be queued, has no agent, or exits
+non-zero for a reason outside the checks) and d3 baseline drift or an L-line count failure, even when
+the L325 lines look fine. **No same-day edits:** the baselines, pins, `PINNED_*_SHA` constants, check
+files and the wrapper are not changed on the day.
 
 ## If the migration step fails
 
