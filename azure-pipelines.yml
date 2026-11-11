@@ -22,10 +22,10 @@
 # releases whose migrations were applied by hand (skips the bundle step). Normal manual master deploys never need it: the bundle step sets the gate.
 # Exclusive lock on the `production` environment = check 15 (ArggonManager/docs/azure-deploy.md,
 # "Master deploy approvals"). ADO's default lockBehavior is runLatest, which lets a later run
-# cancel a release run still waiting on that lock; sequence makes waiting runs take the lock
+# cancel a release run still waiting on that lock; sequential makes waiting runs take the lock
 # in queue order instead (W1, W2, dayA-post, W3, ...). Top level, so it applies to every
 # environment lock in this pipeline.
-lockBehavior: sequence
+lockBehavior: sequential
 parameters:
   - name: migrationsApplied
     displayName: 'Prod migrations already applied by hand (MIGRATIONS_APPLIED=yes)'
