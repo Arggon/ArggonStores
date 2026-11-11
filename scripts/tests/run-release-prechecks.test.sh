@@ -526,6 +526,28 @@ MUST='d3-owner-checks psql exited non-zero' check "dayB-post: d3 psql rc 3 is NO
 MUST='printed WARNING' check "dayB-post: a WARNING in d3 is NO-GO" 1 "${DBP[@]}" "D3_OUT=$D3_H"$'\n'"$WARN_LINE"
 MUST='SHOW search_path before a Day C check failed' MUSTNOT='^psql .*-f ' check "dayB-post: a failing logged SHOW search_path stops the run before any check" 1 "${DBP[@]}" SHOW_EXIT=2
 
+# Security P2-1 (relaxed): the guard is the FIRST database call of the run, and every psql call
+# (guard, SHOW, kit/check files) keeps one read-only baseline: same -U/-h/-d/-p argv, same
+# connection env, PGOPTIONS carrying default_transaction_read_only=on.
+ro_baseline() {
+  local ph="$1"; shift
+  rc="$(run "$@")"
+  awk '/^psql /' "$T/log" > "$T/argv"; awk '/^ENV_PGPASSWORD=/' "$T/log" > "$T/envs"
+  local n; n="$(grep -c . "$T/argv")"
+  head -1 "$T/argv" | grep -q -- "-c SELECT 'session_guard|'" || { ko "$ph (T-RO-BASE): guard is not the first db call"; return; }
+  [ "$(sed -E 's/.*(-h [^ ]+).*/\1/' "$T/argv" | sort -u | wc -l)" = 1 ] \
+   && [ "$(grep -oE -- '-U [^ ]+' "$T/argv" | sort -u | wc -l)" = 1 ] && [ "$(grep -cE -- '-U [^ ]+' "$T/argv")" = "$n" ] \
+   && [ "$(grep -oE -- '-d [^ ]+|dbname=[^ ]+' "$T/argv" | sort -u | wc -l)" -le 1 ] \
+   && [ "$(grep -c . "$T/envs")" = "$n" ] \
+   && [ "$(grep -c 'ENV_PGOPTIONS=[^ ]*.*default_transaction_read_only=on' "$T/envs")" = "$n" ] \
+   && [ "$(sed -E 's/ENV_PGOPTIONS=.* ENV_PGHOSTADDR/ENV_PGHOSTADDR/' "$T/envs" | sort -u | wc -l)" = 1 ] \
+   && [ "$rc" = 0 ] && [ "$n" -ge 3 ] \
+   && ok "$ph (T-RO-BASE): guard first; all $n psql calls share -U/host/db/env and read-only PGOPTIONS" \
+   || ko "$ph (T-RO-BASE): read-only baseline broken"
+}
+ro_baseline dayB-post "${DBP[@]}"
+ro_baseline dayC-w3t-verify "${DCV[@]}"
+
 # Compare parity (Security): the wrapper's d3 verdict equals Data's reference compare
 # (fixtures/dayb-post/d3-baseline-compare.ref.sh, sha ac495d75) on healthy and NO-GO outputs.
 REF="$FX/d3-baseline-compare.ref.sh"
