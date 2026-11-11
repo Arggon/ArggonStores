@@ -392,7 +392,7 @@ two, any other WARNING, or the same line in grant-assertions or a dayA/dayB prec
 at the same release commit, with `releasePrechecksOnly=true` and `releasePrechecksPhase=dayA-post`
 and every other parameter at its default. Its CI stage runs on the self-hosted agent while W2
 runs; the job then waits at the `production` checks (2, 12, 15). Approve it only after the W2 run
-has finished and W2's post-run checks have passed. The pipeline sets `lockBehavior: sequence`, so
+has finished and W2's post-run checks have passed. The pipeline sets `lockBehavior: sequential`, so
 a later queued run waits its turn on the check 15 exclusive lock instead of cancelling this one.
 
 **GO** only if the step exits 0 and the log shows the `Kit pin OK` lines for both files, then:

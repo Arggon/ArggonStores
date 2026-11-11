@@ -181,9 +181,25 @@ ph="$(grep -A12 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | sed -n '/valu
 grep -Eq "^      - 'dayA'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayB'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayA-post'$CR?\$" <<<"$ph" \
   && [ "$(grep -cE "^      - " <<<"$ph")" = 3 ] && ok "releasePrechecksPhase is a closed set (dayA, dayB, dayA-post)" || ko "releasePrechecksPhase values"
 # check 15 (exclusive lock on production): a later run must not cancel a waiting release run.
-[ "$(grep -cE "^lockBehavior:" "$Y")" = 1 ] && grep -Eq "^lockBehavior: sequence$CR?\$" "$Y" \
-  && [ "$(grep -cE '^[[:space:]]+lockBehavior:' "$Y")" = 0 ] \
-  && ok "top-level lockBehavior: sequence (check 15; never runLatest), set once, not overridden per stage/job" || ko "top-level lockBehavior must be exactly 'sequence'"
+# ADO accepts only lockBehavior: sequential | runLatest (build 1529 rejected 'sequence').
+# Exactly one top-level key, its value in that enum and equal to sequential, no stage/job override.
+lock_ok() { # $1 = YAML text
+  local vals
+  vals="$(grep -E '^lockBehavior:' <<<"$1" | sed -E "s/^lockBehavior:[[:space:]]*//; s/[[:space:]]*$CR?\$//")"
+  [ "$(grep -c . <<<"$vals")" = 1 ] || return 1
+  case "$vals" in sequential|runLatest) ;; *) return 1 ;; esac
+  [ "$vals" = sequential ] || return 1
+  ! grep -qE '^[[:space:]]+lockBehavior:' <<<"$1"
+}
+_yml="$(cat "$Y")"
+lock_ok "$_yml" && ok "top-level lockBehavior: sequential (check 15; documented enum sequential|runLatest), set once, not overridden per stage/job" || ko "top-level lockBehavior must be exactly 'sequential'"
+for _bad in sequence runLatest "'sequential'" "sequential x"; do
+  lock_ok "${_yml/lockBehavior: sequential/lockBehavior: $_bad}" && ko "lockBehavior check accepted '$_bad'" || ok "lockBehavior check rejects '$_bad'"
+done
+lock_ok "${_yml/lockBehavior: sequential/lockBehavior: sequential$'\n'lockBehavior: sequential}" && ko "lockBehavior check accepted a duplicate key" || ok "lockBehavior check rejects a duplicate top-level key"
+lock_ok "${_yml/stages:/stages:$'\n'  lockBehavior: runLatest}" && ko "lockBehavior check accepted a nested override" || ok "lockBehavior check rejects a nested (stage/job) override"
+lock_ok "${_yml/lockBehavior: sequential/}" && ko "lockBehavior check accepted a missing key" || ok "lockBehavior check rejects a missing key"
+unset _yml _bad
 rp_if="$(line 'if eq(parameters.releasePrechecksOnly, true)')"
 dp_if="$(line 'if ne(parameters.releasePrechecksOnly, true)')"
 rp_job="$(line '- deployment: releasePrechecks')"
