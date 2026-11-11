@@ -58,7 +58,7 @@ public class StoresControllerTypedErrorTests
     {
         await SeedAsync(context => SeedStoreAsync(context, StoreAId, "typederr-gone"));
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.SelfSignupOpenConfig);
         using var client = factory.CreateClient();
         SetAuthorization(client, StoreAId);
 
@@ -84,7 +84,7 @@ public class StoresControllerTypedErrorTests
     {
         await _fixture.ResetDatabaseAsync();
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.SelfSignupOpenConfig);
         using var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/api/stores/register", new CreateStoreDto
@@ -109,7 +109,7 @@ public class StoresControllerTypedErrorTests
     {
         await SeedAsync(context => SeedStoreAsync(context, StoreAId, "typederr-dup"));
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.SelfSignupOpenConfig);
         using var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/api/stores/register", new CreateStoreDto
@@ -165,7 +165,7 @@ public class StoresControllerTypedErrorTests
             await SeedStoreAsync(context, StoreBId, "typederr-update-b");
         });
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.SelfSignupOpenConfig);
         using var client = factory.CreateClient();
         SetAuthorization(client, StoreAId);
 
@@ -184,7 +184,7 @@ public class StoresControllerTypedErrorTests
     {
         await SeedAsync(context => SeedStoreAsync(context, StoreAId, "typederr-select"));
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.SelfSignupOpenConfig);
         using var client = factory.CreateClient();
         SetAuthorization(client, StoreAId);
 
@@ -205,7 +205,7 @@ public class StoresControllerTypedErrorTests
             await SeedProductAsync(context);
         });
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.SelfSignupOpenConfig);
         using var client = factory.CreateClient();
         SetAuthorization(client, StoreAId);
 
@@ -222,7 +222,7 @@ public class StoresControllerTypedErrorTests
     {
         await SeedAsync(context => SeedStoreAsync(context, StoreAId, "typederr-price"));
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.SelfSignupOpenConfig);
         using var client = factory.CreateClient();
         SetAuthorization(client, StoreAId);
 
@@ -261,7 +261,7 @@ public class StoresControllerTypedErrorTests
     // (401) before reaching the controller, so these tests stub the store-activity
     // gate open; InactiveStoreAuthTests covers the gate itself.
     private WebApplicationFactory<Program> CreateFactoryIgnoringStoreActivity() =>
-        new IntegrationTestFactory(_fixture.ConnectionString).WithWebHostBuilder(builder =>
+        new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.SelfSignupOpenConfig).WithWebHostBuilder(builder =>
             builder.ConfigureServices(services =>
                 services.AddScoped<IStoreActivityChecker, AlwaysActiveStoreChecker>()));
 

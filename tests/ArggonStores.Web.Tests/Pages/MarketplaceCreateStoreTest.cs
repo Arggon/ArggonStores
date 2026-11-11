@@ -29,6 +29,7 @@ public class MarketplaceCreateStoreTest : BunitContext
                 TermsSha256 = "abc",
                 DpaSha256 = "def",
                 CheckboxLabelVersion = "2026-10-28-checkbox-v1",
+                SelfSignupOpen = true,
             });
         Services.AddSingleton(_storeService.Object);
         Services.AddSingleton<IMarketplaceClientService>(Mock.Of<IMarketplaceClientService>());
@@ -94,6 +95,83 @@ public class MarketplaceCreateStoreTest : BunitContext
         Assert.True(n >= 2, $"Expected AcceptTerms/AcceptDpa checkboxes, found {n}");
         for (var i = 0; i < n; i++)
             cut.FindAll("input[type=checkbox]")[i].Change(true);
+    }
+
+    // ── Release gate (task-release-merchant-agreement-draft-gate) ──
+
+    private void SetupAgreementVersions(bool selfSignupOpen) =>
+        _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MerchantAgreementCurrentVersionsDto
+            {
+                TermsVersion = "2026-10-28-draft-744",
+                DpaVersion = "2026-10-28-draft-744",
+                Locale = "es-AR",
+                TermsSha256 = "abc",
+                DpaSha256 = "def",
+                CheckboxLabelVersion = "2026-10-28-checkbox-v1",
+                SelfSignupOpen = selfSignupOpen,
+            });
+
+    [Fact]
+    public void Render_ShowsClosedNotice_AndNoForm_WhenServerReportsSelfSignupClosed()
+    {
+        SetupAgreementVersions(selfSignupOpen: false);
+
+        var cut = Render<CreateStore>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid=signup-closed]")));
+        Assert.Contains("El alta de tiendas todavía no está abierta", cut.Markup);
+        Assert.Contains("todavía son borradores y no están vigentes", cut.Markup);
+        Assert.Contains(@"href=""/acuerdo""", cut.Markup);
+        Assert.Contains(@"href=""/dpa""", cut.Markup);
+        Assert.Empty(cut.FindAll("input"));
+        Assert.Empty(cut.FindAll("button"));
+        Assert.DoesNotContain("Información de la tienda", cut.Markup);
+        _storeService.Verify(
+            s => s.RegisterStoreAsync(It.IsAny<CreateStoreDto>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public void Render_ShowsClosedNotice_WhenServerOmitsSelfSignupOpen()
+    {
+        // An older server without the field deserializes SelfSignupOpen=false: fail-closed.
+        _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MerchantAgreementCurrentVersionsDto { TermsVersion = "t", DpaVersion = "d" });
+
+        var cut = Render<CreateStore>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid=signup-closed]")));
+    }
+
+    [Fact]
+    public void Render_KeepsForm_WhenAgreementVersionsCannotLoad()
+    {
+        _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("offline"));
+
+        var cut = Render<CreateStore>();
+
+        Assert.Empty(cut.FindAll("[data-testid=signup-closed]"));
+        Assert.Contains("Información de la tienda", cut.Markup);
+    }
+
+    [Fact]
+    public void Submit_SwitchesToClosedNotice_WhenRegisterReturnsSelfSignupClosed()
+    {
+        _storeService
+            .Setup(s => s.RegisterStoreAsync(It.IsAny<CreateStoreDto>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ArggonStores.Web.Models.ApiException(
+                400,
+                $$"""{"type":"about:blank","title":"Bad Request","status":400,"detail":"cerrado","code":"{{MerchantAgreementErrorCodes.SelfSignupClosed}}"}""",
+                "Bad Request"));
+        var cut = RenderAndFillStep1();
+        AdvanceToConfirm(cut);
+
+        cut.FindAll("button").First(b => b.TextContent.Contains("Empezar mi prueba", StringComparison.Ordinal)).Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid=signup-closed]")));
+        Assert.DoesNotContain("cerrado", cut.Find("[data-testid=signup-closed]").TextContent);
     }
 
     [Fact]
@@ -184,6 +262,7 @@ public class MarketplaceCreateStoreTest : BunitContext
                 TermsSha256 = "abc",
                 DpaSha256 = "def",
                 CheckboxLabelVersion = "2026-10-28-checkbox-v1",
+                SelfSignupOpen = true,
             });
 
         var cut = RenderAndFillStep1();

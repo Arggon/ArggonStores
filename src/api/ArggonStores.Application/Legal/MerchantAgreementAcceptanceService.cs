@@ -46,6 +46,9 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
             TermsSha256 = terms.Sha256,
             DpaSha256 = dpa.Sha256,
             CheckboxLabelVersion = _options.CheckboxLabelVersion,
+            // Release gate (task-release-merchant-agreement-draft-gate): lets Create Store show
+            // the closed notice up front instead of failing on submit.
+            SelfSignupOpen = _options.SelfSignupEnabled,
             TermsDocumentPath = loc == MerchantAgreementDocument.LocaleEn
                 ? "docs/en/legal/merchant-agreement.md"
                 : "docs/es-AR/legal/acuerdo-con-el-comercio.md",
