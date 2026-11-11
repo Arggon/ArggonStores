@@ -303,6 +303,7 @@ GOOD="$RU/$RR/providers/Microsoft.App/containerApps/api?api-version=x"
 wrefuses "other -g" containerapp show -g ArggonStoresProd -n api
 wrefuses "near-miss -g name" containerapp show -g "${RR}x" -n api
 wrefuses "two -g (rehearsal then prod)" containerapp ingress traffic set -g "$RR" -g ArggonStoresProd -n api
+wrefuses "two -g (prod first, then rehearsal; Reviewer #1306 N2)" containerapp ingress traffic set -g ArggonStoresProd -g "$RR" -n api
 wrefuses "--resource-group space form even with rehearsal RG" containerapp show --resource-group "$RR" -n api
 wrefuses "--resource-group=X plus rehearsal -g" containerapp show --resource-group=ArggonStoresProd -g "$RR" -n api
 wrefuses "--resource-group= rehearsal RG" containerapp show --resource-group="$RR" -n api
@@ -383,6 +384,43 @@ wrefuses "standalone @file with --subscription= after decoy rehearsal -g" contai
 wrefuses "-g @file as the option value" containerapp show -g @"$ATDIR/rg" -n api
 wrefuses "--url @file as the option value" rest --method get --url @"$ATDIR/rg"
 wallows "legit command with no @ token still passes" containerapp show -g "$RR" -n api --query id -o tsv
+# Reviewer #1306 M1: the helper's own PATCH sends --body @<file>; that one @ value
+# (and --body=@<file>) must reach az. An @ token anywhere else stays refused.
+printf '%s\n' '{"properties":{}}' > "$ATDIR/patch.json"
+[ "$(wr rest --method patch --url "$GOOD" --body @"$ATDIR/patch.json" -o none)" = 0 ] \
+  && grep -Fqx "REAL rest --method patch --url $GOOD --body @$ATDIR/patch.json -o none" "$T/wraplog" \
+  && ok "rehearsal 7d wrapper allows: the helper's exact PATCH argv (rest --method patch --url <rehearsal> --body @file -o none)" \
+  || ko "rehearsal 7d wrapper allows: the helper's exact PATCH argv (rest --method patch --url <rehearsal> --body @file -o none)"
+grep -Fq -- '--body @"$tmp/patch.json" -o none' "$ROOT/scripts/deploy/api-revision-rollout.sh" \
+  && ok "helper still sends the PATCH as rest --method patch --url ... --body @\"\$tmp/patch.json\" -o none (the argv pinned above)" \
+  || ko "helper PATCH argv changed: update the M1 wrapper test"
+wallows "--body=@file equals form" rest --method patch --url "$GOOD" --body=@"$ATDIR/patch.json" -o none
+wrefuses "--url @x (only --body may take @)" rest --method patch --url @x --body @"$ATDIR/patch.json"
+wrefuses "--resource-group @x" containerapp show --resource-group @x -g "$RR" -n api
+wrefuses "-o @x" rest --method patch --url "$GOOD" -o @x
+wrefuses "--query @x" containerapp show -g "$RR" -n api --query @x
+wrefuses "--query=@x (equals form, not --body)" containerapp show -g "$RR" -n api --query=@x
+wrefuses "--headers=@x (equals form, not --body)" rest --method patch --url "$GOOD" --headers=@x
+wrefuses "--method @x" rest --method @x --url "$GOOD"
+wrefuses "standalone @file after a valid --body @file" rest --method patch --url "$GOOD" --body @"$ATDIR/patch.json" @"$ATDIR/rg"
+wrefuses "--body given twice" rest --method patch --url "$GOOD" --body @"$ATDIR/patch.json" --body @"$ATDIR/rg"
+wrefuses "--body and --body= given together" rest --method patch --url "$GOOD" --body @"$ATDIR/patch.json" --body=@"$ATDIR/rg"
+wrefuses "--body @file with a prod URL (the URL anchor still applies)" rest --method patch --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api" --body @"$ATDIR/patch.json"
+wrefuses "dangling --body" rest --method patch --url "$GOOD" --body
+# Mutation M1: a copy without the --body allowance refuses the helper's PATCH (rc 97),
+# so the positive above is what proves the allowance. The worktree runbook is not mutated.
+cp -p "$T/az-nodeact" "$T/az-nodeact-mut-m1"
+if grep -Fq '[ "$skip" = body ] || no "$@"' "$T/az-nodeact-mut-m1"; then
+  sed -i 's/\[ "\$skip" = body \] || no "\$@"/no "$@"/' "$T/az-nodeact-mut-m1"
+  : > "$T/wraplog"
+  if [ "$(PATH="$T/bin-real:/usr/bin:/bin" bash "$T/az-nodeact-mut-m1" rest --method patch --url "$GOOD" --body @"$ATDIR/patch.json" -o none 2>/dev/null; echo $?)" = 97 ] && [ ! -s "$T/wraplog" ]; then
+    ok "rehearsal 7d wrapper M1 mutation: without the --body allowance the helper's PATCH is refused (rc 97)"
+  else
+    ko "rehearsal 7d wrapper M1 mutation: without the --body allowance the helper's PATCH must be refused"
+  fi
+else
+  ko "rehearsal 7d wrapper M1 mutation: extracted wrapper lacks the --body allowance to remove"
+fi
 # Mutation: a copy of the wrapper with only the @-token check removed must let
 # the standalone @file cases through to az. The worktree runbook is not mutated.
 cp -p "$T/az-nodeact" "$T/az-nodeact-mut"
@@ -416,6 +454,8 @@ wrefuses "az rest URL with %2e%2e encoded dot segments" rest --method get --url 
 wrefuses "az rest URL with %2E uppercase encoded dots" rest --method get --url "$RU/$RR/providers/%2E%2E/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
 wrefuses "az rest URL with mixed-case %2F slash encoding" rest --method get --url "$RU/$RR%2Fproviders%2f../ArggonStoresProd/providers/Microsoft.App/containerApps/api"
 wrefuses "az rest URL with backslash" rest --method get --url "${GOOD}\\x"
+# Reviewer #1306 N1: passes the /providers/ anchor and has no /../, so only the %2f check catches it.
+wrefuses "az rest URL with ..%2f encoded slashes only (%2f check alone)" rest --method get --url "$RU/$RR/providers/..%2f..%2fArggonStoresProd/providers/x"
 wallows "az rest legit rehearsal URL still passes after L4 checks" rest --method patch --url "$GOOD"
 # Mutation L4: a copy with only the dot-segment/encoding/backslash check removed
 # must let the /../ smuggle through to az (the rehearsal-RG anchor still matches).
@@ -449,11 +489,18 @@ wdeact() { # desc, args...
 wdeact "revision Deactivate" containerapp revision Deactivate -g "$RR" -n api --revision api--r1 -o none
 wdeact "Containerapp revision deactivate" Containerapp revision deactivate -g "$RR" -n api --revision api--r1 -o none
 wdeact "revision Deactivate mixed tokens" containerapp Revision Deactivate -g "$RR" -n api --revision api--r1 -o none
+# Reviewer #1306 N3: a leading option must not hide the deactivate (positional-token match).
+wdeact "leading -o none" -o none containerapp revision deactivate -g "$RR" -n api --revision api--r1
+wdeact "leading -n api" -n api containerapp revision deactivate -g "$RR" --revision api--r1 -o none
+wdeact "leading --output json, mixed case" --output json Containerapp Revision Deactivate -g "$RR" -n api --revision api--r1
+wdeact "options between the command tokens" containerapp -o none revision -g "$RR" deactivate -n api --revision api--r1
+wrefuses "leading --only-show-errors then deactivate (unlisted option, refused before az)" --only-show-errors containerapp revision deactivate -g "$RR" -n api --revision api--r1
+wallows "leading -o none with revision list --query deactivate (not the deactivate command)" -o none containerapp revision list -g "$RR" -n api --query deactivate
 # Mutation L5: a copy with lowercasing removed must let the mixed-case blocked
 # forms through to az. The worktree runbook is not mutated.
 cp -p "$T/az-nodeact" "$T/az-nodeact-mut-l5"
-if grep -Fq 'cmd=${a,,}' "$T/az-nodeact-mut-l5" && grep -Fq 'case "${al,,}"' "$T/az-nodeact-mut-l5"; then
-  sed -i 's/cmd=${a,,}/cmd=$a/; s/\[ "${a,,}" = rest \]/[ "$a" = rest ]/; s/case "${al,,}"/case "$al"/' "$T/az-nodeact-mut-l5"
+if grep -Fq 'cmd=${a,,}' "$T/az-nodeact-mut-l5" && grep -Fq 'pos="$pos ${a,,}"' "$T/az-nodeact-mut-l5"; then
+  sed -i 's/cmd=${a,,}/cmd=$a/; s/\[ "${a,,}" = rest \]/[ "$a" = rest ]/; s/pos="$pos ${a,,}"/pos="$pos $a"/' "$T/az-nodeact-mut-l5"
   wr_mut_l5() { : > "$T/wraplog"; PATH="$T/bin-real:/usr/bin:/bin" bash "$T/az-nodeact-mut-l5" "$@" 2>"$T/wraperr"; echo $?; }
   mut5=1
   if [ "$(wr_mut_l5 ACCOUNT show -g "$RR")" != 0 ] || [ ! -s "$T/wraplog" ]; then mut5=0; fi

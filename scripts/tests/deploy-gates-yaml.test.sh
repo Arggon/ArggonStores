@@ -182,12 +182,15 @@ printf '%s\n' "$W" | grep -Fq -- '-g?*|-u?*' \
   && printf '%s\n' "$W" | grep -Fq 'case "$a" in @*) no "$@"' \
   && printf '%s\n' "$W" | grep -Fq 'cmd=${a,,}' \
   && printf '%s\n' "$W" | grep -Fq '"${a,,}" = rest' \
-  && printf '%s\n' "$W" | grep -Fq 'case "${al,,}"' \
+  && printf '%s\n' "$W" | grep -Fq 'pos="$pos ${a,,}"' \
+  && printf '%s\n' "$W" | grep -Fq 'case "$pos " in " containerapp revision deactivate "*)' \
+  && printf '%s\n' "$W" | grep -Fq '[ "$skip" = body ] || no "$@"' \
+  && printf '%s\n' "$W" | grep -Fq -- '--*=@*) no "$@"' \
   && printf '%s\n' "$W" | grep -Fq "%2e" \
   && printf '%s\n' "$W" | grep -Fq '%2f' \
   && printf '%s\n' "$W" | grep -Fq "'/./'" \
   && printf '%s\n' "$W" | grep -Fq "'/../'" \
-  && ok "rehearsal 7d wrapper: allowlists exact long flags, refuses attached -g/-u and unlisted --*, account|login|logout, anchors az rest to ARM /providers/, refuses any argv token starting with @, lowercases command tokens (L5), and refuses rest URL dot-segments/%2e/%2f/backslash (L4)" || ko "rehearsal 7d wrapper pins"
+  && ok "rehearsal 7d wrapper: allowlists exact long flags, refuses attached -g/-u and unlisted --*, account|login|logout, anchors az rest to ARM /providers/, refuses any argv token starting with @ except one --body value (M1), withholds deactivate on positional tokens (N3), lowercases command tokens (L5), and refuses rest URL dot-segments/%2e/%2f/backslash (L4)" || ko "rehearsal 7d wrapper pins"
 # G7 releasePrechecksOnly: slim production job, mutually exclusive with deploy.
 grep -A6 -E -- "- name: releasePrechecksOnly$CR?\$" "$Y" | grep -q 'type: boolean' \
   && grep -A6 -E -- "- name: releasePrechecksOnly$CR?\$" "$Y" | grep -Eq "default: false$CR?\$" \

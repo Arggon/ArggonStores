@@ -240,6 +240,11 @@ and `revision Deactivate` is withheld like `deactivate`). It accepts
 and refuses a URL that contains `/./`, `/../`, a trailing `/.` or `/..` segment,
 `%2e`/`%2f` (any case), or a backslash (az's urllib3 would otherwise normalize
 those past the rehearsal-RG anchor).
+It refuses any argv token that starts with `@` (az expands `@file` before parsing), and any
+`--option=@...`, except the value of a single `--body` (`--body @<path>` or `--body=@<path>`),
+which is how the helper sends the PATCH body; a second `--body` is refused. The deactivate is
+withheld by the command tokens alone, so a leading option (`-o none containerapp revision
+deactivate ...`) is still withheld.
 It passes every other call to the real az, so the
 PATCH is real and verified and only the deactivate fails, which is the state a failed deactivate or
 an errored PATCH leaves. The RG is checked first; nothing is restored unless it is the rehearsal RG:
@@ -256,16 +261,20 @@ cat > "$APPDIR/az-nodeact" <<'WRAP'
 # Rehearsal 7d only: every call must target rg-arggon-rehearsal-1280; the deactivate is withheld.
 R=rg-arggon-rehearsal-1280
 no() { echo "az-nodeact: refused, not $R: $1 $2" >&2; exit 97; }
-cmd= rest=0 g=0 gv= url= skip=
+cmd= rest=0 g=0 gv= url= skip= body=0 pos=
 for a in "$@"; do
-  # Security #1306 P3-3: az (knack) expands a standalone @file token before
-  # parsing, so refuse any argv token that starts with @ (including values).
-  case "$a" in @*) no "$@" ;; esac
   if [ -n "$skip" ]; then
+    # Reviewer #1306 M1: the one @ token allowed is the value right after --body
+    # (the helper's `--body @"$tmp/patch.json"`); knack replaces it with the file
+    # content as that single value. An @ value of any other option is refused.
+    case "$a" in @*) [ "$skip" = body ] || no "$@" ;; esac
     case "$skip" in g) g=$((g+1)); gv=$a ;; url) url=$a ;; esac
     skip=
     continue
   fi
+  # Security #1306 P3-3: az (knack) expands a standalone @file token before
+  # parsing, so refuse any other argv token that starts with @.
+  case "$a" in @*) no "$@" ;; esac
   # Security #1306 P3-1 / Reviewer L1: only exactly one space-form -g <RG> may
   # name a resource group. Concatenated short-option values (-gX/-uX, including =) are refused.
   # Long options are an exact allowlist; any other --* (unique-prefix / --ids /
@@ -278,8 +287,11 @@ for a in "$@"; do
     -o|-n) skip=val ;;
     --url|--uri) skip=url ;;
     --url=*|--uri=*) url=${a#*=} ;;
-    --output|--query|--method|--body|--headers|--name|--revision|--revision-weight|--yaml) skip=val ;;
-    --output=*|--query=*|--method=*|--body=*|--headers=*|--name=*|--revision=*|--revision-weight=*|--yaml=*) ;;
+    --body) body=$((body+1)); skip=body ;;
+    --body=*) body=$((body+1)) ;;
+    --*=@*) no "$@" ;;
+    --output|--query|--method|--headers|--name|--revision|--revision-weight|--yaml) skip=val ;;
+    --output=*|--query=*|--method=*|--headers=*|--name=*|--revision=*|--revision-weight=*|--yaml=*) ;;
     --*) no "$@" ;;
     -) ;;
     *)
@@ -287,10 +299,14 @@ for a in "$@"; do
       # tokens in lowercase (cmd, rest, and the deactivate check below).
       [ -n "$cmd" ] || cmd=${a,,}
       [ "${a,,}" = rest ] && rest=1
+      # Reviewer #1306 N3: positional (command) tokens only, so a leading
+      # option such as -o none or -n api can't hide the deactivate.
+      pos="$pos ${a,,}"
       ;;
   esac
 done
 [ -z "$skip" ] || no "$@"
+[ "$body" -le 1 ] || no "$@"
 case "$cmd" in account|login|logout) no "$@" ;; esac
 if [ "$rest" = 1 ]; then
   # Reviewer #1306 L4: urllib3 normalizes /./, /../, %2e/%2f and backslash, so refuse them.
@@ -301,9 +317,9 @@ if [ "$rest" = 1 ]; then
 else
   [ "$g" -eq 1 ] && [ "$gv" = "$R" ] || no "$@"
 fi
-# Reviewer #1306 L5: withhold deactivate case-insensitively.
-al="$*"
-case "${al,,}" in "containerapp revision deactivate "*) echo "az-nodeact: deactivate withheld (rehearsal 7d)" >&2; exit 1 ;; esac
+# Reviewer #1306 L5/N3: withhold deactivate case-insensitively, matched on the
+# positional tokens wherever the options sit.
+case "$pos " in " containerapp revision deactivate "*) echo "az-nodeact: deactivate withheld (rehearsal 7d)" >&2; exit 1 ;; esac
 exec az "$@"
 WRAP
 chmod 700 "$APPDIR/az-nodeact"
