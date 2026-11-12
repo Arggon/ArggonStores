@@ -1116,6 +1116,21 @@ stages:
                       # not defined ADO passes the literal "$(TAXES_ENABLED)"; deploy-prod.sh
                       # ignores anything but true/false, so prod keeps its current value.
                       TAXES_ENABLED: $(TAXES_ENABLED)
+                      # Durable email/billing config (task-email-billing-config-durable-deploy):
+                      # non-secret values from the arggonstores-prod variable group. The AppHost is
+                      # authoritative for the API Container App env, so these must be in the group
+                      # on every deploy (a manual `az containerapp update` is wiped). deploy-prod.sh
+                      # forwards only the ones that are set; an undefined variable arrives as the
+                      # literal "$(NAME)" and is ignored, so prod stays Off/unchanged by default.
+                      EMAIL_PROVIDER: $(EMAIL_PROVIDER)
+                      EMAIL_ACS_ENDPOINT: $(EMAIL_ACS_ENDPOINT)
+                      EMAIL_FROM_ADDRESS: $(EMAIL_FROM_ADDRESS)
+                      EMAIL_FROM_DISPLAY_NAME: $(EMAIL_FROM_DISPLAY_NAME)
+                      # Named EMAIL_AZURE_CLIENT_ID on purpose: setting AZURE_CLIENT_ID in the
+                      # deploy step env could steer DefaultAzureCredential/az inside `aspire deploy`.
+                      EMAIL_AZURE_CLIENT_ID: $(AZURE_CLIENT_ID)
+                      BILLING_ACUSE_EMAIL_DELIVERY_ENABLED: $(BILLING_ACUSE_EMAIL_DELIVERY_ENABLED)
+                      BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED: $(BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED)
                       # Zero-percent API rollout (#1280, Architect H1/H2): from the queue-time
                       # parameters only; this explicit mapping also shadows any variable-group value.
                       API_REVISION_ROLLOUT: '${{ parameters.apiRevisionRollout }}'

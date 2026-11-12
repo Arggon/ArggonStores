@@ -14,8 +14,11 @@ public static class AcuseEmailTemplates
     public const string EmbeddedResourceName =
         "ArggonStores.Application.Billing.Constancia.acuse-pedido.es-AR.md";
 
-    /// <summary>Default relative path for Mi suscripción deep link.</summary>
-    public const string DefaultMiSuscripcionPath = "/app/billing/subscription";
+    /// <summary>
+    /// Default relative path for the Mi suscripción deep link. Must match the SPA route declared by
+    /// <c>@page "/inventory/subscription"</c> in Pages/Subscription.razor.
+    /// </summary>
+    public const string DefaultMiSuscripcionPath = "/inventory/subscription";
 
     /// <summary>Base key (attempt 0). Architect H8: Failed retries use <see cref="IdempotencyKeyFor(string,string,int)"/>.</summary>
     public static string IdempotencyKeyFor(string tramiteId, string kind) =>
