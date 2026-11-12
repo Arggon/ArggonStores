@@ -512,6 +512,55 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         }
     }
 
+    [Fact]
+    public async Task ClaimPendingAsync_DoesNotClaimNotInvoiceableHooks()
+    {
+        // #1266 ops resolution: a closed (NotInvoiceable) hook is terminal and never claimable.
+        var pendingId = await SeedHookAsync("pay-outbox-pending-closed-pair", 30.00m);
+        var closedId = await SeedHookAsync("pay-outbox-closed", 40.00m);
+        await using (var db = _fixture.CreateContext())
+        {
+            var hook = await db.SubscriptionInvoiceHooks.SingleAsync(h => h.Id == closedId);
+            hook.MarkNeedsReceptor("OUTSIDE_CBTEFCH_WINDOW", Now);
+            hook.CloseAsNotInvoiceable(Now);
+            await db.SaveChangesAsync();
+        }
+
+        await using var context = CreateTenantContext(out var tenant);
+        var outbox = NewOutbox(context, new FakeTimeProvider(Now), tenant);
+        using (tenant.RunAsPlatform("test-outbox-skips-not-invoiceable"))
+        {
+            var claimed = (await outbox.ClaimPendingAsync(10)).Select(c => c.HookId).ToList();
+            Assert.Contains(pendingId, claimed);
+            Assert.DoesNotContain(closedId, claimed);
+        }
+    }
+
+    [Fact]
+    public async Task ClaimPendingAsync_CarriesAuditedInvoiceDateOverride()
+    {
+        // #1266 ops re-date: the claim exposes the override so the worker/processor use it as the
+        // CbteFch basis instead of the (out-of-window) CreatedAt-derived ART date.
+        var overrideDate = new DateOnly(2026, 11, 6);
+        var hookId = await SeedHookAsync("pay-outbox-redated", 40.00m);
+        await using (var db = _fixture.CreateContext())
+        {
+            var hook = await db.SubscriptionInvoiceHooks.SingleAsync(h => h.Id == hookId);
+            hook.MarkNeedsReceptor("OUTSIDE_CBTEFCH_WINDOW", Now);
+            hook.RequeueWithInvoiceDate(overrideDate, Now);
+            await db.SaveChangesAsync();
+        }
+
+        await using var context = CreateTenantContext(out var tenant);
+        var outbox = NewOutbox(context, new FakeTimeProvider(Now), tenant);
+        using (tenant.RunAsPlatform("test-outbox-claim-override"))
+        {
+            var claim = Assert.Single(await outbox.ClaimPendingAsync(10));
+            Assert.Equal(hookId, claim.HookId);
+            Assert.Equal(overrideDate, claim.InvoiceDateOverride);
+        }
+    }
+
     private async Task SeedB0PlanAsync()
     {
         await using var db = _fixture.CreateContext();

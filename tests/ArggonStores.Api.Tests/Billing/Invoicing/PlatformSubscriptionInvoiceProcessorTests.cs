@@ -26,14 +26,18 @@ public class PlatformSubscriptionInvoiceProcessorTests
     private const string PaymentId = "pay-974c-1";
     private const string IssuerCuit = "20111111112";
 
-    private static PlatformSubscriptionInvoiceHookClaim NewClaim(decimal amountArs = 1234.56m, DateTime? createdAtUtc = null) => new(
+    private static PlatformSubscriptionInvoiceHookClaim NewClaim(
+        decimal amountArs = 1234.56m,
+        DateTime? createdAtUtc = null,
+        DateOnly? invoiceDateOverride = null) => new(
         HookId: Guid.NewGuid(),
         StoreId: StoreId,
         StoreSubscriptionId: SubscriptionId,
         AuthorizedPaymentId: PaymentId,
         AmountArs: amountArs,
         CreatedAtUtc: createdAtUtc ?? Now,
-        LeaseUntilUtc: Now.AddMinutes(5));
+        LeaseUntilUtc: Now.AddMinutes(5),
+        InvoiceDateOverride: invoiceDateOverride);
 
     private static PlatformSubscriptionInvoiceContext NewContext() => new(
         SubscriptionChargeId: ChargeId,
@@ -517,6 +521,26 @@ public class PlatformSubscriptionInvoiceProcessorTests
         Assert.Equal(1, gateway.RequestCaeCalls);
         Assert.Equal(lastAuth, Assert.Single(gateway.Requests).CbteFch);
         Assert.Equal(91, store.Invoices.Single().CondicionIvaReceptorId);
+    }
+
+    [Fact]
+    public async Task AutoIssue_TreatsAuditedInvoiceDateOverride_AsTheCbteFchBasis()
+    {
+        // #1266 ops re-date: the hook's CreatedAt is 20 days old (outside the window), but the
+        // audited override is today's ART date, so the processor issues with it (no backdating).
+        var hookCreated = new DateTime(2026, 11, 3, 15, 0, 0, DateTimeKind.Utc);
+        var now = new DateTime(2026, 11, 23, 15, 0, 0, DateTimeKind.Utc);
+        var overrideDate = PlatformCbteFchWindow.ToIssueDate(now);
+        var claim = NewClaim(createdAtUtc: hookCreated, invoiceDateOverride: overrideDate);
+        var (processor, outbox, store, gateway, _) = NewHarness(PlatformIssuingMode.AutomatedRece, now: now);
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+        Assert.Equal(overrideDate, claimed.InvoiceDateOverride);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Issued, await processor.ProcessAsync(claimed));
+
+        Assert.Equal(1, gateway.RequestCaeCalls);
+        Assert.Equal(overrideDate, Assert.Single(gateway.Requests).CbteFch);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Authorized, store.Invoices.Single().Status);
     }
 
     [Fact]
