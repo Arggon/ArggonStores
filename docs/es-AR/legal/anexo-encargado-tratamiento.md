@@ -2,7 +2,7 @@
 
 > **Borrador — no vigente en producción.** Sujeto a revisión de un abogado matriculado. No publica ni vincula hasta que Legal lo revise y se apruebe para publicación.
 >
-> Versión de borrador: `2026-10-31-draft-2`. Última actualización: 31/10/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-11-12-draft-3`. Última actualización: 12/11/2026 (America/Buenos_Aires).
 >
 > Anexo del [Acuerdo con el Comercio](acuerdo-con-el-comercio.md). Norma: Ley 25.326 art. 25; Decreto 1558/2001 art. 25; Res. AAIP 47/2018 (medidas recomendadas); Res. AAIP 198/2023 (cláusulas modelo de transferencia).
 
@@ -81,7 +81,7 @@ El Comercio autoriza los siguientes subencargados actuales:
 | Subencargado | Función | Ubicación / nota |
 |---|---|---|
 | **Mercado Pago** (MercadoLibre) | Procesamiento de pagos de compradores hacia la cuenta del Comercio; vinculación por tienda; avisos de pago | Argentina / infraestructura de Mercado Pago. ArggonStores no almacena número de tarjeta ni código de seguridad. |
-| **Microsoft Azure** | Alojamiento (aplicación, base de datos y contenedores). Región de producción: **Brazil South** (Brasil) | Brasil **no** figura en la lista argentina de países con nivel adecuado. Transferencia internacional (art. 12): este Anexo, las cláusulas de la Res. AAIP 198/2023 y/o de la Disp. 60-E/2016 Anexo II, junto al acuerdo de tratamiento de datos de Microsoft aplicable al alojamiento. |
+| **Microsoft Azure** | Alojamiento (aplicación, base de datos y contenedores). Regiones de producción: **Brazil South** (Brasil) para la aplicación/contenedores y **Chile Central** (Chile) para la base de datos PostgreSQL (ADR-0013) | Brasil **no** figura en la lista argentina de países con nivel adecuado. Transferencia internacional (art. 12): este Anexo, las cláusulas de la Res. AAIP 198/2023 y/o de la Disp. 60-E/2016 Anexo II, junto al acuerdo de tratamiento de datos de Microsoft aplicable al alojamiento. |
 
 Si en el futuro ArggonStores incorpora un proveedor de correo transaccional u otro subencargado materialmente nuevo, lo agregará a esta lista con el aviso previo de este apartado.
 
@@ -91,11 +91,11 @@ ArggonStores avisará al Comercio **por correo electrónico** a la dirección re
 
 ## A.7 Transferencias internacionales
 
-7.1. El alojamiento en Azure Brazil South implica transferencia internacional de los datos del encargo.
+7.1. El alojamiento en Azure (Brazil South para la aplicación/contenedores; Chile Central para la base de datos PostgreSQL desde ADR-0013) implica transferencia internacional de los datos del encargo.
 
 7.2. Mecanismos previstos (provisionales, sujetos a revisión profesional antes de la publicación): (a) aceptación de este Anexo por El Comercio; (b) cláusulas contractuales tipo de la **Disp. DNPDP 60-E/2016 Anexo II** (prestación de servicios) y/o cláusulas modelo de la **Res. AAIP 198/2023** (que no derogan la Disp. 60-E/2016); (c) acuerdo de tratamiento de datos de Microsoft aplicable al alojamiento.
 
-7.3. El respaldo geográficamente redundante de la base de datos en producción **no está habilitado**. La región de datos permanece **Brazil South**. Si en el futuro se habilita un respaldo geográfico u otra región, deberá listarse aquí antes de activarla y avisarse a El Comercio como cambio de subencargado o de transferencia.
+7.3. El respaldo geográficamente redundante de la base de datos en producción **no está habilitado**. La aplicación/contenedores permanecen en **Brazil South**; la base de datos PostgreSQL está en **Chile Central** (ADR-0013). Si en el futuro se habilita un respaldo geográfico, deberá listarse aquí antes de activarlo y avisarse a El Comercio como cambio de subencargado o de transferencia.
 
 ---
 
