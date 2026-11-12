@@ -87,6 +87,38 @@ esac
 echo "POS_ORIGIN=$POS_ORIGIN"
 [ -z "$CORS_ADDITIONAL_ORIGINS" ] || echo "Additional CORS origins: $CORS_ADDITIONAL_ORIGINS"
 
+# Deploy guard (audit argonstores-com §6.2/N6): a SWA custom domain bound while PUBLIC_ORIGIN is
+# unset is the P0 state found on 2026-11-12: the apex serves the SPA, but Cors:AllowedOrigins only
+# has the SWA default origin, so every API call from the custom domain is rejected by CORS.
+# Read-only lookup, only when PUBLIC_ORIGIN did not move POS_ORIGIN off the SWA default. Warns
+# loudly instead of failing closed (the item leaves the stricter option to the team): a binding can
+# legitimately land before PUBLIC_ORIGIN during the cutover, and this guard is diagnostic. A failed
+# lookup warns and continues too, so an az hiccup never blocks a deploy from here.
+if [ "$POS_ORIGIN" = "$SWA_ORIGIN" ]; then
+  echo "== Guard: SWA custom domains vs PUBLIC_ORIGIN"
+  swa_default_host="$(printf '%s' "${SWA_ORIGIN#https://}" | tr '[:upper:]' '[:lower:]')"
+  if swa_bound="$(az staticwebapp hostname list -n arggonstores-pos -g "$RG" --query "[].name" -o tsv 2>/dev/null)"; then
+    swa_custom=""
+    for h in $(printf '%s' "$swa_bound" | tr '[:upper:]' '[:lower:]'); do
+      # Only DNS-shaped hostnames reach the log (no raw lookup output): anything else is reported
+      # without its value so a crafted string can't inject an Azure Pipelines logging command.
+      case "$h" in
+        "$swa_default_host") ;;
+        ''|*[!a-z0-9.-]*|.*|*.) echo "##vso[task.logissue type=warning]The SWA custom-domain list returned an entry that is not a host name; it was not checked (value not printed)." ;;
+        *) swa_custom="$swa_custom $h" ;;
+      esac
+    done
+    swa_custom="${swa_custom# }"
+    if [ -n "$swa_custom" ]; then
+      echo "##vso[task.logissue type=warning]SWA custom domain(s) bound ($swa_custom) while PUBLIC_ORIGIN is unset: a custom domain is serving the SPA but PUBLIC_ORIGIN is unset, so CORS rejects it (Cors:AllowedOrigins only has $SWA_ORIGIN). Set PUBLIC_ORIGIN=https://<custom-host> and redeploy, or unbind the domain."
+    else
+      echo "SWA custom domains: none bound besides the default host $swa_default_host"
+    fi
+  else
+    echo "##vso[task.logissue type=warning]Could not list custom domains on Static Web App arggonstores-pos while PUBLIC_ORIGIN is unset; the bound-custom-domain guard did not run (deploy continues)."
+  fi
+fi
+
 # API custom domain (domain step 2, docs/runbooks/public-origin.md). Optional, both or neither,
 # non-secret (variable group arggonstores-prod): API_CUSTOM_DOMAIN (e.g. api.arggonstores.com)
 # and API_CUSTOM_DOMAIN_CERTIFICATE (name of the managed certificate Gonzalo created for it in
