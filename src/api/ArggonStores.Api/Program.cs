@@ -298,6 +298,10 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.Receptor.IReceptorPr
     ArggonStores.Infrastructure.Billing.Receptor.ReceptorProfileRepository>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Receptor.IReceptorProfileService,
     ArggonStores.Application.Billing.Receptor.ReceptorProfileService>();
+// #1266 ops visibility + audited resolution for parked NeedsReceptor hooks (PlatformAdmin,
+// Billing:PlatformInvoiceOpsEnabled default off; never issues by itself).
+builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.Ops.IPlatformInvoiceOpsService,
+    ArggonStores.Application.Billing.Invoicing.Ops.PlatformInvoiceOpsService>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformFiscalIssuerResolver,
     ArggonStores.Infrastructure.Billing.Invoicing.PlatformFiscalIssuerResolver>();
 builder.Services.Configure<ArggonStores.Application.Billing.CorsOriginOptions>(
