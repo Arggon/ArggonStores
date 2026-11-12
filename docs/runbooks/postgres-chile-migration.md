@@ -27,7 +27,7 @@ different name only if it is still globally available; update every `PG_SERVER`/
 - [ ] Legal: inventory and consent notice updated by the infrastructure PR; **DPA/Annex A version bump merged** (`task-legal-dpa-chile-central`) — required before activation by Annex 7.3.
 - [ ] A recent on-demand backup of the Brazil South server and its PITR timestamp recorded (UTC and ART).
 - [ ] The deploy principal (`arggonstores-prod-azure` service connection, `github-actions-arggonstores`) will be added as an Entra admin on the new server.
-- [ ] The API/Automation variables below will be changed only at step 6.
+- [ ] Variable group `arggonstores-prod` values prepared (`PG_SERVER=postgres-cl-arggonstores`, `POSTGRES_EXISTING_SERVER=postgres-cl-arggonstores`) and the new server started (Ready) — set them right before the cutover run.
 
 ## 1. Provision the Chile Central server (DONE 2026-11-12; idempotent re-apply below)
 
@@ -64,7 +64,33 @@ az postgres flexible-server microsoft-entra-admin create -g "$RG" -s "$SERVER" \
 az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv   # -> TOKEN
 ```
 
+
+## 3-5. Fast path (recommended for the window): pipeline `postgresCutover=true`
+
+The cutover data step is automated in `scripts/deploy/postgres-cutover.sh` and runs **inside the
+production deploy job** (Azure-hosted agent; the deploy principal is an Entra admin on both
+servers). It performs steps 3–5 below: freeze the API (deactivate active revisions), `pg_dump`
+Brazil South → `pg_restore` Chile Central, recreate `arggon_app` with the migration's grants,
+compare row counts of every public table and run `check-table-owners.sh` against the new server.
+On failure it reactivates the API; on success the API stays frozen and the following gates,
+migrations and `aspire deploy` bring it back up on the new database.
+
+Window procedure:
+
+1. Start `postgres-cl-arggonstores` (Ready) and set the variable group values (`PG_SERVER`,
+   `POSTGRES_EXISTING_SERVER`).
+2. Queue the manual `master` run of `Arggon.ArggonStores` with **`postgresCutover=true`** and
+   approve `production`. Keep `migrateOnly=false` (the step refuses to run with it).
+3. The run does: cutover data step → pending-migrations gate → table-owner gate → migrations →
+   `aspire deploy` (references the existing server) → smoke tests. Then follow step 6.4 for the
+   Automation schedule re-point and step 7/8 for rollback/cleanup.
+
+Manual fallback: steps 3–5 below, executed from an Azure-hosted shell with `PGPASSWORD=<Entra
+token>` (the same token/principal mechanics as `apply-migrations.sh`).
+
 ## 3. Freeze writes
+
+(Manual fallback; the pipeline fast path above does this automatically.)
 
 ```bash
 # Deactivate the only active revision: no serving revision -> 503 for the (beta) API.
@@ -72,7 +98,7 @@ PREV=$(az containerapp revision list -g ArggonStoresProd -n api --query "[?prope
 az containerapp revision deactivate -g ArggonStoresProd -n api --revision "$PREV"
 ```
 
-## 4. Logical migration (dump -> restore -> roles -> gates)
+## 4. Logical migration (dump -> restore -> roles -> gates) — manual fallback
 
 ```bash
 # Same Entra token mechanics as scripts/deploy/apply-migrations.sh: az account get-access-token
@@ -103,7 +129,7 @@ psql "$NEWCONN" -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -f
 psql "$NEWCONN" -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -v api_login=arggon_app -v strict=1 -f scripts/db/d3-owner-checks.sql
 ```
 
-## 5. Row-count sanity check (same statements both sides)
+## 5. Row-count sanity check (same statements both sides) — manual fallback
 
 Run `scripts/db/release-postchecks.sql` (or `count(*)` per user table) on old and new and compare
 before going further. Any mismatch -> stop and delete the new database/server, keep the old one.
