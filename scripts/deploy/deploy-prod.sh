@@ -87,6 +87,38 @@ esac
 echo "POS_ORIGIN=$POS_ORIGIN"
 [ -z "$CORS_ADDITIONAL_ORIGINS" ] || echo "Additional CORS origins: $CORS_ADDITIONAL_ORIGINS"
 
+# Deploy guard (audit argonstores-com §6.2/N6): a SWA custom domain bound while PUBLIC_ORIGIN is
+# unset is the P0 state found on 2026-11-12: the apex serves the SPA, but Cors:AllowedOrigins only
+# has the SWA default origin, so every API call from the custom domain is rejected by CORS.
+# Read-only lookup, only when PUBLIC_ORIGIN did not move POS_ORIGIN off the SWA default. Warns
+# loudly instead of failing closed (the item leaves the stricter option to the team): a binding can
+# legitimately land before PUBLIC_ORIGIN during the cutover, and this guard is diagnostic. A failed
+# lookup warns and continues too, so an az hiccup never blocks a deploy from here.
+if [ "$POS_ORIGIN" = "$SWA_ORIGIN" ]; then
+  echo "== Guard: SWA custom domains vs PUBLIC_ORIGIN"
+  swa_default_host="$(printf '%s' "${SWA_ORIGIN#https://}" | tr '[:upper:]' '[:lower:]')"
+  if swa_bound="$(az staticwebapp hostname list -n arggonstores-pos -g "$RG" --query "[].name" -o tsv 2>/dev/null)"; then
+    swa_custom=""
+    for h in $(printf '%s' "$swa_bound" | tr '[:upper:]' '[:lower:]'); do
+      # Only DNS-shaped hostnames reach the log (no raw lookup output): anything else is reported
+      # without its value so a crafted string can't inject an Azure Pipelines logging command.
+      case "$h" in
+        "$swa_default_host") ;;
+        ''|*[!a-z0-9.-]*|.*|*.) echo "##vso[task.logissue type=warning]The SWA custom-domain list returned an entry that is not a host name; it was not checked (value not printed)." ;;
+        *) swa_custom="$swa_custom $h" ;;
+      esac
+    done
+    swa_custom="${swa_custom# }"
+    if [ -n "$swa_custom" ]; then
+      echo "##vso[task.logissue type=warning]SWA custom domain(s) bound ($swa_custom) while PUBLIC_ORIGIN is unset: a custom domain is serving the SPA but PUBLIC_ORIGIN is unset, so CORS rejects it (Cors:AllowedOrigins only has $SWA_ORIGIN). Set PUBLIC_ORIGIN=https://<custom-host> and redeploy, or unbind the domain."
+    else
+      echo "SWA custom domains: none bound besides the default host $swa_default_host"
+    fi
+  else
+    echo "##vso[task.logissue type=warning]Could not list custom domains on Static Web App arggonstores-pos while PUBLIC_ORIGIN is unset; the bound-custom-domain guard did not run (deploy continues)."
+  fi
+fi
+
 # API custom domain (domain step 2, docs/runbooks/public-origin.md). Optional, both or neither,
 # non-secret (variable group arggonstores-prod): API_CUSTOM_DOMAIN (e.g. api.arggonstores.com)
 # and API_CUSTOM_DOMAIN_CERTIFICATE (name of the managed certificate Gonzalo created for it in
@@ -259,6 +291,15 @@ else
   fi
 fi
 rm -f "$hostlist_err"
+
+# Unexpanded ADO macro (audit N7): when MERCADOPAGO_REDIRECT_URI is not defined in the variable
+# group, Azure Pipelines substitutes the literal "$(MERCADOPAGO_REDIRECT_URI)". Treat that and ""
+# as unset (same guard as PUBLIC_ORIGIN above), BEFORE the Security-ruling-2 check and the
+# derivation below, so the callback is derived from the public API host instead of failing the
+# gate or deploying the literal as an invalid OAuth callback.
+case "${MERCADOPAGO_REDIRECT_URI:-}" in
+  ""|'$(MERCADOPAGO_REDIRECT_URI)') MERCADOPAGO_REDIRECT_URI="" ;;
+esac
 
 # Explicit MERCADOPAGO_REDIRECT_URI vs the public API host (Security ruling 2): the OAuth
 # __Host- nonce cookie is set on the host the SPA starts the flow on (the public API base), so
@@ -435,6 +476,44 @@ echo "== Deploy to Azure (aspire deploy)"
       echo "Tax kill-switch: Parameters__taxes-enabled=${tax_param[0]#*=}" ;;
     *) echo "Tax kill-switch: TAXES_ENABLED not set; API keeps its current default (taxes on)" ;;
   esac
+  # Durable email/billing config (task-email-billing-config-durable-deploy): the AppHost is
+  # authoritative for the API Container App env, so these values must come from the
+  # `arggonstores-prod` variable group on every deploy — a manual `az containerapp update` is
+  # wiped by the next `aspire deploy` (ArggonManager/docs/runbooks/payment-prod-verification.md).
+  # Pass a key ONLY when the group defines a usable value: unset, empty, or ADO's unexpanded
+  # "$(NAME)" literal is omitted, so the AppHost injects nothing and current behavior is unchanged.
+  # Booleans are normalized to lower-case true/false (any other value is ignored, keeping the
+  # fail-closed default); values themselves are never echoed.
+  email_param=()
+  case "${EMAIL_PROVIDER:-}" in ""|'$(EMAIL_PROVIDER)') EMAIL_PROVIDER="" ;; esac
+  [ -z "$EMAIL_PROVIDER" ] || email_param+=("Parameters__email_provider=$EMAIL_PROVIDER")
+  case "${EMAIL_ACS_ENDPOINT:-}" in ""|'$(EMAIL_ACS_ENDPOINT)') EMAIL_ACS_ENDPOINT="" ;; esac
+  [ -z "$EMAIL_ACS_ENDPOINT" ] || email_param+=("Parameters__email_acs_endpoint=$EMAIL_ACS_ENDPOINT")
+  case "${EMAIL_FROM_ADDRESS:-}" in ""|'$(EMAIL_FROM_ADDRESS)') EMAIL_FROM_ADDRESS="" ;; esac
+  [ -z "$EMAIL_FROM_ADDRESS" ] || email_param+=("Parameters__email_from_address=$EMAIL_FROM_ADDRESS")
+  case "${EMAIL_FROM_DISPLAY_NAME:-}" in ""|'$(EMAIL_FROM_DISPLAY_NAME)') EMAIL_FROM_DISPLAY_NAME="" ;; esac
+  [ -z "$EMAIL_FROM_DISPLAY_NAME" ] || email_param+=("Parameters__email_from_display_name=$EMAIL_FROM_DISPLAY_NAME")
+  # EMAIL_AZURE_CLIENT_ID (pipeline maps it from the group's AZURE_CLIENT_ID): the ACA env name is
+  # AZURE_CLIENT_ID, but the agent env must not set that name or it could steer the deploy identity.
+  case "${EMAIL_AZURE_CLIENT_ID:-}" in ""|'$(EMAIL_AZURE_CLIENT_ID)') EMAIL_AZURE_CLIENT_ID="" ;; esac
+  [ -z "$EMAIL_AZURE_CLIENT_ID" ] || email_param+=("Parameters__azure_client_id=$EMAIL_AZURE_CLIENT_ID")
+  acuse_email_flag=""
+  case "${BILLING_ACUSE_EMAIL_DELIVERY_ENABLED:-}" in
+    true|True|TRUE) acuse_email_flag="true" ;;
+    false|False|FALSE) acuse_email_flag="false" ;;
+    ""|'$(BILLING_ACUSE_EMAIL_DELIVERY_ENABLED)') ;;
+    *) echo "##vso[task.logissue type=warning]BILLING_ACUSE_EMAIL_DELIVERY_ENABLED is not true/false; leaving Billing:AcuseEmailDeliveryEnabled unset." ;;
+  esac
+  [ -z "$acuse_email_flag" ] || email_param+=("Parameters__billing_acuse_email_delivery_enabled=$acuse_email_flag")
+  constancia_email_flag=""
+  case "${BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED:-}" in
+    true|True|TRUE) constancia_email_flag="true" ;;
+    false|False|FALSE) constancia_email_flag="false" ;;
+    ""|'$(BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED)') ;;
+    *) echo "##vso[task.logissue type=warning]BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED is not true/false; leaving Billing:ConstanciaEmailDeliveryEnabled unset." ;;
+  esac
+  [ -z "$constancia_email_flag" ] || email_param+=("Parameters__billing_constancia_email_delivery_enabled=$constancia_email_flag")
+  [ "${#email_param[@]}" -eq 0 ] || echo "Durable email/billing config: ${#email_param[@]} parameter(s) from the variable group (values not printed)"
   # Transition CORS origins (PUBLIC_ORIGIN above): dashed key, read by the AppHost presence
   # guard (Parameters:cors-additional-origins). Not passed at all when PUBLIC_ORIGIN is unset.
   cors_param=()
@@ -447,14 +526,19 @@ echo "== Deploy to Azure (aspire deploy)"
   # Zero-percent rollout: dashed key, read by the AppHost presence guard. Not passed when off.
   rollout_param=()
   [ -z "$API_PREV_REVISION" ] || rollout_param=("Parameters__api-previous-revision=$API_PREV_REVISION" "Parameters__api-release-commit=$RUN_COMMIT")
+  # Billing email deep links (task-billing-email-deeplink-public-base): Billing:PublicAppBaseUrl
+  # makes the acuse/constancia "Mi suscripción" link absolute on the public origin (the SPA route
+  # is /inventory/subscription). POS_ORIGIN is the effective public origin in every mode (the SWA
+  # default origin or PUBLIC_ORIGIN), so it is always safe to pass.
   # #734: prod never migrates at API startup (replicas race, long migrations fail
   # health checks). Migrations are applied beforehand as a separate, explicit step
   # (docs/runbooks/migrate-before-deploy.md); the gate above enforces the ack. The
   # AppHost parameter is required, so pass false rather than omitting it.
   env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
     Parameters__postgres-existing-server="$POSTGRES_EXISTING_SERVER_VALUE" \
+    "Parameters__billing_public_app_base_url=$POS_ORIGIN" \
     Parameters__db_automigrate=false Parameters__db_seeddata=false \
-    "${tax_param[@]}" "${cors_param[@]}" "${domain_param[@]}" "${rollout_param[@]}" \
+    "${tax_param[@]}" "${email_param[@]}" "${cors_param[@]}" "${domain_param[@]}" "${rollout_param[@]}" \
     aspire deploy --environment production --non-interactive
 )
 

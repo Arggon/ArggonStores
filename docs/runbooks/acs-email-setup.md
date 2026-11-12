@@ -138,15 +138,50 @@ handles quota requests during the retirement period case by case.
 
 ### 5. App rollout (needs Gonzalo OK)
 
-Only after **PR #1180 has merged** (required step; see the gate above): set the contract above on the prod API Container App.
-Then send a smoke email to a team inbox and check the headers for SPF, DKIM and
-DMARC=pass.
+Only after **PR #1180 has merged** (required step; see the gate above).
+
+**Durable path: set the `arggonstores-prod` variable group, then deploy.** `aspire deploy`
+re-declares the API Container App env from the Aspire AppHost, so the AppHost is authoritative
+and a value set with `az containerapp update` is wiped by the next deploy
+([wipe statement](../../ArggonManager/docs/runbooks/payment-prod-verification.md): "A setting
+changed only with `az containerapp update` is wiped by the next deploy"). Do **not** edit the
+Container App env by hand. Set these non-secret variables in the **`arggonstores-prod`**
+variable group (Azure DevOps → Pipelines → Library) and run the pipeline's `deployProd` step
+(`deploy-prod.sh` forwards only the variables that are set; the AppHost injects only those, so
+an unset group leaves `Email__Provider=Off` and the flags off):
+
+| Variable group variable | API env var | Value |
+|---|---|---|
+| `EMAIL_PROVIDER` | `Email__Provider` | `Acs` |
+| `EMAIL_ACS_ENDPOINT` | `Email__Acs__Endpoint` | Bicep output `acsEndpoint` |
+| `EMAIL_FROM_ADDRESS` | `Email__FromAddress` | Bicep output `fromAddress` |
+| `EMAIL_FROM_DISPLAY_NAME` | `Email__FromDisplayName` | `ArggonStores` |
+| `AZURE_CLIENT_ID` | `EMAIL_AZURE_CLIENT_ID` (group var `AZURE_CLIENT_ID`) | client id of the API's user-assigned managed identity |
+| `BILLING_ACUSE_EMAIL_DELIVERY_ENABLED` | `Billing__AcuseEmailDeliveryEnabled` | `true` only after the #1204 items below |
+| `BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED` | `Billing__ConstanciaEmailDeliveryEnabled` | `false` until #1184 + counsel |
+
+`Billing__PublicAppBaseUrl` is already wired from `POS_ORIGIN` by the AppHost; it is not a
+variable-group value. Then send a smoke email to a team inbox and check the headers for SPF,
+DKIM and DMARC=pass. After the deploy, read the values back (they must match the group) and
+deploy once more to confirm they survive:
+
+```bash
+az containerapp show -g ArggonStoresProd -n api \
+  --query "properties.template.containers[].env[]" -o json \
+  | jq -r '.[] | select(.name | test("^(Email__|Billing__|AZURE_CLIENT_ID)")) | "\(.name)=\(.value)"'
+```
+
+The API also logs a startup warning naming any missing email keys when a Billing email flag is
+on (it never logs values and does not fail startup), so a half-configured group is visible in
+the Container App logs.
+
+- [ ] **`Billing__PublicAppBaseUrl` = the public origin (apex)** — `https://arggonstores.com` — before enabling `Billing__AcuseEmailDeliveryEnabled`, `Billing__ConstanciaEmailDeliveryEnabled` or `Billing__ConstanciaViewEnabled`. `deploy-prod.sh` wires it from `POS_ORIGIN`; **before the apex cutover it resolves to the SWA default host**, so read it back after the cutover deploy and confirm it equals the apex. An empty value emits a root-relative link that breaks in email. Re-read it after the deploy (`az containerapp show -g ArggonStoresProd -n api --query "properties.template.containers[].env[]" -o json | jq -r '.[] | select(.name=="Billing__PublicAppBaseUrl") | .value'`). Do not use the SWA default host or the Container App FQDN as the final value: the apex is canonical, `www` + `http` are 301s to it, and the SWA-host → apex move is a client-side redirect only.
 
 To start sending the Disp. 954 art. 5 cancel **acuse** (código de trámite) in prod,
-also set `Billing__AcuseEmailDeliveryEnabled=true` — only after the relevant
-[#1204](https://github.com/Arggon/ArggonStores/issues/1204) items are closed
-(ACS domain + `Email__Provider=Acs`, Legal/counsel + Gonzalo OK, EmailMetrics).
-Leave `Billing__ConstanciaEmailDeliveryEnabled=false` until the art. 10 ter
+set `BILLING_ACUSE_EMAIL_DELIVERY_ENABLED=true` in the variable group and deploy — only
+after the relevant [#1204](https://github.com/Arggon/ArggonStores/issues/1204) items are
+closed (ACS domain + `EMAIL_PROVIDER=Acs`, Legal/counsel + Gonzalo OK, EmailMetrics).
+Leave `BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED=false` until the art. 10 ter
 constancia sender and its #1204 blockers land (#1206).
 
 ### 6. DMARC tightening (needs Gonzalo OK at each stage)
@@ -160,6 +195,7 @@ constancia sender and its #1204 blockers land (#1206).
 
 ## Rollback
 
-Set `Email__Provider=Off`, which stops sends without a redeploy. To switch back to
-`Acs`, the #1180 gate above must still hold. Removing the resources
-is a separate, destructive step that needs Gonzalo's OK.
+Set `EMAIL_PROVIDER=Off` in the `arggonstores-prod` variable group and deploy: the AppHost is
+authoritative for the Container App env and a manual `az containerapp update` is wiped by the
+next deploy. To switch back to `Acs`, the #1180 gate above must still hold. Removing the
+resources is a separate, destructive step that needs Gonzalo's OK.

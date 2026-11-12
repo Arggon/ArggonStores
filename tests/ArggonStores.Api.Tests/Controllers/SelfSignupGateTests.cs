@@ -435,15 +435,17 @@ public class SelfSignupGateConfigTests
 
     /// <summary>
     /// Matches a line that <em>sets</em> a gate key, not one that merely mentions or reads it
-    /// (Reviewer M-A, M-B, L1, L2; Security P2/P3). KEY = <c>MerchantAgreement:Published</c> or the legacy
+    /// (Reviewer M-A, M-B, L1, L2; Security P2/P3, P3-1). KEY = <c>MerchantAgreement:Published</c> or the legacy
     /// <c>MerchantAgreement:SelfSignupEnabled</c> (#1299; no longer read, but still must not be set),
     /// in its <c>:</c> or <c>__</c> form, any case. Each alternative has a must-match case only it catches:
     /// <list type="number">
     /// <item>KEY followed by <c>=</c> or <c>:</c>: env/CLI <c>KEY=</c>, <c>--set-env-vars KEY=</c>,
-    /// YAML <c>KEY: v</c>, JSON <c>"KEY": v</c>, one-line <c>{"KEY": true}</c>; not a shell
-    /// read-with-default <c>${KEY:-false}</c> (Security P3-B);</item>
+    /// YAML <c>KEY: v</c>, JSON <c>"KEY": v</c>, one-line <c>{"KEY": true}</c>, and a bash
+    /// assign-default <c>${KEY:=true}</c> / <c>${KEY=true}</c>; not a shell read-with-default
+    /// <c>${KEY:-false}</c> (Security P3-B, Reviewer L2);</item>
     /// <item><c>WithEnvironment("KEY", v)</c> / <c>SetEnvironmentVariable("KEY", v)</c> (Aspire AppHost,
-    /// PowerShell, C#). A bare quoted <c>"KEY",</c> is not enough, so jq <c>IN("KEY", ...)</c> lists pass;</item>
+    /// PowerShell, C#), including a verbatim or interpolated quote (<c>@"KEY"</c>, <c>$"KEY"</c>).
+    /// A bare quoted <c>"KEY",</c> is not enough, so jq <c>IN("KEY", ...)</c> lists pass;</item>
     /// <item>an indexer assignment <c>X["KEY"] = v</c> (<c>Configuration[...]</c>,
     /// <c>context.EnvironmentVariables[...]</c>); a read or <c>==</c> comparison passes;</item>
     /// <item>a space-separated switch <c>--KEY true|false|$var</c>;</item>
@@ -453,22 +455,28 @@ public class SelfSignupGateConfigTests
     /// <item>an unquoted nested <c>SelfSignupEnabled: v</c> YAML line with no trailing <c>,</c> <c>;</c>
     /// <c>)</c>, so a C# named argument <c>selfSignupEnabled: false,</c> / <c>...);</c> passes;</item>
     /// <item>a nested <c>SelfSignupEnabled:</c> anywhere inside a one-line <c>{ ... }</c> with no
-    /// parentheses in between, so <c>Run(store, selfSignupEnabled: false)</c> passes.</item>
+    /// parentheses in between, so <c>Run(store, selfSignupEnabled: false)</c> passes;</item>
+    /// <item><c>new KeyValuePair&lt;…&gt;("KEY", v)</c> (Security P3-1);</item>
+    /// <item>a collection or dictionary initializer <c>{ "KEY", v }</c> (Security P3-1).</item>
     /// </list>
-    /// A bare nested <c>Published:</c> is too common a word to flag on its own; alternative 6 covers it
-    /// under <c>MerchantAgreement</c>. Same approach as #1303's <c>gate_pat</c> in
+    /// A bare nested <c>Published:</c> is too common a word to flag on its own; alternative 6 covers the
+    /// one-line form under <c>MerchantAgreement</c>, and <see cref="GateSettingLines"/> also flags a
+    /// <c>Published</c> key on its own line under a multi-line <c>MerchantAgreement</c> YAML/JSON
+    /// block (Reviewer L1). Same approach as #1303's <c>gate_pat</c> in
     /// <c>scripts/tests/deploy-gates-yaml.test.sh</c>.
     /// </summary>
     private static readonly System.Text.RegularExpressions.Regex GateKey = new(
-        @"(?<!\$\{)merchantagreement(?::|__)(?:published|selfsignupenabled)[""']?\s*[:=]"
-        + @"|(?:withenvironment|setenvironmentvariable)\s*\(\s*[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*,"
-        + @"|\[\s*[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*\]\s*=(?!=)"
+        @"merchantagreement(?::|__)(?:published|selfsignupenabled)[""']?\s*(?!:-)[:=]"
+        + @"|(?:withenvironment|setenvironmentvariable)\s*\(\s*[@$]{0,2}[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*,"
+        + @"|\[\s*[@$]{0,2}[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*\]\s*=(?!=)"
         + @"|--merchantagreement(?::|__)(?:published|selfsignupenabled)\s+[""']?(?:true\b|false\b|\$)"
         + @"|\bname[""']?\s*[:=]\s*[""']?merchantagreement(?::|__)(?:published|selfsignupenabled)\b"
         + @"|merchantagreement[""']?\s*:\s*\{\s*[""']?(?:published|selfsignupenabled)[""']?\s*:"
         + @"|^\s*[""']selfsignupenabled[""']\s*:"
         + @"|^\s*selfsignupenabled\s*:[^,;)]*$"
-        + @"|\{[^{}()]*?\bselfsignupenabled[""']?\s*:",
+        + @"|\{[^{}()]*?\bselfsignupenabled[""']?\s*:"
+        + @"|keyvaluepair\s*<[^>]*>\s*\(\s*[@$]{0,2}[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*,"
+        + @"|\{\s*[@$]{0,2}[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*,",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
@@ -476,10 +484,17 @@ public class SelfSignupGateConfigTests
     /// are skipped (like #1303's guard), so "never set the key" notes and STOP/echo messages
     /// that only name the key pass. A line that starts with <c>,</c> is first joined to a previous
     /// line ending in a quote, so <c>WithEnvironment("KEY"</c> / <c>, "true")</c> split over two
-    /// lines is still caught (Security P3-A).
+    /// lines is still caught (Security P3-A). A line after <c>(</c> is joined the same way, so
+    /// <c>WithEnvironment(</c> / <c>"KEY", "true")</c> split over two lines is caught (Security P3-1).
+    /// A <c>Published</c> key on its own line under a <c>MerchantAgreement</c> YAML/JSON block is
+    /// also a setting (Reviewer L1); a <c>Published</c> key under any other section is not.
     /// </summary>
-    internal static IReadOnlyList<string> GateSettingLines(string text) =>
-        LeadingCommaAfterQuote.Replace(text, "$1,")
+    internal static IReadOnlyList<string> GateSettingLines(string text)
+    {
+        var joined = LeadingContentAfterOpenParen.Replace(
+            LeadingCommaAfterQuote.Replace(text, "$1,"),
+            "$1");
+        var hits = joined
             .Split('\n')
             .Select(l => l.TrimEnd('\r'))
             .Where(l =>
@@ -490,9 +505,101 @@ public class SelfSignupGateConfigTests
             .Where(l => GateKey.IsMatch(l))
             .ToList();
 
+        foreach (var line in NestedPublishedInMerchantAgreement(joined))
+        {
+            if (!hits.Contains(line))
+                hits.Add(line);
+        }
+
+        return hits;
+    }
+
     private static readonly System.Text.RegularExpressions.Regex LeadingCommaAfterQuote = new(
         @"([""'])[ \t]*\r?\n\s*,",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly System.Text.RegularExpressions.Regex LeadingContentAfterOpenParen = new(
+        @"(\()[ \t]*\r?\n\s*",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly System.Text.RegularExpressions.Regex MerchantAgreementSectionOpener = new(
+        @"^[""']?merchantagreement[""']?\s*:\s*\{?\s*(?:#.*)?$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly System.Text.RegularExpressions.Regex NestedPublishedKey = new(
+        @"^[""']?published[""']?\s*:",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Reviewer L1: a <c>Published</c> key on its own line under a <c>MerchantAgreement</c>
+    /// block (multi-line YAML indent or pretty-printed JSON braces).
+    /// </summary>
+    private static IEnumerable<string> NestedPublishedInMerchantAgreement(string text)
+    {
+        var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+        var inSection = false;
+        var braceDepth = 0;
+        var yaml = false;
+        var sectionIndent = 0;
+
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            var trimmed = line.TrimStart();
+            var isComment = trimmed.StartsWith('#') || trimmed.StartsWith("//", StringComparison.Ordinal);
+            var isBlank = string.IsNullOrWhiteSpace(line);
+            var indent = line.Length - trimmed.Length;
+
+            if (!inSection)
+            {
+                if (isComment || isBlank)
+                    continue;
+                if (!MerchantAgreementSectionOpener.IsMatch(trimmed))
+                    continue;
+
+                inSection = true;
+                sectionIndent = indent;
+                braceDepth = CountChar(line, '{') - CountChar(line, '}');
+                yaml = braceDepth <= 0;
+                continue;
+            }
+
+            if (yaml)
+            {
+                if (isBlank || isComment)
+                    continue;
+                if (indent <= sectionIndent)
+                {
+                    inSection = false;
+                    i--;
+                    continue;
+                }
+
+                if (NestedPublishedKey.IsMatch(trimmed))
+                    yield return line;
+                continue;
+            }
+
+            if (!isComment && !isBlank && braceDepth > 0 && NestedPublishedKey.IsMatch(trimmed))
+                yield return line;
+
+            braceDepth += CountChar(line, '{') - CountChar(line, '}');
+            if (braceDepth <= 0)
+                inSection = false;
+        }
+    }
+
+    private static int CountChar(string s, char c)
+    {
+        var n = 0;
+        foreach (var ch in s)
+        {
+            if (ch == c)
+                n++;
+        }
+
+        return n;
+    }
 
     private static readonly HashSet<string> SkippedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -608,6 +715,21 @@ public class SelfSignupGateConfigTests
     [InlineData("MerchantAgreement: { TermsVersion: v1, SelfSignupEnabled: true }")]
     [InlineData("{ \"TermsVersion\": \"v1\", \"SelfSignupEnabled\": true }")]
     [InlineData("Environment.SetEnvironmentVariable(\"MerchantAgreement__Published\", \"true\");")]
+    // Security P3-1 (#1305 comment 6786165089): setting forms the narrowed guard had missed.
+    [InlineData("api.WithEnvironment(\n    \"MerchantAgreement__Published\", \"true\");")]
+    [InlineData("api.WithEnvironment(@\"MerchantAgreement__Published\", \"true\");")]
+    [InlineData("api.WithEnvironment($\"MerchantAgreement__Published\", \"true\");")]
+    [InlineData("Environment.SetEnvironmentVariable(@\"MerchantAgreement__Published\", \"true\");")]
+    [InlineData("new KeyValuePair<string, string?>(\"MerchantAgreement:Published\", \"true\")")]
+    [InlineData("new Dictionary<string,string?> { { \"MerchantAgreement:Published\", \"true\" } };")]
+    [InlineData(": \"${MerchantAgreement__Published:=true}\"")]
+    [InlineData("api.WithEnvironment(\n    \"MerchantAgreement__SelfSignupEnabled\", \"true\");")]
+    [InlineData("api.WithEnvironment(@\"MerchantAgreement__SelfSignupEnabled\", \"true\");")]
+    [InlineData("api.WithEnvironment($\"MerchantAgreement__SelfSignupEnabled\", \"true\");")]
+    [InlineData("Environment.SetEnvironmentVariable(@\"MerchantAgreement__SelfSignupEnabled\", \"true\");")]
+    [InlineData("new KeyValuePair<string, string?>(\"MerchantAgreement:SelfSignupEnabled\", \"true\")")]
+    [InlineData("new Dictionary<string,string?> { { \"MerchantAgreement:SelfSignupEnabled\", \"true\" } };")]
+    [InlineData(": \"${MerchantAgreement__SelfSignupEnabled:=true}\"")]
     public void GateKeyMatcher_IsCaseInsensitive_InBothForms(string line)
     {
         Assert.Matches(GateKey, line);
@@ -664,6 +786,11 @@ public class SelfSignupGateConfigTests
     [InlineData("az containerapp show -n api -g rg --query \"properties.template.containers[0].env[?name=='MerchantAgreement__Published'].value\" -o tsv")]
     [InlineData("open=\"${MerchantAgreement__SelfSignupEnabled:-false}\"")]
     [InlineData("[ \"${MerchantAgreement__Published:-false}\" = false ] || { echo STOP; exit 1; }")]
+    // Reviewer L1: a Published key under any other section is not a gate setting.
+    [InlineData("SomeOtherSection:\n  Published: true")]
+    [InlineData("SubscriptionPlan:\n  Published: true")]
+    [InlineData("\"SubscriptionPlan\": {\n  \"Published\": true\n}")]
+    [InlineData("MerchantAgreement:\n  # Published: true\n  TermsVersion: v1")]
     public void GateKeyMatcher_IgnoresMentions(string line)
     {
         Assert.Empty(GateSettingLines(line));
@@ -709,6 +836,22 @@ public class SelfSignupGateConfigTests
     [InlineData("api.WithEnvironment(\"MerchantAgreement__Published\"\r\n    , \"true\");")]
     [InlineData("[Environment]::SetEnvironmentVariable('MerchantAgreement__Published'  \n,'true')")]
     public void GateSettingLines_CatchesLineBreakBeforeComma(string text)
+    {
+        Assert.Single(GateSettingLines(text));
+    }
+
+    /// <summary>
+    /// Reviewer L1 (#1305): a <c>Published</c> key on its own line under a
+    /// <c>MerchantAgreement</c> YAML or pretty-printed JSON block is a setting.
+    /// </summary>
+    [Theory]
+    [InlineData("MerchantAgreement:\n  Published: true")]
+    [InlineData("MerchantAgreement:\n  TermsVersion: v1\n  Published: true")]
+    [InlineData("  MerchantAgreement:\n    Published: true")]
+    [InlineData("\"MerchantAgreement\": {\n  \"Published\": true\n}")]
+    [InlineData("{\n  \"MerchantAgreement\": {\n    \"TermsVersion\": \"v1\",\n    \"Published\": true\n  }\n}")]
+    [InlineData("MerchantAgreement: {\n  Published: true\n}")]
+    public void GateSettingLines_CatchesMultilineNestedPublished(string text)
     {
         Assert.Single(GateSettingLines(text));
     }

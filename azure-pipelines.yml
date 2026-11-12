@@ -14,7 +14,10 @@
 # Every job keeps its check name (= job name) for scripts/merge-pr.sh.
 
 # master push/merge: CI stage only. Prod deploys only from a manual "Run pipeline" on master
-# (CI stage, then the deploy stage; checks 2, 12 and 15 still apply). PRs never deploy.
+# (CI stage, then the deploy stage; checks 2/12/13/14/15 still apply: environment
+# production 2 Approval, 12 Branch control master, 15 ExclusiveLock; service connection
+# arggonstores-prod-azure 13 Approval, plus Branch control 4; variable group
+# arggonstores-prod 14 Approval, plus Branch control 6). PRs never deploy.
 # dev push: CI stage only (post-merge signal on the integration branch). The deploy
 # stage's condition requires refs/heads/master, and pr_result (master-reuse) is
 # master-only, so a dev push always runs the full ci + e2e and never deploys.
@@ -37,7 +40,8 @@ parameters:
     default: false
   # Prod deploy strategy runbook: a manual run with this ticked runs the read-only pre-deploy
   # gates (pending-migrations list, table-owner check) and deploy-prod.sh's DRY_RUN path, then
-  # stops: nothing is applied or deployed. Still needs the checks 2/12/15 approvals (environment approval, branch control, exclusive lock).
+  # stops: nothing is applied or deployed. Still needs checks 2/12/13/14/15
+  # (environment production 2/12/15, service connection 13, variable group 14).
   - name: migrationDryRun
     displayName: 'Dry run only: list pending prod migrations and run the gates, deploy nothing'
     type: boolean
@@ -107,13 +111,31 @@ parameters:
     type: boolean
     default: false
   - name: releasePrechecksPhase
-    displayName: 'Release checks phase (releasePrechecksOnly only): dayA, dayB, or dayA-post (after W2: release-postchecks dayA + grant-assertions dayA + d3-owner-checks)'
+    displayName: 'Release checks phase (releasePrechecksOnly only): dayA, dayB, dayA-post (after W2: release-postchecks dayA + grant-assertions dayA + d3-owner-checks), dayB-post (after W4: grant-assertions dayB + check-app-role strict + release-postchecks dayB + validate-prechecks [VB1c PASS] + d3 vs baseline), dayC-w3t-verify (after W3T, before W4: w3t-verify-1036 only; no VB1c pre-M27), or dayB-validate (validate-prechecks + d3 S02/S05; needs validateStage)'
     type: string
     default: 'dayB'
     values:
       - 'dayA'
       - 'dayB'
       - 'dayA-post'
+      - 'dayB-post'
+      - 'dayC-w3t-verify'
+      - 'dayB-validate'
+  # dayB-validate only, and REQUIRED there: which slot this run is (Data/Security, PR-2). The stage must
+  # match the live migration history head exactly (the wrapper refuses otherwise); it never changes
+  # what runs. There is deliberately no usable default: ADO cannot start a CI/PR run of a pipeline
+  # whose parameter has no default ("A value for the parameter must be provided"), so the default is
+  # the placeholder notSet, which dayB-validate refuses (exit 2 before any token) and every other
+  # phase and run requires. Passed to the wrapper as a literal argv value.
+  - name: validateStage
+    displayName: 'Validate stage (dayB-validate only, required there): dayB-preW3 (before W3), dayB-postW3 (after W3, VB1 slot) or dayC-run0 (Day C, before W3T)'
+    type: string
+    default: 'notSet'
+    values:
+      - 'notSet'
+      - 'dayB-preW3'
+      - 'dayB-postW3'
+      - 'dayC-run0'
 
 trigger:
   # batch: one queued build per pipeline+branch. With 1 self-hosted job, a running
@@ -227,6 +249,10 @@ stages:
           displayName: Run the prod table-owner gate harness (hermetic; bash + jq)
         - bash: ./scripts/tests/run-release-prechecks.test.sh
           displayName: Run the release-prechecks wrapper harness (hermetic; bash + jq)
+        - bash: ./scripts/tests/dayc-scan-parity.test.sh
+          displayName: Run the dayc_scan lib vs runbook parity check (hermetic; bash + awk)
+        - bash: ./scripts/tests/release-check-pins.test.sh
+          displayName: Run the release-check content-sha pin parity check (hermetic; bash only)
         - bash: ./scripts/tests/deploy-gates-yaml.test.sh
           displayName: Run the deploy-stage gate wiring check (hermetic; bash + python3)
         - bash: ./scripts/tests/post-deploy-smoke.test.sh
@@ -832,7 +858,10 @@ stages:
     dependsOn: ci
     # Prod deploys only from a manual "Run pipeline" on master. A merge/push to master
     # (IndividualCI/BatchedCI) runs CI only; master build 629 (#941 merge) queued this
-    # stage on its own and had to be cancelled. Checks 2/12/15 (environment approval, master-only branch control, exclusive lock) are unchanged.
+    # stage on its own and had to be cancelled. Checks 2/12/13/14/15 still apply:
+    # environment production 2 (Approval), 12 (Branch control, master), 15 (ExclusiveLock);
+    # service connection arggonstores-prod-azure 13 (Approval, plus Branch control 4);
+    # variable group arggonstores-prod 14 (Approval, plus Branch control 6).
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), eq(variables['Build.Reason'], 'Manual'))
     variables:
       - group: arggonstores-prod
@@ -874,6 +903,7 @@ stages:
                     env:
                       RELEASE_PRECHECKS_ONLY: '${{ parameters.releasePrechecksOnly }}'
                       RELEASE_PRECHECKS_PHASE: '${{ parameters.releasePrechecksPhase }}'
+                      VALIDATE_STAGE: '${{ parameters.validateStage }}'
                       MIGRATE_ONLY: '${{ parameters.migrateOnly }}'
                       MIGRATION_DRY_RUN: '${{ parameters.migrationDryRun }}'
                       MIGRATIONS_APPLIED_ACK: '${{ parameters.migrationsApplied }}'
@@ -886,14 +916,14 @@ stages:
                       BUILD_SOURCEBRANCH: $(Build.SourceBranch)
                   - task: AzureCLI@2
                     name: releasePrechecks
-                    displayName: 'Gate: release checks as the migrator (read-only; prechecks dayA/dayB or dayA-post)'
+                    displayName: 'Gate: release checks as the migrator (read-only; prechecks dayA/dayB, dayA-post, dayB-post, dayC-w3t-verify or dayB-validate)'
                     inputs:
                       azureSubscription: arggonstores-prod-azure
                       scriptType: bash
                       scriptLocation: inlineScript
                       inlineScript: |
                         command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
-                        scripts/deploy/run-release-prechecks.sh
+                        scripts/deploy/run-release-prechecks.sh --validate-stage '${{ parameters.validateStage }}'
                     env:
                       # Security P3-1: every overridable setting the wrapper reads is
                       # pinned here so a Library or queue-time edit cannot steer the run.
@@ -924,6 +954,12 @@ stages:
                       POST_PIN_FILE: 'scripts/db/release-postchecks.sha256'
                       GA_SQL_FILE: 'scripts/db/grant-assertions.sql'
                       GA_PIN_FILE: 'scripts/db/grant-assertions.sha256'
+                      CAR_SQL_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql'
+                      CAR_PIN_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sha256'
+                      W3T_SQL_FILE: 'scripts/db/dayc/w3t-verify-1036.sql'
+                      W3T_PIN_FILE: 'scripts/db/dayc/w3t-verify-1036.sha256'
+                      VALIDATE_SQL_FILE: 'scripts/db/dayc/validate-prechecks.sql'
+                      VALIDATE_PIN_FILE: 'scripts/db/dayc/validate-prechecks.sha256'
                       EXPECTED_MIGRATOR: 'github-actions-arggonstores'
                       EXPECTED_MIGRATOR_OID: 'fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
                       EXPECTED_API_LOGIN: 'api_identity-zte5gyclyjcfe'
@@ -968,7 +1004,7 @@ stages:
                     displayName: Install Aspire CLI
                   # Release-prep parameters: fail before any DB or Azure action on a bad value. Only
                   # inserted when one differs from its default, so a default run is unchanged.
-                  - ${{ if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default')) }}:
+                  - ${{ if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'), ne(parameters.validateStage, 'notSet')) }}:
                     - bash: scripts/deploy/check-run-parameters.sh
                       name: runParameters
                       displayName: 'Validate release-prep run parameters'
@@ -978,6 +1014,7 @@ stages:
                         MIGRATIONS_APPLIED_ACK: ${{ parameters.migrationsApplied }}
                         MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
                         MIGRATION_COMMAND_TIMEOUT_OVERRIDE: '${{ parameters.migrationCommandTimeout }}'
+                        VALIDATE_STAGE: '${{ parameters.validateStage }}'
                   # Security P3 (#1280 S6): a migrate-only run never deploys, so the API rollout
                   # parameters do nothing; say so instead of ignoring them silently. Fixed text only.
                   - ${{ if and(eq(parameters.migrateOnly, true), or(ne(parameters.apiRevisionRollout, 'off'), eq(parameters.apiTrafficShift, true), ne(parameters.apiPrevBakeMinutes, '10'), eq(parameters.apiSecurityFix, true))) }}:
@@ -1090,6 +1127,21 @@ stages:
                       # not defined ADO passes the literal "$(TAXES_ENABLED)"; deploy-prod.sh
                       # ignores anything but true/false, so prod keeps its current value.
                       TAXES_ENABLED: $(TAXES_ENABLED)
+                      # Durable email/billing config (task-email-billing-config-durable-deploy):
+                      # non-secret values from the arggonstores-prod variable group. The AppHost is
+                      # authoritative for the API Container App env, so these must be in the group
+                      # on every deploy (a manual `az containerapp update` is wiped). deploy-prod.sh
+                      # forwards only the ones that are set; an undefined variable arrives as the
+                      # literal "$(NAME)" and is ignored, so prod stays Off/unchanged by default.
+                      EMAIL_PROVIDER: $(EMAIL_PROVIDER)
+                      EMAIL_ACS_ENDPOINT: $(EMAIL_ACS_ENDPOINT)
+                      EMAIL_FROM_ADDRESS: $(EMAIL_FROM_ADDRESS)
+                      EMAIL_FROM_DISPLAY_NAME: $(EMAIL_FROM_DISPLAY_NAME)
+                      # Named EMAIL_AZURE_CLIENT_ID on purpose: setting AZURE_CLIENT_ID in the
+                      # deploy step env could steer DefaultAzureCredential/az inside `aspire deploy`.
+                      EMAIL_AZURE_CLIENT_ID: $(AZURE_CLIENT_ID)
+                      BILLING_ACUSE_EMAIL_DELIVERY_ENABLED: $(BILLING_ACUSE_EMAIL_DELIVERY_ENABLED)
+                      BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED: $(BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED)
                       # Zero-percent API rollout (#1280, Architect H1/H2): from the queue-time
                       # parameters only; this explicit mapping also shadows any variable-group value.
                       API_REVISION_ROLLOUT: '${{ parameters.apiRevisionRollout }}'

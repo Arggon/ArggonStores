@@ -100,7 +100,7 @@ mo="$(line 'name: migrateOnlyApply')"
 # insertion (the one immediately after the migrateOnly/target/timeout ${{ if }}).
 rp="$(awk '/if or\(eq\(parameters.migrateOnly, true\)/{n=NR} n && /name: runParameters/{print n+2; exit}' "$Y")"
 [ -n "$mo" ] && [ -n "$rp" ] && [ "$rp" -lt "$pm" ] && [ "$to" -lt "$mo" ] && [ "$mo" -lt "$dp" ] && ok "order: run-parameter check < gates < migrateOnly apply < deployProd" || ko "release-prep step order"
-sed -n "$((rp-2)),$((rp-1))p" "$Y" | grep -q "if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'))" && ok "run-parameter check is inserted only when a value differs from its default" || ko "run-parameter check insertion"
+sed -n "$((rp-2)),$((rp-1))p" "$Y" | grep -q "if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'), ne(parameters.validateStage, 'notSet'))" && ok "run-parameter check is inserted only when a value differs from its default" || ko "run-parameter check insertion"
 sed -n "$((mo-2)),$((mo-1))p" "$Y" | grep -q 'if eq(parameters.migrateOnly, true)' && ok "migrateOnly apply step is inserted only when migrateOnly=true" || ko "migrateOnly apply insertion"
 blk="$(sed -n "${mo:-1},$((${dp:-1}-1))p" "$Y")"
 grep -q 'apply-migrations.sh apply' <<<"$blk" && grep -q 'apply-migrations.sh verify' <<<"$blk" && ok "migrateOnly apply step applies then verifies" || ko "migrateOnly apply/verify"
@@ -114,8 +114,12 @@ awk '/inlineScript: \||- bash: \|/{s=1; i=match($0,/[^ ]/); next} s && match($0,
 grep -qE -- '- bash: .*\$\{\{ *parameters\.' "$Y" && ko "parameter in a one-line bash step" || ok "no parameter in a one-line bash step"
 sed -n "${dp:-1},$((${dp:-1}+6))p" "$Y" | grep -A1 'if eq(parameters.migrateOnly, true)' | grep -q 'condition: false' && ok "deployProd (aspire deploy) is skipped when migrateOnly=true" || ko "deployProd skip"
 [ "$(grep -c 'deploy-prod.sh' <(grep -v '^ *#' "$Y"))" = 1 ] && ok "deploy-prod.sh runs only in deployProd" || ko "deploy-prod.sh referenced outside deployProd"
+# Read the tail into a variable first: under pipefail, `sed -n "$s,\$p" | grep -m1` was flaky
+# (ADO 1530) because grep -m1 can exit before sed's last write, sed dies of SIGPIPE (141) and
+# the check fails although the YAML is right. Same assertion, no early-exit reader on a pipe.
 for s in "$mo" "$dp"; do
-  sed -n "$s,\$p" "$Y" | grep -m1 -A1 "if eq(parameters.migrationCommandTimeout, 'default')" | grep -q 'MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)' && ok "default timeout keeps DEPLOY_MIGRATION_COMMAND_TIMEOUT (line $s)" || ko "default timeout mapping (line $s)"
+  tail_="$(sed -n "$s,\$p" "$Y")"; dflt="$(grep -m1 -A1 "if eq(parameters.migrationCommandTimeout, 'default')" <<<"$tail_")"
+  grep -q 'MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)' <<<"$dflt" && ok "default timeout keeps DEPLOY_MIGRATION_COMMAND_TIMEOUT (line $s)" || ko "default timeout mapping (line $s)"
 done
 # Security P3-1: the commit guard runs on EVERY prod run: an unconditional step right after the
 # deploy checkout, before any DB or Azure step (migrateOnly included), and again in deploy-prod.sh.
@@ -187,6 +191,27 @@ done
 grep -q 'APPDIR="$(mktemp -d)"' "$RH" && grep -q 'chmod 700 "$APPDIR"' "$RH" && grep -q "trap 'rm -rf \"\$APPDIR\"' EXIT" "$RH" && ! grep -qE '(^|[ >])app(-r3)?\.yaml' <(tr -d '\r' < "$RH" | grep -v 'APPDIR/app') \
   && ok "rehearsal (Security P3-E): app.yaml / app-r3.yaml only under a mktemp -d dir with chmod 700 and a trap" || ko "rehearsal P3-E app.yaml temp dir"
 grep -q 'secretref:rehearsal-dummy' "$RH" && grep -q 'DUMMY_SECRET' "$RH" && ok "rehearsal (Security P3-A): dummy secret referenced by an env var, checked before/after" || ko "rehearsal P3-A dummy secret"
+# #1298 follow-up + #1306 P3-1/L1/L4/L5: 7d else-branch wording, and the wrapper uses an
+# exact long-option allowlist, refuses attached -g/-u and unlisted --*, and anchors az rest.
+W="$(tr -d '\r' < "$RH" | sed -n "/<<'WRAP'\$/,/^WRAP\$/p")"
+tr -d '\r' < "$RH" | grep -q 'Stop here, do not run the rest of 7d' \
+  && ok "rehearsal 7d else-branch: says stop here, do not run the rest of 7d" || ko "rehearsal 7d else-branch wording"
+printf '%s\n' "$W" | grep -Fq -- '-g?*|-u?*' \
+  && printf '%s\n' "$W" | grep -Fq -- '--*) no "$@"' \
+  && printf '%s\n' "$W" | grep -Fq 'account|login|logout' \
+  && printf '%s\n' "$W" | grep -Fq 'subscriptions/[^/]+/resourceGroups/' \
+  && printf '%s\n' "$W" | grep -Fq 'case "$a" in @*) no "$@"' \
+  && printf '%s\n' "$W" | grep -Fq 'cmd=${a,,}' \
+  && printf '%s\n' "$W" | grep -Fq '"${a,,}" = rest' \
+  && printf '%s\n' "$W" | grep -Fq 'pos="$pos ${a,,}"' \
+  && printf '%s\n' "$W" | grep -Fq 'case "$pos " in " containerapp revision deactivate "*)' \
+  && printf '%s\n' "$W" | grep -Fq '[ "$skip" = body ] || no "$@"' \
+  && printf '%s\n' "$W" | grep -Fq -- '--*=@*) no "$@"' \
+  && printf '%s\n' "$W" | grep -Fq "%2e" \
+  && printf '%s\n' "$W" | grep -Fq '%2f' \
+  && printf '%s\n' "$W" | grep -Fq "'/./'" \
+  && printf '%s\n' "$W" | grep -Fq "'/../'" \
+  && ok "rehearsal 7d wrapper: allowlists exact long flags, refuses attached -g/-u and unlisted --*, account|login|logout, anchors az rest to ARM /providers/, refuses any argv token starting with @ except one --body value (M1), withholds deactivate on positional tokens (N3), lowercases command tokens (L5), and refuses rest URL dot-segments/%2e/%2f/backslash (L4)" || ko "rehearsal 7d wrapper pins"
 # G7 releasePrechecksOnly: slim production job, mutually exclusive with deploy.
 grep -A6 -E -- "- name: releasePrechecksOnly$CR?\$" "$Y" | grep -q 'type: boolean' \
   && grep -A6 -E -- "- name: releasePrechecksOnly$CR?\$" "$Y" | grep -Eq "default: false$CR?\$" \
@@ -196,7 +221,21 @@ grep -A10 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | grep -q 'type: stri
   && ok "releasePrechecksPhase is a string runtime parameter, default dayB" || ko "releasePrechecksPhase parameter/default"
 ph="$(grep -A12 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | sed -n '/values:/,/^- name:\|^trigger:/p')"
 grep -Eq "^      - 'dayA'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayB'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayA-post'$CR?\$" <<<"$ph" \
-  && [ "$(grep -cE "^      - " <<<"$ph")" = 3 ] && ok "releasePrechecksPhase is a closed set (dayA, dayB, dayA-post)" || ko "releasePrechecksPhase values"
+  && grep -Eq "^      - 'dayB-post'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayC-w3t-verify'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayB-validate'$CR?\$" <<<"$ph" \
+  && [ "$(grep -cE "^      - " <<<"$ph")" = 6 ] && ok "releasePrechecksPhase is a closed set (dayA, dayB, dayA-post, dayB-post, dayC-w3t-verify, dayB-validate)" || ko "releasePrechecksPhase values"
+# PR-2 validateStage: string, closed values, placeholder default notSet (ADO needs a default for CI/PR runs;
+# the wrapper and check-run-parameters.sh refuse notSet for dayB-validate, so it is never a usable stage).
+vs="$(grep -A12 -E -- "- name: validateStage$CR?\$" "$Y" | tr -d '\r')"
+vsv="$(sed -n '/values:/,/^  - name:\|^trigger:/p' <<<"$vs" | grep -E '^      - ')"
+grep -q 'type: string' <<<"$vs" && grep -qx "    default: 'notSet'" <<<"$vs" \
+  && [ "$vsv" = "$(printf "      - '%s'\n" notSet dayB-preW3 dayB-postW3 dayC-run0)" ] \
+  && ok "validateStage: string, values exactly notSet|dayB-preW3|dayB-postW3|dayC-run0, default the refused placeholder notSet" || ko "validateStage parameter"
+[ "$(grep -cF "scripts/deploy/run-release-prechecks.sh --validate-stage '\${{ parameters.validateStage }}'" "$Y")" = 1 ] \
+  && [ "$(grep -c 'run-release-prechecks.sh' "$Y")" = 1 ] \
+  && ok "validateStage reaches the wrapper only as one literal, quoted argv value (closed value list)" || ko "validateStage argv"
+[ "$(grep -cF "VALIDATE_STAGE: '\${{ parameters.validateStage }}'" "$Y")" = 2 ] \
+  && grep -qF "ne(parameters.validateStage, 'notSet')) }}:" "$Y" \
+  && ok "validateStage is checked by check-run-parameters.sh on the prechecks job and on deploy/migrateOnly runs" || ko "validateStage parameter check wiring"
 # check 15 (exclusive lock on production): a later run must not cancel a waiting release run.
 # ADO accepts only lockBehavior: sequential | runLatest (build 1529 rejected 'sequence').
 # Exactly one top-level key, its value in that enum and equal to sequential, no stage/job override.
@@ -229,6 +268,45 @@ grep -qF '(b) Every approved waiting run executes, in order, stale or duplicate 
   && ok "runbook M1(b): every approved waiting run executes (stale too); cancel first; check-run-commit.sh doesn't catch stale runs" || ko "runbook M1(b)"
 grep -qF '(c) It covers the whole pipeline**, not only the release checks: normal master deploys and `migrateOnly` runs' <<<"$_mbd" \
   && ok "runbook M1(c): sequential covers the whole pipeline (normal deploys and migrateOnly runs)" || ko "runbook M1(c)"
+# #1313 Architect M1 / Security P2-1: the Day C section (dayB-post / dayC-w3t-verify) states the
+# approval rules, the only-runner rule and STOP on any NO-GO; no "manual equivalent" anywhere.
+_dc="$(tr -d '\r' < "$ROOT/docs/runbooks/migrate-before-deploy.md" | sed -n '/^### dayB-post (Day C, after W4\/M57)/,/^## If the migration step fails/p' | tr '\n' ' ' | tr -s ' ')"
+[ -n "$_dc" ] && grep -qF '**Never approve the W4 stage until `dayC-w3t-verify` is GO** (rc 0 at the W3T head).' <<<"$_dc" \
+  && ok "runbook #1313 M1(a): never approve W4 until dayC-w3t-verify is GO" || ko "runbook #1313 M1(a)"
+grep -qF '**Never approve the Day C app deploy (~07:58) until the `dayB-post` run at M57 is GO.** Re-run `dayB-post` after cutover (L330, above).' <<<"$_dc" \
+  && ok "runbook #1313 M1(b): never approve the Day C app deploy until dayB-post at M57 is GO; re-run after cutover" || ko "runbook #1313 M1(b)"
+grep -qF '#### Day C approval rules Approval comes before the lock, so a queued run must never be approved early; see [lockBehavior: sequential (check 15)](#lockbehavior-sequential-check-15).' <<<"$_dc" \
+  && ok "runbook #1313 M1(c): the approval rules link to lockBehavior: sequential (check 15)" || ko "runbook #1313 M1(c)"
+grep -qF '`releasePrechecksPhase=dayB-post` and `releasePrechecksPhase=dayC-w3t-verify` are the **only** allowed runners of these checks against prod. The Day C fence below runs the same bytes and is for rehearsal or clone databases only; it is never run against prod. There is no manual fallback' <<<"$_dc" \
+  && ok "runbook #1313 M1(d)/P2-1: the pipeline phases are the only runners against prod; the fence is rehearsal/clone-only" || ko "runbook #1313 M1(d)"
+grep -qF 'Any NO-GO from `dayB-post` or `dayC-w3t-verify` means **STOP: Day C is NO-GO**. Escalate to Data and Security. This includes a pipeline-only failure' <<<"$_dc" \
+  && grep -qF 'and d3 baseline drift or an L-line count failure, even when the L325 lines look fine. **No same-day edits:**' <<<"$_dc" \
+  && ok "runbook #1313 M1(e): any NO-GO (pipeline-only, d3 or L-line drift) is STOP, Day C NO-GO, escalate; no same-day edits" || ko "runbook #1313 M1(e)"
+! grep -qiF 'manual equivalent' "$ROOT/docs/runbooks/migrate-before-deploy.md" \
+  && grep -qF 'This fence is rehearsal/clone-only and is never run against prod; a failed or unavailable pipeline phase is Day C **NO-GO**, with no manual fallback.' <<<"$(tr -d '\r' < "$ROOT/docs/runbooks/migrate-before-deploy.md" | tr '\n' ' ' | tr -s ' ')" \
+  && ok "runbook #1313 P2-1: no 'manual equivalent' wording; the Day C fence paragraph says rehearsal/clone-only, no manual fallback" || ko "runbook #1313 P2-1 fence wording"
+# #1313 Architect M3: the dayB-validate section states the Day B approval rules, including the
+# dayB-postW3 rule, and links them to lockBehavior: sequential (check 15), like the Day C rules.
+_dbv="$(tr -d '\r' < "$ROOT/docs/runbooks/migrate-before-deploy.md" | sed -n '/^### dayB-validate (Day B before W3/,/^## If the migration step fails/p' | tr '\n' ' ' | tr -s ' ')"
+[ -n "$_dbv" ] && grep -qF '#### Day B approval rules Approval comes before the lock, so a queued run must never be approved early; see [lockBehavior: sequential (check 15)](#lockbehavior-sequential-check-15).' <<<"$_dbv" \
+  && ok "runbook #1313 M3(a): the Day B approval rules link to lockBehavior: sequential (check 15)" || ko "runbook #1313 M3(a)"
+grep -qF '**Never approve the next Day B wave after the VB1 slot (the fill-trigger run / W4, per the Day B queue order) until `dayB-postW3` is GO.**' <<<"$_dbv" \
+  && ok "runbook #1313 M3(b): never approve the next Day B wave after the VB1 slot until dayB-postW3 is GO" || ko "runbook #1313 M3(b)"
+grep -qF '**Never approve W3 until `dayB-preW3` is GO**' <<<"$_dbv" \
+  && grep -qF '**Never approve W3T until `dayC-run0` is GO.**' <<<"$_dbv" \
+  && ok "runbook #1313 M3(c): the preW3/run0 next-wave rules are kept alongside the dayB-postW3 rule" || ko "runbook #1313 M3(c)"
+grep -qF 'd3 S02/S05 pin mismatch; STOP, escalate to Data and Security' <<<"$_dbv" \
+  && ok "runbook #1313 (Architect note): the dayB-validate d3 STOP text escalates instead of asking for a re-pin" || ko "runbook #1313 d3 escalate"
+# #1313 N6/N7: the AzureCLI displayName and the G7 intro phase list name dayB-validate.
+grep -q "displayName: 'Gate: release checks as the migrator (read-only; prechecks dayA/dayB, dayA-post, dayB-post, dayC-w3t-verify or dayB-validate)'" "$Y" \
+  && ok "azure-pipelines.yml: the releasePrechecks AzureCLI displayName names dayB-validate (N6)" || ko "N6 displayName"
+_rb="$(tr -d '\r' < "$ROOT/docs/runbooks/migrate-before-deploy.md" | tr '\n' ' ' | tr -s ' ')"
+grep -qF '`releasePrechecksPhase`' <<<"$_rb" && grep -qF '`dayA`, `dayB`, `dayA-post`, `dayB-post`, `dayC-w3t-verify` or `dayB-validate`, default `dayB`' <<<"$_rb" \
+  && ok "runbook G7 intro phase list includes dayB-validate (N7)" || ko "N7 G7 intro list"
+grep -qF 'requires `releasePrechecksPhase` to be `dayA`, `dayB`, `dayA-post`, `dayB-post`, `dayC-w3t-verify` or `dayB-validate`' <<<"$_rb" \
+  && ok "runbook G7 check-run-parameters phase list includes dayB-validate (N7)" || ko "N7 params phase list"
+unset _dbv _rb
+unset _dc
 unset _mbd
 rp_if="$(line 'if eq(parameters.releasePrechecksOnly, true)')"
 dp_if="$(line 'if ne(parameters.releasePrechecksOnly, true)')"
@@ -252,7 +330,8 @@ echo "$blk" | grep -qE 'deploy-prod\.sh|apply-migrations\.sh|UseDotNet@2|Aspire.
   && ko "releasePrechecks job must not migrate, deploy, or start db-scripts" || ok "releasePrechecks job has no migrate, deploy or db-scripts steps"
 grep -nE ': *\$\{\{ *parameters\.releasePrechecksPhase *\}\}' "$Y" | grep -q . && ko "unquoted releasePrechecksPhase insertion" || ok "releasePrechecksPhase env insertions are quoted"
 awk '/inlineScript: \||- bash: \|/{s=1; i=match($0,/[^ ]/); next} s && match($0,/[^ ]/) && RSTART<=i {s=0} s' "$Y" \
-  | grep -qE '\$\{\{ *parameters\.releasePrechecks' && ko "releasePrechecks parameter interpolated into a script" || ok "no releasePrechecks parameter is interpolated into a script body"
+  | grep -vF "run-release-prechecks.sh --validate-stage '\${{ parameters.validateStage }}'" \
+  | grep -qE '\$\{\{ *parameters\.(releasePrechecks|validateStage)' && ko "releasePrechecks parameter interpolated into a script" || ok "no releasePrechecks parameter is interpolated into a script body"
 # Queue-time EXPECTED_PENDING / EXPECTED_LAST_APPLIED are migrate/deploy only (G7 / Security P3-1 / P3-6).
 # The releasePrechecks job must not map them. EXPECTED_MIGRATOR* pins on the prechecks
 # step are hardcoded literals, not those queue-time variables. The regex also catches
@@ -279,6 +358,13 @@ grep -q "POST_SQL_FILE: 'scripts/db/release-postchecks.sql'" <<<"$blk" && grep -
   && grep -q "GA_SQL_FILE: 'scripts/db/grant-assertions.sql'" <<<"$blk" && grep -q "GA_PIN_FILE: 'scripts/db/grant-assertions.sha256'" <<<"$blk" \
   && [ "$(grep -cE '^[[:space:]]+(POST|GA)_(SQL|PIN)_FILE:' "$Y")" = 4 ] \
   && ok "releasePrechecks step env pins POST_/GA_ SQL and pin files (dayA-post), and nothing else maps them" || ko "dayA-post env pins"
+# dayB-post / dayC-w3t-verify: the CAR, W3T and VALIDATE pins are quoted literals on the releasePrechecks step only.
+grep -q "CAR_SQL_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql'" <<<"$blk" && grep -q "CAR_PIN_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sha256'" <<<"$blk" \
+  && grep -q "W3T_SQL_FILE: 'scripts/db/dayc/w3t-verify-1036.sql'" <<<"$blk" && grep -q "W3T_PIN_FILE: 'scripts/db/dayc/w3t-verify-1036.sha256'" <<<"$blk" \
+  && grep -q "VALIDATE_SQL_FILE: 'scripts/db/dayc/validate-prechecks.sql'" <<<"$blk" && grep -q "VALIDATE_PIN_FILE: 'scripts/db/dayc/validate-prechecks.sha256'" <<<"$blk" \
+  && [ "$(grep -cE '^[[:space:]]+(CAR|W3T|VALIDATE)_(SQL|PIN)_FILE:' "$Y")" = 6 ] \
+  && ! grep -qE '^[[:space:]]+(D3_DAYB_POST_API_LOGIN|PINNED_[A-Z0-9_]+|RO_STATEMENT_TIMEOUT):' "$Y" \
+  && ok "releasePrechecks step env pins CAR_/W3T_/VALIDATE_ SQL and pin files, nothing else maps them, no constant has an env seam" || ko "dayB-post/dayC env pins"
 grep -q "PG_SERVER: 'postgres-zte5gyclyjcfe'" <<<"$blk"   && grep -q "PG_DATABASE: 'stores'" <<<"$blk"   && grep -q "AZURE_RESOURCE_GROUP: 'ArggonStoresProd'" <<<"$blk"   && grep -q "PGSSLMODE: 'verify-full'" <<<"$blk"   && grep -q "PGSSLROOTCERT: 'system'" <<<"$blk"   && grep -q "AZ: 'az'" <<<"$blk" && grep -q "PSQL: 'psql'" <<<"$blk"   && ok "releasePrechecks step env pins host, db, ssl, tools and the resource group"   || ko "releasePrechecks step env pins"
 ! grep -qE 'PG_SERVER: *\$\(PG_SERVER\)|PG_DATABASE: *\$\(PG_DATABASE\)' <<<"$blk"   && ok "releasePrechecks host/db pins are literals (not variable-group mappings)"   || ko "releasePrechecks host/db must not come from the variable group"
 # Day C admin step / Legal #1299 condition 3 / Security #1299 P2-2: never call public

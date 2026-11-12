@@ -219,6 +219,21 @@ run green-web 0
 run green-web 0 --method squash --delete-branch
 run green-script-change 0 # a green harness on a gate change reaches the merge
 
+# Prod checks 2/12/13/14/15 split by resource: environment production 2/12/15,
+# service connection arggonstores-prod-azure 13 (plus Branch control 4),
+# variable group arggonstores-prod 14 (plus Branch control 6).
+TOTAL=$((TOTAL + 1))
+if grep -q 'checks 2/12/13/14/15 still apply' "$GATE" \
+  && grep -q 'environment production: 2 Approval, 12 Branch control master, 15 ExclusiveLock' "$GATE" \
+  && grep -q 'service connection arggonstores-prod-azure: 13 Approval, plus Branch control 4' "$GATE" \
+  && grep -q 'variable group arggonstores-prod: 14 Approval, plus Branch control 6' "$GATE"; then
+  printf '\n=== stale-env-check-ids (static) ===\n  PASS\n'
+  PASSED=$((PASSED + 1))
+else
+  printf '\n=== stale-env-check-ids (static) ===\n  FAIL: merge-pr.sh must split checks 2/12/13/14/15 by resource (environment production 2 Approval / 12 Branch control master / 15 ExclusiveLock; service connection arggonstores-prod-azure 13 Approval plus Branch control 4; variable group arggonstores-prod 14 Approval plus Branch control 6)\n'
+  FAILED_CASES+=("stale-env-check-ids")
+fi
+
 printf '\nmerge-pr.test.sh: %d cases, %d passed, %d failed\n' "$TOTAL" "$PASSED" "$((${#FAILED_CASES[@]}))"
 for failure in "${FAILED_CASES[@]}"; do
   printf '  FAILED %s\n' "$failure"

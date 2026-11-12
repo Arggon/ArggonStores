@@ -143,9 +143,11 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
     {
         await using (var connection = await OpenAsync())
         {
+            // The forward-only drop (new tip) already removed the bridge; IF EXISTS keeps this
+            // simulation of a pre-drop database valid.
             await ExecAsync(connection, $"""
-                DROP TRIGGER {TriggerName} ON "PaymentTransactions";
-                DROP FUNCTION public.{FunctionName}();
+                DROP TRIGGER IF EXISTS {TriggerName} ON "PaymentTransactions";
+                DROP FUNCTION IF EXISTS public.{FunctionName}();
                 DELETE FROM "__EFMigrationsHistory" WHERE "MigrationId" = '{MigrationId(FillMigrationSuffix)}';
                 """);
             Assert.True(await StoreIdIsNotNullAsync(connection));
@@ -195,7 +197,9 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
             await ExecAsync(connection, $"""DELETE FROM "PaymentTransactions" WHERE "Id" = '{mismatched}'""");
         }
 
-        await MigrateToHeadAsync();
+        // W4 (M57) is the last migration at which the bridge still exists; the new forward-only
+        // drop at the tip removes it, so the fill behaviour is exercised up to this target.
+        await MigrateToAsync(W4TargetMigration);
         await using (var connection = await OpenAsync())
         {
             var nullFilled = Guid.NewGuid();
@@ -233,6 +237,8 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
     [Fact]
     public async Task MissingParentOrder_Raises_OnInsertAndUpdate()
     {
+        // The bridge exists only up to W4 (M57); the new tip drop removes it.
+        await MigrateToAsync(W4TargetMigration);
         await using (var connection = await OpenAsync())
         {
             var insert = await Assert.ThrowsAsync<PostgresException>(
@@ -254,6 +260,8 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
     [Fact]
     public async Task ParentOrderWithNullStoreId_Raises()
     {
+        // The bridge exists only up to W4 (M57); the new tip drop removes it.
+        await MigrateToAsync(W4TargetMigration);
         await using var connection = await OpenAsync();
 
         // EcommerceOrders."StoreId" is NOT NULL on every real schema; relax it only in this
@@ -278,7 +286,9 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         {
             await using (var connection = await OpenAsync())
             {
-                Assert.True(await TriggerExistsAsync(connection));
+                // The forward-only drop (new tip) is already applied; deleting the fill history
+                // re-applies the historical Up. Run 1 recreates the bridge; run 2 re-runs it with
+                // the trigger and function present, which is the idempotency this test guards.
                 await ExecAsync(connection, $"""
                     DELETE FROM "__EFMigrationsHistory" WHERE "MigrationId" = '{MigrationId(FillMigrationSuffix)}';
                     """);
@@ -320,8 +330,8 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         try
         {
             await ExecAsync(connection, $"""
-                DROP TRIGGER {TriggerName} ON "PaymentTransactions";
-                DROP FUNCTION public.{FunctionName}();
+                DROP TRIGGER IF EXISTS {TriggerName} ON "PaymentTransactions";
+                DROP FUNCTION IF EXISTS public.{FunctionName}();
                 DELETE FROM "__EFMigrationsHistory" WHERE "MigrationId" = '{MigrationId(FillMigrationSuffix)}';
                 CREATE FUNCTION public.fill1036_probe() RETURNS int LANGUAGE sql AS 'SELECT 1';
                 """);
@@ -410,10 +420,13 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
             Assert.False(await ColumnExistsAsync(connection));
         }
 
+        // Back to head: the forward-only drop removes the bridge for good; the NOT NULL column
+        // contract stays.
         await MigrateToHeadAsync();
         await using (var connection = await OpenAsync())
         {
-            Assert.True(await TriggerExistsAsync(connection));
+            Assert.False(await TriggerExistsAsync(connection));
+            Assert.False(await FunctionExistsAsync(connection));
             Assert.True(await StoreIdIsNotNullAsync(connection));
         }
     }

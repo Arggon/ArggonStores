@@ -276,11 +276,18 @@
             var versions = await StoreService.GetAgreementVersionsAsync("es-AR");
             _signupClosed = versions is not null && !versions.SelfSignupOpen;
         }
+        catch (TaskCanceledException)
+        {
+            // HttpClient timeout: keep the form. GetAgreementVersionsAsync is called without a
+            // token, so this is not a navigate-away cancellation. The confirm step retries the
+            // versions load and the server still refuses a closed signup on submit.
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Unknown gate state (network / server error): keep the form; the confirm step
             // retries the versions load and the server still refuses a closed signup on submit.
-            // Cancellation (navigating away) is not an unknown gate state, so it propagates.
+            // A genuine OperationCanceledException (navigating away, if a token is later passed)
+            // is not an unknown gate state, so it propagates.
         }
         finally
         {

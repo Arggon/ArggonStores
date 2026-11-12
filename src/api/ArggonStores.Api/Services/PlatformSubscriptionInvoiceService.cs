@@ -1,8 +1,11 @@
 using ArggonStores.Application.Billing;
 using ArggonStores.Application.Billing.Invoicing;
+using ArggonStores.Application.Billing.Invoicing.Ops;
 using ArggonStores.Application.Billing.Receptor;
 using ArggonStores.Domain.Tenancy;
+using ArggonStores.Shared.Billing;
 using Microsoft.Extensions.Options;
+using System.Diagnostics.Metrics;
 
 namespace ArggonStores.Api.Services;
 
@@ -29,14 +32,31 @@ namespace ArggonStores.Api.Services;
 /// stuck hooks (held lease or Requesting/Unknown invoice), excluding hooks this worker
 /// currently holds. See <c>docs/runbooks/platform-invoice-issue-sla.md</c>.
 /// </para>
+/// <para>
+/// Ops visibility (#1266 <c>task-1266-needsreceptor-out-of-window-ops</c>): once per tick the
+/// same flag gate emits the parked <c>NeedsReceptor</c> gauges and one structured
+/// <c>PlatformInvoiceNeedsReceptorParked</c> warning for ops-owned parks (never log-only: the
+/// bounded PlatformAdmin list/runbook is the product path). Audited ops re-dates feed
+/// <see cref="PlatformSubscriptionInvoiceHookClaim.InvoiceDateOverride"/> into the window gate
+/// below; issuance itself remains behind <c>Billing:PlatformInvoicingEnabled</c>.
+/// </para>
 /// </summary>
 public sealed class PlatformSubscriptionInvoiceService : BackgroundService
 {
     public const string PlatformClaimReason = "platform-invoice-outbox-claim";
     public const string StoreIssueReason = "platform-invoice-outbox-store";
 
+    /// <summary>Allowlisted <c>RunAsPlatform</c> reason for the parked-hook gauges/alert read.</summary>
+    public const string PlatformParkedHooksReadReason = "platform-invoice-outbox-parked-hooks-read";
+
     private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan DefaultPeriod = TimeSpan.FromMinutes(1);
+
+    private static readonly Meter OpsMeter = new(PlatformInvoiceOpsMeters.Name, "1.0.0");
+    private static readonly Gauge<long> ParkedGauge =
+        OpsMeter.CreateGauge<long>(PlatformInvoiceOpsMeters.ParkedGauge);
+    private static readonly Gauge<long> OldestParkedAgeHoursGauge =
+        OpsMeter.CreateGauge<long>(PlatformInvoiceOpsMeters.OldestParkedAgeHoursGauge);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<PlatformSubscriptionInvoiceService> _logger;
@@ -44,6 +64,8 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
     private readonly TimeSpan _period;
     private readonly TimeProvider _timeProvider;
     private readonly HashSet<Guid> _loggedSlaBreachHookIds = new();
+    /// <summary>Last non-data parked count an ops warning was emitted for (alert de-duplication).</summary>
+    private int? _lastWarnedNonDataParkedCount;
 
     public PlatformSubscriptionInvoiceService(
         IServiceScopeFactory scopeFactory,
@@ -169,6 +191,58 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                 _logger.LogError(ex, "Platform invoice outbox SLA sweep failed");
             }
 
+            // #1266 ops visibility once per tick: parked NeedsReceptor gauges + a structured
+            // warning for ops-owned parks (data parks are the store's own fixable case).
+            // Isolated from issuance; a failure here never skips the per-hook loop.
+            try
+            {
+                using var opsScope = _scopeFactory.CreateScope();
+                var opsOptions = opsScope.ServiceProvider.GetRequiredService<IOptions<BillingOptions>>().Value;
+                if (opsOptions.PlatformInvoicingEnabled)
+                {
+                    var tenant = opsScope.ServiceProvider.GetRequiredService<ITenantContext>();
+                    using (tenant.RunAsPlatform(PlatformParkedHooksReadReason))
+                    {
+                        var opsRepo = opsScope.ServiceProvider
+                            .GetRequiredService<IPlatformInvoiceOpsRepository>();
+                        var summary = await opsRepo.GetParkedSummaryAsync(stoppingToken);
+                        var dataCount = summary.CountsByCode
+                            .Where(c => PlatformInvoiceParkCodes.IsDataPark(c.ErrorCode))
+                            .Sum(c => c.Count);
+                        var nonDataCount = summary.TotalParked - dataCount;
+                        var oldestAgeHours = summary.OldestCreatedAtUtc is { } oldest
+                            ? (long)Math.Max(0, (now - oldest).TotalHours)
+                            : 0L;
+
+                        ParkedGauge.Record(
+                            nonDataCount,
+                            new KeyValuePair<string, object?>("park_class", PlatformInvoiceParkCodes.OpsKind));
+                        ParkedGauge.Record(
+                            dataCount,
+                            new KeyValuePair<string, object?>("park_class", PlatformInvoiceParkCodes.DataKind));
+                        OldestParkedAgeHoursGauge.Record(oldestAgeHours);
+
+                        if (nonDataCount > 0 && _lastWarnedNonDataParkedCount != nonDataCount)
+                        {
+                            _lastWarnedNonDataParkedCount = nonDataCount;
+                            _logger.LogWarning(
+                                "PlatformInvoiceNeedsReceptorParked: nonData {NonDataCount} data {DataCount} oldestAgeHours {OldestAgeHours} — ops list GET /api/platform-admin/billing/invoice-hooks/needs-receptor; see docs/runbooks/platform-invoice-parked-hooks.md",
+                                nonDataCount,
+                                dataCount,
+                                oldestAgeHours);
+                        }
+                        else if (nonDataCount == 0)
+                        {
+                            _lastWarnedNonDataParkedCount = null;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
+            {
+                _logger.LogError(ex, "Platform invoice parked-hook ops metric sweep failed");
+            }
+
             foreach (var claim in claims)
             {
                 stoppingToken.ThrowIfCancellationRequested();
@@ -199,17 +273,21 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
 
                         // Never backdate CbteFch: gate only when no invoice row exists yet.
                         // Reuses #1266 PlatformCbteFchWindow (ART date, official ±10 service window).
+                        // An audited ops re-date (InvoiceDateOverride) is the basis when set; the
+                        // processor re-applies the same window + 10016 rule independently.
                         // Authorized re-claim (crash before MarkIssued) must converge via ProcessAsync
                         // even outside the window — never park a CAE'd invoice.
                         var existing = await store.FindByHookIdAsync(owned.HookId, stoppingToken);
                         if (existing is null)
                         {
+                            var basisDate = owned.InvoiceDateOverride
+                                ?? PlatformCbteFchWindow.ToIssueDate(owned.CreatedAtUtc);
                             if (!PlatformCbteFchWindow.IsWithin(
-                                    PlatformFacturaCMoney.ConceptoServicios, owned.CreatedAtUtc, now))
+                                    PlatformFacturaCMoney.ConceptoServicios, basisDate, now))
                             {
-                                var cbteFch = PlatformCbteFchWindow.ToIssueDate(owned.CreatedAtUtc);
+                                var cbteFch = basisDate;
                                 _logger.LogError(
-                                    "PlatformInvoiceOutsideCbteFchWindow: hook {HookId} store {StoreId} cbteFch {CbteFch} windowDays {WindowDays} — auto-issue blocked; ops runbook docs/runbooks/platform-invoice-issue-sla.md",
+                                    "PlatformInvoiceOutsideCbteFchWindow: hook {HookId} store {StoreId} cbteFch {CbteFch} windowDays {WindowDays} — auto-issue blocked; ops runbook docs/runbooks/platform-invoice-parked-hooks.md",
                                     owned.HookId,
                                     owned.StoreId,
                                     cbteFch,

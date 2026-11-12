@@ -234,6 +234,16 @@ public sealed class BillingOptions
     public int PlatformInvoicingIssueSlaHours { get; set; } = 24;
 
     /// <summary>
+    /// When false (default), the #1266 PlatformAdmin parked-hook ops surface is hidden
+    /// (<c>GET/POST /api/platform-admin/billing/invoice-hooks/*</c> return 404):
+    /// no cross-tenant parked-hook list and no re-date/close resolution. Default off like every
+    /// other PlatformAdmin/billing flag. Enabling it does <b>not</b> issue anything: re-dated hooks
+    /// still wait for the flag-gated worker (<see cref="PlatformInvoicingEnabled"/>), and no
+    /// hand-typed CAE exists on the surface.
+    /// </summary>
+    public bool PlatformInvoiceOpsEnabled { get; set; }
+
+    /// <summary>
     /// When false (default), the #974 monotributo tripwire daily job is a no-op.
     /// When true, evaluates rolling/annualized Factura C − NC C on two independent tracks
     /// (recategorization A + regime-exit K) and writes alert + audit only.

@@ -26,3 +26,22 @@ Rules:
 - LF only (`.gitattributes` covers `scripts/db/*.sql` and `scripts/db/*.sha256`).
 - `scripts/tests/run-release-prechecks.test.sh` checks in CI that the repo copies' sha256 equals
   both pins.
+
+## dayB-post / dayC-w3t-verify / dayB-validate pinned files (PR-2)
+
+The `releasePrechecksPhase` values `dayB-post`, `dayC-w3t-verify` and `dayB-validate` also run
+pinned check files through `scripts/deploy/run-release-prechecks.sh`. Each one has a `.sha256` file
+and a hard-coded `PINNED_*_SHA` constant, both checked on the private 0700 copy before any token:
+
+| File | sha256 | Phase |
+|---|---|---|
+| `dayc/check-app-role@3e4ad07a-strict-followup.sql` | `fa3c6c86…` | dayB-post |
+| `dayc/w3t-verify-1036.sql` | `76e2075b…` | dayC-w3t-verify |
+| `dayc/validate-prechecks.sql` | `d63c482a…` | dayB-post, dayB-validate |
+| `dayc/d3-owner-checks.dayB-post.shapes` / `.exact` | `61b8a3bc…` / `fefa7021…` | dayB-post |
+| `dayc/rd8-catalog-preview.sql` (R-D8 / G-8, read-only SELECT, `public.`-qualified) | `ef935ff1…` | dayB-validate |
+
+Four of these plus `deploy/lib/dayc-scan.sh` (`25b01237…`) are **not** in the
+FINAL-KIT-SET-20261110-2135 kit; the release-commit kit manifest refresh must list them too. The
+`dayc/` files are LF via `.gitattributes`. `scripts/tests/release-check-pins.test.sh` asserts the
+hard-coded constants literally, so any re-pin is a visible test edit plus a new gate.

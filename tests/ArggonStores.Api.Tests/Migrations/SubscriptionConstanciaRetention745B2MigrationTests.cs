@@ -153,7 +153,7 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.True((bool)(await cmd.ExecuteScalarAsync())!);
         }
 
-        // Architect M4: contract keeps the insert-fill trigger for the rolling deploy window.
+        // #1195: post-rollout contract dropped the insert-fill trigger + function.
         await using (var cmd = new NpgsqlCommand(
             """
             SELECT COUNT(*) FROM pg_trigger
@@ -162,7 +162,18 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             """,
             conn))
         {
-            Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
+            Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
+        }
+
+        await using (var cmd = new NpgsqlCommand(
+            """
+            SELECT COUNT(*) FROM pg_proc
+            WHERE pronamespace = 'public'::regnamespace
+              AND proname = 'subscription_constancia_retention_insert_fill';
+            """,
+            conn))
+        {
+            Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
         }
 
         // Architect H10: PUBLIC lacks CREATE; migrator (current_user) still has CREATE.

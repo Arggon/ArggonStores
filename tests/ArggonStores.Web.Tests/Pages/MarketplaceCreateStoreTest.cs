@@ -173,6 +173,21 @@ public class MarketplaceCreateStoreTest : BunitContext
     }
 
     [Fact]
+    public void Render_KeepsForm_WhenAgreementVersionsTimesOut()
+    {
+        // Reviewer L4 (#1305): an HttpClient timeout is a TaskCanceledException, which is an
+        // OperationCanceledException, but this call has no token so it must keep the form.
+        _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TaskCanceledException());
+
+        var cut = Render<CreateStore>();
+
+        Assert.Empty(cut.FindAll("[data-testid=signup-closed]"));
+        Assert.Empty(cut.FindAll("[data-testid=signup-gate-loading]"));
+        Assert.Contains("Información de la tienda", cut.Markup);
+    }
+
+    [Fact]
     public void Submit_SwitchesToClosedNotice_WhenRegisterReturnsSelfSignupClosed()
     {
         _storeService

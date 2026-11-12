@@ -284,20 +284,27 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformS
 builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformSubscriptionInvoiceProcessor,
     ArggonStores.Application.Billing.Invoicing.PlatformSubscriptionInvoiceProcessor>();
 // #974 receptor (task-974-receptor-doc-required): single config point Billing:Receptor. The seed
-// stays EMPTY until the contador signs the CondicionIVAReceptorId table (fail-closed). The ARCA
-// adapter (task-974-rece-wsfe-adapter) replaces ConfigSeedReceptorConditionSource when it lands.
+// stays EMPTY until the contador signs the CondicionIVAReceptorId table (fail-closed). #1266 Q1
+// option (b) adds ArcaReceptorConditionSource behind the same seam (inert unless enabled AND
+// configured); task-974-rece-wsfe-adapter remains the blocked WSFE issuance/numbering slice.
 builder.Services.AddOptions<ArggonStores.Application.Billing.Receptor.BillingReceptorOptions>()
     .Bind(builder.Configuration.GetSection(ArggonStores.Application.Billing.Receptor.BillingReceptorOptions.SectionName))
     .ValidateOnStart();
 builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<ArggonStores.Application.Billing.Receptor.BillingReceptorOptions>, ArggonStores.Api.Options.BillingReceptorOptionsValidator>();
-builder.Services.AddSingleton<ArggonStores.Application.Billing.Receptor.IReceptorConditionSource,
-    ArggonStores.Application.Billing.Receptor.ConfigSeedReceptorConditionSource>();
+// #1266 Q1 option (b): live FEParamGetCondicionIvaReceptor adapter. Registers
+// ConfigSeedReceptorConditionSource (empty seed → fail-closed) unless Billing:Receptor:Arca is
+// enabled AND the CUIT/certificate are wired. Inert by default; see ArcaReceptorRegistration.
+builder.Services.AddReceptorConditionSource(builder.Configuration);
 builder.Services.AddScoped<ArggonStores.Application.Billing.Receptor.IReceptorConditionCatalog,
     ArggonStores.Application.Billing.Receptor.ReceptorConditionCatalog>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Receptor.IReceptorProfileRepository,
     ArggonStores.Infrastructure.Billing.Receptor.ReceptorProfileRepository>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Receptor.IReceptorProfileService,
     ArggonStores.Application.Billing.Receptor.ReceptorProfileService>();
+// #1266 ops visibility + audited resolution for parked NeedsReceptor hooks (PlatformAdmin,
+// Billing:PlatformInvoiceOpsEnabled default off; never issues by itself).
+builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.Ops.IPlatformInvoiceOpsService,
+    ArggonStores.Application.Billing.Invoicing.Ops.PlatformInvoiceOpsService>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformFiscalIssuerResolver,
     ArggonStores.Infrastructure.Billing.Invoicing.PlatformFiscalIssuerResolver>();
 builder.Services.Configure<ArggonStores.Application.Billing.CorsOriginOptions>(
@@ -765,6 +772,26 @@ if (builder.Environment.IsEnvironment("Testing")
 }
 
 var app = builder.Build();
+
+if (ArcaReceptorRegistration.IsEnabledButUnconfigured(builder.Configuration))
+{
+    app.Logger.LogWarning(
+        "Billing:Receptor:Arca:Enabled=true but the CUIT/certificate are not configured; " +
+        "keeping ConfigSeedReceptorConditionSource (fail-closed). Wire the Key Vault references first.");
+}
+
+// task-email-billing-config-durable-deploy: no silent stop when a Billing email flag is on but the
+// sender is not usable. Names the missing keys only (never values); does not fail startup. Set the
+// values in the arggonstores-prod variable group and deploy — the AppHost re-declares the ACA env.
+if (EmailDeliveryConfigWarning.Find(builder.Configuration) is { } emailDeliveryGap)
+{
+    app.Logger.LogWarning(
+        "Billing email delivery is enabled ({EnabledFlags}) but the email configuration is incomplete: " +
+        "missing {MissingKeys}. Acuse/constancia email will not be delivered until these are set in the " +
+        "arggonstores-prod variable group and deployed (the Aspire AppHost is authoritative).",
+        string.Join(", ", emailDeliveryGap.EnabledFlags),
+        string.Join(", ", emailDeliveryGap.MissingKeys));
+}
 
 app.UseAppForwardedHeaders();
 
