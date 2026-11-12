@@ -48,10 +48,22 @@ public static class PlatformCbteFchWindow
         DateTime hookCreatedAtUtc,
         DateOnly? lastAuthorizedCbteFch,
         DateTime utcNow,
+        int concepto = PlatformFacturaCMoney.ConceptoServicios) =>
+        ResolveIssueDate(ToIssueDate(hookCreatedAtUtc), lastAuthorizedCbteFch, utcNow, concepto);
+
+    /// <summary>
+    /// Same rule as <see cref="ResolveIssueDate(DateTime, DateOnly?, DateTime, int)"/> with an
+    /// explicit ART business date basis (<paramref name="hookBasisDate"/>) instead of deriving it
+    /// from <c>CreatedAt</c>. The #1266 audited ops re-date passes its validated override here, so
+    /// the window and 10016 rules stay single-sourced; it never backdates on its own.
+    /// </summary>
+    public static DateOnly? ResolveIssueDate(
+        DateOnly hookBasisDate,
+        DateOnly? lastAuthorizedCbteFch,
+        DateTime utcNow,
         int concepto = PlatformFacturaCMoney.ConceptoServicios)
     {
-        var hookDate = ToIssueDate(hookCreatedAtUtc);
-        var candidate = lastAuthorizedCbteFch is { } last && last > hookDate ? last : hookDate;
+        var candidate = lastAuthorizedCbteFch is { } last && last > hookBasisDate ? last : hookBasisDate;
         return IsWithin(concepto, candidate, utcNow) ? candidate : null;
     }
 }

@@ -36,6 +36,9 @@ public class RunAsPlatformAllowlistTests
         "src/api/ArggonStores.Api/Services/TrialLifecycleGapService.cs",
         "src/api/ArggonStores.Api/Services/WebhookEventProcessingService.cs",
         "src/api/ArggonStores.Application/Auth/CustomerAccountService.cs",
+        // #1266 ops resolution: bounded cross-tenant parked-hook read only; the CAS + audit write
+        // runs under RunAs(storeId) in the same service.
+        "src/api/ArggonStores.Application/Billing/Invoicing/Ops/PlatformInvoiceOpsService.cs",
         "src/api/ArggonStores.Application/Marketplace/MarketplaceSearchService.cs",
         "src/api/ArggonStores.Application/Orders/OrderService.cs",
         "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs",

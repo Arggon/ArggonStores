@@ -38,12 +38,18 @@ public sealed class PlatformAudit
     {
         public const string CatalogProductUpdate = "catalog.product.update";
         public const string OperationalPurgeAuthorize = "retention.operational-purge.authorize";
+        /// <summary>#1266 ops resolution: NeedsReceptor → Pending with an ART invoice date (audited re-date).</summary>
+        public const string InvoiceHookRequeueWithDate = "billing.invoice-hook.requeue-with-date";
+        /// <summary>#1266 ops resolution: NeedsReceptor → NotInvoiceable (terminal write-off, reason required).</summary>
+        public const string InvoiceHookCloseNotInvoiceable = "billing.invoice-hook.close-not-invoiceable";
     }
 
     public static class ResourceTypes
     {
         public const string Product = "Product";
         public const string OperationalPurgeAuthorization = "OperationalPurgeAuthorization";
+        /// <summary>#1266 — the audited resource is the <c>SubscriptionInvoiceHooks</c> row.</summary>
+        public const string SubscriptionInvoiceHook = "SubscriptionInvoiceHook";
     }
 
     public static PlatformAudit Create(

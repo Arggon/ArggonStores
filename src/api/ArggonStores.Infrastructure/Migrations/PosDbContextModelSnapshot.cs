@@ -1073,13 +1073,19 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.ToTable("MonotributoTripwireAudits", null, t =>
                         {
-                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Track", "\"Track\" IN ('recategorization','regime-exit','annualized-recategorization','annualized-regime-exit','projection-recategorization','projection-regime-exit')");
-                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Level", "\"Level\" IN ('none','watch','urgent','breach')");
                             t.HasCheckConstraint("CK_MonotributoTripwireAudits_CapArs", "\"CapArs\" > 0");
+
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Level", "\"Level\" IN ('none','watch','urgent','breach')");
+
                             t.HasCheckConstraint("CK_MonotributoTripwireAudits_MetricValueArs", "\"MetricValueArs\" >= 0");
-                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Ratio", "\"Ratio\" >= 0");
-                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Window", "\"WindowFromArt\" <= \"WindowToArt\"");
+
                             t.HasCheckConstraint("CK_MonotributoTripwireAudits_MonthsOfHistory", "\"MonthsOfHistory\" IS NULL OR \"MonthsOfHistory\" >= 1");
+
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Ratio", "\"Ratio\" >= 0");
+
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Track", "\"Track\" IN ('recategorization','regime-exit','annualized-recategorization','annualized-regime-exit','projection-recategorization','projection-regime-exit')");
+
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Window", "\"WindowFromArt\" <= \"WindowToArt\"");
                         });
                 });
 
@@ -1728,6 +1734,9 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<int?>("CbteTipo")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("CondicionIvaReceptorId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1800,9 +1809,6 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
-
-                    b.Property<int?>("CondicionIvaReceptorId")
-                        .HasColumnType("integer");
 
                     b.Property<string>("ReceiverName")
                         .IsRequired()
@@ -3358,6 +3364,9 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<Guid?>("FiscalDocumentId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateOnly?>("InvoiceDateOverride")
+                        .HasColumnType("date");
+
                     b.Property<string>("LastErrorCode")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
@@ -3382,6 +3391,10 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("AuthorizedPaymentId")
                         .IsUnique()
                         .HasDatabaseName("UQ_SubscriptionInvoiceHooks_AuthorizedPaymentId");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_SubscriptionInvoiceHooks_NeedsReceptor")
+                        .HasFilter("\"Status\" = 3");
 
                     b.HasIndex("StoreId");
 

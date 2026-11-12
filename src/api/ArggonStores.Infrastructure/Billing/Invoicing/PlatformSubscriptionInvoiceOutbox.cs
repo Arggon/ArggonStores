@@ -129,7 +129,9 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
                     h.AuthorizedPaymentId,
                     h.AmountArs,
                     h.CreatedAt,
-                    h.UpdatedAt))
+                    h.UpdatedAt,
+                    // #1266 audited ops re-date; null for every worker-enqueued hook.
+                    h.InvoiceDateOverride))
                 .ToList();
 
             await transaction.CommitAsync(cancellationToken);
