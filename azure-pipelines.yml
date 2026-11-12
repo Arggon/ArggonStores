@@ -110,6 +110,14 @@ parameters:
     displayName: 'Release prechecks only: run release-prechecks.sql as the migrator, then stop (no migrate, no deploy)'
     type: boolean
     default: false
+  # ADR-0013 cutover (production window only): freeze the API and dump/restore the prod database
+  # from the Brazil South server to the Chile Central server before the deploy steps. Requires the
+  # variable group to already point at the new server (PG_SERVER / POSTGRES_EXISTING_SERVER) and
+  # the target server Ready. Fails closed and reactivates the API on error.
+  - name: postgresCutover
+    displayName: 'ADR-0013 cutover (window only): freeze API + dump/restore prod DB to Chile Central'
+    type: boolean
+    default: false
   - name: releasePrechecksPhase
     displayName: 'Release checks phase (releasePrechecksOnly only): dayA, dayB, dayA-post (after W2: release-postchecks dayA + grant-assertions dayA + d3-owner-checks), dayB-post (after W4: grant-assertions dayB + check-app-role strict + release-postchecks dayB + validate-prechecks [VB1c PASS] + d3 vs baseline), dayC-w3t-verify (after W3T, before W4: w3t-verify-1036 only; no VB1c pre-M27), or dayB-validate (validate-prechecks + d3 S02/S05; needs validateStage)'
     type: string
@@ -1025,6 +1033,25 @@ stages:
                   # migrations bundle. 1) The pending-migrations list fails closed when EF can't read
                   # the history, and fails on any mismatch with the release's expected list. 2) The table-owner check fails the deploy
                   # if any public table isn't owned by the migrator (ALTERs would fail halfway).
+                  # ADR-0013 cutover (docs/runbooks/postgres-chile-migration.md): the step below
+                  # targets the new server via PG_SERVER (variable group), so it must run before the
+                  # gates/migrations. It freezes the API, dumps/restores, recreates arggon_app,
+                  # compares row counts and runs the table-owner gate; failures reactivate the API.
+                  - ${{ if eq(parameters.postgresCutover, true) }}:
+                    - task: AzureCLI@2
+                      name: postgresCutover
+                      displayName: 'Cutover window: freeze API + dump/restore prod DB to Chile Central (ADR-0013)'
+                      inputs:
+                        azureSubscription: arggonstores-prod-azure
+                        scriptType: bash
+                        scriptLocation: scriptPath
+                        scriptPath: scripts/deploy/postgres-cutover.sh
+                      env:
+                        AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                        OLD_SERVER: postgres-zte5gyclyjcfe
+                        NEW_SERVER: $[variables['PG_SERVER']]
+                        PG_DATABASE: stores
+                        MIGRATE_ONLY: '${{ parameters.migrateOnly }}'
                   - task: AzureCLI@2
                     name: pendingMigrations
                     displayName: 'Gate: pending prod migrations (dry-run list, read-only)'
