@@ -7,6 +7,18 @@ Merging the PR that introduced this page does **not** move data and leaves today
 unchanged (the AppHost parameter and the pipeline variables are optional). Execute this runbook in
 one maintenance window; until step 6 the Brazil South server is authoritative.
 
+## Readiness status (2026-11-12)
+
+- [x] IaC merged: `infra/postgres-chile/main.bicep` (PR #1336); AppHost `PublishAsExisting` + pipeline `PG_SERVER`/`POSTGRES_EXISTING_SERVER` pass-through merged.
+- [x] DPA draft-3 with both regions merged (PR #1337).
+- [x] Legal research merged (PR #1338, `docs/legal/research/2026-11-12-base-legal-transferencia-chile-central.md`); lawyer review deferred (`task-legal-lawyer-review`).
+- [x] **Server provisioned** `postgres-cl-arggonstores` in Chile Central (deployment `postgres-cl-provision`, 2026-11-12): PG16, Standard_B1ms, 32 GiB Premium_LRS (autoGrow off), backup 7 days, geo-backup off, HA off, **Entra-only** (password auth disabled), public network + `AllowAllAzureIps`, DB `stores`.
+- [x] Entra admins on the new server: `github-actions-arggonstores` (migrator), `api_identity-zte5gyclyjcfe`, `db_scripts_identity-zte5gyclyjcfe`.
+- [x] Server left **Stopped** (no compute billing; storage still bills ~US$ 5.3/month prorated). Azure auto-starts it after 7 days → run the cutover within 7 days of 2026-11-12, or start/stop it again.
+- [x] **P0 legal:** instrument identified — the **MCA + Microsoft DPA Argentina (Oct 2019)** incorporates the Argentina Standard Contractual Clauses for all Customer Data transfers **out of Argentina** (covers Chile Central + Brazil South). Assessment: [`docs/legal/transfers/2026-11-12-mca-dpa-argentina-transfer-instrument.md`](../legal/transfers/2026-11-12-mca-dpa-argentina-transfer-instrument.md); residual: archive the agreement evidence + confirm the DPA version (does not block the cutover).
+- [ ] Variable group `arggonstores-prod` values (cutover step 6) and the production window/approval.
+
+
 Target server name: `postgres-cl-arggonstores` (Chile Central, same RG `ArggonStoresProd`). Pick a
 different name only if it is still globally available; update every `PG_SERVER`/`SERVERNAME` below.
 
@@ -17,7 +29,10 @@ different name only if it is still globally available; update every `PG_SERVER`/
 - [ ] The deploy principal (`arggonstores-prod-azure` service connection, `github-actions-arggonstores`) will be added as an Entra admin on the new server.
 - [ ] The API/Automation variables below will be changed only at step 6.
 
-## 1. Provision the Chile Central server (no production impact)
+## 1. Provision the Chile Central server (DONE 2026-11-12; idempotent re-apply below)
+
+Already provisioned by deployment `postgres-cl-provision` (state: **Stopped**). To re-apply the
+module idempotently (no data movement, safe):
 
 ```bash
 RG=ArggonStoresProd; SERVER=postgres-cl-arggonstores
@@ -30,8 +45,8 @@ az postgres flexible-server show -g "$RG" -n "$SERVER" \
   --query "{state:state,sku:sku.name,storage:storage.storageSizeGB,backup:backup.backupRetentionDays,ha:highAvailability.mode,geo:backup.geoRedundantBackup}" -o json
 ```
 
-Add the deploy principal as Entra admin (it is the migration identity; `api_identity` and
-`db_scripts_identity` are added by the next `aspire deploy` through the AppHost role assignments):
+Entra admins are already created (2026-11-12) for the migration identity and both Aspire
+identities; the next `aspire deploy` re-declares the latter two idempotently. Reference command:
 
 ```bash
 OID=$(az ad sp show --id <service-connection-app-id> --query id -o tsv)   # github-actions-arggonstores
@@ -96,7 +111,8 @@ before going further. Any mismatch -> stop and delete the new database/server, k
 ## 6. Cutover
 
 1. Variable group `arggonstores-prod`: set `PG_SERVER=postgres-cl-arggonstores` and
-   `POSTGRES_EXISTING_SERVER=postgres-cl-arggonstores`.
+   `POSTGRES_EXISTING_SERVER=postgres-cl-arggonstores` (both non-secret; the second one makes
+   `aspire deploy` emit a `PublishAsExisting` reference instead of provisioning a server).
 2. Run the deploy pipeline (`migrateOnly=false`): pending-migration gate, migrations, `aspire deploy`
    (now references the existing Chile server; the AppHost adds `stores` DB, the Azure firewall rule
    and the two identities as Entra admins), smoke tests.
@@ -123,6 +139,10 @@ before going further. Any mismatch -> stop and delete the new database/server, k
 - The pipeline variable group is the only switch the AppHost reads; reverting it restores the old server.
 
 ## 8. Cleanup (after the agreed soak, e.g. 7-14 days)
+
+Cost note: while the new server exists it bills storage (~US$ 5.3/month for 32 GiB in Chile
+Central) even when stopped; compute only bills while Running (the 22:00-09:00 schedule applies
+after step 6.4).
 
 - [ ] Delete the old server: `az postgres flexible-server delete -g ArggonStoresProd -n postgres-zte5gyclyjcfe --yes` (backups go with it; keep the pre-cutover backup timestamp in the release manifest).
 - [ ] Remove the old Automation role assignment; confirm both schedules now target the Chile server.

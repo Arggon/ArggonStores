@@ -8,6 +8,7 @@ English translations. **Spanish in `docs/es-AR/legal/` is authoritative on confl
 | Annex A — Data processing terms (Ley 25.326 art. 25) | [data-processing-annex.md](data-processing-annex.md) | #744 |
 | Personal-data inventory (tables / databases) | [personal-data-inventory.md](personal-data-inventory.md) | #741 |
 | Consent and rights notice (arts. 14–16) | [consent-and-rights-notice.md](consent-and-rights-notice.md) | #741 |
+| Transfer instrument assessment (MCA + DPA Argentina SCCs) | [2026-11-12-mca-dpa-argentina-transfer-instrument.md](transfers/2026-11-12-mca-dpa-argentina-transfer-instrument.md) | ADR-0013 |
 | Legal research (interim, not legal advice) | [2026-11-12-base-legal-transferencia-chile-central.md](research/2026-11-12-base-legal-transferencia-chile-central.md) | ADR-0013 |
 
 > Drafts subject to lawyer review. Not in force in production.
