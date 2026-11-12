@@ -169,8 +169,7 @@ public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
         {
             if (row.Id <= 0)
                 continue;
-            if (!string.IsNullOrWhiteSpace(row.CmpClase)
-                && !string.Equals(row.CmpClase.Trim(), "C", StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrWhiteSpace(row.CmpClase) && !IsClaseC(row.CmpClase))
             {
                 logger?.LogDebug(
                     "Dropping ARCA receptor-condition row Id {RowId} with Cmp_Clase {CmpClase} (only C is offered)",
@@ -202,6 +201,16 @@ public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
 
         return entries;
     }
+
+    /// <summary>
+    /// True when a row applies to comprobante class C. ARCA may return the exact value <c>C</c>;
+    /// if a response ever combines classes (for example <c>A/M/C</c>), C is accepted as one of the
+    /// tokens. An absent value is accepted upstream (we requested <c>ClaseCmp=C</c>).
+    /// </summary>
+    internal static bool IsClaseC(string cmpClase) =>
+        cmpClase
+            .Split(['/', ',', ';', '|', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(token => string.Equals(token, "C", StringComparison.OrdinalIgnoreCase));
 
     private static ReceptorConditionSourceResult Available(
         IReadOnlyList<ReceptorConditionSourceEntry> entries,

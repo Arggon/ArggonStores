@@ -44,6 +44,14 @@ public class ArcaCredentialsTests
     }
 
     [Fact]
+    public void Tra_TrimsServiceName()
+    {
+        var tra = ArcaTraBuilder.Build(Now, "  wsfe  ", "7");
+
+        Assert.Equal("wsfe", XDocument.Parse(tra).Root!.Element("service")!.Value);
+    }
+
+    [Fact]
     public void Tra_EscapesServiceName_AndKeepsOneDeclaration()
     {
         var tra = ArcaTraBuilder.Build(Now, "ws<fe>&\"'", "unique<id>");
@@ -174,6 +182,35 @@ public class ArcaCredentialsTests
         });
         using var provider = NewCertificateProvider(options);
 
+        Assert.Throws<ArcaConfigurationException>(() => provider.GetCertificate());
+    }
+
+    [Fact]
+    public void CertificateProvider_RejectsUnparseableSubject_FailClosed()
+    {
+        var options = ArcaTestOptions.Valid(o =>
+        {
+            o.CertificatePkcs12Base64 = Convert.ToBase64String(ArcaTestCertificate.CreatePkcs12(cuit: null));
+            o.CertificatePassword = ArcaTestCertificate.Password;
+        });
+        using var provider = NewCertificateProvider(options);
+
+        var error = Assert.Throws<ArcaConfigurationException>(() => provider.GetCertificate());
+        Assert.Contains("does not expose a CUIT", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CertificateProvider_EnforcesBindingBeforeEveryCall()
+    {
+        var options = ArcaTestOptions.Valid();
+        var monitor = new TestOptionsMonitor<ArcaReceptorOptions>(options);
+        using var provider = new ArcaCertificateProvider(monitor, NullLogger<ArcaCertificateProvider>.Instance);
+
+        using var certificate = provider.GetCertificate(); // matching CUIT: allowed
+        Assert.True(certificate.HasPrivateKey);
+
+        // Config reload / rotation changes the expected holder: the next login must refuse.
+        monitor.CurrentValue.Cuit = ArcaTestCertificate.OtherCuit;
         Assert.Throws<ArcaConfigurationException>(() => provider.GetCertificate());
     }
 

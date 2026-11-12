@@ -284,8 +284,9 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformS
 builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformSubscriptionInvoiceProcessor,
     ArggonStores.Application.Billing.Invoicing.PlatformSubscriptionInvoiceProcessor>();
 // #974 receptor (task-974-receptor-doc-required): single config point Billing:Receptor. The seed
-// stays EMPTY until the contador signs the CondicionIVAReceptorId table (fail-closed). The ARCA
-// adapter (task-974-rece-wsfe-adapter) replaces ConfigSeedReceptorConditionSource when it lands.
+// stays EMPTY until the contador signs the CondicionIVAReceptorId table (fail-closed). #1266 Q1
+// option (b) adds ArcaReceptorConditionSource behind the same seam (inert unless enabled AND
+// configured); task-974-rece-wsfe-adapter remains the blocked WSFE issuance/numbering slice.
 builder.Services.AddOptions<ArggonStores.Application.Billing.Receptor.BillingReceptorOptions>()
     .Bind(builder.Configuration.GetSection(ArggonStores.Application.Billing.Receptor.BillingReceptorOptions.SectionName))
     .ValidateOnStart();

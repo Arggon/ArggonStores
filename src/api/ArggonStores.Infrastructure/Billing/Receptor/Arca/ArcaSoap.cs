@@ -132,11 +132,40 @@ public sealed class ArcaSoapHttpClient : IDisposable
 
         using (response)
         {
-            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            var body = await ReadBoundedBodyAsync(response.Content, operation, cancellationToken)
+                .ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 throw NonSuccessResponse(operation, response.StatusCode, body);
             return body;
         }
+    }
+
+    /// <summary>
+    /// Reads the response with a hard 1 MiB cap (same limit the XML parser enforces) so a hostile or
+    /// broken endpoint cannot allocate unbounded memory before validation. Oversize fails closed
+    /// with a status-only message — the body is never echoed.
+    /// </summary>
+    private static async Task<string> ReadBoundedBodyAsync(
+        HttpContent content,
+        string operation,
+        CancellationToken cancellationToken)
+    {
+        const int maxBytes = ArcaXmlSanitizer.MaxUtf8Bytes;
+
+        await using var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[16 * 1024];
+        var total = 0;
+        int read;
+        while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            total += read;
+            if (total > maxBytes)
+                throw new ArcaServiceException($"{operation}: ARCA response exceeded the 1 MiB size limit.");
+            buffer.Write(chunk, 0, read);
+        }
+
+        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 
     /// <summary>

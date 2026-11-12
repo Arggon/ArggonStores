@@ -21,7 +21,10 @@ namespace ArggonStores.Tests.Billing.Receptor;
 /// dotnet test tests/ArggonStores.Api.Tests --filter "Category=ArcaSmoke" -v n
 /// </code>
 /// or set <c>ARCA_HOM_CERT_PKCS12_B64</c> instead of the path. Set <c>ARCA_HOM_DIGEST=SHA1</c>
-/// to retry with the compatibility digest if WSAA rejects the default SHA-256 CMS.
+/// to retry with the compatibility digest if WSAA rejects the default SHA-256 CMS. Set
+/// <c>ARCA_HOM_ROWS_OUT=/path/rows.csv</c> to persist the observed <c>Id,Desc,Cmp_Clase</c> table
+/// (never Token/Sign/certificate/body). Note: WSAA only issues one ticket per service/holder per
+/// validity window, so an immediate re-run may answer "ya posee un TA válido" (handled, no loop).
 /// </para>
 /// </summary>
 [Trait("Category", "ArcaSmoke")]
@@ -33,6 +36,7 @@ public class ArcaHomologacionSmokeTests
     private const string CertificatePasswordVariable = "ARCA_HOM_CERT_PASSWORD";
     private const string CertificateBase64Variable = "ARCA_HOM_CERT_PKCS12_B64";
     private const string DigestVariable = "ARCA_HOM_DIGEST";
+    private const string RowsOutVariable = "ARCA_HOM_ROWS_OUT";
 
     private readonly ITestOutputHelper _output;
 
@@ -87,6 +91,18 @@ public class ArcaHomologacionSmokeTests
         foreach (var row in rows.OrderBy(row => row.Id))
             _output.WriteLine($"Id={row.Id} Cmp_Clase={row.CmpClase ?? "<absent>"} Desc={row.Description}");
 
+        // Record the observed table for the audit evidence when asked (Id/Desc/Cmp_Clase only —
+        // never Token/Sign, certificate, password or the SOAP body).
+        var rowsOut = Environment.GetEnvironmentVariable(RowsOutVariable);
+        if (!string.IsNullOrWhiteSpace(rowsOut))
+        {
+            var csv = new List<string> { "Id,Desc,Cmp_Clase" };
+            csv.AddRange(rows
+                .OrderBy(row => row.Id)
+                .Select(row => $"{row.Id},{Csv(row.Description)},{Csv(row.CmpClase ?? string.Empty)}"));
+            await File.WriteAllLinesAsync(rowsOut, csv);
+        }
+
         Assert.NotEmpty(rows);
         Assert.Equal(4, entries.Count);
         Assert.Equal([1, 4, 5, 6], entries.Select(entry => entry.CondicionIvaReceptorId).Order().ToArray());
@@ -102,6 +118,11 @@ public class ArcaHomologacionSmokeTests
             throw new InvalidOperationException($"ArcaSmoke requires {variable} to be set (never commit it).");
         return value;
     }
+
+    private static string Csv(string value) =>
+        value.Contains(',', StringComparison.Ordinal) || value.Contains('"', StringComparison.Ordinal)
+            ? string.Concat("\"", value.Replace("\"", "\"\"", StringComparison.Ordinal), "\"")
+            : value;
 
     private static bool IsContinuousIntegration() =>
         string.Equals(Environment.GetEnvironmentVariable("TF_BUILD"), "true", StringComparison.OrdinalIgnoreCase)

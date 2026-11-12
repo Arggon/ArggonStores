@@ -260,11 +260,14 @@ internal static class ArcaTestCertificate
     /// <summary>Base64 PKCS#12 of a throwaway test certificate (password <see cref="Password"/>).</summary>
     public static string Pkcs12Base64 => Pkcs12Base64Lazy.Value;
 
-    public static X509Certificate2 Create(string cuit = Cuit)
+    public static X509Certificate2 Create(string? cuit = Cuit)
     {
         using var rsa = RSA.Create(2048);
+        var subject = cuit is null
+            ? "CN=arggon-arca-test, O=ArggonStores"
+            : $"CN=arggon-arca-test CUIT {cuit}, O=ArggonStores";
         var request = new CertificateRequest(
-            $"CN=arggon-arca-test CUIT {cuit}, O=ArggonStores",
+            subject,
             rsa,
             HashAlgorithmName.SHA256,
             RSASignaturePadding.Pkcs1);
@@ -279,7 +282,7 @@ internal static class ArcaTestCertificate
             X509KeyStorageFlags.EphemeralKeySet);
     }
 
-    public static byte[] CreatePkcs12(string cuit = Cuit)
+    public static byte[] CreatePkcs12(string? cuit = Cuit)
     {
         using var certificate = Create(cuit);
         return certificate.Export(X509ContentType.Pkcs12, Password);

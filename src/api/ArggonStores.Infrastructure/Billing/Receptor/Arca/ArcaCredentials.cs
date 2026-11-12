@@ -39,6 +39,7 @@ public static class ArcaTraBuilder
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
         ArgumentException.ThrowIfNullOrWhiteSpace(uniqueId);
+        var service = serviceName.Trim();
 
         var generation = (now.ToUniversalTime() - GenerationSkew).ToString(
             "yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
@@ -50,7 +51,7 @@ public static class ArcaTraBuilder
             "\"><header><uniqueId>", Escape(uniqueId),
             "</uniqueId><generationTime>", generation,
             "</generationTime><expirationTime>", expiration,
-            "</expirationTime></header><service>", Escape(serviceName),
+            "</expirationTime></header><service>", Escape(service),
             "</service></loginTicketRequest>");
     }
 
@@ -61,6 +62,12 @@ public static class ArcaTraBuilder
 /// Loads and validates the X.509 certificate/private key for TRA signing. Certificate material is
 /// configuration (Key Vault secret reference or mounted path), never committed and never logged;
 /// messages only say what is wrong, not which secret or CUIT value was used.
+/// <para>
+/// <b>Holder binding is mandatory</b> (Security M1; ADR-0009 §5B.1 / design-771): the certificate
+/// subject must expose a CUIT and it must equal the configured CUIT, re-checked on <b>every</b>
+/// <see cref="GetCertificate"/> call. A different CUIT or an unparseable subject refuses the login —
+/// there is no warning-and-proceed path.
+/// </para>
 /// </summary>
 public sealed class ArcaCertificateProvider : IDisposable
 {
@@ -77,12 +84,45 @@ public sealed class ArcaCertificateProvider : IDisposable
         _logger = logger;
     }
 
-    /// <summary>Loads (once) the configured certificate with a usable private key.</summary>
+    /// <summary>
+    /// Loads (once) the configured certificate with a usable private key and enforces the
+    /// cert-CUIT binding on every call, so a config/CUIT change can never reuse a mismatched cert.
+    /// </summary>
     public X509Certificate2 GetCertificate()
     {
         lock (_gate)
         {
-            return _certificate ??= Load(_options.CurrentValue);
+            _certificate ??= Load(_options.CurrentValue);
+            EnsureCuitBinding(_certificate, _options.CurrentValue);
+            return _certificate;
+        }
+    }
+
+    /// <summary>
+    /// Security M1 / ADR-0009 §5B.1 / design-771: configured CUIT must equal the certificate's
+    /// subject CUIT before every login. Unparseable subject or mismatch ⇒ fail closed. Messages
+    /// never echo either CUIT.
+    /// </summary>
+    private static void EnsureCuitBinding(X509Certificate2 certificate, ArcaReceptorOptions options)
+    {
+        var expected = ArcaReceptorOptions.NormalizeCuit(options.Cuit);
+        if (expected.Length != 11)
+        {
+            throw new ArcaConfigurationException(
+                "Billing:Receptor:Arca:Cuit must be configured with 11 digits before logging in to ARCA.");
+        }
+
+        var actual = ArcaCuit.TryExtract(certificate);
+        if (actual is null)
+        {
+            throw new ArcaConfigurationException(
+                "The ARCA certificate subject does not expose a CUIT; refusing to log in because the holder binding cannot be verified.");
+        }
+
+        if (!string.Equals(actual, expected, StringComparison.Ordinal))
+        {
+            throw new ArcaConfigurationException(
+                "The ARCA certificate CUIT does not match the configured CUIT; refusing to log in.");
         }
     }
 
@@ -151,24 +191,9 @@ public sealed class ArcaCertificateProvider : IDisposable
             throw new ArcaConfigurationException("The ARCA certificate has no usable private key.");
         }
 
-        var expectedCuit = ArcaReceptorOptions.NormalizeCuit(options.Cuit);
-        var certificateCuit = ArcaCuit.TryExtract(certificate);
-        if (certificateCuit is not null && !string.Equals(certificateCuit, expectedCuit, StringComparison.Ordinal))
-        {
-            certificate.Dispose();
-            throw new ArcaConfigurationException(
-                "The ARCA certificate CUIT does not match the configured CUIT; refusing to log in.");
-        }
-
-        if (certificateCuit is null)
-        {
-            // [UNVERIFIED] ARCA-issued certificate subjects are expected to carry the CUIT. Until the
-            // homologación smoke confirms the subject shape we cannot enforce the binding; log once
-            // without any value and continue with the configured CUIT.
-            _logger.LogWarning(
-                "ARCA certificate subject does not expose a CUIT; the holder binding cannot be enforced locally ([UNVERIFIED] against homologación).");
-        }
-
+        // The holder binding is enforced by EnsureCuitBinding on every GetCertificate() call.
+        _logger.LogInformation(
+            "ARCA certificate loaded; the holder CUIT binding is enforced before every login");
         return certificate;
     }
 
@@ -207,9 +232,10 @@ public sealed class ArcaCertificateProvider : IDisposable
 }
 
 /// <summary>
-/// Best-effort extraction of the holder CUIT from a certificate subject. ARCA-issued certificates
-/// carry <c>SERIALNUMBER=CUIT &lt;11 digits&gt;</c>; shape is <b>[UNVERIFIED]</b> until the
-/// homologación smoke. Returns null when no CUIT is present (never guesses a number).
+/// Extracts the holder CUIT from a certificate subject. ARCA-issued certificates carry
+/// <c>SERIALNUMBER=CUIT &lt;11 digits&gt;</c> (verified for the homologación certificate; the runbook
+/// records the shape without the number). Returns null when no CUIT is present (never guesses a
+/// number); the provider then refuses the login.
 /// </summary>
 internal static partial class ArcaCuit
 {

@@ -212,6 +212,18 @@ public class ArcaWsaaClientTests
     }
 
     [Fact]
+    public async Task Login_ResponseOverSizeLimit_FailsClosed()
+    {
+        var oversized = new string('x', 1_048_577);
+        var (client, _) = NewClient(_ => FakeArcaHttpHandler.Soap(oversized));
+
+        var error = await Assert.ThrowsAsync<ArcaServiceException>(() => client.LoginAsync("c29tZS1jbXM="));
+
+        Assert.Contains("size limit", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("xxx", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Login_EmptyBody_ThrowsServiceException()
     {
         var (client, _) = NewClient(_ => FakeArcaHttpHandler.Soap(string.Empty));

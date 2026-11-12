@@ -79,14 +79,26 @@ public class ArcaReceptorConditionSourceTests
         var (source, _, _, _) = NewSource(_ => FakeArcaHttpHandler.Soap(FakeArcaSoap.FeParamResponseWithClass(
         [
             (1, "IVA Responsable Inscripto", "A"),
+            (4, "IVA Sujeto Exento", "A/M/C"), // combined classes: C appears as one token
             (5, "Consumidor Final", "C"),
-            (6, "Responsable Monotributo", "C"),
+            (6, "Responsable Monotributo", null), // absent class: accepted (we asked for C)
         ])));
 
         var result = await source.GetConditionsAsync();
 
         Assert.True(result.Available);
-        Assert.Equal([5, 6], result.Entries.Select(e => e.CondicionIvaReceptorId).ToArray());
+        Assert.Equal([4, 5, 6], result.Entries.Select(e => e.CondicionIvaReceptorId).ToArray());
+    }
+
+    [Fact]
+    public async Task ConcurrentCalls_SingleFlight_OneHttpCall()
+    {
+        var (source, handler, _, _) = NewSource(_ => FakeArcaHttpHandler.Soap(FakeArcaSoap.FeParamResponse(OfficialRows)));
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => source.GetConditionsAsync()));
+
+        Assert.All(results, result => Assert.True(result.Available));
+        Assert.Equal(1, handler.Calls);
     }
 
     [Fact]
