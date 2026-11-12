@@ -19,9 +19,40 @@
       "route": "/account/login",
       "redirect": "/login",
       "statusCode": 301
+    },
+    {
+      "route": "/pos",
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow"
+      }
+    },
+    {
+      "route": "/inventory*",
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow"
+      }
+    },
+    {
+      "route": "/account/*",
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow"
+      }
+    },
+    {
+      "route": "/not-found",
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow"
+      }
     }
   ],
   "navigationFallback": {
-    "rewrite": "/index.html"
+    "rewrite": "/index.html",
+    "exclude": [
+      "/*.{png,svg,ico,css,js,json,woff2,txt,xml}",
+      "/fonts/*",
+      "/css/*",
+      "/js/*",
+      "/lib/*"
+    ]
   }
 }
