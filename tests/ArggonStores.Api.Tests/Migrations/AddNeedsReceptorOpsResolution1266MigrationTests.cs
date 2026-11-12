@@ -158,8 +158,10 @@ public sealed class AddNeedsReceptorOpsResolution1266MigrationTests
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(sql, conn);
+        // Positional binding: the SQL uses $1..$n, so parameters must be added in order
+        // with no name (same as AddStoreReceptorProfile974MigrationTests).
         for (var i = 0; i < args.Length; i++)
-            cmd.Parameters.AddWithValue($"p{i}", args[i] ?? DBNull.Value);
+            cmd.Parameters.AddWithValue(args[i] ?? DBNull.Value);
         return (T)(await cmd.ExecuteScalarAsync())!;
     }
 
@@ -169,7 +171,7 @@ public sealed class AddNeedsReceptorOpsResolution1266MigrationTests
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(sql, conn);
         for (var i = 0; i < args.Length; i++)
-            cmd.Parameters.AddWithValue($"p{i}", args[i] ?? DBNull.Value);
+            cmd.Parameters.AddWithValue(args[i] ?? DBNull.Value);
         await cmd.ExecuteNonQueryAsync();
     }
 
