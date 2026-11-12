@@ -49,7 +49,7 @@ public sealed class AppHostPublishAutoMigrateTests : IDisposable
         foreach (var line in File.ReadLines(FindDeployProdScript()))
         {
             var code = line.TrimStart();
-            if (code.StartsWith('#') || code.Contains("echo ") || code.Contains("tax_param") || code.Contains("cors_param") || code.Contains("domain_param") || code.Contains("rollout_param"))
+            if (code.StartsWith('#') || code.Contains("echo ") || code.Contains("tax_param") || code.Contains("cors_param") || code.Contains("domain_param") || code.Contains("rollout_param") || code.Contains("postgres_param"))
             {
                 continue;
             }

@@ -269,6 +269,8 @@ stages:
           displayName: Run the box dotnet heavy-shim harness (hermetic; bash only)
         - bash: ./scripts/ci/bicep-build-email.sh
           displayName: Build + lint infra/email bicep (compile-only, no deploy, #1005)
+        - bash: ./scripts/ci/bicep-build-postgres-chile.sh
+          displayName: Build + lint infra/postgres-chile bicep (compile-only, no deploy, ADR-0013)
 
     # Master push only: reuse the CI result of the PR build that already tested
     # this exact tree (task-ci-master-reuse-pr-result). Every doubt answers
@@ -1034,6 +1036,9 @@ stages:
                       arguments: list
                     env:
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                      # PostgreSQL server for this run (ADR-0013 cutover). Undefined until the
+                      # variable group sets it; the script then falls back to the old server.
+                      PG_SERVER: $[variables['PG_SERVER']]
                       # Optional (#939 Data M1): the release's expected pending IDs, in order
                       # (space-separated), and the last applied ID. Without them the gate still
                       # fails closed on an unreachable DB; release/expected-pending.txt is used
@@ -1055,6 +1060,7 @@ stages:
                         scripts/deploy/check-table-owners.sh
                     env:
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                      PG_SERVER: $[variables['PG_SERVER']]
                   # migrateOnly: apply the bundle (stopping at migrationTarget) and verify against the
                   # target, after the read-only gates above. Never runs aspire deploy.
                   - ${{ if eq(parameters.migrateOnly, true) }}:
@@ -1071,6 +1077,7 @@ stages:
                           scripts/deploy/apply-migrations.sh verify
                       env:
                         AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                        PG_SERVER: $[variables['PG_SERVER']]
                         MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
                         ${{ if eq(parameters.migrationCommandTimeout, 'default') }}:
                           MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)
@@ -1091,6 +1098,10 @@ stages:
                       AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
                       AZURE_LOCATION: $(AZURE_LOCATION)
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                      # ADR-0013 cutover: optional, non-secret. Empty until the variable group is
+                      # updated; deploy-prod.sh ignores the unexpanded literal too.
+                      PG_SERVER: $[variables['PG_SERVER']]
+                      POSTGRES_EXISTING_SERVER: $[variables['POSTGRES_EXISTING_SERVER']]
                       ADMIN_ROLE: $(ADMIN_ROLE)
                       MERCADOPAGO_REDIRECT_URI: $(MERCADOPAGO_REDIRECT_URI)
                       JWT_SECRET: $(JWT_SECRET)

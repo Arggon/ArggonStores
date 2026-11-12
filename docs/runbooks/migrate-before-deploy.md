@@ -1,5 +1,10 @@
 # Apply database migrations before a prod deploy (#734, #820)
 
+> **ADR-0013 cutover pending.** Until `task-postgres-chile-cutover` runs, production still uses
+> `postgres-zte5gyclyjcfe` (Brazil South) and the 00:07–07:13 ART stop; the ADR-0013 target is
+> `postgres-cl-arggonstores` (Chile Central) with a 22:00–09:00 stop. The cutover task updates this
+> page's server references.
+
 > **Policy:** when, how often and with which gates prod deploys happen is set by the
 > [production deploy policy](../../ArggonManager/docs/runbooks/prod-deploy-strategy.md)
 > (release manifest, backups/PITR, migration split D1/D2/D3, rollback). This page covers the
