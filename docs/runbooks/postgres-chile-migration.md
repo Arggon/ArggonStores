@@ -15,7 +15,7 @@ one maintenance window; until step 6 the Brazil South server is authoritative.
 - [x] **Server provisioned** `postgres-cl-arggonstores` in Chile Central (deployment `postgres-cl-provision`, 2026-11-12): PG16, Standard_B1ms, 32 GiB Premium_LRS (autoGrow off), backup 7 days, geo-backup off, HA off, **Entra-only** (password auth disabled), public network + `AllowAllAzureIps`, DB `stores`.
 - [x] Entra admins on the new server: `github-actions-arggonstores` (migrator), `api_identity-zte5gyclyjcfe`, `db_scripts_identity-zte5gyclyjcfe`.
 - [x] Server left **Stopped** (no compute billing; storage still bills ~US$ 5.3/month prorated). Azure auto-starts it after 7 days → run the cutover within 7 days of 2026-11-12, or start/stop it again.
-- [ ] **P0 legal before activation:** execute the international-transfer instrument with Microsoft (Disp. 60-E/2016 Annex II or Res. AAIP 198/2023 RIPD responsible→processor) for Chile Central + Brazil South.
+- [x] **P0 legal:** instrument identified — the **MCA + Microsoft DPA Argentina (Oct 2019)** incorporates the Argentina Standard Contractual Clauses for all Customer Data transfers **out of Argentina** (covers Chile Central + Brazil South). Assessment: [`docs/legal/transfers/2026-11-12-mca-dpa-argentina-transfer-instrument.md`](../legal/transfers/2026-11-12-mca-dpa-argentina-transfer-instrument.md); residual: archive the agreement evidence + confirm the DPA version (does not block the cutover).
 - [ ] Variable group `arggonstores-prod` values (cutover step 6) and the production window/approval.
 
 
