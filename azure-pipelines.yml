@@ -550,7 +550,7 @@ stages:
               exit 1
             fi
             csp="$(curl -sS -D - -o /dev/null http://localhost:4280/ | tr -d '\r' | grep -i '^content-security-policy:' || true)"
-            for directive in "default-src 'self'" "'wasm-unsafe-eval'" "https://sdk.mercadopago.com" "connect-src 'self'"; do
+            for directive in "default-src 'self'" "'wasm-unsafe-eval'" "https://sdk.mercadopago.com" "https://http2.mlstatic.com" "https://*.mercadopago.com" "connect-src 'self'"; do
               if ! printf '%s' "$csp" | grep -qF "$directive"; then
                 echo "CSP served for / is missing '$directive':" >&2
                 printf '%s\n' "$csp" >&2

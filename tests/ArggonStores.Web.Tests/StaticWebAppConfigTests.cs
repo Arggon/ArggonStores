@@ -49,6 +49,10 @@ public class StaticWebAppConfigTests
         Assert.Contains("script-src", value);
         Assert.Contains("'wasm-unsafe-eval'", value);
         Assert.Contains("https://sdk.mercadopago.com", value);
+        // The Card Brick bundle/i18n and its logos are served from MP's asset CDN;
+        // absent since #980 and blocked the Brick in production
+        // (bug-pos-production-mercado-pago-card-brick-blocked-by-csp).
+        Assert.Contains("https://http2.mlstatic.com", value);
         Assert.Contains("connect-src", value);
         // connect-src must not fall back to a bare https: scheme (any origin).
         var connectSrc = value!.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
