@@ -142,6 +142,8 @@ Only after **PR #1180 has merged** (required step; see the gate above): set the 
 Then send a smoke email to a team inbox and check the headers for SPF, DKIM and
 DMARC=pass.
 
+- [ ] **`Billing__PublicAppBaseUrl` = the public origin (apex)** — `https://arggonstores.com` — before enabling `Billing__AcuseEmailDeliveryEnabled`, `Billing__ConstanciaEmailDeliveryEnabled` or `Billing__ConstanciaViewEnabled`. `deploy-prod.sh` wires it from `POS_ORIGIN`; **before the apex cutover it resolves to the SWA default host**, so read it back after the cutover deploy and confirm it equals the apex. An empty value emits a root-relative link that breaks in email. Re-read it after the deploy (`az containerapp show -g ArggonStoresProd -n api --query "properties.template.containers[].env[]" -o json | jq -r '.[] | select(.name=="Billing__PublicAppBaseUrl") | .value'`). Do not use the SWA default host or the Container App FQDN as the final value: the apex is canonical, `www` + `http` are 301s to it, and the SWA-host → apex move is a client-side redirect only.
+
 To start sending the Disp. 954 art. 5 cancel **acuse** (código de trámite) in prod,
 also set `Billing__AcuseEmailDeliveryEnabled=true` — only after the relevant
 [#1204](https://github.com/Arggon/ArggonStores/issues/1204) items are closed

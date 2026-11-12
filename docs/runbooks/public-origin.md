@@ -4,6 +4,26 @@ Prod's storefront/POS SPA is Azure Static Web Apps `arggonstores-pos` (default h
 `lively-rock-0b3899b0f.7.azurestaticapps.net`); the API is Container App `api`. This runbook
 covers moving the public origin to `https://arggonstores.com` without breaking CORS.
 
+## Current state — production (2026-11-12)
+
+| Area | State |
+|---|---|
+| **Step 2 — `api.arggonstores.com`** (API custom domain) | **DONE.** Bound with its managed certificate; the SPA `ApiBaseUrl`, the `notification_url` of new payments and the default OAuth callback use `https://api.arggonstores.com`. Shipped by the Azure DevOps cutover run **1575**. Managed certificate expires **2027-05-10** (portal → environment → Certificates; re-read before planning the renewal watch, see *Managed certificate renewal* under Step 2). |
+| **Step 1 — apex `PUBLIC_ORIGIN` cutover** | **PENDING.** `PUBLIC_ORIGIN` is not set in `arggonstores-prod`, the SPA canonical meta is empty (redirect off) and the API still rejects `Origin: https://arggonstores.com` (CORS). The apex serves the SPA but is **not usable or announceable** yet; the SWA default host is still the working origin. |
+| **Transition allowances** | **ACTIVE — must be removed after go-live.** The SWA default origin stays allowed in CORS (`Parameters__cors-additional-origins`) and `https://*.azurecontainerapps.io` stays in the CSP `connect-src`. Clean-up is step 1 order item 7 and board leaf `task-csp-drop-azurecontainerapps-wildcard`. |
+| **MercadoPago panel webhook URL** | **UNVERIFIED** from the repo. Read it back in the panel (Tus integraciones → your app → Webhooks); it should be `https://api.arggonstores.com/api/webhooks/mercadopago` (step 2 order item 5). |
+| **`www.arggonstores.com` and `http://`** | Live **301** redirects to the apex at the edge (Cloudflare; path + query preserved). |
+| **SWA default host → apex** | A **client-side redirect** (`js/canonical-host.js`) that only runs with `PUBLIC_ORIGIN` set — **not an HTTP 301**. Still off today. |
+
+### Execution log
+
+| Step | State | Evidence |
+|---|---|---|
+| Step 2 — `api.arggonstores.com` | **DONE** (2026-11-11) | Binding + managed cert live; SPA `ApiBaseUrl = https://api.arggonstores.com/`; ADO cutover run **1575** (`api--0000024` at 100%, SPA published, previous revision retired) — [`docs/remaining-work-2026-11-05.md`](../remaining-work-2026-11-05.md):548,551,582 |
+| Step 1 — apex `PUBLIC_ORIGIN` cutover | **PENDING** | `PUBLIC_ORIGIN` unset; canonical meta empty; API CORS rejects `https://arggonstores.com`; apex serves the SPA but is not announceable |
+| MercadoPago panel webhook | **UNVERIFIED** | panel read-back only (step 2 order item 5) |
+| Transition allowances | **ACTIVE** | SWA origin in CORS; `https://*.azurecontainerapps.io` in CSP `connect-src` |
+
 ## Step 1: PUBLIC_ORIGIN (deploy-prod.sh + AppHost)
 
 | Input | Where | Effect |
@@ -82,13 +102,13 @@ Deploy smoke: the CORS preflight runs from every allowed origin and requires an 
 custom-domain DNS.
 
 ### Order (CORS never breaks for real users)
-1. Merge this change: with `PUBLIC_ORIGIN` unset nothing changes.
-2. Add the SWA custom domain `arggonstores.com` + DNS and wait for **Ready** (cert issued).
+1. **[DONE]** Merge this change: with `PUBLIC_ORIGIN` unset nothing changes.
+2. **[DONE]** Add the SWA custom domain `arggonstores.com` + DNS and wait for **Ready** (cert issued).
    The apex now serves the SPA but its API calls are still CORS-blocked; it isn't announced
    yet, and the SWA URL keeps working fully.
-3. **Gate before the deploy (manual + automatic):** `https://arggonstores.com/` answers 200 in a
+3. **[DONE]** **Gate before the deploy (manual + automatic):** `https://arggonstores.com/` answers 200 in a
    browser with a valid certificate (no warning). The deploy re-checks this and fails closed.
-4. **Cutover window (PM):** run the cutover deploy in a low-traffic window: an **early weekday
+4. **[PENDING]** **Cutover window (PM):** run the cutover deploy in a low-traffic window: an **early weekday
    morning, 07:30–09:00 ART**. That's inside the prod deploy window (weekdays 07:30–22:30 ART)
    and after prod Postgres's nightly stop (00:07–07:13 ART) has ended; confirm the database is up
    before starting. Never start in the Postgres stop window or late evening: the one-time
@@ -98,11 +118,11 @@ custom-domain DNS.
    redirect. Don't set `PUBLIC_ORIGIN` before step 2 is Ready. If `api.arggonstores.com` is
    already bound in the portal, this deploy **removes** that binding unless step 2's variables
    are set in the same deploy (see the binding-loss rule below; the deploy now refuses this).
-5. Smoke from the apex (login, catalog, a checkout) and from the SWA host (it must land on the
+5. **[PENDING]** Smoke from the apex (login, catalog, a checkout) and from the SWA host (it must land on the
    apex with the same path), then announce, including the one-time re-login.
-6. Keep the SWA origin allowed in CORS until the apex has been stable for 1–2 weeks (requests
+6. **[PENDING]** Keep the SWA origin allowed in CORS until the apex has been stable for 1–2 weeks (requests
    already in flight, MP returns on old preferences).
-7. **After go-live cleanup (PM tracks it):** remove the legacy SWA default origin from CORS
+7. **[PENDING]** **After go-live cleanup (PM tracks it):** remove the legacy SWA default origin from CORS
    (deploy-prod.sh stops passing it as `cors-additional-origins`), and drop
    `https://*.azurecontainerapps.io` from the CSP `connect-src` once the SPA uses
    `api.arggonstores.com` (step 2). Both are transition-only allowances. Board leaf for the
@@ -179,17 +199,17 @@ certificate at deploy time, so set the variables only after the portal shows the
 >   re-added in the portal afterwards.
 
 Order:
-1. DNS (DNS only / grey): TXT `asuid.api` = the environment's custom domain verification ID,
+1. **[DONE]** DNS (DNS only / grey): TXT `asuid.api` = the environment's custom domain verification ID,
    CNAME `api` → the Container App FQDN.
-2. Portal: Container App `api` → Custom domains → Add → Managed certificate → `api.arggonstores.com`.
+2. **[DONE]** Portal: Container App `api` → Custom domains → Add → Managed certificate → `api.arggonstores.com`.
    Wait for Secured; copy the certificate name (Container Apps environment → Certificates →
    Managed certificate).
-3. MP developer panel: add `https://api.arggonstores.com/api/stores/settings/mercadopago/oauth/callback`
+3. **[UNVERIFIED — MP panel]** MP developer panel: add `https://api.arggonstores.com/api/stores/settings/mercadopago/oauth/callback`
    as a redirect URL (keep the old one while both exist).
-4. Set both variables (clear or update `MERCADOPAGO_REDIRECT_URI`) and deploy, with step 1 and
+4. **[DONE]** Set both variables (clear or update `MERCADOPAGO_REDIRECT_URI`) and deploy, with step 1 and
    step 2 in the same release if step 1 hasn't been deployed yet. Smoke runs on the Container
    App FQDN **and** the custom domain (health, HSTS, unsigned webhook rejected, OAuth callback).
-5. Last: switch the MP panel webhook URL to `https://api.arggonstores.com/api/webhooks/mercadopago`.
+5. **[UNVERIFIED — MP panel]** Last: switch the MP panel webhook URL to `https://api.arggonstores.com/api/webhooks/mercadopago`.
 
 The Container App FQDN keeps serving (ingress unchanged); webhook handling doesn't depend on
 the Host header, so notifications for payments created before the switch still arrive on the
