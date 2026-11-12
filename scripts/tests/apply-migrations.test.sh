@@ -127,7 +127,7 @@ no_leak() {
 am() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" EF_BUNDLE_DIR="$T" TMPDIR="$T/tmp" AZURE_RESOURCE_GROUP=rg "$@" scripts/deploy/apply-migrations.sh "$MODE") >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
 case_am() { local name="$1" want="$2"; shift 2; local rc; rc="$(am "$@")"; check "$name" "$want" "$rc" "${MUST:-}" "${MUSTNOT:-}"; MUST=""; MUSTNOT=""; }
 
-HOSTRE='Host=postgres-zte5gyclyjcfe\.postgres\.database\.azure\.com;Port=5432;Database=stores;Username=arggonstores-prod-deploy;Password='
+HOSTRE='Host=postgres-cl-arggonstores\.postgres\.database\.azure\.com;Port=5432;Database=stores;Username=arggonstores-prod-deploy;Password='
 MODE=apply MUST='^bundle ' case_am "apply: success" 0
 no_leak "apply"
 MODE=apply MUST="ENV_CONN\[bundle\]=${HOSTRE}${TOKEN};SSL Mode=Require;Command Timeout=900;Options=-c lock_timeout=5s\$" case_am "apply: Entra connection string in env (admin name from token oid, #826 default timeouts)" 0

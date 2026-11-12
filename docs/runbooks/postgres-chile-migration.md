@@ -29,6 +29,37 @@ different name only if it is still globally available; update every `PG_SERVER`/
 - [ ] The deploy principal (`arggonstores-prod-azure` service connection, `github-actions-arggonstores`) will be added as an Entra admin on the new server.
 - [ ] Variable group `arggonstores-prod` values prepared (`PG_SERVER=postgres-cl-arggonstores`, `POSTGRES_EXISTING_SERVER=postgres-cl-arggonstores`) and the new server started (Ready) — set them right before the cutover run.
 
+
+## Execution record (2026-11-12, manual cutover)
+
+ADR-0013 was executed manually (master did not yet carry the cutover pipeline support; the fast
+path stays for future runs once `dev` is promoted). Timeline (ART):
+
+- **Freeze:** active API revision `api--0000026` deactivated (~14:0x ART; no serving revision).
+- **Allow-list fix:** the new server needed `azure.extensions=pg_trgm` (copied from the old server)
+  plus a restart; `pg_trgm` is used by the `Products` trigram index.
+- **Dump/restore:** `pg_dump -Fc` → `pg_restore --clean --if-exists --no-owner --no-acl` (client
+  postgres:17 against the PG16 target; the only error was the harmless `SET transaction_timeout=0`,
+  unknown on PG16 — with a postgres:16 client there is no such warning). Dump 851 KB, restore ~91 s.
+- **Post-restore:** `REASSIGN OWNED BY <entra-admin> TO github-actions-arggonstores` (54/54 public
+  tables owned by the migrator), `arggon_app` recreated with the `AddAppDbRole` grants and
+  default privileges, extensions = plpgsql + pg_trgm.
+- **Verification:** 54 tables compared old vs new, **0 row-count mismatches**; `__EFMigrationsHistory`
+  99 rows on both sides; last migration `20261110140000_RevokeNonAppDefinerExecute1291`.
+- **Switch:** ACA env `ConnectionStrings__DefaultConnection` set to the new host; revision
+  `api--0000027` at 100% and Healthy; `GET /health/ready` 200 on the custom domain and the default
+  FQDN; DB-backed `GET /api/config/features` 200; PG `pg_stat_activity` shows `api_identity` connections.
+- **Cleanup:** temporary firewall rule and temporary Entra admin removed from both servers; the old
+  server was stopped (kept for rollback). Variable group `PG_SERVER` / `POSTGRES_EXISTING_SERVER`
+  must be set by the operator before the next deploy.
+- **Automation:** runbook republished (22:00–09:00 wrap guard); schedules now fire 22:00 / 09:00 ART
+  and both runbook-schedule links pass `SERVERNAME=postgres-cl-arggonstores`.
+- **Pins:** `PINNED_PG_SERVER` / pipeline pin / script defaults updated to the new server in this PR.
+
+> **Operational guard:** do not run a production deploy from `master` until `dev` (which carries
+> `PublishAsExisting` + `POSTGRES_EXISTING_SERVER`) is promoted; master's old AppHost would revert the
+> app to the old server. Set the variable group values first.
+
 ## 1. Provision the Chile Central server (DONE 2026-11-12; idempotent re-apply below)
 
 Already provisioned by deployment `postgres-cl-provision` (state: **Stopped**). To re-apply the

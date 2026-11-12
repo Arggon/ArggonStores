@@ -9,14 +9,14 @@
 #
 # Auth: same as apply-migrations.sh (AzureCLI@2 session, Entra token as password, admin name looked
 # up by the token's oid). The token only lives in PGPASSWORD for the psql child; never argv/logs.
-# Inputs: AZURE_RESOURCE_GROUP (required), PG_SERVER (default postgres-zte5gyclyjcfe),
+# Inputs: AZURE_RESOURCE_GROUP (required), PG_SERVER (default postgres-cl-arggonstores),
 # PG_DATABASE (default stores). Test seams (scripts/tests/check-table-owners.test.sh): AZ, PSQL.
 # Exit codes: 0 all owned by the migrator, 1 query failed, 2 usage, 3 auth failed, 4 owner mismatch.
 set -euo pipefail
 set +x
 AZ="${AZ:-az}"; PSQL="${PSQL:-psql}"
 : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
-PG_SERVER="${PG_SERVER:-postgres-zte5gyclyjcfe}"
+PG_SERVER="${PG_SERVER:-postgres-cl-arggonstores}"
 PG_DATABASE="${PG_DATABASE:-stores}"
 [[ "$PG_SERVER" =~ ^[a-z0-9-]+$ ]] || { echo "##vso[task.logissue type=error]PG_SERVER is invalid: use the Azure server name (lowercase letters, digits, '-')." >&2; exit 2; }
 [[ "$PG_DATABASE" =~ ^[A-Za-z0-9_]+$ ]] || { echo "##vso[task.logissue type=error]PG_DATABASE is invalid: use letters, digits or '_'." >&2; exit 2; }

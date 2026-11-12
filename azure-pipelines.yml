@@ -938,7 +938,7 @@ stages:
                       # An explicit mapping shadows group and queue-time values.
                       AZURE_RESOURCE_GROUP: 'ArggonStoresProd'
                       RELEASE_PRECHECKS_PHASE: '${{ parameters.releasePrechecksPhase }}'
-                      PG_SERVER: 'postgres-zte5gyclyjcfe'
+                      PG_SERVER: 'postgres-cl-arggonstores'
                       PG_DATABASE: 'stores'
                       PGHOST: ''
                       PGHOSTADDR: ''

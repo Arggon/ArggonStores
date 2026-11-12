@@ -514,7 +514,7 @@ MUST='d3-owner-checks matched the committed baseline' check "dayB-post (T-B-HEAL
 rc="$(run "${DBP[@]}")"
 d3_line="$(grep -E '^psql .*-f [^ ]*/d3-owner-checks\.sql' "$T/log")"
 kd="$(sed -E 's/.*-f ([^ ]*)\/d3-owner-checks\.sql.*/\1/' <<<"$d3_line")"
-want_d3="psql -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -v api_login=api_identity-zte5gyclyjcfe -f $kd/d3-owner-checks.sql -h postgres-zte5gyclyjcfe.postgres.database.azure.com -p 5432 -U github-actions-arggonstores -d stores"
+want_d3="psql -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -v api_login=api_identity-zte5gyclyjcfe -f $kd/d3-owner-checks.sql -h postgres-cl-arggonstores.postgres.database.azure.com -p 5432 -U github-actions-arggonstores -d stores"
 [ "$rc" = 0 ] && [ "$(grep -c -- '-f [^ ]*/d3-owner-checks\.sql' "$T/log")" = 1 ] && [ "$d3_line" = "$want_d3" ] \
   && [ "$(grep '^psql ' "$T/log" | tail -3 | head -1 | grep -c -- '-c SHOW search_path')" = 1 ] \
   && [ "$(grep '^psql ' "$T/log" | tail -2 | head -1 | grep -c -- "-c SELECT 'session_guard|super_off='")" = 1 ] \
