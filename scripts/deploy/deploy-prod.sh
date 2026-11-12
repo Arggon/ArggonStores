@@ -414,6 +414,7 @@ if [ "$API_CUTOVER" = 0 ]; then
 # Existing PostgreSQL server (ADR-0013, Chile Central cutover). Optional non-secret variable
 # group value; ADO renders unexpanded "$(NAME)" when undefined, and an empty value keeps the
 # pre-cutover behaviour (the AppHost provisions/updates the server itself).
+postgres_param=()
 POSTGRES_EXISTING_SERVER_VALUE="${POSTGRES_EXISTING_SERVER:-}"
 case "$POSTGRES_EXISTING_SERVER_VALUE" in
   ""|'$(POSTGRES_EXISTING_SERVER)') POSTGRES_EXISTING_SERVER_VALUE="" ;;
@@ -424,6 +425,7 @@ if [ -n "$POSTGRES_EXISTING_SERVER_VALUE" ]; then
     exit 1
   fi
   echo "PostgreSQL: referencing existing server $POSTGRES_EXISTING_SERVER_VALUE (ADR-0013)"
+  postgres_param=("Parameters__postgres-existing-server=$POSTGRES_EXISTING_SERVER_VALUE")
 fi
 
 echo "== Deploy to Azure (aspire deploy)"
@@ -535,10 +537,9 @@ echo "== Deploy to Azure (aspire deploy)"
   # (docs/runbooks/migrate-before-deploy.md); the gate above enforces the ack. The
   # AppHost parameter is required, so pass false rather than omitting it.
   env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
-    Parameters__postgres-existing-server="$POSTGRES_EXISTING_SERVER_VALUE" \
     "Parameters__billing_public_app_base_url=$POS_ORIGIN" \
     Parameters__db_automigrate=false Parameters__db_seeddata=false \
-    "${tax_param[@]}" "${email_param[@]}" "${cors_param[@]}" "${domain_param[@]}" "${rollout_param[@]}" \
+    "${tax_param[@]}" "${email_param[@]}" "${cors_param[@]}" "${domain_param[@]}" "${rollout_param[@]}" "${postgres_param[@]}" \
     aspire deploy --environment production --non-interactive
 )
 
