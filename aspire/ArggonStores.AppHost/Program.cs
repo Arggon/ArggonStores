@@ -65,6 +65,17 @@ var forwardedHeadersKnownNetwork = !string.IsNullOrWhiteSpace(builder.Configurat
 var taxesEnabled = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:taxes-enabled"])
     ? builder.AddParameter("taxes-enabled")
     : null;
+// Billing email deep links (task-billing-email-deeplink-public-base): Billing:PublicAppBaseUrl
+// makes the acuse/constancia "Mi suscripción" link an absolute URL on the public origin (the SPA
+// route is /inventory/subscription). Optional by the same presence pattern as taxes-enabled:
+// deploy-prod.sh passes Parameters__billing_public_app_base_url=$POS_ORIGIN, and local dev leaves
+// it unset so the link stays root-relative and no prompt appears.
+var billingPublicAppBaseUrlValue =
+    builder.Configuration["Parameters:billing_public_app_base_url"]
+    ?? builder.Configuration["Parameters:billing-public-app-base-url"];
+var billingPublicAppBaseUrl = !string.IsNullOrWhiteSpace(billingPublicAppBaseUrlValue)
+    ? builder.AddParameter("billing-public-app-base-url")
+    : null;
 // Transition CORS origins (public origin / arggonstores.com, docs/runbooks/public-origin.md):
 // optional comma- or space-separated list of extra origins the API accepts besides pos-origin
 // (Cors__AllowedOrigins__0). deploy-prod.sh passes the SWA default origin here when
@@ -350,6 +361,13 @@ var pos = builder.AddProject<Projects.ArggonStores_Web>("pos")
 if (taxesEnabled is not null)
 {
     api.WithEnvironment("Features__Taxes__Enabled", taxesEnabled);
+}
+
+// Billing email deep links: only injected when configured (same presence guard as taxes-enabled),
+// so local dev keeps the root-relative "Mi suscripción" link.
+if (billingPublicAppBaseUrl is not null)
+{
+    api.WithEnvironment("Billing__PublicAppBaseUrl", billingPublicAppBaseUrl);
 }
 
 // API base URL comes from the AppHost-managed endpoint, or the custom domain when configured

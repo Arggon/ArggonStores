@@ -260,6 +260,15 @@ else
 fi
 rm -f "$hostlist_err"
 
+# Unexpanded ADO macro (audit N7): when MERCADOPAGO_REDIRECT_URI is not defined in the variable
+# group, Azure Pipelines substitutes the literal "$(MERCADOPAGO_REDIRECT_URI)". Treat that and ""
+# as unset (same guard as PUBLIC_ORIGIN above), BEFORE the Security-ruling-2 check and the
+# derivation below, so the callback is derived from the public API host instead of failing the
+# gate or deploying the literal as an invalid OAuth callback.
+case "${MERCADOPAGO_REDIRECT_URI:-}" in
+  ""|'$(MERCADOPAGO_REDIRECT_URI)') MERCADOPAGO_REDIRECT_URI="" ;;
+esac
+
 # Explicit MERCADOPAGO_REDIRECT_URI vs the public API host (Security ruling 2): the OAuth
 # __Host- nonce cookie is set on the host the SPA starts the flow on (the public API base), so
 # the callback must come back to that same host. Prod fails before migrations; dev/local warns.
@@ -432,11 +441,16 @@ echo "== Deploy to Azure (aspire deploy)"
   # Zero-percent rollout: dashed key, read by the AppHost presence guard. Not passed when off.
   rollout_param=()
   [ -z "$API_PREV_REVISION" ] || rollout_param=("Parameters__api-previous-revision=$API_PREV_REVISION" "Parameters__api-release-commit=$RUN_COMMIT")
+  # Billing email deep links (task-billing-email-deeplink-public-base): Billing:PublicAppBaseUrl
+  # makes the acuse/constancia "Mi suscripción" link absolute on the public origin (the SPA route
+  # is /inventory/subscription). POS_ORIGIN is the effective public origin in every mode (the SWA
+  # default origin or PUBLIC_ORIGIN), so it is always safe to pass.
   # #734: prod never migrates at API startup (replicas race, long migrations fail
   # health checks). Migrations are applied beforehand as a separate, explicit step
   # (docs/runbooks/migrate-before-deploy.md); the gate above enforces the ack. The
   # AppHost parameter is required, so pass false rather than omitting it.
   env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
+    "Parameters__billing_public_app_base_url=$POS_ORIGIN" \
     Parameters__db_automigrate=false Parameters__db_seeddata=false \
     "${tax_param[@]}" "${cors_param[@]}" "${domain_param[@]}" "${rollout_param[@]}" \
     aspire deploy --environment production --non-interactive
