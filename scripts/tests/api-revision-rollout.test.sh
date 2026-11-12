@@ -50,6 +50,7 @@ case "\$q" in
   "account show"*) echo '{}'; exit 0 ;;
   "staticwebapp secrets list"*) echo fake-swa-key; exit 0 ;;
   "staticwebapp show"*) echo "$SWAH"; exit 0 ;;
+  "staticwebapp hostname list"*) exit 0 ;;
   "containerapp hostname list"*"-o json"*) printf '%s' "\${HOSTS_JSON-[]}"; exit 0 ;;
   "containerapp hostname list"*)
     if [ -e "\$STATE/deployed" ] && [ -n "\${BOUND_AFTER+x}" ]; then printf '%s' "\$BOUND_AFTER"; else printf '%s' "\${BOUND_HOSTS:-}"; fi; exit 0 ;;
@@ -171,14 +172,17 @@ case "$method $path" in
   "GET /api/products"*) if [ "$hdr" = 1 ]; then body='{"items":[]}'; else code=401; fi ;;
   "GET /appsettings.json") body='{}' ;;
   "GET /appsettings.Production.json") body="{\"ApiBaseUrl\":\"${SPA_EXPECT:-https://$FQDN_HOST/}\"}" ;;
-  "GET /") body='<div id="app">' ;;
+  "GET /") body='<meta name="arggon-canonical-redirect" content="on" /><div id="app">' ;;
   "GET /health/ready") body='{"status":"Healthy","entries":{"mercado_pago":{"status":"Healthy"}}}' ;;
   "GET /api/stores/settings/mercadopago/oauth/callback") code=302 ;;
   *) body='Healthy' ;;
 esac
 [ -n "$out" ] && [ "$out" != /dev/null ] && printf '%s' "$body" > "$out"
 if [ -n "$dump" ]; then
-  if [ "$code" = 302 ]; then printf 'HTTP/1.1 302 Found\r\nLocation: https://x/inventory/store-settings?oauth=error\r\n\r\n' > "$dump"
+  if [ "$dump" = "-" ]; then
+    # publish-spa's CSP gate reads the served headers from stdout (-D -).
+    printf "HTTP/1.1 %s OK\r\nStrict-Transport-Security: max-age=31536000; includeSubDomains\r\nContent-Security-Policy: default-src 'self'; connect-src 'self' https://%s https://api.arggonstores.com https://*.azurecontainerapps.io\r\n\r\n" "$code" "$FQDN_HOST"
+  elif [ "$code" = 302 ]; then printf 'HTTP/1.1 302 Found\r\nLocation: https://x/inventory/store-settings?oauth=error\r\n\r\n' > "$dump"
   else printf 'HTTP/1.1 %s OK\r\nStrict-Transport-Security: max-age=31536000; includeSubDomains\r\n\r\n' "$code" > "$dump"; fi
 fi
 if [ "$wcode" = 1 ]; then printf '%s' "$code"; elif [ -z "$out" ]; then printf '%s' "$body"; fi
