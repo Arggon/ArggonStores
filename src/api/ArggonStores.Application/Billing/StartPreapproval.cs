@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ArggonStores.Application.Billing.Receptor;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
@@ -54,10 +55,19 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
         "transactionAmount",
     };
 
+    /// <summary>
+    /// #1269 stable client-visible code: 409 when the store's Factura C receptor is missing or
+    /// incomplete, so no paid preapproval is ever created for a subscription the worker cannot invoice.
+    /// </summary>
+    public const string ReceptorIncompleteCode = "receptor_incomplete";
+
     private readonly BillingOptions _billing;
     private readonly CorsOriginOptions _cors;
     private readonly IStoreSubscriptionRepository _subscriptions;
     private readonly ISubscriptionPlanRepository _plans;
+    private readonly IReceptorProfileRepository _receptors;
+    private readonly IReceptorConditionCatalog _receptorConditions;
+    private readonly IOptionsMonitor<BillingReceptorOptions> _receptorOptions;
     private readonly IPlatformMercadoPagoClient _platformMp;
     private readonly IUnitOfWork _unitOfWork;
     private readonly TimeProvider _time;
@@ -67,6 +77,9 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
         IOptions<CorsOriginOptions> cors,
         IStoreSubscriptionRepository subscriptions,
         ISubscriptionPlanRepository plans,
+        IReceptorProfileRepository receptors,
+        IReceptorConditionCatalog receptorConditions,
+        IOptionsMonitor<BillingReceptorOptions> receptorOptions,
         IPlatformMercadoPagoClient platformMp,
         IUnitOfWork unitOfWork,
         TimeProvider time)
@@ -75,6 +88,9 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
         _cors = cors.Value;
         _subscriptions = subscriptions;
         _plans = plans;
+        _receptors = receptors;
+        _receptorConditions = receptorConditions;
+        _receptorOptions = receptorOptions;
         _platformMp = platformMp;
         _unitOfWork = unitOfWork;
         _time = time;
@@ -98,6 +114,14 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
         // Security P2-1 / Reviewer M2: BackUrl is allowlist-validated (never trust raw client Host).
         if (!TryResolveBackUrl(request.ReturnUrl, out var backUrl, out var backUrlError))
             return backUrlError!;
+
+        // #1269 flag-on blocker (Security gate of #1266 / Legal prod blocker 4): a paid preapproval
+        // must never be created for a store whose Factura C receptor is missing or incomplete — the
+        // invoice worker fails closed on it, so the seller would pay for a subscription we cannot
+        // invoice. Read-only check BEFORE the start transaction, so a refusal has no side effects
+        // (e.g. a cancelled store is not moved to AwaitingPaymentMethod) and no MP call is made.
+        if (await RequireCompleteReceptorAsync(storeId, cancellationToken) is { } receptorBlocked)
+            return receptorBlocked;
 
         // Reviewer L5 / #1165 two-transaction: short lock → MP outside lock → short lock link.
         var gate = await _unitOfWork.ExecuteInTransactionAsync(
@@ -268,6 +292,30 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
     {
         public static StartGate Exit(StartPreapprovalResult result) =>
             new(EarlyExit: result, ExternalReference: null, AmountArs: 0m, Reason: null, IdempotencyKey: null);
+    }
+
+    /// <summary>
+    /// #1269: returns a closed <see cref="StartPreapprovalResult.Conflict"/> unless the saved receptor
+    /// profile is complete under the same rules the invoice worker applies
+    /// (<see cref="ReceptorInvoiceReceiverResolver.IsComplete"/>: saved profile, current catalog,
+    /// supported DocTipo, valid DocNro/name and <c>CondicionIvaReceptorId &gt; 0</c>). The UI lock is
+    /// not the gate: a direct POST with an incomplete profile is refused here with no MP call.
+    /// An unavailable catalog (e.g. empty contador-signed seed → fail-closed) also refuses.
+    /// </summary>
+    private async Task<StartPreapprovalResult?> RequireCompleteReceptorAsync(
+        Guid storeId,
+        CancellationToken cancellationToken)
+    {
+        var profile = await _receptors.GetAsync(storeId, cancellationToken);
+        var catalog = await _receptorConditions.GetAsync(cancellationToken);
+        if (ReceptorInvoiceReceiverResolver.IsComplete(profile, catalog, _receptorOptions.CurrentValue))
+            return null;
+
+        return new StartPreapprovalResult.Conflict(
+            ReceptorIncompleteCode,
+            "Antes de configurar el medio de pago necesitamos los datos para tu factura: condición frente "
+            + "al IVA, CUIT o DNI y nombre o razón social. Cargalos en Mi suscripción → Datos para tu "
+            + "factura. Si ya los cargaste, probá de nuevo en unos minutos.");
     }
 
     /// <summary>

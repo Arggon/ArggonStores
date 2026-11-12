@@ -42,6 +42,9 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
             .SaveAsync(_fixture.ConnectionString);
 
         await SeedB0PlanAsync();
+        // #1269: every startable path now requires a complete receptor (same rules as the invoice
+        // worker). Tests that exercise the refusal clear or corrupt it explicitly.
+        await SeedCompleteReceptorAsync();
         _fakeMp = new FakePlatformMercadoPagoClient();
 
         _factory = new IntegrationTestFactory(
@@ -63,6 +66,10 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         ["PlatformMercadoPago:WebhookSecret"] = "test-platform-webhook-secret",
         ["Cors:AllowAnyOrigin"] = "false",
         ["Cors:AllowedOrigins:0"] = "https://pos.example",
+        // #1269: without a condition table nothing can be complete; the fixture seed stands in for
+        // the contador-signed CondicionIVAReceptorId table (only ConfigSeed values, never ARCA IDs).
+        ["Billing:Receptor:ConditionSeed:0:Key"] = ReceptorDocRules.ConsumidorFinal,
+        ["Billing:Receptor:ConditionSeed:0:CondicionIvaReceptorId"] = "94",
     };
 
     [Fact]
@@ -321,6 +328,98 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         Assert.Equal(1, _fakeMp.CreatePreapprovalCalls);
     }
 
+    [Fact]
+    public async Task Receptor_Missing_Start_Refused_NoMpPreapproval()
+    {
+        // #1269 flag-on blocker: the UI lock is not a substitute for the server check. A Manager who
+        // POSTs directly without a saved receptor must be refused (409, stable code) with no MP
+        // create — otherwise the platform could charge for a subscription the worker cannot invoice.
+        await ClearReceptorProfileAsync();
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
+
+        using var client = AuthedClient();
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        using (var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal("receptor_incomplete", doc.RootElement.GetProperty("code").GetString());
+            Assert.False(string.IsNullOrWhiteSpace(doc.RootElement.GetProperty("detail").GetString()));
+        }
+        Assert.Equal(0, _fakeMp.CreatePreapprovalCalls);
+
+        await using var db = _fixture.CreateContext();
+        var sub = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
+        Assert.Null(sub.MpPreapprovalId);
+    }
+
+    [Fact]
+    public async Task Receptor_SavedConditionNoLongerOffered_Start_Refused_NoMpPreapproval()
+    {
+        // #1269 / AC-22: a saved profile is re-resolved against the current catalog at issue time.
+        // A condition key the catalog no longer offers is incomplete → refuse before any MP call.
+        await SeedNoLongerOfferedConditionAsync();
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
+
+        using var client = AuthedClient();
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        using (var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync()))
+            Assert.Equal("receptor_incomplete", doc.RootElement.GetProperty("code").GetString());
+        Assert.Equal(0, _fakeMp.CreatePreapprovalCalls);
+    }
+
+    [Fact]
+    public async Task Receptor_CatalogEmpty_FailsClosed_NoMpPreapproval()
+    {
+        // #1269 + #1266-condition-seed-or-feparam: with the shipped empty ConditionSeed (no
+        // contador-signed table yet) nothing resolves as complete, so flag-on still refuses every
+        // start and never calls Mercado Pago. This is the default production shape.
+        await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
+        await using var factory = new IntegrationTestFactory(
+            _fixture.ConnectionString,
+            extraConfig: new Dictionary<string, string?>
+            {
+                ["Billing:SubscriptionsEnabled"] = "true",
+                ["PlatformMercadoPago:AccessToken"] = "APP_USR-test-platform-token",
+                ["PlatformMercadoPago:WebhookSecret"] = "test-platform-webhook-secret",
+                ["Cors:AllowAnyOrigin"] = "false",
+                ["Cors:AllowedOrigins:0"] = "https://pos.example",
+            },
+            configureTestServices: services =>
+            {
+                services.RemoveAll<IPlatformMercadoPagoClient>();
+                services.AddSingleton<IPlatformMercadoPagoClient>(_fakeMp);
+            });
+
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreId, ManagerId, "Manager"));
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        using (var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync()))
+            Assert.Equal("receptor_incomplete", doc.RootElement.GetProperty("code").GetString());
+        Assert.Equal(0, _fakeMp.CreatePreapprovalCalls);
+    }
+
+    [Fact]
+    public async Task Receptor_Complete_ActiveTrial_StillBlockedByTrialGate()
+    {
+        // #1269: a complete receptor is not a start license — the existing #1103 trial gate still
+        // wins for an active trial (409 trial_active, no MP call).
+        await SeedSubscriptionAsync(SubscriptionStatus.Trial);
+
+        using var client = AuthedClient();
+        var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        using (var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync()))
+            Assert.Equal("trial_active", doc.RootElement.GetProperty("code").GetString());
+        Assert.Equal(0, _fakeMp.CreatePreapprovalCalls);
+    }
+
     private async Task SeedB0PlanAsync()
     {
         await using var context = _fixture.CreateContext();
@@ -336,6 +435,54 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
             isSelfServe: true,
             DateTime.UtcNow));
         await context.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// #1269: the profile a Manager saves through <c>PUT /api/billing/receptor</c> with the fixture
+    /// seed (Consumidor final → DNI 96, CondicionIVAReceptorId 94). Complete under the worker rules.
+    /// </summary>
+    private async Task SeedCompleteReceptorAsync()
+    {
+        await using var db = _fixture.CreateContext();
+        var store = await db.Stores.SingleAsync(s => s.Id == StoreId);
+        store.SetReceptorProfile(
+            ReceptorDocRules.ConsumidorFinal,
+            condicionIvaId: 94,
+            docTipo: ReceptorDocRules.DocTipoDni,
+            docNro: "12345678",
+            name: "Ana Pérez",
+            utcNow: DateTime.UtcNow);
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>#1269: no saved receptor profile at all (columns null, version 0).</summary>
+    private async Task ClearReceptorProfileAsync()
+    {
+        await using var db = _fixture.CreateContext();
+        await db.Stores
+            .Where(s => s.Id == StoreId)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(s => s.ReceptorConditionKey, (string?)null)
+                .SetProperty(s => s.ReceptorCondicionIvaId, (int?)null)
+                .SetProperty(s => s.ReceptorDocTipo, (int?)null)
+                .SetProperty(s => s.ReceptorDocNro, (string?)null)
+                .SetProperty(s => s.ReceptorName, (string?)null)
+                .SetProperty(s => s.ReceptorProfileVersion, 0));
+    }
+
+    /// <summary>#1269 / AC-22: saved key that the current catalog no longer offers.</summary>
+    private async Task SeedNoLongerOfferedConditionAsync()
+    {
+        await using var db = _fixture.CreateContext();
+        var store = await db.Stores.SingleAsync(s => s.Id == StoreId);
+        store.SetReceptorProfile(
+            "NoResponsable",
+            condicionIvaId: 94,
+            docTipo: ReceptorDocRules.DocTipoDni,
+            docNro: "12345678",
+            name: "Ana Pérez",
+            utcNow: DateTime.UtcNow);
+        await db.SaveChangesAsync();
     }
 
     private async Task SeedSubscriptionAsync(
