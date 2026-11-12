@@ -49,5 +49,13 @@ for literal in "'\$(EMAIL_AZURE_CLIENT_ID)'" "'\$(BILLING_ACUSE_EMAIL_DELIVERY_E
 done
 if grep -Fq "\"\"|'\$(EMAIL_AZURE_CLIENT_ID)'" "$DEPLOY"; then ko 'old exact-literal EMAIL_AZURE_CLIENT_ID branch still present'; else ok 'old exact-literal EMAIL_AZURE_CLIENT_ID branch removed'; fi
 
+# Parser contract: AppHostPublishAutoMigrateTests reads the literal `Parameters__<key>=$<VAR>` lines
+# from deploy-prod.sh to replay prod parameters; building them through a helper hides the keys and
+# broke the E2E publish tests (bug-publish-param-literal-contract, 2026-11-12).
+for key in email_provider email_acs_endpoint email_from_address email_from_display_name azure_client_id \
+           billing_acuse_email_delivery_enabled billing_constancia_email_delivery_enabled; do
+  if grep -Fq "Parameters__${key}=" "$DEPLOY"; then ok "literal Parameters__${key}= kept for the publish parser"; else ko "literal Parameters__${key}= missing (publish parser would break)"; fi
+done
+
 echo "deploy-env-guard harness: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
