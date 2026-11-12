@@ -1,0 +1,10 @@
+# arggonstores.com — public storefront. Private app routes stay out of the index.
+User-agent: *
+Allow: /
+
+Disallow: /pos
+Disallow: /inventory*
+Disallow: /account/
+Disallow: /not-found
+
+Sitemap: https://arggonstores.com/sitemap.xml
