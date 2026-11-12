@@ -278,12 +278,14 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithHttpHealthCheck("/health/ready")
     .PublishAsAzureContainerApp((infra, containerApp) =>
     {
-        // Cost optimization: scale-to-zero on the Consumption plan stops
-        // vCPU/memory billing when there is no HTTP traffic (the platform
-        // applies a default HTTP scale rule; cold-start latency is a trade-off).
+        // One always-warm replica (requested 2026-11-12): no scale-to-zero, so the
+        // API never pays a cold start on the first request after idle. Trade-off:
+        // the Consumption plan bills vCPU/memory for the idle replica (~US$10-14/mo
+        // with the current 0.5 vCPU / 1 GiB size and ACA free grants); the HTTP
+        // scale rule still adds replicas up to MaxReplicas under traffic.
         containerApp.Template.Scale = new ContainerAppScale
         {
-            MinReplicas = 0,
+            MinReplicas = 1,
             MaxReplicas = 10,
         };
 

@@ -228,10 +228,10 @@ antiforgery, the OAuth `__Host-` nonce of a flow in progress). Customers log in 
 announce it together with the step-1 re-login.
 
 **Managed certificate renewal (Architect H3).** ACA renews managed certificates automatically
-(HTTP/CNAME validation against the app). `api` runs with `MinReplicas = 0`; watch the **first
-renewal** (about 6 months after issuance; portal → environment → Certificates shows the expiry)
-and confirm it succeeds while the app is scaled to zero. Fallback if renewal fails: set
-`MinReplicas = 1` on `api` in the AppHost (small always-on cost) and redeploy.
+(HTTP/CNAME validation against the app). Since 2026-11-12 `api` runs with `MinReplicas = 1` (one
+always-warm replica), so HTTP validation never hits a scaled-to-zero app. Watch the **first
+renewal** (about 6 months after issuance; portal → environment → Certificates shows the expiry);
+the previous fallback (raising `MinReplicas` and redeploying) is already the current setting.
 
 ### Rollback
 Every MercadoPago preference created while api.* is the public base carries
