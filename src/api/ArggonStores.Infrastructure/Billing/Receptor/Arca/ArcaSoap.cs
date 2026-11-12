@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -52,6 +53,39 @@ public sealed class ArcaTicketAlreadyValidException : ArcaServiceException
         : base(message)
     {
     }
+
+    public ArcaTicketAlreadyValidException(string message, Exception? innerException)
+        : base(message, innerException)
+    {
+    }
+}
+
+/// <summary>
+/// A SOAP fault returned with a non-2xx HTTP status (WSAA and WSFEv1 answer faults with HTTP 500).
+/// Carries only a sanitized, truncated fault code/detail — never the body, the signed CMS, the
+/// certificate or Token/Sign. Callers can still detect protocol conditions (for example WSAA's
+/// "ya posee un TA válido") from <see cref="FaultCode"/>/<see cref="FaultDetail"/>.
+/// </summary>
+public sealed class ArcaFaultException : ArcaServiceException
+{
+    public ArcaFaultException(string operation, int statusCode, string? faultCode, string faultDetail)
+        : base(BuildMessage(operation, statusCode, faultCode, faultDetail))
+    {
+        StatusCode = statusCode;
+        FaultCode = faultCode;
+        FaultDetail = faultDetail;
+    }
+
+    public int StatusCode { get; }
+
+    public string? FaultCode { get; }
+
+    public string FaultDetail { get; }
+
+    private static string BuildMessage(string operation, int statusCode, string? faultCode, string faultDetail) =>
+        faultCode is null
+            ? $"{operation}: ARCA fault {statusCode}: {faultDetail}"
+            : $"{operation}: ARCA fault {statusCode}: {faultDetail} (code {faultCode})";
 }
 
 /// <summary>
@@ -100,9 +134,46 @@ public sealed class ArcaSoapHttpClient : IDisposable
         {
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                throw new ArcaServiceException(
-                    $"{operation}: ARCA returned HTTP {(int)response.StatusCode} ({response.StatusCode}).");
+                throw NonSuccessResponse(operation, response.StatusCode, body);
             return body;
+        }
+    }
+
+    /// <summary>
+    /// Non-2xx: WSAA/WSFEv1 put the real error in a SOAP fault body, so parse it with the same
+    /// XXE-safe reader and surface a sanitized, truncated detail. A malformed, empty or unsafe body
+    /// falls back to a generic status-only message — the body itself is never echoed.
+    /// </summary>
+    private static ArcaServiceException NonSuccessResponse(
+        string operation,
+        HttpStatusCode statusCode,
+        string body)
+    {
+        var fault = TryReadFault(body);
+        if (fault is not null)
+        {
+            var code = string.IsNullOrWhiteSpace(fault.Code) ? null : ArcaSoap.SanitizeDetail(fault.Code, 40);
+            var detail = ArcaSoap.SanitizeDetail(fault.Message, 300);
+            return new ArcaFaultException(operation, (int)statusCode, code, detail);
+        }
+
+        return new ArcaServiceException(
+            $"{operation}: ARCA returned HTTP {(int)statusCode} ({statusCode}).");
+    }
+
+    private static ArcaSoapError? TryReadFault(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+            return null;
+        try
+        {
+            var document = ArcaSoap.Parse(body, "ARCA error response");
+            return ArcaSoap.TryReadError(document);
+        }
+        catch (ArcaServiceException)
+        {
+            // Malformed/unsafe error body: never echo it; the status-only message is enough.
+            return null;
         }
     }
 
@@ -123,6 +194,11 @@ internal static partial class ArcaSoap
 
     private static readonly Regex SecretPair = new(
         @"(?i)\b(token|sign|password|certificatep12|p12)\b\s*[:=]?\s*\S+",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>ARCA fault details may quote the holder CUIT; never echo an 11-digit identifier.</summary>
+    private static readonly Regex CuitLike = new(
+        @"\b\d{11}\b",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     public static XDocument Parse(string? xml, string operation)
@@ -183,6 +259,7 @@ internal static partial class ArcaSoap
             return "no detail";
         var collapsed = Whitespace.Replace(value, " ").Trim();
         var redacted = SecretPair.Replace(collapsed, "$1=[redacted]");
+        redacted = CuitLike.Replace(redacted, "[redacted-cuit]");
         return redacted.Length <= maxLength ? redacted : string.Concat(redacted.AsSpan(0, maxLength), "…");
     }
 

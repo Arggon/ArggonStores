@@ -119,6 +119,42 @@ public class ArcaTicketProviderTests
     }
 
     [Fact]
+    public async Task GetTicket_WhenWsaaReturns500FaultAlreadyHasTicket_ReusesUnexpiredCache()
+    {
+        var calls = 0;
+        var (provider, handler, time, _) = NewProvider(_ =>
+        {
+            calls++;
+            return calls == 1
+                ? FakeArcaHttpHandler.Soap(FakeArcaSoap.WsaaLoginResponse(T0.AddHours(12)))
+                : FakeArcaHttpHandler.Soap(
+                    FakeArcaSoap.SoapFault("El CEE ya posee un TA valido para el acceso al WSN solicitado"),
+                    System.Net.HttpStatusCode.InternalServerError);
+        });
+
+        var first = await provider.GetTicketAsync();
+        time.Advance(TimeSpan.FromMinutes(715)); // inside the refresh margin, ticket still valid
+
+        var second = await provider.GetTicketAsync();
+
+        Assert.Equal(first.Token, second.Token);
+        Assert.Equal(2, handler.Calls);
+    }
+
+    [Fact]
+    public async Task GetTicket_WhenWsaaReturns500FaultAlreadyHasTicket_AndNoCache_RefusesToLoop()
+    {
+        var (provider, handler, _, _) = NewProvider(_ => FakeArcaHttpHandler.Soap(
+            FakeArcaSoap.SoapFault("El CEE ya posee un TA valido"),
+            System.Net.HttpStatusCode.InternalServerError));
+
+        var error = await Assert.ThrowsAsync<ArcaServiceException>(() => provider.GetTicketAsync());
+
+        Assert.Contains("refusing to loop", error.Message, StringComparison.Ordinal);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
     public async Task GetTicket_WhenWsaaSaysTicketAlreadyExists_AndNoCache_RefusesToLoop()
     {
         var (provider, handler, _, _) = NewProvider(_ => FakeArcaHttpHandler.Soap(

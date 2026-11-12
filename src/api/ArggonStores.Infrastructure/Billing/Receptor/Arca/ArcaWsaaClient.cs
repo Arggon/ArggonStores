@@ -37,7 +37,22 @@ public sealed class ArcaWsaaClient
     {
         var endpoint = BuildEndpoint(_options.CurrentValue.EffectiveLoginEndpoint);
         var envelope = BuildEnvelope(signedTraBase64);
-        var body = await _http.PostAsync(endpoint, soapAction: "\"\"", envelope, Operation, cancellationToken);
+
+        string body;
+        try
+        {
+            body = await _http.PostAsync(endpoint, soapAction: "\"\"", envelope, Operation, cancellationToken);
+        }
+        catch (ArcaFaultException fault)
+        {
+            // WSAA sends faults (including "ya posee un TA válido") with HTTP 500. Detect the
+            // existing-ticket condition from the sanitized fault so the provider can reuse a cache.
+            if (ArcaSoap.IsAlreadyHasTicket(new ArcaSoapError(fault.FaultCode, fault.FaultDetail)))
+                throw new ArcaTicketAlreadyValidException(
+                    "WSAA reports that a valid access ticket already exists.",
+                    fault);
+            throw;
+        }
 
         var document = ArcaSoap.Parse(body, Operation);
         var error = ArcaSoap.TryReadError(document);

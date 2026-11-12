@@ -167,6 +167,19 @@ public class ArcaFeParamClientTests
     }
 
     [Fact]
+    public async Task GetCondicionIvaReceptor_Http500WithSoapFault_SurfacesSanitizedFaultText()
+    {
+        var (client, _) = NewClient(_ => FakeArcaHttpHandler.Soap(
+            FakeArcaSoap.SoapFault("Servicio no disponible, reintente luego"),
+            HttpStatusCode.InternalServerError));
+
+        var error = await Assert.ThrowsAsync<ArcaFaultException>(() => client.GetCondicionIvaReceptorAsync());
+
+        Assert.Contains("ARCA fault 500", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Servicio no disponible, reintente luego", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task GetCondicionIvaReceptor_Timeout_ThrowsTimedOutServiceException()
     {
         var (client, _) = NewClient(_ => throw new TaskCanceledException("simulated timeout"));

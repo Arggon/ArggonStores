@@ -20,7 +20,8 @@ namespace ArggonStores.Tests.Billing.Receptor;
 /// ARCA_HOM_CERT_PASSWORD=... \
 /// dotnet test tests/ArggonStores.Api.Tests --filter "Category=ArcaSmoke" -v n
 /// </code>
-/// or set <c>ARCA_HOM_CERT_PKCS12_B64</c> instead of the path.
+/// or set <c>ARCA_HOM_CERT_PKCS12_B64</c> instead of the path. Set <c>ARCA_HOM_DIGEST=SHA1</c>
+/// to retry with the compatibility digest if WSAA rejects the default SHA-256 CMS.
 /// </para>
 /// </summary>
 [Trait("Category", "ArcaSmoke")]
@@ -31,6 +32,7 @@ public class ArcaHomologacionSmokeTests
     private const string CertificatePathVariable = "ARCA_HOM_CERT_PATH";
     private const string CertificatePasswordVariable = "ARCA_HOM_CERT_PASSWORD";
     private const string CertificateBase64Variable = "ARCA_HOM_CERT_PKCS12_B64";
+    private const string DigestVariable = "ARCA_HOM_DIGEST";
 
     private readonly ITestOutputHelper _output;
 
@@ -64,7 +66,9 @@ public class ArcaHomologacionSmokeTests
             CertificatePath = certificatePath,
             CertificatePassword = Environment.GetEnvironmentVariable(CertificatePasswordVariable),
             HttpTimeoutSeconds = 60,
-            TicketSigningDigest = "SHA256",
+            TicketSigningDigest = Environment.GetEnvironmentVariable(DigestVariable) is { Length: > 0 } digest
+                ? digest
+                : "SHA256",
         };
         var monitor = new TestOptionsMonitor<ArcaReceptorOptions>(options);
         using var transport = new ArcaSoapHttpClient(new HttpClient { Timeout = TimeSpan.FromSeconds(60) });

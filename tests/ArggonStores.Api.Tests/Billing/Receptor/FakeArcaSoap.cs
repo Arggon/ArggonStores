@@ -98,6 +98,15 @@ internal static class FakeArcaSoap
             "loginCmsResponse></soapenv:Body></soapenv:Envelope>");
     }
 
+    /// <summary>SOAP 1.1 fault body — WSAA/WSFEv1 return these together with HTTP 500.</summary>
+    public static string SoapFault(string faultString, string? faultCode = "soap:Server") =>
+        string.Concat(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\"><soapenv:Body><soapenv:Fault><faultcode>",
+            SecurityElement.Escape(faultCode ?? "soap:Server"),
+            "</faultcode><faultstring>",
+            SecurityElement.Escape(faultString),
+            "</faultstring></soapenv:Fault></soapenv:Body></soapenv:Envelope>");
+
     public static string WsaaError(string code, string message) =>
         string.Concat(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?><soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\"><soapenv:Header/><soapenv:Body><loginCmsResponse xmlns=\"http://wsaa.view.sua.dvadac.desein.afip.gov\"><Errors><Err><Code>",

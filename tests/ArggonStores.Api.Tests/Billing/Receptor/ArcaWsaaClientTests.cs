@@ -126,6 +126,82 @@ public class ArcaWsaaClientTests
     }
 
     [Fact]
+    public async Task Login_Http500WithSoapFault_SurfacesSanitizedFaultText()
+    {
+        var (client, _) = NewClient(_ => FakeArcaHttpHandler.Soap(
+            FakeArcaSoap.SoapFault("Certificado no autorizado para el servicio wsfe"),
+            HttpStatusCode.InternalServerError));
+
+        var error = await Assert.ThrowsAsync<ArcaFaultException>(() => client.LoginAsync("c29tZS1jbXM="));
+
+        Assert.Contains("ARCA fault 500", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Certificado no autorizado para el servicio wsfe", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("<soapenv", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Login_Http500Fault_RedactsTokenAndSignValues()
+    {
+        var (client, _) = NewClient(_ => FakeArcaHttpHandler.Soap(
+            FakeArcaSoap.SoapFault("rechazo token=WSAA-FAULT-TOKEN sign=WSAA-FAULT-SIGN"),
+            HttpStatusCode.InternalServerError));
+
+        var error = await Assert.ThrowsAsync<ArcaFaultException>(() => client.LoginAsync("c29tZS1jbXM="));
+
+        Assert.Contains("[redacted]", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("WSAA-FAULT-TOKEN", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("WSAA-FAULT-SIGN", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Login_Http500FaultAlreadyHasTicket_IsTypedForCacheReuse()
+    {
+        var (client, _) = NewClient(_ => FakeArcaHttpHandler.Soap(
+            FakeArcaSoap.SoapFault("El CEE ya posee un TA valido para el acceso al WSN solicitado"),
+            HttpStatusCode.InternalServerError));
+
+        var error = await Assert.ThrowsAsync<ArcaTicketAlreadyValidException>(() => client.LoginAsync("c29tZS1jbXM="));
+
+        Assert.IsType<ArcaFaultException>(error.InnerException);
+    }
+
+    [Fact]
+    public async Task Login_Http500Fault_MasksCuitLikeNumbers()
+    {
+        var (client, _) = NewClient(_ => FakeArcaHttpHandler.Soap(
+            FakeArcaSoap.SoapFault("CUIT 20111111112 no autorizado para el servicio"),
+            HttpStatusCode.InternalServerError));
+
+        var error = await Assert.ThrowsAsync<ArcaFaultException>(() => client.LoginAsync("c29tZS1jbXM="));
+
+        Assert.DoesNotContain("20111111112", error.Message, StringComparison.Ordinal);
+        Assert.Contains("[redacted-cuit]", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Login_Http500MalformedBody_FallsBackToStatusOnly()
+    {
+        var (client, _) = NewClient(_ => FakeArcaHttpHandler.Soap(
+            "<html>gateway exploded</html>",
+            HttpStatusCode.InternalServerError));
+
+        var error = await Assert.ThrowsAsync<ArcaServiceException>(() => client.LoginAsync("c29tZS1jbXM="));
+
+        Assert.Contains("HTTP 500", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("gateway exploded", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Login_Http500EmptyBody_FallsBackToStatusOnly()
+    {
+        var (client, _) = NewClient(_ => FakeArcaHttpHandler.Soap(string.Empty, HttpStatusCode.InternalServerError));
+
+        var error = await Assert.ThrowsAsync<ArcaServiceException>(() => client.LoginAsync("c29tZS1jbXM="));
+
+        Assert.Contains("HTTP 500", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Login_Timeout_ThrowsTimedOutServiceException()
     {
         var (client, _) = NewClient(_ => throw new TaskCanceledException("simulated HttpClient timeout"));
