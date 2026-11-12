@@ -556,7 +556,7 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
         using var client = AdminClient(_factory);
         var response = await client.PostAsync(
             $"/api/platform-admin/billing/invoice-hooks/{hookId}/close-not-invoiceable",
-            Json(new { reason = "contador confirmed the window passed; charge written off" }));
+            Json(new { reason = "refund issued before any Factura C for this charge; ticket #1328; two-person approval recorded" }));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var body = await ReadJsonAsync(response);
@@ -586,7 +586,7 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
             Assert.True(await reader.ReadAsync());
             Assert.Equal(PlatformAudit.Actions.InvoiceHookCloseNotInvoiceable, reader.GetString(0));
             Assert.Equal(PlatformAudit.ResourceTypes.SubscriptionInvoiceHook, reader.GetString(1));
-            Assert.Equal("contador confirmed the window passed; charge written off", reader.GetString(2));
+            Assert.Equal("refund issued before any Factura C for this charge; ticket #1328; two-person approval recorded", reader.GetString(2));
             Assert.Contains("NotInvoiceable", reader.GetString(3));
         }
 

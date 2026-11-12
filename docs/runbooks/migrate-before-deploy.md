@@ -663,7 +663,7 @@ Do not drop the table by hand. Gonzalo's explicit OK is required for any destruc
 
 `Down` of `20261110002435_AddStoreReceptorProfile974` raises Postgres `55000` when any `SubscriptionInvoiceHooks` row has `Status = 3` (NeedsReceptor) or any `PlatformSubscriptionInvoices.CondicionIvaReceptorId` is non-null. The deploy itself never runs `Down`; this only matters if an operator tries a schema rollback of that migration.
 
-Once any Status 3 hook or any non-null `CondicionIvaReceptorId` snapshot exists, `Down` of this migration is **not supported**. Out-of-window NeedsReceptor hooks have no supported product path out of Status 3, and `CondicionIvaReceptorId` is a fiscal invoice snapshot (`arggon_app` is denied UPDATE on it). Do not finish a "manual review" or `UPDATE` those snapshots to NULL in order to force Down. The only options are:
+Once any Status 3 hook or any non-null `CondicionIvaReceptorId` snapshot exists, `Down` of this migration is **not supported**. Out-of-window NeedsReceptor hooks now have a **flag-gated** ops path out of Status 3 (`task-1266-needsreceptor-out-of-window-ops`): a PlatformAdmin audited re-date inside the window re-queues the hook to Pending (a later flag-gated worker tick issues it in automated mode), or a two-person-approved audited close marks it `NotInvoiceable` (Status 4, terminal) — see [`platform-invoice-parked-hooks.md`](platform-invoice-parked-hooks.md). Both flags stay off (`Billing:PlatformInvoicingEnabled`, `Billing:PlatformInvoiceOpsEnabled`), so the rollback rule below still holds. `CondicionIvaReceptorId` is a fiscal invoice snapshot (`arggon_app` is denied UPDATE on it). Do not finish a "manual review" or `UPDATE` those snapshots to NULL in order to force Down. The only options are:
 
 1. An app-only rollback: keep the migration and roll back only the app (see [Rollback](#rollback)). Redeploy the previous revision. The columns, Status 3 rows, and invoice snapshots stay in place.
 2. A point-in-time restore, only with Gonzalo's explicit OK. That is a destructive schema rollback and loses writes made after the restore point. Any Factura C, CAE, QR or XML authorized after the restore point would disappear from our books while still being authorized at ARCA. Re-issuing those comprobantes could hit error 10016 or reuse comprobante numbers. A PITR MUST be followed by a re-sync from ARCA (FECompConsultar) before issuing resumes.
@@ -671,6 +671,10 @@ Once any Status 3 hook or any non-null `CondicionIvaReceptorId` snapshot exists,
 If Down is ever run on a database that has no Status 3 hooks and no invoice snapshots (the empty Up/Down/Up case), receptor profile columns on `Stores` (CUIT/DNI, name, condition, version) are still dropped and that PII cannot be restored from this migration.
 
 A later data-only migration, `20261110013000_BackfillLegacyReceiverCuitMissingHooks1259` (#1259), can create Status 3 rows. Its Down is a documented no-op (it does not demote Status 3), so this 55000 guard still holds. See the #1259 section below.
+
+### #1266 parked-hook ops resolution migration
+
+`Down` of `20261112002853_AddNeedsReceptorOpsResolution1266` (the additive `InvoiceDateOverride` column + partial `Status = 3` index) raises Postgres `55000` once any `SubscriptionInvoiceHooks` row has `Status = 4` (`NotInvoiceable`) or a non-null `InvoiceDateOverride`, because rolling back would erase the audited ops resolution history. EF rolls this newer migration back first; the #1266 receptor `55000` guard above still applies afterwards. Keep the migration and roll back only the app (see [Rollback](#rollback)); a point-in-time restore needs Gonzalo's explicit OK with the same FECompConsultar re-sync caveat.
 
 ## #974 / #1259 Legacy Failed + RECEIVER_CUIT_MISSING hook backfill
 
