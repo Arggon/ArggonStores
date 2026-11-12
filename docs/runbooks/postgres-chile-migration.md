@@ -195,7 +195,11 @@ before going further. Any mismatch -> stop and delete the new database/server, k
   the new server — reconcile or restore from PITR before rolling back the writes.
 - The pipeline variable group is the only switch the AppHost reads; reverting it restores the old server.
 
-## 8. Cleanup (after the agreed soak, e.g. 7-14 days)
+## 8. Cleanup (after the agreed soak; delete before the 7-day auto-start)
+
+**Deadline:** Azure auto-starts a stopped server after 7 days. The old server was stopped on
+2026-11-12, so delete it by **2026-11-18** (or re-stop it if the soak runs longer) to avoid it
+running again unnoticed.
 
 Cost note: while the new server exists it bills storage (~US$ 5.3/month for 32 GiB in Chile
 Central) even when stopped; compute only bills while Running (the 22:00-09:00 schedule applies
