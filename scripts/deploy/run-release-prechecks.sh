@@ -38,7 +38,7 @@
 #
 # Inputs: AZURE_RESOURCE_GROUP (required; CI pin: ArggonStoresProd),
 # RELEASE_PRECHECKS_PHASE (dayA|dayB|dayA-post|dayB-post|dayC-w3t-verify|dayB-validate), PG_SERVER (default/CI pin
-# postgres-zte5gyclyjcfe), PG_DATABASE (default/CI pin stores).
+# postgres-cl-arggonstores), PG_DATABASE (default/CI pin stores).
 # Test seams (local only; refused when TF_BUILD is set): AZ, PSQL, PIN_FILE,
 # D3_PIN_FILE, POST_PIN_FILE, GA_PIN_FILE, CAR_PIN_FILE, W3T_PIN_FILE, VALIDATE_PIN_FILE, EXPECTED_MIGRATOR, EXPECTED_MIGRATOR_OID,
 # EXPECTED_API_LOGIN, and the connection/libpq settings above. SQL_FILE, D3_SQL_FILE,
@@ -56,7 +56,7 @@ set -euo pipefail
 set +x
 PINNED_AZ='az'
 PINNED_PSQL='psql'
-PINNED_PG_SERVER='postgres-zte5gyclyjcfe'
+PINNED_PG_SERVER='postgres-cl-arggonstores'
 PINNED_PG_DATABASE='stores'
 PINNED_RG='ArggonStoresProd'
 PINNED_SQL_FILE='scripts/db/release-prechecks.sql'

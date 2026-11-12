@@ -31,7 +31,7 @@
 # uses an Entra access token as the password, for the service principal registered as an
 # Entra admin on the server. The admin principal name is looked up by the token's `oid`
 # claim in the server's Entra admin list (no extra config).
-#   PG_SERVER (default postgres-zte5gyclyjcfe), PG_DATABASE (default stores),
+#   PG_SERVER (default postgres-cl-arggonstores), PG_DATABASE (default stores),
 #   AZURE_RESOURCE_GROUP (required).
 # Timeouts (#826 item c): the bundle session starts with lock_timeout (MIGRATION_LOCK_TIMEOUT,
 # default 5s, via Npgsql "Options=-c lock_timeout=..."), so DDL queued behind app locks fails
@@ -61,7 +61,7 @@ EF_STARTUP="src/api/ArggonStores.Api"
 
 AZ="${AZ:-az}"
 : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
-PG_SERVER="${PG_SERVER:-postgres-zte5gyclyjcfe}"
+PG_SERVER="${PG_SERVER:-postgres-cl-arggonstores}"
 PG_DATABASE="${PG_DATABASE:-stores}"
 # Env values are never echoed when invalid: a newline in one could start an ADO ##vso logging
 # command (e.g. setting MIGRATIONS_APPLIED). Messages name the variable and the expected format only.
