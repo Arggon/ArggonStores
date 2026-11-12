@@ -24,11 +24,15 @@ public static class ArcaTraBuilder
     /// <summary>TRA validity; ARCA only needs it to bridge the login call.</summary>
     public static readonly TimeSpan Validity = TimeSpan.FromMinutes(10);
 
-    /// <summary>Numeric uniqueId: request second plus a small random suffix, never a clock loop.</summary>
-    public static string NewUniqueId(TimeProvider time) =>
-        string.Concat(
-            time.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
-            RandomNumberGenerator.GetInt32(1000, 9999).ToString(CultureInfo.InvariantCulture));
+    /// <summary>
+    /// Numeric uniqueId. The WSAA TRA schema defines it as an <b>unsigned 32-bit integer</b>
+    /// (<c>xs:unsignedInt</c>), so it must stay within 0..4294967295 — a random 31-bit value keeps
+    /// it schema-valid while <c>generationTime</c> provides the time dimension for uniqueness.
+    /// Sending a larger number is rejected as <c>ns1:xml.bad</c> ("no se ha podido interpretar el
+    /// XML contra el SCHEMA").
+    /// </summary>
+    public static string NewUniqueId(TimeProvider _) =>
+        RandomNumberGenerator.GetInt32(1, int.MaxValue).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Deterministic TRA XML for a given time/uniqueId (tests call this directly).</summary>
     public static string Build(DateTimeOffset now, string serviceName, string uniqueId)

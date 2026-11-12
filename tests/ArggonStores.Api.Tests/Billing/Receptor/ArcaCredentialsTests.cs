@@ -55,13 +55,16 @@ public class ArcaCredentialsTests
     }
 
     [Fact]
-    public void NewUniqueId_IsNumeric()
+    public void NewUniqueId_IsNumericAndFitsUnsigned32Bit()
     {
+        // WSAA TRA schema: uniqueId is xs:unsignedInt. A larger value is rejected as ns1:xml.bad.
         var time = new FakeTimeProvider(Now);
-        var uniqueId = ArcaTraBuilder.NewUniqueId(time);
-
-        Assert.True(uniqueId.Length is > 10 and < 20);
-        Assert.All(uniqueId, character => Assert.True(char.IsAsciiDigit(character)));
+        for (var i = 0; i < 32; i++)
+        {
+            var uniqueId = ArcaTraBuilder.NewUniqueId(time);
+            Assert.All(uniqueId, character => Assert.True(char.IsAsciiDigit(character)));
+            Assert.True(uint.TryParse(uniqueId, System.Globalization.CultureInfo.InvariantCulture, out _));
+        }
     }
 
     [Fact]
