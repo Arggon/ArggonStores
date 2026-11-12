@@ -12,7 +12,7 @@ different name only if it is still globally available; update every `PG_SERVER`/
 
 ## 0. Preconditions
 
-- [ ] Legal docs updated in the same PR (inventory / annex / consent notice, EN+ES) — required before activation by Annex 7.3.
+- [ ] Legal: inventory and consent notice updated by the infrastructure PR; **DPA/Annex A version bump merged** (`task-legal-dpa-chile-central`) — required before activation by Annex 7.3.
 - [ ] A recent on-demand backup of the Brazil South server and its PITR timestamp recorded (UTC and ART).
 - [ ] The deploy principal (`arggonstores-prod-azure` service connection, `github-actions-arggonstores`) will be added as an Entra admin on the new server.
 - [ ] The API/Automation variables below will be changed only at step 6.

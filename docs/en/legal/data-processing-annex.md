@@ -81,7 +81,7 @@ Current authorized sub-processors:
 | Sub-processor | Role | Location / note |
 |---|---|---|
 | **Mercado Pago** (MercadoLibre) | Processing of shopper payments into the Merchant's account; per-store linking; payment notices | Argentina / Mercado Pago infrastructure. ArggonStores does not store card numbers or security codes. |
-| **Microsoft Azure** | Hosting (application, database and containers). Production regions: **Brazil South** (Brazil) for the application/containers, **Chile Central** (Chile) for the PostgreSQL database (ADR-0013) | Brazil is **not** on Argentina's list of adequate countries. International transfer (art. 12): this Annex, AAIP Res. 198/2023 model clauses and/or Disp. 60-E/2016 Annex II, together with Microsoft's data processing terms for the hosting. |
+| **Microsoft Azure** | Hosting (application, database and containers). Production region: **Brazil South** (Brazil) | Brazil is **not** on Argentina's list of adequate countries. International transfer (art. 12): this Annex, AAIP Res. 198/2023 model clauses and/or Disp. 60-E/2016 Annex II, together with Microsoft's data processing terms for the hosting. |
 
 If ArggonStores later adds a transactional email provider or another materially new sub-processor, it will add them to this list under the prior-notice rules of this section.
 
@@ -91,11 +91,11 @@ ArggonStores will email the Merchant at the registered address **at least fiftee
 
 ## A.7 International transfers
 
-7.1. Hosting in Azure (Brazil South for the application/containers; Chile Central for the PostgreSQL database since ADR-0013) implies an international transfer of Annex data.
+7.1. Hosting in Azure Brazil South implies an international transfer of Annex data.
 
 7.2. Intended mechanisms (provisional, subject to professional review before publication): (a) Merchant acceptance of this Annex; (b) standard contractual clauses under **Disp. DNPDP 60-E/2016 Annex II** (services) and/or model clauses under **AAIP Res. 198/2023** (which do not repeal Disp. 60-E/2016); (c) Microsoft's data processing terms applicable to the hosting.
 
-7.3. Geo-redundant database backup in production is **not enabled**. The application/containers remain in **Brazil South**; the PostgreSQL database is in **Chile Central** (ADR-0013). If geo-backup or another region is enabled later, it must be listed here before activation and notified to the Merchant as a sub-processor or transfer change.
+7.3. Geo-redundant database backup in production is **not enabled**. The data region remains **Brazil South**. If geo-backup or another region is enabled later, it must be listed here before activation and notified to the Merchant as a sub-processor or transfer change.
 
 ---
 
