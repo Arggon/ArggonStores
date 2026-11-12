@@ -420,16 +420,31 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
     }
 
     [Fact]
-    public async Task RequeueWithDate_DateBeforeCharge_IsRejected()
+    public async Task RequeueWithDate_DateBeforeCharge_IsRefusedByNoBackdateGuard_AndValidDateStillSucceeds()
     {
+        // Discriminating case: the hook ART date is today-5 and the requested date is today-8.
+        // Both are INSIDE the official ±10-day window, so only the never-backdate guard can
+        // reject the request (a 20-day-old hook + -20 days would be rejected by the window check
+        // instead and would not exercise the guard).
         var hookId = await SeedParkedHookAsync(
-            "pay-ops-redate-old", PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, DateTime.UtcNow.AddDays(-20));
+            "pay-ops-redate-backdate", PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, DateTime.UtcNow.AddDays(-5));
 
         using var client = AdminClient(_factory);
         var response = await client.PostAsync(
             $"/api/platform-admin/billing/invoice-hooks/{hookId}/requeue-with-date",
-            Json(new { invoiceDate = PastArtDate(20), reason = "backdating attempt" }));
+            Json(new { invoiceDate = PastArtDate(8), reason = "backdating attempt" }));
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("backdate", body); // the no-backdate message, not the window message
+        Assert.DoesNotContain("official", body);
+
+        // Sanity: the same hook accepts a valid inside-window date, proving the rejection above
+        // was the backdate guard and the hook is resolvable.
+        var valid = await client.PostAsync(
+            $"/api/platform-admin/billing/invoice-hooks/{hookId}/requeue-with-date",
+            Json(new { invoiceDate = TodayArtDate(), reason = "valid inside-window re-date" }));
+        Assert.Equal(HttpStatusCode.OK, valid.StatusCode);
+        Assert.Equal("Pending", (await ReadJsonAsync(valid)).GetProperty("status").GetString());
     }
 
     [Fact]
@@ -625,6 +640,47 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
             Json(new { reason = "ops must not close the store's data park" }));
         Assert.Equal(HttpStatusCode.Conflict, dataPark.StatusCode);
         Assert.Contains("DATA_PARK_STORE_OWNED", await dataPark.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Resolution_ReasonIsControlCharStrippedAndBounded()
+    {
+        var closeHook = await SeedParkedHookAsync(
+            "pay-ops-reason-sanitize", PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, DateTime.UtcNow.AddDays(-30));
+        var rejectHook = await SeedParkedHookAsync(
+            "pay-ops-reason-too-long", PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, DateTime.UtcNow.AddDays(-30));
+
+        using var client = AdminClient(_factory);
+        var sanitized = await client.PostAsync(
+            $"/api/platform-admin/billing/invoice-hooks/{closeHook}/close-not-invoiceable",
+            Json(new
+            {
+                reason = "refund issued before any Factura C\n\tfor this charge; ticket #1328; two-person approval",
+            }));
+        Assert.Equal(HttpStatusCode.OK, sanitized.StatusCode);
+
+        await using (var conn = new NpgsqlConnection(_fixture.ConnectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand(
+                """SELECT "Reason" FROM "PlatformAudits" WHERE "ResourceId" = @id""", conn);
+            cmd.Parameters.AddWithValue("id", closeHook.ToString("D"));
+            var stored = Assert.IsType<string>(await cmd.ExecuteScalarAsync());
+            Assert.DoesNotContain('\n', stored);
+            Assert.DoesNotContain('\t', stored);
+            Assert.Equal(
+                "refund issued before any Factura Cfor this charge; ticket #1328; two-person approval",
+                stored);
+        }
+
+        var tooLong = await client.PostAsync(
+            $"/api/platform-admin/billing/invoice-hooks/{rejectHook}/close-not-invoiceable",
+            Json(new { reason = new string('a', 513) }));
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+
+        await using var db = _fixture.CreateContext();
+        var rejected = await db.SubscriptionInvoiceHooks.AsNoTracking().SingleAsync(h => h.Id == rejectHook);
+        Assert.Equal(SubscriptionInvoiceHookStatus.NeedsReceptor, rejected.Status);
     }
 
     [Fact]
