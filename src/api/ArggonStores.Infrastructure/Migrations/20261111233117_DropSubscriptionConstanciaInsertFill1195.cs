@@ -13,14 +13,16 @@ namespace ArggonStores.Infrastructure.Migrations
     /// and rewrote the fill to RetainUntil-only in <c>20261106004816</c>).
     /// <para>
     /// Ships in the FIRST release after the 2026-11-12 rollout, never in the release that
-    /// introduced/served with the fill: the ID sorts after the previous dev tip
-    /// <c>20261111220000_DropPaymentTransactionStoreIdFillTrigger1036</c>, so an already-applied
-    /// release bundle can never pick it up as a permanently-unpending migration.
+    /// introduced/served with the fill: this file did not exist on the finished release commit, so
+    /// that release's bundle cannot carry it, and the ID sorts after the previous dev tip
+    /// <c>20261111220000_DropPaymentTransactionStoreIdFillTrigger1036</c> so the next release's
+    /// ordered expected-pending list can make it the last pending wave boundary. The ID alone is
+    /// not the protection (EF applies any unrecorded migration); the release manifest is.
     /// </para>
     /// <para>
     /// SQL-only: the model snapshot does not change and the target model equals the tip's (the
     /// Designer is the tip <c>20261111220000</c> Designer with the class and <c>[Migration]</c> id
-    /// renamed, so <c>BuildTargetModel</c> stays byte-identical — PR #1199 precedent).
+    /// renamed, so <c>BuildTargetModel</c> stays byte-identical — #1324/#1036 drop precedent).
     /// The Up is idempotent (<c>IF EXISTS</c>): a re-run with the trigger/function already gone is
     /// a no-op. No column or constraint changes: DecidedAt/EffectiveAt stay nullable by design and
     /// RetainUntil stays NOT NULL, so after this drop an INSERT without RetainUntil fails closed

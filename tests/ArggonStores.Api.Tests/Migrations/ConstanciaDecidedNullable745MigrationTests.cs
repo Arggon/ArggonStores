@@ -77,8 +77,10 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
 
         // #1195: at tip the temporary INSERT fill has been dropped (forward-only post-rollout
         // contract), so there is no trigger/function left to re-inject a decision date. The
-        // pending row keeps the app-supplied NULLs; the Down path below restores the fill when
-        // the schema is rolled back to the 745-era shape.
+        // pending row keeps the app-supplied NULLs. The Down path below restores the fill in two
+        // steps: 20261111233117's Down recreates the current RetainUntil-only body, then
+        // 20261106004816's Down restores the pre-745 three-column body (the probe below runs only
+        // after both, so it exercises the latter, not 20261111233117's Down).
         var fillArtifacts = await FillArtifactCountAsync();
         Assert.Equal(0L, fillArtifacts.Trigger);
         Assert.Equal(0L, fillArtifacts.Function);
