@@ -491,20 +491,22 @@ echo "== Deploy to Azure (aspire deploy)"
   # Pass a key ONLY when the group defines a usable value: unset, empty, or ADO's unexpanded
   # "$(NAME)" literal is omitted, so the AppHost injects nothing and current behavior is unchanged.
   # Booleans are normalized to lower-case true/false (any other value is ignored, keeping the
-  # fail-closed default); values themselves are never echoed.
+  # fail-closed default); values themselves are never echoed. Keep the literal
+  # `Parameters__<key>=$<VAR>` form: AppHostPublishAutoMigrateTests parses these lines to replay
+  # the prod parameters (a helper call would hide the key from the parser; see bug-... contract test).
   email_param=()
   EMAIL_PROVIDER="$(arggon_sanitize_optional_env "${EMAIL_PROVIDER:-}")"
-  [ -z "$EMAIL_PROVIDER" ] || email_param+=("$(arggon_optional_param email_provider "$EMAIL_PROVIDER")")
+  [ -z "$EMAIL_PROVIDER" ] || email_param+=("Parameters__email_provider=$EMAIL_PROVIDER")
   EMAIL_ACS_ENDPOINT="$(arggon_sanitize_optional_env "${EMAIL_ACS_ENDPOINT:-}")"
-  [ -z "$EMAIL_ACS_ENDPOINT" ] || email_param+=("$(arggon_optional_param email_acs_endpoint "$EMAIL_ACS_ENDPOINT")")
+  [ -z "$EMAIL_ACS_ENDPOINT" ] || email_param+=("Parameters__email_acs_endpoint=$EMAIL_ACS_ENDPOINT")
   EMAIL_FROM_ADDRESS="$(arggon_sanitize_optional_env "${EMAIL_FROM_ADDRESS:-}")"
-  [ -z "$EMAIL_FROM_ADDRESS" ] || email_param+=("$(arggon_optional_param email_from_address "$EMAIL_FROM_ADDRESS")")
+  [ -z "$EMAIL_FROM_ADDRESS" ] || email_param+=("Parameters__email_from_address=$EMAIL_FROM_ADDRESS")
   EMAIL_FROM_DISPLAY_NAME="$(arggon_sanitize_optional_env "${EMAIL_FROM_DISPLAY_NAME:-}")"
-  [ -z "$EMAIL_FROM_DISPLAY_NAME" ] || email_param+=("$(arggon_optional_param email_from_display_name "$EMAIL_FROM_DISPLAY_NAME")")
+  [ -z "$EMAIL_FROM_DISPLAY_NAME" ] || email_param+=("Parameters__email_from_display_name=$EMAIL_FROM_DISPLAY_NAME")
   # EMAIL_AZURE_CLIENT_ID (pipeline maps it from the group's AZURE_CLIENT_ID): the ACA env name is
   # AZURE_CLIENT_ID, but the agent env must not set that name or it could steer the deploy identity.
   EMAIL_AZURE_CLIENT_ID="$(arggon_sanitize_optional_env "${EMAIL_AZURE_CLIENT_ID:-}")"
-  [ -z "$EMAIL_AZURE_CLIENT_ID" ] || email_param+=("$(arggon_optional_param azure_client_id "$EMAIL_AZURE_CLIENT_ID")")
+  [ -z "$EMAIL_AZURE_CLIENT_ID" ] || email_param+=("Parameters__azure_client_id=$EMAIL_AZURE_CLIENT_ID")
   acuse_email_flag=""
   BILLING_ACUSE_EMAIL_DELIVERY_ENABLED="$(arggon_sanitize_optional_env "${BILLING_ACUSE_EMAIL_DELIVERY_ENABLED:-}")"
   case "${BILLING_ACUSE_EMAIL_DELIVERY_ENABLED:-}" in
