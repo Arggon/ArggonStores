@@ -101,7 +101,16 @@ public sealed class ArcaCertificateProvider : IDisposable
                     "Billing:Receptor:Arca:CertificatePkcs12Base64 is not valid base64.", ex);
             }
 
-            certificate = LoadPkcs12(pkcs12, options.CertificatePassword);
+            try
+            {
+                certificate = LoadPkcs12(pkcs12, options.CertificatePassword);
+            }
+            catch (CryptographicException ex)
+            {
+                throw new ArcaConfigurationException(
+                    "The configured ARCA certificate could not be loaded (wrong password or corrupt PKCS#12).",
+                    ex);
+            }
         }
         else
         {
@@ -112,11 +121,24 @@ public sealed class ArcaCertificateProvider : IDisposable
             if (!File.Exists(certificatePath))
                 throw new ArcaConfigurationException("The configured ARCA certificate file was not found.");
 
-            certificate = IsPemPath(certificatePath)
-                ? LoadPem(certificatePath, options.PrivateKeyPath?.Trim())
-                : LoadPkcs12(
-                    File.ReadAllBytes(certificatePath),
-                    options.CertificatePassword);
+            try
+            {
+                certificate = IsPemPath(certificatePath)
+                    ? LoadPem(certificatePath, options.PrivateKeyPath?.Trim())
+                    : LoadPkcs12(
+                        File.ReadAllBytes(certificatePath),
+                        options.CertificatePassword);
+            }
+            catch (CryptographicException ex)
+            {
+                throw new ArcaConfigurationException(
+                    "The configured ARCA certificate could not be loaded (wrong password, corrupt PKCS#12 or an unmatched PEM key).",
+                    ex);
+            }
+            catch (IOException ex)
+            {
+                throw new ArcaConfigurationException("The configured ARCA certificate file could not be read.", ex);
+            }
         }
 
         if (!certificate.HasPrivateKey)

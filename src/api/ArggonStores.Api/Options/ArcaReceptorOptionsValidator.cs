@@ -16,8 +16,6 @@ namespace ArggonStores.Api.Options;
 /// </summary>
 public sealed class ArcaReceptorOptionsValidator : IValidateOptions<ArcaReceptorOptions>
 {
-    private static readonly char[] Dashes = ['-'];
-
     public ValidateOptionsResult Validate(string? name, ArcaReceptorOptions options)
     {
         var failures = new List<string>();
@@ -77,20 +75,19 @@ public sealed class ArcaReceptorOptionsValidator : IValidateOptions<ArcaReceptor
     private static void ValidateConditionMap(ArcaReceptorOptions options, List<string> failures)
     {
         var section = ArcaReceptorOptions.SectionName;
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seenIds = new HashSet<int>();
+        var seenKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in options.ConditionMap)
         {
-            if (string.IsNullOrWhiteSpace(entry.Description))
-            {
-                failures.Add($"{section}:ConditionMap entries need a non-empty Description.");
-                continue;
-            }
+            if (entry.ArcaId <= 0)
+                failures.Add($"{section}:ConditionMap entries need a positive official ARCA CondicionIVAReceptorId.");
+            else if (!seenIds.Add(entry.ArcaId))
+                failures.Add($"{section}:ConditionMap repeats the ARCA ID {entry.ArcaId}.");
 
             if (!ReceptorDocRules.IsKnownKey(entry.Key))
-                failures.Add($"{section}:ConditionMap maps '{entry.Description}' to an unknown receptor key.");
-
-            if (!seen.Add(ArcaConditionMapping.NormalizeDescription(entry.Description)))
-                failures.Add($"{section}:ConditionMap repeats the ARCA description '{entry.Description}'.");
+                failures.Add($"{section}:ConditionMap maps ARCA ID {entry.ArcaId} to an unknown receptor key.");
+            else if (!seenKeys.Add(entry.Key))
+                failures.Add($"{section}:ConditionMap maps more than one ARCA ID to receptor key '{entry.Key}'.");
         }
     }
 
@@ -116,7 +113,7 @@ public sealed class ArcaReceptorOptionsValidator : IValidateOptions<ArcaReceptor
     {
         try
         {
-            Convert.FromBase64String(value.Trim().Trim(Dashes));
+            Convert.FromBase64String(value.Trim());
             return true;
         }
         catch (FormatException)

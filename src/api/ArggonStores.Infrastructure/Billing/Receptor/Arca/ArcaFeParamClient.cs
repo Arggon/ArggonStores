@@ -4,8 +4,11 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Receptor.Arca;
 
-/// <summary>One <c>FEParamGetCondicionIvaReceptor(ClaseCmp="C")</c> row. The ID comes from ARCA, never fabricated.</summary>
-public sealed record ArcaCondicionIvaReceptorRow(int Id, string Description);
+/// <summary>
+/// One <c>FEParamGetCondicionIvaReceptor(ClaseCmp="C")</c> row. The ID and class come from ARCA,
+/// never fabricated. <see cref="CmpClase"/> is null when the response omits it.
+/// </summary>
+public sealed record ArcaCondicionIvaReceptorRow(int Id, string Description, string? CmpClase);
 
 /// <summary>Reads the live receptor-condition parameter table from WSFEv1.</summary>
 public interface IArcaFeParamClient
@@ -111,7 +114,11 @@ public sealed class ArcaFeParamClient : IArcaFeParamClient
                 continue; // malformed row: drop, never fabricate an ID
             if (string.IsNullOrWhiteSpace(description))
                 continue;
-            rows.Add(new ArcaCondicionIvaReceptorRow(id, description.Trim()));
+            var cmpClase = ArcaSoap.ChildValue(element, "Cmp_Clase");
+            rows.Add(new ArcaCondicionIvaReceptorRow(
+                id,
+                description.Trim(),
+                string.IsNullOrWhiteSpace(cmpClase) ? null : cmpClase.Trim()));
         }
 
         return rows;

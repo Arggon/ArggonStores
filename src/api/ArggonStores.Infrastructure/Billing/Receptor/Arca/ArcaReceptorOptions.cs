@@ -113,10 +113,12 @@ public sealed class ArcaReceptorOptions
     public string TicketSigningDigest { get; set; } = "SHA256";
 
     /// <summary>
-    /// Optional mapping override (data-driven table) from ARCA <c>Desc</c> to an internal
+    /// Optional mapping override (data-driven table) from the official ARCA
+    /// <c>CondicionIVAReceptorId</c> to an internal
     /// <see cref="ArggonStores.Shared.Billing.ReceptorDocRules"/> key. When non-empty it
     /// <b>replaces</b> <see cref="ArcaConditionMapping.DefaultRules"/> entirely, so the contador
-    /// can correct the residual mapping (Q1) without a code change. Keys are validated.
+    /// can correct the residual Q1 mapping without a code change. Keys and duplicate IDs are
+    /// validated at startup.
     /// </summary>
     public List<ArcaConditionMapEntry> ConditionMap { get; set; } = [];
 
@@ -159,9 +161,13 @@ public sealed class ArcaReceptorOptions
     }
 }
 
-/// <summary>One row of the contador-overridable ARCA description → internal key mapping.</summary>
+/// <summary>
+/// One row of the contador-overridable official ARCA <c>CondicionIVAReceptorId</c> → internal key
+/// mapping. <see cref="Description"/> is documentation only.
+/// </summary>
 public sealed class ArcaConditionMapEntry
 {
-    public string Description { get; set; } = string.Empty;
+    public int ArcaId { get; set; }
     public string Key { get; set; } = string.Empty;
+    public string? Description { get; set; }
 }

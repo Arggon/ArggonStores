@@ -153,7 +153,8 @@ public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
     }
 
     /// <summary>
-    /// ARCA rows → internal keys through the explicit table. Unmapped rows are dropped (AC-23);
+    /// ARCA rows → internal keys through the explicit official-ID table. Rows from another
+    /// <c>Cmp_Clase</c> when present and unmapped IDs are dropped (AC-23);
     /// duplicate keys keep the first row; malformed/absent IDs never produce an entry.
     /// </summary>
     internal static IReadOnlyList<ReceptorConditionSourceEntry> MapRows(
@@ -168,7 +169,17 @@ public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
         {
             if (row.Id <= 0)
                 continue;
-            var key = ArcaConditionMapping.ResolveKey(row.Description, rules);
+            if (!string.IsNullOrWhiteSpace(row.CmpClase)
+                && !string.Equals(row.CmpClase.Trim(), "C", StringComparison.OrdinalIgnoreCase))
+            {
+                logger?.LogDebug(
+                    "Dropping ARCA receptor-condition row Id {RowId} with Cmp_Clase {CmpClase} (only C is offered)",
+                    row.Id,
+                    row.CmpClase);
+                continue;
+            }
+
+            var key = ArcaConditionMapping.ResolveKey(row.Id, rules);
             if (key is null || !ReceptorDocRules.IsKnownKey(key))
             {
                 logger?.LogDebug(
