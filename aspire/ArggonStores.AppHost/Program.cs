@@ -1,5 +1,6 @@
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure.AppContainers;
+using Azure.Provisioning;
 using Azure.Provisioning.AppContainers;
 using System.Text.RegularExpressions;
 
@@ -76,6 +77,29 @@ var billingPublicAppBaseUrlValue =
 var billingPublicAppBaseUrl = !string.IsNullOrWhiteSpace(billingPublicAppBaseUrlValue)
     ? builder.AddParameter("billing-public-app-base-url")
     : null;
+// Durable prod email/billing config (task-email-billing-config-durable-deploy): `aspire deploy`
+// re-declares the API Container App env from the AppHost, so a value set with
+// `az containerapp update` is wiped by the next deploy (ArggonManager/docs/runbooks/
+// payment-prod-verification.md). These optional parameters make the `arggonstores-prod` variable
+// group the source of truth: deploy-prod.sh passes Parameters__email_provider=... and friends
+// only for the values the group defines. Same presence pattern as taxes-enabled /
+// billing-public-app-base-url: nothing configured = no parameter, no dashboard prompt, and no env
+// var, so local dev (Mailpit) behaves exactly as before. Both spellings are accepted (the dashed
+// AddParameter name and the underscore key deploy-prod.sh exports).
+var emailProvider = OptionalParameter("email-provider");
+var emailAcsEndpoint = OptionalParameter("email-acs-endpoint");
+var emailFromAddress = OptionalParameter("email-from-address");
+var emailFromDisplayName = OptionalParameter("email-from-display-name");
+var azureClientId = OptionalParameter("azure-client-id");
+var billingAcuseEmailDeliveryEnabled = OptionalParameter("billing-acuse-email-delivery-enabled");
+var billingConstanciaEmailDeliveryEnabled = OptionalParameter("billing-constancia-email-delivery-enabled");
+
+IResourceBuilder<ParameterResource>? OptionalParameter(string name)
+{
+    var value = builder.Configuration[$"Parameters:{name}"]
+        ?? builder.Configuration[$"Parameters:{name.Replace('-', '_')}"];
+    return string.IsNullOrWhiteSpace(value) ? null : builder.AddParameter(name);
+}
 // Transition CORS origins (public origin / arggonstores.com, docs/runbooks/public-origin.md):
 // optional comma- or space-separated list of extra origins the API accepts besides pos-origin
 // (Cors__AllowedOrigins__0). deploy-prod.sh passes the SWA default origin here when
@@ -269,6 +293,24 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
                 Label = ApiRolloutLabel,
             });
         }
+
+        // Durable prod email config (task-email-billing-config-durable-deploy): when the variable
+        // group supplies AZURE_CLIENT_ID, the explicit env var above must be the only one. Aspire
+        // appends the AppHost-created identity's client id AFTER the explicit env vars; keep the
+        // explicit entry (the parameter) and drop the auto duplicate so the Container App env has
+        // a single AZURE_CLIENT_ID.
+        if (azureClientId is not null)
+        {
+            var env = containerApp.Template.Containers[0].Value!.Env;
+            for (var i = env.Count - 1; i >= 0; i--)
+            {
+                if (env[i].Value?.Name is IBicepValue { LiteralValue: "AZURE_CLIENT_ID" })
+                {
+                    env.RemoveAt(i);
+                    break;
+                }
+            }
+        }
     })
     // Aspire injects as ConnectionStrings__stores-db, but API expects DefaultConnection
     .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
@@ -416,6 +458,46 @@ if (!builder.ExecutionContext.IsPublishMode
     api.WithEnvironment("Email__Smtp__Port", smtpEndpoint.Property(EndpointProperty.Port));
     api.WithEnvironment("Email__Smtp__UseStartTls", "false");
     api.WaitFor(mailpit);
+}
+
+// Durable prod email/billing config (task-email-billing-config-durable-deploy): inject only the
+// values supplied by the variable group, so the AppHost-generated Container App env is
+// authoritative and the next deploy keeps them (the old `az containerapp update` path is wiped).
+// Placed after the Mailpit block so the Development sink still wins if these parameters are ever
+// set locally. Values are non-secret; the ACS endpoint/from address are not logged here.
+if (emailProvider is not null)
+{
+    api.WithEnvironment("Email__Provider", emailProvider);
+}
+
+if (emailAcsEndpoint is not null)
+{
+    api.WithEnvironment("Email__Acs__Endpoint", emailAcsEndpoint);
+}
+
+if (emailFromAddress is not null)
+{
+    api.WithEnvironment("Email__FromAddress", emailFromAddress);
+}
+
+if (emailFromDisplayName is not null)
+{
+    api.WithEnvironment("Email__FromDisplayName", emailFromDisplayName);
+}
+
+if (azureClientId is not null)
+{
+    api.WithEnvironment("AZURE_CLIENT_ID", azureClientId);
+}
+
+if (billingAcuseEmailDeliveryEnabled is not null)
+{
+    api.WithEnvironment("Billing__AcuseEmailDeliveryEnabled", billingAcuseEmailDeliveryEnabled);
+}
+
+if (billingConstanciaEmailDeliveryEnabled is not null)
+{
+    api.WithEnvironment("Billing__ConstanciaEmailDeliveryEnabled", billingConstanciaEmailDeliveryEnabled);
 }
 
 // #748c: MercadoPago order reconcile schedule wiring. Period is 15 minutes (design-748).

@@ -461,6 +461,44 @@ echo "== Deploy to Azure (aspire deploy)"
       echo "Tax kill-switch: Parameters__taxes-enabled=${tax_param[0]#*=}" ;;
     *) echo "Tax kill-switch: TAXES_ENABLED not set; API keeps its current default (taxes on)" ;;
   esac
+  # Durable email/billing config (task-email-billing-config-durable-deploy): the AppHost is
+  # authoritative for the API Container App env, so these values must come from the
+  # `arggonstores-prod` variable group on every deploy — a manual `az containerapp update` is
+  # wiped by the next `aspire deploy` (ArggonManager/docs/runbooks/payment-prod-verification.md).
+  # Pass a key ONLY when the group defines a usable value: unset, empty, or ADO's unexpanded
+  # "$(NAME)" literal is omitted, so the AppHost injects nothing and current behavior is unchanged.
+  # Booleans are normalized to lower-case true/false (any other value is ignored, keeping the
+  # fail-closed default); values themselves are never echoed.
+  email_param=()
+  case "${EMAIL_PROVIDER:-}" in ""|'$(EMAIL_PROVIDER)') EMAIL_PROVIDER="" ;; esac
+  [ -z "$EMAIL_PROVIDER" ] || email_param+=("Parameters__email_provider=$EMAIL_PROVIDER")
+  case "${EMAIL_ACS_ENDPOINT:-}" in ""|'$(EMAIL_ACS_ENDPOINT)') EMAIL_ACS_ENDPOINT="" ;; esac
+  [ -z "$EMAIL_ACS_ENDPOINT" ] || email_param+=("Parameters__email_acs_endpoint=$EMAIL_ACS_ENDPOINT")
+  case "${EMAIL_FROM_ADDRESS:-}" in ""|'$(EMAIL_FROM_ADDRESS)') EMAIL_FROM_ADDRESS="" ;; esac
+  [ -z "$EMAIL_FROM_ADDRESS" ] || email_param+=("Parameters__email_from_address=$EMAIL_FROM_ADDRESS")
+  case "${EMAIL_FROM_DISPLAY_NAME:-}" in ""|'$(EMAIL_FROM_DISPLAY_NAME)') EMAIL_FROM_DISPLAY_NAME="" ;; esac
+  [ -z "$EMAIL_FROM_DISPLAY_NAME" ] || email_param+=("Parameters__email_from_display_name=$EMAIL_FROM_DISPLAY_NAME")
+  # EMAIL_AZURE_CLIENT_ID (pipeline maps it from the group's AZURE_CLIENT_ID): the ACA env name is
+  # AZURE_CLIENT_ID, but the agent env must not set that name or it could steer the deploy identity.
+  case "${EMAIL_AZURE_CLIENT_ID:-}" in ""|'$(EMAIL_AZURE_CLIENT_ID)') EMAIL_AZURE_CLIENT_ID="" ;; esac
+  [ -z "$EMAIL_AZURE_CLIENT_ID" ] || email_param+=("Parameters__azure_client_id=$EMAIL_AZURE_CLIENT_ID")
+  acuse_email_flag=""
+  case "${BILLING_ACUSE_EMAIL_DELIVERY_ENABLED:-}" in
+    true|True|TRUE) acuse_email_flag="true" ;;
+    false|False|FALSE) acuse_email_flag="false" ;;
+    ""|'$(BILLING_ACUSE_EMAIL_DELIVERY_ENABLED)') ;;
+    *) echo "##vso[task.logissue type=warning]BILLING_ACUSE_EMAIL_DELIVERY_ENABLED is not true/false; leaving Billing:AcuseEmailDeliveryEnabled unset." ;;
+  esac
+  [ -z "$acuse_email_flag" ] || email_param+=("Parameters__billing_acuse_email_delivery_enabled=$acuse_email_flag")
+  constancia_email_flag=""
+  case "${BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED:-}" in
+    true|True|TRUE) constancia_email_flag="true" ;;
+    false|False|FALSE) constancia_email_flag="false" ;;
+    ""|'$(BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED)') ;;
+    *) echo "##vso[task.logissue type=warning]BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED is not true/false; leaving Billing:ConstanciaEmailDeliveryEnabled unset." ;;
+  esac
+  [ -z "$constancia_email_flag" ] || email_param+=("Parameters__billing_constancia_email_delivery_enabled=$constancia_email_flag")
+  [ "${#email_param[@]}" -eq 0 ] || echo "Durable email/billing config: ${#email_param[@]} parameter(s) from the variable group (values not printed)"
   # Transition CORS origins (PUBLIC_ORIGIN above): dashed key, read by the AppHost presence
   # guard (Parameters:cors-additional-origins). Not passed at all when PUBLIC_ORIGIN is unset.
   cors_param=()
@@ -484,7 +522,7 @@ echo "== Deploy to Azure (aspire deploy)"
   env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
     "Parameters__billing_public_app_base_url=$POS_ORIGIN" \
     Parameters__db_automigrate=false Parameters__db_seeddata=false \
-    "${tax_param[@]}" "${cors_param[@]}" "${domain_param[@]}" "${rollout_param[@]}" \
+    "${tax_param[@]}" "${email_param[@]}" "${cors_param[@]}" "${domain_param[@]}" "${rollout_param[@]}" \
     aspire deploy --environment production --non-interactive
 )
 

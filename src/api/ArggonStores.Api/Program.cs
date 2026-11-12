@@ -780,6 +780,19 @@ if (ArcaReceptorRegistration.IsEnabledButUnconfigured(builder.Configuration))
         "keeping ConfigSeedReceptorConditionSource (fail-closed). Wire the Key Vault references first.");
 }
 
+// task-email-billing-config-durable-deploy: no silent stop when a Billing email flag is on but the
+// sender is not usable. Names the missing keys only (never values); does not fail startup. Set the
+// values in the arggonstores-prod variable group and deploy — the AppHost re-declares the ACA env.
+if (EmailDeliveryConfigWarning.Find(builder.Configuration) is { } emailDeliveryGap)
+{
+    app.Logger.LogWarning(
+        "Billing email delivery is enabled ({EnabledFlags}) but the email configuration is incomplete: " +
+        "missing {MissingKeys}. Acuse/constancia email will not be delivered until these are set in the " +
+        "arggonstores-prod variable group and deployed (the Aspire AppHost is authoritative).",
+        string.Join(", ", emailDeliveryGap.EnabledFlags),
+        string.Join(", ", emailDeliveryGap.MissingKeys));
+}
+
 app.UseAppForwardedHeaders();
 
 if (app.Environment.IsProductionLike())
