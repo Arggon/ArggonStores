@@ -1,4 +1,5 @@
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Azure;
 using Aspire.Hosting.Azure.AppContainers;
 using Azure.Provisioning.AppContainers;
 using System.Text.RegularExpressions;
@@ -213,6 +214,23 @@ var postgres = builder.AddAzurePostgresFlexibleServer("postgres")
     .RunAsContainer(container => container
         .WithDataVolume()
         .WithPgAdmin());
+// ADR-0013: the production server can be provisioned outside this AppHost
+// (infra/postgres-chile, Chile Central) and referenced as existing. Optional by the same
+// presence pattern as the deploy-only parameters: unset keeps today's behaviour (dev and the
+// pre-cutover deploy provision/manage the server), and local development always uses the
+// postgres container above.
+var postgresExistingServerValue = builder.Configuration["Parameters:postgres-existing-server"];
+if (builder.ExecutionContext.IsPublishMode && !string.IsNullOrWhiteSpace(postgresExistingServerValue))
+{
+    if (!Regex.IsMatch(postgresExistingServerValue, "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$"))
+    {
+        throw new InvalidOperationException(
+            "Parameters:postgres-existing-server must be an Azure PostgreSQL Flexible Server name (lowercase letters, digits and '-').");
+    }
+
+    postgres.PublishAsExisting(postgresExistingServerValue, resourceGroup: null);
+}
+
 var storesDb = postgres.AddDatabase("stores-db", "stores");
 
 // ═══════════════════════════════════════════

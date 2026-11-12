@@ -17,7 +17,7 @@ hand. There are two ways to satisfy it.
 
 ### Automated (default for manual master deploys, #820)
 
-The prod server `postgres-zte5gyclyjcfe` (RG `ArggonStoresProd`, database `stores`) only
+The prod server `postgres-cl-arggonstores` (RG `ArggonStoresProd`, database `stores`; **Chile Central** since ADR-0013 — during the migration window follow [`postgres-chile-migration.md`](postgres-chile-migration.md)) only
 accepts Microsoft Entra sign-in; password auth is off. The deploy step runs under the
 `arggonstores-prod-azure` service connection (AzureCLI@2), whose service principal is a
 Microsoft Entra admin on the server. Before `aspire deploy` it runs
@@ -31,7 +31,7 @@ Microsoft Entra admin on the server. Before `aspire deploy` it runs
    user name is the admin `principalName` whose `objectId` matches the token's `oid` claim
    (`az postgres flexible-server microsoft-entra-admin list`), so nothing is configured by hand.
 3. The bundle runs with `ConnectionStrings__DefaultConnection` =
-   `Host=postgres-zte5gyclyjcfe.postgres.database.azure.com;Port=5432;Database=stores;Username=<admin principal>;Password=<token>;SSL Mode=Require;Command Timeout=900;Options=-c lock_timeout=5s`.
+   `Host=postgres-cl-arggonstores.postgres.database.azure.com;Port=5432;Database=stores;Username=<admin principal>;Password=<token>;SSL Mode=Require;Command Timeout=900;Options=-c lock_timeout=5s`.
    See [Timeouts](#timeouts) for both values and how to override them.
 4. Success sets `MIGRATIONS_APPLIED=yes` for the gate (and as output variable
    `deployProd.MIGRATIONS_APPLIED`). Any failure stops the deploy before `aspire deploy`:
@@ -208,8 +208,8 @@ DRY_RUN needs a reviewed one-off change to `'1'`.
 The `arggonstores-prod-azure` principal was added as a Microsoft Entra admin on the server
 (Gonzalo, #820 Option A; unrelated to #1291's withdrawn option A). Existing admins `api_identity-zte5gyclyjcfe` and
 `db_scripts_identity-zte5gyclyjcfe` stay. To check it:
-`az postgres flexible-server microsoft-entra-admin list -g ArggonStoresProd -s postgres-zte5gyclyjcfe`.
-To undo it: `az postgres flexible-server microsoft-entra-admin delete -g ArggonStoresProd -s postgres-zte5gyclyjcfe -i <objectId>`.
+`az postgres flexible-server microsoft-entra-admin list -g ArggonStoresProd -s postgres-cl-arggonstores`.
+To undo it: `az postgres flexible-server microsoft-entra-admin delete -g ArggonStoresProd -s postgres-cl-arggonstores -i <objectId>`.
 Without it, every automatic deploy stops at the migrations step, and only a manual run
 with `migrationsApplied` can deploy.
 
@@ -346,7 +346,7 @@ Day A, Day B and Day C are planned as one day. The dayB precheck runs **only aft
 only with Gonzalo's explicit OK. This path lands on `dev` and reaches `master` with the Day A
 promotion; it does not need a separate freeze exception.
 
-1. Confirm Postgres is Ready after the 07:13 ART start (`az postgres flexible-server show -g ArggonStoresProd -s postgres-zte5gyclyjcfe --query state`).
+1. Confirm Postgres is Ready after the 07:13 ART start (`az postgres flexible-server show -g ArggonStoresProd -s postgres-cl-arggonstores --query state`).
 2. Queue a manual run of pipeline `Arggon.ArggonStores` on **`master`** at about **07:00 ART**
    (America/Buenos_Aires) so the CI stage (~11 min) can finish: Pipelines → Run pipeline →
    branch `master`. Tick **`releasePrechecksOnly`**. Set **`releasePrechecksPhase`** to

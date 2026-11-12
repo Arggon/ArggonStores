@@ -1,0 +1,129 @@
+# PostgreSQL production migration: Brazil South -> Chile Central (ADR-0013)
+
+**Decision record:** [`ArggonManager/docs/adr/0013-prod-postgres-chile-central.md`](../../ArggonManager/docs/adr/0013-prod-postgres-chile-central.md).
+**Task:** `task-postgres-chile-migrate`. **Owner:** DevOps, with Gonzalo at the approval prompts.
+
+Merging the PR that introduced this page does **not** move data and leaves today's behaviour
+unchanged (the AppHost parameter and the pipeline variables are optional). Execute this runbook in
+one maintenance window; until step 6 the Brazil South server is authoritative.
+
+Target server name: `postgres-cl-arggonstores` (Chile Central, same RG `ArggonStoresProd`). Pick a
+different name only if it is still globally available; update every `PG_SERVER`/`SERVERNAME` below.
+
+## 0. Preconditions
+
+- [ ] Legal docs updated in the same PR (inventory / annex / consent notice, EN+ES) — required before activation by Annex 7.3.
+- [ ] A recent on-demand backup of the Brazil South server and its PITR timestamp recorded (UTC and ART).
+- [ ] The deploy principal (`arggonstores-prod-azure` service connection, `github-actions-arggonstores`) will be added as an Entra admin on the new server.
+- [ ] The API/Automation variables below will be changed only at step 6.
+
+## 1. Provision the Chile Central server (no production impact)
+
+```bash
+RG=ArggonStoresProd; SERVER=postgres-cl-arggonstores
+TENANT=$(az account show --query tenantId -o tsv)
+az deployment group create -g "$RG" -n postgres-cl-provision \
+  -f infra/postgres-chile/main.bicep \
+  -p serverName="$SERVER" tenantId="$TENANT" \
+  -p tags='{"cost-center":"arggonstores"}'
+az postgres flexible-server show -g "$RG" -n "$SERVER" \
+  --query "{state:state,sku:sku.name,storage:storage.storageSizeGB,backup:backup.backupRetentionDays,ha:highAvailability.mode,geo:backup.geoRedundantBackup}" -o json
+```
+
+Add the deploy principal as Entra admin (it is the migration identity; `api_identity` and
+`db_scripts_identity` are added by the next `aspire deploy` through the AppHost role assignments):
+
+```bash
+OID=$(az ad sp show --id <service-connection-app-id> --query id -o tsv)   # github-actions-arggonstores
+az postgres flexible-server microsoft-entra-admin create -g "$RG" -s "$SERVER" \
+  --object-id "$OID" --principal-type ServicePrincipal --principal-name github-actions-arggonstores
+```
+
+## 2. Pre-flight
+
+- [ ] New server `Ready`, `Standard_B1ms`, 32 GiB, backup retention 7, HA off, geo-backup off, `AllowAllAzureIps` firewall rule, AAD-only auth.
+- [ ] `stores` database exists (created by the Bicep module).
+- [ ] Run the dump from an **Azure-hosted** runner (the deploy job pattern: psql installed; firewall allows Azure services only). Not from a developer workstation.
+
+```bash
+az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv   # -> TOKEN
+```
+
+## 3. Freeze writes
+
+```bash
+# Deactivate the only active revision: no serving revision -> 503 for the (beta) API.
+PREV=$(az containerapp revision list -g ArggonStoresProd -n api --query "[?properties.active].name | [0]" -o tsv)
+az containerapp revision deactivate -g ArggonStoresProd -n api --revision "$PREV"
+```
+
+## 4. Logical migration (dump -> restore -> roles -> gates)
+
+```bash
+# Same Entra token mechanics as scripts/deploy/apply-migrations.sh: az account get-access-token
+# --resource-type oss-rdbms, the token in PGPASSWORD, the admin principal name in PGUSER.
+export PGPASSWORD="$(az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv)"
+OLD=postgres-zte5gyclyjcfe; NEW=postgres-cl-arggonstores; DB=stores
+OLDHOST="$OLD.postgres.database.azure.com"; NEWHOST="$NEW.postgres.database.azure.com"
+# Dump as the migrator principal (same name on both servers) with the Entra token.
+pg_dump -h "$OLDHOST" -U github-actions-arggonstores -d "$DB" -Fc --no-owner --no-acl -f /tmp/stores.dump
+pg_restore -h "$NEWHOST" -U github-actions-arggonstores -d "$DB" --no-owner --no-acl --clean --if-exists /tmp/stores.dump
+```
+
+Ownership: restoring with `--no-owner` makes the migrator the owner of every object, which is what
+the release gates expect. Recreate the `arggon_app` role and its default privileges from migration
+`20261024180000_AddAppDbRole` (the EF history is inside the dump, so the migration will not re-run):
+
+```bash
+psql "host=$NEWHOST dbname=$DB user=github-actions-arggonstores sslmode=require" \
+  -X -v ON_ERROR_STOP=1 -c "CREATE ROLE arggon_app NOLOGIN" || true
+# then re-apply the GRANT / ALTER DEFAULT PRIVILEGES statements of AddAppDbRole for the migrator.
+```
+
+Gates (fail closed; run all three against the **new** server):
+
+```bash
+PG_SERVER=$NEW scripts/deploy/check-table-owners.sh
+psql "$NEWCONN" -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -f scripts/db/check-app-role.sql
+psql "$NEWCONN" -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -v api_login=arggon_app -v strict=1 -f scripts/db/d3-owner-checks.sql
+```
+
+## 5. Row-count sanity check (same statements both sides)
+
+Run `scripts/db/release-postchecks.sql` (or `count(*)` per user table) on old and new and compare
+before going further. Any mismatch -> stop and delete the new database/server, keep the old one.
+
+## 6. Cutover
+
+1. Variable group `arggonstores-prod`: set `PG_SERVER=postgres-cl-arggonstores` and
+   `POSTGRES_EXISTING_SERVER=postgres-cl-arggonstores`.
+2. Run the deploy pipeline (`migrateOnly=false`): pending-migration gate, migrations, `aspire deploy`
+   (now references the existing Chile server; the AppHost adds `stores` DB, the Azure firewall rule
+   and the two identities as Entra admins), smoke tests.
+3. Reactivate the API if the deploy left a revision inactive; verify:
+   ```bash
+   az containerapp revision list -g ArggonStoresProd -n api --query "[?properties.active].{name:name,replicas:properties.replicas,health:properties.healthState}" -o json
+   curl -fsS https://api.arggonstores.com/health/ready
+   ```
+4. Repoint the nightly stop (ADR-0013 window 22:00-09:00 ART):
+   ```bash
+   AA=aa-arggonstores-ops; NEW_ID=$(az postgres flexible-server show -g ArggonStoresProd -n postgres-cl-arggonstores --query id -o tsv)
+   PRINCIPAL=$(az resource show -g ArggonStoresProd -n $AA --resource-type Microsoft.Automation/automationAccounts --query identity.principalId -o tsv)
+   az role assignment create --assignee-object-id $PRINCIPAL --assignee-principal-type ServicePrincipal \
+     --role "PostgreSQL Flexible Server Start/Stop Operator" --scope "$NEW_ID"
+   # then update the SERVERNAME parameter of both schedule links to postgres-cl-arggonstores and the
+   # schedule times to pg-stop-2200-ART (22:00) / pg-start-0900-ART (09:00), America/Argentina/Buenos_Aires.
+   ```
+
+## 7. Rollback
+
+- Before deleting anything: variable group back to the old values (or unset `POSTGRES_EXISTING_SERVER`),
+  reactivate the API, and restart the Brazil South server. Data written after the cutover lives only in
+  the new server — reconcile or restore from PITR before rolling back the writes.
+- The pipeline variable group is the only switch the AppHost reads; reverting it restores the old server.
+
+## 8. Cleanup (after the agreed soak, e.g. 7-14 days)
+
+- [ ] Delete the old server: `az postgres flexible-server delete -g ArggonStoresProd -n postgres-zte5gyclyjcfe --yes` (backups go with it; keep the pre-cutover backup timestamp in the release manifest).
+- [ ] Remove the old Automation role assignment; confirm both schedules now target the Chile server.
+- [ ] Update the evidence path in the task (`arggon comment task-postgres-chile-migrate`) and the runbooks' server references if any remain.

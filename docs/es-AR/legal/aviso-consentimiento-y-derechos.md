@@ -50,7 +50,7 @@ La negativa a suministrar datos necesarios impide completar el registro, el pedi
 2. acepta los [Términos del Servicio](/terms) (relación contractual);
 3. **solo si** alguna finalidad requiera consentimiento específico (p. ej. marketing propio de la Plataforma o una transferencia internacional fundada únicamente en consentimiento), marca una casilla **separada**, no pre-tildada, con el texto de esa finalidad.
 
-Las finalidades necesarias para prestar el servicio y cumplir deberes legales se informan en `/privacy` y no se condicionan a un “consentimiento” genérico único. ArggonStores **no** solicita hoy consentimiento para marketing propio hacia clientes del Comercio (Anexo A). **No** se usa una sola casilla «Acepto Privacy y Terms» como único consentimiento del art. 5 para la transferencia a Brazil South.
+Las finalidades necesarias para prestar el servicio y cumplir deberes legales se informan en `/privacy` y no se condicionan a un “consentimiento” genérico único. ArggonStores **no** solicita hoy consentimiento para marketing propio hacia clientes del Comercio (Anexo A). **No** se usa una sola casilla «Acepto Privacy y Terms» como único consentimiento del art. 5 para las transferencias a Brazil South (aplicación/contenedores) y Chile Central (base de datos, ADR-0013).
 
 3.3. El consentimiento para finalidades distintas (p. ej. marketing propio de la Plataforma hacia clientes del Comercio) **no** se solicita hoy; ArggonStores declara no usar esos datos para marketing propio ajeno al servicio (Anexo A).
 
@@ -76,8 +76,8 @@ La exportación de datos del Comercio prometida en Terms sigue **sin endpoint/UI
 
 - **Tiendas** involucradas en un pedido (datos necesarios para cumplirlo).
 - **Mercado Pago** (pagos y preapproval de suscripción); sin PAN/CVV en infraestructura de ArggonStores.
-- **Microsoft Azure**, región de producción **Brazil South**. Brasil no tiene nivel adecuado declarado por la AAIP. La transferencia internacional (art. 12) se cubre con cláusulas contractuales tipo Disp. **60-E/2016** Anexo II y/o Res. AAIP **198/2023**, junto al DPA de Microsoft, una vez ejecutadas por el abogado (**TODO abogado / bloquea prod:** ejecutar y, si el contrato difiere del modelo, presentar a la AAIP en 30 días corridos).
-  - **Clientes finales del Comercio** (POS / storefront): El Comercio (responsable) → ArggonStores (encargado, Anexo A) → Azure Brazil South (subencargado); el Comercio autoriza esa ruta vía el DPA.
+- **Microsoft Azure**, regiones de producción **Brazil South** (aplicación/contenedores) y **Chile Central** (base de datos PostgreSQL, ADR-0013). Ni Brasil ni Chile tienen nivel adecuado declarado por la AAIP. La transferencia internacional (art. 12) se cubre con cláusulas contractuales tipo Disp. **60-E/2016** Anexo II y/o Res. AAIP **198/2023**, junto al DPA de Microsoft, una vez ejecutadas por el abogado (**TODO abogado / bloquea prod:** ejecutar y, si el contrato difiere del modelo, presentar a la AAIP en 30 días corridos).
+  - **Clientes finales del Comercio** (POS / storefront): El Comercio (responsable) → ArggonStores (encargado, Anexo A) → Azure Brazil South (aplicación/contenedores) / Chile Central (base de datos) (subencargado); el Comercio autoriza esa ruta vía el DPA.
   - **Bases propias de la Plataforma** (compradores marketplace, personal de tienda, facturación SaaS): el titular del CUIT (responsable) transfiere a Azure bajo las cláusulas / DPA de Microsoft de la Plataforma; el Anexo A del Comercio **no** cubre por sí solo esa ruta.
 
 Detalle técnico: [inventario](inventario-bases-datos-personales.md). Backup geo-redundante: **no habilitado** (#940).

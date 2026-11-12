@@ -370,6 +370,21 @@ scripts/deploy/apply-migrations.sh verify
 
 db_exec=""
 if [ "$API_CUTOVER" = 0 ]; then
+# Existing PostgreSQL server (ADR-0013, Chile Central cutover). Optional non-secret variable
+# group value; ADO renders unexpanded "$(NAME)" when undefined, and an empty value keeps the
+# pre-cutover behaviour (the AppHost provisions/updates the server itself).
+POSTGRES_EXISTING_SERVER_VALUE="${POSTGRES_EXISTING_SERVER:-}"
+case "$POSTGRES_EXISTING_SERVER_VALUE" in
+  ""|'$(POSTGRES_EXISTING_SERVER)') POSTGRES_EXISTING_SERVER_VALUE="" ;;
+esac
+if [ -n "$POSTGRES_EXISTING_SERVER_VALUE" ]; then
+  if ! [[ "$POSTGRES_EXISTING_SERVER_VALUE" =~ ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ ]]; then
+    echo "##vso[task.logissue type=error]POSTGRES_EXISTING_SERVER must be an Azure PostgreSQL Flexible Server name (lowercase letters, digits and '-')" >&2
+    exit 1
+  fi
+  echo "PostgreSQL: referencing existing server $POSTGRES_EXISTING_SERVER_VALUE (ADR-0013)"
+fi
+
 echo "== Deploy to Azure (aspire deploy)"
 (
   cd aspire/ArggonStores.AppHost
@@ -437,6 +452,7 @@ echo "== Deploy to Azure (aspire deploy)"
   # (docs/runbooks/migrate-before-deploy.md); the gate above enforces the ack. The
   # AppHost parameter is required, so pass false rather than omitting it.
   env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
+    Parameters__postgres-existing-server="$POSTGRES_EXISTING_SERVER_VALUE" \
     Parameters__db_automigrate=false Parameters__db_seeddata=false \
     "${tax_param[@]}" "${cors_param[@]}" "${domain_param[@]}" "${rollout_param[@]}" \
     aspire deploy --environment production --non-interactive

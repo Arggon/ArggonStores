@@ -14,7 +14,7 @@
 
 | Recurso | Evidencia en repo | Región / nota |
 |---|---|---|
-| PostgreSQL Flexible Server (única BD de aplicación) | `PosDbContext`; runbook `ArggonManager/docs/runbooks/prod-deploy-strategy.md`; `ArggonManager/docs/azure-deploy.md` | **Brazil South** (`ArggonStoresProd`). Brasil **no** está en la lista argentina de países con nivel adecuado → transferencia internacional (art. 12). |
+| PostgreSQL Flexible Server (única BD de aplicación) | `PosDbContext`; runbook `ArggonManager/docs/runbooks/prod-deploy-strategy.md`; `ArggonManager/docs/azure-deploy.md` | **Chile Central** (`ArggonStoresProd`, ADR-0013). Chile **no** está en la lista argentina de países con nivel adecuado → transferencia internacional (art. 12), misma mecánica que antes (la aplicación/contenedores siguen en Brazil South). |
 | Azure Container Apps (API / Web) | Hostnames `*.brazilsouth.azurecontainerapps.io` | Brazil South |
 | Backup geo-redundante Postgres | Política #940 / `prod-deploy-strategy.md` | **Deshabilitado** («geo-redundant backup off»). No hay geo-restore a South Central US. |
 | Mercado Pago | OAuth / Checkout / preapproval; sin PAN/CVV en infra propia | Infraestructura de Mercado Pago (subencargado / destinatario) |
