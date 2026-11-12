@@ -48,6 +48,10 @@ coverage/
 # EF migrations backup
 MigrationBackup/
 
+# ARCA/fiscal client certificates: supplied via Key Vault or mounted files, never committed.
+*.p12
+*.pfx
+
 # ZCode session-local artifacts (harness checkers under .zcode/harness/checks stay tracked)
 .zcode/config.json
 .zcode/harness/.policy-shown
