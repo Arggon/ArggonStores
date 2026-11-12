@@ -10,6 +10,11 @@ set -euo pipefail
 DRY_RUN="${DRY_RUN:-0}"
 RG="$AZURE_RESOURCE_GROUP"
 
+# Unexpanded "$(NAME)" values are treated as unset for every optional forwarded parameter
+# (ADR-0013 deploy incident 2026-11-12, run 1651; see scripts/deploy/lib/optional-env.sh).
+# shellcheck source=lib/optional-env.sh
+. "$(dirname "${BASH_SOURCE[0]}")/lib/optional-env.sh"
+
 # #725: the deploy runs on a clean Microsoft-hosted agent. The pipeline installs the
 # SDK (UseDotNet@2, global.json), Node and the Aspire CLI first; these guards keep the
 # script self-sufficient if a step is skipped or the script is run elsewhere.
@@ -472,6 +477,7 @@ echo "== Deploy to Azure (aspire deploy)"
   # AppHost presence guard reads Parameters:taxes-enabled). Unset, empty, or ADO's
   # unexpanded "$(TAXES_ENABLED)" = not supplied, so the API keeps its default.
   tax_param=()
+  TAXES_ENABLED="$(arggon_sanitize_optional_env "${TAXES_ENABLED:-}")"
   case "${TAXES_ENABLED:-}" in
     true|false|True|False|TRUE|FALSE)
       tax_param=("Parameters__taxes-enabled=$(printf '%s' "$TAXES_ENABLED" | tr '[:upper:]' '[:lower:]')")
@@ -487,31 +493,33 @@ echo "== Deploy to Azure (aspire deploy)"
   # Booleans are normalized to lower-case true/false (any other value is ignored, keeping the
   # fail-closed default); values themselves are never echoed.
   email_param=()
-  case "${EMAIL_PROVIDER:-}" in ""|'$(EMAIL_PROVIDER)') EMAIL_PROVIDER="" ;; esac
-  [ -z "$EMAIL_PROVIDER" ] || email_param+=("Parameters__email_provider=$EMAIL_PROVIDER")
-  case "${EMAIL_ACS_ENDPOINT:-}" in ""|'$(EMAIL_ACS_ENDPOINT)') EMAIL_ACS_ENDPOINT="" ;; esac
-  [ -z "$EMAIL_ACS_ENDPOINT" ] || email_param+=("Parameters__email_acs_endpoint=$EMAIL_ACS_ENDPOINT")
-  case "${EMAIL_FROM_ADDRESS:-}" in ""|'$(EMAIL_FROM_ADDRESS)') EMAIL_FROM_ADDRESS="" ;; esac
-  [ -z "$EMAIL_FROM_ADDRESS" ] || email_param+=("Parameters__email_from_address=$EMAIL_FROM_ADDRESS")
-  case "${EMAIL_FROM_DISPLAY_NAME:-}" in ""|'$(EMAIL_FROM_DISPLAY_NAME)') EMAIL_FROM_DISPLAY_NAME="" ;; esac
-  [ -z "$EMAIL_FROM_DISPLAY_NAME" ] || email_param+=("Parameters__email_from_display_name=$EMAIL_FROM_DISPLAY_NAME")
+  EMAIL_PROVIDER="$(arggon_sanitize_optional_env "${EMAIL_PROVIDER:-}")"
+  [ -z "$EMAIL_PROVIDER" ] || email_param+=("$(arggon_optional_param email_provider "$EMAIL_PROVIDER")")
+  EMAIL_ACS_ENDPOINT="$(arggon_sanitize_optional_env "${EMAIL_ACS_ENDPOINT:-}")"
+  [ -z "$EMAIL_ACS_ENDPOINT" ] || email_param+=("$(arggon_optional_param email_acs_endpoint "$EMAIL_ACS_ENDPOINT")")
+  EMAIL_FROM_ADDRESS="$(arggon_sanitize_optional_env "${EMAIL_FROM_ADDRESS:-}")"
+  [ -z "$EMAIL_FROM_ADDRESS" ] || email_param+=("$(arggon_optional_param email_from_address "$EMAIL_FROM_ADDRESS")")
+  EMAIL_FROM_DISPLAY_NAME="$(arggon_sanitize_optional_env "${EMAIL_FROM_DISPLAY_NAME:-}")"
+  [ -z "$EMAIL_FROM_DISPLAY_NAME" ] || email_param+=("$(arggon_optional_param email_from_display_name "$EMAIL_FROM_DISPLAY_NAME")")
   # EMAIL_AZURE_CLIENT_ID (pipeline maps it from the group's AZURE_CLIENT_ID): the ACA env name is
   # AZURE_CLIENT_ID, but the agent env must not set that name or it could steer the deploy identity.
-  case "${EMAIL_AZURE_CLIENT_ID:-}" in ""|'$(EMAIL_AZURE_CLIENT_ID)') EMAIL_AZURE_CLIENT_ID="" ;; esac
-  [ -z "$EMAIL_AZURE_CLIENT_ID" ] || email_param+=("Parameters__azure_client_id=$EMAIL_AZURE_CLIENT_ID")
+  EMAIL_AZURE_CLIENT_ID="$(arggon_sanitize_optional_env "${EMAIL_AZURE_CLIENT_ID:-}")"
+  [ -z "$EMAIL_AZURE_CLIENT_ID" ] || email_param+=("$(arggon_optional_param azure_client_id "$EMAIL_AZURE_CLIENT_ID")")
   acuse_email_flag=""
+  BILLING_ACUSE_EMAIL_DELIVERY_ENABLED="$(arggon_sanitize_optional_env "${BILLING_ACUSE_EMAIL_DELIVERY_ENABLED:-}")"
   case "${BILLING_ACUSE_EMAIL_DELIVERY_ENABLED:-}" in
     true|True|TRUE) acuse_email_flag="true" ;;
     false|False|FALSE) acuse_email_flag="false" ;;
-    ""|'$(BILLING_ACUSE_EMAIL_DELIVERY_ENABLED)') ;;
+    "") ;;
     *) echo "##vso[task.logissue type=warning]BILLING_ACUSE_EMAIL_DELIVERY_ENABLED is not true/false; leaving Billing:AcuseEmailDeliveryEnabled unset." ;;
   esac
   [ -z "$acuse_email_flag" ] || email_param+=("Parameters__billing_acuse_email_delivery_enabled=$acuse_email_flag")
   constancia_email_flag=""
+  BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED="$(arggon_sanitize_optional_env "${BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED:-}")"
   case "${BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED:-}" in
     true|True|TRUE) constancia_email_flag="true" ;;
     false|False|FALSE) constancia_email_flag="false" ;;
-    ""|'$(BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED)') ;;
+    "") ;;
     *) echo "##vso[task.logissue type=warning]BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED is not true/false; leaving Billing:ConstanciaEmailDeliveryEnabled unset." ;;
   esac
   [ -z "$constancia_email_flag" ] || email_param+=("Parameters__billing_constancia_email_delivery_enabled=$constancia_email_flag")
