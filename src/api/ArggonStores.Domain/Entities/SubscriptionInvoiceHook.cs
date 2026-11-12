@@ -46,11 +46,22 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
 
     /// <summary>
     /// Audit / manual-review stamp for a <see cref="SubscriptionInvoiceHookStatus.NeedsReceptor"/>
-    /// hook: set when a complete receptor save promotes it to Pending, or when it is flagged
-    /// <c>OUTSIDE_CBTEFCH_WINDOW</c> and left not-claimable. Not a once-only guard — promotion
-    /// is repeatable while the row is still NeedsReceptor and inside the window.
+    /// hook: set when a complete receptor save promotes it to Pending, when an audited ops
+    /// re-date promotes it, or when it is flagged <c>OUTSIDE_CBTEFCH_WINDOW</c> and left
+    /// not-claimable. Not a once-only guard — promotion is repeatable while the row is still
+    /// NeedsReceptor and inside the window.
     /// </summary>
     public DateTime? ReceptorRequeuedAt { get; private set; }
+
+    /// <summary>
+    /// ART business date used instead of the <see cref="CreatedAt"/>-derived ART date as the
+    /// <c>CbteFch</c> basis. <see langword="null"/> (the only value the worker/processor write)
+    /// means "derive from CreatedAt". Set exclusively by the audited PlatformAdmin re-date
+    /// resolution (<c>task-1266-needsreceptor-out-of-window-ops</c>), always inside the official
+    /// window and never earlier than the ART date of <see cref="CreatedAt"/> (no backdating).
+    /// The worker re-checks the window before claiming/issuing with it.
+    /// </summary>
+    public DateOnly? InvoiceDateOverride { get; private set; }
 
     public static SubscriptionInvoiceHook CreatePending(
         Guid storeId,
@@ -204,6 +215,47 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         UpdatedAt = now;
     }
 
+    /// <summary>
+    /// NeedsReceptor → Pending through the audited ops re-date resolution
+    /// (<c>task-1266-needsreceptor-out-of-window-ops</c>): remembers the ops-chosen ART business
+    /// date as the <c>CbteFch</c> basis so the flag-gated worker can issue inside the official
+    /// window. Pure state transition — the caller validates window membership, the
+    /// no-backdating rule and the non-data park code, persists the CAS and writes the audit row.
+    /// </summary>
+    public void RequeueWithInvoiceDate(DateOnly invoiceDate, DateTime utcNow)
+    {
+        if (Status != SubscriptionInvoiceHookStatus.NeedsReceptor)
+            throw new DomainValidationException(
+                $"Only NeedsReceptor hooks can be re-dated to Pending (was {Status}).");
+        if (invoiceDate == default)
+            throw new DomainValidationException("InvoiceDate is required.");
+
+        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        Status = SubscriptionInvoiceHookStatus.Pending;
+        LastErrorCode = null;
+        InvoiceDateOverride = invoiceDate;
+        ReceptorRequeuedAt = now;
+        UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// NeedsReceptor → NotInvoiceable: the audited ops close path
+    /// (<c>task-1266-needsreceptor-out-of-window-ops</c>) records that no fiscal document was or
+    /// will be issued for this hook. Terminal: the claim query only selects Pending rows, so a
+    /// closed hook can never be issued. The human reason lives in the insert-only
+    /// <c>PlatformAudits</c> row written in the same transaction; <see cref="LastErrorCode"/>
+    /// keeps the original park code for traceability.
+    /// </summary>
+    public void CloseAsNotInvoiceable(DateTime utcNow)
+    {
+        if (Status != SubscriptionInvoiceHookStatus.NeedsReceptor)
+            throw new DomainValidationException(
+                $"Only NeedsReceptor hooks can be closed as NotInvoiceable (was {Status}).");
+
+        Status = SubscriptionInvoiceHookStatus.NotInvoiceable;
+        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+    }
+
     // Binding state machine (#1266 Architect review 5837222419): no runtime Failed→NeedsReceptor
     // or Failed→Pending. Failed→Issued remains the reconcile-adoption path. Legacy
     // Failed+RECEIVER_CUIT_MISSING rows are moved to NeedsReceptor only by the one-shot
@@ -211,4 +263,15 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
     // audited, idempotent). The ISSUER_NOT_CONFIGURED / CHARGE_NOT_FOUND RequeueFromFailed hatch
     // was removed: no caller or invoice-hook runbook used it, and Failed→Pending is not in the
     // allowed table.
+    //
+    // #1266 ops resolution (task-1266-needsreceptor-out-of-window-ops) adds exactly two
+    // audited PlatformAdmin transitions, both CAS (Id + StoreId + Status=NeedsReceptor) and both
+    // restricted to non-data park codes (RECEIVER_CUIT_MISSING stays a store-fixable park):
+    //   NeedsReceptor -> Pending          RequeueWithInvoiceDate (within-window re-date; worker
+    //                                     re-checks the window and issues only when the
+    //                                     PlatformInvoicing flag is ON)
+    //   NeedsReceptor -> NotInvoiceable   CloseAsNotInvoiceable (terminal write-off, reason in
+    //                                     PlatformAudits; no CAE input, no invoice row touched)
+    // No other status can enter or leave NotInvoiceable, and no transition rewrites fiscal
+    // snapshot columns (PlatformSubscriptionInvoices is never updated or NULLed here).
 }

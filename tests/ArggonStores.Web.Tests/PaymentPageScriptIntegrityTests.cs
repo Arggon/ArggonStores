@@ -99,7 +99,7 @@ public class PaymentPageScriptIntegrityTests
     }
 
     [Fact]
-    public void ContentSecurityPolicy_ScriptSrcAllowsOnlySelfWasmAndMercadoPagoSdk()
+    public void ContentSecurityPolicy_ScriptSrcAllowsOnlySelfWasmMercadoPagoSdkAndBrickCdn()
     {
         var (root, _) = LocatePaths();
         var scriptSrc = Directive(CspValue(root), "script-src");
@@ -107,6 +107,17 @@ public class PaymentPageScriptIntegrityTests
         Assert.Contains("'self'", scriptSrc);
         Assert.Contains("'wasm-unsafe-eval'", scriptSrc);
         Assert.Contains("https://sdk.mercadopago.com", scriptSrc);
+        // MP SDK v2 loads the Card Brick bundle and its chunks from MP's asset
+        // CDN (https://http2.mlstatic.com/frontend-assets/op-cho-bricks/...).
+        Assert.Contains("https://http2.mlstatic.com", scriptSrc);
+
+        // bug-pos-production-mercado-pago-card-brick-blocked-by-csp: MP injects a
+        // per-response inline script (devices/widgets) whose hash changes on every
+        // load, so the only ways to run it would be 'unsafe-inline' or a nonce —
+        // both unacceptable on a static SPA that holds auth tokens. Keep them out.
+        Assert.DoesNotContain("'unsafe-inline'", scriptSrc);
+        Assert.DoesNotContain("'unsafe-eval'", scriptSrc);
+        Assert.DoesNotContain("'strict-dynamic'", scriptSrc);
 
         // Tokens after "script-src" — refuse unexpected hosts / unsafe-inline / bare schemes.
         var tokens = scriptSrc.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -117,6 +128,7 @@ public class PaymentPageScriptIntegrityTests
             "'self'",
             "'wasm-unsafe-eval'",
             "https://sdk.mercadopago.com",
+            "https://http2.mlstatic.com",
         };
         foreach (var token in tokens)
         {
@@ -127,24 +139,37 @@ public class PaymentPageScriptIntegrityTests
     }
 
     [Fact]
-    public void ContentSecurityPolicy_FrameAndConnectIncludeMercadoPago()
+    public void ContentSecurityPolicy_AllowsMercadoPagoIframesBrickAssetsAndApi()
     {
         var (root, _) = LocatePaths();
         var csp = CspValue(root);
 
         var frameSrc = Directive(csp, "frame-src");
+        // Payment / Secure Fields iframes are on *.mercadopago.com; SDK v2 builds
+        // its authentication/OTP iframes on the apex, which the wildcard does not match.
         Assert.Contains("https://*.mercadopago.com", frameSrc);
+        Assert.Contains("https://mercadopago.com", frameSrc);
 
         var connectSrc = Directive(csp, "connect-src");
-        Assert.Contains("https://api.mercadopago.com", connectSrc);
         Assert.Contains("'self'", connectSrc);
         // API custom domain (domain step 2) and, during the transition, the Container App host.
         Assert.Contains("https://api.arggonstores.com", connectSrc);
         Assert.Contains("https://*.azurecontainerapps.io", connectSrc);
+        // MP API (api.mercadopago.com) plus the Secure Fields hosts
+        // (secure-fields.mercadopago.com, api-static.mercadopago.com).
+        Assert.Contains("https://api.mercadopago.com", connectSrc);
+        Assert.Contains("https://*.mercadopago.com", connectSrc);
+        // Brick manifest/i18n JSON and the SDK's melidata telemetry endpoint.
+        Assert.Contains("https://http2.mlstatic.com", connectSrc);
+        Assert.Contains("https://api.mercadolibre.com", connectSrc);
         // No bare https: scheme (any origin).
         Assert.DoesNotContain(
             "https:",
             connectSrc.Replace("https://", string.Empty, StringComparison.Ordinal));
+
+        var imgSrc = Directive(csp, "img-src");
+        // Payment-method logos rendered by the Card Brick come from MP's CDN.
+        Assert.Contains("https://http2.mlstatic.com", imgSrc);
     }
 
     [Fact]

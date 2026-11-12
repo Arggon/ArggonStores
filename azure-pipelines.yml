@@ -14,7 +14,10 @@
 # Every job keeps its check name (= job name) for scripts/merge-pr.sh.
 
 # master push/merge: CI stage only. Prod deploys only from a manual "Run pipeline" on master
-# (CI stage, then the deploy stage; checks 2, 12 and 15 still apply). PRs never deploy.
+# (CI stage, then the deploy stage; checks 2/12/13/14/15 still apply: environment
+# production 2 Approval, 12 Branch control master, 15 ExclusiveLock; service connection
+# arggonstores-prod-azure 13 Approval, plus Branch control 4; variable group
+# arggonstores-prod 14 Approval, plus Branch control 6). PRs never deploy.
 # dev push: CI stage only (post-merge signal on the integration branch). The deploy
 # stage's condition requires refs/heads/master, and pr_result (master-reuse) is
 # master-only, so a dev push always runs the full ci + e2e and never deploys.
@@ -37,7 +40,8 @@ parameters:
     default: false
   # Prod deploy strategy runbook: a manual run with this ticked runs the read-only pre-deploy
   # gates (pending-migrations list, table-owner check) and deploy-prod.sh's DRY_RUN path, then
-  # stops: nothing is applied or deployed. Still needs the checks 2/12/15 approvals (environment approval, branch control, exclusive lock).
+  # stops: nothing is applied or deployed. Still needs checks 2/12/13/14/15
+  # (environment production 2/12/15, service connection 13, variable group 14).
   - name: migrationDryRun
     displayName: 'Dry run only: list pending prod migrations and run the gates, deploy nothing'
     type: boolean
@@ -106,8 +110,16 @@ parameters:
     displayName: 'Release prechecks only: run release-prechecks.sql as the migrator, then stop (no migrate, no deploy)'
     type: boolean
     default: false
+  # ADR-0013 cutover (production window only): freeze the API and dump/restore the prod database
+  # from the Brazil South server to the Chile Central server before the deploy steps. Requires the
+  # variable group to already point at the new server (PG_SERVER / POSTGRES_EXISTING_SERVER) and
+  # the target server Ready. Fails closed and reactivates the API on error.
+  - name: postgresCutover
+    displayName: 'ADR-0013 cutover (window only): freeze API + dump/restore prod DB to Chile Central'
+    type: boolean
+    default: false
   - name: releasePrechecksPhase
-    displayName: 'Release checks phase (releasePrechecksOnly only): dayA, dayB, dayA-post (after W2: release-postchecks dayA + grant-assertions dayA + d3-owner-checks), dayB-post (after W4: grant-assertions dayB + check-app-role strict + release-postchecks dayB + d3 vs baseline), dayC-w3t-verify (after W3T, before W4: w3t-verify-1036 + validate-prechecks), or dayB-validate (validate-prechecks + d3 S02/S05; needs validateStage)'
+    displayName: 'Release checks phase (releasePrechecksOnly only): dayA, dayB, dayA-post (after W2: release-postchecks dayA + grant-assertions dayA + d3-owner-checks), dayB-post (after W4: grant-assertions dayB + check-app-role strict + release-postchecks dayB + validate-prechecks [VB1c PASS] + d3 vs baseline), dayC-w3t-verify (after W3T, before W4: w3t-verify-1036 only; no VB1c pre-M27), or dayB-validate (validate-prechecks + d3 S02/S05; needs validateStage)'
     type: string
     default: 'dayB'
     values:
@@ -265,6 +277,8 @@ stages:
           displayName: Run the box dotnet heavy-shim harness (hermetic; bash only)
         - bash: ./scripts/ci/bicep-build-email.sh
           displayName: Build + lint infra/email bicep (compile-only, no deploy, #1005)
+        - bash: ./scripts/ci/bicep-build-postgres-chile.sh
+          displayName: Build + lint infra/postgres-chile bicep (compile-only, no deploy, ADR-0013)
 
     # Master push only: reuse the CI result of the PR build that already tested
     # this exact tree (task-ci-master-reuse-pr-result). Every doubt answers
@@ -536,7 +550,7 @@ stages:
               exit 1
             fi
             csp="$(curl -sS -D - -o /dev/null http://localhost:4280/ | tr -d '\r' | grep -i '^content-security-policy:' || true)"
-            for directive in "default-src 'self'" "'wasm-unsafe-eval'" "https://sdk.mercadopago.com" "connect-src 'self'"; do
+            for directive in "default-src 'self'" "'wasm-unsafe-eval'" "https://sdk.mercadopago.com" "https://http2.mlstatic.com" "https://*.mercadopago.com" "connect-src 'self'"; do
               if ! printf '%s' "$csp" | grep -qF "$directive"; then
                 echo "CSP served for / is missing '$directive':" >&2
                 printf '%s\n' "$csp" >&2
@@ -852,7 +866,10 @@ stages:
     dependsOn: ci
     # Prod deploys only from a manual "Run pipeline" on master. A merge/push to master
     # (IndividualCI/BatchedCI) runs CI only; master build 629 (#941 merge) queued this
-    # stage on its own and had to be cancelled. Checks 2/12/15 (environment approval, master-only branch control, exclusive lock) are unchanged.
+    # stage on its own and had to be cancelled. Checks 2/12/13/14/15 still apply:
+    # environment production 2 (Approval), 12 (Branch control, master), 15 (ExclusiveLock);
+    # service connection arggonstores-prod-azure 13 (Approval, plus Branch control 4);
+    # variable group arggonstores-prod 14 (Approval, plus Branch control 6).
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), eq(variables['Build.Reason'], 'Manual'))
     variables:
       - group: arggonstores-prod
@@ -921,7 +938,7 @@ stages:
                       # An explicit mapping shadows group and queue-time values.
                       AZURE_RESOURCE_GROUP: 'ArggonStoresProd'
                       RELEASE_PRECHECKS_PHASE: '${{ parameters.releasePrechecksPhase }}'
-                      PG_SERVER: 'postgres-zte5gyclyjcfe'
+                      PG_SERVER: 'postgres-cl-arggonstores'
                       PG_DATABASE: 'stores'
                       PGHOST: ''
                       PGHOSTADDR: ''
@@ -1016,6 +1033,25 @@ stages:
                   # migrations bundle. 1) The pending-migrations list fails closed when EF can't read
                   # the history, and fails on any mismatch with the release's expected list. 2) The table-owner check fails the deploy
                   # if any public table isn't owned by the migrator (ALTERs would fail halfway).
+                  # ADR-0013 cutover (docs/runbooks/postgres-chile-migration.md): the step below
+                  # targets the new server via PG_SERVER (variable group), so it must run before the
+                  # gates/migrations. It freezes the API, dumps/restores, recreates arggon_app,
+                  # compares row counts and runs the table-owner gate; failures reactivate the API.
+                  - ${{ if eq(parameters.postgresCutover, true) }}:
+                    - task: AzureCLI@2
+                      name: postgresCutover
+                      displayName: 'Cutover window: freeze API + dump/restore prod DB to Chile Central (ADR-0013)'
+                      inputs:
+                        azureSubscription: arggonstores-prod-azure
+                        scriptType: bash
+                        scriptLocation: scriptPath
+                        scriptPath: scripts/deploy/postgres-cutover.sh
+                      env:
+                        AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                        OLD_SERVER: postgres-zte5gyclyjcfe
+                        NEW_SERVER: $[variables['PG_SERVER']]
+                        PG_DATABASE: stores
+                        MIGRATE_ONLY: '${{ parameters.migrateOnly }}'
                   - task: AzureCLI@2
                     name: pendingMigrations
                     displayName: 'Gate: pending prod migrations (dry-run list, read-only)'
@@ -1027,6 +1063,9 @@ stages:
                       arguments: list
                     env:
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                      # PostgreSQL server for this run (ADR-0013 cutover). Undefined until the
+                      # variable group sets it; the script then falls back to the old server.
+                      PG_SERVER: $[variables['PG_SERVER']]
                       # Optional (#939 Data M1): the release's expected pending IDs, in order
                       # (space-separated), and the last applied ID. Without them the gate still
                       # fails closed on an unreachable DB; release/expected-pending.txt is used
@@ -1048,6 +1087,7 @@ stages:
                         scripts/deploy/check-table-owners.sh
                     env:
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                      PG_SERVER: $[variables['PG_SERVER']]
                   # migrateOnly: apply the bundle (stopping at migrationTarget) and verify against the
                   # target, after the read-only gates above. Never runs aspire deploy.
                   - ${{ if eq(parameters.migrateOnly, true) }}:
@@ -1064,6 +1104,7 @@ stages:
                           scripts/deploy/apply-migrations.sh verify
                       env:
                         AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                        PG_SERVER: $[variables['PG_SERVER']]
                         MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
                         ${{ if eq(parameters.migrationCommandTimeout, 'default') }}:
                           MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)
@@ -1084,6 +1125,10 @@ stages:
                       AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
                       AZURE_LOCATION: $(AZURE_LOCATION)
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                      # ADR-0013 cutover: optional, non-secret. Empty until the variable group is
+                      # updated; deploy-prod.sh ignores the unexpanded literal too.
+                      PG_SERVER: $[variables['PG_SERVER']]
+                      POSTGRES_EXISTING_SERVER: $[variables['POSTGRES_EXISTING_SERVER']]
                       ADMIN_ROLE: $(ADMIN_ROLE)
                       MERCADOPAGO_REDIRECT_URI: $(MERCADOPAGO_REDIRECT_URI)
                       JWT_SECRET: $(JWT_SECRET)
@@ -1109,6 +1154,21 @@ stages:
                       # not defined ADO passes the literal "$(TAXES_ENABLED)"; deploy-prod.sh
                       # ignores anything but true/false, so prod keeps its current value.
                       TAXES_ENABLED: $(TAXES_ENABLED)
+                      # Durable email/billing config (task-email-billing-config-durable-deploy):
+                      # non-secret values from the arggonstores-prod variable group. The AppHost is
+                      # authoritative for the API Container App env, so these must be in the group
+                      # on every deploy (a manual `az containerapp update` is wiped). deploy-prod.sh
+                      # forwards only the ones that are set; an undefined variable arrives as the
+                      # literal "$(NAME)" and is ignored, so prod stays Off/unchanged by default.
+                      EMAIL_PROVIDER: $(EMAIL_PROVIDER)
+                      EMAIL_ACS_ENDPOINT: $(EMAIL_ACS_ENDPOINT)
+                      EMAIL_FROM_ADDRESS: $(EMAIL_FROM_ADDRESS)
+                      EMAIL_FROM_DISPLAY_NAME: $(EMAIL_FROM_DISPLAY_NAME)
+                      # Named EMAIL_AZURE_CLIENT_ID on purpose: setting AZURE_CLIENT_ID in the
+                      # deploy step env could steer DefaultAzureCredential/az inside `aspire deploy`.
+                      EMAIL_AZURE_CLIENT_ID: $(AZURE_CLIENT_ID)
+                      BILLING_ACUSE_EMAIL_DELIVERY_ENABLED: $(BILLING_ACUSE_EMAIL_DELIVERY_ENABLED)
+                      BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED: $(BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED)
                       # Zero-percent API rollout (#1280, Architect H1/H2): from the queue-time
                       # parameters only; this explicit mapping also shadows any variable-group value.
                       API_REVISION_ROLLOUT: '${{ parameters.apiRevisionRollout }}'

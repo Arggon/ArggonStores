@@ -1,5 +1,9 @@
 # Apply database migrations before a prod deploy (#734, #820)
 
+> **ADR-0013 executed 2026-11-12:** production uses `postgres-cl-arggonstores` (Chile Central)
+> with the 22:00–09:00 ART stop. See `docs/runbooks/postgres-chile-migration.md` for the cutover
+> record and `task-postgres-chile-cutover`.
+
 > **Policy:** when, how often and with which gates prod deploys happen is set by the
 > [production deploy policy](../../ArggonManager/docs/runbooks/prod-deploy-strategy.md)
 > (release manifest, backups/PITR, migration split D1/D2/D3, rollback). This page covers the
@@ -17,7 +21,7 @@ hand. There are two ways to satisfy it.
 
 ### Automated (default for manual master deploys, #820)
 
-The prod server `postgres-zte5gyclyjcfe` (RG `ArggonStoresProd`, database `stores`) only
+The prod server `postgres-cl-arggonstores` (RG `ArggonStoresProd`, database `stores`) only
 accepts Microsoft Entra sign-in; password auth is off. The deploy step runs under the
 `arggonstores-prod-azure` service connection (AzureCLI@2), whose service principal is a
 Microsoft Entra admin on the server. Before `aspire deploy` it runs
@@ -31,7 +35,7 @@ Microsoft Entra admin on the server. Before `aspire deploy` it runs
    user name is the admin `principalName` whose `objectId` matches the token's `oid` claim
    (`az postgres flexible-server microsoft-entra-admin list`), so nothing is configured by hand.
 3. The bundle runs with `ConnectionStrings__DefaultConnection` =
-   `Host=postgres-zte5gyclyjcfe.postgres.database.azure.com;Port=5432;Database=stores;Username=<admin principal>;Password=<token>;SSL Mode=Require;Command Timeout=900;Options=-c lock_timeout=5s`.
+   `Host=postgres-cl-arggonstores.postgres.database.azure.com;Port=5432;Database=stores;Username=<admin principal>;Password=<token>;SSL Mode=Require;Command Timeout=900;Options=-c lock_timeout=5s`.
    See [Timeouts](#timeouts) for both values and how to override them.
 4. Success sets `MIGRATIONS_APPLIED=yes` for the gate (and as output variable
    `deployProd.MIGRATIONS_APPLIED`). Any failure stops the deploy before `aspire deploy`:
@@ -70,7 +74,24 @@ SELECT pg_has_role(current_user, pg_get_userbyid(
 After migrate, run `psql "$CONN" -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -f scripts/db/check-app-role.sql`
 as a **non-superuser**. On Day C after M57, do not use that repo copy: run the kit's pinned files as in the #1291 hard stop below (RELEASE-PLAN.md W4 07:50 hard stop). `-v migrator` is required whenever the migrator holds Postgres 16's
 implicit ADMIN-only membership in `arggon_app` (it created the role); only that exact
-membership of that role is accepted (see `ArggonManager/docs/runbooks/app-db-role.md` step 3). The same `-v migrator`
+membership of that role is accepted (see `ArggonManager/docs/runbooks/app-db-role.md` step 3). It also fails
+when any role besides `arggon_app` or the owner can EXECUTE a SECURITY DEFINER helper, and prints
+the path (including `SET ROLE` memberships). Don't pass `-v app_member_execute=<role>` in prod
+before PR-B; PR-B's release sets it to the API login's exact name under Security's gate (see the
+same runbook). An admin's SET ROLE membership into the owner is accepted only with
+`-v admin_set_role=<exact role>`, and only **owner-only**: `admin -> owner` or `admin -> <-v migrator> -> owner`, every hop SET-only
+(set=t, inherit=f), a non-superuser owner, and no superuser / `arggon_app` / `azure_pg_admin` /
+app-member / api-like role on the path (see app-db-role.md). Every other SET path fails. Before #1291 step 3 O5,
+the API login (`-v api_login`, else the hard-coded `api_identity-zte5gyclyjcfe`) fails the check if it is
+the admin or on an admin path, and an explicit `-v api_login` fails if `app_member_execute` names a different role.
+Option B (#1291): L1/L2 are hard-coded to `api_identity-zte5gyclyjcfe` and `db_scripts_identity-zte5gyclyjcfe`;
+`-v api_login=api_identity-zte5gyclyjcfe` / `-v db_scripts_login=db_scripts_identity-zte5gyclyjcfe` are optional
+cross-checks that FAIL if they differ. The exception holds until #1291 step 3 (IaC) is completed on prod or Day C + 14 days, whichever is first. `c_dayc_expiry` is the ART calendar date Day C + 14; the exception holds through that date inclusive (ART today ≤ `c_dayc_expiry`) and is expired from 00:00 ART the next day. It is inert (WARNING, nothing accepted) once expired or when M57 is absent or the history is unreadable; a Day C run on prod that exits 0 with that WARNING is a STOP (app-db-role.md). It needs M57,
+and covers only the three named lines on the 10 helpers (app-db-role.md, incl. the Day C checklist:
+`Retention:OperationalPurgeEnabled`, `Billing:PlatformInvoicingEnabled` and `PlatformAdmin:Enabled` effective false). The step 3 PR removes all three constants
+(and L1/L2 with them) and never changes or bumps the date. Values: `rehearsaladmin` for the clone re-baseline (expect the NOTICE),
+and on prod the ops admin identity from #1291 step 3, never the API login.
+The same `-v migrator`
 also enables Security's temporary R-D2 exception: the LOGIN migrator may own exactly the 10
 named SECURITY DEFINER helpers (fixed signatures, `R-D2:` NOTICE per function) until the
 NOLOGIN-owner D3 release; any other LOGIN owner or DEFINER still fails (same runbook, D3 section). A pass **only
@@ -208,8 +229,8 @@ DRY_RUN needs a reviewed one-off change to `'1'`.
 The `arggonstores-prod-azure` principal was added as a Microsoft Entra admin on the server
 (Gonzalo, #820 Option A; unrelated to #1291's withdrawn option A). Existing admins `api_identity-zte5gyclyjcfe` and
 `db_scripts_identity-zte5gyclyjcfe` stay. To check it:
-`az postgres flexible-server microsoft-entra-admin list -g ArggonStoresProd -s postgres-zte5gyclyjcfe`.
-To undo it: `az postgres flexible-server microsoft-entra-admin delete -g ArggonStoresProd -s postgres-zte5gyclyjcfe -i <objectId>`.
+`az postgres flexible-server microsoft-entra-admin list -g ArggonStoresProd -s postgres-cl-arggonstores`.
+To undo it: `az postgres flexible-server microsoft-entra-admin delete -g ArggonStoresProd -s postgres-cl-arggonstores -i <objectId>`.
 Without it, every automatic deploy stops at the migrations step, and only a manual run
 with `migrationsApplied` can deploy.
 
@@ -357,7 +378,7 @@ rehearsal evidence, never an assumption. On each of those mornings the dayB prec
 after W2**, and only with Gonzalo's explicit OK. This path lands on `dev` and reaches `master` with
 the Day A promotion; it does not need a separate freeze exception.
 
-1. On each morning, confirm Postgres is Ready after the 07:13 ART start (`az postgres flexible-server show -g ArggonStoresProd -s postgres-zte5gyclyjcfe --query state`).
+1. On each morning, confirm Postgres is Ready after the 07:13 ART start (`az postgres flexible-server show -g ArggonStoresProd -s postgres-cl-arggonstores --query state`).
 2. Queue a manual run of pipeline `Arggon.ArggonStores` on **`master`** at about **07:00 ART**
    (America/Buenos_Aires) on that morning's slot, so the CI stage (~11 min) can finish: Pipelines → Run pipeline →
    branch `master`. Tick **`releasePrechecksOnly`**. Set **`releasePrechecksPhase`** to
@@ -469,7 +490,11 @@ stream.
    session level;
 3. `SHOW search_path`, then `scripts/db/release-postchecks.sql -v phase=dayB` (P01 at the M57 head,
    99 rows; P07/P07x);
-4. `SHOW search_path`, then `scripts/db/d3-owner-checks.sql` non-strict (`-v migrator` and the wrapper
+4. `scripts/db/dayc/validate-prechecks.sql` (the 2135 kit byte copy, no `-v`), which must print
+   `PASS VB1c StoreId column present …` — the post-M28 form. This is the VB1c gate; it moved here
+   from `dayC-w3t-verify` because between W3T and M27 the column exists but is not backfilled yet
+   (2026-11-11 ADO 1571 false NO-GO). No d3-style baseline in this step.
+5. `SHOW search_path`, then `scripts/db/d3-owner-checks.sql` non-strict (`-v migrator` and the wrapper
    constant `-v api_login`, `LC_MESSAGES=C`), compared with the committed baseline as a multiset:
    blank lines dropped, each of the 8 anchored patterns in
    `scripts/db/dayc/d3-owner-checks.dayB-post.shapes` matches exactly one line and is removed, and
@@ -494,13 +519,16 @@ Nothing is fetched at run time and no code changes. GA, check-app-role and postc
 and the L325 expectations still hold. Data diffs the two pipeline logs by hand as evidence. That
 diff is not a gate.
 
-**`releasePrechecksPhase=dayC-w3t-verify`** (L321/L323, between W3T and W4): the pinned
+**`releasePrechecksPhase=dayC-w3t-verify`** (L321/L323, between W3T and W4): ONLY the pinned
 `scripts/db/dayc/w3t-verify-1036.sql` (`-v migrator` only; W01–W10, exactly 13 NOTICE lines, W03
-pins the function body md5 with an `INFO W03b` line naming the raw CRLF or LF form), then the kit byte copy
-`scripts/db/dayc/validate-prechecks.sql` (`d63c482a…`, no `-v`), both with
+pins the function body md5 with an `INFO W03b` line naming the raw CRLF or LF form), with
 `statement_timeout=120s`/`lock_timeout=2s` at session level. W01 is pinned to the W3T head with 68
-rows. It is a positional gate: at any other head it FAILs. Validate must print
-`PASS VB1c StoreId column present …`. No d3 in this phase.
+rows. It is a positional gate: at any other head it FAILs. **`validate-prechecks.sql`/VB1c is NOT
+run here.** W3T is the metadata-only bridge (it adds the nullable `StoreId` column and the NULL-only
+fill trigger, with no backfill by design) and M27 owns the backfill, so between W3T and M27 the
+post-M28 `PASS VB1c` form is unsatisfiable for any pre-existing payment row (2026-11-11 ADO 1571
+false NO-GO; Data sanction comment 6802692739 and Security co-sign 6802727815). VB1c now runs in
+`dayB-post` after W4/M27/M28 instead (`PASS VB1c` required). No d3 in this phase.
 
 Queue both like dayA-post (`releasePrechecksOnly=true`, the phase, every other parameter at its
 default, `master`, the release commit). Approve each only after the previous run has finished and
@@ -511,9 +539,11 @@ its checks have passed.
 Approval comes before the lock, so a queued run must never be approved early; see
 [lockBehavior: sequential (check 15)](#lockbehavior-sequential-check-15).
 
-- **Never approve the W4 stage until `dayC-w3t-verify` is GO** (rc 0 at the W3T head).
+- **Never approve the W4 stage until `dayC-w3t-verify` is GO** (rc 0 at the W3T head). It proves the
+  W3T bridge only and does not evaluate VB1c.
 - **Never approve the Day C app deploy (~07:58) until the `dayB-post` run at M57 is GO.** Re-run
-  `dayB-post` after cutover (L330, above).
+  `dayB-post` after cutover (L330, above). That run now also includes `validate-prechecks`/VB1c
+  (must be `PASS`), so it is the post-W4 VB1c gate as well as P08/grant-assertions/check-app-role/d3.
 
 #### Any NO-GO means STOP
 
@@ -521,7 +551,8 @@ Any NO-GO from `dayB-post` or `dayC-w3t-verify` means **STOP: Day C is NO-GO**. 
 Security. This includes a pipeline-only failure (the phase cannot be queued, has no agent, or exits
 non-zero for a reason outside the checks) and d3 baseline drift or an L-line count failure, even when
 the L325 lines look fine. **No same-day edits:** the baselines, pins, `PINNED_*_SHA` constants, check
-files and the wrapper are not changed on the day.
+files and the wrapper are not changed on the day. The post-W4 `validate-prechecks`/VB1c step in
+`dayB-post` is part of this STOP rule too.
 
 ### dayB-validate (Day B before W3, Day B VB1 slot after W3, Day C run 0)
 
@@ -594,8 +625,10 @@ Once the resumed wave completes, run that wave's checks again from the release p
 folder, **even if they already ran before the failed attempt** (a failed `CREATE INDEX
 CONCURRENTLY` can leave INVALID indexes or locks, C07/C08): after W2, `sql/grant-assertions.sql
 -v phase=dayA`; after W4, `sql/grant-assertions.sql -v phase=dayB` (both hard stops, any
-MISSING/EXTRA row = stop); and before the next wave (W3, W4), `sql/validate-prechecks.sql`
-(zero violations). Only then take that wave's go/no-go.
+MISSING/EXTRA row = stop); and before W3, `sql/validate-prechecks.sql` (zero violations; at the W3
+head VB1c is the "not created yet" INFO form). Do **not** run validate-prechecks before W4: W3T
+leaves the `StoreId` column present but unbackfilled, so the post-M28 VB1c form only runs in the
+pipeline's `dayB-post` after W4/M28. Only then take that wave's go/no-go.
 
 ## Rollback
 
@@ -634,7 +667,7 @@ Do not drop the table by hand. Gonzalo's explicit OK is required for any destruc
 
 `Down` of `20261110002435_AddStoreReceptorProfile974` raises Postgres `55000` when any `SubscriptionInvoiceHooks` row has `Status = 3` (NeedsReceptor) or any `PlatformSubscriptionInvoices.CondicionIvaReceptorId` is non-null. The deploy itself never runs `Down`; this only matters if an operator tries a schema rollback of that migration.
 
-Once any Status 3 hook or any non-null `CondicionIvaReceptorId` snapshot exists, `Down` of this migration is **not supported**. Out-of-window NeedsReceptor hooks have no supported product path out of Status 3, and `CondicionIvaReceptorId` is a fiscal invoice snapshot (`arggon_app` is denied UPDATE on it). Do not finish a "manual review" or `UPDATE` those snapshots to NULL in order to force Down. The only options are:
+Once any Status 3 hook or any non-null `CondicionIvaReceptorId` snapshot exists, `Down` of this migration is **not supported**. Out-of-window NeedsReceptor hooks now have a **flag-gated** ops path out of Status 3 (`task-1266-needsreceptor-out-of-window-ops`): a PlatformAdmin audited re-date inside the window re-queues the hook to Pending (a later flag-gated worker tick issues it in automated mode), or a two-person-approved audited close marks it `NotInvoiceable` (Status 4, terminal) — see [`platform-invoice-parked-hooks.md`](platform-invoice-parked-hooks.md). Both flags stay off (`Billing:PlatformInvoicingEnabled`, `Billing:PlatformInvoiceOpsEnabled`), so the rollback rule below still holds. `CondicionIvaReceptorId` is a fiscal invoice snapshot (`arggon_app` is denied UPDATE on it). Do not finish a "manual review" or `UPDATE` those snapshots to NULL in order to force Down. The only options are:
 
 1. An app-only rollback: keep the migration and roll back only the app (see [Rollback](#rollback)). Redeploy the previous revision. The columns, Status 3 rows, and invoice snapshots stay in place.
 2. A point-in-time restore, only with Gonzalo's explicit OK. That is a destructive schema rollback and loses writes made after the restore point. Any Factura C, CAE, QR or XML authorized after the restore point would disappear from our books while still being authorized at ARCA. Re-issuing those comprobantes could hit error 10016 or reuse comprobante numbers. A PITR MUST be followed by a re-sync from ARCA (FECompConsultar) before issuing resumes.
@@ -642,6 +675,10 @@ Once any Status 3 hook or any non-null `CondicionIvaReceptorId` snapshot exists,
 If Down is ever run on a database that has no Status 3 hooks and no invoice snapshots (the empty Up/Down/Up case), receptor profile columns on `Stores` (CUIT/DNI, name, condition, version) are still dropped and that PII cannot be restored from this migration.
 
 A later data-only migration, `20261110013000_BackfillLegacyReceiverCuitMissingHooks1259` (#1259), can create Status 3 rows. Its Down is a documented no-op (it does not demote Status 3), so this 55000 guard still holds. See the #1259 section below.
+
+### #1266 parked-hook ops resolution migration
+
+`Down` of `20261112002853_AddNeedsReceptorOpsResolution1266` (the additive `InvoiceDateOverride` column + partial `Status = 3` index) raises Postgres `55000` once any `SubscriptionInvoiceHooks` row has `Status = 4` (`NotInvoiceable`) or a non-null `InvoiceDateOverride`, because rolling back would erase the audited ops resolution history. EF rolls this newer migration back first; the #1266 receptor `55000` guard above still applies afterwards. Keep the migration and roll back only the app (see [Rollback](#rollback)); a point-in-time restore needs Gonzalo's explicit OK with the same FECompConsultar re-sync caveat.
 
 ## #974 / #1259 Legacy Failed + RECEIVER_CUIT_MISSING hook backfill
 

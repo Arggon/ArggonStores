@@ -50,6 +50,7 @@ case "\$q" in
   "account show"*) echo '{}'; exit 0 ;;
   "staticwebapp secrets list"*) echo fake-swa-key; exit 0 ;;
   "staticwebapp show"*) echo "$SWAH"; exit 0 ;;
+  "staticwebapp hostname list"*) exit 0 ;;
   "containerapp hostname list"*"-o json"*) printf '%s' "\${HOSTS_JSON-[]}"; exit 0 ;;
   "containerapp hostname list"*)
     if [ -e "\$STATE/deployed" ] && [ -n "\${BOUND_AFTER+x}" ]; then printf '%s' "\$BOUND_AFTER"; else printf '%s' "\${BOUND_HOSTS:-}"; fi; exit 0 ;;
@@ -171,14 +172,17 @@ case "$method $path" in
   "GET /api/products"*) if [ "$hdr" = 1 ]; then body='{"items":[]}'; else code=401; fi ;;
   "GET /appsettings.json") body='{}' ;;
   "GET /appsettings.Production.json") body="{\"ApiBaseUrl\":\"${SPA_EXPECT:-https://$FQDN_HOST/}\"}" ;;
-  "GET /") body='<div id="app">' ;;
+  "GET /") body='<meta name="arggon-canonical-redirect" content="on" /><div id="app">' ;;
   "GET /health/ready") body='{"status":"Healthy","entries":{"mercado_pago":{"status":"Healthy"}}}' ;;
   "GET /api/stores/settings/mercadopago/oauth/callback") code=302 ;;
   *) body='Healthy' ;;
 esac
 [ -n "$out" ] && [ "$out" != /dev/null ] && printf '%s' "$body" > "$out"
 if [ -n "$dump" ]; then
-  if [ "$code" = 302 ]; then printf 'HTTP/1.1 302 Found\r\nLocation: https://x/inventory/store-settings?oauth=error\r\n\r\n' > "$dump"
+  if [ "$dump" = "-" ]; then
+    # publish-spa's CSP gate reads the served headers from stdout (-D -).
+    printf "HTTP/1.1 %s OK\r\nStrict-Transport-Security: max-age=31536000; includeSubDomains\r\nContent-Security-Policy: default-src 'self'; connect-src 'self' https://%s https://api.arggonstores.com https://*.azurecontainerapps.io\r\n\r\n" "$code" "$FQDN_HOST"
+  elif [ "$code" = 302 ]; then printf 'HTTP/1.1 302 Found\r\nLocation: https://x/inventory/store-settings?oauth=error\r\n\r\n' > "$dump"
   else printf 'HTTP/1.1 %s OK\r\nStrict-Transport-Security: max-age=31536000; includeSubDomains\r\n\r\n' "$code" > "$dump"; fi
 fi
 if [ "$wcode" = 1 ]; then printf '%s' "$code"; elif [ -z "$out" ]; then printf '%s' "$body"; fi
@@ -205,6 +209,9 @@ _x() {
   fi
   "$@" </dev/null
 }
+# A successful acked re-run deletes the kept file (Architect H3); rr/rk put run 1's copy back
+# before each case. Defined before rr/rk so their first calls find it (no-op until kept_of sets KB).
+kb_back() { [ -z "${KB:-}" ] || [ -e "$KB" ] || [ ! -f "$T/kb.bak" ] || cp -p "$T/kb.bak" "$KB"; }
 # The helper on its own.
 rr() { reset; kb_back; (cd "$ROOT" && _x env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" STATE="$T/state" AZURE_RESOURCE_GROUP=rg APP_JSON0="$APP_JSON0" DROP_ENTRY_KEEP_DIR="$T/keep" "${@:2}" \
   bash scripts/deploy/api-revision-rollout.sh $1) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
@@ -279,24 +286,246 @@ rc=$(rr current "AZ=$T/bin/az" AZURE_RESOURCE_GROUP=ArggonStoresProd); check "he
 rc=$(rr "drop-entry $OLD $NEW" "AZ=$T/bin/az"); check "helper (M1): AZ=<wrapper> on drop-entry with RG rg -> exit 2, no az call" 2 "$rc" 'not a rehearsal resource group' '^az '
 rc=$(rr current "AZ=$T/bin/az" AZURE_RESOURCE_GROUP=rg-arggon-rehearsal-1280); check "helper (M1): AZ=<wrapper> in rg-arggon-rehearsal-* with no CI marker -> allowed" 0 "$rc" "^$OLD\$"
 rc=$(rr current AZ=az TF_BUILD=True); check "helper (M1): AZ=az (the default) is never refused" 0 "$rc" "^$OLD\$"
-# Architect M1: rehearsal 7d's az-nodeact wrapper, extracted from the runbook, refuses any call outside
-# rg-arggon-rehearsal-1280 and withholds only the deactivate; the RG is checked before the restore.
+# Architect M1 / #1298 follow-up: rehearsal 7d's az-nodeact wrapper, extracted from the runbook,
+# refuses any call outside rg-arggon-rehearsal-1280 and withholds only the deactivate; the RG is
+# checked before the restore. Each guard has a positive and a negative case.
 RHB="$ROOT/docs/runbooks/api-revision-rollout-dev-rehearsal.md"
 tr -d '\r' < "$RHB" | sed -n "/<<'WRAP'\$/,/^WRAP\$/p" | sed '1d;$d' > "$T/az-nodeact"; chmod +x "$T/az-nodeact"
 mkdir -p "$T/bin-real"; printf '#!/usr/bin/env bash\necho "REAL $*" >> "%s/wraplog"\n' "$T" > "$T/bin-real/az"; chmod +x "$T/bin-real/az"
 wr() { : > "$T/wraplog"; PATH="$T/bin-real:/usr/bin:/bin" bash "$T/az-nodeact" "$@" 2>"$T/wraperr"; echo $?; }
+wrefuses() { # desc, args...
+  local desc="$1"; shift
+  [ -s "$T/az-nodeact" ] && [ "$(wr "$@")" = 97 ] && [ ! -s "$T/wraplog" ] && ok "rehearsal 7d wrapper refuses: $desc" || ko "rehearsal 7d wrapper refuses: $desc"
+}
+wallows() { # desc, args...
+  local desc="$1"; shift
+  [ "$(wr "$@")" = 0 ] && [ -s "$T/wraplog" ] && ok "rehearsal 7d wrapper allows: $desc" || ko "rehearsal 7d wrapper allows: $desc"
+}
 RR=rg-arggon-rehearsal-1280; RU="https://management.azure.com/subscriptions/0/resourceGroups"
-[ -s "$T/az-nodeact" ] && [ "$(wr containerapp show -g ArggonStoresProd -n api)" = 97 ] && [ ! -s "$T/wraplog" ] \
-  && [ "$(wr rest --method get --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api")" = 97 ] && [ ! -s "$T/wraplog" ] \
-  && [ "$(wr containerapp ingress traffic set -g $RR -g ArggonStoresProd -n api)" = 97 ] && [ "$(wr containerapp show --resource-group $RR -n api)" = 97 ] \
-  && [ "$(wr containerapp show -g ${RR}x -n api)" = 97 ] && [ "$(wr account show)" = 97 ] && [ ! -s "$T/wraplog" ] \
-  && ok "rehearsal 7d (M1): az-nodeact refuses every call outside $RR (other -g, two -g, --resource-group, a near-miss name, az rest URL, account) without calling az" || ko "rehearsal 7d (M1): az-nodeact RG fence"
+GOOD="$RU/$RR/providers/Microsoft.App/containerApps/api?api-version=x"
+# --- -g / --resource-group forms (negative unless exactly one space-form -g $RR)
+wrefuses "other -g" containerapp show -g ArggonStoresProd -n api
+wrefuses "near-miss -g name" containerapp show -g "${RR}x" -n api
+wrefuses "two -g (rehearsal then prod)" containerapp ingress traffic set -g "$RR" -g ArggonStoresProd -n api
+wrefuses "two -g (prod first, then rehearsal; Reviewer #1306 N2)" containerapp ingress traffic set -g ArggonStoresProd -g "$RR" -n api
+wrefuses "--resource-group space form even with rehearsal RG" containerapp show --resource-group "$RR" -n api
+wrefuses "--resource-group=X plus rehearsal -g" containerapp show --resource-group=ArggonStoresProd -g "$RR" -n api
+wrefuses "--resource-group= rehearsal RG" containerapp show --resource-group="$RR" -n api
+wrefuses "abbreviated --resource-g plus rehearsal -g" containerapp show --resource-g ArggonStoresProd -g "$RR" -n api
+wrefuses "abbreviated --resource-grou=X plus rehearsal -g" containerapp show --resource-grou=ArggonStoresProd -g "$RR" -n api
+wrefuses "-g=X plus rehearsal -g" containerapp show -g=ArggonStoresProd -g "$RR" -n api
+wrefuses "-g= rehearsal RG" containerapp show -g="$RR" -n api
+wallows "exactly one -g rehearsal RG" containerapp show -g "$RR" -n api --query id -o tsv
+# --- --subscription forms (always refused)
+wrefuses "--subscription space form plus rehearsal -g" containerapp show -g "$RR" -n api --subscription other
+wrefuses "--subscription= form plus rehearsal -g" containerapp show --subscription=other -g "$RR" -n api
+wrefuses "abbreviated --sub plus rehearsal -g" containerapp show -g "$RR" -n api --sub other
+wrefuses "--subscription without -g" containerapp show --subscription other -n api
+# Security #1306 P3-1 / Reviewer L1: unique-prefix, attached, --ids, and unlisted
+# long-option forms that az 2.91 would accept after a decoy space-form -g $RR.
+wrefuses "attached -gPROD after decoy rehearsal -g" containerapp show -g "$RR" -gArggonStoresProd -n api
+wrefuses "attached -gPROD before rehearsal -g" containerapp show -gArggonStoresProd -g "$RR" -n api
+wrefuses "--resource space form after decoy rehearsal -g" containerapp show -g "$RR" --resource ArggonStoresProd -n api
+wrefuses "--resource= after decoy rehearsal -g" containerapp show -g "$RR" --resource=ArggonStoresProd -n api
+wrefuses "--resource- after decoy rehearsal -g" containerapp show -g "$RR" --resource- ArggonStoresProd -n api
+wrefuses "--resourc after decoy rehearsal -g" containerapp show -g "$RR" --resourc ArggonStoresProd -n api
+wrefuses "--re after decoy rehearsal -g" containerapp show -g "$RR" --re ArggonStoresProd -n api
+wrefuses "--resource PROD then rehearsal -g (reverse order, still refused)" containerapp show --resource ArggonStoresProd -g "$RR" -n api
+wrefuses "--ids prod ARM id after decoy rehearsal -g" containerapp show -g "$RR" --ids /subscriptions/0/resourceGroups/ArggonStoresProd/providers/Microsoft.App/containerApps/api
+wrefuses "--su subscription after decoy rehearsal -g" containerapp show -g "$RR" -n api --su 11111111-1111-1111-1111-111111111111
+wrefuses "--s unlisted abbreviation after decoy rehearsal -g" containerapp show -g "$RR" -n api --s other
+wrefuses "attached -u prod URL after a rehearsal --url" rest --method get --url "$GOOD" -uhttps://management.azure.com/subscriptions/0/resourceGroups/ArggonStoresProd/providers/Microsoft.App/containerApps/api
+wrefuses "unlisted long option --only-show-errors" containerapp show --only-show-errors -g "$RR" -n api
+# --- account / login / logout, with and without -g
+wrefuses "account show (no -g)" account show
+wrefuses "account show with rehearsal -g" account show -g "$RR"
+wrefuses "account list with rehearsal -g" account list -g "$RR"
+wrefuses "account get-access-token with rehearsal -g" account get-access-token -g "$RR"
+wrefuses "account set --subscription" account set --subscription other
+wrefuses "login (no -g)" login
+wrefuses "login with rehearsal -g" login -g "$RR"
+wrefuses "logout (no -g)" logout
+wrefuses "logout with rehearsal -g" logout -g "$RR"
+wrefuses "global flag then account (az --output json account show -g R)" --output json account show -g "$RR"
+# --- az rest: exact subcommand token + anchored --url (not a substring)
+wrefuses "az rest URL in another RG" rest --method get --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest substring URL smuggling /resourceGroups/\$R/ in the query" rest --method get --url "$RU/ArggonStoresProd/x?y=/resourceGroups/$RR/providers/x"
+wrefuses "az rest --url on a non-ARM host that contains the RG path" rest --method get --url "https://evil.example/resourceGroups/$RR/providers/x"
+wrefuses "az rest URL in the rehearsal RG but missing /providers/" rest --method get --url "$RU/$RR"
+wrefuses "az rest with no --url" rest --method get
+wrefuses "flags first, then rest, with a prod URL (real rest cannot slip past)" --only-show-errors rest --method get --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest --url= prod (equals form)" rest --method get --url="$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest --uri prod" rest --method get --uri "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest good URL plus -g prod" rest --method get --url "$GOOD" -g ArggonStoresProd
+wallows "az rest --url anchored to the rehearsal RG /providers/" rest --method patch --url "$GOOD"
+wallows "az rest --url= equals form, rehearsal RG" rest --method get --url="$GOOD"
+wallows "az rest --uri space form, rehearsal RG" rest --method get --uri "$GOOD"
+wallows "az rest -u rehearsal RG" rest --method get -u "$GOOD"
+wallows "flags first, then rest, with a rehearsal URL" --output json rest --method get --url "$GOOD"
+# unrelated args that only contain the substring "rest" must not be treated as az rest
+wallows "containerapp show --query restore (substring rest is not the subcommand)" containerapp show -g "$RR" -n api --query restore
+wallows "containerapp show -n interest (token is not rest)" containerapp show -g "$RR" -n interest
+# Reviewer L2: cases that fail if the URL ^ anchor, /providers/ required, exact
+# 'rest' token, or dangling-option check is removed.
+wrefuses "az rest URL smuggled after a non-ARM host (anchor ^)" rest --method get --url "https://evil.example/?x=https://management.azure.com/subscriptions/0/resourceGroups/$RR/providers/x"
+wrefuses "az rest URL in the rehearsal RG with a path segment but missing /providers/" rest --method get --url "$RU/$RR/x"
+wallows "containerapp restore (token restore is not rest)" containerapp restore -g "$RR" -n api
+wrefuses "dangling --output after rehearsal -g" containerapp show -g "$RR" -n api --output
+# Security #1306 P3-3: az (knack) expands a standalone @file argument before
+# parsing, so a decoy -g $RR plus @file containing --resource-group=PROD,
+# -gPROD, --ids=... or --subscription=... would reach az. Refuse any argv
+# token that starts with @ (including option values; -g @file and --url @file
+# already fail and must keep failing).
+ATDIR="$T/atfiles"; mkdir -p "$ATDIR"
+printf '%s\n' '--resource-group=ArggonStoresProd' > "$ATDIR/rg"
+printf '%s\n' '-gArggonStoresProd' > "$ATDIR/gattached"
+printf '%s\n' '--ids=/subscriptions/0/resourceGroups/ArggonStoresProd/providers/Microsoft.App/containerApps/api' > "$ATDIR/ids"
+printf '%s\n' '--subscription=11111111-1111-1111-1111-111111111111' > "$ATDIR/sub"
+wrefuses "standalone @file with --resource-group=PROD after decoy rehearsal -g" containerapp show -g "$RR" -n api @"$ATDIR/rg"
+wrefuses "standalone @file with -gPROD after decoy rehearsal -g" containerapp show -g "$RR" -n api @"$ATDIR/gattached"
+wrefuses "standalone @file with --ids=PROD after decoy rehearsal -g" containerapp show -g "$RR" -n api @"$ATDIR/ids"
+wrefuses "standalone @file with --subscription= after decoy rehearsal -g" containerapp show -g "$RR" -n api @"$ATDIR/sub"
+wrefuses "-g @file as the option value" containerapp show -g @"$ATDIR/rg" -n api
+wrefuses "--url @file as the option value" rest --method get --url @"$ATDIR/rg"
+wallows "legit command with no @ token still passes" containerapp show -g "$RR" -n api --query id -o tsv
+# Reviewer #1306 M1: the helper's own PATCH sends --body @<file>; that one @ value
+# (and --body=@<file>) must reach az. An @ token anywhere else stays refused.
+printf '%s\n' '{"properties":{}}' > "$ATDIR/patch.json"
+[ "$(wr rest --method patch --url "$GOOD" --body @"$ATDIR/patch.json" -o none)" = 0 ] \
+  && grep -Fqx "REAL rest --method patch --url $GOOD --body @$ATDIR/patch.json -o none" "$T/wraplog" \
+  && ok "rehearsal 7d wrapper allows: the helper's exact PATCH argv (rest --method patch --url <rehearsal> --body @file -o none)" \
+  || ko "rehearsal 7d wrapper allows: the helper's exact PATCH argv (rest --method patch --url <rehearsal> --body @file -o none)"
+grep -Fq -- '--body @"$tmp/patch.json" -o none' "$ROOT/scripts/deploy/api-revision-rollout.sh" \
+  && ok "helper still sends the PATCH as rest --method patch --url ... --body @\"\$tmp/patch.json\" -o none (the argv pinned above)" \
+  || ko "helper PATCH argv changed: update the M1 wrapper test"
+wallows "--body=@file equals form" rest --method patch --url "$GOOD" --body=@"$ATDIR/patch.json" -o none
+wrefuses "--url @x (only --body may take @)" rest --method patch --url @x --body @"$ATDIR/patch.json"
+wrefuses "--resource-group @x" containerapp show --resource-group @x -g "$RR" -n api
+wrefuses "-o @x" rest --method patch --url "$GOOD" -o @x
+wrefuses "--query @x" containerapp show -g "$RR" -n api --query @x
+wrefuses "--query=@x (equals form, not --body)" containerapp show -g "$RR" -n api --query=@x
+wrefuses "--headers=@x (equals form, not --body)" rest --method patch --url "$GOOD" --headers=@x
+wrefuses "--method @x" rest --method @x --url "$GOOD"
+wrefuses "standalone @file after a valid --body @file" rest --method patch --url "$GOOD" --body @"$ATDIR/patch.json" @"$ATDIR/rg"
+wrefuses "--body given twice" rest --method patch --url "$GOOD" --body @"$ATDIR/patch.json" --body @"$ATDIR/rg"
+wrefuses "--body and --body= given together" rest --method patch --url "$GOOD" --body @"$ATDIR/patch.json" --body=@"$ATDIR/rg"
+wrefuses "--body @file with a prod URL (the URL anchor still applies)" rest --method patch --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api" --body @"$ATDIR/patch.json"
+wrefuses "dangling --body" rest --method patch --url "$GOOD" --body
+# Mutation M1: a copy without the --body allowance refuses the helper's PATCH (rc 97),
+# so the positive above is what proves the allowance. The worktree runbook is not mutated.
+cp -p "$T/az-nodeact" "$T/az-nodeact-mut-m1"
+if grep -Fq '[ "$skip" = body ] || no "$@"' "$T/az-nodeact-mut-m1"; then
+  sed -i 's/\[ "\$skip" = body \] || no "\$@"/no "$@"/' "$T/az-nodeact-mut-m1"
+  : > "$T/wraplog"
+  if [ "$(PATH="$T/bin-real:/usr/bin:/bin" bash "$T/az-nodeact-mut-m1" rest --method patch --url "$GOOD" --body @"$ATDIR/patch.json" -o none 2>/dev/null; echo $?)" = 97 ] && [ ! -s "$T/wraplog" ]; then
+    ok "rehearsal 7d wrapper M1 mutation: without the --body allowance the helper's PATCH is refused (rc 97)"
+  else
+    ko "rehearsal 7d wrapper M1 mutation: without the --body allowance the helper's PATCH must be refused"
+  fi
+else
+  ko "rehearsal 7d wrapper M1 mutation: extracted wrapper lacks the --body allowance to remove"
+fi
+# Mutation: a copy of the wrapper with only the @-token check removed must let
+# the standalone @file cases through to az. The worktree runbook is not mutated.
+cp -p "$T/az-nodeact" "$T/az-nodeact-mut"
+if grep -Fq 'case "$a" in @*) no "$@" ;; esac' "$T/az-nodeact-mut"; then
+  sed -i '/case "\$a" in @\*) no "\$@" ;; esac/d' "$T/az-nodeact-mut"
+  wr_mut() { : > "$T/wraplog"; PATH="$T/bin-real:/usr/bin:/bin" bash "$T/az-nodeact-mut" "$@" 2>"$T/wraperr"; echo $?; }
+  mut_ok=1
+  for f in rg gattached ids sub; do
+    if [ "$(wr_mut containerapp show -g "$RR" -n api @"$ATDIR/$f")" != 0 ] || [ ! -s "$T/wraplog" ]; then
+      mut_ok=0
+    fi
+  done
+  # -g @file / --url @file must still fail on the mutated copy via the existing RG/URL checks.
+  [ "$(wr_mut containerapp show -g @"$ATDIR/rg" -n api)" = 97 ] && [ ! -s "$T/wraplog" ] || mut_ok=0
+  [ "$(wr_mut rest --method get --url @"$ATDIR/rg")" = 97 ] && [ ! -s "$T/wraplog" ] || mut_ok=0
+  [ "$mut_ok" = 1 ] && ok "rehearsal 7d wrapper P3-3 mutation: removing the @-token check lets standalone @file through to az (option-value @file still refused)" || ko "rehearsal 7d wrapper P3-3 mutation: removing the @-token check must let standalone @file through to az"
+else
+  ko "rehearsal 7d wrapper P3-3 mutation: extracted wrapper lacks the @-token check to remove"
+fi
+# Reviewer #1306 L4: refuse rest URLs with /./, /../, trailing /. or /.. (including
+# before ?/#), %2e/%2f in any case, or a backslash. urllib3 would otherwise
+# normalize a rehearsal-looking path onto another RG. A legit URL still passes.
+DOTSMUGGLE="$RU/$RR/providers/../../ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest URL with /../ leaving the rehearsal RG (urllib3-normalized prod path)" rest --method patch --url "$DOTSMUGGLE"
+wrefuses "az rest URL with /./ in the path" rest --method get --url "$RU/$RR/providers/./Microsoft.App/containerApps/api?api-version=x"
+wrefuses "az rest URL with trailing /.. segment" rest --method get --url "$RU/$RR/providers/Microsoft.App/containerApps/api/.."
+wrefuses "az rest URL with trailing /. segment" rest --method get --url "$RU/$RR/providers/Microsoft.App/containerApps/api/."
+wrefuses "az rest URL with trailing /.. before query" rest --method get --url "$RU/$RR/providers/Microsoft.App/containerApps/api/..?api-version=x"
+wrefuses "az rest URL with trailing /. before query" rest --method get --url "$RU/$RR/providers/Microsoft.App/containerApps/api/.?api-version=x"
+wrefuses "az rest URL with %2e%2e encoded dot segments" rest --method get --url "$RU/$RR/providers/%2e%2e/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest URL with %2E uppercase encoded dots" rest --method get --url "$RU/$RR/providers/%2E%2E/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest URL with mixed-case %2F slash encoding" rest --method get --url "$RU/$RR%2Fproviders%2f../ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wrefuses "az rest URL with backslash" rest --method get --url "${GOOD}\\x"
+# Reviewer #1306 N1: passes the /providers/ anchor and has no /../, so only the %2f check catches it.
+wrefuses "az rest URL with ..%2f encoded slashes only (%2f check alone)" rest --method get --url "$RU/$RR/providers/..%2f..%2fArggonStoresProd/providers/x"
+wallows "az rest legit rehearsal URL still passes after L4 checks" rest --method patch --url "$GOOD"
+# Mutation L4: a copy with only the dot-segment/encoding/backslash check removed
+# must let the /../ smuggle through to az (the rehearsal-RG anchor still matches).
+# The worktree runbook is not mutated.
+cp -p "$T/az-nodeact" "$T/az-nodeact-mut-l4"
+if grep -Fq 'ul=${url,,}; up=${url%%[?#]*}' "$T/az-nodeact-mut-l4"; then
+  sed -i '/ul=${url,,}/d; /%2e\*/d' "$T/az-nodeact-mut-l4"
+  wr_mut_l4() { : > "$T/wraplog"; PATH="$T/bin-real:/usr/bin:/bin" bash "$T/az-nodeact-mut-l4" "$@" 2>"$T/wraperr"; echo $?; }
+  if [ "$(wr_mut_l4 rest --method patch --url "$DOTSMUGGLE")" = 0 ] && [ -s "$T/wraplog" ] \
+    && [ "$(wr rest --method patch --url "$DOTSMUGGLE")" = 97 ] && [ ! -s "$T/wraplog" ]; then
+    ok "rehearsal 7d wrapper L4 mutation: removing the dot-segment check lets /../ smuggle through to az (real wrapper still refuses)"
+  else
+    ko "rehearsal 7d wrapper L4 mutation: removing the dot-segment check must let /../ smuggle through to az"
+  fi
+else
+  ko "rehearsal 7d wrapper L4 mutation: extracted wrapper lacks the L4 check to remove"
+fi
+# Reviewer #1306 L5: command tokens are classified in lowercase, matching az (knack).
+# Mixed-case blocked forms are refused or withheld the same as lowercase; a
+# mixed-case allowed read still reaches az.
+wrefuses "ACCOUNT show with rehearsal -g (case-insensitive cmd)" ACCOUNT show -g "$RR"
+wrefuses "Login with rehearsal -g (case-insensitive cmd)" Login -g "$RR"
+wrefuses "REST --url prod (case-insensitive rest token)" REST --method get --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
+wallows "REST --url rehearsal RG (mixed-case allowed read)" REST --method get --url "$GOOD"
+wallows "Containerapp show mixed-case allowed read" Containerapp show -g "$RR" -n api --query id -o tsv
+wdeact() { # desc, args...
+  local desc="$1"; shift
+  [ "$(wr "$@")" = 1 ] && [ ! -s "$T/wraplog" ] && grep -q 'deactivate withheld' "$T/wraperr" \
+    && ok "rehearsal 7d wrapper withholds deactivate: $desc" || ko "rehearsal 7d wrapper withholds deactivate: $desc"
+}
+wdeact "revision Deactivate" containerapp revision Deactivate -g "$RR" -n api --revision api--r1 -o none
+wdeact "Containerapp revision deactivate" Containerapp revision deactivate -g "$RR" -n api --revision api--r1 -o none
+wdeact "revision Deactivate mixed tokens" containerapp Revision Deactivate -g "$RR" -n api --revision api--r1 -o none
+# Reviewer #1306 N3: a leading option must not hide the deactivate (positional-token match).
+wdeact "leading -o none" -o none containerapp revision deactivate -g "$RR" -n api --revision api--r1
+wdeact "leading -n api" -n api containerapp revision deactivate -g "$RR" --revision api--r1 -o none
+wdeact "leading --output json, mixed case" --output json Containerapp Revision Deactivate -g "$RR" -n api --revision api--r1
+wdeact "options between the command tokens" containerapp -o none revision -g "$RR" deactivate -n api --revision api--r1
+wrefuses "leading --only-show-errors then deactivate (unlisted option, refused before az)" --only-show-errors containerapp revision deactivate -g "$RR" -n api --revision api--r1
+wallows "leading -o none with revision list --query deactivate (not the deactivate command)" -o none containerapp revision list -g "$RR" -n api --query deactivate
+# Mutation L5: a copy with lowercasing removed must let the mixed-case blocked
+# forms through to az. The worktree runbook is not mutated.
+cp -p "$T/az-nodeact" "$T/az-nodeact-mut-l5"
+if grep -Fq 'cmd=${a,,}' "$T/az-nodeact-mut-l5" && grep -Fq 'pos="$pos ${a,,}"' "$T/az-nodeact-mut-l5"; then
+  sed -i 's/cmd=${a,,}/cmd=$a/; s/\[ "${a,,}" = rest \]/[ "$a" = rest ]/; s/pos="$pos ${a,,}"/pos="$pos $a"/' "$T/az-nodeact-mut-l5"
+  wr_mut_l5() { : > "$T/wraplog"; PATH="$T/bin-real:/usr/bin:/bin" bash "$T/az-nodeact-mut-l5" "$@" 2>"$T/wraperr"; echo $?; }
+  mut5=1
+  if [ "$(wr_mut_l5 ACCOUNT show -g "$RR")" != 0 ] || [ ! -s "$T/wraplog" ]; then mut5=0; fi
+  if [ "$(wr_mut_l5 REST --method get --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api" -g "$RR")" != 0 ] || [ ! -s "$T/wraplog" ]; then mut5=0; fi
+  if [ "$(wr_mut_l5 containerapp revision Deactivate -g "$RR" -n api --revision api--r1 -o none)" != 0 ] || [ ! -s "$T/wraplog" ]; then mut5=0; fi
+  # The real wrapper still blocks the same forms.
+  [ "$(wr ACCOUNT show -g "$RR")" = 97 ] && [ ! -s "$T/wraplog" ] || mut5=0
+  [ "$(wr containerapp revision Deactivate -g "$RR" -n api --revision api--r1 -o none)" = 1 ] && [ ! -s "$T/wraplog" ] || mut5=0
+  [ "$mut5" = 1 ] && ok "rehearsal 7d wrapper L5 mutation: removing lowercase classification lets ACCOUNT/REST/Deactivate through to az (real wrapper still blocks)" || ko "rehearsal 7d wrapper L5 mutation: removing lowercase classification must let mixed-case blocked forms through to az"
+else
+  ko "rehearsal 7d wrapper L5 mutation: extracted wrapper lacks the L5 lowercase classification to remove"
+fi
+# pass-through + deactivate withhold (existing M1 positives)
 [ "$(wr containerapp show -g $RR -n api --query id -o tsv)" = 0 ] && grep -q "^REAL containerapp show -g $RR" "$T/wraplog" \
-  && [ "$(wr rest --method patch --url "$RU/$RR/providers/Microsoft.App/containerApps/api?api-version=x")" = 0 ] && grep -q '^REAL rest --method patch' "$T/wraplog" \
+  && [ "$(wr rest --method patch --url "$GOOD")" = 0 ] && grep -q '^REAL rest --method patch' "$T/wraplog" \
   && [ "$(wr containerapp revision deactivate -g $RR -n api --revision api--r1 -o none)" = 1 ] && ! grep -q deactivate "$T/wraplog" && grep -q 'deactivate withheld' "$T/wraperr" \
   && ok "rehearsal 7d (M1): az-nodeact passes rehearsal-RG calls to az and withholds only the deactivate" || ko "rehearsal 7d (M1): az-nodeact pass-through"
 c="$(tr -d '\r' < "$RHB" | grep -n 'if \[ "\$RG" = rg-arggon-rehearsal-1280 \] && \[ "\${AZURE_RESOURCE_GROUP:-}" = "\$RG" \]; then' | head -1 | cut -d: -f1)"; a="$(tr -d '\r' < "$RHB" | grep -n 'revision activate -g "\$RG" -n api --revision api--r1' | head -1 | cut -d: -f1)"
 [ -n "$c" ] && [ -n "$a" ] && [ "$c" -lt "$a" ] && [ "$((a - c))" = 1 ] && ok "rehearsal 7d (M1): the rehearsal RG is checked right before (and gates) the restore" || ko "rehearsal 7d (M1): RG check before the restore"
+tr -d '\r' < "$RHB" | grep -q 'Stop here, do not run the rest of 7d' \
+  && ok "rehearsal 7d: else-branch says to stop here and not run the rest of 7d" || ko "rehearsal 7d: else-branch wording"
 
 # --- drop-entry: the ingress fallback (Architect H3/H6/N4, Security P3-2, Reviewer nits).
 DE="drop-entry $OLD $NEW"; DW=(PRE_NEW_W=100 PRE_OLD_W=0 "HOSTS_JSON=$HOSTS0" DEACT_TRACK=1)
@@ -322,8 +551,6 @@ APP_DONE="$(jq -c --arg o "$OLD" '.properties.configuration.ingress.traffic |= m
 # Architect P-1 / Security P3-C: run 1 keeps its secret-stripped before-state (mode 600, 700 dir,
 # outside the temp dir) BEFORE the PATCH and prints only its path and sha256.
 kept_of() { KB="$(sed -n 's/.*DROP_ENTRY_BEFORE=\([^ ]*\) DROP_ENTRY_BEFORE_SHA=.*/\1/p' "$T/stdout")"; KS="$(sed -n 's/.*DROP_ENTRY_BEFORE_SHA=\([0-9a-f]*\).*/\1/p' "$T/stdout")"; ACK=("DROP_ENTRY_REVERIFIED=$OLD" "DROP_ENTRY_BEFORE=$KB" "DROP_ENTRY_BEFORE_SHA=$KS"); [ ! -f "$KB" ] || cp -p "$KB" "$T/kb.bak"; }
-# A successful acked re-run deletes the kept file (Architect H3); put run 1's copy back for the next case.
-kb_back() { [ -z "${KB:-}" ] || [ -e "$KB" ] || [ ! -f "$T/kb.bak" ] || cp -p "$T/kb.bak" "$KB"; }
 mkdir -p "$T/tmp/k1"; rc=$(rr "$DE" "${DW[@]}" PATCH_EXIT=1 TMPDIR="$T/tmp/k1"); kept_of
 [ "$rc" = 1 ] && [ -f "$KB" ] && [ "$(dirname "$KB")" = "$T/keep" ] && [ -z "$(ls -A "$T/tmp/k1")" ] && grep -q "^az rest --method patch" "$T/log" \
   && ok "drop-entry (P-1/P3-C): run 1 writes the before-state file before the PATCH, outside the trap-cleaned temp dir (kept even when the PATCH fails)" || ko "drop-entry (P-1/P3-C): kept before-state file"
@@ -332,7 +559,7 @@ mkdir -p "$T/tmp/k1"; rc=$(rr "$DE" "${DW[@]}" PATCH_EXIT=1 TMPDIR="$T/tmp/k1");
 jq -e --arg o "$OLD" --arg n "$NEW" --arg i "$APP_ID" '.schema == 2 and .prev == $o and .new == $n and .subscription == "00000000-0000-0000-0000-000000000000" and .resourceGroup == "rg" and .appId == $i and (.salt | test("^[0-9a-f]{64}$"))
     and (.rest_of.configuration.ingress.targetPort | test("^sha256:[0-9a-f]{64}$")) and (.hosts | length == 1) and (.traffic | length == 2)
     and ([del(.schema, .prev, .new, .apiVersion, .subscription, .resourceGroup, .appId, .salt) | paths(scalars) as $p | getpath($p) | tostring | test("^sha256:[0-9a-f]{64}$") | not] | any | not)' "$KB" >/dev/null \
-  && ! grep -qE "SEKRET|img:1|$HEAD_SHA|8080|api.arggonstores.com|/certs/c|x.azurecr.io" "$KB" && ok "drop-entry (P2-1/P-1): every leaf hashed (sha256:<hex>, structure and field names kept), header = schema 2, prev/new, subscription, RG, app id, salt; no literal value" || ko "drop-entry (P2-1/P-1): file content"
+  && ! grep -qwE "SEKRET|img:1|$HEAD_SHA|8080|api.arggonstores.com|/certs/c|x.azurecr.io" "$KB" && ok "drop-entry (P2-1/P-1): every leaf hashed (sha256:<hex>, structure and field names kept), header = schema 2, prev/new, subscription, RG, app id, salt; no literal value" || ko "drop-entry (P2-1/P-1): file content"
 ! grep -qE "SEKRET|img:1|$HEAD_SHA|targetPort" "$T/out" && ok "drop-entry (P-1/P3-C): file content never printed (path and sha256 only)" || ko "drop-entry (P-1/P3-C): file content printed"
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/keep-open" PATCH_EXIT=1); mkdir -p "$T/keep-open"; chmod 755 "$T/keep-open"
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/keep-open"); check "drop-entry (P-1/P3-C): keep dir not mode 700 -> stops before the PATCH" 1 "$rc" 'must be a directory you own with mode 700. PATCH not sent' "$PATCH|revision deactivate"
@@ -354,9 +581,9 @@ grep -q 'salt="$(head -c 32 /dev/urandom' "$ROOT/scripts/deploy/api-revision-rol
 # Architect H2 / Security P3-2: no keep dir inside a git work tree or under /workspace (realpath resolved).
 git init -q "$T/repo" 2>/dev/null; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/repo/keep"); check "drop-entry (H2): keep dir inside a git work tree -> refused before the PATCH" 1 "$rc" 'is inside a git repository \(work tree, .git or bare repo\).*PATCH not sent' "$PATCH|revision deactivate"
 mkdir -p "$T/repo/sub"; ln -sfn "$T/repo/sub" "$T/via-link"; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/via-link/keep"); check "drop-entry (H2): keep dir reached through a symlinked parent into a work tree -> refused (realpath)" 1 "$rc" "-> $T/repo/sub/keep\\) is inside a git repository" "$PATCH|revision deactivate"
-if [ -d /workspace ] && [ -w /workspace ] && WS="$(mktemp -d /workspace/.drop-entry-keep-test.XXXXXX 2>/dev/null)"; then
-# Architect M2 / Security P3-1: inside .git, with GIT_CEILING_DIRECTORIES, a bare repo, a .git in a
-# parent that git doesn't report, and any git error: all refused before the PATCH (fail closed).
+# Architect M2 / Security P3-1 (Reviewer L3: always run, not gated on a writable /workspace):
+# inside .git, with GIT_CEILING_DIRECTORIES, a bare repo, a .git in a parent that git
+# doesn't report, and any git error: all refused before the PATCH (fail closed).
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/repo/.git/kk"); check "drop-entry (M2): keep dir inside <repo>/.git/ -> refused" 1 "$rc" 'is inside a git repository \(work tree, .git or bare repo\).*PATCH not sent' "$PATCH|revision deactivate"
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/repo/ceil" "GIT_CEILING_DIRECTORIES=$T/repo" GIT_DISCOVERY_ACROSS_FILESYSTEM=0); check "drop-entry (M2): repo dir with GIT_CEILING_DIRECTORIES=<repo> set -> still refused" 1 "$rc" 'is inside a git repository \(work tree, .git or bare repo\).*PATCH not sent' "$PATCH|revision deactivate"
 git init -q --bare "$T/bare.git" 2>/dev/null; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/bare.git/kk"); check "drop-entry (M2): keep dir inside a bare repo (no .git entry; git rev-parse --git-dir finds it) -> refused" 1 "$rc" 'is inside a git repository \(work tree, .git or bare repo\).*PATCH not sent' "$PATCH|revision deactivate"
@@ -366,9 +593,10 @@ printf '#!/usr/bin/env bash\necho "fatal: detected dubious ownership in reposito
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/repo/walk" "PATH=$T/bin-git-no:$T/bin:/usr/bin:/bin"); check "drop-entry (M2): git says 'not a git repository' but a parent holds .git -> refused by the parent walk" 1 "$rc" 'is inside a git repository \(work tree, .git or bare repo\).*PATCH not sent' "$PATCH|revision deactivate"
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/keep-gerr" "PATH=$T/bin-git-err:$T/bin:/usr/bin:/bin"); check "drop-entry (M2): git error (dubious ownership) -> refused, fail closed" 1 "$rc" 'git could not tell whether the keep dir .* is inside a git repository \(git exit 128\); refused \(fail closed\). PATCH not sent' "$PATCH|revision deactivate"
 rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/keep-gno" "PATH=$T/bin-git-no:$T/bin:/usr/bin:/bin"); check "drop-entry (M2): control: outside any repo and git says 'not a git repository' -> accepted" 0 "$rc" 'Before-state deleted'
-# Security P3-4: a relative DROP_ENTRY_KEEP_DIR still prints an absolute DROP_ENTRY_BEFORE.
+# Security P3-4 (Reviewer L3: always run): a relative DROP_ENTRY_KEEP_DIR still prints an absolute DROP_ENTRY_BEFORE.
 REL="$(realpath -m --relative-to="$ROOT" "$T/keep-rel")"; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$REL" DEACT_EXIT=1)
 check "drop-entry (P3-4): relative DROP_ENTRY_KEEP_DIR ($REL) -> DROP_ENTRY_BEFORE printed as an absolute path" 1 "$rc" "DROP_ENTRY_BEFORE=$T/keep-rel/drop-entry-$OLD-"
+if [ -d /workspace ] && [ -w /workspace ] && WS="$(mktemp -d /workspace/.drop-entry-keep-test.XXXXXX 2>/dev/null)"; then
   ln -sfn "$WS" "$T/ws-link"; rc=$(rr "$DE" "${DW[@]}" "DROP_ENTRY_KEEP_DIR=$T/ws-link/keep"); rm -rf -- "$WS"
   check "drop-entry (H2): keep dir that resolves under /workspace -> refused before the PATCH" 1 "$rc" "-> /workspace/.* is under /workspace.*PATCH not sent" "$PATCH|revision deactivate"
 else ok "drop-entry (H2): /workspace not writable here; the under-/workspace refusal is covered by the static check below"; fi

@@ -9,14 +9,19 @@
 # non-strict d3-owner-checks.sql.
 # Phase dayB-post (Day C, after W4/M57, the RELEASE-PLAN L325 #1291 hard stop): run, in
 # this order, grant-assertions.sql -v phase=dayB, the pinned
-# scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql (-v migrator only) and
-# release-postchecks.sql -v phase=dayB (-v migrator only), scan both Option B streams with
-# the runbook fence's dayc_scan (scripts/deploy/lib/dayc-scan.sh, pinned by sha), then
-# the pinned d3-owner-checks.sql compared with the committed baseline
-# (scripts/db/dayc/d3-owner-checks.dayB-post.{exact,shapes}). No WARNING is allowed on any
-# dayB-post stream. The L330 re-run after cutover is the same phase, unchanged.
-# Phase dayC-w3t-verify (Day C, between W3T and W4): the pinned scripts/db/dayc/w3t-verify-1036.sql,
-# then the byte copy scripts/db/dayc/validate-prechecks.sql (VB1/VB1c re-run, "before W4"). No d3.
+# scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql (-v migrator only),
+# release-postchecks.sql -v phase=dayB (-v migrator only) and the byte copy
+# scripts/db/dayc/validate-prechecks.sql (VB1/VB1c re-run AFTER M28, where VB1c is required
+# to PASS), scan both Option B streams with the runbook fence's dayc_scan
+# (scripts/deploy/lib/dayc-scan.sh, pinned by sha), then the pinned d3-owner-checks.sql
+# compared with the committed baseline (scripts/db/dayc/d3-owner-checks.dayB-post.{exact,shapes}).
+# No WARNING is allowed on any dayB-post stream. The L330 re-run after cutover is the same phase,
+# unchanged.
+# Phase dayC-w3t-verify (Day C, between W3T and W4): ONLY the pinned
+# scripts/db/dayc/w3t-verify-1036.sql. validate-prechecks/VB1c is deliberately NOT run here:
+# W3T is a metadata-only bridge (adds the column + fill trigger, no backfill by design) and M27
+# backfills, so VB1c is unsatisfiable between W3T and M27 (ADO 1571, 2026-11-11). VB1c runs
+# post-W4/M28 in dayB-post instead. No d3.
 # Phase dayB-validate (Day B 07:35 before W3, Day B VB1 slot after W3, Day C run 0): REQUIRES the
 # literal argv `--validate-stage dayB-preW3|dayB-postW3|dayC-run0` (no default; missing/invalid exits 2
 # before the token). Order: session guard, then the pinned R-D8/G-8 catalog-rows preview (preW3: >0
@@ -33,7 +38,7 @@
 #
 # Inputs: AZURE_RESOURCE_GROUP (required; CI pin: ArggonStoresProd),
 # RELEASE_PRECHECKS_PHASE (dayA|dayB|dayA-post|dayB-post|dayC-w3t-verify|dayB-validate), PG_SERVER (default/CI pin
-# postgres-zte5gyclyjcfe), PG_DATABASE (default/CI pin stores).
+# postgres-cl-arggonstores), PG_DATABASE (default/CI pin stores).
 # Test seams (local only; refused when TF_BUILD is set): AZ, PSQL, PIN_FILE,
 # D3_PIN_FILE, POST_PIN_FILE, GA_PIN_FILE, CAR_PIN_FILE, W3T_PIN_FILE, VALIDATE_PIN_FILE, EXPECTED_MIGRATOR, EXPECTED_MIGRATOR_OID,
 # EXPECTED_API_LOGIN, and the connection/libpq settings above. SQL_FILE, D3_SQL_FILE,
@@ -51,7 +56,7 @@ set -euo pipefail
 set +x
 PINNED_AZ='az'
 PINNED_PSQL='psql'
-PINNED_PG_SERVER='postgres-zte5gyclyjcfe'
+PINNED_PG_SERVER='postgres-cl-arggonstores'
 PINNED_PG_DATABASE='stores'
 PINNED_RG='ArggonStoresProd'
 PINNED_SQL_FILE='scripts/db/release-prechecks.sql'
@@ -390,16 +395,19 @@ if [ "$phase" = dayA-post ]; then
     || { echo "##vso[task.logissue type=error]grant-assertions.sql is not the 2135 kit file; stopped." >&2; exit 2; }
 elif [ "$phase" = dayB-post ]; then
   # Day C (Security D1): each .sha256 pin AND the hard-coded content sha, on the verified
-  # copies, in run order (GA, check-app-role, postchecks), before any token is fetched.
+  # copies, in run order (GA, check-app-role, postchecks, validate-prechecks), before any token is fetched.
   prepare_kit "$GA_SQL_FILE" "$GA_PIN_FILE" "grant-assertions.sql" GA_COPY
   prepare_kit "$CAR_SQL_FILE" "$CAR_PIN_FILE" "check-app-role@3e4ad07a-strict-followup.sql" CAR_COPY
   prepare_kit "$POST_SQL_FILE" "$POST_PIN_FILE" "release-postchecks.sql" POST_COPY
+  prepare_kit "$VALIDATE_SQL_FILE" "$VALIDATE_PIN_FILE" "validate-prechecks.sql" VALIDATE_COPY
   [ "$(sha256sum -- "$GA_COPY" | awk '{print $1}')" = "$PINNED_GA_SHA" ] \
     || { echo "##vso[task.logissue type=error]grant-assertions.sql is not the 2135 kit file; stopped." >&2; exit 2; }
   [ "$(sha256sum -- "$CAR_COPY" | awk '{print $1}')" = "$PINNED_CAR_SHA" ] \
     || { echo "##vso[task.logissue type=error]check-app-role@3e4ad07a-strict-followup.sql is not the gated fa3c6c86 file; stopped." >&2; exit 2; }
   [ "$(sha256sum -- "$POST_COPY" | awk '{print $1}')" = "$PINNED_POST_SHA" ] \
     || { echo "##vso[task.logissue type=error]release-postchecks.sql is not the 2135 kit file; stopped." >&2; exit 2; }
+  [ "$(sha256sum -- "$VALIDATE_COPY" | awk '{print $1}')" = "$PINNED_VALIDATE_SHA" ] \
+    || { echo "##vso[task.logissue type=error]validate-prechecks.sql is not the 2135 kit file; stopped." >&2; exit 2; }
   # The dayc_scan lib: copy, verify the copy against PINNED_SCAN_SHA, source the copy.
   [ ! -L "$PINNED_SCAN_LIB" ] && [ ! -L "$(dirname "$PINNED_SCAN_LIB")" ] && [ -f "$PINNED_SCAN_LIB" ] && [ -r "$PINNED_SCAN_LIB" ] \
     || { echo "##vso[task.logissue type=error]dayc-scan.sh is missing, unreadable or a symlink; stopped." >&2; exit 2; }
@@ -425,12 +433,12 @@ elif [ "$phase" = dayB-validate ]; then
   [ "$(sha256sum -- "$RD8_COPY" | awk '{print $1}')" = "$PINNED_RD8_SHA" ] \
     || { echo "##vso[task.logissue type=error]R-D8 catalog preview (rd8-catalog-preview.sql) is not the pinned gated file; stopped." >&2; exit 2; }
 elif [ "$phase" = dayC-w3t-verify ]; then
+  # Only the bridge verification runs here. validate-prechecks/VB1c moved to dayB-post after
+  # W4/M28: between W3T and M27 the nullable column exists but is not backfilled, so the
+  # post-M28 VB1c PASS form is unsatisfiable at this slot (ADO 1571, 2026-11-11).
   prepare_kit "$W3T_SQL_FILE" "$W3T_PIN_FILE" "w3t-verify-1036.sql" W3T_COPY
-  prepare_kit "$VALIDATE_SQL_FILE" "$VALIDATE_PIN_FILE" "validate-prechecks.sql" VALIDATE_COPY
   [ "$(sha256sum -- "$W3T_COPY" | awk '{print $1}')" = "$PINNED_W3T_SHA" ] \
     || { echo "##vso[task.logissue type=error]w3t-verify-1036.sql is not the gated file; stopped." >&2; exit 2; }
-  [ "$(sha256sum -- "$VALIDATE_COPY" | awk '{print $1}')" = "$PINNED_VALIDATE_SHA" ] \
-    || { echo "##vso[task.logissue type=error]validate-prechecks.sql is not the 2135 kit file; stopped." >&2; exit 2; }
 else
   prepare_kit "$SQL_FILE" "$PIN_FILE" "release-prechecks.sql" SQL_COPY
 fi
@@ -592,14 +600,20 @@ run_validate() {
   for l in 'NOTICE:  PASS C07 no invalid indexes' 'NOTICE:  PASS C08 no index builds in progress' \
            'NOTICE:  PASS C09 no long or idle-in-transaction sessions' \
            'NOTICE:  PASS VB1 every PaymentTransaction has a parent order with a StoreId' 'NOTICE:  PASS VB1b parent stores exist' \
-           'NOTICE:  PASS VB2 receptor columns not created yet: 0 violations by construction (all start NULL / 0)' \
            'NOTICE:  VALIDATE PRECHECK PASSED'; do
     [ "$(cnt_fx "$l" "$v_n")" = 1 ] || nogo_c "validate-prechecks required line missing or repeated"
   done
+  # VB1c and VB2 are slot-dependent: at the W3 head (dayB) the #1036 column and the M55 receptor
+  # columns are absent (INFO / not-created); at M57 (dayC, now dayB-post) both exist and must PASS.
+  # A mismatched form is NO-GO, so a phase queued at the wrong slot cannot pass.
   if [ "$1" = dayB ]; then l='NOTICE:  INFO VB1c PaymentTransactions.StoreId not created yet (fill-trigger migration / M27 pending)'
   else l='NOTICE:  PASS VB1c StoreId column present and equals parent order StoreId on every row'; fi
   [ "$(cnt_fx "$l" "$v_n")" = 1 ] || nogo_c "validate-prechecks VB1c line is not the one this phase expects"
   [ "$(grep -c 'VB1c' <<<"$v_n" || true)" = 1 ] || nogo_c "validate-prechecks VB1c line is not the one this phase expects"
+  if [ "$1" = dayB ]; then l='NOTICE:  PASS VB2 receptor columns not created yet: 0 violations by construction (all start NULL / 0)'
+  else l='NOTICE:  PASS VB2 Stores satisfy all #1266 CHECKs'; fi
+  [ "$(cnt_fx "$l" "$v_n")" = 1 ] || nogo_c "validate-prechecks VB2 line is not the one this phase expects"
+  [ "$(grep -c 'VB2' <<<"$v_n" || true)" = 1 ] || nogo_c "validate-prechecks VB2 line is not the one this phase expects"
   # Part A: exactly the single 'none' line, or only 0-violation PASS lines (data-dependent names).
   va="$(grep -E '^NOTICE:  [A-Z]+ VA ' <<<"$v_n" || true)"
   if [ "$va" != 'NOTICE:  INFO VA no NOT VALID constraints present' ]; then
@@ -607,7 +621,9 @@ run_validate() {
       nogo_c "validate-prechecks Part A output is not all-zero"
     fi
   fi
-  if grep -E '^NOTICE:  [A-Z]+ VB3' <<<"$v_n" | grep -vqxE 'NOTICE:  INFO VB3 OperationalPurgeAuthorizations rows=[0-9]+ \(expected 0 before its VALIDATE on prod; Part A judges violations\)'; then
+  # The kit iterates the fixed W4 retention set; before W4 only the first table exists, after W4 all
+  # four do, so the shape check accepts any of the kit's four names (an unknown table is still NO-GO).
+  if grep -E '^NOTICE:  [A-Z]+ VB3' <<<"$v_n" | grep -vqxE 'NOTICE:  INFO VB3 (OperationalPurgeAuthorizations|PlatformSubscriptionInvoices|PlatformSubscriptionCreditNotes|SubscriptionConstancias) rows=[0-9]+ \(expected 0 before its VALIDATE on prod; Part A judges violations\)'; then
     nogo_c "validate-prechecks VB3 line has an unexpected shape"
   fi
   echo "validate-prechecks ($1) passed as $user" | neutralize
@@ -809,8 +825,12 @@ elif [ "$phase" = dayB-post ]; then
   echo "check-app-role (L325) passed as $user" | neutralize
   echo "Release postchecks dayB passed as $user" | neutralize
 
-  # 4) d3-owner-checks (non-strict) after GA, check-app-role and postchecks, compared with the
-  # committed baseline. Order-independent counts: psql interleaves NOTICE (stderr) and result rows.
+  # 4) validate-prechecks (VB1/VB1c, expected "PASS VB1c" AFTER W4/M27/M28). This was formerly
+  # the second half of dayC-w3t-verify, where VB1c was unsatisfiable between W3T and M27
+  # (2026-11-11 ADO 1571 false NO-GO). It runs here, after P08, so the post-M28 form is the gate.
+  run_validate dayC
+  # 5) d3-owner-checks (non-strict) after GA, check-app-role, postchecks and validate, compared
+  # with the committed baseline. Order-independent counts: psql interleaves NOTICE (stderr) and result rows.
   echo "== d3-owner-checks (non-strict, vs committed baseline) on $PG_SERVER/$PG_DATABASE as $user" | neutralize
   echo "SHOW search_path (before d3-owner-checks):" | neutralize
   set +e; sp_out="$(run_psql_ro -At -c 'SHOW search_path')"; sp_rc=$?; set -e
@@ -841,8 +861,10 @@ elif [ "$phase" = dayB-post ]; then
   [ "$(LC_ALL=C sort <<<"$d3_rest")" = "$(LC_ALL=C sort "$D3_EXACT_COPY")" ] || nogo_c "d3-owner-checks differs from the committed baseline (exact lines)"
   echo "d3-owner-checks matched the committed baseline as $user" | neutralize
 elif [ "$phase" = dayC-w3t-verify ]; then
-  # ---- Day C, between W3T and W4 (RELEASE-PLAN L321/L323): w3t-verify, then validate-prechecks ----
-  # Positional gate: no branching on the live head; a run at any other head FAILs. No WARNING allowed.
+  # ---- Day C, between W3T and W4 (RELEASE-PLAN L321/L323): ONLY w3t-verify ----
+  # validate-prechecks/VB1c is NOT run here (unsatisfiable between W3T and M27); it runs in
+  # dayB-post after W4/M28. Positional gate: no branching on the live head; a run at any other
+  # head FAILs. No WARNING allowed.
   echo "== w3t-verify-1036 on $PG_SERVER/$PG_DATABASE as $user (read-only)" | neutralize
   session_guard
   set +e
@@ -875,7 +897,6 @@ elif [ "$phase" = dayC-w3t-verify ]; then
   done
   [ "$(grep -c '^NOTICE:' <<<"$w_n" || true)" = 13 ] || nogo_c "w3t-verify printed unexpected NOTICE lines"
   echo "w3t-verify passed as $user" | neutralize
-  run_validate dayC
 elif [ "$phase" = dayB-validate ]; then
   # ---- dayB-validate (validateStage is a closed, already-validated value; never derived from the DB) ----
   # 0) R-D8 / G-8 hard gate (Data condition 5 / PR-2). Read-only preview of the catalog rows

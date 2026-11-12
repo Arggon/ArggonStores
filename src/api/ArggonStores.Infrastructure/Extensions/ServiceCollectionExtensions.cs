@@ -154,6 +154,9 @@ public static class ServiceCollectionExtensions
         // Repositories
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IPlatformAuditRepository, PlatformAuditRepository>();
+        // #1266 ops visibility/resolution for parked platform invoice hooks.
+        services.AddScoped<ArggonStores.Application.Billing.Invoicing.Ops.IPlatformInvoiceOpsRepository,
+            ArggonStores.Infrastructure.Billing.Invoicing.PlatformInvoiceOpsRepository>();
         services.AddScoped<IMonotributoTripwireAuditRepository, MonotributoTripwireAuditRepository>();
         services.AddScoped<ISaleRepository, SaleRepository>();
         services.AddScoped<IOrderRepository, OrderRepository>();

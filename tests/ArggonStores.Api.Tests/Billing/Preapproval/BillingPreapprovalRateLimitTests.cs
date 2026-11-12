@@ -8,6 +8,7 @@ using System.Text;
 using ArggonStores.Application.Billing;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Shared.Billing;
 using ArggonStores.Tests.Billing.Sandbox;
 using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -57,6 +58,9 @@ public class BillingPreapprovalRateLimitTests
             }
         }
 
+        // #1269: a startable store needs a complete receptor (the handler refuses otherwise).
+        await SeedCompleteReceptorAsync();
+
         _fakeMp = new FakePlatformMercadoPagoClient();
         _factory = new IntegrationTestFactory(
             _fixture.ConnectionString,
@@ -68,6 +72,9 @@ public class BillingPreapprovalRateLimitTests
                 ["Cors:AllowAnyOrigin"] = "true",
                 ["RateLimiting:BillingPreapproval:PermitLimit"] = "2",
                 ["RateLimiting:BillingPreapproval:WindowMinutes"] = "15",
+                // #1269: fixture condition table so the receptor resolves as complete.
+                ["Billing:Receptor:ConditionSeed:0:Key"] = ReceptorDocRules.ConsumidorFinal,
+                ["Billing:Receptor:ConditionSeed:0:CondicionIvaReceptorId"] = "94",
             },
             configureTestServices: services =>
             {
@@ -98,6 +105,21 @@ public class BillingPreapprovalRateLimitTests
         var third = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
         Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
         Assert.True(third.Headers.Contains("Retry-After"));
+    }
+
+    /// <summary>#1269: complete receptor profile (Consumidor final → DNI 96).</summary>
+    private async Task SeedCompleteReceptorAsync()
+    {
+        await using var db = _fixture.CreateContext();
+        var store = await db.Stores.SingleAsync(s => s.Id == StoreId);
+        store.SetReceptorProfile(
+            ReceptorDocRules.ConsumidorFinal,
+            condicionIvaId: 94,
+            docTipo: ReceptorDocRules.DocTipoDni,
+            docNro: "12345678",
+            name: "Ana Pérez",
+            utcNow: DateTime.UtcNow);
+        await db.SaveChangesAsync();
     }
 
     private async Task SeedFreshSubscriptionAsync()

@@ -14,7 +14,7 @@
 
 | Resource | Repo evidence | Region / note |
 |---|---|---|
-| PostgreSQL Flexible Server (sole app DB) | `PosDbContext`; `prod-deploy-strategy.md`; `azure-deploy.md` | **Brazil South** (`ArggonStoresProd`). Brazil is **not** on Argentina's adequate-protection list → art. 12 international transfer. |
+| PostgreSQL Flexible Server (sole app DB) | `PosDbContext`; `prod-deploy-strategy.md`; `azure-deploy.md` | **Chile Central** (`ArggonStoresProd`, ADR-0013). Chile is **not** on Argentina's adequate-protection list → art. 12 international transfer, same mechanism as before (the application/containers remain in Brazil South). |
 | Azure Container Apps | `*.brazilsouth.azurecontainerapps.io` | Brazil South |
 | Postgres geo-redundant backup | #940 / `prod-deploy-strategy.md` | **Off**. No geo-restore to South Central US. |
 | Mercado Pago | OAuth / Checkout / preapproval; no PAN/CVV on own infra | Mercado Pago infrastructure |

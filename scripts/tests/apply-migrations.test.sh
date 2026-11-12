@@ -41,6 +41,9 @@ case "\$*" in
   "containerapp hostname list"*) [ "\${HOSTLIST_EXIT:-0}" = 0 ] || { echo "ERROR: (ResourceNotFound) hostname lookup failed" >&2; exit "\$HOSTLIST_EXIT"; }; printf '%s' "\${BOUND_HOSTS:-}"; exit 0 ;;
   "containerapp show"*"ingress.fqdn"*) echo "\${FAKE_FQDN:-x}"; exit 0 ;;
   "staticwebapp show"*"defaultHostname"*) echo "\${FAKE_SWA_HOST:-x}"; exit 0 ;;
+  "staticwebapp hostname list"*)
+    [ "\${SWA_HOSTLIST_EXIT:-0}" = 0 ] || { echo "ERROR: (ResourceNotFound) SWA hostname lookup failed" >&2; exit "\$SWA_HOSTLIST_EXIT"; }
+    printf '%s' "\${SWA_BOUND_HOSTS:-}"; exit 0 ;;
   "postgres flexible-server microsoft-entra-admin list"*)
     case "\$*" in *"$OID"*) echo "\${ADMIN_NAME-arggonstores-prod-deploy}" ;; *) echo "None" ;; esac; exit 0 ;;
 esac
@@ -63,19 +66,45 @@ esac
 exit 0
 SH
 for t in npm swa; do printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG"\necho x\n' "$t" > "$T/bin/$t"; done
-# Fake curl: the PUBLIC_ORIGIN gate (#1267 B1) is the only curl before aspire. Writes GATE_BODY
-# (default: the SPA root marker) to -o and prints GATE_CODE (default 200); GATE_EXIT fakes a TLS
-# or connection failure.
+# Fake curl. deploy-prod.sh: the PUBLIC_ORIGIN gate (#1267 B1) is the only curl before aspire;
+# writes GATE_BODY (default: the SPA root marker) to -o and prints GATE_CODE (default 200);
+# GATE_EXIT fakes a TLS or connection failure. publish-spa.sh: CURL_ROUTES (a file of
+# regex|code|body-file|headers-file lines, first match wins, "-" = none) routes each URL to a body
+# and/or headers; without a route the GATE_* defaults apply. -o/-D/-I/-w are honored.
 cat > "$T/bin/curl" <<'SH'
 #!/usr/bin/env bash
 echo "curl $*" >> "$LOG"
-out=""; prev=""; for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
-[ -z "$out" ] || printf '%s' "${GATE_BODY-<div id=\"app\">}" > "$out"
+url="${!#}"   # every call site passes the URL last
+out=""; headers=0; prev=""
+for a in "$@"; do
+  [ "$prev" = "-o" ] && out="$a"
+  [ "$prev" = "-D" ] && [ "$a" = "-" ] && headers=1
+  case "$a" in -I|--head|-sSI|-sI|-IS|-SI) headers=1 ;; esac
+  prev="$a"
+done
+code="${GATE_CODE:-200}"; body="${GATE_BODY-<div id=\"app\">}"; hdrs=""
+if [ -n "${CURL_ROUTES:-}" ] && [ -f "$CURL_ROUTES" ]; then
+  while IFS='|' read -r re rc bf hf; do
+    [ -n "$re" ] || continue
+    [[ "$url" =~ $re ]] || continue
+    [ -z "$rc" ] || code="$rc"
+    [ -z "$bf" ] || [ "$bf" = "-" ] || body="$(cat "$bf")"
+    [ -z "$hf" ] || [ "$hf" = "-" ] || hdrs="$(cat "$hf")"
+    break
+  done < "$CURL_ROUTES"
+fi
 [ "${GATE_EXIT:-0}" = 0 ] || exit "$GATE_EXIT"
-printf '%s' "${GATE_CODE:-200}"
+if [ "$headers" = 1 ]; then
+  printf '%s\n' "$hdrs"
+else
+  if [ -n "$out" ] && [ "$out" != /dev/null ]; then printf '%s' "$body" > "$out"; fi
+  [ -n "$out" ] || printf '%s' "$body"
+fi
+[[ " $* " == *" -w "* ]] && printf '%s' "$code"
+exit 0
 SH
 # Logs the DB flags it was handed (#734: prod must deploy with auto-migrate off).
-printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__(db_(automigrate|seeddata)|pos_origin|cors-additional-origins|api-custom-domain|api-custom-domain-certificate|api-public-host|mercadopago_redirect_uri)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"   # point of no return
+printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__(db_(automigrate|seeddata)|pos_origin|cors-additional-origins|api-custom-domain|api-custom-domain-certificate|api-public-host|mercadopago_redirect_uri|billing_public_app_base_url)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"   # point of no return
 chmod +x "$T/bin/"*
 
 ok() { pass=$((pass+1)); echo "ok   $1"; }
@@ -98,7 +127,7 @@ no_leak() {
 am() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" EF_BUNDLE_DIR="$T" TMPDIR="$T/tmp" AZURE_RESOURCE_GROUP=rg "$@" scripts/deploy/apply-migrations.sh "$MODE") >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
 case_am() { local name="$1" want="$2"; shift 2; local rc; rc="$(am "$@")"; check "$name" "$want" "$rc" "${MUST:-}" "${MUSTNOT:-}"; MUST=""; MUSTNOT=""; }
 
-HOSTRE='Host=postgres-zte5gyclyjcfe\.postgres\.database\.azure\.com;Port=5432;Database=stores;Username=arggonstores-prod-deploy;Password='
+HOSTRE='Host=postgres-cl-arggonstores\.postgres\.database\.azure\.com;Port=5432;Database=stores;Username=arggonstores-prod-deploy;Password='
 MODE=apply MUST='^bundle ' case_am "apply: success" 0
 no_leak "apply"
 MODE=apply MUST="ENV_CONN\[bundle\]=${HOSTRE}${TOKEN};SSL Mode=Require;Command Timeout=900;Options=-c lock_timeout=5s\$" case_am "apply: Entra connection string in env (admin name from token oid, #826 default timeouts)" 0
@@ -259,6 +288,10 @@ rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonst
 check "deploy: PUBLIC_ORIGIN keeps the SWA origin as an extra CORS origin" 42 "$rc" "^ASPIRE_ENV Parameters__cors-additional-origins=https://$SWAH\$"
 rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=HTTPS://ArggonStores.com/); check "deploy: PUBLIC_ORIGIN normalized (lowercase, no trailing slash)" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://arggonstores.com$'
 rc=$(dp MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://x); check "deploy: PUBLIC_ORIGIN equal to the SWA origin -> no extra CORS origin" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://x$' 'cors-additional-origins'
+# Billing email deep links (task-billing-email-deeplink-public-base): Billing__PublicAppBaseUrl is
+# always the effective public origin, so the acuse/constancia link is absolute (SPA /inventory/subscription).
+rc=$(dp MIGRATIONS_APPLIED=no); check "deploy: Billing__PublicAppBaseUrl = the public origin (SWA default)" 42 "$rc" '^ASPIRE_ENV Parameters__billing_public_app_base_url=https://x$'
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: Billing__PublicAppBaseUrl follows PUBLIC_ORIGIN" 42 "$rc" '^ASPIRE_ENV Parameters__billing_public_app_base_url=https://arggonstores.com$'
 # canonical-host.js redirect behavior (exact SWA host only; previews/localhost/public origin untouched; path+query+hash kept).
 if command -v node >/dev/null 2>&1; then
   if node "$ROOT/scripts/tests/canonical-host.check.js" "$ROOT/src/blazor/ArggonStores.Web/wwwroot/js/canonical-host.js" > "$T/out" 2>&1; then ok "canonical-host.js: $(tail -1 "$T/out")"; else ko "canonical-host.js: $(cat "$T/out")"; fi
@@ -309,6 +342,10 @@ check "deploy (dev/local): explicit MERCADOPAGO_REDIRECT_URI on another host -> 
 grep -q 'is not on the public API host' "$T/out" && ok "deploy: redirect-host mismatch warned" || ko "deploy: redirect-host mismatch warned"
 rc=$(dp MIGRATIONS_APPLIED=no MERCADOPAGO_REDIRECT_URI= API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "deploy: unset MERCADOPAGO_REDIRECT_URI defaults to the API custom domain" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://api.arggonstores.com$CB\$" 'is not on the public API host'
 rc=$(dp MIGRATIONS_APPLIED=no MERCADOPAGO_REDIRECT_URI=https://api.arggonstores.com$CB API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "deploy: matching MERCADOPAGO_REDIRECT_URI -> no warning" 42 "$rc" '' 'is not on the public API host'
+# N7: ADO's unexpanded "$(MERCADOPAGO_REDIRECT_URI)" counts as unset (same guard as PUBLIC_ORIGIN):
+# the callback is derived from the public API host instead of failing the gate or deploying the literal.
+rc=$(dp MIGRATIONS_APPLIED=no 'MERCADOPAGO_REDIRECT_URI=$(MERCADOPAGO_REDIRECT_URI)'); check "deploy: ADO literal MERCADOPAGO_REDIRECT_URI = unset (derived callback)" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://x$CB\$"
+rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=True 'MERCADOPAGO_REDIRECT_URI=$(MERCADOPAGO_REDIRECT_URI)' API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "prod: ADO literal MERCADOPAGO_REDIRECT_URI = unset -> derived callback, deploy proceeds" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://api.arggonstores.com$CB\$" 'is not on the public API host'
 rc=$(dp MIGRATIONS_APPLIED=no API_CUSTOM_DOMAIN=api.arggonstores.com); check "deploy: API_CUSTOM_DOMAIN without certificate stops before migrations" 1 "$rc" 'must be set together' 'ASPIRE_DEPLOY|^bundle '
 rc=$(dp MIGRATIONS_APPLIED=no API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "deploy: certificate without API_CUSTOM_DOMAIN stops before migrations" 1 "$rc" 'must be set together' 'ASPIRE_DEPLOY|^bundle '
 for bad in https://api.arggonstores.com api.arggonstores.com/x localhost 'api arggonstores.com'; do
@@ -377,6 +414,84 @@ rc=$(dp MIGRATIONS_APPLIED=no 'API_PUBLIC_HOST=$(API_PUBLIC_HOST)'); check "ADO 
 rc=$(dp DRY_RUN=1); check "deploy: DRY_RUN lists only, never builds/applies a bundle" 0 "$rc" 'migrations list' 'migrations bundle|^bundle|ASPIRE_DEPLOY'
 no_leak "DRY_RUN"
 rc=$(dp DRY_RUN=1 AZ_TOKEN_EXIT=1); check "deploy: DRY_RUN fails when the token can't be fetched" 3 "$rc" 'Could not get an Entra token' 'ASPIRE_DEPLOY'
+
+# SWA custom-domain-without-PUBLIC_ORIGIN guard (audit argonstores-com §6.2/N6). The fake
+# `az staticwebapp hostname list` returns SWA_BOUND_HOSTS; the default host is x
+# (FAKE_SWA_HOST unset), so any other bound name is a custom domain. Read-only warning only.
+rc=$(dp MIGRATIONS_APPLIED=no SWA_BOUND_HOSTS=www.arggonstores.com); check "swa guard: custom domain bound + PUBLIC_ORIGIN unset -> loud warning, deploy continues" 42 "$rc" 'custom domain is serving the SPA but PUBLIC_ORIGIN is unset'
+grep -q '^az staticwebapp hostname list -n arggonstores-pos -g rg --query \[\]\.name -o tsv$' "$T/out" && ok "swa guard: read-only hostname list on the SWA" || ko "swa guard: read-only hostname list on the SWA"
+grep -qF '##vso[task.logissue type=warning]SWA custom domain(s) bound' "$T/out" && ok "swa guard: reported as an ADO warning (loud)" || ko "swa guard: reported as an ADO warning"
+rc=$(dp MIGRATIONS_APPLIED=no SWA_BOUND_HOSTS=www.arggonstores.com); check "swa guard: the warning names the bound host" 42 "$rc" 'bound \(www\.arggonstores\.com\) while PUBLIC_ORIGIN is unset'
+rc=$(dp MIGRATIONS_APPLIED=no SWA_BOUND_HOSTS=WWW.ArggonStores.com); check "swa guard: host compared case-insensitively (still custom)" 42 "$rc" 'bound \(www\.arggonstores\.com\)'
+rc=$(dp MIGRATIONS_APPLIED=no SWA_BOUND_HOSTS=x); check "swa guard: only the SWA default host bound -> no warning" 42 "$rc" 'none bound besides the default host x' 'custom domain is serving the SPA'
+rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no SWA_BOUND_HOSTS=www.arggonstores.com PUBLIC_ORIGIN=https://arggonstores.com); check "swa guard: PUBLIC_ORIGIN set -> no lookup, no warning" 42 "$rc" '' 'custom domain is serving the SPA|staticwebapp hostname list'
+rc=$(dp MIGRATIONS_APPLIED=no SWA_HOSTLIST_EXIT=3); check "swa guard: az lookup failure -> warning, deploy continues" 42 "$rc" 'Could not list custom domains on Static Web App arggonstores-pos' 'type=error'
+rc=$(dp MIGRATIONS_APPLIED=no SWA_HOSTLIST_EXIT=3 DRY_RUN=1); check "swa guard: lookup failure in DRY_RUN still only warns" 0 "$rc" 'guard did not run' 'ASPIRE_DEPLOY'
+rc=$(dp MIGRATIONS_APPLIED=no DRY_RUN=1 SWA_BOUND_HOSTS=www.arggonstores.com); check "swa guard: runs in DRY_RUN" 0 "$rc" 'custom domain is serving the SPA but PUBLIC_ORIGIN is unset' 'ASPIRE_DEPLOY|^bundle '
+rc=$(dp MIGRATIONS_APPLIED=no SWA_BOUND_HOSTS='##vso[task.setvariable variable=X]1'); check "swa guard: non-host lookup output is not echoed (no log injection)" 42 "$rc" 'not a host name; it was not checked' 'task.setvariable variable=X'
+
+# publish-spa.sh post-publish smokes (audit argonstores-com §6.1/N6): apex appsettings parity,
+# canonical meta + root div on the apex, CSP connect-src vs SPA_API_BASE, www -> apex. The fake curl
+# serves CURL_ROUTES; dotnet/npm/swa/az are the fakes above; SPA_PUBLISH_DIR is a fresh wwwroot with
+# the placeholder index.html set-canonical-origin.sh rewrites.
+PS_SWA="https://$SWAH"; PS_APEX="https://arggonstores.com"; PS_API="https://api.arggonstores.com/"
+mkdir -p "$T/spa-src"
+printf '<!DOCTYPE html><html><head><meta name="arggon-canonical-redirect" content="" /><script src="js/canonical-host.js"></script></head><body><div id="app"></div></body></html>\n' > "$T/spa-src/index.html"
+printf '%s\n' '{}' > "$T/body-json"
+printf '{"ApiBaseUrl":"%s"}\n' "$PS_API" > "$T/body-settings-ok"
+printf '%s\n' '{"ApiBaseUrl":"https://api2.arggonstores.com/"}' > "$T/body-settings-bad"
+printf '%s\n' '{"ApiBaseUrl":"https://api.foo.azurecontainerapps.io/"}' > "$T/body-settings-fqdn"
+printf '<!DOCTYPE html><html><head><meta name="arggon-canonical-redirect" content="on" /><script src="js/canonical-host.js"></script></head><body><div id="app"></div></body></html>\n' > "$T/body-root-ok"
+printf '<!DOCTYPE html><html><head><meta name="arggon-canonical-redirect" content="" /><script src="js/canonical-host.js"></script></head><body><div id="app"></div></body></html>\n' > "$T/body-root-nometa"
+printf '<!DOCTYPE html><html><head><meta name="arggon-canonical-redirect" content="on" /><script src="js/canonical-host.js"></script></head><body><p>parked</p></body></html>\n' > "$T/body-root-nodiv"
+printf 'x\n' > "$T/body-js"
+printf "HTTP/2 200\ncontent-security-policy: default-src 'self'; connect-src 'self' https://api.arggonstores.com https://*.azurecontainerapps.io;\n" > "$T/hdr-csp"
+printf "HTTP/2 200\ncontent-security-policy: default-src 'self'; connect-src 'self';\n" > "$T/hdr-csp-bad"
+printf 'HTTP/2 301\nlocation: https://arggonstores.com/\n' > "$T/hdr-www-ok"
+printf 'HTTP/2 200\ncontent-type: text/html\n' > "$T/hdr-www-200"
+printf 'HTTP/2 301\nlocation: https://example.com/\n' > "$T/hdr-www-wrong"
+SWA_RE='lively-rock-0b3899b0f\.7\.azurestaticapps\.net'
+ps_route() { printf '%s|%s|%s|%s\n' "$1" "${2:-200}" "${3:--}" "${4:--}" >> "$T/routes"; }
+ps_routes_default() {
+  : > "$T/routes"
+  ps_route "^https://$SWA_RE/appsettings\.json$" 200 "$T/body-json"
+  ps_route "^https://$SWA_RE/appsettings\.Production\.json$" 200 "$T/body-settings-ok"
+  ps_route "^https://$SWA_RE/$" 200 "$T/body-root-ok" "$T/hdr-csp"
+  ps_route "^https://$SWA_RE/_framework/blazor\.webassembly\.js$" 200 "$T/body-js"
+  ps_route "^https://$SWA_RE/login$" 200 "$T/body-js"
+  ps_route '^https://arggonstores\.com/appsettings\.Production\.json$' 200 "$T/body-settings-ok"
+  ps_route '^https://arggonstores\.com/$' 200 "$T/body-root-ok" "$T/hdr-csp"
+  ps_route '^https://www\.arggonstores\.com/$' 301 - "$T/hdr-www-ok"
+}
+ps_pre() { { printf '%s|%s|%s|%s\n' "$1" "${2:-200}" "${3:--}" "${4:--}"; cat "$T/routes"; } > "$T/routes.new"; mv "$T/routes.new" "$T/routes"; }
+ps() { rm -rf "$T/spa"; mkdir -p "$T/spa/wwwroot/js"; cp "$T/spa-src/index.html" "$T/spa/wwwroot/index.html"; cp "$ROOT/src/blazor/ArggonStores.Web/wwwroot/js/canonical-host.js" "$T/spa/wwwroot/js/"; : > "$T/log"
+  (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" TMPDIR="$T/tmp" CURL_ROUTES="$T/routes" SPA_PUBLISH_DIR="$T/spa" \
+    AZURE_RESOURCE_GROUP=rg SPA_API_BASE="$PS_API" POS_ORIGIN="$PS_APEX" SWA_ORIGIN="$PS_SWA" "$@" bash scripts/deploy/publish-spa.sh) >"$T/stdout" 2>&1
+  local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
+ps_routes_default
+rc=$(ps); check "publish-spa: apex parity, CSP and www pass on a public-origin deploy" 0 "$rc" 'www\.arggonstores\.com redirects to https://arggonstores\.com \(HTTP 301\)'
+check "publish-spa: CSP gate names the allowed origin" 0 "$rc" 'CSP connect-src allows the SPA ApiBaseUrl origin https://api\.arggonstores\.com$'
+check "publish-spa: smoke completes" 0 "$rc" 'Storefront smoke test passed'
+grep -q '^curl .*https://arggonstores\.com/appsettings\.Production\.json$' "$T/out" && ok "publish-spa: apex appsettings.Production.json is fetched" || ko "publish-spa: apex appsettings.Production.json is fetched"
+ps_routes_default; ps_pre '^https://arggonstores\.com/appsettings\.Production\.json$' 200 "$T/body-settings-bad" -
+rc=$(ps); check "publish-spa: apex ApiBaseUrl mismatch fails" 1 "$rc" 'Public origin appsettings\.ApiBaseUrl mismatch: expected https://api\.arggonstores\.com/, got https://api2\.arggonstores\.com/'
+ps_routes_default; ps_pre '^https://arggonstores\.com/$' 200 "$T/body-root-nometa" "$T/hdr-csp"
+rc=$(ps); check "publish-spa: apex without the canonical meta fails" 1 "$rc" 'Canonical-host meta not served on the public origin'
+ps_routes_default; ps_pre '^https://arggonstores\.com/$' 200 "$T/body-root-nodiv" "$T/hdr-csp"
+rc=$(ps); check "publish-spa: apex without <div id=app> fails" 1 "$rc" 'Public origin root check failed'
+ps_routes_default; ps_pre '^https://arggonstores\.com/$' 200 "$T/body-root-ok" "$T/hdr-csp-bad"
+rc=$(ps); check "publish-spa: CSP without the ApiBaseUrl origin fails" 1 "$rc" 'CSP connect-src does not allow the SPA ApiBaseUrl origin https://api\.arggonstores\.com'
+ps_routes_default; ps_pre '^https://www\.arggonstores\.com/$' 200 - "$T/hdr-www-200"
+rc=$(ps); check "publish-spa: www without a redirect fails" 1 "$rc" 'www\.arggonstores\.com must redirect \(301/302\) to https://arggonstores\.com'
+ps_routes_default; ps_pre '^https://www\.arggonstores\.com/$' 301 - "$T/hdr-www-wrong"
+rc=$(ps); check "publish-spa: www redirecting elsewhere fails" 1 "$rc" 'got HTTP 301, location https://example\.com/'
+# Keep-binding rollback: the FQDN API base is still allowed by the wildcard, loudly (the exact
+# origin is required once the tracked wildcard drop lands).
+ps_routes_default; ps_pre '^https://.*/appsettings\.Production\.json$' 200 "$T/body-settings-fqdn" -
+rc=$(ps SPA_API_BASE=https://api.foo.azurecontainerapps.io/); check "publish-spa: FQDN ApiBaseUrl allowed only by the CSP wildcard -> warning, passes" 0 "$rc" 'only through https://\*\.azurecontainerapps\.io'
+# Same-origin deploy (no PUBLIC_ORIGIN): the CSP gate still runs on the SWA host; no apex/www checks.
+ps_routes_default
+rc=$(ps POS_ORIGIN="$PS_SWA"); check "publish-spa: same-origin deploy runs the CSP gate, skips apex/www" 0 "$rc" 'CSP connect-src allows the SPA ApiBaseUrl origin' 'Smoke test public origin|www\.arggonstores\.com'
 
 # Release prep: MIGRATION_TARGET (migrateOnly runs). Real IDs of this commit ($PREV < $LAST).
 OLD="20260101000000_Init"

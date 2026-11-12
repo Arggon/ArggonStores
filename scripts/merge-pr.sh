@@ -282,4 +282,7 @@ fi
 gh pr merge "$number" "${merge_flags[@]}" ${repo:+--repo "$repo"}
 echo "merge-pr: merged. (PR CI runs on Azure Pipelines for the PR head only since"
 echo "  task-ci-trim-free-tier — there is no base-branch rerun; a master merge runs CI only;"
-echo "  prod deploys only from a manual run on master, checks 13/14/15 still apply, #966.)"
+echo "  prod deploys only from a manual run on master, checks 2/12/13/14/15 still apply"
+echo "  (environment production: 2 Approval, 12 Branch control master, 15 ExclusiveLock;"
+echo "  service connection arggonstores-prod-azure: 13 Approval, plus Branch control 4;"
+echo "  variable group arggonstores-prod: 14 Approval, plus Branch control 6), #966.)"

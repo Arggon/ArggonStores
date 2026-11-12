@@ -130,6 +130,46 @@ internal static class MerchantAgreementDocumentSeed
         }
     }
 
+    private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] DpaDraft3 =
+    [
+        (new Guid("25335414-5434-4ca5-a488-78b9637f7770"), 2, "es-AR", "2026-11-12-draft-3", "a0f3e92a990b5d3d072e3cc93f5f519e26ff1edaa96dd8991152b42c9e1bde72", "es-AR_dpa_2026-11-12-draft-3.md"),
+        (new Guid("df441d39-d8a7-4ef2-9766-285880d78cd9"), 2, "en", "2026-11-12-draft-3", "2a38518d6a050ae58099b75730596d0d0a5718a37bf683b5cec39af95c7fdec6", "en_dpa_2026-11-12-draft-3.md"),
+    ];
+
+    private static readonly DateTime PublishedAtUtcDpaDraft3 = new(2026, 11, 12, 15, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>
+    /// Append-only DPA bump for draft-3 (ADR-0013: production PostgreSQL in Chile Central).
+    /// Does not touch the draft-2 rows.
+    /// </summary>
+    public static void InsertDpaDraft3(MigrationBuilder migrationBuilder)
+    {
+        var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
+        foreach (var row in DpaDraft3)
+        {
+            var resourceName = asm.GetManifestResourceNames()
+                .Single(n => n.EndsWith(row.File, StringComparison.Ordinal));
+            using var stream = asm.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {row.File}");
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var actual = MerchantAgreementDocument.ComputeSha256Hex(bytes);
+            if (!string.Equals(actual, row.Sha256, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
+            }
+
+            var body = Encoding.UTF8.GetString(bytes);
+
+            migrationBuilder.InsertData(
+                table: "MerchantAgreementDocuments",
+                columns: ["Id", "DocumentType", "Version", "Locale", "Sha256", "BodyText", "PublishedAtUtc"],
+                values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtcDpaDraft3]);
+        }
+    }
+
     private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] Draft3Terms =
     [
         (new Guid("29802e00-85ff-598f-9dfd-d898b1b9ffce"), 1, "es-AR", "2026-11-02-draft-3", "e2ce121b45e5a61ac54481c65842a212d2f50e1d745a1f235d859fedc62ec903", "es-AR_terms_2026-11-02-draft-3.md"),
