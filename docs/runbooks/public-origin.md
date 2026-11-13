@@ -4,25 +4,26 @@ Prod's storefront/POS SPA is Azure Static Web Apps `arggonstores-pos` (default h
 `lively-rock-0b3899b0f.7.azurestaticapps.net`); the API is Container App `api`. This runbook
 covers moving the public origin to `https://arggonstores.com` without breaking CORS.
 
-## Current state — production (2026-11-12)
+## Current state — production (2026-11-13)
 
 | Area | State |
 |---|---|
 | **Step 2 — `api.arggonstores.com`** (API custom domain) | **DONE.** Bound with its managed certificate; the SPA `ApiBaseUrl`, the `notification_url` of new payments and the default OAuth callback use `https://api.arggonstores.com`. Shipped by the Azure DevOps cutover run **1575**. Managed certificate expires **2027-05-10** (portal → environment → Certificates; re-read before planning the renewal watch, see *Managed certificate renewal* under Step 2). |
-| **Step 1 — apex `PUBLIC_ORIGIN` cutover** | **PENDING.** `PUBLIC_ORIGIN` is not set in `arggonstores-prod`, the SPA canonical meta is empty (redirect off) and the API still rejects `Origin: https://arggonstores.com` (CORS). The apex serves the SPA but is **not usable or announceable** yet; the SWA default host is still the working origin. |
-| **Transition allowances** | **ACTIVE — must be removed after go-live.** The SWA default origin stays allowed in CORS (`Parameters__cors-additional-origins`) and `https://*.azurecontainerapps.io` stays in the CSP `connect-src`. Clean-up is step 1 order item 7 and board leaf `task-csp-drop-azurecontainerapps-wildcard`. |
-| **MercadoPago panel webhook URL** | **UNVERIFIED** from the repo. Read it back in the panel (Tus integraciones → your app → Webhooks); it should be `https://api.arggonstores.com/api/webhooks/mercadopago` (step 2 order item 5). |
+| **Step 1 — apex `PUBLIC_ORIGIN` cutover** | **DONE (2026-11-12).** `PUBLIC_ORIGIN=https://arggonstores.com` is set in `arggonstores-prod`; the canonical meta is **on** on both hosts (the SWA default host redirects to the apex, client-side); the API echoes `Access-Control-Allow-Origin: https://arggonstores.com`; the live revision (`api--0000032`) shows `Cors__AllowedOrigins__0`=apex / `__1`=SWA host, `PosSettings__StorefrontBaseUrl`=apex and the MP OAuth return page on the apex. Only the one-time re-login **announcement** remains a human comms step. |
+| **Transition allowances** | **ACTIVE by design — must be removed after the stability windows.** The SWA default origin stays allowed in CORS (`Parameters__cors-additional-origins`, clock from 2026-11-12, earliest removal 2026-11-26) and `https://*.azurecontainerapps.io` stays in the CSP `connect-src` (SPA on `api.*` since 2026-11-11, 2-week mark 2026-11-25). Board leaves: `task-cors-remove-legacy-swa-origin`, `task-csp-drop-azurecontainerapps-wildcard`. Keep the MP Card Brick CSP origins added on 2026-11-12. |
+| **MercadoPago panel webhook URL** | **VERIFIED (2026-11-13).** Panel production URL is `https://api.arggonstores.com/api/webhooks/mercadopago` (user-confirmed 2026-11-12); a real delivery for payment `189431106302` was signature-accepted and stored at 2026-11-13 15:53Z (`Stored MercadoPago webhook event …`), and unsigned POSTs still get `503` as expected. |
 | **`www.arggonstores.com` and `http://`** | Live **301** redirects to the apex at the edge (Cloudflare; path + query preserved). |
-| **SWA default host → apex** | A **client-side redirect** (`js/canonical-host.js`) that only runs with `PUBLIC_ORIGIN` set — **not an HTTP 301**. Still off today. |
+| **SWA default host → apex** | **ON since the 2026-11-12 cutover.** A **client-side redirect** (`js/canonical-host.js`) with the deploy-set meta `on` — **not an HTTP 301**; it turns off only if a deploy publishes the empty switch. |
 
 ### Execution log
 
 | Step | State | Evidence |
 |---|---|---|
 | Step 2 — `api.arggonstores.com` | **DONE** (2026-11-11) | Binding + managed cert live; SPA `ApiBaseUrl = https://api.arggonstores.com/`; ADO cutover run **1575** (`api--0000024` at 100%, SPA published, previous revision retired) — [`docs/remaining-work-2026-11-05.md`](../remaining-work-2026-11-05.md):548,551,582 |
-| Step 1 — apex `PUBLIC_ORIGIN` cutover | **PENDING** | `PUBLIC_ORIGIN` unset; canonical meta empty; API CORS rejects `https://arggonstores.com`; apex serves the SPA but is not announceable |
-| MercadoPago panel webhook | **UNVERIFIED** | panel read-back only (step 2 order item 5) |
-| Transition allowances | **ACTIVE** | SWA origin in CORS; `https://*.azurecontainerapps.io` in CSP `connect-src` |
+| Step 1 — apex `PUBLIC_ORIGIN` cutover | **DONE** (2026-11-12) | ADO manual master deploy **1619** (master `b42214c9`) succeeded; live `api--0000032` (2026-11-13) has the apex in CORS, the canonical meta is `on`, the apex storefront renders and `/health/ready` is 200. One-time re-login announcement is the remaining human step. |
+| MercadoPago panel webhook | **VERIFIED** (2026-11-13) | Real delivery `189431106302` signature-accepted and stored (API log 2026-11-13 15:53Z); unsigned POST rejected (503). |
+| SEO/PWA assets (N2) | **DONE + LIVE** (2026-11-13) | Hotfix PR #1334 (master `5aae0254`) → carried into master `29936182a`; live `robots.txt`=`text/plain`, `sitemap.xml`=`text/xml`, `icon-512.png`/`og-image.png`=`image/png`, `lang=es-AR` + canonical/OG. |
+| Transition allowances | **ACTIVE** | SWA origin in CORS (cleanup after 2026-11-26); `https://*.azurecontainerapps.io` in CSP `connect-src` (drop after 2026-11-25). |
 
 ## Step 1: PUBLIC_ORIGIN (deploy-prod.sh + AppHost)
 
@@ -108,7 +109,7 @@ custom-domain DNS.
    yet, and the SWA URL keeps working fully.
 3. **[DONE]** **Gate before the deploy (manual + automatic):** `https://arggonstores.com/` answers 200 in a
    browser with a valid certificate (no warning). The deploy re-checks this and fails closed.
-4. **[PENDING]** **Cutover window (PM):** run the cutover deploy in a low-traffic window: an **early weekday
+4. **[DONE 2026-11-12 — ADO 1619]** **Cutover window (PM):** run the cutover deploy in a low-traffic window: an **early weekday
    morning, 07:30–09:00 ART**. That's inside the prod deploy window (weekdays 07:30–22:30 ART)
    and after prod Postgres's nightly stop (00:07–07:13 ART) has ended; confirm the database is up
    before starting. Never start in the Postgres stop window or late evening: the one-time
@@ -118,11 +119,11 @@ custom-domain DNS.
    redirect. Don't set `PUBLIC_ORIGIN` before step 2 is Ready. If `api.arggonstores.com` is
    already bound in the portal, this deploy **removes** that binding unless step 2's variables
    are set in the same deploy (see the binding-loss rule below; the deploy now refuses this).
-5. **[PENDING]** Smoke from the apex (login, catalog, a checkout) and from the SWA host (it must land on the
+5. **[DONE 2026-11-13 — technical smoke verified; announcement pending]** Smoke from the apex (login, catalog, a checkout) and from the SWA host (it must land on the
    apex with the same path), then announce, including the one-time re-login.
-6. **[PENDING]** Keep the SWA origin allowed in CORS until the apex has been stable for 1–2 weeks (requests
+6. **[DONE — clock started 2026-11-12; keep until 2026-11-26]** Keep the SWA origin allowed in CORS until the apex has been stable for 1–2 weeks (requests
    already in flight, MP returns on old preferences).
-7. **[PENDING]** **After go-live cleanup (PM tracks it):** remove the legacy SWA default origin from CORS
+7. **[PENDING — cleanups, earliest 2026-11-25/26]** **After go-live cleanup (PM tracks it):** remove the legacy SWA default origin from CORS
    (deploy-prod.sh stops passing it as `cors-additional-origins`), and drop
    `https://*.azurecontainerapps.io` from the CSP `connect-src` once the SPA uses
    `api.arggonstores.com` (step 2). Both are transition-only allowances. Board leaf for the
@@ -204,12 +205,12 @@ Order:
 2. **[DONE]** Portal: Container App `api` → Custom domains → Add → Managed certificate → `api.arggonstores.com`.
    Wait for Secured; copy the certificate name (Container Apps environment → Certificates →
    Managed certificate).
-3. **[UNVERIFIED — MP panel]** MP developer panel: add `https://api.arggonstores.com/api/stores/settings/mercadopago/oauth/callback`
+3. **[DONE — verified 2026-11-13]** MP developer panel: add `https://api.arggonstores.com/api/stores/settings/mercadopago/oauth/callback`
    as a redirect URL (keep the old one while both exist).
 4. **[DONE]** Set both variables (clear or update `MERCADOPAGO_REDIRECT_URI`) and deploy, with step 1 and
    step 2 in the same release if step 1 hasn't been deployed yet. Smoke runs on the Container
    App FQDN **and** the custom domain (health, HSTS, unsigned webhook rejected, OAuth callback).
-5. **[UNVERIFIED — MP panel]** Last: switch the MP panel webhook URL to `https://api.arggonstores.com/api/webhooks/mercadopago`.
+5. **[DONE — verified 2026-11-13]** Last: switch the MP panel webhook URL to `https://api.arggonstores.com/api/webhooks/mercadopago`.
 
 The Container App FQDN keeps serving (ingress unchanged); webhook handling doesn't depend on
 the Host header, so notifications for payments created before the switch still arrive on the
