@@ -2,7 +2,7 @@
 
 > **Draft — not in force in production.** Subject to review by a licensed Argentine lawyer. Does not publish or bind until Legal reviews it and it is approved for publication.
 >
-> Draft version: `2026-11-12-draft-3`. Last updated: 12/11/2026 (America/Buenos_Aires).
+> Draft version: `2026-11-13-draft-4`. Last updated: 13/11/2026 (America/Buenos_Aires).
 >
 > Annex to the [Merchant Agreement](merchant-agreement.md). Sources: Ley 25.326 art. 25; Decree 1558/2001 art. 25; AAIP Res. 47/2018; AAIP Res. 198/2023.
 
@@ -76,12 +76,14 @@ Field-by-field mandatory/optional detail for Ley 25.326 art. 6 lives in the Priv
 
 ## A.6 Sub-processors
 
+> **TODO (counsel): approve before publication — this revision is a draft and is NOT legally approved.** Technical change in this revision: the Microsoft Azure row names the public hosts `arggonstores.com` and `api.arggonstores.com`.
+
 Current authorized sub-processors:
 
 | Sub-processor | Role | Location / note |
 |---|---|---|
 | **Mercado Pago** (MercadoLibre) | Processing of shopper payments into the Merchant's account; per-store linking; payment notices | Argentina / Mercado Pago infrastructure. ArggonStores does not store card numbers or security codes. |
-| **Microsoft Azure** | Hosting (application, database and containers). Production regions: **Brazil South** (Brazil) for the application/containers, **Chile Central** (Chile) for the PostgreSQL database (ADR-0013) | Brazil is **not** on Argentina's list of adequate countries. International transfer (art. 12): this Annex, AAIP Res. 198/2023 model clauses and/or Disp. 60-E/2016 Annex II, together with Microsoft's data processing terms for the hosting. |
+| **Microsoft Azure** | Hosting (application, database and containers). Public hosts: **https://arggonstores.com** (storefront / POS, Azure Static Web Apps) and **https://api.arggonstores.com** (public API, Azure Container Apps); the internal Container Apps hostname (`*.brazilsouth.azurecontainerapps.io`) is a technical detail only. Production regions: **Brazil South** (Brazil) for the application/containers, **Chile Central** (Chile) for the PostgreSQL database (ADR-0013) | Brazil is **not** on Argentina's list of adequate countries. International transfer (art. 12): this Annex, AAIP Res. 198/2023 model clauses and/or Disp. 60-E/2016 Annex II, together with Microsoft's data processing terms for the hosting. |
 
 If ArggonStores later adds a transactional email provider or another materially new sub-processor, it will add them to this list under the prior-notice rules of this section.
 

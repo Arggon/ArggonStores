@@ -170,6 +170,48 @@ internal static class MerchantAgreementDocumentSeed
         }
     }
 
+    private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] DpaDraft4 =
+    [
+        (new Guid("9e9fddba-0dca-4966-afdd-7a3850ceb366"), 2, "es-AR", "2026-11-13-draft-4", "d7a1d33ff0789edbfee8e1ef16d12a9406ae152355e45b792d7b6df6c8d3a5db", "es-AR_dpa_2026-11-13-draft-4.md"),
+        (new Guid("11abfa58-1de7-4f2b-90a9-d5f7707bc88e"), 2, "en", "2026-11-13-draft-4", "948e86a913857616bb81ce7342918336d95ca55bc6f44b90e4163ef10ac3598d", "en_dpa_2026-11-13-draft-4.md"),
+    ];
+
+    private static readonly DateTime PublishedAtUtcDpaDraft4 = new(2026, 11, 13, 15, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>
+    /// Append-only DPA bump for draft-4 (public host rows: <c>arggonstores.com</c> /
+    /// <c>api.arggonstores.com</c> in the Microsoft Azure sub-processor row). Draft text: counsel
+    /// approval is still pending and the publication gate stays closed. Does not touch the
+    /// draft-3 rows.
+    /// </summary>
+    public static void InsertDpaDraft4(MigrationBuilder migrationBuilder)
+    {
+        var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
+        foreach (var row in DpaDraft4)
+        {
+            var resourceName = asm.GetManifestResourceNames()
+                .Single(n => n.EndsWith(row.File, StringComparison.Ordinal));
+            using var stream = asm.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {row.File}");
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var actual = MerchantAgreementDocument.ComputeSha256Hex(bytes);
+            if (!string.Equals(actual, row.Sha256, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
+            }
+
+            var body = Encoding.UTF8.GetString(bytes);
+
+            migrationBuilder.InsertData(
+                table: "MerchantAgreementDocuments",
+                columns: ["Id", "DocumentType", "Version", "Locale", "Sha256", "BodyText", "PublishedAtUtc"],
+                values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtcDpaDraft4]);
+        }
+    }
+
     private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] Draft3Terms =
     [
         (new Guid("29802e00-85ff-598f-9dfd-d898b1b9ffce"), 1, "es-AR", "2026-11-02-draft-3", "e2ce121b45e5a61ac54481c65842a212d2f50e1d745a1f235d859fedc62ec903", "es-AR_terms_2026-11-02-draft-3.md"),

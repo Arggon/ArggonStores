@@ -2,7 +2,7 @@
 
 > **Borrador — no vigente en producción.** Sujeto a revisión de un abogado matriculado. No publica ni vincula hasta que Legal lo revise y se apruebe para publicación.
 >
-> Versión de borrador: `2026-11-12-draft-3`. Última actualización: 12/11/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-11-13-draft-4`. Última actualización: 13/11/2026 (America/Buenos_Aires).
 >
 > Anexo del [Acuerdo con el Comercio](acuerdo-con-el-comercio.md). Norma: Ley 25.326 art. 25; Decreto 1558/2001 art. 25; Res. AAIP 47/2018 (medidas recomendadas); Res. AAIP 198/2023 (cláusulas modelo de transferencia).
 
@@ -76,12 +76,14 @@ El detalle campo a campo de qué es obligatorio u opcional para el deber de info
 
 ## A.6 Subencargados
 
+> **TODO (abogado): aprobar antes de publicar — esta revisión es un borrador y NO está aprobada legalmente.** Cambio técnico de esta revisión: la fila de Microsoft Azure nombra los sitios públicos `arggonstores.com` y `api.arggonstores.com`.
+
 El Comercio autoriza los siguientes subencargados actuales:
 
 | Subencargado | Función | Ubicación / nota |
 |---|---|---|
 | **Mercado Pago** (MercadoLibre) | Procesamiento de pagos de compradores hacia la cuenta del Comercio; vinculación por tienda; avisos de pago | Argentina / infraestructura de Mercado Pago. ArggonStores no almacena número de tarjeta ni código de seguridad. |
-| **Microsoft Azure** | Alojamiento (aplicación, base de datos y contenedores). Regiones de producción: **Brazil South** (Brasil) para la aplicación/contenedores y **Chile Central** (Chile) para la base de datos PostgreSQL (ADR-0013) | Brasil **no** figura en la lista argentina de países con nivel adecuado. Transferencia internacional (art. 12): este Anexo, las cláusulas de la Res. AAIP 198/2023 y/o de la Disp. 60-E/2016 Anexo II, junto al acuerdo de tratamiento de datos de Microsoft aplicable al alojamiento. |
+| **Microsoft Azure** | Alojamiento (aplicación, base de datos y contenedores). Sitios públicos: **https://arggonstores.com** (tienda / POS, Azure Static Web Apps) y **https://api.arggonstores.com** (API pública, Azure Container Apps); el hostname interno de Container Apps (`*.brazilsouth.azurecontainerapps.io`) es solo un detalle técnico. Regiones de producción: **Brazil South** (Brasil) para la aplicación/contenedores y **Chile Central** (Chile) para la base de datos PostgreSQL (ADR-0013) | Brasil **no** figura en la lista argentina de países con nivel adecuado. Transferencia internacional (art. 12): este Anexo, las cláusulas de la Res. AAIP 198/2023 y/o de la Disp. 60-E/2016 Anexo II, junto al acuerdo de tratamiento de datos de Microsoft aplicable al alojamiento. |
 
 Si en el futuro ArggonStores incorpora un proveedor de correo transaccional u otro subencargado materialmente nuevo, lo agregará a esta lista con el aviso previo de este apartado.
 
