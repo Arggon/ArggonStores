@@ -653,11 +653,11 @@ rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayB-post MIGRATE_ONLY=True); check "params
 rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayB-post MIGRATION_TARGET=20261024180000_AddAppDbRole); check "params: dayB-post with a migrationTarget rejected" 2 "$rc" 'cannot be combined with a migrationTarget'
 rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayB-post API_REVISION_ROLLOUT=on); check "params: dayB-post with an API rollout flag rejected" 2 "$rc" 'cannot be combined with an API rollout flag'
 rc=$(crp_pre "RELEASE_PRECHECKS_PHASE=dayB-post "); check "params: 'dayB-post ' (trailing space) rejected" 2 "$rc" 'releasePrechecksPhase is invalid'
-rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayC-w3t-verify); check "params: releasePrechecksOnly dayC-w3t-verify on master ok" 0 "$rc" 'phase=dayC-w3t-verify, branch=refs/heads/master'
-rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayC-w3t-verify MIGRATE_ONLY=True); check "params: dayC-w3t-verify with migrateOnly rejected" 2 "$rc" "releasePrechecksOnly and migrateOnly can't both be set"
-rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayC-w3t-verify MIGRATION_TARGET=20261024180000_AddAppDbRole); check "params: dayC-w3t-verify with a migrationTarget rejected" 2 "$rc" 'cannot be combined with a migrationTarget'
-rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayC-w3t-verify API_REVISION_ROLLOUT=on); check "params: dayC-w3t-verify with an API rollout flag rejected" 2 "$rc" 'cannot be combined with an API rollout flag'
-rc=$(crp_pre "RELEASE_PRECHECKS_PHASE=dayC-w3t-verify "); check "params: 'dayC-w3t-verify ' (trailing space) rejected" 2 "$rc" 'releasePrechecksPhase is invalid'
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayB-post); check "params: releasePrechecksOnly dayB-post on master ok" 0 "$rc" 'phase=dayB-post, branch=refs/heads/master'
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayB-post MIGRATE_ONLY=True); check "params: dayB-post with migrateOnly rejected" 2 "$rc" "releasePrechecksOnly and migrateOnly can't both be set"
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayB-post MIGRATION_TARGET=20261024180000_AddAppDbRole); check "params: dayB-post with a migrationTarget rejected" 2 "$rc" 'cannot be combined with a migrationTarget'
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayB-post API_REVISION_ROLLOUT=on); check "params: dayB-post with an API rollout flag rejected" 2 "$rc" 'cannot be combined with an API rollout flag'
+rc=$(crp_pre "RELEASE_PRECHECKS_PHASE=dayB-post "); check "params: 'dayB-post ' (trailing space) rejected" 2 "$rc" 'releasePrechecksPhase is invalid'
 # PR-2 dayB-validate + validateStage (required, closed list, no usable default; refused elsewhere).
 for st in dayB-preW3 dayB-postW3 dayC-run0; do
   rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayB-validate VALIDATE_STAGE=$st); check "params: dayB-validate $st on master ok" 0 "$rc" "phase=dayB-validate, validateStage=$st, branch=refs/heads/master"
@@ -671,14 +671,14 @@ rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayB-validate VALIDATE_STAGE=dayB-preW3 MIG
 rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayB-validate VALIDATE_STAGE=dayB-preW3 API_REVISION_ROLLOUT=on); check "params: dayB-validate with an API rollout flag rejected" 2 "$rc" 'cannot be combined with an API rollout flag'
 rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayB-validate VALIDATE_STAGE=dayB-preW3 API_TRAFFIC_SHIFT=True); check "params: dayB-validate with apiTrafficShift rejected" 2 "$rc" 'cannot be combined with an API rollout flag'
 rc=$(crp_pre "RELEASE_PRECHECKS_PHASE=dayB-validate "); check "params: 'dayB-validate ' (trailing space) rejected" 2 "$rc" 'releasePrechecksPhase is invalid'
-for ph in dayA dayB dayA-post dayB-post dayC-w3t-verify; do
+for ph in dayA dayB dayA-post dayB-post; do
   rc=$(crp_pre RELEASE_PRECHECKS_PHASE=$ph VALIDATE_STAGE=dayB-preW3); check "params: validateStage refused with phase $ph" 2 "$rc" 'validateStage is only allowed with releasePrechecksPhase=dayB-validate'
   rc=$(crp_pre RELEASE_PRECHECKS_PHASE=$ph VALIDATE_STAGE=notSet); check "params: phase $ph with the notSet placeholder ok" 0 "$rc" "phase=$ph, branch"
 done
 rc=$(crp MIGRATE_ONLY=True VALIDATE_STAGE=dayB-preW3); check "params: validateStage refused on a migrateOnly run" 2 "$rc" 'validateStage is only allowed with releasePrechecksOnly'
 rc=$(crp VALIDATE_STAGE=dayC-run0); check "params: validateStage refused on a deploy run" 2 "$rc" 'validateStage is only allowed with releasePrechecksOnly'
 rc=$(crp VALIDATE_STAGE=notSet); check "params: deploy run with the notSet placeholder ok" 0 "$rc" 'Run parameters OK: migrateOnly=false'
-rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayC); check "params: dayC is not a phase" 2 "$rc" 'releasePrechecksPhase is invalid: use dayA, dayB, dayA-post, dayB-post, dayC-w3t-verify or dayB-validate.'
+rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayC); check "params: dayC is not a phase" 2 "$rc" 'releasePrechecksPhase is invalid: use dayA, dayB, dayA-post, dayB-post or dayB-validate.'
 rc=$(crp RELEASE_PRECHECKS_ONLY=True RELEASE_PRECHECKS_PHASE=dayB BUILD_SOURCEBRANCH=refs/heads/dev); check "params: releasePrechecksOnly on non-master rejected" 2 "$rc" 'only allowed on refs/heads/master'
 rc=$(crp RELEASE_PRECHECKS_ONLY=True RELEASE_PRECHECKS_PHASE=dayB); check "params: releasePrechecksOnly without branch rejected" 2 "$rc" 'only allowed on refs/heads/master'
 rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayC); check "params: invalid phase rejected" 2 "$rc" 'releasePrechecksPhase is invalid'

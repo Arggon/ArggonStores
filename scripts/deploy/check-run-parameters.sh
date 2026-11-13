@@ -11,7 +11,8 @@
 #   MIGRATION_TARGET         latest | a migration ID of this commit (only with migrateOnly)
 #   MIGRATION_COMMAND_TIMEOUT_OVERRIDE  default | whole seconds (0 = no command timeout, migrateOnly only)
 #   RELEASE_PRECHECKS_ONLY   True|False (releasePrechecksOnly)
-#   RELEASE_PRECHECKS_PHASE  dayA|dayB|dayA-post|dayB-post|dayC-w3t-verify|dayB-validate (only with releasePrechecksOnly)
+#   RELEASE_PRECHECKS_PHASE  dayA|dayB|dayA-post|dayB-post|dayB-validate (only with releasePrechecksOnly;
+#                            dayC-w3t-verify was retired 2026-11-13 — the #1036 bridge is dropped in prod)
 #   VALIDATE_STAGE           dayB-preW3|dayB-postW3|dayC-run0, required with dayB-validate (no default); notSet
 #                            (the yml placeholder) for every other phase and for deploy / migrateOnly runs
 #   BUILD_SOURCEBRANCH       refs/heads/master required when releasePrechecksOnly
@@ -31,8 +32,8 @@ branch="${BUILD_SOURCEBRANCH:-}"
 if is_true "${RELEASE_PRECHECKS_ONLY:-}"; then
   [ "$branch" = "refs/heads/master" ] || err "releasePrechecksOnly is only allowed on refs/heads/master."
   case "$phase" in
-    dayA|dayB|dayA-post|dayB-post|dayC-w3t-verify|dayB-validate) ;;
-    *) err "releasePrechecksPhase is invalid: use dayA, dayB, dayA-post, dayB-post, dayC-w3t-verify or dayB-validate." ;;
+    dayA|dayB|dayA-post|dayB-post|dayB-validate) ;;
+    *) err "releasePrechecksPhase is invalid: use dayA, dayB, dayA-post, dayB-post or dayB-validate." ;;
   esac
   if [ "$phase" = dayB-validate ]; then
     case "$stage" in

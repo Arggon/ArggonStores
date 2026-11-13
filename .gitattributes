@@ -42,6 +42,8 @@ scripts/db/dayc/*.sql text eol=lf
 scripts/db/dayc/*.sha256 text eol=lf
 scripts/db/dayc/*.exact text eol=lf
 scripts/db/dayc/*.shapes text eol=lf
+# Archived release-check kit: the pinned sha256 values are LF digests; the archive must keep the original bytes on any fresh checkout.
+scripts/db/dayc/archive/* text eol=lf
 scripts/tests/fixtures/dayb-post/* text eol=lf
 
 # Merchant Agreement / DPA click-wrap snapshots (#1009 M1):

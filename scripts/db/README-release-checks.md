@@ -1,14 +1,20 @@
 # Release check SQL in scripts/db (provenance)
 
-`release-postchecks.sql` and `grant-assertions.sql` are **byte copies** of the release kit
-FINAL-KIT-SET-20261110-2135 files `sql/release-postchecks.sql` and `sql/grant-assertions.sql`.
-The `releasePrechecksOnly` pipeline job runs them in phase `dayA-post` (after W2, before W3)
-through `scripts/deploy/run-release-prechecks.sh`.
+`grant-assertions.sql` is a **byte copy** of the release kit FINAL-KIT-SET-20261110-2135 file
+`sql/grant-assertions.sql`. `release-postchecks.sql` was that kit copy (sha `51001fc6…`) through the
+2026-11-12 release, but the **next release (2026-11-13) re-derived it through change control**: the
+`dayB` P01 head is now `20261112151920_SeedMerchantAgreementDpaDraft3` with **103** history rows
+(prod head after the 4 migrations the 2026-11-12b deploy applied), and `dayC-w3t-verify` is retired.
+It is therefore **no longer** a frozen-2135 byte copy and needs Security's gated re-issue of
+`PINNED_POST_SHA` + the `.sha256` content. The `releasePrechecksOnly` pipeline job runs these files
+through `scripts/deploy/run-release-prechecks.sh`; the next release queues only `dayB-post`
+(post-deploy) — the wave phases (`dayA`, `dayA-post`, `dayB`, `dayB-validate`) are the 2026-11-12
+matrix and are not queued.
 
 | File | sha256 |
 |---|---|
-| `release-postchecks.sql` | `51001fc624c8ead0d17a6161656b41c0fd049f011022b786f84318131b7bd880` |
-| `grant-assertions.sql` | `698430610062300fa2684a147323aff7128f5789583bed44130f87d3ec0d2b44` |
+| `release-postchecks.sql` (next release, re-derived) | `6c777f9a6f27fa41cddb2243f5dbe35755cf41663053a5791de339910f8968ec` |
+| `grant-assertions.sql` (frozen 2135) | `698430610062300fa2684a147323aff7128f5789583bed44130f87d3ec0d2b44` |
 
 Each file is pinned twice, and both pins are checked on a private temp copy before any Entra
 token is fetched:
@@ -19,29 +25,33 @@ token is fetched:
 
 Rules:
 
-- **Never edit these files in place.** Change them only with the kit: kit regen, a new kit
-  manifest, Security's ack, and the new `PINNED_*_SHA` values in the same PR.
-- Never add a comment inside the `.sql` or `.sha256` files: it changes the bytes (breaking the
-  2135 equality) or the one-line pin rule.
+- **Never edit these files in place on the day.** Change them only through release change control:
+  a PR with the re-derived pins, the release manifest, Security's gated ack, and the new
+  `PINNED_*_SHA` values in the same PR. The 2026-11-13 next-release re-derivation of
+  `release-postchecks.sql` (P01 head/rows) is that exception and is recorded in the PR/tracker.
+- Never add a comment inside the `.sql` or `.sha256` files: it changes the bytes (and the one-line
+  pin rule).
 - LF only (`.gitattributes` covers `scripts/db/*.sql` and `scripts/db/*.sha256`).
 - `scripts/tests/run-release-prechecks.test.sh` checks in CI that the repo copies' sha256 equals
   both pins.
 
-## dayB-post / dayC-w3t-verify / dayB-validate pinned files (PR-2)
+## dayB-post / dayB-validate pinned files (PR-2)
 
-The `releasePrechecksPhase` values `dayB-post`, `dayC-w3t-verify` and `dayB-validate` also run
-pinned check files through `scripts/deploy/run-release-prechecks.sh`. Each one has a `.sha256` file
+The `releasePrechecksPhase` values `dayB-post` and `dayB-validate` also run pinned check files
+through `scripts/deploy/run-release-prechecks.sh`. `dayC-w3t-verify` is **retired** (2026-11-13):
+the #1036 bridge is dropped in production and its SQL + pin are archived under
+`scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.{sql,sha256}` (file sha `76e2075b…`; the archived
+files keep the original bytes and the `.sha256` line still names the pre-archive path). Each one has a `.sha256` file
 and a hard-coded `PINNED_*_SHA` constant, both checked on the private 0700 copy before any token:
 
 | File | sha256 | Phase |
 |---|---|---|
 | `dayc/check-app-role@3e4ad07a-strict-followup.sql` | `fa3c6c86…` | dayB-post |
-| `dayc/w3t-verify-1036.sql` | `76e2075b…` | dayC-w3t-verify |
 | `dayc/validate-prechecks.sql` | `d63c482a…` | dayB-post, dayB-validate |
 | `dayc/d3-owner-checks.dayB-post.shapes` / `.exact` | `61b8a3bc…` / `fefa7021…` | dayB-post |
 | `dayc/rd8-catalog-preview.sql` (R-D8 / G-8, read-only SELECT, `public.`-qualified) | `ef935ff1…` | dayB-validate |
 
-Four of these plus `deploy/lib/dayc-scan.sh` (`25b01237…`) are **not** in the
+Three of these plus `deploy/lib/dayc-scan.sh` (`25b01237…`) are **not** in the
 FINAL-KIT-SET-20261110-2135 kit; the release-commit kit manifest refresh must list them too. The
 `dayc/` files are LF via `.gitattributes`. `scripts/tests/release-check-pins.test.sh` asserts the
 hard-coded constants literally, so any re-pin is a visible test edit plus a new gate.
