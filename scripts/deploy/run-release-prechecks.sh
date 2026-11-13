@@ -3,11 +3,13 @@
 # scripts/db/release-prechecks.sql as the migrator, then scripts/db/d3-owner-checks.sql
 # (non-strict: no -v strict; both phases). Never applies migrations, never deploys,
 # never starts db-scripts.
-# Phase dayA-post (after W2, before W3): instead of release-prechecks, run the pinned
+# Phase dayA-post (after W2, before W3; 2026-11-12 wave matrix, NOT queued for the next 0-pending
+# release): instead of release-prechecks, run the pinned
 # 2135 kit copies scripts/db/release-postchecks.sql (-v phase=dayA) and
 # scripts/db/grant-assertions.sql (-v phase=dayA) as hard stops, then the same
 # non-strict d3-owner-checks.sql.
-# Phase dayB-post (Day C, after W4/M57, the RELEASE-PLAN L325 #1291 hard stop): run, in
+# Phase dayB-post (post-deploy hard stop; 2026-11-12 Day C after W4/M57, and for the next release
+# AFTER the app deploy once prod is at 20261112151920 with 0 pending migrations): run, in
 # this order, grant-assertions.sql -v phase=dayB, the pinned
 # scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql (-v migrator only),
 # release-postchecks.sql -v phase=dayB (-v migrator only) and the byte copy
@@ -17,11 +19,12 @@
 # compared with the committed baseline (scripts/db/dayc/d3-owner-checks.dayB-post.{exact,shapes}).
 # No WARNING is allowed on any dayB-post stream. The L330 re-run after cutover is the same phase,
 # unchanged.
-# Phase dayC-w3t-verify (Day C, between W3T and W4): ONLY the pinned
-# scripts/db/dayc/w3t-verify-1036.sql. validate-prechecks/VB1c is deliberately NOT run here:
-# W3T is a metadata-only bridge (adds the column + fill trigger, no backfill by design) and M27
-# backfills, so VB1c is unsatisfiable between W3T and M27 (ADO 1571, 2026-11-11). VB1c runs
-# post-W4/M28 in dayB-post instead. No d3.
+# Phase dayC-w3t-verify (RETIRED 2026-11-13): the #1036 bridge is dropped in production. The phase
+# asserted the bridge present (W01 head 20261103180000, W02/W03 trigger+function, W04 NULLable), so
+# it would NO-GO every post-drop release. Its pinned SQL + pin are archived under
+# scripts/db/dayc/archive/ (file sha256 76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c)
+# and the phase is removed from every phase list (wrapper, pipeline parameter, runbook, tests).
+# No release phase may assert the bridge present.
 # Phase dayB-validate (Day B 07:35 before W3, Day B VB1 slot after W3, Day C run 0): REQUIRES the
 # literal argv `--validate-stage dayB-preW3|dayB-postW3|dayC-run0` (no default; missing/invalid exits 2
 # before the token). Order: session guard, then the pinned R-D8/G-8 catalog-rows preview (preW3: >0
@@ -37,12 +40,12 @@
 # fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc).
 #
 # Inputs: AZURE_RESOURCE_GROUP (required; CI pin: ArggonStoresProd),
-# RELEASE_PRECHECKS_PHASE (dayA|dayB|dayA-post|dayB-post|dayC-w3t-verify|dayB-validate), PG_SERVER (default/CI pin
+# RELEASE_PRECHECKS_PHASE (dayA|dayB|dayA-post|dayB-post|dayB-validate), PG_SERVER (default/CI pin
 # postgres-cl-arggonstores), PG_DATABASE (default/CI pin stores).
 # Test seams (local only; refused when TF_BUILD is set): AZ, PSQL, PIN_FILE,
-# D3_PIN_FILE, POST_PIN_FILE, GA_PIN_FILE, CAR_PIN_FILE, W3T_PIN_FILE, VALIDATE_PIN_FILE, EXPECTED_MIGRATOR, EXPECTED_MIGRATOR_OID,
+# D3_PIN_FILE, POST_PIN_FILE, GA_PIN_FILE, CAR_PIN_FILE, VALIDATE_PIN_FILE, EXPECTED_MIGRATOR, EXPECTED_MIGRATOR_OID,
 # EXPECTED_API_LOGIN, and the connection/libpq settings above. SQL_FILE, D3_SQL_FILE,
-# POST_SQL_FILE, GA_SQL_FILE, CAR_SQL_FILE, W3T_SQL_FILE and VALIDATE_SQL_FILE must already be
+# POST_SQL_FILE, GA_SQL_FILE, CAR_SQL_FILE and VALIDATE_SQL_FILE must already be
 # the repo kit paths. The d3 baseline files have no seam at all. Under TF_BUILD the wrapper also refuses a non-empty
 # PGHOST/PGHOSTADDR/PGPORT/PGSERVICE/PGSERVICEFILE/PGSYSCONFDIR/PGDATABASE/PGUSER
 # /PGSSLCERT/PGSSLKEY, and any PGSSLMODE other than verify-full or PGSSLROOTCERT
@@ -68,11 +71,15 @@ PINNED_POST_PIN_FILE='scripts/db/release-postchecks.sha256'
 PINNED_GA_SQL_FILE='scripts/db/grant-assertions.sql'
 PINNED_GA_PIN_FILE='scripts/db/grant-assertions.sha256'
 # dayA-post second pin (Architect A3 / Security S5): scripts/db/release-postchecks.sql and
-# scripts/db/grant-assertions.sql are byte copies of kit FINAL-KIT-SET-20261110-2135
-# (see scripts/db/README-release-checks.md). Change these values only with the kit, the
-# manifest and Security's ack; a .sha256 pin-file edit alone (or pin + SQL) cannot move them.
-# Keep this note here or in the README, never inside the .sql files (it would change their bytes).
-PINNED_POST_SHA='51001fc624c8ead0d17a6161656b41c0fd049f011022b786f84318131b7bd880'
+# scripts/db/grant-assertions.sql were byte copies of kit FINAL-KIT-SET-20261110-2135
+# (see scripts/db/README-release-checks.md). EXCEPTION (next release, 2026-11-13): the
+# release-postchecks.sql value below was re-derived through this release's change control (dayB P01
+# head 20261112151920 / 103 rows), so the file is no longer the frozen 2135 byte copy. Security must
+# re-gate this new value and its .sha256 content before the run; 51001fc6... is superseded for the
+# next release. Change these values only with the manifest and Security's ack; a .sha256 pin-file
+# edit alone (or pin + SQL) cannot move them. Keep this note here or in the README, never inside
+# the .sql files (it would change their bytes).
+PINNED_POST_SHA='6c777f9a6f27fa41cddb2243f5dbe35755cf41663053a5791de339910f8968ec'
 PINNED_GA_SHA='698430610062300fa2684a147323aff7128f5789583bed44130f87d3ec0d2b44'
 # dayB-post (Security D1/D2): the pinned check-app-role @3e4ad07a is a byte copy of kit
 # rehearsal/check-app-role@3e4ad07a-strict-followup.sql (kit sql/optb-pin.sha256 line 2). Together
@@ -93,18 +100,18 @@ PINNED_SCAN_SHA='25b0123733a40696d30e757cb3bb8457e71c95cb1d50037a6244463f4047fba
 CAR_SESSION_PGOPTIONS='-c statement_timeout=60s -c lock_timeout=2s -c search_path=pg_catalog,public,pg_temp'
 # Security D2(c) / ADDENDUM-2 P2-1: every Day C check psql call is preceded by #1312's session_guard
 # (one fixed SESSION_GUARD_SQL: not superuser, kit test mode off, read-only; search_path logged only).
-# ADDENDUM-2 (Day C verify and d3 in dayB-post). New pinned files; each content sha is a second pin
+# ADDENDUM-2 (d3 in dayB-post). New pinned files; each content sha is a second pin
 # (a .sha256 edit alone, or pin + SQL, cannot move them) and, like every PINNED_*_SHA, a Security gate.
-PINNED_W3T_SQL_FILE='scripts/db/dayc/w3t-verify-1036.sql'
-PINNED_W3T_PIN_FILE='scripts/db/dayc/w3t-verify-1036.sha256'
+# dayC-w3t-verify is retired 2026-11-13: PINNED_W3T_SQL_FILE / PINNED_W3T_PIN_FILE / PINNED_W3T_SHA
+# and the W3T_P01_LINE / W3T_W03_LINE / W3T_W03B_ERE pins are gone. The archived record is
+# scripts/db/dayc/archive/w3t-verify-1036.{sql,sha256} (file sha256 76e2075b...).
 PINNED_VALIDATE_SQL_FILE='scripts/db/dayc/validate-prechecks.sql'
 PINNED_VALIDATE_PIN_FILE='scripts/db/dayc/validate-prechecks.sha256'
 PINNED_D3_EXACT_FILE='scripts/db/dayc/d3-owner-checks.dayB-post.exact'
 PINNED_D3_SHAPES_FILE='scripts/db/dayc/d3-owner-checks.dayB-post.shapes'
-# ADDENDUM-2 rev1 (Data, 014dd04b): w3t-verify W01-W10, d3 baselines with S02/S05 narrowed and the
-# 13 fixed non-NOTICE lines pinned. Rev2 pins, gated by Security on #1313 at 5db727de (comment
-# 6795309634); any change is a new file + sha and a re-gate.
-PINNED_W3T_SHA='76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c'
+# ADDENDUM-2 rev1 (Data, 014dd04b): d3 baselines with S02/S05 narrowed and the 13 fixed
+# non-NOTICE lines pinned (the w3t-verify W01-W10 part is retired 2026-11-13). Rev2 pins, gated by
+# Security on #1313 at 5db727de (comment 6795309634); any change is a new file + sha and a re-gate.
 PINNED_VALIDATE_SHA='d63c482adf0f049244658a29f9d95f7d1fbf34393d09cf6b71ffdcbe406c0d5e'
 PINNED_D3_SHA='d47d9073c2ad010fe1a7e516582140f22f5da01b21f0628f0f93067e5d4b914f'
 PINNED_D3_EXACT_SHA='fefa7021bee89f8824433f486568e5fad205d46063ba620eda405581d0a32895'
@@ -112,20 +119,15 @@ PINNED_D3_SHAPES_SHA='61b8a3bc3367c9bfc66e47d2a969e65dae2efa08c47676fec26d85f85d
 # --- Security-ACKed (ADDENDUM-2 section 9; #1313 gate at 5db727de, comment 6795309634): the 120s
 # RO timeout and the d3 api_login constant. Isolated here so each is a one-line change; any change
 # is a re-gate. ---
-# Session statement_timeout for run_psql_ro (w3t-verify, validate-prechecks, d3 in dayB-post);
+# Session statement_timeout for run_psql_ro (validate-prechecks and d3 in dayB-post);
 # 120s = validate-prechecks' own SET LOCAL value. Files that SET LOCAL 60s keep 60s inside their txn.
 RO_STATEMENT_TIMEOUT='120s'
 RO_SESSION_PGOPTIONS="-c statement_timeout=$RO_STATEMENT_TIMEOUT -c lock_timeout=2s"
 # d3-owner-checks.sql requires -v api_login as well as -v migrator (kit L20-24): the only exception
 # to "-v migrator only" in dayB-post. It is D3_DAYB_POST_API_LOGIN (below the identity pins): a
 # wrapper constant with no env seam, so no run (CI or local) can override it.
-# W3T head row count: rows=68 (the W3 target's 67 rows plus W3T; matches Data's proof 119). Amend
-# with Data and Security before W3T, never live.
-W3T_P01_LINE='NOTICE:  PASS W01 head=20261103180000_AddPaymentTransactionStoreIdFillTrigger1036 rows=68'
-# W03 body pin (rev1 P3-2; Security decides LF-normalized + both raw forms vs CRLF only). The md5 is
-# also inside w3t-verify-1036.sql, so a change here goes with a new file sha.
-W3T_W03_LINE='NOTICE:  PASS W03 function public.payment_transactions_fill_store_id_1036() SECURITY INVOKER, returns trigger, plpgsql, search_path pinned, owner=migrator, body md5 fc04e2883ad2b37b6723cfa91a2ee77d'
-W3T_W03B_ERE='NOTICE:  INFO W03b body raw md5=(0ddf983da9e77b987039e03ca5111c80 \(CRLF|fc04e2883ad2b37b6723cfa91a2ee77d \(LF) form\)'
+# dayC-w3t-verify (retired 2026-11-13): the W3T_P01_LINE / W3T_W03_LINE / W3T_W03B_ERE pins and the
+# exactly-13-NOTICE check went with the phase; see the archived record (76e2075b...) above.
 # The d3 S02/S05 and D07/D11b/D13 patterns live one per line in d3-owner-checks.dayB-post.shapes
 # (PINNED_D3_SHAPES_SHA above); narrowing or widening one is a new file + sha, nothing else.
 # d3 in dayB-post prints exactly this many non-blank lines (rev1 P3-1: 8 shapes + 26 exact).
@@ -142,7 +144,8 @@ D3_EXACT_LINES=26
 # NOT overridable (no env, argv or parameter seam); any change here is a Security re-gate.
 # The row counts are INFERRED from master=41 history rows (+ W1 3 + W2 1 = 45; + W3 M05..M26 22 = 67).
 # If Day A's G7 C03 does not show rows=41, they are re-pinned through a gate together with #1312's
-# P01 (rows=45). Note: w3t-verify's rows=68 (W3T_P01_LINE) is AFTER W3T.
+# P01 (rows=45). These wave-stage heads are historical (2026-11-12 wave release); the next release
+# runs 0 waves, so dayB-validate is not queued for it (do not re-derive wave heads).
 W2_HEAD_MIGRATION_ID='20261024180000_AddAppDbRole'
 W2_HEAD_ROWS=45
 W3_TARGET_MIGRATION_ID='20261103140000_AddWebhookEventsPlatformProviderReferenceUnique'
@@ -205,8 +208,6 @@ GA_SQL_FILE="${GA_SQL_FILE:-$PINNED_GA_SQL_FILE}"
 GA_PIN_FILE="${GA_PIN_FILE:-$PINNED_GA_PIN_FILE}"
 CAR_SQL_FILE="${CAR_SQL_FILE:-$PINNED_CAR_SQL_FILE}"
 CAR_PIN_FILE="${CAR_PIN_FILE:-$PINNED_CAR_PIN_FILE}"
-W3T_SQL_FILE="${W3T_SQL_FILE:-$PINNED_W3T_SQL_FILE}"
-W3T_PIN_FILE="${W3T_PIN_FILE:-$PINNED_W3T_PIN_FILE}"
 VALIDATE_SQL_FILE="${VALIDATE_SQL_FILE:-$PINNED_VALIDATE_SQL_FILE}"
 VALIDATE_PIN_FILE="${VALIDATE_PIN_FILE:-$PINNED_VALIDATE_PIN_FILE}"
 RD8_SQL_FILE="${RD8_SQL_FILE:-$PINNED_RD8_SQL_FILE}"
@@ -246,8 +247,6 @@ if [ -n "${TF_BUILD:-}" ]; then
   [ "$GA_PIN_FILE" = "$PINNED_GA_PIN_FILE" ] || refuse_override GA_PIN_FILE
   [ "$CAR_SQL_FILE" = "$PINNED_CAR_SQL_FILE" ] || refuse_override CAR_SQL_FILE
   [ "$CAR_PIN_FILE" = "$PINNED_CAR_PIN_FILE" ] || refuse_override CAR_PIN_FILE
-  [ "$W3T_SQL_FILE" = "$PINNED_W3T_SQL_FILE" ] || refuse_override W3T_SQL_FILE
-  [ "$W3T_PIN_FILE" = "$PINNED_W3T_PIN_FILE" ] || refuse_override W3T_PIN_FILE
   [ "$VALIDATE_SQL_FILE" = "$PINNED_VALIDATE_SQL_FILE" ] || refuse_override VALIDATE_SQL_FILE
   [ "$VALIDATE_PIN_FILE" = "$PINNED_VALIDATE_PIN_FILE" ] || refuse_override VALIDATE_PIN_FILE
   [ "$RD8_SQL_FILE" = "$PINNED_RD8_SQL_FILE" ] || refuse_override RD8_SQL_FILE
@@ -272,8 +271,8 @@ fi
 [[ "$PG_DATABASE" =~ ^[A-Za-z0-9_]+$ ]] || { echo "##vso[task.logissue type=error]PG_DATABASE is invalid: use letters, digits or '_'." >&2; exit 2; }
 [[ "$EXPECTED_API_LOGIN" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "##vso[task.logissue type=error]EXPECTED_API_LOGIN is invalid: use letters, digits, '_' or '-'." >&2; exit 2; }
 case "$phase" in
-  dayA|dayB|dayA-post|dayB-post|dayC-w3t-verify|dayB-validate) ;;
-  *) echo "##vso[task.logissue type=error]RELEASE_PRECHECKS_PHASE is invalid: use dayA, dayB, dayA-post, dayB-post, dayC-w3t-verify or dayB-validate." >&2; exit 2 ;;
+  dayA|dayB|dayA-post|dayB-post|dayB-validate) ;;
+  *) echo "##vso[task.logissue type=error]RELEASE_PRECHECKS_PHASE is invalid: use dayA, dayB, dayA-post, dayB-post or dayB-validate." >&2; exit 2 ;;
 esac
 if [ "$phase" = dayB-validate ]; then
   case "$validate_stage" in
@@ -312,15 +311,10 @@ case "$CAR_SQL_FILE" in
   *) echo "##vso[task.logissue type=error]CAR_SQL_FILE must be scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql." >&2; exit 2 ;;
 esac
 [[ "$CAR_PIN_FILE" == *".."* ]] && { echo "##vso[task.logissue type=error]CAR_PIN_FILE is invalid." >&2; exit 2; }
-case "$W3T_SQL_FILE" in
-  scripts/db/dayc/w3t-verify-1036.sql) ;;
-  *) echo "##vso[task.logissue type=error]W3T_SQL_FILE must be scripts/db/dayc/w3t-verify-1036.sql." >&2; exit 2 ;;
-esac
 case "$VALIDATE_SQL_FILE" in
   scripts/db/dayc/validate-prechecks.sql) ;;
   *) echo "##vso[task.logissue type=error]VALIDATE_SQL_FILE must be scripts/db/dayc/validate-prechecks.sql." >&2; exit 2 ;;
 esac
-[[ "$W3T_PIN_FILE" == *".."* ]] && { echo "##vso[task.logissue type=error]W3T_PIN_FILE is invalid." >&2; exit 2; }
 [[ "$VALIDATE_PIN_FILE" == *".."* ]] && { echo "##vso[task.logissue type=error]VALIDATE_PIN_FILE is invalid." >&2; exit 2; }
 case "$RD8_SQL_FILE" in
   scripts/db/dayc/rd8-catalog-preview.sql) ;;
@@ -379,7 +373,6 @@ POST_COPY=""
 GA_COPY=""
 CAR_COPY=""
 SCAN_COPY=""
-W3T_COPY=""
 VALIDATE_COPY=""
 RD8_COPY=""
 D3_EXACT_COPY=""
@@ -390,7 +383,7 @@ if [ "$phase" = dayA-post ]; then
   prepare_kit "$POST_SQL_FILE" "$POST_PIN_FILE" "release-postchecks.sql" POST_COPY
   prepare_kit "$GA_SQL_FILE" "$GA_PIN_FILE" "grant-assertions.sql" GA_COPY
   [ "$(sha256sum -- "$POST_COPY" | awk '{print $1}')" = "$PINNED_POST_SHA" ] \
-    || { echo "##vso[task.logissue type=error]release-postchecks.sql is not the 2135 kit file; stopped." >&2; exit 2; }
+    || { echo "##vso[task.logissue type=error]release-postchecks.sql is not the pinned gated file (next-release P01 re-derivation); stopped." >&2; exit 2; }
   [ "$(sha256sum -- "$GA_COPY" | awk '{print $1}')" = "$PINNED_GA_SHA" ] \
     || { echo "##vso[task.logissue type=error]grant-assertions.sql is not the 2135 kit file; stopped." >&2; exit 2; }
 elif [ "$phase" = dayB-post ]; then
@@ -405,7 +398,7 @@ elif [ "$phase" = dayB-post ]; then
   [ "$(sha256sum -- "$CAR_COPY" | awk '{print $1}')" = "$PINNED_CAR_SHA" ] \
     || { echo "##vso[task.logissue type=error]check-app-role@3e4ad07a-strict-followup.sql is not the gated fa3c6c86 file; stopped." >&2; exit 2; }
   [ "$(sha256sum -- "$POST_COPY" | awk '{print $1}')" = "$PINNED_POST_SHA" ] \
-    || { echo "##vso[task.logissue type=error]release-postchecks.sql is not the 2135 kit file; stopped." >&2; exit 2; }
+    || { echo "##vso[task.logissue type=error]release-postchecks.sql is not the pinned gated file (next-release P01 re-derivation); stopped." >&2; exit 2; }
   [ "$(sha256sum -- "$VALIDATE_COPY" | awk '{print $1}')" = "$PINNED_VALIDATE_SHA" ] \
     || { echo "##vso[task.logissue type=error]validate-prechecks.sql is not the 2135 kit file; stopped." >&2; exit 2; }
   # The dayc_scan lib: copy, verify the copy against PINNED_SCAN_SHA, source the copy.
@@ -432,13 +425,6 @@ elif [ "$phase" = dayB-validate ]; then
   prepare_kit "$RD8_SQL_FILE" "$RD8_PIN_FILE" "rd8-catalog-preview.sql" RD8_COPY
   [ "$(sha256sum -- "$RD8_COPY" | awk '{print $1}')" = "$PINNED_RD8_SHA" ] \
     || { echo "##vso[task.logissue type=error]R-D8 catalog preview (rd8-catalog-preview.sql) is not the pinned gated file; stopped." >&2; exit 2; }
-elif [ "$phase" = dayC-w3t-verify ]; then
-  # Only the bridge verification runs here. validate-prechecks/VB1c moved to dayB-post after
-  # W4/M28: between W3T and M27 the nullable column exists but is not backfilled, so the
-  # post-M28 VB1c PASS form is unsatisfiable at this slot (ADO 1571, 2026-11-11).
-  prepare_kit "$W3T_SQL_FILE" "$W3T_PIN_FILE" "w3t-verify-1036.sql" W3T_COPY
-  [ "$(sha256sum -- "$W3T_COPY" | awk '{print $1}')" = "$PINNED_W3T_SHA" ] \
-    || { echo "##vso[task.logissue type=error]w3t-verify-1036.sql is not the gated file; stopped." >&2; exit 2; }
 else
   prepare_kit "$SQL_FILE" "$PIN_FILE" "release-prechecks.sql" SQL_COPY
 fi
@@ -534,7 +520,7 @@ run_psql() {
   echo "psql call ${f:-inline} rc=$((rc)) elapsed_ms=$((t1 - t0))" >&2
   return "$rc"
 }
-# ADDENDUM-2: session timeouts for w3t-verify, validate-prechecks and d3 in dayB-post. A thin
+# ADDENDUM-2: session timeouts for validate-prechecks and d3 in dayB-post. A thin
 # caller of run_psql (D2(a): never a fork), so the env -u list and the token handling are shared.
 run_psql_ro() { run_psql --pgoptions-extra "$RO_SESSION_PGOPTIONS" "$@"; }
 
@@ -653,8 +639,10 @@ if [ "$phase" = dayA-post ]; then
   [ "$(cnt_fx ' pg_catalog, public, pg_temp' "$post_n")" = 1 ] || nogo "release-postchecks dayA did not log the pinned search_path exactly once"
   grep -qEx "NOTICE:  INFO P00 phase=dayA user=${PINNED_EXPECTED_MIGRATOR} now_utc=[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}Z" <<<"$post_n" \
     || nogo "release-postchecks P00 is not phase=dayA as the migrator"
-  # P01 rows=45 = 41 master rows + W1 (3) + W2 (1) (RELEASE-PLAN L13). Never loosen it on the day.
-  grep -qFx 'NOTICE:  PASS P01 head=20261024180000_AddAppDbRole rows=45 (expected rows: dayA 45, dayB 99 if prod history == master)' <<<"$post_n" \
+  # P01 rows=45 = 41 master rows + W1 (3) + W2 (1) (RELEASE-PLAN L13, 2026-11-12 wave release,
+  # historical). The same release-postchecks.sql prints the informational dayB count, re-derived to
+  # 103 for the next release; never loosen the 45 on the day.
+  grep -qFx 'NOTICE:  PASS P01 head=20261024180000_AddAppDbRole rows=45 (expected rows: dayA 45, dayB 103 if prod history == master)' <<<"$post_n" \
     || nogo "release-postchecks P01 is not the W2 head (20261024180000_AddAppDbRole) with 45 rows"
   grep -qFx 'NOTICE:  PASS P05 all public objects owned by migrator' <<<"$post_n" || nogo "release-postchecks did not print PASS P05 (owners)"
   grep -qFx 'NOTICE:  RELEASE POSTCHECK dayA PASSED' <<<"$post_n" || nogo "release-postchecks did not print RELEASE POSTCHECK dayA PASSED"
@@ -801,8 +789,11 @@ elif [ "$phase" = dayB-post ]; then
   post_n="$(printf '%s\n' "$post_raw" | strip_prefix)"
   dayc_common "$post_n"
   [ "$(cnt_fx ' pg_catalog, public, pg_temp' "$post_n")" = 1 ] || nogo_c "release-postchecks dayB did not log the pinned search_path exactly once"
-  grep -qFx 'NOTICE:  PASS P01 head=20261110140000_RevokeNonAppDefinerExecute1291 rows=99 (expected rows: dayA 45, dayB 99 if prod history == master)' <<<"$post_n" \
-    || nogo_c "release-postchecks P01 is not the M57 head with 99 rows"
+  # Next-release pin (re-derived 2026-11-13 from evidence): prod head 20261112151920, 103 history
+  # rows (99 at 20261110140000 + the 4 forward-only migrations the 2026-11-12b deploy applied).
+  # Method: count of non-Designer migration IDs <= 20261112151920 on master; see the PR/tracker note.
+  grep -qFx 'NOTICE:  PASS P01 head=20261112151920_SeedMerchantAgreementDpaDraft3 rows=103 (expected rows: dayA 45, dayB 103 if prod history == master)' <<<"$post_n" \
+    || nogo_c "release-postchecks P01 is not the 20261112151920 head with 103 rows"
   grep -qFx 'NOTICE:  PASS P05 all public objects owned by migrator' <<<"$post_n" || nogo_c "release-postchecks dayB did not print PASS P05 (owners)"
   grep -qFx 'NOTICE:  PASS P08 PaymentTransactions.StoreId NOT NULL, 0 nulls' <<<"$post_n" || nogo_c "release-postchecks dayB did not print PASS P08"
   grep -qFx 'NOTICE:  PASS P09 PUBLIC has no CREATE on schema public' <<<"$post_n" || nogo_c "release-postchecks dayB did not print PASS P09"
@@ -860,43 +851,6 @@ elif [ "$phase" = dayB-post ]; then
   done < "$D3_SHAPES_COPY"
   [ "$(LC_ALL=C sort <<<"$d3_rest")" = "$(LC_ALL=C sort "$D3_EXACT_COPY")" ] || nogo_c "d3-owner-checks differs from the committed baseline (exact lines)"
   echo "d3-owner-checks matched the committed baseline as $user" | neutralize
-elif [ "$phase" = dayC-w3t-verify ]; then
-  # ---- Day C, between W3T and W4 (RELEASE-PLAN L321/L323): ONLY w3t-verify ----
-  # validate-prechecks/VB1c is NOT run here (unsatisfiable between W3T and M27); it runs in
-  # dayB-post after W4/M28. Positional gate: no branching on the live head; a run at any other
-  # head FAILs. No WARNING allowed.
-  echo "== w3t-verify-1036 on $PG_SERVER/$PG_DATABASE as $user (read-only)" | neutralize
-  session_guard
-  set +e
-  w_raw="$(run_psql_ro -v migrator="$EXPECTED_MIGRATOR" -f "$W3T_COPY")"
-  w_rc=$?
-  set -e
-  printf '%s\n' "$w_raw" | { grep -v -e '^$' || true; } | neutralize
-  if [ "$w_rc" -ne 0 ]; then
-    echo "w3t-verify psql rc=$((w_rc))" | neutralize
-    nogo_c "w3t-verify psql exited non-zero"
-  fi
-  w_n="$(printf '%s\n' "$w_raw" | strip_prefix)"
-  if grep -qE '^(ERROR|FATAL|PANIC):|WARNING:|^NOTICE:  FAIL |FAILED' <<<"$w_n"; then nogo_c "w3t-verify printed WARNING, FAIL or ERROR"; fi
-  [ "$(cnt_fx ' pg_catalog, public, pg_temp' "$w_n")" = 1 ] || nogo_c "w3t-verify did not log the pinned search_path exactly once"
-  grep -qxE "NOTICE:  INFO W00 user=${PINNED_EXPECTED_MIGRATOR} now_utc=[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}Z" <<<"$w_n" \
-    || nogo_c "w3t-verify W00 is not the migrator"
-  [ "$(cnt_fx "$W3T_P01_LINE" "$w_n")" = 1 ] || nogo_c "w3t-verify W01 is not the W3T head with the pinned row count"
-  grep -qxE "$W3T_W03B_ERE" <<<"$w_n" || nogo_c "w3t-verify W03b is not one of the two pinned body forms"
-  for l in 'NOTICE:  PASS W02 trigger trg_payment_transactions_fill_store_id_1036 on public."PaymentTransactions" tgenabled=O tgtype=23 no WHEN, no column list, fn=public.payment_transactions_fill_store_id_1036()' \
-           'NOTICE:  PASS W04 PaymentTransactions."StoreId" present, uuid, NULLable' \
-           "$W3T_W03_LINE" \
-           'NOTICE:  PASS W05 all public objects owned by migrator' \
-           'NOTICE:  PASS W06 arggon_app exists, NOLOGIN, no elevated attrs' \
-           'NOTICE:  PASS W07 migrator CREATE on public survives REVOKE FROM PUBLIC' \
-           'NOTICE:  PASS W08 no prepared transactions' \
-           'NOTICE:  PASS W09 all user triggers enabled' \
-           'NOTICE:  PASS W10 migration advisory keys free' \
-           'NOTICE:  W3T VERIFY PASSED'; do
-    [ "$(cnt_fx "$l" "$w_n")" = 1 ] || nogo_c "w3t-verify required line missing or repeated"
-  done
-  [ "$(grep -c '^NOTICE:' <<<"$w_n" || true)" = 13 ] || nogo_c "w3t-verify printed unexpected NOTICE lines"
-  echo "w3t-verify passed as $user" | neutralize
 elif [ "$phase" = dayB-validate ]; then
   # ---- dayB-validate (validateStage is a closed, already-validated value; never derived from the DB) ----
   # 0) R-D8 / G-8 hard gate (Data condition 5 / PR-2). Read-only preview of the catalog rows
@@ -1014,7 +968,7 @@ else
 fi
 
 case "$phase" in
-  dayB-post|dayC-w3t-verify|dayB-validate) exit 0 ;; # d3 ran vs the baseline / S02-S05, or is not part of the phase
+  dayB-post|dayB-validate) exit 0 ;; # d3 ran vs the baseline / S02-S05, or is not part of the phase
 esac
 # d3-owner-checks: non-strict (no -v strict; the kit defaults strict to 0), dayA/dayB/dayA-post,
 # after a passing release-prechecks (dayA/dayB) or postchecks + grant-assertions (dayA-post). Fail the job on a non-zero exit. Print Dnn lines as-is.

@@ -221,8 +221,8 @@ grep -A10 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | grep -q 'type: stri
   && ok "releasePrechecksPhase is a string runtime parameter, default dayB" || ko "releasePrechecksPhase parameter/default"
 ph="$(grep -A12 -E -- "- name: releasePrechecksPhase$CR?\$" "$Y" | sed -n '/values:/,/^- name:\|^trigger:/p')"
 grep -Eq "^      - 'dayA'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayB'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayA-post'$CR?\$" <<<"$ph" \
-  && grep -Eq "^      - 'dayB-post'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayC-w3t-verify'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayB-validate'$CR?\$" <<<"$ph" \
-  && [ "$(grep -cE "^      - " <<<"$ph")" = 6 ] && ok "releasePrechecksPhase is a closed set (dayA, dayB, dayA-post, dayB-post, dayC-w3t-verify, dayB-validate)" || ko "releasePrechecksPhase values"
+  && grep -Eq "^      - 'dayB-post'$CR?\$" <<<"$ph" && grep -Eq "^      - 'dayB-validate'$CR?\$" <<<"$ph" \
+  && [ "$(grep -cE "^      - " <<<"$ph")" = 5 ] && ok "releasePrechecksPhase is a closed set (dayA, dayB, dayA-post, dayB-post, dayB-validate) and refuses the retired dayC-w3t-verify" || ko "releasePrechecksPhase values"
 # PR-2 validateStage: string, closed values, placeholder default notSet (ADO needs a default for CI/PR runs;
 # the wrapper and check-run-parameters.sh refuse notSet for dayB-validate, so it is never a usable stage).
 vs="$(grep -A12 -E -- "- name: validateStage$CR?\$" "$Y" | tr -d '\r')"
@@ -270,16 +270,16 @@ grep -qF '(c) It covers the whole pipeline**, not only the release checks: norma
   && ok "runbook M1(c): sequential covers the whole pipeline (normal deploys and migrateOnly runs)" || ko "runbook M1(c)"
 # #1313 Architect M1 / Security P2-1: the Day C section (dayB-post / dayC-w3t-verify) states the
 # approval rules, the only-runner rule and STOP on any NO-GO; no "manual equivalent" anywhere.
-_dc="$(tr -d '\r' < "$ROOT/docs/runbooks/migrate-before-deploy.md" | sed -n '/^### dayB-post (Day C, after W4\/M57)/,/^## If the migration step fails/p' | tr '\n' ' ' | tr -s ' ')"
-[ -n "$_dc" ] && grep -qF '**Never approve the W4 stage until `dayC-w3t-verify` is GO** (rc 0 at the W3T head).' <<<"$_dc" \
-  && ok "runbook #1313 M1(a): never approve W4 until dayC-w3t-verify is GO" || ko "runbook #1313 M1(a)"
+_dc="$(tr -d '\r' < "$ROOT/docs/runbooks/migrate-before-deploy.md" | sed -n '/^### dayB-post (post-deploy hard stop/,/^## If the migration step fails/p' | tr '\n' ' ' | tr -s ' ')"
+[ -n "$_dc" ] && grep -qF '**2026-11-12 wave record:** never approve the W4 stage until `dayC-w3t-verify` had passed (rc 0 at the W3T head); the phase is retired for later releases (the bridge is dropped).' <<<"$_dc" \
+  && ok "runbook #1313 M1(a): the retired dayC-w3t-verify is kept only as the historical wave record" || ko "runbook #1313 M1(a)"
 grep -qF '**Never approve the Day C app deploy (~07:58) until the `dayB-post` run at M57 is GO.** Re-run `dayB-post` after cutover (L330, above).' <<<"$_dc" \
   && ok "runbook #1313 M1(b): never approve the Day C app deploy until dayB-post at M57 is GO; re-run after cutover" || ko "runbook #1313 M1(b)"
 grep -qF '#### Day C approval rules Approval comes before the lock, so a queued run must never be approved early; see [lockBehavior: sequential (check 15)](#lockbehavior-sequential-check-15).' <<<"$_dc" \
   && ok "runbook #1313 M1(c): the approval rules link to lockBehavior: sequential (check 15)" || ko "runbook #1313 M1(c)"
-grep -qF '`releasePrechecksPhase=dayB-post` and `releasePrechecksPhase=dayC-w3t-verify` are the **only** allowed runners of these checks against prod. The Day C fence below runs the same bytes and is for rehearsal or clone databases only; it is never run against prod. There is no manual fallback' <<<"$_dc" \
-  && ok "runbook #1313 M1(d)/P2-1: the pipeline phases are the only runners against prod; the fence is rehearsal/clone-only" || ko "runbook #1313 M1(d)"
-grep -qF 'Any NO-GO from `dayB-post` or `dayC-w3t-verify` means **STOP: Day C is NO-GO**. Escalate to Data and Security. This includes a pipeline-only failure' <<<"$_dc" \
+grep -qF '`releasePrechecksPhase=dayB-post` is the **only** allowed runner of these checks against prod. The Day C fence below runs the same bytes and is for rehearsal or clone databases only; it is never run against prod. There is no manual fallback' <<<"$_dc" \
+  && ok "runbook #1313 M1(d)/P2-1: dayB-post is the only allowed runner against prod; the fence is rehearsal/clone-only" || ko "runbook #1313 M1(d)"
+grep -qF 'Any NO-GO from `dayB-post` means **STOP: Day C is NO-GO**. Escalate to Data and Security. This includes a pipeline-only failure' <<<"$_dc" \
   && grep -qF 'and d3 baseline drift or an L-line count failure, even when the L325 lines look fine. **No same-day edits:**' <<<"$_dc" \
   && ok "runbook #1313 M1(e): any NO-GO (pipeline-only, d3 or L-line drift) is STOP, Day C NO-GO, escalate; no same-day edits" || ko "runbook #1313 M1(e)"
 ! grep -qiF 'manual equivalent' "$ROOT/docs/runbooks/migrate-before-deploy.md" \
@@ -298,12 +298,12 @@ grep -qF '**Never approve W3 until `dayB-preW3` is GO**' <<<"$_dbv" \
 grep -qF 'd3 S02/S05 pin mismatch; STOP, escalate to Data and Security' <<<"$_dbv" \
   && ok "runbook #1313 (Architect note): the dayB-validate d3 STOP text escalates instead of asking for a re-pin" || ko "runbook #1313 d3 escalate"
 # #1313 N6/N7: the AzureCLI displayName and the G7 intro phase list name dayB-validate.
-grep -q "displayName: 'Gate: release checks as the migrator (read-only; prechecks dayA/dayB, dayA-post, dayB-post, dayC-w3t-verify or dayB-validate)'" "$Y" \
+grep -q "displayName: 'Gate: release checks as the migrator (read-only; prechecks dayA/dayB, dayA-post, dayB-post or dayB-validate)'" "$Y" \
   && ok "azure-pipelines.yml: the releasePrechecks AzureCLI displayName names dayB-validate (N6)" || ko "N6 displayName"
 _rb="$(tr -d '\r' < "$ROOT/docs/runbooks/migrate-before-deploy.md" | tr '\n' ' ' | tr -s ' ')"
-grep -qF '`releasePrechecksPhase`' <<<"$_rb" && grep -qF '`dayA`, `dayB`, `dayA-post`, `dayB-post`, `dayC-w3t-verify` or `dayB-validate`, default `dayB`' <<<"$_rb" \
+grep -qF '`releasePrechecksPhase`' <<<"$_rb" && grep -qF '`dayA`, `dayB`, `dayA-post`, `dayB-post` or `dayB-validate`, default `dayB`' <<<"$_rb" \
   && ok "runbook G7 intro phase list includes dayB-validate (N7)" || ko "N7 G7 intro list"
-grep -qF 'requires `releasePrechecksPhase` to be `dayA`, `dayB`, `dayA-post`, `dayB-post`, `dayC-w3t-verify` or `dayB-validate`' <<<"$_rb" \
+grep -qF 'requires `releasePrechecksPhase` to be `dayA`, `dayB`, `dayA-post`, `dayB-post` or `dayB-validate`' <<<"$_rb" \
   && ok "runbook G7 check-run-parameters phase list includes dayB-validate (N7)" || ko "N7 params phase list"
 unset _dbv _rb
 unset _dc
@@ -358,13 +358,14 @@ grep -q "POST_SQL_FILE: 'scripts/db/release-postchecks.sql'" <<<"$blk" && grep -
   && grep -q "GA_SQL_FILE: 'scripts/db/grant-assertions.sql'" <<<"$blk" && grep -q "GA_PIN_FILE: 'scripts/db/grant-assertions.sha256'" <<<"$blk" \
   && [ "$(grep -cE '^[[:space:]]+(POST|GA)_(SQL|PIN)_FILE:' "$Y")" = 4 ] \
   && ok "releasePrechecks step env pins POST_/GA_ SQL and pin files (dayA-post), and nothing else maps them" || ko "dayA-post env pins"
-# dayB-post / dayC-w3t-verify: the CAR, W3T and VALIDATE pins are quoted literals on the releasePrechecks step only.
+# dayB-post: the CAR and VALIDATE pins are quoted literals on the releasePrechecks step only.
+# W3T env seams are gone with the retired dayC-w3t-verify phase.
 grep -q "CAR_SQL_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql'" <<<"$blk" && grep -q "CAR_PIN_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sha256'" <<<"$blk" \
-  && grep -q "W3T_SQL_FILE: 'scripts/db/dayc/w3t-verify-1036.sql'" <<<"$blk" && grep -q "W3T_PIN_FILE: 'scripts/db/dayc/w3t-verify-1036.sha256'" <<<"$blk" \
   && grep -q "VALIDATE_SQL_FILE: 'scripts/db/dayc/validate-prechecks.sql'" <<<"$blk" && grep -q "VALIDATE_PIN_FILE: 'scripts/db/dayc/validate-prechecks.sha256'" <<<"$blk" \
-  && [ "$(grep -cE '^[[:space:]]+(CAR|W3T|VALIDATE)_(SQL|PIN)_FILE:' "$Y")" = 6 ] \
+  && ! grep -q "W3T_" <<<"$blk" \
+  && [ "$(grep -cE '^[[:space:]]+(CAR|W3T|VALIDATE)_(SQL|PIN)_FILE:' "$Y")" = 4 ] \
   && ! grep -qE '^[[:space:]]+(D3_DAYB_POST_API_LOGIN|PINNED_[A-Z0-9_]+|RO_STATEMENT_TIMEOUT):' "$Y" \
-  && ok "releasePrechecks step env pins CAR_/W3T_/VALIDATE_ SQL and pin files, nothing else maps them, no constant has an env seam" || ko "dayB-post/dayC env pins"
+  && ok "releasePrechecks step env pins CAR_/VALIDATE_ SQL and pin files, nothing else maps them, no constant has an env seam" || ko "dayB-post env pins"
 grep -q "PG_SERVER: 'postgres-cl-arggonstores'" <<<"$blk"   && grep -q "PG_DATABASE: 'stores'" <<<"$blk"   && grep -q "AZURE_RESOURCE_GROUP: 'ArggonStoresProd'" <<<"$blk"   && grep -q "PGSSLMODE: 'verify-full'" <<<"$blk"   && grep -q "PGSSLROOTCERT: 'system'" <<<"$blk"   && grep -q "AZ: 'az'" <<<"$blk" && grep -q "PSQL: 'psql'" <<<"$blk"   && ok "releasePrechecks step env pins host, db, ssl, tools and the resource group"   || ko "releasePrechecks step env pins"
 ! grep -qE 'PG_SERVER: *\$\(PG_SERVER\)|PG_DATABASE: *\$\(PG_DATABASE\)' <<<"$blk"   && ok "releasePrechecks host/db pins are literals (not variable-group mappings)"   || ko "releasePrechecks host/db must not come from the variable group"
 # Day C admin step / Legal #1299 condition 3 / Security #1299 P2-2: never call public
