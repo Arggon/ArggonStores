@@ -79,9 +79,9 @@ done
 # dayC-w3t-verify retirement: the archived SQL+pin keep the original bytes/sha (the .sha256 file is
 # kept byte-identical, so its path field names the pre-archive location); the live wrapper/pipeline
 # carry no W3T constant or phase, and the pipeline phase list has 5 values (no dayC-w3t-verify).
-W3T_ARCH="$ROOT/scripts/db/dayc/archive/w3t-verify-1036.sql"
+W3T_ARCH="$ROOT/scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.sql"
 if [ -f "$W3T_ARCH" ] && [ "$(sha256sum "$W3T_ARCH" | cut -d' ' -f1)" = 76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c ] \
-   && grep -qx '76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c  scripts/db/dayc/w3t-verify-1036.sql' "$ROOT/scripts/db/dayc/archive/w3t-verify-1036.sha256" \
+   && grep -qx '76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c  scripts/db/dayc/w3t-verify-1036.sql' "$ROOT/scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.sha256" \
    && [ ! -e "$ROOT/scripts/db/dayc/w3t-verify-1036.sql" ] && [ ! -e "$ROOT/scripts/db/dayc/w3t-verify-1036.sha256" ] \
    && ! grep -vE '^[[:space:]]*#' "$ROOT/scripts/deploy/run-release-prechecks.sh" | grep -qE 'PINNED_W3T|W3T_P01_LINE|W3T_W03_LINE|W3T_W03B_ERE|W3T_SQL_FILE|W3T_PIN_FILE' \
    && ! grep -qE 'dayA\|dayB\|dayA-post\|dayB-post\|dayC-w3t-verify' "$ROOT/scripts/deploy/check-run-parameters.sh" \

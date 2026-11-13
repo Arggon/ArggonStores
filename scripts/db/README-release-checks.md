@@ -40,7 +40,8 @@ Rules:
 The `releasePrechecksPhase` values `dayB-post` and `dayB-validate` also run pinned check files
 through `scripts/deploy/run-release-prechecks.sh`. `dayC-w3t-verify` is **retired** (2026-11-13):
 the #1036 bridge is dropped in production and its SQL + pin are archived under
-`scripts/db/dayc/archive/w3t-verify-1036.{sql,sha256}` (file sha `76e2075b…`). Each one has a `.sha256` file
+`scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.{sql,sha256}` (file sha `76e2075b…`; the archived
+files keep the original bytes and the `.sha256` line still names the pre-archive path). Each one has a `.sha256` file
 and a hard-coded `PINNED_*_SHA` constant, both checked on the private 0700 copy before any token:
 
 | File | sha256 | Phase |

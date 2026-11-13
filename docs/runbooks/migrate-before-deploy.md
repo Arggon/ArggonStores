@@ -416,7 +416,7 @@ runs **no waves and no Day A/B/C slots**:
 | `dayB-post` | **Yes — the only one.** Queue it AFTER the normal master deploy (`releasePrechecksOnly=true`) and approve it. | P01 re-pinned to `head=20261112151920_SeedMerchantAgreementDpaDraft3 rows=103` (103 = 99 + the 4 applied; method: count of non-Designer migration IDs through that head). `PINNED_POST_SHA` is `6c777f9a…` — Security must re-gate it: it is no longer the frozen 2135 byte copy. |
 | `dayA`, `dayB`, `dayA-post` | No — 2026-11-12 wave matrix; their pins record already-executed waves (dayA head `20261024180000`, 45 rows). | unchanged (historical) |
 | `dayB-validate` | No — its `dayB-preW3`/`dayB-postW3`/`dayC-run0` stages assert intermediate wave heads that do not exist in a 0-wave release; not re-derivable. | unchanged (historical) |
-| `dayC-w3t-verify` | **Retired** — the #1036 bridge is dropped in production. SQL + pin archived under `scripts/db/dayc/archive/` (file sha `76e2075b…`); no phase may assert the bridge present. | removed |
+| `dayC-w3t-verify` | **Retired** — the #1036 bridge is dropped in production. SQL + pin archived as `scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.{sql,sha256}` (file sha `76e2075b…`; bytes unchanged, the `.sha256` line still names the pre-archive path); no phase may assert the bridge present. | removed |
 
 Queue-time pins for the deploy run: `EXPECTED_PENDING` empty (0 migrations; the pipeline's
 pending-migrations gate logs 0) and `EXPECTED_LAST_APPLIED=20261112151920_SeedMerchantAgreementDpaDraft3`
@@ -557,8 +557,10 @@ diff is not a gate.
 production (forward-only `20261111220000_DropPaymentTransactionStoreIdFillTrigger1036`, applied with
 the 4 migrations on 2026-11-12), so the phase — which asserted the bridge present: W01 at the W3T
 head with 68 rows, W02 trigger, W03 function body md5, W04 `"StoreId"` NULLable, exactly 13 NOTICEs
-— would NO-GO every post-drop release. Its pinned SQL and pin are archived under
-`scripts/db/dayc/archive/` (file sha `76e2075b…`), its wrapper constants and phase are gone, and it
+— would NO-GO every post-drop release. Its pinned SQL and pin are archived as
+`scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.{sql,sha256}` (file sha `76e2075b…`; the
+renamed archive paths force a fresh, LF checkout of the pinned bytes), its wrapper constants and
+phase are gone, and it
 is removed from the pipeline parameter, `check-run-parameters.sh` and the hermetic tests. **No
 remaining release phase asserts the bridge present.** VB1c runs in `dayB-post` (`PASS VB1c`
 required), where it already ran after W4/M27/M28.

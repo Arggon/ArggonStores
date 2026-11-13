@@ -104,7 +104,8 @@ CAR_SESSION_PGOPTIONS='-c statement_timeout=60s -c lock_timeout=2s -c search_pat
 # (a .sha256 edit alone, or pin + SQL, cannot move them) and, like every PINNED_*_SHA, a Security gate.
 # dayC-w3t-verify is retired 2026-11-13: PINNED_W3T_SQL_FILE / PINNED_W3T_PIN_FILE / PINNED_W3T_SHA
 # and the W3T_P01_LINE / W3T_W03_LINE / W3T_W03B_ERE pins are gone. The archived record is
-# scripts/db/dayc/archive/w3t-verify-1036.{sql,sha256} (file sha256 76e2075b...).
+# scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.{sql,sha256} (file sha256 76e2075b...; content bytes
+# and the .sha256 line still name the pre-archive path).
 PINNED_VALIDATE_SQL_FILE='scripts/db/dayc/validate-prechecks.sql'
 PINNED_VALIDATE_PIN_FILE='scripts/db/dayc/validate-prechecks.sha256'
 PINNED_D3_EXACT_FILE='scripts/db/dayc/d3-owner-checks.dayB-post.exact'

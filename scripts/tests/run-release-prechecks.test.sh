@@ -815,8 +815,8 @@ pin_edit() { # $1 repo-relative file, $2 phase, $3 expected stop text
 }
 # dayC-w3t-verify retirement: archived SQL+pin keep the original bytes/sha, the live path is gone,
 # and no wrapper constant or phase block remains (Security re-gates the retired pin set).
-if [ "$(sha256sum "$ROOT/scripts/db/dayc/archive/w3t-verify-1036.sql" | cut -d' ' -f1)" = 76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c ] \
-   && grep -qx '76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c  scripts/db/dayc/w3t-verify-1036.sql' "$ROOT/scripts/db/dayc/archive/w3t-verify-1036.sha256" \
+if [ "$(sha256sum "$ROOT/scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.sql" | cut -d' ' -f1)" = 76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c ] \
+   && grep -qx '76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c  scripts/db/dayc/w3t-verify-1036.sql' "$ROOT/scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.sha256" \
    && [ ! -e "$ROOT/scripts/db/dayc/w3t-verify-1036.sql" ] \
    && ! grep -vE '^[[:space:]]*#' "$ROOT/scripts/deploy/run-release-prechecks.sh" | grep -qE 'PINNED_W3T|W3T_P01_LINE|W3T_W03_LINE|W3T_W03B_ERE|W3T_SQL_FILE|W3T_PIN_FILE' \
    && ! grep -qE 'dayA\|dayB\|dayA-post\|dayB-post\|dayC-w3t-verify' "$ROOT/scripts/deploy/check-run-parameters.sh" \
