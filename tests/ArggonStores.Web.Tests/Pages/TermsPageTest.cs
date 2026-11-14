@@ -4,7 +4,7 @@ using ArggonStores.Web.Pages.Public;
 namespace ArggonStores.Web.Tests.Pages;
 
 /// <summary>
-/// /terms chrome: marketplace SaaS draft uses helper labels (no raw draft-legal2);
+/// /terms chrome: marketplace SaaS draft uses helper labels (no raw draft id);
 /// links to /acuerdo and /dpa.
 /// </summary>
 public class TermsPageTest : BunitContext
@@ -20,15 +20,15 @@ public class TermsPageTest : BunitContext
         var cut = Render<Terms>();
         var chrome = cut.Find("section.max-w-4xl > div.rounded-3xl").TextContent;
 
-        Assert.Contains("Versión del 28/10/2026 (borrador)", chrome);
-        Assert.DoesNotContain("2026-10-28-draft-legal2", chrome);
-        Assert.DoesNotContain("draft-legal2", chrome);
+        Assert.Contains("Versión del 14/11/2026 (borrador)", chrome);
+        Assert.DoesNotContain("2026-11-14-draft-legal3", chrome);
+        Assert.DoesNotContain("draft-legal3", chrome);
         Assert.DoesNotContain("Gonzalo", chrome);
 
         Assert.Contains("href=\"/acuerdo\"", cut.Markup);
         Assert.Contains("href=\"/dpa\"", cut.Markup);
         Assert.Equal(
-            "Versión del 28/10/2026 (borrador)",
-            MerchantAgreementVersionDisplay.FormatUserFacingLabel("2026-10-28-draft-legal2"));
+            "Versión del 14/11/2026 (borrador)",
+            MerchantAgreementVersionDisplay.FormatUserFacingLabel("2026-11-14-draft-legal3"));
     }
 }
