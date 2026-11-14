@@ -28,6 +28,11 @@ public record StorefrontProductDto
     public decimal AvailableStock { get; init; }
     /// <summary>Whether the product is currently in stock.</summary>
     public bool InStock { get; init; }
+    /// <summary>
+    /// Product images in carousel order; the first one is the primary image that the
+    /// storefront listing renders. Empty when the product has no images.
+    /// </summary>
+    public IReadOnlyList<ProductImageDto> Images { get; init; } = [];
 }
 
 /// <summary>Category displayed as a filter option on the public storefront.</summary>

@@ -52,7 +52,7 @@ public class StorefrontService : IStorefrontService
         if (categoryId.HasValue) query += $"&categoryId={categoryId.Value}";
         var key = QueryKeys.StorefrontProducts(subdomain, search, page, categoryId);
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.PublicGetAsync<PaginatedResponse<StorefrontProductDto>>("/api/storefront/products" + query, ct),
+            async () => _apiClient.WithResolvedImages(await _apiClient.PublicGetAsync<PaginatedResponse<StorefrontProductDto>>("/api/storefront/products" + query, ct)),
             ProductListOptions,
             ct);
     }
@@ -75,7 +75,7 @@ public class StorefrontService : IStorefrontService
         var query = subdomain != null ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
         var key = QueryKeys.StorefrontProduct(id, subdomain);
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.PublicGetAsync<StorefrontProductDto>($"/api/storefront/products/{id}{query}", ct),
+            async () => _apiClient.WithResolvedImages(await _apiClient.PublicGetAsync<StorefrontProductDto>($"/api/storefront/products/{id}{query}", ct)),
             CatalogOptions,
             ct);
     }

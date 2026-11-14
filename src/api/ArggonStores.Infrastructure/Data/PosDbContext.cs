@@ -63,6 +63,7 @@ public class PosDbContext : DbContext
     internal ITenantContext? TenantContext => _tenant;
 
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SaleItem> SaleItems => Set<SaleItem>();
@@ -231,6 +232,44 @@ public class PosDbContext : DbContext
                 .HasForeignKey(p => p.CategoryId)
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ── ProductImage ─────────────────────────────────────────────────────
+        // Bytes live in PostgreSQL because API replicas are ephemeral and no blob
+        // store is configured; image ids are immutable (replacement inserts new rows),
+        // so the serving endpoint may cache responses forever.
+        modelBuilder.Entity<ProductImage>(entity =>
+        {
+            entity.ToTable("ProductImages");
+
+            entity.HasKey(i => i.Id);
+
+            entity.Property(i => i.Data)
+                .IsRequired();
+
+            entity.Property(i => i.ContentType)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            entity.Property(i => i.SortOrder)
+                .IsRequired();
+
+            entity.Property(i => i.CreatedAt)
+                .IsRequired();
+
+            entity.HasIndex(i => i.ProductId);
+
+            entity.HasOne<Product>()
+                .WithMany()
+                .HasForeignKey(i => i.ProductId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // Mirrors ProductImageRules.MaxImagesPerProduct (shared contract) at the
+            // database boundary, so no code path can persist a ninth carousel slot.
+            entity.ToTable(t => t.HasCheckConstraint(
+                "CK_ProductImages_SortOrder",
+                "\"SortOrder\" >= 0 AND \"SortOrder\" < 8"));
         });
 
         // ── StockMovement ────────────────────────────────────────────────────

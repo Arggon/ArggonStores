@@ -85,6 +85,94 @@
                     }
                 </div>
 
+                @* Product images (spec-product-images-147): ordered set of existing and
+                   locally-selected images; the first one is the primary image. Limits are
+                   the shared ProductImageRules the API enforces, checked here so an
+                   invalid file is rejected visibly before the request. *@
+                <div>
+                    <span class="block text-sm font-medium text-on-surface-variant mb-1">
+                        Imágenes
+                        <span class="text-xs font-normal text-on-surface-variant/70">(@imageSlots.Count/@ProductImageRules.MaxImagesPerProduct)</span>
+                    </span>
+
+                    @if (imageSlots.Count == 0)
+                    {
+                        <p class="text-xs text-on-surface-variant/70 mb-2" data-testid="pfm-images-empty">
+                            Sin imágenes. Podés agregar hasta @ProductImageRules.MaxImagesPerProduct (JPG, PNG o WebP de hasta 2 MB).
+                        </p>
+                    }
+                    else
+                    {
+                        <ul class="mb-2 grid grid-cols-3 gap-2" data-testid="pfm-images-list">
+                            @for (var slotIndex = 0; slotIndex < imageSlots.Count; slotIndex++)
+                            {
+                                var slot = imageSlots[slotIndex];
+                                var position = slotIndex;
+                                <li class="relative overflow-hidden rounded-lg bg-surface-container" data-testid="@($"pfm-image-{position}")">
+                                    <img src="@slot.PreviewUrl"
+                                         alt="@($"Imagen {position + 1} de {imageSlots.Count}")"
+                                         class="h-24 w-full object-cover" />
+                                    @if (position == 0)
+                                    {
+                                        <span class="absolute left-1 top-1 rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-on-primary"
+                                              data-testid="pfm-image-primary-badge">Imagen principal</span>
+                                    }
+                                    <button type="button"
+                                            class="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-on-surface/70 text-surface-container-lowest transition-colors hover:bg-error"
+                                            data-testid="@($"pfm-image-remove-{position}")"
+                                            aria-label="@($"Quitar imagen {position + 1}")"
+                                            @onclick="() => RemoveImage(position)">
+                                        <span class="material-symbols-outlined text-[16px]">close</span>
+                                    </button>
+                                    @if (position > 0)
+                                    {
+                                        <button type="button"
+                                                class="absolute bottom-1 left-1 right-1 rounded-md bg-surface-container-lowest/90 px-1 py-0.5 text-[10px] font-semibold text-on-surface transition-colors hover:bg-surface-container-lowest"
+                                                data-testid="@($"pfm-image-make-primary-{position}")"
+                                                @onclick="() => MakePrimary(position)">
+                                            Hacer principal
+                                        </button>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+
+                    @if (imageErrors.Count > 0)
+                    {
+                        <div class="mb-2 rounded-lg bg-error/10 p-2" role="alert" data-testid="pfm-images-error">
+                            @foreach (var imageError in imageErrors)
+                            {
+                                <p class="text-error text-xs">@imageError</p>
+                            }
+                        </div>
+                    }
+
+                    @if (CanAddImages)
+                    {
+                        @* The native file input is visually hidden and opened through the label
+                           (no JS interop); the label is the visible affordance. *@
+                        <InputFile id="pfm-images"
+                                   multiple
+                                   accept="@string.Join(",", ProductImageRules.AllowedContentTypes)"
+                                   class="sr-only"
+                                   data-testid="pfm-images-input"
+                                   OnChange="HandleImageSelection" />
+                        <label for="pfm-images"
+                               class="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-surface-container px-3 py-2 text-sm font-medium text-on-surface-variant transition-colors hover:bg-surface-container-high">
+                            <span class="material-symbols-outlined text-[18px]">add</span>
+                            Agregar imágenes
+                        </label>
+                        <p class="text-xs text-on-surface-variant/70 mt-1">JPG, PNG o WebP · hasta 2 MB cada una · máximo @ProductImageRules.MaxImagesPerProduct.</p>
+                    }
+                    else
+                    {
+                        <p class="text-xs font-medium text-on-surface-variant" data-testid="pfm-images-max">
+                            Alcanzaste el máximo de @ProductImageRules.MaxImagesPerProduct imágenes. Quitá una para agregar otra.
+                        </p>
+                    }
+                </div>
+
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label for="pfm-price" class="block text-sm font-medium text-on-surface-variant mb-1">
@@ -238,6 +326,11 @@
     private ProductFormData Form = new();
     private List<CategoryListDto> Categories = new();
     private Dictionary<string, string> Errors = new();
+
+    // Ordered image set of the form (spec-product-images-147): persisted images are
+    // kept by id, new local uploads travel as content type + base64. First = primary.
+    private readonly List<ImageSlot> imageSlots = new();
+    private readonly List<string> imageErrors = new();
     private string? ApiErrorMessage;
     private bool IsSubmitting;
     private bool showDescriptionSubModal;
@@ -269,10 +362,12 @@
         // This modal stays mounted while its page lives on, so the
         // OnInitializedAsync category load goes stale the moment a category is
         // created elsewhere (e.g. Gestionar Categorias on the inventory page).
-        // Re-fetch on every closed→open transition so the select reflects the
+        // closed->open transition: re-fetch categories so the select reflects the
         // server without a full page reload
-        // (bug-inventory-new-category-missing-from-product-form).
-        if (IsOpen && !wasOpen)
+        // (bug-inventory-new-category-missing-from-product-form), and reload the image
+        // set (the seller's in-progress picks must survive plain parent re-renders).
+        var opening = IsOpen && !wasOpen;
+        if (opening)
         {
             await LoadCategories();
         }
@@ -311,8 +406,28 @@
                     TaxRatePercentText = Formatting.FormatNumberInput(0m)
                 };
             }
+            if (opening)
+            {
+                LoadImageSlots();
+            }
             Errors.Clear();
             ApiErrorMessage = null;
+        }
+    }
+
+    // Seeds the form's ordered image set from the product being edited (or an empty
+    // set when creating one) on every open, never on a re-render.
+    private void LoadImageSlots()
+    {
+        imageSlots.Clear();
+        imageErrors.Clear();
+
+        if (Mode == FormMode.Edit && EditingProduct is not null)
+        {
+            foreach (var image in EditingProduct.Images ?? [])
+            {
+                imageSlots.Add(ImageSlot.FromExisting(image));
+            }
         }
     }
 
@@ -341,7 +456,7 @@
         {
             if (Mode == FormMode.Add)
             {
-                var created = await ProductService.CreateProductAsync(Form.ToCreateRequest());
+                var created = await ProductService.CreateProductAsync(Form.ToCreateRequest(BuildImageInputs()));
                 if (StoreId.HasValue)
                 {
                     await StoreService.AddStoreProductAsync(StoreId.Value, created.Id);
@@ -350,7 +465,9 @@
             else
             {
                 if (EditingProduct == null) return;
-                var updateReq = Form.ToUpdateRequest();
+                // The update always carries the explicit ordered set so kept, removed,
+                // added and reordered images round-trip; an empty list clears them.
+                var updateReq = Form.ToUpdateRequest(BuildImageInputs() ?? []);
                 await ProductService.UpdateProductAsync(EditingProduct.Id, updateReq);
                 if (ShowStockInput)
                 {
@@ -438,6 +555,128 @@
     private void HandleBackdropClick()
     {
         _ = HandleClose();
+    }
+
+    // Maximum 8 images total: the upload control disappears at the cap and a bulk
+    // selection beyond it is refused with the same message.
+    private bool CanAddImages => imageSlots.Count < ProductImageRules.MaxImagesPerProduct;
+
+    private async Task HandleImageSelection(InputFileChangeEventArgs args)
+    {
+        imageErrors.Clear();
+
+        IReadOnlyList<IBrowserFile> files;
+        try
+        {
+            files = args.GetMultipleFiles(ProductImageRules.MaxImagesPerProduct);
+        }
+        catch (InvalidOperationException)
+        {
+            imageErrors.Add($"Podés agregar hasta {ProductImageRules.MaxImagesPerProduct} imágenes por producto.");
+            return;
+        }
+
+        foreach (var file in files)
+        {
+            if (imageSlots.Count >= ProductImageRules.MaxImagesPerProduct)
+            {
+                imageErrors.Add($"Máximo {ProductImageRules.MaxImagesPerProduct} imágenes por producto.");
+                break;
+            }
+
+            var fileName = string.IsNullOrWhiteSpace(file.Name) ? "imagen" : file.Name;
+            if (file.Size > ProductImageRules.MaxImageBytes)
+            {
+                imageErrors.Add($"{fileName}: la imagen supera el máximo de 2 MB.");
+                continue;
+            }
+
+            try
+            {
+                // The read is capped at the shared per-image size limit; a larger file
+                // throws IOException, handled as the same visible rejection.
+                await using var stream = file.OpenReadStream(ProductImageRules.MaxImageBytes);
+                using var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer);
+                var bytes = buffer.ToArray();
+
+                // The content type is established from the file signature (the same
+                // ProductImageRules the API applies), never trusted from the browser.
+                var contentType = ProductImageRules.DetectContentType(bytes);
+                if (contentType is null)
+                {
+                    imageErrors.Add($"{fileName}: no es una imagen JPG, PNG o WebP válida.");
+                    continue;
+                }
+
+                var dataBase64 = Convert.ToBase64String(bytes);
+                imageSlots.Add(new ImageSlot
+                {
+                    NewContentType = contentType,
+                    NewBase64 = dataBase64,
+                    PreviewUrl = $"data:{contentType};base64,{dataBase64}",
+                });
+            }
+            catch (IOException)
+            {
+                imageErrors.Add($"{fileName}: la imagen supera el máximo de 2 MB.");
+            }
+            catch (Exception)
+            {
+                imageErrors.Add($"{fileName}: no se pudo leer la imagen.");
+            }
+        }
+    }
+
+    private void RemoveImage(int position)
+    {
+        if (position < 0 || position >= imageSlots.Count)
+            return;
+
+        imageSlots.RemoveAt(position);
+        imageErrors.Clear();
+    }
+
+    // Reordering is expressed as "make primary": the marked image moves to the front
+    // of the ordered set, which is the primary image contract.
+    private void MakePrimary(int position)
+    {
+        if (position <= 0 || position >= imageSlots.Count)
+            return;
+
+        var slot = imageSlots[position];
+        imageSlots.RemoveAt(position);
+        imageSlots.Insert(0, slot);
+    }
+
+    // Request entries: existing images as { Id }, new uploads as { ContentType,
+    // DataBase64 }. Ordered exactly like the form; null for an empty set on create.
+    private List<ProductImageInputDto>? BuildImageInputs()
+    {
+        if (imageSlots.Count == 0)
+            return null;
+
+        return imageSlots
+            .Select(slot => slot.ExistingId.HasValue
+                ? new ProductImageInputDto { Id = slot.ExistingId }
+                : new ProductImageInputDto { ContentType = slot.NewContentType, DataBase64 = slot.NewBase64 })
+            .ToList();
+    }
+
+    // One entry of the form's ordered image set: an image already persisted on the
+    // product (sent back by id) or a new local upload (sent as content type + base64).
+    private sealed class ImageSlot
+    {
+        public Guid? ExistingId { get; init; }
+        public string? NewContentType { get; init; }
+        public string? NewBase64 { get; init; }
+        public string PreviewUrl { get; init; } = string.Empty;
+
+        public static ImageSlot FromExisting(ProductImageDto image) => new()
+        {
+            ExistingId = image.Id,
+            PreviewUrl = image.Url,
+        };
     }
 
     private bool Validate()
@@ -546,7 +785,7 @@
         /// <summary>Raw text of the stock number input; parsed invariantly on submit.</summary>
         public string StockText { get; set; } = string.Empty;
 
-        public CreateProductRequest ToCreateRequest() => new()
+        public CreateProductRequest ToCreateRequest(List<ProductImageInputDto>? images) => new()
         {
             Barcode = Barcode,
             Name = Name.Trim(),
@@ -554,10 +793,11 @@
             Price = Price,
             UnitType = UnitType,
             TaxRate = TaxRate,
-            CategoryId = Guid.TryParse(CategoryId, out var catId) ? catId : Guid.Empty
+            CategoryId = Guid.TryParse(CategoryId, out var catId) ? catId : Guid.Empty,
+            Images = images
         };
 
-        public UpdateProductRequest ToUpdateRequest() => new()
+        public UpdateProductRequest ToUpdateRequest(List<ProductImageInputDto> images) => new()
         {
             Name = Name.Trim(),
             Barcode = Barcode,
@@ -565,7 +805,8 @@
             Price = Price,
             UnitType = UnitType,
             TaxRate = TaxRate,
-            CategoryId = Guid.TryParse(CategoryId, out var catId) ? catId : Guid.Empty
+            CategoryId = Guid.TryParse(CategoryId, out var catId) ? catId : Guid.Empty,
+            Images = images
         };
     }
 }

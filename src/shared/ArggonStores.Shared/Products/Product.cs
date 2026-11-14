@@ -40,6 +40,11 @@ public record ProductDto
     public DateTime CreatedAt { get; init; }
     /// <summary>Date and time the product was last updated.</summary>
     public DateTime UpdatedAt { get; init; }
+    /// <summary>
+    /// Product images in carousel order; the first one is the primary image.
+    /// Empty when the product has no images.
+    /// </summary>
+    public IReadOnlyList<ProductImageDto> Images { get; init; } = [];
 }
 
 /// <summary>Detailed product information including category name.</summary>
@@ -71,6 +76,11 @@ public record ProductDetailDto
     public string? CategoryName { get; init; }
     /// <summary>Category details, if included.</summary>
     public CategoryDto? Category { get; init; }
+    /// <summary>
+    /// Product images in carousel order; the first one is the primary image.
+    /// Empty when the product has no images.
+    /// </summary>
+    public IReadOnlyList<ProductImageDto> Images { get; init; } = [];
 }
 
 /// <summary>Lightweight product summary returned by the global catalog picker.</summary>

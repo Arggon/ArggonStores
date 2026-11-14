@@ -62,7 +62,7 @@ public class ProductService : IProductService
         var version = await _stockVersionService.GetAsync(CurrentStoreId, ct);
         var key = QueryKeys.Products(new { page, pageSize, search, categoryId, storeId = CurrentStoreId }, version);
         return await _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<PaginatedResponse<ProductDto>>("/api/products" + query, ct),
+            async () => _apiClient.WithResolvedImages(await _apiClient.GetAsync<PaginatedResponse<ProductDto>>("/api/products" + query, ct)),
             ProductListOptions,
             ct);
     }
@@ -72,7 +72,7 @@ public class ProductService : IProductService
         var version = await _stockVersionService.GetAsync(CurrentStoreId, ct);
         var key = QueryKeys.ProductByBarcode(barcode, CurrentStoreId, version);
         return await _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<ProductDto>($"/api/products/barcode/{Uri.EscapeDataString(barcode)}", ct),
+            async () => _apiClient.WithResolvedImages(await _apiClient.GetAsync<ProductDto>($"/api/products/barcode/{Uri.EscapeDataString(barcode)}", ct)),
             QueryOptions.Default,
             ct);
     }
@@ -82,7 +82,7 @@ public class ProductService : IProductService
         var version = await _stockVersionService.GetAsync(CurrentStoreId, ct);
         var key = QueryKeys.Product(id, CurrentStoreId, version);
         return await _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<ProductDto>($"/api/products/{id}", ct),
+            async () => _apiClient.WithResolvedImages(await _apiClient.GetAsync<ProductDto>($"/api/products/{id}", ct)),
             ProductOptions,
             ct);
     }
@@ -92,7 +92,11 @@ public class ProductService : IProductService
         var version = await _stockVersionService.GetAsync(CurrentStoreId, ct);
         var key = QueryKeys.TopSelling(CurrentStoreId, version);
         return await _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<List<ProductDto>>("/api/products/top-selling", ct),
+            async () =>
+            {
+                var products = await _apiClient.GetAsync<List<ProductDto>>("/api/products/top-selling", ct);
+                return products.Select(_apiClient.WithResolvedImages).ToList();
+            },
             TopSellingOptions,
             ct);
     }
@@ -112,7 +116,7 @@ public class ProductService : IProductService
         var result = await _apiClient.PostAsync<ProductDetailDto>("/api/products", request, ct);
         _stockVersionService.Invalidate(CurrentStoreId);
         await _broadcastChannel.PostMessageAsync("stock-changed");
-        return result;
+        return _apiClient.WithResolvedImages(result);
     }
 
     public async Task<ProductDetailDto> UpdateProductAsync(Guid id, UpdateProductRequest request, CancellationToken ct = default)
@@ -120,7 +124,7 @@ public class ProductService : IProductService
         var result = await _apiClient.PutAsync<ProductDetailDto>($"/api/products/{id}", request, ct);
         _stockVersionService.Invalidate(CurrentStoreId);
         await _broadcastChannel.PostMessageAsync("stock-changed");
-        return result;
+        return _apiClient.WithResolvedImages(result);
     }
 
     public async Task DeleteProductAsync(Guid id, CancellationToken ct = default)
