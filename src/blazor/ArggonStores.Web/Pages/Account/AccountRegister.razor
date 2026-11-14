@@ -55,6 +55,13 @@
             <p data-testid="account-register-error" class="rounded-xl bg-error/10 px-3 py-2 text-sm text-error">@error</p>
         }
 
+        <p class="text-xs text-on-surface-variant leading-relaxed" data-testid="account-register-privacy-notice">
+            Al crear tu cuenta tratamos tus datos para gestionar tu cuenta, tus pedidos y la seguridad del servicio.
+            Leé la <a href="/privacy" class="font-semibold text-primary hover:underline">Política de privacidad</a>
+            y los <a href="/terms" class="font-semibold text-primary hover:underline">Términos del marketplace</a>
+            antes de continuar.
+        </p>
+
         <button type="button" data-testid="account-register-submit" @onclick="RegisterAsync" disabled="@isRegistering"
                 class="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-transform duration-200 hover:scale-[1.03] disabled:opacity-60"
                 style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
