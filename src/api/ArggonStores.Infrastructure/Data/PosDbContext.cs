@@ -91,6 +91,7 @@ public class PosDbContext : DbContext
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
     public DbSet<StoreCustomer> StoreCustomers => Set<StoreCustomer>();
+    public DbSet<OrderWithdrawalRequest> OrderWithdrawalRequests => Set<OrderWithdrawalRequest>();
 
     public DbSet<SubscriptionPlan> SubscriptionPlans => Set<SubscriptionPlan>();
     public DbSet<StoreSubscription> StoreSubscriptions => Set<StoreSubscription>();
@@ -533,6 +534,24 @@ public class PosDbContext : DbContext
                 .HasForeignKey(a => a.CustomerId)
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── OrderWithdrawalRequest (buyer withdrawal MVP, #749) ──────────────
+        modelBuilder.Entity<OrderWithdrawalRequest>(entity =>
+        {
+            entity.HasKey(w => w.Id);
+            entity.Property(w => w.BuyerName).IsRequired().HasMaxLength(200);
+            entity.Property(w => w.BuyerEmail).IsRequired().HasMaxLength(320);
+            entity.Property(w => w.ClaimCode).IsRequired().HasMaxLength(16);
+            entity.Property(w => w.Reason).HasMaxLength(500);
+            entity.Property(w => w.RejectionReason).HasMaxLength(500);
+            entity.Property(w => w.InternalNotes).HasMaxLength(1000);
+            entity.HasIndex(w => new { w.StoreId, w.ClaimCode }).IsUnique();
+            entity.HasIndex(w => new { w.StoreId, w.OrderId });
+            entity.HasOne<EcommerceOrder>()
+                .WithMany()
+                .HasForeignKey(w => w.OrderId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         // ── CustomerAddress ──────────────────────────────────────────────────

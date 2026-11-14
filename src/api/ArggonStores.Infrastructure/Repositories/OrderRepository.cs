@@ -198,6 +198,17 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<EcommerceOrder?> GetByIdForWithdrawalAsync(
+        Guid orderId, CancellationToken cancellationToken = default)
+    {
+        // Anonymous buyer flow: the order id alone is not proof of ownership; the caller
+        // compares the buyer email. IgnoreQueryFilters because the request carries no
+        // store scope before the order is resolved.
+        return await _context.EcommerceOrders
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+    }
+
     public async Task<List<EcommerceOrder>> GetByCustomerForAnonymizationAsync(
         Guid customerId, CancellationToken cancellationToken = default)
     {

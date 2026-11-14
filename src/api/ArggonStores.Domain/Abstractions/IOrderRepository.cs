@@ -105,5 +105,12 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
     /// the returned entities is persisted by the caller's unit of work.
     /// </summary>
     Task<List<EcommerceOrder>> GetByCustomerForAnonymizationAsync(Guid customerId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Tenant-filter-free lookup by order id for the anonymous buyer withdrawal flow
+    /// (#749 MVP). Ownership is proven by the buyer email, not by a tenant scope; the
+    /// caller must scope writes with <c>RunAs(order.StoreId)</c>.
+    /// </summary>
+    Task<EcommerceOrder?> GetByIdForWithdrawalAsync(Guid orderId, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetByCustomerAndIdAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default);
 }

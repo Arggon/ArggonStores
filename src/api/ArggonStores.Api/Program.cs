@@ -249,6 +249,8 @@ builder.Services.AddOptions<ArggonStores.Infrastructure.Billing.PlatformMercadoP
     {
         mp.AllowLiveArrepentimientoRefunds = billing.Value.ArrepentimientoLiveRefundsEnabled;
     });
+builder.Services.Configure<ArggonStores.Application.Orders.WithdrawalOptions>(
+    builder.Configuration.GetSection(ArggonStores.Application.Orders.WithdrawalOptions.SectionName));
 builder.Services.Configure<ArggonStores.Application.Orders.ReconcileOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Orders.ReconcileOptions.SectionName));
 builder.Services.Configure<ArggonStores.Application.Retention.RetentionOptions>(

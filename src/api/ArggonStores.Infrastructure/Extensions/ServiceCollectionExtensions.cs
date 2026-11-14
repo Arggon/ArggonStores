@@ -106,6 +106,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITokenGenerator, JwtTokenGenerator>();
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
         services.AddScoped<ICustomerAccountService, CustomerAccountService>();
+        services.AddScoped<ArggonStores.Application.Orders.IWithdrawalService, ArggonStores.Application.Orders.WithdrawalService>();
 
         // Data Protection key ring for per-store credential encryption at rest. ACA containers
         // have an ephemeral filesystem, so the key ring is persisted to Azure Blob Storage and
@@ -164,6 +165,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IStoreRepository, StoreRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
+        services.AddScoped<IWithdrawalRequestRepository, WithdrawalRequestRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();
