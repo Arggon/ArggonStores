@@ -10,6 +10,7 @@ using Npgsql;
 namespace ArggonStores.Tests.Migrations;
 
 /// <summary>#1003a: retention schema Up/Down smoke on Testcontainers.</summary>
+[RequiresUnmigratedDatabase]
 public class RetentionSchema1003aMigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<RetentionSchema1003aMigrationTests>>
 {

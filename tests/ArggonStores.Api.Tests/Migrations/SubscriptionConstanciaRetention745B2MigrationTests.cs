@@ -9,6 +9,7 @@ namespace ArggonStores.Tests.Migrations;
 /// <summary>
 /// DB coverage for #745 B2 retention: ART DELETE, ClearHold same-txn, DEFINER audit, app-role (Architect M3/M5).
 /// </summary>
+[RequiresUnmigratedDatabase]
 public class SubscriptionConstanciaRetention745B2MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<SubscriptionConstanciaRetention745B2MigrationTests>>
 {

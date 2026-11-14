@@ -11,6 +11,7 @@ using Npgsql;
 namespace ArggonStores.Tests.Migrations;
 
 /// <summary>#974 schema: issuer + invoice + NC uniques, rejected-CbteNro path, grants.</summary>
+[RequiresUnmigratedDatabase]
 public class PlatformSubscriptionInvoice974MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<PlatformSubscriptionInvoice974MigrationTests>>
 {

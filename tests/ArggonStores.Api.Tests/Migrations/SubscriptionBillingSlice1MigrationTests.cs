@@ -10,6 +10,7 @@ namespace ArggonStores.Tests.Migrations;
 /// T-mig-1 / T-mig-2 / T-plan-1 (seed): Slice 1 billing migration smoke on Testcontainers.
 /// Fixture already ran MigrateAsync once; seed must survive (do not truncate plans away).
 /// </summary>
+[RequiresUnmigratedDatabase]
 public class SubscriptionBillingSlice1MigrationTests : IClassFixture<PostgreSqlDatabaseFixture<SubscriptionBillingSlice1MigrationTests>>
 {
     private readonly PostgreSqlDatabaseFixture<SubscriptionBillingSlice1MigrationTests> _fixture;

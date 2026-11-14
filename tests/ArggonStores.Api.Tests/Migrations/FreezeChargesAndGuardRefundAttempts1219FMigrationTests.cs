@@ -14,6 +14,7 @@ namespace ArggonStores.Tests.Migrations;
 /// the refund/NC flags + timestamp; a refund attempt must be derived from its parent charge at
 /// INSERT time (store/provider/idempotency/amount match, charge Approved + RefundPending).
 /// </summary>
+[RequiresUnmigratedDatabase]
 public sealed class FreezeChargesAndGuardRefundAttempts1219FMigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<FreezeChargesAndGuardRefundAttempts1219FMigrationTests>>
 {

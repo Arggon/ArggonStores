@@ -16,6 +16,7 @@ namespace ArggonStores.Tests.Migrations;
 /// rows; Down is a no-op (Status 3 stays so #1266's 55000 guard still holds);
 /// each moved hook gets a PlatformAudits row with no CUIT/DNI in jsonb.
 /// </summary>
+[RequiresUnmigratedDatabase]
 public sealed class BackfillLegacyReceiverCuitMissingHooks1259MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<BackfillLegacyReceiverCuitMissingHooks1259MigrationTests>>
 {

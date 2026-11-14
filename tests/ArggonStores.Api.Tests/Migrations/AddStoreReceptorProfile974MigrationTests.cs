@@ -12,6 +12,7 @@ namespace ArggonStores.Tests.Migrations;
 /// <c>20261109202237_AddMonotributoTripwireAudits974</c>. CHECKs are NOT VALID
 /// then VALIDATE; violations return SqlState 23514. Down drops receptor profiles.
 /// </summary>
+[RequiresUnmigratedDatabase]
 public sealed class AddStoreReceptorProfile974MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<AddStoreReceptorProfile974MigrationTests>>
 {
