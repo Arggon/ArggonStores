@@ -119,7 +119,7 @@ parameters:
     type: boolean
     default: false
   - name: releasePrechecksPhase
-    displayName: 'Release checks phase (releasePrechecksOnly only): dayA, dayB, dayA-post (after W2: release-postchecks dayA + grant-assertions dayA + d3-owner-checks), dayB-post (after W4: grant-assertions dayB + check-app-role strict + release-postchecks dayB + validate-prechecks [VB1c PASS] + d3 vs baseline), dayC-w3t-verify (after W3T, before W4: w3t-verify-1036 only; no VB1c pre-M27), or dayB-validate (validate-prechecks + d3 S02/S05; needs validateStage)'
+    displayName: 'Release checks phase (releasePrechecksOnly only): dayA, dayB, dayA-post (after W2: release-postchecks dayA + grant-assertions dayA + d3-owner-checks), dayB-post (post-deploy: grant-assertions dayB + check-app-role strict + release-postchecks dayB + validate-prechecks [VB1c PASS] + d3 vs baseline), or dayB-validate (validate-prechecks + d3 S02/S05; needs validateStage). Next release (prod head 20261112151920, 0 pending migrations): use dayB-post only, after the app deploy; dayC-w3t-verify is retired (the #1036 bridge is dropped in production).'
     type: string
     default: 'dayB'
     values:
@@ -127,7 +127,6 @@ parameters:
       - 'dayB'
       - 'dayA-post'
       - 'dayB-post'
-      - 'dayC-w3t-verify'
       - 'dayB-validate'
   # dayB-validate only, and REQUIRED there: which slot this run is (Data/Security, PR-2). The stage must
   # match the live migration history head exactly (the wrapper refuses otherwise); it never changes
@@ -136,7 +135,7 @@ parameters:
   # the placeholder notSet, which dayB-validate refuses (exit 2 before any token) and every other
   # phase and run requires. Passed to the wrapper as a literal argv value.
   - name: validateStage
-    displayName: 'Validate stage (dayB-validate only, required there): dayB-preW3 (before W3), dayB-postW3 (after W3, VB1 slot) or dayC-run0 (Day C, before W3T)'
+    displayName: 'Validate stage (dayB-validate only, required there): dayB-preW3 (before W3), dayB-postW3 (after W3, VB1 slot) or dayC-run0 (Day C, before the W3T slot). Wave-release tooling: not queued for the next (0-pending) release.'
     type: string
     default: 'notSet'
     values:
@@ -926,7 +925,7 @@ stages:
                       BUILD_SOURCEBRANCH: $(Build.SourceBranch)
                   - task: AzureCLI@2
                     name: releasePrechecks
-                    displayName: 'Gate: release checks as the migrator (read-only; prechecks dayA/dayB, dayA-post, dayB-post, dayC-w3t-verify or dayB-validate)'
+                    displayName: 'Gate: release checks as the migrator (read-only; prechecks dayA/dayB, dayA-post, dayB-post or dayB-validate)'
                     inputs:
                       azureSubscription: arggonstores-prod-azure
                       scriptType: bash
@@ -966,8 +965,6 @@ stages:
                       GA_PIN_FILE: 'scripts/db/grant-assertions.sha256'
                       CAR_SQL_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql'
                       CAR_PIN_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sha256'
-                      W3T_SQL_FILE: 'scripts/db/dayc/w3t-verify-1036.sql'
-                      W3T_PIN_FILE: 'scripts/db/dayc/w3t-verify-1036.sha256'
                       VALIDATE_SQL_FILE: 'scripts/db/dayc/validate-prechecks.sql'
                       VALIDATE_PIN_FILE: 'scripts/db/dayc/validate-prechecks.sha256'
                       EXPECTED_MIGRATOR: 'github-actions-arggonstores'

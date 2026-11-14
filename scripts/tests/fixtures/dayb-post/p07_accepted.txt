@@ -7,7 +7,7 @@ SET
  pg_catalog, public, pg_temp
 (1 row)
 psql:/tmp/release-prechecks.Ab12Cd/release-postchecks.sql:562: NOTICE:  INFO P00 phase=dayB user=github-actions-arggonstores now_utc=2026-11-12 10:50:00Z
-psql:/tmp/release-prechecks.Ab12Cd/release-postchecks.sql:562: NOTICE:  PASS P01 head=20261110140000_RevokeNonAppDefinerExecute1291 rows=99 (expected rows: dayA 45, dayB 99 if prod history == master)
+psql:/tmp/release-prechecks.Ab12Cd/release-postchecks.sql:562: NOTICE:  PASS P01 head=20261112151920_SeedMerchantAgreementDpaDraft3 rows=103 (expected rows: dayA 45, dayB 103 if prod history == master)
 psql:/tmp/release-prechecks.Ab12Cd/release-postchecks.sql:562: NOTICE:  PASS P02 no invalid indexes
 psql:/tmp/release-prechecks.Ab12Cd/release-postchecks.sql:562: NOTICE:  PASS P03 all constraints validated
 psql:/tmp/release-prechecks.Ab12Cd/release-postchecks.sql:562: NOTICE:  PASS P04 all user triggers enabled (42 user triggers)

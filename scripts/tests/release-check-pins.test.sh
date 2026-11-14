@@ -33,7 +33,6 @@ for pair in CAR_SHA:scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql 
             SCAN_SHA:scripts/deploy/lib/dayc-scan.sh \
             VALIDATE_SHA:scripts/db/dayc/validate-prechecks.sql \
             D3_SHA:scripts/db/d3-owner-checks.sql \
-            W3T_SHA:scripts/db/dayc/w3t-verify-1036.sql \
             D3_EXACT_SHA:scripts/db/dayc/d3-owner-checks.dayB-post.exact \
             D3_SHAPES_SHA:scripts/db/dayc/d3-owner-checks.dayB-post.shapes \
             RD8_SHA:scripts/db/dayc/rd8-catalog-preview.sql; do
@@ -69,13 +68,27 @@ fi
 [ "$(const PINNED_VALIDATE_SHA)" = d63c482adf0f049244658a29f9d95f7d1fbf34393d09cf6b71ffdcbe406c0d5e ] && ok "validate-prechecks.sql is the 2135 kit manifest line 96 file (d63c482a)" || ko "validate sha is not d63c482a"
 # Architect M2 (#1313): the approved values are asserted LITERALLY (as #1312 does for its kit shas),
 # so a re-pin that changes a file and its constant together is a deliberate, visible test edit.
-for lit in PINNED_CAR_SHA:fa3c6c862ebd8fa044fed26cef9d9fb7c839de0cca767da2f42a734602990e91 \
-           PINNED_W3T_SHA:76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c \
+for lit in PINNED_POST_SHA:6c777f9a6f27fa41cddb2243f5dbe35755cf41663053a5791de339910f8968ec \
+           PINNED_CAR_SHA:fa3c6c862ebd8fa044fed26cef9d9fb7c839de0cca767da2f42a734602990e91 \
            PINNED_D3_EXACT_SHA:fefa7021bee89f8824433f486568e5fad205d46063ba620eda405581d0a32895 \
            PINNED_D3_SHAPES_SHA:61b8a3bc3367c9bfc66e47d2a969e65dae2efa08c47676fec26d85f85d5f9419 \
            PINNED_SCAN_SHA:25b0123733a40696d30e757cb3bb8457e71c95cb1d50037a6244463f4047fba3 \
            PINNED_RD8_SHA:ef935ff1efece83afb12d4d3b9b56f026ecf9ca1f5d37762310171d9df1fea32; do
   [ "$(const "${lit%%:*}")" = "${lit#*:}" ] && ok "${lit%%:*} is the approved literal ${lit#*:}" || ko "${lit%%:*} is not the approved ${lit#*:}"
 done
+# dayC-w3t-verify retirement: the archived SQL+pin keep the original bytes/sha (the .sha256 file is
+# kept byte-identical, so its path field names the pre-archive location); the live wrapper/pipeline
+# carry no W3T constant or phase, and the pipeline phase list has 5 values (no dayC-w3t-verify).
+W3T_ARCH="$ROOT/scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.sql"
+if [ -f "$W3T_ARCH" ] && [ "$(sha256sum "$W3T_ARCH" | cut -d' ' -f1)" = 76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c ] \
+   && grep -qx '76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c  scripts/db/dayc/w3t-verify-1036.sql' "$ROOT/scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.sha256" \
+   && [ ! -e "$ROOT/scripts/db/dayc/w3t-verify-1036.sql" ] && [ ! -e "$ROOT/scripts/db/dayc/w3t-verify-1036.sha256" ] \
+   && ! grep -vE '^[[:space:]]*#' "$ROOT/scripts/deploy/run-release-prechecks.sh" | grep -qE 'PINNED_W3T|W3T_P01_LINE|W3T_W03_LINE|W3T_W03B_ERE|W3T_SQL_FILE|W3T_PIN_FILE' \
+   && ! grep -qE 'dayA\|dayB\|dayA-post\|dayB-post\|dayC-w3t-verify' "$ROOT/scripts/deploy/check-run-parameters.sh" \
+   && ! grep -qE "^      - 'dayC-w3t-verify'$|RELEASE_PRECHECKS_PHASE=dayC-w3t-verify" "$ROOT/azure-pipelines.yml"; then
+  ok "dayC-w3t-verify retirement: archived SQL+pin keep sha 76e2075b; no phase/constant remains in wrapper/pipeline"
+else
+  ko "dayC-w3t-verify retirement (archive/constants/pipeline)"
+fi
 echo "release-check-pins: $pass passed, $fail failed ($pending PENDING placeholder pins)"
 [ "$fail" = 0 ]
