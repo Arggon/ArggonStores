@@ -25,12 +25,13 @@ public class MercadoPagoConfigTests : IClassFixture<PostgreSqlDatabaseFixture<Me
     public MercadoPagoConfigTests(PostgreSqlDatabaseFixture<MercadoPagoConfigTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await SeedStoreAndCashierAsync();
@@ -51,13 +52,13 @@ public class MercadoPagoConfigTests : IClassFixture<PostgreSqlDatabaseFixture<Me
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]
     public async Task GetMercadoPagoConfig_WithoutAuth_ReturnsUnauthorized()
     {
         using var anonymousClient = _factory.CreateClient();
+        anonymousClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         var response = await anonymousClient.GetAsync("/api/sales/mercadopago-config");
 

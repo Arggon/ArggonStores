@@ -46,12 +46,13 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
     {
         _fixture = fixture;
         // Fail-closed production TenantContext (Security #1038 P2 / Architect round 4).
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await using var context = _fixture.CreateContext();
@@ -61,7 +62,6 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]

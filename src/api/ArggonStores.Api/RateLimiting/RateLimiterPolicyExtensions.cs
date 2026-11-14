@@ -24,6 +24,7 @@ public static class RateLimiterPolicyExtensions
         // hence the non-owning chained wrapper and the singleton store.
         services.AddSingleton<StorefrontPaymentPreferenceLimiterStore>();
         services.AddSingleton<IOrderTokenPartitionValidator, OrderTokenPartitionValidator>();
+        services.TryAddSingleton<IRateLimitPartitionKeyResolver, RemoteIpRateLimitPartitionKeyResolver>();
 
         // The clock for the fixed-window limiters. The framework limiters read
         // the wall clock internally and expose no TimeProvider seam, so the app
@@ -268,15 +269,12 @@ public static class RateLimiterPolicyExtensions
     }
 
 
-    private static string ResolveClientIp(HttpContext context)
-    {
-        // Forwarded Headers Middleware (see ForwardedHeadersExtensions) already
-        // mapped X-Forwarded-For into Connection.RemoteIpAddress for requests
-        // coming through trusted proxies. Manual header parsing here would let
-        // untrusted clients spoof their rate-limit partition, so partitioning
-        // always uses the connection's resolved remote address.
-        return context.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
-    }
+    private static string ResolveClientIp(HttpContext context) =>
+        // Forwarded Headers Middleware (see ForwardedHeadersExtensions) already maps trusted
+        // X-Forwarded-For values into Connection.RemoteIpAddress. The resolver is a DI seam so
+        // tests that share one WebApplicationFactory host can isolate their partitions; the
+        // production implementation never reads untrusted headers.
+        context.RequestServices.GetRequiredService<IRateLimitPartitionKeyResolver>().Resolve(context);
 }
 
 /// <summary>

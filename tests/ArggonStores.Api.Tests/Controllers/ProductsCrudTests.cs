@@ -40,13 +40,15 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
     public ProductsCrudTests(PostgreSqlDatabaseFixture<ProductsCrudTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _cashierClient = _factory.CreateClient();
+        _cashierClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         _managerClient = _factory.CreateClient();
+        _managerClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await SeedTestDataAsync();
@@ -61,7 +63,6 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
     {
         _cashierClient.Dispose();
         _managerClient.Dispose();
-        await _factory.DisposeAsync();
     }
 
     // ── POST /api/products ────────────────────────────────────────────────────

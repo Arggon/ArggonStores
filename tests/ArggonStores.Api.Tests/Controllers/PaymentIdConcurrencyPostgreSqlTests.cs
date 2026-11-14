@@ -34,7 +34,7 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
     public PaymentIdConcurrencyPostgreSqlTests(PostgreSqlDatabaseFixture<PaymentIdConcurrencyPostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
@@ -57,7 +57,7 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
         await context.SaveChangesAsync();
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     // ── service-level races (AC: real-Postgres concurrency) ──────────────────
 

@@ -34,7 +34,7 @@ public class AgreementAcceptanceEndpointsTests
     public AgreementAcceptanceEndpointsTests(PostgreSqlDatabaseFixture<AgreementAcceptanceEndpointsTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
@@ -52,7 +52,7 @@ public class AgreementAcceptanceEndpointsTests
         await SeedAcceptanceForStoreAAsync();
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     private async Task SeedAcceptanceForStoreAAsync()
     {
@@ -80,6 +80,7 @@ public class AgreementAcceptanceEndpointsTests
     public async Task GetAcceptedTerms_ManagerOfStoreA_ReturnsOwnAcceptedBody()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
 
@@ -97,6 +98,7 @@ public class AgreementAcceptanceEndpointsTests
     public async Task GetAcceptedTerms_ManagerOfStoreA_RequestingStoreB_Returns404()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
 
@@ -109,6 +111,7 @@ public class AgreementAcceptanceEndpointsTests
     public async Task GetAgreementAcceptance_ManagerOfStoreA_RequestingStoreB_Returns404()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
 
@@ -121,6 +124,7 @@ public class AgreementAcceptanceEndpointsTests
     public async Task GetAcceptedTerms_StoreB_WithNoAcceptance_Returns404()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreB, ManagerBId, "Manager"));
 
@@ -135,6 +139,7 @@ public class AgreementAcceptanceEndpointsTests
     public async Task AgreementEndpoints_Anonymous_Returns401(string pathTemplate)
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         var response = await client.GetAsync(string.Format(pathTemplate, StoreA));
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -145,6 +150,7 @@ public class AgreementAcceptanceEndpointsTests
     public async Task AgreementEndpoints_Cashier_Returns403(string pathTemplate)
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, CashierAId, "Cashier"));
 
@@ -156,6 +162,7 @@ public class AgreementAcceptanceEndpointsTests
     public async Task GetAcceptedTerms_Dto_OmitsIpUaAndUserId()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
 
@@ -187,6 +194,7 @@ public class AgreementAcceptanceEndpointsTests
     public async Task GetAgreementAcceptance_Dto_OmitsIpUaAndUserId()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
 
