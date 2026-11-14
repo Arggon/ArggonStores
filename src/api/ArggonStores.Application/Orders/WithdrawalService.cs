@@ -47,7 +47,12 @@ public sealed class WithdrawalService : IWithdrawalService
         if (!_options.WithdrawalRequestsEnabled)
             return Error.NotFound("Withdrawal.Disabled", "Withdrawal requests are not available.");
 
-        var order = await _orderRepository.GetByIdForWithdrawalAsync(request.OrderId, cancellationToken);
+        EcommerceOrder? order;
+        using (_tenantContext.RunAsPlatform("withdrawal-public-order-lookup"))
+        {
+            order = await _orderRepository.GetByIdForWithdrawalAsync(request.OrderId, cancellationToken);
+        }
+
         var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
         if (order is null || email.Length == 0
             || !string.Equals(order.CustomerEmail.Trim(), email, StringComparison.OrdinalIgnoreCase))
@@ -129,7 +134,12 @@ public sealed class WithdrawalService : IWithdrawalService
         if (!_options.WithdrawalRequestsEnabled)
             return Error.NotFound("Withdrawal.Disabled", "Withdrawal requests are not available.");
 
-        var order = await _orderRepository.GetByIdForWithdrawalAsync(orderId, cancellationToken);
+        EcommerceOrder? order;
+        using (_tenantContext.RunAsPlatform("withdrawal-public-order-lookup"))
+        {
+            order = await _orderRepository.GetByIdForWithdrawalAsync(orderId, cancellationToken);
+        }
+
         if (order is null)
             return Error.NotFound("Withdrawal.RequestNotFound", "No encontramos esa solicitud.");
 

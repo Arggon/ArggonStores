@@ -201,11 +201,9 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
     public async Task<EcommerceOrder?> GetByIdForWithdrawalAsync(
         Guid orderId, CancellationToken cancellationToken = default)
     {
-        // Anonymous buyer flow: the order id alone is not proof of ownership; the caller
-        // compares the buyer email. IgnoreQueryFilters because the request carries no
-        // store scope before the order is resolved.
+        // Anonymous buyer flow: the caller runs this lookup inside a RunAsPlatform scope
+        // (no store is known yet) and proves ownership with the buyer email.
         return await _context.EcommerceOrders
-            .IgnoreQueryFilters()
             .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
     }
 

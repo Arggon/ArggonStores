@@ -107,9 +107,9 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
     Task<List<EcommerceOrder>> GetByCustomerForAnonymizationAsync(Guid customerId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Tenant-filter-free lookup by order id for the anonymous buyer withdrawal flow
-    /// (#749 MVP). Ownership is proven by the buyer email, not by a tenant scope; the
-    /// caller must scope writes with <c>RunAs(order.StoreId)</c>.
+    /// Order lookup by id for the anonymous buyer withdrawal flow (#749 MVP). The caller
+    /// must run it inside a <c>RunAsPlatform</c> scope (no store is known yet) and prove
+    /// ownership with the buyer email.
     /// </summary>
     Task<EcommerceOrder?> GetByIdForWithdrawalAsync(Guid orderId, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetByCustomerAndIdAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default);
