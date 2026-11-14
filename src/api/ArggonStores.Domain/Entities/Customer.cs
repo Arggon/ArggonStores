@@ -168,6 +168,24 @@ public class Customer
         Phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
     }
 
+    /// <summary>
+    /// Erases the account identity for a deletion request (Ley 25.326 art. 16). The row is
+    /// kept as an inactive anonymized tombstone so order/audit references stay valid; no
+    /// personal data and no usable credential survives.
+    /// </summary>
+    public void Anonymize()
+    {
+        Email = $"deleted-{Id:N}@deleted.arggonstores.invalid";
+        FullName = "Cuenta eliminada";
+        Phone = null;
+        PasswordHash = $"!anonymized-{Guid.NewGuid():N}";
+        IsActive = false;
+        LockoutEnd = null;
+        FailedAccessCount = 0;
+        PasswordResetTokenHash = null;
+        PasswordResetTokenExpiresAt = null;
+    }
+
     // NOTE: the address-book invariants (one default address, first address forced
     // default) are owned by CustomerAccountService in the Application layer, not by
     // this aggregate: the unique filtered index on the default address forces a

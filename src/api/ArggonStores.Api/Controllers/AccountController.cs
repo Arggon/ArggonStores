@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ArggonStores.Api.Auth;
 using ArggonStores.Application.Auth;
 using ArggonStores.Domain.Configuration;
@@ -159,6 +160,50 @@ public class AccountController : ControllerBase
 
         var result = await _accountService.GetProfileAsync(customerId, HttpContext.RequestAborted);
         return ToResult(result);
+    }
+
+    /// <summary>
+    /// Right of access (Ley 25.326 arts. 14-15, #742): full JSON export of the shopper's
+    /// account, saved addresses and order history. Read-only, no PII in logs.
+    /// </summary>
+    [Authorize(Policy = "Customer")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
+    [HttpGet("me/export")]
+    public async Task<IActionResult> ExportMyData(CancellationToken cancellationToken)
+    {
+        if (CurrentCustomerId() is not { } customerId)
+            return Unauthorized(new { error = "Invalid customer session." });
+
+        var result = await _accountService.ExportDataAsync(customerId, cancellationToken);
+        if (result.IsError)
+            return MapError(result.FirstError);
+
+        var payload = JsonSerializer.SerializeToUtf8Bytes(
+            result.Value,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
+        return File(payload, "application/json", $"arggonstores-mis-datos-{customerId:N}.json");
+    }
+
+    /// <summary>
+    /// Right of suppression (Ley 25.326 art. 16, #742): anonymizes the account after
+    /// password + email confirmation, blocks while orders are in flight and revokes every
+    /// session. The financial order data stays in anonymized form for legal retention.
+    /// </summary>
+    [Authorize(Policy = "Customer")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
+    [ValidateCustomerAntiforgery]
+    [HttpDelete("me")]
+    public async Task<IActionResult> DeleteMyAccount([FromBody] CustomerDeleteAccountRequest request, CancellationToken cancellationToken)
+    {
+        if (CurrentCustomerId() is not { } customerId)
+            return Unauthorized(new { error = "Invalid customer session." });
+
+        var result = await _accountService.DeleteAccountAsync(customerId, request, cancellationToken);
+        if (result.IsError)
+            return MapError(result.FirstError);
+
+        DeleteSessionCookie();
+        return NoContent();
     }
 
     [Authorize(Policy = "Customer")]

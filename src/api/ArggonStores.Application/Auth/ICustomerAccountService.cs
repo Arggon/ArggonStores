@@ -84,4 +84,19 @@ public interface ICustomerAccountService
     /// redirect flow consumes only InitPoint.
     /// </summary>
     Task<ErrorOr<PaymentPreferenceResponse>> CreateOrderPaymentPreferenceAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Full machine-readable export of the shopper's personal data (Ley 25.326 arts. 14-15,
+    /// #742): account, saved addresses and cross-store order history with items. Never
+    /// includes password hashes or refresh tokens.
+    /// </summary>
+    Task<ErrorOr<CustomerDataExportDto>> ExportDataAsync(Guid customerId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Self-service account deletion (Ley 25.326 art. 16, #742): re-verifies the current
+    /// password, requires the account email as confirmation, refuses while an order is in
+    /// progress, anonymizes the account + saved addresses + carts + order buyer identity
+    /// (financial data stays for legal retention) and revokes every refresh token.
+    /// </summary>
+    Task<ErrorOr<Success>> DeleteAccountAsync(Guid customerId, CustomerDeleteAccountRequest request, CancellationToken cancellationToken = default);
 }

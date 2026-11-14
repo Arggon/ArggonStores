@@ -71,6 +71,30 @@ public class CustomerAccountClient(
     public Task<PaymentPreferenceResponse> CreateOrderPaymentPreferenceAsync(Guid orderId, CancellationToken ct = default)
         => SendAndReadOkAsync<PaymentPreferenceResponse>(HttpMethod.Post, $"api/account/orders/{orderId}/payment-preference", content: null, "No se pudo iniciar el pago del pedido.", ct);
 
+    public async Task<byte[]> ExportMyDataAsync(CancellationToken ct = default)
+    {
+        var response = await SendAsync(HttpMethod.Get, "api/account/me/export", content: null, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new CustomerApiException(
+                await ReadServerErrorMessageAsync(response, ct) ?? "No se pudieron descargar tus datos.",
+                (int)response.StatusCode);
+        }
+
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    public async Task DeleteMyAccountAsync(CustomerDeleteAccountRequest request, CancellationToken ct = default)
+    {
+        var response = await SendAsync(HttpMethod.Delete, "api/account/me", JsonContent.Create(request, options: JsonOptions), ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new CustomerApiException(
+                await ReadServerErrorMessageAsync(response, ct) ?? "No se pudo eliminar la cuenta.",
+                (int)response.StatusCode);
+        }
+    }
+
     private async Task<T> SendAndReadOkAsync<T>(HttpMethod method, string endpoint, HttpContent? content, string fallbackError, CancellationToken ct)
     {
         var response = await SendAsync(method, endpoint, content, ct);

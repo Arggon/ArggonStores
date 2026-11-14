@@ -93,5 +93,17 @@ public interface IOrderRepository : IRepository<EcommerceOrder>
         int take,
         CancellationToken cancellationToken = default);
     Task<(List<EcommerceOrder> Items, int TotalCount)> GetByCustomerPaginatedAsync(Guid customerId, int page, int pageSize, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Every order of the customer with its items, read-only, for the shopper data export
+    /// (#742). Ordered newest first.
+    /// </summary>
+    Task<List<EcommerceOrder>> GetByCustomerForExportAsync(Guid customerId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Tracked orders of the customer for account-deletion anonymization (#742). Mutating
+    /// the returned entities is persisted by the caller's unit of work.
+    /// </summary>
+    Task<List<EcommerceOrder>> GetByCustomerForAnonymizationAsync(Guid customerId, CancellationToken cancellationToken = default);
     Task<EcommerceOrder?> GetByCustomerAndIdAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default);
 }
