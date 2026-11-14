@@ -65,6 +65,15 @@ try
             ["Features:Taxes:Enabled"] = taxesEnabledElement.GetBoolean() ? "true" : "false"
         });
     }
+
+    if (features.RootElement.TryGetProperty("withdrawalRequestsEnabled", out var withdrawalEnabledElement)
+        && withdrawalEnabledElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+    {
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Features:WithdrawalRequests:Enabled"] = withdrawalEnabledElement.GetBoolean() ? "true" : "false"
+        });
+    }
 }
 catch (HttpRequestException)
 {
@@ -131,6 +140,7 @@ builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IStorefrontService, StorefrontService>();
+builder.Services.AddScoped<ArggonStores.Web.Services.Abstractions.IWithdrawalClient, ArggonStores.Web.Services.WithdrawalClient>();
 builder.Services.AddScoped<IStorefrontCartState, StorefrontCartState>();
 // Customer (shopper) session + address book (openspec add-customer-checkout-profile,
 // tasks 2.1/2.3). The raw HttpClient singleton (no auth handler) is shared with

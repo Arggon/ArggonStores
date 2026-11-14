@@ -1,0 +1,218 @@
+@page "/inventory/withdrawal-requests"
+@layout Layouts.ManagerLayout
+@using ArggonStores.Shared.Store
+@using ArggonStores.Web.Models
+@using ArggonStores.Web.Services.Abstractions
+@inject IWithdrawalClient WithdrawalClient
+@inject IFeatureFlags FeatureFlags
+@inject ILogger<WithdrawalRequests> Logger
+
+<PageTitle>Arrepentimientos - ArggonStores Manager</PageTitle>
+
+<div class="lg:p-6 animate-fade-in" data-testid="withdrawal-requests-page">
+    <div class="mb-6">
+        <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Arrepentimientos</h1>
+        <p class="text-on-surface-variant">Solicitudes de cancelación de compradores. El reembolso lo ejecutás vos en Mercado Pago.</p>
+    </div>
+
+    @if (!FeatureFlags.IsWithdrawalRequestsEnabled)
+    {
+        <p data-testid="withdrawal-requests-disabled" class="rounded-2xl bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">
+            El canal de arrepentimientos todavía no está habilitado.
+        </p>
+    }
+    else if (isLoading)
+    {
+        <p class="text-sm text-on-surface-variant">Cargando solicitudes…</p>
+    }
+    else if (!string.IsNullOrEmpty(loadError))
+    {
+        <p data-testid="withdrawal-requests-error" class="rounded-xl bg-error/10 px-3 py-2 text-sm text-error">@loadError</p>
+    }
+    else if (requests.Count == 0)
+    {
+        <p data-testid="withdrawal-requests-empty" class="rounded-2xl bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">
+            No hay solicitudes de arrepentimiento.
+        </p>
+    }
+    else
+    {
+        <div class="flex flex-col gap-3">
+            @foreach (var request in requests)
+            {
+                <article data-testid="@($"withdrawal-row-{request.Id}")" class="rounded-2xl border border-outline-variant bg-surface-container-lowest px-4 py-4 shadow-sm">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-on-surface">Pedido @request.OrderId.ToString("N")[..8].ToUpperInvariant() · @request.BuyerName</p>
+                            <p class="text-xs text-on-surface-variant">@request.BuyerEmail · reclamo @request.ClaimCode · pedido el @request.RequestedAt.ToString("dd MMM yyyy HH:mm") UTC</p>
+                            @if (!string.IsNullOrEmpty(request.Reason))
+                            {
+                                <p class="mt-1 text-xs text-on-surface-variant">Motivo: @request.Reason</p>
+                            }
+                        </div>
+                        <span class="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">@StatusLabel(request.Status)</span>
+                    </div>
+
+                    @if (IsOpen(request.Status))
+                    {
+                        <div class="mt-3 flex flex-wrap items-center gap-2">
+                            <button type="button" data-testid="@($"withdrawal-accept-{request.Id}")" @onclick="() => AcceptAsync(request)" disabled="@isBusy"
+                                    class="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-on-primary disabled:opacity-60">
+                                Aceptar
+                            </button>
+                            <button type="button" data-testid="@($"withdrawal-reject-toggle-{request.Id}")" @onclick="() => ToggleReject(request.Id)"
+                                    class="rounded-full border border-outline-variant px-4 py-2 text-xs font-semibold text-on-surface">
+                                Rechazar
+                            </button>
+                            <button type="button" data-testid="@($"withdrawal-refunded-{request.Id}")" @onclick="() => MarkRefundedAsync(request)" disabled="@isBusy"
+                                    class="rounded-full border border-outline-variant px-4 py-2 text-xs font-semibold text-on-surface">
+                                Marcar reembolsado
+                            </button>
+                        </div>
+
+                        @if (rejectingId == request.Id)
+                        {
+                            <div class="mt-2 flex flex-col gap-2">
+                                <textarea data-testid="@($"withdrawal-reject-reason-{request.Id}")" value="@rejectReason"
+                                          @oninput="e => rejectReason = e.Value?.ToString() ?? string.Empty"
+                                          placeholder="Motivo del rechazo (obligatorio)"
+                                          class="min-h-16 rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none focus:border-primary"></textarea>
+                                <button type="button" data-testid="@($"withdrawal-reject-submit-{request.Id}")" @onclick="() => RejectAsync(request)" disabled="@isBusy"
+                                        class="self-start rounded-full bg-error px-4 py-2 text-xs font-semibold text-on-primary disabled:opacity-60">
+                                    Confirmar rechazo
+                                </button>
+                            </div>
+                        }
+                    }
+
+                    @if (!string.IsNullOrEmpty(actionError))
+                    {
+                        <p data-testid="withdrawal-action-error" class="mt-2 rounded-xl bg-error/10 px-3 py-2 text-sm text-error">@actionError</p>
+                    }
+                </article>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<WithdrawalRequestMerchantDto> requests = [];
+    private bool isLoading = true;
+    private bool isBusy;
+    private string? loadError;
+    private string? actionError;
+    private Guid? rejectingId;
+    private string rejectReason = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!FeatureFlags.IsWithdrawalRequestsEnabled)
+        {
+            isLoading = false;
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        isLoading = true;
+        loadError = null;
+        try
+        {
+            requests = (await WithdrawalClient.GetMerchantListAsync()).ToList();
+        }
+        catch (ApiException ex)
+        {
+            loadError = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Withdrawal merchant list failed");
+            loadError = "No pudimos cargar las solicitudes. Intentá de nuevo.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task AcceptAsync(WithdrawalRequestMerchantDto request)
+    {
+        await RunActionAsync(() => WithdrawalClient.AcceptAsync(request.Id));
+    }
+
+    private async Task MarkRefundedAsync(WithdrawalRequestMerchantDto request)
+    {
+        await RunActionAsync(() => WithdrawalClient.MarkRefundedAsync(request.Id, null));
+    }
+
+    private void ToggleReject(Guid id)
+    {
+        rejectingId = rejectingId == id ? null : id;
+        rejectReason = "";
+        actionError = null;
+    }
+
+    private async Task RejectAsync(WithdrawalRequestMerchantDto request)
+    {
+        if (string.IsNullOrWhiteSpace(rejectReason))
+        {
+            actionError = "El motivo del rechazo es obligatorio.";
+            return;
+        }
+
+        await RunActionAsync(() => WithdrawalClient.RejectAsync(request.Id, rejectReason.Trim()));
+    }
+
+    private async Task RunActionAsync(Func<Task<WithdrawalRequestMerchantDto>> action)
+    {
+        if (isBusy)
+            return;
+
+        isBusy = true;
+        actionError = null;
+        try
+        {
+            var updated = await action();
+            var index = requests.FindIndex(r => r.Id == updated.Id);
+            if (index >= 0)
+            {
+                requests[index] = updated;
+            }
+
+            rejectingId = null;
+            rejectReason = "";
+        }
+        catch (ApiException ex)
+        {
+            actionError = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Withdrawal merchant action failed");
+            actionError = "No pudimos completar la acción. Intentá de nuevo.";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private static bool IsOpen(string status) =>
+        status is "Requested" or "MerchantNotified" or "Accepted" or "ReturnPending" or "ReturnReceived";
+
+    private static string StatusLabel(string status) => status switch
+    {
+        "Requested" => "Solicitada",
+        "MerchantNotified" => "Pendiente",
+        "Accepted" => "Aceptada",
+        "Rejected" => "Rechazada",
+        "ReturnPending" => "Devolución en curso",
+        "ReturnReceived" => "Devolución recibida",
+        "Refunded" => "Reembolsada",
+        "Closed" => "Cerrada",
+        _ => status
+    };
+}
