@@ -7,6 +7,10 @@
 #   web=true    a Blazor web path or this pipeline changed (css-bundle runs)
 #   gate=true   the merge gate, its harnesses or this pipeline changed
 #               (merge-pr-harness runs)
+#   format=false only for a PullRequest build with a non-empty change set whose
+#               paths cannot introduce C# formatting/analyzer drift: no .cs,
+#               project/props/targets/slnx, .editorconfig or global.json
+#               (task-ci-trim-fixed-ci-overhead; anything else keeps format=true).
 #   tests=false ONLY for a PullRequest build with a non-empty change set whose
 #               every path is tracker/docs prose: ArggonManager/**, docs/**/*.md,
 #               a repo-root *.md other than README.md / AGENTS.md / CLAUDE.md
@@ -44,7 +48,7 @@ merge_ok=false
 read -r -a parents <<<"$head_parents" || true
 if [ -n "$pr_sha" ] && [ "${#parents[@]}" -eq 2 ] && [ "${parents[1]}" = "$pr_sha" ]; then merge_ok=true; fi
 
-web=false; gate=false; tests=true
+web=false; gate=false; tests=true; format=true
 if grep -qE '^(src/blazor/ArggonStores\.Web/|azure-pipelines\.yml$)' <<<"$paths"; then web=true; fi
 if grep -qE '^(scripts/merge-pr\.sh$|scripts/tests/|scripts/ci/|scripts/deploy/|azure-pipelines\.yml$)' <<<"$paths"; then gate=true; fi
 if [ "$reason" = "PullRequest" ] && [ "$merge_ok" = true ] && [ -n "$paths" ] \
@@ -52,5 +56,10 @@ if [ "$reason" = "PullRequest" ] && [ "$merge_ok" = true ] && [ -n "$paths" ] \
   && ! grep -qE '^(README|AGENTS|CLAUDE)\.md$' <<<"$paths"; then
   tests=false
 fi
+# Format gate: only paths that can carry C# formatting/analyzer drift need it.
+if [ "$reason" = "PullRequest" ] && [ "$merge_ok" = true ] && [ -n "$paths" ] \
+  && ! grep -qE '(\.cs$|\.csproj$|\.props$|\.targets$|\.slnx?$|\.editorconfig$|(^|/)global\.json$|(^|/)Directory\.(Build|Packages)\.Props$)' <<<"$paths"; then
+  format=false
+fi
 
-printf 'web=%s\ngate=%s\ntests=%s\n' "$web" "$gate" "$tests"
+printf 'web=%s\ngate=%s\ntests=%s\nformat=%s\n' "$web" "$gate" "$tests" "$format"

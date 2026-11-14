@@ -6,6 +6,9 @@
         <Configuration>
           <Format>cobertura</Format>
           <Include>[ArggonStores.Domain]*,[ArggonStores.Application]*</Include>
+          <!-- Only record the first hit per sequence point: identical line coverage,
+               less instrumentation work in the CI test step (task-ci-trim-fixed-ci-overhead). -->
+          <SingleHit>true</SingleHit>
         </Configuration>
       </DataCollector>
     </DataCollectors>

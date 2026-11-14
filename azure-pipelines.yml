@@ -346,7 +346,7 @@ stages:
         - bash: |
             set -euo pipefail
             # Fail closed (QA #814): emit run-everything defaults FIRST, so a later
-            # error leaves web/gate/tests=true (the final values below override them).
+            # error leaves web/gate/tests/format=true (the final values below override them).
             # On any error the trap flags DIFF_FAILED and exits 0, so every later ci
             # step still runs; the last ci step then fails the job (red), so a broken
             # detection never ends green or "succeeded with issues". css-bundle and
@@ -360,6 +360,7 @@ stages:
             echo "##vso[task.setvariable variable=web;isOutput=true]true"
             echo "##vso[task.setvariable variable=gate;isOutput=true]true"
             echo "##vso[task.setvariable variable=tests;isOutput=true]true"
+            echo "##vso[task.setvariable variable=format;isOutput=true]true"
             trap 'rc=$?; echo "##vso[task.logissue type=error]Path detection failed (rc=$rc): running every step and job; ci will fail at the end."; echo "##vso[task.setvariable variable=DIFF_FAILED]true"; exit 0' ERR
             # --no-renames lists both sides of a rename, so moving a file out of
             # src/ (or into the web project) still counts. The rules, and why the
@@ -378,16 +379,19 @@ stages:
             web="$(sed -n 's/^web=//p' <<<"$verdict")"
             gate="$(sed -n 's/^gate=//p' <<<"$verdict")"
             tests="$(sed -n 's/^tests=//p' <<<"$verdict")"
+            format="$(sed -n 's/^format=//p' <<<"$verdict")"
             # Fail closed on anything unexpected: an unreadable verdict runs everything.
             [ "$web" = false ] || web=true
             [ "$gate" = false ] || gate=true
             [ "$tests" = false ] || tests=true
+            [ "$format" = false ] || format=true
             if [ "$tests" = false ]; then
               echo "Tracker/docs-only change: ci and e2e will report success without building or testing."
             fi
             echo "##vso[task.setvariable variable=web;isOutput=true]$web"
             echo "##vso[task.setvariable variable=gate;isOutput=true]$gate"
             echo "##vso[task.setvariable variable=tests;isOutput=true]$tests"
+            echo "##vso[task.setvariable variable=format;isOutput=true]$format"
             # Record the tested tree on PR builds, so a master push can match it
             # (scripts/ci/reuse-pr-result.sh) without fetching from GitHub (#688).
             if [ "$(Build.Reason)" = PullRequest ]; then
@@ -685,9 +689,12 @@ stages:
             PY
           displayName: Coverage gate
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        # Path-filtered like the rest: only paths that can introduce C# formatting or
+        # analyzer drift need the gate (task-ci-trim-fixed-ci-overhead). Empty/unreadable
+        # detection keeps format=true (fail closed).
         - bash: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
           displayName: Format
-          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'), eq(variables['diff.format'], 'true'))
         # Path detection failed earlier (its trap set DIFF_FAILED and ran everything):
         # fail ci now, after every step ran, so the check is red, not green.
         - bash: |
