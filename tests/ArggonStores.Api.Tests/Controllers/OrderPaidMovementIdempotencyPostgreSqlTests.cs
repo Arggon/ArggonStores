@@ -34,7 +34,7 @@ public class OrderPaidMovementIdempotencyPostgreSqlTests : IClassFixture<Postgre
     public OrderPaidMovementIdempotencyPostgreSqlTests(PostgreSqlDatabaseFixture<OrderPaidMovementIdempotencyPostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
@@ -60,7 +60,7 @@ public class OrderPaidMovementIdempotencyPostgreSqlTests : IClassFixture<Postgre
         await context.SaveChangesAsync();
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task WebhookReplay_SamePaymentId_ReservedOrder_KeepsOneOutboundMovementPerLine()

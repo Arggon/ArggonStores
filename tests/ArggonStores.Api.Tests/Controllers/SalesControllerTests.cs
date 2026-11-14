@@ -41,12 +41,13 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
     public SalesControllerTests(PostgreSqlDatabaseFixture<SalesControllerTests> fixture)
     {
         _fixture = fixture;
-        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await SeedTestDataAsync();
@@ -69,7 +70,6 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     private async Task<string> GetManagerToken()
@@ -384,6 +384,7 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
         }
 
         using var noStoreClient = _factory.CreateClient();
+        noStoreClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         var loginResponse = await noStoreClient.PostAsJsonAsync("/api/auth/login", new LoginRequest
         {
             Username = username,
@@ -1090,6 +1091,7 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
         }
 
         using var noStoreClient = _factory.CreateClient();
+        noStoreClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         var loginResponse = await noStoreClient.PostAsJsonAsync("/api/auth/login", new LoginRequest
         {
             Username = username,
@@ -1299,6 +1301,7 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
     public async Task GetSaleByExternalId_WithoutAuth_Returns401()
     {
         using var anonymousClient = _factory.CreateClient();
+        anonymousClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         var response = await anonymousClient.GetAsync($"/api/sales/by-external-id/{Guid.NewGuid()}");
 
@@ -1329,6 +1332,7 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
         }
 
         using var noStoreClient = _factory.CreateClient();
+        noStoreClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         var loginResponse = await noStoreClient.PostAsJsonAsync("/api/auth/login", new LoginRequest
         {
             Username = username,
@@ -1749,6 +1753,7 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
     public async Task GetReceiptPdf_WithoutAuth_Returns401()
     {
         using var anonymousClient = _factory.CreateClient();
+        anonymousClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         var response = await anonymousClient.GetAsync($"/api/sales/{Guid.NewGuid()}/receipt");
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -1797,6 +1802,7 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
         }
 
         using var noStoreClient = _factory.CreateClient();
+        noStoreClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         var loginResponse = await noStoreClient.PostAsJsonAsync("/api/auth/login", new LoginRequest
         {
             Username = username,

@@ -44,12 +44,13 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
     public ProductsControllerTests(PostgreSqlDatabaseFixture<ProductsControllerTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await SeedTestDataAsync();
@@ -62,7 +63,6 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     // ── Tests ────────────────────────────────────────────────────────────────
@@ -125,6 +125,7 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
     public async Task GetProducts_WithoutAuth_Returns401()
     {
         using var unauthClient = _factory.CreateClient();
+        unauthClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         var response = await unauthClient.GetAsync("/api/products");
 

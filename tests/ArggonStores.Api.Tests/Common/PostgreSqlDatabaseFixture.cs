@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Text;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
@@ -42,6 +43,8 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
 {
     private string? _connectionString;
     private string? _databaseName;
+    private readonly object _factoryGate = new();
+    private readonly Dictionary<string, IAsyncDisposable> _factories = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Connection string to this class's isolated database. Throws until
@@ -95,6 +98,21 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
     {
         try
         {
+            // Dispose the class's shared WebApplicationFactory host(s) before dropping the
+            // database so their connection pools are gone when EnsureDeleted runs.
+            foreach (var factory in _factories.Values)
+            {
+                try
+                {
+                    await factory.DisposeAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine($"PostgreSqlDatabaseFixture factory dispose: {ex.GetType().Name}: {ex.Message}");
+                }
+            }
+
+            _factories.Clear();
             if (_connectionString is not null)
             {
                 await using var context = CreateContext();
@@ -104,6 +122,33 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
         finally
         {
             await SharedPostgreSqlContainer.ReleaseAsync();
+        }
+    }
+
+    /// <summary>
+    /// Returns the factory cached under <paramref name="key"/> for this test class, creating it
+    /// once with <paramref name="create"/> on first use and disposing it with the fixture.
+    /// xUnit creates a new test class instance per test, so a factory constructed in the
+    /// constructor boots a fresh <c>WebApplicationFactory</c> host for every test (~0.5 s
+    /// each). The fixture lives for the whole class, so this boots the host once per class;
+    /// per-test isolation remains the database reset/transaction scope plus a fresh
+    /// <c>HttpClient</c> per test.
+    /// </summary>
+    public TFactory GetOrCreateFactory<TFactory>(string key, Func<TFactory> create)
+        where TFactory : class, IAsyncDisposable
+    {
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        ArgumentNullException.ThrowIfNull(create);
+        lock (_factoryGate)
+        {
+            if (_factories.TryGetValue(key, out var existing))
+            {
+                return (TFactory)existing;
+            }
+
+            var factory = create();
+            _factories[key] = factory;
+            return factory;
         }
     }
 

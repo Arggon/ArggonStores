@@ -59,18 +59,21 @@ public class ProductImagesTests
         _fixture = fixture;
         // Product browsing tests fetch several image bytes per test; raise the anonymous
         // public-read budget so a 429 can never mask a mapping/serving assertion.
-        _factory = new IntegrationTestFactory(fixture.ConnectionString, new Dictionary<string, string?>
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString, new Dictionary<string, string?>
         {
             ["RateLimiting:PublicRead:PermitLimit"] = "10000",
             ["RateLimiting:PublicRead:WindowSeconds"] = "60",
-        });
+        }));
     }
 
     public async Task InitializeAsync()
     {
         _managerClient = _factory.CreateClient();
+        _managerClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         _cashierClient = _factory.CreateClient();
+        _cashierClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         _anonymousClient = _factory.CreateClient();
+        _anonymousClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await SeedAsync();
@@ -86,7 +89,6 @@ public class ProductImagesTests
         _managerClient.Dispose();
         _cashierClient.Dispose();
         _anonymousClient.Dispose();
-        await _factory.DisposeAsync();
     }
 
     // ── Create ────────────────────────────────────────────────────────────────

@@ -33,7 +33,7 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
     public OrderAttentionPostgreSqlTests(PostgreSqlDatabaseFixture<OrderAttentionPostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
@@ -63,7 +63,7 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
         await context.SaveChangesAsync();
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task CancelThenRacingLateApprovals_EndsCancelledRefundRequired_AndShowsInFilter()

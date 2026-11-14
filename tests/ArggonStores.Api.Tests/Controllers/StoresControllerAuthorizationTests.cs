@@ -38,14 +38,17 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
     public StoresControllerAuthorizationTests(PostgreSqlDatabaseFixture<StoresControllerAuthorizationTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _anonymousClient = _factory.CreateClient();
+        _anonymousClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         _cashierClient = _factory.CreateClient();
+        _cashierClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         _managerClient = _factory.CreateClient();
+        _managerClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await SeedTestDataAsync();
@@ -63,7 +66,6 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
         _anonymousClient.Dispose();
         _cashierClient.Dispose();
         _managerClient.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]
@@ -103,6 +105,7 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
     public async Task GetAll_WithManagerOfInactiveStoreB_Returns401()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", _inactiveStoreId));
 
@@ -115,6 +118,7 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
     public async Task GetAll_WithManagerTokenWithoutStoreClaim_Returns403()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager"));
 
@@ -130,6 +134,7 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
     public async Task GetAll_WithClaimForMissingStore_Returns401()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", Guid.NewGuid()));
 

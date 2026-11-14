@@ -1,6 +1,7 @@
 using ArggonStores.Application.Cart;
 using ArggonStores.Application.Export;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Api.RateLimiting;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Tenancy;
@@ -11,6 +12,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Common;
@@ -81,6 +83,10 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
             services.AddDbContext<PosDbContext>(options =>
                 options.UseNpgsql(_connectionString));
             services.AddScoped<IStoreRepository, StoreRepository>();
+            // Test seam: classes that share one host across tests claim a partition per
+            // test through X-Test-Partition, so their rate-limit budgets stay per-test.
+            services.RemoveAll<IRateLimitPartitionKeyResolver>();
+            services.AddSingleton<IRateLimitPartitionKeyResolver, TestRateLimitPartitionKeyResolver>();
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<IProductRepository, ProductRepository>();
             services.AddScoped<IProductImageRepository, ProductImageRepository>();

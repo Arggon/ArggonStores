@@ -41,12 +41,13 @@ public class CatalogMutationBumpsVersionTests : IClassFixture<PostgreSqlDatabase
     public CatalogMutationBumpsVersionTests(PostgreSqlDatabaseFixture<CatalogMutationBumpsVersionTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         SetManagerAuth();
 
         await _fixture.ResetDatabaseAsync();
@@ -57,7 +58,6 @@ public class CatalogMutationBumpsVersionTests : IClassFixture<PostgreSqlDatabase
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]
