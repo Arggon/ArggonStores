@@ -9,6 +9,7 @@ using ArggonStores.Shared.Auth;
 using ArggonStores.Shared.Payment;
 using ArggonStores.Shared.Products;
 using ErrorOr;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Application.Auth;
 
@@ -35,6 +36,7 @@ public class CustomerAccountService : ICustomerAccountService
 
     private readonly ICustomerRepository _customerRepository;
     private readonly IOrderRepository _orderRepository;
+    private readonly ICartRepository _cartRepository;
     private readonly IStoreRepository _storeRepository;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenGenerator _tokenGenerator;
@@ -42,27 +44,32 @@ public class CustomerAccountService : ICustomerAccountService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPaymentService _paymentService;
     private readonly ITenantContext _tenantContext;
+    private readonly ILogger<CustomerAccountService> _logger;
 
     public CustomerAccountService(
         ICustomerRepository customerRepository,
         IOrderRepository orderRepository,
         IStoreRepository storeRepository,
+        ICartRepository cartRepository,
         IPasswordHasher passwordHasher,
         ITokenGenerator tokenGenerator,
         IRefreshTokenService refreshTokenService,
         IUnitOfWork unitOfWork,
         IPaymentService paymentService,
-        ITenantContext tenantContext)
+        ITenantContext tenantContext,
+        ILogger<CustomerAccountService> logger)
     {
         _customerRepository = customerRepository;
         _orderRepository = orderRepository;
         _storeRepository = storeRepository;
+        _cartRepository = cartRepository;
         _passwordHasher = passwordHasher;
         _tokenGenerator = tokenGenerator;
         _refreshTokenService = refreshTokenService;
         _unitOfWork = unitOfWork;
         _paymentService = paymentService;
         _tenantContext = tenantContext;
+        _logger = logger;
     }
 
     public async Task<ErrorOr<CustomerAuthResult>> RegisterAsync(CustomerRegisterRequest request, string? deviceFingerprint = null, CancellationToken cancellationToken = default)
@@ -627,5 +634,138 @@ public class CustomerAccountService : ICustomerAccountService
         return password.Length >= 8
             && password.Any(char.IsLetter)
             && password.Any(char.IsDigit);
+    }
+
+    // ── Data-subject rights (Ley 25.326 arts. 14-16, #742) ──
+
+    public async Task<ErrorOr<CustomerDataExportDto>> ExportDataAsync(Guid customerId, CancellationToken cancellationToken = default)
+    {
+        var customer = await _customerRepository.GetWithAddressesAsync(customerId, cancellationToken);
+        if (customer is null || !customer.IsActive)
+            return Error.NotFound("Customer.NotFound", "Customer not found.");
+
+        // Cross-store read: customer JWTs carry no StoreId (same platform scope as the
+        // cross-store order history list).
+        List<EcommerceOrder> orders;
+        using (_tenantContext.RunAsPlatform("customer-data-export"))
+        {
+            orders = await _orderRepository.GetByCustomerForExportAsync(customerId, cancellationToken);
+        }
+
+        var storesById = new Dictionary<Guid, Store>();
+        foreach (var storeId in orders.Select(o => o.StoreId).Distinct())
+        {
+            var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
+            if (store is not null)
+            {
+                storesById[storeId] = store;
+            }
+        }
+
+        return new CustomerDataExportDto
+        {
+            GeneratedAt = DateTime.UtcNow,
+            Account = new CustomerDataExportAccountDto
+            {
+                Id = customer.Id,
+                FullName = customer.FullName,
+                Email = customer.Email,
+                Phone = customer.Phone,
+                CreatedAt = customer.CreatedAt
+            },
+            Addresses = customer.Addresses
+                .OrderByDescending(a => a.IsDefault)
+                .ThenBy(a => a.Label)
+                .Select(a => new CustomerDataExportAddressDto
+                {
+                    Label = a.Label,
+                    Line1 = a.Line1,
+                    Line2 = a.Line2,
+                    City = a.City,
+                    StateOrProvince = a.StateOrProvince,
+                    PostalCode = a.PostalCode,
+                    IsDefault = a.IsDefault
+                })
+                .ToList(),
+            Orders = orders.Select(o => new CustomerDataExportOrderDto
+            {
+                OrderId = o.Id,
+                StoreName = storesById.TryGetValue(o.StoreId, out var store) ? store.Name : string.Empty,
+                Status = o.Status.ToString(),
+                PaymentStatus = o.PaymentStatus.ToString(),
+                PaymentMethod = o.PaymentMethod.ToString(),
+                FulfillmentMethod = o.FulfillmentMethod.ToString(),
+                SubTotal = o.SubTotal,
+                TaxTotal = o.TaxTotal,
+                Total = o.Total,
+                CreatedAt = o.CreatedAt,
+                PaidAt = o.PaidAt,
+                ShippingAddressLine1 = o.ShippingAddressLine1,
+                ShippingAddressLine2 = o.ShippingAddressLine2,
+                City = o.City,
+                StateOrProvince = o.StateOrProvince,
+                PostalCode = o.PostalCode,
+                Notes = o.Notes,
+                Items = o.Items.Select(i => new CustomerDataExportOrderItemDto
+                {
+                    ProductName = i.ProductName,
+                    Quantity = i.Quantity,
+                    UnitPrice = i.UnitPrice,
+                    LineTotal = i.LineTotal
+                }).ToList()
+            }).ToList()
+        };
+    }
+
+    public async Task<ErrorOr<Success>> DeleteAccountAsync(Guid customerId, CustomerDeleteAccountRequest request, CancellationToken cancellationToken = default)
+    {
+        var customer = await _customerRepository.GetWithAddressesAsync(customerId, cancellationToken);
+        if (customer is null || !customer.IsActive)
+            return Error.NotFound("Customer.NotFound", "Customer not found.");
+
+        var password = request.Password ?? string.Empty;
+        if (password.Length == 0 || !_passwordHasher.Verify(password, customer.PasswordHash))
+            return Error.Validation("Customer.Password", "La contraseña actual es incorrecta.");
+
+        var confirmation = (request.Confirmation ?? string.Empty).Trim();
+        if (!string.Equals(confirmation, customer.Email, StringComparison.OrdinalIgnoreCase))
+            return Error.Validation("Customer.Confirmation", "Escribí el email de la cuenta para confirmar la eliminación.");
+
+        List<EcommerceOrder> orders;
+        using (_tenantContext.RunAsPlatform("customer-account-delete"))
+        {
+            orders = await _orderRepository.GetByCustomerForAnonymizationAsync(customerId, cancellationToken);
+        }
+
+        // Suppression does not proceed while the account still has obligations in flight
+        // (Ley 25.326 art. 16.5): the buyer cannot walk away from an unpaid/undelivered order.
+        if (orders.Any(o => o.Status is EcommerceOrderStatus.PendingPayment or EcommerceOrderStatus.Paid))
+            return Error.Conflict("Customer.ActiveOrders", "Tenés pedidos en curso. Esperá a que se completen o se cancelen antes de eliminar la cuenta.");
+
+        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            customer.Anonymize();
+            _customerRepository.Update(customer);
+
+            foreach (var order in orders)
+            {
+                order.AnonymizeCustomerData();
+            }
+
+            await _customerRepository.RemoveAddressesAsync(customerId, ct);
+
+            using (_tenantContext.RunAsPlatform("customer-account-delete"))
+            {
+                await _cartRepository.AnonymizeCustomerCartsAsync(customerId, ct);
+            }
+
+            await _unitOfWork.SaveChangesAsync(ct);
+            return true;
+        }, cancellationToken);
+
+        await _refreshTokenService.RevokeAllForCustomerAsync(customerId, cancellationToken);
+
+        _logger.LogInformation("Customer account deleted and anonymized (CustomerId {CustomerId}).", customerId);
+        return Result.Success;
     }
 }

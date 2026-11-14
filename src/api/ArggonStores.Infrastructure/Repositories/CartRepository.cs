@@ -46,6 +46,19 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
         await _context.EcommerceCartItems.AddRangeAsync(items, cancellationToken);
     }
 
+    public async Task AnonymizeCustomerCartsAsync(Guid customerId, CancellationToken cancellationToken = default)
+    {
+        // Set-based update: carts may belong to several stores and the account-deletion
+        // path does not need them tracked. Nothing financial lives on the cart row.
+        var now = DateTime.UtcNow;
+        await _context.EcommerceCarts
+            .Where(c => c.CustomerId == customerId)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(c => c.CustomerId, (Guid?)null)
+                .SetProperty(c => c.CustomerEmail, (string?)null)
+                .SetProperty(c => c.UpdatedAt, now), cancellationToken);
+    }
+
     public async Task<bool> TryUpdateWithVersionAsync(
         Guid cartId,
         uint expectedVersion,

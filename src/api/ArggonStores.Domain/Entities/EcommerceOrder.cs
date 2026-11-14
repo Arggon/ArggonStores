@@ -327,6 +327,26 @@ public class EcommerceOrder : ITenantScoped
             _ => throw new InvalidStatusException("Unsupported payment status value.")
         };
     }
+    /// <summary>
+    /// Strips the buyer identity from the order when the shopper account is deleted
+    /// (Ley 25.326 art. 16). Financial/order-of-sale data stays for the merchant's and the
+    /// platform's legal retention duties; the guest order token is revoked.
+    /// </summary>
+    public void AnonymizeCustomerData()
+    {
+        CustomerId = null;
+        CustomerName = "Cliente eliminado";
+        CustomerEmail = $"deleted-{Id:N}@deleted.arggonstores.invalid";
+        CustomerPhone = null;
+        ShippingAddressLine1 = null;
+        ShippingAddressLine2 = null;
+        City = null;
+        StateOrProvince = null;
+        PostalCode = null;
+        Notes = null;
+        OrderToken = null;
+        UpdatedAt = DateTime.UtcNow;
+    }
 }
 
 public class EcommerceOrderItem

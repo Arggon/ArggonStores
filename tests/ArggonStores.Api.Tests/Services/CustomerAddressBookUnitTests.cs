@@ -34,12 +34,14 @@ public class CustomerAddressBookUnitTests
             _customerRepository.Object,
             Mock.Of<IOrderRepository>(),
             Mock.Of<IStoreRepository>(),
+            Mock.Of<ICartRepository>(),
             Mock.Of<IPasswordHasher>(),
             Mock.Of<ITokenGenerator>(),
             Mock.Of<IRefreshTokenService>(),
             _unitOfWork.Object,
             Mock.Of<ArggonStores.Application.Payments.IPaymentService>(),
-            CreateNoOpTenantContext());
+            CreateNoOpTenantContext(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<CustomerAccountService>.Instance);
     }
 
     private static ITenantContext CreateNoOpTenantContext()

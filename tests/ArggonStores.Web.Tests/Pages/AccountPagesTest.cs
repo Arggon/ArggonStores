@@ -75,6 +75,25 @@ public class AccountPagesTest : BunitContext
         CreatedAt = DateTimeOffset.Parse("2026-09-01T12:00:00Z")
     };
 
+    [Fact]
+    public void Profile_ShowsDataRightsControls_WhenAuthenticated()
+    {
+        // #742: right of access (JSON export) and right of suppression (account delete)
+        // must be reachable from the profile page.
+        SetupAuthenticated();
+        var cut = Render<MyProfile>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.NotNull(cut.Find("[data-testid='account-data-rights']"));
+            Assert.NotNull(cut.Find("[data-testid='export-data']"));
+            Assert.NotNull(cut.Find("[data-testid='account-delete']"));
+            Assert.NotNull(cut.Find("[data-testid='delete-password']"));
+            Assert.NotNull(cut.Find("[data-testid='delete-confirmation']"));
+            Assert.NotNull(cut.Find("[data-testid='delete-account']"));
+        });
+    }
+
     // ── 3.4 auth gate ──
 
     [Fact]
