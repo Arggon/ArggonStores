@@ -76,18 +76,21 @@ El detalle campo a campo de qué es obligatorio u opcional para el deber de info
 
 ## A.6 Subencargados
 
-> **TODO (abogado): aprobar antes de publicar — esta revisión es un borrador y NO está aprobada legalmente.** Cambio técnico de esta revisión: la fila de Microsoft Azure nombra los sitios públicos `arggonstores.com` y `api.arggonstores.com`.
+> **TODO (abogado): aprobar antes de publicar — esta revisión es un borrador y NO está aprobada legalmente.** Cambio técnico de esta revisión: la fila de Microsoft Azure nombra los sitios públicos `arggonstores.com` y `api.arggonstores.com`; se agrega Cloudflare Email Routing como subencargado y la tabla de transferencias internacionales del §A.7.
 
 El Comercio autoriza los siguientes subencargados actuales:
 
 | Subencargado | Función | Ubicación / nota |
 |---|---|---|
 | **Mercado Pago** (MercadoLibre) | Procesamiento de pagos de compradores hacia la cuenta del Comercio; vinculación por tienda; avisos de pago | Argentina / infraestructura de Mercado Pago. ArggonStores no almacena número de tarjeta ni código de seguridad. |
-| **Microsoft Azure** | Alojamiento (aplicación, base de datos y contenedores). Sitios públicos: **https://arggonstores.com** (tienda / POS, Azure Static Web Apps) y **https://api.arggonstores.com** (API pública, Azure Container Apps); el hostname interno de Container Apps (`*.brazilsouth.azurecontainerapps.io`) es solo un detalle técnico. Regiones de producción: **Brazil South** (Brasil) para la aplicación/contenedores y **Chile Central** (Chile) para la base de datos PostgreSQL (ADR-0013) | Brasil **no** figura en la lista argentina de países con nivel adecuado. Transferencia internacional (art. 12): este Anexo, las cláusulas de la Res. AAIP 198/2023 y/o de la Disp. 60-E/2016 Anexo II, junto al acuerdo de tratamiento de datos de Microsoft aplicable al alojamiento. |
+| **Microsoft Azure** | Alojamiento (aplicación, base de datos y contenedores). Sitios públicos: **https://arggonstores.com** (tienda / POS, Azure Static Web Apps) y **https://api.arggonstores.com** (API pública, Azure Container Apps); el hostname interno de Container Apps (`*.brazilsouth.azurecontainerapps.io`) es solo un detalle técnico. Regiones de producción: **Brazil South** (Brasil) para la aplicación/contenedores y **Chile Central** (Chile) para la base de datos PostgreSQL (ADR-0013) | Ni Brasil ni Chile figuran en la lista argentina de países con nivel adecuado. Transferencia internacional (art. 12): este Anexo, las cláusulas de la Res. AAIP 198/2023 y/o de la Disp. 60-E/2016 Anexo II, junto al acuerdo de tratamiento de datos de Microsoft aplicable al alojamiento. |
+| **Cloudflare** (Email Routing) | Recepción y reenvío del correo de los alias públicos `hola@arggonstores.com` y `security@arggonstores.com` (no se usa para correo de compradores) | Estados Unidos / infraestructura de Cloudflare. Transferencia internacional (art. 12): este Anexo, las cláusulas de la Res. AAIP 198/2023 y/o de la Disp. 60-E/2016 Anexo II, junto con los términos de tratamiento de datos de Cloudflare aplicables al servicio. |
 
 Si en el futuro ArggonStores incorpora un proveedor de correo transaccional u otro subencargado materialmente nuevo, lo agregará a esta lista con el aviso previo de este apartado.
 
-ArggonStores avisará al Comercio **por correo electrónico** a la dirección registrada, con una antelación de **al menos quince (15) días corridos**, antes de incorporar un subencargado materialmente nuevo, con derecho a oponerse por motivos fundados en protección de datos. Si El Comercio se opone de forma fundada y no hay alternativa razonable, podrá darse de baja sin recargo conforme a los Términos.
+Hoy no hay envío de correo transaccional habilitado. Cuando se habilite (ACS/Microsoft) se incorporará como subencargado con el aviso previo de este apartado.
+
+ArggonStores avisará al Comercio **por correo electrónico** a la dirección registrada —y, mientras el canal de envío transaccional no esté habilitado, mediante **aviso destacado en la aplicación**—, con una antelación de **al menos quince (15) días corridos**, antes de incorporar un subencargado materialmente nuevo, con derecho a oponerse por motivos fundados en protección de datos. Si El Comercio se opone de forma fundada y no hay alternativa razonable, podrá darse de baja sin recargo conforme a los Términos.
 
 ---
 
@@ -95,7 +98,18 @@ ArggonStores avisará al Comercio **por correo electrónico** a la dirección re
 
 7.1. El alojamiento en Azure (Brazil South para la aplicación/contenedores; Chile Central para la base de datos PostgreSQL desde ADR-0013) implica transferencia internacional de los datos del encargo.
 
-7.2. Mecanismos previstos (provisionales, sujetos a revisión profesional antes de la publicación): (a) aceptación de este Anexo por El Comercio; (b) cláusulas contractuales tipo de la **Disp. DNPDP 60-E/2016 Anexo II** (prestación de servicios) y/o cláusulas modelo de la **Res. AAIP 198/2023** (que no derogan la Disp. 60-E/2016); (c) acuerdo de tratamiento de datos de Microsoft aplicable al alojamiento.
+7.2. Mecanismos previstos (provisionales, sujetos a revisión profesional antes de la publicación): (a) aceptación de este Anexo por El Comercio; (b) cláusulas contractuales tipo de la **Disp. DNPDP 60-E/2016 Anexo II** (prestación de servicios) y/o cláusulas modelo de la **Res. AAIP 198/2023** (que no derogan la Disp. 60-E/2016); (c) acuerdo de tratamiento de datos de Microsoft aplicable al alojamiento; (d) términos de tratamiento de datos de Cloudflare aplicables a Email Routing (EE.UU.).
+
+7.2 bis. La adopción/firma de las cláusulas modelo con cada importador y, si correspondiera, su presentación ante la AAIP (Disp. 60-E/2016 art. 2) es un paso pendiente de revisión profesional.
+
+7.2 ter. Destinos y mecanismo previsto:
+
+| País destino | Proveedor / servicio | Mecanismo previsto |
+|---|---|---|
+| **Brasil** | Microsoft Azure — aplicación y contenedores | Disp. DNPDP 60-E/2016 Anexo II y/o Res. AAIP 198/2023 + acuerdo de tratamiento de Microsoft |
+| **Chile** | Microsoft Azure — base de datos PostgreSQL | ídem |
+| **Estados Unidos** | Cloudflare Email Routing (`hola@`/`security@`) | Res. AAIP 198/2023 y/o Disp. 60-E/2016 Anexo II + términos de Cloudflare |
+| *(futuro)* Estados Unidos | ACS / correo transaccional Microsoft | a definir antes de habilitarlo |
 
 7.3. El respaldo geográficamente redundante de la base de datos en producción **no está habilitado**. La aplicación/contenedores permanecen en **Brazil South**; la base de datos PostgreSQL está en **Chile Central** (ADR-0013). Si en el futuro se habilita un respaldo geográfico, deberá listarse aquí antes de activarlo y avisarse a El Comercio como cambio de subencargado o de transferencia.
 
@@ -121,7 +135,7 @@ ArggonStores avisará al Comercio **por correo electrónico** a la dirección re
 
 ArggonStores asistirá al Comercio, en la medida de las funciones del producto, para atender pedidos de acceso, rectificación y eliminación (Ley 25.326 arts. 14–16) relativos a datos tratados bajo este Anexo. Los plazos legales de respuesta frente al titular siguen siendo del **Responsable** (El Comercio), salvo que la ley atribuya deber propio al encargado.
 
-Canal de la Plataforma para coordinar: `/contact` (se publicará una dirección de correo de privacidad cuando esté disponible).
+Canal de la Plataforma para coordinar: **hola@arggonstores.com** y `/contact`; para incidentes de seguridad, **security@arggonstores.com**.
 
 ---
 

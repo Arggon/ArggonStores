@@ -134,19 +134,19 @@
     "dtype": 2,
     "locale": "es-AR",
     "version": "2026-11-13-draft-4",
-    "sha": "d7a1d33ff0789edbfee8e1ef16d12a9406ae152355e45b792d7b6df6c8d3a5db",
+    "sha": "9afc2d9200ae1fdb4a119bbd95b7c97c81a30a086392e6acb47856d6a02c2830",
     "file": "es-AR_dpa_2026-11-13-draft-4.md",
     "id": "9e9fddba-0dca-4966-afdd-7a3850ceb366",
-    "bytes": 15420
+    "bytes": 17157
   },
   {
     "name": "Dpa",
     "dtype": 2,
     "locale": "en",
     "version": "2026-11-13-draft-4",
-    "sha": "948e86a913857616bb81ce7342918336d95ca55bc6f44b90e4163ef10ac3598d",
+    "sha": "7a3c6558972debc6a3d3d622f80b79f2a845705fb937c5320f76c80164209f2f",
     "file": "en_dpa_2026-11-13-draft-4.md",
     "id": "11abfa58-1de7-4f2b-90a9-d5f7707bc88e",
-    "bytes": 13426
+    "bytes": 15083
   }
 ]

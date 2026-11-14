@@ -172,8 +172,8 @@ internal static class MerchantAgreementDocumentSeed
 
     private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] DpaDraft4 =
     [
-        (new Guid("9e9fddba-0dca-4966-afdd-7a3850ceb366"), 2, "es-AR", "2026-11-13-draft-4", "d7a1d33ff0789edbfee8e1ef16d12a9406ae152355e45b792d7b6df6c8d3a5db", "es-AR_dpa_2026-11-13-draft-4.md"),
-        (new Guid("11abfa58-1de7-4f2b-90a9-d5f7707bc88e"), 2, "en", "2026-11-13-draft-4", "948e86a913857616bb81ce7342918336d95ca55bc6f44b90e4163ef10ac3598d", "en_dpa_2026-11-13-draft-4.md"),
+        (new Guid("9e9fddba-0dca-4966-afdd-7a3850ceb366"), 2, "es-AR", "2026-11-13-draft-4", "9afc2d9200ae1fdb4a119bbd95b7c97c81a30a086392e6acb47856d6a02c2830", "es-AR_dpa_2026-11-13-draft-4.md"),
+        (new Guid("11abfa58-1de7-4f2b-90a9-d5f7707bc88e"), 2, "en", "2026-11-13-draft-4", "7a3c6558972debc6a3d3d622f80b79f2a845705fb937c5320f76c80164209f2f", "en_dpa_2026-11-13-draft-4.md"),
     ];
 
     private static readonly DateTime PublishedAtUtcDpaDraft4 = new(2026, 11, 13, 15, 0, 0, DateTimeKind.Utc);
