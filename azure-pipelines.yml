@@ -19,8 +19,10 @@
 # arggonstores-prod-azure 13 Approval, plus Branch control 4; variable group
 # arggonstores-prod 14 Approval, plus Branch control 6). PRs never deploy.
 # dev push: CI stage only (post-merge signal on the integration branch). The deploy
-# stage's condition requires refs/heads/master, and pr_result (master-reuse) is
-# master-only, so a dev push always runs the full ci + e2e and never deploys.
+# stage's condition requires refs/heads/master, so a dev push never deploys.
+# Like a master push, a dev push whose tree a green PR build already tested reuses
+# that result (`pr-result`) and skips the duplicate full ci + e2e
+# (task-ci-reuse-pr-result-on-dev-pushes); any doubt runs everything.
 # #820: manual-run ack for the #734 migrations gate (Run pipeline > parameters). Only for
 # releases whose migrations were applied by hand (skips the bundle step). Normal manual master deploys never need it: the bundle step sets the gate.
 # Exclusive lock on the `production` environment = check 15 (ArggonManager/docs/azure-deploy.md,
@@ -281,15 +283,16 @@ stages:
         - bash: ./scripts/ci/bicep-build-postgres-chile.sh
           displayName: Build + lint infra/postgres-chile bicep (compile-only, no deploy, ADR-0013)
 
-    # Master push only: reuse the CI result of the PR build that already tested
-    # this exact tree (task-ci-master-reuse-pr-result). Every doubt answers
-    # reused=false and the full ci + e2e run as before; the deploy stage and its
-    # `production` approval are unchanged. Logic and guarantees:
-    # scripts/ci/reuse-pr-result.sh. Skipped (and so never reused) on PR builds.
+    # Master and dev pushes: reuse the CI result of the PR build that already
+    # tested this exact tree (task-ci-master-reuse-pr-result; dev since
+    # task-ci-reuse-pr-result-on-dev-pushes). Every doubt answers reused=false
+    # and the full ci + e2e run as before; the deploy stage and its `production`
+    # approval are unchanged. Logic and guarantees: scripts/ci/reuse-pr-result.sh.
+    # Skipped (and so never reused) on PR builds and manual runs.
     - job: pr_result
       displayName: pr-result
-      # Only automatic master pushes; a manual run (Build.Reason Manual) always re-tests.
-      condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), in(variables['Build.Reason'], 'IndividualCI', 'BatchedCI'))
+      # Only automatic master/dev pushes; a manual run (Build.Reason Manual) always re-tests.
+      condition: and(succeeded(), in(variables['Build.SourceBranch'], 'refs/heads/master', 'refs/heads/dev'), in(variables['Build.Reason'], 'IndividualCI', 'BatchedCI'))
       timeoutInMinutes: 5
       steps:
         - checkout: self
@@ -301,6 +304,10 @@ stages:
           displayName: Was this exact tree already tested by a PR build?
           env:
             SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+            # Branch the push landed on, e.g. refs/heads/dev (the script strips
+            # the refs/heads/ prefix). A dev push only reuses a PR build whose
+            # target is dev; a master push only one whose target is master.
+            REUSE_TARGET_BRANCH: $(Build.SourceBranch)
 
     - job: ci
       displayName: ci
@@ -578,6 +585,8 @@ stages:
           continueOnError: true
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), eq(variables['Agent.IsSelfHosted'], '1'))
         # Transient-flake safety net (#260): one retry of the whole test script.
+        # The Build step above already compiled the test projects, so both suites
+        # run with --no-build: no duplicate MSBuild work and no extra restore.
         - bash: |
             set -euo pipefail
             # Start each attempt from a clean slate so the coverage gate only
@@ -586,11 +595,14 @@ stages:
             # #912: TRX per project in the agent temp dir (cleared per attempt, so a retry publishes
             # only its own run). An absolute LogFileName keeps coverage in tests/*/TestResults.
             trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"
-            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --settings coverlet.runsettings --logger "trx;LogFileName=$trx/api.trx" ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
-            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --settings coverlet.runsettings --logger "trx;LogFileName=$trx/web.trx" ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
-          displayName: Test  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off master reuse
+            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --logger "trx;LogFileName=$trx/api.trx"
+            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --logger "trx;LogFileName=$trx/web.trx"
+          displayName: Test  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off tree reuse
           retryCountOnTaskFailure: 1
-          timeoutInMinutes: 30
+          # Tail guard (#833 review): the two attempts of a healthy run take
+          # ~15 min (6-8 min each); 20 min turns a hang into a bounded failure
+          # instead of burning the old 30-min budget. The 55-min job cap stays.
+          timeoutInMinutes: 20
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         # Api.Tests starts a shared postgres:16 via Testcontainers (SharedPostgreSqlContainer).
         # Ryuk often cannot reap it on the bridge-networked DooD agent (pc-2), and the static
@@ -813,7 +825,7 @@ stages:
               scripts/ci/playwright-chromium-ready.sh --verify-libs "$1/.playwright/package/browsers.json" "$PLAYWRIGHT_BROWSERS_PATH" >/dev/null 2>&1 \
                 || pwsh "$1/playwright.ps1" install-deps chromium
               exec dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$2/e2e.trx"' _ "$pw" "$trx"
-          displayName: Run E2E tests  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off master reuse
+          displayName: Run E2E tests  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off tree reuse
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))

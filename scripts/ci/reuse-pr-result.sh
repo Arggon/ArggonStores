@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Decide whether a master push may reuse the CI result of the PR build that
-# already tested the exact same tree (task-ci-master-reuse-pr-result).
+# Decide whether a merge push (master, or dev since
+# task-ci-reuse-pr-result-on-dev-pushes) may reuse the CI result of the PR build
+# that already tested the exact same tree (task-ci-master-reuse-pr-result).
 #
 # Prints reused=true|false and, on a match, the PR build id, as Azure Pipelines
 # output variables (step name `match` in azure-pipelines.yml):
@@ -12,8 +13,8 @@
 # these hold:
 #   1. HEAD is a two-parent merge commit (a GitHub "merge" of a PR).
 #   2. The most recent COMPLETED pull-request build of this pipeline whose PR
-#      head is HEAD^2, whose target is master and whose source is NOT a fork
-#      (triggerInfo pr.isFork must be exactly "False") SUCCEEDED.
+#      head is HEAD^2, whose target is REUSE_TARGET_BRANCH and whose source is
+#      NOT a fork (triggerInfo pr.isFork must be exactly "False") SUCCEEDED.
 #   3. That build's tested commit (the refs/pull/N/merge commit) has exactly
 #      the same git tree as HEAD, so the code, tests and this pipeline file are
 #      byte-identical to what was tested. The PR build records that tree as the
@@ -30,7 +31,11 @@
 #
 # Env (predefined pipeline variables, mapped by Azure Pipelines):
 #   SYSTEM_ACCESSTOKEN (mapped explicitly), SYSTEM_COLLECTIONURI,
-#   SYSTEM_TEAMPROJECTID, SYSTEM_DEFINITIONID. Optional: REUSE_HEAD (default HEAD).
+#   SYSTEM_TEAMPROJECTID, SYSTEM_DEFINITIONID.
+#   Optional: REUSE_HEAD (default HEAD) and REUSE_TARGET_BRANCH (default
+#   "master"; the branch HEAD was pushed into, e.g. "dev"). A "refs/heads/"
+#   prefix is accepted and stripped, so the pipeline can pass
+#   $(Build.SourceBranch) directly.
 set -uo pipefail
 
 decide() {
@@ -41,6 +46,10 @@ decide() {
 }
 
 head_ref="${REUSE_HEAD:-HEAD}"
+# The branch HEAD was pushed into. Normalize so `refs/heads/dev` and `dev` are
+# the same target; default master keeps the original behavior for older callers.
+target_branch="${REUSE_TARGET_BRANCH:-master}"
+target_branch="${target_branch#refs/heads/}"
 for v in SYSTEM_ACCESSTOKEN SYSTEM_COLLECTIONURI SYSTEM_TEAMPROJECTID SYSTEM_DEFINITIONID; do
   [ -n "${!v:-}" ] || decide false "" "missing $v"
 done
@@ -64,14 +73,14 @@ builds="$(get "${api}/builds?definitions=${SYSTEM_DEFINITIONID}&reasonFilter=pul
 printf '%s' "$builds" | jq -e '.value | type == "array"' >/dev/null 2>&1 \
   || decide false "" "build list API returned no build list (auth or permissions?)"
 
-# Most recent completed PR build for this exact PR head targeting master.
-candidate="$(printf '%s' "$builds" | jq -c --arg sha "$pr_head" '
+# Most recent completed PR build for this exact PR head targeting $target_branch.
+candidate="$(printf '%s' "$builds" | jq -c --arg sha "$pr_head" --arg target "$target_branch" '
   [ .value[]
     | select(.triggerInfo["pr.sourceSha"] == $sha)
     | select(.triggerInfo["pr.isFork"] == "False")
-    | select((.parameters // "{}" | fromjson | .["system.pullRequest.targetBranch"]) == "master")
+    | select((.parameters // "{}" | fromjson | .["system.pullRequest.targetBranch"]) == $target)
   ] | first // empty' 2>/dev/null)"
-[ -n "$candidate" ] || decide false "" "no completed non-fork PR build of $pr_head into master"
+[ -n "$candidate" ] || decide false "" "no completed non-fork PR build of $pr_head into $target_branch"
 
 build_id="$(printf '%s' "$candidate" | jq -r '.id')"
 result="$(printf '%s' "$candidate" | jq -r '.result')"
@@ -88,7 +97,7 @@ if git cat-file -e "${tested_sha}^{commit}" 2>/dev/null; then
   [ "$local_tree" = "$tested_tree" ] || decide false "" "PR build $build_id tag says $tested_tree but $tested_sha has tree $local_tree"
 fi
 [ "$tested_tree" = "$head_tree" ] \
-  || decide false "" "tree differs from PR build $build_id ($tested_tree vs $head_tree): master moved after that build"
+  || decide false "" "tree differs from PR build $build_id ($tested_tree vs $head_tree): $target_branch moved after that build"
 
 # And the suites must have actually run and passed there.
 timeline="$(get "${api}/builds/${build_id}/timeline?api-version=7.1")" || decide false "" "timeline API failed"
