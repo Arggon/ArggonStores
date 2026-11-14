@@ -2,7 +2,7 @@
 
 > **Borrador — no vigente en producción.** Este documento es un texto marco informativo y está **sujeto a revisión de un abogado matriculado**. No publica ni vincula hasta que Legal lo revise y se apruebe para publicación.
 >
-> Versión de borrador: `2026-11-02-draft-3`. Última actualización del borrador: 02/11/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-11-14-draft-4`. Última actualización del borrador: 14/11/2026 (America/Buenos_Aires).
 >
 > El Anexo A (encargado de tratamiento) se publica en `/dpa`.
 
@@ -25,11 +25,11 @@
 
 ---
 
-## 1. Objeto
+## 1. Objeto y documentos
 
 Este Acuerdo regula la relación entre ArggonStores y El Comercio por el uso de la plataforma SaaS (punto de venta, gestión de tienda, tienda en línea y marketplace) y la suscripción asociada.
 
-Los **Términos y condiciones** y la **Política de privacidad** publicados en `/terms` y `/privacy` forman parte del marco contractual con El Comercio en lo que no se oponga a este Acuerdo. En materia de datos personales de clientes finales del Comercio, prevalece el Anexo A publicado en `/dpa`.
+**Mapa de documentos.** (a) este **Acuerdo con el Comercio** (Términos para Comercios) es el documento que El Comercio acepta en el alta (clickwrap); (b) los **Términos del Marketplace** publicados en `/terms` regulan el uso del marketplace por compradores y completan esta relación en lo que no se oponga a este Acuerdo; (c) el **Anexo A (DPA)** publicado en `/dpa` regula el tratamiento de datos personales y prevalece en esa materia; (d) la **Política de privacidad** publicada en `/privacy` informa el tratamiento de datos de la Plataforma como responsable.
 
 ---
 
@@ -40,6 +40,8 @@ Los **Términos y condiciones** y la **Política de privacidad** publicados en `
 2.2. Los pagos de los compradores por mercadería del Comercio se acreditan en la cuenta de Mercado Pago **del Comercio** (autorización OAuth / marketplace). **ArggonStores no custodia, cobra ni liquida el producido de esas ventas** y no cobra comisión porcentual sobre ellas (cuota mensual fija de suscripción SaaS, según los Términos).
 
 2.3. Las cuotas de suscripción SaaS son un cobro separado hacia la cuenta de Mercado Pago de la Plataforma.
+
+2.4. **Contratación B2B.** El Comercio contrata este Acuerdo para su actividad comercial como empresa o profesional, no como consumidor final (Ley 24.240 art. 1; la Disp. 954/2025 excluye los servicios integrados en procesos de comercialización o prestación a terceros). Las normas imperativas que reconozcan derechos de consumidor se respetan; las facilidades de baja y arrepentimiento previstas en este Acuerdo y en los Términos del Marketplace se otorgan, además, voluntariamente en cuanto excedan el mínimo legal.
 
 ---
 
@@ -96,6 +98,16 @@ El detalle de instrucciones, seguridad, subencargados, conservación y fin del e
 ## 8. Ley aplicable y jurisdicción
 
 Salvo disposición en contrario de los Términos vigentes, se aplica la ley de la República Argentina y los tribunales de la Provincia de Córdoba (alineado con `/terms`), sin perjuicio de los derechos irrenunciables del consumidor.
+
+---
+
+## 9. Modificaciones y notificaciones
+
+9.1. ArggonStores puede modificar este Acuerdo y su Anexo A por cambios normativos, técnicos, de producto o de negocio. Publicará la nueva versión y notificará los cambios materiales por correo electrónico a la dirección registrada y/o mediante aviso destacado en la aplicación.
+
+9.2. Los cambios materiales requieren la aceptación de la nueva versión en el alta o al ingresar; si El Comercio no la acepta, puede dar de baja el servicio sin cargo. Los cambios no materiales rigen desde su publicación.
+
+9.3. Las notificaciones contractuales se cursan a la dirección de correo registrada por El Comercio y, mientras el canal de envío transaccional no esté habilitado, también mediante aviso destacado en la aplicación. El Comercio debe mantener actualizada su dirección de contacto.
 
 ---
 

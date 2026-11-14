@@ -212,6 +212,47 @@ internal static class MerchantAgreementDocumentSeed
         }
     }
 
+    private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] TermsDraft4 =
+    [
+        (new Guid("8afa2c92-6a74-49e2-8476-2aa0585459dc"), 1, "es-AR", "2026-11-14-draft-4", "e0bb7a2bfc555e1fec19cedd877273a390e1877cbd8b84de78eb2b02cd05e36a", "es-AR_terms_2026-11-14-draft-4.md"),
+        (new Guid("5512f490-2986-4a45-b867-11fc04b9265a"), 1, "en", "2026-11-14-draft-4", "6519770498c29aa0e98a9e9bb3c52355b5fae67ad8fc3cb06cbea02662d04e48", "en_terms_2026-11-14-draft-4.md"),
+    ];
+
+    private static readonly DateTime PublishedAtUtcTermsDraft4 = new(2026, 11, 14, 12, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>
+    /// Append-only Terms bump for draft-4 (contract coherence: document map + B2B framing +
+    /// change/notice clause). Draft text: counsel approval pending and the publication gate stays
+    /// closed. Does not touch the earlier Terms rows.
+    /// </summary>
+    public static void InsertTermsDraft4(MigrationBuilder migrationBuilder)
+    {
+        var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
+        foreach (var row in TermsDraft4)
+        {
+            var resourceName = asm.GetManifestResourceNames()
+                .Single(n => n.EndsWith(row.File, StringComparison.Ordinal));
+            using var stream = asm.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {row.File}");
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var actual = MerchantAgreementDocument.ComputeSha256Hex(bytes);
+            if (!string.Equals(actual, row.Sha256, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
+            }
+
+            var body = Encoding.UTF8.GetString(bytes);
+
+            migrationBuilder.InsertData(
+                table: "MerchantAgreementDocuments",
+                columns: ["Id", "DocumentType", "Version", "Locale", "Sha256", "BodyText", "PublishedAtUtc"],
+                values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtcTermsDraft4]);
+        }
+    }
+
     private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] Draft3Terms =
     [
         (new Guid("29802e00-85ff-598f-9dfd-d898b1b9ffce"), 1, "es-AR", "2026-11-02-draft-3", "e2ce121b45e5a61ac54481c65842a212d2f50e1d745a1f235d859fedc62ec903", "es-AR_terms_2026-11-02-draft-3.md"),
