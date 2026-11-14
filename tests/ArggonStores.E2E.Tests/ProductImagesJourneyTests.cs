@@ -1,4 +1,6 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Playwright;
@@ -159,17 +161,12 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
             $"data:image/png;base64,{GreenPngBase64}",
             await Page.Locator("[data-testid='pfm-image-0'] img").GetAttributeAsync("src"));
 
-        // Give the demo store stock so the storefront listing (stock > 0) shows the product;
-        // the edit form's inventory section is the seller's own path to it.
-        await Page.Locator("#pfm-stock").FillAsync("10");
-
         var updateResponseTask = Page.WaitForResponseAsync(
             response => response.Request.Method == "PUT"
                 && new Uri(response.Url).AbsolutePath == $"/api/products/{productId}",
             new() { Timeout = Timeout });
         await form.Locator("button[type='submit']").ClickAsync();
         var updateResponse = await updateResponseTask;
-
         Assert.Equal(200, updateResponse.Status);
         var updated = await ReadJsonAsync(updateResponse);
         var updatedImages = ReadImages(updated);
@@ -189,6 +186,19 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         Assert.Equal(createdImages[1].Id, updateRequestImages[2].GetProperty("id").GetGuid());
 
         await Expect(form).ToBeHiddenAsync(new() { Timeout = Timeout });
+
+        // The storefront listing only serves products with positive store stock. Stock is a
+        // visibility precondition owned by inventory (not by the image flow), so set it through
+        // the authenticated API — the same endpoint the product form's stock field writes —
+        // instead of coupling this image test to a second form write and its event timing (the
+        // first CI run searched the storefront while the product still had no stock: 0 results).
+        await SetStoreInventoryStockAsync(productId, 10m);
+
+        // Cross-request read-model check: poll the public storefront listing the UI reads
+        // until the new product is served (stock > 0 + active store link committed). Keeps
+        // the browser assertions about rendering, and a miss reports the server-side state
+        // in the CI annotation instead of an opaque "element not found".
+        await WaitForStorefrontProductAsync(productId, productName);
 
         var primaryImageUrl = ResolveApiUrl(apiBase, updatedImages[0].Url);
         var secondImageUrl = ResolveApiUrl(apiBase, updatedImages[1].Url);
@@ -476,6 +486,127 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
             $"Expected long-lived image cacheability, got {response.Headers.CacheControl}.");
         Assert.Equal(expectedBytes, await response.Content.ReadAsByteArrayAsync());
     }
+
+    // Sets the store inventory of a product through the authenticated API. Used only as a
+    // precondition of the storefront visibility assertions; inventory editing has its own
+    // coverage, so the image journey must not depend on a second form write completing.
+    private async Task SetStoreInventoryStockAsync(Guid productId, decimal stock)
+    {
+        var accessToken = await LoginForAccessTokenAsync();
+        var storeId = StoreIdFromAccessToken(accessToken);
+        using var request = new HttpRequestMessage(
+            HttpMethod.Put,
+            $"/api/stores/{storeId}/inventory/{productId}")
+        {
+            Content = JsonContent.Create(new { stock, minStock = 0 }),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        request.Headers.Add("X-Forwarded-For", RateLimitPartitionIp);
+        using var response = await Fixture.ApiClient.SendAsync(request);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(
+            response.IsSuccessStatusCode,
+            $"PUT /api/stores/{storeId}/inventory/{productId} failed with " +
+            $"{(int)response.StatusCode}: {body}");
+    }
+
+    private async Task<string> LoginForAccessTokenAsync()
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+            {
+                Content = JsonContent.Create(new { username = "admin", password = "admin123" }),
+            };
+            request.Headers.Add("X-Forwarded-For", RateLimitPartitionIp);
+            using var response = await Fixture.ApiClient.SendAsync(request);
+            if (response.IsSuccessStatusCode)
+            {
+                var login = await response.Content.ReadFromJsonAsync<LoginResponseDto>();
+                return login?.AccessToken
+                    ?? throw new InvalidOperationException("API login response lacked an access token.");
+            }
+
+            if (response.StatusCode == HttpStatusCode.TooManyRequests && attempt < 5)
+            {
+                var retryAfter = response.Headers.RetryAfter?.Delta
+                    ?? (response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow)
+                    ?? TimeSpan.FromSeconds(15);
+                await Task.Delay(retryAfter);
+                continue;
+            }
+
+            var body = await response.Content.ReadAsStringAsync();
+            throw new InvalidOperationException(
+                $"API login failed with {(int)response.StatusCode}: {body}");
+        }
+    }
+
+    // The seeded admin's JWT carries the store id; the storefront/inventory assertions need it.
+    private static Guid StoreIdFromAccessToken(string accessToken)
+    {
+        var parts = accessToken.Split('.');
+        if (parts.Length < 2)
+        {
+            throw new InvalidOperationException("Access token is not a JWT.");
+        }
+
+        var payload = parts[1].Replace('-', '+').Replace('_', '/');
+        payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
+        using var document = JsonDocument.Parse(Convert.FromBase64String(payload));
+        var storeIdClaim = document.RootElement.TryGetProperty("StoreId", out var storeId)
+            ? storeId.GetString()
+            : document.RootElement.TryGetProperty("storeId", out var lowerCaseStoreId)
+                ? lowerCaseStoreId.GetString()
+                : null;
+        return Guid.TryParse(storeIdClaim, out var parsed)
+            ? parsed
+            : throw new InvalidOperationException("Access token has no StoreId claim.");
+    }
+
+    private sealed record LoginResponseDto(string AccessToken, string RefreshToken);
+
+    // Polls the public storefront read model until the freshly created product is served.
+    // The create/edit flow writes the product, its store link and its inventory through
+    // separate endpoints, and the storefront listing hides products without store stock > 0;
+    // on a busy CI API the browser's first search can land before those writes are visible.
+    // A miss fails with the exact search/detail payloads so the CI annotation is diagnostic.
+    private async Task WaitForStorefrontProductAsync(Guid productId, string productName)
+    {
+        var searchPath =
+            $"/api/storefront/products?subdomain={Uri.EscapeDataString(StoreSubdomain)}" +
+            $"&search={Uri.EscapeDataString(productName)}&page=1&pageSize=24";
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        string? lastSearchBody = null;
+        var lastSearchStatus = 0;
+        while (DateTime.UtcNow < deadline)
+        {
+            using (var response = await Fixture.ApiClient.GetAsync(searchPath))
+            {
+                lastSearchStatus = (int)response.StatusCode;
+                lastSearchBody = await response.Content.ReadAsStringAsync();
+                if (response.IsSuccessStatusCode
+                    && lastSearchBody.Contains(productId.ToString(), StringComparison.Ordinal))
+                {
+                    return;
+                }
+            }
+
+            await Task.Delay(500);
+        }
+
+        using var detail = await Fixture.ApiClient.GetAsync(
+            $"/api/storefront/products/{productId}?subdomain={Uri.EscapeDataString(StoreSubdomain)}");
+        var detailBody = await detail.Content.ReadAsStringAsync();
+        throw new InvalidOperationException(
+            $"The created product was never served by the storefront listing (waited 60s). " +
+            $"productId={productId}; last search status={lastSearchStatus}; " +
+            $"last search body={Truncate(lastSearchBody)}; " +
+            $"detail status={(int)detail.StatusCode}; detail body={Truncate(detailBody)}");
+    }
+
+    private static string Truncate(string? value) =>
+        value is null ? "<null>" : value.Length <= 800 ? value : value[..800] + "...";
 
     // Waits until the element matching `cssSelector` is a decoded <img> (naturalWidth > 0),
     // which proves the browser really fetched and parsed the image bytes.
