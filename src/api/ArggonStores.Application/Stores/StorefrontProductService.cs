@@ -1,4 +1,5 @@
 using ArggonStores.Application.Common;
+using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Products;
 using ArggonStores.Domain.Abstractions;
@@ -11,15 +12,18 @@ public class StorefrontProductService : IStorefrontProductService
     private readonly IStorefrontProductRepository _storefrontProductRepository;
     private readonly IStoreProductPriceResolver _priceResolver;
     private readonly IStoreInventoryRepository _storeInventoryRepository;
+    private readonly IProductImageRepository _productImageRepository;
 
     public StorefrontProductService(
         IStorefrontProductRepository storefrontProductRepository,
         IStoreProductPriceResolver priceResolver,
-        IStoreInventoryRepository storeInventoryRepository)
+        IStoreInventoryRepository storeInventoryRepository,
+        IProductImageRepository productImageRepository)
     {
         _storefrontProductRepository = storefrontProductRepository;
         _priceResolver = priceResolver;
         _storeInventoryRepository = storeInventoryRepository;
+        _productImageRepository = productImageRepository;
     }
 
     public async Task<PaginatedResponse<StorefrontProductDto>> GetProductsAsync(
@@ -47,6 +51,8 @@ public class StorefrontProductService : IStorefrontProductService
             .GroupBy(si => si.ProductId)
             .ToDictionary(g => g.Key, g => g.Sum(si => si.Stock));
 
+        var imagesByProduct = await GetImagesByProductAsync(productIds, cancellationToken);
+
         // The "priceable" (positive configured price) filter is owned by the
         // repository query, applied before Skip/Take and before the count, so
         // pages are full and TotalCount matches the displayed items. No
@@ -68,7 +74,8 @@ public class StorefrontProductService : IStorefrontProductService
                     CategoryId = p.CategoryId,
                     CategoryName = p.Category?.Name,
                     AvailableStock = stock,
-                    InStock = stock > 0
+                    InStock = stock > 0,
+                    Images = ProductImageMapper.ForProduct(imagesByProduct, p.Id)
                 };
             }).ToList(),
             Page = normalizedPage,
@@ -110,8 +117,25 @@ public class StorefrontProductService : IStorefrontProductService
             CategoryId = product.CategoryId,
             CategoryName = product.Category?.Name,
             AvailableStock = availableStock,
-            InStock = availableStock > 0
+            InStock = availableStock > 0,
+            Images = ProductImageMapper.ToDtos(
+                await _productImageRepository.GetReferencesByProductIdsAsync([product.Id], cancellationToken))
         };
+    }
+
+    /// <summary>
+    /// Batch-loads the image references of the given products (no bytes) and groups them by
+    /// product id, so the storefront listing resolves each product's primary image with one query.
+    /// </summary>
+    private async Task<Dictionary<Guid, IReadOnlyList<ProductImageDto>>> GetImagesByProductAsync(
+        List<Guid> productIds,
+        CancellationToken cancellationToken)
+    {
+        if (productIds.Count == 0)
+            return [];
+
+        var images = await _productImageRepository.GetReferencesByProductIdsAsync(productIds, cancellationToken);
+        return ProductImageMapper.GroupByProduct(images);
     }
 
     public async Task<List<StorefrontCategoryDto>> GetCategoriesAsync(Guid storeId, CancellationToken cancellationToken = default)

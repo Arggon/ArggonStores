@@ -173,6 +173,25 @@ public sealed class TestDataBuilder
     }
 
     /// <summary>
+    /// Registers a <see cref="ProductImage"/> row, guarded by the image id. The bytes are
+    /// stored as given (the API validates uploads before persisting; seeds bypass the form).
+    /// </summary>
+    public TestDataBuilder WithProductImage(
+        Guid id,
+        Guid productId,
+        byte[] data,
+        string contentType,
+        int sortOrder = 0)
+    {
+        _seedActions.Add(async (context, now) =>
+        {
+            if (await context.ProductImages.AnyAsync(pi => pi.Id == id)) return;
+            context.ProductImages.Add(new ProductImage(id, productId, data, contentType, sortOrder, now));
+        });
+        return this;
+    }
+
+    /// <summary>
     /// Registers a cashier <see cref="User"/> (username <c>cashier1</c>, password
     /// <c>Test123!</c>), the identity used by the duplicated seeds.
     /// </summary>
