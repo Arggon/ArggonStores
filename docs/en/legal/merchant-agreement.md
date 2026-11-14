@@ -2,7 +2,7 @@
 
 > **Draft — not in force in production.** Framework text only; **subject to review by a licensed Argentine lawyer**. Does not publish or bind until Legal reviews it and publication is approved.
 >
-> Draft version: `2026-11-02-draft-3`. Last updated: 02/11/2026 (America/Buenos_Aires).
+> Draft version: `2026-11-14-draft-4`. Last updated: 14/11/2026 (America/Buenos_Aires).
 >
 > Annex A (data processing terms) is published at `/dpa`.
 
@@ -27,11 +27,11 @@ Spanish is authoritative if this translation conflicts with `docs/es-AR/legal/ac
 
 ---
 
-## 1. Subject matter
+## 1. Subject matter and documents
 
 This Agreement governs the relationship between ArggonStores and the Merchant for use of the SaaS platform (point of sale, store management, online storefront and marketplace) and the related subscription.
 
-The **Terms** and **Privacy Policy** at `/terms` and `/privacy` form part of the contractual framework insofar as they do not conflict with this Agreement. For personal data of the Merchant's end customers, Annex A at `/dpa` prevails.
+**Document map.** (a) this **Merchant Agreement** (Merchant Terms) is the document the Merchant accepts at onboarding (clickwrap); (b) the **Marketplace Terms** at `/terms` govern marketplace use by buyers and complete this relationship insofar as they do not conflict with this Agreement; (c) **Annex A (DPA)** at `/dpa` governs personal-data processing and prevails on that subject; (d) the **Privacy Policy** at `/privacy` describes the Platform's processing as controller.
 
 ---
 
@@ -42,6 +42,8 @@ The **Terms** and **Privacy Policy** at `/terms` and `/privacy` form part of the
 2.2. Buyer payments for the Merchant's goods settle in the Merchant's **Mercado Pago** account (OAuth authorization / marketplace). **ArggonStores does not custody, collect or settle the proceeds of those sales** and does not take a percentage fee on them (fixed monthly SaaS subscription fee, per the Terms).
 
 2.3. SaaS subscription fees are a separate charge to the Platform's Mercado Pago account.
+
+2.4. **B2B contracting.** The Merchant enters into this Agreement for its business activity as a company or professional, not as an end consumer (Ley 24.240 art. 1; Disp. 954/2025 excludes services integrated into commercialisation or third-party service processes). Mandatory rules granting consumer rights are respected; the cancellation and withdrawal facilities in this Agreement and in the Marketplace Terms are additionally granted voluntarily to the extent they exceed the legal minimum.
 
 ---
 
@@ -98,6 +100,16 @@ Details on instructions, security, sub-processors, retention and end of processi
 ## 8. Governing law and venue
 
 Unless the live Terms say otherwise, Argentine law and the courts of the Province of Córdoba apply (aligned with `/terms`), without prejudice to non-waivable consumer rights.
+
+---
+
+## 9. Changes and notices
+
+9.1. ArggonStores may amend this Agreement and Annex A for legal, technical, product or business changes. It will publish the new version and notify material changes by email to the registered address and/or by a prominent in-app notice.
+
+9.2. Material changes require acceptance of the new version at onboarding or sign-in; if the Merchant does not accept, it may cancel the service without charge. Non-material changes take effect upon publication.
+
+9.3. Contractual notices are sent to the email address registered by the Merchant and, while the transactional sending channel is not available, also by a prominent in-app notice. The Merchant must keep its contact address up to date.
 
 ---
 
