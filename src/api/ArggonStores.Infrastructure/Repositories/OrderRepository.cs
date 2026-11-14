@@ -198,6 +198,15 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<EcommerceOrder?> GetByIdForWithdrawalAsync(
+        Guid orderId, CancellationToken cancellationToken = default)
+    {
+        // Anonymous buyer flow: the caller runs this lookup inside a RunAsPlatform scope
+        // (no store is known yet) and proves ownership with the buyer email.
+        return await _context.EcommerceOrders
+            .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+    }
+
     public async Task<List<EcommerceOrder>> GetByCustomerForAnonymizationAsync(
         Guid customerId, CancellationToken cancellationToken = default)
     {

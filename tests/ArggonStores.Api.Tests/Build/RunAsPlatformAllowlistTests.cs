@@ -39,6 +39,9 @@ public class RunAsPlatformAllowlistTests
         // #1266 ops resolution: bounded cross-tenant parked-hook read only; the CAS + audit write
         // runs under RunAs(storeId) in the same service.
         "src/api/ArggonStores.Application/Billing/Invoicing/Ops/PlatformInvoiceOpsService.cs",
+        // #749 buyer withdrawal (anonymous): lookup by order id before any store scope is
+        // known; every repository query/write after it carries the explicit StoreId.
+        "src/api/ArggonStores.Application/Orders/WithdrawalService.cs",
         "src/api/ArggonStores.Application/Marketplace/MarketplaceSearchService.cs",
         "src/api/ArggonStores.Application/Orders/OrderService.cs",
         "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs",
