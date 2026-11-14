@@ -7,6 +7,7 @@ using Npgsql;
 namespace ArggonStores.Tests.Migrations;
 
 /// <summary>#1004 migration smoke: table, indexes, append-only trigger, grants, tenant isolation.</summary>
+[RequiresUnmigratedDatabase]
 public class MerchantAgreementAcceptanceMigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<MerchantAgreementAcceptanceMigrationTests>>
 {

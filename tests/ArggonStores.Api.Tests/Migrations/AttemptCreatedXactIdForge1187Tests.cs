@@ -14,6 +14,7 @@ namespace ArggonStores.Tests.Migrations;
 /// same-transaction attempt. The BEFORE INSERT trigger must overwrite the supplied value with the
 /// inserting transaction's <c>pg_current_xact_id()</c>, on both attempt tables.
 /// </summary>
+[RequiresUnmigratedDatabase]
 public class AttemptCreatedXactIdForge1187Tests
     : IClassFixture<PostgreSqlDatabaseFixture<AttemptCreatedXactIdForge1187Tests>>
 {

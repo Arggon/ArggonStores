@@ -8,6 +8,7 @@ using Npgsql;
 namespace ArggonStores.Tests.Migrations;
 
 /// <summary>#974 monotributo tripwire: Up → Down → Up must recreate MonotributoTripwireAudits cleanly.</summary>
+[RequiresUnmigratedDatabase]
 public sealed class MonotributoTripwire974MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<MonotributoTripwire974MigrationTests>>
 {

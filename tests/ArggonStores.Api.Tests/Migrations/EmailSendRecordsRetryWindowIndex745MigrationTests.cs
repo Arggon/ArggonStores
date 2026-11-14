@@ -11,6 +11,7 @@ namespace ArggonStores.Tests.Migrations;
 /// (<c>MessageType, CreatedAt DESC, Id DESC</c>) must be created valid by the migration, repaired
 /// when an interrupted CONCURRENTLY build left an INVALID copy, and dropped by Down.
 /// </summary>
+[RequiresUnmigratedDatabase]
 public sealed class EmailSendRecordsRetryWindowIndex745MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<EmailSendRecordsRetryWindowIndex745MigrationTests>>
 {

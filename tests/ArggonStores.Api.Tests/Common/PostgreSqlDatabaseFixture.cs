@@ -7,13 +7,16 @@ using Microsoft.EntityFrameworkCore;
 namespace ArggonStores.Tests.Common;
 
 /// <summary>
-/// Class-scoped fixture that creates and migrates one isolated PostgreSQL
-/// database per test class. Share it via
+/// Class-scoped fixture that creates one isolated PostgreSQL database per test class and
+/// clones it from the run's migrated template (see <see cref="MigratedTemplateDatabase"/>),
+/// which migrates the EF schema once instead of once per class. Classes that need an earlier
+/// migration opt out with <see cref="RequiresUnmigratedDatabaseAttribute"/> and get the
+/// previous per-class <c>MigrateAsync</c> path (also the automatic fallback if the template
+/// cannot be built or cloned). Share it via
 /// <c>IClassFixture&lt;PostgreSqlDatabaseFixture&lt;TTestClass&gt;&gt;</c>: xUnit
-/// instantiates the fixture once per test class, so the database is created and
-/// the EF migrations applied exactly once per class (not once per test, as the
-/// previous per-test <c>IAsyncLifetime</c> pattern did). The schema is left in
-/// place for the whole class.
+/// instantiates the fixture once per test class, so the database is created exactly once per
+/// class (not once per test, as the previous per-test <c>IAsyncLifetime</c> pattern did). The
+/// schema is left in place for the whole class.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -55,13 +58,28 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        // Retain before migrate so a concurrent last-release cannot dispose under us.
+        // Retain before creating/migrating so a concurrent last-release cannot dispose under us.
         // xUnit skips DisposeAsync when InitializeAsync throws — release in catch.
         SharedPostgreSqlContainer.Retain();
         try
         {
             _databaseName = SanitizeDatabaseName(typeof(TTestClass).Name);
             _connectionString = SharedPostgreSqlContainer.GetConnectionString(_databaseName);
+
+            // Fast path: clone the run's migrated template (~0.2 s) instead of replaying the
+            // 105 migrations for this class (~2.4 s). Migration tests that migrate to an
+            // earlier target opt out; a failed template answers null/false and falls back to
+            // the per-class migration below, so this can only ever be slower, never wrong.
+            // Even opt-out classes await the template first: it keeps their per-class
+            // migrations from racing the template's one-time migration (the #759 index
+            // guards are cluster-wide advisory locks).
+            var template = await MigratedTemplateDatabase.TryEnsureAsync();
+            if (!RequiresUnmigratedDatabase()
+                && template is not null
+                && await MigratedTemplateDatabase.TryCloneAsync(_databaseName))
+            {
+                return;
+            }
 
             await using var context = CreateContext();
             await context.Database.MigrateAsync();
@@ -200,6 +218,9 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
         await context.Database.ExecuteSqlRawAsync(deleteSql);
         await tx.CommitAsync();
     }
+
+    private static bool RequiresUnmigratedDatabase() =>
+        typeof(TTestClass).IsDefined(typeof(RequiresUnmigratedDatabaseAttribute), inherit: false);
 
     private static string SanitizeDatabaseName(string className)
     {

@@ -9,6 +9,19 @@ namespace ArggonStores.Tests.Common;
 /// <see cref="SharedPostgreSqlContainer.Container"/> so these tests run on hosts
 /// without Docker; CI still exercises real dispose via the rest of Api.Tests.
 /// </summary>
+/// <remarks>
+/// The retain count is process-global, and DB fixtures retain/release it while they initialize
+/// and dispose. Since the template-database change makes every fixture await one shared
+/// template, those retain/release transitions now cluster, so an exact-count assertion is only
+/// sound when no other collection is running: <c>DisableParallelization</c> keeps this
+/// collection alone on the process.
+/// </remarks>
+[CollectionDefinition("SharedPostgreSqlContainerConcurrency", DisableParallelization = true)]
+public sealed class SharedPostgreSqlContainerConcurrencyCollection
+{
+}
+
+[Collection("SharedPostgreSqlContainerConcurrency")]
 public sealed class SharedPostgreSqlContainerConcurrencyTests
 {
     [Fact]
