@@ -1,6 +1,8 @@
 using ArggonStores.Application.Common;
+using ArggonStores.Application.Orders;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -18,19 +20,21 @@ namespace ArggonStores.Api.Controllers;
 public class FeaturesConfigController : ControllerBase
 {
     private readonly ITaxPolicy _taxPolicy;
+    private readonly WithdrawalOptions _withdrawalOptions;
 
-    public FeaturesConfigController(ITaxPolicy taxPolicy)
+    public FeaturesConfigController(ITaxPolicy taxPolicy, IOptions<WithdrawalOptions> withdrawalOptions)
     {
         _taxPolicy = taxPolicy;
+        _withdrawalOptions = withdrawalOptions.Value;
     }
 
     /// <summary>The effective, configuration-backed feature flags.</summary>
     [HttpGet("features")]
     public ActionResult<FeaturesConfigResponse> GetFeatures()
     {
-        return Ok(new FeaturesConfigResponse(_taxPolicy.TaxesEnabled));
+        return Ok(new FeaturesConfigResponse(_taxPolicy.TaxesEnabled, _withdrawalOptions.WithdrawalRequestsEnabled));
     }
 }
 
 /// <summary>Wire payload of <see cref="FeaturesConfigController.GetFeatures"/>.</summary>
-public sealed record FeaturesConfigResponse(bool TaxesEnabled);
+public sealed record FeaturesConfigResponse(bool TaxesEnabled, bool WithdrawalRequestsEnabled);

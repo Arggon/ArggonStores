@@ -2,6 +2,7 @@ using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Payment;
 using ArggonStores.Web.Pages.Account;
 using ArggonStores.Web.Services;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -36,6 +37,7 @@ public class AccountPagesTest : BunitContext
         Services.AddSingleton(_customerSession.Object);
         Services.AddSingleton(_accountClient.Object);
         Services.AddSingleton(_addressService.Object);
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
     }
 
     private void SetupAuthenticated()
