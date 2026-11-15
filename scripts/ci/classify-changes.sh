@@ -2,7 +2,7 @@
 # Classify a PR's changed paths for the path-filtered checks of azure-pipelines.yml
 # (`ci` job, step `diff`). Reads newline-separated paths on stdin, as from
 # `git diff --name-only --no-renames HEAD^1 HEAD` (both sides of a rename), and
-# prints `web=…`, `gate=…`, `tests=…` lines:
+# prints `web=…`, `gate=…`, `tests=…`, `format=…` lines:
 #
 #   web=true    a Blazor web path or this pipeline changed (css-bundle runs)
 #   gate=true   the merge gate, its harnesses or this pipeline changed
@@ -16,7 +16,7 @@
 #               a repo-root *.md other than README.md / AGENTS.md / CLAUDE.md
 #               (those drive agents, arggon doctor and managed docs, so they always
 #               test), or .github/ISSUE_TEMPLATE/**.
-#               Then ci/e2e short-circuit their steps but still post SUCCESS.
+#               Then the ci job short-circuits its steps but still posts SUCCESS.
 #               Anything else (code, config, scripts, tests, this pipeline,
 #               an empty diff, a non-PR build) gives tests=true.
 #

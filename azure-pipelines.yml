@@ -2,7 +2,7 @@
 # 60 min per job, 1,800 min/month). task-ci-trim-free-tier.
 # Setup + check names: ArggonManager/docs/runbooks/azure-pipelines.md
 #
-# Ported from GitHub Actions (ci.yml ci/e2e jobs, css-bundle.yml, merge-pr-harness.yml,
+# Ported from GitHub Actions (ci.yml jobs incl. e2e, css-bundle.yml, merge-pr-harness.yml,
 # arggon.yml tasks-validate). The GitHub Actions `deploy` fallback (ci.yml) was removed:
 # this pipeline's `deploy` stage is the only production deploy path. The postgres-start/stop
 # workflows were removed too (Azure Automation owns the schedule); GitHub has no prod access.
@@ -21,7 +21,7 @@
 # dev push: CI stage only (post-merge signal on the integration branch). The deploy
 # stage's condition requires refs/heads/master, so a dev push never deploys.
 # Like a master push, a dev push whose tree a green PR build already tested reuses
-# that result (`pr-result`) and skips the duplicate full ci + e2e
+# that result (`pr-result`) and skips the duplicate full ci run
 # (task-ci-reuse-pr-result-on-dev-pushes); any doubt runs everything.
 # #820: manual-run ack for the #734 migrations gate (Run pipeline > parameters). Only for
 # releases whose migrations were applied by hand (skips the bundle step). Normal manual master deploys never need it: the bundle step sets the gate.
@@ -163,9 +163,10 @@ pr:
 # 'ado-agent-arggon' on the box, the free self-hosted parallel job). The deploy job
 # alone overrides it with a Microsoft-hosted ubuntu-24.04 VM, which needs the free
 # Microsoft-hosted grant to be enabled (runbook azure-pipelines.md, step 3).
-# Every self-hosted CI job runs only on arggon-pc-2 (#986). The DB-heavy jobs `ci` and
-# `e2e` override this pool to require the ARGGON_HEAVY=true capability (#806/#838): they
-# never run on a light agent; `ci` is routed by capability alone, `e2e` also keeps the pin.
+# Every self-hosted CI job runs only on arggon-pc-2 (#986). The DB-heavy `ci` job
+# overrides this pool to require the ARGGON_HEAVY=true capability (#806/#838) and keeps
+# the pc-2 pin: its E2E steps go through the validated bridge-container workaround
+# (task-ci-fuse-e2e-into-ci; the pin used to live on the separate e2e job).
 pool:
   name: Default
   demands:
@@ -190,8 +191,9 @@ stages:
   - stage: ci
     displayName: CI
     jobs:
-    # Path detection (diff.web/gate/tests) is the `diff` step at the start of the ci
-    # job; css-bundle, merge-pr-harness and e2e read it as dependencies.ci.outputs.
+    # Path detection (diff.web/gate/tests/format) is the `diff` step at the start of the
+    # ci job; css-bundle and merge-pr-harness read it as dependencies.ci.outputs, and the
+    # E2E steps later in the same job read it as a step output.
     - job: css_bundle
       displayName: css-bundle
       # After ci, which sets diff.* in its first step (run-everything defaults first,
@@ -286,7 +288,7 @@ stages:
     # Master and dev pushes: reuse the CI result of the PR build that already
     # tested this exact tree (task-ci-master-reuse-pr-result; dev since
     # task-ci-reuse-pr-result-on-dev-pushes). Every doubt answers reused=false
-    # and the full ci + e2e run as before; the deploy stage and its `production`
+    # and the full ci run as before; the deploy stage and its `production`
     # approval are unchanged. Logic and guarantees: scripts/ci/reuse-pr-result.sh.
     # Skipped (and so never reused) on PR builds and manual runs.
     - job: pr_result
@@ -311,19 +313,22 @@ stages:
 
     - job: ci
       displayName: ci
-      # #806/#838: DB-heavy job (build + Test with Postgres/Testcontainers). A job-level
-      # pool REPLACES the pipeline-level one, so this drops the #986 Agent.Name pin and
-      # demands the ARGGON_HEAVY=true capability instead: ci runs only on an agent that
-      # advertises it (arggon-pc-2), never on a light agent, and a future heavy agent can
-      # take over without editing the YAML. Runbook: azure-pipelines.md
-      # "Heavy jobs on arggon-pc-2".
+      # #806/#838: DB-heavy job (build + Test with Postgres/Testcontainers + the E2E
+      # steps). Demands the ARGGON_HEAVY=true capability (never a light agent) and the
+      # arggon-pc-2 pin: the E2E tests go through run-host-network.sh, validated there
+      # (formerly the separate e2e job, task-ci-fuse-e2e-into-ci). Runbook:
+      # azure-pipelines.md "Heavy jobs on arggon-pc-2".
       pool:
         name: Default
         demands:
           - ARGGON_HEAVY -equals true
-      # One job for path detection, the tracker gate, build and tests: the org has a
-      # single self-hosted parallel job, so the former `changes` and `tasks-validate`
-      # jobs (each its own queue slot + checkout) are now the first steps here.
+          # The E2E steps run through run-host-network.sh, validated only on this agent
+          # (the former e2e job pin, #986; task-ci-fuse-e2e-into-ci).
+          - Agent.Name -equals arggon-pc-2
+      # One job for path detection, the tracker gate, build, tests and E2E: the org has
+      # a single self-hosted parallel job, so the former `changes`, `tasks-validate` and
+      # `e2e` jobs (each its own queue slot + checkout/build) are now steps here
+      # (task-ci-fuse-e2e-into-ci dropped the duplicate checkout + build the e2e job paid).
       # A tracker/docs-only PR (diff.tests=false) short-circuits the build/test steps
       # while the job still posts a SUCCESS check: a condition-skipped ADO job posts
       # NO check run at all (see the runbook). A missing output runs all.
@@ -333,7 +338,7 @@ stages:
       condition: and(not(canceled()), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
       # Budget (#819): the folded detection + tracker steps take ~2-5 s (build 313:
       # checkout 2 s, bootstrap/drift gate/validate under 1 s each); build + tests +
-      # format stay well under 10 min, so 55 min keeps a wide margin.
+      # format + E2E stay well under 20 min, so 55 min keeps a wide margin.
       timeoutInMinutes: 55
       steps:
         # Path detection (was the `changes` job). A PR build checks out the merge
@@ -350,8 +355,8 @@ stages:
             # On any error the trap flags DIFF_FAILED and exits 0, so every later ci
             # step still runs; the last ci step then fails the job (red), so a broken
             # detection never ends green or "succeeded with issues". css-bundle and
-            # merge-pr-harness still run on a failed ci; e2e does NOT (it needs ci
-            # to succeed).
+            # merge-pr-harness still run on a failed ci; the E2E steps below skip on a
+            # failed ci (cleanup steps use always()).
             # ERR trap blind spots: like `set -e`, it does not fire for a failure in an
             # `if`/`while` test, on the left of `&&`/`||`, or in a non-last pipeline
             # stage without pipefail. Keep every fallible command below a plain
@@ -366,8 +371,8 @@ stages:
             # src/ (or into the web project) still counts. The rules, and why the
             # list is never piped into `grep -q`, live in
             # scripts/ci/classify-changes.sh (harness: scripts/tests/classify-changes.test.sh).
-            # tests=false (tracker/docs-only PR) short-circuits the steps of
-            # ci (below) and e2e; both still run and post a SUCCESS check (see the ci job).
+            # tests=false (tracker/docs-only PR) short-circuits the steps of ci
+            # (including the E2E steps below); the job still posts a SUCCESS check.
             # core.quotePath=false: non-ASCII names come out verbatim, not "\303\251"-quoted.
             all_paths="$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)"
             printf '%s\n' "$all_paths"
@@ -386,7 +391,7 @@ stages:
             [ "$tests" = false ] || tests=true
             [ "$format" = false ] || format=true
             if [ "$tests" = false ]; then
-              echo "Tracker/docs-only change: ci and e2e will report success without building or testing."
+              echo "Tracker/docs-only change: ci reports success without building or testing."
             fi
             echo "##vso[task.setvariable variable=web;isOutput=true]$web"
             echo "##vso[task.setvariable variable=gate;isOutput=true]$gate"
@@ -702,67 +707,6 @@ stages:
             exit 1
           displayName: Path detection failed (fail the job)
           condition: and(not(canceled()), eq(variables['DIFF_FAILED'], 'true'))
-
-    # Postgres: the E2E suite starts its own postgres:18.3 container through Docker
-    # (the self-hosted Default agent has Docker; CI never uses a hosted agent); the image is
-    # pre-pulled so the pull doesn't eat the test timeout.
-    - job: e2e
-      displayName: e2e
-      # All CI runs on arggon-pc-2 (#986 pin; arggon-box is disabled in the pool). Its
-      # agent is a bridge-networked container, so "Run E2E tests" goes through
-      # run-host-network.sh (host-network sibling). #806/#838: e2e is DB-heavy too
-      # (Aspire starts Postgres/Testcontainers), so it ALSO demands the
-      # ARGGON_HEAVY=true capability: it never runs on a light agent even if the
-      # pc-2 pin is lifted or a new heavy agent is registered. Runbook:
-      # azure-pipelines.md "Heavy jobs on arggon-pc-2".
-      pool:
-        name: Default
-        demands:
-        - Agent.Name -equals arggon-pc-2
-        - ARGGON_HEAVY -equals true
-      dependsOn: [ci, pr_result]
-      # Runs only after ci passed (so NOT when ci's path detection failed: the
-      # fail-safe makes ci red), never after a cancel (a custom condition ignores
-      # cancellation unless it says so), and not when pr-result reused a PR build's
-      # result. An empty diff.tests output runs every step.
-      condition: and(not(canceled()), in(dependencies.ci.result, 'Succeeded', 'SucceededWithIssues'), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
-      # Same variable name as in ci (#819): the steps of both jobs read
-      # variables['diff.tests'].
-      variables:
-        diff.tests: $[ dependencies.ci.outputs['diff.tests'] ]
-      timeoutInMinutes: 55
-      steps:
-        - bash: |
-            echo "Tracker/docs-only PR (ci job, diff.tests=false): build and tests are"
-            echo "skipped on purpose; this check is green because nothing they cover changed."
-          displayName: Tracker/docs-only change, nothing to test
-          condition: and(succeeded(), eq(variables['diff.tests'], 'false'))
-        - checkout: self
-          fetchDepth: 1
-          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
-        - task: UseDotNet@2
-          inputs:
-            packageType: sdk
-            useGlobalJson: true
-          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
-        # Skipped on every self-hosted agent (arggon-box, arggon-pc): downloading the
-        # ~2.8 GB cache from blob storage took 20-27 min per job on arggon-pc, while
-        # `dotnet build` restores from the agent's local packages or nuget.org in ~20 s
-        # (task-ci-skip-nuget-cache-all-self-hosted).
-        - task: Cache@2
-          displayName: Cache NuGet packages (hosted agents only)
-          continueOnError: true
-          inputs:
-            key: 'nuget | "$(Agent.OS)" | Directory.Packages.props | **/*.csproj | nuget.config | global.json'
-            restoreKeys: |
-              nuget | "$(Agent.OS)"
-            path: $(NUGET_PACKAGES)
-          condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
-          timeoutInMinutes: 5
-        # ARGGON_MSBUILD_MAXCPU is set only in the arggon-box container (run-agent-tmpsock.sh); unset = no -m.
-        - bash: dotnet build ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
-          displayName: Build
-          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         # Same for the browsers (~686 MB): skipped on every self-hosted agent (arggon-box,
         # arggon-pc, ...), where PLAYWRIGHT_BROWSERS_PATH persists in the agent's work dir
         # and the install step below downloads them only if missing (#778).
@@ -811,7 +755,7 @@ stages:
         # the DB-backed tests; never fails the job (scripts/ci/wait-for-load.sh).
         - bash: scripts/ci/wait-for-load.sh
           displayName: Wait for host load (self-hosted load guard)
-          # e2e budget: the job is 55 min and Run E2E tests is 2 x 20 min, so this guard is capped
+          # ci budget: the job is 55 min and Run E2E tests is 2 x 20 min, so this guard is capped
           # at 5 min (step 7 min) to keep guard + tests + setup inside 55 (#833 review L1).
           env:
             LOAD_GUARD_TIMEOUT_SEC: '300'
@@ -872,6 +816,7 @@ stages:
           inputs:
             targetPath: $(Build.ArtifactStagingDirectory)/e2e-traces
             artifact: e2e-traces
+
 
   # Production deploy (ported from the former .github/workflows/ci.yml `deploy`,
   # removed; this stage is the only deploy path). Only on a manual run on master (#966), only after CI passed, and only after

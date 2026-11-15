@@ -8,7 +8,7 @@
 #   ##vso[task.setvariable variable=reused;isOutput=true]true|false
 #   ##vso[task.setvariable variable=build;isOutput=true]<id>
 #
-# FAIL-SAFE: every doubt answers reused=false, which runs the full ci + e2e as
+# FAIL-SAFE: every doubt answers reused=false, which runs the full ci as
 # before. The script always exits 0; it can only ever SKIP work when ALL of
 # these hold:
 #   1. HEAD is a two-parent merge commit (a GitHub "merge" of a PR).
