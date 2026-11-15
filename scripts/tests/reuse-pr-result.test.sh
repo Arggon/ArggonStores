@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Behaviour tests for scripts/ci/reuse-pr-result.sh, which lets a merge push
-# (master, or dev since task-ci-reuse-pr-result-on-dev-pushes) skip ci/e2e only
+# (master, or dev since task-ci-reuse-pr-result-on-dev-pushes) skip the ci job only
 # when a green PR build already tested the identical tree
 # (task-ci-master-reuse-pr-result). Run from anywhere:
 #   scripts/tests/reuse-pr-result.test.sh        # optional arg: repo root

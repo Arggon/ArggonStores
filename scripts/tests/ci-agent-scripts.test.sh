@@ -39,7 +39,7 @@ ok "MSBUILD_MAXCPU overrides the node cap" 'grep -q -- "-e ARGGON_MSBUILD_MAXCPU
 # The two build steps carry the cap; the Test step no longer builds (--no-build), so it
 # carries no -m and cannot spawn extra MSBuild nodes.
 m='${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}'
-ok "pipeline: build steps pass the cap, Test runs --no-build" '[ "$(grep -cF -- "$m" "$root/azure-pipelines.yml")" -ge 2 ] && [ "$(grep -c -- "dotnet test .*--no-build --no-restore" "$root/azure-pipelines.yml")" -ge 2 ]'
+ok "pipeline: single build passes the cap, Test runs --no-build" '[ "$(grep -cF -- "$m" "$root/azure-pipelines.yml")" -eq 1 ] && [ "$(grep -c -- "dotnet test .*--no-build --no-restore" "$root/azure-pipelines.yml")" -ge 2 ]'
 ok "cap expands to nothing when unset, -m:2 when set" '[ -z "$(unset ARGGON_MSBUILD_MAXCPU; eval echo "$m")" ] && [ "$(ARGGON_MSBUILD_MAXCPU=2; eval echo "$m")" = -m:2 ]'
 ok "docker run gets --oom-score-adj -500 and --memory/--memory-swap 8g by default" 'grep -q -- "--oom-score-adj -500 --memory 8g --memory-swap 8g " "$t/docker.log"'
 reset; api null; OOM_SCORE_ADJ=0 AGENT_MEMORY=6g AGENT_MEMORY_SWAP=7g bash "$t/run-agent-tmpsock.sh" >/dev/null 2>&1
