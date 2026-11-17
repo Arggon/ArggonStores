@@ -48,6 +48,7 @@ else
     "./scripts/tests/cleanup-testcontainers.test.sh"
     "./scripts/tests/e2e-trace-mode.test.sh"
     "./scripts/tests/merge-harness-runner.test.sh"
+    "./scripts/tests/run-host-network-image.test.sh"
     "./scripts/tests/dotnet-heavy-shim.test.sh"
     # The two bicep checks share one pinned CLI download dir, so they run serially
     # in ONE slot instead of racing each other.
