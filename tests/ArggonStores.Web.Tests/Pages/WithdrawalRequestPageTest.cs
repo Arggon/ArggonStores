@@ -63,6 +63,65 @@ public class WithdrawalRequestPageTest : BunitContext
     }
 
     [Fact]
+    public void Status_OverdueRequest_ShowsMerchantLegalIdAndConsumerAuthority()
+    {
+        // Escalation (design §3 step 8): overdue + still open → merchant legal identification
+        // and the Defensa del Consumidor path, with no platform-funded refund.
+        var orderId = Guid.NewGuid();
+        _client.Setup(c => c.GetStatusAsync(orderId, "ABCD2345", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new WithdrawalRequestPublicStatusDto
+            {
+                ClaimCode = "ABCD2345",
+                Status = "MerchantNotified",
+                RequestedAt = DateTime.UtcNow.AddHours(-100),
+                MerchantResponseDeadlineAt = DateTime.UtcNow.AddHours(-28),
+                StoreName = "Tienda Test",
+                StoreEmail = "tienda@test.com",
+                MerchantLegalName = "Comercio S.R.L.",
+                MerchantCuit = "30-71234567-8",
+                MerchantAddress = "Calle 1",
+                MerchantPhone = "555",
+                IsOverdue = true
+            });
+
+        var cut = Render<WithdrawalRequestPage>();
+        cut.Find("[data-testid='withdrawal-status-order-id']").Input(orderId.ToString());
+        cut.Find("[data-testid='withdrawal-status-claim-code']").Input("ABCD2345");
+        cut.Find("[data-testid='withdrawal-status-submit']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='withdrawal-escalation']")));
+        Assert.Contains("Comercio S.R.L.", cut.Find("[data-testid='withdrawal-merchant-legal-name']").TextContent);
+        Assert.Equal("30-71234567-8", cut.Find("[data-testid='withdrawal-merchant-cuit']").TextContent.Trim());
+        Assert.Contains("no reembolsa con fondos propios",
+            cut.Find("[data-testid='withdrawal-escalation']").TextContent);
+        Assert.NotEmpty(cut.FindAll("a[data-testid='withdrawal-consumer-authority']"));
+    }
+
+    [Fact]
+    public void Status_NotOverdue_HidesEscalationBlock()
+    {
+        var orderId = Guid.NewGuid();
+        _client.Setup(c => c.GetStatusAsync(orderId, "ABCD2345", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new WithdrawalRequestPublicStatusDto
+            {
+                ClaimCode = "ABCD2345",
+                Status = "MerchantNotified",
+                RequestedAt = DateTime.UtcNow.AddHours(-1),
+                MerchantResponseDeadlineAt = DateTime.UtcNow.AddHours(71),
+                StoreName = "Tienda Test",
+                IsOverdue = false
+            });
+
+        var cut = Render<WithdrawalRequestPage>();
+        cut.Find("[data-testid='withdrawal-status-order-id']").Input(orderId.ToString());
+        cut.Find("[data-testid='withdrawal-status-claim-code']").Input("ABCD2345");
+        cut.Find("[data-testid='withdrawal-status-submit']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='withdrawal-status-result']")));
+        Assert.Empty(cut.FindAll("[data-testid='withdrawal-escalation']"));
+    }
+
+    [Fact]
     public void Status_UnknownClaimCode_ShowsError()
     {
         _client.Setup(c => c.GetStatusAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))

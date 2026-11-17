@@ -237,6 +237,32 @@ public class WithdrawalServiceUnitTests
     }
 
     [Fact]
+    public async Task GetPublicStatus_flags_overdue_requests_and_exposes_merchant_legal_id()
+    {
+        var storeId = Guid.NewGuid();
+        var order = Order(storeId);
+        _orders.Setup(o => o.GetByIdForWithdrawalAsync(order.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order);
+        _stores.Setup(s => s.GetByIdAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Store(
+                storeId, "Tienda Test", "Calle 1", "555", "tienda@test.com", null, null, null, null,
+                "tienda-test", DateTime.UtcNow.AddDays(-30)));
+        var withdrawal = new OrderWithdrawalRequest(
+            Guid.NewGuid(), storeId, order.Id, "Buyer", order.CustomerEmail,
+            "ABCD2345", DateTime.UtcNow.AddHours(-100), TimeSpan.FromHours(72));
+        _withdrawals.Setup(w => w.GetOpenByOrderAsync(storeId, order.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(withdrawal);
+
+        var result = await CreateService().GetPublicStatusAsync(order.Id, "ABCD2345");
+
+        Assert.False(result.IsError);
+        Assert.True(result.Value.IsOverdue);
+        Assert.Equal("Tienda Test", result.Value.StoreName);
+        Assert.Equal("Calle 1", result.Value.MerchantAddress);
+        Assert.Equal("555", result.Value.MerchantPhone);
+    }
+
+    [Fact]
     public async Task GetPublicStatus_requires_the_matching_claim_code()
     {
         var order = Order(Guid.NewGuid());

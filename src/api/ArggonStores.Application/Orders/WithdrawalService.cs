@@ -168,7 +168,12 @@ public sealed class WithdrawalService : IWithdrawalService
             RejectionReason = withdrawal.RejectionReason,
             RefundedAmount = withdrawal.RefundedAmount,
             StoreName = store?.Name ?? string.Empty,
-            StoreEmail = store?.Email
+            StoreEmail = store?.Email,
+            MerchantLegalName = store?.LegalName,
+            MerchantCuit = store?.Cuit,
+            MerchantAddress = store?.Address,
+            MerchantPhone = store?.Phone,
+            IsOverdue = withdrawal.IsOpen && DateTime.UtcNow > withdrawal.MerchantResponseDeadlineAt
         };
     }
 

@@ -30,6 +30,15 @@ public sealed class WithdrawalRequestPublicStatusDto
     public decimal? RefundedAmount { get; set; }
     public string StoreName { get; set; } = string.Empty;
     public string? StoreEmail { get; set; }
+
+    /// <summary>Merchant legal identification shown to the buyer (Ley 24.240 art. 4).</summary>
+    public string? MerchantLegalName { get; set; }
+    public string? MerchantCuit { get; set; }
+    public string? MerchantAddress { get; set; }
+    public string? MerchantPhone { get; set; }
+
+    /// <summary>True when the merchant response deadline passed and the request is still open.</summary>
+    public bool IsOverdue { get; set; }
 }
 
 public sealed class WithdrawalRequestMerchantDto

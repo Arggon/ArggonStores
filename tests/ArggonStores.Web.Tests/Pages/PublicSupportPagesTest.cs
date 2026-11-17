@@ -75,6 +75,13 @@ public class PublicSupportPagesTest : BunitContext
         Assert.Contains("¿Qué medios de pago aceptan?", cut.Markup);
         Assert.Contains("¿Qué opciones de entrega hay?", cut.Markup);
         Assert.Contains("¿Puedo devolver un producto?", cut.Markup);
+
+        // Buyer withdrawal (arrepentimiento): the help center explains the 10-day window,
+        // the claim-code channel and the exemptions (Disp. 954/2025 art. 3 / CCyC 1116).
+        Assert.Contains("¿Me arrepentí de una compra online, qué puedo hacer?", cut.Markup);
+        Assert.Contains("10 días corridos", cut.Markup);
+        Assert.Contains("BOTÓN DE ARREPENTIMIENTO", cut.Markup);
+        Assert.Contains("perecederos", cut.Markup);
     }
 
     [Fact]
