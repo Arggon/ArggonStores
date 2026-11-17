@@ -36,7 +36,13 @@ else
     "./scripts/tests/ci-diff-step.test.sh"
     "./scripts/tests/apply-migrations.test.sh"
     "./scripts/tests/check-table-owners.test.sh"
-    "./scripts/tests/run-release-prechecks.test.sh"
+    # The release-prechecks suite (393 assertions, 78 s serial) runs as five balanced
+    # groups: SHARD=n/SHARD_TOTAL=5 (task-ci-shard-the-release-prechecks-harness).
+    "SHARD=1 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
+    "SHARD=2 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
+    "SHARD=3 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
+    "SHARD=4 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
+    "SHARD=5 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
     "./scripts/tests/dayc-scan-parity.test.sh"
     "./scripts/tests/release-check-pins.test.sh"
     "./scripts/tests/deploy-gates-yaml.test.sh"
@@ -94,6 +100,7 @@ label_of() {
   local cmd="$1"
   case "$cmd" in
     *"&&"*) echo "bicep build/lint (email + postgres-chile)" ;;
+    *SHARD_TOTAL=*) echo "run-release-prechecks (shard $(sed -n 's/^SHARD=\([0-9]*\).*/\1/p' <<<"$cmd")/5)" ;;
     *) basename "$cmd" ;;
   esac
 }
