@@ -246,57 +246,15 @@ stages:
       steps:
         - checkout: self
           fetchDepth: 1
-        - bash: ./scripts/tests/merge-pr.test.sh
-          displayName: Run the merge gate's behaviour harness (hermetic; bash + jq only)
-        - bash: ./scripts/tests/reuse-pr-result.test.sh
-          displayName: Run the master-push reuse harness (hermetic; bash + git + jq)
-        - bash: ./scripts/tests/classify-changes.test.sh
-          displayName: Run the changed-path classifier harness (hermetic; bash only)
-        - bash: ./scripts/tests/playwright-chromium-ready.test.sh
-          displayName: Run the Playwright chromium readiness harness (hermetic; bash + python3)
-        - bash: ./scripts/tests/ci-agent-scripts.test.sh
-          displayName: Run the arggon-box agent recovery scripts harness (hermetic; bash + jq, #778)
-        - bash: ./scripts/tests/ci-diff-step.test.sh
-          displayName: Run the ci path-detection fail-safe harness (hermetic; bash + git + python3)
-        - bash: ./scripts/tests/apply-migrations.test.sh
-          displayName: Run the prod migrations step/gate harness (hermetic; bash only, #820)
-        - bash: ./scripts/tests/check-table-owners.test.sh
-          displayName: Run the prod table-owner gate harness (hermetic; bash + jq)
-        - bash: ./scripts/tests/run-release-prechecks.test.sh
-          displayName: Run the release-prechecks wrapper harness (hermetic; bash + jq)
-        - bash: ./scripts/tests/dayc-scan-parity.test.sh
-          displayName: Run the dayc_scan lib vs runbook parity check (hermetic; bash + awk)
-        - bash: ./scripts/tests/release-check-pins.test.sh
-          displayName: Run the release-check content-sha pin parity check (hermetic; bash only)
-        - bash: ./scripts/tests/deploy-gates-yaml.test.sh
-          displayName: Run the deploy-stage gate wiring check (hermetic; bash + python3)
-        - bash: ./scripts/tests/deploy-env-guard.test.sh
-          displayName: Run the deploy optional-env guard harness (hermetic; bash only, ADR-0013 incident)
-        - bash: ./scripts/tests/post-deploy-smoke.test.sh
-          displayName: Run the prod post-deploy smoke-check harness (hermetic; bash + jq)
-        - bash: ./scripts/tests/api-revision-rollout.test.sh
-          displayName: Run the zero-percent API rollout harness (hermetic; bash + jq)
-        - bash: ./scripts/tests/wait-for-load.test.sh
-          displayName: Run the self-hosted load guard harness (hermetic; bash + awk, #806)
-        - bash: ./scripts/tests/pipeline-agent-demands.test.sh
-          displayName: Run the heavy-job agent demand harness (hermetic; bash + python3, #806)
-        - bash: ./scripts/tests/cleanup-testcontainers.test.sh
-          displayName: Run the Testcontainers cleanup harness (hermetic; bash only)
-        - bash: ./scripts/tests/e2e-trace-mode.test.sh
-          displayName: Run the E2E trace-mode harness (hermetic; bash only)
-        - bash: ./scripts/tests/dotnet-heavy-shim.test.sh
-          displayName: Run the box dotnet heavy-shim harness (hermetic; bash only)
-        - bash: ./scripts/ci/bicep-build-email.sh
-          displayName: Build + lint infra/email bicep (compile-only, no deploy, #1005)
-        - bash: ./scripts/ci/bicep-build-postgres-chile.sh
-          displayName: Build + lint infra/postgres-chile bicep (compile-only, no deploy, ADR-0013)
+        # One step runs the whole battery in parallel (MERGE_HARNESS_JOBS defaults to 4):
+        # ~22 hermetic checks that used to run serially (task-ci-run-the-merge-harness-
+        # battery-in-parallel). Each check keeps its own temp log; a failure prints that
+        # log and fails the job. The two bicep checks share one pinned CLI download dir,
+        # so the runner executes them serially in one slot.
+        - bash: scripts/ci/run-merge-harnesses.sh
+          displayName: Run the merge harness battery (hermetic; parallel, 4 jobs)
+          timeoutInMinutes: 4
 
-    # Master and dev pushes: reuse the CI result of the PR build that already
-    # tested this exact tree (task-ci-master-reuse-pr-result; dev since
-    # task-ci-reuse-pr-result-on-dev-pushes). Every doubt answers reused=false
-    # and the full ci run as before; the deploy stage and its `production`
-    # approval are unchanged. Logic and guarantees: scripts/ci/reuse-pr-result.sh.
-    # Skipped (and so never reused) on PR builds and manual runs.
     - job: pr_result
       displayName: pr-result
       # Only automatic master/dev pushes; a manual run (Build.Reason Manual) always re-tests.
