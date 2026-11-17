@@ -61,6 +61,8 @@ trap 'rm -rf "$tmp"' EXIT
 declare -A idx_of=()
 results=()
 started=()
+finished=()
+declare -A finished_at=()
 running=0
 for i in "${!entries[@]}"; do
   started[$i]=$SECONDS
@@ -74,6 +76,7 @@ for i in "${!entries[@]}"; do
     finished="${idx_of[$done_pid]:-}"
     if [ -n "$finished" ]; then
       results[$finished]=$rc
+      finished_at[$finished]=$SECONDS
       unset "idx_of[$done_pid]"
       running=$((running - 1))
     fi
@@ -83,6 +86,7 @@ for pid in "${!idx_of[@]}"; do
   rc=0
   wait "$pid" || rc=$?
   results[${idx_of[$pid]}]=$rc
+  finished_at[${idx_of[$pid]}]=$SECONDS
 done
 
 label_of() {
@@ -96,7 +100,7 @@ label_of() {
 failed=0
 for i in "${!entries[@]}"; do
   rc="${results[$i]:-1}"
-  took=$((SECONDS - ${started[$i]:-$SECONDS}))
+  took=$(( ${finished_at[$i]:-$SECONDS} - ${started[$i]:-$SECONDS} ))
   if [ "$rc" -eq 0 ]; then
     echo "ok   $(label_of "${entries[$i]}") (${took}s)"
   else
