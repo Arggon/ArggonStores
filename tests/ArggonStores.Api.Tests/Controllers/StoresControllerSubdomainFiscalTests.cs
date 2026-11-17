@@ -59,12 +59,12 @@ public class StoresControllerSubdomainFiscalTests
     public async Task InitializeAsync()
     {
         // Billing on so Suspended is a real access state (IsActive can stay true).
-        _factory = new IntegrationTestFactory(
+        _factory = _fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(
             _fixture.ConnectionString,
             new Dictionary<string, string?>
             {
                 ["Billing:SubscriptionsEnabled"] = "true",
-            });
+            }));
 
         _anonymous = _factory.CreateClient();
         _storeAStaff = _factory.CreateClient();
@@ -84,7 +84,6 @@ public class StoresControllerSubdomainFiscalTests
         _anonymous.Dispose();
         _storeAStaff.Dispose();
         _storeBStaff.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]
