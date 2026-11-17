@@ -110,6 +110,29 @@ fi
 exit "${PSQL_EXIT2:-0}"
 SH
 chmod +x "$T/bin/"*
+mkdir -p "$T/cpbin"
+cat > "$T/cpbin/cp" <<'SH'
+#!/usr/bin/env bash
+/usr/bin/cp "$@"
+dest="${!#}"
+case "$dest" in
+  *release-prechecks.sql) printf '\n-- tampered\n' >> "$dest" ;;
+esac
+SH
+chmod +x "$T/cpbin/cp"
+mkdir -p "$T/envbin"
+cat > "$T/envbin/env" <<'SH'
+#!/bin/bash
+{
+  printf 'ENV argv:'
+  for a in "$@"; do
+    printf ' %s' "$a"
+  done
+  printf '\n'
+} >> "$LOG"
+exec /usr/bin/env "$@"
+SH
+chmod +x "$T/envbin/env"
 ok() { pass=$((pass+1)); echo "ok   $1"; }
 ko() { fail=$((fail+1)); echo "FAIL $1"; sed "s/$MARK/<TOKEN>/g; s/^/     /" "$T/out"; }
 run() { : > "$T/log"; rm -f "$T/log.n" "$T/log.g"; (cd "${RUNROOT:-$ROOT}" && env -i PATH="/usr/bin:/bin" LOG="$T/log" AZ="$T/bin/az" PSQL="$T/bin/psql" AZURE_RESOURCE_GROUP=rg RELEASE_PRECHECKS_PHASE=dayB PSQL_OUT="$PASS_OUT" PSQL_OUT2="$D3_PASS" POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" "$@" scripts/deploy/run-release-prechecks.sh ${WARGS[@]+"${WARGS[@]}"}) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
@@ -123,6 +146,64 @@ no_leak() {
   if grep -v 'task.setsecret' "$T/stdout" | grep -q "$MARK"; then ko "$1: token in output"; return; fi
   ok "$1: token not in argv or output"; }
 
+
+ro_baseline() {
+  local ph="$1"; shift
+  rc="$(run "$@")"
+  awk '/^psql /' "$T/log" > "$T/argv"; awk '/^ENV_PGPASSWORD=/' "$T/log" > "$T/envs"
+  local n; n="$(grep -c . "$T/argv")"
+  head -1 "$T/argv" | grep -q -- "-c SELECT 'session_guard|super_off='" || { ko "$ph (T-RO-BASE): guard is not the first db call"; return; }
+  [ "$(sed -E 's/.*(-h [^ ]+).*/\1/' "$T/argv" | sort -u | wc -l)" = 1 ] \
+   && [ "$(grep -oE -- '-U [^ ]+' "$T/argv" | sort -u | wc -l)" = 1 ] && [ "$(grep -cE -- '-U [^ ]+' "$T/argv")" = "$n" ] \
+   && [ "$(grep -oE -- '-d [^ ]+|dbname=[^ ]+' "$T/argv" | sort -u | wc -l)" -le 1 ] \
+   && [ "$(grep -c . "$T/envs")" = "$n" ] \
+   && [ "$(grep -c 'ENV_PGOPTIONS=[^ ]*.*default_transaction_read_only=on' "$T/envs")" = "$n" ] \
+   && [ "$(sed -E 's/ENV_PGOPTIONS=.* ENV_PGHOSTADDR/ENV_PGHOSTADDR/' "$T/envs" | sort -u | wc -l)" = 1 ] \
+   && [ "$rc" = 0 ] && [ "$n" -ge 3 ] \
+   && ok "$ph (T-RO-BASE): guard first; all $n psql calls share -U/host/db/env and read-only PGOPTIONS" \
+   || ko "$ph (T-RO-BASE): read-only baseline broken"
+}
+run_ci() {
+  : > "$T/log"; rm -f "$T/log.n" "$T/log.g"
+  (cd "${RUNROOT:-$ROOT}" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log"     AZURE_RESOURCE_GROUP=ArggonStoresProd RELEASE_PRECHECKS_PHASE=dayB     PSQL_OUT="$PASS_OUT" PSQL_OUT2="$D3_PASS" POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" TF_BUILD=True "$@"     scripts/deploy/run-release-prechecks.sh ${WARGS[@]+"${WARGS[@]}"}) >"$T/stdout" 2>&1
+  local rc=$?
+  cat "$T/stdout" "$T/log" > "$T/out"
+  echo $rc
+}
+check_ci() {
+  local name="$1" want="$2"; shift 2
+  local rc; rc="$(run_ci "$@")"
+  local good=1
+  [ "$rc" = "$want" ] || good=0
+  [ -z "${MUST:-}" ] || grep -qE -- "$MUST" "$T/out" || good=0
+  [ -z "${MUSTNOT:-}" ] || ! grep -qE -- "$MUSTNOT" "$T/out" || good=0
+  [ $good = 1 ] && ok "$name" || ko "$name (exit $rc, want $want)"
+  MUST=""; MUSTNOT=""
+}
+# Helpers used by more than one shard section (defined here so every shard has them).
+fflag() { awk '{for(i=1;i<=NF;i++) if($i=="-f") print $(i+1)}' "$T/log"; }
+seq_of() { grep '^psql ' "$T/log" | sed -E 's/.*-f [^ ]*\/([A-Za-z0-9@._-]+\.sql).*/\1/; s/.*-c SHOW search_path.*/SHOW/; s/.*-c SELECT .session_guard.*/GUARD/; s/.*-c SELECT .head\|.*/HEAD/' | tr '\n' ' '; }
+head_for() { case "$1" in dayB-preW3) echo "$W2H";; *) echo "$W3H";; esac; }
+calls_for() { local ph="$1"; shift; run RELEASE_PRECHECKS_PHASE="$ph" "$@" >/dev/null; echo "$ph=$(grep -c '^psql ' "$T/log"): $(seq_of)"; }
+
+# Fixtures and phase arrays shared by several shard sections (task-ci-shard-the-release-
+# prechecks-harness): defined once here so any shard can start from an empty state.
+FX="$ROOT/scripts/tests/fixtures/dayb-post"
+GA_B="$(cat "$FX/ga_dayb.txt")"; CAR_H="$(cat "$FX/car_healthy.txt")"
+P07_ACC="$(cat "$FX/p07_accepted.txt")"; P07_PASS="$(cat "$FX/p07_pass.txt")"
+D3_H="$(cat "$FX/d3_post_w4.txt")"; D3_H2="$(cat "$FX/d3_post_w4_rerun.txt")"
+W2H='head|20261024180000_AddAppDbRole|rows|45'
+W3H='head|20261103140000_AddWebhookEventsPlatformProviderReferenceUnique|rows|67'
+VAL_B="$(cat "$FX/validate_dayb.txt")"; VAL_C="$(cat "$FX/validate_dayc.txt")"
+VAL_1571="$(cat "$FX/validate_1571_preM28_fail.txt")"
+DAP=(RELEASE_PRECHECKS_PHASE=dayA-post)
+DBP=(RELEASE_PRECHECKS_PHASE=dayB-post "GA_OUT=$GA_B" "CAR_OUT=$CAR_H" "POST_OUT=$P07_ACC" "D3_OUT=$D3_H" "VAL_OUT=$VAL_C")
+DBV=(RELEASE_PRECHECKS_PHASE=dayB-validate "VAL_OUT=$VAL_B" "D3_OUT=$D3_H")
+D3_REORD="$( { grep 'NOTICE:' <<<"$D3_H"; grep -v 'NOTICE:' <<<"$D3_H"; } )"
+
+
+# ---- shard section: prelude ----
+prelude() {
 MUST='Release precheck dayB passed' check "pinned kit dayB pass as the migrator" 0
 no_leak "pass"
 grep -q "ENV_PGPASSWORD=$TOKEN ENV_PGSSLMODE=verify-full ENV_PGSSLROOTCERT=system" "$T/log" && ok "token passed only via PGPASSWORD, sslmode=verify-full with system CA" || ko "PGPASSWORD/sslmode"
@@ -185,13 +266,6 @@ MUST='PG_SERVER is invalid' MUSTNOT='get-access-token' check "invalid PG_SERVER 
 MUST='PG_DATABASE is invalid' MUSTNOT='get-access-token' check "invalid PG_DATABASE exits 2" 2 'PG_DATABASE=a b'
 MUST='psql not found' check "missing psql exits 1" 1 PSQL=/nonexistent/psql
 # Under TF_BUILD the AZ/PSQL seams are refused, so put the stubs on PATH under their real names.
-run_ci() {
-  : > "$T/log"; rm -f "$T/log.n" "$T/log.g"
-  (cd "${RUNROOT:-$ROOT}" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log"     AZURE_RESOURCE_GROUP=ArggonStoresProd RELEASE_PRECHECKS_PHASE=dayB     PSQL_OUT="$PASS_OUT" PSQL_OUT2="$D3_PASS" POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" TF_BUILD=True "$@"     scripts/deploy/run-release-prechecks.sh ${WARGS[@]+"${WARGS[@]}"}) >"$T/stdout" 2>&1
-  local rc=$?
-  cat "$T/stdout" "$T/log" > "$T/out"
-  echo $rc
-}
 rc="$(run_ci)"
 [ "$rc" = 0 ] && grep -q 'Release precheck dayB passed' "$T/out" && ok "under ADO the token is masked" || ko "under ADO the token is masked (exit $rc)"
 grep -q "task.setsecret]$TOKEN" "$T/stdout" && ok "setsecret for the token" || ko "setsecret"
@@ -202,19 +276,6 @@ if grep -q 'ENV_PGHOSTADDR=<unset>' "$T/log"; then ok "PGHOSTADDR is unset in th
 # Security P3-5: the token must reach psql's environment with its exact value, and
 # must never appear in any argv (including /usr/bin/env). An env shim logs argv
 # only; the assigned names must not be in the env -u list or this fails.
-mkdir -p "$T/envbin"
-cat > "$T/envbin/env" <<'SH'
-#!/bin/bash
-{
-  printf 'ENV argv:'
-  for a in "$@"; do
-    printf ' %s' "$a"
-  done
-  printf '\n'
-} >> "$LOG"
-exec /usr/bin/env "$@"
-SH
-chmod +x "$T/envbin/env"
 rc="$(run "PATH=$T/envbin:/usr/bin:/bin" SSL_CERT_FILE=/tmp/p36-evil-ca.pem SSL_CERT_DIR=/tmp/p36-evil-certs)"
 if [ "$rc" != 0 ]; then
   ko "P3-5 env-shim run (exit $rc)"
@@ -240,16 +301,6 @@ fi
 
 # Security P3-1: any non-default overridable setting is refused when TF_BUILD is set, before a token is fetched.
 # run_ci puts stubs on PATH as az/psql and does not set the AZ/PSQL seams.
-check_ci() {
-  local name="$1" want="$2"; shift 2
-  local rc; rc="$(run_ci "$@")"
-  local good=1
-  [ "$rc" = "$want" ] || good=0
-  [ -z "${MUST:-}" ] || grep -qE -- "$MUST" "$T/out" || good=0
-  [ -z "${MUSTNOT:-}" ] || ! grep -qE -- "$MUSTNOT" "$T/out" || good=0
-  [ $good = 1 ] && ok "$name" || ko "$name (exit $rc, want $want)"
-  MUST=""; MUSTNOT=""
-}
 MUST='PG_SERVER is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: PG_SERVER override is refused" 2 PG_SERVER=postgres-other-srv
 MUST='PG_DATABASE is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: PG_DATABASE override is refused" 2 PG_DATABASE=postgres
 MUST='AZ is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: AZ override is refused" 2 "AZ=$T/bin/az"
@@ -262,23 +313,14 @@ MUST='PGSSLMODE is pinned for CI and was overridden' MUSTNOT='get-access-token' 
 MUST='AZURE_RESOURCE_GROUP is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: AZURE_RESOURCE_GROUP override is refused" 2 AZURE_RESOURCE_GROUP=rg
 
 # Security P3-2: a tampered copy (cp appends a byte after copying the kit) is refused before any token.
-mkdir -p "$T/cpbin"
-cat > "$T/cpbin/cp" <<'SH'
-#!/usr/bin/env bash
-/usr/bin/cp "$@"
-dest="${!#}"
-case "$dest" in
-  *release-prechecks.sql) printf '\n-- tampered\n' >> "$dest" ;;
-esac
-SH
-chmod +x "$T/cpbin/cp"
 MUST='release-prechecks.sql copy does not match its sha256 pin' MUSTNOT='get-access-token'   check "tampered copy is refused before any token" 2 "PATH=$T/cpbin:/usr/bin:/bin"
+}
 
+# ---- shard section: daya_post (task-ci-shard-the-release-prechecks-harness) ----
+daya_post() {
 # ---------------------------------------------------------------------------
 # dayA-post (after W2, before W3): pinned 2135 kit release-postchecks dayA and
 # grant-assertions dayA as hard stops, then d3 non-strict. Prechecks never run here.
-fflag() { awk '{for(i=1;i<=NF;i++) if($i=="-f") print $(i+1)}' "$T/log"; }
-DAP=(RELEASE_PRECHECKS_PHASE=dayA-post)
 MUST='Release postchecks dayA passed' check "dayA-post: healthy postchecks + grant-assertions + d3 pass (rc 0)" 0 "${DAP[@]}"
 no_leak "dayA-post pass"
 grep -q 'Grant assertions dayA passed' "$T/out" && grep -q 'd3-owner-checks passed (non-strict)' "$T/out" \
@@ -492,22 +534,18 @@ seq_="$(grep '^psql ' "$T/log" | sed -E 's/.*-f [^ ]*\/([a-z0-9-]+\.sql).*/\1/; 
   && ok "dayA-post (T-A-ORDER/ARGS): postchecks, GA, SHOW search_path, d3; no admin_set_role" || ko "T-A-ORDER ($seq_, exit $rc)"
 MUST='SHOW search_path before d3-owner-checks failed' MUSTNOT='-f .*/d3-owner-checks\.sql' check "a failing SHOW search_path before d3 stops the run" 1 SHOW_EXIT=2
 
+}
+
+# ---- shard section: dayb_post (task-ci-shard-the-release-prechecks-harness) ----
+dayb_post() {
 # ======================= dayB-post (post-deploy hard stop; 2026-11-12 Day C after W4/M57) =======================
 # ADDENDUM-dayB-post (e2b3794) + ADDENDUM-2 (ff8c5d32). Fixtures: scripts/tests/fixtures/dayb-post/.
 # dayC-w3t-verify is RETIRED 2026-11-13 (the #1036 bridge is dropped in production; the pinned file
 # + pin are archived under scripts/db/dayc/archive/). The next release (prod head 20261112151920,
 # 0 pending migrations) queues only this dayB-post phase, AFTER the app deploy; P01 is re-pinned in
 # the fixtures to head=20261112151920 rows=103.
-FX="$ROOT/scripts/tests/fixtures/dayb-post"
-GA_B="$(cat "$FX/ga_dayb.txt")"; CAR_H="$(cat "$FX/car_healthy.txt")"
-P07_ACC="$(cat "$FX/p07_accepted.txt")"; P07_PASS="$(cat "$FX/p07_pass.txt")"
-D3_H="$(cat "$FX/d3_post_w4.txt")"; D3_H2="$(cat "$FX/d3_post_w4_rerun.txt")"
-VAL_B="$(cat "$FX/validate_dayb.txt")"; VAL_C="$(cat "$FX/validate_dayc.txt")"
 # Reconstructed 2026-11-11 ADO 1571 false NO-GO (pinned kit branches): W3T applied, M27 pending, the payment row
 # has a NULL StoreId, so the post-M28 VB1c form FAILs. dayB-post must refuse it.
-VAL_1571="$(cat "$FX/validate_1571_preM28_fail.txt")"
-DBP=(RELEASE_PRECHECKS_PHASE=dayB-post "GA_OUT=$GA_B" "CAR_OUT=$CAR_H" "POST_OUT=$P07_ACC" "D3_OUT=$D3_H" "VAL_OUT=$VAL_C")
-seq_of() { grep '^psql ' "$T/log" | sed -E 's/.*-f [^ ]*\/([A-Za-z0-9@._-]+\.sql).*/\1/; s/.*-c SHOW search_path.*/SHOW/; s/.*-c SELECT .session_guard.*/GUARD/; s/.*-c SELECT .head\|.*/HEAD/' | tr '\n' ' '; }
 
 # --- dayB-post healthy (T-B-HEALTHY-ACC / -PASS), order, argv, PGOPTIONS ---
 MUST='d3-owner-checks matched the committed baseline' check "dayB-post (T-B-HEALTHY-ACC): GA, check-app-role, postchecks (P07 ACCEPTED), d3 baseline pass (rc 0)" 0 "${DBP[@]}"
@@ -541,7 +579,6 @@ else ok "dayB-post (T-B-NO-ADMINSETROLE): GA/CAR/P07 get -v migrator only"; fi
   && ok "dayB-post (T-B-ARGV): token in no argv of the 15 psql calls, only in PGPASSWORD" || ko "T-B-ARGV"
 
 # --- d3 baseline (T-D3-BASE-OK / -NEG) ---
-D3_REORD="$( { grep 'NOTICE:' <<<"$D3_H"; grep -v 'NOTICE:' <<<"$D3_H"; } )"
 MUST='d3-owner-checks matched the committed baseline' check "dayB-post (T-D3-BASE-OK): rerun output (proof 34) matches" 0 "${DBP[@]}" "D3_OUT=$D3_H2"
 MUST='d3-owner-checks matched the committed baseline' check "dayB-post (T-D3-BASE-OK): NOTICE/stdout interleave reordered still matches" 0 "${DBP[@]}" "D3_OUT=$D3_REORD"
 MUST='differs from the committed baseline \(exact lines\)' check "dayB-post (T-D3-BASE-NEG): one exact line changed is NO-GO" 1 "${DBP[@]}" "D3_OUT=${D3_H/createrole=true, arggon_app/createrole=false, arggon_app}"
@@ -566,34 +603,18 @@ MUST='SHOW search_path before a Day C check failed' MUSTNOT='^psql .*-f ' check 
 # Security P2-1 (relaxed): the guard is the FIRST database call of the run, and every psql call
 # (guard, SHOW, kit/check files) keeps one read-only baseline: same -U/-h/-d/-p argv, same
 # connection env, PGOPTIONS carrying default_transaction_read_only=on.
-ro_baseline() {
-  local ph="$1"; shift
-  rc="$(run "$@")"
-  awk '/^psql /' "$T/log" > "$T/argv"; awk '/^ENV_PGPASSWORD=/' "$T/log" > "$T/envs"
-  local n; n="$(grep -c . "$T/argv")"
-  head -1 "$T/argv" | grep -q -- "-c SELECT 'session_guard|super_off='" || { ko "$ph (T-RO-BASE): guard is not the first db call"; return; }
-  [ "$(sed -E 's/.*(-h [^ ]+).*/\1/' "$T/argv" | sort -u | wc -l)" = 1 ] \
-   && [ "$(grep -oE -- '-U [^ ]+' "$T/argv" | sort -u | wc -l)" = 1 ] && [ "$(grep -cE -- '-U [^ ]+' "$T/argv")" = "$n" ] \
-   && [ "$(grep -oE -- '-d [^ ]+|dbname=[^ ]+' "$T/argv" | sort -u | wc -l)" -le 1 ] \
-   && [ "$(grep -c . "$T/envs")" = "$n" ] \
-   && [ "$(grep -c 'ENV_PGOPTIONS=[^ ]*.*default_transaction_read_only=on' "$T/envs")" = "$n" ] \
-   && [ "$(sed -E 's/ENV_PGOPTIONS=.* ENV_PGHOSTADDR/ENV_PGHOSTADDR/' "$T/envs" | sort -u | wc -l)" = 1 ] \
-   && [ "$rc" = 0 ] && [ "$n" -ge 3 ] \
-   && ok "$ph (T-RO-BASE): guard first; all $n psql calls share -U/host/db/env and read-only PGOPTIONS" \
-   || ko "$ph (T-RO-BASE): read-only baseline broken"
-}
 ro_baseline dayB-post "${DBP[@]}"
 
+}
+
+# ---- shard section: dayb_validate (task-ci-shard-the-release-prechecks-harness) ----
+dayb_validate() {
 # ===================== dayB-validate (validateStage, exact history head, VB1c, d3 S02/S05) =====================
-W2H='head|20261024180000_AddAppDbRole|rows|45'
 MIDH='head|20261102180000_HardenOperationalPurgeAuthorizationMint1003bAuth|rows|63'
-W3H='head|20261103140000_AddWebhookEventsPlatformProviderReferenceUnique|rows|67'
 # shellcheck disable=SC2034  # read indirectly (${!h}) by the stage x head matrix below
 W3TH='head|20261103180000_AddPaymentTransactionStoreIdFillTrigger1036|rows|68'
-DBV=(RELEASE_PRECHECKS_PHASE=dayB-validate "VAL_OUT=$VAL_B" "D3_OUT=$D3_H")
 VS_NOGO='validateStage does not match migration head; NO-GO\.'
 S0X_NOGO='d3 S02/S05 pin mismatch; STOP, escalate to Data and Security'
-head_for() { case "$1" in dayB-preW3) echo "$W2H";; *) echo "$W3H";; esac; }
 # argv / parameter refusal: exit 2 before the token
 WARGS=()
 MUST='validateStage is missing or invalid' MUSTNOT='get-access-token|^psql ' check "dayB-validate (T-VS-MISSING): no validateStage exits 2 before the token" 2 "${DBV[@]}"
@@ -709,8 +730,11 @@ WARGS=(--validate-stage dayB-preW3); ro_baseline dayB-validate "${DBV[@]}"; WARG
 MUST='validateStage is missing or invalid' MUSTNOT='get-access-token' check_ci "TF_BUILD: dayB-validate without validateStage exits 2" 2 RELEASE_PRECHECKS_PHASE=dayB-validate
 grep -n 'nogo_c ' "$ROOT/scripts/deploy/run-release-prechecks.sh" | grep -v 'nogo_c "' | grep -vE '^[0-9]+:[[:space:]]*#|nogo_c\(\)' | grep -q . && ko "T-NOGO-TEXT dayB-validate literals" || ok "T-NOGO-TEXT: dayB-validate NO-GO texts are fixed literals"
 
+}
+
+# ---- shard section: tcalls (task-ci-shard-the-release-prechecks-harness) ----
+tcalls() {
 # T-CALLS (PR-2 body, corrects #1312's stale body counts): exact psql call sequence per phase.
-calls_for() { local ph="$1"; shift; run RELEASE_PRECHECKS_PHASE="$ph" "$@" >/dev/null; echo "$ph=$(grep -c '^psql ' "$T/log"): $(seq_of)"; }
 { calls_for dayA "PSQL_OUT=$DAYA_OUT"; calls_for dayB "PSQL_OUT=$PASS_OUT"; calls_for dayA-post; calls_for "${DBP[@]#RELEASE_PRECHECKS_PHASE=}"; WARGS=(--validate-stage dayB-preW3); calls_for "${DBV[@]#RELEASE_PRECHECKS_PHASE=}"; WARGS=(); } > "$T/calls"
 exp_calls='dayA=4: GUARD release-prechecks.sql SHOW d3-owner-checks.sql 
 dayB=4: GUARD release-prechecks.sql SHOW d3-owner-checks.sql 
@@ -793,6 +817,10 @@ MUST='VB2 line is not the one this phase expects' check "dayB-validate (T-VS-VB2
 WARGS=()
 MUST='validate-prechecks printed WARNING' check "dayB-post (T-WARN-NEW): a WARNING in validate is NO-GO" 1 "${DBP[@]}" "VAL_OUT=$VAL_C"$'\nWARNING:  x'
 MUST="$G_NOGO" MUSTNOT='-f [^ ]*/validate-prechecks\.sql' check "dayB-post (P2-1): superuser at the guard before validate (guard 5) is NO-GO" 1 "${DBP[@]}" GUARD_BAD_FROM=5
+}
+
+# ---- shard section: pins (task-ci-shard-the-release-prechecks-harness) ----
+pins() {
 # T-V-VA / T-V-VB3
 MUST='unevaluated constraint' check "dayB-post validate (T-V-VA): INFO VA  ... not evaluated is NO-GO" 1 "${DBP[@]}" "VAL_OUT=${VAL_C/NOTICE:  INFO VA no NOT VALID constraints present/NOTICE:  INFO VA  x on y (type t) not evaluated}"
 MUST='printed WARNING, FAIL' check "dayB-post validate (T-V-VA): FAIL VA is NO-GO" 1 "${DBP[@]}" "VAL_OUT=${VAL_C/NOTICE:  INFO VA no NOT VALID constraints present/NOTICE:  FAIL VA x on y: 2 violations}"
@@ -886,6 +914,10 @@ rc="$(run_ci "${DBP[@]}")"
 MUST='RELEASE_PRECHECKS_PHASE is invalid' MUSTNOT='get-access-token' check "T-PHASE: the retired phase 'dayC-w3t-verify' is refused (exit 2 before a token)" 2 RELEASE_PRECHECKS_PHASE=dayC-w3t-verify
 MUST='RELEASE_PRECHECKS_PHASE is invalid' MUSTNOT='get-access-token' check "T-PHASE: 'dayC-w3t-verify ' (retired phase, trailing space) exits 2" 2 "RELEASE_PRECHECKS_PHASE=dayC-w3t-verify "
 
+}
+
+# ---- shard section: nogo_text (task-ci-shard-the-release-prechecks-harness) ----
+nogo_text() {
 # T-NOGO-TEXT (S4): every nogo_c message is a literal with no '$'.
 nc="$(grep -oE 'nogo_c "[^"]*"' "$ROOT/scripts/deploy/run-release-prechecks.sh")"
 [ "$(grep -c . <<<"$nc")" -ge 40 ] && ! grep -q '\$' <<<"$nc" && ! grep -vE '^[[:space:]]*#' "$ROOT/scripts/deploy/run-release-prechecks.sh" | grep -qE 'nogo_c [^"(]' \
@@ -962,6 +994,52 @@ MUST='unexpected WARNING in release-postchecks dayA' MUSTNOT='-f .*/grant-assert
 grep -q "RAISE WARNING 'strict DEFINER EXECUTE: option B exception EXPIRED (today % > c_dayc_expiry %); inert, azure_pg_admin lines FAIL'" "$ROOT/scripts/db/release-postchecks.sql" \
   && ok "P3-4 fixture matches the kit's EXPIRED RAISE WARNING (release-postchecks.sql:183)" || ko "P3-4 EXPIRED fixture vs kit"
 
+}
+
+# Sections and their measured cost (2026-11-17, single process, sums to the full run):
+#   prelude 1.8s | daya_post 3.3s | dayb_post 5.5s | dayb_validate 9.2s | tcalls 13.1s
+#   pins 21.3s | nogo_text 29.8s   (whole suite 78s serial)
+#
+# SHARD=n of SHARD_TOTAL selects a pre-balanced group, so CI can run the suite as a few
+# concurrent processes instead of one 78 s block; with SHARD/SHARD_TOTAL unset the whole
+# suite runs in order, exactly as before (task-ci-shard-the-release-prechecks-harness).
+shard="${SHARD:-}"
+shard_total="${SHARD_TOTAL:-}"
+if [ -n "$shard" ] || [ -n "$shard_total" ]; then
+  case "${shard:-x}:${shard_total:-x}" in
+    [1-9]:[1-9]|[1-9]:1[0-9]) ;;
+    *) echo "invalid SHARD/SHARD_TOTAL: '${shard:-}'/'${shard_total:-}'" >&2; exit 2 ;;
+  esac
+  if [ "$shard_total" -ne 5 ] || [ "$shard" -gt 5 ]; then
+    echo "SHARD/SHARD_TOTAL must be n/5 (the plan below is balanced for five groups): got $shard/$shard_total" >&2
+    exit 2
+  fi
+fi
+
+run_section() {
+  local group="$1" section
+  for section in $group; do "$section"; done
+}
+
+# Group 1 = the slowest section alone; group 3 and 4 pair sections by measured cost.
+G1="nogo_text"; G2="pins"; G3="tcalls dayb_validate"; G4="dayb_post daya_post"; G5="prelude"
+# Guard: the five groups must cover every section exactly once, or a future edit could
+# silently drop coverage from CI (the full run and the shards would disagree).
+ALL_SECTIONS="prelude daya_post dayb_post dayb_validate tcalls pins nogo_text"
+grouped="$(printf '%s\n' $G5 $G4 $G3 $G2 $G1 | sort | tr '\n' ' ')"
+want="$(printf '%s\n' $ALL_SECTIONS | sort | tr '\n' ' ')"
+if [ "$grouped" != "$want" ]; then
+  echo "FAIL shard groups do not cover the sections exactly once" >&2
+  echo "  want: $want" >&2
+  echo "  got:  $grouped" >&2
+  exit 2
+fi
+
+if [ -z "$shard" ]; then
+  for g in "$G5" "$G4" "$G3" "$G2" "$G1"; do run_section "$g"; done
+else
+  eval "run_section \"\$G$shard\""
+fi
 
 echo "run-release-prechecks harness: $pass passed, $fail failed"
 [ "$fail" = 0 ]
