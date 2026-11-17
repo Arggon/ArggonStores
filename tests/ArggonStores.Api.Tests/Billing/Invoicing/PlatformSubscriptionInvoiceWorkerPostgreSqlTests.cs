@@ -32,7 +32,12 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
     private static readonly Guid StoreId = Guid.Parse("974d0001-0000-4000-8000-000000000001");
     private static readonly Guid IssuerId = Guid.Parse("974d0002-0000-4000-8000-000000000002");
     private static readonly Guid SubscriptionId = Guid.Parse("974d0004-0000-4000-8000-000000000004");
-    private static readonly DateTime Now = new(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc);
+    // The worker refuses to auto-issue a Factura C whose business date is more than
+    // PlatformFacturaCBusinessDate.DefaultServiceWindowDays (10) away from ART "today"
+    // (PlatformCbteFchWindow), so a fixed seed date turns these tests red once the
+    // calendar moves 11 days past it (observed 2026-11-17: fixed 2026-11-06 failed).
+    // Keep the seed close to the current ART day; the assertions are relative to Now.
+    private static readonly DateTime Now = DateTime.UtcNow.AddHours(-2);
     private const string PaymentId = "pay-974d-1";
     private const decimal HookAmountArs = 1234.56m;
     /// <summary>Deliberately different from the hook amount: the claim row must win (P3).</summary>
