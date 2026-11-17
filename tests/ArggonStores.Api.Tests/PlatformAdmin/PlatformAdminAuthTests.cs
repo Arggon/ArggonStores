@@ -34,7 +34,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
 
     public async Task InitializeAsync()
     {
-        _factory = new IntegrationTestFactory(
+        _factory = _fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(
             _fixture.ConnectionString,
             extraConfig: new Dictionary<string, string?>
             {
@@ -46,17 +46,14 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
                 ["PlatformAdmin:ForbiddenAudiences:0"] = StaffAudience,
                 ["PlatformAdmin:ForbiddenAuthorizedParties:0"] = "staff-client-id",
                 ["PlatformAdmin:AuthenticationContext"] = PlatformAdminAuthDefaults.PlaceholderAuthenticationContext,
-            });
+            }));
         await _fixture.ResetDatabaseAsync();
         await new TestDataBuilder()
             .WithStore(StoreId, "PA Store", "Calle 1", "pa-auth-store")
             .SaveAsync(_fixture.ConnectionString);
     }
 
-    public async Task DisposeAsync()
-    {
-        await _factory.DisposeAsync();
-    }
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task A1_AppIssuedJwt_OnAdminEndpoint_IsRejected()

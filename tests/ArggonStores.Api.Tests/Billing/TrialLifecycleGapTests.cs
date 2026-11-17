@@ -52,7 +52,7 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
 
         await SeedB0PlanAsync();
 
-        _factory = new IntegrationTestFactory(_fixture.ConnectionString)
+        _factory = _fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(_fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
                 builder.ConfigureAppConfiguration((_, config) =>
@@ -62,11 +62,10 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
                         ["Billing:SubscriptionsEnabled"] = "true",
                     });
                 });
-            });
+            }));
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
-
+    public Task DisposeAsync() => Task.CompletedTask;
     [Theory]
     [InlineData(6, SubscriptionStatus.AwaitingPaymentMethod, SubscriptionAccessMode.EndOfTrialGrace)]
     [InlineData(7, SubscriptionStatus.ReadOnly, null)]

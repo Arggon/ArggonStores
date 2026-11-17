@@ -65,11 +65,11 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
     public MerchantDataExportTests(PostgreSqlDatabaseFixture<MerchantDataExportTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
-        _billingFactory = new IntegrationTestFactory(fixture.ConnectionString, new Dictionary<string, string?>
+        _factory = _fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
+        _billingFactory = _fixture.GetOrCreateFactory("billing", () => new IntegrationTestFactory(fixture.ConnectionString, new Dictionary<string, string?>
         {
             ["Billing:SubscriptionsEnabled"] = "true",
-        });
+        }));
     }
 
     public async Task InitializeAsync()
@@ -260,11 +260,7 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         await ctx.SaveChangesAsync();
     }
 
-    public async Task DisposeAsync()
-    {
-        await _factory.DisposeAsync();
-        await _billingFactory.DisposeAsync();
-    }
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task Export_AsManager_ReturnsJsonScopedToCallerStore_AndOmitsSecrets()
