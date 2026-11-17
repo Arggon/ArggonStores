@@ -178,6 +178,10 @@ variables:
   # AppHost/pos healthy wait can time out under load (build 61 attempt 1: 41/41
   # at 31 s). Presence (any non-empty value) is what the fixture checks.
   CI: "true"
+  # Manual switch for Playwright tracing: 0 (default) records traces only on the automatic
+  # retry after a failure; set the pipeline variable E2E_TRACE=1 to trace the first attempt
+  # (task-e2e-record-playwright-traces-only-when-a-run-fails).
+  E2E_TRACE: "0"
   # NUGET_PACKAGES and PLAYWRIGHT_BROWSERS_PATH sit in the agent's work dir; on the
   # self-hosted agents that must be a persistent work dir (arggon-box: volume ado-agent-arggon-data;
   # any containerized agent needs /azp/_work on a volume, see docs/runbooks/azure-pipelines.md, #778).
@@ -278,6 +282,8 @@ stages:
           displayName: Run the heavy-job agent demand harness (hermetic; bash + python3, #806)
         - bash: ./scripts/tests/cleanup-testcontainers.test.sh
           displayName: Run the Testcontainers cleanup harness (hermetic; bash only)
+        - bash: ./scripts/tests/e2e-trace-mode.test.sh
+          displayName: Run the E2E trace-mode harness (hermetic; bash only)
         - bash: ./scripts/tests/dotnet-heavy-shim.test.sh
           displayName: Run the box dotnet heavy-shim harness (hermetic; bash only)
         - bash: ./scripts/ci/bicep-build-email.sh
@@ -767,6 +773,12 @@ stages:
             set -euo pipefail
             find tests -type d -name TestResults -prune -exec rm -rf {} +
             trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"   # #912
+            # Playwright tracing is expensive: off on the first attempt, on for the retry
+            # after a failure (or when E2E_TRACE=1). The exported E2E_* var passes through
+            # run-host-network.sh's allowlist to the sibling running dotnet test.
+            trace="$(scripts/ci/e2e-trace-mode.sh "$(Agent.TempDirectory)/e2e-trace-on-retry-$(Build.BuildId)")"
+            export E2E_TRACE="$trace"
+            echo "E2E tracing: $([ "$trace" = 1 ] && echo 'enabled (retry or E2E_TRACE=1)' || echo 'disabled (first attempt)')"
             # arggon-pc-2 is a bridge-networked container: run in a host-network sibling so the
             # AppHost reaches DCP's 127.0.0.1-published container ports (no-op elsewhere).
             # A fresh sibling lacks the apt deps the install step put in the agent container's
@@ -780,6 +792,8 @@ stages:
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+          env:
+            E2E_TRACE_REQUESTED: $(E2E_TRACE)
         # Remove the host-network e2e sibling even after a cancel or timeout (no-op if absent).
         - bash: docker rm -f "e2e-$(Build.BuildId)-$(System.JobAttempt)" >/dev/null 2>&1 || true
           displayName: Remove e2e host-network sibling
