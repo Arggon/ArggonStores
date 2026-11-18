@@ -526,6 +526,50 @@ public class StorefrontPageTest : BunitContext
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(store, false, false, null, false));
 
+    // Merchant legal identification at the point of sale (Ley 24.240 art. 4; consumer
+    // e-commerce gates): the storefront footer shows the store's legal name, CUIT,
+    // address and contact when the store has them, and never invents missing values.
+    [Fact]
+    public void Footer_ShowsMerchantLegalIdentification_WhenStoreHasIt()
+    {
+        SetupStore(new PublicStoreDto
+        {
+            Id = Guid.NewGuid(),
+            Name = "Mi Tienda",
+            Subdomain = Subdomain,
+            LegalName = "Mi Tienda S.R.L.",
+            Cuit = "30-71234567-8",
+            Address = "Av. Siempreviva 742",
+            Email = "tienda@test.com"
+        });
+        _storefrontService.SetupProducts(StorefrontTestFixtures.MakeProduct());
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var footer = cut.Find("[data-testid='storefront-merchant-legal']");
+        Assert.Contains("Datos del comercio", footer.TextContent);
+        Assert.Contains("Mi Tienda S.R.L.", footer.TextContent);
+        Assert.Contains("30-71234567-8", footer.TextContent);
+        Assert.Contains("Av. Siempreviva 742", footer.TextContent);
+        Assert.Contains("Ley 24.240 art. 4", footer.TextContent);
+    }
+
+    [Fact]
+    public void Footer_FallsBackToStoreName_WhenLegalProfileIncomplete()
+    {
+        SetupStore(new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain });
+        _storefrontService.SetupProducts(StorefrontTestFixtures.MakeProduct());
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var footer = cut.Find("[data-testid='storefront-merchant-legal']");
+        Assert.Contains("Mi Tienda", footer.TextContent);
+        // No invented tax data and no empty "CUIT:" label.
+        Assert.DoesNotContain("CUIT", footer.TextContent);
+    }
+
     [Fact]
     public void Hero_ShowsStoreFooterMessage_WhenSet()
     {

@@ -30,6 +30,8 @@ public record ProductDto
     public Guid CategoryId { get; init; }
     /// <summary>Whether the product is currently active and available for sale.</summary>
     public bool IsActive { get; init; }
+    /// <summary>True when the product is perishable / not returnable (buyer-facing exemption notice).</summary>
+    public bool Perishable { get; init; }
     /// <summary>Category details, if included.</summary>
     public CategoryDto? Category { get; init; }
     /// <summary>Current stock quantity across the store.</summary>

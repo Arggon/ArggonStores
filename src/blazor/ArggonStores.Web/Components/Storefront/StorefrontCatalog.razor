@@ -214,6 +214,47 @@
         </div>
     </div>
 
+    @* Merchant legal identification at the point of sale (Ley 24.240 art. 4; consumer
+       e-commerce gates): this storefront sells through ArggonStores, and the buyer must see
+       who the provider is. Only the store's own fiscal data is rendered; absent fields are
+       omitted (the name is always shown because it is required at signup). *@
+    <footer data-testid="storefront-merchant-legal"
+            class="border-t border-outline-variant bg-surface-container-lowest px-4 py-6 sm:px-6">
+        <div class="mx-auto flex max-w-7xl flex-col gap-1 text-sm text-on-surface-variant">
+            <p class="text-xs font-medium uppercase tracking-wider">Datos del comercio</p>
+            <p>
+                <span class="font-medium text-on-surface">Razón social / nombre:</span>
+                @(string.IsNullOrWhiteSpace(DataPlane.Store?.LegalName) ? DataPlane.Store?.Name : DataPlane.Store?.LegalName)
+                @if (!string.IsNullOrWhiteSpace(DataPlane.Store?.Cuit))
+                {
+                    <span class="mx-1">·</span><span class="font-medium text-on-surface">CUIT:</span> @DataPlane.Store!.Cuit
+                }
+            </p>
+            @if (!string.IsNullOrWhiteSpace(DataPlane.Store?.Address))
+            {
+                <p><span class="font-medium text-on-surface">Domicilio:</span> @DataPlane.Store!.Address</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(DataPlane.Store?.Phone) || !string.IsNullOrWhiteSpace(DataPlane.Store?.Email))
+            {
+                <p>
+                    @if (!string.IsNullOrWhiteSpace(DataPlane.Store?.Phone))
+                    {
+                        <a href="tel:@DataPlane.Store!.Phone" class="text-primary hover:underline">@DataPlane.Store!.Phone</a>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(DataPlane.Store?.Phone) && !string.IsNullOrWhiteSpace(DataPlane.Store?.Email))
+                    {
+                        <span class="mx-1">·</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(DataPlane.Store?.Email))
+                    {
+                        <a href="mailto:@DataPlane.Store!.Email" class="text-primary hover:underline break-all">@DataPlane.Store!.Email</a>
+                    }
+                </p>
+            }
+            <p class="text-xs text-on-surface-variant/80">La tienda es la vendedora de los productos de esta tienda (Ley 24.240 art. 4).</p>
+        </div>
+    </footer>
+
     <StorefrontWeightModal Show="@(weightModalProduct != null)"
                            Product="@weightModalProduct"
                            MaxWeight="@(weightModalProduct is null ? 0 : GetWeightMax(weightModalProduct))"

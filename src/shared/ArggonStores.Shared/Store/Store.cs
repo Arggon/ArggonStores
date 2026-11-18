@@ -52,6 +52,12 @@ public record PublicStoreDto
     public string CurrencySymbol { get; init; } = string.Empty;
     public string CurrencyCode { get; init; } = string.Empty;
 
+    // Merchant legal identification shown to buyers (Ley 24.240 art. 4; consumer
+    // e-commerce gates). Nullable on purpose: the store may not have completed its
+    // fiscal profile, and the UI falls back to the store name without inventing data.
+    public string? LegalName { get; init; }
+    public string? Cuit { get; init; }
+
     // Commerce capability flags (spec store-commerce-capabilities-140). Defaults
     // are TRUE on purpose: an older cached payload or an older WASM client that
     // never sees these fields keeps today's behavior (fail open at the UI), while
