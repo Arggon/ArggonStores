@@ -68,7 +68,10 @@ fi
 [ "$(const PINNED_VALIDATE_SHA)" = d63c482adf0f049244658a29f9d95f7d1fbf34393d09cf6b71ffdcbe406c0d5e ] && ok "validate-prechecks.sql is the 2135 kit manifest line 96 file (d63c482a)" || ko "validate sha is not d63c482a"
 # Architect M2 (#1313): the approved values are asserted LITERALLY (as #1312 does for its kit shas),
 # so a re-pin that changes a file and its constant together is a deliberate, visible test edit.
-for lit in PINNED_POST_SHA:6c777f9a6f27fa41cddb2243f5dbe35755cf41663053a5791de339910f8968ec \
+# 2026-11-17 next-release re-derivation: PINNED_POST_SHA -> 60defbf7 (dayB head 20261114200851 /
+# 107 rows). The gated file itself is unchanged except that pin pair; Security's re-issue/ACK is
+# tracked on the release-prep PR (no gate verdict is claimed here).
+for lit in PINNED_POST_SHA:60defbf74ecbede363099aeccb5bf3b72247c2b6007759be783abd18f8e58fe7 \
            PINNED_CAR_SHA:fa3c6c862ebd8fa044fed26cef9d9fb7c839de0cca767da2f42a734602990e91 \
            PINNED_D3_EXACT_SHA:fefa7021bee89f8824433f486568e5fad205d46063ba620eda405581d0a32895 \
            PINNED_D3_SHAPES_SHA:61b8a3bc3367c9bfc66e47d2a969e65dae2efa08c47676fec26d85f85d5f9419 \

@@ -42,7 +42,7 @@ SP_TABLE=$'BEGIN\nSET\nSET\nSET\n         search_path         \n----------------
 post_fixture() { # $1 = the WARNING line(s) block (may be empty)
   printf '%s' "$SP_TABLE"
   printf '%s\n' "${PP}NOTICE:  INFO P00 phase=dayA user=github-actions-arggonstores now_utc=2026-11-10 22:52:43Z" \
-    "${PP}NOTICE:  PASS P01 head=20261024180000_AddAppDbRole rows=45 (expected rows: dayA 45, dayB 103 if prod history == master)" \
+    "${PP}NOTICE:  PASS P01 head=20261024180000_AddAppDbRole rows=45 (expected rows: dayA 45, dayB 107 if prod history == master)" \
     "${PP}NOTICE:  PASS P02 no invalid indexes" "${PP}NOTICE:  PASS P03 all constraints validated" \
     "${PP}NOTICE:  PASS P04 all user triggers enabled (1 user triggers)" \
     "${PP}NOTICE:  PASS P05 all public objects owned by migrator" \
@@ -331,7 +331,7 @@ order="$(fflag | sed 's#.*/##' | tr '\n' ' ')"
   && ok "dayA-post: runs postchecks, then grant-assertions, then d3 (and no release-prechecks)" || ko "dayA-post order ($order)"
 if [ -n "$post_f" ] && [ -n "$ga_f" ] && [ "$post_f" != scripts/db/release-postchecks.sql ] && [ "$ga_f" != scripts/db/grant-assertions.sql ] \
   && [ "$(dirname "$post_f")" = "$(dirname "$ga_f")" ] && [ "$(dirname "$post_f")" = "$(dirname "$d3a_f")" ] \
-  && grep -qF "Kit pin OK: scripts/db/release-postchecks.sql matches scripts/db/release-postchecks.sha256 (verified copy sha256 6c777f9a6f27fa41cddb2243f5dbe35755cf41663053a5791de339910f8968ec)" "$T/out" \
+  && grep -qF "Kit pin OK: scripts/db/release-postchecks.sql matches scripts/db/release-postchecks.sha256 (verified copy sha256 60defbf74ecbede363099aeccb5bf3b72247c2b6007759be783abd18f8e58fe7)" "$T/out" \
   && grep -qF "Kit pin OK: scripts/db/grant-assertions.sql matches scripts/db/grant-assertions.sha256 (verified copy sha256 698430610062300fa2684a147323aff7128f5789583bed44130f87d3ec0d2b44)" "$T/out" \
   && ! grep -q 'Kit pin OK: scripts/db/release-prechecks.sql' "$T/out"; then
   ok "dayA-post: psql runs the verified temp copies of the pinned files (release-prechecks not prepared)"
@@ -381,7 +381,7 @@ MUST='P00 is not phase=dayA as the migrator' check "dayA-post: P00 for another u
 MUST='P00 is not phase=dayA as the migrator' check "dayA-post: P00 phase=dayB is NO-GO" 1 "${DAP[@]}" "POST_OUT=${POST_PASS/P00 phase=dayA/P00 phase=dayB}"
 MUST='P00 is not phase=dayA as the migrator' check "dayA-post: P00 with trailing text is NO-GO (anchored)" 1 "${DAP[@]}" "POST_OUT=${POST_PASS/22:52:43Z/22:52:43Z x}"
 MUST='P01 is not the W2 head' check "dayA-post: P01 head other than W2 is NO-GO" 1 "${DAP[@]}" "POST_OUT=${POST_PASS/head=20261024180000_AddAppDbRole/head=20261024123007_AddWebhookRequeueGuards}"
-MUST='P01 is not the W2 head' check "dayA-post: P01 with a changed tail is NO-GO (anchored)" 1 "${DAP[@]}" "POST_OUT=${POST_PASS/dayB 103 if prod history == master)/dayB 103 if prod history == master) x}"
+MUST='P01 is not the W2 head' check "dayA-post: P01 with a changed tail is NO-GO (anchored)" 1 "${DAP[@]}" "POST_OUT=${POST_PASS/dayB 107 if prod history == master)/dayB 107 if prod history == master) x}"
 MUST='did not print PASS P05' check "dayA-post: missing PASS P05 is NO-GO" 1 "${DAP[@]}" "POST_OUT=${POST_PASS/PASS P05 all public objects owned by migrator/INFO P05 skipped}"
 MUST='did not print RELEASE POSTCHECK dayA PASSED' check "dayA-post: missing RELEASE POSTCHECK dayA PASSED is NO-GO" 1 "${DAP[@]}" "POST_OUT=${POST_PASS/RELEASE POSTCHECK dayA PASSED/RELEASE POSTCHECK dayA}"
 MUST='release-postchecks dayA did not log the pinned search_path' check "dayA-post: postchecks without the pinned search_path line is NO-GO" 1 "${DAP[@]}" "POST_OUT=${POST_PASS/ pg_catalog, public, pg_temp/ public, pg_catalog}"
@@ -492,7 +492,7 @@ pin_post_const="$(sed -n "s/^PINNED_POST_SHA='\([0-9a-f]\{64\}\)'$/\1/p" "$ROOT/
 pin_ga_const="$(sed -n "s/^PINNED_GA_SHA='\([0-9a-f]\{64\}\)'$/\1/p" "$ROOT/scripts/deploy/run-release-prechecks.sh")"
 got_post="$(sha256sum "$ROOT/scripts/db/release-postchecks.sql" | awk '{print $1}')"
 got_ga="$(sha256sum "$ROOT/scripts/db/grant-assertions.sql" | awk '{print $1}')"
-[ -n "$pin_post_const" ] && [ "$got_post" = "$pin_post_const" ] && [ "$pin_post_const" = 6c777f9a6f27fa41cddb2243f5dbe35755cf41663053a5791de339910f8968ec ] \
+[ -n "$pin_post_const" ] && [ "$got_post" = "$pin_post_const" ] && [ "$pin_post_const" = 60defbf74ecbede363099aeccb5bf3b72247c2b6007759be783abd18f8e58fe7 ] \
   && [ "$(cat "$ROOT/scripts/db/release-postchecks.sha256")" = "$pin_post_const  scripts/db/release-postchecks.sql" ] \
   && ok "A3: sha256(scripts/db/release-postchecks.sql) == PINNED_POST_SHA == .sha256 pin (next-release P01 re-derivation)" || ko "A3 postchecks sha ($got_post vs $pin_post_const)"
 [ -n "$pin_ga_const" ] && [ "$got_ga" = "$pin_ga_const" ] && [ "$pin_ga_const" = 698430610062300fa2684a147323aff7128f5789583bed44130f87d3ec0d2b44 ] \
@@ -541,9 +541,9 @@ dayb_post() {
 # ======================= dayB-post (post-deploy hard stop; 2026-11-12 Day C after W4/M57) =======================
 # ADDENDUM-dayB-post (e2b3794) + ADDENDUM-2 (ff8c5d32). Fixtures: scripts/tests/fixtures/dayb-post/.
 # dayC-w3t-verify is RETIRED 2026-11-13 (the #1036 bridge is dropped in production; the pinned file
-# + pin are archived under scripts/db/dayc/archive/). The next release (prod head 20261112151920,
-# 0 pending migrations) queues only this dayB-post phase, AFTER the app deploy; P01 is re-pinned in
-# the fixtures to head=20261112151920 rows=103.
+# + pin are archived under scripts/db/dayc/archive/). The next release (prod head 20261114200851,
+# 4 pending migrations) queues only this dayB-post phase, AFTER the app deploy; P01 is re-pinned in
+# the fixtures to head=20261114200851 rows=107.
 # Reconstructed 2026-11-11 ADO 1571 false NO-GO (pinned kit branches): W3T applied, M27 pending, the payment row
 # has a NULL StoreId, so the post-M28 VB1c form FAILs. dayB-post must refuse it.
 
@@ -801,7 +801,7 @@ MUST='NO-GO for Day C' check "dayB-post (T-B-XSTREAM): P00 on the CAR stream is 
 MUST='NO-GO for Day C' check "dayB-post (T-B-XSTREAM): an L-line on the P07 stream is NO-GO" 1 "${DBP[@]}" "POST_OUT=$P07_ACC"$'\n'"$l1"
 MUST='check-app-role psql exited non-zero|dayc_scan stopped' check "dayB-post: check-app-role rc 3 is NO-GO" 1 "${DBP[@]}" CAR_EXIT=3
 MUST='grant-assertions dayB psql exited non-zero' MUSTNOT='-f .*/check-app-role' check "dayB-post: GA rc 3 stops before check-app-role" 1 "${DBP[@]}" GA_EXIT=3
-MUST='P01 is not the 20261112151920 head' check "dayB-post: P01 rows=102 is NO-GO" 1 "${DBP[@]}" "POST_OUT=${P07_ACC/rows=103 (expected/rows=102 (expected}"
+MUST='P01 is not the 20261114200851 head' check "dayB-post: P01 rows=106 is NO-GO" 1 "${DBP[@]}" "POST_OUT=${P07_ACC/rows=107 (expected/rows=106 (expected}"
 MUST='P00 is not phase=dayB as the migrator' check "dayB-post: P00 for another user is NO-GO" 1 "${DBP[@]}" "POST_OUT=${P07_ACC/P00 phase=dayB user=github-actions-arggonstores/P00 phase=dayB user=postgres}"
 
 MUST='VB1c line is not the one this phase expects' check "dayB-post (T-B-VB1c-SWAP): the Day B INFO VB1c form is NO-GO after M28 (expects PASS)" 1 "${DBP[@]}" "VAL_OUT=$VAL_B"
