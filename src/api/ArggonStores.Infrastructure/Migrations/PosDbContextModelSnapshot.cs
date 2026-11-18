@@ -2077,6 +2077,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasColumnType("smallint")
                         .HasDefaultValue((short)2);
 
+                    b.Property<bool>("Perishable")
+                        .HasColumnType("boolean");
+
                     b.Property<decimal>("TaxRate")
                         .HasColumnType("decimal(18,4)");
 

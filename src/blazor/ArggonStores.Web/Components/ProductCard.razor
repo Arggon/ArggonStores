@@ -57,6 +57,14 @@ else
             }
             @* Real stock (task-storefront-stock-reservation) instead of the old
                Description ?? "Disponible" placeholder, which said nothing about stock. *@
+            @if (Product.Perishable)
+            {
+                <p data-testid="storefront-perishable-@Product.Id"
+                   class="text-xs text-on-surface-variant/80 flex items-center gap-1">
+                    <span class="material-symbols-outlined text-sm text-on-surface-variant/70">info</span>
+                    Producto perecedero: no aplica el derecho de arrepentimiento (Disp. 954/2025 art. 3.d).
+                </p>
+            }
             <p class="text-sm font-medium @(Product.InStock ? "text-primary" : "text-on-surface-variant")" data-testid="storefront-stock-@Product.Id">
                 @StorefrontStockLabel.For(Product.InStock ? Product.AvailableStock : 0, Product.UnitType)
             </p>

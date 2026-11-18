@@ -29,6 +29,11 @@ public record StorefrontProductDto
     /// <summary>Whether the product is currently in stock.</summary>
     public bool InStock { get; init; }
     /// <summary>
+    /// True when the product is perishable / not returnable: the storefront shows the
+    /// buyer-facing withdrawal-exemption notice (Disp. 954/2025 art. 3.d, CCyC art. 1.116).
+    /// </summary>
+    public bool Perishable { get; init; }
+    /// <summary>
     /// Product images in carousel order; the first one is the primary image that the
     /// storefront listing renders. Empty when the product has no images.
     /// </summary>

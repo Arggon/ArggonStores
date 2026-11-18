@@ -44,6 +44,12 @@ public record CreateProductRequest
     /// <summary>Identifier of the assigned category.</summary>
     public Guid CategoryId { get; init; }
     /// <summary>
+    /// True when the product is perishable / not returnable (fresh goods). Drives the
+    /// buyer-facing withdrawal-exemption notice (Disp. 954/2025 art. 3.d, CCyC art. 1.116);
+    /// it does not change payment or order behavior on its own.
+    /// </summary>
+    public bool Perishable { get; init; }
+    /// <summary>
     /// Ordered image set for the new product: entries with an <c>Id</c> keep an existing
     /// image (invalid on create), entries without one are new uploads. The first image is
     /// the primary one. Null/empty creates the product without images; a non-empty list
@@ -69,6 +75,8 @@ public record UpdateProductRequest
     public decimal TaxRate { get; init; }
     /// <summary>Identifier of the assigned category.</summary>
     public Guid CategoryId { get; init; }
+    /// <summary>True when the product is perishable / not returnable (see CreateProductRequest).</summary>
+    public bool Perishable { get; init; }
     /// <summary>
     /// Ordered image set that replaces the product's images: entries with an <c>Id</c>
     /// keep that existing image, entries without one are new uploads. The first image is

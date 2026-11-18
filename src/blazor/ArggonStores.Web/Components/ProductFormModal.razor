@@ -283,6 +283,18 @@
                     }
                 </div>
 
+                <label class="flex items-start gap-2 text-sm text-on-surface">
+                    <input type="checkbox" @bind="Form.Perishable"
+                           class="mt-0.5 h-4 w-4 rounded border-outline-variant text-primary focus:ring-primary/30" />
+                    <span>
+                        Es un producto perecedero / no retornable
+                        <span class="block text-xs text-on-surface-variant">
+                            Se muestra a los compradores: los perecederos están exceptuados del arrepentimiento
+                            (Disp. 954/2025 art. 3.d; CCyC art. 1.116).
+                        </span>
+                    </span>
+                </label>
+
                 @if (Mode == FormMode.Edit)
                 {
                     <button type="button" @onclick="HandleDelete"
@@ -389,6 +401,7 @@
                     TaxRatePercentText = Formatting.FormatNumberInput(TaxRateSemantics.PercentFromFraction(EditingProduct.TaxRate)),
                     UnitType = EditingProduct.UnitType,
                     CategoryId = EditingProduct.CategoryId.ToString(),
+                    Perishable = EditingProduct.Perishable,
                     Stock = EditingProduct.Stock,
                     StockText = Formatting.FormatNumberInput(EditingProduct.Stock)
                 };
@@ -781,6 +794,8 @@
         /// </summary>
         public string TaxRatePercentText { get; set; } = string.Empty;
         public string CategoryId { get; set; } = string.Empty;
+        /// <summary>True when the product is perishable / not returnable (exemption notice).</summary>
+        public bool Perishable { get; set; }
         public decimal Stock { get; set; }
         /// <summary>Raw text of the stock number input; parsed invariantly on submit.</summary>
         public string StockText { get; set; } = string.Empty;
@@ -794,6 +809,7 @@
             UnitType = UnitType,
             TaxRate = TaxRate,
             CategoryId = Guid.TryParse(CategoryId, out var catId) ? catId : Guid.Empty,
+            Perishable = Perishable,
             Images = images
         };
 
@@ -806,6 +822,7 @@
             UnitType = UnitType,
             TaxRate = TaxRate,
             CategoryId = Guid.TryParse(CategoryId, out var catId) ? catId : Guid.Empty,
+            Perishable = Perishable,
             Images = images
         };
     }

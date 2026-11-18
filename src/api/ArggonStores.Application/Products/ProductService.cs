@@ -90,6 +90,7 @@ public class ProductService : IProductService
             TaxRate = p.TaxRate,
             CategoryId = p.CategoryId,
             IsActive = p.IsActive,
+            Perishable = p.Perishable,
             Category = p.Category == null ? null : new CategoryDto
             {
                 Name = p.Category.Name,
@@ -230,7 +231,8 @@ public class ProductService : IProductService
             Enum.Parse<UnitType>(ProductValidator.NormalizeUnitType(request.UnitType)),
             request.TaxRate,
             request.CategoryId,
-            now);
+            now,
+            perishable: request.Perishable);
 
         product.AssignOwner(storeId.Value);
 
@@ -318,7 +320,8 @@ public class ProductService : IProductService
             request.Description,
             Enum.Parse<UnitType>(ProductValidator.NormalizeUnitType(request.UnitType)),
             request.TaxRate,
-            request.CategoryId);
+            request.CategoryId,
+            perishable: request.Perishable);
 
         var now = DateTime.UtcNow;
         decimal oldStorePrice = 0m;
@@ -471,6 +474,7 @@ public class ProductService : IProductService
             TaxRate = p.TaxRate,
             CategoryId = p.CategoryId,
             IsActive = p.IsActive,
+            Perishable = p.Perishable,
             Stock = resolvedStock.GetValueOrDefault(p.Id).Stock,
             MinStock = resolvedStock.GetValueOrDefault(p.Id).MinStock,
             Images = ProductImageMapper.ForProduct(imagesByProduct, p.Id)

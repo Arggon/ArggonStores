@@ -75,6 +75,7 @@ public class StorefrontProductService : IStorefrontProductService
                     CategoryName = p.Category?.Name,
                     AvailableStock = stock,
                     InStock = stock > 0,
+                    Perishable = p.Perishable,
                     Images = ProductImageMapper.ForProduct(imagesByProduct, p.Id)
                 };
             }).ToList(),

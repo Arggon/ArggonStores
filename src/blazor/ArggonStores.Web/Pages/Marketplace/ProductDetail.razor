@@ -96,6 +96,14 @@
                     @* Stock semantics mirror the catalog: InStock drives availability;
                        for weight products the remaining weight is shown because the
                        stepper maxes at the addable amount (stock minus in-cart). *@
+                    @if (product.Perishable)
+                    {
+                        <p data-testid="product-detail-perishable"
+                           class="text-xs text-on-surface-variant/80 flex items-center gap-1">
+                            <span class="material-symbols-outlined text-sm text-on-surface-variant/70">info</span>
+                            Producto perecedero: no aplica el derecho de arrepentimiento (Disp. 954/2025 art. 3.d).
+                        </p>
+                    }
                     @if (product.InStock)
                     {
                         <p class="flex items-center gap-2 text-sm font-medium text-primary" data-testid="product-detail-stock">

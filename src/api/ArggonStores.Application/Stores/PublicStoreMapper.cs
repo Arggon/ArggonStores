@@ -34,6 +34,11 @@ public static class PublicStoreMapper
             Latitude = store.Latitude,
             Longitude = store.Longitude,
             Subdomain = store.Subdomain,
+            // Merchant legal identification for buyers (Ley 24.240 art. 4). Values are
+            // the store's own fiscal profile; absent ones stay null (UI degrades to the
+            // store name) — never invent or default them here.
+            LegalName = string.IsNullOrWhiteSpace(store.LegalName) ? null : store.LegalName.Trim(),
+            Cuit = string.IsNullOrWhiteSpace(store.Cuit) ? null : store.Cuit.Trim(),
             // Trim here as well (task-issue-75): the validator requires non-empty
             // after trim, so normalization at the payload boundary keeps the public
             // values clean regardless of surrounding whitespace in configuration.
