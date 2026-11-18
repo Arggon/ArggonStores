@@ -1,6 +1,6 @@
 -- release-postchecks.sql  —  master..dev release, READ-ONLY. Run as the MIGRATOR SP right after each day's last wave.
 --   psql "$CONN" -X -v ON_ERROR_STOP=1 -v phase=dayA -f release-postchecks.sql   -- after W2 (head 20261024180000; 2026-11-12 wave release, historical)
---   psql "$CONN" -X -v ON_ERROR_STOP=1 -v phase=dayB -f release-postchecks.sql   -- post-deploy at the prod head (next release: 20261112151920, 0 pending migrations)
+--   psql "$CONN" -X -v ON_ERROR_STOP=1 -v phase=dayB -f release-postchecks.sql   -- post-deploy at the prod head (next release: 20261114200851, 4 pending migrations)
 -- Then ALSO run (as documented in RELEASE-PLAN.md §8): scripts/db/check-app-role.sql and
 -- scripts/db/d3-owner-checks.sql, and diff their failures against the expected-failure baseline.
 -- Optional -v admin_set_role=<role> (P07x): owner-only SET admin exception, see check-app-role.sql.
@@ -64,17 +64,17 @@ BEGIN
   -- arggon.check_ci=1 in a SUPERUSER session. The kit runs as the non-superuser migrator on prod.
   v_test_mode := coalesce(current_setting('arggon.check_ci', true), '') = '1' AND current_setting('is_superuser') = 'on';
   v_sim := v_test_mode AND coalesce(current_setting('arggon.check_test_platform_implicit', true), '') = 'on';
-  -- dayB = the next release's prod head. Re-derived 2026-11-13 from evidence: prod was at
+  -- dayB = the next release's prod head. Re-derived 2026-11-17 from evidence: prod is at
   -- 20261110140000 (99 rows) and the 2026-11-12b deploy applied 4 forward-only migrations, so the
-  -- head is 20261112151920 with 103 rows (measured: 103 non-Designer migration IDs through it).
-  expected := CASE phase WHEN 'dayA' THEN '20261024180000_AddAppDbRole' ELSE '20261112151920_SeedMerchantAgreementDpaDraft3' END;
+  -- head is 20261114200851 with 107 rows (103 at 20261112151920 + the 4 release migrations).
+  expected := CASE phase WHEN 'dayA' THEN '20261024180000_AddAppDbRole' ELSE '20261114200851_AddOrderWithdrawalRequests' END;
   RAISE NOTICE 'INFO P00 phase=% user=% now_utc=%', phase, current_user, to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS"Z"');
 
   -- P01 history head
   SELECT max("MigrationId"), count(*) INTO last_mig, n FROM "__EFMigrationsHistory";
   IF last_mig IS DISTINCT FROM expected THEN fails := fails || 'P01 head'::text;
      RAISE NOTICE 'FAIL P01 head=% rows=% expected=%', last_mig, n, expected;
-  ELSE RAISE NOTICE 'PASS P01 head=% rows=% (expected rows: dayA 45, dayB 103 if prod history == master)', last_mig, n; END IF;
+  ELSE RAISE NOTICE 'PASS P01 head=% rows=% (expected rows: dayA 45, dayB 107 if prod history == master)', last_mig, n; END IF;
 
   -- P02 invalid / not-ready indexes
   SELECT count(*) INTO n FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
