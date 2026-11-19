@@ -10,6 +10,7 @@
 @inject IFeatureFlags FeatureFlags
 @using Microsoft.Extensions.Logging
 @inject ILogger<SalesHistory> Logger
+@inject IStoreAccessState StoreAccess
 @* Nullable inject (same convention as Storefront.razor.cs): production DI
    registers TimeProvider.System (Program.cs) and tests may substitute a
    FakeTimeProvider; when unset it falls back to the system clock. *@
@@ -197,7 +198,10 @@
                                         <button data-testid="sale-reprint-button" @onclick="() => ReprintReceipt(sale)" class="px-3 py-1 bg-surface-container text-on-surface rounded-md text-xs font-medium hover:bg-surface-container-high transition-colors" title="Reimprimir recibo">
                                             <span class="material-symbols-outlined text-sm align-middle">print</span>
                                         </button>
-                                        <button @onclick="() => VoidSale(sale.Id)" class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Anular</button>
+                                        @if (CanVoidSale)
+                                        {
+                                            <button @onclick="() => VoidSale(sale.Id)" class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Anular</button>
+                                        }
                                     }
                                 </div>
                             </td>
@@ -251,7 +255,10 @@
                             <button data-testid="sale-reprint-button" @onclick="() => ReprintReceipt(sale)" class="px-3 py-1 bg-surface-container text-on-surface rounded-md text-xs font-medium hover:bg-surface-container-high transition-colors" title="Reimprimir recibo">
                                 <span class="material-symbols-outlined text-sm align-middle">print</span>
                             </button>
-                            <button @onclick="() => VoidSale(sale.Id)" class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Anular</button>
+                            @if (CanVoidSale)
+                            {
+                                <button @onclick="() => VoidSale(sale.Id)" class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Anular</button>
+                            }
                         </div>
                     }
                 </div>
@@ -325,10 +332,10 @@
        primitive (task-adopt-modal-dialog-in-remaining-overlays); the backdrop keeps its
        click-to-close and the KeyboardShortcutService Escape binding below stays — both
        paths land on CloseSaleDetails, which is idempotent. *@
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseSaleDetails">
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in" @onclick="CloseSaleDetails">
         <ModalDialog Open="true"
                      LabelledBy="@saleDetailTitleId"
-                     Class="glass-modal rounded-3xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto"
+                     Class="glass-modal rounded-3xl shadow-modal animate-modal-in p-6 max-w-md w-full max-h-[90vh] overflow-y-auto"
                      OnClose="CloseSaleDetails">
             <div class="flex justify-between items-start mb-6">
                 <div>
@@ -427,7 +434,7 @@
                 </div>
             </div>
             
-            @if (selectedSale.Status != "Voided")
+            @if (selectedSale.Status != "Voided" && CanVoidSale)
             {
                 <div class="mt-8 pt-4 border-t border-outline-variant/20">
                     <button @onclick="() => VoidSale(selectedSale.Id)" class="w-full py-2 bg-error-container text-error rounded-lg text-sm font-medium hover:bg-error/20 transition-colors">Anular venta</button>
@@ -443,6 +450,10 @@
 }
 
 @code {
+    // 973 S2b follow-up: voiding a sale is a PosSale write (API 403s when
+    // CanCreatePosSale is false). Hide the action; keep reprint + detail view.
+    private bool CanVoidSale => StoreAccess.CanCreatePosSale;
+
     private List<SaleResponse> sales = new();
     private List<SaleResponse> filteredSales = new();
     private SalesStatsResponse? stats;
@@ -619,6 +630,8 @@
 
     private async Task VoidSale(Guid id)
     {
+        if (!CanVoidSale) return;
+
         bool confirmed = await JS.InvokeAsync<bool>("confirm", "¿Querés anular esta venta?");
         if (confirmed)
         {

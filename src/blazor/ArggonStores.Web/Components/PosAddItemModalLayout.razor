@@ -7,6 +7,9 @@
        close-after-confirm flow; bUnit's synchronous renders and mocked OnChange
        never interleave, so only a browser smoke reproduces it). *@
     var product = Product;
+    // Fallback identity for a product without images: its first letter, the POS
+    // placeholder this modal has always shown (spec-product-images-147).
+    var initialLetter = string.IsNullOrEmpty(product.Name) ? "?" : product.Name.Substring(0, 1);
     <div id="@ModalId" class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
          data-testid="pos-item-modal-backdrop"
          @onclick="OnCancel">
@@ -19,16 +22,18 @@
            genuine backdrop clicks land here. *@
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
-                     Class="relative bg-surface-container-lowest w-full max-w-2xl rounded-xl shadow-modal border border-outline-variant/10 flex flex-col md:flex-row animate-modal-in max-h-[90vh] max-h-[90dvh] overflow-y-auto overscroll-contain"
+                     Class="relative glass-modal rounded-3xl shadow-modal animate-modal-in w-full max-w-2xl flex flex-col md:flex-row max-h-[90vh] max-h-[90dvh] overflow-y-auto overscroll-contain"
                      OnClose="OnCancel">
             @* Mobile compact header *@
             <div class="md:hidden flex flex-col items-start gap-4 p-4">
                 <div class="relative shrink-0 mx-auto">
-                    <div class="w-64 h-32 rounded-lg flex items-center justify-center bg-gradient-to-br from-primary-fixed to-surface-container">
-                        <span class="text-3xl font-black text-primary/20 uppercase">
-                            @(string.IsNullOrEmpty(product.Name) ? "?" : product.Name.Substring(0, 1))
-                        </span>
-                    </div>
+                    <ProductImageCarousel Images="@product.Images" Alt="@product.Name" Class="w-64 h-32 rounded-lg" Compact="true">
+                        <Fallback>
+                            <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary-fixed to-surface-container">
+                                <span class="text-3xl font-black text-primary/20 uppercase">@initialLetter</span>
+                            </div>
+                        </Fallback>
+                    </ProductImageCarousel>
                 </div>
                 <div class="min-w-0 flex-1">
                     <span class="text-primary font-headline text-[10px] font-bold uppercase tracking-widest">
@@ -57,11 +62,13 @@
 
             @* Desktop image column *@
             <div class="hidden md:block relative md:w-1/2 aspect-square shrink-0 bg-surface-container">
-                <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary-fixed to-surface-container">
-                    <span class="text-9xl font-black text-primary/20 uppercase">
-                        @(string.IsNullOrEmpty(product.Name) ? "?" : product.Name.Substring(0, 1))
-                    </span>
-                </div>
+                <ProductImageCarousel Images="@product.Images" Alt="@product.Name" Class="w-full h-full">
+                    <Fallback>
+                        <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary-fixed to-surface-container">
+                            <span class="text-9xl font-black text-primary/20 uppercase">@initialLetter</span>
+                        </div>
+                    </Fallback>
+                </ProductImageCarousel>
                 <div class="absolute top-4 left-4">
                     @if (InStock)
                     {
@@ -135,14 +142,14 @@
                             @onclick="OnConfirm"
                             data-testid="pos-item-modal-confirm"
                             disabled="@(!CanAdd)"
-                            class="h-12 bg-gradient-to-br from-primary to-primary-container text-on-primary rounded-xl font-headline font-bold text-base flex items-center justify-center gap-2 shadow-lg shadow-primary/20 active:scale-[0.98] transition-transform disabled:opacity-50 disabled:cursor-not-allowed">
+                            class="h-12 bg-primary text-on-primary rounded-xl font-headline font-bold text-base flex items-center justify-center gap-2 hover:bg-primary-container active:scale-[0.98] transition-transform disabled:opacity-50 disabled:cursor-not-allowed">
                             <span class="material-symbols-outlined">shopping_cart</span>
                             Agregar al carrito
                         </button>
                         <button type="button"
                             @onclick="OnCancel"
                             data-testid="pos-item-modal-cancel"
-                            class="h-12 border bg-error/10 text-error border-outline rounded-xl font-headline font-bold text-sm flex items-center justify-center transition-colors hover:bg-surface-container active:scale-[0.98]">
+                            class="h-12 text-on-surface-variant rounded-lg font-headline font-bold text-sm flex items-center justify-center transition-colors hover:bg-surface-container-high active:scale-[0.98]">
                             Cancelar
                         </button>
                     </div>

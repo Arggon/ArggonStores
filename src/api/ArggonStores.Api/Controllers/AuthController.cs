@@ -1,4 +1,5 @@
 using ArggonStores.Application.Auth;
+using ArggonStores.Application.Billing;
 using ArggonStores.Shared.Auth;
 using System.Threading.RateLimiting;
 using ArggonStores.Domain.Abstractions;
@@ -17,14 +18,17 @@ public class AuthController : ControllerBase
     private readonly IAuthService _authService;
     private readonly IRefreshTokenService _refreshTokenService;
     private readonly IUserRepository _userRepository;
+    private readonly IStoreActivityChecker _storeActivityChecker;
     private readonly ILogger<AuthController> _logger;
 
     public AuthController(
         IAuthService authService,
         IRefreshTokenService refreshTokenService,
         IUserRepository userRepository,
+        IStoreActivityChecker storeActivityChecker,
         ILogger<AuthController> logger)
     {
+        _storeActivityChecker = storeActivityChecker;
         _authService = authService;
         _refreshTokenService = refreshTokenService;
         _userRepository = userRepository;
@@ -36,12 +40,26 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
     {
-        var result = await _authService.LoginAsync(request, HttpContext.RequestAborted);
+        try
+        {
+            var result = await _authService.LoginAsync(request, HttpContext.RequestAborted);
 
-        if (result == null)
-            return Unauthorized();
+            if (result == null)
+                return Unauthorized();
 
-        return Ok(result);
+            return Ok(result);
+        }
+        catch (StoreAccessDeniedException ex)
+        {
+            var problem = new ProblemDetails
+            {
+                Type = "about:blank",
+                Title = ex.Code,
+                Status = StatusCodes.Status403Forbidden,
+            };
+            problem.Extensions["code"] = ex.Code;
+            return new ObjectResult(problem) { StatusCode = StatusCodes.Status403Forbidden };
+        }
     }
 
     // Billed against SessionRefreshPolicy, not the Login credential budget: POS hard
@@ -64,6 +82,35 @@ public class AuthController : ControllerBase
             : null;
         if (user == null || !user.IsActive)
             return Unauthorized();
+
+        // #928: a deactivated store's staff can't renew their session. The rotated
+        // token's whole family is revoked so the client can't retry with it.
+        if (user.StoreId is { } storeId && !await _storeActivityChecker.IsActiveAsync(storeId, HttpContext.RequestAborted))
+        {
+            await _refreshTokenService.RevokeFamilyAsync(result.RawToken, HttpContext.RequestAborted);
+            return Unauthorized();
+        }
+
+        // #973 Slice 2: cashiers cannot renew when CanStaffCashierLogin is false.
+        if (user.Role == Domain.Enums.UserRole.Cashier && user.StoreId is { } cashierStoreId)
+        {
+            try
+            {
+                await _authService.EnsureCashierLoginAllowedAsync(cashierStoreId, HttpContext.RequestAborted);
+            }
+            catch (StoreAccessDeniedException ex)
+            {
+                await _refreshTokenService.RevokeFamilyAsync(result.RawToken, HttpContext.RequestAborted);
+                var problem = new ProblemDetails
+                {
+                    Type = "about:blank",
+                    Title = ex.Code,
+                    Status = StatusCodes.Status403Forbidden,
+                };
+                problem.Extensions["code"] = ex.Code;
+                return new ObjectResult(problem) { StatusCode = StatusCodes.Status403Forbidden };
+            }
+        }
 
         var accessToken = _authService.GenerateAccessToken(user.Id, user.Username, user.Role.ToString(), user.StoreId, user.FullName);
 

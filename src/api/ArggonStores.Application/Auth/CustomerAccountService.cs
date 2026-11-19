@@ -2,12 +2,14 @@ using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Application.Payments;
 using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Auth;
 using ArggonStores.Shared.Payment;
 using ArggonStores.Shared.Products;
 using ErrorOr;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Application.Auth;
 
@@ -34,31 +36,40 @@ public class CustomerAccountService : ICustomerAccountService
 
     private readonly ICustomerRepository _customerRepository;
     private readonly IOrderRepository _orderRepository;
+    private readonly ICartRepository _cartRepository;
     private readonly IStoreRepository _storeRepository;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenGenerator _tokenGenerator;
     private readonly IRefreshTokenService _refreshTokenService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPaymentService _paymentService;
+    private readonly ITenantContext _tenantContext;
+    private readonly ILogger<CustomerAccountService> _logger;
 
     public CustomerAccountService(
         ICustomerRepository customerRepository,
         IOrderRepository orderRepository,
         IStoreRepository storeRepository,
+        ICartRepository cartRepository,
         IPasswordHasher passwordHasher,
         ITokenGenerator tokenGenerator,
         IRefreshTokenService refreshTokenService,
         IUnitOfWork unitOfWork,
-        IPaymentService paymentService)
+        IPaymentService paymentService,
+        ITenantContext tenantContext,
+        ILogger<CustomerAccountService> logger)
     {
         _customerRepository = customerRepository;
         _orderRepository = orderRepository;
         _storeRepository = storeRepository;
+        _cartRepository = cartRepository;
         _passwordHasher = passwordHasher;
         _tokenGenerator = tokenGenerator;
         _refreshTokenService = refreshTokenService;
         _unitOfWork = unitOfWork;
         _paymentService = paymentService;
+        _tenantContext = tenantContext;
+        _logger = logger;
     }
 
     public async Task<ErrorOr<CustomerAuthResult>> RegisterAsync(CustomerRegisterRequest request, string? deviceFingerprint = null, CancellationToken cancellationToken = default)
@@ -91,10 +102,9 @@ public class CustomerAccountService : ICustomerAccountService
 
         await _customerRepository.AddAsync(customer, cancellationToken);
 
-        // Claim the most recent unclaimed guest order with a matching email (design D7):
-        // the order's customer-data snapshot stays untouched, only CustomerId is linked.
-        var guestOrder = await _orderRepository.GetLatestUnclaimedByEmailAsync(email, cancellationToken);
-        guestOrder?.SetCustomer(customer.Id);
+        // #1045/#1053: do NOT auto-claim guest orders by email at register. Matching
+        // CustomerEmail alone is not proof of ownership (no email verification). The
+        // verified-email claim flow is tracked separately; leave orders unclaimed here.
 
         var response = await IssueSessionAsync(customer, deviceFingerprint, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -402,10 +412,17 @@ public class CustomerAccountService : ICustomerAccountService
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
-        var (items, totalCount) = await _orderRepository.GetByCustomerPaginatedAsync(customerId, page, pageSize, cancellationToken);
+        // Customer JWTs carry no StoreId — list is cross-store by CustomerId only.
+        List<EcommerceOrder> items;
+        int totalCount;
+        using (_tenantContext.RunAsPlatform("customer-orders-list"))
+        {
+            (items, totalCount) = await _orderRepository.GetByCustomerPaginatedAsync(customerId, page, pageSize, cancellationToken);
+        }
 
         // Resolve the store identity for the page's distinct stores (bounded by pageSize,
         // so per-id lookups stay small and avoid a Store navigation on EcommerceOrder).
+        // Store is not ITenantScoped.
         var storeIds = items.Select(o => o.StoreId).Distinct().ToList();
         var storesById = new Dictionary<Guid, Store>();
         foreach (var storeId in storeIds)
@@ -428,17 +445,40 @@ public class CustomerAccountService : ICustomerAccountService
 
     public async Task<ErrorOr<CustomerOrderDetailDto>> GetOrderDetailAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default)
     {
-        var order = await _orderRepository.GetByCustomerAndIdAsync(customerId, orderId, cancellationToken);
+        // Ownership is CustomerId (never trust a client-supplied store). Cross-store read.
+        EcommerceOrder? order;
+        using (_tenantContext.RunAsPlatform("customer-order-detail"))
+        {
+            order = await _orderRepository.GetByCustomerAndIdAsync(customerId, orderId, cancellationToken);
+        }
+
         if (order is null)
             return Error.NotFound("Order.NotFound", "Order not found.");
 
         var store = await _storeRepository.GetByIdAsync(order.StoreId, cancellationToken);
-        return ToDetailDto(order, store);
+        // #1041 + S2: PaymentTransaction store scope joins EcommerceOrders — need RunAs.
+        bool paymentInReview;
+        using (_tenantContext.RunAs(order.StoreId, "customer-order-detail-payment-review"))
+        {
+            paymentInReview = await _paymentService.HasPaymentInReviewAsync(
+                order.Id, order.StoreId, cancellationToken);
+        }
+
+        return ToDetailDto(order, store) with
+        {
+            PaymentInReview = paymentInReview
+        };
     }
 
     public async Task<ErrorOr<PaymentPreferenceResponse>> CreateOrderPaymentPreferenceAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default)
     {
-        var order = await _orderRepository.GetByCustomerAndIdAsync(customerId, orderId, cancellationToken);
+        // Resolve under platform filtered by CustomerId; write preference under the order's store.
+        EcommerceOrder? order;
+        using (_tenantContext.RunAsPlatform("customer-order-pay-now-resolve"))
+        {
+            order = await _orderRepository.GetByCustomerAndIdAsync(customerId, orderId, cancellationToken);
+        }
+
         if (order is null)
             return Error.NotFound("Order.NotFound", "Order not found.");
 
@@ -449,7 +489,9 @@ public class CustomerAccountService : ICustomerAccountService
         // reconcile (ApplyPaymentStatus throws for Cancelled). The storefront's
         // abandoned-payment retry is still PendingPayment, so this is exactly the
         // payable set. Fulfilled/Paid statuses fall here too, before PaymentService.
-        if (order.Status != EcommerceOrderStatus.PendingPayment)
+        // #885: a rejected/cancelled MP payment leaves the order Failed; PaymentService
+        // decides whether that retry is still inside its window.
+        if (order.Status is not (EcommerceOrderStatus.PendingPayment or EcommerceOrderStatus.Failed))
             return Error.Validation("Order.PaymentPreference", "Este pedido ya no se puede pagar en línea.");
 
         try
@@ -457,15 +499,21 @@ public class CustomerAccountService : ICustomerAccountService
             // IPaymentService owns the payment rules server-side: cash orders and
             // already-paid orders never open a preference, and the gateway call +
             // transaction row are the single source for the storefront flow too.
-            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(order.Id, order, storefrontBaseUrl: null, cancellationToken);
-            return new PaymentPreferenceResponse
+            // #892: the preference returns the shopper to this order's account page
+            // (back_urls built from configuration only; see MercadoPagoGateway).
+            // StoreSettings / MP credentials are ITenantScoped — RunAs the order's store.
+            using (_tenantContext.RunAs(order.StoreId, "customer-order-pay-now"))
             {
-                InitPoint = initPoint,
-                PreferenceId = preferenceId,
-                // PublicKey serves the embedded-checkout flow only; the account
-                // detail page navigates to InitPoint, so it stays empty here.
-                PublicKey = string.Empty
-            };
+                var (initPoint, preferenceId) = await _paymentService.CreateAccountPaymentPreferenceAsync(order.Id, order, cancellationToken);
+                return new PaymentPreferenceResponse
+                {
+                    InitPoint = initPoint,
+                    PreferenceId = preferenceId,
+                    // PublicKey serves the embedded-checkout flow only; the account
+                    // detail page navigates to InitPoint, so it stays empty here.
+                    PublicKey = string.Empty
+                };
+            }
         }
         catch (DomainValidationException ex)
         {
@@ -586,5 +634,138 @@ public class CustomerAccountService : ICustomerAccountService
         return password.Length >= 8
             && password.Any(char.IsLetter)
             && password.Any(char.IsDigit);
+    }
+
+    // ── Data-subject rights (Ley 25.326 arts. 14-16, #742) ──
+
+    public async Task<ErrorOr<CustomerDataExportDto>> ExportDataAsync(Guid customerId, CancellationToken cancellationToken = default)
+    {
+        var customer = await _customerRepository.GetWithAddressesAsync(customerId, cancellationToken);
+        if (customer is null || !customer.IsActive)
+            return Error.NotFound("Customer.NotFound", "Customer not found.");
+
+        // Cross-store read: customer JWTs carry no StoreId (same platform scope as the
+        // cross-store order history list).
+        List<EcommerceOrder> orders;
+        using (_tenantContext.RunAsPlatform("customer-data-export"))
+        {
+            orders = await _orderRepository.GetByCustomerForExportAsync(customerId, cancellationToken);
+        }
+
+        var storesById = new Dictionary<Guid, Store>();
+        foreach (var storeId in orders.Select(o => o.StoreId).Distinct())
+        {
+            var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
+            if (store is not null)
+            {
+                storesById[storeId] = store;
+            }
+        }
+
+        return new CustomerDataExportDto
+        {
+            GeneratedAt = DateTime.UtcNow,
+            Account = new CustomerDataExportAccountDto
+            {
+                Id = customer.Id,
+                FullName = customer.FullName,
+                Email = customer.Email,
+                Phone = customer.Phone,
+                CreatedAt = customer.CreatedAt
+            },
+            Addresses = customer.Addresses
+                .OrderByDescending(a => a.IsDefault)
+                .ThenBy(a => a.Label)
+                .Select(a => new CustomerDataExportAddressDto
+                {
+                    Label = a.Label,
+                    Line1 = a.Line1,
+                    Line2 = a.Line2,
+                    City = a.City,
+                    StateOrProvince = a.StateOrProvince,
+                    PostalCode = a.PostalCode,
+                    IsDefault = a.IsDefault
+                })
+                .ToList(),
+            Orders = orders.Select(o => new CustomerDataExportOrderDto
+            {
+                OrderId = o.Id,
+                StoreName = storesById.TryGetValue(o.StoreId, out var store) ? store.Name : string.Empty,
+                Status = o.Status.ToString(),
+                PaymentStatus = o.PaymentStatus.ToString(),
+                PaymentMethod = o.PaymentMethod.ToString(),
+                FulfillmentMethod = o.FulfillmentMethod.ToString(),
+                SubTotal = o.SubTotal,
+                TaxTotal = o.TaxTotal,
+                Total = o.Total,
+                CreatedAt = o.CreatedAt,
+                PaidAt = o.PaidAt,
+                ShippingAddressLine1 = o.ShippingAddressLine1,
+                ShippingAddressLine2 = o.ShippingAddressLine2,
+                City = o.City,
+                StateOrProvince = o.StateOrProvince,
+                PostalCode = o.PostalCode,
+                Notes = o.Notes,
+                Items = o.Items.Select(i => new CustomerDataExportOrderItemDto
+                {
+                    ProductName = i.ProductName,
+                    Quantity = i.Quantity,
+                    UnitPrice = i.UnitPrice,
+                    LineTotal = i.LineTotal
+                }).ToList()
+            }).ToList()
+        };
+    }
+
+    public async Task<ErrorOr<Success>> DeleteAccountAsync(Guid customerId, CustomerDeleteAccountRequest request, CancellationToken cancellationToken = default)
+    {
+        var customer = await _customerRepository.GetWithAddressesAsync(customerId, cancellationToken);
+        if (customer is null || !customer.IsActive)
+            return Error.NotFound("Customer.NotFound", "Customer not found.");
+
+        var password = request.Password ?? string.Empty;
+        if (password.Length == 0 || !_passwordHasher.Verify(password, customer.PasswordHash))
+            return Error.Validation("Customer.Password", "La contraseña actual es incorrecta.");
+
+        var confirmation = (request.Confirmation ?? string.Empty).Trim();
+        if (!string.Equals(confirmation, customer.Email, StringComparison.OrdinalIgnoreCase))
+            return Error.Validation("Customer.Confirmation", "Escribí el email de la cuenta para confirmar la eliminación.");
+
+        List<EcommerceOrder> orders;
+        using (_tenantContext.RunAsPlatform("customer-account-delete"))
+        {
+            orders = await _orderRepository.GetByCustomerForAnonymizationAsync(customerId, cancellationToken);
+        }
+
+        // Suppression does not proceed while the account still has obligations in flight
+        // (Ley 25.326 art. 16.5): the buyer cannot walk away from an unpaid/undelivered order.
+        if (orders.Any(o => o.Status is EcommerceOrderStatus.PendingPayment or EcommerceOrderStatus.Paid))
+            return Error.Conflict("Customer.ActiveOrders", "Tenés pedidos en curso. Esperá a que se completen o se cancelen antes de eliminar la cuenta.");
+
+        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            customer.Anonymize();
+            _customerRepository.Update(customer);
+
+            foreach (var order in orders)
+            {
+                order.AnonymizeCustomerData();
+            }
+
+            await _customerRepository.RemoveAddressesAsync(customerId, ct);
+
+            using (_tenantContext.RunAsPlatform("customer-account-delete"))
+            {
+                await _cartRepository.AnonymizeCustomerCartsAsync(customerId, ct);
+            }
+
+            await _unitOfWork.SaveChangesAsync(ct);
+            return true;
+        }, cancellationToken);
+
+        await _refreshTokenService.RevokeAllForCustomerAsync(customerId, cancellationToken);
+
+        _logger.LogInformation("Customer account deleted and anonymized (CustomerId {CustomerId}).", customerId);
+        return Result.Success;
     }
 }

@@ -1,4 +1,5 @@
 using ArggonStores.Application.Common;
+using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Products;
 using ArggonStores.Domain.Abstractions;
@@ -11,15 +12,18 @@ public class StorefrontProductService : IStorefrontProductService
     private readonly IStorefrontProductRepository _storefrontProductRepository;
     private readonly IStoreProductPriceResolver _priceResolver;
     private readonly IStoreInventoryRepository _storeInventoryRepository;
+    private readonly IProductImageRepository _productImageRepository;
 
     public StorefrontProductService(
         IStorefrontProductRepository storefrontProductRepository,
         IStoreProductPriceResolver priceResolver,
-        IStoreInventoryRepository storeInventoryRepository)
+        IStoreInventoryRepository storeInventoryRepository,
+        IProductImageRepository productImageRepository)
     {
         _storefrontProductRepository = storefrontProductRepository;
         _priceResolver = priceResolver;
         _storeInventoryRepository = storeInventoryRepository;
+        _productImageRepository = productImageRepository;
     }
 
     public async Task<PaginatedResponse<StorefrontProductDto>> GetProductsAsync(
@@ -38,12 +42,16 @@ public class StorefrontProductService : IStorefrontProductService
         var productIds = products.Select(p => p.Id).ToList();
 
         var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId, cancellationToken);
-        var inventories = await _storeInventoryRepository.GetStockForProductIdsAsync(productIds, cancellationToken);
+        // #1034: require store scope at the repository. HTTP storefront always passes storeId.
+        var inventories = storeId.HasValue
+            ? await _storeInventoryRepository.GetStockForProductIdsAsync(storeId.Value, productIds, cancellationToken)
+            : [];
 
         var availableStockByProduct = inventories
-            .Where(si => !storeId.HasValue || si.StoreId == storeId.Value)
             .GroupBy(si => si.ProductId)
             .ToDictionary(g => g.Key, g => g.Sum(si => si.Stock));
+
+        var imagesByProduct = await GetImagesByProductAsync(productIds, cancellationToken);
 
         // The "priceable" (positive configured price) filter is owned by the
         // repository query, applied before Skip/Take and before the count, so
@@ -66,7 +74,9 @@ public class StorefrontProductService : IStorefrontProductService
                     CategoryId = p.CategoryId,
                     CategoryName = p.Category?.Name,
                     AvailableStock = stock,
-                    InStock = stock > 0
+                    InStock = stock > 0,
+                    Perishable = p.Perishable,
+                    Images = ProductImageMapper.ForProduct(imagesByProduct, p.Id)
                 };
             }).ToList(),
             Page = normalizedPage,
@@ -82,15 +92,14 @@ public class StorefrontProductService : IStorefrontProductService
         if (product is null || !product.IsActive)
             return null;
 
-        var inventories = await _storeInventoryRepository.GetStockForProductIdsAsync([id], cancellationToken);
-        var productInventories = inventories.Where(si => si.ProductId == id);
-
-        var availableStock = storeId.HasValue
-            ? productInventories
-                .Where(si => si.StoreId == storeId.Value)
-                .Select(si => (decimal?)si.Stock)
-                .FirstOrDefault() ?? 0m
-            : (decimal)productInventories.Sum(si => si.Stock);
+        // #1034: scoped stock load; no cross-store sum when storeId is absent.
+        var inventories = storeId.HasValue
+            ? await _storeInventoryRepository.GetStockForProductIdsAsync(storeId.Value, [id], cancellationToken)
+            : [];
+        var availableStock = inventories
+            .Where(si => si.ProductId == id)
+            .Select(si => (decimal?)si.Stock)
+            .FirstOrDefault() ?? 0m;
 
         var resolvedPrice = await _priceResolver.GetPriceAsync(product.Id, storeId, cancellationToken);
 
@@ -109,8 +118,25 @@ public class StorefrontProductService : IStorefrontProductService
             CategoryId = product.CategoryId,
             CategoryName = product.Category?.Name,
             AvailableStock = availableStock,
-            InStock = availableStock > 0
+            InStock = availableStock > 0,
+            Images = ProductImageMapper.ToDtos(
+                await _productImageRepository.GetReferencesByProductIdsAsync([product.Id], cancellationToken))
         };
+    }
+
+    /// <summary>
+    /// Batch-loads the image references of the given products (no bytes) and groups them by
+    /// product id, so the storefront listing resolves each product's primary image with one query.
+    /// </summary>
+    private async Task<Dictionary<Guid, IReadOnlyList<ProductImageDto>>> GetImagesByProductAsync(
+        List<Guid> productIds,
+        CancellationToken cancellationToken)
+    {
+        if (productIds.Count == 0)
+            return [];
+
+        var images = await _productImageRepository.GetReferencesByProductIdsAsync(productIds, cancellationToken);
+        return ProductImageMapper.GroupByProduct(images);
     }
 
     public async Task<List<StorefrontCategoryDto>> GetCategoriesAsync(Guid storeId, CancellationToken cancellationToken = default)

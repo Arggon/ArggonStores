@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.RateLimiting;
 
@@ -23,6 +24,7 @@ public static class RateLimiterPolicyExtensions
         // hence the non-owning chained wrapper and the singleton store.
         services.AddSingleton<StorefrontPaymentPreferenceLimiterStore>();
         services.AddSingleton<IOrderTokenPartitionValidator, OrderTokenPartitionValidator>();
+        services.TryAddSingleton<IRateLimitPartitionKeyResolver, RemoteIpRateLimitPartitionKeyResolver>();
 
         // The clock for the fixed-window limiters. The framework limiters read
         // the wall clock internally and expose no TimeProvider seam, so the app
@@ -113,6 +115,53 @@ public static class RateLimiterPolicyExtensions
             // policies that also face bursty non-interactive traffic.
             options.AddPolicy(RateLimitPolicies.Webhook, context =>
                 CreateSlidingWindowPartition(context, ResolveConfig(context), "Webhook", 100, 60));
+
+            // Merchant data export (#1002): expensive, sensitive dump. Strict per-store
+            // (fallback IP) budget — 5 exports / 15 minutes. Protects against scraping
+            // while leaving room for a Manager who retries a download.
+            options.AddPolicy(RateLimitPolicies.DataExport, context =>
+            {
+                var section = ResolveConfig(context).GetSection("RateLimiting:DataExport");
+                var (ws, wm, pl) = ReadRateLimitConfig(section, defaultPermits: 5, defaultWindowMinutes: 15, defaultWindowSeconds: 0);
+                var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
+                var timeProvider = context.RequestServices.GetRequiredService<TimeProvider>();
+                var storeId = context.User?.FindFirst("StoreId")?.Value;
+                var key = !string.IsNullOrEmpty(storeId) ? "store:" + storeId : "ip:" + ResolveClientIp(context);
+                return RateLimitPartition.Get(
+                    key,
+                    _ => new TimeProviderFixedWindowRateLimiter(
+                        new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = pl,
+                            Window = window,
+                            QueueLimit = 0
+                        },
+                        timeProvider));
+            });
+
+
+            // Seller subscription preapproval start (#973 S3a Security P2-4): strict per-store
+            // (fallback IP) budget — 5 starts / 15 minutes. Double-submit / scrape guard; Manager
+            // retries still fit. Idempotency key + FOR UPDATE remain the primary race defenses.
+            options.AddPolicy(RateLimitPolicies.BillingPreapproval, context =>
+            {
+                var section = ResolveConfig(context).GetSection("RateLimiting:BillingPreapproval");
+                var (ws, wm, pl) = ReadRateLimitConfig(section, defaultPermits: 5, defaultWindowMinutes: 15, defaultWindowSeconds: 0);
+                var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
+                var timeProvider = context.RequestServices.GetRequiredService<TimeProvider>();
+                var storeId = context.User?.FindFirst("StoreId")?.Value;
+                var key = !string.IsNullOrEmpty(storeId) ? "store:" + storeId : "ip:" + ResolveClientIp(context);
+                return RateLimitPartition.Get(
+                    key,
+                    _ => new TimeProviderFixedWindowRateLimiter(
+                        new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = pl,
+                            Window = window,
+                            QueueLimit = 0
+                        },
+                        timeProvider));
+            });
 
             options.OnRejected = async (context, cancellationToken) =>
             {
@@ -219,15 +268,13 @@ public static class RateLimiterPolicyExtensions
             });
     }
 
-    private static string ResolveClientIp(HttpContext context)
-    {
-        // Forwarded Headers Middleware (see ForwardedHeadersExtensions) already
-        // mapped X-Forwarded-For into Connection.RemoteIpAddress for requests
-        // coming through trusted proxies. Manual header parsing here would let
-        // untrusted clients spoof their rate-limit partition, so partitioning
-        // always uses the connection's resolved remote address.
-        return context.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
-    }
+
+    private static string ResolveClientIp(HttpContext context) =>
+        // Forwarded Headers Middleware (see ForwardedHeadersExtensions) already maps trusted
+        // X-Forwarded-For values into Connection.RemoteIpAddress. The resolver is a DI seam so
+        // tests that share one WebApplicationFactory host can isolate their partitions; the
+        // production implementation never reads untrusted headers.
+        context.RequestServices.GetRequiredService<IRateLimitPartitionKeyResolver>().Resolve(context);
 }
 
 /// <summary>
@@ -457,11 +504,22 @@ public sealed class OrderTokenPartitionValidator(IMemoryCache cache) : IOrderTok
             return cached.Value ? headerToken : null;
         }
 
+        // ADR-0008 / #1006 S2: rate-limit partition runs with no store subdomain.
+        // Narrow platform lookup: equality on EcommerceOrder.OrderToken (stored token,
+        // not a hash) → StoreId; existence is StoreId != null.
+        var tenant = context.RequestServices.GetRequiredService<ITenantContext>();
         var db = context.RequestServices.GetRequiredService<PosDbContext>();
-        var exists = db.EcommerceOrders
-            .AsNoTracking()
-            .Any(o => o.OrderToken == headerToken);
+        Guid? storeId;
+        using (tenant.RunAsPlatform("order-token-partition-resolve-store"))
+        {
+            storeId = db.EcommerceOrders
+                .AsNoTracking()
+                .Where(o => o.OrderToken == headerToken)
+                .Select(o => (Guid?)o.StoreId)
+                .FirstOrDefault();
+        }
 
+        var exists = storeId.HasValue;
         cache.Set(cacheKey, exists, exists ? PositiveCacheDuration : NegativeCacheDuration);
         return exists ? headerToken : null;
     }

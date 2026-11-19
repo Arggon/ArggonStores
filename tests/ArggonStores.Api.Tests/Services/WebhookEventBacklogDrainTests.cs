@@ -5,6 +5,9 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Tenancy;
+using Microsoft.Extensions.Logging;
 using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -53,6 +56,8 @@ public class WebhookEventBacklogDrainTests : IClassFixture<PostgreSqlDatabaseFix
 
         var services = new ServiceCollection();
         services.AddDbContext<PosDbContext>(options => options.UseNpgsql(_fixture.ConnectionString));
+        services.AddLogging();
+        services.AddScoped<ITenantContext, TenantContext>();
         services.AddScoped<IWebhookEventRepository>(sp =>
         {
             var context = sp.GetRequiredService<PosDbContext>();

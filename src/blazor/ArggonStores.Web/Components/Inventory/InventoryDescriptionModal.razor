@@ -7,10 +7,10 @@
 
 @if (IsOpen)
 {
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="HandleClose">
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in" @onclick="HandleClose">
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
-                     Class="glass-modal rounded-3xl p-6 w-full max-w-md max-h-[80vh] flex flex-col"
+                     Class="glass-modal rounded-3xl shadow-modal animate-modal-in p-6 w-full max-w-md max-h-[90vh] flex flex-col"
                      OnClose="HandleClose">
             <h2 id="@titleId" class="text-xl font-bold text-on-surface mb-4">Descripción</h2>
             <textarea @bind="DescriptionDraft" @bind:event="oninput" rows="8" @ref="descModalInputRef"
@@ -27,8 +27,8 @@
                class="text-xs text-on-surface-variant text-right mt-1 mb-4">@DescriptionDraft.Length/@ProductValidator.DescriptionMaxLength</p>
             <p class="sr-only" aria-live="polite" data-testid="inventory-description-modal-limit-status">@LimitStatus</p>
             <div class="flex justify-end gap-3">
-                <button type="button" @onclick="HandleClose" data-testid="inventory-description-modal-cancel" class="px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container transition-colors">Cancelar</button>
-                <button type="button" @onclick="HandleSave" data-testid="inventory-description-modal-save" class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary/90 transition-colors">Guardar</button>
+                <button type="button" @onclick="HandleClose" data-testid="inventory-description-modal-cancel" class="min-h-11 px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container-high transition-colors">Cancelar</button>
+                <button type="button" @onclick="HandleSave" data-testid="inventory-description-modal-save" class="min-h-11 px-4 py-2 bg-primary text-on-primary rounded-xl font-medium hover:bg-primary-container transition-colors">Guardar</button>
             </div>
         </ModalDialog>
     </div>

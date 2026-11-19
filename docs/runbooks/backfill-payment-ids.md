@@ -16,6 +16,7 @@ The job does two things:
 
 - It only updates rows where `ProviderPaymentId IS NULL` and `ProviderReference` is all digits. Preference ids are left alone.
 - It deletes nothing and never changes `ProviderReference` or any other existing column.
+- It covers every store. It runs raw SQL on the context's connection, so the ADR-0008 EF tenant filter never applies. The DbScripts host registers the API's `TenantContext` and leaves it unset (no store, no platform scope), so any EF query on a tenant-scoped set would throw instead of returning a partial result.
 - It works in batches of `--batch-size` rows (default 5000). Each batch runs in its own transaction with `SET LOCAL lock_timeout` (default `5s`) and `FOR UPDATE SKIP LOCKED`.
   - Rows skipped because the app holds them locked are counted again and retried (5 rounds, 2 s apart).
   - If rows are still locked after that, the job fails without building the unique index. Re-run it.
@@ -177,11 +178,13 @@ Then re-run step 2 or the job.
 - A legacy numeric `ProviderReference` is treated as that row's payment id.
 - The cross-order guarantee only exists once the unique index is built. The health check reports it as missing until then.
 
-## Follow-up (planned)
+## Follow-up (#782 migration)
 
-Once prod has been backfilled and the index is valid, add a migration that runs `CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS` for `UX_PaymentTransactions_Provider_ProviderPaymentId`, with the same drop-invalid and verify steps. Then fresh environments (dev, e2e, rebuilt databases) converge without running the job. Tracked in #782 (board task `task-payment-id-index-migration`).
+Migration `AddProviderPaymentIdUniqueIndex` (`20261028020000`) builds `UX_PaymentTransactions_Provider_ProviderPaymentId` with the same drop-invalid / `CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS` / verify steps as the other #759 indexes, plus a duplicate pre-check that aborts before the build if any `(Provider, ProviderPaymentId)` group has more than one row. Fresh environments (dev, e2e, rebuilt databases) now get the index from `MigrateAsync` without running this job. The job remains the prod backfill + repair path and is still safe to re-run (`IF NOT EXISTS`).
+
+**Prod apply gate:** only after this job has run on prod, `/health` reports `payment_indexes` Healthy, and Gonzalo signs off. If duplicates still exist, resolve them (this job fails listing the ids; it never deletes) before applying the migration — otherwise Up raises and leaves the unique index unapplied.
 
 ## Rollback
 
-- **Index migration only** (`AddAttentionAndRestoreIndexes`): its Down just runs `DROP INDEX CONCURRENTLY` on the three indexes and loses no data, but the app relies on the stock-restore backstop index, so only do it with the old app version running.
+- **Index migration only** (`AddAttentionAndRestoreIndexes` / `AddProviderPaymentIdUniqueIndex`): Down just runs `DROP INDEX CONCURRENTLY` and loses no data, but the app relies on the stock-restore backstop and the payment-id unique index, so only do it with the matching older app version running.
 - **Schema**: the Down migration of `AddPaymentIdsAndOrderAttention` is lossy: it drops every payment id and attention flag written after the deploy. In prod, restore from the backup in step 1 instead.

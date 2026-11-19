@@ -1,0 +1,39 @@
+{
+  "_comment": "#1093 S2 — Block legacy authentication for PlatformAdmin (Security P2-1). Report-only first. DO NOT POST until Gonzalo OK.",
+  "method": "POST",
+  "url": "https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies",
+  "body": {
+    "displayName": "ArggonStores PlatformAdmin block legacy auth",
+    "state": "enabledForReportingButNotEnforced",
+    "conditions": {
+      "applications": {
+        "includeApplications": [
+          "{{PLATFORM_ADMIN_APP_CLIENT_ID}}"
+        ]
+      },
+      "users": {
+        "includeGroups": [
+          "{{PLATFORM_ADMIN_GROUP_ID}}"
+        ],
+        "excludeUsers": [
+          "{{BREAK_GLASS_OBJECT_ID}}"
+        ]
+      },
+      "clientAppTypes": [
+        "exchangeActiveSync",
+        "other"
+      ]
+    },
+    "grantControls": {
+      "operator": "OR",
+      "builtInControls": [
+        "block"
+      ]
+    }
+  },
+  "notes": [
+    "Companion to the phishing-resistant MFA policy — MFA strength alone is not enough for legacy protocols.",
+    "Start report-only; enable after Security review of sign-in logs.",
+    "Break-glass excluded; monitor via SignInLogs alert."
+  ]
+}

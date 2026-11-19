@@ -5,6 +5,7 @@ using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Auth;
 using ErrorOr;
 using Moq;
+using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Tests.Services;
 
@@ -33,11 +34,22 @@ public class CustomerAddressBookUnitTests
             _customerRepository.Object,
             Mock.Of<IOrderRepository>(),
             Mock.Of<IStoreRepository>(),
+            Mock.Of<ICartRepository>(),
             Mock.Of<IPasswordHasher>(),
             Mock.Of<ITokenGenerator>(),
             Mock.Of<IRefreshTokenService>(),
             _unitOfWork.Object,
-            Mock.Of<ArggonStores.Application.Payments.IPaymentService>());
+            Mock.Of<ArggonStores.Application.Payments.IPaymentService>(),
+            CreateNoOpTenantContext(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<CustomerAccountService>.Instance);
+    }
+
+    private static ITenantContext CreateNoOpTenantContext()
+    {
+        var tenant = new Mock<ITenantContext>();
+        tenant.Setup(t => t.RunAs(It.IsAny<Guid>(), It.IsAny<string>())).Returns(Mock.Of<IDisposable>());
+        tenant.Setup(t => t.RunAsPlatform(It.IsAny<string>())).Returns(Mock.Of<IDisposable>());
+        return tenant.Object;
     }
 
     private void SetupTransactionPassthrough<T>()

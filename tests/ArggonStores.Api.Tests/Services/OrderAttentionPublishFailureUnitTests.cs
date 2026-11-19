@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Application.Common;
 using ArggonStores.Application.Orders;
 using ArggonStores.Application.Sales;
@@ -37,7 +39,7 @@ public class OrderAttentionPublishFailureUnitTests
         orders.Setup(r => r.GetWithItemsAndTransactionsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
         orders.Setup(r => r.GetWithTransactionsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
         orders.Setup(r => r.GetWithItemsAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(order);
-        orders.Setup(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<CancellationToken>())).ReturnsAsync(lockedStatus);
+        orders.Setup(r => r.LockStatusForUpdateAsync(order.Id, order.StoreId, It.IsAny<CancellationToken>())).ReturnsAsync(lockedStatus);
         publisher
             .Setup(p => p.PublishAsync(It.IsAny<Guid?>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(publishError ?? new InvalidOperationException("hub down"));
@@ -52,7 +54,8 @@ public class OrderAttentionPublishFailureUnitTests
             new Mock<ISaleService>().Object,
             new Mock<IStockVersionService>().Object,
             publisher.Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            new TenantContext(NullLogger<TenantContext>.Instance));
         return (service, publisher);
     }
 
@@ -71,7 +74,7 @@ public class OrderAttentionPublishFailureUnitTests
     public async Task LoadedCancelled_PublisherThrows_StillThrowsPaidAfterCancellation()
     {
         var order = BuildOrder(EcommerceOrderStatus.Cancelled, PaymentStatus.Pending);
-        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
+        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
 
         await AssertPaidAfterCancellationSurvives(order, EcommerceOrderStatus.Cancelled);
     }
@@ -80,7 +83,7 @@ public class OrderAttentionPublishFailureUnitTests
     public async Task CancelWinsRaceOnFirstPayment_PublisherThrows_StillThrowsPaidAfterCancellation()
     {
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
-        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
+        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
 
         await AssertPaidAfterCancellationSurvives(order, EcommerceOrderStatus.Cancelled);
     }
@@ -89,7 +92,7 @@ public class OrderAttentionPublishFailureUnitTests
     public async Task CancelWinsRaceOnPaidOrder_PublisherThrows_StillThrowsPaidAfterCancellation()
     {
         var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
-        var row = new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-111");
+        var row = new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-111");
         row.RecordProviderPayment("111", PaymentStatus.Paid, "approved", DateTime.UtcNow.AddMinutes(-4));
         order.PaymentTransactions.Add(row);
 
@@ -100,7 +103,7 @@ public class OrderAttentionPublishFailureUnitTests
     public async Task PublisherCancelled_PropagatesOperationCanceledException()
     {
         var order = BuildOrder(EcommerceOrderStatus.Cancelled, PaymentStatus.Pending);
-        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
+        order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
         var (service, _) = Create(order, EcommerceOrderStatus.Cancelled, new OperationCanceledException());
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(

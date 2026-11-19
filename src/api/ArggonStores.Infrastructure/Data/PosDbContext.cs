@@ -1,16 +1,69 @@
+using System.Reflection;
+using System.Linq.Expressions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using ArggonStores.Infrastructure.Data.Configurations.Billing;
+using ArggonStores.Infrastructure.Data.Configurations.Retention;
+using ArggonStores.Infrastructure.Data.Configurations.PlatformAdmin;
 
 namespace ArggonStores.Infrastructure.Data;
 
+/// <summary>
+/// POS DbContext. ADR-0008 / #1006: required <see cref="ITenantContext"/> for DI;
+/// S2 applies <c>HasQueryFilter</c> on <see cref="ITenantScoped"/> entities.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>S2 fail-closed invariant:</b> a null or unset tenant must <b>throw</b> (refuse the
+/// query), never mean "skip the filter" or return all rows. Filter wiring must use a
+/// fail-closed accessor — never <c>if (_tenant is null) /* no filter */</c>.
+/// </para>
+/// <para>
+/// The options-only constructor is <c>internal</c> (design-time factory + tests via
+/// InternalsVisibleTo). Application code and the API host resolve the public two-arg
+/// constructor through DI so <see cref="TenantContext"/> is non-null at runtime.
+/// </para>
+/// </remarks>
 public class PosDbContext : DbContext
 {
-    public PosDbContext(DbContextOptions<PosDbContext> options) : base(options) { }
+    // Captured by HasQueryFilter closures (ADR-0008 S2).
+    private readonly ITenantContext? _tenant;
+
+    /// <summary>
+    /// Design-time / test / Moq construction without a tenant. Internal so app code
+    /// cannot obtain a null-tenant context at runtime (Architect Major / Security P3 on #1019).
+    /// Own body — must not chain to the public ctor with a null tenant.
+    /// </summary>
+    internal PosDbContext(DbContextOptions<PosDbContext> options)
+        : base(options)
+    {
+        _tenant = null;
+    }
+
+    /// <summary>
+    /// Runtime DI constructor. <paramref name="tenant"/> is required and non-null.
+    /// </summary>
+    /// <exception cref="ArgumentNullException">When <paramref name="tenant"/> is null.</exception>
+    public PosDbContext(DbContextOptions<PosDbContext> options, ITenantContext tenant)
+        : base(options)
+    {
+        ArgumentNullException.ThrowIfNull(tenant);
+        _tenant = tenant;
+    }
+
+    /// <summary>
+    /// Tenant for this DbContext instance (ADR-0008 S2 filter wiring). Non-null when
+    /// resolved from the API host DI; may be null only for design-time/tests using the
+    /// internal options-only constructor.
+    /// </summary>
+    internal ITenantContext? TenantContext => _tenant;
 
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SaleItem> SaleItems => Set<SaleItem>();
@@ -22,6 +75,8 @@ public class PosDbContext : DbContext
     public DbSet<EcommerceCartItem> EcommerceCartItems => Set<EcommerceCartItem>();
     public DbSet<EcommerceOrder> EcommerceOrders => Set<EcommerceOrder>();
     public DbSet<OrderAttentionHistory> OrderAttentionHistory => Set<OrderAttentionHistory>();
+    public DbSet<MerchantAgreementAcceptance> MerchantAgreementAcceptances => Set<MerchantAgreementAcceptance>();
+    public DbSet<MerchantAgreementDocument> MerchantAgreementDocuments => Set<MerchantAgreementDocument>();
     public DbSet<EcommerceOrderItem> EcommerceOrderItems => Set<EcommerceOrderItem>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<Store> Stores => Set<Store>();
@@ -36,6 +91,32 @@ public class PosDbContext : DbContext
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
     public DbSet<StoreCustomer> StoreCustomers => Set<StoreCustomer>();
+    public DbSet<OrderWithdrawalRequest> OrderWithdrawalRequests => Set<OrderWithdrawalRequest>();
+
+    public DbSet<SubscriptionPlan> SubscriptionPlans => Set<SubscriptionPlan>();
+    public DbSet<StoreSubscription> StoreSubscriptions => Set<StoreSubscription>();
+    public DbSet<StoreSubscriptionEvent> StoreSubscriptionEvents => Set<StoreSubscriptionEvent>();
+    public DbSet<SubscriptionInvoiceHook> SubscriptionInvoiceHooks => Set<SubscriptionInvoiceHook>();
+    public DbSet<SubscriptionCharge> SubscriptionCharges => Set<SubscriptionCharge>();
+    public DbSet<SubscriptionChargeRefundAttempt> SubscriptionChargeRefundAttempts => Set<SubscriptionChargeRefundAttempt>();
+    public DbSet<SubscriptionCancellationRequest> SubscriptionCancellationRequests => Set<SubscriptionCancellationRequest>();
+    public DbSet<SubscriptionConstancia> SubscriptionConstancias => Set<SubscriptionConstancia>();
+    public DbSet<SubscriptionConstanciaDelivery> SubscriptionConstanciaDeliveries => Set<SubscriptionConstanciaDelivery>();
+    public DbSet<EmailSendRecord> EmailSendRecords => Set<EmailSendRecord>();
+    public DbSet<PlatformFiscalIssuer> PlatformFiscalIssuers => Set<PlatformFiscalIssuer>();
+    public DbSet<PlatformSubscriptionInvoice> PlatformSubscriptionInvoices => Set<PlatformSubscriptionInvoice>();
+    public DbSet<PlatformSubscriptionCreditNote> PlatformSubscriptionCreditNotes => Set<PlatformSubscriptionCreditNote>();
+    public DbSet<PlatformSubscriptionInvoiceAttempt> PlatformSubscriptionInvoiceAttempts => Set<PlatformSubscriptionInvoiceAttempt>();
+    public DbSet<PlatformSubscriptionCreditNoteAttempt> PlatformSubscriptionCreditNoteAttempts => Set<PlatformSubscriptionCreditNoteAttempt>();
+    public DbSet<StoreOperationalPurgeState> StoreOperationalPurgeStates => Set<StoreOperationalPurgeState>();
+    public DbSet<FiscalArchiveBillingCharge> FiscalArchiveBillingCharges => Set<FiscalArchiveBillingCharge>();
+    public DbSet<FiscalArchiveBillingEvent> FiscalArchiveBillingEvents => Set<FiscalArchiveBillingEvent>();
+    public DbSet<FiscalArchiveMpPayment> FiscalArchiveMpPayments => Set<FiscalArchiveMpPayment>();
+    public DbSet<StoreLegalHoldEvent> StoreLegalHoldEvents => Set<StoreLegalHoldEvent>();
+    public DbSet<OperationalPurgeStepAudit> OperationalPurgeStepAudits => Set<OperationalPurgeStepAudit>();
+    public DbSet<OperationalPurgeAuthorization> OperationalPurgeAuthorizations => Set<OperationalPurgeAuthorization>();
+    public DbSet<PlatformAudit> PlatformAudits => Set<PlatformAudit>();
+    public DbSet<MonotributoTripwireAudit> MonotributoTripwireAudits => Set<MonotributoTripwireAudit>();
 
     internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
         price => price.Value,
@@ -56,6 +137,38 @@ public class PosDbContext : DbContext
     internal static readonly ValueConverter<Phone, string> PhoneToString = new(
         phone => phone.Value,
         value => new Phone(value));
+
+
+    /// <summary>
+    /// Design-time / internal options-only ctor, or <see cref="ITenantContext.IsPlatform"/>.
+    /// Runtime DI always supplies a non-null tenant; null tenant is design-time only.
+    /// </summary>
+    private bool TenantFilterBypass => _tenant is null || _tenant.IsPlatform;
+
+    /// <summary>
+    /// Store id for the EF tenant filter parameter. Throws when a runtime tenant is
+    /// present but neither platform nor a store is set (fail closed).
+    /// </summary>
+    private Guid TenantFilterStoreId
+    {
+        get
+        {
+            // EF may evaluate this parameter even when TenantFilterBypass is true, so
+            // null-tenant (design-time) and platform must never throw here.
+            if (_tenant is null || _tenant.IsPlatform)
+            {
+                return Guid.Empty;
+            }
+
+            if (_tenant.HasStore)
+            {
+                return _tenant.StoreId;
+            }
+
+            throw new InvalidOperationException(
+                "No store tenant is set on ITenantContext for a filtered query. Call RunAs(storeId, reason) or RunAsPlatform(reason) before querying ITenantScoped sets.");
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -120,6 +233,44 @@ public class PosDbContext : DbContext
                 .HasForeignKey(p => p.CategoryId)
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ── ProductImage ─────────────────────────────────────────────────────
+        // Bytes live in PostgreSQL because API replicas are ephemeral and no blob
+        // store is configured; image ids are immutable (replacement inserts new rows),
+        // so the serving endpoint may cache responses forever.
+        modelBuilder.Entity<ProductImage>(entity =>
+        {
+            entity.ToTable("ProductImages");
+
+            entity.HasKey(i => i.Id);
+
+            entity.Property(i => i.Data)
+                .IsRequired();
+
+            entity.Property(i => i.ContentType)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            entity.Property(i => i.SortOrder)
+                .IsRequired();
+
+            entity.Property(i => i.CreatedAt)
+                .IsRequired();
+
+            entity.HasIndex(i => i.ProductId);
+
+            entity.HasOne<Product>()
+                .WithMany()
+                .HasForeignKey(i => i.ProductId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // Mirrors ProductImageRules.MaxImagesPerProduct (shared contract) at the
+            // database boundary, so no code path can persist a ninth carousel slot.
+            entity.ToTable(t => t.HasCheckConstraint(
+                "CK_ProductImages_SortOrder",
+                "\"SortOrder\" >= 0 AND \"SortOrder\" < 8"));
         });
 
         // ── StockMovement ────────────────────────────────────────────────────
@@ -383,6 +534,24 @@ public class PosDbContext : DbContext
                 .HasForeignKey(a => a.CustomerId)
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── OrderWithdrawalRequest (buyer withdrawal MVP, #749) ──────────────
+        modelBuilder.Entity<OrderWithdrawalRequest>(entity =>
+        {
+            entity.HasKey(w => w.Id);
+            entity.Property(w => w.BuyerName).IsRequired().HasMaxLength(200);
+            entity.Property(w => w.BuyerEmail).IsRequired().HasMaxLength(320);
+            entity.Property(w => w.ClaimCode).IsRequired().HasMaxLength(16);
+            entity.Property(w => w.Reason).HasMaxLength(500);
+            entity.Property(w => w.RejectionReason).HasMaxLength(500);
+            entity.Property(w => w.InternalNotes).HasMaxLength(1000);
+            entity.HasIndex(w => new { w.StoreId, w.ClaimCode }).IsUnique();
+            entity.HasIndex(w => new { w.StoreId, w.OrderId });
+            entity.HasOne<EcommerceOrder>()
+                .WithMany()
+                .HasForeignKey(w => w.OrderId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         // ── CustomerAddress ──────────────────────────────────────────────────
@@ -719,6 +888,12 @@ public class PosDbContext : DbContext
                 .HasDatabaseName("IX_EcommerceOrders_StoreId_AttentionReason")
                 .HasFilter("\"AttentionReason\" <> 0");
 
+            // #748 reconcile candidate scan. Created CONCURRENTLY by
+            // AddPendingCardReconcileIndex (raw SQL). Expand-only.
+            entity.HasIndex(o => new { o.StoreId, o.CreatedAt })
+                .HasDatabaseName("IX_EcommerceOrders_StoreId_CreatedAt_PendingCard")
+                .HasFilter("\"Status\" = 1 AND \"PaymentMethod\" = 'Card'");
+
             entity.Property(o => o.SubTotal)
                 .HasColumnType("decimal(18,2)");
 
@@ -783,9 +958,98 @@ public class PosDbContext : DbContext
                 .HasDatabaseName("IX_OrderAttentionHistory_OrderId_CreatedAt");
         });
 
+        // #1004: append-only published document snapshots + click-wrap evidence.
+        // Mutating ops rejected by DB triggers. Store FK is Restrict (no cascade).
+        // Excluded from the 90-day operational purge (#1003); see OperationalPurgeExclusions.
+        modelBuilder.Entity<MerchantAgreementDocument>(entity =>
+        {
+            entity.ToTable("MerchantAgreementDocuments", t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_MerchantAgreementDocuments_DocumentType",
+                    "\"DocumentType\" IN (1, 2)");
+                t.HasCheckConstraint(
+                    "CK_MerchantAgreementDocuments_Locale",
+                    "\"Locale\" IN ('es-AR', 'en')");
+            });
+            entity.HasKey(d => d.Id);
+            entity.Property(d => d.Id).ValueGeneratedNever();
+            entity.Property(d => d.DocumentType).HasConversion<short>();
+            entity.Property(d => d.Version).IsRequired().HasMaxLength(MerchantAgreementDocument.VersionMaxLength);
+            entity.Property(d => d.Locale).IsRequired().HasMaxLength(MerchantAgreementDocument.LocaleMaxLength);
+            entity.Property(d => d.Sha256).IsRequired().HasMaxLength(MerchantAgreementDocument.Sha256HexLength).IsFixedLength();
+            entity.Property(d => d.BodyText).IsRequired();
+            entity.Property(d => d.PublishedAtUtc).IsRequired();
+            entity.HasIndex(d => new { d.DocumentType, d.Version, d.Locale })
+                .IsUnique()
+                .HasDatabaseName("UQ_MerchantAgreementDocuments_Type_Version_Locale");
+            // Data #1009 S1: alternate key so acceptances FK to the exact published snapshot.
+            entity.HasAlternateKey(d => new { d.DocumentType, d.Version, d.Locale, d.Sha256 })
+                .HasName("UQ_MerchantAgreementDocuments_Type_Version_Locale_Sha256");
+        });
+
+        modelBuilder.Entity<MerchantAgreementAcceptance>(entity =>
+        {
+            entity.ToTable("MerchantAgreementAcceptances", t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_MerchantAgreementAcceptances_DocumentType",
+                    "\"DocumentType\" IN (1, 2)");
+                t.HasCheckConstraint(
+                    "CK_MerchantAgreementAcceptances_Locale",
+                    "\"Locale\" IN ('es-AR', 'en')");
+            });
+
+            entity.HasKey(a => a.Id);
+            entity.Property(a => a.Id).ValueGeneratedNever();
+            entity.Property(a => a.DocumentType).HasConversion<short>();
+            entity.Property(a => a.DocumentVersion).IsRequired().HasMaxLength(MerchantAgreementAcceptance.DocumentVersionMaxLength);
+            entity.Property(a => a.DocumentSha256).IsRequired().HasMaxLength(MerchantAgreementAcceptance.Sha256HexLength).IsFixedLength();
+            entity.Property(a => a.Locale).IsRequired().HasMaxLength(MerchantAgreementAcceptance.LocaleMaxLength);
+            entity.Property(a => a.AcceptedByRole).HasConversion<short>();
+            entity.Property(a => a.CheckboxLabelVersion).IsRequired().HasMaxLength(MerchantAgreementAcceptance.CheckboxLabelVersionMaxLength);
+            entity.Property(a => a.CheckboxStartedUnticked).IsRequired();
+            entity.Property(a => a.AcceptedAtUtc).IsRequired();
+            entity.Property(a => a.IpAddress).HasMaxLength(MerchantAgreementAcceptance.IpAddressMaxLength);
+            entity.Property(a => a.UserAgent).HasMaxLength(MerchantAgreementAcceptance.UserAgentMaxLength);
+
+            // Legal review of #1009: acceptance evidence must not vanish with the store.
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(a => a.StoreId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Data #1009 S1: acceptance may only reference a published document snapshot.
+            // Anonymous property names align DocumentVersion/DocumentSha256 with Version/Sha256.
+            entity.HasOne<MerchantAgreementDocument>()
+                .WithMany()
+                .HasForeignKey(a => new
+                {
+                    a.DocumentType,
+                    Version = a.DocumentVersion,
+                    a.Locale,
+                    Sha256 = a.DocumentSha256,
+                })
+                .HasPrincipalKey(d => new
+                {
+                    d.DocumentType,
+                    d.Version,
+                    d.Locale,
+                    d.Sha256,
+                })
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_MerchantAgreementAcceptances_PublishedDocument");
+
+            entity.HasIndex(a => new { a.StoreId, a.DocumentType, a.AcceptedAtUtc })
+                .HasDatabaseName("IX_MerchantAgreementAcceptances_StoreId_DocumentType_AcceptedAtUtc");
+            // Data #1009 N1: dropped 2-column StoreId+DocumentType — prefix of the 3-column index above.
+        });
+
         modelBuilder.Entity<EcommerceOrderItem>(entity =>
         {
-            entity.ToTable("EcommerceOrderItems");
+            entity.ToTable("EcommerceOrderItems", t => t.HasCheckConstraint(
+                "CK_EcommerceOrderItems_QuantityRestored",
+                "\"QuantityRestored\" >= 0 AND \"QuantityRestored\" <= \"Quantity\""));
 
             entity.HasKey(i => i.Id);
 
@@ -802,6 +1066,14 @@ public class PosDbContext : DbContext
 
             entity.Property(i => i.Quantity)
                 .HasColumnType("decimal(18,3)");
+
+            // #749: per-line restored ledger for PartialRefund picks + full restores.
+            // ValueGeneratedNever so EF persists MarkFullyRestored / TryRecordRestoredQuantity
+            // updates (HasDefaultValue alone marks ValueGeneratedOnAdd and can skip UPDATEs).
+            entity.Property(i => i.QuantityRestored)
+                .HasColumnType("decimal(18,3)")
+                .HasDefaultValue(0m)
+                .ValueGeneratedNever();
 
             entity.Property(i => i.TaxRate)
                 .HasColumnType("decimal(18,4)");
@@ -822,6 +1094,18 @@ public class PosDbContext : DbContext
 
             entity.HasKey(t => t.Id);
 
+            // #1036 S4: denormalized StoreId (ITenantScoped + HasQueryFilter). FK Restrict
+            // so a store delete fails loudly while orders/payments still reference it.
+            entity.HasIndex(t => t.StoreId)
+                .HasDatabaseName("IX_PaymentTransactions_StoreId");
+            entity.HasIndex(t => new { t.StoreId, t.EcommerceOrderId })
+                .HasDatabaseName("IX_PaymentTransactions_StoreId_EcommerceOrderId");
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(t => t.StoreId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Restrict);
+
             entity.Property(t => t.Provider)
                 .IsRequired()
                 .HasMaxLength(50);
@@ -835,10 +1119,11 @@ public class PosDbContext : DbContext
             entity.Property(t => t.Status)
                 .HasConversion<int>();
 
-            // #759: one row per MercadoPago payment id. The global partial unique index
+            // #759/#782: one row per MercadoPago payment id. The global partial unique index
             // on (Provider, ProviderPaymentId) is intentionally NOT modelled here: it is
-            // created by the backfill-payment-ids DbScripts job after the backfill and the
-            // duplicate check (see PaymentTransaction.ProviderPaymentIdUniqueIndexName).
+            // built CONCURRENTLY by AddProviderPaymentIdUniqueIndex (and by the
+            // backfill-payment-ids job after the duplicate check). See
+            // PaymentTransaction.ProviderPaymentIdUniqueIndexName.
             entity.Property(t => t.ProviderPaymentId);
             entity.Property(t => t.ProviderStatus);
 
@@ -893,6 +1178,16 @@ public class PosDbContext : DbContext
             entity.Property(s => s.GrossIncomeNumber)
                 .HasMaxLength(50);
 
+            // #974 receptor billing profile (task-974-receptor-doc-required).
+            entity.Property(s => s.ReceptorConditionKey)
+                .HasMaxLength(30);
+
+            entity.Property(s => s.ReceptorDocNro)
+                .HasMaxLength(11);
+
+            entity.Property(s => s.ReceptorName)
+                .HasMaxLength(200);
+
             entity.Property(s => s.Subdomain)
                 .IsRequired()
                 .HasMaxLength(100);
@@ -902,6 +1197,21 @@ public class PosDbContext : DbContext
 
             entity.Property(s => s.IsActive)
                 .HasDefaultValue(true);
+
+            // #1003a: legal hold SoT for purge gate (design-1003 Medium #2)
+            entity.Property(s => s.LegalHold)
+                .HasDefaultValue(false);
+            entity.Property(s => s.LegalHoldReasonCode)
+                .HasConversion<int?>();
+            entity.Property(s => s.LegalHoldSetBy);
+            entity.Property(s => s.LegalHoldSetAt);
+            entity.Property(s => s.LegalHoldClearedBy);
+            entity.Property(s => s.LegalHoldClearedAt);
+            entity.Property(s => s.LegalHoldClearReason).HasMaxLength(128);
+
+            entity.HasIndex(s => s.LegalHold)
+                .HasFilter("\"LegalHold\" = TRUE")
+                .HasDatabaseName("IX_Stores_LegalHold");
 
             entity.Property(s => s.CreatedAt)
                 .IsRequired();
@@ -1042,6 +1352,13 @@ public class PosDbContext : DbContext
             entity.Property(x => x.MercadoPagoUserId)
                 .IsRequired(false)
                 .HasMaxLength(100);
+
+            // #1054: unique among linked stores. Unlinked rows keep NULL (excluded). Built
+            // CONCURRENTLY in AddUniqueMercadoPagoUserIdIndex; filter matches that SQL.
+            entity.HasIndex(x => x.MercadoPagoUserId)
+                .IsUnique()
+                .HasDatabaseName(global::ArggonStores.Domain.Entities.StoreSettings.MercadoPagoUserIdUniqueIndexName)
+                .HasFilter("\"MercadoPagoUserId\" IS NOT NULL");
 
             entity.Property(x => x.MercadoPagoRefreshTokenEncrypted)
                 .IsRequired(false)
@@ -1244,10 +1561,74 @@ public class PosDbContext : DbContext
             entity.HasIndex(we => new { we.Provider, we.StoreId, we.ProviderReference })
                 .IsUnique();
 
+            // #973 PD2 / Data: platform subscription inbox rows use StoreId NULL; partial
+            // unique dedupes them. Built CONCURRENTLY in AddWebhookEventsPlatformProviderReferenceUnique.
+            entity.HasIndex(we => new { we.Provider, we.ProviderReference })
+                .IsUnique()
+                .HasFilter("\"StoreId\" IS NULL")
+                .HasDatabaseName("UQ_WebhookEvents_Provider_ProviderReference_PlatformNullStore");
+
             // partial index for the claim query — only Pending rows carry a retry deadline,
             // scoped per store to match the store-centric dedup semantics
             entity.HasIndex(we => new { we.StoreId, we.NextRetryAt })
                 .HasFilter("\"Status\" = 0");
         });
+
+        // ── Subscription billing (#973 Slice 1) ───────────────────────────────
+        modelBuilder.ApplyConfiguration(new SubscriptionPlanConfiguration());
+        modelBuilder.ApplyConfiguration(new StoreSubscriptionConfiguration());
+        modelBuilder.ApplyConfiguration(new StoreSubscriptionEventConfiguration());
+        modelBuilder.ApplyConfiguration(new SubscriptionInvoiceHookConfiguration());
+        modelBuilder.ApplyConfiguration(new SubscriptionChargeConfiguration());
+        modelBuilder.ApplyConfiguration(new SubscriptionCancellationRequestConfiguration());
+        modelBuilder.ApplyConfiguration(new SubscriptionConstanciaConfiguration());
+        modelBuilder.ApplyConfiguration(new SubscriptionChargeRefundAttemptConfiguration());
+        modelBuilder.ApplyConfiguration(new SubscriptionConstanciaDeliveryConfiguration());
+        modelBuilder.ApplyConfiguration(new EmailSendRecordConfiguration());
+        modelBuilder.ApplyConfiguration(new PlatformFiscalIssuerConfiguration());
+        modelBuilder.ApplyConfiguration(new PlatformSubscriptionInvoiceConfiguration());
+        modelBuilder.ApplyConfiguration(new PlatformSubscriptionCreditNoteConfiguration());
+        modelBuilder.ApplyConfiguration(new PlatformSubscriptionInvoiceAttemptConfiguration());
+        modelBuilder.ApplyConfiguration(new PlatformSubscriptionCreditNoteAttemptConfiguration());
+
+        // ── Retention / #1003a operational purge ─────────────────────────────
+        modelBuilder.ApplyConfiguration(new StoreOperationalPurgeStateConfiguration());
+        modelBuilder.ApplyConfiguration(new FiscalArchiveBillingChargeConfiguration());
+        modelBuilder.ApplyConfiguration(new FiscalArchiveBillingEventConfiguration());
+        modelBuilder.ApplyConfiguration(new FiscalArchiveMpPaymentConfiguration());
+        modelBuilder.ApplyConfiguration(new StoreLegalHoldEventConfiguration());
+        modelBuilder.ApplyConfiguration(new OperationalPurgeStepAuditConfiguration());
+        modelBuilder.ApplyConfiguration(new OperationalPurgeAuthorizationConfiguration());
+        modelBuilder.ApplyConfiguration(new PlatformAuditConfiguration());
+        modelBuilder.ApplyConfiguration(new MonotributoTripwireAuditConfiguration());
+
+        ApplyTenantQueryFilters(modelBuilder);
+    }
+
+    /// <summary>
+    /// ADR-0008 / #1006 S2: global filter on every <see cref="ITenantScoped"/> entity.
+    /// Platform (or design-time null tenant) bypasses; unset runtime tenant throws on query.
+    /// </summary>
+    private void ApplyTenantQueryFilters(ModelBuilder modelBuilder)
+    {
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            if (entityType.ClrType is not { } clr || !typeof(ITenantScoped).IsAssignableFrom(clr))
+            {
+                continue;
+            }
+
+            typeof(PosDbContext)
+                .GetMethod(nameof(SetTenantQueryFilter), BindingFlags.Instance | BindingFlags.NonPublic)!
+                .MakeGenericMethod(clr)
+                .Invoke(this, [modelBuilder]);
+        }
+    }
+
+    private void SetTenantQueryFilter<TEntity>(ModelBuilder modelBuilder)
+        where TEntity : class, ITenantScoped
+    {
+        modelBuilder.Entity<TEntity>().HasQueryFilter(e =>
+            TenantFilterBypass || e.StoreId == TenantFilterStoreId);
     }
 }

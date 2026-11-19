@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using ArggonStores.Application.Orders;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Webhooks;
@@ -148,8 +149,12 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         // Worker A finishes: its outcome is saved (lease intact), then the event is Pending again.
         using (var scope = _factory.Services.CreateScope())
         {
+            var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
             var processor = scope.ServiceProvider.GetRequiredService<IWebhookEventProcessor>();
-            Assert.True((await processor.ProcessAsync(workerA)).Succeeded, workerA.LastError);
+            using (tenant.RunAs(workerA.StoreId!.Value, "test-webhook-process-event"))
+            {
+                Assert.True((await processor.ProcessAsync(workerA)).Succeeded, workerA.LastError);
+            }
         }
 
         var requeued = await SingleEventAsync();
@@ -497,10 +502,23 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
             {
                 var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
                 var processor = scope.ServiceProvider.GetRequiredService<IWebhookEventProcessor>();
+                var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
                 foreach (var claimed in await repository.ClaimPendingAsync(10, DateTime.UtcNow, TimeSpan.FromMinutes(5)))
                 {
-                    var result = await processor.ProcessAsync(claimed);
-                    Assert.True(result.Succeeded, claimed.LastError);
+                    // Mirror WebhookEventProcessingService: RunAs(event.StoreId) around ProcessAsync.
+                    if (claimed.StoreId is Guid storeId)
+                    {
+                        using (tenant.RunAs(storeId, "test-webhook-process-event"))
+                        {
+                            var result = await processor.ProcessAsync(claimed);
+                            Assert.True(result.Succeeded, claimed.LastError);
+                        }
+                    }
+                    else
+                    {
+                        var result = await processor.ProcessAsync(claimed);
+                        Assert.True(result.Succeeded, claimed.LastError);
+                    }
                 }
             }
 
@@ -625,9 +643,10 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
 
     private async Task SeedAsync()
     {
+        // Seed via options-only context; HTTP act uses ProductionTenantTestFactory (fail-closed).
         var now = DateTime.UtcNow;
+        await using var context = _fixture.CreateContext();
         using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
         var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
 
         context.Stores.Add(new Store(StoreId, "Refund E2E Store", "823 Refund Ave", null, null, null, null, null, null, "refund-e2e", now));
@@ -651,7 +670,7 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         context.EcommerceOrders.Add(new EcommerceOrder(OrderId, StoreId, Guid.Empty, null!, "Refund E2E Customer", "refund-e2e@test.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 50m, 5m, 55m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
         {
             Items = [new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Refund E2E Product", "", 50m, 1m, 0.10m, 50m, 5m, 55m)],
-            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 55m, PaymentStatus.Pending, now, null, null, null)],
+            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), StoreId, "MercadoPago", 55m, PaymentStatus.Pending, now, null, null, null)],
         });
 
         await context.SaveChangesAsync();
@@ -684,7 +703,7 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         }
     }
 
-    private sealed class E2EFactory(string connectionString, PaymentTruth truth) : IntegrationTestFactory(connectionString)
+    private sealed class E2EFactory(string connectionString, PaymentTruth truth) : ProductionTenantTestFactory(connectionString)
     {
         public System.Collections.Concurrent.ConcurrentQueue<(LogLevel Level, string Message)> Logs { get; } = new();
 

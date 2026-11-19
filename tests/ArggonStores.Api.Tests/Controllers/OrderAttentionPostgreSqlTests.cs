@@ -33,7 +33,7 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
     public OrderAttentionPostgreSqlTests(PostgreSqlDatabaseFixture<OrderAttentionPostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
@@ -63,7 +63,7 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
         await context.SaveChangesAsync();
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task CancelThenRacingLateApprovals_EndsCancelledRefundRequired_AndShowsInFilter()
@@ -296,7 +296,7 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
             null, null, null, null, null, null, 50m, 5m, 55m, now, status, PaymentStatus.Pending, null, now)
         {
             Items = [new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Attention Product", "", 50m, 1m, 0.10m, 50m, 5m, 55m)],
-            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 55m, PaymentStatus.Pending, now, "pref-758", null, null)],
+            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), storeId, "MercadoPago", 55m, PaymentStatus.Pending, now, "pref-758", null, null)],
         };
         if (customerId is { } customer)
         {
@@ -317,7 +317,7 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
     {
         private bool _changed;
 
-        public override async Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, CancellationToken cancellationToken = default)
+        public override async Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default)
         {
             if (!_changed)
             {
@@ -329,7 +329,7 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
                     cancellationToken);
             }
 
-            return await base.LockStatusForUpdateAsync(orderId, cancellationToken);
+            return await base.LockStatusForUpdateAsync(orderId, storeId, cancellationToken);
         }
     }
 }

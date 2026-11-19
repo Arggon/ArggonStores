@@ -32,7 +32,8 @@ public class RegisterRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Re
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
                         ["RateLimiting:Register:PermitLimit"] = "2",
-                        ["RateLimiting:Register:WindowMinutes"] = "1"
+                        ["RateLimiting:Register:WindowMinutes"] = "1",
+                        ["MerchantAgreement:Published"] = "true",
                     });
                 });
             });
@@ -58,7 +59,9 @@ public class RegisterRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Re
         Email = "store@example.com",
         Phone = "+54 11 5555-1234",
         OwnerUsername = $"owner_{subdomain}",
-        OwnerPassword = "RegisterPass123!"
+        OwnerPassword = "RegisterPass123!",
+        AcceptTerms = true,
+        AcceptDpa = true,
     };
 
     private async Task<(int Stores, int Users)> CountRowsAsync()

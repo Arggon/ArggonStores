@@ -10,8 +10,8 @@ public interface ICustomerAccountService
 {
     /// <summary>
     /// Registers a customer: validates input, enforces case-insensitive email uniqueness,
-    /// stores a password hash, claims the most recent unclaimed guest order with a matching
-    /// email and issues an authenticated session.
+    /// stores a password hash, and issues an authenticated session. Guest-order auto-claim
+    /// at register is disabled (#1045); verified-email linking is owned separately.
     /// </summary>
     Task<ErrorOr<CustomerAuthResult>> RegisterAsync(CustomerRegisterRequest request, string? deviceFingerprint = null, CancellationToken cancellationToken = default);
 
@@ -84,4 +84,19 @@ public interface ICustomerAccountService
     /// redirect flow consumes only InitPoint.
     /// </summary>
     Task<ErrorOr<PaymentPreferenceResponse>> CreateOrderPaymentPreferenceAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Full machine-readable export of the shopper's personal data (Ley 25.326 arts. 14-15,
+    /// #742): account, saved addresses and cross-store order history with items. Never
+    /// includes password hashes or refresh tokens.
+    /// </summary>
+    Task<ErrorOr<CustomerDataExportDto>> ExportDataAsync(Guid customerId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Self-service account deletion (Ley 25.326 art. 16, #742): re-verifies the current
+    /// password, requires the account email as confirmation, refuses while an order is in
+    /// progress, anonymizes the account + saved addresses + carts + order buyer identity
+    /// (financial data stays for legal retention) and revokes every refresh token.
+    /// </summary>
+    Task<ErrorOr<Success>> DeleteAccountAsync(Guid customerId, CustomerDeleteAccountRequest request, CancellationToken cancellationToken = default);
 }

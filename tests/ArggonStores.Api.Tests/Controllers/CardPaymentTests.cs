@@ -44,7 +44,7 @@ public class CardPaymentTests : IClassFixture<PostgreSqlDatabaseFixture<CardPaym
             status_detail = "accredited"
         });
 
-        _factory = new IntegrationTestFactory(fixture.ConnectionString)
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
                 builder.ConfigureAppConfiguration((_, config) =>
@@ -61,12 +61,13 @@ public class CardPaymentTests : IClassFixture<PostgreSqlDatabaseFixture<CardPaym
                     services.AddSingleton(_ => new MercadoPago.Client.Payment.PaymentClient(
                         new StubMercadoPagoPaymentHttpClient(approvedPaymentResponse)));
                 });
-            });
+            }));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await using var context = _fixture.CreateContext();
@@ -89,7 +90,6 @@ public class CardPaymentTests : IClassFixture<PostgreSqlDatabaseFixture<CardPaym
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]
@@ -191,6 +191,7 @@ public class CardPaymentTests : IClassFixture<PostgreSqlDatabaseFixture<CardPaym
     public async Task CardPayment_WithoutAuth_Returns401()
     {
         using var unauthClient = _factory.CreateClient();
+        unauthClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         var request = new CardPaymentRequest
         {
@@ -236,6 +237,7 @@ public class CardPaymentTests : IClassFixture<PostgreSqlDatabaseFixture<CardPaym
         }
 
         using var noStoreClient = _factory.CreateClient();
+        noStoreClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         var loginResponse = await noStoreClient.PostAsJsonAsync("/api/auth/login", new LoginRequest
         {
             Username = username,

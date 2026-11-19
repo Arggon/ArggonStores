@@ -1,0 +1,55 @@
+@using ArggonStores.Shared.Billing
+@using ArggonStores.Shared.Formatting
+
+<article class="bg-surface-container-lowest rounded-2xl shadow-card p-5 sm:p-6 flex flex-col gap-4 min-w-0 @(Featured ? "ring-2 ring-primary" : "border border-outline-variant/30")">
+    @if (Featured)
+    {
+        <p class="inline-flex items-center rounded-full bg-primary-fixed text-on-primary-fixed text-xs font-bold px-2.5 py-1 w-fit">Arranque habitual</p>
+    }
+    <div class="min-w-0">
+        <h3 class="font-headline text-xl font-bold text-on-surface tracking-tight [overflow-wrap:anywhere]">Banda @Plan.Code</h3>
+        <p class="mt-2 text-sm text-on-surface [overflow-wrap:anywhere]">@BandLine</p>
+    </div>
+    <FacturaCPriceBlock AmountArs="Plan.AmountArs" DesdePrefix="@(!Plan.IsSelfServe)" />
+    <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]">No elegís esta banda. Se asigna sola según tus ventas pagadas.</p>
+    <ul class="text-sm text-on-surface-variant space-y-2 flex-1">
+        <li class="flex gap-2 min-w-0"><span class="material-symbols-outlined text-primary text-[18px] shrink-0" aria-hidden="true">check</span><span class="[overflow-wrap:anywhere]">Fee fijo mensual, sin comisión por venta</span></li>
+        <li class="flex gap-2 min-w-0"><span class="material-symbols-outlined text-primary text-[18px] shrink-0" aria-hidden="true">check</span><span class="[overflow-wrap:anywhere]">Tienda online + POS</span></li>
+        <li class="flex gap-2 min-w-0"><span class="material-symbols-outlined text-primary text-[18px] shrink-0" aria-hidden="true">check</span><span class="[overflow-wrap:anywhere]">Pagos con Mercado Pago</span></li>
+    </ul>
+    @if (!Plan.IsSelfServe)
+    {
+        <a href="mailto:hola@arggonstores.com?subject=Banda%20B4%20ArggonStores"
+           class="inline-flex items-center justify-center min-h-11 rounded-xl font-medium px-4 border-2 border-primary text-primary bg-surface-container-lowest">Hablemos</a>
+        <p class="text-xs text-on-surface-variant [overflow-wrap:anywhere]">Cotización por tienda. Escribime y armamos el fee juntos. Sin número de teléfono en la web.</p>
+    }
+    else
+    {
+        <a href="/marketplace/create-store"
+           class="inline-flex items-center justify-center min-h-11 rounded-xl font-medium px-4 @(Featured ? "bg-gradient-to-br from-primary to-primary-container text-on-primary shadow-lg" : "bg-primary text-on-primary")">
+            @(TrialOffered ? "Empezar 3 meses gratis" : "Crear tienda")
+        </a>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired] public SubscriptionPlanDto Plan { get; set; } = default!;
+    [Parameter] public bool Featured { get; set; }
+    [Parameter] public bool TrialOffered { get; set; }
+
+    private string BandLine
+    {
+        get
+        {
+            if (Plan.VolumeMaxArs is null)
+                return $"Más de {SubscriptionFeeFormat.FormatWhole(Plan.VolumeMinArs - 1)} (promedio 90 días de ventas pagadas)";
+            if (Plan.VolumeMinArs == 0)
+            {
+                var hiInclusive = Plan.VolumeMaxArs.Value - 1;
+                return $"Ventas de hasta {SubscriptionFeeFormat.FormatWhole(hiInclusive)} (promedio 90 días de ventas pagadas)";
+            }
+            var hi = Plan.VolumeMaxArs.Value - 1;
+            return $"De {SubscriptionFeeFormat.FormatWhole(Plan.VolumeMinArs)} a {SubscriptionFeeFormat.FormatWhole(hi)} (promedio 90 días de ventas pagadas)";
+        }
+    }
+}

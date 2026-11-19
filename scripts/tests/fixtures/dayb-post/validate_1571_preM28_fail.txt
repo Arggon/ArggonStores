@@ -1,0 +1,20 @@
+BEGIN
+SET
+SET
+SET
+         search_path         
+-----------------------------
+ pg_catalog, public, pg_temp
+(1 row)
+
+psql:/kit/validate-prechecks.sql:103: NOTICE:  INFO V00 user=github-actions-arggonstores now_utc=2026-11-11 18:04:12Z
+psql:/kit/validate-prechecks.sql:103: NOTICE:  PASS C07 no invalid indexes
+psql:/kit/validate-prechecks.sql:103: NOTICE:  PASS C08 no index builds in progress
+psql:/kit/validate-prechecks.sql:103: NOTICE:  PASS C09 no long or idle-in-transaction sessions
+psql:/kit/validate-prechecks.sql:103: NOTICE:  INFO VA no NOT VALID constraints present
+psql:/kit/validate-prechecks.sql:103: NOTICE:  PASS VB1 every PaymentTransaction has a parent order with a StoreId
+psql:/kit/validate-prechecks.sql:103: NOTICE:  PASS VB1b parent stores exist
+psql:/kit/validate-prechecks.sql:103: NOTICE:  FAIL VB1c 1 payments with NULL or mismatched StoreId
+psql:/kit/validate-prechecks.sql:103: NOTICE:  PASS VB2 receptor columns not created yet: 0 violations by construction (all start NULL / 0)
+psql:/kit/validate-prechecks.sql:103: NOTICE:  INFO VB3 OperationalPurgeAuthorizations rows=0 (expected 0 before its VALIDATE on prod; Part A judges violations)
+psql:/kit/validate-prechecks.sql:103: ERROR:  VALIDATE PRECHECK FAILED: VB1 StoreId mismatch/NULL

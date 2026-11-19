@@ -2,6 +2,7 @@ using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Payment;
 using ArggonStores.Web.Pages.Account;
 using ArggonStores.Web.Services;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -36,6 +37,7 @@ public class AccountPagesTest : BunitContext
         Services.AddSingleton(_customerSession.Object);
         Services.AddSingleton(_accountClient.Object);
         Services.AddSingleton(_addressService.Object);
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
     }
 
     private void SetupAuthenticated()
@@ -74,6 +76,25 @@ public class AccountPagesTest : BunitContext
         Total = 25.5m,
         CreatedAt = DateTimeOffset.Parse("2026-09-01T12:00:00Z")
     };
+
+    [Fact]
+    public void Profile_ShowsDataRightsControls_WhenAuthenticated()
+    {
+        // #742: right of access (JSON export) and right of suppression (account delete)
+        // must be reachable from the profile page.
+        SetupAuthenticated();
+        var cut = Render<MyProfile>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.NotNull(cut.Find("[data-testid='account-data-rights']"));
+            Assert.NotNull(cut.Find("[data-testid='export-data']"));
+            Assert.NotNull(cut.Find("[data-testid='account-delete']"));
+            Assert.NotNull(cut.Find("[data-testid='delete-password']"));
+            Assert.NotNull(cut.Find("[data-testid='delete-confirmation']"));
+            Assert.NotNull(cut.Find("[data-testid='delete-account']"));
+        });
+    }
 
     // ── 3.4 auth gate ──
 
@@ -1216,4 +1237,89 @@ public class AccountPagesTest : BunitContext
         Assert.Contains("Envío a domicilio", cut.Markup);
         Assert.Contains("Av Siempre Viva 123", cut.Markup);
     }
+
+
+    // #885: a rejected/cancelled MP payment leaves the card order Failed; the detail
+    // page offers "Pagar ahora" again and the retry reaches the account endpoint.
+    [Fact]
+    public async Task OrderDetail_FailedCardPayment_ShowsPayNow_AndRetries()
+    {
+        SetupDetail(SampleDetail(status: "Failed", paymentStatus: "Failed"));
+        _accountClient
+            .Setup(c => c.CreateOrderPaymentPreferenceAsync(DetailOrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaymentPreferenceResponse { InitPoint = AllowedInitPoint, PreferenceId = "pref-retry" });
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-pay-now']")));
+
+        cut.Find("[data-testid='order-pay-now']").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(AllowedInitPoint, Nav.Uri));
+        _accountClient.Verify(c => c.CreateOrderPaymentPreferenceAsync(DetailOrderId, It.IsAny<CancellationToken>()), Times.Once);
+        await Task.CompletedTask;
+    }
+
+    // #885: a cancelled order with a failed payment is not retryable.
+    [Fact]
+    public void OrderDetail_CancelledOrderFailedPayment_NoPayNow()
+    {
+        SetupDetail(SampleDetail(status: "Cancelled", paymentStatus: "Failed"));
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-total']")));
+        Assert.Empty(cut.FindAll("[data-testid='order-pay-now']"));
+    }
+
+    // #885 (QA): a card order whose payment MP is reviewing shows no retry, only the review copy.
+    [Fact]
+    public void OrderDetail_PaymentInReview_NoPayNow_ShowsReviewCopy()
+    {
+        SetupDetail(SampleDetail() with { PaymentInReview = true });
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-in-review-copy']")));
+        Assert.Empty(cut.FindAll("[data-testid='order-pay-now']"));
+        _accountClient.Verify(c => c.CreateOrderPaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Security P3 (#898): account back_urls land with MP return keys; strip the
+    // shared PaymentReturnUrl set (same as storefront #887) so history/referrer
+    // do not keep payment_id / preference_id / etc.
+    [Fact]
+    public void MyOrderDetail_StripsMercadoPagoReturnParams_KeepingUnrelated()
+    {
+        SetupAuthenticated();
+        SetupDetail(SampleDetail());
+        var nav = Services.GetRequiredService<NavigationManager>();
+        nav.NavigateTo(
+            $"/account/orders/{DetailOrderId}?paymentStatus=success&page=2"
+            + "&collection_id=123&collection_status=approved&payment_id=456"
+            + "&status=approved&external_reference={DetailOrderId}&payment_type=credit_card"
+            + "&merchant_order_id=789&preference_id=pref-1&site_id=MLA"
+            + "&processing_mode=aggregator&merchant_account_id=acc-1",
+            forceLoad: false);
+
+        var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("paymentStatus", nav.Uri);
+            Assert.DoesNotContain("collection_id", nav.Uri);
+            Assert.DoesNotContain("collection_status", nav.Uri);
+            Assert.DoesNotContain("payment_id", nav.Uri);
+            Assert.DoesNotContain("external_reference", nav.Uri);
+            Assert.DoesNotContain("payment_type", nav.Uri);
+            Assert.DoesNotContain("merchant_order_id", nav.Uri);
+            Assert.DoesNotContain("preference_id", nav.Uri);
+            Assert.DoesNotContain("site_id", nav.Uri);
+            Assert.DoesNotContain("processing_mode", nav.Uri);
+            Assert.DoesNotContain("merchant_account_id", nav.Uri);
+            Assert.DoesNotContain("status=", nav.Uri);
+            Assert.Contains("page=2", nav.Uri);
+            Assert.Contains(DetailOrderId.ToString(), nav.Uri);
+        });
+    }
+
 }

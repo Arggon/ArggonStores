@@ -68,7 +68,7 @@ public class StoresRegisterErrorSanitizationTests
             await context.SaveChangesAsync();
         }
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig);
         using var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest(SeededSubdomain), JsonOptions);
@@ -83,7 +83,7 @@ public class StoresRegisterErrorSanitizationTests
     {
         await _fixture.ResetDatabaseAsync();
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig);
         using var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest("under_score"), JsonOptions);
@@ -100,7 +100,7 @@ public class StoresRegisterErrorSanitizationTests
     {
         await _fixture.ResetDatabaseAsync();
 
-        using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig);
         using var client = factory.CreateClient();
 
         var response = await client.PostAsJsonAsync("/api/stores/register", ValidRequest(subdomain), JsonOptions);
@@ -115,7 +115,9 @@ public class StoresRegisterErrorSanitizationTests
         Address = "Test St 123",
         Subdomain = subdomain,
         OwnerUsername = $"owner_{subdomain.Replace("-", "_")}",
-        OwnerPassword = "SanitizePass123!"
+        OwnerPassword = "SanitizePass123!",
+        AcceptTerms = true,
+        AcceptDpa = true,
     };
 
     /// <summary>
@@ -127,7 +129,7 @@ public class StoresRegisterErrorSanitizationTests
     {
         await _fixture.ResetDatabaseAsync();
 
-        return new IntegrationTestFactory(_fixture.ConnectionString)
+        return new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig)
             .WithWebHostBuilder(builder =>
             {
                 builder.ConfigureServices(services =>
@@ -139,7 +141,7 @@ public class StoresRegisterErrorSanitizationTests
 
     private sealed class ThrowingStoreService : IStoreService
     {
-        public Task<List<StoreSummaryDto>> GetAllAsync(CancellationToken cancellationToken = default)
+        public Task<StoreSummaryDto?> GetSummaryByIdAsync(Guid id, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<List<StoreSummaryDto>> GetActiveStoresAsync(CancellationToken cancellationToken = default)
@@ -151,10 +153,7 @@ public class StoresRegisterErrorSanitizationTests
         public Task<StoreDto?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<ErrorOr<StoreDto>> CreateAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
+        public Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, string? clientIpAddress = null, string? clientUserAgent = null, CancellationToken cancellationToken = default)
             => throw new DomainValidationException(InternalDetail);
 
         public Task<ErrorOr<StoreDto>> UpdateAsync(Guid id, UpdateStoreDto request, CancellationToken cancellationToken = default)

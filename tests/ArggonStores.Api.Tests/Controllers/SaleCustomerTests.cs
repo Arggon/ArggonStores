@@ -43,12 +43,13 @@ public class SaleCustomerTests : IClassFixture<PostgreSqlDatabaseFixture<SaleCus
     public SaleCustomerTests(PostgreSqlDatabaseFixture<SaleCustomerTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         await _fixture.ResetDatabaseAsync();
         await using var context = _fixture.CreateContext();
         await SeedBaseDataAsync(context);
@@ -63,7 +64,6 @@ public class SaleCustomerTests : IClassFixture<PostgreSqlDatabaseFixture<SaleCus
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     private static CreateSaleRequest Request(Guid? customerId) => new()

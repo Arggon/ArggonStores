@@ -1,0 +1,96 @@
+@attribute [MarketplaceRoute]
+@page "/marketplace/planes"
+@layout Layouts.PublicLayout
+@inject ISubscriptionBillingClient Billing
+
+<PageTitle>Planes - ArggonStores</PageTitle>
+
+<section class="relative overflow-hidden bg-chrome-dark">
+    <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient"></div>
+    <div class="relative z-10 max-w-[1400px] mx-auto px-4 sm:px-6 pt-16 pb-12 md:pt-24 md:pb-20 min-w-0">
+        <div class="max-w-2xl min-w-0">
+            <p class="font-headline text-xs font-bold uppercase tracking-[0.1em] text-primary-fixed mb-2">Planes</p>
+            <h1 class="font-headline text-4xl md:text-5xl font-extrabold text-on-dark tracking-tight leading-[1.05] mb-4 [overflow-wrap:anywhere]">
+                Fee fijo por banda de ventas
+            </h1>
+            <p class="font-body text-lg text-on-dark/60 max-w-lg leading-relaxed [overflow-wrap:anywhere]">
+                @if (_subscriptionsEnabled)
+                {
+                    <text>Probá 3 meses gratis, sin tarjeta. Después pagás el fee de tu banda según el promedio de 90 días de ventas pagadas. Sin comisión por venta.</text>
+                }
+                else
+                {
+                    <text>Fee fijo por banda según el promedio de 90 días de ventas pagadas. Sin comisión por venta. La prueba gratis de 3 meses se ofrece cuando la facturación de suscripción está habilitada.</text>
+                }
+            </p>
+            <div class="mt-8 flex flex-wrap gap-3">
+                <a href="/marketplace/create-store"
+                   class="inline-flex items-center justify-center min-h-11 px-6 rounded-full bg-gradient-to-br from-primary to-primary-container text-on-dark font-bold">
+                    @(_subscriptionsEnabled ? "Empezar mi prueba" : "Crear mi tienda")
+                </a>
+                <a href="/terms"
+                   class="inline-flex items-center justify-center min-h-11 px-6 rounded-full border border-white/20 text-on-dark/80 font-semibold">
+                    Ver Términos
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="max-w-[1400px] mx-auto px-4 sm:px-6 py-12 md:py-16 min-w-0 space-y-8">
+    <p class="text-sm text-on-surface-variant max-w-3xl [overflow-wrap:anywhere]">
+        La banda es el promedio de 90 días de ventas pagadas (no el mes calendario). Vos no la elegís. Tiendas nuevas: B0.
+        Si subís de banda te avisamos con al menos quince (15) días (30 cuando el calendario de cobro lo permite).
+        Si bajás, el fee más bajo aplica desde el próximo cobro después de 2 ciclos.
+        Indexación trimestral por IPC INDEC: cambios menores al 2% se omiten; aviso de 30 días.
+    </p>
+
+    @if (_selfServiceCancelEnabled)
+    {
+        <ConsumerRightsStrip HeadingId="planes-rights-h" />
+    }
+
+    @if (_loading)
+    {
+        <div class="flex justify-center py-16"><LoadingSpinner /></div>
+    }
+    else if (_plans.Count == 0)
+    {
+        <p class="text-on-surface-variant" role="status">No hay planes publicados por ahora.</p>
+    }
+    else
+    {
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6 min-w-0">
+            @foreach (var plan in _plans)
+            {
+                <PlanBandCard Plan="plan" Featured="@(plan.Code == "B0")" TrialOffered="_subscriptionsEnabled" />
+            }
+        </div>
+        <p class="mt-8 text-sm text-on-surface-variant max-w-3xl [overflow-wrap:anywhere]">
+            Los precios son finales en pesos. El prestador es monotributista: cuando habilite la emisión electrónica de comprobantes de la suscripción, emitirá Factura C (sin IVA discriminado), conforme a los Términos §4.1.4. No hay comisión por venta.
+            Las bandas de volumen y el movimiento entre planes están en los Términos y en el Anexo de Precios.
+        </p>
+    }
+</section>
+
+@code {
+    private IReadOnlyList<SubscriptionPlanDto> _plans = Array.Empty<SubscriptionPlanDto>();
+    private bool _subscriptionsEnabled;
+    private bool _selfServiceCancelEnabled;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var catalog = await Billing.GetPublishedCatalogAsync();
+            _subscriptionsEnabled = catalog.SubscriptionsEnabled;
+            _selfServiceCancelEnabled = catalog.SelfServiceCancelEnabled;
+            _plans = catalog.Plans;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

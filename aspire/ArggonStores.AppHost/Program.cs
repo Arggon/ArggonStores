@@ -1,9 +1,12 @@
+using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Azure.AppContainers;
+using Azure.Provisioning;
 using Azure.Provisioning.AppContainers;
 using Azure.Provisioning.Expressions;
 using Azure.Provisioning.PostgreSql;
 using Azure.Provisioning.Resources;
+using System.Text.RegularExpressions;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
@@ -67,6 +70,155 @@ var forwardedHeadersKnownNetwork = !string.IsNullOrWhiteSpace(builder.Configurat
 var taxesEnabled = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:taxes-enabled"])
     ? builder.AddParameter("taxes-enabled")
     : null;
+// Billing email deep links (task-billing-email-deeplink-public-base): Billing:PublicAppBaseUrl
+// makes the acuse/constancia "Mi suscripción" link an absolute URL on the public origin (the SPA
+// route is /inventory/subscription). Optional by the same presence pattern as taxes-enabled:
+// deploy-prod.sh passes Parameters__billing_public_app_base_url=$POS_ORIGIN, and local dev leaves
+// it unset so the link stays root-relative and no prompt appears.
+var billingPublicAppBaseUrlValue =
+    builder.Configuration["Parameters:billing_public_app_base_url"]
+    ?? builder.Configuration["Parameters:billing-public-app-base-url"];
+var billingPublicAppBaseUrl = !string.IsNullOrWhiteSpace(billingPublicAppBaseUrlValue)
+    ? builder.AddParameter("billing-public-app-base-url")
+    : null;
+// Durable prod email/billing config (task-email-billing-config-durable-deploy): `aspire deploy`
+// re-declares the API Container App env from the AppHost, so a value set with
+// `az containerapp update` is wiped by the next deploy (ArggonManager/docs/runbooks/
+// payment-prod-verification.md). These optional parameters make the `arggonstores-prod` variable
+// group the source of truth: deploy-prod.sh passes Parameters__email_provider=... and friends
+// only for the values the group defines. Same presence pattern as taxes-enabled /
+// billing-public-app-base-url: nothing configured = no parameter, no dashboard prompt, and no env
+// var, so local dev (Mailpit) behaves exactly as before. Both spellings are accepted (the dashed
+// AddParameter name and the underscore key deploy-prod.sh exports).
+var emailProvider = OptionalParameter("email-provider");
+var emailAcsEndpoint = OptionalParameter("email-acs-endpoint");
+var emailFromAddress = OptionalParameter("email-from-address");
+var emailFromDisplayName = OptionalParameter("email-from-display-name");
+var azureClientId = OptionalParameter("azure-client-id");
+var billingAcuseEmailDeliveryEnabled = OptionalParameter("billing-acuse-email-delivery-enabled");
+var billingConstanciaEmailDeliveryEnabled = OptionalParameter("billing-constancia-email-delivery-enabled");
+
+IResourceBuilder<ParameterResource>? OptionalParameter(string name)
+{
+    var value = builder.Configuration[$"Parameters:{name}"]
+        ?? builder.Configuration[$"Parameters:{name.Replace('-', '_')}"];
+    return string.IsNullOrWhiteSpace(value) ? null : builder.AddParameter(name);
+}
+// Transition CORS origins (public origin / arggonstores.com, docs/runbooks/public-origin.md):
+// optional comma- or space-separated list of extra origins the API accepts besides pos-origin
+// (Cors__AllowedOrigins__0). deploy-prod.sh passes the SWA default origin here when
+// PUBLIC_ORIGIN moves pos-origin to the custom domain, so the old URL keeps working. Same
+// presence pattern as taxes-enabled (DASHED key, only configured values are injected, local
+// dev never prompts). Origins are non-secret and validated now so a typo fails the deploy
+// before anything is published, instead of silently breaking CORS.
+var corsAdditionalOrigins = ParseCorsAdditionalOrigins(
+    builder.Configuration["Parameters:cors-additional-origins"],
+    allowHttpLoopback: !builder.ExecutionContext.IsPublishMode);
+// API custom domain (domain step 2, docs/runbooks/public-origin.md): optional
+// api-custom-domain (e.g. api.arggonstores.com) + api-custom-domain-certificate (name of the
+// managed certificate bound in the portal). OFF unless configured (same presence pattern as
+// taxes-enabled): declaring a custom domain makes ACA validate its DNS records and
+// certificate at deploy time, so it is only set once the portal shows the domain Secured.
+// When on, every `aspire deploy` re-declares the binding and the API's public base URL becomes
+// https://<domain>. When OFF, the generated Bicep has no customDomains, so a deploy REMOVES any
+// existing binding (portal-made too): once the domain is Secured, never deploy prod without
+// both values, and keep ConfigureCustomDomain across Aspire upgrades. Aspire does not create
+// the certificate: api-custom-domain-certificate names the existing portal managed certificate.
+// The default ACA FQDN keeps serving: ingress is unchanged and webhooks are host-agnostic.
+// Values are normalized in ONE place (deploy-prod.sh lowercases/validates); the AppHost
+// rejects anything not already normalized, so the Bicep parameter (raw config value) and
+// ARGGONSTORES_API_BASE_URL can never disagree.
+// Optional api-public-host (API_PUBLIC_HOST, rollback "keep binding" mode, runbook Step 2
+// rollback): when set to a host other than the custom domain (the Container App's
+// *.azurecontainerapps.io FQDN), the binding stays declared but the public API base URL
+// (webhook notification_url of new payments) goes back to the Container App endpoint.
+var apiCustomDomainValue = builder.Configuration["Parameters:api-custom-domain"];
+var apiCustomDomainCertificateValue = builder.Configuration["Parameters:api-custom-domain-certificate"];
+var apiPublicHostValue = builder.Configuration["Parameters:api-public-host"];
+IResourceBuilder<ParameterResource>? apiCustomDomain = null;
+IResourceBuilder<ParameterResource>? apiCustomDomainCertificate = null;
+var apiCustomDomainIsPublic = false;
+if (!string.IsNullOrEmpty(apiCustomDomainValue) || !string.IsNullOrEmpty(apiCustomDomainCertificateValue))
+{
+    if (string.IsNullOrEmpty(apiCustomDomainValue)
+        || string.IsNullOrEmpty(apiCustomDomainCertificateValue)
+        || !IsNormalizedHostName(apiCustomDomainValue))
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-custom-domain (a lowercase host name such as api.arggonstores.com) and " +
+            "Parameters:api-custom-domain-certificate (the managed certificate name) must be set together.");
+    }
+
+    if (!Regex.IsMatch(apiCustomDomainCertificateValue, "^[A-Za-z0-9][A-Za-z0-9._-]{0,259}$"))
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-custom-domain-certificate must be the managed certificate resource name " +
+            "(letters, digits, '.', '_' or '-').");
+    }
+
+    apiCustomDomain = builder.AddParameter("api-custom-domain");
+    apiCustomDomainCertificate = builder.AddParameter("api-custom-domain-certificate");
+    apiCustomDomainIsPublic = string.IsNullOrEmpty(apiPublicHostValue) || apiPublicHostValue == apiCustomDomainValue;
+}
+
+if (!string.IsNullOrEmpty(apiPublicHostValue)
+    && apiPublicHostValue != apiCustomDomainValue
+    && (apiCustomDomain is null
+        || !IsNormalizedHostName(apiPublicHostValue)
+        || !apiPublicHostValue.EndsWith(".azurecontainerapps.io", StringComparison.Ordinal)))
+{
+    throw new InvalidOperationException(
+        "Parameters:api-public-host must be the API custom domain or, with a custom domain configured, " +
+        "the Container App's *.azurecontainerapps.io host (keep-binding rollback).");
+}
+
+// Zero-percent API rollout (docs/runbooks/public-origin.md "Zero-percent API rollout"): optional
+// api-previous-revision (the revision serving 100% now, read by deploy-prod.sh with az before the
+// deploy; only passed when API_REVISION_ROLLOUT=labeled). When set, the published Container App is
+// in Multiple revision mode and its ingress traffic keeps that revision at 100% while the new
+// (latest) revision gets 0% and the label `rel` (https://api---rel.<env domain>), so the deploy can
+// smoke the new revision before shifting traffic. OFF unless configured (same presence pattern as
+// taxes-enabled): when unset the Bicep is unchanged (Single mode, no traffic block, 100% to the new
+// revision at once). Ingress itself is never touched, so customDomains above stay declared.
+const string ApiRolloutLabel = "rel";
+var apiPreviousRevisionValue = builder.Configuration["Parameters:api-previous-revision"];
+IResourceBuilder<ParameterResource>? apiPreviousRevision = null;
+if (!string.IsNullOrEmpty(apiPreviousRevisionValue))
+{
+    if (!IsApiRevisionName(apiPreviousRevisionValue))
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-previous-revision must be an existing revision name of Container App api " +
+            "(api--<suffix>, lowercase letters, digits and '-').");
+    }
+
+    apiPreviousRevision = builder.AddParameter("api-previous-revision");
+}
+
+// Release commit of a labeled deploy (#1280 Security S7): recorded on the new revision as env
+// ARGGON_RELEASE_COMMIT, so the pipeline cutover (apiRevisionRollout=cutover) can prove the held
+// revision was deployed from its own commit before it shifts traffic and publishes the SPA. Only
+// with api-previous-revision (deploy-prod.sh passes both on a labeled run); unset = no env, so an
+// off deploy is unchanged.
+var apiReleaseCommitValue = builder.Configuration["Parameters:api-release-commit"];
+IResourceBuilder<ParameterResource>? apiReleaseCommit = null;
+if (!string.IsNullOrEmpty(apiReleaseCommitValue))
+{
+    if (!Regex.IsMatch(apiReleaseCommitValue, "^[0-9a-f]{40}$"))
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-release-commit must be a full 40-character lowercase git commit sha.");
+    }
+
+    if (apiPreviousRevision is null)
+    {
+        throw new InvalidOperationException(
+            "Parameters:api-release-commit is only for a zero-percent rollout (with api-previous-revision).");
+    }
+
+    apiReleaseCommit = builder.AddParameter("api-release-commit");
+}
+
 var seedDefaultPassword = builder.AddParameter("seed-default-password", secret: true);
 var seedDefaultUsername = builder.AddParameter("seed-default-username");
 var seedDefaultRole = builder.AddParameter("seed-default-role");
@@ -100,36 +252,57 @@ var postgres = builder.AddAzurePostgresFlexibleServer("postgres")
     .RunAsContainer(container => container
         .WithDataVolume()
         .WithPgAdmin());
+// ADR-0013: the production server can be provisioned outside this AppHost
+// (infra/postgres-chile, Chile Central) and referenced as existing. Optional by the same
+// presence pattern as the deploy-only parameters: unset keeps today's behaviour (dev and the
+// pre-cutover deploy provision/manage the server), and local development always uses the
+// postgres container above.
+var postgresExistingServerValue = builder.Configuration["Parameters:postgres-existing-server"];
+var postgresIsExisting = builder.ExecutionContext.IsPublishMode && !string.IsNullOrWhiteSpace(postgresExistingServerValue);
+if (postgresIsExisting)
+{
+    if (!Regex.IsMatch(postgresExistingServerValue!, "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$"))
+    {
+        throw new InvalidOperationException(
+            "Parameters:postgres-existing-server must be an Azure PostgreSQL Flexible Server name (lowercase letters, digits and '-').");
+    }
+
+    postgres.PublishAsExisting(postgresExistingServerValue!, resourceGroup: null);
+}
+
 var storesDb = postgres.AddDatabase("stores-db", "stores");
 
-// Least-privilege DB login for the API (PR-B, follow-up to #910). By default every
-// resource that references the Azure Flexible Server is made an Entra *administrator*
-// on it (azure_pg_admin), and `aspire deploy` re-applies that on every deploy, so the
-// API could never run as the non-owner role arggon_app. Clear those defaults and grant
-// admin explicitly only where it is needed (db-scripts, below). The migrator
-// (github-actions-arggonstores, see scripts/deploy/apply-migrations.sh) is not managed
-// here and keeps its admin rights.
+// Least-privilege DB login for the API (PR-B, follow-up to #910). By default every resource
+// that references the Azure Flexible Server is made an Entra administrator on it
+// (azure_pg_admin), and `aspire deploy` re-applies that on every deploy, so the API could never
+// run as the non-owner role arggon_app. Clear those defaults and grant admin explicitly only
+// where it is needed (db-scripts below, plus the legacy soak entry). This applies to a server
+// referenced as existing too (ADR-0013): Aspire emits the default administrator resource
+// against the existing server unless the defaults are cleared here. The migrator
+// (github-actions-arggonstores, see scripts/deploy/apply-migrations.sh) is not managed here and
+// keeps its admin rights.
 postgres.ClearDefaultRoleAssignments();
 
-// The API's dedicated DB identity. It is NOT a Postgres admin: an operator creates its
-// login once with pgaadauth_create_principal(..., isAdmin => false) and grants it
-// arggon_app (see the PR-B body / docs/runbooks/app-db-role.md).
+// The API's dedicated DB identity. It is NOT a Postgres admin: an operator creates its login
+// once with pgaadauth_create_principal(..., isAdmin => false) and grants it arggon_app (see
+// docs/runbooks/app-db-role.md, "PR-B production rollout").
 var apiDbIdentity = builder.AddAzureUserAssignedIdentity("api-db-identity");
 
 // Rollback safety (PR-B, DevOps review on #945): keep the API's previous identity
 // (prod: api_identity-<uniqueString>, the Aspire-generated "api-identity") attached to the
 // container app next to api-db-identity. Managed identities are attached per app, not per
-// revision, so a previous revision whose connection string still names the old login can
-// only sign in while this identity stays attached. Same resource name => same deterministic
-// ARM name, so this re-declares the existing identity instead of creating a new one. It gets
-// NO role assignment here; its existing Entra admin entry is removed later in a separate,
-// approved step (follow-up issue), after D3 moves table ownership to the migrator.
+// revision, so a previous revision whose connection string still names the old login can only
+// sign in while this identity stays attached. Same resource name => same deterministic ARM
+// name, so this re-declares the existing identity instead of creating a new one. It gets NO
+// role assignment here; its existing Entra admin entry is removed later in a separate,
+// approved step (follow-up), after D3 moves table ownership to the migrator.
 var apiLegacyIdentity = builder.AddAzureUserAssignedIdentity("api-identity");
 
-// PR-B soak (approved DevOps rollout, #945): the old identity keeps its Postgres Entra admin
-// entry until the follow-up removes it (after D3 moves table ownership to the migrator).
-// Emitted explicitly because ClearDefaultRoleAssignments() above dropped api-roles-postgres;
-// ARM incremental mode would leave the entry anyway, but declaring it keeps it intentional.
+// Re-declare the old identity's Postgres Entra admin entry explicitly, because
+// ClearDefaultRoleAssignments() above dropped api-roles-postgres. This also works when the
+// server is referenced as existing (ADR-0013): Aspire emits the administrator resource against
+// the existing server, so the entry is re-asserted on every deploy. ARM incremental mode would
+// keep the entry anyway; declaring it keeps the dual-identity soak intentional.
 postgres.ConfigureInfrastructure(infra =>
 {
     var server = infra.GetProvisionableResources().OfType<PostgreSqlFlexibleServer>().Single();
@@ -145,15 +318,6 @@ postgres.ConfigureInfrastructure(infra =>
     });
 });
 
-// PR-B one-off rollout pin (OFF by default; Reviewer M2 / Data P1 on #945). Only when the
-// operator sets env "Parameters__api-prev-revision=$OLD_REV" for the PR-B deploy does the API publish in
-// Multiple mode with 100% pinned to that revision and the new revision at 0% under label
-// 'prb' (docs/runbooks/app-db-role.md). A normal publish leaves it unset and emits Single
-// mode with the latest revision at 100%, so routine deploys are unaffected. #954 removes it.
-var prbPrevRevision = builder.ExecutionContext.IsPublishMode
-    ? builder.Configuration["Parameters:api-prev-revision"]
-    : null;
-
 // ═══════════════════════════════════════════
 // .NET API
 // ═══════════════════════════════════════════
@@ -161,47 +325,71 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithHttpEndpoint(name: "http", port: 5000)
     .WithReference(storesDb)
     .WaitFor(storesDb)
+    // The API's dedicated non-admin Postgres identity. Aspire appends its AZURE_CLIENT_ID to
+    // the container app env (deduplicated against the explicit variable-group value below).
     .WithAzureUserAssignedIdentity(apiDbIdentity)
     .WithHttpHealthCheck("/health/ready")
     .PublishAsAzureContainerApp((infra, containerApp) =>
     {
-        // Keep the legacy identity attached (see apiLegacyIdentity above).
+        // Keep the legacy identity attached (see apiLegacyIdentity above). Managed identities
+        // are app-scoped: the old revision needs this to keep getting tokens during the soak.
         var legacyIdentityId = apiLegacyIdentity.Resource.Id.AsProvisioningParameter(infra);
         containerApp.Identity.UserAssignedIdentities[
             BicepFunction.Interpolate($"{legacyIdentityId}").Compile().ToString()] = new UserAssignedIdentityDetails();
 
-        // PR-B rollout pin, only when Parameters:api-prev-revision is set (see prbPrevRevision).
-        // AZURE_CLIENT_ID (api-db-identity) is set only in the new revision's template; an old
-        // revision keeps its own env.
-        if (!string.IsNullOrWhiteSpace(prbPrevRevision))
+        // One always-warm replica (requested 2026-11-12): no scale-to-zero, so the
+        // API never pays a cold start on the first request after idle. Trade-off:
+        // the Consumption plan bills vCPU/memory for the idle replica (~US$10-14/mo
+        // with the current 0.5 vCPU / 1 GiB size and ACA free grants); the HTTP
+        // scale rule still adds replicas up to MaxReplicas under traffic.
+        containerApp.Template.Scale = new ContainerAppScale
+        {
+            MinReplicas = 1,
+            MaxReplicas = 10,
+        };
+
+        if (apiCustomDomain is not null && apiCustomDomainCertificate is not null)
+        {
+            containerApp.ConfigureCustomDomain(apiCustomDomain, apiCustomDomainCertificate);
+        }
+
+        // Zero-percent rollout (api-previous-revision above): the current revision keeps 100%,
+        // the new one starts at 0% behind the `rel` label. deploy-prod.sh smokes the label URL and
+        // only then shifts traffic (az containerapp ingress traffic set). Only the traffic list and
+        // the revision mode change; the ingress (external, target port, customDomains) is kept.
+        if (apiPreviousRevision is not null)
         {
             containerApp.Configuration.ActiveRevisionsMode = ContainerAppActiveRevisionsMode.Multiple;
-            containerApp.Configuration.Ingress.Traffic.Clear();
             containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
             {
-                RevisionName = prbPrevRevision,
+                RevisionName = apiPreviousRevision.AsProvisioningParameter(infra),
                 Weight = 100,
             });
             containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
             {
                 IsLatestRevision = true,
                 Weight = 0,
-                Label = "prb",
+                Label = ApiRolloutLabel,
             });
         }
-        else
-        {
-            containerApp.Configuration.ActiveRevisionsMode = ContainerAppActiveRevisionsMode.Single;
-        }
 
-        // Cost optimization: scale-to-zero on the Consumption plan stops
-        // vCPU/memory billing when there is no HTTP traffic (the platform
-        // applies a default HTTP scale rule; cold-start latency is a trade-off).
-        containerApp.Template.Scale = new ContainerAppScale
+        // Durable prod email config (task-email-billing-config-durable-deploy): when the variable
+        // group supplies AZURE_CLIENT_ID, the explicit env var above must be the only one. Aspire
+        // appends the AppHost-created identity's client id AFTER the explicit env vars; keep the
+        // explicit entry (the parameter) and drop the auto duplicate so the Container App env has
+        // a single AZURE_CLIENT_ID.
+        if (azureClientId is not null)
         {
-            MinReplicas = 0,
-            MaxReplicas = 10,
-        };
+            var env = containerApp.Template.Containers[0].Value!.Env;
+            for (var i = env.Count - 1; i >= 0; i--)
+            {
+                if (env[i].Value?.Name is IBicepValue { LiteralValue: "AZURE_CLIENT_ID" })
+                {
+                    env.RemoveAt(i);
+                    break;
+                }
+            }
+        }
     })
     // Aspire injects as ConnectionStrings__stores-db, but API expects DefaultConnection
     .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
@@ -217,9 +405,16 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithEnvironment("MercadoPagoApplication__ClientId", mercadopagoClientId)
     .WithEnvironment("MercadoPagoApplication__ClientSecret", mercadopagoClientSecret)
     .WithEnvironment("MercadoPagoApplication__RedirectUri", mercadopagoRedirectUri)
+    // OAuth marketplace AccessToken (GET /users/me for seller country) — not billing create.
     .WithEnvironment("MercadoPagoApplication__AccessToken", mercadopagoPlatformAccessToken)
     .WithEnvironment("MercadoPagoApplication__UseTestToken", mercadopagoUseTestToken)
     .WithEnvironment("PosSettings__MercadoPago__WebhookSecret", mercadopagoWebhookSecret)
+    // #973 Slice 3a / Architect H2: billing platform client reads ONLY PlatformMercadoPago:*
+    // (API does not fall back to MercadoPagoApplication:AccessToken). Same AppHost Parameter
+    // is injected into both env vars for local convenience; Production/ACA must set
+    // PlatformMercadoPago__AccessToken / MERCADOPAGO_PLATFORM_ACCESS_TOKEN explicitly.
+    .WithEnvironment("PlatformMercadoPago__AccessToken", mercadopagoPlatformAccessToken)
+    .WithEnvironment("PlatformMercadoPago__WebhookSecret", mercadopagoWebhookSecret)
     // The OAuth callback redirects the Manager's browser back to the POS SPA. The
     // URI must be absolute: a relative path would resolve against the callback host
     // (the public API tunnel in local dev), not against the POS origin.
@@ -263,9 +458,12 @@ if (builder.ExecutionContext.IsPublishMode)
 {
     api.WithEnvironment("PosSettings__CurrencyCode", "ARS");
 
-    // Entra token auth with an explicit Username: the API logs in as its non-admin
-    // identity (no password; EnrichAzureNpgsqlDbContext supplies the token). Overrides
-    // the values set above / by WithReference. Local dev keeps the container login.
+    // Entra token auth with an explicit Username: the API logs in as its non-admin identity
+    // api-db-identity (no password; EnrichAzureNpgsqlDbContext supplies the token). Overrides the
+    // values set by WithReference / the DefaultConnection line above. Local dev keeps the
+    // container login. Production's variable group must carry this identity's clientId as
+    // AZURE_CLIENT_ID (see docs/runbooks/app-db-role.md): with both identities attached, a token
+    // for the legacy identity does not match this Username and the login fails closed.
     var apiDbConnection = ReferenceExpression.Create(
         $"{storesDb.Resource.ConnectionStringExpression};Username={apiDbIdentity.Resource.PrincipalName}");
     api.WithEnvironment("ConnectionStrings__DefaultConnection", apiDbConnection);
@@ -297,8 +495,24 @@ if (taxesEnabled is not null)
     api.WithEnvironment("Features__Taxes__Enabled", taxesEnabled);
 }
 
-// API base URL comes from the AppHost-managed endpoint
-api.WithEnvironment("ARGGONSTORES_API_BASE_URL", api.GetEndpoint("http"));
+// Billing email deep links: only injected when configured (same presence guard as taxes-enabled),
+// so local dev keeps the root-relative "Mi suscripción" link.
+if (billingPublicAppBaseUrl is not null)
+{
+    api.WithEnvironment("Billing__PublicAppBaseUrl", billingPublicAppBaseUrl);
+}
+
+// API base URL comes from the AppHost-managed endpoint, or the custom domain when configured
+// (step 2): it builds the MercadoPago webhook notification_url of NEW payments. Payments created
+// before the switch keep their old-host notification_url, which still works.
+if (apiCustomDomainIsPublic)
+{
+    api.WithEnvironment("ARGGONSTORES_API_BASE_URL", $"https://{apiCustomDomainValue}");
+}
+else
+{
+    api.WithEnvironment("ARGGONSTORES_API_BASE_URL", api.GetEndpoint("http"));
+}
 
 // ═══════════════════════════════════════════
 // DbScripts — one-time database operations (ACA manual job)
@@ -317,15 +531,94 @@ var dbScripts = builder.AddProject<Projects.ArggonStores_DbScripts>("db-scripts"
 // defaults cleared above, re-add the server's (empty-role) default assignment for it only.
 // Version note: RoleAssignmentAnnotation / ClearDefaultRoleAssignments behaviour verified
 // against Aspire.Hosting.Azure.PostgreSQL 13.5.0 (Directory.Packages.props). On an Aspire
-// upgrade, re-run AppHostPublishDbIdentityTests: if the default-assignment semantics change,
-// it fails when an admin assignment appears for anything other than db-scripts.
+// upgrade, re-run AppHostPublishDbIdentityTests: if the default-assignment semantics change, it
+// fails when an admin assignment appears for anything other than db-scripts (plus the legacy
+// soak entry).
 dbScripts.WithAnnotation(new RoleAssignmentAnnotation(postgres.Resource, new HashSet<RoleDefinition>()));
 // CORS: the storefront origin is required in non-development environments;
 // in production it is the SWA origin (Parameters__pos_origin=...)
+// #1005: Mailpit SMTP sink — local Development only. Never published to ACA
+// (gated on !IsPublishMode + Development, plus ExcludeFromManifest). Overrides
+// Email:* so the API talks to Mailpit (anonymous SMTP, no STARTTLS). UI: :8025.
+if (!builder.ExecutionContext.IsPublishMode
+    && builder.Environment.EnvironmentName == "Development")
+{
+    var mailpit = builder.AddContainer("mailpit", "axllent/mailpit", "v1.33.0")
+        .WithEndpoint(port: 1025, targetPort: 1025, name: "smtp", scheme: "tcp")
+        .WithHttpEndpoint(port: 8025, targetPort: 8025, name: "ui")
+        .ExcludeFromManifest();
+
+    var smtpEndpoint = mailpit.GetEndpoint("smtp");
+    api.WithEnvironment("Email__Provider", "Smtp");
+    api.WithEnvironment("Email__FromAddress", "dev@localhost");
+    api.WithEnvironment("Email__FromDisplayName", "ArggonStores Dev");
+    api.WithEnvironment("Email__Smtp__Host", smtpEndpoint.Property(EndpointProperty.Host));
+    api.WithEnvironment("Email__Smtp__Port", smtpEndpoint.Property(EndpointProperty.Port));
+    api.WithEnvironment("Email__Smtp__UseStartTls", "false");
+    api.WaitFor(mailpit);
+}
+
+// Durable prod email/billing config (task-email-billing-config-durable-deploy): inject only the
+// values supplied by the variable group, so the AppHost-generated Container App env is
+// authoritative and the next deploy keeps them (the old `az containerapp update` path is wiped).
+// Placed after the Mailpit block so the Development sink still wins if these parameters are ever
+// set locally. Values are non-secret; the ACS endpoint/from address are not logged here.
+if (emailProvider is not null)
+{
+    api.WithEnvironment("Email__Provider", emailProvider);
+}
+
+if (emailAcsEndpoint is not null)
+{
+    api.WithEnvironment("Email__Acs__Endpoint", emailAcsEndpoint);
+}
+
+if (emailFromAddress is not null)
+{
+    api.WithEnvironment("Email__FromAddress", emailFromAddress);
+}
+
+if (emailFromDisplayName is not null)
+{
+    api.WithEnvironment("Email__FromDisplayName", emailFromDisplayName);
+}
+
+if (azureClientId is not null)
+{
+    api.WithEnvironment("AZURE_CLIENT_ID", azureClientId);
+}
+
+if (billingAcuseEmailDeliveryEnabled is not null)
+{
+    api.WithEnvironment("Billing__AcuseEmailDeliveryEnabled", billingAcuseEmailDeliveryEnabled);
+}
+
+if (billingConstanciaEmailDeliveryEnabled is not null)
+{
+    api.WithEnvironment("Billing__ConstanciaEmailDeliveryEnabled", billingConstanciaEmailDeliveryEnabled);
+}
+
+// #748c: MercadoPago order reconcile schedule wiring. Period is 15 minutes (design-748).
+// Reconcile__Enabled stays false in EVERY environment until Gonzalo OK — do not flip here.
+api.WithEnvironment("Reconcile__Enabled", "false");
+api.WithEnvironment("Reconcile__PeriodMinutes", "15");
+api.WithEnvironment("Reconcile__InitialDelaySeconds", "60");
 api.WithEnvironment("Cors__AllowedOrigins__0", posOrigin);
+for (var i = 0; i < corsAdditionalOrigins.Count; i++)
+{
+    api.WithEnvironment($"Cors__AllowedOrigins__{i + 1}", corsAdditionalOrigins[i]);
+}
+// #884: MP storefront preference back_urls / auto_return. Same origin as the
+// Blazor SWA/dev host (never the API host or the request Host header).
+api.WithEnvironment("PosSettings__StorefrontBaseUrl", posOrigin);
 // ACA maps the api endpoint to container port 8080 (HTTP_PORTS), but Program.cs
 // hardcodes ListenAnyIP(5000) whenever ASPNETCORE_URLS is unset — which ACA is.
 // Pin ASPNETCORE_URLS outside dev so the app binds the ACA target port.
+if (apiReleaseCommit is not null)
+{
+    api.WithEnvironment("ARGGON_RELEASE_COMMIT", apiReleaseCommit);
+}
+
 if (builder.Environment.EnvironmentName != "Development")
 {
     api.WithEnvironment("ASPNETCORE_URLS", "http://+:8080");
@@ -342,3 +635,50 @@ else
 builder.AddAzureContainerAppEnvironment("aca-env");
 
 builder.Build().Run();
+
+// A Container App api revision name as ACA reports it: api--<suffix> (lowercase letters, digits,
+// single '-' separators inside the suffix), at most 64 characters.
+static bool IsApiRevisionName(string value) =>
+    value.Length <= 64 && Regex.IsMatch(value, "^api--[a-z0-9]+(-[a-z0-9]+)*$");
+
+// A lowercase, trimmed DNS host name with at least one dot (e.g. api.arggonstores.com).
+static bool IsNormalizedHostName(string value) =>
+    value == value.Trim().ToLowerInvariant()
+    && Uri.CheckHostName(value) == UriHostNameType.Dns
+    && value.Contains('.', StringComparison.Ordinal);
+
+// Normalizes Parameters:cors-additional-origins into exact browser origins (scheme://host[:port],
+// lowercase, no trailing slash, de-duplicated). https only, except http for localhost/127.0.0.1
+// in local runs; a published (prod) manifest never allows an http loopback origin.
+static IReadOnlyList<string> ParseCorsAdditionalOrigins(string? raw, bool allowHttpLoopback)
+{
+    var origins = new List<string>();
+    if (string.IsNullOrWhiteSpace(raw))
+    {
+        return origins;
+    }
+
+    foreach (var entry in raw.Split([',', ' ', ';', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries))
+    {
+        var candidate = entry.Trim().TrimEnd('/');
+        if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
+            || uri.PathAndQuery != "/"
+            || !string.IsNullOrEmpty(uri.Fragment)
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || !(uri.Scheme == Uri.UriSchemeHttps
+                 || (allowHttpLoopback && uri.Scheme == Uri.UriSchemeHttp && (uri.IsLoopback || uri.Host == "localhost"))))
+        {
+            throw new InvalidOperationException(
+                $"Parameters:cors-additional-origins entry '{entry}' is not a valid origin. " +
+                "Use https://host[:port] with no path, query or fragment (http only for localhost, and never when publishing).");
+        }
+
+        var origin = uri.GetLeftPart(UriPartial.Authority).ToLowerInvariant();
+        if (!origins.Contains(origin, StringComparer.Ordinal))
+        {
+            origins.Add(origin);
+        }
+    }
+
+    return origins;
+}

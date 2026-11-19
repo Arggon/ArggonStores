@@ -10,8 +10,8 @@
 
   * Idempotent: Stop on a Stopped server and Start on a Ready server are no-ops.
   * Transitional states (Starting/Stopping/Updating/...) are waited out (max ~15 min).
-  * Day-time guard: a Stop is refused outside the night window (default 00:00-07:59
-    ART), so a delayed or mis-scheduled run can never take the DB down during
+  * Day-time guard: a Stop is refused outside the night window (default 22:00-08:59
+    ART, wraps midnight), so a delayed or mis-scheduled run can never take the DB down during
     business hours. Pass -Force to stop on purpose outside the window.
   * Uses only Az.Accounts (preinstalled in Automation): ARM REST calls via
     Invoke-AzRestMethod, so no Az.PostgreSql module import is needed.
@@ -34,8 +34,8 @@ param(
     [string] $SubscriptionId = '',
 
     # Night window (local hours, inclusive start / exclusive end) in which Stop is allowed.
-    [int] $StopWindowStartHour = 0,
-    [int] $StopWindowEndHour = 8,
+    [int] $StopWindowStartHour = 22,
+    [int] $StopWindowEndHour = 9,
     [string] $TimeZoneId = 'America/Argentina/Buenos_Aires',
 
     [switch] $Force
@@ -59,7 +59,13 @@ $now = Get-LocalNow
 Write-Output ("{0} requested for {1}/{2} at {3:yyyy-MM-dd HH:mm} (ART)" -f $Action, $ResourceGroupName, $ServerName, $now)
 
 if ($Action -eq 'Stop' -and -not $Force) {
-    if ($now.Hour -lt $StopWindowStartHour -or $now.Hour -ge $StopWindowEndHour) {
+    # Window may wrap midnight (ADR-0013 default 22:00-08:59 ART).
+    $inWindow = if ($StopWindowStartHour -lt $StopWindowEndHour) {
+        $now.Hour -ge $StopWindowStartHour -and $now.Hour -lt $StopWindowEndHour
+    } else {
+        $now.Hour -ge $StopWindowStartHour -or $now.Hour -lt $StopWindowEndHour
+    }
+    if (-not $inWindow) {
         Write-Output ("Outside the stop window {0:00}:00-{1:00}:00; not stopping during business hours (use -Force to override)." -f $StopWindowStartHour, $StopWindowEndHour)
         return
     }

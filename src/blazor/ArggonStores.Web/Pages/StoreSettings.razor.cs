@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using ArggonStores.Shared.Store;
 using ArggonStores.Web.Models;
+using ArggonStores.Web.Helpers;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 
@@ -24,6 +25,9 @@ public partial class StoreSettings
     private IAuthState AuthState { get; set; } = default!;
 
     [Inject]
+    private IStoreCrudService StoreCrudService { get; set; } = default!;
+
+    [Inject]
     private NavigationManager Navigation { get; set; } = default!;
 
     [Inject]
@@ -31,6 +35,14 @@ public partial class StoreSettings
 
     [Inject]
     private ILogger<StoreSettings> Logger { get; set; } = default!;
+
+    // 973 S2b follow-up: catalog/write capabilities hide the mutate actions in
+    // read-only states (S2b; Designer PASS #1224). UI only — API StoreAccessGate
+    // remains the source of truth.
+    [Inject]
+    private IStoreAccessState StoreAccess { get; set; } = default!;
+
+    private bool CanMutateCatalog => StoreAccess.CanMutateCatalog;
 
     private StoreSettingsDto? settings;
     private bool saving;
@@ -59,10 +71,14 @@ public partial class StoreSettings
     private const string GenericSaveErrorToast = "No se pudo guardar. Revisá los errores.";
     private const string MercadoPagoEnabledErrorId = "mp-enabled-error";
     private readonly Dictionary<string, string> validationErrors = new();
+    private MerchantAgreementAcceptanceStatusDto? _agreementStatus;
+    private bool _agreementLoadFailed;
+
 
     protected override async Task OnInitializedAsync()
     {
         await LoadSettings();
+        await LoadAgreementAcceptanceAsync();
 
         var query = Navigation.ToAbsoluteUri(Navigation.Uri).Query;
         if (query.Contains("oauth=success", StringComparison.OrdinalIgnoreCase))
@@ -135,12 +151,16 @@ public partial class StoreSettings
 
     private void OnTimezoneChanged(ChangeEventArgs e)
     {
+        if (!CanMutateCatalog) return;
+
         selectedTimezone = e.Value?.ToString();
         validationErrors.Remove(nameof(selectedTimezone));
     }
 
     private void ToggleRequireIndependentApprover()
     {
+        if (!CanMutateCatalog) return;
+
         if (settings != null)
         {
             settings = settings with { RequireIndependentApprover = !settings.RequireIndependentApprover };
@@ -149,6 +169,8 @@ public partial class StoreSettings
 
     private void ToggleDeliveryEnabled()
     {
+        if (!CanMutateCatalog) return;
+
         if (settings != null)
         {
             settings = settings with { DeliveryEnabled = !settings.DeliveryEnabled };
@@ -158,22 +180,38 @@ public partial class StoreSettings
 
     private void ToggleMercadoPagoEnabled()
     {
+        if (!CanMutateCatalog) return;
+
         mercadoPagoEnabled = !mercadoPagoEnabled;
         formError = null;
     }
 
     private void ToggleManualForm()
     {
+        if (!CanMutateCatalog) return;
+
         showManualForm = !showManualForm;
         validationErrors.Clear();
         formError = null;
     }
 
-    private void OnManualAccessTokenChanged(string value) => manualAccessToken = value;
+    private void OnManualAccessTokenChanged(string value)
+    {
+        if (!CanMutateCatalog) return;
+        manualAccessToken = value;
+    }
 
-    private void OnManualPublicKeyChanged(string value) => manualPublicKey = value;
+    private void OnManualPublicKeyChanged(string value)
+    {
+        if (!CanMutateCatalog) return;
+        manualPublicKey = value;
+    }
 
-    private void OnManualModeChanged(ChangeEventArgs e) => manualMode = e.Value?.ToString();
+    private void OnManualModeChanged(ChangeEventArgs e)
+    {
+        if (!CanMutateCatalog) return;
+        manualMode = e.Value?.ToString();
+    }
 
     private async Task ConnectMercadoPagoAccountAsync()
     {
@@ -212,6 +250,7 @@ public partial class StoreSettings
 
     private async Task Save()
     {
+        if (!CanMutateCatalog) return;
         if (settings == null)
         {
             return;
@@ -402,5 +441,59 @@ public partial class StoreSettings
     private void ClearToast()
     {
         toastMessage = null;
+    }
+
+    private async Task LoadAgreementAcceptanceAsync()
+    {
+        _agreementLoadFailed = false;
+        _agreementStatus = null;
+        if (!Guid.TryParse(AuthState.StoreId, out var storeId) || storeId == Guid.Empty)
+        {
+            _agreementLoadFailed = true;
+            return;
+        }
+
+        try
+        {
+            _agreementStatus = await StoreCrudService.GetAgreementAcceptanceAsync(storeId);
+            // Only resolve a display zone when we will format an acceptance date.
+            // Do not call GetTargetZoneAsync merely for the agreement chrome — that
+            // would reintroduce browser-zone probing after a stored timezone was
+            // already selected (see StoredTimezone_PreselectsStoredValue_WithoutProposingDefault).
+            if (_agreementStatus?.TermsAcceptedAtUtc is not null && displayZone is null)
+            {
+                if (!string.IsNullOrEmpty(selectedTimezone))
+                {
+                    try
+                    {
+                        displayZone = TimeZoneInfo.FindSystemTimeZoneById(selectedTimezone);
+                    }
+                    catch (TimeZoneNotFoundException)
+                    {
+                    }
+                    catch (InvalidTimeZoneException)
+                    {
+                    }
+                }
+
+                displayZone ??= await DateTimeZone.GetTargetZoneAsync(storeId);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to load Merchant Agreement acceptance for store settings.");
+            _agreementLoadFailed = true;
+        }
+    }
+
+    /// <summary>Calendar date of acceptance in the store display zone (DD/MM/yyyy).</summary>
+    private string FormatAcceptedDate(DateTimeOffset acceptedAtUtc)
+    {
+        var zone = displayZone ?? TimeZoneInfo.Utc;
+        return DateTimeZone.Format(acceptedAtUtc, "dd/MM/yyyy", zone);
     }
 }

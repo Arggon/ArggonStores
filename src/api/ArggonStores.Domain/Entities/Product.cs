@@ -19,7 +19,8 @@ public class Product
         decimal taxRate,
         Guid categoryId,
         DateTime createdAt,
-        bool isActive = true)
+        bool isActive = true,
+        bool perishable = false)
     {
         // Tax rate is stored as a fraction of 1 (0.21 = 21%); the valid range is
         // owned by domain-entities-049 and enforced here so no caller can persist
@@ -36,6 +37,7 @@ public class Product
         CreatedAt = createdAt;
         UpdatedAt = createdAt;
         IsActive = isActive;
+        Perishable = perishable;
     }
 
     [JsonInclude]
@@ -74,6 +76,14 @@ public class Product
     [JsonInclude]
     public Guid? OwnerStoreId { get; private set; }
 
+    /// <summary>
+    /// True when the product is perishable / not returnable (grocery default for fresh goods).
+    /// Drives the buyer-facing "no arrepentimiento" exemption notice (Disp. 954/2025 art. 3.d,
+    /// CCyC art. 1.116); it does not change any payment or order behavior on its own.
+    /// </summary>
+    [JsonInclude]
+    public bool Perishable { get; private set; }
+
     [JsonInclude]
     public DateTime CreatedAt { get; private set; }
 
@@ -84,7 +94,7 @@ public class Product
     public ICollection<StockMovement> StockMovements { get; set; } = [];
     public ICollection<StoreProduct> StoreProducts { get; set; } = [];
 
-    public void Update(string barcode, string name, string? description, UnitType unitType, decimal taxRate, Guid categoryId)
+    public void Update(string barcode, string name, string? description, UnitType unitType, decimal taxRate, Guid categoryId, bool perishable = false)
     {
         // Guard before any mutation so a rejected update leaves the entity unchanged.
         ValidateTaxRate(taxRate);
@@ -95,6 +105,7 @@ public class Product
         UnitType = unitType;
         TaxRate = taxRate;
         CategoryId = categoryId;
+        Perishable = perishable;
         UpdatedAt = DateTime.UtcNow;
     }
 
@@ -107,7 +118,7 @@ public class Product
     /// <summary>
     /// Deny by default: only a Store-owned row owned by <paramref name="storeId"/> qualifies.
     /// Platform rows and any unknown owner type are denied to every store.
-    /// TODO(#729): a future platform-admin role should be able to manage Platform-owned products.
+    /// Platform-owned catalog edits: see IPlatformCatalogService (#1093 S4).
     /// </summary>
     public bool IsOwnedBy(Guid storeId) => OwnerType == OwnerType.Store && OwnerStoreId == storeId;
 

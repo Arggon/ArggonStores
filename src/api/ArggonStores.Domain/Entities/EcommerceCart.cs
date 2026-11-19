@@ -1,8 +1,9 @@
+using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-public class EcommerceCart
+public class EcommerceCart : ITenantScoped
 {
     public EcommerceCart()
     {

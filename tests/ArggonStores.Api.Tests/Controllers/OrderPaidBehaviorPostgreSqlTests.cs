@@ -47,12 +47,13 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
     public OrderPaidBehaviorPostgreSqlTests(PostgreSqlDatabaseFixture<OrderPaidBehaviorPostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
 
@@ -64,7 +65,6 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     // ── Tests ────────────────────────────────────────────────────────────────
@@ -168,6 +168,7 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
     public async Task UpdateOrderStatus_ToPaid_BumpsStockVersion()
     {
         using var anonymousClient = _factory.CreateClient();
+        anonymousClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         var createResponse = await anonymousClient.PostAsJsonAsync(
             $"/api/storefront/orders?subdomain={StoreSubdomain}",
             new CreateOrderRequest
@@ -458,7 +459,7 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
             ],
             PaymentTransactions =
             [
-                new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 11m, PaymentStatus.Pending, now, null, null, null)
+                new PaymentTransaction(Guid.NewGuid(), storeId, "MercadoPago", 11m, PaymentStatus.Pending, now, null, null, null)
             ]
         };
 

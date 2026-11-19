@@ -3,112 +3,406 @@
 @layout Layouts.PublicLayout
 @inject IStoreCrudService StoreService
 @inject IMarketplaceClientService MarketplaceService
+@inject ISubscriptionBillingClient Billing
 @inject NavigationManager Navigation
 
-<PageTitle>Crear tienda - ArggonStores</PageTitle>
+<PageTitle>@(_signupClosed ? ClosedHeading : "Crear tienda") - ArggonStores</PageTitle>
 
-<section class="relative overflow-hidden bg-chrome-dark">
-    <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient">
-    </div>
-
-    <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-16 pb-12 md:pt-24 md:pb-20">
-        <div class="max-w-2xl">
-            <h1 class="font-headline text-4xl md:text-5xl font-extrabold text-on-dark tracking-tight leading-[1.05] mb-4">
-                Creá tu tienda
-            </h1>
-            <p class="font-body text-lg text-on-dark/60 max-w-lg leading-relaxed">
-                Configurá tu tienda en minutos
-            </p>
+<section class="max-w-xl mx-auto px-4 sm:px-6 py-8 sm:py-10 min-w-0">
+    @if (!_gateLoaded)
+    {
+        @* Designer N1: hold the first paint until the gate state is known, so neither the form nor the notice flashes. *@
+        <div class="mt-6 bg-surface-container-lowest rounded-2xl shadow-lg border border-outline-variant/15 p-6 sm:p-8 flex items-center gap-3 min-w-0" role="status" data-testid="signup-gate-loading">
+            <LoadingSpinner Color="primary" />
+            <span class="text-sm text-on-surface-variant">Cargando…</span>
         </div>
-    </div>
-</section>
-
-<section class="max-w-[1400px] mx-auto px-6 py-12 md:py-16">
-    <div class="max-w-2xl mx-auto">
-        <div class="bg-surface-container-lowest rounded-2xl shadow-lg border border-outline-variant/15 overflow-hidden">
-
-            <div class="p-8 md:p-10">
-                <div class="flex items-center gap-3 mb-8">
-                    <div class="w-10 h-10 rounded-xl bg-primary/6 flex items-center justify-center">
-                        <span class="material-symbols-outlined text-primary text-xl">store</span>
-                    </div>
-                    <h2 class="font-headline text-xl font-bold text-on-surface">Información de la tienda</h2>
+    }
+    else if (_signupClosed)
+    {
+        @* Release gate (task-release-merchant-agreement-draft-gate): MerchantAgreement:Published is off.
+           Legal condition 5: the title and h1 say the signup is not open; Designer N2: the h1 takes focus
+           after a submit-time refusal. *@
+        <h1 @ref="_closedHeading" tabindex="-1" class="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight mb-1 break-words focus:outline-none">@ClosedHeading</h1>
+        <div class="mt-6 bg-surface-container-lowest rounded-2xl shadow-lg border border-outline-variant/15 p-6 sm:p-8 space-y-4 min-w-0" role="status" data-testid="signup-closed">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-primary/6 flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-primary text-xl" aria-hidden="true">info</span>
                 </div>
+                <p class="text-sm text-on-surface break-words min-w-0">El Acuerdo con el Comercio y su Anexo A (DPA) son borradores y no están vigentes. No podés crear una tienda desde acá.</p>
+            </div>
+            <p class="text-sm text-on-surface-variant break-words">
+                Podés leer los borradores: <a class="underline" href="/acuerdo" target="_blank" rel="noopener">Acuerdo con el Comercio<span class="sr-only"> (se abre en otra pestaña)</span></a>
+                y <a class="underline" href="/dpa" target="_blank" rel="noopener">Anexo A (DPA)<span class="sr-only"> (se abre en otra pestaña)</span></a>.
+            </p>
+            <a href="/@AppRoutes.Marketplace" class="inline-flex items-center text-sm font-semibold text-primary underline min-h-[44px]">Volver al marketplace</a>
+        </div>
+    }
+    else
+    {
+        <h1 class="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight mb-1 break-words">Creá tu tienda</h1>
+        <p class="text-sm text-on-surface-variant mb-6 break-words">Alta de cuenta y tienda. Después ves las bandas de fee y confirmás el alta.</p>
 
-                <div class="flex flex-col gap-5">
-                    <Input Label="Nombre de la tienda" @bind-Value="request.Name" />
+        <ol class="flex items-center gap-1 sm:gap-2 mb-6 min-w-0 overflow-x-hidden" aria-label="Pasos del alta">
+            @for (var i = 1; i <= 3; i++)
+            {
+                var label = i switch { 1 => "Cuenta y tienda", 2 => "Plan", _ => "Confirmación" };
+                var on = i == _step;
+                var done = i < _step;
+                var cls = done ? "bg-primary-fixed text-on-primary-fixed" : on ? "bg-primary text-on-primary" : "bg-surface-container-high text-on-surface-variant";
+                <li class="flex items-center gap-2 min-w-0 @(i < 3 ? "flex-1" : "")">
+                    <span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold shrink-0 @cls" aria-current="@(on ? "true" : null)">@i</span>
+                    <span class="text-xs sm:text-sm font-semibold truncate @(on ? "text-on-surface" : "text-on-surface-variant")">@label</span>
+                    @if (i < 3)
+                    {
+                        <span class="hidden sm:block flex-1 h-px bg-outline-variant/50 mx-2" aria-hidden="true"></span>
+                    }
+                </li>
+            }
+        </ol>
 
-                    <div class="flex flex-col gap-1">
-                        <Input Label="Subdominio" @bind-Value="request.Subdomain" />
-                        <p class="text-xs text-on-surface-variant pl-1">Tu tienda estará en /marketplace/stores/@(request.Subdomain)</p>
+        @if (_step == 1)
+        {
+            <div class="bg-surface-container-lowest rounded-2xl shadow-lg border border-outline-variant/15 overflow-hidden min-w-0">
+                <div class="p-6 sm:p-8">
+                    <div class="flex items-center gap-3 mb-6">
+                        <div class="w-10 h-10 rounded-xl bg-primary/6 flex items-center justify-center shrink-0">
+                            <span class="material-symbols-outlined text-primary text-xl" aria-hidden="true">store</span>
+                        </div>
+                        <h2 class="font-headline text-xl font-bold text-on-surface break-words min-w-0">Información de la tienda</h2>
                     </div>
-
-                    <Input Label="Dirección" @bind-Value="request.Address" />
-
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                        <Input Label="Teléfono" Type="tel" @bind-Value="request.Phone" />
-                        <Input Label="Email" Type="email" @bind-Value="request.Email" />
+                    <div class="flex flex-col gap-5">
+                        <Input Label="Nombre de la tienda" @bind-Value="request.Name" />
+                        <div class="flex flex-col gap-1 min-w-0">
+                            <Input Label="Subdominio" @bind-Value="request.Subdomain" />
+                            <p class="text-xs text-on-surface-variant pl-1 break-words">Tu tienda estará en /marketplace/stores/@(request.Subdomain)</p>
+                        </div>
+                        <Input Label="Dirección" @bind-Value="request.Address" />
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                            <Input Label="Teléfono" Type="tel" @bind-Value="request.Phone" />
+                            <Input Label="Email" Type="email" @bind-Value="request.Email" />
+                        </div>
                     </div>
+                </div>
+                <div class="border-t border-outline-variant/10"></div>
+                <div class="p-6 sm:p-8">
+                    <div class="flex items-center gap-3 mb-6">
+                        <div class="w-10 h-10 rounded-xl bg-primary/6 flex items-center justify-center shrink-0">
+                            <span class="material-symbols-outlined text-primary text-xl" aria-hidden="true">person</span>
+                        </div>
+                        <h2 class="font-headline text-xl font-bold text-on-surface break-words min-w-0">Cuenta de administrador</h2>
+                    </div>
+                    <div class="flex flex-col gap-5">
+                        <Input Label="Usuario" @bind-Value="request.OwnerUsername" />
+                        <Input Label="Contraseña" Type="password" @bind-Value="request.OwnerPassword" />
+                    </div>
+                </div>
+                <div class="border-t border-outline-variant/10"></div>
+                <div class="p-6 sm:p-8">
+                    @if (!string.IsNullOrEmpty(error))
+                    {
+                        <div class="bg-error-container text-error rounded-xl p-4 text-sm font-medium mb-6 flex items-center gap-2 min-w-0" role="alert">
+                            <span class="material-symbols-outlined text-lg shrink-0" aria-hidden="true">error</span>
+                            <span class="min-w-0 break-words">@error</span>
+                        </div>
+                    }
+                    <Button Variant="gradient" Size="lg" OnClick="GoToStep2" class="w-full rounded-xl">Continuar</Button>
                 </div>
             </div>
-
-            <div class="border-t border-outline-variant/10"></div>
-
-            <div class="p-8 md:p-10">
-                <div class="flex items-center gap-3 mb-8">
-                    <div class="w-10 h-10 rounded-xl bg-primary/6 flex items-center justify-center">
-                        <span class="material-symbols-outlined text-primary text-xl">person</span>
-                    </div>
-                    <h2 class="font-headline text-xl font-bold text-on-surface">Cuenta de administrador</h2>
-                </div>
-
-                <div class="flex flex-col gap-5">
-                    <Input Label="Usuario" @bind-Value="request.OwnerUsername" />
-                    <Input Label="Contraseña" Type="password" @bind-Value="request.OwnerPassword" />
-                </div>
-            </div>
-
-            <div class="border-t border-outline-variant/10"></div>
-
-            <div class="p-8 md:p-10">
-                @if (!string.IsNullOrEmpty(error))
+        }
+        else if (_step == 2)
+        {
+            <div class="bg-surface-container-lowest rounded-2xl shadow-lg border border-outline-variant/15 p-6 sm:p-8 space-y-4 min-w-0">
+                <h2 class="font-headline text-xl font-bold tracking-tight break-words">Tu banda</h2>
+                <p class="text-sm text-on-surface break-words">No tenés que elegir nada. Empezás en B0 y la banda se mueve sola según el promedio de 90 días de ventas pagadas.</p>
+                @if (_plans.Count > 0)
                 {
-                    <div class="bg-error-container text-error rounded-xl p-4 text-sm font-medium mb-6 flex items-center gap-2">
-                        <span class="material-symbols-outlined text-lg">error</span>
-                        @error
-                    </div>
+                    <ul class="space-y-3">
+                        @foreach (var p in _plans)
+                        {
+                            <li class="rounded-xl border border-outline-variant/30 p-4 min-w-0 @(p.Code == "B0" ? "ring-2 ring-primary" : "")">
+                                <p class="font-semibold break-words">Banda @p.Code · @p.DisplayName</p>
+                                <FacturaCPriceBlock AmountArs="p.AmountArs" DesdePrefix="@(!p.IsSelfServe)" ShowFacturaLine="false" />
+                            </li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <p class="text-sm text-on-surface-variant" role="status">No pudimos cargar las bandas publicadas. Podés continuar y ver el fee en Confirmación cuando el servidor responda.</p>
+                }
+                <p class="text-xs text-on-surface-variant break-words">Los precios son finales (régimen Factura C). Emisión electrónica de comprobantes de la suscripción: próximamente. Indexación trimestral por IPC INDEC con aviso de 30 días.</p>
+                <div class="flex flex-wrap gap-2 pt-2">
+                    <Button Variant="secondary" Size="lg" OnClick="() => _step = 1" class="rounded-xl">Volver</Button>
+                    <Button Variant="gradient" Size="lg" OnClick="GoToConfirm" class="rounded-xl">Continuar</Button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="bg-surface-container-lowest rounded-2xl shadow-lg border border-outline-variant/15 p-6 sm:p-8 space-y-4 min-w-0">
+                <h2 class="font-headline text-xl font-bold tracking-tight break-words">Confirmación</h2>
+                @if (_subscriptionsEnabled)
+                {
+                    <p class="text-sm text-on-surface break-words">
+                        @if (_selfServiceCancelEnabled)
+                        {
+                            @:Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda. No hay cobro automático sin tu consentimiento. Podés darte de baja cuando quieras.
+                        }
+                        else
+                        {
+                            @:Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda. No hay cobro automático sin tu consentimiento. Cómo cancelar está en los Términos.
+                        }
+                    </p>
+                }
+                else
+                {
+                    <p class="text-sm text-on-surface break-words">
+                        Vas a crear la tienda y la cuenta de administrador. La prueba gratis de 3 meses se activa cuando la facturación de suscripción esté habilitada en el servidor.
+                    </p>
                 }
 
-                @* Wiring contract (task-issue-17, #299 guard): isLoading must feed
-                   the shared Button guard (Loading) so the OnClick callback is
-                   suppressed while a submit is in flight — covered by
-                   MarketplaceCreateStoreTest in Web.Tests. *@
-                <Button Variant="gradient" Size="lg" OnClick="Submit" Loading="isLoading" class="w-full rounded-xl">
-                    @if (isLoading)
-                    {
-                        <LoadingSpinner Class="mr-2" Color="on-primary" />
-                    }
-                    <span>Crear tienda</span>
-                </Button>
+                @if (_b0 is { } b0)
+                {
+                    <FacturaCPriceBlock AmountArs="b0.AmountArs" />
+                }
+                else
+                {
+                    <p class="text-sm text-on-surface-variant" role="status">No hay fee B0 publicado en el servidor todavía. El monto se muestra cuando el catálogo responde.</p>
+                }
+
+                @if (_selfServiceCancelEnabled)
+                {
+                    <ConsumerRightsStrip HeadingId="signup-rights-h" />
+                }
+
+                @if (_agreementVersions is null && !_agreementVersionsFailed)
+                {
+                    <p class="text-sm text-on-surface-variant" role="status">Cargando versiones del Acuerdo y del DPA…</p>
+                }
+                else if (_agreementVersionsFailed || _agreementVersions is null)
+                {
+                    <p class="text-sm text-error break-words" role="alert">No pudimos cargar las versiones publicadas del Acuerdo y del DPA. Reintentá en un momento.</p>
+                }
+                else
+                {
+                    <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
+                        <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_acceptTerms" />
+                        <span class="min-w-0 break-words">
+                            Acepto el <a class="underline" href="/acuerdo" target="_blank" rel="noopener">Acuerdo con el Comercio<span class="sr-only"> (se abre en otra pestaña)</span></a>
+                            <span class="text-on-surface-variant">@MerchantAgreementVersionDisplay.FormatUserFacingLabel(_agreementVersions.TermsVersion)</span>
+                            y declaro tener autoridad para vincular a la tienda.
+                        </span>
+                    </label>
+                    <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
+                        <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_acceptDpa" />
+                        <span class="min-w-0 break-words">
+                            Acepto el <a class="underline" href="/dpa" target="_blank" rel="noopener">Anexo A — Encargado de tratamiento (DPA / Ley 25.326)<span class="sr-only"> (se abre en otra pestaña)</span></a>
+                            <span class="text-on-surface-variant">@MerchantAgreementVersionDisplay.FormatUserFacingLabel(_agreementVersions.DpaVersion)</span>.
+                        </span>
+                    </label>
+                }
+                @if (_subscriptionsEnabled)
+                {
+                    <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
+                        <input type="checkbox" class="mt-1 min-h-5 min-w-5" @bind="_consentTrial" />
+                        <span class="min-w-0 break-words">
+                            @if (_selfServiceCancelEnabled)
+                            {
+                                @:Entiendo cómo termina la prueba, cómo se cobra después y cómo cancelar con el BOTÓN DE BAJA DE SERVICIO.
+                            }
+                            else
+                            {
+                                @:Entiendo cómo termina la prueba, cómo se cobra después y cómo cancelar según los Términos.
+                            }
+                        </span>
+                    </label>
+                }
+
+                @if (!string.IsNullOrEmpty(error))
+                {
+                    <div class="bg-error-container text-error rounded-xl p-4 text-sm font-medium flex items-center gap-2 min-w-0" role="alert">
+                        <span class="material-symbols-outlined text-lg shrink-0" aria-hidden="true">error</span>
+                        <span class="min-w-0 break-words">@error</span>
+                    </div>
+                }
+                <div class="flex flex-wrap gap-2 pt-2">
+                    <Button Variant="secondary" Size="lg" OnClick="() => _step = 2" class="rounded-xl">Volver</Button>
+                    @* Wiring contract (task-issue-17, #299 guard): isLoading feeds Button Loading. *@
+                    <Button Variant="gradient" Size="lg" OnClick="Submit" Loading="isLoading" class="rounded-xl" Disabled="@(!CanSubmit)">
+                        @if (isLoading)
+                        {
+                            <LoadingSpinner Class="mr-2" Color="on-primary" />
+                        }
+                        <span>@(_subscriptionsEnabled ? "Empezar mi prueba" : "Crear mi tienda")</span>
+                    </Button>
+                </div>
             </div>
-        </div>
-    </div>
+        }
+    }
 </section>
 
 @code {
     private CreateStoreDto request = new();
     private string? error;
     private bool isLoading;
+    private int _step = 1;
+    private bool _acceptTerms;
+    private bool _acceptDpa;
+    private bool _consentTrial;
+    private bool _subscriptionsEnabled;
+    private bool _selfServiceCancelEnabled;
+    private IReadOnlyList<SubscriptionPlanDto> _plans = Array.Empty<SubscriptionPlanDto>();
+    private MerchantAgreementCurrentVersionsDto? _agreementVersions;
+    private bool _agreementVersionsFailed;
+    // Release gate (task-release-merchant-agreement-draft-gate): true once the server says
+    // self-signup is closed (agreement-versions SelfSignupOpen=false, or Register returns
+    // MerchantAgreement.SelfSignupClosed). The server is the authority; this only spares the
+    // merchant a form that cannot be submitted.
+    private bool _signupClosed;
+    // Designer N1: false until the first gate read settles (either way), so the first paint
+    // is a loading line instead of a form that then swaps to the notice.
+    private bool _gateLoaded;
+    // Designer N2: set when a submit-time refusal swaps the form for the notice; the h1 is
+    // focused after that render so focus does not fall back to <body>.
+    private bool _focusClosedHeading;
+    private ElementReference _closedHeading;
+
+    private const string ClosedHeading = "El alta de tiendas todavía no está abierta";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var versions = await StoreService.GetAgreementVersionsAsync("es-AR");
+            _signupClosed = versions is not null && !versions.SelfSignupOpen;
+        }
+        catch (TaskCanceledException)
+        {
+            // HttpClient timeout: keep the form. GetAgreementVersionsAsync is called without a
+            // token, so this is not a navigate-away cancellation. The confirm step retries the
+            // versions load and the server still refuses a closed signup on submit.
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Unknown gate state (network / server error): keep the form; the confirm step
+            // retries the versions load and the server still refuses a closed signup on submit.
+            // A genuine OperationCanceledException (navigating away, if a token is later passed)
+            // is not an unknown gate state, so it propagates.
+        }
+        finally
+        {
+            _gateLoaded = true;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusClosedHeading && _signupClosed)
+        {
+            _focusClosedHeading = false;
+            await _closedHeading.FocusAsync();
+        }
+    }
+
+    private static bool IsSelfSignupClosed(ArggonStores.Web.Models.ApiException ex) =>
+        ex.TryGetProblemDetails(out var problem)
+        && problem?.Extensions is { } ext
+        && ext.TryGetValue(CartErrorCodes.CodeKey, out var code)
+        && code.ValueKind == System.Text.Json.JsonValueKind.String
+        && code.GetString() == MerchantAgreementErrorCodes.SelfSignupClosed;
+
+    private SubscriptionPlanDto? _b0 =>
+        _plans.FirstOrDefault(p => string.Equals(p.Code, "B0", StringComparison.OrdinalIgnoreCase));
+
+    private bool CanSubmit =>
+        _agreementVersions is not null
+        && _acceptTerms
+        && _acceptDpa
+        && (!_subscriptionsEnabled || _consentTrial);
+
+    private void GoToStep2()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(request.Name) ||
+            string.IsNullOrWhiteSpace(request.Subdomain) ||
+            string.IsNullOrWhiteSpace(request.OwnerUsername) ||
+            string.IsNullOrWhiteSpace(request.OwnerPassword))
+        {
+            error = "Completá los datos de la tienda y de la cuenta para continuar.";
+            return;
+        }
+        _step = 2;
+        _ = LoadCatalogAsync();
+    }
+
+    private async Task LoadCatalogAsync()
+    {
+        var catalog = await Billing.GetPublishedCatalogAsync();
+        _subscriptionsEnabled = catalog.SubscriptionsEnabled;
+        _selfServiceCancelEnabled = catalog.SelfServiceCancelEnabled;
+        _plans = catalog.Plans;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void GoToConfirm()
+    {
+        error = null;
+        _step = 3;
+        // Server contract (#1004): checkboxes start unticked whenever the published versions are shown.
+        _acceptTerms = false;
+        _acceptDpa = false;
+        _consentTrial = false;
+        _ = LoadAgreementVersionsAsync();
+    }
+
+    private async Task LoadAgreementVersionsAsync()
+    {
+        _agreementVersionsFailed = false;
+        try
+        {
+            _agreementVersions = await StoreService.GetAgreementVersionsAsync("es-AR");
+            if (_agreementVersions is not null && !_agreementVersions.SelfSignupOpen)
+            {
+                _signupClosed = true;
+                _focusClosedHeading = true;
+            }
+            // Keep boxes unticked after load (CheckboxStartedUnticked).
+            _acceptTerms = false;
+            _acceptDpa = false;
+        }
+        catch
+        {
+            _agreementVersions = null;
+            _agreementVersionsFailed = true;
+        }
+        await InvokeAsync(StateHasChanged);
+    }
 
     private async Task Submit()
     {
+        if (!CanSubmit)
+        {
+            error = _agreementVersions is null
+                ? "Esperá a que carguen las versiones del Acuerdo y del DPA, o reintentá."
+                : "Marcá la aceptación de Términos y DPA para continuar.";
+            return;
+        }
+
         error = null;
         isLoading = true;
 
         try
         {
+            request.AcceptTerms = _acceptTerms;
+            request.AcceptDpa = _acceptDpa;
+            request.Locale = string.IsNullOrWhiteSpace(_agreementVersions?.Locale) ? "es-AR" : _agreementVersions.Locale;
             var response = await StoreService.RegisterStoreAsync(request);
             Navigation.NavigateTo(AppRoutes.MarketplaceStore(request.Subdomain));
+        }
+        catch (ArggonStores.Web.Models.ApiException ex) when (IsSelfSignupClosed(ex))
+        {
+            _signupClosed = true;
+            _focusClosedHeading = true;
         }
         catch (Exception ex)
         {

@@ -34,21 +34,23 @@ public class StockVersionControllerTests : IClassFixture<PostgreSqlDatabaseFixtu
     public StockVersionControllerTests(PostgreSqlDatabaseFixture<StockVersionControllerTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
+        // #928: staff tokens are only honoured while their store exists and is active.
+        await new TestDataBuilder().WithStore(StoreId, "Stock Version Store", "Addr", "stock-version-store").SaveAsync(_fixture.ConnectionString);
         SetAuthorization(ManagerUserId);
     }
 
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]
@@ -103,6 +105,7 @@ public class StockVersionControllerTests : IClassFixture<PostgreSqlDatabaseFixtu
     public async Task GetStockVersion_WithoutAuthorization_ReturnsUnauthorized()
     {
         var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         var response = await client.GetAsync($"/api/stores/{StoreId}/version");
 

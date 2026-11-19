@@ -1,0 +1,36 @@
+d3-owner-checks: strict 0
+BEGIN
+SET
+SET
+         set_config          |         set_config         | set_config |                                                                                                                                                                                                      set_config                                                                                                                                                                                                       
+-----------------------------+----------------------------+------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ github-actions-arggonstores | api_identity-zte5gyclyjcfe | 0          | purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid),purge_state_mark_export_completed(uuid,timestamp with time zone,timestamp with time zone,text,text,uuid),purge_state_ensure_pending(uuid,timestamp with time zone,timestamp with time zone),purge_state_transition(uuid,text,text,text,uuid),subscription_constancia_release_legal_hold(uuid,text,uuid),subscription_constancia_retention_audit()
+(1 row)
+
+ kind | obj | owner 
+------+-----+-------
+(0 rows)
+
+DO
+ROLLBACK
+psql:/kit/d3.sql:241: NOTICE:  D01 table owners | PASS | all owned by github-actions-arggonstores | expected: 0 not owned by migrator
+psql:/kit/d3.sql:241: NOTICE:  D02 sequence owners | PASS | all owned by github-actions-arggonstores | expected: 0 not owned by migrator
+psql:/kit/d3.sql:241: NOTICE:  D03 view owners | PASS | all owned by github-actions-arggonstores | expected: 0 not owned by migrator
+psql:/kit/d3.sql:241: NOTICE:  D04 function/procedure owners | PASS | all owned by github-actions-arggonstores | expected: 0 not owned by migrator
+psql:/kit/d3.sql:241: NOTICE:  D05 enum/domain/range/composite type owners | PASS | all owned by github-actions-arggonstores | expected: 0 not owned by migrator
+psql:/kit/d3.sql:241: NOTICE:  D06 __EFMigrationsHistory owner | PASS | github-actions-arggonstores | expected: github-actions-arggonstores
+psql:/kit/d3.sql:241: NOTICE:  D07 public schema: migrator USAGE+CREATE; PUBLIC and arggon_app no CREATE | PASS | owner pg_database_owner, db owner github-actions-arggonstores, migrator CREATE=true, api CREATE=false | expected: migrator CREATE=true; no CREATE for PUBLIC/arggon_app
+psql:/kit/d3.sql:241: NOTICE:  D08 migrator CREATEROLE or arggon_app exists | PASS | createrole=true, arggon_app exists=true | expected: either true
+psql:/kit/d3.sql:241: NOTICE:  D09 migrator CREATE on public | PASS | true | expected: true
+psql:/kit/d3.sql:241: NOTICE:  D10 api login is not the migrator | PASS | api_identity-zte5gyclyjcfe | expected: <> github-actions-arggonstores
+psql:/kit/d3.sql:241: NOTICE:  D11 api login owns no object in public (incl. via any membership) | PASS | none | expected: 0
+psql:/kit/d3.sql:241: NOTICE:  D11b api login does not own schema public or the database (incl. via membership) | PASS | none | expected: none (only-via-azure_pg_admin is INFO before PR-B, FAIL with strict)
+psql:/kit/d3.sql:241: NOTICE:  D12 api login not a member of the migrator | PASS | false | expected: false
+psql:/kit/d3.sql:241: NOTICE:  D13 api login not superuser/azure_pg_admin | INFO | superuser or azure_pg_admin member=true | expected: false (INFO before PR-B; FAIL with -v strict=1)
+psql:/kit/d3.sql:241: NOTICE:  S01 api login in no pg_* predefined role | PASS | none | expected: none (MEMBER, recursive)
+psql:/kit/d3.sql:241: NOTICE:  S02 api login (and roles it can SET ROLE to) has no CREATEROLE/CREATEDB/BYPASSRLS/REPLICATION/SUPERUSER | PASS | none | expected: none
+psql:/kit/d3.sql:241: NOTICE:  S03 api login has no CREATE on the database or any schema, no TEMP on the database | INFO | TEMP on database | expected: none
+psql:/kit/d3.sql:241: NOTICE:  S04 api login can execute no SECURITY DEFINER function (outside -v secdef_allow) | PASS | none | expected: none
+psql:/kit/d3.sql:241: NOTICE:  S05 api login owns no object in any schema nor the database (incl. via membership) | PASS | none | expected: none
+psql:/kit/d3.sql:241: NOTICE:  S06 migrator default privileges grant nothing to PUBLIC | PASS | none | expected: none
+psql:/kit/d3.sql:241: NOTICE:  D3 owner checks: ALL PASS (migrator github-actions-arggonstores, strict 0)

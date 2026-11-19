@@ -16,9 +16,10 @@ TODO (#729, Gonzalo): definir el rol de administrador de plataforma, quién lo t
 
 ## 2. Alta de tiendas
 
-- **No hay aprobación.** Cualquiera registra una tienda desde la web con `POST /api/stores/register`, sin login (`StoresController.cs:292-310`). La tienda queda activa al crearse (`Store.cs:38`).
+- **El alta está cerrada por ahora.** Mientras el Acuerdo con el Comercio y su DPA sean borradores, el interruptor `MerchantAgreement:Published` (variable `MerchantAgreement__Published`) queda apagado, que es su valor por defecto. Entonces `POST /api/stores/register` rechaza toda alta con 400 `MerchantAgreement.SelfSignupClosed` y no escribe nada, y `POST /api/stores/{id}/agreement-acceptance` rechaza con 400 `MerchantAgreement.AcceptanceClosed`. Quién lo puede prender, la cadena de autorización y la verificación: [`docs/runbooks/merchant-agreement-published-gate.md`](../../runbooks/merchant-agreement-published-gate.md).
+- **Cuando se abra, no hay aprobación.** Quien acepte el Acuerdo y el DPA registra una tienda desde la web con `POST /api/stores/register`, sin login (`StoresController.cs:443-461`). La tienda queda activa al crearse (`Store.cs:38`).
 - El registro tiene límite de intentos: 10 cada 15 minutos (`RateLimiterPolicyExtensions.cs:56-57`).
-- También existe `POST /api/stores` para un Manager logueado (`StoresController.cs:274-290`).
+- Las tiendas solo se crean con `/register`. `POST /api/stores` se eliminó (#931), así que un Manager logueado no puede crear otras tiendas.
 - El paso a paso para el dueño está en la guía de usuario (capítulo 1 y la guía de alta de tienda).
 
 TODO (Gonzalo): ¿hace falta revisar o aprobar tiendas nuevas antes de que vendan?

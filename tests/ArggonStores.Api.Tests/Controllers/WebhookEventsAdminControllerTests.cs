@@ -37,15 +37,19 @@ public class WebhookEventsAdminControllerTests : IClassFixture<PostgreSqlDatabas
     public WebhookEventsAdminControllerTests(PostgreSqlDatabaseFixture<WebhookEventsAdminControllerTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _managerClient = _factory.CreateClient();
+        _managerClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         _anonymousClient = _factory.CreateClient();
+        _anonymousClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         _managerBClient = _factory.CreateClient();
+        _managerBClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         _managerNoStoreClient = _factory.CreateClient();
+        _managerNoStoreClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         _managerClient.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", StoreAId));
@@ -64,7 +68,6 @@ public class WebhookEventsAdminControllerTests : IClassFixture<PostgreSqlDatabas
         _anonymousClient.Dispose();
         _managerBClient.Dispose();
         _managerNoStoreClient.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]
@@ -245,6 +248,10 @@ public class WebhookEventsAdminControllerTests : IClassFixture<PostgreSqlDatabas
     private async Task SeedTestDataAsync()
     {
         await using var context = _fixture.CreateContext();
+
+        // #928: staff tokens are only honoured while their store exists and is active.
+        context.Stores.Add(new Store(StoreAId, "Store A", "Addr A", null, null, null, null, null, null, "webhook-admin-a", DateTime.UtcNow));
+        context.Stores.Add(new Store(StoreBId, "Store B", "Addr B", null, null, null, null, null, null, "webhook-admin-b", DateTime.UtcNow));
 
         var failedEvent = new WebhookEvent(
             FailedEventId,

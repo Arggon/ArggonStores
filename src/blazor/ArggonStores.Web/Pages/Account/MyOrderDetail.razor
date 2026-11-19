@@ -8,6 +8,7 @@
 @inject ICustomerSessionState CustomerSession
 @inject NavigationManager Navigation
 @inject ILogger<MyOrderDetail> Logger
+@inject IFeatureFlags FeatureFlags
 
 @implements IDisposable
 
@@ -109,6 +110,12 @@
                     <p class="text-xs text-on-surface-variant">Te vamos a redirigir a Mercado Pago para completar el pago.</p>
                 </div>
             }
+            else if (IsCardPaymentInReview)
+            {
+                <p data-testid="order-detail-in-review-copy" class="rounded-2xl bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">
+                    Mercado Pago está revisando tu pago. Esperá a que se confirme antes de volver a intentar.
+                </p>
+            }
             else if (IsPendingCashOrder)
             {
                 <p data-testid="order-detail-cash-copy" class="rounded-2xl bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">
@@ -119,6 +126,15 @@
             @if (!string.IsNullOrEmpty(payError))
             {
                 <p data-testid="order-pay-error" class="rounded-xl bg-error/10 px-3 py-2 text-sm text-error">@payError</p>
+            }
+
+            @if (FeatureFlags.IsWithdrawalRequestsEnabled && order.Status is "Paid" or "Fulfilled")
+            {
+                <a data-testid="order-detail-withdrawal-link"
+                   href="@($"/arrepentimiento?orderId={order.Id}&email={Uri.EscapeDataString(CustomerSession.Customer?.Email ?? string.Empty)}")"
+                   class="self-start rounded-full border border-outline-variant px-6 py-3 text-sm font-semibold text-on-surface transition-colors hover:border-primary">
+                    BOTÓN DE ARREPENTIMIENTO
+                </a>
             }
         }
 
@@ -148,7 +164,17 @@
         order is not null && PendingPaymentStates.Contains(order.PaymentStatus)
         && PendingPaymentStates.Contains(order.Status);
 
-    private bool IsPendingCardOrder => IsPendingPayment && IsCardOrder;
+    // #885: a rejected or cancelled MP payment leaves the order Failed with a Failed
+    // payment; the shopper can retry it ("Pagar ahora"). The server enforces the
+    // retry window and the double-charge guard.
+    private bool IsFailedPayment =>
+        order is not null
+        && string.Equals(order.PaymentStatus, "Failed", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(order.Status, "Failed", StringComparison.OrdinalIgnoreCase);
+
+    private bool IsPendingCardOrder => (IsPendingPayment || IsFailedPayment) && IsCardOrder && order?.PaymentInReview != true;
+
+    private bool IsCardPaymentInReview => (IsPendingPayment || IsFailedPayment) && IsCardOrder && order?.PaymentInReview == true;
 
     private bool IsPendingCashOrder =>
         IsPendingPayment && !IsCardOrder;
@@ -195,6 +221,12 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Security P3 (#898): MP (and our back_urls) leave payment return keys on
+        // /account/orders/{id}. Strip the shared set with replace-state so history
+        // and referrer do not keep payment_id / preference_id / etc. Reuses the
+        // same helper as the storefront (#887) — no duplicated key list.
+        PaymentReturnUrl.StripFromNavigation(Navigation);
+
         // Guests only ever see the auth gate; do not hit the API on their behalf.
         if (!CustomerSession.IsAuthenticated)
             return;

@@ -16,9 +16,10 @@ TODO (#729, Gonzalo): define the platform admin role, who holds it and what it c
 
 ## 2. Store sign-up
 
-- **There is no approval.** Anyone can register a store with `POST /api/stores/register`, no sign-in needed (`StoresController.cs:292-310`). The store is active as soon as it's created (`Store.cs:38`).
+- **Sign-up is closed for now.** While the Merchant Agreement and its DPA are drafts, the default-off switch `MerchantAgreement:Published` (env `MerchantAgreement__Published`) stays off. `POST /api/stores/register` then refuses every sign-up with 400 `MerchantAgreement.SelfSignupClosed` and writes nothing, and `POST /api/stores/{id}/agreement-acceptance` refuses with 400 `MerchantAgreement.AcceptanceClosed`. Who may turn it on, the approval chain and the read-back: [`docs/runbooks/merchant-agreement-published-gate.md`](../../runbooks/merchant-agreement-published-gate.md).
+- **Once it's open, there is no approval.** Anyone who accepts the Terms and DPA can register a store with `POST /api/stores/register`, no sign-in needed (`StoresController.cs:443-461`). The store is active as soon as it's created (`Store.cs:38`).
 - Sign-up is rate limited to 10 attempts per 15 minutes (`RateLimiterPolicyExtensions.cs:56-57`).
-- A signed-in Manager can also call `POST /api/stores` (`StoresController.cs:274-290`).
+- Store creation only goes through `/register`. `POST /api/stores` was removed (#931), so a signed-in Manager can't create extra stores.
 - The owner's step-by-step lives in the user guide (chapter 1 and the store onboarding guide).
 
 TODO (Gonzalo): should new stores be reviewed or approved before they sell?

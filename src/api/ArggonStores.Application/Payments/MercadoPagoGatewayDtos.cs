@@ -15,7 +15,30 @@ public class MercadoPagoPreferenceRequest
     public IReadOnlyList<MercadoPagoPreferenceItem> Items { get; init; } = [];
     public string? PayerFirstName { get; init; }
     public string? PayerSurname { get; init; }
+
+    /// <summary>
+    /// Storefront order whose status page MP sends the shopper back to (#884). When
+    /// null (POS, account pay-now), no storefront back_urls are sent.
+    /// </summary>
+    public MercadoPagoStorefrontReturn? StorefrontReturn { get; init; }
+
+    /// <summary>
+    /// Account order whose detail page (/account/orders/{id}) MP sends the shopper back
+    /// to after the account "Pagar ahora" flow (#892). Ignored when
+    /// <see cref="StorefrontReturn"/> is set.
+    /// </summary>
+    public Guid? AccountReturnOrderId { get; init; }
+
+    /// <summary>
+    /// When set, the preference is sent with expires=true and expiration_date_to at this
+    /// instant (order preferences, #885). Null (POS) sends no expiration.
+    /// </summary>
+    public DateTimeOffset? ExpiresAt { get; init; }
 }
+
+/// <param name="StoreSubdomain">Subdomain of the store that owns the order.</param>
+/// <param name="OrderId">The order the shopper returns to.</param>
+public sealed record MercadoPagoStorefrontReturn(string StoreSubdomain, Guid OrderId);
 
 public class MercadoPagoPreferenceResult
 {

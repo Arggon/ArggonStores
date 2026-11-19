@@ -340,4 +340,44 @@ public class ProductDetailPageTest : BunitContext
 
         _cartState.Verify(c => c.RefreshStockSnapshot(It.IsAny<StorefrontProductDto>()), Times.Never);
     }
+
+    // ── Image carousel (spec-product-images-147) ─────────────────────────────
+    // The page renders the product's ordered image set through the shared carousel;
+    // a product without images keeps the ProductEmoji placeholder.
+
+    [Fact]
+    public async Task ProductWithImages_RendersCarousel_StartingAtPrimaryImage()
+    {
+        var images = ProductImageTestFixtures.MakeImages(3);
+        var product = StorefrontTestFixtures.MakeProduct(
+            name: "Manzanas", price: 3m, unitType: "Unit", availableStock: 5);
+        product = product with { Images = images };
+        SetupProduct(product);
+
+        var cut = RenderDetail(product.Id);
+        await cut.WaitForAssertionAsync(() =>
+            Assert.Contains("Manzanas", cut.Find("[data-testid='product-detail-name']").TextContent));
+
+        Assert.NotNull(cut.Find("[data-testid='product-carousel']"));
+        Assert.Equal(images[0].Url, cut.Find("[data-testid='product-carousel-image']").GetAttribute("src"));
+        Assert.Equal("1 / 3", cut.Find("[data-testid='product-carousel-counter']").TextContent.Trim());
+        Assert.NotNull(cut.Find("[data-testid='product-carousel-next']"));
+        Assert.Equal(3, cut.FindAll("button[data-testid^='product-carousel-thumb-']").Count);
+    }
+
+    [Fact]
+    public async Task ProductWithoutImages_RendersEmojiFallback_NoCarouselImage()
+    {
+        var product = StorefrontTestFixtures.MakeProduct(
+            name: "Manzanas", price: 3m, unitType: "Unit", availableStock: 5);
+        SetupProduct(product);
+
+        var cut = RenderDetail(product.Id);
+        await cut.WaitForAssertionAsync(() =>
+            Assert.Contains("Manzanas", cut.Find("[data-testid='product-detail-name']").TextContent));
+
+        Assert.Empty(cut.FindAll("[data-testid='product-carousel-image']"));
+        Assert.Empty(cut.FindAll("[data-testid='product-carousel-counter']"));
+        Assert.Contains(ProductEmoji.GetEmoji(product.Name, product.CategoryName), cut.Markup);
+    }
 }

@@ -37,12 +37,13 @@ public class ProductBarcodeSearchPostgreSqlTests : IClassFixture<PostgreSqlDatab
     public ProductBarcodeSearchPostgreSqlTests(PostgreSqlDatabaseFixture<ProductBarcodeSearchPostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _cashierClient = _factory.CreateClient();
+        _cashierClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await SeedTestDataAsync(_fixture.ConnectionString);
@@ -54,7 +55,6 @@ public class ProductBarcodeSearchPostgreSqlTests : IClassFixture<PostgreSqlDatab
     public async Task DisposeAsync()
     {
         _cashierClient.Dispose();
-        await _factory.DisposeAsync();
     }
 
     // ── Tests ────────────────────────────────────────────────────────────────

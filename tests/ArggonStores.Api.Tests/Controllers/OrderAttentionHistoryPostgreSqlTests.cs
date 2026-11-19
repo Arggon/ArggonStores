@@ -31,7 +31,7 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
     public OrderAttentionHistoryPostgreSqlTests(PostgreSqlDatabaseFixture<OrderAttentionHistoryPostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
@@ -61,7 +61,7 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
         await context.SaveChangesAsync();
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task RaiseResolveReRaise_WritesOneRowEach_InOrder()
@@ -274,7 +274,7 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
             null, null, null, null, null, null, 50m, 5m, 55m, now, status, PaymentStatus.Pending, null, now)
         {
             Items = [new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Attention Product", "", 50m, 1m, 0.10m, 50m, 5m, 55m)],
-            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 55m, PaymentStatus.Pending, now, "pref-758", null, null)],
+            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), storeId, "MercadoPago", 55m, PaymentStatus.Pending, now, "pref-758", null, null)],
         };
         context.EcommerceOrders.Add(order);
         await context.SaveChangesAsync();

@@ -45,12 +45,14 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
     public MultiTenantIsolationTests(PostgreSqlDatabaseFixture<MultiTenantIsolationTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        // Fail-closed production TenantContext (Security #1038 P2 / Architect round 4).
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await using var context = _fixture.CreateContext();
@@ -60,7 +62,6 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]
@@ -1246,7 +1247,7 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
                 new EcommerceOrderItem(Guid.Parse("30303030-aaaa-aaaa-aaaa-303030303030"), ProductAId, "Product A1", "9000000000001", 10.00m, 1m, 0.10m, 10.00m, 1.00m, 11.00m)
             ],
             PaymentTransactions = [
-                new PaymentTransaction(Guid.Parse("40404040-aaaa-aaaa-aaaa-404040404040"), "MercadoPago", 11.00m, PaymentStatus.Paid, now.AddMinutes(-20), null, null, now.AddMinutes(-15))
+                new PaymentTransaction(Guid.Parse("40404040-aaaa-aaaa-aaaa-404040404040"), StoreAId, "MercadoPago", 11.00m, PaymentStatus.Paid, now.AddMinutes(-20), null, null, now.AddMinutes(-15))
             ]
         };
 
@@ -1256,7 +1257,7 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
                 new EcommerceOrderItem(Guid.Parse("50505050-bbbb-bbbb-bbbb-505050505050"), ProductBId, "Product B1", "9000000000002", 15.00m, 1m, 0.10m, 15.00m, 1.50m, 16.50m)
             ],
             PaymentTransactions = [
-                new PaymentTransaction(Guid.Parse("60606060-bbbb-bbbb-bbbb-606060606060"), "MercadoPago", 16.50m, PaymentStatus.Pending, now.AddMinutes(-12), null, null, null)
+                new PaymentTransaction(Guid.Parse("60606060-bbbb-bbbb-bbbb-606060606060"), StoreBId, "MercadoPago", 16.50m, PaymentStatus.Pending, now.AddMinutes(-12), null, null, null)
             ]
         };
 

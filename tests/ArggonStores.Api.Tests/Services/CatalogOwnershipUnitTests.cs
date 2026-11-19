@@ -49,6 +49,7 @@ public class CatalogOwnershipUnitTests
         var unitOfWork = new Mock<IUnitOfWork>();
         var service = new ProductService(
             products.Object,
+            new Mock<IProductImageRepository>().Object,
             links.Object,
             new Mock<IStoreInventoryRepository>().Object,
             new Mock<IStoreProductPriceRepository>().Object,
@@ -180,6 +181,7 @@ public class CatalogOwnershipUnitTests
         categories.Setup(r => r.ExistsAsync(CategoryId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         var service = new ProductService(
             products.Object,
+            new Mock<IProductImageRepository>().Object,
             new Mock<IStoreProductRepository>().Object,
             new Mock<IStoreInventoryRepository>().Object,
             new Mock<IStoreProductPriceRepository>().Object,
@@ -222,6 +224,7 @@ public class CatalogOwnershipUnitTests
         categories.Setup(r => r.ExistsAsync(CategoryId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         var service = new ProductService(
             products.Object,
+            new Mock<IProductImageRepository>().Object,
             new Mock<IStoreProductRepository>().Object,
             new Mock<IStoreInventoryRepository>().Object,
             new Mock<IStoreProductPriceRepository>().Object,
@@ -350,6 +353,11 @@ public class CatalogOwnershipUnitTests
         Assert.Equal(StoreA, added.OwnerStoreId);
     }
 
-    [Fact(Skip = "Pending (#729): no platform-admin role exists yet; Platform-owned rows are read-only for every store.")]
-    public Task PlatformAdmin_CanEditPlatformOwnedProduct() => Task.CompletedTask;
+    [Fact]
+    public void PlatformOwnedProduct_IsNotOwnedByAnyStore()
+    {
+        var product = new Product(Guid.NewGuid(), "111", "Platform Item", null, UnitType.Unit, 0.21m, Guid.NewGuid(), DateTime.UtcNow);
+        Assert.Equal(OwnerType.Platform, product.OwnerType);
+        Assert.False(product.IsOwnedBy(Guid.NewGuid()));
+    }
 }

@@ -312,16 +312,18 @@ public class PendingOrdersSidebarTest : BunitContext
         OpenDetail(cut);
         cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
-        cut.Find(".bg-on-surface\\/40").Click();
+        cut.Find(".bg-on-surface\\/20").Click();
 
         cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
     }
 
-    // bug-pos-pending-orders-detail-modal-light-background: the modal follows the
-    // app-wide convention — blurred scrim + glass-modal panel (the POS checkout
-    // modal is the same-layout precedent) — not a solid light card.
+    // bug-pos-pending-orders-detail-modal-light-background + the standard
+    // centered-modal recipe (bug-modal-style-incongruences, DESIGN.md §9):
+    // blurred /20 scrim, glass-modal panel with rounded-3xl/shadow-modal/
+    // animate-modal-in — not a solid light card, not the old 80vh radius-less
+    // panel, and the action row sits on the standard bg-primary palette.
     [Fact]
-    public void OrderDetail_UsesBlurredBackdrop_AndGlassModalPanel()
+    public void OrderDetail_UsesStandardModalRecipe()
     {
         var cut = Render<PendingOrdersSidebar>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
@@ -329,11 +331,16 @@ public class PendingOrdersSidebarTest : BunitContext
         OpenDetail(cut);
         cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
-        var backdrop = cut.Find(".bg-on-surface\\/40");
-        Assert.Contains("backdrop-blur-sm", backdrop.ClassName);
+        var backdrop = cut.Find(".bg-on-surface\\/20");
+        Assert.Contains("backdrop-blur-md", backdrop.ClassName);
+        Assert.Contains("animate-fade-in", backdrop.ClassName);
 
         var dialog = cut.Find("[role='dialog']");
         Assert.Contains("glass-modal", dialog.ClassName);
+        Assert.Contains("rounded-3xl", dialog.ClassName);
+        Assert.Contains("shadow-modal", dialog.ClassName);
+        Assert.Contains("animate-modal-in", dialog.ClassName);
+        Assert.Contains("max-h-[90vh]", dialog.ClassName);
         Assert.DoesNotContain("bg-surface-container-lowest", dialog.ClassName);
     }
 
@@ -485,7 +492,7 @@ public class PendingOrdersSidebarTest : BunitContext
         ClickDetailButton(cut, "Pagar"); // in-modal action → confirmation section
         cut.WaitForAssertion(() => Assert.Contains("¿Confirmar pago", cut.Markup));
 
-        cut.Find(".bg-on-surface\\/40").Click();
+        cut.Find(".bg-on-surface\\/20").Click();
         cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
 
         OpenDetailFor(cut, "Cliente Pendiente"); // card header again
@@ -848,6 +855,33 @@ public class PendingOrdersSidebarTest : BunitContext
         {
             Assert.Contains("min-h-[44px]", b.ClassList);
         }
+    }
+
+    // Follow-up to #1091 P2: ConfirmButtonClass (primary + destructive) must keep the
+    // same 44px floor as the sibling Volver / action-row buttons.
+    [Theory]
+    [InlineData("Pagar", "Confirmar pago")]
+    [InlineData("Cancelar", "Confirmar cancelación")]
+    public void ConfirmButtonClass_IncludesMinHeight44px(string actionLabel, string confirmLabel)
+    {
+        SetupPendingAndPaidOrders();
+        Services.AddSingleton(SetupUpdatingOrderService().Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Pendiente", cut.Markup));
+
+        // Cancelar exists on the paid-order detail; Pagar on the pending one.
+        var customer = actionLabel == "Cancelar" ? "Cliente Pagado" : "Cliente Pendiente";
+        OpenDetailFor(cut, customer);
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
+
+        ClickDetailButton(cut, actionLabel);
+        cut.WaitForAssertion(() => Assert.Contains(confirmLabel, cut.Markup));
+
+        var confirm = cut.Find("[role='dialog']")
+            .QuerySelectorAll("button")
+            .Single(b => b.TextContent.Trim() == confirmLabel);
+        Assert.Contains("min-h-[44px]", confirm.ClassList);
     }
 
     // The order card header is the full-width button that opens the detail

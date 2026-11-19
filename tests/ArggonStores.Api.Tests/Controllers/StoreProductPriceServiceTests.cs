@@ -361,7 +361,7 @@ public class StoreProductPriceServiceTests : IClassFixture<PostgreSqlDatabaseFix
         var priceRepo2 = new StoreProductPriceRepository(context);
         var categoryRepo = new CategoryRepository(context);
         var uow2 = new UnitOfWork(context);
-        var service = new ProductService(productRepo2, storeProductRepo2, inventoryRepo2, priceRepo2, categoryRepo, uow2, resolver, new StockVersionService(TestCache.Instance));
+        var service = new ProductService(productRepo2, new ProductImageRepository(context), storeProductRepo2, inventoryRepo2, priceRepo2, categoryRepo, uow2, resolver, new StockVersionService(TestCache.Instance));
 
         var updated = await service.UpdateAsync(product.Id, new UpdateProductRequest
         {
@@ -422,7 +422,7 @@ public class StoreProductPriceServiceTests : IClassFixture<PostgreSqlDatabaseFix
         var priceRepo2 = new StoreProductPriceRepository(context);
         var categoryRepo = new CategoryRepository(context);
         var uow2 = new UnitOfWork(context);
-        var service = new ProductService(productRepo2, storeProductRepo2, inventoryRepo2, priceRepo2, categoryRepo, uow2, resolver, new StockVersionService(TestCache.Instance));
+        var service = new ProductService(productRepo2, new ProductImageRepository(context), storeProductRepo2, inventoryRepo2, priceRepo2, categoryRepo, uow2, resolver, new StockVersionService(TestCache.Instance));
 
         var updated = await service.UpdateAsync(product.Id, new UpdateProductRequest
         {

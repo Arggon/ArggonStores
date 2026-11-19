@@ -42,7 +42,7 @@ public class DisabledTaxesTests : IClassFixture<PostgreSqlDatabaseFixture<Disabl
     public DisabledTaxesTests(PostgreSqlDatabaseFixture<DisabledTaxesTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString)
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
                 builder.ConfigureAppConfiguration((_, config) =>
@@ -52,13 +52,15 @@ public class DisabledTaxesTests : IClassFixture<PostgreSqlDatabaseFixture<Disabl
                         ["Features:Taxes:Enabled"] = "false"
                     });
                 });
-            });
+            }));
         _anonymousClient = _factory.CreateClient();
+        _anonymousClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await SeedTestDataAsync();
@@ -80,7 +82,6 @@ public class DisabledTaxesTests : IClassFixture<PostgreSqlDatabaseFixture<Disabl
     {
         _anonymousClient.Dispose();
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]

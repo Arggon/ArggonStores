@@ -1,6 +1,8 @@
+using ArggonStores.Domain.Tenancy;
+
 namespace ArggonStores.Domain.Entities;
 
-public class StoreProductPrice
+public class StoreProductPrice : ITenantScoped
 {
     public Guid Id { get; set; }
     public Guid StoreId { get; set; }

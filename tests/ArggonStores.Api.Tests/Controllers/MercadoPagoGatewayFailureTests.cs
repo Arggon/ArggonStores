@@ -26,7 +26,7 @@ public class MercadoPagoGatewayFailureTests : IClassFixture<PostgreSqlDatabaseFi
     public MercadoPagoGatewayFailureTests(PostgreSqlDatabaseFixture<MercadoPagoGatewayFailureTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString)
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
                 builder.ConfigureAppConfiguration((_, config) =>
@@ -43,12 +43,13 @@ public class MercadoPagoGatewayFailureTests : IClassFixture<PostgreSqlDatabaseFi
                 {
                     services.AddScoped<IMercadoPagoGateway>(_ => new ThrowingMercadoPagoGateway());
                 });
-            });
+            }));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await SeedTestDataAsync();
@@ -70,7 +71,6 @@ public class MercadoPagoGatewayFailureTests : IClassFixture<PostgreSqlDatabaseFi
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]
@@ -128,6 +128,10 @@ public class MercadoPagoGatewayFailureTests : IClassFixture<PostgreSqlDatabaseFi
         {
             throw new InvalidOperationException("MercadoPago access token is not configured.");
         }
+
+
+        public Task<MercadoPagoPreferenceResult?> GetPreferenceAsync(Guid storeId, string preferenceId, CancellationToken cancellationToken = default)
+            => Task.FromResult<MercadoPagoPreferenceResult?>(null);
 
         public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(Guid storeId, MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
         {

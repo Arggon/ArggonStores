@@ -36,12 +36,14 @@ public class OrderStockReservationConcurrencyPostgreSqlTests : IClassFixture<Pos
     public OrderStockReservationConcurrencyPostgreSqlTests(PostgreSqlDatabaseFixture<OrderStockReservationConcurrencyPostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
-        _ = _factory.CreateClient();
+        var partitionClient = _factory.CreateClient();
+        partitionClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
+        _ = partitionClient;
         await _fixture.ResetDatabaseAsync();
 
         using var scope = _factory.Services.CreateScope();
@@ -72,7 +74,7 @@ public class OrderStockReservationConcurrencyPostgreSqlTests : IClassFixture<Pos
         Assert.False(shift.IsError);
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task TwoOnlineOrdersAndPosSale_RaceForLastUnit_ExactlyOneWins()

@@ -128,27 +128,28 @@ Sin `[RequireStore]`. TODO: confirmar si las categorías son globales o por tien
 
 | Método | Ruta | Rol / alcance | Límite | Línea |
 |---|---|---|---|---|
-| GET | /api/stores | Manager | — | :63-69 |
+| GET | /api/stores | Manager; devuelve solo tu propia tienda (lista de un elemento). 403 si tu token no tiene tienda, 401 si tu tienda está inactiva o ya no existe | — | :63-69 |
 | GET | /api/stores/{id} | staff, `id` = tu tienda | — | :71-73 |
 | GET | /api/stores/{id}/settings | staff, `id` = tu tienda | — | :82-84 |
 | PUT | /api/stores/{id}/settings | Manager, `id` = tu tienda | — | :95-98 |
 | GET | /api/stores/{id}/settings/mercadopago/oauth/authorize | Manager, `id` = tu tienda | AuthenticatedApi | :128-132 |
 | GET | /api/stores/{id}/settings/mercadopago/oauth/start?ticket= | anónimo (usa ticket) | PublicRead | :165-168 |
 | GET | /api/stores/settings/mercadopago/oauth/callback | anónimo | PublicRead | :196-199 |
-| GET | /api/stores/subdomain/{subdomain} | staff | — | :264-265 |
-| POST | /api/stores | Manager | — | :274-276 |
-| POST | /api/stores/register | anónimo (alta de tienda) | Register | :292-295 |
-| PUT | /api/stores/{id} | Manager, `id` = tu tienda | — | :312-315 |
-| DELETE | /api/stores/{id} | Manager, `id` = tu tienda | — | :327-330 |
-| GET | /api/stores/{storeId}/version | staff, tu tienda | — | :339-340 |
-| GET | /api/stores/{storeId}/products | staff, tu tienda | — | :346-347 |
-| POST | /api/stores/{storeId}/products | Manager, tu tienda | — | :359-361 |
-| DELETE | /api/stores/{storeId}/products/{productId} | Manager, tu tienda | — | :373-375 |
-| GET | /api/stores/{storeId}/inventory | staff, tu tienda | — | :384-385 |
-| GET | /api/stores/{storeId}/inventory/{productId} | staff, tu tienda | — | :391-392 |
-| PUT | /api/stores/{storeId}/inventory/{productId} | Manager, tu tienda | — | :401-403 |
-| PUT | /api/stores/{storeId}/products/{productId}/price | Manager, tu tienda | — | :415-417 |
-| GET | /api/stores/{storeId}/products/{productId}/price-history | Manager, tu tienda | — | :439-441 |
+| GET | /api/stores/subdomain/{subdomain} | staff; subdomain must resolve to **your** store (404 when missing/inactive/not-yours — no existence oracle; full StoreDto incl. fiscal). Public fields: GET /api/public/stores/{subdomain} | AuthenticatedApi | :404 |
+| GET | /api/stores/agreement-versions?locale= | anónimo; versiones vigentes del Acuerdo y del DPA más `selfSignupOpen` (bool, `MerchantAgreement:Published`) | PublicRead | :336 |
+| POST | /api/stores/{id}/agreement-acceptance | Manager, `id` = tu tienda. **Cerrado mientras `MerchantAgreement:Published` esté apagado** (por defecto): 400 `MerchantAgreement.AcceptanceClosed`, no registra nada | AuthenticatedApi | :390-398 |
+| POST | /api/stores/register | anónimo (alta de tienda). **Cerrado mientras `MerchantAgreement:Published` esté apagado** (por defecto): 400 `MerchantAgreement.SelfSignupClosed`, no escribe nada. Ver `docs/runbooks/merchant-agreement-published-gate.md` | Register | :443-446 |
+| PUT | /api/stores/{id} | Manager, `id` = tu tienda | — | :294-297 |
+| DELETE | /api/stores/{id} | Manager, `id` = tu tienda | — | :309-312 |
+| GET | /api/stores/{storeId}/version | staff, tu tienda | — | :321-322 |
+| GET | /api/stores/{storeId}/products | staff, tu tienda | — | :328-329 |
+| POST | /api/stores/{storeId}/products | Manager, tu tienda | — | :341-343 |
+| DELETE | /api/stores/{storeId}/products/{productId} | Manager, tu tienda | — | :355-357 |
+| GET | /api/stores/{storeId}/inventory | staff, tu tienda | — | :366-367 |
+| GET | /api/stores/{storeId}/inventory/{productId} | staff, tu tienda | — | :373-374 |
+| PUT | /api/stores/{storeId}/inventory/{productId} | Manager, tu tienda | — | :383-385 |
+| PUT | /api/stores/{storeId}/products/{productId}/price | Manager, tu tienda | — | :397-399 |
+| GET | /api/stores/{storeId}/products/{productId}/price-history | Manager, tu tienda | — | :421-423 |
 
 ## Tienda online — `StorefrontController` (`src/api/ArggonStores.Api/Controllers/StorefrontController.cs`)
 

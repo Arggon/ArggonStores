@@ -3,24 +3,31 @@
 
 ## Supported versions
 
-<!-- Fill in the versions of ArggonStores-am that receive security fixes. -->
+ArggonStores is the hosted service at https://arggonstores.com. Only the current production
+deployment receives security fixes; no other build, fork or checkout is supported.
 
 | Version | Supported |
 | ------- | --------- |
-| <!-- e.g. 1.2.x --> | <!-- :white_check_mark: --> |
-| <!-- e.g. < 1.2 --> | <!-- :x: --> |
+| Current production deployment (arggonstores.com) | ✅ |
+| Any other build, fork or checkout | ❌ |
 
 ## Reporting a vulnerability
 
-<!-- Fill in a real contact. Do not report vulnerabilities through public GitHub issues. -->
+Please **do not** report security vulnerabilities through public GitHub issues, discussions or
+social media.
 
-- Contact: <!-- security@yourdomain.example or the private vulnerability reporting URL -->
-- Response target: <!-- e.g. acknowledgement within 3 business days -->
-- Please include: affected version(s), reproduction steps, and impact assessment.
+- Contact: **security@arggonstores.com**
+- Response target: we aim to acknowledge reports within **3 business days** and to share a
+  triage/remediation plan after validating the issue. Fix timelines depend on severity and impact.
+- Please include: affected version/endpoint, reproduction steps (a proof of concept helps), and an
+  impact assessment.
+- Never include exploitation details in a public channel.
 
 ## Disclosure policy
 
-<!-- Describe your coordinated disclosure expectations, e.g. fixed releases before public detail. -->
+We follow coordinated disclosure: we confirm the report privately, prepare and test a fix, and agree
+on a disclosure date with the reporter before publishing any technical detail. Please allow a
+reasonable remediation window before public disclosure.
 
 <!--
 Copyright 2026 ArggonStores-am contributors

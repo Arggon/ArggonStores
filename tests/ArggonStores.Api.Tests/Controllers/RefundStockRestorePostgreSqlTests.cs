@@ -29,7 +29,7 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
     public RefundStockRestorePostgreSqlTests(PostgreSqlDatabaseFixture<RefundStockRestorePostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
@@ -51,7 +51,7 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
         await context.SaveChangesAsync();
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Theory]
     [InlineData(PaymentReversal.Refunded, "refunded", OrderAttentionReason.Refunded, "refund")]
@@ -406,7 +406,7 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
             null, null, null, null, null, null, 100m, 10m, 110m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
         {
             Items = [new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Refund Product", "", 50m, Quantity, 0.10m, 100m, 10m, 110m)],
-            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 110m, PaymentStatus.Pending, now, "pref-749", null, null)],
+            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), StoreId, "MercadoPago", 110m, PaymentStatus.Pending, now, "pref-749", null, null)],
         };
         context.EcommerceOrders.Add(order);
         await context.SaveChangesAsync();

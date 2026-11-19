@@ -42,12 +42,13 @@ public class PosSaleStockConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDa
     public PosSaleStockConcurrencyPostgreSqlTests(PostgreSqlDatabaseFixture<PosSaleStockConcurrencyPostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
 
@@ -59,7 +60,6 @@ public class PosSaleStockConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDa
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     // ── Tests ────────────────────────────────────────────────────────────────

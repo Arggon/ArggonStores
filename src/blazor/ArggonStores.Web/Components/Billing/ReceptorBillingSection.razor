@@ -1,0 +1,632 @@
+@implements IDisposable
+@inject IReceptorBillingState Receptor
+@inject IToastService Toast
+
+@* task-974-receptor-doc-required — Designer SPEC rev 3 §3/§6/§7/§9. Condition keys, labels,
+   defaults and IDs all come from the API; nothing about the option list is hard-coded here. *@
+<section id="receptor-billing" aria-labelledby="receptor-billing-h" data-testid="receptor-billing" data-state="@DataState"
+         aria-busy="@(_saving ? "true" : "false")"
+         class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-4 min-w-0">
+    <div class="min-w-0">
+        <h2 id="receptor-billing-h" tabindex="-1" @ref="_heading" class="font-headline text-xl font-bold tracking-tight [overflow-wrap:anywhere] outline-none">@ReceptorCopy.Heading</h2>
+        <p class="mt-1 text-sm text-on-surface-variant [overflow-wrap:anywhere]">@ReceptorCopy.Lead</p>
+    </div>
+
+    @switch (DataState)
+    {
+        case "loading":
+            <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]" role="status" data-testid="receptor-loading">@ReceptorCopy.Loading</p>
+            break;
+        case "load-error":
+            <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert" data-testid="receptor-load-error">@ReceptorCopy.LoadError</p>
+            <button type="button" class="@SecondaryButton" data-testid="receptor-retry" @onclick="RetryProfileAsync">@ReceptorCopy.Retry</button>
+            break;
+        case "readonly":
+            @RenderReadOnly()
+            break;
+        case "complete":
+            @RenderSummary(canEdit: true)
+            break;
+        default:
+            @RenderForm()
+            break;
+    }
+</section>
+
+@code {
+    private const string FieldCondition = "condition";
+    private const string FieldDocNro = "docNro";
+    private const string FieldName = "name";
+
+    private const string PrimaryButton = "inline-flex items-center justify-center gap-2 min-h-12 px-5 rounded-xl bg-primary text-on-primary font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 aria-disabled:opacity-60 aria-disabled:cursor-not-allowed";
+    private const string SecondaryButton = "inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
+
+    /// <summary>Manager with <c>CanUseBilling</c>. False renders the read-only view (R-29 / R-30).</summary>
+    [Parameter] public bool CanEdit { get; set; } = true;
+
+    /// <summary>Raised after a successful save (the page enables step 2 and announces R-13).</summary>
+    [Parameter] public EventCallback OnSaved { get; set; }
+
+    private ElementReference _heading;
+    private ElementReference _fieldset;
+    private ElementReference _saveButton;
+    private Input? _docInput;
+    private Input? _nameInput;
+    private readonly Dictionary<string, ElementReference> _radios = new(StringComparer.Ordinal);
+
+    private bool _editing;
+    private bool _saving;
+    private bool _formSeeded;
+    private bool _touched;
+    private bool _prefilled;
+    private string? _condition;
+    private string _docNro = "";
+    private string _name = "";
+    private string? _liveDocType;
+    private string? _formError;
+    private bool _conflict;
+    private readonly Dictionary<string, string> _errors = new(StringComparer.Ordinal);
+    private string? _pendingFocus;
+    private bool _staleChecked;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Receptor.Changed += OnReceptorChanged;
+        await Receptor.EnsureProfileAsync();
+        if (Receptor.OptionsStatus is null && !Receptor.OptionsLoading && CanEdit && Receptor.ProfileStatus != ReceptorLoadStatus.Forbidden)
+            await Receptor.LoadOptionsAsync();
+        SeedForm();
+    }
+
+    public void Dispose() => Receptor.Changed -= OnReceptorChanged;
+
+    private void OnReceptorChanged()
+    {
+        SeedForm();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_pendingFocus is null)
+            return;
+        var target = _pendingFocus;
+        _pendingFocus = null;
+        try
+        {
+            switch (target)
+            {
+                case "heading":
+                    await _heading.FocusAsync();
+                    break;
+                case FieldCondition:
+                    if (Offered.Count > 0 && _radios.TryGetValue((_condition is not null && _radios.ContainsKey(_condition)) ? _condition : Offered[0].Key, out var radio))
+                        await radio.FocusAsync();
+                    else
+                        await _fieldset.FocusAsync();
+                    break;
+                case "save":
+                    await _saveButton.FocusAsync();
+                    break;
+                case FieldDocNro when _docInput is not null:
+                    await _docInput.FocusAsync();
+                    break;
+                case FieldName when _nameInput is not null:
+                    await _nameInput.FocusAsync();
+                    break;
+            }
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException)
+        {
+            // Element not rendered (state changed between render and focus); nothing to focus.
+        }
+    }
+
+    /// <summary>Fail-closed CTA (R-15a): open edit mode if complete and focus the first empty or invalid field.</summary>
+    public void FocusFirstEmptyField()
+    {
+        if (!CanEdit)
+            return;
+        if (Receptor.IsComplete && !_editing)
+            StartEdit();
+        _pendingFocus = FirstEmptyOrInvalidField() ?? FieldCondition;
+        StateHasChanged();
+    }
+
+    private IReadOnlyList<ReceptorConditionOptionDto> Offered =>
+        Receptor.OptionsStatus == ReceptorLoadStatus.Ok && Receptor.Options is { } o ? o.Options : Array.Empty<ReceptorConditionOptionDto>();
+
+    private bool OptionsReady => Receptor.OptionsStatus == ReceptorLoadStatus.Ok && !Receptor.OptionsLoading && Offered.Count > 0;
+
+    private string OptionsState =>
+        Receptor.OptionsLoading || Receptor.OptionsStatus is null ? "loading"
+        : Receptor.OptionsStatus != ReceptorLoadStatus.Ok ? "error"
+        : Offered.Count == 0 ? "none"
+        : "ready";
+
+    private ReceptorConditionOptionDto? Selected =>
+        _condition is null ? null : Offered.FirstOrDefault(o => string.Equals(o.Key, _condition, StringComparison.Ordinal));
+
+    private string? SelectedDocLabel => Selected?.DocTipoLabel
+        ?? (_condition is not null && string.Equals(_condition, Receptor.Profile?.Condition, StringComparison.Ordinal) ? Receptor.Profile?.DocTipoLabel : null);
+
+    private bool IsDni => string.Equals(SelectedDocLabel, ReceptorCopy.DniLabel, StringComparison.Ordinal);
+
+    private int DniMin => Receptor.Options?.Dni.MinDigits ?? ReceptorDocRules.DefaultDniMinDigits;
+    private int DniMax => Receptor.Options?.Dni.MaxDigits ?? ReceptorDocRules.DefaultDniMaxDigits;
+
+    private bool SavedConditionNotOffered =>
+        OptionsReady && Receptor.Profile?.Condition is { } saved && !Offered.Any(o => string.Equals(o.Key, saved, StringComparison.Ordinal));
+
+    private string DataState
+    {
+        get
+        {
+            if (Receptor.ProfileStatus == ReceptorLoadStatus.Error && !Receptor.ProfileLoading)
+                return "load-error";
+            if (Receptor.Profile is null && Receptor.ProfileStatus != ReceptorLoadStatus.Forbidden)
+                return Receptor.ProfileStatus is null || Receptor.ProfileLoading ? "loading" : "load-error";
+            if (!CanEdit || Receptor.ProfileStatus == ReceptorLoadStatus.Forbidden)
+                return "readonly";
+            if (_saving)
+                return "saving";
+            if (Receptor.IsComplete && !_editing && !SavedConditionNotOffered)
+                return "complete";
+            if (_editing || Receptor.Profile?.Condition is not null)
+                return "editing";
+            if (Receptor.HasPendingFailure)
+                return "failed-closed";
+            return _prefilled ? "prefilled" : "empty";
+        }
+    }
+
+    private void SeedForm()
+    {
+        var profile = Receptor.Profile;
+        if (profile is null)
+            return;
+
+        if (!_formSeeded)
+        {
+            _formSeeded = true;
+            if (profile.Condition is not null)
+            {
+                _condition = profile.Condition;
+                _docNro = ReceptorDocFormat.Format(profile.DocTipoLabel, profile.DocNro);
+                _name = profile.Name ?? "";
+            }
+            else
+            {
+                _name = profile.Prefill?.Name ?? "";
+            }
+        }
+
+        if (profile.Condition is null && !_touched && Receptor.OptionsStatus == ReceptorLoadStatus.Ok)
+        {
+            // SPEC §4 prefill precedence: a valid ticket prefill with an offered condition wins,
+            // else the API default if offered, else nothing. Never saved until Guardar.
+            var prefill = profile.Prefill;
+            if (prefill?.Condition is { } pc && IsOffered(pc) && !string.IsNullOrEmpty(prefill.DocNro))
+            {
+                _condition = pc;
+                _docNro = ReceptorDocFormat.FormatCuit(prefill.DocNro);
+                _name = prefill.Name ?? _name;
+                _prefilled = true;
+            }
+            else
+            {
+                var fallback = profile.DefaultCondition ?? Receptor.Options?.DefaultCondition;
+                _condition = fallback is not null && IsOffered(fallback) ? fallback : null;
+                _prefilled = false;
+            }
+        }
+
+        if (!_staleChecked && SavedConditionNotOffered && CanEdit)
+        {
+            // AC-22: the saved key is no longer offered — incomplete; R-37 on the fieldset with focus.
+            _staleChecked = true;
+            _errors[FieldCondition] = ReceptorCopy.ConditionNoLongerOffered;
+            _condition = null;
+            _pendingFocus = FieldCondition;
+        }
+    }
+
+    private bool IsOffered(string key) => Offered.Any(o => string.Equals(o.Key, key, StringComparison.Ordinal));
+
+    private RenderFragment RenderReadOnly() => __builder =>
+    {
+        <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]" data-testid="receptor-readonly-note">@ReceptorCopy.ReadOnlyNote</p>
+        @if (Receptor.Profile?.Condition is not null)
+        {
+            @RenderSummary(canEdit: false)
+        }
+        else
+        {
+            <p class="text-sm [overflow-wrap:anywhere]" data-testid="receptor-readonly-empty">@ReceptorCopy.ReadOnlyEmpty</p>
+        }
+    };
+
+    private RenderFragment RenderSummary(bool canEdit) => __builder =>
+    {
+        var p = Receptor.Profile!;
+        <dl class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm min-w-0" data-testid="receptor-summary">
+            <div class="min-w-0"><dt class="text-on-surface-variant">@ReceptorCopy.ConditionLegend</dt><dd class="font-semibold [overflow-wrap:anywhere]">@p.ConditionLabel</dd></div>
+            <div class="min-w-0"><dt class="text-on-surface-variant">@ReceptorCopy.DocTypeLabel</dt><dd class="font-semibold [overflow-wrap:anywhere]">@p.DocTipoLabel</dd></div>
+            <div class="min-w-0"><dt class="text-on-surface-variant">@ReceptorCopy.SummaryNumber</dt><dd class="font-semibold [overflow-wrap:anywhere]" data-testid="receptor-summary-docnro">@ReceptorDocFormat.Format(p.DocTipoLabel, p.DocNro)</dd></div>
+            <div class="min-w-0"><dt class="text-on-surface-variant">@ReceptorCopy.NameLabel</dt><dd class="font-semibold [overflow-wrap:anywhere]">@p.Name</dd></div>
+        </dl>
+        @if (canEdit)
+        {
+            <button type="button" class="@SecondaryButton min-h-12" data-testid="receptor-edit" @onclick="StartEditAsync">@ReceptorCopy.Edit</button>
+        }
+    };
+
+    private RenderFragment RenderForm() => __builder =>
+    {
+        var state = DataState;
+        var optionsState = OptionsState;
+        var conditionError = _errors.GetValueOrDefault(FieldCondition);
+        var saveLocked = !OptionsReady;
+
+        @if (state == "empty")
+        {
+            <div class="rounded-xl p-4 bg-warning-container text-on-warning-container flex gap-2 min-w-0" role="status" data-testid="receptor-empty">
+                <span class="material-symbols-outlined shrink-0" aria-hidden="true">warning</span>
+                <p class="text-sm [overflow-wrap:anywhere]">@ReceptorCopy.Empty</p>
+            </div>
+        }
+        else if (state == "prefilled")
+        {
+            <div class="rounded-xl p-4 bg-warning-container text-on-warning-container flex gap-2 min-w-0" role="status" data-testid="receptor-prefilled-note">
+                <span class="material-symbols-outlined shrink-0" aria-hidden="true">warning</span>
+                <p class="text-sm [overflow-wrap:anywhere]">@ReceptorCopy.Prefilled</p>
+            </div>
+        }
+
+        @if (_saving)
+        {
+            <p class="sr-only" role="status">@ReceptorCopy.Saving</p>
+        }
+
+        <form class="space-y-4 min-w-0" novalidate @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <fieldset @ref="_fieldset" tabindex="-1" class="space-y-2 min-w-0 outline-none" data-testid="receptor-condition-group" data-options-state="@optionsState"
+                      aria-describedby="@(conditionError is null ? null : "receptor-condition-error")"
+                      disabled="@_saving">
+                <legend class="font-semibold text-on-surface">@ReceptorCopy.ConditionLegend<span class="text-error" aria-hidden="true"> *</span></legend>
+                @if (conditionError is not null)
+                {
+                    <p id="receptor-condition-error" role="alert" class="text-sm text-error [overflow-wrap:anywhere]" data-testid="receptor-condition-error">@conditionError</p>
+                }
+                @switch (optionsState)
+                {
+                    case "loading":
+                        <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]" role="status" data-testid="receptor-options-loading">@ReceptorCopy.OptionsLoading</p>
+                        break;
+                    case "error":
+                        <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert" data-testid="receptor-options-error">@ReceptorCopy.OptionsError</p>
+                        <button type="button" class="@SecondaryButton" data-testid="receptor-options-retry" @onclick="RetryOptionsAsync">@ReceptorCopy.Retry</button>
+                        break;
+                    case "none":
+                        <p class="text-sm text-on-surface-variant [overflow-wrap:anywhere]" role="status" data-testid="receptor-options-none">@ReceptorCopy.OptionsNone</p>
+                        <button type="button" class="@SecondaryButton" data-testid="receptor-options-retry" @onclick="RetryOptionsAsync">@ReceptorCopy.Retry</button>
+                        break;
+                    default:
+                        <div class="space-y-2 min-w-0" role="radiogroup" aria-required="true">
+                            @foreach (var option in Offered)
+                            {
+                                var key = option.Key;
+                                var radioId = $"receptor-condition-{key}";
+                                var isDniOption = string.Equals(option.DocTipoLabel, ReceptorCopy.DniLabel, StringComparison.Ordinal);
+                                <label for="@radioId" class="flex items-start gap-3 min-h-11 px-3 py-2 rounded-xl border border-outline-variant/40 cursor-pointer min-w-0 has-[:checked]:border-primary has-[:checked]:bg-primary-fixed/30">
+                                    <input type="radio" id="@radioId" name="receptor-condition" value="@key"
+                                           class="mt-1 h-5 w-5 shrink-0 accent-primary"
+                                           checked="@(string.Equals(_condition, key, StringComparison.Ordinal))"
+                                           aria-invalid="@(conditionError is null ? null : "true")"
+                                           aria-describedby="@(isDniOption ? $"{radioId}-help" : null)"
+                                           data-testid="receptor-condition-option"
+                                           @ref="_radios[key]"
+                                           @onchange="() => OnConditionChanged(key)" />
+                                    <span class="min-w-0">
+                                        <span class="block font-medium [overflow-wrap:anywhere]">@option.Label</span>
+                                        @if (isDniOption)
+                                        {
+                                            <span id="@($"{radioId}-help")" class="block text-xs text-on-surface-variant [overflow-wrap:anywhere]">@ReceptorCopy.DniOptionHelp</span>
+                                        }
+                                    </span>
+                                </label>
+                            }
+                        </div>
+                        break;
+                }
+            </fieldset>
+
+            <div class="min-w-0">
+                <p class="text-sm text-on-surface-variant">@ReceptorCopy.DocTypeLabel</p>
+                <p class="inline-flex items-center rounded-lg px-3 py-1 bg-surface-container-low font-semibold" data-testid="receptor-doc-type">@(SelectedDocLabel ?? "—")</p>
+                <p class="sr-only" aria-live="polite" data-testid="receptor-doc-type-announce">@_liveDocType</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
+                <Input @ref="_docInput"
+                       Label="@(SelectedDocLabel is null ? ReceptorCopy.CuitOrDniLabel : IsDni ? ReceptorCopy.DniLabel : ReceptorCopy.CuitLabel)"
+                       Value="@_docNro"
+                       ValueChanged="OnDocNroChanged"
+                       OnBlur="OnDocNroBlur"
+                       Error="@_errors.GetValueOrDefault(FieldDocNro)"
+                       Help="@(SelectedDocLabel is null ? null : IsDni ? ReceptorCopy.DniHelp : ReceptorCopy.CuitHelp)"
+                       HelpId="receptor-doc-nro-help"
+                       Required="true"
+                       Disabled="@_saving"
+                       id="receptor-doc-nro"
+                       data-testid="receptor-doc-nro"
+                       inputmode="numeric"
+                       autocomplete="off"
+                       maxlength="@(IsDni ? "10" : "13")" />
+                <Input @ref="_nameInput"
+                       Label="@ReceptorCopy.NameLabel"
+                       Value="@_name"
+                       ValueChanged="OnNameChanged"
+                       Error="@_errors.GetValueOrDefault(FieldName)"
+                       Help="@ReceptorCopy.NameHelp"
+                       HelpId="receptor-name-help"
+                       Required="true"
+                       Disabled="@_saving"
+                       id="receptor-name"
+                       data-testid="receptor-name"
+                       autocomplete="organization"
+                       maxlength="@ReceptorDocRules.NameMaxLength" />
+            </div>
+            <p class="text-xs text-on-surface-variant"><span aria-hidden="true">* </span>Campo obligatorio.</p>
+
+            @if (_formError is not null)
+            {
+                <p class="text-sm text-error [overflow-wrap:anywhere]" role="alert" data-testid="receptor-form-error">@_formError</p>
+                @if (_conflict)
+                {
+                    <button type="button" class="@SecondaryButton" data-testid="receptor-reload" @onclick="ReloadAsync">@ReceptorCopy.Reload</button>
+                }
+            }
+
+            @if (saveLocked)
+            {
+                <p id="receptor-save-locked-help" class="text-xs text-on-surface-variant [overflow-wrap:anywhere]">@ReceptorCopy.SaveNeedsOptions</p>
+            }
+            <div class="flex flex-col sm:flex-row flex-wrap gap-2 min-w-0">
+                <button type="submit" class="@PrimaryButton" data-testid="receptor-save" @ref="_saveButton"
+                        aria-disabled="@(saveLocked || _saving ? "true" : null)"
+                        aria-describedby="@(saveLocked ? "receptor-save-locked-help" : null)"
+                        aria-busy="@(_saving ? "true" : null)">
+                    @if (_saving)
+                    {
+                        <span class="material-symbols-outlined animate-spin text-[1.1rem]" aria-hidden="true">progress_activity</span>
+                    }
+                    @ReceptorCopy.Save
+                </button>
+                @if (_editing && Receptor.IsComplete)
+                {
+                    <button type="button" class="@SecondaryButton min-h-12" data-testid="receptor-cancel" disabled="@_saving" @onclick="CancelEdit">@ReceptorCopy.Cancel</button>
+                }
+            </div>
+        </form>
+    };
+
+    private Task StartEditAsync()
+    {
+        StartEdit();
+        _pendingFocus = FieldCondition;
+        return Task.CompletedTask;
+    }
+
+    private void StartEdit()
+    {
+        var p = Receptor.Profile;
+        _editing = true;
+        _errors.Clear();
+        _formError = null;
+        _conflict = false;
+        if (p is not null)
+        {
+            _condition = p.Condition;
+            _docNro = ReceptorDocFormat.Format(p.DocTipoLabel, p.DocNro);
+            _name = p.Name ?? "";
+        }
+        if (Receptor.OptionsStatus != ReceptorLoadStatus.Ok && !Receptor.OptionsLoading)
+            _ = Receptor.LoadOptionsAsync();
+    }
+
+    private void CancelEdit()
+    {
+        StartEdit();
+        _editing = false;
+        _pendingFocus = "heading";
+    }
+
+    private async Task RetryProfileAsync() => await Receptor.ReloadProfileAsync();
+
+    private async Task RetryOptionsAsync() => await Receptor.LoadOptionsAsync();
+
+    private async Task ReloadAsync()
+    {
+        _formSeeded = false;
+        _touched = false;
+        _staleChecked = false;
+        _formError = null;
+        _conflict = false;
+        _errors.Clear();
+        await Receptor.ReloadProfileAsync();
+        if (_editing)
+            StartEdit();
+    }
+
+    private void OnConditionChanged(string key)
+    {
+        var before = SelectedDocLabel;
+        _condition = key;
+        _touched = true;
+        _errors.Remove(FieldCondition);
+        var after = SelectedDocLabel;
+        if (before is not null && after is not null && !string.Equals(before, after, StringComparison.Ordinal))
+        {
+            // AC-4: switching between the CUIT and DNI groups clears the number and announces R-09.
+            _docNro = "";
+            _errors.Remove(FieldDocNro);
+            _liveDocType = ReceptorCopy.DocTypeSwitched(after);
+        }
+    }
+
+    private void OnDocNroChanged(string? value)
+    {
+        _docNro = value ?? "";
+        _touched = true;
+        _errors.Remove(FieldDocNro);
+    }
+
+    private void OnNameChanged(string? value)
+    {
+        _name = value ?? "";
+        _touched = true;
+        _errors.Remove(FieldName);
+    }
+
+    private void OnDocNroBlur()
+    {
+        if (string.IsNullOrWhiteSpace(_docNro) || SelectedDocLabel is null)
+            return;
+        var error = ValidateDocNro();
+        if (error is null)
+        {
+            _errors.Remove(FieldDocNro);
+            _docNro = IsDni ? ReceptorDocFormat.FormatDni(_docNro) : ReceptorDocFormat.FormatCuit(_docNro);
+        }
+        else
+        {
+            _errors[FieldDocNro] = error;
+        }
+    }
+
+    private string? ValidateDocNro()
+    {
+        var normalized = ReceptorDocFormat.Normalize(_docNro);
+        if (IsDni)
+        {
+            if (normalized.Length == 0)
+                return ReceptorCopy.DniRequired;
+            return ReceptorDocFormat.IsValidDni(normalized, DniMin, DniMax) ? null : ReceptorCopy.DniInvalid(DniMin, DniMax);
+        }
+        if (normalized.Length == 0)
+            return ReceptorCopy.CuitRequired;
+        return CuitRules.IsValid(normalized) ? null : ReceptorCopy.CuitInvalid;
+    }
+
+    private string? ValidateName()
+    {
+        var trimmed = _name.Trim();
+        if (trimmed.Length == 0)
+            return ReceptorCopy.NameRequired;
+        return trimmed.Length > ReceptorDocRules.NameMaxLength ? ReceptorCopy.NameTooLong : null;
+    }
+
+    private string? FirstEmptyOrInvalidField()
+    {
+        if (_condition is null || Selected is null || _errors.ContainsKey(FieldCondition))
+            return FieldCondition;
+        if (ValidateDocNro() is not null)
+            return FieldDocNro;
+        if (ValidateName() is not null)
+            return FieldName;
+        return null;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving || !OptionsReady)
+            return;
+
+        _formError = null;
+        _conflict = false;
+        _errors.Clear();
+        if (_condition is null || Selected is null)
+            _errors[FieldCondition] = ReceptorCopy.ConditionRequired;
+        var docError = ValidateDocNro();
+        if (docError is not null)
+            _errors[FieldDocNro] = docError;
+        if (ValidateName() is { } nameError)
+            _errors[FieldName] = nameError;
+
+        if (_errors.Count > 0)
+        {
+            _pendingFocus = FirstErrorField();
+            return;
+        }
+
+        _saving = true;
+        StateHasChanged();
+        try
+        {
+            var outcome = await Receptor.SaveAsync(new UpdateReceptorProfileRequest
+            {
+                Condition = _condition,
+                DocNro = ReceptorDocFormat.Normalize(_docNro),
+                Name = _name.Trim(),
+                Version = Receptor.Profile?.Version ?? 0,
+            });
+            switch (outcome.Status)
+            {
+                case ReceptorSaveStatus.Ok:
+                    _editing = false;
+                    _touched = false;
+                    _prefilled = false;
+                    _staleChecked = true;
+                    Toast.Show(ReceptorCopy.Saved, ToastType.Success);
+                    _pendingFocus = "heading";
+                    await OnSaved.InvokeAsync();
+                    break;
+                case ReceptorSaveStatus.Invalid:
+                    ApplyServerErrors(outcome.FieldErrors!);
+                    break;
+                case ReceptorSaveStatus.Conflict:
+                    _formError = ReceptorCopy.Conflict;
+                    _conflict = true;
+                    _pendingFocus = "save";
+                    break;
+                case ReceptorSaveStatus.Forbidden:
+                    _formError = ReceptorCopy.ReadOnlyNote;
+                    _pendingFocus = "save";
+                    break;
+                default:
+                    _formError = ReceptorCopy.SaveError;
+                    _pendingFocus = "save";
+                    break;
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void ApplyServerErrors(IReadOnlyDictionary<string, string> fieldErrors)
+    {
+        foreach (var (key, message) in fieldErrors)
+        {
+            var field = key switch
+            {
+                ReceptorProfileErrorFields.Condition => FieldCondition,
+                ReceptorProfileErrorFields.DocNro => FieldDocNro,
+                ReceptorProfileErrorFields.Name => FieldName,
+                _ => null,
+            };
+            if (field is null)
+                _formError ??= ReceptorCopy.SaveError;
+            else
+                _errors[field] = message;
+        }
+        _pendingFocus = FirstErrorField() ?? "save";
+    }
+
+    private string? FirstErrorField() =>
+        _errors.ContainsKey(FieldCondition) ? FieldCondition
+        : _errors.ContainsKey(FieldDocNro) ? FieldDocNro
+        : _errors.ContainsKey(FieldName) ? FieldName
+        : null;
+}

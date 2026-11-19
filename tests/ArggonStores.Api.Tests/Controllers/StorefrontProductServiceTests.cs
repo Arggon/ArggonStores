@@ -28,12 +28,13 @@ public class StorefrontProductServiceTests : IClassFixture<PostgreSqlDatabaseFix
     public StorefrontProductServiceTests(PostgreSqlDatabaseFixture<StorefrontProductServiceTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await new TestDataBuilder().WithStorefrontCatalog().SaveAsync(_fixture.ConnectionString);
@@ -42,7 +43,6 @@ public class StorefrontProductServiceTests : IClassFixture<PostgreSqlDatabaseFix
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     // ── GetProducts ──────────────────────────────────────────────────

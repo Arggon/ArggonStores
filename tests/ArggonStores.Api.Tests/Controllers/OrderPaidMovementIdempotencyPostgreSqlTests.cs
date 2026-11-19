@@ -34,7 +34,7 @@ public class OrderPaidMovementIdempotencyPostgreSqlTests : IClassFixture<Postgre
     public OrderPaidMovementIdempotencyPostgreSqlTests(PostgreSqlDatabaseFixture<OrderPaidMovementIdempotencyPostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
@@ -60,7 +60,7 @@ public class OrderPaidMovementIdempotencyPostgreSqlTests : IClassFixture<Postgre
         await context.SaveChangesAsync();
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task WebhookReplay_SamePaymentId_ReservedOrder_KeepsOneOutboundMovementPerLine()
@@ -165,7 +165,7 @@ public class OrderPaidMovementIdempotencyPostgreSqlTests : IClassFixture<Postgre
                 new EcommerceOrderItem(Guid.NewGuid(), ProductA, "Product MOV757A", "", 50m, 1m, 0.10m, 50m, 5m, 55m),
                 new EcommerceOrderItem(Guid.NewGuid(), ProductB, "Product MOV757B", "", 50m, 2m, 0.10m, 100m, 10m, 110m),
             ],
-            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 165m, PaymentStatus.Pending, now, "pref-757", null, null)],
+            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), StoreId, "MercadoPago", 165m, PaymentStatus.Pending, now, "pref-757", null, null)],
         };
         order.MarkStockReserved();
         context.EcommerceOrders.Add(order);

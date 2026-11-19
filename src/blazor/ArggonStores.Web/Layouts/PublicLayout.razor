@@ -8,12 +8,14 @@
 
 <div class="flex flex-col min-h-screen bg-surface">
     <header @ref="_headerRef"
-            class="sticky top-0 z-40 h-16 bg-chrome-dark flex items-center justify-between gap-2 px-4 sm:px-6 shrink-0 min-w-0 transition-all duration-300">
+            class="sticky top-0 z-40 min-h-16 py-2 bg-chrome-dark flex items-center justify-between gap-2 px-4 sm:px-6 shrink-0 min-w-0 transition-all duration-300">
         @if (FeatureFlags.IsMarketplaceEnabled)
         {
             <a href="/marketplace" class="flex items-center gap-2.5 group min-w-0">
                 <img src="logo.svg" alt="" class="w-7 h-7 text-white shrink-0" />
-                <span class="text-xl font-extrabold text-white tracking-tight font-headline min-w-0 truncate">ArggonStores</span>
+                @* 200% text zoom (QA #1299): wrap at the word boundary (Arggon / Stores) instead of
+                   clipping the name with an ellipsis; the header grows (min-h-16) rather than cutting it. *@
+                <span class="text-xl font-extrabold text-white tracking-tight font-headline leading-tight min-w-0 break-words">Arggon<wbr />Stores</span>
             </a>
         }
 
@@ -21,6 +23,7 @@
             @if (FeatureFlags.IsMarketplaceEnabled && !_isStoresPage)
             {
                 <a href="/marketplace/stores" class="text-sm text-white/60 hover:text-white transition-colors px-3 py-2">Tiendas</a>
+                <a href="/marketplace/planes" class="text-sm text-white/60 hover:text-white transition-colors px-3 py-2">Planes</a>
             }
             @if (!_isLoginPage)
             {
@@ -87,6 +90,7 @@
                     {
                         <a href="/marketplace" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Inicio</a>
                         <a href="/marketplace/stores" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Tiendas</a>
+                        <a href="/marketplace/planes" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Planes</a>
                     }
                     <div class="my-2 border-t border-white/8"></div>
                     @if (!_isLoginPage)
@@ -142,6 +146,7 @@
                             @if (!_isStoresPage)
                             {
                                 <li><a href="/marketplace/stores" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Tiendas</a></li>
+                                <li><a href="/marketplace/planes" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Planes</a></li>
                             }
                         }
                         @if (AuthState.IsAuthenticated)
@@ -164,6 +169,12 @@
                     <ul class="space-y-2.5">
                         <li><a href="/help" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Centro de ayuda</a></li>
                         <li><a href="/contact" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Contacto</a></li>
+                        @if (FeatureFlags.IsWithdrawalRequestsEnabled)
+                        {
+                            <li><a href="/arrepentimiento" data-testid="footer-arrepentimiento" class="text-sm font-semibold text-on-dark-muted hover:text-white/80 transition-colors">BOTÓN DE ARREPENTIMIENTO</a></li>
+                        }
+                        <li><a href="mailto:hola@arggonstores.com" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors [overflow-wrap:anywhere]">hola@arggonstores.com</a></li>
+                        <li class="text-xs text-on-dark-muted">Lun a Vie, 9:00-18:00 (ART)</li>
                     </ul>
                 </div>
 
@@ -172,6 +183,8 @@
                     <ul class="space-y-2.5">
                         <li><a href="/privacy" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Política de privacidad</a></li>
                         <li><a href="/terms" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Términos y condiciones</a></li>
+                        <li><a href="/acuerdo" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Acuerdo con el Comercio</a></li>
+                        <li><a href="/dpa" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Anexo A (DPA)</a></li>
                     </ul>
                 </div>
             </div>

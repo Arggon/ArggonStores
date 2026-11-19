@@ -11,4 +11,10 @@ public interface IFeatureFlags
     /// via <c>Features:Taxes:Enabled</c>.
     /// </summary>
     bool AreTaxesEnabled { get; }
+
+    /// <summary>
+    /// Buyer withdrawal (arrepentimiento) MVP (#749): when off, the footer button and pages
+    /// stay hidden and the API answers 404. Defaults to false.
+    /// </summary>
+    bool IsWithdrawalRequestsEnabled { get; }
 }

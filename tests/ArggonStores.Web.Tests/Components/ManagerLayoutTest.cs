@@ -1,6 +1,8 @@
+using ArggonStores.Web.Tests.Common;
 using ArggonStores.Web.Layouts;
 using ArggonStores.Web.Services.Abstractions;
 using Bunit.TestDoubles;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
@@ -27,7 +29,10 @@ public class ManagerLayoutTest : BunitContext
         // and assert against the recorded invocations; everything else never
         // touches JS, so looser only ever widens what bUnit tolerates.
         JSInterop.Mode = JSRuntimeMode.Loose;
+        Receptor = Services.AddReceptorBillingFakes();
     }
+
+    private FakeReceptorBillingClient Receptor { get; }
 
     private Mock<IKeyboardShortcutService> KeyboardMock()
     {
@@ -55,6 +60,45 @@ public class ManagerLayoutTest : BunitContext
                 })
             .ReturnsAsync(Mock.Of<IAsyncDisposable>());
         return keyboard;
+    }
+
+
+    private static Mock<IStoreAccessState> StoreAccessMock(
+        bool showBanner = false,
+        string status = "Active",
+        string? accessMode = null,
+        bool canCreatePosSale = true,
+        bool canBrowseStorefront = true,
+        bool canMutateCatalog = true,
+        bool canUseBilling = true,
+        bool canExport = true,
+        bool subscriptionsEnabled = true,
+        string bannerText = "",
+        string bannerIcon = "info",
+        string bannerSeverity = "warning",
+        string bannerRole = "status")
+    {
+        var access = new Mock<IStoreAccessState>();
+        access.SetupGet(a => a.Loaded).Returns(true);
+        access.SetupGet(a => a.SubscriptionsEnabled).Returns(subscriptionsEnabled);
+        access.SetupGet(a => a.Status).Returns(status);
+        access.SetupGet(a => a.AccessMode).Returns(accessMode);
+        access.SetupGet(a => a.CanMutateCatalog).Returns(canMutateCatalog);
+        access.SetupGet(a => a.CanCreatePosSale).Returns(canCreatePosSale);
+        access.SetupGet(a => a.CanStaffCashierLogin).Returns(canCreatePosSale);
+        access.SetupGet(a => a.CanBrowseStorefront).Returns(canBrowseStorefront);
+        access.SetupGet(a => a.CanUseBilling).Returns(canUseBilling);
+        access.SetupGet(a => a.CanExport).Returns(canExport);
+        access.SetupGet(a => a.ShowAccessBanner).Returns(showBanner);
+        access.SetupGet(a => a.BannerText).Returns(bannerText);
+        access.SetupGet(a => a.BannerIcon).Returns(bannerIcon);
+        access.SetupGet(a => a.BannerSeverity).Returns(bannerSeverity);
+        access.SetupGet(a => a.BannerRole).Returns(bannerRole);
+        access.SetupGet(a => a.BillingCtaHref).Returns("/inventory/subscription");
+        access.SetupGet(a => a.BillingCtaLabel).Returns("Ir a Facturación");
+        access.Setup(a => a.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        access.Setup(a => a.RefreshAfterAccessDeniedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        return access;
     }
 
     private Mock<IAuthState> AuthMock()
@@ -106,6 +150,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -121,6 +166,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: false).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -137,6 +183,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -165,6 +212,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -192,6 +240,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -218,6 +267,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(keyboard.Object);
+        Services.AddSingleton(StoreAccessMock().Object);
     }
 
     [Fact]
@@ -501,6 +551,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
         Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -508,4 +559,301 @@ public class ManagerLayoutTest : BunitContext
         Assert.Equal(2, cut.FindAll("p").Count(p => p.TextContent.Trim() == "Gerente Test"));
         Assert.DoesNotContain(cut.FindAll("p"), p => p.TextContent.Trim() == "gerente");
     }
+
+    [Fact]
+    public void T_ui_1_Suspended_Banner_HasIconCtaErrorChromeAndAlertRole()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(
+            showBanner: true,
+            status: "Suspended",
+            canCreatePosSale: false,
+            canBrowseStorefront: false,
+            canMutateCatalog: false,
+            bannerText: "Tu tienda está suspendida: no está visible para compradores.",
+            bannerIcon: "block",
+            bannerSeverity: "error",
+            bannerRole: "alert").Object);
+
+        var cut = Render<ManagerLayout>();
+        var banner = cut.Find("[data-testid='store-access-banner']");
+        Assert.Equal("alert", banner.GetAttribute("role"));
+        Assert.Equal("error", banner.GetAttribute("data-severity"));
+        Assert.Contains("bg-error-container", banner.ClassName!);
+        Assert.Equal("block", cut.Find("[data-testid='store-access-banner-icon']").TextContent.Trim());
+        var cta = cut.Find("[data-testid='store-access-banner-cta']");
+        Assert.Equal("/inventory/subscription", cta.GetAttribute("href"));
+        Assert.Contains("Ir a Facturación", cta.TextContent);
+        Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
+        Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Inventario"));
+        Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Caja"));
+        // #1020 Mi suscripción stays reachable under Suspended (CanUseBilling).
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
+        Assert.DoesNotContain(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Mi suscripción"));
+        // #1023 Exportar datos stays reachable under Suspended (CanExport).
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Exportar datos"));
+        Assert.DoesNotContain(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Exportar datos"));
+    }
+
+    [Fact]
+    public void T_ui_2_PastDue_SoftBanner_KeepsPosLink()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(
+            showBanner: true,
+            status: "PastDue",
+            canCreatePosSale: true,
+            canBrowseStorefront: true,
+            bannerText: "Hay un pago pendiente — regularizá antes de que se restrinja el acceso.",
+            bannerIcon: "warning",
+            bannerSeverity: "warning",
+            bannerRole: "status").Object);
+
+        var cut = Render<ManagerLayout>();
+        var banner = cut.Find("[data-testid='store-access-banner']");
+        Assert.Equal("status", banner.GetAttribute("role"));
+        Assert.Contains("bg-warning-container", banner.ClassName!);
+        Assert.Single(cut.FindAll("[data-testid='manager-pos-link']"));
+    }
+
+    // ---- 973 S2c: dedicated access-UI matrix (T-ui-1 / T-ui-2) ----
+    // S2c closes the T-ui coverage gaps from design-973-slice-2 §10: T-ui-1 for
+    // ReadOnly and BillingOnly (only Suspended existed), and T-ui-2 for the POS
+    // link hidden whenever POS create is denied (the PastDue case above is the
+    // positive control that keeps it).
+
+    [Fact]
+    public void T_ui_1_ReadOnly_Banner_HasLockCtaAndKeepsCatalogRead()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(
+            showBanner: true,
+            status: "ReadOnly",
+            canCreatePosSale: false,
+            canBrowseStorefront: true,
+            canMutateCatalog: false,
+            bannerText: "Tu tienda está en solo lectura — regularizá el pago para volver a editar.",
+            bannerIcon: "lock",
+            bannerSeverity: "error",
+            bannerRole: "status").Object);
+
+        var cut = Render<ManagerLayout>();
+
+        var banner = cut.Find("[data-testid='store-access-banner']");
+        Assert.Equal("status", banner.GetAttribute("role"));
+        Assert.Equal("error", banner.GetAttribute("data-severity"));
+        Assert.Contains("bg-error-container", banner.ClassName!);
+        Assert.Equal("lock", cut.Find("[data-testid='store-access-banner-icon']").TextContent.Trim());
+        var cta = cut.Find("[data-testid='store-access-banner-cta']");
+        Assert.Equal("/inventory/subscription", cta.GetAttribute("href"));
+        Assert.Contains("Ir a Facturación", cta.TextContent);
+
+        // POS create denied: no POS shortcut.
+        Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
+
+        // ReadOnly keeps catalog read (nav link) while POS/cash writes are disabled.
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Inventario"));
+        Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Caja"));
+
+        // Recovery + data export stay reachable (banner CTA aside).
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Exportar datos"));
+    }
+
+    [Fact]
+    public void T_ui_1_BillingOnly_Banner_HasWarningChromeAndKeepsBilling()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(
+            showBanner: true,
+            status: "AwaitingPaymentMethod",
+            accessMode: "BillingOnly",
+            canCreatePosSale: false,
+            canBrowseStorefront: false,
+            canMutateCatalog: false,
+            bannerText: "Tu tienda está en solo facturación, soporte y exportación hasta verificar el primer cobro.",
+            bannerIcon: "warning",
+            bannerSeverity: "warning",
+            bannerRole: "status").Object);
+
+        var cut = Render<ManagerLayout>();
+
+        var banner = cut.Find("[data-testid='store-access-banner']");
+        Assert.Equal("status", banner.GetAttribute("role"));
+        Assert.Equal("warning", banner.GetAttribute("data-severity"));
+        Assert.Contains("bg-warning-container", banner.ClassName!);
+        Assert.Equal("warning", cut.Find("[data-testid='store-access-banner-icon']").TextContent.Trim());
+        Assert.Equal("/inventory/subscription", cut.Find("[data-testid='store-access-banner-cta']").GetAttribute("href"));
+
+        // BillingOnly: no POS shortcut and catalog/ops nav entries are disabled.
+        Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
+        Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Inventario"));
+        Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Pedidos"));
+        Assert.DoesNotContain(cut.FindAll("nav a"), el => el.TextContent.Contains("Inventario"));
+
+        // Billing + export stay reachable for recovery.
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Exportar datos"));
+    }
+
+    [Fact]
+    public void T_ui_2_PosLink_Hidden_WhenPosCreateDenied()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(
+            status: "Suspended",
+            canCreatePosSale: false,
+            canBrowseStorefront: false,
+            canMutateCatalog: false).Object);
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
+    }
+
+    [Fact]
+    public void T_1067_MiSuscripcion_Hidden_WhenSubscriptionsDisabled()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(
+            subscriptionsEnabled: false,
+            canUseBilling: true).Object);
+
+        var cut = Render<ManagerLayout>();
+        Assert.DoesNotContain(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
+        Assert.DoesNotContain(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Mi suscripción"));
+    }
+
+    [Fact]
+    public void T_1067_MiSuscripcion_Listed_WhenSubscriptionsEnabled()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(
+            subscriptionsEnabled: true,
+            canUseBilling: true).Object);
+
+        var cut = Render<ManagerLayout>();
+        Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
+    }
+    // task-974-receptor-doc-required AC-13: fail-closed invoice banner, never stacked with the access banner.
+    [Fact]
+    public void ReceptorFailure_NoAccessBanner_ShowsReceptorBanner()
+    {
+        Receptor.Profile = () => ReceptorLoad<ArggonStores.Shared.Billing.ReceptorProfileDto>.Ok(FakeReceptorBillingClient.EmptyProfile(failure: true));
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(showBanner: false).Object);
+
+        var cut = Render<ManagerLayout>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='receptor-layout-banner']")));
+        var banner = cut.Find("[data-testid='receptor-layout-banner']");
+        Assert.Contains(ArggonStores.Web.Components.Billing.ReceptorCopy.LayoutBanner, banner.TextContent);
+        var cta = cut.Find("[data-testid='receptor-layout-banner-cta']");
+        Assert.Equal("/inventory/subscription#receptor-billing", cta.GetAttribute("href"));
+        Assert.Equal(ArggonStores.Web.Components.Billing.ReceptorCopy.LayoutBannerCta, cta.TextContent.Trim());
+        Assert.Empty(cut.FindAll("[data-testid='store-access-banner']"));
+        Assert.DoesNotContain("RECEIVER", banner.TextContent);
+    }
+
+    [Fact]
+    public void ReceptorFailure_WithAccessBanner_OnlyAccessBanner()
+    {
+        Receptor.Profile = () => ReceptorLoad<ArggonStores.Shared.Billing.ReceptorProfileDto>.Ok(FakeReceptorBillingClient.EmptyProfile(failure: true));
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(showBanner: true, status: "PastDue", bannerText: "Hay un pago pendiente.").Object);
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.NotNull(cut.Find("[data-testid='store-access-banner']"));
+        Assert.Empty(cut.FindAll("[data-testid='receptor-layout-banner']"));
+    }
+
+    [Fact]
+    public void ReceptorComplete_NoReceptorBanner()
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(showBanner: false).Object);
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.Empty(cut.FindAll("[data-testid='receptor-layout-banner']"));
+    }
+
+    [Fact]
+    public void ReceptorComplete_OutOfWindowInvoice_NoReceptorBanner()
+    {
+        // Designer N1 / AC-13: a complete save with only an OUTSIDE_CBTEFCH_WINDOW
+        // hook leaves HasPendingReceptorFailure=false, so the layout banner stays hidden.
+        Receptor.Profile = () => ReceptorLoad<ArggonStores.Shared.Billing.ReceptorProfileDto>.Ok(
+            FakeReceptorBillingClient.CompleteProfile(failure: false, requeue: true));
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(showBanner: false).Object);
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.Empty(cut.FindAll("[data-testid='receptor-layout-banner']"));
+    }
+
+    [Fact]
+    public void ReceptorFailure_HiddenOnInventorySubscriptionPage()
+    {
+        Receptor.Profile = () => ReceptorLoad<ArggonStores.Shared.Billing.ReceptorProfileDto>.Ok(
+            FakeReceptorBillingClient.EmptyProfile(failure: true));
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock(showBanner: false).Object);
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/inventory/subscription");
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.Empty(cut.FindAll("[data-testid='receptor-layout-banner']"));
+    }
 }
+

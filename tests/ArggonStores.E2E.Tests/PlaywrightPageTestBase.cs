@@ -44,6 +44,21 @@ public abstract class PlaywrightPageTestBase : PageTest
     private readonly E2EAppHostFixture _fixture;
     private bool _sessionSeeded;
 
+    // Tracing (screenshots/snapshots/sources per action) is expensive: it must not slow
+    // down the normal green CI run. CI runs the first attempt with E2E_TRACE=0 and only
+    // the automatic retry after a failure exports E2E_TRACE=1 (scripts/ci/e2e-trace-mode.sh),
+    // so a failing re-run still saves traces; a local run can opt in with
+    // `E2E_TRACE=1 dotnet test tests/ArggonStores.E2E.Tests`
+    // (task-e2e-record-playwright-traces-only-when-a-run-fails).
+    private static readonly bool TracingEnabled = IsTruthy(Environment.GetEnvironmentVariable("E2E_TRACE"));
+    private bool _tracingStarted;
+
+    private static bool IsTruthy(string? value) =>
+        value is not null
+        && (value.Equals("1", StringComparison.OrdinalIgnoreCase)
+            || value.Equals("true", StringComparison.OrdinalIgnoreCase)
+            || value.Equals("yes", StringComparison.OrdinalIgnoreCase));
+
     // This test's Login rate-limit partition (assigned in InitializeAsync). 10.0.0.0/8
     // never routes anywhere here: it only exists for the trusted loopback proxy to
     // resolve to, and the suite has far fewer tests than the 254 addresses available.
@@ -54,6 +69,13 @@ public abstract class PlaywrightPageTestBase : PageTest
     protected E2EAppHostFixture Fixture => _fixture;
 
     protected string PosBaseUrl => _fixture.PosBaseUrl;
+
+    // This test's private rate-limit partition (the X-Forwarded-For value the browser
+    // route and LoginViaApiAsync send). Tests that call Fixture.ApiClient directly —
+    // seeding carts/orders through the storefront API, for instance — must send it too:
+    // those calls otherwise share the suite-wide loopback bucket, where the Order policy
+    // (10 creations / 60s) is exhausted by a handful of theories (PR #843 e2e failure).
+    protected string RateLimitPartitionIp => _rateLimitPartitionIp;
 
     private static string NextRateLimitPartitionIp()
     {
@@ -118,23 +140,31 @@ public abstract class PlaywrightPageTestBase : PageTest
             return route.ContinueAsync(new() { Headers = headers });
         });
 
-        await Context.Tracing.StartAsync(new()
+        if (TracingEnabled)
         {
-            Screenshots = true,
-            Snapshots = true,
-            Sources = true,
-        });
+            await Context.Tracing.StartAsync(new()
+            {
+                Screenshots = true,
+                Snapshots = true,
+                Sources = true,
+            });
+            _tracingStarted = true;
+        }
     }
 
     public override async Task DisposeAsync()
     {
-        await Context.Tracing.StopAsync(new()
+        if (_tracingStarted)
         {
-            Path = Path.Combine(
-                Environment.CurrentDirectory,
-                "playwright-traces",
-                $"trace-{WithTestNameAttribute.CurrentClassName}.{WithTestNameAttribute.CurrentTestName}.zip"),
-        });
+            await Context.Tracing.StopAsync(new()
+            {
+                Path = Path.Combine(
+                    Environment.CurrentDirectory,
+                    "playwright-traces",
+                    $"trace-{WithTestNameAttribute.CurrentClassName}.{WithTestNameAttribute.CurrentTestName}.zip"),
+            });
+        }
+
         await base.DisposeAsync().ConfigureAwait(false);
     }
 

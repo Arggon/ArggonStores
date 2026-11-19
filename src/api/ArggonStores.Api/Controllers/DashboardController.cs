@@ -10,6 +10,7 @@ namespace ArggonStores.Api.Controllers;
 [Route("api/dashboard")]
 [Authorize(Roles = "Manager")]
 [RequireStore]
+[StoreAccessAllow(StoreAccessAllowKind.CatalogRead)]
 public class DashboardController : ControllerBase
 {
     private readonly IDashboardService _dashboardService;

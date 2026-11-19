@@ -34,7 +34,7 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
     public PaymentIdConcurrencyPostgreSqlTests(PostgreSqlDatabaseFixture<PaymentIdConcurrencyPostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
@@ -57,7 +57,7 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
         await context.SaveChangesAsync();
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     // ── service-level races (AC: real-Postgres concurrency) ──────────────────
 
@@ -170,7 +170,11 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
         async Task<Exception?> InsertAsync(Guid orderId)
         {
             await using var context = _fixture.CreateContext();
-            var row = new PaymentTransaction(Guid.NewGuid(), orderId, "MercadoPago", 10m, PaymentStatus.Pending, DateTime.UtcNow);
+            var storeId = await context.EcommerceOrders.AsNoTracking()
+                .Where(o => o.Id == orderId)
+                .Select(o => o.StoreId)
+                .SingleAsync();
+            var row = new PaymentTransaction(Guid.NewGuid(), storeId, orderId, "MercadoPago", 10m, PaymentStatus.Pending, DateTime.UtcNow);
             row.RecordProviderPayment("9999", PaymentStatus.Paid, "approved", DateTime.UtcNow);
             context.PaymentTransactions.Add(row);
             return await Record.ExceptionAsync(() => context.SaveChangesAsync());
@@ -270,7 +274,7 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
             null, null, null, null, null, null, 50m, 5m, 55m, now, status, paymentStatus, null, now)
         {
             Items = [new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Payment Id Product", "", 50m, 1m, 0.10m, 50m, 5m, 55m)],
-            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 55m, PaymentStatus.Pending, now, "pref-759", null, null)],
+            PaymentTransactions = [new PaymentTransaction(Guid.NewGuid(), StoreId, "MercadoPago", 55m, PaymentStatus.Pending, now, "pref-759", null, null)],
         };
         context.EcommerceOrders.Add(order);
         await context.SaveChangesAsync();
