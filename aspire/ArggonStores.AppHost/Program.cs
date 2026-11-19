@@ -10,6 +10,10 @@ using System.Text.RegularExpressions;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
+// Default POS dev-server port (Parameters:pos-http-port overrides it). Declared once so the
+// endpoint bind, the derived dev origins and the validation message share one literal.
+const int DefaultPosDevPort = 8080;
+
 // ═══════════════════════════════════════════
 // Parameters (secrets and seed config, supplied at deploy time)
 // Env-var keys (Jwt__Secret, SEED_*, MercadoPagoApplication__*, ...) are mapped
@@ -231,11 +235,40 @@ var dbSeedData = builder.AddParameter("db-seeddata");
 // its origin is only known after the SWA deployment, so it is a parameter.
 // Dev value lives in AppHost user-secrets (Parameters:pos-origin); production
 // is supplied at deploy time via Parameters__pos_origin=...
-var posOrigin = builder.AddParameter("pos-origin");
-// Absolute POS SPA URL for the OAuth callback redirect. The parameter may be a bare
-// host:port (localhost:8080 in dev, SWA hostname in prod) or a full URL; the scheme is
-// derived from the environment: http in Development, https elsewhere. Any scheme the
-// operator included in the parameter value is stripped to avoid "https://https://...".
+//
+// Dev POS port (bug-pos-dev-port-8080-collision-silently-unhealthy): in local development
+// the SPA origin is NOT a deploy-time fact — it is this repository's own dev-server port, so
+// `pos-origin` is only declared for publish/deploy and the dev origin is derived from ONE
+// knob: Parameters:pos-http-port (default 8080). That keeps the bound port, the API dev CORS
+// origin, the MP storefront back_urls base and the OAuth post-login redirect from silently
+// disagreeing, which is exactly how the original bug stayed invisible. `pos` is
+// ExcludeFromManifest, so this never reaches a published manifest.
+var isDeployed = builder.ExecutionContext.IsPublishMode
+    || builder.Environment.EnvironmentName != "Development";
+// A malformed knob fails the AppHost instead of binding one port while CORS and the OAuth
+// redirect point at another. Both spellings are accepted on purpose: the dashed config key
+// (user-secrets `Parameters:pos-http-port`) and the underscore form
+// (`Parameters__pos_http_port`, the shape env vars commonly take). Aspire only maps the DASHED
+// env form to the dashed key here, so reading just one would silently ignore an operator
+// following the other spelling — verified against the testing builder, not assumed.
+// Publish/deploy genuinely IGNORES the knob (it is a local-dev-only seam): it is not even
+// parsed there, so a stale/typo value can never fail or alter a prod deploy.
+var posDevPort = isDeployed
+    ? DefaultPosDevPort
+    : ParsePosHttpPort(
+        builder.Configuration["Parameters:pos-http-port"]
+        ?? builder.Configuration["Parameters:pos_http_port"]);
+// Only in local development (publish/deploy must ignore the knob: the manifest and the
+// deployed CORS origin are driven by pos-origin, the live SWA origin).
+var useDerivedDevPosOrigin = !isDeployed;
+var posDevOrigin = $"http://localhost:{posDevPort}";
+var posOrigin = isDeployed
+    ? builder.AddParameter("pos-origin")
+    : null;
+// Absolute POS SPA URL for the OAuth callback redirect. In publish/deploy the parameter may be
+// a bare host:port (SWA hostname) or a full URL; the scheme is derived from the environment:
+// http in Development, https elsewhere. Any scheme the operator included in the parameter value
+// is stripped to avoid "https://https://...". In local development the origin above is used.
 var posScheme = builder.Environment.EnvironmentName == "Development" ? "http" : "https";
 // UseTestToken is always false: OAuth must return the credentials of the seller that
 // authorized, not the app's. test_token=true would hand back the app owner's sandbox
@@ -420,16 +453,30 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     // (the public API tunnel in local dev), not against the POS origin.
     .WithEnvironment(context =>
     {
-        // Strip a scheme if the operator included it in the parameter value
-        // (e.g. "https://host") so we never emit "https://https://host".
-        var rawOrigin = posOrigin.Resource.Value ?? string.Empty;
-        var origin = rawOrigin.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-            ? rawOrigin["http://".Length..]
-            : rawOrigin.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-                ? rawOrigin["https://".Length..]
-                : rawOrigin.TrimEnd('/');
-        context.EnvironmentVariables["MercadoPagoApplication__OAuthSuccessRedirectUri"] = $"{posScheme}://{origin}/inventory/store-settings";
-        context.EnvironmentVariables["MercadoPagoApplication__OAuthFailureRedirectUri"] = $"{posScheme}://{origin}/inventory/store-settings";
+        string originWithScheme;
+        if (posOrigin is not null)
+        {
+            // Publish/deploy: the origin is the live SWA host supplied as pos-origin.
+            // Strip a scheme if the operator included it in the parameter value
+            // (e.g. "https://host") so we never emit "https://https://host".
+            var rawOrigin = posOrigin.Resource.Value ?? string.Empty;
+            var host = rawOrigin.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                ? rawOrigin["http://".Length..]
+                : rawOrigin.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                    ? rawOrigin["https://".Length..]
+                    : rawOrigin.TrimEnd('/');
+            originWithScheme = $"{posScheme}://{host}";
+        }
+        else
+        {
+            // Local development: derived from Parameters:pos-http-port — the same knob the
+            // pos endpoint binds — so the redirect can never point at a different port than
+            // the SPA is actually served from.
+            originWithScheme = posDevOrigin;
+        }
+
+        context.EnvironmentVariables["MercadoPagoApplication__OAuthSuccessRedirectUri"] = $"{originWithScheme}/inventory/store-settings";
+        context.EnvironmentVariables["MercadoPagoApplication__OAuthFailureRedirectUri"] = $"{originWithScheme}/inventory/store-settings";
     })
     .WithExternalHttpEndpoints();
 
@@ -479,7 +526,10 @@ if (builder.ExecutionContext.IsPublishMode)
 // only publishes API + Postgres; the SPA origin reaches the API via CORS.
 // ═══════════════════════════════════════════
 var pos = builder.AddProject<Projects.ArggonStores_Web>("pos")
-    .WithHttpEndpoint(name: "http", port: 8080)
+    // The ONE source of truth for the dev POS port: Parameters:pos-http-port (default 8080).
+    // Every dev-side origin below (CORS, storefront back_urls, OAuth redirect) derives from
+    // the same value, so moving the port never leaves a stale 8080 pointing at another app.
+    .WithHttpEndpoint(name: "http", port: posDevPort)
     .WithReference(api)
     .WaitFor(api)
     .WithHttpHealthCheck("/")
@@ -603,14 +653,32 @@ if (billingConstanciaEmailDeliveryEnabled is not null)
 api.WithEnvironment("Reconcile__Enabled", "false");
 api.WithEnvironment("Reconcile__PeriodMinutes", "15");
 api.WithEnvironment("Reconcile__InitialDelaySeconds", "60");
-api.WithEnvironment("Cors__AllowedOrigins__0", posOrigin);
+// Dev CORS / storefront base: in local development both derive from Parameters:pos-http-port
+// (the pos endpoint's own port) so the SPA origin is never a second, drifting 8080 literal.
+// Publish/deploy passes the pos-origin PARAMETER (the SWA origin supplied at deploy time) so
+// the published manifest keeps referencing it as `pos_origin_value` instead of freezing a host.
+if (useDerivedDevPosOrigin)
+{
+    api.WithEnvironment("Cors__AllowedOrigins__0", posDevOrigin);
+}
+else
+{
+    api.WithEnvironment("Cors__AllowedOrigins__0", posOrigin!);
+}
 for (var i = 0; i < corsAdditionalOrigins.Count; i++)
 {
     api.WithEnvironment($"Cors__AllowedOrigins__{i + 1}", corsAdditionalOrigins[i]);
 }
 // #884: MP storefront preference back_urls / auto_return. Same origin as the
 // Blazor SWA/dev host (never the API host or the request Host header).
-api.WithEnvironment("PosSettings__StorefrontBaseUrl", posOrigin);
+if (useDerivedDevPosOrigin)
+{
+    api.WithEnvironment("PosSettings__StorefrontBaseUrl", posDevOrigin);
+}
+else
+{
+    api.WithEnvironment("PosSettings__StorefrontBaseUrl", posOrigin!);
+}
 // ACA maps the api endpoint to container port 8080 (HTTP_PORTS), but Program.cs
 // hardcodes ListenAnyIP(5000) whenever ASPNETCORE_URLS is unset — which ACA is.
 // Pin ASPNETCORE_URLS outside dev so the app binds the ACA target port.
@@ -646,6 +714,27 @@ static bool IsNormalizedHostName(string value) =>
     value == value.Trim().ToLowerInvariant()
     && Uri.CheckHostName(value) == UriHostNameType.Dns
     && value.Contains('.', StringComparison.Ordinal);
+
+// The dev POS dev-server port: Parameters:pos-http-port (dashed key, default 8080) so the
+// port can be moved without editing code when another local stack owns 8080. A malformed
+// value fails the AppHost loudly instead of binding one port while the derived CORS/origin
+// values point somewhere else.
+static int ParsePosHttpPort(string? raw)
+{
+    if (string.IsNullOrWhiteSpace(raw))
+    {
+        return DefaultPosDevPort;
+    }
+
+    if (!int.TryParse(raw.Trim(), out var port) || port < 1 || port > 65535)
+    {
+        throw new InvalidOperationException(
+            $"Parameters:pos-http-port value '{raw}' is not a valid TCP port. " +
+            $"Use an integer from 1 to 65535 (default {DefaultPosDevPort}).");
+    }
+
+    return port;
+}
 
 // Normalizes Parameters:cors-additional-origins into exact browser origins (scheme://host[:port],
 // lowercase, no trailing slash, de-duplicated). https only, except http for localhost/127.0.0.1
