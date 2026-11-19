@@ -49,12 +49,13 @@ public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<
     public SaleTaxRateHardFailTests(PostgreSqlDatabaseFixture<SaleTaxRateHardFailTests> fixture)
     {
         _fixture = fixture;
-        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await using var context = _fixture.CreateContext();
@@ -64,7 +65,6 @@ public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]

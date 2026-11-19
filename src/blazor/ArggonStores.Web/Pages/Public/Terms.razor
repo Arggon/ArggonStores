@@ -88,13 +88,13 @@
                     <em>[PLACEHOLDER — pendiente]</em>
                 </li>
                 <li>
-                    @* Disp. 954/2025 art. 6: canal + horario publicados. Contact.razor still shows
-                       "por definir" for email, WhatsApp and hours — do not invent values. BLOCKED
-                       until business fills /contact (blocks production publish, not this draft). *@
+                    @* Disp. 954/2025 art. 6: canal + horario de atención publicados (soporte por email:
+                       ≥ 8 h/día en días hábiles). Horario propuesto, confirmar antes de publicar. *@
                     <strong class="text-on-surface">Canal de soporte:</strong>
-                    ver <a href="/contact" class="text-primary font-medium hover:underline">Contacto</a>.
-                    Correo, WhatsApp y horario de atención:
-                    <em>[PLACEHOLDER — pendiente de publicación; Disp. 954/2025 art. 6]</em>.
+                    <a href="mailto:hola@arggonstores.com" class="text-primary font-medium hover:underline break-all">hola@arggonstores.com</a>
+                    y <a href="/contact" class="text-primary font-medium hover:underline">Contacto</a>.
+                    Horario de atención: lunes a viernes de 9:00 a 18:00 (hora de Argentina).
+                    Área responsable: soporte de ArggonStores.
                 </li>
             </ul>
             <p class="text-base text-on-surface-variant leading-relaxed mt-4 break-words">
@@ -120,12 +120,20 @@
             <p class="text-base text-on-surface-variant leading-relaxed break-words">
                 @* D2-08 / no marketplace_fee: product decision Gonzalo — fixed monthly SaaS fee only. *@
                 Los pagos de los compradores por mercadería de la tienda deben acreditarse en la cuenta de
-                Mercado Pago de la <strong class="text-on-surface">tienda</strong> (OAuth / marketplace split).
+                Mercado Pago de la <strong class="text-on-surface">tienda</strong> (OAuth por tienda, sin split de fondos).
                 <strong class="text-on-surface">ArggonStores no cobra comisión ni porcentaje sobre las ventas</strong>
                 de la tienda y <strong class="text-on-surface">no custodia, cobra ni liquida el producido
                 de esas ventas</strong> (Ley 11.683; decisión de producto: cuota mensual fija por banda de volumen,
                 sin recorte porcentual sobre el pago del comprador).
                 Las cuotas de suscripción SaaS son un cobro separado hacia la cuenta de Mercado Pago de la plataforma.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed mt-4 break-words">
+                <strong class="text-on-surface">Documentos.</strong> Esta página son los
+                <strong class="text-on-surface">Términos del Marketplace</strong>. La relación con cada tienda se
+                rige además por el <a href="/acuerdo" class="text-primary font-medium hover:underline">Acuerdo con
+                el Comercio</a> (Términos para Comercios, aceptado en el alta) y su
+                <a href="/dpa" class="text-primary font-medium hover:underline">Anexo A (DPA)</a>, que prevalecen
+                para esa relación si hay conflicto.
             </p>
         </article>
 
@@ -147,6 +155,16 @@
                 Ofrecemos <strong class="text-on-surface">3 meses gratis</strong> y después un
                 plan mensual en ARS según el volumen de ventas, <strong class="text-on-surface">sin comisión por venta</strong>.
                 El cobro recurrente se prevé vía Mercado Pago (preapproval) desde la cuenta de Mercado Pago de la plataforma.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                @* B2B framing: store contracts for its business (Ley 24.240 art. 1; Disp. 954/2025 art. 3(c)).
+                   Exit/refund rights below are granted voluntarily where not legally mandatory. *@
+                La suscripción se contrata para la actividad comercial de la tienda: El Comercio acepta estos
+                Términos y el Acuerdo con el Comercio como <strong class="text-on-surface">empresa / profesional</strong>,
+                no como consumidor final (Ley 24.240 art. 1; la Disp. 954/2025 excluye los servicios integrados en
+                procesos de comercialización o prestación a terceros). Las normas imperativas que reconozcan derechos
+                de consumidor se respetan; las facilidades de baja, arrepentimiento y reintegro de esta sección se
+                otorgan <strong class="text-on-surface">además, voluntariamente</strong>, en cuanto excedan el mínimo legal.
             </p>
             <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed mb-4">
                 <li class="flex items-start gap-2.5 min-w-0">
@@ -526,10 +544,22 @@
         <article id="reembolsos" class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">7. Reembolsos y contracargos de pedidos de tienda</h2>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
-                Los reembolsos de compras en el marketplace se gestionan según el flujo de la tienda y de Mercado Pago.
-                En el modelo split, Mercado Pago indica que los reembolsos se prorratean y el marketplace puede no poder
-                reintegrar por completo si el vendedor no tiene saldo; el diseño de reembolsos del storefront debe
-                respetar eso.
+                @* Verified in code: per-store MP OAuth credentials (MercadoPagoGateway.CreatePreferenceAsync +
+                   MercadoPagoPaymentVerifier collector check). No split / no marketplace_fee (ADR-0011,
+                   task-984-no-application-fee). Platform never holds shopper funds. *@
+                Los pagos de compras del marketplace se procesan con la <strong class="text-on-surface">cuenta de
+                Mercado Pago de cada tienda</strong> (autorización OAuth por tienda). <strong class="text-on-surface">ArggonStores
+                no custodia, no liquida y no cobra comisión</strong> sobre esas ventas: el producido se acredita en la
+                cuenta de la tienda.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                Los <strong class="text-on-surface">reembolsos y contracargos</strong> de compras del marketplace los
+                gestiona la <strong class="text-on-surface">tienda</strong> en su cuenta de Mercado Pago. La plataforma
+                refleja el estado que informa Mercado Pago: un reembolso o contracargo <strong class="text-on-surface">total</strong>
+                pasa el pedido a Reembolsado y repone el stock una sola vez; un reembolso <strong class="text-on-surface">parcial</strong>
+                o una <strong class="text-on-surface">mediación</strong> dejan una marca de atención para que la tienda lo
+                resuelva. En el producto actual la plataforma <strong class="text-on-surface">no inicia</strong> reembolsos de
+                pedidos del marketplace.
             </p>
             <p class="text-base text-on-surface-variant leading-relaxed break-words">
                 @* TODO(legal): asignar quién responde contracargos MP. *@
@@ -559,6 +589,14 @@
                 implica su aceptación solo en la medida en que la ley lo permita; cuando la versión cambie, se
                 pedirá aceptación nuevamente a las tiendas.
             </p>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
+                <strong class="text-on-surface">Documentos y modificaciones.</strong> El
+                <a href="/acuerdo" class="text-primary font-medium hover:underline">Acuerdo con el Comercio</a>
+                (Términos para Comercios) y su Anexo A se modifican según la cláusula de modificaciones y
+                notificaciones del propio Acuerdo (nueva versión aceptada en el alta). Esta página (Términos del
+                Marketplace) se actualiza aquí; los cambios materiales se notifican y, cuando corresponda, requieren
+                nueva aceptación.
+            </p>
             <p class="text-base text-on-surface-variant leading-relaxed break-words">
                 @* Legal verbatim (PR #987) — art. 36 LDC consumer forum; Córdoba for non-consumer. Lawyer: confirm plaza vs Tanti. *@
                 <strong class="text-on-surface">Ley aplicable y jurisdicción.</strong> Estos Términos se rigen por las leyes de la República Argentina. Para conflictos con consumidores en los términos de la Ley 24.240, será competente la justicia ordinaria del domicilio del consumidor, sin perjuicio de los procedimientos administrativos de Defensa del Consumidor. Para relaciones que no queden alcanzadas por esa ley, las partes se someten a los tribunales ordinarios de la Provincia de Córdoba, con asiento en la ciudad de Córdoba, sin perjuicio de normas imperativas en contrario.
@@ -582,5 +620,5 @@
     /// Internal draft id for the marketplace SaaS Terms body on this page (not MerchantAgreementDocuments).
     /// User-facing chrome must go through <see cref="MerchantAgreementVersionDisplay"/>.
     /// </summary>
-    private const string MarketplaceTermsDraftVersion = "2026-10-28-draft-legal2";
+    private const string MarketplaceTermsDraftVersion = "2026-11-14-draft-legal3";
 }

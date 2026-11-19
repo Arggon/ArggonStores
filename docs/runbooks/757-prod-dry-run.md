@@ -1,5 +1,9 @@
 # #757 — Read-only prod dry run (StockMovement double-count)
 
+> **Historical (2026-11).** The production database moved to Chile Central (ADR-0013); the
+> server/host values below are the pre-cutover ones. Current prod DB operations follow
+> [`postgres-chile-migration.md`](postgres-chile-migration.md).
+
 > **Gate:** do **not** run this against prod until Gonzalo gives an explicit OK through
 > Agent Lead. This page is the copy-paste path for that **read-only** dry run only.
 > The companion write (`757-stock-movement-double-count.backfill.sql`) is a **separate**

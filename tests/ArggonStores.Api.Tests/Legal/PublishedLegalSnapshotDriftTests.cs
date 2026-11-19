@@ -139,7 +139,7 @@ public class PublishedLegalSnapshotDriftTests
         }
 
         Assert.Equal(4, currentCount);
-        Assert.Equal(6, supersededCount);
-        Assert.Equal(10, seen.Count);
+        Assert.Equal(12, supersededCount);
+        Assert.Equal(16, seen.Count);
     }
 }

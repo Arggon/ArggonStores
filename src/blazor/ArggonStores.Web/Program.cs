@@ -65,6 +65,15 @@ try
             ["Features:Taxes:Enabled"] = taxesEnabledElement.GetBoolean() ? "true" : "false"
         });
     }
+
+    if (features.RootElement.TryGetProperty("withdrawalRequestsEnabled", out var withdrawalEnabledElement)
+        && withdrawalEnabledElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+    {
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Features:WithdrawalRequests:Enabled"] = withdrawalEnabledElement.GetBoolean() ? "true" : "false"
+        });
+    }
 }
 catch (HttpRequestException)
 {
@@ -122,6 +131,8 @@ builder.Services.AddScoped<IStoreInventoryClientService, StoreInventoryClientSer
 builder.Services.AddScoped<IStorePricingClientService, StorePricingClientService>();
 builder.Services.AddScoped<IMarketplaceClientService, MarketplaceClientService>();
 builder.Services.AddScoped<ISubscriptionBillingClient, SubscriptionBillingClient>();
+builder.Services.AddScoped<IReceptorBillingClient, ReceptorBillingClient>();
+builder.Services.AddScoped<IReceptorBillingState, ReceptorBillingState>();
 builder.Services.AddScoped<ICartState, PosCartState>();
 builder.Services.AddScoped<IPosQuickAddService, PosQuickAddService>();
 builder.Services.AddScoped<IProductService, ProductService>();
@@ -129,6 +140,7 @@ builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IStorefrontService, StorefrontService>();
+builder.Services.AddScoped<ArggonStores.Web.Services.Abstractions.IWithdrawalClient, ArggonStores.Web.Services.WithdrawalClient>();
 builder.Services.AddScoped<IStorefrontCartState, StorefrontCartState>();
 // Customer (shopper) session + address book (openspec add-customer-checkout-profile,
 // tasks 2.1/2.3). The raw HttpClient singleton (no auth handler) is shared with

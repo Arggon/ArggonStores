@@ -49,6 +49,7 @@ public class CatalogOwnershipUnitTests
         var unitOfWork = new Mock<IUnitOfWork>();
         var service = new ProductService(
             products.Object,
+            new Mock<IProductImageRepository>().Object,
             links.Object,
             new Mock<IStoreInventoryRepository>().Object,
             new Mock<IStoreProductPriceRepository>().Object,
@@ -180,6 +181,7 @@ public class CatalogOwnershipUnitTests
         categories.Setup(r => r.ExistsAsync(CategoryId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         var service = new ProductService(
             products.Object,
+            new Mock<IProductImageRepository>().Object,
             new Mock<IStoreProductRepository>().Object,
             new Mock<IStoreInventoryRepository>().Object,
             new Mock<IStoreProductPriceRepository>().Object,
@@ -222,6 +224,7 @@ public class CatalogOwnershipUnitTests
         categories.Setup(r => r.ExistsAsync(CategoryId, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         var service = new ProductService(
             products.Object,
+            new Mock<IProductImageRepository>().Object,
             new Mock<IStoreProductRepository>().Object,
             new Mock<IStoreInventoryRepository>().Object,
             new Mock<IStoreProductPriceRepository>().Object,

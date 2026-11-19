@@ -43,7 +43,7 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
     public CategorySiblingNameBackstopTests(PostgreSqlDatabaseFixture<CategorySiblingNameBackstopTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     private static readonly Guid TestStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000730");
@@ -51,6 +51,7 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
     public async Task InitializeAsync()
     {
         _managerClient = _factory.CreateClient();
+        _managerClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         await _fixture.ResetDatabaseAsync();
         await SeedTestDataAsync();
 
@@ -61,7 +62,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
     public async Task DisposeAsync()
     {
         _managerClient.Dispose();
-        await _factory.DisposeAsync();
     }
 
     // ── The backstop fires for direct database writes ─────────────────────────

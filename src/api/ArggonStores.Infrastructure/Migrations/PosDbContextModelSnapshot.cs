@@ -1007,6 +1007,88 @@ namespace ArggonStores.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.MonotributoTripwireAudit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("CapArs")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("CapLabel")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("EvaluationDateArt")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsAnnualized")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsProjection")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<decimal>("MetricValueArs")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("MonthsOfHistory")
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<decimal>("Ratio")
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<string>("Track")
+                        .IsRequired()
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)");
+
+                    b.Property<DateOnly>("WindowFromArt")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("WindowToArt")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAtUtc")
+                        .HasDatabaseName("IX_MonotributoTripwireAudits_CreatedAtUtc");
+
+                    b.HasIndex("EvaluationDateArt", "Track", "Level")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_MonotributoTripwireAudits_Day_Track_Level");
+
+                    b.ToTable("MonotributoTripwireAudits", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_CapArs", "\"CapArs\" > 0");
+
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Level", "\"Level\" IN ('none','watch','urgent','breach')");
+
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_MetricValueArs", "\"MetricValueArs\" >= 0");
+
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_MonthsOfHistory", "\"MonthsOfHistory\" IS NULL OR \"MonthsOfHistory\" >= 1");
+
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Ratio", "\"Ratio\" >= 0");
+
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Track", "\"Track\" IN ('recategorization','regime-exit','annualized-recategorization','annualized-regime-exit','projection-recategorization','projection-regime-exit')");
+
+                            t.HasCheckConstraint("CK_MonotributoTripwireAudits_Window", "\"WindowFromArt\" <= \"WindowToArt\"");
+                        });
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.OperationalPurgeAuthorization", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1137,6 +1219,75 @@ namespace ArggonStores.Infrastructure.Migrations
 
                             t.HasCheckConstraint("CK_OrderAttentionHistory_ResolvedBy", "(\"Event\" = 2) = (\"ResolvedBy\" IS NOT NULL)");
                         });
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.OrderWithdrawalRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BuyerEmail")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)");
+
+                    b.Property<string>("BuyerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ClaimCode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("InternalNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime>("MerchantResponseDeadlineAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<decimal?>("RefundedAmount")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("StoreId", "ClaimCode")
+                        .IsUnique();
+
+                    b.HasIndex("StoreId", "OrderId");
+
+                    b.ToTable("OrderWithdrawalRequests");
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.PaymentTransaction", b =>
@@ -1652,6 +1803,9 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<int?>("CbteTipo")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("CondicionIvaReceptorId")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1923,6 +2077,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasColumnType("smallint")
                         .HasDefaultValue((short)2);
 
+                    b.Property<bool>("Perishable")
+                        .HasColumnType("boolean");
+
                     b.Property<decimal>("TaxRate")
                         .HasColumnType("decimal(18,4)");
 
@@ -1945,6 +2102,40 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.ToTable("Products", t =>
                         {
                             t.HasCheckConstraint("CK_Products_OwnerType_OwnerStoreId", "(\"OwnerType\" = 1 AND \"OwnerStoreId\" IS NOT NULL) OR (\"OwnerType\" = 2 AND \"OwnerStoreId\" IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.ProductImage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("ProductImages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductImages_SortOrder", "\"SortOrder\" >= 0 AND \"SortOrder\" < 8");
                         });
                 });
 
@@ -2315,6 +2506,30 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<string>("Phone")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<int?>("ReceptorCondicionIvaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReceptorConditionKey")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("ReceptorDocNro")
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)");
+
+                    b.Property<int?>("ReceptorDocTipo")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ReceptorName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("ReceptorProfileVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ReceptorUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Subdomain")
                         .IsRequired()
@@ -3255,9 +3470,15 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<Guid?>("FiscalDocumentId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateOnly?>("InvoiceDateOverride")
+                        .HasColumnType("date");
+
                     b.Property<string>("LastErrorCode")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("ReceptorRequeuedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -3276,6 +3497,10 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("AuthorizedPaymentId")
                         .IsUnique()
                         .HasDatabaseName("UQ_SubscriptionInvoiceHooks_AuthorizedPaymentId");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("IX_SubscriptionInvoiceHooks_NeedsReceptor")
+                        .HasFilter("\"Status\" = 3");
 
                     b.HasIndex("StoreId");
 
@@ -3664,6 +3889,15 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.OrderWithdrawalRequest", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.EcommerceOrder", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.PaymentTransaction", b =>
                 {
                     b.HasOne("ArggonStores.Domain.Entities.EcommerceOrder", "Order")
@@ -3781,6 +4015,15 @@ namespace ArggonStores.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.ProductImage", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.ProductPriceHistory", b =>

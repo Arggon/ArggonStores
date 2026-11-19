@@ -12,4 +12,10 @@ public interface ICustomerRepository : IRepository<Customer>
 
     /// <summary>Inserts a new saved address (explicit Added state; the address has a client-generated key).</summary>
     Task AddAddressAsync(CustomerAddress address, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes every saved address of the customer (account-deletion anonymization, #742).
+    /// Set-based delete so the tracked aggregate does not need to load them first.
+    /// </summary>
+    Task RemoveAddressesAsync(Guid customerId, CancellationToken cancellationToken = default);
 }

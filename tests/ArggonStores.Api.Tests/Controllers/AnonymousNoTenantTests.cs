@@ -45,13 +45,14 @@ public class AnonymousNoTenantTests
         await _fixture.ResetDatabaseAsync();
         await SeedSharedAsync();
 
-        _factory = new ProductionTenantTestFactory(
+        _factory = _fixture.GetOrCreateFactory("default", () => new ProductionTenantTestFactory(
             _fixture.ConnectionString,
             configureConfiguration: config =>
             {
                 config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Billing:SubscriptionsEnabled"] = "true",
+                    ["MerchantAgreement:Published"] = "true",
                     ["MercadoPagoApplication:ClientId"] = "APP_ID_TEST",
                     ["MercadoPagoApplication:ClientSecret"] = "APP_SECRET_TEST",
                     ["MercadoPagoApplication:RedirectUri"] =
@@ -60,14 +61,13 @@ public class AnonymousNoTenantTests
                     ["MercadoPagoApplication:OAuthSuccessRedirectUri"] = "http://localhost/success",
                     ["MercadoPagoApplication:OAuthFailureRedirectUri"] = "http://localhost/failure",
                 });
-            });
+            }));
         _client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
     }
 
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]

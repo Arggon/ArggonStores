@@ -1,3 +1,4 @@
+using ArggonStores.Application.Billing.Receptor;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
@@ -135,14 +136,15 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         }
 
         var receiver = context.Receiver;
-        if (receiver is null)
+        if (receiver is null || receiver.CondicionIvaReceptorId <= 0)
         {
-            // Receiver docs are required before any Factura C (receptor-doc leaf, fail-closed).
+            // Receiver docs + CondicionIVAReceptorId are required before any Factura C, in manual
+            // and automated mode (task-974-receptor-doc-required, fail-closed).
             _logger.LogWarning(
-                "Store {StoreId} has no billing CUIT/IVA condition; hook {HookId} fails closed",
+                "Store {StoreId} has no complete receptor profile (CUIT/DNI + IVA condition); hook {HookId} fails closed",
                 claim.StoreId,
                 claim.HookId);
-            return await FailAsync(claim, ErrorReceiverCuitMissing, cancellationToken);
+            return await ParkNeedsReceptorAsync(claim, ErrorReceiverCuitMissing, cancellationToken);
         }
 
         var fiscalYearEnd = new DateOnly(now.Year, 12, 31);
@@ -211,6 +213,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
             retainUntil,
             now,
             PlatformSubscriptionInvoiceStatus.PendingManual);
+        invoice.SnapshotReceptorConditionId(receiver.CondicionIvaReceptorId);
 
         if (!await _store.TryAddAsync(invoice, cancellationToken))
         {
@@ -241,7 +244,25 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
     {
         var cbteTipo = issuer.DefaultCbteTipo;
         var ptoVta = issuer.ActivePointOfSale;
-        var cbteFch = DateOnly.FromDateTime(claim.CreatedAtUtc);
+        // C1/C2/C3: ART business date, official window, and AFIP error 10016 (max with last
+        // authorized date for this PtoVta/CbteTipo from our invoices). Park with no ARCA call
+        // when the resolved date is outside the window. An audited #1266 ops re-date replaces the
+        // CreatedAt-derived ART date as the basis; the worker re-checks the window before claiming,
+        // so this is a second, independent gate.
+        var basisDate = claim.InvoiceDateOverride ?? PlatformCbteFchWindow.ToIssueDate(claim.CreatedAtUtc);
+        var lastAuthorizedDate = await _store.GetLastAuthorizedCbteFchAsync(
+            issuer.Id, issuer.Environment.ToString(), ptoVta, cbteTipo, cancellationToken);
+        var resolved = PlatformCbteFchWindow.ResolveIssueDate(basisDate, lastAuthorizedDate, now);
+        if (resolved is not { } cbteFch)
+        {
+            _logger.LogWarning(
+                "Invoice outbox: hook {HookId} store {StoreId} resolved CbteFch is outside the window; parked {Code} (no ARCA call)",
+                claim.HookId,
+                claim.StoreId,
+                PlatformCbteFchWindow.ErrorOutsideCbteFchWindow);
+            return await ParkNeedsReceptorAsync(
+                claim, PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, cancellationToken);
+        }
 
         long lastAuthorized;
         try
@@ -291,6 +312,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
 
         // Persist the reserved number BEFORE the ARCA call (design-974 §5.1 step 4) so a crash
         // or timeout can be reconciled against the same number instead of allocating a new one.
+        invoice.SnapshotReceptorConditionId(receiver.CondicionIvaReceptorId);
         invoice.AssignNumber(cbteTipo, ptoVta, cbteNro, now);
 
         if (!await _store.TryAddAsync(invoice, cancellationToken))
@@ -320,7 +342,8 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
             FchVtoPago: cbteFch,
             ReceiverDocTipo: int.TryParse(receiver.DocTipo, out var docTipo) ? docTipo : null,
             ReceiverDocNro: long.TryParse(receiver.DocNro, out var docNro) ? docNro : null,
-            AssociatedOriginal: null);
+            AssociatedOriginal: null,
+            CondicionIvaReceptorId: receiver.CondicionIvaReceptorId);
 
         PlatformCaeRequestResult result;
         try
@@ -616,6 +639,23 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
     {
         await _outbox.MarkFailedAsync(claim.HookId, errorCode, cancellationToken);
         return PlatformInvoicingProcessOutcome.Failed;
+    }
+
+    private async Task<PlatformInvoicingProcessOutcome> ParkNeedsReceptorAsync(
+        PlatformSubscriptionInvoiceHookClaim claim,
+        string errorCode,
+        CancellationToken cancellationToken)
+    {
+        var parked = await _outbox.MarkNeedsReceptorAsync(
+            claim.HookId,
+            claim.StoreId,
+            errorCode,
+            claim.LeaseUntilUtc,
+            cancellationToken);
+        // CAS miss: another worker already issued, failed, re-leased, or parked this hook.
+        return parked
+            ? PlatformInvoicingProcessOutcome.ParkedForReview
+            : PlatformInvoicingProcessOutcome.Ignored;
     }
 
     private (string? QrJson, string? QrUrl) TryBuildQr(

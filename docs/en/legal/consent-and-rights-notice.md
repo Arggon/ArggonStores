@@ -46,7 +46,7 @@ Refusal to supply required data prevents completing registration, an order, or s
 2. accepts the [Terms of Service](/terms) (contractual relationship);
 3. **only if** a purpose requires specific consent (e.g. Platform marketing or an international transfer based solely on consent), ticks a **separate**, unchecked box with that purpose's text.
 
-Purposes necessary to provide the service and meet legal duties are disclosed in `/privacy` and are not conditioned on a single generic “consent”. ArggonStores does **not** seek Platform marketing consent toward Merchant customers today (Annex A). A single “I accept Privacy and Terms” tick must **not** be the sole art. 5 consent for the Brazil South transfer.
+Purposes necessary to provide the service and meet legal duties are disclosed in `/privacy` and are not conditioned on a single generic “consent”. ArggonStores does **not** seek Platform marketing consent toward Merchant customers today (Annex A). A single “I accept Privacy and Terms” tick must **not** be the sole art. 5 consent for the Brazil South (application/containers) and Chile Central (database, ADR-0013) transfers.
 
 3.3. Consent for other purposes (e.g. Platform marketing to the Merchant's customers) is **not** sought today; Annex A states those data are not used for unrelated Platform marketing.
 
@@ -70,8 +70,8 @@ Merchant data export promised in Terms still has **no endpoint/UI on `dev`** (#1
 
 - **Stores** involved in an order (data needed to fulfil it).
 - **Mercado Pago** (payments and subscription preapproval); no PAN/CVV on ArggonStores infra.
-- **Microsoft Azure**, production region **Brazil South**. Brazil is not an AAIP adequate country. The art. 12 transfer is covered by contractual clauses under Disp. **60-E/2016** Annex II and/or AAIP Res. **198/2023**, plus Microsoft's DPA, once executed by counsel (**TODO lawyer / prod blocker:** execute; if the contract differs from the model, present to AAIP within 30 calendar days).
-  - **Merchant end-customers** (POS / storefront): Merchant (controller) → ArggonStores (processor, Annex A) → Azure Brazil South (sub-processor); the Merchant authorizes that path via the DPA.
+- **Microsoft Azure**, production regions **Brazil South** (application/containers) and **Chile Central** (PostgreSQL database, ADR-0013). Neither Brazil nor Chile is an AAIP adequate country. The art. 12 transfer is covered by contractual clauses under Disp. **60-E/2016** Annex II and/or AAIP Res. **198/2023**, plus Microsoft's DPA, once executed by counsel (**TODO lawyer / prod blocker:** execute; if the contract differs from the model, present to AAIP within 30 calendar days).
+  - **Merchant end-customers** (POS / storefront): Merchant (controller) → ArggonStores (processor, Annex A) → Azure Brazil South (application/containers) / Chile Central (database) (sub-processor); the Merchant authorizes that path via the DPA.
   - **Platform-own databases** (marketplace shoppers, store staff, SaaS billing): the CUIT holder (controller) transfers to Azure under the Platform's own clauses / Microsoft DPA; the Merchant Annex A does **not** by itself cover that path.
 
 See the [inventory](personal-data-inventory.md). Geo-redundant backup: **not enabled** (#940).

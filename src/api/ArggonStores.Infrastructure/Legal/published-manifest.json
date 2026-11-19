@@ -7,7 +7,8 @@
     "sha": "e2ce121b45e5a61ac54481c65842a212d2f50e1d745a1f235d859fedc62ec903",
     "file": "es-AR_terms_2026-11-02-draft-3.md",
     "id": "29802e00-85ff-598f-9dfd-d898b1b9ffce",
-    "bytes": 6347
+    "bytes": 6347,
+    "superseded": true
   },
   {
     "name": "Dpa",
@@ -17,7 +18,8 @@
     "sha": "73e35f017c10e9a3fccc618c11dc4875625008e864abd59b8c32b10222de7a16",
     "file": "es-AR_dpa_2026-10-31-draft-2.md",
     "id": "d88f4a96-9e5c-52a5-b595-5fbe0aba79c2",
-    "bytes": 14637
+    "bytes": 14637,
+    "superseded": true
   },
   {
     "name": "Terms",
@@ -27,7 +29,8 @@
     "sha": "e5200f1138d29d4616cda921b2d4196b0b8063f579fa73fc503603a417fb4091",
     "file": "en_terms_2026-11-02-draft-3.md",
     "id": "57a621c0-b1ed-5059-9200-ca4dfb2dd881",
-    "bytes": 5662
+    "bytes": 5662,
+    "superseded": true
   },
   {
     "name": "Dpa",
@@ -37,7 +40,8 @@
     "sha": "a75c081f7031098b6490cbb5f2ec87d4ef52538d3794700ac091253333a13069",
     "file": "en_dpa_2026-10-31-draft-2.md",
     "id": "406834b0-722e-5503-a3dc-662edc4e3a09",
-    "bytes": 12682
+    "bytes": 12682,
+    "superseded": true
   },
   {
     "name": "Terms",
@@ -104,5 +108,67 @@
     "id": "9a1e5050-74f3-58cd-a37b-a87e0269c365",
     "bytes": 5795,
     "superseded": true
+  },
+  {
+    "name": "Dpa",
+    "dtype": 2,
+    "locale": "es-AR",
+    "version": "2026-11-12-draft-3",
+    "sha": "a0f3e92a990b5d3d072e3cc93f5f519e26ff1edaa96dd8991152b42c9e1bde72",
+    "file": "es-AR_dpa_2026-11-12-draft-3.md",
+    "id": "25335414-5434-4ca5-a488-78b9637f7770",
+    "bytes": 14905,
+    "superseded": true
+  },
+  {
+    "name": "Dpa",
+    "dtype": 2,
+    "locale": "en",
+    "version": "2026-11-12-draft-3",
+    "sha": "2a38518d6a050ae58099b75730596d0d0a5718a37bf683b5cec39af95c7fdec6",
+    "file": "en_dpa_2026-11-12-draft-3.md",
+    "id": "df441d39-d8a7-4ef2-9766-285880d78cd9",
+    "bytes": 12926,
+    "superseded": true
+  },
+  {
+    "name": "Dpa",
+    "dtype": 2,
+    "locale": "es-AR",
+    "version": "2026-11-13-draft-4",
+    "sha": "9afc2d9200ae1fdb4a119bbd95b7c97c81a30a086392e6acb47856d6a02c2830",
+    "file": "es-AR_dpa_2026-11-13-draft-4.md",
+    "id": "9e9fddba-0dca-4966-afdd-7a3850ceb366",
+    "bytes": 17157
+  },
+  {
+    "name": "Dpa",
+    "dtype": 2,
+    "locale": "en",
+    "version": "2026-11-13-draft-4",
+    "sha": "7a3c6558972debc6a3d3d622f80b79f2a845705fb937c5320f76c80164209f2f",
+    "file": "en_dpa_2026-11-13-draft-4.md",
+    "id": "11abfa58-1de7-4f2b-90a9-d5f7707bc88e",
+    "bytes": 15083
+  },
+  {
+    "name": "Terms",
+    "dtype": 1,
+    "locale": "es-AR",
+    "version": "2026-11-14-draft-4",
+    "sha": "e0bb7a2bfc555e1fec19cedd877273a390e1877cbd8b84de78eb2b02cd05e36a",
+    "file": "es-AR_terms_2026-11-14-draft-4.md",
+    "id": "8afa2c92-6a74-49e2-8476-2aa0585459dc",
+    "bytes": 7996
+  },
+  {
+    "name": "Terms",
+    "dtype": 1,
+    "locale": "en",
+    "version": "2026-11-14-draft-4",
+    "sha": "6519770498c29aa0e98a9e9bb3c52355b5fae67ad8fc3cb06cbea02662d04e48",
+    "file": "en_terms_2026-11-14-draft-4.md",
+    "id": "5512f490-2986-4a45-b867-11fc04b9265a",
+    "bytes": 7134
   }
 ]

@@ -9,14 +9,14 @@
 #
 # Auth: same as apply-migrations.sh (AzureCLI@2 session, Entra token as password, admin name looked
 # up by the token's oid). The token only lives in PGPASSWORD for the psql child; never argv/logs.
-# Inputs: AZURE_RESOURCE_GROUP (required), PG_SERVER (default postgres-zte5gyclyjcfe),
+# Inputs: AZURE_RESOURCE_GROUP (required), PG_SERVER (default postgres-cl-arggonstores),
 # PG_DATABASE (default stores). Test seams (scripts/tests/check-table-owners.test.sh): AZ, PSQL.
 # Exit codes: 0 all owned by the migrator, 1 query failed, 2 usage, 3 auth failed, 4 owner mismatch.
 set -euo pipefail
 set +x
 AZ="${AZ:-az}"; PSQL="${PSQL:-psql}"
 : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
-PG_SERVER="${PG_SERVER:-postgres-zte5gyclyjcfe}"
+PG_SERVER="${PG_SERVER:-postgres-cl-arggonstores}"
 PG_DATABASE="${PG_DATABASE:-stores}"
 [[ "$PG_SERVER" =~ ^[a-z0-9-]+$ ]] || { echo "##vso[task.logissue type=error]PG_SERVER is invalid: use the Azure server name (lowercase letters, digits, '-')." >&2; exit 2; }
 [[ "$PG_DATABASE" =~ ^[A-Za-z0-9_]+$ ]] || { echo "##vso[task.logissue type=error]PG_DATABASE is invalid: use letters, digits or '_'." >&2; exit 2; }
@@ -45,7 +45,10 @@ SELECT tableowner || '|' || tablename FROM pg_catalog.pg_tables
  ORDER BY tableowner, tablename;
 COMMIT;"
 set +e
-out="$(PGPASSWORD="$token" PGSSLMODE=require PGCONNECT_TIMEOUT=20 PGOPTIONS="-c statement_timeout=30000" \
+# Prefix assignments keep the token off argv. Drop SSL_CERT_FILE / SSL_CERT_DIR so
+# OpenSSL cannot redirect the trust store under sslrootcert=system (same as run_psql).
+out="$(PGPASSWORD="$token" PGSSLMODE=verify-full PGSSLROOTCERT=system PGCONNECT_TIMEOUT=20 PGOPTIONS="-c statement_timeout=30000" \
+  env -u SSL_CERT_FILE -u SSL_CERT_DIR \
   "$PSQL" -X -q -A -t -v ON_ERROR_STOP=1 -h "$PG_SERVER.postgres.database.azure.com" -p 5432 -U "$user" -d "$PG_DATABASE" -c "$sql" 2>&1)"
 rc=$?
 set -e

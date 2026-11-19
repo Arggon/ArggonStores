@@ -14,6 +14,8 @@ public sealed class SubscriptionInvoiceHookConfiguration : IEntityTypeConfigurat
         entity.Property(h => h.AmountArs).HasColumnType("numeric(18,2)");
         entity.Property(h => h.Status).HasConversion<int>();
         entity.Property(h => h.LastErrorCode).HasMaxLength(64);
+        entity.Property(h => h.ReceptorRequeuedAt);
+        entity.Property(h => h.InvoiceDateOverride);
 
         entity.HasIndex(h => h.AuthorizedPaymentId)
             .IsUnique()
@@ -21,6 +23,10 @@ public sealed class SubscriptionInvoiceHookConfiguration : IEntityTypeConfigurat
         entity.HasIndex(h => h.UpdatedAt)
             .HasFilter("\"Status\" = 0")
             .HasDatabaseName("IX_SubscriptionInvoiceHooks_Pending");
+        // #1266 ops list/summary read only parked rows, oldest first.
+        entity.HasIndex(h => h.CreatedAt)
+            .HasFilter("\"Status\" = 3")
+            .HasDatabaseName("IX_SubscriptionInvoiceHooks_NeedsReceptor");
 
         entity.HasOne<Store>()
             .WithMany()

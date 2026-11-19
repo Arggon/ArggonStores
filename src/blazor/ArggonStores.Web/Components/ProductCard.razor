@@ -28,8 +28,27 @@ else
     // Rendered once, hosted either bare or inside the link wrapper.
     private RenderFragment CardContent => @<Card Radius="card" Hover="false" Class="h-full p-5 sm:p-8 border-none">
         <article data-testid="storefront-product-@Product.Id" class="h-full">
-            <div class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/5 text-4xl">
-                @ProductEmoji.GetEmoji(Product.Name, Product.CategoryName)
+            @* Card media area (spec-product-images-147): the primary image fills a
+               full-width 4:3 block above the identity, so a seller's photo is actually
+               visible in the storefront listing. A product without images renders the
+               ProductEmoji placeholder inside the same block, which keeps every card in
+               the grid the same height. *@
+            <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
+                 data-testid="storefront-product-media-@Product.Id">
+                @if (PrimaryImage is not null)
+                {
+                    <img src="@PrimaryImage.Url"
+                         alt="@Product.Name"
+                         loading="lazy"
+                         data-testid="storefront-product-image-@Product.Id"
+                         class="h-full w-full object-cover" />
+                }
+                else
+                {
+                    <div class="flex h-full w-full items-center justify-center text-5xl">
+                        @ProductEmoji.GetEmoji(Product.Name, Product.CategoryName)
+                    </div>
+                }
             </div>
             <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
             @if (!string.IsNullOrWhiteSpace(Product.Description))
@@ -38,6 +57,14 @@ else
             }
             @* Real stock (task-storefront-stock-reservation) instead of the old
                Description ?? "Disponible" placeholder, which said nothing about stock. *@
+            @if (Product.Perishable)
+            {
+                <p data-testid="storefront-perishable-@Product.Id"
+                   class="text-xs text-on-surface-variant/80 flex items-center gap-1">
+                    <span class="material-symbols-outlined text-sm text-on-surface-variant/70">info</span>
+                    Producto perecedero: no aplica el derecho de arrepentimiento (Disp. 954/2025 art. 3.d).
+                </p>
+            }
             <p class="text-sm font-medium @(Product.InStock ? "text-primary" : "text-on-surface-variant")" data-testid="storefront-stock-@Product.Id">
                 @StorefrontStockLabel.For(Product.InStock ? Product.AvailableStock : 0, Product.UnitType)
             </p>

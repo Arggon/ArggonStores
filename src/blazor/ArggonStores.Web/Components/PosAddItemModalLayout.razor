@@ -7,6 +7,9 @@
        close-after-confirm flow; bUnit's synchronous renders and mocked OnChange
        never interleave, so only a browser smoke reproduces it). *@
     var product = Product;
+    // Fallback identity for a product without images: its first letter, the POS
+    // placeholder this modal has always shown (spec-product-images-147).
+    var initialLetter = string.IsNullOrEmpty(product.Name) ? "?" : product.Name.Substring(0, 1);
     <div id="@ModalId" class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
          data-testid="pos-item-modal-backdrop"
          @onclick="OnCancel">
@@ -24,11 +27,13 @@
             @* Mobile compact header *@
             <div class="md:hidden flex flex-col items-start gap-4 p-4">
                 <div class="relative shrink-0 mx-auto">
-                    <div class="w-64 h-32 rounded-lg flex items-center justify-center bg-gradient-to-br from-primary-fixed to-surface-container">
-                        <span class="text-3xl font-black text-primary/20 uppercase">
-                            @(string.IsNullOrEmpty(product.Name) ? "?" : product.Name.Substring(0, 1))
-                        </span>
-                    </div>
+                    <ProductImageCarousel Images="@product.Images" Alt="@product.Name" Class="w-64 h-32 rounded-lg" Compact="true">
+                        <Fallback>
+                            <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary-fixed to-surface-container">
+                                <span class="text-3xl font-black text-primary/20 uppercase">@initialLetter</span>
+                            </div>
+                        </Fallback>
+                    </ProductImageCarousel>
                 </div>
                 <div class="min-w-0 flex-1">
                     <span class="text-primary font-headline text-[10px] font-bold uppercase tracking-widest">
@@ -57,11 +62,13 @@
 
             @* Desktop image column *@
             <div class="hidden md:block relative md:w-1/2 aspect-square shrink-0 bg-surface-container">
-                <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary-fixed to-surface-container">
-                    <span class="text-9xl font-black text-primary/20 uppercase">
-                        @(string.IsNullOrEmpty(product.Name) ? "?" : product.Name.Substring(0, 1))
-                    </span>
-                </div>
+                <ProductImageCarousel Images="@product.Images" Alt="@product.Name" Class="w-full h-full">
+                    <Fallback>
+                        <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary-fixed to-surface-container">
+                            <span class="text-9xl font-black text-primary/20 uppercase">@initialLetter</span>
+                        </div>
+                    </Fallback>
+                </ProductImageCarousel>
                 <div class="absolute top-4 left-4">
                     @if (InStock)
                     {

@@ -112,6 +112,10 @@ ARGS='auth-read evil.io/x?' IN="$MARK" MUST='FQDN is invalid' MUSTNOT='^curl' ch
 ARGS="anon-api api.example.io" MUST='-> 401' check "anon-api: 401 passes" 0 CODE=401
 grep -q -- '-X GET https://api.example.io/api/products?page=1&pageSize=1' "$T/log" && ok "anon-api: GET /api/products" || ko "anon-api: url"
 grep -qE -- 'Authorization| -d | --data|-H @-' "$T/log" && ko "anon-api: sends credentials or a body" || ok "anon-api: no credentials, no body"
+# Zero-percent rollout (deploy-prod.sh API_REVISION_ROLLOUT=labeled): before the shift a failure must
+# not claim the new version is live.
+ARGS="anon-api api.example.io" MUST='previous revision keeps 100% of traffic, nothing to roll back' MUSTNOT='already live' check "rollout at 0%: failure hint says the previous revision keeps 100%" 1 CODE=200 SMOKE_REVISION_AT_ZERO=1
+ARGS="anon-api api.example.io" MUST='already live' check "default: failure hint says the new version is live" 1 CODE=200
 ARGS="anon-api api.example.io" MUST='SPA fallback.*section 8' check "anon-api: 200 (fallback or auth off) fails with rollback hint" 1 CODE=200
 ARGS="anon-api api.example.io" MUST='HTTP 502' check "anon-api: 5xx fails" 1 CODE=502
 ARGS="anon-api api.example.io" MUST='HTTP 000' check "anon-api: no answer fails" 1 CODE=000

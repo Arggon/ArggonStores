@@ -1,21 +1,45 @@
 <!DOCTYPE html>
-<html lang="en" class="scroll-smooth">
+<html lang="es-AR" class="scroll-smooth">
 
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#1a6fff" />
-    <meta name="description" content="ArggonStores — Punto de Venta y E-commerce" />
-    <meta property="og:title" content="ArggonStores POS" />
-    <meta property="og:description" content="Plataforma de punto de venta y e-commerce para tiendas de abarrotes" />
+    <meta name="description" content="Descubrí tiendas locales y comprá en varias desde un solo lugar. ArggonStores, el marketplace de comercios de barrio." />
+    <title>ArggonStores — Tu mercado, en un solo lugar</title>
+
+    <!-- Search/social identity (task-arggonstores-com-seo-pwa). This origin must match
+         PUBLIC_ORIGIN in js/canonical-host.js. LIMITATION: the SWA serves this one static
+         shell for every route (no prerender/SSR), so canonical/og:url point at the
+         storefront landing for all public pages; per-route canonical/og:url needs
+         prerender and is a documented follow-up. Keep the script-element set untouched —
+         the payment-page script inventory test pins it exactly. -->
+    <link rel="canonical" href="https://arggonstores.com/marketplace" />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://arggonstores.com/marketplace" />
+    <meta property="og:title" content="ArggonStores — Tu mercado, en un solo lugar" />
+    <meta property="og:description" content="Descubrí tiendas locales y comprá en varias desde un solo lugar. ArggonStores, el marketplace de comercios de barrio." />
+    <meta property="og:site_name" content="ArggonStores" />
+    <meta property="og:locale" content="es_AR" />
+    <meta property="og:image" content="https://arggonstores.com/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="ArggonStores — Tu mercado, en un solo lugar" />
     <meta name="twitter:card" content="summary_large_image" />
-    <title>ArggonStores POS</title>
+    <meta name="twitter:title" content="ArggonStores — Tu mercado, en un solo lugar" />
+    <meta name="twitter:description" content="Descubrí tiendas locales y comprá en varias desde un solo lugar. ArggonStores, el marketplace de comercios de barrio." />
+    <meta name="twitter:image" content="https://arggonstores.com/og-image.png" />
     <base href="/" />
+    <!-- Canonical host redirect switch: empty = off. Set to "on" only by the prod deploy when
+         PUBLIC_ORIGIN is set (scripts/deploy/set-canonical-origin.sh); target and host are
+         hard-coded in js/canonical-host.js. Must stay before every other script. -->
+    <meta name="arggon-canonical-redirect" content="" />
+    <script src="js/canonical-host.js"></script>
     <link rel="preload" href="fonts/material-symbols-outlined.woff2?v=adced8e0" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="css/app.css?v=20261016b" />
     <script src="js/iconFont.js?v=20261016b" defer></script>
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20260607" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link rel="manifest" href="manifest.json" />
 </head>
 

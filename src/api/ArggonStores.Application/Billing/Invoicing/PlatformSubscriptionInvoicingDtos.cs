@@ -18,7 +18,12 @@ public sealed record PlatformCaeRequest(
     DateOnly? FchVtoPago,
     int? ReceiverDocTipo,
     long? ReceiverDocNro,
-    PlatformAssociatedComprobante? AssociatedOriginal);
+    PlatformAssociatedComprobante? AssociatedOriginal,
+    // ARCA manual v4.8 CondicionIVAReceptorId (RG 5616): mandatory from 01/12/2026 (error 10246).
+    // Resolved from FEParamGetCondicionIvaReceptor(ClaseCmp="C") / the contador-signed seed.
+    // Security: nullable only for legacy call sites. Any future CAE path must fail closed when
+    // this is null, and any adapter that serializes the receptor Name must XML-escape it.
+    int? CondicionIvaReceptorId);
 
 /// <summary>Associated original comprobante for a nota de crédito (RG 4540 <c>CbtesAsoc</c>).</summary>
 public sealed record PlatformAssociatedComprobante(int Tipo, int PtoVta, long Nro);

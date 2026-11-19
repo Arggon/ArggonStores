@@ -20,9 +20,17 @@ PRH=2222222222222222222222222222222222222222
 OTHER=3333333333333333333333333333333333333333
 expect() {
   local name="$1" reason="$2" want="$3" sha="${4-$PRH}" parents="${5-$BASE $PRH}" got
-  got="$(bash "$classify" "$reason" "$sha" "$parents" | tr '\n' ' ' | sed 's/ $//')"
+  # `expect` pins web/gate/tests; the format line is asserted by expect_format below.
+  got="$(bash "$classify" "$reason" "$sha" "$parents" | sed '/^format=/d' | tr '\n' ' ' | sed 's/ $//')"
   if [ "$got" = "$want" ]; then pass=$((pass + 1)); echo "ok   $name"
   else fail=$((fail + 1)); echo "FAIL $name: want '$want', got '$got'"; fi
+}
+# expect_format NAME REASON EXPECTED [PR_SHA HEAD_PARENTS] < paths
+expect_format() {
+  local name="$1" reason="$2" want="$3" sha="${4-$PRH}" parents="${5-$BASE $PRH}" got
+  got="$(bash "$classify" "$reason" "$sha" "$parents" | sed -n 's/^format=//p')"
+  if [ "$got" = "$want" ]; then pass=$((pass + 1)); echo "ok   $name"
+  else fail=$((fail + 1)); echo "FAIL $name: want format=$want, got format=$got"; fi
 }
 
 board() { local i; for ((i = 0; i < $1; i++)); do echo "ArggonManager/epic-$i/story-$i/task-some-long-name-$i.md"; done; }
@@ -63,6 +71,19 @@ expect "guard: unexpanded ADO macro as sha"       $R "web=false gate=false tests
 expect "guard: no parents given"                  $R "web=false gate=false tests=true" "$PRH" "" < <(board 3)
 expect "guard: old 1-arg call fails closed"       $R "web=false gate=false tests=true" "" "" < <(board 3)
 expect "guard: web/gate unaffected"               $R "web=true gate=true tests=true" "$PRH" "$BASE" < <(echo azure-pipelines.yml)
+
+# Format gate (task-ci-trim-fixed-ci-overhead): only C#/build-config paths can drift.
+expect_format "format: code change needs the gate"      $R true  < <(code 1)
+expect_format "format: scripts-only PR skips the gate"  $R false < <(echo scripts/ci/classify-changes.sh)
+expect_format "format: docs-only PR skips the gate"     $R false < <(echo docs/readme.md)
+expect_format "format: board-only PR skips the gate"    $R false < <(board 3)
+expect_format "format: razor-only change skips the gate" $R false < <(echo src/blazor/ArggonStores.Web/Pages/Home.razor)
+expect_format "format: empty diff needs the gate"       $R true  < /dev/null
+expect_format "format: non-PR build needs the gate"     IndividualCI true < <(echo scripts/ci/classify-changes.sh)
+expect_format "format: .editorconfig needs the gate"    $R true  < <(echo .editorconfig)
+expect_format "format: global.json needs the gate"      $R true  < <(echo global.json)
+expect_format "format: Directory.Packages.props"        $R true  < <(echo Directory.Packages.props)
+expect_format "format: guard failure needs the gate"    $R true "$PRH" "$BASE" < <(echo scripts/ci/classify-changes.sh)
 
 echo
 echo "classify-changes: $pass passed, $fail failed"

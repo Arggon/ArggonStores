@@ -69,7 +69,7 @@ public static class ServiceCollectionExtensions
         }
 
         // ADR-0008 / #1006 S1: scoped tenant source for request and background scopes.
-        services.AddScoped<ITenantContext, TenantContext>();
+        services.AddTenantContext();
 
         services.AddDistributedMemoryCache();
         services.AddRepositories();
@@ -84,6 +84,17 @@ public static class ServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// ADR-0008 / #1006: scoped <see cref="TenantContext"/> used by the API host and the
+    /// DbScripts host, so the implementation and lifetime cannot drift. It starts unset
+    /// (no store, not platform).
+    /// </summary>
+    public static IServiceCollection AddTenantContext(this IServiceCollection services)
+    {
+        services.AddScoped<ITenantContext, TenantContext>();
+        return services;
+    }
+
     public static IServiceCollection AddSecurityServices(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -95,6 +106,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITokenGenerator, JwtTokenGenerator>();
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
         services.AddScoped<ICustomerAccountService, CustomerAccountService>();
+        services.AddScoped<ArggonStores.Application.Orders.IWithdrawalService, ArggonStores.Application.Orders.WithdrawalService>();
 
         // Data Protection key ring for per-store credential encryption at rest. ACA containers
         // have an ephemeral filesystem, so the key ring is persisted to Azure Blob Storage and
@@ -142,12 +154,18 @@ public static class ServiceCollectionExtensions
     {
         // Repositories
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IProductImageRepository, ProductImageRepository>();
         services.AddScoped<IPlatformAuditRepository, PlatformAuditRepository>();
+        // #1266 ops visibility/resolution for parked platform invoice hooks.
+        services.AddScoped<ArggonStores.Application.Billing.Invoicing.Ops.IPlatformInvoiceOpsRepository,
+            ArggonStores.Infrastructure.Billing.Invoicing.PlatformInvoiceOpsRepository>();
+        services.AddScoped<IMonotributoTripwireAuditRepository, MonotributoTripwireAuditRepository>();
         services.AddScoped<ISaleRepository, SaleRepository>();
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IStoreRepository, StoreRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
+        services.AddScoped<IWithdrawalRequestRepository, WithdrawalRequestRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();

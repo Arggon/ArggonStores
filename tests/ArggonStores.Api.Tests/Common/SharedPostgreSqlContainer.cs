@@ -94,6 +94,25 @@ public static class SharedPostgreSqlContainer
     }
 
     /// <summary>
+    /// Connection string for the template-database plumbing: no connection pooling (the
+    /// migrated template must have zero sessions while it is cloned) and a generous
+    /// command timeout (the one-time migration of the template can take a few seconds).
+    /// </summary>
+    internal static string GetUnpooledConnectionString(string databaseName)
+    {
+        var builder = new DbConnectionStringBuilder
+        {
+            ConnectionString = Container.GetConnectionString(),
+            ["Database"] = databaseName,
+            ["Pooling"] = "false",
+            ["Timeout"] = "30",
+        };
+        // Maximum Pool Size is meaningless with Pooling=false; keep the string minimal.
+        builder.Remove("Maximum Pool Size");
+        return builder.ConnectionString;
+    }
+
+    /// <summary>
     /// Registers one fixture/class as a user of the shared container. Pair with
     /// exactly one <see cref="ReleaseAsync"/> when that fixture/class finishes.
     /// Count updates run under <see cref="Gate"/> so they serialize with detach.

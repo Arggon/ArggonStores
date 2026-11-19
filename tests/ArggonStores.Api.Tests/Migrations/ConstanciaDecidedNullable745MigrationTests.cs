@@ -13,6 +13,7 @@ namespace ArggonStores.Tests.Migrations;
 /// placeholder only for rows whose refund is still pending, keeping real decisions. Down restores
 /// the pre-745 placeholder + NOT NULL shape.
 /// </summary>
+[RequiresUnmigratedDatabase]
 public sealed class ConstanciaDecidedNullable745MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<ConstanciaDecidedNullable745MigrationTests>>
 {
@@ -75,12 +76,15 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
         Assert.True(await IsNullableAsync("DecidedAt"));
         Assert.True(await IsNullableAsync("EffectiveAt"));
 
-        // P0 regression guard: the #1181 INSERT fill must no longer write a decision date.
-        // Probe the real trigger through a FK-free temp clone of the table.
-        var afterUp = await ProbeInsertFillAsync();
-        Assert.Null(afterUp.DecidedAt);
-        Assert.Null(afterUp.EffectiveAt);
-        Assert.NotNull(afterUp.RetainUntil); // fill still guarantees the retention floor
+        // #1195: at tip the temporary INSERT fill has been dropped (forward-only post-rollout
+        // contract), so there is no trigger/function left to re-inject a decision date. The
+        // pending row keeps the app-supplied NULLs. The Down path below restores the fill in two
+        // steps: 20261111233117's Down recreates the current RetainUntil-only body, then
+        // 20261106004816's Down restores the pre-745 three-column body (the probe below runs only
+        // after both, so it exercises the latter, not 20261111233117's Down).
+        var fillArtifacts = await FillArtifactCountAsync();
+        Assert.Equal(0L, fillArtifacts.Trigger);
+        Assert.Equal(0L, fillArtifacts.Function);
 
         // The freeze trigger must be re-enabled by the backfill.
         Assert.Equal("O", await TriggerEnabledAsync("trg_subscription_constancia_retention_freeze"));
@@ -254,6 +258,25 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
             """, conn);
         cmd.Parameters.AddWithValue("column", column);
         return (string)(await cmd.ExecuteScalarAsync())! == "YES";
+    }
+
+    private async Task<(long Trigger, long Function)> FillArtifactCountAsync()
+    {
+        await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            """
+            SELECT
+                (SELECT COUNT(*) FROM pg_trigger
+                 WHERE NOT tgisinternal
+                   AND tgname = 'trg_subscription_constancia_retention_insert_fill'),
+                (SELECT COUNT(*) FROM pg_proc
+                 WHERE pronamespace = 'public'::regnamespace
+                   AND proname = 'subscription_constancia_retention_insert_fill');
+            """, conn);
+        await using var reader = await cmd.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        return (reader.GetInt64(0), reader.GetInt64(1));
     }
 
     private static async Task ExecAsync(NpgsqlConnection conn, string sql)

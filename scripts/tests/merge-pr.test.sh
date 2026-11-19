@@ -129,7 +129,7 @@ CSS_FAIL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow"
 CSS_PENDING='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pending","name":"css-bundle","state":"","workflow":"css-bundle","link":"l"}]'
 NO_CSS='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"}]'
 TRACKER_FAIL='[{"bucket":"fail","name":"tasks-validate","state":"FAILURE","workflow":"arggon","link":"l"}]'
-RELEASE_OK='[{"bucket":"pass","name":"ci","state":"SUCCESS","workflow":"ci","link":"l"},{"bucket":"pass","name":"e2e","state":"SUCCESS","workflow":"ci","link":"l"},{"bucket":"skipping","name":"deploy","state":"SKIPPED","workflow":"ci","link":"l"}]'
+RELEASE_OK='[{"bucket":"pass","name":"ci","state":"SUCCESS","workflow":"ci","link":"l"},{"bucket":"skipping","name":"deploy","state":"SKIPPED","workflow":"ci","link":"l"}]'
 HARNESS_PASS_ALL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pass","name":"merge-pr-harness","state":"SUCCESS","workflow":"merge-pr-harness","link":"l"}]'
 HARNESS_FAIL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"fail","name":"merge-pr-harness","state":"FAILURE","workflow":"merge-pr-harness","link":"l"}]'
 HARNESS_PENDING='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pending","name":"merge-pr-harness","state":"","workflow":"merge-pr-harness","link":"l"}]'
@@ -218,6 +218,21 @@ run read-401-tracker 3
 run green-web 0
 run green-web 0 --method squash --delete-branch
 run green-script-change 0 # a green harness on a gate change reaches the merge
+
+# Prod checks 2/12/13/14/15 split by resource: environment production 2/12/15,
+# service connection arggonstores-prod-azure 13 (plus Branch control 4),
+# variable group arggonstores-prod 14 (plus Branch control 6).
+TOTAL=$((TOTAL + 1))
+if grep -q 'checks 2/12/13/14/15 still apply' "$GATE" \
+  && grep -q 'environment production: 2 Approval, 12 Branch control master, 15 ExclusiveLock' "$GATE" \
+  && grep -q 'service connection arggonstores-prod-azure: 13 Approval, plus Branch control 4' "$GATE" \
+  && grep -q 'variable group arggonstores-prod: 14 Approval, plus Branch control 6' "$GATE"; then
+  printf '\n=== stale-env-check-ids (static) ===\n  PASS\n'
+  PASSED=$((PASSED + 1))
+else
+  printf '\n=== stale-env-check-ids (static) ===\n  FAIL: merge-pr.sh must split checks 2/12/13/14/15 by resource (environment production 2 Approval / 12 Branch control master / 15 ExclusiveLock; service connection arggonstores-prod-azure 13 Approval plus Branch control 4; variable group arggonstores-prod 14 Approval plus Branch control 6)\n'
+  FAILED_CASES+=("stale-env-check-ids")
+fi
 
 printf '\nmerge-pr.test.sh: %d cases, %d passed, %d failed\n' "$TOTAL" "$PASSED" "$((${#FAILED_CASES[@]}))"
 for failure in "${FAILED_CASES[@]}"; do

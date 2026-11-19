@@ -50,12 +50,13 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
     {
         _fixture = fixture;
         // Fail-closed; storefront act uses subdomain/JWT RunAs (Security #1038 P2).
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await using var context = _fixture.CreateContext();
@@ -71,7 +72,6 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     private async Task<string> GetManagerToken()
@@ -129,6 +129,7 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
     {
         // a client with NO Authorization header — guest checkout requires no auth
         using var guestClient = _factory.CreateClient();
+        guestClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         var request = new CreateOrderRequest
         {
             CartId = CartWithItemsId,
@@ -359,6 +360,7 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
         var noStoreToken = login.GetProperty("accessToken").GetString()!;
 
         using var noStoreClient = _factory.CreateClient();
+        noStoreClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", noStoreToken);
 
         var response = await noStoreClient.GetAsync($"/api/storefront/orders/{SeededOrderId}");
@@ -464,6 +466,7 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
         var noStoreToken = login.GetProperty("accessToken").GetString()!;
 
         using var noStoreClient = _factory.CreateClient();
+        noStoreClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", noStoreToken);
 
         var response = await noStoreClient.PutAsJsonAsync(

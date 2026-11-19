@@ -11,6 +11,7 @@ namespace ArggonStores.Application.Products;
 public class ProductService : IProductService
 {
     private readonly IProductRepository _productRepository;
+    private readonly IProductImageRepository _productImageRepository;
     private readonly IStoreProductRepository _storeProductRepository;
     private readonly IStoreInventoryRepository _storeInventoryRepository;
     private readonly IStoreProductPriceRepository _storeProductPriceRepository;
@@ -21,6 +22,7 @@ public class ProductService : IProductService
 
     public ProductService(
         IProductRepository productRepository,
+        IProductImageRepository productImageRepository,
         IStoreProductRepository storeProductRepository,
         IStoreInventoryRepository storeInventoryRepository,
         IStoreProductPriceRepository storeProductPriceRepository,
@@ -30,6 +32,7 @@ public class ProductService : IProductService
         IStockVersionService stockVersionService)
     {
         _productRepository = productRepository;
+        _productImageRepository = productImageRepository;
         _storeProductRepository = storeProductRepository;
         _storeInventoryRepository = storeInventoryRepository;
         _storeProductPriceRepository = storeProductPriceRepository;
@@ -74,6 +77,8 @@ public class ProductService : IProductService
             resolvedStock = new Dictionary<Guid, (decimal, int)>();
         }
 
+        var imagesByProduct = await GetImagesByProductAsync(productIds, cancellationToken);
+
         var items = products.Select(p => new ProductDto
         {
             Id = p.Id,
@@ -85,13 +90,15 @@ public class ProductService : IProductService
             TaxRate = p.TaxRate,
             CategoryId = p.CategoryId,
             IsActive = p.IsActive,
+            Perishable = p.Perishable,
             Category = p.Category == null ? null : new CategoryDto
             {
                 Name = p.Category.Name,
                 ParentName = p.Category.ParentCategory != null ? p.Category.ParentCategory.Name : null
             },
             Stock = resolvedStock.GetValueOrDefault(p.Id).Stock,
-            MinStock = resolvedStock.GetValueOrDefault(p.Id).MinStock
+            MinStock = resolvedStock.GetValueOrDefault(p.Id).MinStock,
+            Images = ProductImageMapper.ForProduct(imagesByProduct, p.Id)
         }).ToList();
 
         return new PaginatedResponse<ProductDto>
@@ -127,6 +134,9 @@ public class ProductService : IProductService
             }
         }
 
+        var images = ProductImageMapper.ToDtos(
+            await _productImageRepository.GetReferencesByProductIdsAsync([product.Id], cancellationToken));
+
         return new ProductDto
         {
             Id = product.Id,
@@ -143,7 +153,8 @@ public class ProductService : IProductService
                 ParentName = product.Category.ParentCategory?.Name
             },
             Stock = stock,
-            MinStock = minStock
+            MinStock = minStock,
+            Images = images
         };
     }
 
@@ -164,6 +175,9 @@ public class ProductService : IProductService
             resolvedPrice = storePrice?.Price ?? 0m;
         }
 
+        var images = ProductImageMapper.ToDtos(
+            await _productImageRepository.GetReferencesByProductIdsAsync([product.Id], cancellationToken));
+
         return new ProductDetailDto
         {
             Id = product.Id,
@@ -182,7 +196,8 @@ public class ProductService : IProductService
             {
                 Name = product.Category.Name,
                 ParentName = null
-            }
+            },
+            Images = images
         };
     }
 
@@ -199,6 +214,10 @@ public class ProductService : IProductService
         if (storeId is null)
             throw new DomainValidationException("A store is required to create a product.");
 
+        // Decode and validate the ordered image set before persisting anything: a rejected
+        // upload must never leave a product (or its images) behind.
+        var images = ProductImageValidator.ValidateCreateImages(request.Images);
+
         var categoryExists = await _categoryRepository.ExistsAsync(request.CategoryId, cancellationToken);
         if (!categoryExists)
             throw new DomainValidationException("Category not found.");
@@ -212,7 +231,8 @@ public class ProductService : IProductService
             Enum.Parse<UnitType>(ProductValidator.NormalizeUnitType(request.UnitType)),
             request.TaxRate,
             request.CategoryId,
-            now);
+            now,
+            perishable: request.Perishable);
 
         product.AssignOwner(storeId.Value);
 
@@ -247,6 +267,17 @@ public class ProductService : IProductService
             }, cancellationToken);
         }
 
+        for (var index = 0; index < images.Count; index++)
+        {
+            await _productImageRepository.AddAsync(new ProductImage(
+                Guid.NewGuid(),
+                product.Id,
+                images[index].Data,
+                images[index].ContentType,
+                index,
+                now), cancellationToken);
+        }
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         await _productRepository.InvalidateProductCacheAsync(cancellationToken);
@@ -276,13 +307,21 @@ public class ProductService : IProductService
         if (request.Price <= 0)
             throw new DomainValidationException("Price must be greater than zero.");
 
+        // Ordered image set: null leaves the images untouched, an empty list clears them,
+        // a non-empty list replaces them in carousel order. Decode/validate the whole plan
+        // before mutating the aggregate so a rejected image persists nothing.
+        var imageUpdate = request.Images is null
+            ? null
+            : await PrepareImageUpdateAsync(id, request.Images, cancellationToken);
+
         product.Update(
             request.Barcode,
             request.Name,
             request.Description,
             Enum.Parse<UnitType>(ProductValidator.NormalizeUnitType(request.UnitType)),
             request.TaxRate,
-            request.CategoryId);
+            request.CategoryId,
+            perishable: request.Perishable);
 
         var now = DateTime.UtcNow;
         decimal oldStorePrice = 0m;
@@ -308,6 +347,9 @@ public class ProductService : IProductService
                 }, cancellationToken);
             }
         }
+
+        if (imageUpdate is not null)
+            await ApplyImageUpdateAsync(id, imageUpdate, now, cancellationToken);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
@@ -420,6 +462,8 @@ public class ProductService : IProductService
             resolvedStock = new Dictionary<Guid, (decimal, int)>();
         }
 
+        var imagesByProduct = await GetImagesByProductAsync(productIds, cancellationToken);
+
         return products.Select(p => new ProductDto
         {
             Id = p.Id,
@@ -430,8 +474,10 @@ public class ProductService : IProductService
             TaxRate = p.TaxRate,
             CategoryId = p.CategoryId,
             IsActive = p.IsActive,
+            Perishable = p.Perishable,
             Stock = resolvedStock.GetValueOrDefault(p.Id).Stock,
-            MinStock = resolvedStock.GetValueOrDefault(p.Id).MinStock
+            MinStock = resolvedStock.GetValueOrDefault(p.Id).MinStock,
+            Images = ProductImageMapper.ForProduct(imagesByProduct, p.Id)
         }).ToList();
     }
 
@@ -449,6 +495,89 @@ public class ProductService : IProductService
             ChangedByUserName = null
         }).ToList();
     }
+
+    /// <summary>
+    /// Batch-loads the image references of the given products (no bytes) and groups them by
+    /// product id, so list read paths map their images with a single query.
+    /// </summary>
+    private async Task<Dictionary<Guid, IReadOnlyList<ProductImageDto>>> GetImagesByProductAsync(
+        List<Guid> productIds,
+        CancellationToken cancellationToken)
+    {
+        if (productIds.Count == 0)
+            return [];
+
+        var images = await _productImageRepository.GetReferencesByProductIdsAsync(productIds, cancellationToken);
+        return ProductImageMapper.GroupByProduct(images);
+    }
+
+    /// <summary>
+    /// Validates the ordered image set of an update request and loads the tracked images it
+    /// will replace. Nothing is mutated here: a rejected request (too many images, bad
+    /// upload, duplicate/foreign id) throws before the product aggregate is touched.
+    /// </summary>
+    private async Task<PreparedImageUpdate> PrepareImageUpdateAsync(
+        Guid productId,
+        List<ProductImageInputDto> requestedImages,
+        CancellationToken cancellationToken)
+    {
+        var entries = ProductImageValidator.ValidateUpdateImages(requestedImages);
+        var existing = await _productImageRepository.GetByProductIdAsync(productId, cancellationToken);
+        var existingIds = existing.Select(image => image.Id).ToHashSet();
+
+        foreach (var entry in entries)
+        {
+            if (entry.ExistingImageId is { } imageId && !existingIds.Contains(imageId))
+                throw new DomainValidationException("The image does not belong to this product.");
+        }
+
+        return new PreparedImageUpdate(existing, entries);
+    }
+
+    /// <summary>
+    /// Applies a validated ordered image set: images missing from the request are deleted,
+    /// kept images are reordered by list position and new uploads are inserted, so the first
+    /// entry becomes the primary image.
+    /// </summary>
+    private async Task ApplyImageUpdateAsync(Guid productId, PreparedImageUpdate update, DateTime now, CancellationToken cancellationToken)
+    {
+        if (update.Entries.Count == 0)
+        {
+            if (update.Existing.Count > 0)
+                _productImageRepository.RemoveRange(update.Existing);
+            return;
+        }
+
+        var keptIds = update.Entries
+            .Where(entry => entry.ExistingImageId.HasValue)
+            .Select(entry => entry.ExistingImageId!.Value)
+            .ToHashSet();
+        var removed = update.Existing.Where(image => !keptIds.Contains(image.Id)).ToList();
+        if (removed.Count > 0)
+            _productImageRepository.RemoveRange(removed);
+
+        var existingById = update.Existing.ToDictionary(image => image.Id);
+        for (var index = 0; index < update.Entries.Count; index++)
+        {
+            var entry = update.Entries[index];
+            if (entry.ExistingImageId is { } imageId)
+            {
+                existingById[imageId].SetSortOrder(index);
+                continue;
+            }
+
+            await _productImageRepository.AddAsync(new ProductImage(
+                Guid.NewGuid(),
+                productId,
+                entry.Data,
+                entry.ContentType,
+                index,
+                now), cancellationToken);
+        }
+    }
+
+    /// <summary>Tracked images of a product plus the validated ordered entries that replace them.</summary>
+    private sealed record PreparedImageUpdate(List<ProductImage> Existing, List<PlannedProductImageEntry> Entries);
 
     /// <summary>
     /// #854: runs the shared <see cref="ProductValidator"/>; the first failing rule becomes a

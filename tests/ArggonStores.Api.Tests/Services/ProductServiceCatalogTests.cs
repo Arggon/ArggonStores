@@ -51,6 +51,7 @@ public class ProductServiceCatalogTests
     {
         return new ProductService(
             productRepository,
+            new Mock<IProductImageRepository>().Object,
             new Mock<IStoreProductRepository>().Object,
             new Mock<IStoreInventoryRepository>().Object,
             new Mock<IStoreProductPriceRepository>().Object,

@@ -68,6 +68,26 @@ public class PublicLayoutTest : BunitContext
         Assert.NotEmpty(cut.FindAll("a[href=\"/marketplace/stores\"]"));
     }
 
+    /// <summary>
+    /// QA #1299 (200% text zoom): the brand wraps at the word boundary instead of being clipped
+    /// with an ellipsis, and the header can grow rather than cut it.
+    /// </summary>
+    [Fact]
+    public void Brand_WrapsAtWordBoundary_InsteadOfClipping()
+    {
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+
+        var brand = cut.Find("a[href=\"/marketplace\"] span");
+        Assert.Equal("ArggonStores", brand.TextContent);
+        Assert.NotNull(brand.QuerySelector("wbr"));
+        Assert.DoesNotContain("truncate", brand.ClassList);
+        var header = cut.Find("header");
+        Assert.Contains("min-h-16", header.ClassList);
+        Assert.DoesNotContain("h-16", header.ClassList);
+    }
+
     [Fact]
     public void MarketplaceDisabled_OmitsMarketplaceLinks_KeepsLoginLink()
     {

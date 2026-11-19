@@ -31,7 +31,7 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
     public PartialRefundStockRestorePostgreSqlTests(PostgreSqlDatabaseFixture<PartialRefundStockRestorePostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
@@ -72,7 +72,7 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
         await context.SaveChangesAsync();
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
 
     [Fact]

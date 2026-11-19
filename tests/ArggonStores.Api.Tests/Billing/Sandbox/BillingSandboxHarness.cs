@@ -144,7 +144,7 @@ public sealed class BillingSandboxHarness
     {
         if (string.IsNullOrEmpty(sub.MpPreapprovalId))
             return false;
-        var snap = await PlatformMp.GetPreapprovalAsync(sub.MpPreapprovalId, ct);
+        var snap = (await PlatformMp.GetPreapprovalAsync(sub.MpPreapprovalId, ct)).SnapshotOrNull();
         if (snap is null)
             return false;
         if (BandGmvMath.AmountsMatch(snap.AutoRecurringAmount, committedPlanAmountArs))

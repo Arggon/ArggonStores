@@ -5,7 +5,7 @@ public sealed class MerchantDataExportDocument
 {
     public DateTime ExportedAtUtc { get; init; }
     public Guid StoreId { get; init; }
-    public string FormatVersion { get; init; } = "3";
+    public string FormatVersion { get; init; } = "4";
 
     /// <summary>Per-section row counts and truncation flags (JSON + CSV # sections).</summary>
     public List<MerchantDataExportSectionInfo> Sections { get; init; } = [];
@@ -46,6 +46,13 @@ public sealed class MerchantStoreExportRow
     public string? IvaCondition { get; init; }
     public string? GrossIncomeNumber { get; init; }
     public DateOnly? ActivityStartDate { get; init; }
+    public string? ReceptorConditionKey { get; init; }
+    public int? ReceptorCondicionIvaId { get; init; }
+    public int? ReceptorDocTipo { get; init; }
+    public string? ReceptorDocNro { get; init; }
+    public string? ReceptorName { get; init; }
+    public int ReceptorProfileVersion { get; init; }
+    public DateTime? ReceptorUpdatedAt { get; init; }
     public bool IsActive { get; init; }
     public DateTime CreatedAt { get; init; }
     public DateTime UpdatedAt { get; init; }

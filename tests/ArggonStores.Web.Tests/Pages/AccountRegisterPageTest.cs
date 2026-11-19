@@ -42,6 +42,18 @@ public class AccountRegisterPageTest : BunitContext
     }
 
     [Fact]
+    public void Render_ShowsPrivacyNoticeAndLink_BeforeCollection()
+    {
+        // Ley 25.326 art. 6 + Res. AAIP 14/2018: notice visible before data collection.
+        var cut = Render<AccountRegister>();
+
+        var notice = cut.Find("[data-testid='account-register-privacy-notice']");
+        Assert.Contains("Política de privacidad", notice.TextContent);
+        Assert.NotEmpty(notice.QuerySelectorAll("a[href='/privacy']"));
+        Assert.NotEmpty(notice.QuerySelectorAll("a[href='/terms']"));
+    }
+
+    [Fact]
     public void Render_ShowsVisibleLabels_ForEveryField()
     {
         var cut = Render<AccountRegister>();

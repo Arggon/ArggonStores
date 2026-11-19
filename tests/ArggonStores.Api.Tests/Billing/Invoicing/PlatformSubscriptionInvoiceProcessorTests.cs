@@ -1,5 +1,6 @@
 using System.Xml;
 using ArggonStores.Application.Billing;
+using ArggonStores.Application.Billing.Receptor;
 using ArggonStores.Application.Billing.Invoicing;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
@@ -30,17 +31,22 @@ public class PlatformSubscriptionInvoiceProcessorTests
     private const string PaymentId = "pay-974c-1";
     private const string IssuerCuit = "20111111112";
 
-    private static PlatformSubscriptionInvoiceHookClaim NewClaim(decimal amountArs = 1234.56m) => new(
+    private static PlatformSubscriptionInvoiceHookClaim NewClaim(
+        decimal amountArs = 1234.56m,
+        DateTime? createdAtUtc = null,
+        DateOnly? invoiceDateOverride = null) => new(
         HookId: Guid.NewGuid(),
         StoreId: StoreId,
         StoreSubscriptionId: SubscriptionId,
         AuthorizedPaymentId: PaymentId,
         AmountArs: amountArs,
-        CreatedAtUtc: Now);
+        CreatedAtUtc: createdAtUtc ?? Now,
+        LeaseUntilUtc: Now.AddMinutes(5),
+        InvoiceDateOverride: invoiceDateOverride);
 
     private static PlatformSubscriptionInvoiceContext NewContext() => new(
         SubscriptionChargeId: ChargeId,
-        Receiver: new PlatformInvoiceReceiver("80", IssuerCuit, "Receiver SA", "Monotributo"),
+        Receiver: new PlatformInvoiceReceiver("80", IssuerCuit, "Receiver SA", "Monotributo", CondicionIvaReceptorId: 91),
         ServicePeriodStart: new DateOnly(2026, 10, 1),
         ServicePeriodEnd: new DateOnly(2026, 10, 31));
 
@@ -71,7 +77,8 @@ public class PlatformSubscriptionInvoiceProcessorTests
         FakePlatformInvoicePdfBlobStore PdfStore) NewHarness(
             PlatformIssuingMode mode,
             PlatformSubscriptionInvoiceContext? context = null,
-            ILogger<PlatformSubscriptionInvoiceProcessor>? logger = null)
+            ILogger<PlatformSubscriptionInvoiceProcessor>? logger = null,
+            DateTime? now = null)
     {
         var outbox = new FakePlatformSubscriptionInvoiceOutbox();
         var store = new FakeInvoiceStore(context ?? NewContext());
@@ -85,7 +92,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
             store,
             resolver,
             Options.Create(new BillingOptions()),
-            new FakeTimeProvider(Now),
+            new FakeTimeProvider(now ?? Now),
             logger ?? NullLogger<PlatformSubscriptionInvoiceProcessor>.Instance,
             gateway,
             pdfRenderer,
@@ -353,6 +360,69 @@ public class PlatformSubscriptionInvoiceProcessorTests
     }
 
     [Fact]
+    public async Task AutomatedMode_SendsCondicionIvaReceptorId_OnTheCaeRequest()
+    {
+        // task-974-receptor-doc-required: from 01/12/2026 ARCA rejects a CAE request without it (10246).
+        var claim = NewClaim();
+        var (processor, outbox, _, gateway, _, _, _) = NewHarness(PlatformIssuingMode.AutomatedRece);
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Issued, await processor.ProcessAsync(claimed));
+
+        var request = Assert.Single(gateway.Requests);
+        Assert.Equal(91, request.CondicionIvaReceptorId);
+    }
+
+    [Fact]
+    public async Task DniReceiver_IssuesWithDocTipo96()
+    {
+        var claim = NewClaim();
+        var (processor, outbox, store, gateway, _, _, _) = NewHarness(
+            PlatformIssuingMode.AutomatedRece,
+            context: NewContext() with
+            {
+                Receiver = new PlatformInvoiceReceiver("96", "12345678", "Ana Pérez", "ConsumidorFinal", CondicionIvaReceptorId: 94),
+            });
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Issued, await processor.ProcessAsync(claimed));
+
+        var request = Assert.Single(gateway.Requests);
+        Assert.Equal(96, request.ReceiverDocTipo);
+        Assert.Equal(12345678L, request.ReceiverDocNro);
+        Assert.Equal(94, request.CondicionIvaReceptorId);
+        var invoice = Assert.Single(store.Invoices);
+        Assert.Equal("96", invoice.ReceiverDocTipo);
+        Assert.Equal("ConsumidorFinal", invoice.ReceiverIvaCondition);
+    }
+
+    [Theory]
+    [InlineData(PlatformIssuingMode.AutomatedRece)]
+    [InlineData(PlatformIssuingMode.ManualComprobantesEnLinea)]
+    public async Task ReceiverWithoutCondicionIvaReceptorId_FailsClosed_InBothModes(PlatformIssuingMode mode)
+    {
+        var claim = NewClaim();
+        var (processor, outbox, store, gateway, _, _, _) = NewHarness(
+            mode,
+            context: NewContext() with
+            {
+                Receiver = new PlatformInvoiceReceiver("80", IssuerCuit, "Receiver SA", "Monotributo", CondicionIvaReceptorId: 0),
+            });
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.ParkedForReview, await processor.ProcessAsync(claimed));
+
+        Assert.Empty(store.Invoices);
+        Assert.Equal(0, gateway.RequestCaeCalls);
+        Assert.Equal(0, gateway.GetLastAuthorizedCalls);
+        var snap = outbox.Snapshot().Single();
+        Assert.Equal("NeedsReceptor", snap.Status);
+        Assert.Equal(
+            PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing,
+            snap.LastErrorCode);
+    }
+
+    [Fact]
     public async Task MissingReceiver_FailsClosed_WithoutGatewayCall()
     {
         var claim = NewClaim();
@@ -363,12 +433,15 @@ public class PlatformSubscriptionInvoiceProcessorTests
 
         var outcome = await processor.ProcessAsync(claimed);
 
-        Assert.Equal(PlatformInvoicingProcessOutcome.Failed, outcome);
+        Assert.Equal(PlatformInvoicingProcessOutcome.ParkedForReview, outcome);
         Assert.Empty(store.Invoices);
         Assert.Equal(0, gateway.RequestCaeCalls);
+        Assert.Equal(0, gateway.GetLastAuthorizedCalls);
+        var snap = outbox.Snapshot().Single();
+        Assert.Equal("NeedsReceptor", snap.Status);
         Assert.Equal(
             PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing,
-            outbox.Snapshot().Single().LastErrorCode);
+            snap.LastErrorCode);
     }
 
     [Fact]
@@ -654,6 +727,94 @@ public class PlatformSubscriptionInvoiceProcessorTests
     }
 
     /// <summary>In-memory invoice store tracking the transitions the worker drives.</summary>
+    [Fact]
+    public async Task AutoIssue_BumpsCbteFch_ToLastAuthorizedDate_WhenInsideWindow()
+    {
+        var hookCreated = new DateTime(2026, 11, 10, 15, 0, 0, DateTimeKind.Utc);
+        var now = new DateTime(2026, 11, 18, 15, 0, 0, DateTimeKind.Utc);
+        var lastAuth = new DateOnly(2026, 11, 12);
+        var claim = NewClaim(createdAtUtc: hookCreated);
+        var (processor, outbox, store, gateway, _, _, _) = NewHarness(PlatformIssuingMode.AutomatedRece, now: now);
+        store.LastAuthorizedCbteFch = lastAuth;
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Issued, await processor.ProcessAsync(claimed));
+        Assert.Equal(1, gateway.RequestCaeCalls);
+        Assert.Equal(lastAuth, Assert.Single(gateway.Requests).CbteFch);
+        Assert.Equal(91, store.Invoices.Single().CondicionIvaReceptorId);
+    }
+
+    [Fact]
+    public async Task AutoIssue_TreatsAuditedInvoiceDateOverride_AsTheCbteFchBasis()
+    {
+        // #1266 ops re-date: the hook's CreatedAt is 20 days old (outside the window), but the
+        // audited override is today's ART date, so the processor issues with it (no backdating).
+        var hookCreated = new DateTime(2026, 11, 3, 15, 0, 0, DateTimeKind.Utc);
+        var now = new DateTime(2026, 11, 23, 15, 0, 0, DateTimeKind.Utc);
+        var overrideDate = PlatformCbteFchWindow.ToIssueDate(now);
+        var claim = NewClaim(createdAtUtc: hookCreated, invoiceDateOverride: overrideDate);
+        var (processor, outbox, store, gateway, _, _, _) = NewHarness(PlatformIssuingMode.AutomatedRece, now: now);
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+        Assert.Equal(overrideDate, claimed.InvoiceDateOverride);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Issued, await processor.ProcessAsync(claimed));
+
+        Assert.Equal(1, gateway.RequestCaeCalls);
+        Assert.Equal(overrideDate, Assert.Single(gateway.Requests).CbteFch);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Authorized, store.Invoices.Single().Status);
+    }
+
+    [Fact]
+    public async Task AutoIssue_ParksNeedsReceptor_WhenResolvedCbteFchOutsideWindow_WithoutArcaCall()
+    {
+        var hookCreated = new DateTime(2026, 11, 10, 15, 0, 0, DateTimeKind.Utc);
+        var now = new DateTime(2026, 11, 23, 15, 0, 0, DateTimeKind.Utc);
+        var lastAuth = new DateOnly(2026, 11, 12); // 12→23 is 11 days
+        var claim = NewClaim(createdAtUtc: hookCreated);
+        var (processor, outbox, store, gateway, _, _, _) = NewHarness(PlatformIssuingMode.AutomatedRece, now: now);
+        store.LastAuthorizedCbteFch = lastAuth;
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.ParkedForReview, await processor.ProcessAsync(claimed));
+        Assert.Empty(store.Invoices);
+        Assert.Equal(0, gateway.RequestCaeCalls);
+        Assert.Equal(0, gateway.GetLastAuthorizedCalls);
+        var snap = outbox.Snapshot().Single();
+        Assert.Equal("NeedsReceptor", snap.Status);
+        Assert.Equal(PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, snap.LastErrorCode);
+    }
+
+    [Fact]
+    public async Task AutoIssue_WindowUsesArtDate_UtcMidnightEdgeParks()
+    {
+        // 2026-11-10 02:30 UTC = 2026-11-09 23:30 ART. 2026-11-20 03:30 UTC = 2026-11-20 00:30 ART.
+        // ART delta is 11 days (outside); UTC calendar delta is 10 days (would have been inside).
+        var hookCreated = new DateTime(2026, 11, 10, 2, 30, 0, DateTimeKind.Utc);
+        var now = new DateTime(2026, 11, 20, 3, 30, 0, DateTimeKind.Utc);
+        var claim = NewClaim(createdAtUtc: hookCreated);
+        var (processor, outbox, store, gateway, _, _, _) = NewHarness(PlatformIssuingMode.AutomatedRece, now: now);
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.ParkedForReview, await processor.ProcessAsync(claimed));
+        Assert.Empty(store.Invoices);
+        Assert.Equal(0, gateway.RequestCaeCalls);
+        Assert.Equal(0, gateway.GetLastAuthorizedCalls);
+        Assert.Equal(PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, outbox.Snapshot().Single().LastErrorCode);
+    }
+
+    [Fact]
+    public async Task ManualMode_SnapshotsCondicionIvaReceptorId()
+    {
+        var claim = NewClaim();
+        var (processor, outbox, store, gateway, _, _, _) =
+            NewHarness(PlatformIssuingMode.ManualComprobantesEnLinea);
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.PendingManual, await processor.ProcessAsync(claimed));
+        Assert.Equal(0, gateway.RequestCaeCalls);
+        Assert.Equal(91, store.Invoices.Single().CondicionIvaReceptorId);
+    }
+
     private sealed class FakeInvoiceStore : IPlatformSubscriptionInvoiceStore
     {
         private readonly PlatformSubscriptionInvoiceContext _context;
@@ -664,6 +825,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
         public List<PlatformSubscriptionInvoiceAttempt> Attempts { get; } = [];
         public PlatformInvoiceAuthorization? Authorization { get; private set; }
         public bool TryAddResult { get; set; } = true;
+        public DateOnly? LastAuthorizedCbteFch { get; set; }
 
         public Task<PlatformSubscriptionInvoice?> FindByHookIdAsync(
             Guid hookId,
@@ -736,6 +898,14 @@ public class PlatformSubscriptionInvoiceProcessorTests
             Attempts.Add(attempt);
             return Task.CompletedTask;
         }
+
+        public Task<DateOnly?> GetLastAuthorizedCbteFchAsync(
+            Guid issuerId,
+            string environment,
+            int ptoVta,
+            int cbteTipo,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(LastAuthorizedCbteFch);
     }
 
 

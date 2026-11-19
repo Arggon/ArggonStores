@@ -54,4 +54,16 @@ public interface ICustomerAccountClient
     /// <see cref="Helpers.PaymentRedirectValidator.IsAllowedInitPoint"/> before navigating.
     /// </summary>
     Task<PaymentPreferenceResponse> CreateOrderPaymentPreferenceAsync(Guid orderId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Right of access (#742): downloads the JSON export of the shopper's account,
+    /// addresses and order history (GET /api/account/me/export).
+    /// </summary>
+    Task<byte[]> ExportMyDataAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Right of suppression (#742): anonymizes the account after password + email
+    /// confirmation (DELETE /api/account/me). The caller signs the session out on success.
+    /// </summary>
+    Task DeleteMyAccountAsync(CustomerDeleteAccountRequest request, CancellationToken ct = default);
 }

@@ -34,4 +34,11 @@ public class CustomerRepository : Repository<Customer>, ICustomerRepository
         // address as Modified (its key is already set) instead of Added.
         await _context.CustomerAddresses.AddAsync(address, cancellationToken);
     }
+
+    public async Task RemoveAddressesAsync(Guid customerId, CancellationToken cancellationToken = default)
+    {
+        await _context.CustomerAddresses
+            .Where(a => a.CustomerId == customerId)
+            .ExecuteDeleteAsync(cancellationToken);
+    }
 }

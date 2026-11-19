@@ -116,7 +116,7 @@ public class PlatformSubscriptionInvoiceStoreAuthorizePostgreSqlTests
 
         await using (var db = _fixture.CreateContext(tenant))
         {
-            var store = new PlatformSubscriptionInvoiceStore(db, new FakeTimeProvider(Now));
+            var store = new PlatformSubscriptionInvoiceStore(db, receptors: null!, conditions: null!, receptorOptions: null!, timeProvider: new FakeTimeProvider(Now));
             using (tenant.RunAs(StoreId, "mark-auth-xml"))
             {
                 await store.MarkAuthorizedAsync(
@@ -158,7 +158,7 @@ public class PlatformSubscriptionInvoiceStoreAuthorizePostgreSqlTests
         // Second authorize must fail (DEFINER P0002 / refuse already-Authorized).
         await using (var db = _fixture.CreateContext(tenant))
         {
-            var store = new PlatformSubscriptionInvoiceStore(db, new FakeTimeProvider(Now));
+            var store = new PlatformSubscriptionInvoiceStore(db, receptors: null!, conditions: null!, receptorOptions: null!, timeProvider: new FakeTimeProvider(Now));
             using (tenant.RunAs(StoreId, "mark-auth-xml-2"))
             {
                 var ex = await Assert.ThrowsAnyAsync<Exception>(() => store.MarkAuthorizedAsync(
@@ -219,7 +219,7 @@ public class PlatformSubscriptionInvoiceStoreAuthorizePostgreSqlTests
         var logger = new StoreListLogger();
         await using (var db = _fixture.CreateContext(tenant))
         {
-            var store = new PlatformSubscriptionInvoiceStore(db, new FakeTimeProvider(Now), logger);
+            var store = new PlatformSubscriptionInvoiceStore(db, receptors: null!, conditions: null!, receptorOptions: null!, timeProvider: new FakeTimeProvider(Now), logger: logger);
             using (tenant.RunAs(StoreId, "mark-auth-null"))
             {
                 await store.MarkAuthorizedAsync(

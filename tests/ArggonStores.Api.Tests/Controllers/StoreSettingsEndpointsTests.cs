@@ -39,7 +39,7 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
     public StoreSettingsEndpointsTests(PostgreSqlDatabaseFixture<StoreSettingsEndpointsTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
@@ -58,7 +58,6 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
 
     public async Task DisposeAsync()
     {
-        await _factory.DisposeAsync();
     }
 
     [Fact]
@@ -67,6 +66,7 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
         await ConfigureStoreACredentialsAsync();
 
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
 
         var response = await client.GetAsync($"/api/stores/{StoreA}/settings");
@@ -85,6 +85,7 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
     public async Task GetSettings_WhenNotConfigured_ReturnsConfiguredFalseAndNoMaskedValue()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
 
         var response = await client.GetAsync($"/api/stores/{StoreA}/settings");
@@ -100,6 +101,7 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
     public async Task UpdateSettings_AsManager_EncryptsAndPersistsThenReadReturnsMasked()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
 
         var updateResponse = await client.PutAsJsonAsync($"/api/stores/{StoreA}/settings", new UpdateStoreSettingsRequest
@@ -136,6 +138,7 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
     public async Task UpdateSettings_AsCashier_IsDenied()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, CashierAId, "Cashier"));
 
         var response = await client.PutAsJsonAsync($"/api/stores/{StoreA}/settings", new UpdateStoreSettingsRequest
@@ -156,6 +159,7 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
     public async Task GetSettings_ManagerOfStoreA_RequestingStoreB_Returns403()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
 
         var response = await client.GetAsync($"/api/stores/{StoreB}/settings");
@@ -174,6 +178,7 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
         }
 
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
 
         var response = await client.PutAsJsonAsync($"/api/stores/{StoreB}/settings", new UpdateStoreSettingsRequest
@@ -218,6 +223,7 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
     public async Task UpdateSettings_DisablingDelivery_PersistsAndReadsBack()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
 
         var updateResponse = await client.PutAsJsonAsync($"/api/stores/{StoreA}/settings", new UpdateStoreSettingsRequest
@@ -241,6 +247,7 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
     public async Task GetSettings_WithoutDeliveryToggleEverSet_ReportsDeliveryEnabled()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
 
         var response = await client.GetAsync($"/api/stores/{StoreA}/settings");
@@ -255,6 +262,7 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
     public async Task UpdateSettings_WithoutDeliveryField_KeepsStoredDeliveryValue()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
 
         var disableResponse = await client.PutAsJsonAsync($"/api/stores/{StoreA}/settings", new UpdateStoreSettingsRequest
@@ -308,6 +316,7 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
     public async Task UpdateSettings_EnablingMercadoPagoWithoutLinkedAccount_Returns400WithSpecificCode()
     {
         using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", GenerateTestToken(StoreA, ManagerAId, "Manager"));
 
         var response = await client.PutAsJsonAsync($"/api/stores/{StoreA}/settings", new UpdateStoreSettingsRequest

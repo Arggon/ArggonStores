@@ -1,5 +1,6 @@
 using ArggonStores.Shared.Products;
 using ArggonStores.Web.Services.Abstractions;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -59,8 +60,16 @@ public class ProductFormModalTest : BunitContext
 
     // Legacy local pinned name/price/stock and a fresh CategoryId per call — the
     // named args keep the built ProductDto byte-identical (task-issue-36).
-    private ProductDto MakeProduct(decimal stock = 85m, string unitType = "Unit", decimal? taxRate = null)
-        => CatalogTestFixtures.MakeProduct(name: "Manzanas", price: 5m, stock: stock, unitType: unitType, taxRate: taxRate, categoryId: Guid.NewGuid());
+    private ProductDto MakeProduct(
+        decimal stock = 85m,
+        string unitType = "Unit",
+        decimal? taxRate = null,
+        IReadOnlyList<ProductImageDto>? images = null)
+    {
+        var product = CatalogTestFixtures.MakeProduct(
+            name: "Manzanas", price: 5m, stock: stock, unitType: unitType, taxRate: taxRate, categoryId: Guid.NewGuid());
+        return product with { Images = images ?? [] };
+    }
 
     private void Submit()
     {
@@ -651,5 +660,264 @@ public class ProductFormModalTest : BunitContext
             .Add(c => c.StoreId, Guid.Parse(StoreId)));
 
         Assert.Equal("Ej.: 7891234567890", Cut.Find("#pfm-barcode").GetAttribute("placeholder"));
+    }
+
+    // ── Images section (spec-product-images-147) ──────────────────────────────
+    // The form lists the product's current images (first = primary), lets the seller
+    // remove and reorder them, add local files validated with the shared
+    // ProductImageRules, and submits the ordered set on create and update.
+
+    private static InputFileContent PngFile(string name = "foto.png") =>
+        InputFileContent.CreateFromBinary(ProductImageTestFixtures.PngBytes(), name, null, "image/png");
+
+    private void UploadFiles(params InputFileContent[] files) =>
+        Cut!.FindComponent<InputFile>().UploadFiles(files);
+
+    private void RenderEdit(ProductDto product) =>
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Edit)
+            .Add(c => c.EditingProduct, product));
+
+    [Fact]
+    public void EditMode_WithExistingImages_ListsThem_FirstMarkedPrimary()
+    {
+        var images = ProductImageTestFixtures.MakeImages(3);
+
+        RenderEdit(MakeProduct(images: images));
+
+        Assert.Equal(3, Cut!.FindAll("[data-testid='pfm-images-list'] li").Count);
+        Assert.NotNull(Cut.Find("[data-testid='pfm-image-primary-badge']"));
+        Assert.Equal(images[0].Url, Cut.Find("[data-testid='pfm-image-0'] img").GetAttribute("src"));
+        // Every non-primary image offers "Hacer principal"; all of them offer removal.
+        Assert.Equal(2, Cut.FindAll("button[data-testid^='pfm-image-make-primary-']").Count);
+        Assert.Equal(3, Cut.FindAll("button[data-testid^='pfm-image-remove-']").Count);
+    }
+
+    [Fact]
+    public void AddMode_WithoutImages_ShowsEmptyStateAndUploadControl()
+    {
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Assert.NotNull(Cut.Find("[data-testid='pfm-images-empty']"));
+        Assert.NotNull(Cut.Find("[data-testid='pfm-images-input']"));
+        Assert.Empty(Cut.FindAll("[data-testid='pfm-images-list']"));
+    }
+
+    [Fact]
+    public void RemoveImage_DropsItFromTheSubmittedOrderedSet()
+    {
+        var images = ProductImageTestFixtures.MakeImages(3);
+        var product = MakeProduct(images: images);
+        UpdateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, UpdateProductRequest, CancellationToken>((_, request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto { Id = product.Id });
+        RenderEdit(product);
+
+        Cut!.Find("[data-testid='pfm-image-remove-1']").Click();
+        Submit();
+
+        Assert.NotNull(captured);
+        Assert.Equal(2, captured!.Images!.Count);
+        Assert.Equal(images[0].Id, captured.Images[0].Id);
+        Assert.Equal(images[2].Id, captured.Images[1].Id);
+    }
+
+    [Fact]
+    public void MakePrimary_MovesTheMarkedImageToTheFrontOfTheSubmittedSet()
+    {
+        var images = ProductImageTestFixtures.MakeImages(3);
+        var product = MakeProduct(images: images);
+        UpdateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, UpdateProductRequest, CancellationToken>((_, request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto { Id = product.Id });
+        RenderEdit(product);
+
+        Cut!.Find("[data-testid='pfm-image-make-primary-2']").Click();
+        Submit();
+
+        Assert.NotNull(captured);
+        Assert.Equal(images[2].Id, captured!.Images![0].Id);
+        Assert.Equal(images[0].Id, captured.Images[1].Id);
+        Assert.Equal(images[1].Id, captured.Images[2].Id);
+    }
+
+    [Fact]
+    public void LocalUpload_ShowsPreview_AndSubmitsContentTypeAndBase64()
+    {
+        var images = ProductImageTestFixtures.MakeImages(1);
+        var product = MakeProduct(images: images);
+        UpdateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, UpdateProductRequest, CancellationToken>((_, request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto { Id = product.Id });
+        RenderEdit(product);
+
+        UploadFiles(PngFile());
+        Cut!.WaitForAssertion(() => Assert.Equal(2, Cut.FindAll("[data-testid='pfm-images-list'] li").Count));
+
+        // The locally selected file is previewed through its data URL.
+        var preview = Cut.Find("[data-testid='pfm-image-1'] img").GetAttribute("src");
+        Assert.StartsWith("data:image/png;base64,", preview, StringComparison.Ordinal);
+
+        Submit();
+
+        Assert.NotNull(captured);
+        Assert.Equal(2, captured!.Images!.Count);
+        Assert.Equal(images[0].Id, captured.Images[0].Id);
+        Assert.Null(captured.Images[1].Id);
+        Assert.Equal(ProductImageRules.PngContentType, captured.Images[1].ContentType);
+        Assert.Equal(Convert.ToBase64String(ProductImageTestFixtures.PngBytes()), captured.Images[1].DataBase64);
+    }
+
+    [Fact]
+    public void LocalUpload_InvalidRaster_ShowsVisibleError_AndIsNotSubmitted()
+    {
+        var product = MakeProduct();
+        UpdateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, UpdateProductRequest, CancellationToken>((_, request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto { Id = product.Id });
+        RenderEdit(product);
+
+        UploadFiles(InputFileContent.CreateFromBinary(
+            ProductImageTestFixtures.InvalidImageBytes(), "logo.svg", null, "image/svg+xml"));
+        Cut!.WaitForAssertion(() => Assert.NotNull(Cut.Find("[data-testid='pfm-images-error']")));
+
+        Assert.Contains("no es una imagen JPG, PNG o WebP válida", Cut.Find("[data-testid='pfm-images-error']").TextContent);
+        Assert.Empty(Cut.FindAll("[data-testid='pfm-images-list']"));
+
+        Submit();
+
+        Assert.NotNull(captured);
+        // The rejected file never reaches the request; update sends the explicit
+        // (empty) set, which matches the product's current state.
+        Assert.NotNull(captured!.Images);
+        Assert.Empty(captured.Images!);
+    }
+
+    [Fact]
+    public void LocalUpload_OversizedImage_ShowsVisibleError_AndIsNotAdded()
+    {
+        RenderEdit(MakeProduct());
+
+        UploadFiles(InputFileContent.CreateFromBinary(
+            ProductImageTestFixtures.PngBytes(ProductImageRules.MaxImageBytes + 1), "grande.png", null, "image/png"));
+        Cut!.WaitForAssertion(() => Assert.NotNull(Cut.Find("[data-testid='pfm-images-error']")));
+
+        Assert.Contains("supera el máximo de 2 MB", Cut.Find("[data-testid='pfm-images-error']").TextContent);
+        Assert.Empty(Cut.FindAll("[data-testid='pfm-images-list']"));
+    }
+
+    [Fact]
+    public void ExistingEightImages_PreventAddingMore_AndSubmitAllEight()
+    {
+        var images = ProductImageTestFixtures.MakeImages(ProductImageRules.MaxImagesPerProduct);
+        var product = MakeProduct(images: images);
+        UpdateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, UpdateProductRequest, CancellationToken>((_, request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto { Id = product.Id });
+        RenderEdit(product);
+
+        Assert.Equal(ProductImageRules.MaxImagesPerProduct, Cut!.FindAll("[data-testid='pfm-images-list'] li").Count);
+        // At the cap the upload control is replaced by the explanatory message.
+        Assert.Empty(Cut.FindAll("[data-testid='pfm-images-input']"));
+        Assert.NotNull(Cut.Find("[data-testid='pfm-images-max']"));
+
+        Submit();
+
+        Assert.NotNull(captured);
+        Assert.Equal(ProductImageRules.MaxImagesPerProduct, captured!.Images!.Count);
+        Assert.All(captured.Images!, image => Assert.NotNull(image.Id));
+    }
+
+    [Fact]
+    public void UploadSelectionBeyondRemainingCapacity_IsRefused_WithMessage()
+    {
+        // Seven kept images + two selected files: the eighth is added, the ninth is
+        // refused with the explanatory message and never submitted.
+        var images = ProductImageTestFixtures.MakeImages(ProductImageRules.MaxImagesPerProduct - 1);
+        var product = MakeProduct(images: images);
+        UpdateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, UpdateProductRequest, CancellationToken>((_, request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto { Id = product.Id });
+        RenderEdit(product);
+
+        UploadFiles(PngFile("uno.png"), PngFile("dos.png"));
+        Cut!.WaitForAssertion(() => Assert.Equal(
+            ProductImageRules.MaxImagesPerProduct, Cut.FindAll("[data-testid='pfm-images-list'] li").Count));
+
+        Assert.Contains(
+            $"Máximo {ProductImageRules.MaxImagesPerProduct} imágenes",
+            Cut.Find("[data-testid='pfm-images-error']").TextContent);
+
+        Submit();
+
+        Assert.NotNull(captured);
+        Assert.Equal(ProductImageRules.MaxImagesPerProduct, captured!.Images!.Count);
+    }
+
+    [Fact]
+    public void CreateWithoutImages_SendsNoImages()
+    {
+        CreateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CreateProductRequest, CancellationToken>((request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto());
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Cut.Find("#pfm-name").Input("Manzanas");
+        Cut.Find("#pfm-category").Change(_categoryId.ToString());
+        Cut.Find("#pfm-price").Input("5");
+        Submit();
+
+        Assert.NotNull(captured);
+        Assert.Null(captured!.Images);
+    }
+
+    [Fact]
+    public void CreateWithImages_SendsTheOrderedSelection()
+    {
+        CreateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CreateProductRequest, CancellationToken>((request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto());
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Cut.Find("#pfm-name").Input("Manzanas");
+        Cut.Find("#pfm-category").Change(_categoryId.ToString());
+        Cut.Find("#pfm-price").Input("5");
+        UploadFiles(PngFile("uno.png"), PngFile("dos.png"));
+        Cut.WaitForAssertion(() => Assert.Equal(2, Cut.FindAll("[data-testid='pfm-images-list'] li").Count));
+        Submit();
+
+        Assert.NotNull(captured);
+        Assert.Equal(2, captured!.Images!.Count);
+        Assert.All(captured.Images!, image =>
+        {
+            Assert.Null(image.Id);
+            Assert.Equal(ProductImageRules.PngContentType, image.ContentType);
+            Assert.False(string.IsNullOrEmpty(image.DataBase64));
+        });
     }
 }

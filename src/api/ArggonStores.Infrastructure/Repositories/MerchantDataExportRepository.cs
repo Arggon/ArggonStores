@@ -393,7 +393,7 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
         {
             ExportedAtUtc = exportedAtUtc,
             StoreId = storeId,
-            FormatVersion = "3",
+            FormatVersion = "4",
             Sections = sections,
             Store = new MerchantStoreExportRow
             {
@@ -409,6 +409,13 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
                 IvaCondition = store.IvaCondition?.ToString(),
                 GrossIncomeNumber = store.GrossIncomeNumber,
                 ActivityStartDate = store.ActivityStartDate,
+                ReceptorConditionKey = store.ReceptorConditionKey,
+                ReceptorCondicionIvaId = store.ReceptorCondicionIvaId,
+                ReceptorDocTipo = store.ReceptorDocTipo,
+                ReceptorDocNro = store.ReceptorDocNro,
+                ReceptorName = store.ReceptorName,
+                ReceptorProfileVersion = store.ReceptorProfileVersion,
+                ReceptorUpdatedAt = store.ReceptorUpdatedAt,
                 IsActive = store.IsActive,
                 CreatedAt = store.CreatedAt,
                 UpdatedAt = store.UpdatedAt,

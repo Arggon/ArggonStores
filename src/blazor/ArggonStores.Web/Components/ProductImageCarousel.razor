@@ -1,0 +1,177 @@
+@* Reusable product-image carousel (spec-product-images-147): renders the product's
+   ordered image set — primary (first) image initially, previous/next controls, a
+   thumbnail per image and an "i / n" counter when the set has more than one entry.
+   A single image renders with no navigation controls; an empty set renders the
+   host-provided fallback instead (storefront detail keeps the emoji, the POS modal
+   keeps its initial-letter placeholder). No JS interop: the whole interaction is
+   local component state. Usage:
+     <ProductImageCarousel Images="product.Images" Alt="@product.Name" Class="h-72">
+         <Fallback><span>@emoji</span></Fallback>
+     </ProductImageCarousel> *@
+
+@if (Count == 0)
+{
+    @* Empty set: the fallback owns the visual; the host's Class carries the sizing
+       the image box would have had, so layout does not shift between states. *@
+    <div class="flex items-center justify-center @Class" data-testid="product-carousel">
+        @Fallback
+    </div>
+}
+else
+{
+    <div class="relative overflow-hidden @Class"
+         role="group"
+         aria-label="@($"Imágenes de {Alt}")"
+         data-testid="product-carousel">
+        <img src="@Current.Url"
+             alt="@CurrentAlt"
+             data-testid="product-carousel-image"
+             class="h-full w-full @ImageFitClass" />
+
+        @if (HasMultiple)
+        {
+            @* Controls overlay the image so the host keeps its exact footprint (the
+               POS modal's 256px compact header and square desktop column included). *@
+            <button type="button"
+                    class="absolute top-1/2 flex -translate-y-1/2 items-center justify-center rounded-full bg-surface-container-lowest/90 text-on-surface transition-colors hover:bg-surface-container-lowest disabled:cursor-not-allowed disabled:opacity-40 @PreviousButtonPosition"
+                    data-testid="product-carousel-prev"
+                    aria-label="Imagen anterior"
+                    disabled="@(index == 0)"
+                    @onclick="PreviousImage">
+                <span class="material-symbols-outlined text-xl">chevron_left</span>
+            </button>
+            <button type="button"
+                    class="absolute top-1/2 flex -translate-y-1/2 items-center justify-center rounded-full bg-surface-container-lowest/90 text-on-surface transition-colors hover:bg-surface-container-lowest disabled:cursor-not-allowed disabled:opacity-40 @NextButtonPosition"
+                    data-testid="product-carousel-next"
+                    aria-label="Imagen siguiente"
+                    disabled="@(index == Count - 1)"
+                    @onclick="NextImage">
+                <span class="material-symbols-outlined text-xl">chevron_right</span>
+            </button>
+
+            @* The counter is visual: the image alt text already carries "imagen i de n". *@
+            <span class="absolute rounded-full bg-on-surface/70 px-2 py-0.5 text-xs font-semibold text-surface-container-lowest @CounterPosition"
+                  data-testid="product-carousel-counter"
+                  aria-hidden="true">@(index + 1) / @Count</span>
+
+            <div class="@ThumbnailStripClass">
+                @for (var thumbIndex = 0; thumbIndex < Count; thumbIndex++)
+                {
+                    var thumb = thumbIndex;
+                    <button type="button"
+                            class="@ThumbnailSizeClass overflow-hidden rounded-lg border-2 transition-opacity @(thumb == index ? "border-primary opacity-100" : "border-surface-container-lowest/70 opacity-80 hover:opacity-100")"
+                            data-testid="@($"product-carousel-thumb-{thumb}")"
+                            aria-label="@($"Ver imagen {thumb + 1} de {Count}")"
+                            aria-current="@(thumb == index ? "true" : null)"
+                            @onclick="() => ShowImage(thumb)">
+                        <img src="@CurrentImages[thumb].Url" alt="" class="h-full w-full object-cover" loading="lazy" />
+                    </button>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>Product images in carousel order; the first one is the primary image.</summary>
+    [Parameter]
+    public IReadOnlyList<ProductImageDto> Images { get; set; } = [];
+
+    /// <summary>Product name used for the group label and the image alt text.</summary>
+    [Parameter]
+    public string Alt { get; set; } = string.Empty;
+
+    /// <summary>Host classes for the container (size, rounding, background, shadow).</summary>
+    [Parameter]
+    public string Class { get; set; } = string.Empty;
+
+    /// <summary>
+    /// How the image fills its box: <c>cover</c> (crop, the listing-card idiom) or
+    /// <c>contain</c> (show the whole photo on the box background).
+    /// </summary>
+    [Parameter]
+    public string ImageFit { get; set; } = "cover";
+
+    /// <summary>
+    /// Compact overlay layout for small boxes (the POS modal's 256×128 mobile header):
+    /// smaller, horizontally scrollable thumbnails and the counter on the top edge, so
+    /// the controls never swallow the image or the previous/next targets.
+    /// </summary>
+    [Parameter]
+    public bool Compact { get; set; }
+
+    /// <summary>Rendered instead of the carousel when the product has no images.</summary>
+    [Parameter]
+    public RenderFragment? Fallback { get; set; }
+
+    private int index;
+
+    // Identity of the current image set: the carousel starts at the primary image
+    // again whenever the parent hands it a different set (e.g. the seller's form
+    // reloading the product), but a re-render of the same set keeps the position.
+    private string imagesSignature = string.Empty;
+
+    // Null-tolerant access: a JSON payload may carry a null image list, and the
+    // components render the no-image fallback instead of throwing.
+    private IReadOnlyList<ProductImageDto> CurrentImages => Images ?? [];
+
+    private int Count => CurrentImages.Count;
+
+    private bool HasMultiple => Count > 1;
+
+    private ProductImageDto Current => CurrentImages[index];
+
+    private string ImageFitClass => ImageFit == "contain" ? "object-contain" : "object-cover";
+
+    private string CurrentAlt => $"{Alt} — imagen {index + 1} de {Count}";
+
+    private string PreviousButtonPosition => Compact ? "left-1 h-7 w-7" : "left-2 h-9 w-9";
+
+    private string NextButtonPosition => Compact ? "right-1 h-7 w-7" : "right-2 h-9 w-9";
+
+    private string CounterPosition => Compact ? "top-1 right-1" : "bottom-2 right-2";
+
+    // The compact strip spans the free bottom edge and scrolls horizontally: with up to
+    // 8 thumbnails on a 256px-wide header the row must not overflow the image or cover
+    // the previous/next buttons.
+    private string ThumbnailStripClass => Compact
+        ? "absolute bottom-1 left-1 right-1 flex gap-1 overflow-x-auto"
+        : "absolute bottom-2 left-2 flex gap-1.5";
+
+    private string ThumbnailSizeClass => Compact ? "h-7 w-7 shrink-0" : "h-9 w-9";
+
+    protected override void OnParametersSet()
+    {
+        var signature = string.Join('|', CurrentImages.Select(image => $"{image.Id}:{image.Url}"));
+        if (!string.Equals(signature, imagesSignature, StringComparison.Ordinal))
+        {
+            imagesSignature = signature;
+            index = PrimaryIndex();
+        }
+        else if (index >= Count)
+        {
+            index = 0;
+        }
+    }
+
+    // The API flags the first image as primary; tolerate a set without the flag (or
+    // out of order) by falling back to the first image.
+    private int PrimaryIndex()
+    {
+        for (var i = 0; i < Count; i++)
+        {
+            if (CurrentImages[i].IsPrimary)
+            {
+                return i;
+            }
+        }
+
+        return 0;
+    }
+
+    private void PreviousImage() => index = Math.Max(0, index - 1);
+
+    private void NextImage() => index = Math.Min(Count - 1, index + 1);
+
+    private void ShowImage(int imageIndex) => index = imageIndex;
+}

@@ -30,7 +30,7 @@ public class DisabledMercadoPagoTests : IClassFixture<PostgreSqlDatabaseFixture<
     public DisabledMercadoPagoTests(PostgreSqlDatabaseFixture<DisabledMercadoPagoTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString)
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
                 builder.ConfigureAppConfiguration((_, config) =>
@@ -41,12 +41,13 @@ public class DisabledMercadoPagoTests : IClassFixture<PostgreSqlDatabaseFixture<
                         ["PosSettings:MercadoPago:FallbackEnabled"] = "true"
                     });
                 });
-            });
+            }));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await SeedTestDataAsync();
@@ -67,7 +68,6 @@ public class DisabledMercadoPagoTests : IClassFixture<PostgreSqlDatabaseFixture<
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]
@@ -126,6 +126,7 @@ public class DisabledMercadoPagoTests : IClassFixture<PostgreSqlDatabaseFixture<
     public async Task Webhook_WhenMercadoPagoDisabled_Returns503()
     {
         using var anonymousClient = _factory.CreateClient();
+        anonymousClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         var body = new StringContent("{}", Encoding.UTF8, "application/json");
 
         var response = await anonymousClient.PostAsync("/api/webhooks/mercadopago", body);

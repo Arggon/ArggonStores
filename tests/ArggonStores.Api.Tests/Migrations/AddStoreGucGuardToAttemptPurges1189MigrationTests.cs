@@ -10,6 +10,7 @@ namespace ArggonStores.Tests.Migrations;
 /// #974 follow-up / #1189: the store-GUC guard on the DEFINER attempt purges must be created by the
 /// migration and removed by <c>Down</c> (pre-guard functions trust <c>p_store_id</c> alone).
 /// </summary>
+[RequiresUnmigratedDatabase]
 public sealed class AddStoreGucGuardToAttemptPurges1189MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<AddStoreGucGuardToAttemptPurges1189MigrationTests>>
 {

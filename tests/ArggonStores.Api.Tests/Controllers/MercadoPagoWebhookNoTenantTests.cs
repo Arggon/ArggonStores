@@ -39,12 +39,13 @@ public class MercadoPagoWebhookNoTenantTests
     public MercadoPagoWebhookNoTenantTests(PostgreSqlDatabaseFixture<MercadoPagoWebhookNoTenantTests> fixture)
     {
         _fixture = fixture;
-        _factory = new ProductionTenantTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new ProductionTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         await _fixture.ResetDatabaseAsync();
         await using var context = _fixture.CreateContext();
         await SeedAsync(context);
@@ -54,7 +55,6 @@ public class MercadoPagoWebhookNoTenantTests
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]

@@ -64,6 +64,18 @@ public interface IPlatformSubscriptionInvoiceStore
     Task AddAttemptAsync(
         PlatformSubscriptionInvoiceAttempt attempt,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Latest Authorized <c>CbteFch</c> for the same issuer, environment, PtoVta and CbteTipo from
+    /// our stored platform invoices (AFIP error 10016 ordering is per issuer CUIT + environment).
+    /// Cross-tenant: the platform issuer's numbering is shared across stores.
+    /// </summary>
+    Task<DateOnly?> GetLastAuthorizedCbteFchAsync(
+        Guid issuerId,
+        string environment,
+        int ptoVta,
+        int cbteTipo,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>Receiver snapshot + billing-cycle dates needed to build the Factura C.</summary>
@@ -73,12 +85,18 @@ public sealed record PlatformSubscriptionInvoiceContext(
     DateOnly? ServicePeriodStart,
     DateOnly? ServicePeriodEnd);
 
-/// <summary>Receiver fiscal identity from the store billing profile (design-974 §5.1 fail-closed).</summary>
+/// <summary>
+/// Receiver fiscal identity from the store receptor billing profile (design-974 §5.1 fail-closed;
+/// task-974-receptor-doc-required). <see cref="IvaCondition"/> is the receptor condition key and
+/// <see cref="CondicionIvaReceptorId"/> the ARCA ID re-resolved at issue time (mandatory in every
+/// CAE request from 01/12/2026, ARCA manual v4.8 error 10246).
+/// </summary>
 public sealed record PlatformInvoiceReceiver(
     string DocTipo,
     string DocNro,
     string Name,
-    string IvaCondition);
+    string IvaCondition,
+    int CondicionIvaReceptorId);
 
 /// <summary>Authorized fields persisted through the DEFINER helper (no secrets in logs).</summary>
 public sealed record PlatformInvoiceAuthorization(

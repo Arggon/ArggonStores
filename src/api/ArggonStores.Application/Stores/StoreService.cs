@@ -118,10 +118,25 @@ public class StoreService : IStoreService
     // exception handler's generic 500.
     // Duplicate subdomain/username deliberately stay Error.Validation (400), not
     // Error.Conflict (409): spec rate-limiting-087 pins duplicates to "400 Bad
-    // Request with a descriptive validation message", and the CI deploy job treats
-    // a 400 whose body contains "already exists" as idempotent success.
+    // Request with a descriptive validation message". deploy-prod.sh no longer
+    // POSTs /api/stores/register; the Day C admin step verifies the existing
+    // account with a login smoke test and never depends on public self-signup.
     public async Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, string? clientIpAddress = null, string? clientUserAgent = null, CancellationToken cancellationToken = default)
     {
+        // Release gate (task-release-merchant-agreement-draft-gate, plan O6 / G-7): self-signup
+        // stays closed while MerchantAgreement:Published is off (the default), because the
+        // Terms/DPA are still unreviewed drafts. The acceptance service is the single place that
+        // decides the gate (IsPublished), so every acceptance path shares one source. Checked
+        // first, before any lookup or write, so a closed signup never records an acceptance and
+        // never reveals whether a subdomain or username exists.
+        if (!_merchantAgreementAcceptance.IsPublished)
+        {
+            return Error.Validation(
+                MerchantAgreementErrorCodes.SelfSignupClosed,
+                "El alta de tiendas está cerrada por ahora: el Acuerdo con el Comercio y su Anexo A (DPA) todavía son borradores no vigentes.",
+                new Dictionary<string, object> { [MerchantAgreementErrorCodes.DetailEnKey] = MerchantAgreementErrorCodes.SelfSignupClosedDetailEn });
+        }
+
         if (!request.AcceptTerms || !request.AcceptDpa)
             return Error.Validation("MerchantAgreement.AcceptanceRequired", "You must accept the Merchant Agreement and the DPA to register a store.");
 

@@ -11,6 +11,7 @@ namespace ArggonStores.Tests.Migrations;
 /// #1218 QA/Data: Up → Down → Up must leave subscription_constancia_retention_freeze valid.
 /// Down must restore the pre-Version freeze body before dropping the Version column.
 /// </summary>
+[RequiresUnmigratedDatabase]
 public sealed class ArrepentimientoRefund1210MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<ArrepentimientoRefund1210MigrationTests>>
 {

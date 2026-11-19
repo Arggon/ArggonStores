@@ -59,12 +59,12 @@ public class StoresControllerSubdomainFiscalTests
     public async Task InitializeAsync()
     {
         // Billing on so Suspended is a real access state (IsActive can stay true).
-        _factory = new IntegrationTestFactory(
+        _factory = _fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(
             _fixture.ConnectionString,
             new Dictionary<string, string?>
             {
                 ["Billing:SubscriptionsEnabled"] = "true",
-            });
+            }));
 
         _anonymous = _factory.CreateClient();
         _storeAStaff = _factory.CreateClient();
@@ -84,7 +84,6 @@ public class StoresControllerSubdomainFiscalTests
         _anonymous.Dispose();
         _storeAStaff.Dispose();
         _storeBStaff.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]
@@ -184,16 +183,23 @@ public class StoresControllerSubdomainFiscalTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
-        Assert.DoesNotContain(StoreBCuit, body, StringComparison.Ordinal);
-        Assert.DoesNotContain(StoreBLegalName, body, StringComparison.OrdinalIgnoreCase);
+        // Truly private fiscal fields never leak to the anonymous payload.
         Assert.DoesNotContain("grossIncomeNumber", body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("ivaCondition", body, StringComparison.OrdinalIgnoreCase);
+        // No other store's identity may leak on this anonymous payload.
+        Assert.DoesNotContain(StoreInactiveCuit, body, StringComparison.Ordinal);
+        Assert.DoesNotContain(StoreSuspendedCuit, body, StringComparison.Ordinal);
+        Assert.DoesNotContain("Store A Fiscal", body, StringComparison.OrdinalIgnoreCase);
 
         var store = await response.Content.ReadFromJsonAsync<PublicStoreDto>(JsonOptions);
         Assert.NotNull(store);
         Assert.Equal(StoreBId, store.Id);
         Assert.Equal(StoreBSubdomain, store.Subdomain);
         Assert.False(string.IsNullOrWhiteSpace(store.Name));
+        // Consumer e-commerce gates (Ley 24.240 art. 4): the SELLER's own legal name and CUIT
+        // are public identity on the anonymous payload (no other store's, ever).
+        Assert.Equal(StoreBLegalName, store.LegalName);
+        Assert.Equal(StoreBCuit, store.Cuit);
     }
 
     [Fact]
@@ -238,7 +244,10 @@ public class StoresControllerSubdomainFiscalTests
         Assert.Equal(StoreBSubdomain, b.Subdomain);
 
         var upperBody = await upper.Content.ReadAsStringAsync();
-        Assert.DoesNotContain(StoreBCuit, upperBody, StringComparison.Ordinal);
+        // The seller's own CUIT is now public identity on the anonymous payload (Ley 24.240
+        // art. 4); the mixed-case path must return the exact same store payload.
+        Assert.Contains(StoreBCuit, upperBody, StringComparison.Ordinal);
+        Assert.Contains(StoreBLegalName, upperBody, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

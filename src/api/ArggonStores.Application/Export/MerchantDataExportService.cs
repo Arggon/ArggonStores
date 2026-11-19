@@ -171,29 +171,47 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
         var eligibleAt = suspendedSince.AddDays(days);
 
         // #1143: DEFINER setter (create/re-arm/first-write + PlatformAudits). ActorTid is staff (Manager JWT).
-        var result = await _purge.MarkExportCompletedAsync(
-            storeId,
-            suspendedSince,
-            eligibleAt,
-            oid,
-            actorTid: "staff",
-            correlationId: Guid.NewGuid(),
-            cancellationToken).ConfigureAwait(false);
+        // Best-effort (Security / M57 / #1292): a marker failure, including 42501 after the
+        // api login loses EXECUTE, must not fail the export. The purge treats a missing
+        // marker as not exported.
+        try
+        {
+            var result = await _purge.MarkExportCompletedAsync(
+                storeId,
+                suspendedSince,
+                eligibleAt,
+                oid,
+                actorTid: "staff",
+                correlationId: Guid.NewGuid(),
+                cancellationToken).ConfigureAwait(false);
 
-        if (result.WasSet)
-        {
-            _logger.LogInformation(
-                "ExportCompletedAt recorded for operational purge gate. StoreId={StoreId} Rearmed={Rearmed} AuditId={AuditId}",
-                storeId,
-                result.Rearmed,
-                result.AuditId);
+            if (result.WasSet)
+            {
+                _logger.LogInformation(
+                    "ExportCompletedAt recorded for operational purge gate. StoreId={StoreId} Rearmed={Rearmed} AuditId={AuditId}",
+                    storeId,
+                    result.Rearmed,
+                    result.AuditId);
+            }
+            else
+            {
+                _logger.LogInformation(
+                    "ExportCompletedAt already set for current episode (first-write wins). StoreId={StoreId} ExportCompletedAt={ExportCompletedAt}",
+                    storeId,
+                    result.ExportCompletedAt);
+            }
         }
-        else
+        catch (OperationCanceledException)
         {
-            _logger.LogInformation(
-                "ExportCompletedAt already set for current episode (first-write wins). StoreId={StoreId} ExportCompletedAt={ExportCompletedAt}",
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                "Export completion mark failed. StoreId={StoreId} SqlState={SqlState}",
                 storeId,
-                result.ExportCompletedAt);
+                ExportMarkMetrics.GetSqlState(ex));
+            ExportMarkMetrics.RecordFailure();
         }
     }
 
@@ -218,7 +236,7 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
         }
 
         sb.AppendLine("# store");
-        sb.AppendLine(string.Join(',', "id", "name", "address", "phone", "email", "hours", "subdomain", "cuit", "legalName", "ivaCondition", "grossIncomeNumber", "activityStartDate", "isActive", "createdAt", "updatedAt"));
+        sb.AppendLine(string.Join(',', "id", "name", "address", "phone", "email", "hours", "subdomain", "cuit", "legalName", "ivaCondition", "grossIncomeNumber", "activityStartDate", "receptorConditionKey", "receptorCondicionIvaId", "receptorDocTipo", "receptorDocNro", "receptorName", "receptorProfileVersion", "receptorUpdatedAt", "isActive", "createdAt", "updatedAt"));
         var s = doc.Store;
         sb.AppendLine(string.Join(',',
             CsvFormulaGuard.Cell(s.Id.ToString()),
@@ -233,6 +251,13 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
             CsvFormulaGuard.Cell(s.IvaCondition),
             CsvFormulaGuard.Cell(s.GrossIncomeNumber),
             CsvFormulaGuard.Cell(s.ActivityStartDate?.ToString("yyyy-MM-dd")),
+            CsvFormulaGuard.Cell(s.ReceptorConditionKey),
+            CsvFormulaGuard.Cell(s.ReceptorCondicionIvaId?.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            CsvFormulaGuard.Cell(s.ReceptorDocTipo?.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            CsvFormulaGuard.Cell(s.ReceptorDocNro),
+            CsvFormulaGuard.Cell(s.ReceptorName),
+            CsvFormulaGuard.Cell(s.ReceptorProfileVersion.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            CsvFormulaGuard.Cell(s.ReceptorUpdatedAt?.ToString("O")),
             CsvFormulaGuard.Cell(s.IsActive ? "true" : "false"),
             CsvFormulaGuard.Cell(s.CreatedAt.ToString("O")),
             CsvFormulaGuard.Cell(s.UpdatedAt.ToString("O"))));

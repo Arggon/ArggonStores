@@ -29,7 +29,7 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
     public RefundStockRestorePostgreSqlTests(PostgreSqlDatabaseFixture<RefundStockRestorePostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
@@ -51,7 +51,7 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
         await context.SaveChangesAsync();
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Theory]
     [InlineData(PaymentReversal.Refunded, "refunded", OrderAttentionReason.Refunded, "refund")]

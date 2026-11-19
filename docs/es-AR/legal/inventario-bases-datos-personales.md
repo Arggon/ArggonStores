@@ -2,7 +2,7 @@
 
 > **Borrador — no vigente en producción.** Inventario técnico para la inscripción AAIP (#741) y el deber de información (art. 6). Sujeto a revisión de abogado. No sustituye la declaración jurada ante la AAIP.
 >
-> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 02/11/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 13/11/2026 (America/Buenos_Aires).
 >
 > Fuente: modelo EF Core `PosDbContext` + entidades en `src/api/ArggonStores.Domain/Entities/` y snapshot `PosDbContextModelSnapshot.cs` en `dev` @ este PR. Alojamientos: ver §Ubicación.
 
@@ -14,8 +14,8 @@
 
 | Recurso | Evidencia en repo | Región / nota |
 |---|---|---|
-| PostgreSQL Flexible Server (única BD de aplicación) | `PosDbContext`; runbook `ArggonManager/docs/runbooks/prod-deploy-strategy.md`; `ArggonManager/docs/azure-deploy.md` | **Brazil South** (`ArggonStoresProd`). Brasil **no** está en la lista argentina de países con nivel adecuado → transferencia internacional (art. 12). |
-| Azure Container Apps (API / Web) | Hostnames `*.brazilsouth.azurecontainerapps.io` | Brazil South |
+| PostgreSQL Flexible Server (única BD de aplicación) | `PosDbContext`; runbook `ArggonManager/docs/runbooks/prod-deploy-strategy.md`; `ArggonManager/docs/azure-deploy.md` | **Chile Central** (`ArggonStoresProd`, ADR-0013). Chile **no** está en la lista argentina de países con nivel adecuado → transferencia internacional (art. 12), misma mecánica que antes (la aplicación/contenedores siguen en Brazil South). |
+| Azure Container Apps (API) + Azure Static Web Apps (Web / POS) | Sitios públicos: **https://api.arggonstores.com** (API pública, Azure Container Apps) y **https://arggonstores.com** (tienda / POS, Azure Static Web Apps). Detalle técnico: el hostname interno de la API es `*.brazilsouth.azurecontainerapps.io`. | Brazil South (API / contenedores) |
 | Backup geo-redundante Postgres | Política #940 / `prod-deploy-strategy.md` | **Deshabilitado** («geo-redundant backup off»). No hay geo-restore a South Central US. |
 | Mercado Pago | OAuth / Checkout / preapproval; sin PAN/CVV en infra propia | Infraestructura de Mercado Pago (subencargado / destinatario) |
 | Logs de ACS Email → Log Analytics (#1005, **aún no desplegado**; solo si `enableDiagnostics=true`) | `infra/email/acs-email.bicep`; `docs/runbooks/acs-email-setup.md` | Contiene **direcciones de email de destinatarios** + estado de entrega (`ACSEmailSendMailOperational`, `ACSEmailStatusUpdateOperational`). Región = la del workspace existente (**debe confirmarse que sea Brazil South, u otra región aprobada y documentada, antes de habilitar**). Retención: la del workspace, objetivo **30 días** (**TODO:** confirmar antes de habilitar). Acceso: solo administradores de plataforma (Log Analytics Reader en el workspace / RG); sin acceso de la app ni del Comercio. ACS (Microsoft) pasa a ser subencargado (DPA §A.6). |
