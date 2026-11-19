@@ -309,6 +309,15 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.Ops.IPlatf
     ArggonStores.Application.Billing.Invoicing.Ops.PlatformInvoiceOpsService>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformFiscalIssuerResolver,
     ArggonStores.Infrastructure.Billing.Invoicing.PlatformFiscalIssuerResolver>();
+// #974 PDF/QR persistence: stub renderer + in-memory blob only in Development/Testing.
+// Other environments leave PdfBlobUri null until a durable adapter is registered (#1256 M2).
+if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddSingleton<ArggonStores.Application.Billing.Invoicing.IPlatformInvoicePdfRenderer,
+        ArggonStores.Infrastructure.Billing.Invoicing.StubPlatformInvoicePdfRenderer>();
+    builder.Services.AddSingleton<ArggonStores.Application.Billing.Invoicing.IPlatformInvoicePdfBlobStore,
+        ArggonStores.Infrastructure.Billing.Invoicing.InMemoryPlatformInvoicePdfBlobStore>();
+}
 builder.Services.Configure<ArggonStores.Application.Billing.CorsOriginOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Billing.CorsOriginOptions.SectionName));
 // Security P3 (#1267): malformed Cors:AllowedOrigins (PUBLIC_ORIGIN) fails startup in prod-like envs.

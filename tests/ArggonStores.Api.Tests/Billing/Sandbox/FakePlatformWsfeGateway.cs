@@ -1,5 +1,6 @@
 using ArggonStores.Application.Billing.Invoicing;
 using ArggonStores.Domain.ValueObjects;
+using ArggonStores.Tests.Fiscal;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
@@ -154,7 +155,9 @@ public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGate
                 Cae: cae,
                 CaeFchVto: vto,
                 ResultCode: "A",
-                Observations: null));
+                Observations: null,
+                RequestXml: BuildStubRequestXml(request),
+                ResponseXml: BuildStubResponseXml(request, cae, vto)));
         }
     }
 
@@ -187,6 +190,13 @@ public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGate
         // 14 digits, deterministic for tests.
         return (_caeSeq + 10000000000000L).ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
+
+
+    private static string BuildStubRequestXml(PlatformCaeRequest request) =>
+        ArcaFecaeSolicitarResponseXml.BuildRequest(request);
+
+    private static string BuildStubResponseXml(PlatformCaeRequest request, string cae, DateOnly vto) =>
+        ArcaFecaeSolicitarResponseXml.BuildAuthorized(request, cae, vto);
 
     private static string NormalizeCuit(string cuit)
     {

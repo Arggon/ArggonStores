@@ -33,7 +33,11 @@ public sealed record PlatformCaeRequestResult(
     string? Cae,
     DateOnly? CaeFchVto,
     string? ResultCode,
-    string? Observations);
+    string? Observations,
+    /// <summary>Sanitized FECAESolicitar request XML for the fiscal archive (Legal MUST). Fake OK.</summary>
+    string? RequestXml = null,
+    /// <summary>Sanitized FECAESolicitar response XML for the fiscal archive (Legal MUST). Fake OK.</summary>
+    string? ResponseXml = null);
 
 public sealed record PlatformComprobanteConsultResult(
     int PtoVta,

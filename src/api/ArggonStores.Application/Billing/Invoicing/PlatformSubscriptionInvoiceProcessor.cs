@@ -2,6 +2,7 @@ using ArggonStores.Application.Billing.Receptor;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Domain.Fiscal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -46,6 +47,8 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
     private readonly IPlatformSubscriptionInvoiceStore _store;
     private readonly IPlatformFiscalIssuerResolver _issuerResolver;
     private readonly IPlatformSubscriptionInvoicingGateway? _gateway;
+    private readonly IPlatformInvoicePdfRenderer? _pdfRenderer;
+    private readonly IPlatformInvoicePdfBlobStore? _pdfBlobStore;
     private readonly BillingOptions _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<PlatformSubscriptionInvoiceProcessor> _logger;
@@ -59,12 +62,17 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         ILogger<PlatformSubscriptionInvoiceProcessor> logger,
         // Optional so manual (Comprobantes en línea) mode can run before the ARCA adapter (#2d)
         // lands; automated mode fails closed without it.
-        IPlatformSubscriptionInvoicingGateway? gateway = null)
+        IPlatformSubscriptionInvoicingGateway? gateway = null,
+        // Optional until DI registers fakes / real PDF pipeline (task-974-pdf-qr-persistence).
+        IPlatformInvoicePdfRenderer? pdfRenderer = null,
+        IPlatformInvoicePdfBlobStore? pdfBlobStore = null)
     {
         _outbox = outbox;
         _store = store;
         _issuerResolver = issuerResolver;
         _gateway = gateway;
+        _pdfRenderer = pdfRenderer;
+        _pdfBlobStore = pdfBlobStore;
         _options = options.Value;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -361,17 +369,11 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
 
         switch (result.Outcome)
         {
-            case PlatformCaeOutcome.Authorized when string.IsNullOrWhiteSpace(result.Cae) || result.CaeFchVto is null:
-                // Cannot persist an Authorized without CAE+expiry; keep the reserved number.
-                _logger.LogWarning(
-                    "Invoice outbox received Authorized without CAE/expiry for hook {HookId}; treating as Unknown",
-                    claim.HookId);
-                return await RecordUnknownAsync(
-                    claim, invoice, cbteNro, result.ResultCode, result.Observations, unparseable: true, cancellationToken);
-
             case PlatformCaeOutcome.Authorized:
-                await PersistAuthorizedAsync(claim, issuer, receiver, invoice, request, result, now, cancellationToken);
-                return PlatformInvoicingProcessOutcome.Issued;
+                // Security #1256: CAE only from hardened typed FECAE parse (DTD prohibit). Gateway
+                // typed fields alone are not enough; DOCTYPE/mismatch → Unknown for reconcile.
+                return await PersistAuthorizedAsync(
+                    claim, issuer, receiver, invoice, request, result, now, cancellationToken);
 
             case PlatformCaeOutcome.Rejected:
                 // The DB release trigger requires the attempt audit row in the same transaction.
@@ -393,7 +395,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         }
     }
 
-    private async Task PersistAuthorizedAsync(
+    private async Task<PlatformInvoicingProcessOutcome> PersistAuthorizedAsync(
         PlatformSubscriptionInvoiceHookClaim claim,
         PlatformFiscalIssuerSnapshot issuer,
         PlatformInvoiceReceiver receiver,
@@ -403,25 +405,158 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         DateTime now,
         CancellationToken cancellationToken)
     {
-        var (qrJson, qrUrl) = TryBuildQr(issuer, receiver, request, result.Cae!);
+        // 1) Hardened typed parse of the response XML (DTD prohibit; no regex).
+        var parse = ArcaFecaeAuthorizedParser.TryParse(result.ResponseXml);
+        if (parse.Failure is ArcaFecaeAuthorizedParser.FailureKind.UntrustedParse
+            or ArcaFecaeAuthorizedParser.FailureKind.MissingRequired
+            || parse.Value is null)
+        {
+            _logger.LogWarning(
+                "Invoice outbox: FECAE response untrusted/incomplete for hook {HookId} cbteNro {CbteNro}; marking Unknown (no CAE)",
+                claim.HookId,
+                request.CbteNro);
+            return await RecordUnknownAsync(
+                claim, invoice, request.CbteNro, result.ResultCode, "FECAE_UNTRUSTED_OR_INCOMPLETE",
+                unparseable: true, cancellationToken);
+        }
+
+        long? expectedDocNro = long.TryParse(receiver.DocNro, out var docNro) ? docNro : null;
+        var match = ArcaFecaeAuthorizedParser.ValidateAgainstInvoice(
+            parse.Value,
+            expectedPtoVta: request.PtoVta,
+            expectedCbteTipo: request.CbteTipo,
+            expectedCbteNro: request.CbteNro,
+            expectedDocNro: expectedDocNro);
+        if (match != ArcaFecaeAuthorizedParser.FailureKind.None)
+        {
+            _logger.LogWarning(
+                "Invoice outbox: FECAE field mismatch for hook {HookId} cbteNro {CbteNro}; marking Unknown (no CAE)",
+                claim.HookId,
+                request.CbteNro);
+            return await RecordUnknownAsync(
+                claim, invoice, request.CbteNro, result.ResultCode, "FECAE_FIELD_MISMATCH",
+                unparseable: true, cancellationToken);
+        }
+
+        // Cross-check the gateway's typed CAE against the parsed value; disagreement → Unknown.
+        if (!string.IsNullOrWhiteSpace(result.Cae)
+            && !string.Equals(result.Cae.Trim(), parse.Value.Cae, StringComparison.Ordinal))
+        {
+            _logger.LogWarning(
+                "Invoice outbox: gateway CAE disagrees with parsed FECAE CAE for hook {HookId} cbteNro {CbteNro}; marking Unknown (no CAE)",
+                claim.HookId,
+                request.CbteNro);
+            return await RecordUnknownAsync(
+                claim, invoice, request.CbteNro, result.ResultCode, "FECAE_CAE_MISMATCH",
+                unparseable: true, cancellationToken);
+        }
+
+        // Validated typed fields only — never take CAE from unsanitized XML text for QR/PDF.
+        var cae = parse.Value.Cae;
+        var caeFchVto = parse.Value.CaeFchVto;
+
+        // 2) Archive sanitize: failure → null XML + Error log with the real reason (CAE still saved).
+        // The audit marker stays out of ARCA Observations (that column archives ARCA's own Observaciones).
+        var reqArchive = ArcaAuthorizeXmlArchive.SanitizeForAuthorizeArchive(
+            result.RequestXml, _logger, "ArcaRequestXml", invoice.Id);
+        var respArchive = ArcaAuthorizeXmlArchive.SanitizeForAuthorizeArchive(
+            result.ResponseXml, _logger, "ArcaResponseXml", invoice.Id);
+        var observations = result.Observations;
+
+        // 3) QR/PDF from validated stored fields (typed CAE + request/receiver), never from XML.
+        var (qrJson, qrUrl) = TryBuildQr(issuer, receiver, request, cae);
+        var pdfBlobUri = await TryRenderAndStorePdfAsync(
+            issuer,
+            receiver,
+            invoice.Id,
+            request,
+            cae,
+            caeFchVto,
+            qrJson,
+            qrUrl,
+            cancellationToken);
+
         var authorization = new PlatformInvoiceAuthorization(
-            Cae: result.Cae!,
-            CaeFchVto: result.CaeFchVto!.Value,
+            Cae: cae,
+            CaeFchVto: caeFchVto,
             CbteFch: request.CbteFch,
             QrJson: qrJson,
             QrUrl: qrUrl,
             ArcaResultCode: result.ResultCode,
-            Observations: result.Observations);
+            Observations: observations,
+            PdfBlobUri: pdfBlobUri,
+            ArcaRequestXml: reqArchive.SanitizedXml,
+            ArcaResponseXml: respArchive.SanitizedXml);
 
         await _store.MarkAuthorizedAsync(invoice.Id, authorization, cancellationToken);
         await _outbox.MarkIssuedAsync(claim.HookId, invoice.Id, cancellationToken);
 
         _logger.LogInformation(
-            "Invoice outbox issued Factura C {CbteTipo}-{PtoVta}-{CbteNro} for hook {HookId} (CAE persisted)",
+            "Invoice outbox issued Factura C {CbteTipo}-{PtoVta}-{CbteNro} for hook {HookId} (CAE/QR/PDF/XML persisted)",
             request.CbteTipo,
             request.PtoVta,
             request.CbteNro,
             claim.HookId);
+        return PlatformInvoicingProcessOutcome.Issued;
+    }
+
+    /// <summary>
+    /// Builds the PDF from authorized fields (RG 1415 / RG 4892) and stores the blob.
+    /// Never fails the authorize path — CAE/QR/XML still persist if rendering fails.
+    /// </summary>
+    private async Task<string?> TryRenderAndStorePdfAsync(
+        PlatformFiscalIssuerSnapshot issuer,
+        PlatformInvoiceReceiver receiver,
+        Guid invoiceId,
+        PlatformCaeRequest request,
+        string cae,
+        DateOnly caeFchVto,
+        string? qrJson,
+        string? qrUrl,
+        CancellationToken cancellationToken)
+    {
+        if (_pdfRenderer is null || _pdfBlobStore is null)
+            return null;
+        if (string.IsNullOrWhiteSpace(qrJson) || string.IsNullOrWhiteSpace(qrUrl))
+            return null;
+
+        try
+        {
+            int? docTipo = int.TryParse(receiver.DocTipo, out var parsedTipo) ? parsedTipo : null;
+            long? docNro = long.TryParse(receiver.DocNro, out var parsedNro) ? parsedNro : null;
+            var pdf = await _pdfRenderer.RenderAsync(
+                new PlatformInvoicePdfRequest(
+                    IssuerCuit: issuer.Cuit,
+                    IssuerLegalName: issuer.LegalName,
+                    InvoiceLetter: issuer.DefaultInvoiceLetter,
+                    CbteTipo: request.CbteTipo,
+                    PtoVta: request.PtoVta,
+                    CbteNro: request.CbteNro,
+                    CbteFch: request.CbteFch,
+                    AmountArs: request.ImpTotal,
+                    Currency: request.Currency,
+                    ReceiverName: receiver.Name,
+                    ReceiverDocTipo: docTipo,
+                    ReceiverDocNro: docNro,
+                    Cae: cae,
+                    CaeFchVto: caeFchVto,
+                    QrUrl: qrUrl,
+                    QrJson: qrJson),
+                cancellationToken);
+            return await _pdfBlobStore.StoreAsync(invoiceId, pdf.PdfBytes, pdf.ContentType, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Invoice outbox: PDF render/store failed for invoice {InvoiceId}; persisting CAE/QR/XML without PDF",
+                invoiceId);
+            return null;
+        }
     }
 
     private async Task<PlatformInvoicingProcessOutcome> RecordUnknownAsync(

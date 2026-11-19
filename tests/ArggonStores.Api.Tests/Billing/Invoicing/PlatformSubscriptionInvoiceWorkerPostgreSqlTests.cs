@@ -8,6 +8,7 @@ using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Billing.Receptor;
 using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Tests.Billing.Sandbox;
+using ArggonStores.Tests.Fiscal;
 using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -873,12 +874,16 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
             }
             if (FailRequests)
                 throw new HttpRequestException("gateway down");
+            const string cae = "12345678901234";
+            var vto = new DateOnly(2026, 11, 16);
             return new PlatformCaeRequestResult(
                 PlatformCaeOutcome.Authorized,
-                "12345678901234",
-                new DateOnly(2026, 11, 16),
+                cae,
+                vto,
                 "A",
-                null);
+                null,
+                RequestXml: ArcaFecaeSolicitarResponseXml.BuildRequest(request),
+                ResponseXml: ArcaFecaeSolicitarResponseXml.BuildAuthorized(request, cae, vto));
         }
 
         public Task<PlatformComprobanteConsultResult?> ConsultComprobanteAsync(

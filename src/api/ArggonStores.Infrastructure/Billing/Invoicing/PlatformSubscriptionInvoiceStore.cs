@@ -1,11 +1,14 @@
 using ArggonStores.Application.Billing.Invoicing;
 using ArggonStores.Application.Billing.Receptor;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Fiscal;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Infrastructure.Billing.Invoicing;
 
@@ -22,19 +25,22 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
     private readonly IReceptorConditionCatalog _conditions;
     private readonly IOptionsMonitor<BillingReceptorOptions> _receptorOptions;
     private readonly TimeProvider _timeProvider;
+    private readonly ILogger<PlatformSubscriptionInvoiceStore> _logger;
 
     public PlatformSubscriptionInvoiceStore(
         PosDbContext db,
         IReceptorProfileRepository receptors,
         IReceptorConditionCatalog conditions,
         IOptionsMonitor<BillingReceptorOptions> receptorOptions,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ILogger<PlatformSubscriptionInvoiceStore>? logger = null)
     {
         _db = db;
         _receptors = receptors;
         _conditions = conditions;
         _receptorOptions = receptorOptions;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _logger = logger ?? NullLogger<PlatformSubscriptionInvoiceStore>.Instance;
     }
 
     public Task<PlatformSubscriptionInvoice?> FindByHookIdAsync(
@@ -101,6 +107,13 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
     {
         ArgumentNullException.ThrowIfNull(authorization);
 
+        // Security #1263 / #1256: DEFINER bypasses entity.MarkAuthorized — sanitize here.
+        // Never persist unsanitized XML; scrub/parse failure → null (CAE already decided upstream).
+        var arcaRequestXml = ArcaAuthorizeXmlArchive.SanitizeOrNullForStore(
+            authorization.ArcaRequestXml, _logger, "ArcaRequestXml", invoiceId);
+        var arcaResponseXml = ArcaAuthorizeXmlArchive.SanitizeOrNullForStore(
+            authorization.ArcaResponseXml, _logger, "ArcaResponseXml", invoiceId);
+
         // CAE/QR columns are not writable by the app role; the DEFINER helper is the only path
         // (#1162 review / design-974 §9.6). It refuses already-Authorized or CbteNro-null rows.
         await _db.Database.ExecuteSqlInterpolatedAsync(
@@ -112,9 +125,9 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
                 {authorization.CbteFch},
                 {authorization.QrJson},
                 {authorization.QrUrl},
-                {(string?)null},
-                {(string?)null},
-                {(string?)null},
+                {authorization.PdfBlobUri},
+                {arcaRequestXml},
+                {arcaResponseXml},
                 {authorization.ArcaResultCode},
                 {Truncate(authorization.Observations)})
             """,
