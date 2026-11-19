@@ -47,7 +47,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- <!-- for any bug fixes -->
+- Product images were blocked in deployed environments: the SWA Content-Security-Policy only
+  allowed `img-src 'self' data:` plus MercadoPago's asset CDN, so the cross-origin `<img>`
+  requests to the API's immutable `/api/product-images/{id}` endpoint were refused — console
+  CSP errors and no image in the storefront catalog/detail or the POS modal. `img-src` now
+  allows the same API origins as `connect-src`, guarded by a `StaticWebAppConfigTests` fact
+  (`bug-product-images-blocked-by-csp-in-production`).
 
 ### Security
 
