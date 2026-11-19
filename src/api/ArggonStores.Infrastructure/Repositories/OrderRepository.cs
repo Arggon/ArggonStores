@@ -187,6 +187,36 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         return (items, totalCount);
     }
 
+    public async Task<List<EcommerceOrder>> GetByCustomerForExportAsync(
+        Guid customerId, CancellationToken cancellationToken = default)
+    {
+        return await _context.EcommerceOrders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Where(o => o.CustomerId == customerId)
+            .OrderByDescending(o => o.CreatedAt)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<EcommerceOrder?> GetByIdForWithdrawalAsync(
+        Guid orderId, CancellationToken cancellationToken = default)
+    {
+        // Anonymous buyer flow: the caller runs this lookup inside a RunAsPlatform scope
+        // (no store is known yet) and proves ownership with the buyer email.
+        return await _context.EcommerceOrders
+            .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+    }
+
+    public async Task<List<EcommerceOrder>> GetByCustomerForAnonymizationAsync(
+        Guid customerId, CancellationToken cancellationToken = default)
+    {
+        // Tracked on purpose: the account-deletion path mutates each order and relies on
+        // the caller's unit of work to persist the anonymization.
+        return await _context.EcommerceOrders
+            .Where(o => o.CustomerId == customerId)
+            .ToListAsync(cancellationToken);
+    }
+
     /// <summary>
     /// Single customer-scoped order fetch with its items (order detail +
     /// pay-now, spec-customer-order-detail-pay-145): the customer filter runs in

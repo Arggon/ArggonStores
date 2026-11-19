@@ -23,10 +23,18 @@ public class StorefrontProductServiceUnitTests
         priceResolver = new Mock<IStoreProductPriceResolver>();
         inventoryRepository = new Mock<IStoreInventoryRepository>();
 
+        // These tests pin availability/paging; image mapping is covered by the API
+        // integration tests, so the image repository simply reports no images.
+        var productImageRepository = new Mock<IProductImageRepository>();
+        productImageRepository
+            .Setup(r => r.GetReferencesByProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
         return new StorefrontProductService(
             storefrontRepository.Object,
             priceResolver.Object,
-            inventoryRepository.Object);
+            inventoryRepository.Object,
+            productImageRepository.Object);
     }
 
     private static Product BuildProduct(Guid id, string name, string barcode, Guid? categoryId = null, bool isActive = true)

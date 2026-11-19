@@ -223,4 +223,60 @@ public class ProductCardTest : BunitContext
 
         Assert.Same(product, received);
     }
+
+    // ── Primary image (spec-product-images-147) ──────────────────────────────
+    // The card shows the product's primary (first) image in a full-width 4:3 media
+    // area; a product without images keeps the ProductEmoji placeholder in the same
+    // block so the listing grid stays uniform.
+
+    [Fact]
+    public void WithImages_RendersPrimaryImage_InAFullWidthMediaArea()
+    {
+        var images = ProductImageTestFixtures.MakeImages(3);
+        var product = Product("Manzanas", 15.5m, "Weight") with { Images = images };
+
+        var cut = Render<ProductCard>(p => p.Add(c => c.Product, product).Add(c => c.OnAddToCart, _ => { }));
+
+        var media = cut.Find($"[data-testid='storefront-product-media-{product.Id}']");
+        Assert.Contains("aspect-[4/3]", media.ClassName);
+        Assert.Contains("w-full", media.ClassName);
+        Assert.Contains("rounded-2xl", media.ClassName);
+        Assert.Contains("bg-surface-container", media.ClassName);
+
+        var image = cut.Find($"img[data-testid='storefront-product-image-{product.Id}']");
+        Assert.Equal(images[0].Url, image.GetAttribute("src"));
+        Assert.Equal(product.Name, image.GetAttribute("alt"));
+        Assert.Equal("lazy", image.GetAttribute("loading"));
+        Assert.Contains("h-full", image.ClassName);
+        Assert.Contains("w-full", image.ClassName);
+        Assert.Contains("object-cover", image.ClassName);
+        // The emoji placeholder is exclusive to products without images.
+        Assert.DoesNotContain(ProductEmoji.GetEmoji(product.Name, product.CategoryName), cut.Markup);
+    }
+
+    [Fact]
+    public void WithoutImages_KeepsEmojiPlaceholder_InTheSameMediaArea()
+    {
+        var product = Product("Manzanas", 15.5m, "Weight");
+
+        var cut = Render<ProductCard>(p => p.Add(c => c.Product, product).Add(c => c.OnAddToCart, _ => { }));
+
+        // The same media block renders so image-less cards keep the grid uniform.
+        var media = cut.Find($"[data-testid='storefront-product-media-{product.Id}']");
+        Assert.Contains(ProductEmoji.GetEmoji(product.Name, product.CategoryName), media.TextContent);
+        Assert.Empty(cut.FindAll($"img[data-testid='storefront-product-image-{product.Id}']"));
+        Assert.Empty(cut.FindAll("img"));
+    }
+
+    [Fact]
+    public void WithImages_PrefersThePrimaryFlaggedImage()
+    {
+        var first = ProductImageTestFixtures.MakeImage(0);
+        var primary = ProductImageTestFixtures.MakeImage(1, isPrimary: true);
+        var product = Product("Manzanas", 15.5m, "Weight") with { Images = [first, primary] };
+
+        var cut = Render<ProductCard>(p => p.Add(c => c.Product, product).Add(c => c.OnAddToCart, _ => { }));
+
+        Assert.Equal(primary.Url, cut.Find($"img[data-testid='storefront-product-image-{product.Id}']").GetAttribute("src"));
+    }
 }

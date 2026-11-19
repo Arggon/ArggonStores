@@ -5,6 +5,8 @@
 @inject ICustomerAccountClient AccountClient
 @inject IAddressService AddressService
 @inject ICustomerSessionState CustomerSession
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
 
 @implements IDisposable
 
@@ -206,10 +208,62 @@
                 </div>
             </div>
         </section>
+        @* ── Data-subject rights (#742, Ley 25.326 arts. 14-16) ── *@
+        <section class="rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-card" data-testid="account-data-rights">
+            <h2 class="font-headline text-lg font-bold text-on-surface">Mis datos</h2>
+            <p class="mt-2 text-sm text-on-surface-variant">
+                Podés descargar una copia de tus datos personales (cuenta, direcciones y pedidos) en formato JSON.
+            </p>
+            @if (!string.IsNullOrEmpty(exportError))
+            {
+                <p data-testid="export-error" class="mt-2 rounded-xl bg-error/10 px-3 py-2 text-sm text-error">@exportError</p>
+            }
+            <button type="button" data-testid="export-data" @onclick="ExportDataAsync" disabled="@isExporting"
+                    class="mt-3 rounded-xl border border-outline-variant px-4 py-2 text-sm font-semibold text-on-surface transition-colors duration-200 hover:border-primary disabled:opacity-60">
+                @(isExporting ? "Preparando..." : "Descargar mis datos")
+            </button>
+        </section>
+
+        <section class="rounded-2xl border border-error/40 bg-error/5 p-6 shadow-card" data-testid="account-delete">
+            <h2 class="font-headline text-lg font-bold text-on-surface">Eliminar mi cuenta</h2>
+            <p class="mt-2 text-sm text-on-surface-variant">
+                Se eliminan tu cuenta, tus direcciones y los datos de contacto de tus pedidos. Los registros de compra se
+                conservan de forma anonimizada por obligaciones legales y fiscales. No podés tener pedidos en curso.
+            </p>
+            <div class="mt-3 flex flex-col gap-2">
+                <label class="flex flex-col gap-1 text-sm text-on-surface">
+                    <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Contraseña actual</span>
+                    <input data-testid="delete-password" type="password" value="@deletePassword"
+                           @oninput="e => deletePassword = e.Value?.ToString() ?? string.Empty"
+                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary" />
+                </label>
+                <label class="flex flex-col gap-1 text-sm text-on-surface">
+                    <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Escribí tu email para confirmar</span>
+                    <input data-testid="delete-confirmation" type="text" value="@deleteConfirmation"
+                           @oninput="e => deleteConfirmation = e.Value?.ToString() ?? string.Empty"
+                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary" />
+                </label>
+                @if (!string.IsNullOrEmpty(deleteError))
+                {
+                    <p data-testid="delete-error" class="rounded-xl bg-error/10 px-3 py-2 text-sm text-error">@deleteError</p>
+                }
+                <button type="button" data-testid="delete-account" @onclick="DeleteAccountAsync" disabled="@isDeleting"
+                        class="rounded-xl bg-error px-4 py-2 text-sm font-semibold text-on-primary transition-transform duration-200 hover:scale-[1.03] disabled:opacity-60">
+                    @(isDeleting ? "Eliminando..." : "Eliminar mi cuenta definitivamente")
+                </button>
+            </div>
+        </section>
     </div>
 </CustomerAuthGate>
 
 @code {
+    private bool isExporting;
+    private string? exportError;
+    private string deletePassword = "";
+    private string deleteConfirmation = "";
+    private bool isDeleting;
+    private string? deleteError;
+
     private string profileName = "";
     private string profilePhone = "";
     private bool isSavingProfile;
@@ -484,4 +538,69 @@
         formLabel = formLine1 = formLine2 = formCity = formState = formPostal = "";
         formIsDefault = false;
     }
+    private async Task ExportDataAsync()
+    {
+        if (isExporting)
+            return;
+
+        isExporting = true;
+        exportError = null;
+
+        try
+        {
+            var bytes = await AccountClient.ExportMyDataAsync();
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "/js/data-export.js");
+            await module.InvokeVoidAsync(
+                "downloadBase64",
+                Convert.ToBase64String(bytes),
+                $"arggonstores-mis-datos-{DateTime.Now:yyyyMMdd}.json",
+                "application/json");
+        }
+        catch (CustomerApiException ex)
+        {
+            exportError = ex.Message;
+        }
+        catch (Exception)
+        {
+            exportError = "No pudimos descargar tus datos. Intentá de nuevo.";
+        }
+        finally
+        {
+            isExporting = false;
+        }
+    }
+
+    private async Task DeleteAccountAsync()
+    {
+        if (isDeleting)
+            return;
+
+        isDeleting = true;
+        deleteError = null;
+
+        try
+        {
+            await AccountClient.DeleteMyAccountAsync(new CustomerDeleteAccountRequest
+            {
+                Password = deletePassword,
+                Confirmation = deleteConfirmation
+            });
+
+            CustomerSession.SignOut();
+            Navigation.NavigateTo("/", replace: true);
+        }
+        catch (CustomerApiException ex)
+        {
+            deleteError = ex.Message;
+        }
+        catch (Exception)
+        {
+            deleteError = "No pudimos eliminar la cuenta. Intentá de nuevo.";
+        }
+        finally
+        {
+            isDeleting = false;
+        }
+    }
+
 }

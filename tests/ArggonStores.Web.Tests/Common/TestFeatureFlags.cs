@@ -9,9 +9,11 @@ namespace ArggonStores.Web.Tests.Common;
 /// historical behavior; individual tests flip a flag via the optional
 /// constructor arguments.
 /// </summary>
-public sealed class TestFeatureFlags(bool marketplaceEnabled = true, bool taxesEnabled = true) : IFeatureFlags
+public sealed class TestFeatureFlags(bool marketplaceEnabled = true, bool taxesEnabled = true, bool withdrawalRequestsEnabled = false) : IFeatureFlags
 {
     public bool IsMarketplaceEnabled { get; init; } = marketplaceEnabled;
 
     public bool AreTaxesEnabled { get; init; } = taxesEnabled;
+
+    public bool IsWithdrawalRequestsEnabled { get; init; } = withdrawalRequestsEnabled;
 }

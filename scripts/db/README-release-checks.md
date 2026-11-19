@@ -3,7 +3,7 @@
 `grant-assertions.sql` is a **byte copy** of the release kit FINAL-KIT-SET-20261110-2135 file
 `sql/grant-assertions.sql`. `release-postchecks.sql` was that kit copy (sha `51001fc6…`) through the
 2026-11-12 release, but the **next release (2026-11-13) re-derived it through change control**: the
-`dayB` P01 head is now `20261112151920_SeedMerchantAgreementDpaDraft3` with **103** history rows
+`dayB` P01 head is now `20261114200851_AddOrderWithdrawalRequests` with **107** history rows
 (prod head after the 4 migrations the 2026-11-12b deploy applied), and `dayC-w3t-verify` is retired.
 It is therefore **no longer** a frozen-2135 byte copy and needs Security's gated re-issue of
 `PINNED_POST_SHA` + the `.sha256` content. The `releasePrechecksOnly` pipeline job runs these files
@@ -13,7 +13,7 @@ matrix and are not queued.
 
 | File | sha256 |
 |---|---|
-| `release-postchecks.sql` (next release, re-derived) | `6c777f9a6f27fa41cddb2243f5dbe35755cf41663053a5791de339910f8968ec` |
+| `release-postchecks.sql` (next release, re-derived 2026-11-17) | `60defbf74ecbede363099aeccb5bf3b72247c2b6007759be783abd18f8e58fe7` |
 | `grant-assertions.sql` (frozen 2135) | `698430610062300fa2684a147323aff7128f5789583bed44130f87d3ec0d2b44` |
 
 Each file is pinned twice, and both pins are checked on a private temp copy before any Entra

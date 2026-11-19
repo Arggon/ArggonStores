@@ -726,4 +726,70 @@ public class PosAddItemModalTest : BunitContext
 
         Assert.Equal("1", Input(cut).GetAttribute("value"));
     }
+
+    // --- Product image carousel (spec-product-images-147) --------------------
+
+    [Fact]
+    public void ProductWithImages_RendersCarousel_InBothImageAreas()
+    {
+        var images = ProductImageTestFixtures.MakeImages(2);
+        var product = MakeProduct(CartItem.UnitTypeUnit) with { Images = images };
+
+        var cut = RenderModal(product);
+
+        // One carousel per image area: the compact mobile header and the desktop column.
+        Assert.Equal(2, cut.FindAll("[data-testid='product-carousel']").Count);
+        Assert.All(
+            cut.FindAll("[data-testid='product-carousel-image']"),
+            image => Assert.Equal(images[0].Url, image.GetAttribute("src")));
+        Assert.Equal(2, cut.FindAll("[data-testid='product-carousel-next']").Count);
+    }
+
+    [Fact]
+    public void ProductWithImages_CarouselNavigation_DoesNotDisturbTheStepper()
+    {
+        var images = ProductImageTestFixtures.MakeImages(2);
+        var product = MakeProduct(CartItem.UnitTypeWeight) with { Images = images };
+        decimal? confirmed = null;
+        var cut = RenderModal(product, onConfirm: d => confirmed = d);
+
+        // Advance the first (compact header) carousel to the second image.
+        var nextButtons = cut.FindAll("[data-testid='product-carousel-next']");
+        nextButtons[0].Click();
+        Assert.Equal(images[1].Url, cut.Find("[data-testid='product-carousel-image']").GetAttribute("src"));
+        Assert.Equal("1.0", Input(cut).GetAttribute("value"));
+
+        ClickAddToCart(cut);
+        Assert.Equal(1m, confirmed);
+    }
+
+    [Fact]
+    public void ProductWithoutImages_KeepsInitialLetterPlaceholder_NoCarouselImage()
+    {
+        var product = MakeProduct(CartItem.UnitTypeUnit);
+
+        var cut = RenderModal(product);
+
+        Assert.Empty(cut.FindAll("[data-testid='product-carousel-image']"));
+        // One fallback per image area, each carrying the product's first letter.
+        Assert.Equal(2, cut.FindAll("[data-testid='product-carousel']").Count);
+        Assert.Contains("G", cut.Markup);
+    }
+
+    [Fact]
+    public void ProductWithImages_CompactHeader_UsesTheCompactCarouselOverlay()
+    {
+        var images = ProductImageTestFixtures.MakeImages(2);
+        var product = MakeProduct(CartItem.UnitTypeUnit) with { Images = images };
+
+        var cut = RenderModal(product);
+
+        // Two image areas: the compact mobile header (compact overlay) and the desktop
+        // column (roomy overlay), so the 256x128 header keeps its navigation usable.
+        var carousels = cut.FindAll("[data-testid='product-carousel']");
+        Assert.Equal(2, carousels.Count);
+        Assert.Contains("w-64", carousels[0].ClassName);
+        Assert.Contains("top-1", cut.FindAll("[data-testid='product-carousel-counter']")[0].ClassName);
+        Assert.Contains("bottom-2", cut.FindAll("[data-testid='product-carousel-counter']")[1].ClassName);
+    }
 }

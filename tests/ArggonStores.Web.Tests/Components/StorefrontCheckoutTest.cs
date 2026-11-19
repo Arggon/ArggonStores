@@ -91,6 +91,17 @@ public class StorefrontCheckoutTest : BunitContext
         });
 
     [Fact]
+    public void Render_ShowsPrivacyNoticeAndLink()
+    {
+        // Ley 25.326 art. 6 + Res. AAIP 14/2018: notice must be visible before collection.
+        var cut = RenderCheckout();
+
+        var notice = cut.Find("[data-testid='checkout-privacy-notice']");
+        Assert.Contains("Política de privacidad", notice.TextContent);
+        Assert.NotEmpty(notice.QuerySelectorAll("a[href='/privacy']"));
+    }
+
+    [Fact]
     public void Reveal_FocusesCustomerNameInput()
     {
         RenderCheckout();

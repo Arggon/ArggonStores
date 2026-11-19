@@ -10,6 +10,7 @@ namespace ArggonStores.Tests.Migrations;
 /// (i.e. a bug or SQL abuse in the migrator/ops path cannot change them either), while a
 /// legal state-machine UPDATE still works.
 /// </summary>
+[RequiresUnmigratedDatabase]
 public class RefundAttemptFreeze1219MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<RefundAttemptFreeze1219MigrationTests>>
 {

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Behaviour tests for scripts/ci/reuse-pr-result.sh, which lets a master push
-# skip ci/e2e only when a green PR build already tested the identical tree
+# Behaviour tests for scripts/ci/reuse-pr-result.sh, which lets a merge push
+# (master, or dev since task-ci-reuse-pr-result-on-dev-pushes) skip the ci job only
+# when a green PR build already tested the identical tree
 # (task-ci-master-reuse-pr-result). Run from anywhere:
 #   scripts/tests/reuse-pr-result.test.sh        # optional arg: repo root
 #
@@ -83,6 +84,12 @@ BUILDS="$(list "$(b 42 canceled "$TESTED" "$PRHEAD" master)")" t "canceled" fals
 BUILDS="$(list "$(b 42 succeeded "$OTHER" "$PRHEAD" master)")" t "tree differs (master moved)" false
 BUILDS="$(list "$(b 42 succeeded "$TESTED" deadbeef master)")" t "different PR head" false
 BUILDS="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" dev)")" t "PR targeted dev" false
+# task-ci-reuse-pr-result-on-dev-pushes: a dev push reuses a green PR build into dev.
+REUSE_TARGET_BRANCH=dev BUILDS="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" dev)")" t "dev push reuses a dev-targeted PR build" true
+REUSE_TARGET_BRANCH=dev BUILDS="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" master)")" t "dev push ignores a master-targeted PR build" false
+REUSE_TARGET_BRANCH=refs/heads/dev BUILDS="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" dev)")" t "target with refs/heads/ prefix is normalized" true
+REUSE_TARGET_BRANCH=dev BUILDS="$(list "$(b 42 failed "$TESTED" "$PRHEAD" dev)")" t "dev target, latest PR build failed" false
+REUSE_TARGET_BRANCH=dev TL_FAIL=1 t "dev target, timeline API error" false
 # #688: the tested tree comes from the PR build's tag; nothing is fetched.
 NOTLOCAL=0000000000000000000000000000000000000000
 BUILDS="$(list "$(b 42 succeeded $NOTLOCAL "$PRHEAD" master)")" t "tested commit not local, tag matches" true

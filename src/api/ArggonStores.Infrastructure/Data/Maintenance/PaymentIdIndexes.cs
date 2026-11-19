@@ -140,8 +140,19 @@ public static class PaymentIdIndexes
 
     private static async Task<bool> IsIndexBuildInProgressAsync(NpgsqlConnection connection, string table, CancellationToken ct)
     {
+        // pg_stat_progress_create_index is cluster-wide: without the datid filter this check
+        // matched CREATE INDEX runs in OTHER databases (a parallel test class migrating its own
+        // database, for instance) and threw "Another CREATE INDEX is in progress" spuriously.
         await using var cmd = new NpgsqlCommand(
-            "SELECT EXISTS (SELECT 1 FROM pg_stat_progress_create_index p JOIN pg_class c ON c.oid = p.relid WHERE c.relname = @relname AND p.pid <> pg_backend_pid())",
+            """
+            SELECT EXISTS (
+                SELECT 1
+                FROM pg_stat_progress_create_index p
+                JOIN pg_class c ON c.oid = p.relid
+                WHERE p.datid = (SELECT oid FROM pg_database WHERE datname = current_database())
+                  AND c.relname = @relname
+                  AND p.pid <> pg_backend_pid())
+            """,
             connection);
         cmd.Parameters.AddWithValue("relname", table);
         return (bool)(await cmd.ExecuteScalarAsync(ct))!;

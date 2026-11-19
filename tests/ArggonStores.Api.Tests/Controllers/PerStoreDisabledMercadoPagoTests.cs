@@ -29,12 +29,13 @@ public class PerStoreDisabledMercadoPagoTests : IClassFixture<PostgreSqlDatabase
     public PerStoreDisabledMercadoPagoTests(PostgreSqlDatabaseFixture<PerStoreDisabledMercadoPagoTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
         await SeedTestDataAsync();
@@ -55,7 +56,6 @@ public class PerStoreDisabledMercadoPagoTests : IClassFixture<PostgreSqlDatabase
     public async Task DisposeAsync()
     {
         _client.Dispose();
-        await _factory.DisposeAsync();
     }
 
     [Fact]
@@ -116,6 +116,7 @@ public class PerStoreDisabledMercadoPagoTests : IClassFixture<PostgreSqlDatabase
     public async Task Webhook_WhenStoreWithoutCredentials_Returns503WithNoEvent()
     {
         using var anonymousClient = _factory.CreateClient();
+        anonymousClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         var body = new StringContent("{}", Encoding.UTF8, "application/json");
 
         var response = await anonymousClient.PostAsync($"/api/webhooks/mercadopago?cliente={StoreId}", body);

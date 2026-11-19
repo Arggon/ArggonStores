@@ -9,7 +9,7 @@
 # scripts/db/grant-assertions.sql (-v phase=dayA) as hard stops, then the same
 # non-strict d3-owner-checks.sql.
 # Phase dayB-post (post-deploy hard stop; 2026-11-12 Day C after W4/M57, and for the next release
-# AFTER the app deploy once prod is at 20261112151920 with 0 pending migrations): run, in
+# AFTER the app deploy once prod is at 20261114200851 with 4 pending migrations): run, in
 # this order, grant-assertions.sql -v phase=dayB, the pinned
 # scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql (-v migrator only),
 # release-postchecks.sql -v phase=dayB (-v migrator only) and the byte copy
@@ -74,12 +74,12 @@ PINNED_GA_PIN_FILE='scripts/db/grant-assertions.sha256'
 # scripts/db/grant-assertions.sql were byte copies of kit FINAL-KIT-SET-20261110-2135
 # (see scripts/db/README-release-checks.md). EXCEPTION (next release, 2026-11-13): the
 # release-postchecks.sql value below was re-derived through this release's change control (dayB P01
-# head 20261112151920 / 103 rows), so the file is no longer the frozen 2135 byte copy. Security must
+# head 20261114200851 / 107 rows), so the file is no longer the frozen 2135 byte copy. Security must
 # re-gate this new value and its .sha256 content before the run; 51001fc6... is superseded for the
 # next release. Change these values only with the manifest and Security's ack; a .sha256 pin-file
 # edit alone (or pin + SQL) cannot move them. Keep this note here or in the README, never inside
 # the .sql files (it would change their bytes).
-PINNED_POST_SHA='6c777f9a6f27fa41cddb2243f5dbe35755cf41663053a5791de339910f8968ec'
+PINNED_POST_SHA='60defbf74ecbede363099aeccb5bf3b72247c2b6007759be783abd18f8e58fe7'
 PINNED_GA_SHA='698430610062300fa2684a147323aff7128f5789583bed44130f87d3ec0d2b44'
 # dayB-post (Security D1/D2): the pinned check-app-role @3e4ad07a is a byte copy of kit
 # rehearsal/check-app-role@3e4ad07a-strict-followup.sql (kit sql/optb-pin.sha256 line 2). Together
@@ -642,8 +642,8 @@ if [ "$phase" = dayA-post ]; then
     || nogo "release-postchecks P00 is not phase=dayA as the migrator"
   # P01 rows=45 = 41 master rows + W1 (3) + W2 (1) (RELEASE-PLAN L13, 2026-11-12 wave release,
   # historical). The same release-postchecks.sql prints the informational dayB count, re-derived to
-  # 103 for the next release; never loosen the 45 on the day.
-  grep -qFx 'NOTICE:  PASS P01 head=20261024180000_AddAppDbRole rows=45 (expected rows: dayA 45, dayB 103 if prod history == master)' <<<"$post_n" \
+  # 107 for the next release; never loosen the 45 on the day.
+  grep -qFx 'NOTICE:  PASS P01 head=20261024180000_AddAppDbRole rows=45 (expected rows: dayA 45, dayB 107 if prod history == master)' <<<"$post_n" \
     || nogo "release-postchecks P01 is not the W2 head (20261024180000_AddAppDbRole) with 45 rows"
   grep -qFx 'NOTICE:  PASS P05 all public objects owned by migrator' <<<"$post_n" || nogo "release-postchecks did not print PASS P05 (owners)"
   grep -qFx 'NOTICE:  RELEASE POSTCHECK dayA PASSED' <<<"$post_n" || nogo "release-postchecks did not print RELEASE POSTCHECK dayA PASSED"
@@ -790,11 +790,12 @@ elif [ "$phase" = dayB-post ]; then
   post_n="$(printf '%s\n' "$post_raw" | strip_prefix)"
   dayc_common "$post_n"
   [ "$(cnt_fx ' pg_catalog, public, pg_temp' "$post_n")" = 1 ] || nogo_c "release-postchecks dayB did not log the pinned search_path exactly once"
-  # Next-release pin (re-derived 2026-11-13 from evidence): prod head 20261112151920, 103 history
-  # rows (99 at 20261110140000 + the 4 forward-only migrations the 2026-11-12b deploy applied).
-  # Method: count of non-Designer migration IDs <= 20261112151920 on master; see the PR/tracker note.
-  grep -qFx 'NOTICE:  PASS P01 head=20261112151920_SeedMerchantAgreementDpaDraft3 rows=103 (expected rows: dayA 45, dayB 103 if prod history == master)' <<<"$post_n" \
-    || nogo_c "release-postchecks P01 is not the 20261112151920 head with 103 rows"
+  # Next-release pin (re-derived 2026-11-17 from evidence): prod head 20261114200851, 107 history
+  # rows (103 at 20261112151920 + the 4 migrations in this release).
+  # Method: count of non-Designer migration IDs <= 20261114200851 on the release branch; see the
+  # PR/tracker note. Regenerate at the release cut if dev advanced.
+  grep -qFx 'NOTICE:  PASS P01 head=20261114200851_AddOrderWithdrawalRequests rows=107 (expected rows: dayA 45, dayB 107 if prod history == master)' <<<"$post_n" \
+    || nogo_c "release-postchecks P01 is not the 20261114200851 head with 107 rows"
   grep -qFx 'NOTICE:  PASS P05 all public objects owned by migrator' <<<"$post_n" || nogo_c "release-postchecks dayB did not print PASS P05 (owners)"
   grep -qFx 'NOTICE:  PASS P08 PaymentTransactions.StoreId NOT NULL, 0 nulls' <<<"$post_n" || nogo_c "release-postchecks dayB did not print PASS P08"
   grep -qFx 'NOTICE:  PASS P09 PUBLIC has no CREATE on schema public' <<<"$post_n" || nogo_c "release-postchecks dayB did not print PASS P09"

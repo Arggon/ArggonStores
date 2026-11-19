@@ -2,6 +2,7 @@ using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Payment;
 using ArggonStores.Web.Pages.Account;
 using ArggonStores.Web.Services;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -36,6 +37,7 @@ public class AccountPagesTest : BunitContext
         Services.AddSingleton(_customerSession.Object);
         Services.AddSingleton(_accountClient.Object);
         Services.AddSingleton(_addressService.Object);
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
     }
 
     private void SetupAuthenticated()
@@ -74,6 +76,25 @@ public class AccountPagesTest : BunitContext
         Total = 25.5m,
         CreatedAt = DateTimeOffset.Parse("2026-09-01T12:00:00Z")
     };
+
+    [Fact]
+    public void Profile_ShowsDataRightsControls_WhenAuthenticated()
+    {
+        // #742: right of access (JSON export) and right of suppression (account delete)
+        // must be reachable from the profile page.
+        SetupAuthenticated();
+        var cut = Render<MyProfile>();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.NotNull(cut.Find("[data-testid='account-data-rights']"));
+            Assert.NotNull(cut.Find("[data-testid='export-data']"));
+            Assert.NotNull(cut.Find("[data-testid='account-delete']"));
+            Assert.NotNull(cut.Find("[data-testid='delete-password']"));
+            Assert.NotNull(cut.Find("[data-testid='delete-confirmation']"));
+            Assert.NotNull(cut.Find("[data-testid='delete-account']"));
+        });
+    }
 
     // ── 3.4 auth gate ──
 

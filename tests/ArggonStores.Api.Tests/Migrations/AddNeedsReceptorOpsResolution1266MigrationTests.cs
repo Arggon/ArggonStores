@@ -14,6 +14,7 @@ namespace ArggonStores.Tests.Migrations;
 /// because rolling back would erase the audited ops resolution history. With no such rows, Down
 /// succeeds and drops the column/index (Up re-adds them).
 /// </summary>
+[RequiresUnmigratedDatabase]
 public sealed class AddNeedsReceptorOpsResolution1266MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<AddNeedsReceptorOpsResolution1266MigrationTests>>
 {

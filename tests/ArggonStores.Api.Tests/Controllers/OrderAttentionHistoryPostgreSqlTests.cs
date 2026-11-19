@@ -31,7 +31,7 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
     public OrderAttentionHistoryPostgreSqlTests(PostgreSqlDatabaseFixture<OrderAttentionHistoryPostgreSqlTests> fixture)
     {
         _fixture = fixture;
-        _factory = new TestingPlatformTenantTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new TestingPlatformTenantTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
@@ -61,7 +61,7 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
         await context.SaveChangesAsync();
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task RaiseResolveReRaise_WritesOneRowEach_InOrder()

@@ -22,7 +22,7 @@ public class CustomersControllerTests : IClassFixture<PostgreSqlDatabaseFixture<
     public CustomersControllerTests(PostgreSqlDatabaseFixture<CustomersControllerTests> fixture)
     {
         _fixture = fixture;
-        _factory = new IntegrationTestFactory(fixture.ConnectionString);
+        _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
     public async Task InitializeAsync()
@@ -34,11 +34,12 @@ public class CustomersControllerTests : IClassFixture<PostgreSqlDatabaseFixture<
             .SaveAsync(_fixture.ConnectionString);
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     private HttpClient Client(string role, Guid store)
     {
         var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(role, store));
         return client;
     }

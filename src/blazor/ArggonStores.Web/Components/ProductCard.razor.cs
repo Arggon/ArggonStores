@@ -31,4 +31,18 @@ public partial class ProductCard
     // the host passes the tax kill-switch state (IStorefrontCartState.AreTaxesEnabled).
     [Parameter]
     public bool TaxesEnabled { get; set; }
+
+    /// <summary>
+    /// Image the card renders (spec-product-images-147): the first image of the
+    /// ordered set — the API flags it primary — tolerating a set whose primary flag
+    /// is out of order. Null renders the existing emoji placeholder.
+    /// </summary>
+    private ProductImageDto? PrimaryImage
+    {
+        get
+        {
+            IReadOnlyList<ProductImageDto> images = Product.Images ?? [];
+            return images.FirstOrDefault(image => image.IsPrimary) ?? images.FirstOrDefault();
+        }
+    }
 }

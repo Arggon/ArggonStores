@@ -28,6 +28,13 @@
                 <option value="Cancelled">@OrderStatusDisplay.GetOrderStatusLabel("Cancelled")</option>
                 <option value="Refunded">@OrderStatusDisplay.GetOrderStatusLabel("Refunded")</option>
             </select>
+            @if (FeatureFlags.IsWithdrawalRequestsEnabled)
+            {
+                <a href="/inventory/withdrawal-requests" data-testid="orders-withdrawal-link"
+                   class="inline-flex min-h-11 max-w-full items-center gap-2 border border-outline-variant/20 bg-surface-container-lowest px-3 py-2.5 rounded-lg text-sm font-medium text-on-surface transition-colors hover:border-primary">
+                    Arrepentimientos
+                </a>
+            }
             @* "Necesita atención" filter (#758): orders with an active flag (paid after
                cancel, double charge, refund/chargeback, mediation, partial refund). The
                badge is the store-wide count, not a page count. *@

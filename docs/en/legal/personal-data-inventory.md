@@ -2,7 +2,7 @@
 
 > **Draft — not in force in production.** Technical inventory for AAIP registration (#741) and art. 6 information duties. Subject to lawyer review. Does not replace the sworn AAIP filing.
 >
-> Draft version: `2026-10-28-draft-741`. Last updated: 02/11/2026 (America/Buenos_Aires).
+> Draft version: `2026-10-28-draft-741`. Last updated: 13/11/2026 (America/Buenos_Aires).
 >
 > Source: EF Core `PosDbContext` + `src/api/ArggonStores.Domain/Entities/` and `PosDbContextModelSnapshot.cs` on `dev` at this PR. Storage: see §Storage.
 
@@ -15,7 +15,7 @@
 | Resource | Repo evidence | Region / note |
 |---|---|---|
 | PostgreSQL Flexible Server (sole app DB) | `PosDbContext`; `prod-deploy-strategy.md`; `azure-deploy.md` | **Chile Central** (`ArggonStoresProd`, ADR-0013). Chile is **not** on Argentina's adequate-protection list → art. 12 international transfer, same mechanism as before (the application/containers remain in Brazil South). |
-| Azure Container Apps | `*.brazilsouth.azurecontainerapps.io` | Brazil South |
+| Azure Container Apps (API) + Azure Static Web Apps (Web / POS) | Public hosts: **https://api.arggonstores.com** (public API, Azure Container Apps) and **https://arggonstores.com** (storefront / POS, Azure Static Web Apps). Technical detail: the API's internal hostname is `*.brazilsouth.azurecontainerapps.io`. | Brazil South (API / containers) |
 | Postgres geo-redundant backup | #940 / `prod-deploy-strategy.md` | **Off**. No geo-restore to South Central US. |
 | Mercado Pago | OAuth / Checkout / preapproval; no PAN/CVV on own infra | Mercado Pago infrastructure |
 | ACS Email logs → Log Analytics (#1005, **not yet deployed**; only if `enableDiagnostics=true`) | `infra/email/acs-email.bicep`; `docs/runbooks/acs-email-setup.md` | Holds **recipient email addresses** + delivery status (`ACSEmailSendMailOperational`, `ACSEmailStatusUpdateOperational`). Region = the existing workspace's region (**must be confirmed as Brazil South, or another documented approved region, before enabling**). Retention: workspace retention, target **30 days** (**TODO:** confirm the workspace setting before enabling). Access: platform admins only (Log Analytics Reader on the workspace / RG); no app or Merchant access. ACS itself (Microsoft) becomes a sub-processor (DPA §A.6). |

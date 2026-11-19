@@ -3,10 +3,9 @@
 
 <PageTitle>Contacto - ArggonStores</PageTitle>
 
-@* Static support page (task-issue-53 / issue #352). The domain has no platform-level
-   business contact data (Store contact fields in the API are per-store), so the
-   channels below are SIGNALED PLACEHOLDERS marked with TODO(legal)/TODO(business):
-   replace them with real channels once the business defines them. *@
+@* Static support page (task-issue-53 / issue #352). Real platform-level support channel and
+   attention hours published 2026-11-14 (Disp. 954/2025 art. 6): email + responsible area; no
+   phone/WhatsApp number is offered. Keep hours consistent with /terms §1. *@
 <section class="relative overflow-hidden bg-chrome-dark">
     <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient"></div>
 
@@ -27,8 +26,9 @@
     <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex items-start gap-4 mb-10">
         <span class="material-symbols-outlined text-2xl text-primary shrink-0">info</span>
         <p class="text-sm text-on-surface-variant leading-relaxed">
-            <!-- TODO(business): reemplazar los datos de contacto marcados con los canales reales del negocio. -->
-            Algunos canales aún no tienen datos definitivos; aparecen como "por definir".
+            Atendemos consultas y reclamos por correo electrónico. <strong class="text-on-surface">Área responsable:
+            soporte de ArggonStores.</strong> Horario de atención: <strong class="text-on-surface">lunes a viernes de
+            9:00 a 18:00 (hora de Argentina)</strong>.
         </p>
     </div>
 
@@ -41,22 +41,22 @@
             <p class="text-sm text-on-surface-variant leading-relaxed flex-1">
                 Escribinos sobre pedidos, pagos o devoluciones. Incluí el número de tu pedido para agilizar la respuesta.
             </p>
-            <!-- TODO(business): correo real de soporte pendiente. -->
-            <p class="mt-4 text-base font-medium text-on-surface">por definir</p>
-            <p class="text-xs text-on-surface-variant">Respuesta estimada: 1-2 días hábiles.</p>
+            <a href="mailto:hola@arggonstores.com"
+               class="mt-4 text-base font-medium text-primary hover:underline [overflow-wrap:anywhere]">hola@arggonstores.com</a>
+            <p class="text-xs text-on-surface-variant">Respuesta estimada: 1-2 días hábiles dentro del horario de atención.</p>
         </div>
 
         <div class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-8 flex flex-col">
             <div class="w-14 h-14 rounded-2xl bg-primary/6 flex items-center justify-center mb-5">
-                <span class="material-symbols-outlined text-2xl text-primary">chat</span>
+                <span class="material-symbols-outlined text-2xl text-primary">shield</span>
             </div>
-            <h2 class="font-headline text-lg font-bold text-on-surface mb-1">WhatsApp</h2>
+            <h2 class="font-headline text-lg font-bold text-on-surface mb-1">Seguridad</h2>
             <p class="text-sm text-on-surface-variant leading-relaxed flex-1">
-                Atención rápida en horario hábil para consultas sobre tu pedido en curso.
+                Para reportar vulnerabilidades o incidentes de seguridad de la plataforma.
             </p>
-            <!-- TODO(business): número de WhatsApp pendiente. -->
-            <p class="mt-4 text-base font-medium text-on-surface">por definir</p>
-            <p class="text-xs text-on-surface-variant">Lunes a viernes, horario hábil.</p>
+            <a href="mailto:security@arggonstores.com"
+               class="mt-4 text-base font-medium text-primary hover:underline [overflow-wrap:anywhere]">security@arggonstores.com</a>
+            <p class="text-xs text-on-surface-variant">Nunca reportes temas de seguridad por canales públicos.</p>
         </div>
 
         <div class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-8 flex flex-col">
@@ -68,8 +68,8 @@
                 El soporte del marketplace responde dentro de este horario; las consultas recibidas fuera de él se
                 atienden al inicio del siguiente día hábil.
             </p>
-            <!-- TODO(business): horario real pendiente. -->
-            <p class="mt-4 text-base font-medium text-on-surface">por definir</p>
+            <p class="mt-4 text-base font-medium text-on-surface">Lunes a viernes de 9:00 a 18:00 (hora de Argentina)</p>
+            <p class="text-xs text-on-surface-variant">Área responsable: soporte de ArggonStores.</p>
         </div>
 
         <div class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-8 flex flex-col">

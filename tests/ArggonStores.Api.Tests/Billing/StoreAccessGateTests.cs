@@ -51,7 +51,7 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
 
         await SeedB0PlanAsync();
 
-        _factory = new IntegrationTestFactory(_fixture.ConnectionString)
+        _factory = _fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(_fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
                 builder.ConfigureAppConfiguration((_, config) =>
@@ -61,10 +61,10 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
                         ["Billing:SubscriptionsEnabled"] = "true",
                     });
                 });
-            });
+            }));
     }
 
-    public async Task DisposeAsync() => await _factory.DisposeAsync();
+    public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
     public async Task T_gate_2_ReadOnly_PutProduct_403()

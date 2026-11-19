@@ -12,6 +12,7 @@ namespace ArggonStores.Tests.Migrations;
 /// the model's FK composite <c>(InvoiceId, StoreId)</c> is built valid (it was in the snapshot but
 /// never created), INVALID leftovers are repaired, and Down restores the previous index set.
 /// </summary>
+[RequiresUnmigratedDatabase]
 public sealed class DropRedundantInvoiceAttemptsInvoiceIdIndex1188MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<DropRedundantInvoiceAttemptsInvoiceIdIndex1188MigrationTests>>
 {

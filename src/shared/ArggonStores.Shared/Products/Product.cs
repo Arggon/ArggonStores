@@ -30,6 +30,8 @@ public record ProductDto
     public Guid CategoryId { get; init; }
     /// <summary>Whether the product is currently active and available for sale.</summary>
     public bool IsActive { get; init; }
+    /// <summary>True when the product is perishable / not returnable (buyer-facing exemption notice).</summary>
+    public bool Perishable { get; init; }
     /// <summary>Category details, if included.</summary>
     public CategoryDto? Category { get; init; }
     /// <summary>Current stock quantity across the store.</summary>
@@ -40,6 +42,11 @@ public record ProductDto
     public DateTime CreatedAt { get; init; }
     /// <summary>Date and time the product was last updated.</summary>
     public DateTime UpdatedAt { get; init; }
+    /// <summary>
+    /// Product images in carousel order; the first one is the primary image.
+    /// Empty when the product has no images.
+    /// </summary>
+    public IReadOnlyList<ProductImageDto> Images { get; init; } = [];
 }
 
 /// <summary>Detailed product information including category name.</summary>
@@ -71,6 +78,11 @@ public record ProductDetailDto
     public string? CategoryName { get; init; }
     /// <summary>Category details, if included.</summary>
     public CategoryDto? Category { get; init; }
+    /// <summary>
+    /// Product images in carousel order; the first one is the primary image.
+    /// Empty when the product has no images.
+    /// </summary>
+    public IReadOnlyList<ProductImageDto> Images { get; init; } = [];
 }
 
 /// <summary>Lightweight product summary returned by the global catalog picker.</summary>

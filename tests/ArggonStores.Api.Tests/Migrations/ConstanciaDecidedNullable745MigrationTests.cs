@@ -13,6 +13,7 @@ namespace ArggonStores.Tests.Migrations;
 /// placeholder only for rows whose refund is still pending, keeping real decisions. Down restores
 /// the pre-745 placeholder + NOT NULL shape.
 /// </summary>
+[RequiresUnmigratedDatabase]
 public sealed class ConstanciaDecidedNullable745MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<ConstanciaDecidedNullable745MigrationTests>>
 {

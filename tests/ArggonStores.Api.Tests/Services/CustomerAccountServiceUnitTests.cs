@@ -6,6 +6,7 @@ using ArggonStores.Shared.Auth;
 using ErrorOr;
 using Moq;
 using ArggonStores.Domain.Tenancy;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.Services;
 
@@ -61,12 +62,14 @@ public class CustomerAccountServiceUnitTests
             _customerRepository.Object,
             _orderRepository.Object,
             Mock.Of<ArggonStores.Domain.Abstractions.IStoreRepository>(),
+            Mock.Of<ArggonStores.Domain.Abstractions.ICartRepository>(),
             _passwordHasher.Object,
             _tokenGenerator.Object,
             _refreshTokenService.Object,
             _unitOfWork.Object,
             Mock.Of<ArggonStores.Application.Payments.IPaymentService>(),
-            CreateNoOpTenantContext());
+            CreateNoOpTenantContext(),
+            Mock.Of<ILogger<CustomerAccountService>>());
     }
 
     private static ITenantContext CreateNoOpTenantContext()
