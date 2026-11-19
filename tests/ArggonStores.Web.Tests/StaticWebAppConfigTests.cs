@@ -61,6 +61,32 @@ public class StaticWebAppConfigTests
     }
 
     [Fact]
+    public void ImgSrc_AllowsTheApiOriginsThatServeProductImages()
+    {
+        // ADR-0014: product images are anonymous cross-origin <img> requests against
+        // the API (GET /api/product-images/{id}), not same-origin assets of this WASM
+        // host, so the strict CSP must allow the same API origins connect-src already
+        // trusts. Without them the browser blocks every product image in production
+        // (bug-product-images-blocked-by-csp-in-production): the storefront detail
+        // carousel, the catalog cards and the POS product modal render no image and
+        // the console fills with CSP violations.
+        var config = LoadConfig();
+        Assert.True(config.TryGetProperty("globalHeaders", out var globalHeaders));
+        Assert.True(globalHeaders.TryGetProperty("Content-Security-Policy", out var csp));
+
+        var imgSrc = csp.GetString()!.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Single(d => d.StartsWith("img-src", StringComparison.Ordinal));
+
+        Assert.Contains("https://api.arggonstores.com", imgSrc);
+        // Preview/ACA deployments serve the API from the container-apps wildcard.
+        Assert.Contains("https://*.azurecontainerapps.io", imgSrc);
+        // The seller form previews a pending upload as a data: URL before it exists server-side.
+        Assert.Contains("data:", imgSrc);
+        // Never a bare https: scheme: product images are one origin class, not any origin.
+        Assert.DoesNotContain("https:", imgSrc.Replace("https://", string.Empty, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void FontsRoute_ServesImmutableCacheControl()
     {
         var config = LoadConfig();
