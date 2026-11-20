@@ -104,9 +104,10 @@ public partial class StorefrontCatalog : IDisposable
     // FormatMoney's overload falls back to "$" when null/whitespace.
     private string? CurrencySymbol => DataPlane.Store?.CurrencySymbol;
 
-    // Central accounts host links render only when configured (task 2.1): in dev the
-    // accounts host runs separately (appsettings.Development.json `Accounts:BaseUrl`);
-    // unset in an environment means the storefront hides them rather than guessing.
+    // Central accounts links render only when configured (task 2.1): the /account/* pages are
+    // routes of THIS same app, so the dev value is origin-relative (appsettings.Development.json
+    // `Accounts:BaseUrl`) and follows whatever port the SPA is served on; unset in an
+    // environment means the storefront hides the links rather than guessing.
     private string? accountsBaseUrl;
 
     // Checkout form visibility is catalog state (revealed by "Finalizar compra"); the

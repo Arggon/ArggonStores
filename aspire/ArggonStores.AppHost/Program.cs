@@ -232,9 +232,10 @@ var seedDefaultRole = builder.AddParameter("seed-default-role");
 var dbAutoMigrate = builder.AddParameter("db-automigrate");
 var dbSeedData = builder.AddParameter("db-seeddata");
 // The Blazor WASM POS is hosted on Azure Static Web Apps (see design doc);
-// its origin is only known after the SWA deployment, so it is a parameter.
-// Dev value lives in AppHost user-secrets (Parameters:pos-origin); production
-// is supplied at deploy time via Parameters__pos_origin=...
+// its origin is only known after the SWA deployment, so it is a deploy-time parameter.
+// Local development does NOT use it: the dev origin derives from Parameters:pos-http-port
+// below, and a stale `Parameters:pos-origin` user-secret is simply ignored there.
+// Production supplies it at deploy time via Parameters__pos_origin=...
 //
 // Dev POS port (bug-pos-dev-port-8080-collision-silently-unhealthy): in local development
 // the SPA origin is NOT a deploy-time fact — it is this repository's own dev-server port, so
@@ -243,7 +244,7 @@ var dbSeedData = builder.AddParameter("db-seeddata");
 // origin, the MP storefront back_urls base and the OAuth post-login redirect from silently
 // disagreeing, which is exactly how the original bug stayed invisible. `pos` is
 // ExcludeFromManifest, so this never reaches a published manifest.
-var isDeployed = builder.ExecutionContext.IsPublishMode
+var useDeployTimeOrigin = builder.ExecutionContext.IsPublishMode
     || builder.Environment.EnvironmentName != "Development";
 // A malformed knob fails the AppHost instead of binding one port while CORS and the OAuth
 // redirect point at another. Both spellings are accepted on purpose: the dashed config key
@@ -253,16 +254,16 @@ var isDeployed = builder.ExecutionContext.IsPublishMode
 // following the other spelling — verified against the testing builder, not assumed.
 // Publish/deploy genuinely IGNORES the knob (it is a local-dev-only seam): it is not even
 // parsed there, so a stale/typo value can never fail or alter a prod deploy.
-var posDevPort = isDeployed
+var posDevPort = useDeployTimeOrigin
     ? DefaultPosDevPort
     : ParsePosHttpPort(
         builder.Configuration["Parameters:pos-http-port"]
         ?? builder.Configuration["Parameters:pos_http_port"]);
 // Only in local development (publish/deploy must ignore the knob: the manifest and the
 // deployed CORS origin are driven by pos-origin, the live SWA origin).
-var useDerivedDevPosOrigin = !isDeployed;
+var useDerivedDevPosOrigin = !useDeployTimeOrigin;
 var posDevOrigin = $"http://localhost:{posDevPort}";
-var posOrigin = isDeployed
+var posOrigin = useDeployTimeOrigin
     ? builder.AddParameter("pos-origin")
     : null;
 // Absolute POS SPA URL for the OAuth callback redirect. In publish/deploy the parameter may be
@@ -661,9 +662,13 @@ if (useDerivedDevPosOrigin)
 {
     api.WithEnvironment("Cors__AllowedOrigins__0", posDevOrigin);
 }
+else if (posOrigin is not null)
+{
+    api.WithEnvironment("Cors__AllowedOrigins__0", posOrigin);
+}
 else
 {
-    api.WithEnvironment("Cors__AllowedOrigins__0", posOrigin!);
+    throw new InvalidOperationException("Cors__AllowedOrigins__0: no POS origin available outside local development.");
 }
 for (var i = 0; i < corsAdditionalOrigins.Count; i++)
 {
@@ -675,9 +680,13 @@ if (useDerivedDevPosOrigin)
 {
     api.WithEnvironment("PosSettings__StorefrontBaseUrl", posDevOrigin);
 }
+else if (posOrigin is not null)
+{
+    api.WithEnvironment("PosSettings__StorefrontBaseUrl", posOrigin);
+}
 else
 {
-    api.WithEnvironment("PosSettings__StorefrontBaseUrl", posOrigin!);
+    throw new InvalidOperationException("PosSettings__StorefrontBaseUrl: no POS origin available outside local development.");
 }
 // ACA maps the api endpoint to container port 8080 (HTTP_PORTS), but Program.cs
 // hardcodes ListenAnyIP(5000) whenever ASPNETCORE_URLS is unset — which ACA is.
@@ -726,7 +735,8 @@ static int ParsePosHttpPort(string? raw)
         return DefaultPosDevPort;
     }
 
-    if (!int.TryParse(raw.Trim(), out var port) || port < 1 || port > 65535)
+    if (!int.TryParse(raw.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port)
+        || port < 1 || port > 65535)
     {
         throw new InvalidOperationException(
             $"Parameters:pos-http-port value '{raw}' is not a valid TCP port. " +
