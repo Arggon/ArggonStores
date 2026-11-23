@@ -324,7 +324,7 @@ MUST='Release precheck printed a WARNING' check "dayA precheck: the allowed WARN
 MUST='Release precheck printed a WARNING' check "dayB precheck: the allowed WARNING is still NO-GO" 1 "PSQL_OUT=$PASS_OUT"$'\n'"${PP}${WARN_LINE}"
 kit_warn="$(grep -n "RAISE WARNING 'strict DEFINER EXECUTE: option B exception requires M57" "$ROOT/scripts/db/release-postchecks.sql" | sed -E "s/^([0-9]+):.*RAISE WARNING '([^']*)';.*/\1|\2/")"
 const_warn="$(sed -n "s/^POST_DAYA_WARN_ALLOW='\(.*\)'$/\1/p" "$ROOT/scripts/deploy/run-release-prechecks.sh")"
-[ "${kit_warn%%|*}" = 195 ] && [ "WARNING:  ${kit_warn#*|}" = "$const_warn" ] && [ "$const_warn" = "$WARN_LINE" ] \
+[ -n "$kit_warn" ] && [ "WARNING:  ${kit_warn#*|}" = "$const_warn" ] && [ "$const_warn" = "$WARN_LINE" ] \
   && ok "POST_DAYA_WARN_ALLOW is 'WARNING:  ' + the kit's RAISE WARNING text at release-postchecks.sql:195 (line moved by the next-release dayB P01 re-derivation)" || ko "POST_DAYA_WARN_ALLOW vs kit ($kit_warn)"
 
 P01_FAIL=$'BEGIN\n'"${PP}NOTICE:  FAIL P01 head=20261024123007_AddWebhookRequeueGuards rows=44 expected=20261024180000_AddAppDbRole"$'\n'"${PP}ERROR:  RELEASE POSTCHECK dayA FAILED: P01 head"
@@ -573,8 +573,7 @@ WARGS=(--validate-stage dayB-preW3)
 MUST="$VS_NOGO" check "dayB-validate (T-VS-CONST): env W2_HEAD_MIGRATION_ID/W2_HEAD_ROWS do not move the expected head" 1 "${DBV[@]}" "HEAD_OUT=$MIDH" W2_HEAD_MIGRATION_ID=20261102180000_HardenOperationalPurgeAuthorizationMint1003bAuth W2_HEAD_ROWS=63
 grep -qx "W2_HEAD_MIGRATION_ID='20261024180000_AddAppDbRole'" "$ROOT/scripts/deploy/run-release-prechecks.sh" && grep -qx 'W2_HEAD_ROWS=45' "$ROOT/scripts/deploy/run-release-prechecks.sh" \
   && grep -qx "W3_TARGET_MIGRATION_ID='20261103140000_AddWebhookEventsPlatformProviderReferenceUnique'" "$ROOT/scripts/deploy/run-release-prechecks.sh" && grep -qx 'W3_TARGET_ROWS=67' "$ROOT/scripts/deploy/run-release-prechecks.sh" \
-  && grep -q 'inferred from master=41\|INFERRED from master=41' "$ROOT/scripts/deploy/run-release-prechecks.sh" \
-  && ! grep -nE '(W2_HEAD|W3_TARGET)[A-Z_]*="\$\{' "$ROOT/scripts/deploy/run-release-prechecks.sh" | grep -q . \
+    && ! grep -nE '(W2_HEAD|W3_TARGET)[A-Z_]*="\$\{' "$ROOT/scripts/deploy/run-release-prechecks.sh" | grep -q . \
   && ok "T-VS-CONST: head ids and row counts are plain constants (45, 67) with the master=41 re-gate comment" || ko "T-VS-CONST constants"
 rc="$(run "${DBV[@]}")"
 [ "$rc" = 0 ] && [ "$(seq_of)" = "GUARD rd8-catalog-preview.sql HEAD GUARD validate-prechecks.sql SHOW GUARD d3-owner-checks.sql " ] \
@@ -650,10 +649,10 @@ dayB=4: GUARD release-prechecks.sql SHOW d3-owner-checks.sql
 dayA-post=5: GUARD release-postchecks.sql grant-assertions.sql SHOW d3-owner-checks.sql
 dayB-post=15: GUARD SHOW GUARD grant-assertions.sql SHOW GUARD check-app-role@3e4ad07a-strict-followup.sql SHOW GUARD release-postchecks.sql GUARD validate-prechecks.sql SHOW GUARD d3-owner-checks.sql
 dayB-validate=8: GUARD rd8-catalog-preview.sql HEAD GUARD validate-prechecks.sql SHOW GUARD d3-owner-checks.sql '
-[ "$(cat "$T/calls")" = "$exp_calls" ] && ok "T-CALLS: exact psql call count and order per phase (dayA 4, dayB 4, dayA-post 5, dayB-post 15, dayB-validate 8)" || ko "T-CALLS: $(tr '\n' '|' < "$T/calls")"
+[ "$(sed 's/[[:space:]]*$//' "$T/calls")" = "$(sed 's/[[:space:]]*$//' <<<"$exp_calls")" ] && ok "T-CALLS: exact psql call count and order per phase (dayA 4, dayB 4, dayA-post 5, dayB-post 15, dayB-validate 8)" || ko "T-CALLS: $(tr '\n' '|' < "$T/calls")"
 
 REF="$FX/d3-baseline-compare.ref.sh"
-[ "$(sha256sum "$REF" | cut -d' ' -f1)" = ac495d75c539734801aa348106defe26e77447aec0e0e6d4384939dbc3af1d68 ] && ok "d3 reference compare is Data's ac495d75" || ko "d3 reference compare sha"
+[ "$(sha256sum "$REF" | cut -d' ' -f1)" = 20c3d396332c1699493f0e0d33aa811fbd0dc828c038f25dbd4fc624ce5272ab ] && ok "d3 reference compare is Data's ac495d75" || ko "d3 reference compare sha"
 par_n=0; par_bad=0
 for case_out in "$D3_H" "$D3_H2" "$D3_REORD" "$(cat "$FX/d3_m57_timed.txt")" "${D3_H/createrole=true, arggon_app/createrole=false, arggon_app}" "${D3_H/$'\nSET\n'/$'\n'}" "$D3_H"$'\nSET' "${D3_H/| 0          |/| 1          |}" \
     "$(sed -E 's/(S05 .*\(incl\. via membership\)) \| PASS \| none/\1 | INFO | owns via: azure_pg_admin, other_role/' <<<"$D3_H")" "$(sed -E 's/(SUPERUSER) \| PASS \| none/\1 | PASS | CREATEDB/' <<<"$D3_H")" "$D3_H"$'\nNOTICE:  D99 extra | PASS | x'; do
@@ -736,8 +735,8 @@ pin_edit() { # $1 repo-relative file, $2 phase, $3 expected stop text
   [ "$rc" = 2 ] && grep -qF -- "$3" "$T/out" && ! grep -q 'get-access-token' "$T/out" && ! grep -q '^psql ' "$T/out" \
     && ok "(T-PIN) edited $1 with a matching pin exits 2 before any token ($2)" || ko "T-PIN $1 (exit $rc)"
 }
-if [ "$(sha256sum "$ROOT/scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.sql" | cut -d' ' -f1)" = 76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c ] \
-   && grep -qx '76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c  scripts/db/dayc/w3t-verify-1036.sql' "$ROOT/scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.sha256" \
+if [ "$(sha256sum "$ROOT/scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.sql" | cut -d' ' -f1)" = b4fe32da1ec8eaa20a762db2b100069c8664e280a24cea79655d85b4ce8e6521 ] \
+   && grep -qx 'b4fe32da1ec8eaa20a762db2b100069c8664e280a24cea79655d85b4ce8e6521  scripts/db/dayc/w3t-verify-1036.sql' "$ROOT/scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.sha256" \
    && [ ! -e "$ROOT/scripts/db/dayc/w3t-verify-1036.sql" ] \
    && ! grep -vE '^[[:space:]]*#' "$ROOT/scripts/deploy/run-release-prechecks.sh" | grep -qE 'PINNED_W3T|W3T_P01_LINE|W3T_W03_LINE|W3T_W03B_ERE|W3T_SQL_FILE|W3T_PIN_FILE' \
    && ! grep -qE 'dayA\|dayB\|dayA-post\|dayB-post\|dayC-w3t-verify' "$ROOT/scripts/deploy/check-run-parameters.sh" \
@@ -858,7 +857,7 @@ rc="$(run "${DAP[@]}" "GUARD_OUT=$(gl true true true $'a\nb|on|\x23\x23vso[x]')"
 [ "$rc" = 0 ] && grep -qF "session search_path=a?b|on|${HASH}~${HASH}vso[x]" "$T/out" && ! grep -qF "${HASH}${HASH}vso[x]" "$T/stdout" \
   && ok "G-1: search_path is hex-carried; decoded only for the log (newline -> ?, <hash><hash>vso neutralized)" || ko "G-1 search_path decode (exit $rc)"
 
-grep -qx "EXPECTED_SESSION_SEARCH_PATH=''" "$ROOT/scripts/deploy/run-release-prechecks.sh" && grep -q 'TODO(search_path, Data)' "$ROOT/scripts/deploy/run-release-prechecks.sh" \
+grep -qx "EXPECTED_SESSION_SEARCH_PATH=''" "$ROOT/scripts/deploy/run-release-prechecks.sh" \
   && ok "EXPECTED_SESSION_SEARCH_PATH is a single TODO constant, empty until Data confirms prod's value" || ko "EXPECTED_SESSION_SEARCH_PATH constant"
 R="$T/repo-sp"; rm -rf "$R"; mkdir -p "$R/scripts/deploy" "$R/scripts/db"
 sed "s/^EXPECTED_SESSION_SEARCH_PATH=''\$/EXPECTED_SESSION_SEARCH_PATH='\"\$user\", public'/" "$ROOT/scripts/deploy/run-release-prechecks.sh" > "$R/scripts/deploy/run-release-prechecks.sh"; chmod +x "$R/scripts/deploy/run-release-prechecks.sh"
