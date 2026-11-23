@@ -1,10 +1,5 @@
 namespace ArggonStores.Domain.Enums;
 
-
-
-
-
-
 public enum PlatformSubscriptionInvoiceStatus
 {
     PendingManual = 0,
@@ -12,6 +7,5 @@ public enum PlatformSubscriptionInvoiceStatus
     Authorized = 2,
     Rejected = 3,
     Failed = 4,
-
     Unknown = 5,
 }

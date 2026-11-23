@@ -2,9 +2,6 @@ using ArggonStores.Domain.Billing;
 
 namespace ArggonStores.Application.Billing.Constancia;
 
-
-
-
 public interface IConstanciaTemplateRenderer
 {
     string TemplateKey { get; }
@@ -16,61 +13,29 @@ public sealed class ConstanciaTemplateModel
 {
     public required string TramiteId { get; init; }
     public required Guid StoreId { get; init; }
-
     public required string StoreName { get; init; }
-
     public required string Kind { get; init; }
     public required DateTime RequestedAtUtc { get; init; }
-
-
-
-
     public required DateTime IssuedAtUtc { get; init; }
-
-
-
-
     public DateTime? DecidedAtUtc { get; init; }
-
-
-
-
 
     public DateTime? EffectiveAtUtc { get; init; }
 
-
     public bool KindIsBaja { get; init; }
-
 
     public bool KindIsArrepentimiento { get; init; }
 
-
-
-
-
-
     public bool IsRefundDecided { get; init; }
-
-
-
-
 
     public bool HasDeliveryChannel { get; init; }
 
-
     public string? ChannelLabel { get; init; }
-
 
     public string? MaskedEmail { get; init; }
 }
 
-
-
-
-
 public sealed class PlaceholderConstanciaTemplateRenderer : IConstanciaTemplateRenderer
 {
-
     public const int StoreNameRenderMaxLength = StoreNameSanitizer.ForDocumentMaxLength;
 
     public string TemplateKey => Domain.Entities.ConstanciaTemplateKeys.Placeholder;
@@ -78,7 +43,6 @@ public sealed class PlaceholderConstanciaTemplateRenderer : IConstanciaTemplateR
     public string Render(ConstanciaTemplateModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
-
         return string.Join(
             '\n',
             Domain.Entities.ConstanciaTemplateKeys.EmbedMarker(TemplateKey),
@@ -97,9 +61,6 @@ public sealed class PlaceholderConstanciaTemplateRenderer : IConstanciaTemplateR
             "channelLabel=" + (model.ChannelLabel ?? ""),
             "maskedEmail=" + (model.MaskedEmail ?? ""));
     }
-
-
-
 
     public static string SanitizeStoreName(string? storeName) =>
         StoreNameSanitizer.ForDocument(storeName, StoreNameRenderMaxLength);

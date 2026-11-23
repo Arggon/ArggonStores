@@ -5,42 +5,12 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 internal static class MigratedTemplateDatabase
 {
     internal const string DatabaseName = "arggon_tests_template";
 
     private static readonly object Gate = new();
     private static Task<string?>? _ensureTask;
-
-
-
-
-
 
     internal static Task<string?> TryEnsureAsync()
     {
@@ -49,10 +19,6 @@ internal static class MigratedTemplateDatabase
             return _ensureTask ??= CreateAsync();
         }
     }
-
-
-
-
 
     internal static async Task<bool> TryCloneAsync(string databaseName)
     {
@@ -87,8 +53,6 @@ internal static class MigratedTemplateDatabase
                     connection);
                 await command.ExecuteNonQueryAsync().ConfigureAwait(false);
             }
-
-
 
             var options = new DbContextOptionsBuilder<PosDbContext>()
                 .UseNpgsql(SharedPostgreSqlContainer.GetUnpooledConnectionString(DatabaseName))

@@ -1,15 +1,9 @@
 namespace ArggonStores.Domain.Abstractions;
 
-
-
-
-
-
 public interface IStoreMercadoPagoResolver
 {
     Task<StoreMercadoPagoCredentials?> ResolveAsync(Guid storeId, CancellationToken cancellationToken = default);
 }
-
 
 public record StoreMercadoPagoCredentials
 {

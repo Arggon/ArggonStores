@@ -109,10 +109,6 @@
                         }
                     </div>
 
-
-
-
-
                     <div data-testid="store-legal-id" class="mt-6 border-t border-outline-variant/60 pt-4">
                         <p class="text-xs font-medium uppercase tracking-wider text-on-surface-variant mb-2">Datos del proveedor</p>
                         <ul class="space-y-1 text-sm text-on-surface-variant">
@@ -184,10 +180,6 @@
     private bool isLoading = true;
     private string? loadError;
 
-
-
-
-
     private readonly CancellationTokenSource disposeCts = new();
 
     public void Dispose()
@@ -207,8 +199,6 @@
         }
         catch (OperationCanceledException)
         {
-
-
         }
         catch (Exception ex)
         {

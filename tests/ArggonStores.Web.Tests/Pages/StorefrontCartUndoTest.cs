@@ -6,14 +6,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
-
-
 public class StorefrontCartUndoTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -24,13 +16,9 @@ public class StorefrontCartUndoTest : BunitContext
 
     public StorefrontCartUndoTest()
     {
-
-
         _cartState = CreateCartState(_trackedItems, CartStateMockOptions.None);
         _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
         _cartState.Setup(c => c.PendingUndo).Returns(() => _pendingUndo);
-
-
 
         _cartState.Setup(c => c.RemoveItem(It.IsAny<Guid>()))
             .Callback<Guid>(productId =>
@@ -53,7 +41,6 @@ public class StorefrontCartUndoTest : BunitContext
                 CaptureSnapshot(item);
             })
             .Returns(Task.CompletedTask);
-
 
         _cartState.Setup(c => c.UndoRemoveAsync())
             .Callback(() =>
@@ -99,7 +86,6 @@ public class StorefrontCartUndoTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains(items[0].ProductName, cut.Markup));
         return cut;
     }
-
 
 
     [Fact]
@@ -157,7 +143,6 @@ public class StorefrontCartUndoTest : BunitContext
     }
 
 
-
     [Fact]
     public void ExplicitDismiss_HidesBar_AndKeepsLineRemoved()
     {
@@ -192,7 +177,6 @@ public class StorefrontCartUndoTest : BunitContext
             Assert.Contains("Pan", bar.TextContent);
             Assert.DoesNotContain("Manzanas", bar.TextContent);
         });
-
         _cartState.Verify(c => c.UndoRemoveAsync(), Times.Never);
     }
 
@@ -203,9 +187,6 @@ public class StorefrontCartUndoTest : BunitContext
         var cut = RenderWithItems(item);
         cut.Find($"button[data-testid='cart-remove-{item.ProductId}']").Click();
         cut.WaitForAssertion(() => Assert.Contains("cart-undo-bar", cut.Markup));
-
-
-
 
         _pendingUndo = null;
         _cartState.Raise(c => c.OnPendingUndoChanged += null);
@@ -225,9 +206,6 @@ public class StorefrontCartUndoTest : BunitContext
 
         var restore = cut.Find("button[data-testid='cart-undo-restore']");
         var dismiss = cut.Find("button[data-testid='cart-undo-dismiss']");
-
-
-
 
         Assert.Equal("BUTTON", restore.TagName);
         Assert.Equal("BUTTON", dismiss.TagName);

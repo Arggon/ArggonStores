@@ -10,28 +10,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Components.Storefront;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public partial class StorefrontCatalog : IDisposable
 {
     [Inject]
@@ -58,13 +36,8 @@ public partial class StorefrontCatalog : IDisposable
     [Inject]
     private IJSRuntime JSRuntime { get; set; } = default!;
 
-
-
     [Inject]
     private IToastService ToastService { get; set; } = default!;
-
-
-
 
     [Inject]
     private TimeProvider TimeProvider { get; set; } = default!;
@@ -72,60 +45,24 @@ public partial class StorefrontCatalog : IDisposable
     [Parameter]
     public string Subdomain { get; set; } = string.Empty;
 
-
-
-
-
     [Parameter]
     public bool CatalogActive { get; set; } = true;
-
-
-
-
 
     [Parameter]
     public EventCallback<PublicStoreDto> OnStoreLoaded { get; set; }
 
-
-
     [Parameter]
     public EventCallback<StorefrontCheckoutOrderCreated> OnOrderCreated { get; set; }
 
-
-
-
-
-
-
-
     internal StorefrontCatalogDataPlane DataPlane { get; private set; } = null!;
-
-
 
     private string? CurrencySymbol => DataPlane.Store?.CurrencySymbol;
 
-
-
-
     private string? accountsBaseUrl;
-
-
-
-
 
     private bool showCheckoutForm = false;
 
-
-
-
-
-
-
-
-
     private string loadedSubdomain = string.Empty;
-
-
 
     internal Task? SearchDebounceTaskForTests => DataPlane.SearchDebounceTaskForTests;
 
@@ -146,30 +83,11 @@ public partial class StorefrontCatalog : IDisposable
 
     protected override async Task OnInitializedAsync()
     {
-
-
-
-
-
-
         loadedSubdomain = Subdomain;
-
-
-
 
         DataPlane.SeedPageFromUrl();
 
         CartState.SetSubdomain(Subdomain);
-
-
-
-
-
-
-
-
-
-
 
         try
         {
@@ -177,12 +95,7 @@ public partial class StorefrontCatalog : IDisposable
         }
         catch (OperationCanceledException)
         {
-
         }
-
-
-
-
 
         await DataPlane.LoadProducts();
 
@@ -190,40 +103,16 @@ public partial class StorefrontCatalog : IDisposable
         await CustomerSession.InitializeAsync();
         ApplyAuthenticatedSession();
 
-
-
-
-
         await OrderTokenStorage.SweepStaleOrderTokensAsync(JSRuntime, Logger);
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     private async Task ReloadForSubdomainAsync()
     {
         var targetSubdomain = Subdomain;
 
-
-
         weightModalProduct = null;
         showCheckoutForm = false;
         DataPlane.ResetForFreshVisit();
-
-
-
 
         CartState.SetSubdomain(targetSubdomain);
         await CartState.InitializeAsync();
@@ -240,25 +129,14 @@ public partial class StorefrontCatalog : IDisposable
         }
     }
 
-
-
-
-
     private void ApplyAuthenticatedSession()
     {
         if (!CustomerSession.IsAuthenticated || CustomerSession.Customer is null)
             return;
 
-
-
         CartState.SetCustomerToken(CustomerSession.AccessToken);
 
-
-
     }
-
-
-
 
     private void OnCustomerSessionChanged()
     {
@@ -282,17 +160,7 @@ public partial class StorefrontCatalog : IDisposable
         }
     }
 
-
-
     private StorefrontProductDto? weightModalProduct;
-
-
-
-
-
-
-
-
 
     private const string OutOfStockMessage = "Producto sin stock";
     private const string AddedMessage = "Producto agregado al carrito";
@@ -301,17 +169,6 @@ public partial class StorefrontCatalog : IDisposable
     {
         if (product.UnitType == Shared.Cart.CartItem.UnitTypeWeight)
         {
-
-
-
-
-
-
-
-
-
-
-
             if (GetWeightMax(product) <= 0)
             {
                 _ = CartState.RefreshStockSnapshot(product);
@@ -325,19 +182,6 @@ public partial class StorefrontCatalog : IDisposable
         }
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
     private async Task HandleUnitAddAsync(StorefrontProductDto product)
     {
         var predicted = PredictAddOutcome(product, CartItem.QuantityGridFor(product.UnitType));
@@ -346,18 +190,9 @@ public partial class StorefrontCatalog : IDisposable
         var outcome = await CartState.AddItem(product);
         if (outcome != predicted)
         {
-
-
-
             ShowAddOutcomeToast(outcome);
         }
     }
-
-
-
-
-
-
 
     private CartAddOutcome PredictAddOutcome(StorefrontProductDto product, decimal quantity)
     {
@@ -368,10 +203,6 @@ public partial class StorefrontCatalog : IDisposable
             ? CartAddOutcome.OutOfStock
             : CartAddOutcome.Added;
     }
-
-
-
-
 
     private void ShowAddOutcomeToast(CartAddOutcome outcome)
     {
@@ -390,8 +221,6 @@ public partial class StorefrontCatalog : IDisposable
         weightModalProduct = null;
     }
 
-
-
     private decimal GetWeightMax(StorefrontProductDto product)
     {
         var inCart = CartQuantityMath.SumQuantityFor(
@@ -409,14 +238,6 @@ public partial class StorefrontCatalog : IDisposable
             return;
         }
 
-
-
-
-
-
-
-
-
         var outcome = await CartState.AddItem(product, weight);
         ShowAddOutcomeToast(outcome);
         if (outcome == CartAddOutcome.OutOfStock)
@@ -427,37 +248,22 @@ public partial class StorefrontCatalog : IDisposable
         CloseWeightModal();
     }
 
-
-
-
     private string? GetCartLineCategory(Shared.Cart.CartItem item) =>
         DataPlane.Products.FirstOrDefault(p => p.Id == item.ProductId)?.CategoryName;
-
-
 
     private void HandleCheckout()
     {
         showCheckoutForm = true;
     }
 
-
-
     private const string activeChipClass = "rounded-full border border-primary bg-primary px-5 py-2.5 text-[0.9375rem] font-medium text-on-primary shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md";
     private const string idleChipClass = "rounded-full border border-outline-variant bg-surface-container-lowest px-5 py-2.5 text-[0.9375rem] font-medium text-on-surface-variant shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md hover:bg-surface-container-low";
 
 
-
-
-
     private const int MaxShownSearchTermLength = 60;
-
-
 
     private bool HasActiveCatalogFilter =>
         !string.IsNullOrWhiteSpace(DataPlane.SearchTerm) || DataPlane.SelectedCategoryId is not null;
-
-
-
 
     private string ZeroResultTitle =>
         HasActiveCatalogFilter ? "No se encontraron productos" : "No hay productos disponibles";
@@ -483,9 +289,6 @@ public partial class StorefrontCatalog : IDisposable
         }
     }
 
-
-
-
     private string ClearSearchLabel =>
         string.IsNullOrWhiteSpace(DataPlane.SearchTerm) ? "Ver todos los productos" : "Limpiar búsqueda";
 
@@ -494,21 +297,11 @@ public partial class StorefrontCatalog : IDisposable
         showCheckoutForm = false;
     }
 
-
-
-
-
     private Task ForwardOrderCreated(StorefrontCheckoutOrderCreated created) =>
         OnOrderCreated.InvokeAsync(created);
 
     protected override async Task OnParametersSetAsync()
     {
-
-
-
-
-
-
         if (Subdomain != loadedSubdomain)
         {
             await ReloadForSubdomainAsync();
@@ -517,9 +310,6 @@ public partial class StorefrontCatalog : IDisposable
 
     public void Dispose()
     {
-
-
-
         DataPlane?.Dispose();
         CustomerSession.OnChange -= OnCustomerSessionChanged;
     }

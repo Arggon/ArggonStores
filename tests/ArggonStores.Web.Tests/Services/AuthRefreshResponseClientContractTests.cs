@@ -5,21 +5,11 @@ using Xunit;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
 public class AuthRefreshResponseClientContractTests
 {
     [Fact]
     public void ApiShapedCamelCaseRefreshPayload_Deserializes_ViaSharedClientOptions()
     {
-
-
         const string json = """
             {"accessToken":"access.jwt.token","refreshToken":"refresh-token","user":{"id":"0198c2e7-6f2a-7c1e-b3d4-5f6a7b8c9d0e","storeId":"0198c2e7-6f2a-7c1e-b3d4-5f6a7b8c9d0f","username":"admin","fullName":"Store Admin","role":"Manager"}}
             """;

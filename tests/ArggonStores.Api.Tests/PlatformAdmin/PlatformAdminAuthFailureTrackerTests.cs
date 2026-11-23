@@ -9,7 +9,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.PlatformAdmin;
 
-
 public class PlatformAdminAuthFailureTrackerTests
 {
     private static PlatformAdminOptions Options(int windowMinutes = 1, int lockoutMinutes = 1) => new()
@@ -29,7 +28,6 @@ public class PlatformAdminAuthFailureTrackerTests
 
         tracker.RecordFailure("ip:1.1.1.1", options);
         Assert.Single(tracker.Entries);
-
 
         clock.Advance(TimeSpan.FromMinutes(3));
         tracker.PruneIdleEntries(options, nowMilliseconds: 10_000);
@@ -119,9 +117,7 @@ public class PlatformAdminAuthFailureTrackerTests
         Assert.True(tracker.IsLockedOut("ip:locked-a", options));
         Assert.True(tracker.IsLockedOut("ip:locked-b", options));
 
-
         Assert.True(tracker.IsLockedOut("ip:new-attacker", options));
-
 
         tracker.RecordFailure("ip:new-attacker", options);
         Assert.Equal(2, tracker.Entries.Count);
@@ -178,7 +174,6 @@ public class PlatformAdminAuthFailureTrackerTests
 
         Assert.True(nextCalled);
         Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
-
         Assert.Equal(2, tracker.Entries.Count);
         Assert.True(tracker.Entries.ContainsKey("ip:locked-a"));
         Assert.True(tracker.Entries.ContainsKey("ip:locked-b"));

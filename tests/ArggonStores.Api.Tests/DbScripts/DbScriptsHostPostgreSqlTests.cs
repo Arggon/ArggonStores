@@ -9,19 +9,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.DbScripts;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class DbScriptsHostPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<DbScriptsHostPostgreSqlTests>>, IAsyncLifetime
 {
     private const string ReadOnlyPassword = "dbscripts-readonly-test";
@@ -204,7 +191,6 @@ public class DbScriptsHostPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixt
         return rowId;
     }
 
-
     private async Task<string> CreateReadOnlyConnectionStringAsync()
     {
         var role = ReadOnlyRole;
@@ -228,7 +214,6 @@ public class DbScriptsHostPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixt
         {
             Username = role,
             Password = ReadOnlyPassword,
-
             ApplicationName = "dbscripts-readonly-test",
         }.ConnectionString;
     }

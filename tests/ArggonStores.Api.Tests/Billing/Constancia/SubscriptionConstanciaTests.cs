@@ -53,7 +53,6 @@ public class SubscriptionConstanciaTests
         Assert.Equal(kind, row.Kind);
         Assert.Equal("BAJA-TEST-1", row.TramiteId);
         Assert.Equal(renderer.TemplateKey, row.TemplateKey);
-
         Assert.Null(row.DecidedAt);
         Assert.Null(row.EffectiveAt);
         Assert.False(row.LegalHold);
@@ -135,7 +134,6 @@ public class SubscriptionConstanciaTests
     [Fact]
     public void Create_RetainUntil_UsesArtCalendarDate_Plus5Years()
     {
-
         var created = DateTime.Parse("2026-11-04T02:30:00Z").ToUniversalTime();
         var body = RenderBody(SubscriptionCancelReasons.Baja, created);
         var row = SubscriptionConstancia.Create(
@@ -159,7 +157,6 @@ public class SubscriptionConstanciaTests
         row.ExtendRetainUntilForFiscalYearEnd(new DateOnly(2026, 12, 31));
         Assert.Equal(new DateOnly(2036, 12, 31), row.RetainUntil);
         Assert.True(row.RetainUntil > baseline);
-
 
         row.ExtendRetainUntil(row.RetainUntil);
         Assert.Equal(new DateOnly(2036, 12, 31), row.RetainUntil);
@@ -201,7 +198,6 @@ public class SubscriptionConstanciaTests
     [Fact]
     public void Create_AllowsNoteSubstringThatAppearsInTemplateOutput()
     {
-
         var created = DateTime.UtcNow;
         var body = RenderBody(SubscriptionCancelReasons.Baja, created);
         Assert.Contains("kind=Baja", body, StringComparison.Ordinal);
@@ -228,7 +224,6 @@ public class SubscriptionConstanciaTests
     [Fact]
     public void Create_AcceptsArt10TerV1TemplateKey_WithoutEmbedMarker()
     {
-
         var created = DateTime.UtcNow;
         var key = ConstanciaTemplateKeys.Art10TerV1;
         var body = "Constancia de baja — art. 10 ter\nTrámite T-ART\nSin marcador de máquina.";
@@ -270,7 +265,6 @@ public class SubscriptionConstanciaTests
         Assert.Contains(ConstanciaTemplateKeys.Placeholder, ConstanciaTemplateKeys.Allowed);
         Assert.Contains(ConstanciaTemplateKeys.Art10TerV1, ConstanciaTemplateKeys.Allowed);
         Assert.Equal(2, ConstanciaTemplateKeys.Allowed.Count);
-
         Assert.Equal(
             "templateKey=" + ConstanciaTemplateKeys.Placeholder,
             ConstanciaTemplateKeys.EmbedMarker(ConstanciaTemplateKeys.Placeholder));
@@ -340,7 +334,6 @@ public class SubscriptionConstanciaTests
         Assert.Equal(SubscriptionConstanciaDelivery.ChannelEmail, delivery.Channel);
         Assert.Equal(at, delivery.OccurredAt);
         Assert.Equal(row.Id, delivery.ConstanciaId);
-
         Assert.Equal(SubscriptionConstancia.DeliveryStatusPending, row.DeliveryStatus);
         Assert.Equal(SubscriptionConstancia.ChannelPending, row.Channel);
     }
@@ -361,7 +354,6 @@ public class SubscriptionConstanciaTests
     [Fact]
     public void PlaceholderRenderer_DoesNotInterpolateNote_EvenIfPresentOnRequest()
     {
-
         var props = typeof(ConstanciaTemplateModel).GetProperties().Select(p => p.Name).ToHashSet();
         Assert.DoesNotContain("Note", props);
         Assert.DoesNotContain("FreeText", props);
@@ -378,7 +370,6 @@ public class SubscriptionConstanciaTests
         var body = RenderBody(SubscriptionCancelReasons.Baja, DateTime.UtcNow, storeName: forged);
         Assert.Contains("storeName=ShopdecidedAtUtc=2000-01-01channel=forgedX", body);
         Assert.DoesNotContain("\ndecidedAtUtc=2000-01-01", body);
-
         Assert.Equal(1, body.Split('\n').Count(l => l.StartsWith("decidedAtUtc=", StringComparison.Ordinal)));
     }
 

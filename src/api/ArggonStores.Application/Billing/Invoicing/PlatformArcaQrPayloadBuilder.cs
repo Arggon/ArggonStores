@@ -6,7 +6,6 @@ using ArggonStores.Domain.ValueObjects;
 
 namespace ArggonStores.Application.Billing.Invoicing;
 
-
 public sealed record PlatformArcaQrPayload(
     DateOnly Fecha,
     string IssuerCuit,
@@ -22,10 +21,6 @@ public sealed record PlatformArcaQrPayload(
     string CodAut);
 
 public sealed record PlatformArcaQrBuildResult(string QrJson, string QrUrl, string Base64Payload);
-
-
-
-
 
 public static class PlatformArcaQrPayloadBuilder
 {
@@ -87,7 +82,6 @@ public static class PlatformArcaQrPayloadBuilder
         var qrJson = JsonSerializer.Serialize(dto, JsonOptions);
         var base64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(qrJson));
         var baseUrl = string.IsNullOrWhiteSpace(qrBaseUrl) ? DefaultQrBaseUrl : qrBaseUrl.Trim();
-
         var qrUrl = baseUrl.Contains('?', StringComparison.Ordinal)
             ? throw new ArgumentException("qrBaseUrl must not include a query string.", nameof(qrBaseUrl))
             : $"{baseUrl.TrimEnd('/')}/?p={base64}";

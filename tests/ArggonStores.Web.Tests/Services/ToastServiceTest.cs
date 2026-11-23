@@ -2,24 +2,11 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
-
-
 public class ToastServiceTest
 {
     private readonly FakeTimeProvider _time = new();
 
     private ToastService CreateService() => new(_time);
-
-
 
     [Fact]
     public void Show_AutoDismissesToast_ExactlyWhenDurationElapses()
@@ -43,10 +30,6 @@ public class ToastServiceTest
         Assert.Equal(2, onChangeCount);
     }
 
-
-
-
-
     [Fact]
     public void Show_FiresOnChangeOnce_AndAutoDismissFiresItAgain()
     {
@@ -63,9 +46,6 @@ public class ToastServiceTest
         Assert.Null(service.Current);
         Assert.Equal(2, onChangeCount);
     }
-
-
-
 
     [Fact]
     public void Show_WithDurationAboveMaximum_AutoDismissesAtMaxAutoDismissMs()
@@ -89,9 +69,6 @@ public class ToastServiceTest
         Assert.Equal(2, onChangeCount);
     }
 
-
-
-
     [Fact]
     public void Show_WithDurationBelowMinimum_AutoDismissesAtMinAutoDismissMs()
     {
@@ -113,9 +90,6 @@ public class ToastServiceTest
         Assert.Null(service.Current);
         Assert.Equal(2, onChangeCount);
     }
-
-
-
 
     [Fact]
     public void Show_WithNonPositiveDuration_IsPersistentAndFiresNoDismissNotification()
@@ -140,9 +114,6 @@ public class ToastServiceTest
         Assert.Equal(2, onChangeCount);
     }
 
-
-
-
     [Fact]
     public void Show_ReplacementRestartsAutoDismissTimer_AndStaleToastDoesNotDismissSuccessor()
     {
@@ -156,14 +127,11 @@ public class ToastServiceTest
         service.Show("Segundo producto", durationMs: 3000);
         Assert.Equal(2, onChangeCount);
 
-
-
         _time.Advance(TimeSpan.FromMilliseconds(2000));
 
         Assert.NotNull(service.Current);
         Assert.Equal("Segundo producto", service.Current.Message);
         Assert.Equal(2, onChangeCount);
-
 
         _time.Advance(TimeSpan.FromMilliseconds(1000));
 

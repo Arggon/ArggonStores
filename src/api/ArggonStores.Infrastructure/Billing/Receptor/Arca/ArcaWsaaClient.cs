@@ -5,12 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Receptor.Arca;
 
-
 public sealed record ArcaLoginTicket(string Token, string Sign, DateTimeOffset ExpirationTime);
-
-
-
-
 
 public sealed class ArcaWsaaClient
 {
@@ -45,8 +40,6 @@ public sealed class ArcaWsaaClient
         }
         catch (ArcaFaultException fault)
         {
-
-
             if (ArcaSoap.IsAlreadyHasTicket(new ArcaSoapError(fault.FaultCode, fault.FaultDetail)))
                 throw new ArcaTicketAlreadyValidException(
                     "WSAA reports that a valid access ticket already exists.",
@@ -66,7 +59,6 @@ public sealed class ArcaWsaaClient
         var loginCmsReturn = ArcaSoap.ByLocalName(document, "loginCmsReturn").FirstOrDefault();
         if (loginCmsReturn is null || string.IsNullOrWhiteSpace(loginCmsReturn.Value))
             throw new ArcaServiceException($"{Operation}: response has no loginCmsReturn payload.");
-
 
         var ticketDocument = ArcaSoap.Parse(loginCmsReturn.Value.Trim(), "WSAA loginTicketResponse");
         var ticketError = ArcaSoap.TryReadError(ticketDocument);

@@ -16,9 +16,6 @@
 
     private Dictionary<string, object> GetSplatAttributes()
     {
-
-
-
         return SplatGuard.Filter(AdditionalAttributes, "LoadingSpinner", Logger);
     }
 
@@ -38,9 +35,6 @@
             "white" => "text-on-dark",
             _ => "text-current"
         };
-
-
-
 
         var splattedClass = SplatGuard.FindClass(AdditionalAttributes) ?? "";
 

@@ -16,11 +16,6 @@ public class KeyboardShortcutService : IKeyboardShortcutService
     private bool _isListening;
     private bool _disposed;
 
-
-
-
-
-
     private KeyboardScope? _activeScope;
     private KeyboardScope? _requestedScope;
 
@@ -58,8 +53,6 @@ public class KeyboardShortcutService : IKeyboardShortcutService
         {
             _module ??= await _js.InvokeAsync<IJSObjectReference>("import", "./js/keyboard.js");
             _dotNetRef ??= DotNetObjectReference.Create(this);
-
-
             await _module.InvokeVoidAsync("startListening", _dotNetRef, ScopeName(scope));
             _isListening = true;
             _activeScope = scope;
@@ -72,9 +65,6 @@ public class KeyboardShortcutService : IKeyboardShortcutService
 
     public async Task StopListeningAsync(KeyboardScope scope = KeyboardScope.Pos)
     {
-
-
-
         if (_requestedScope != scope) return;
         _requestedScope = null;
         if (!_isListening || _module == null) return;
@@ -93,17 +83,9 @@ public class KeyboardShortcutService : IKeyboardShortcutService
     private static string ScopeName(KeyboardScope scope)
         => scope == KeyboardScope.EscapeOnly ? "escape" : "pos";
 
-
-
-
-
-
     [JSInvokable]
     public async Task OnCtrlNumber(int num)
     {
-
-
-
         var args = new KeyboardEventArgs { Key = num.ToString(), CtrlKey = true, ShiftKey = true };
         if (!await _registry.DispatchAsync(args))
             CtrlNumber?.Invoke(this, num);

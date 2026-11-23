@@ -37,9 +37,6 @@ public class DashboardService : IDashboardService
             ct);
     }
 
-
-
-
     public async Task<QueryResult<DashboardStatsResponse>> RefreshStatsAsync(CancellationToken ct = default)
     {
         var version = await _stockVersionService.GetAsync(CurrentStoreId, ct);

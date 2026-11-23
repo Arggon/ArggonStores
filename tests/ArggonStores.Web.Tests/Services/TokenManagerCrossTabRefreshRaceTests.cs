@@ -10,23 +10,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class TokenManagerCrossTabRefreshRaceTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -40,10 +23,6 @@ public class TokenManagerCrossTabRefreshRaceTests
     [Fact]
     public async Task SimultaneousRefreshes_WithoutCrossTabMutex_BothTabsPostSameUnrotatedHead()
     {
-
-
-
-
         var handler = new RotatingRefreshHandler(gateRequests: true);
         var (tabs, storage) = await CreateTabsAsync(2, handler, FakeCrossTabLock.Mode.Inline);
 
@@ -66,9 +45,6 @@ public class TokenManagerCrossTabRefreshRaceTests
     [Fact]
     public async Task SimultaneousRefreshes_WithCrossTabMutex_SecondTabPostsRotatedHead()
     {
-
-
-
         var handler = new RotatingRefreshHandler(gateRequests: false);
         var (tabs, storage) = await CreateTabsAsync(2, handler, FakeCrossTabLock.Mode.Serializing);
 
@@ -82,7 +58,6 @@ public class TokenManagerCrossTabRefreshRaceTests
         Assert.Contains("head-1", bodies[1]);
         Assert.DoesNotContain("head-0", bodies[1]);
 
-
         var accessTokens = tabs.Select(t => t.AuthState.AccessToken).ToList();
         Assert.All(accessTokens, t => Assert.NotNull(t));
         Assert.Equal(accessTokens.Count, accessTokens.Distinct().Count());
@@ -93,11 +68,6 @@ public class TokenManagerCrossTabRefreshRaceTests
     [Fact]
     public async Task SimultaneousHardLoadsInThreeTabs_NoHeadIsEverPresentedTwice()
     {
-
-
-
-
-
         const int tabCount = 3;
         var handler = new RotatingRefreshHandler(gateRequests: false);
         var (tabs, storage) = await CreateTabsAsync(tabCount, handler, FakeCrossTabLock.Mode.Serializing);
@@ -115,7 +85,6 @@ public class TokenManagerCrossTabRefreshRaceTests
                 Assert.DoesNotContain($"head-{i - 1}", bodies[i]);
         }
 
-
         var accessTokens = tabs.Select(t => t.AuthState.AccessToken).ToList();
         Assert.All(accessTokens, t => Assert.NotNull(t));
         Assert.Equal(tabCount, accessTokens.Distinct().Count());
@@ -126,9 +95,6 @@ public class TokenManagerCrossTabRefreshRaceTests
     [Fact]
     public async Task SequentialCrossTabRefresh_StillAdoptsTheRotatedHead()
     {
-
-
-
         var handler = new RotatingRefreshHandler(gateRequests: false);
         var (tabs, storage) = await CreateTabsAsync(2, handler, FakeCrossTabLock.Mode.Serializing);
 
@@ -143,12 +109,6 @@ public class TokenManagerCrossTabRefreshRaceTests
         Assert.Equal("head-2", storage.Storage[AuthState.RefreshTokenStorageKey]);
         await DisposeAllAsync(tabs);
     }
-
-
-
-
-
-
 
     private static async Task<(List<TestTab> Tabs, FakeLocalStorageModule Storage)>
         CreateTabsAsync(int tabCount, RotatingRefreshHandler handler, FakeCrossTabLock.Mode lockMode)
@@ -188,17 +148,10 @@ public class TokenManagerCrossTabRefreshRaceTests
             tabs.Add(new TestTab(authStateHolder, tokenManager, provider));
         }
 
-
-
         _ = await storageModule.HandleSetItem(
             new object?[] { AuthState.RefreshTokenStorageKey, "head-0" });
         return (tabs, storageModule);
     }
-
-
-
-
-
 
     private sealed record TestTab(AuthState AuthState, TokenManager TokenManager, ServiceProvider Provider);
 
@@ -210,13 +163,6 @@ public class TokenManagerCrossTabRefreshRaceTests
             tab.Provider.Dispose();
         }
     }
-
-
-
-
-
-
-
 
     private sealed class RotatingRefreshHandler : HttpMessageHandler
     {

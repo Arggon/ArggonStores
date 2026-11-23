@@ -2,7 +2,6 @@ using ArggonStores.Shared.Billing;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
 public class ReceptorBillingStateTest
 {
     [Fact]

@@ -7,8 +7,6 @@ namespace ArggonStores.Infrastructure.Data;
 
 public static class DataSeeder
 {
-
-
     public const string DemoCustomerEmail = "cliente@test.com";
     public const string DemoCustomerPassword = "Cliente123";
     public const string DemoCustomerFullName = "Cliente Demo";
@@ -21,12 +19,6 @@ public static class DataSeeder
         await SeedDemoCustomerAsync(context);
         await context.SaveChangesAsync();
     }
-
-
-
-
-
-
 
     public static async Task SeedAsync(IServiceProvider serviceProvider)
     {
@@ -85,8 +77,6 @@ public static class DataSeeder
                 Id = Guid.NewGuid(),
                 Username = defaultUsername,
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(defaultPassword),
-
-
                 FullName = string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("SEED_DEFAULT_FULLNAME"))
                     ? defaultUsername
                     : Environment.GetEnvironmentVariable("SEED_DEFAULT_FULLNAME")!,
@@ -161,7 +151,6 @@ public static class DataSeeder
             ["Galletas de Arroz 130g"] = 65m
         };
 
-
         var dairy = NewCat("Lácteos");
         var produce = NewCat("Frutas y Verduras");
         var beverages = NewCat("Bebidas");
@@ -171,21 +160,16 @@ public static class DataSeeder
 
         await context.Categories.AddRangeAsync(dairy, produce, beverages, bakery, snacks, meatSeafood);
 
-
-
         var milk = NewCat("Leches", dairy.Id);
         var cheese = NewCat("Quesos", dairy.Id);
         var yogurt = NewCat("Yogures", dairy.Id);
-
         var fruits = NewCat("Frutas", produce.Id);
         var vegetables = NewCat("Verduras", produce.Id);
-
         var juices = NewCat("Jugos", beverages.Id);
         var water = NewCat("Aguas", beverages.Id);
         var soda = NewCat("Gaseosas", beverages.Id);
 
         await context.Categories.AddRangeAsync(milk, cheese, yogurt, fruits, vegetables, juices, water, soda);
-
 
         var priceByProductName = new Dictionary<string, decimal>();
 
@@ -219,24 +203,20 @@ public static class DataSeeder
 
         var products = new List<Product>();
 
-
         products.Add(NewUnit("7891234567890", "Leche Entera 1L", milk.Id, 1290m));
         products.Add(NewUnit("4001234567890", "Leche Descremada 1L", milk.Id, 1250m));
         products.Add(NewUnit("4001234567891", "Leche Parcialmente Descremada 2L", milk.Id, 2390m));
         products.Add(NewUnit("4001234567892", "Leche Deslactosada 1L", milk.Id, 1690m));
         products.Add(NewUnit("4001234567893", "Bebida de Avena 1L", milk.Id, 2890m));
 
-
         products.Add(NewUnit("4002234567890", "Queso en Fetas 200g", cheese.Id, 3490m));
         products.Add(NewUnit("4002234567891", "Muzzarella 250g", cheese.Id, 2990m));
         products.Add(NewUnit("4002234567892", "Queso Rallado 150g", cheese.Id, 3190m));
         products.Add(NewUnit("4002234567893", "Queso Crema 200g", cheese.Id, 2190m));
 
-
         products.Add(NewUnit("4003234567890", "Yogur Griego 500g", yogurt.Id, 3290m));
         products.Add(NewUnit("4003234567891", "Yogur de Frutilla 150g", yogurt.Id, 890m));
         products.Add(NewUnit("4003234567892", "Yogur Natural 1kg", yogurt.Id, 2790m));
-
 
         products.Add(NewWeight("2001234567890", "Bananas", fruits.Id, 1690m));
         products.Add(NewWeight("2001234567891", "Manzanas Rojas", fruits.Id, 1990m));
@@ -244,35 +224,29 @@ public static class DataSeeder
         products.Add(NewWeight("2001234567893", "Naranjas", fruits.Id, 1290m));
         products.Add(NewWeight("2001234567894", "Frutillas", fruits.Id, 4990m));
 
-
         products.Add(NewWeight("2002234567890", "Tomates", vegetables.Id, 1890m));
         products.Add(NewWeight("2002234567891", "Zanahorias", vegetables.Id, 990m));
         products.Add(NewWeight("2002234567892", "Brócoli", vegetables.Id, 2490m));
         products.Add(NewWeight("2002234567893", "Espinaca", vegetables.Id, 2290m));
         products.Add(NewUnit("4004234567890", "Lechuga Capuchina", vegetables.Id, 1190m));
 
-
         products.Add(NewWeight("2003234567890", "Pechuga de Pollo", meatSeafood.Id, 6490m));
         products.Add(NewWeight("2003234567891", "Carne Picada Común", meatSeafood.Id, 7990m));
         products.Add(NewWeight("2003234567892", "Filet de Merluza", meatSeafood.Id, 8490m));
         products.Add(NewWeight("2003234567893", "Bondiola de Cerdo", meatSeafood.Id, 9290m));
-
 
         products.Add(NewUnit("5001234567890", "Jugo de Naranja 1L", juices.Id, 2190m));
         products.Add(NewUnit("5001234567891", "Jugo de Manzana 1L", juices.Id, 2190m));
         products.Add(NewUnit("5001234567892", "Jugo de Uva 1L", juices.Id, 2290m));
         products.Add(NewUnit("5001234567893", "Puré de Tomate 520g", juices.Id, 990m));
 
-
         products.Add(NewUnit("5002234567890", "Agua sin Gas 1,5L", water.Id, 990m));
         products.Add(NewUnit("5002234567891", "Agua con Gas 1L", water.Id, 890m));
         products.Add(NewUnit("5002234567892", "Agua Mineral 500ml", water.Id, 690m));
 
-
         products.Add(NewUnit("5003234567890", "Gaseosa Cola 1,5L", soda.Id, 2490m));
         products.Add(NewUnit("5003234567891", "Gaseosa Lima-Limón 1L", soda.Id, 1790m));
         products.Add(NewUnit("5003234567892", "Gaseosa Naranja Lata 354ml", soda.Id, 1190m));
-
 
         products.Add(NewUnit("6001234567890", "Pan Lactal Blanco 500g", bakery.Id, 2390m));
         products.Add(NewUnit("6001234567891", "Pan Lactal Integral 500g", bakery.Id, 2690m));
@@ -280,7 +254,6 @@ public static class DataSeeder
         products.Add(NewUnit("6001234567893", "Facturas x 6", bakery.Id, 3600m));
         products.Add(NewUnit("6001234567894", "Medialunas x 6", bakery.Id, 3300m));
         products.Add(NewUnit("6001234567895", "Flauta", bakery.Id, 1100m));
-
 
         products.Add(NewUnit("7001234567890", "Papas Fritas 200g", snacks.Id, 2790m));
         products.Add(NewUnit("7001234567891", "Palitos Salados 250g", snacks.Id, 1990m));
@@ -327,8 +300,6 @@ public static class DataSeeder
 
     private static async Task SeedDemoCustomerAsync(PosDbContext context)
     {
-
-
         var exists = await context.Customers
             .AnyAsync(c => c.Email == DemoCustomerEmail);
         if (exists) return;
@@ -339,7 +310,6 @@ public static class DataSeeder
             BCrypt.Net.BCrypt.HashPassword(DemoCustomerPassword),
             DemoCustomerFullName));
     }
-
 
 
     private static Category NewCat(string name, Guid? parentId = null) =>

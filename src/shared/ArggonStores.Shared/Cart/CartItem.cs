@@ -5,19 +5,9 @@ public class CartItem
     public const string UnitTypeUnit = "Unit";
     public const string UnitTypeWeight = "Weight";
 
-
-
-
-
-
     public const int MaxWeightDecimalPlaces = 2;
 
-
-
-
-
     public const decimal MinWeightQuantity = 0.01m;
-
 
     public const decimal UnitQuantityStep = 1m;
 
@@ -32,29 +22,11 @@ public class CartItem
     public decimal LineTotal { get; set; }
     public decimal Stock { get; set; }
 
-
-
-
-
-
-
-
     public static decimal QuantityGridFor(string? unitType) =>
         unitType == UnitTypeWeight ? MinWeightQuantity : UnitQuantityStep;
 
-
-
-
-
-
-
     public static bool IsWithinDecimalPlaces(decimal quantity, string? unitType) =>
         quantity == SnapToGrid(quantity, unitType);
-
-
-
-
-
 
     public static decimal SnapToGrid(decimal quantity, string? unitType)
     {

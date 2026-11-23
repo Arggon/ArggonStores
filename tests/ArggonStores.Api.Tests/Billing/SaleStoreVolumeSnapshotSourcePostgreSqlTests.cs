@@ -8,10 +8,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Billing;
 
-
-
-
-
 public class SaleStoreVolumeSnapshotSourcePostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<SaleStoreVolumeSnapshotSourcePostgreSqlTests>>
 {
@@ -28,7 +24,6 @@ public class SaleStoreVolumeSnapshotSourcePostgreSqlTests
     public async Task GetTrailingGmvAsync_IgnoresOtherStoreSalesInWindow()
     {
         await _fixture.ResetDatabaseAsync();
-
 
         var asOf = new DateTime(2026, 6, 15, 15, 0, 0, DateTimeKind.Utc);
         var inWindow = new DateTime(2026, 6, 10, 15, 0, 0, DateTimeKind.Utc);

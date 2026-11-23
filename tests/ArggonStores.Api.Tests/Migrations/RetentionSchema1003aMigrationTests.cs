@@ -9,7 +9,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
 [RequiresUnmigratedDatabase]
 public class RetentionSchema1003aMigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<RetentionSchema1003aMigrationTests>>
@@ -128,7 +127,6 @@ public class RetentionSchema1003aMigrationTests
             Assert.Equal(OperationalPurgeStatus.Pending, loaded.Status);
             Assert.Null(loaded.ExportCompletedAt);
 
-
             await storeCtx.Database.ExecuteSqlInterpolatedAsync(
                 $"""UPDATE "StoreOperationalPurgeStates" SET "ExportCompletedAt" = {now}, "UpdatedAt" = {now} WHERE "StoreId" = {storeId};""");
             storeCtx.ChangeTracker.Clear();
@@ -201,8 +199,6 @@ public class RetentionSchema1003aMigrationTests
     [Fact]
     public async Task Owner_Truncate_AppendOnlyAndFiscalArchive_IsBlockedByTrigger()
     {
-
-
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
         foreach (var table in new[]

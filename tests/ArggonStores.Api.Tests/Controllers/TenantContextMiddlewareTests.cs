@@ -15,12 +15,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class TenantContextMiddlewareTests
     : IClassFixture<PostgreSqlDatabaseFixture<TenantContextMiddlewareTests>>, IAsyncLifetime
 {
@@ -89,11 +83,8 @@ public class TenantContextMiddlewareTests
         var body = await probe.Content.ReadFromJsonAsync<TenantProbeDto>(JsonOptions);
         Assert.NotNull(body);
         Assert.False(body.HasStore);
-
-
         Assert.False(body.IsPlatform);
         Assert.Null(body.StoreId);
-
 
         var products = await _client.GetAsync("/api/products");
         Assert.Equal(HttpStatusCode.Forbidden, products.StatusCode);
@@ -104,7 +95,6 @@ public class TenantContextMiddlewareTests
     {
         _client.DefaultRequestHeaders.Authorization = null;
 
-
         var response = await _client.GetAsync($"/__test/tenant-context?subdomain={StoreASubdomain}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -114,9 +104,6 @@ public class TenantContextMiddlewareTests
         Assert.False(body.IsPlatform);
         Assert.Equal(StoreAId, body.StoreId);
     }
-
-
-
 
     [Fact]
     public async Task Storefront_NoSubdomain_StaffJwt_SetsTenantToJwtStore()
@@ -129,16 +116,12 @@ public class TenantContextMiddlewareTests
         Assert.NotNull(page);
         Assert.Contains(page.Items, o => o.Id == OrderAId);
 
-
         var probe = await _client.GetAsync("/__test/tenant-context");
         var body = await probe.Content.ReadFromJsonAsync<TenantProbeDto>(JsonOptions);
         Assert.NotNull(body);
         Assert.True(body.HasStore);
         Assert.Equal(StoreAId, body.StoreId);
     }
-
-
-
 
     [Fact]
     public async Task Storefront_SubdomainA_PlusStoreBJwt_KeepsTenantA_AndBlocksBPrivateAccess()
@@ -153,10 +136,8 @@ public class TenantContextMiddlewareTests
         Assert.Equal(StoreAId, body.StoreId);
         Assert.NotEqual(StoreBId, body.StoreId);
 
-
         var order = await _client.GetAsync($"/api/storefront/orders/{OrderAId}?subdomain={StoreASubdomain}");
         Assert.Equal(HttpStatusCode.NotFound, order.StatusCode);
-
 
         var list = await _client.GetAsync($"/api/storefront/orders?subdomain={StoreASubdomain}");
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
@@ -164,9 +145,6 @@ public class TenantContextMiddlewareTests
         Assert.NotNull(page);
         Assert.DoesNotContain(page.Items, o => o.Id == OrderAId);
     }
-
-
-
 
     [Fact]
     public async Task Storefront_UnknownSubdomain_PlusStaffJwt_LeavesTenantUnset_AndReturns404()
@@ -184,9 +162,6 @@ public class TenantContextMiddlewareTests
         var categories = await _client.GetAsync("/api/storefront/categories?subdomain=does-not-exist-r5");
         Assert.Equal(HttpStatusCode.NotFound, categories.StatusCode);
     }
-
-
-
 
     [Fact]
     public async Task Storefront_InactiveSubdomain_PlusStaffJwt_LeavesTenantUnset_AndReturns404()
@@ -217,11 +192,9 @@ public class TenantContextMiddlewareTests
         Assert.False(body.IsPlatform);
         Assert.Null(body.StoreId);
 
-
         var storefrontProbe = await _client.GetAsync($"/__test/tenant-context?subdomain={StoreASubdomain}");
         var storefrontBody = await storefrontProbe.Content.ReadFromJsonAsync<TenantProbeDto>(JsonOptions);
         Assert.NotNull(storefrontBody);
-
         Assert.True(storefrontBody.HasStore);
         Assert.Equal(StoreAId, storefrontBody.StoreId);
     }
@@ -240,9 +213,6 @@ public class TenantContextMiddlewareTests
         Assert.Null(body.StoreId);
     }
 
-
-
-
     [Fact]
     public async Task Storefront_TokenOnlyStatus_WithOtherStoreStaffJwt_ReturnsTokenStoreOrder()
     {
@@ -260,9 +230,6 @@ public class TenantContextMiddlewareTests
         Assert.Equal(OrderAId, body.Id);
     }
 
-
-
-
     [Fact]
     public async Task Storefront_TokenOnlyPaymentPreference_WithOtherStoreStaffJwt_DoesNot500()
     {
@@ -276,8 +243,6 @@ public class TenantContextMiddlewareTests
         request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
 
         var response = await _client.SendAsync(request);
-
-
 
         Assert.NotEqual(HttpStatusCode.InternalServerError, response.StatusCode);
         Assert.True(

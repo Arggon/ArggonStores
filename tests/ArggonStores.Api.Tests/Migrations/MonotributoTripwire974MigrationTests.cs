@@ -7,12 +7,10 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
 [RequiresUnmigratedDatabase]
 public sealed class MonotributoTripwire974MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<MonotributoTripwire974MigrationTests>>
 {
-
     private const string BeforeTripwire = "20261109195131_DropRedundantInvoiceAttemptsInvoiceIdIndex1188";
     private const string Tripwire = "20261109202237_AddMonotributoTripwireAudits974";
 

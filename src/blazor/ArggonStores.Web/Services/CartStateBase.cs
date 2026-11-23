@@ -3,41 +3,21 @@ using Microsoft.JSInterop;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
 public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
 {
     private readonly List<TItem> _items = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _disposed;
 
-
-
     internal const double DebounceDelayMilliseconds = 500;
-
-
     private static readonly TimeSpan DebounceDelay = TimeSpan.FromMilliseconds(DebounceDelayMilliseconds);
-
-
-
-
-
-
-
     private readonly ITimer _persistTimer;
     private bool _persistPending;
-
-
 
     protected readonly LocalStorage Storage;
     protected readonly ILogger Logger;
 
-
     public IReadOnlyList<TItem> Items => _items;
-
 
     public event Action? OnChange;
 
@@ -54,9 +34,6 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
                 }
                 catch
                 {
-
-
-
                 }
             },
             null,
@@ -64,17 +41,9 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
             Timeout.InfiniteTimeSpan);
     }
 
-
     public abstract Task InitializeAsync();
 
-
     protected abstract Task PersistAsync();
-
-
-
-
-
-
 
     protected void SchedulePersist()
     {
@@ -88,20 +57,8 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
         }
         catch (ObjectDisposedException)
         {
-
-
         }
     }
-
-
-
-
-
-
-
-
-
-
 
     public async Task FlushPendingPersistAsync()
     {
@@ -111,21 +68,13 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
         }
         catch (JSDisconnectedException)
         {
-
-
-
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Failed to persist cart to storage; keeping in-memory cart");
-
-
             throw;
         }
     }
-
-
-
 
     internal async Task FlushPendingPersistAndSwallowAsync()
     {
@@ -135,15 +84,12 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
         }
         catch (JSDisconnectedException)
         {
-
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Failed to persist cart to storage; keeping in-memory cart");
         }
     }
-
-
 
     internal async Task FlushPendingPersistCoreAsync()
     {
@@ -160,11 +106,6 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
         });
     }
 
-
-
-
-
-
     protected async Task RunGatedAsync(Func<Task> operation)
     {
         await _gate.WaitAsync();
@@ -178,26 +119,14 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
         }
     }
 
-
-
-
-
-
-
-
     protected void NotifyStateChanged() => GuardedOnChange.Invoke(OnChange, Logger, "Cart state");
 
-
     protected List<TItem> MutableItems => _items;
-
 
     protected static decimal RoundMoney(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
     public void Dispose()
     {
-
-
-
         if (!_disposed)
         {
             _persistTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -217,16 +146,10 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
 
             try
             {
-
-
-
                 await FlushPendingPersistAndSwallowAsync();
             }
             catch (JSDisconnectedException)
             {
-
-
-
             }
         }
 

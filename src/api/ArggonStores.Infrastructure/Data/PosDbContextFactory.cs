@@ -12,7 +12,6 @@ public class PosDbContextFactory : IDesignTimeDbContextFactory<PosDbContext>
 {
     public PosDbContext CreateDbContext(string[] args)
     {
-
         var configuration = new ConfigurationBuilder()
             .SetBasePath(Directory.GetCurrentDirectory())
             .AddJsonFile("appsettings.json", optional: true)
@@ -33,28 +32,14 @@ public class PosDbContextFactory : IDesignTimeDbContextFactory<PosDbContext>
         return new PosDbContext(CreateOptions(connectionString));
     }
 
-
-
-
-
-
-
-
-
     public static DbContextOptions<PosDbContext> CreateOptions(string connectionString) =>
         new DbContextOptionsBuilder<PosDbContext>()
             .UseNpgsql(connectionString, npgsql => npgsql.CommandTimeout(DesignTimeCommandTimeout(connectionString)))
             .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))
             .Options;
 
-
-
-
-
     public static int DesignTimeCommandTimeout(string connectionString)
     {
-
-
         var raw = new DbConnectionStringBuilder { ConnectionString = connectionString };
         var explicitlySet = raw.Keys.Cast<string>()
             .Any(k => string.Equals(k.Replace(" ", string.Empty), "CommandTimeout", StringComparison.OrdinalIgnoreCase));

@@ -7,10 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
 public class WithdrawalRequestPageTest : BunitContext
 {
     private readonly Mock<IWithdrawalClient> _client = new();
@@ -65,8 +61,6 @@ public class WithdrawalRequestPageTest : BunitContext
     [Fact]
     public void Status_OverdueRequest_ShowsMerchantLegalIdAndConsumerAuthority()
     {
-
-
         var orderId = Guid.NewGuid();
         _client.Setup(c => c.GetStatusAsync(orderId, "ABCD2345", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new WithdrawalRequestPublicStatusDto

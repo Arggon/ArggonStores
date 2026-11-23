@@ -1,14 +1,7 @@
 namespace ArggonStores.Application.Email;
 
-
-
-
 public static class EmailAddressMasking
 {
-
-
-
-
     public static string Mask(string? email)
     {
         if (string.IsNullOrWhiteSpace(email))

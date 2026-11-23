@@ -10,13 +10,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Infrastructure.Retention;
 
-
-
-
-
-
-
-
 public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
 {
     private readonly PosDbContext _db;
@@ -27,8 +20,6 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         _db = db;
         _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<OperationalPurgeRepository>.Instance;
     }
-
-
 
     public IReadOnlyList<string> DeleteOrder { get; } =
     [
@@ -60,7 +51,6 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         CancellationToken cancellationToken = default)
     {
         var cutoff = nowUtc.AddDays(-retentionDays);
-
         var q =
             from s in _db.StoreSubscriptions.AsNoTracking()
             join store in _db.Stores.AsNoTracking() on s.StoreId equals store.Id
@@ -95,7 +85,6 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
     }
 
     public Task<StoreOperationalPurgeState?> GetPurgeStateAsync(Guid storeId, CancellationToken cancellationToken = default) =>
-
         _db.StoreOperationalPurgeStates.AsNoTracking()
             .FirstOrDefaultAsync(s => s.StoreId == storeId, cancellationToken);
 
@@ -162,7 +151,6 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
     {
         var storeIdText = storeId.ToString("D");
         var actionText = action ?? string.Empty;
-
         var step = lastStep;
         var counts = countsJson;
         var authId = authorizationId;
@@ -238,8 +226,6 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         Guid correlationId,
         CancellationToken cancellationToken = default)
     {
-
-
         var storeIdText = storeId.ToString("D");
         await _db.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT set_config('app.store_id', {storeIdText}, true);",
@@ -281,7 +267,6 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
 
             if (pg.SqlState == "22023")
             {
-
                 _logger.LogWarning(
                     "purge_authorization_mint rejected with SqlState {SqlState}: {PgMessage}",
                     pg.SqlState,
@@ -302,11 +287,6 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         Guid correlationId,
         CancellationToken cancellationToken = default)
     {
-
-
-
-
-
         var storeIdText = storeId.ToString("D");
         var suspended = DateTime.SpecifyKind(suspendedAtUtc, DateTimeKind.Utc);
         var eligible = DateTime.SpecifyKind(purgeEligibleAtUtc, DateTimeKind.Utc);
@@ -393,8 +373,6 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         DateTime nowUtc,
         CancellationToken cancellationToken = default)
     {
-
-
         var utc = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
         var updated = await _db.OperationalPurgeAuthorizations
             .Where(a =>
@@ -551,12 +529,9 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         DateTime nowUtc,
         CancellationToken cancellationToken)
     {
-
         await _db.Database.ExecuteSqlAsync(
             $"""SELECT "Id" FROM "Stores" WHERE "Id" = {storeId} FOR UPDATE""",
             cancellationToken);
-
-
 
         var store = await _db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == storeId, cancellationToken);
         if (store is null)
@@ -578,7 +553,6 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
             || sub.SuspendedSince is null)
             return OperationalPurgeStepAudit.ErrorCodes.NotSuspended;
 
-
         if (state.SuspendedAt != sub.SuspendedSince.Value)
             return OperationalPurgeStepAudit.ErrorCodes.ExportMissing;
 
@@ -589,14 +563,8 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         return null;
     }
 
-
-
-
     private IQueryable<Guid> EcommerceOrderIdsPurgeable(Guid storeId)
     {
-
-
-
         return _db.EcommerceOrders
             .Where(o => o.StoreId == storeId
                         && !_db.OrderAttentionHistory.Any(h => h.OrderId == o.Id))
@@ -609,7 +577,6 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         int batchSize,
         CancellationToken cancellationToken)
     {
-
         if (tableKey == OperationalPurgeOahPolicy.OrderAttentionHistoryTableKey)
             return 0;
 
@@ -748,7 +715,6 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
                 throw new InvalidOperationException($"Unknown purge table key: {tableKey}");
         }
     }
-
 
     public Task<int> DeleteBatchAsync(
         Guid storeId,

@@ -6,7 +6,6 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace ArggonStores.Tests.Controllers;
 
-
 public class StoresControllerAgreementRateLimitUnitTests
 {
     [Theory]

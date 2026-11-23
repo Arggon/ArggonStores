@@ -1,9 +1,5 @@
 namespace ArggonStores.Application.Billing;
 
-
-
-
-
 public sealed class CorsOriginOptions
 {
     public const string SectionName = "Cors";

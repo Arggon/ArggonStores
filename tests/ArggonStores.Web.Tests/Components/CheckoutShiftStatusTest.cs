@@ -7,11 +7,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
 public class CheckoutShiftStatusTest : BunitContext
 {
     private static readonly TimeZoneInfo BuenosAires =
@@ -54,7 +49,6 @@ public class CheckoutShiftStatusTest : BunitContext
             .Add(c => c.IsLoading, false));
 
         cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
-
         Assert.Contains("00:00", cut.Markup);
         Assert.DoesNotContain("03:00", cut.Markup);
         Assert.Contains("Esperado: $1.500,50", cut.Markup);

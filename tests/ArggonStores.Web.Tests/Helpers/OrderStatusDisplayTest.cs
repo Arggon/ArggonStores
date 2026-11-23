@@ -72,10 +72,6 @@ public class OrderStatusDisplayTest
         Assert.Equal(string.Empty, OrderStatusDisplay.GetPaymentStatusLabel(null));
     }
 
-
-
-
-
     [Theory]
     [InlineData("Pending", "bg-secondary/10 text-secondary")]
     [InlineData("Paid", "bg-primary-fixed text-on-primary-fixed")]

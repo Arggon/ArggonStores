@@ -6,11 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
 public class AddressSelectorTest : BunitContext
 {
     private readonly Mock<IAddressService> _addressService = new();
@@ -76,7 +71,6 @@ public class AddressSelectorTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='address-option-{Home.Id}']")));
         Assert.NotNull(cut.Find($"[data-testid='address-option-{Work.Id}']"));
         Assert.Contains("Predeterminada", cut.Markup);
-
         Assert.Equal(Home.Id, selected?.Id);
     }
 
@@ -126,17 +120,12 @@ public class AddressSelectorTest : BunitContext
         _addressService.Verify(s => s.CreateAsync(
             It.Is<CustomerAddressRequest>(r => r.Line1 == "Av Nueva 1" && r.Label == "Casa" && r.PostalCode == "15001"),
             It.IsAny<CancellationToken>()), Times.Once);
-
-
         _addressService.Verify(s => s.SetDefaultAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public void SaveFirstAddress_DoesNotIssueExtraSetDefault_ServerForcesDefault()
     {
-
-
-
         var addresses = new List<CustomerAddressDto>();
         _addressService
             .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
@@ -189,7 +178,6 @@ public class AddressSelectorTest : BunitContext
         cut.Find("[data-testid='address-save-button']").Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='address-option-{created.Id}']")));
-
         _addressService.Verify(s => s.SetDefaultAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 

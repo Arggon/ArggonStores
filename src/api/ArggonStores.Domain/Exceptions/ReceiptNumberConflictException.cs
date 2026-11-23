@@ -1,12 +1,5 @@
 namespace ArggonStores.Domain.Exceptions;
 
-
-
-
-
-
-
-
 public class ReceiptNumberConflictException : Exception
 {
     public ReceiptNumberConflictException()

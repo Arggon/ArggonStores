@@ -7,13 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Data;
 
-
-
-
-
-
-
-
 public class WebhookEventClaimPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<WebhookEventClaimPostgreSqlTests>>
 {
     private readonly PostgreSqlDatabaseFixture<WebhookEventClaimPostgreSqlTests> _fixture;
@@ -117,8 +110,6 @@ public class WebhookEventClaimPostgreSqlTests : IClassFixture<PostgreSqlDatabase
     public async Task ClaimPendingAsync_BackoffNotYetDue_IsSkipped_DueEventIsClaimed()
     {
         await _fixture.ResetDatabaseAsync();
-
-
 
         var backoffEvent = NewWebhookEvent("backoff-future");
         backoffEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(10));

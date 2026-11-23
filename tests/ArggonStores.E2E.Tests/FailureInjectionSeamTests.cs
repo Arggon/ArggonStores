@@ -2,25 +2,6 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 [Trait("Category", "E2E")]
 public sealed class FailureInjectionSeamTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -34,19 +15,11 @@ public sealed class FailureInjectionSeamTests(E2EAppHostFixture fixture) : Playw
 
     private static float TimeoutMs => (float)DefaultTimeout.TotalMilliseconds;
 
-
-
-
-
-
-
     [Fact]
     public async Task Dashboard_ApiAbortedOnReload_ShowsFailureCopyAndRecoversOnRetry()
     {
         await ConfigureApiBaseUrlAsync();
         await SignInViaApiAsync();
-
-
 
         await HardLoadAuthenticatedPageAsync("/inventory");
         await Expect(Page.GetByText("Total SKU")).ToBeVisibleAsync(new() { Timeout = TimeoutMs });
@@ -62,18 +35,6 @@ public sealed class FailureInjectionSeamTests(E2EAppHostFixture fixture) : Playw
         await Expect(failureState).ToBeHiddenAsync(new() { Timeout = TimeoutMs });
         await Expect(Page.GetByText("Total SKU")).ToBeVisibleAsync(new() { Timeout = TimeoutMs });
     }
-
-
-
-
-
-
-
-
-
-
-
-
 
     [Fact]
     public async Task Orders_ApiAbortedOnLoad_ShowsFailureCopyAndRecoversOnRetry()
@@ -92,11 +53,6 @@ public sealed class FailureInjectionSeamTests(E2EAppHostFixture fixture) : Playw
         await Expect(Page.GetByTestId("orders-kpi-total")
             .Or(Page.GetByText("No hay pedidos"))).ToBeVisibleAsync(new() { Timeout = TimeoutMs });
     }
-
-
-
-
-
 
     [Fact]
     public async Task StorefrontCatalog_ApiAbortedOnLoad_ShowsFailureCopyAndRecoversOnRetry()

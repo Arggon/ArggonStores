@@ -57,7 +57,6 @@ public sealed class WithdrawalService : IWithdrawalService
         if (order is null || email.Length == 0
             || !string.Equals(order.CustomerEmail.Trim(), email, StringComparison.OrdinalIgnoreCase))
         {
-
             return Error.NotFound("Withdrawal.OrderNotFound", "No encontramos un pedido con esos datos.");
         }
 
@@ -77,8 +76,6 @@ public sealed class WithdrawalService : IWithdrawalService
         if (now > windowStart.AddDays(windowDays))
             return Error.Validation("Withdrawal.OutOfWindow",
                 $"El plazo de {windowDays} días para arrepentirte de esta compra ya venció.");
-
-
 
         using (_tenantContext.RunAsPlatform("withdrawal-public-create"))
         {

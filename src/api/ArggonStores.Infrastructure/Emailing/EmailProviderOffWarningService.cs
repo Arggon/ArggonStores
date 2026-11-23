@@ -4,12 +4,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Emailing;
 
-
-
-
-
-
-
 public sealed class EmailProviderOffWarningService(
     IOptions<EmailOptions> options,
     IHostEnvironment environment,
@@ -21,7 +15,6 @@ public sealed class EmailProviderOffWarningService(
         {
             return Task.CompletedTask;
         }
-
 
         if (environment.IsDevelopment() || environment.IsEnvironment("Testing"))
         {

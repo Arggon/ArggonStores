@@ -1,12 +1,10 @@
 namespace ArggonStores.Shared.Export;
 
-
 public sealed class MerchantDataExportDocument
 {
     public DateTime ExportedAtUtc { get; init; }
     public Guid StoreId { get; init; }
     public string FormatVersion { get; init; } = "4";
-
 
     public List<MerchantDataExportSectionInfo> Sections { get; init; } = [];
 
@@ -168,10 +166,6 @@ public sealed class MerchantSaleItemExportRow
     public decimal LineTotal { get; init; }
     public decimal? Weight { get; init; }
 }
-
-
-
-
 
 public sealed class MerchantPaymentTransactionExportRow
 {

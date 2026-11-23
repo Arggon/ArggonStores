@@ -3,10 +3,6 @@ using ArggonStores.Shared.Retention;
 
 namespace ArggonStores.Application.Export;
 
-
-
-
-
 public static class ExportMarkMetrics
 {
     public const string MeterName = ExportMarkMeters.Name;
@@ -17,10 +13,6 @@ public static class ExportMarkMetrics
         Meter.CreateCounter<long>(FailedCounterName);
 
     public static void RecordFailure() => Failed.Add(1);
-
-
-
-
 
     internal static string? GetSqlState(Exception exception)
     {

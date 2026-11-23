@@ -4,21 +4,6 @@ using Bunit;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class QuantityStepperLayoutTest : BunitContext
 {
     private IRenderedComponent<QuantityStepper> RenderStepper(string? unit = "und")
@@ -31,7 +16,6 @@ public class QuantityStepperLayoutTest : BunitContext
             p.Add(c => c.InputId, "layout-stepper-input");
         });
     }
-
 
     private static AngleSharp.Dom.IElement MiddleCell(IRenderedComponent<QuantityStepper> cut)
         => cut.Find("div > div");
@@ -47,25 +31,9 @@ public class QuantityStepperLayoutTest : BunitContext
     [Fact]
     public void Stepper_Input_YieldsWidthDownToTheWrapped6chFloor_AndNotToZero()
     {
-
-
-
-
-
-
-
-
-
-
-
         var input = RenderStepper().Find("#layout-stepper-input");
 
         var classes = input.ClassName;
-
-
-
-
-
 
         Assert.Contains("min-w-[calc(6ch+1rem)]", classes);
         Assert.Contains("@[10rem]:min-w-11", classes);
@@ -76,9 +44,6 @@ public class QuantityStepperLayoutTest : BunitContext
     [Fact]
     public void Stepper_UnitLabel_IsNotTheOneThatGivesUpWidth()
     {
-
-
-
         var unit = RenderStepper().Find("div > span");
 
         Assert.DoesNotContain("truncate", unit.ClassName);
@@ -96,7 +61,6 @@ public class QuantityStepperLayoutTest : BunitContext
 
             Assert.Contains("min-w-[44px]", classes);
             Assert.Contains("min-h-[44px]", classes);
-
             Assert.Contains("w-[48px]", classes);
             Assert.Contains("h-[48px]", classes);
             Assert.Contains("shrink-0", classes);
@@ -106,9 +70,6 @@ public class QuantityStepperLayoutTest : BunitContext
     [Fact]
     public void Stepper_Root_KeepsItsWidthContract()
     {
-
-
-
         var root = RenderStepper().Find("div").ClassName;
 
         Assert.Contains("w-full", root);
@@ -119,8 +80,6 @@ public class QuantityStepperLayoutTest : BunitContext
     [Fact]
     public void Stepper_UnitLabel_WrapsBelowTheQuantityInsteadOfOverlappingPlus()
     {
-
-
         var cut = RenderStepper();
         var cell = MiddleCell(cut);
         var unit = cut.Find("div > div > span");
@@ -133,11 +92,6 @@ public class QuantityStepperLayoutTest : BunitContext
     [Fact]
     public void Stepper_ValueCell_TakesItsOwnRowWhenTheStepperIsTooNarrow()
     {
-
-
-
-
-
         var cut = RenderStepper();
         var root = cut.Find("div").ClassName;
         var cell = MiddleCell(cut).ClassName;
@@ -153,9 +107,6 @@ public class QuantityStepperLayoutTest : BunitContext
     [Fact]
     public void Stepper_WideValueFloor_DoesNotApplyInTheOneRowLayout()
     {
-
-
-
         var cut = RenderStepper();
         var input = cut.Find("#layout-stepper-input").ClassName;
         var cell = MiddleCell(cut).ClassName;

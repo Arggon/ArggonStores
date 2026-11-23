@@ -7,12 +7,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
 public class StoreDetailsPageTest : BunitContext
 {
     private static readonly Guid StoreId = Guid.Parse("BBBB0001-0000-4000-8000-000000000001");
@@ -53,7 +47,6 @@ public class StoreDetailsPageTest : BunitContext
         return cut;
     }
 
-
     [Fact]
     public void SaveButton_Hidden_WhenCatalogMutateDenied()
     {
@@ -63,9 +56,7 @@ public class StoreDetailsPageTest : BunitContext
 
         Assert.Empty(cut.FindAll("[data-testid='store-details-save']"));
         Assert.DoesNotContain("Guardar", cut.Markup);
-
         Assert.Contains("Av. Siempreviva 742", cut.Markup);
-
 
         Assert.True(cut.Find("#store-cuit").HasAttribute("disabled"));
         Assert.True(cut.Find("#store-footer-message").HasAttribute("disabled"));
@@ -98,8 +89,6 @@ public class StoreDetailsPageTest : BunitContext
     {
         var cut = RenderWithStore();
 
-
-
         Assert.Equal(2, cut.FindAll("input[aria-required='true']").Count);
         Assert.Contains("Campo obligatorio.", cut.Markup);
         Assert.Contains("Dirección (opcional)", cut.Markup);
@@ -108,8 +97,6 @@ public class StoreDetailsPageTest : BunitContext
     [Fact]
     public async Task FreshStore_WithEmptyAddress_SavesFooterMessageWithoutAddress()
     {
-
-
         _storeCrud
             .Setup(s => s.UpdateStoreAsync(StoreId, It.IsAny<UpdateStoreDto>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(SampleStore() with { Address = "", FooterMessage = "Bienvenido a la tienda" });
@@ -202,7 +189,6 @@ public class StoreDetailsPageTest : BunitContext
         _storeCrud.Verify(s => s.UpdateStoreAsync(It.IsAny<Guid>(), It.IsAny<UpdateStoreDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-
     [Theory]
     [InlineData("ab", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
     [InlineData("Admin", "Ese subdominio está reservado. Elegí otro.")]
@@ -226,8 +212,6 @@ public class StoreDetailsPageTest : BunitContext
     [Fact]
     public void ClientValidation_AllowsEmptyAddress()
     {
-
-
         var updated = SampleStore() with { FooterMessage = "Mensaje" };
         _storeCrud
             .Setup(s => s.UpdateStoreAsync(StoreId, It.IsAny<UpdateStoreDto>(), It.IsAny<CancellationToken>()))
@@ -271,13 +255,6 @@ public class StoreDetailsPageTest : BunitContext
     [Fact]
     public void Header_RendersPlainTitleBlock_WithoutLeadingIcon()
     {
-
-
-
-
-
-
-
         var cut = RenderWithStore();
 
         var h1 = cut.Find("h1");
@@ -295,14 +272,6 @@ public class StoreDetailsPageTest : BunitContext
     [Fact]
     public void FooterTextarea_DeclaresVerticalResize_AndKeepsRowsMaxlengthContract()
     {
-
-
-
-
-
-
-
-
         var cut = RenderWithStore();
 
         var textarea = cut.Find("#store-footer-message");
@@ -361,7 +330,6 @@ public class StoreDetailsPageTest : BunitContext
                 !r.ClearActivityStartDate),
             It.IsAny<CancellationToken>()), Times.Once);
     }
-
     [Fact]
     public void FiscalData_HasReceptorHint_LinkingToMiSuscripcion()
     {

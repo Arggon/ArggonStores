@@ -5,24 +5,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
     public partial class AddConstanciaDeliveriesAndEmailSendRecords1005b : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
-
-
-
 
             migrationBuilder.Sql(
                 """
@@ -67,7 +54,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """,
                 suppressTransaction: true);
 
-
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -106,7 +92,6 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql(
                 """ALTER INDEX "IX_SubscriptionConstancias_OverdueSweep_tmp" RENAME TO "IX_SubscriptionConstancias_OverdueSweep";""",
                 suppressTransaction: true);
-
 
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
@@ -204,8 +189,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 unique: true,
                 filter: "\"Outcome\" = 'Delivered'");
 
-
-
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
@@ -230,7 +213,6 @@ namespace ArggonStores.Infrastructure.Migrations
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
 
             migrationBuilder.DropTable(
@@ -253,7 +235,6 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql(
                 """DROP INDEX CONCURRENTLY IF EXISTS "AK_SubscriptionConstancias_Id_StoreId";""",
                 suppressTransaction: true);
-
 
             migrationBuilder.Sql(
                 """

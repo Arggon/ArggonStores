@@ -4,13 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
     public partial class BuildUnknownPerPosIndexesConcurrently974 : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET lock_timeout = 0;", suppressTransaction: true);
@@ -48,7 +43,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 suppressTransaction: true);
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

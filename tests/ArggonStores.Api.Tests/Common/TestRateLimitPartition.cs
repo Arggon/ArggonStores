@@ -4,23 +4,12 @@ using Microsoft.AspNetCore.Http;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
-
 internal static class TestRateLimitPartition
 {
     private static int _next;
 
     public static string Next() => $"test-{Interlocked.Increment(ref _next)}";
 }
-
-
-
-
-
 
 internal sealed class TestRateLimitPartitionKeyResolver : IRateLimitPartitionKeyResolver
 {

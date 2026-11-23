@@ -1,10 +1,5 @@
 namespace ArggonStores.Domain.Exceptions;
 
-
-
-
-
-
 public class OrderConcurrencyException : Exception
 {
     public OrderConcurrencyException()

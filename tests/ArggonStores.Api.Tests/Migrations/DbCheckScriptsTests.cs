@@ -9,12 +9,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
-
 public class DbCheckScriptsTests : IClassFixture<SharedPostgreSqlContainerLease>
 {
     private const string LastBeforeD1 = "20261016184042_AddSaleCustomer";
@@ -48,11 +42,6 @@ public class DbCheckScriptsTests : IClassFixture<SharedPostgreSqlContainerLease>
             Assert.Contains("C17 idle in transaction sessions | FAIL | 1", output);
         }
     }
-
-
-
-
-
 
     [Fact]
     public async Task D1Prechecks_C14_IgnoresAdvisoryLockInOtherDatabase_FailsOnSameDatabase()
@@ -163,7 +152,6 @@ public class DbCheckScriptsTests : IClassFixture<SharedPostgreSqlContainerLease>
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var api = "d3api_" + suffix;
         var dbOwner = "d3dbown_" + suffix;
-
         await ExecAsync(db, $"CREATE ROLE {dbOwner} NOLOGIN; CREATE ROLE {api} LOGIN NOINHERIT; GRANT {dbOwner} TO {api}; ALTER DATABASE {db} OWNER TO {dbOwner};");
         try
         {
@@ -195,11 +183,6 @@ public class DbCheckScriptsTests : IClassFixture<SharedPostgreSqlContainerLease>
             await ExecAsync(db, $"DROP OWNED BY {api}; DROP ROLE {api};");
         }
     }
-
-
-
-
-
 
     [Theory]
     [InlineData(EnsureAzurePgAdmin + " GRANT azure_pg_admin TO {api};", "D13", "")]
@@ -311,9 +294,7 @@ public class DbCheckScriptsTests : IClassFixture<SharedPostgreSqlContainerLease>
         Assert.DoesNotContain("d3-owner-checks: strict", output);
     }
 
-
     private static string RevokePublicTemp(string db) => $"REVOKE TEMPORARY ON DATABASE {db} FROM PUBLIC;";
-
 
     internal const string EnsureAzurePgAdmin =
         "DO $$BEGIN CREATE ROLE azure_pg_admin NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END$$;";

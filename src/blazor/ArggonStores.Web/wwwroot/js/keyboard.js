@@ -1,13 +1,4 @@
 
-
-
-
-
-
-
-
-
-
 let dotNetRef = null;
 let keydownHandler = null;
 let scope = 'pos';
@@ -25,11 +16,9 @@ export function startListening(dotNetObjectRef, listenerScope) {
   }
 }
 
-
 export function focusElement(id) {
   document.getElementById(id)?.focus();
 }
-
 
 export function clickElement(id) {
   document.getElementById(id)?.click();
@@ -49,11 +38,8 @@ function handleKeyDown(e) {
     e.target.tagName === 'TEXTAREA' ||
     e.target.isContentEditable;
 
-
   if (scope === 'pos' && (e.ctrlKey || e.metaKey)) {
     const key = e.key.toLowerCase();
-
-
 
     if (e.shiftKey && e.code.startsWith('Digit')) {
       const num = parseInt(e.code.slice(5));
@@ -63,7 +49,6 @@ function handleKeyDown(e) {
         return;
       }
     }
-
 
     if (isEditable) return;
 
@@ -84,17 +69,13 @@ function handleKeyDown(e) {
     }
   }
 
-
   if (e.key === 'Escape') {
     e.preventDefault();
     if (dotNetRef) dotNetRef.invokeMethodAsync('OnEscape').catch(() => {});
     return;
   }
 
-
-
   if (scope !== 'pos') return;
-
 
   if (isEditable) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;

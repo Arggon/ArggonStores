@@ -1,6 +1,5 @@
 namespace ArggonStores.Application.Billing.Invoicing;
 
-
 public sealed record PlatformInvoicePdfRequest(
     string IssuerCuit,
     string IssuerLegalName,
@@ -20,10 +19,6 @@ public sealed record PlatformInvoicePdfRequest(
     string QrJson);
 
 public sealed record PlatformInvoicePdfResult(byte[] PdfBytes, string ContentType);
-
-
-
-
 
 public interface IPlatformInvoicePdfRenderer
 {

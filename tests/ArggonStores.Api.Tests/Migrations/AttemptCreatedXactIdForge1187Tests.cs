@@ -8,12 +8,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
-
 [RequiresUnmigratedDatabase]
 public class AttemptCreatedXactIdForge1187Tests
     : IClassFixture<PostgreSqlDatabaseFixture<AttemptCreatedXactIdForge1187Tests>>
@@ -69,7 +63,6 @@ public class AttemptCreatedXactIdForge1187Tests
         var (app, login) = await OpenAppAsync();
         await using (app)
         {
-
             await using (var who = new NpgsqlCommand(
                 "SELECT current_user, pg_has_role(current_user, 'arggon_app', 'member');", app))
             await using (var r = await who.ExecuteReaderAsync())
@@ -78,8 +71,6 @@ public class AttemptCreatedXactIdForge1187Tests
                 Assert.Equal(login, r.GetString(0));
                 Assert.True(r.GetBoolean(1));
             }
-
-
 
             string txnAXid;
             await using (var tx = await app.BeginTransactionAsync())
@@ -93,7 +84,6 @@ public class AttemptCreatedXactIdForge1187Tests
                 Assert.Equal(txnAXid, stale);
                 await tx.CommitAsync();
             }
-
 
             await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
             {
@@ -109,7 +99,6 @@ public class AttemptCreatedXactIdForge1187Tests
                 Assert.Equal(new[] { txnAXid }, stored);
             }
 
-
             await using (var tx = await app.BeginTransactionAsync())
             {
                 await BindStoreAsync(app, tx, t.StoreId);
@@ -118,8 +107,6 @@ public class AttemptCreatedXactIdForge1187Tests
                 Assert.Contains("attempt", ex.MessageText, StringComparison.OrdinalIgnoreCase);
                 await tx.RollbackAsync();
             }
-
-
 
             await using (var tx = await app.BeginTransactionAsync())
             {
@@ -203,7 +190,6 @@ public class AttemptCreatedXactIdForge1187Tests
         await app.OpenAsync();
         return (app, login);
     }
-
 
     private async Task<(Guid StoreId, Guid InvoiceId, Guid CreditNoteId)> SeedAsync(long invN, long authN, long cnN)
     {

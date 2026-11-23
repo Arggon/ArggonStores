@@ -9,21 +9,15 @@ public sealed class StoreCustomerDto
     public string? Phone { get; set; }
     public string? Notes { get; set; }
     public DateTime CreatedAt { get; set; }
-
     public int OrderCount { get; set; }
-
     public int CounterSaleCount { get; set; }
-
     public decimal TotalSpent { get; set; }
-
     public DateTime? LastOrderAt { get; set; }
 }
-
 
 public sealed class StoreCustomerHistoryItem
 {
     public DateTime CreatedAt { get; set; }
-
     public string Channel { get; set; } = string.Empty;
     public string Reference { get; set; } = string.Empty;
     public decimal Total { get; set; }
@@ -38,7 +32,6 @@ public sealed class SaveStoreCustomerRequest
     public string? Phone { get; set; }
     public string? Notes { get; set; }
 }
-
 
 public sealed class StoreCustomerLookupDto
 {

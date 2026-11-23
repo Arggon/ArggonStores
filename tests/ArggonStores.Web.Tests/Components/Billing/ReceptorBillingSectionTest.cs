@@ -6,11 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components.Billing;
 
-
-
-
-
-
 public class ReceptorBillingSectionTest : BunitContext
 {
     private readonly FakeReceptorBillingClient _api;
@@ -442,7 +437,6 @@ public class ReceptorBillingSectionTest : BunitContext
     {
         Empty();
         var cut = RenderSection();
-
         await cut.InvokeAsync(cut.Instance.FocusFirstEmptyField);
         cut.WaitForAssertion(() => Assert.Equal(RefId(cut.Find("#receptor-doc-nro")), LastFocusedRefId()));
 

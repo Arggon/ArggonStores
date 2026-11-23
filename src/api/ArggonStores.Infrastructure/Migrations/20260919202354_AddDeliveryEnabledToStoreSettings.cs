@@ -4,10 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddDeliveryEnabledToStoreSettings : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<bool>(
@@ -17,7 +15,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 nullable: false,
                 defaultValue: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

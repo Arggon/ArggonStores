@@ -27,7 +27,6 @@ public sealed class PlatformSubscriptionInvoiceConfiguration : IEntityTypeConfig
                 "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
         });
         entity.HasKey(i => i.Id);
-
         entity.HasAlternateKey(i => new { i.Id, i.StoreId })
             .HasName("AK_PlatformSubscriptionInvoices_Id_StoreId");
         entity.Property<uint>("xmin").IsRowVersion();
@@ -67,7 +66,6 @@ public sealed class PlatformSubscriptionInvoiceConfiguration : IEntityTypeConfig
         entity.HasIndex(i => i.SubscriptionChargeId)
             .IsUnique()
             .HasDatabaseName("UQ_PlatformSubscriptionInvoices_SubscriptionChargeId");
-
 
         entity.HasIndex(i => new { i.IssuerId, i.Environment, i.PtoVta, i.CbteTipo, i.CbteNro })
             .IsUnique()

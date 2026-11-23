@@ -127,13 +127,6 @@ public class CashShiftsPageTest : BunitContext
     }
 
 
-
-
-
-
-
-
-
     private static CashShiftSummary MakeShift(int page) => new()
     {
         Id = Guid.NewGuid(),
@@ -256,7 +249,6 @@ public class CashShiftsPageTest : BunitContext
 
         cut.Find("nav[data-testid='cash-shifts-pagination-mobile'] button:last-child").Click();
 
-
         cut.Render();
         var nav = cut.Find("nav[data-testid='cash-shifts-pagination-mobile']");
         Assert.Equal("true", nav.GetAttribute("aria-busy"));
@@ -272,7 +264,6 @@ public class CashShiftsPageTest : BunitContext
         var doneNav = cut.Find("nav[data-testid='cash-shifts-pagination-mobile']");
         Assert.Equal("false", doneNav.GetAttribute("aria-busy"));
     }
-
 
 
     private static QueryResult<PaginatedResponse<CashShiftSummary>> SuccessResult(string cashierName) =>

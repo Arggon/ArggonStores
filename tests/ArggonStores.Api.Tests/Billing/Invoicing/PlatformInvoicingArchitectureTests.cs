@@ -1,6 +1,5 @@
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-
 public class PlatformInvoicingArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(

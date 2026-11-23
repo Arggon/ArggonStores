@@ -3,13 +3,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.Services;
 
-
-
-
-
-
-
-
 public class OrderReservationExpiryService : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;
@@ -63,8 +56,6 @@ public class OrderReservationExpiryService : BackgroundService
         try
         {
             using var scope = _scopeFactory.CreateScope();
-
-
             using (scope.ServiceProvider.GetRequiredService<ITenantContext>()
                 .RunAsPlatform("order-reservation-expiry-sweep"))
             {

@@ -1,81 +1,37 @@
 namespace ArggonStores.Shared.Products;
 
-
-
-
-
-
-
-
-
 public record ProductImageDto
 {
-
     public Guid Id { get; init; }
-
     public string Url { get; init; } = string.Empty;
-
-
-
-
     public bool IsPrimary { get; init; }
-
     public int SortOrder { get; init; }
 }
 
-
-
-
-
-
-
-
 public record ProductImageInputDto
 {
-
     public Guid? Id { get; init; }
-
     public string? ContentType { get; init; }
-
     public string? DataBase64 { get; init; }
 }
 
-
-
-
-
-
-
-
-
 public static class ProductImageRules
 {
-
     public const int MaxImagesPerProduct = 8;
-
 
     public const int MaxImageBytes = 2 * 1024 * 1024;
 
-
     public const string JpegContentType = "image/jpeg";
-
 
     public const string PngContentType = "image/png";
 
-
     public const string WebPContentType = "image/webp";
 
-
     public static readonly IReadOnlyList<string> AllowedContentTypes = [JpegContentType, PngContentType, WebPContentType];
-
 
     public static bool IsAllowedContentType(string? contentType) =>
         contentType is not null
         && AllowedContentTypes.Any(allowed => string.Equals(allowed, contentType.Trim(), StringComparison.OrdinalIgnoreCase));
-
-
-
-
 
     public static string? DetectContentType(ReadOnlySpan<byte> bytes)
     {

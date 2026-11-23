@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddStoreFiscalData : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<DateOnly>(
@@ -45,7 +43,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 maxLength: 200,
                 nullable: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

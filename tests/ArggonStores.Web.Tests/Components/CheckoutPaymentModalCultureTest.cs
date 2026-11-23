@@ -5,16 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
 [Collection(nameof(CultureSensitiveCollection))]
 public class CheckoutPaymentModalCultureTest : BunitContext
 {
@@ -47,7 +37,6 @@ public class CheckoutPaymentModalCultureTest : BunitContext
         return cut;
     }
 
-
     private static IElement CashInput(IRenderedComponent<CheckoutPaymentModal> cut)
         => cut.Find("[data-testid='checkout-cash-input']");
 
@@ -64,7 +53,6 @@ public class CheckoutPaymentModalCultureTest : BunitContext
             var cut = RenderCashStep(8m);
 
             CashInput(cut).Input(typed);
-
 
             Assert.Contains("$2,50", cut.Markup);
             Assert.False(CompleteButton(cut).HasAttribute("disabled"));
@@ -94,8 +82,6 @@ public class CheckoutPaymentModalCultureTest : BunitContext
             Assert.Null(CashInput(cut).GetAttribute("aria-invalid"));
         });
     }
-
-
 
     [Fact]
     public void Enter_WithCommaDecimalUnderDotDecimalCulture_ConfirmsTheCashSale()
@@ -154,11 +140,9 @@ public class CheckoutPaymentModalCultureTest : BunitContext
             Assert.Contains("Insuficiente", cut.Markup);
             Assert.True(CompleteButton(cut).HasAttribute("disabled"));
 
-
             CompleteButton(cut).Click();
             CashInput(cut).KeyDown("Enter");
             Assert.Empty(_completed);
-
 
             CashInput(cut).Input("10,5");
             Assert.Null(CashInput(cut).GetAttribute("aria-invalid"));
@@ -177,7 +161,6 @@ public class CheckoutPaymentModalCultureTest : BunitContext
             Assert.Null(CashInput(cut).GetAttribute("aria-invalid"));
             Assert.Contains("Insuficiente", cut.Markup);
             Assert.True(CompleteButton(cut).HasAttribute("disabled"));
-
 
             CashInput(cut).Input("10,5");
             CashInput(cut).Input("");
@@ -200,9 +183,6 @@ public class CheckoutPaymentModalCultureTest : BunitContext
             Assert.Contains("$2,00", cut.Markup);
         });
     }
-
-
-
 
     [Fact]
     public void CashInput_StaysATextInput_WithThePrefixAndDecimalKeyboard()

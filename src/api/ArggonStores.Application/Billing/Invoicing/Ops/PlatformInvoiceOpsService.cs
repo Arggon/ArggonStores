@@ -11,38 +11,11 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Application.Billing.Invoicing.Ops;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class PlatformInvoiceOpsService : IPlatformInvoiceOpsService
 {
-
     public const string PlatformReadReason = "platform-invoice-parked-hooks-read";
 
-
     public const string PlatformResolveReason = "platform-invoice-parked-hook-resolve";
-
 
     public const string StoreResolveReason = "platform-invoice-parked-hook-resolve-store";
 
@@ -131,7 +104,6 @@ public sealed class PlatformInvoiceOpsService : IPlatformInvoiceOpsService
         EnsureResolvable(state);
         if (!string.Equals(state.LastErrorCode, PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, StringComparison.Ordinal))
         {
-
             throw new PlatformInvoiceHookConflictException(PlatformInvoiceHookConflictException.WrongParkCode);
         }
 
@@ -228,8 +200,6 @@ public sealed class PlatformInvoiceOpsService : IPlatformInvoiceOpsService
 
                 if (!updated)
                 {
-
-
                     throw new PlatformInvoiceHookConflictException(
                         PlatformInvoiceHookConflictException.LostCompareAndSwap);
                 }
@@ -257,7 +227,6 @@ public sealed class PlatformInvoiceOpsService : IPlatformInvoiceOpsService
                 await _auditRepository.AddAsync(audit, transactionToken);
                 await _unitOfWork.SaveChangesAsync(transactionToken);
 
-
                 _logger.LogInformation(
                     "Platform invoice hook {HookId} store {StoreId} resolved {Action} audit {AuditId}",
                     state.HookId,
@@ -281,12 +250,10 @@ public sealed class PlatformInvoiceOpsService : IPlatformInvoiceOpsService
             throw new PlatformInvoiceHookConflictException(PlatformInvoiceHookConflictException.HookNotParked);
         if (state.HasInvoiceRow)
         {
-
             throw new PlatformInvoiceHookConflictException(PlatformInvoiceHookConflictException.InvoiceEvidencePresent);
         }
         if (PlatformInvoiceParkCodes.IsDataPark(state.LastErrorCode))
         {
-
             throw new PlatformInvoiceHookConflictException(PlatformInvoiceHookConflictException.DataParkStoreOwned);
         }
         if (string.IsNullOrWhiteSpace(state.LastErrorCode))
@@ -331,7 +298,6 @@ public sealed class PlatformInvoiceOpsService : IPlatformInvoiceOpsService
     {
         if (string.IsNullOrWhiteSpace(reason))
             throw new DomainValidationException("Reason is required.");
-
 
         var cleaned = new string(reason.Where(c => !char.IsControl(c)).ToArray()).Trim();
         if (cleaned.Length is 0 or > MaxReasonLength)

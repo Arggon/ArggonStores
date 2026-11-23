@@ -1,12 +1,4 @@
 
-
-
-
-
-
-
-
-
 extension microsoftGraphV1
 
 @description('Deployment tier. Staging/Production refuse localhost redirect URIs (Security P2-3).')
@@ -45,7 +37,6 @@ param platformAdminScopeId string = 'a1000001-1093-4000-8000-000000000002'
 
 @description('MUST stay false in checked-in params and CI. S2-apply may flip only after Gonzalo OK.')
 param allowTenantApply bool = false
-
 
 var localhostRedirectHits = filter(
   webRedirectUris,

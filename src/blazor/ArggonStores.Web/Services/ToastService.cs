@@ -4,19 +4,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
 public sealed class ToastService : IToastService
 {
-
     public const int MinAutoDismissMs = 2000;
-
 
     public const int MaxAutoDismissMs = 10000;
 
@@ -28,27 +18,17 @@ public sealed class ToastService : IToastService
     private int _remainingMs;
     private bool _paused;
 
-
     public const int MinResumeMs = 1000;
 
     public ToastMessage? Current { get; private set; }
 
     public event Action? OnChange;
 
-
-
     public ToastService(TimeProvider? timeProvider = null, ILogger? logger = null)
     {
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger ?? NullLogger.Instance;
     }
-
-
-
-
-
-
-
 
     public void Show(string message, ToastType type = ToastType.Info, int durationMs = 5000)
     {
@@ -60,9 +40,6 @@ public sealed class ToastService : IToastService
 
         if (_paused && durationMs > 0)
         {
-
-
-
             _dismissTimer?.Dispose();
             _dismissTimer = null;
             _remainingMs = durationMs;
@@ -88,8 +65,6 @@ public sealed class ToastService : IToastService
         Current = null;
         NotifyStateChanged();
     }
-
-
 
     private void NotifyStateChanged() => GuardedOnChange.Invoke(OnChange, _logger, nameof(ToastService));
 

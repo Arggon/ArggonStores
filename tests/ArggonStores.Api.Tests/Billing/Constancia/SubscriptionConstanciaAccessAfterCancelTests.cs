@@ -14,10 +14,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Billing.Constancia;
 
-
-
-
-
 public class SubscriptionConstanciaAccessAfterCancelTests
     : IClassFixture<PostgreSqlDatabaseFixture<SubscriptionConstanciaAccessAfterCancelTests>>, IAsyncLifetime
 {

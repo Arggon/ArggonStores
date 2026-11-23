@@ -62,21 +62,12 @@ public class PaymentService : IPaymentService
         Guid? accountReturnOrderId,
         CancellationToken cancellationToken)
     {
-
         var storeId = order.StoreId;
-
-
-
 
         if (order.PaymentMethod == PaymentMethod.Cash)
         {
             throw new DomainValidationException("Esta orden se paga en efectivo al retirar.");
         }
-
-
-
-
-
 
         EnsureRetryable(order);
 
@@ -84,19 +75,13 @@ public class PaymentService : IPaymentService
 
         if (rows.Any(t => t.Status == PaymentStatus.Paid))
         {
-
-
             throw new DomainValidationException("Este pedido ya fue pagado.");
         }
-
-
 
         if (rows.Any(IsInReview))
         {
             throw new DomainValidationException(PaymentRetryPolicy.InReviewMessage);
         }
-
-
 
         var unboundExisting = rows.FirstOrDefault(IsUnbound);
         if (unboundExisting is not null
@@ -113,9 +98,6 @@ public class PaymentService : IPaymentService
 
         var items = order.Items.Select(item =>
         {
-
-
-
             var isFractional = item.Quantity != Math.Floor(item.Quantity);
             return new MercadoPagoPreferenceItem
             {
@@ -133,17 +115,8 @@ public class PaymentService : IPaymentService
             Items = items,
             StorefrontReturn = storefrontReturn,
             AccountReturnOrderId = accountReturnOrderId,
-
-
-
             ExpiresAt = _retryPolicy.DeadlineFor(order.CreatedAt)
         }, cancellationToken);
-
-
-
-
-
-
 
         var unbound = rows.FirstOrDefault(IsUnbound);
         if (unbound is not null)
@@ -174,17 +147,10 @@ public class PaymentService : IPaymentService
         return rows.Any(IsInReview);
     }
 
-
-
-
-
-
     private static bool IsInReview(PaymentTransaction t) =>
         t.ProviderPaymentId is not null
         && t.Status == PaymentStatus.Pending
         && string.Equals(t.ProviderStatus, "in_process", StringComparison.OrdinalIgnoreCase);
-
-
 
     private static bool IsUnbound(PaymentTransaction t) =>
         t.ProviderPaymentId is null && !long.TryParse(t.ProviderReference, out _);

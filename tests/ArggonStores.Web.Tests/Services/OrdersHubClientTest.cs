@@ -8,14 +8,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
 public class OrdersHubClientTest
 {
     private const string HubUrl = "http://localhost/hubs/orders";
@@ -82,7 +74,6 @@ public class OrdersHubClientTest
         await Assert.ThrowsAsync<HttpRequestException>(() => client.StartAsync(HubUrl));
 
         _connection.Verify(c => c.StartAsync(It.IsAny<CancellationToken>()), Times.Exactly(MaxInitialConnectAttempts));
-
         Assert.Equal(
         [
             TimeSpan.FromSeconds(1),
@@ -141,10 +132,8 @@ public class OrdersHubClientTest
         SetupStartFailing(0);
         await client.StartAsync(HubUrl);
 
-
         RaiseHubEvent("Closed", (Exception?)null);
         Assert.Equal(HubConnectionState.Disconnected, client.State);
-
 
         _connection.Setup(c => c.StartAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("down"));

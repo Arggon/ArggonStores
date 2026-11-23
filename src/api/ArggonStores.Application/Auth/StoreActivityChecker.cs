@@ -3,13 +3,6 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace ArggonStores.Application.Auth;
 
-
-
-
-
-
-
-
 public interface IStoreActivityChecker
 {
     Task<bool> IsActiveAsync(Guid storeId, CancellationToken cancellationToken = default);
@@ -36,7 +29,6 @@ public sealed class StoreActivityChecker : IStoreActivityChecker
             return active;
 
         var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
-
         active = store is { IsActive: true };
         _cache.Set(key, active, CacheTtl);
         return active;

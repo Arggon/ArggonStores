@@ -22,13 +22,6 @@
 
 @if (isVisible)
 {
-
-
-
-
-
-
-
     <div class="fixed inset-0 z-50 bg-surface overflow-auto" @onkeydown="HandleKeyDown"
          @ref="_surfaceRef" role="dialog" aria-modal="true" aria-labelledby="@titleId" tabindex="-1">
         <div class="max-w-2xl mx-auto p-4 md:p-6">
@@ -177,19 +170,7 @@
     private ElementReference declaredBalanceInputRef;
     private readonly PendingFocus focusDeclaredBalance = new();
 
-
-
     private readonly string titleId = $"close-shift-title-{Guid.NewGuid():N}";
-
-
-
-
-
-
-
-
-
-
 
     private ElementReference _surfaceRef;
     private IJSObjectReference? _dialogInterop;
@@ -198,11 +179,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-
-
-
-
-
         _escapeHandle = await KeyboardShortcutService.RegisterAsync(
             new KeyBinding("Escape"),
             _ =>
@@ -224,7 +200,6 @@
         }
         catch
         {
-
         }
     }
 
@@ -242,8 +217,6 @@
     {
         isVisible = true;
         declaredBalance = 0;
-
-
         declaredBalanceInput = Formatting.FormatNumberInput(0m);
         declaredBalanceError = null;
         isLoading = true;
@@ -283,9 +256,6 @@
         await focusDeclaredBalance.RunAsync(declaredBalanceInputRef);
     }
 
-
-
-
     private async Task SyncDialogSemanticsAsync()
     {
         if (_disposed)
@@ -320,7 +290,6 @@
 
     private void HandleKeyDown(KeyboardEventArgs e)
     {
-
         if (e.Key == "Enter" && !isLoading && currentShift != null)
         {
             _ = Submit();
@@ -337,13 +306,10 @@
         {
             try
             {
-
-
                 await _dialogInterop.InvokeVoidAsync("deactivateDialog", _surfaceRef);
             }
             catch (JSDisconnectedException)
             {
-
             }
             _dialogActivated = false;
         }
@@ -355,7 +321,6 @@
             }
             catch (JSDisconnectedException)
             {
-
             }
             _dialogInterop = null;
         }
@@ -379,8 +344,6 @@
     {
         declaredBalanceInput = e.Value?.ToString() ?? "";
         declaredBalanceError = null;
-
-
 
         if (Formatting.TryParseNumberInput(declaredBalanceInput, out var parsed))
         {

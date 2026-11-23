@@ -6,18 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
-
-
-
-
-
-
 public class StorefrontSubdomainChangeTest : BunitContext
 {
     private const string StoreA = "tienda-alfa";
@@ -77,8 +65,6 @@ public class StorefrontSubdomainChangeTest : BunitContext
             PageSize = 24,
         }, false, false, null, false);
 
-
-
     private void SetupStoreANotFound()
     {
         _storefrontService
@@ -94,9 +80,6 @@ public class StorefrontSubdomainChangeTest : BunitContext
     private IRenderedComponent<Storefront> RenderStoreA() =>
         Render<Storefront>(p => p.Add(s => s.Subdomain, StoreA));
 
-
-
-
     [Fact]
     public void SameComponentNavigation_StoreAToStoreB_RendersStoreBData()
     {
@@ -105,12 +88,9 @@ public class StorefrontSubdomainChangeTest : BunitContext
         Assert.Contains("Tienda Alfa", cut.Markup);
         Assert.Contains("Frutas", cut.Markup);
 
-
-
         cut.Render(p => p.Add(s => s.Subdomain, StoreB));
 
         cut.WaitForAssertion(() => Assert.Contains("Zanahorias", cut.Markup));
-
 
         Assert.Contains("Tienda Beta", cut.Markup);
         Assert.DoesNotContain("Tienda Alfa", cut.Markup);
@@ -118,21 +98,14 @@ public class StorefrontSubdomainChangeTest : BunitContext
         Assert.Contains("Verduras", cut.Markup);
         Assert.DoesNotContain("Frutas", cut.Markup);
 
-
-
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(
                 StoreB, It.IsAny<string?>(), 1, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             Times.AtLeastOnce);
 
-
-
         _cartState.Verify(c => c.SetSubdomain(StoreB), Times.Once);
         _cartState.Verify(c => c.InitializeAsync(), Times.Exactly(2));
     }
-
-
-
 
     [Fact]
     public void NavigationFromNotFoundStoreToValidStore_DoesNotShowNotFoundState()
@@ -153,8 +126,6 @@ public class StorefrontSubdomainChangeTest : BunitContext
         Assert.Single(cut.FindAll("article"));
     }
 
-
-
     [Fact]
     public void SubdomainChange_ResetsSearchTerm_AndLoadsStoreBWithoutFilters()
     {
@@ -167,18 +138,12 @@ public class StorefrontSubdomainChangeTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Zanahorias", cut.Markup));
 
-
-
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(
                 StoreB, "", 1, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             Times.AtLeastOnce);
         Assert.Equal(string.Empty, cut.Find("[data-testid='storefront-search']").GetAttribute("value"));
     }
-
-
-
-
 
     [Fact]
     public void SameSubdomainNavigation_WithReturnParams_StillProcessesPaymentReturn()

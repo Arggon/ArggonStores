@@ -1,12 +1,5 @@
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
 public class PosCartLiveRegionAnnouncerTest
 {
     [Fact]
@@ -45,8 +38,6 @@ public class PosCartLiveRegionAnnouncerTest
     [Fact]
     public void CountReachingZero_AnnouncesTheEmptyCart_WithoutATotalSuffix()
     {
-
-
         var message = PosCartLiveRegionAnnouncer.ComputeStatusMessage(
             previousCount: 2, previousTotal: 10m,
             newCount: 0, newTotal: 0m,
@@ -69,8 +60,6 @@ public class PosCartLiveRegionAnnouncerTest
     [Fact]
     public void SameCountWithSameTotal_AnnouncesNothing()
     {
-
-
         var message = PosCartLiveRegionAnnouncer.ComputeStatusMessage(
             previousCount: 2, previousTotal: 6m,
             newCount: 2, newTotal: 6m,

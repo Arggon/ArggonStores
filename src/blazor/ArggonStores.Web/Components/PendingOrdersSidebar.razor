@@ -64,8 +64,6 @@
                         </div>
 
                         <div class="flex items-center justify-between mt-1">
-
-
                             <div class="flex items-center gap-1">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
                                     @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
@@ -84,23 +82,11 @@
                         </div>
                     </button>
 
-
-
-
-
-
                 </div>
             }
         }
     </div>
 </div>
-
-
-
-
-
-
-
 
 @if (UseOverlayOutlet)
 {
@@ -126,20 +112,6 @@ else
 
 @if (showDetailModal && detailOrder is { } order)
 {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in" @onclick="CloseDetail">
         <ModalDialog Open="true"
                      LabelledBy="@detailTitleId"
@@ -189,13 +161,6 @@ else
             </div>
             @if (confirmingAction != null)
             {
-
-
-
-
-
-
-
                 <div class="mt-6 space-y-3">
                     <p class="text-sm text-on-surface font-medium">@ConfirmPrompt</p>
                     <div class="flex gap-2">

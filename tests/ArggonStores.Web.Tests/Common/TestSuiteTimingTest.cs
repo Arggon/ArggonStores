@@ -1,10 +1,3 @@
-
-
-
-
-
-
-
 namespace ArggonStores.Web.Tests.Common;
 
 public class TestSuiteTimingTest

@@ -4,10 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class WidenTaxRatePrecisionToFour : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AlterColumn<decimal>(
@@ -42,7 +40,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 oldClrType: typeof(decimal),
                 oldType: "numeric(18,2)");
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

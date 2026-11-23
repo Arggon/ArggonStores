@@ -18,15 +18,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
-
-
-
-
 public class IntegrationTestFactory : WebApplicationFactory<Program>
 {
     private readonly string _connectionString;
@@ -43,30 +34,10 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
         _configureTestServices = configureTestServices;
     }
 
-
-
-
     public string ConnectionString => _connectionString;
-
-
-
-
-
 
     public static readonly IReadOnlyDictionary<string, string?> AgreementPublishedConfig =
         new Dictionary<string, string?> { ["MerchantAgreement:Published"] = "true" };
-
-
-
-
-
-
-
-
-
-
-
-
 
     public new HttpClient CreateClient()
     {
@@ -103,12 +74,9 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
 
         builder.ConfigureServices(services =>
         {
-
             services.AddDbContext<PosDbContext>(options =>
                 options.UseNpgsql(_connectionString));
             services.AddScoped<IStoreRepository, StoreRepository>();
-
-
             services.RemoveAll<IRateLimitPartitionKeyResolver>();
             services.AddSingleton<IRateLimitPartitionKeyResolver, TestRateLimitPartitionKeyResolver>();
             services.AddScoped<IUserRepository, UserRepository>();
@@ -138,11 +106,6 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
             services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
             services.AddSingleton<ICartUpsertBarrier, CartUpsertGate>();
 
-
-
-
-
-
             var tenantRegistration = services.SingleOrDefault(d => d.ServiceType == typeof(ITenantContext));
             if (tenantRegistration is not null)
             {
@@ -151,11 +114,6 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
 
             services.AddScoped<ITenantContext, TenantContext>();
         });
-
-
-
-
-
 
         var keyRing = Path.Combine(AppContext.BaseDirectory, "dp-keys");
         Directory.CreateDirectory(keyRing);

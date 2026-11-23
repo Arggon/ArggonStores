@@ -9,10 +9,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-
-
-
-
 public class ArcaCredentialsTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 12, 15, 0, 0, TimeSpan.Zero);
@@ -65,7 +61,6 @@ public class ArcaCredentialsTests
     [Fact]
     public void NewUniqueId_IsNumericAndFitsUnsigned32Bit()
     {
-
         var time = new FakeTimeProvider(Now);
         for (var i = 0; i < 32; i++)
         {
@@ -208,7 +203,6 @@ public class ArcaCredentialsTests
 
         using var certificate = provider.GetCertificate();
         Assert.True(certificate.HasPrivateKey);
-
 
         monitor.CurrentValue.Cuit = ArcaTestCertificate.OtherCuit;
         Assert.Throws<ArcaConfigurationException>(() => provider.GetCertificate());

@@ -20,11 +20,6 @@ using ArggonStores.Infrastructure.Billing.Invoicing;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-
-
-
-
-
 public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<PlatformSubscriptionInvoiceWorkerPostgreSqlTests>>,
         IAsyncLifetime
@@ -32,15 +27,9 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
     private static readonly Guid StoreId = Guid.Parse("974d0001-0000-4000-8000-000000000001");
     private static readonly Guid IssuerId = Guid.Parse("974d0002-0000-4000-8000-000000000002");
     private static readonly Guid SubscriptionId = Guid.Parse("974d0004-0000-4000-8000-000000000004");
-
-
-
-
-
     private static readonly DateTime Now = DateTime.UtcNow.AddHours(-2);
     private const string PaymentId = "pay-974d-1";
     private const decimal HookAmountArs = 1234.56m;
-
     private const decimal StaleChargeAmountArs = 9999.99m;
 
     private readonly PostgreSqlDatabaseFixture<PlatformSubscriptionInvoiceWorkerPostgreSqlTests> _fixture;
@@ -66,7 +55,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
                 ["Billing:PlatformInvoicingEnvironment"] = "Homologacion",
                 ["Billing:PlatformInvoicingLeaseSeconds"] = "300",
                 ["Billing:PlatformInvoicingGatewayTimeoutSeconds"] = "5",
-
                 ["Billing:Receptor:ConditionSeed:0:Key"] = "Monotributo",
                 ["Billing:Receptor:ConditionSeed:0:CondicionIvaReceptorId"] = "91",
                 ["Billing:Receptor:ConditionSeed:1:Key"] = "ConsumidorFinal",
@@ -93,7 +81,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
 
         Assert.Equal(1, _gateway.RequestCaeCalls);
         var request = Assert.Single(_gateway.Requests);
-
         Assert.Equal(HookAmountArs, request.ImpTotal);
 
         var (hook, invoice, attempts) = await LoadAsync();
@@ -107,7 +94,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
         Assert.False(string.IsNullOrWhiteSpace(invoice.Cae));
         Assert.False(string.IsNullOrWhiteSpace(invoice.QrJson));
         Assert.Empty(attempts);
-
         Assert.Equal(91, request.CondicionIvaReceptorId);
         Assert.Equal(80, request.ReceiverDocTipo);
     }
@@ -115,7 +101,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
     [Fact]
     public async Task DniReceptorProfile_Sweep_IssuesWithDocTipo96_AndConditionId()
     {
-
         await SetReceptorProfileAsync("ConsumidorFinal", 94, 96, "12345678", "Ana Pérez");
         _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.AutomatedRece));
 
@@ -134,7 +119,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
     [Fact]
     public async Task SavedKeyNoLongerResolves_Sweep_FailsReceiverCuitMissing_WithoutGatewayCall()
     {
-
         await SetReceptorProfileAsync("Exento", 93, 80, "20111111112", "Exenta SA");
         _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.AutomatedRece));
 
@@ -157,7 +141,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
     [Fact]
     public async Task TicketFiscalDataOnly_NoReceptorProfile_FailsClosed()
     {
-
         await using (var db = _fixture.CreateContext())
         {
             await db.Database.ExecuteSqlRawAsync(
@@ -292,7 +275,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
         var sweep = Task.Run(() => service.SweepAsync(CancellationToken.None));
         await _gateway.WaitUntilRequestStartedAsync(TimeSpan.FromSeconds(10));
 
-
         var insert = Task.Run(async () =>
         {
             using var scope = scopeFactory.CreateScope();
@@ -324,8 +306,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
     [Fact]
     public async Task OutsideCbteFchWindow_Sweep_ParksNeedsReceptor_WithoutGatewayCall()
     {
-
-
         await ReplaceHookAsync(createdAtUtc: DateTime.UtcNow.AddDays(-40));
 
         _issuerResolver.SetActive(NewIssuer(PlatformIssuingMode.AutomatedRece));
@@ -350,8 +330,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
     [Fact]
     public async Task AuthorizedInvoice_ReclaimedAfterWindow_ConvergesIssued_KeepsCae()
     {
-
-
         var ancient = DateTime.UtcNow.AddDays(-40);
         var hookId = await ReplaceHookAsync(createdAtUtc: ancient);
         await SeedAuthorizedInvoiceAsync(hookId, PaymentId, HookAmountArs);
@@ -371,7 +349,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
     [Fact]
     public async Task SlaBreach_HeldLeasePastSla_LogsWarning()
     {
-
         await using (var db = _fixture.CreateContext())
         {
             var old = await db.SubscriptionInvoiceHooks.SingleAsync(
@@ -443,7 +420,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
     [Fact]
     public async Task Sweep_FailedRenewLease_SkipsWindowParkAndProcess()
     {
-
         await ReplaceHookAsync(createdAtUtc: DateTime.UtcNow.AddDays(-40));
 
         await using var factory = NewFactory(
@@ -492,8 +468,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
 
         var first = SweepAsync(factory);
         await _gateway.WaitUntilRequestStartedAsync(TimeSpan.FromSeconds(15));
-
-
 
         await using (var hold = _fixture.CreateContext())
         {
@@ -545,7 +519,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
     [Fact]
     public async Task SlaBreach_ThisWorkersClaimedHook_IsNotLogged()
     {
-
         await ReplaceHookAsync(createdAtUtc: DateTime.UtcNow.AddHours(-48));
 
         await using var factory = NewFactory(slaHours: 24);
@@ -758,7 +731,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
         await using var db = _fixture.CreateContext();
         var store = new Store(StoreId, "974d Store", "1 Invoice St", null, null, null, null, null, null, "invoice-974d", Now);
         store.UpdateFiscalData("20111111112", "974d Store SA", IvaCondition.Monotributo, null, null);
-
         store.SetReceptorProfile("Monotributo", 91, 80, "20111111112", "974d Store SA", Now);
         db.Stores.Add(store);
 
@@ -831,7 +803,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
             keyVaultCertVersion: mode == PlatformIssuingMode.AutomatedRece ? "v1" : null,
             isActive: true);
 
-
     private sealed class PostgreSqlGateway : IPlatformSubscriptionInvoicingGateway
     {
         private readonly TaskCompletionSource _requestStarted =
@@ -894,7 +865,6 @@ public class PlatformSubscriptionInvoiceWorkerPostgreSqlTests
 
         public void ReleaseBlockedRequests() => _release.TrySetResult();
     }
-
 
     private sealed class FixedRenewOutbox : IPlatformSubscriptionInvoiceOutbox
     {

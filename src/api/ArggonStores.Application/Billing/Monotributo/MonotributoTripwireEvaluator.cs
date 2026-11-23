@@ -30,17 +30,12 @@ public readonly record struct MonotributoTripwireEvaluation(
     bool IsAnnualized,
     decimal? MonthsOfHistory);
 
-
-
-
 public static class MonotributoTripwireEvaluator
 {
     public const decimal DefaultWatchRatio = MonotributoDefaults.WatchRatio;
     public const decimal DefaultUrgentRatio = MonotributoDefaults.UrgentRatio;
 
-
     public const decimal DefaultRecategorizationCapArs = MonotributoDefaults.RecategorizationCapArs;
-
 
     public const decimal DefaultRegimeExitCapArs = MonotributoDefaults.RegimeExitCapArs;
 
@@ -85,7 +80,6 @@ public static class MonotributoTripwireEvaluator
         var value = decimal.Round(metricValueArs, 2, MidpointRounding.AwayFromZero);
         var capArs = decimal.Round(cap.CapArs, 2, MidpointRounding.AwayFromZero);
         var ratio = capArs == 0m ? 0m : decimal.Round(value / capArs, 6, MidpointRounding.AwayFromZero);
-
 
         if (isProjection && level != MonotributoTripwireLevel.None)
             level = MonotributoTripwireLevel.Watch;

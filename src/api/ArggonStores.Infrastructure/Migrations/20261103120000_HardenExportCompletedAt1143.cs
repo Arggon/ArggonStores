@@ -4,17 +4,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
-
-
     public partial class HardenExportCompletedAt1143 : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -467,7 +456,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
 
-
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public."StoreOperationalPurgeStates_export_guard"()
@@ -502,7 +490,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 BEFORE INSERT ON public."StoreOperationalPurgeStates"
                 FOR EACH ROW EXECUTE FUNCTION public."StoreOperationalPurgeStates_export_guard"();
                 """);
-
 
             migrationBuilder.Sql(
                 """

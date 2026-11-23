@@ -4,7 +4,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Tests.Domain;
 
-
 public class PlatformSubscriptionInvoiceUnknown974Tests
 {
     private static (DateOnly fyEnd, DateOnly retain, DateTime now) ArchiveClock()
@@ -49,9 +48,7 @@ public class PlatformSubscriptionInvoiceUnknown974Tests
     {
         var (fyEnd, retain, now) = ArchiveClock();
         var inv = NewInvoice(now, fyEnd, retain);
-
         inv.AssignNumber(11, 1, 42, now);
-
         inv.MarkRejected("R", "clear-r", now);
         var ex = Assert.Throws<DomainValidationException>(() => inv.MarkUnknown("x", now));
         Assert.Contains("Requesting", ex.Message, StringComparison.OrdinalIgnoreCase);

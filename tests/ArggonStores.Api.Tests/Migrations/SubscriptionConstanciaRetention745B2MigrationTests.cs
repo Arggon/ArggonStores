@@ -6,9 +6,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
 [RequiresUnmigratedDatabase]
 public class SubscriptionConstanciaRetention745B2MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<SubscriptionConstanciaRetention745B2MigrationTests>>
@@ -125,8 +122,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.Contains("""NEW."CreatedXactId" := pg_current_xact_id()""", def, StringComparison.Ordinal);
         }
 
-
-
         await using (var cmd = new NpgsqlCommand(
             """
             SELECT bool_and(
@@ -154,7 +149,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.True((bool)(await cmd.ExecuteScalarAsync())!);
         }
 
-
         await using (var cmd = new NpgsqlCommand(
             """
             SELECT COUNT(*) FROM pg_trigger
@@ -176,7 +170,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         {
             Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
         }
-
 
         await using (var cmd = new NpgsqlCommand(
             """
@@ -216,9 +209,7 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.True((bool)(await cmd.ExecuteScalarAsync())!);
         }
 
-
         await AssertDeleteBlockedAsync(conn, liveId);
-
 
         await using (var cmd = new NpgsqlCommand(
             """
@@ -241,7 +232,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
 
         await AssertFiveYearCheckAsync(conn, liveId);
 
-
         await using (var cmd = new NpgsqlCommand(
             """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = @id;""", conn))
         {
@@ -262,9 +252,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.False(r.IsDBNull(0));
             Assert.False(r.IsDBNull(1));
         }
-
-
-
 
         await using (var cmd = new NpgsqlCommand(
             """
@@ -324,7 +311,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
 
         await using var app = await OpenAsAppLoginAsync();
 
-
         await using (var cmd = new NpgsqlCommand(
             """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = @id;""", app))
         {
@@ -342,7 +328,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             cmd.Parameters.AddWithValue("id", liveId);
             Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
         }
-
 
         await using (var cmd = new NpgsqlCommand(
             """
@@ -366,8 +351,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             cmd.Parameters.AddWithValue("id", liveId);
             Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
         }
-
-
 
         await using (var cmd = new NpgsqlCommand(
             """
@@ -417,7 +400,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, ex.SqlState);
         }
 
-
         foreach (var col in new[]
                  {
                      "StoreId", "TramiteId", "Kind", "ContentBody", "DecidedAt", "EffectiveAt", "TemplateKey", "CreatedAt"
@@ -430,10 +412,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         }
     }
 
-
-
-
-
     [Fact]
     public async Task AppRole_QaLegalHoldGucBypass_IsRejected_NoClearHoldEvent()
     {
@@ -441,7 +419,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         await EnsurePlanAsync();
         var (_, liveId, _, _) = await SeedConstanciasAsync();
         await EnsureAppLoginAsync();
-
 
         await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
         {
@@ -456,7 +433,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         await using var app = await OpenAsAppLoginAsync();
         await using (var tx = await app.BeginTransactionAsync())
         {
-
             await using (var guc = new NpgsqlCommand(
                 """SET LOCAL app.constancia_allow_legal_hold_release = '1';""",
                 app))
@@ -502,10 +478,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         }
     }
 
-
-
-
-
     [Fact]
     public async Task ReleaseLegalHold_InsideSavepoint_Succeeds()
     {
@@ -549,9 +521,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         await tx.CommitAsync();
     }
 
-
-
-
     [Fact]
     public async Task ReleaseLegalHold_InsidePlpgsqlExceptionBlock_Succeeds()
     {
@@ -570,7 +539,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             hold.Parameters.AddWithValue("id", liveId);
             Assert.Equal(1, await hold.ExecuteNonQueryAsync());
         }
-
 
         await using (var cmd = new NpgsqlCommand(
             $"""
@@ -600,9 +568,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         }
     }
 
-
-
-
     [Fact]
     public async Task ReleaseLegalHold_InsideEfTransaction_WithSaveChanges_Succeeds()
     {
@@ -617,7 +582,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         await ctx.Database.ExecuteSqlRawAsync(
             """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = {0};""",
             liveId);
-
         var row = await ctx.SubscriptionConstancias.SingleAsync(c => c.Id == liveId);
         Assert.True(row.LegalHold);
         row.ExtendRetainUntil(row.RetainUntil.AddDays(1));
@@ -633,10 +597,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         await ctx.SaveChangesAsync();
         await tx.CommitAsync();
     }
-
-
-
-
 
     [Fact]
     public async Task AppRole_StaleCommittedClearHold_CannotClearInLaterTransaction()
@@ -659,7 +619,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
                 Assert.Equal(1, await hold.ExecuteNonQueryAsync());
             }
 
-
             await using (var rel = new NpgsqlCommand(
                 """SELECT public.subscription_constancia_release_legal_hold(@id, 'Litigation', @actor);""",
                 owner))
@@ -668,7 +627,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
                 rel.Parameters.AddWithValue("actor", actor);
                 await rel.ExecuteNonQueryAsync();
             }
-
 
             await using (var rehold = new NpgsqlCommand(
                 """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = @id;""",
@@ -689,7 +647,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
                 Assert.Equal(1L, (long)(await cnt.ExecuteScalarAsync())!);
             }
         }
-
 
         await using var app = await OpenAsAppLoginAsync();
         await using (var clear = new NpgsqlCommand(

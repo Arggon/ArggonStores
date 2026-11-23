@@ -9,10 +9,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
 public class MercadoPagoReconcileSweepLockPostgresTests
     : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoReconcileSweepLockPostgresTests>>
 {
@@ -58,7 +54,6 @@ public class MercadoPagoReconcileSweepLockPostgresTests
 
         await winners[0]!.DisposeAsync();
 
-
         await using var third = await sweepLock.TryAcquireAsync(CancellationToken.None);
         Assert.NotNull(third);
     }
@@ -67,8 +62,6 @@ public class MercadoPagoReconcileSweepLockPostgresTests
     public async Task TryAcquireAsync_ExceptionAfterAcquire_ReleasesSoNextRunnerWins()
     {
         var sweepLock = CreateLock();
-
-
 
         IAsyncDisposable? lease = null;
         try
@@ -92,7 +85,6 @@ public class MercadoPagoReconcileSweepLockPostgresTests
         await using var next = await sweepLock.TryAcquireAsync(CancellationToken.None);
         Assert.NotNull(next);
 
-
         var blocked = await sweepLock.TryAcquireAsync(CancellationToken.None);
         Assert.Null(blocked);
     }
@@ -100,7 +92,6 @@ public class MercadoPagoReconcileSweepLockPostgresTests
     [Fact]
     public async Task TryAcquireAsync_LeaseConnection_UsesPoolingFalse()
     {
-
         var path = Path.GetFullPath(Path.Combine(
             AppContext.BaseDirectory, "..", "..", "..", "..", "..",
             "src", "api", "ArggonStores.Api", "Services", "MercadoPagoReconcileSweepLock.cs"));

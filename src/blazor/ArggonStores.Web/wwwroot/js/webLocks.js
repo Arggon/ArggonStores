@@ -1,26 +1,4 @@
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 export function requestLock(name, dotNetRef, operationId) {
     if (typeof navigator === 'undefined' || !navigator.locks) {
         return Promise.resolve(false);

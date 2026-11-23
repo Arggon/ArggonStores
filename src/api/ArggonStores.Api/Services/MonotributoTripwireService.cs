@@ -5,10 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Services;
 
-
-
-
-
 public sealed class MonotributoTripwireService : BackgroundService
 {
     private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromMinutes(7);
@@ -52,7 +48,6 @@ public sealed class MonotributoTripwireService : BackgroundService
             _logger.LogDebug(ex, "Monotributo tripwire service stopped");
         }
     }
-
 
     internal async Task SweepAsync(CancellationToken stoppingToken)
     {

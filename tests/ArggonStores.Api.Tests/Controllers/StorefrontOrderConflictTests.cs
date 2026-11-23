@@ -16,16 +16,6 @@ using ArggonStores.Infrastructure.Tenancy;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
-
-
 public class StorefrontOrderConflictTests
 {
     private const string Subdomain = "conflictstore";

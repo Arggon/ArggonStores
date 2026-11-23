@@ -3,11 +3,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
 public class StoreCrudServiceTests
 {
     private static QueryCacheService NewCache() =>

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SCRIPT="$ROOT/scripts/ci/cleanup-testcontainers.sh"
@@ -11,7 +10,6 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 PATH="$tmp/bin:$PATH"
 mkdir -p "$tmp/bin"
-
 
 cat > "$tmp/bin/docker" <<'FAKE'
 #!/usr/bin/env bash
@@ -54,13 +52,11 @@ esac
 FAKE
 chmod +x "$tmp/bin/docker"
 
-
 export FAKE_DOCKER_LOG="$tmp/log1"; : > "$FAKE_DOCKER_LOG"
 out="$(BUILD_BUILDID=42 "$SCRIPT" 2>&1)" || { echo "$out"; ko "exit 0 with BUILD_BUILDID"; }
 echo "$out" | grep -q 'removing c-build42' && ok "removes this build's labeled container" || { echo "$out"; ko "removes this build"; }
 echo "$out" | grep -q 'removing c-agent\|REFUSING' && { echo "$out"; ko "must not touch agent when filtered by build"; } || ok "build filter hides other ids"
 grep -q 'rm -f c-build42' "$FAKE_DOCKER_LOG" && ok "docker rm -f for build container" || ko "docker rm logged"
-
 
 export FAKE_DOCKER_LOG="$tmp/log2"; : > "$FAKE_DOCKER_LOG"
 out="$("$SCRIPT" 2>&1)" || { echo "$out"; ko "exit 0 without BUILD_BUILDID"; }
@@ -69,7 +65,6 @@ echo "$out" | grep -q 'removing c-other' && ok "removes other labeled" || ko "re
 echo "$out" | grep -q 'removing c-fresh' && ok "removes fresh when no stale filter" || ko "remove fresh"
 echo "$out" | grep -qi 'REFUSING agent-like' && ok "refuses ado-agent name" || ko "refuse agent"
 grep -q 'rm -f c-agent' "$FAKE_DOCKER_LOG" && ko "must not rm agent" || ok "no rm for agent"
-
 
 export FAKE_DOCKER_LOG="$tmp/log3"; : > "$FAKE_DOCKER_LOG"
 out="$("$SCRIPT" --stale-hours 4 2>&1)" || { echo "$out"; ko "exit 0 with --stale-hours"; }
@@ -80,10 +75,8 @@ echo "$out" | grep -qi 'REFUSING agent-like' && ok "stale-hours still refuses ag
 grep -q 'rm -f c-fresh' "$FAKE_DOCKER_LOG" && ko "must not rm fresh under stale-hours" || ok "no rm for fresh"
 grep -q 'rm -f c-agent' "$FAKE_DOCKER_LOG" && ko "must not rm agent under stale-hours" || ok "no rm for agent under stale-hours"
 
-
 emptydir="$tmp/emptybin"; mkdir -p "$emptydir"
 out="$(PATH="$emptydir" /bin/bash "$SCRIPT" 2>&1)" && echo "$out" | grep -q 'docker not on PATH' && ok "no docker is soft OK" || { echo "$out"; ko "no docker"; }
-
 
 "$SCRIPT" --nope 2>/dev/null && ko "unknown arg" || ok "unknown arg exits non-zero"
 

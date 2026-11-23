@@ -9,7 +9,6 @@ public class PlatformFacturaCBusinessDateTests
     [Fact]
     public void ToArtDate_AroundUtcMidnight_UsesArtCalendar()
     {
-
         var utc = new DateTime(2026, 11, 10, 2, 30, 0, DateTimeKind.Utc);
         Assert.Equal(new DateOnly(2026, 11, 9), PlatformFacturaCBusinessDate.ToArtDate(utc));
     }
@@ -48,9 +47,7 @@ public class PlatformFacturaCBusinessDateTests
             PlatformInvoicingLeaseSeconds = 300,
             PlatformInvoicingGatewayTimeoutSeconds = 30,
         };
-
         Assert.Equal(2310, PlatformSubscriptionInvoiceOutbox.ComputeLeaseSeconds(options, 25));
-
         Assert.Equal(300, PlatformSubscriptionInvoiceOutbox.ComputeLeaseSeconds(options, 1));
     }
 }

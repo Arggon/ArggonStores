@@ -5,22 +5,11 @@ using Xunit;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
 public class ProblemDetailsClientContractTests
 {
     [Fact]
     public void ApiShapedCamelCaseProblemDetails_Deserializes_ViaSharedClientOptions()
     {
-
-
         const string json = """
             {"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"detail":"The Name field is required.","errors":{"Name":["The Name field is required."]},"productId":"prod-1"}
             """;

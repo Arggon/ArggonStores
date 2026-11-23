@@ -8,9 +8,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
 public class StorefrontPaginationTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -50,8 +47,6 @@ public class StorefrontPaginationTest : BunitContext
                 Subdomain, It.IsAny<string>(), page, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             times);
 
-
-
     private NavigationManager Nav => Services.GetRequiredService<NavigationManager>();
 
     private IElement PaginationNav() => cut!.Find("nav[data-testid='storefront-pagination']");
@@ -63,7 +58,6 @@ public class StorefrontPaginationTest : BunitContext
         var buttons = PaginationNav().QuerySelectorAll("button").ToList();
         return (buttons[0], buttons[^1]);
     }
-
 
 
     [Fact]
@@ -147,8 +141,6 @@ public class StorefrontPaginationTest : BunitContext
         siguiente.Click();
         cut.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut!.Markup));
 
-
-
         var (anterior, lastSiguiente) = PagerButtons();
         Assert.False(anterior.IsDisabled());
         Assert.True(lastSiguiente.IsDisabled());
@@ -167,7 +159,6 @@ public class StorefrontPaginationTest : BunitContext
         var (_, siguiente) = PagerButtons();
         siguiente.Click();
 
-
         cut.Render();
         var (anterior, loadingSiguiente) = PagerButtons();
         Assert.True(anterior.IsDisabled());
@@ -176,8 +167,6 @@ public class StorefrontPaginationTest : BunitContext
 
         gate.SetResult();
 
-
-
         cut.WaitForAssertion(() =>
         {
             cut.Render();
@@ -185,14 +174,9 @@ public class StorefrontPaginationTest : BunitContext
         });
         var (doneAnterior, doneSiguiente) = PagerButtons();
         Assert.False(doneAnterior.IsDisabled());
-
         Assert.True(doneSiguiente.IsDisabled());
         Assert.Equal("false", PaginationNav().GetAttribute("aria-busy"));
     }
-
-
-
-
 
 
     [Fact]
@@ -211,7 +195,6 @@ public class StorefrontPaginationTest : BunitContext
         siguiente.Click();
 
         cut.WaitForAssertion(() => Assert.Contains("Nuevo Producto Página 3", cut!.Markup));
-
 
         page2Gate.SetResult();
         cut.WaitForQuiescence();
@@ -245,10 +228,6 @@ public class StorefrontPaginationTest : BunitContext
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
     }
 
-
-
-
-
     [Fact]
     public void StalePageResponse_Discarded_WhenLocationChangedSupersedesRequest()
     {
@@ -260,20 +239,13 @@ public class StorefrontPaginationTest : BunitContext
         cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
 
-
-
-
         var (_, siguiente) = PagerButtons();
         siguiente.Click();
         VerifyProductsCalledWithPage(2, Times.Once());
 
-
-
         Nav.NavigateTo("/?page=3", forceLoad: false);
         cut.WaitForAssertion(() => Assert.Contains("Nuevo Producto Página 3", cut!.Markup));
         VerifyProductsCalledWithPage(3, Times.Once());
-
-
 
         page2Gate.SetResult();
         cut.WaitForQuiescence();
@@ -283,12 +255,6 @@ public class StorefrontPaginationTest : BunitContext
         Assert.Contains("Mostrando página 3 de 3", PaginationNav().TextContent);
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
     }
-
-
-
-
-
-
 
     [Fact]
     public void PageSwap_ReplacesProductCards_ByIdentity_NotByPosition()

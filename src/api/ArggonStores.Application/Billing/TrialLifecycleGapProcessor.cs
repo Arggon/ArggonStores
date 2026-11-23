@@ -7,14 +7,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing;
 
-
-
-
-
-
-
-
-
 public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
 {
     private readonly BillingOptions _options;
@@ -51,10 +43,8 @@ public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
 
         var changed = false;
 
-
         if (sub.Status == SubscriptionStatus.Trial)
             changed |= await TryEmitTrialRemindersAsync(sub, nowUtc, cancellationToken);
-
 
         if (sub.Status == SubscriptionStatus.Trial && nowUtc >= sub.TrialEndsAt)
         {
@@ -97,8 +87,6 @@ public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
             }
         }
 
-
-
         if (sub.Status == SubscriptionStatus.Suspended
             && sub.SuspendedSince is { } suspendedSince
             && sub.GraceKind is { } retentionKind)
@@ -123,7 +111,6 @@ public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
         }
         catch (DbUpdateConcurrencyException ex)
         {
-
             _logger.LogWarning(
                 ex,
                 "Trial lifecycle gap concurrency conflict for store {StoreId}; next sweep will retry",
@@ -150,8 +137,6 @@ public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
             if (day <= 0)
                 continue;
 
-
-
             if (nowUtc >= sub.TrialEndsAt)
                 continue;
             if (nowUtc < sub.TrialEndsAt.AddDays(-day))
@@ -164,9 +149,6 @@ public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
                 1 => StoreSubscriptionEvent.Reasons.TrialReminder1d,
                 _ => $"trial-reminder-{day}d",
             };
-
-
-
 
             if (await _subscriptions.HasEventWithReasonAsync(sub.Id, reason, cancellationToken))
                 continue;

@@ -14,10 +14,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Billing.Monotributo;
 
-
-
-
-
 public sealed class MonotributoDashedStoredCuitPostgresTests
     : IClassFixture<PostgreSqlDatabaseFixture<MonotributoDashedStoredCuitPostgresTests>>
 {
@@ -32,7 +28,6 @@ public sealed class MonotributoDashedStoredCuitPostgresTests
     [Fact]
     public async Task RollingQuery_IssuerStoredWithDashes_StillMatches()
     {
-
         await ResetAsync();
         var now = DateTime.UtcNow;
         var tenant = NewTenant();

@@ -1,11 +1,4 @@
 #!/bin/bash
-
-
-
-
-
-
-
 set -euo pipefail
 D="$(cd "$(dirname "$0")" && pwd)"
 . "$D/ado-lib.sh"

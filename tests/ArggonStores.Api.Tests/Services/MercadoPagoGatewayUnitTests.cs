@@ -10,15 +10,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
-
-
-
-
 public class MercadoPagoGatewayUnitTests
 {
     private static readonly Guid StoreA = Guid.Parse("aaaa0001-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
@@ -119,7 +110,6 @@ public class MercadoPagoGatewayUnitTests
     };
 
 
-
     [Fact]
     public async Task CreatePreference_SendsStoreAccessTokenInRequestOptions()
     {
@@ -187,7 +177,6 @@ public class MercadoPagoGatewayUnitTests
     }
 
 
-
     private static readonly Guid OrderA = Guid.Parse("0a0a0a0a-0000-0000-0000-00000000000a");
     private static readonly Guid OrderB = Guid.Parse("0b0b0b0b-0000-0000-0000-00000000000b");
 
@@ -238,8 +227,6 @@ public class MercadoPagoGatewayUnitTests
     [Fact]
     public async Task CreatePreference_BackUrlsComeFromConfigOnly_NotFromApiBaseUrlOrAnyHost()
     {
-
-
         var preferenceClient = new CapturingHttpClient(PreferenceResponse);
         var gateway = CreateGateway(ResolverFor(StoreAToken, StoreBToken), preferenceClient, new CapturingHttpClient("{}"),
             new PosSettings { StorefrontBaseUrl = "https://shop.example.com", ApiBaseUrl = "https://evil-host.example.net" });
@@ -301,7 +288,6 @@ public class MercadoPagoGatewayUnitTests
         Assert.False(body.TryGetProperty("back_urls", out var b) && b.ValueKind == System.Text.Json.JsonValueKind.Object);
         Assert.False(body.TryGetProperty("auto_return", out var a) && a.ValueKind == System.Text.Json.JsonValueKind.String);
     }
-
 
 
     private static MercadoPagoPreferenceRequest NewAccountPreferenceRequest(Guid orderId) => new()
@@ -467,7 +453,6 @@ public class MercadoPagoGatewayUnitTests
     }
 
 
-
     [Fact]
     public async Task GetPayment_SendsStoreAccessTokenAndReturnsPaymentDetails()
     {
@@ -513,7 +498,6 @@ public class MercadoPagoGatewayUnitTests
     }
 
 
-
     private sealed class CapturingHttpClient(string responseContent) : MercadoPago.Http.IHttpClient
     {
         private readonly ConcurrentQueue<MercadoPagoRequest> _requests = new();
@@ -538,8 +522,6 @@ public class MercadoPagoGatewayUnitTests
 
         private IDictionary<string, string> HeadersOf(int index) => _requests.ElementAt(index).Headers;
     }
-
-
 
     [Fact]
     public async Task CreatePreference_WithExpiresAt_SendsExpiresAndIsoExpirationDateTo()

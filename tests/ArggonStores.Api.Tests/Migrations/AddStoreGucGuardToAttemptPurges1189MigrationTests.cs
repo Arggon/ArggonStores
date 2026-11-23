@@ -6,10 +6,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
 [RequiresUnmigratedDatabase]
 public sealed class AddStoreGucGuardToAttemptPurges1189MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<AddStoreGucGuardToAttemptPurges1189MigrationTests>>
@@ -31,7 +27,6 @@ public sealed class AddStoreGucGuardToAttemptPurges1189MigrationTests
 
         await context.Database.EnsureDeletedAsync();
         await migrator.MigrateAsync(Before1189);
-
 
         Assert.Equal(0L, await PurgeAsync(storeId));
 
@@ -59,7 +54,6 @@ public sealed class AddStoreGucGuardToAttemptPurges1189MigrationTests
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
 
-
         await using (var tx = new NpgsqlCommand(
             $"""
             BEGIN;
@@ -71,7 +65,6 @@ public sealed class AddStoreGucGuardToAttemptPurges1189MigrationTests
         {
             await tx.ExecuteNonQueryAsync();
         }
-
 
         var ex = await Assert.ThrowsAsync<PostgresException>(() => PurgeAsync(storeId));
         Assert.Equal("22023", ex.SqlState);

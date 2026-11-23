@@ -1,6 +1,5 @@
 namespace ArggonStores.Shared.Store;
 
-
 public sealed class WithdrawalRequestCreateRequest
 {
     public Guid OrderId { get; set; }
@@ -31,12 +30,10 @@ public sealed class WithdrawalRequestPublicStatusDto
     public string StoreName { get; set; } = string.Empty;
     public string? StoreEmail { get; set; }
 
-
     public string? MerchantLegalName { get; set; }
     public string? MerchantCuit { get; set; }
     public string? MerchantAddress { get; set; }
     public string? MerchantPhone { get; set; }
-
 
     public bool IsOverdue { get; set; }
 }

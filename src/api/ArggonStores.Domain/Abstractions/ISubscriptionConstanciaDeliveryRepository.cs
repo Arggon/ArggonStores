@@ -6,12 +6,7 @@ public interface ISubscriptionConstanciaDeliveryRepository
 {
     Task AddAsync(SubscriptionConstanciaDelivery delivery, CancellationToken cancellationToken = default);
 
-
-
-
-
     Task<bool> TryAddAsync(SubscriptionConstanciaDelivery delivery, CancellationToken cancellationToken = default);
-
 
     Task<SubscriptionConstanciaDelivery?> FindLatestAsync(
         Guid constanciaId,
@@ -19,17 +14,11 @@ public interface ISubscriptionConstanciaDeliveryRepository
         string messageType,
         CancellationToken cancellationToken = default);
 
-
     Task<bool> HasDeliveredAsync(
         Guid constanciaId,
         Guid storeId,
         string messageType,
         CancellationToken cancellationToken = default);
-
-
-
-
-
 
     Task<string> GetDerivedDeliveryStatusAsync(
         Guid constanciaId,

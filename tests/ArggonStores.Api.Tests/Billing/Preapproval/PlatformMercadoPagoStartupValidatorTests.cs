@@ -8,7 +8,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Billing.Preapproval;
 
-
 public class PlatformMercadoPagoStartupValidatorTests
 {
     [Fact]

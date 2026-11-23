@@ -5,32 +5,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class PosCartQuantityDisplayTest : BunitContext
 {
     private (IRenderedComponent<Cart> Cut, Mock<ICartState> State, List<CartItem> Items) RenderCart(
@@ -46,7 +20,6 @@ public class PosCartQuantityDisplayTest : BunitContext
             .Setup(x => x.UpdateQuantity(It.IsAny<int>(), It.IsAny<decimal>()))
             .Callback<int, decimal>((index, qty) =>
             {
-
                 var line = items[index];
                 if (line.UnitType == CartItem.UnitTypeWeight)
                 {
@@ -72,10 +45,6 @@ public class PosCartQuantityDisplayTest : BunitContext
     private static string ResetGeneration(IRenderedComponent<Cart> cut) =>
         cut.Find("input[type='number']").GetAttribute("data-qty-reset") ?? "0";
 
-
-
-
-
     [Fact]
     public void ClampCommit_AboveCapOnLineAlreadyAtCap_ResetsInputToClampedValue()
     {
@@ -93,8 +62,6 @@ public class PosCartQuantityDisplayTest : BunitContext
         state.Verify(x => x.UpdateQuantity(0, 99m), Times.Once);
     }
 
-
-
     [Fact]
     public void Commit_BelowCap_UpdatesValueWithoutDisplayReset()
     {
@@ -107,9 +74,6 @@ public class PosCartQuantityDisplayTest : BunitContext
             () => Assert.Equal("4", InputValue(cut)),
             () => Assert.Equal("0", ResetGeneration(cut)));
     }
-
-
-
 
     [Fact]
     public void ClampCommit_WeightLineAboveCap_ResetsInputToClampedWeight()
@@ -128,9 +92,6 @@ public class PosCartQuantityDisplayTest : BunitContext
             () => Assert.Equal("1", ResetGeneration(cut)));
     }
 
-
-
-
     [Fact]
     public void ClearedFieldCommit_KeepsCommittedValue_AndResetsInputToIt()
     {
@@ -144,9 +105,6 @@ public class PosCartQuantityDisplayTest : BunitContext
             () => Assert.Equal("1", ResetGeneration(cut)));
         state.Verify(x => x.UpdateQuantity(It.IsAny<int>(), It.IsAny<decimal>()), Times.Never);
     }
-
-
-
 
     [Fact]
     public void ParseRejection_ExplainsInline_WithoutDisplayReset()

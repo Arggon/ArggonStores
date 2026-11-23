@@ -7,27 +7,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class StorefrontCartLinesLayoutTest : BunitContext
 {
     private static readonly Guid ProductId = Guid.Parse("11111111-2222-3333-4444-555555555555");
@@ -43,13 +22,6 @@ public class StorefrontCartLinesLayoutTest : BunitContext
         });
     }
 
-
-
-
-
-
-
-
     [Fact]
     public void CartLine_TaxesDisabled_PriceDropsTaxTerm()
     {
@@ -61,8 +33,6 @@ public class StorefrontCartLinesLayoutTest : BunitContext
             p.Add(c => c.CurrencySymbol, "$");
             p.Add(c => c.TaxesEnabled, false);
         });
-
-
 
         Assert.Contains("$11,31", cut.Markup);
         Assert.DoesNotContain("$12,78", cut.Markup);
@@ -86,13 +56,6 @@ public class StorefrontCartLinesLayoutTest : BunitContext
     [Fact]
     public void CartLine_StepperColumn_KeepsTheStepperDesignWidthBelowSm_AndKeepsARemBasisAtSmAndUp()
     {
-
-
-
-
-
-
-
         var column = RowOf(RenderLine()).FirstElementChild!.NextElementSibling!;
 
         var classes = column.ClassName;
@@ -107,9 +70,6 @@ public class StorefrontCartLinesLayoutTest : BunitContext
     [Fact]
     public void CartLine_StepperColumn_DoesNotUseTheFlexShorthand_ThatWouldOverrideTheBasis()
     {
-
-
-
         var column = RowOf(RenderLine()).FirstElementChild!.NextElementSibling!;
 
         Assert.DoesNotContain("flex-1", column.ClassName);
@@ -118,8 +78,6 @@ public class StorefrontCartLinesLayoutTest : BunitContext
     [Fact]
     public void CartLine_Price_IsNeverShrunkOrWrapped()
     {
-
-
         var price = RowOf(RenderLine()).FirstElementChild!.NextElementSibling!
             .NextElementSibling!;
 
@@ -131,9 +89,6 @@ public class StorefrontCartLinesLayoutTest : BunitContext
     [Fact]
     public void CartLine_Price_RemainsASiblingOfTheStepperColumn_NotOfTheStepper()
     {
-
-
-
         var row = RowOf(RenderLine());
         var children = row.Children.Select(c => c.TagName).ToArray();
 
@@ -145,8 +100,6 @@ public class StorefrontCartLinesLayoutTest : BunitContext
     public void CartLine_RendersTheStepperWithItsStableTestHooks()
     {
         var cut = RenderLine();
-
-
 
         Assert.NotNull(cut.Find($"[data-testid='cart-line-{ProductId}']"));
         Assert.NotNull(cut.Find($"#cart-qty-{ProductId}"));

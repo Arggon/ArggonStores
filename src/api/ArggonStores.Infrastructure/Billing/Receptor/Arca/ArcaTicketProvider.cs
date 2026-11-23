@@ -3,22 +3,12 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Receptor.Arca;
 
-
 public sealed record ArcaAccessTicket(string Token, string Sign, DateTimeOffset ExpiresAt);
-
 
 public interface IArcaTicketProvider
 {
     Task<ArcaAccessTicket> GetTicketAsync(CancellationToken cancellationToken = default);
 }
-
-
-
-
-
-
-
-
 
 public sealed class ArcaTicketProvider : IArcaTicketProvider
 {
@@ -64,7 +54,6 @@ public sealed class ArcaTicketProvider : IArcaTicketProvider
             now = _time.GetUtcNow();
             lock (_gate)
             {
-
                 if (IsUsable(_cached, now, margin))
                     return _cached!;
             }

@@ -1,31 +1,19 @@
 #!/usr/bin/env bash
-
-
-
-
-
-
-
-
 set -uo pipefail
 
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 classify="$root/scripts/ci/classify-changes.sh"
 pass=0; fail=0
 
-
-
 BASE=1111111111111111111111111111111111111111
 PRH=2222222222222222222222222222222222222222
 OTHER=3333333333333333333333333333333333333333
 expect() {
   local name="$1" reason="$2" want="$3" sha="${4-$PRH}" parents="${5-$BASE $PRH}" got
-
   got="$(bash "$classify" "$reason" "$sha" "$parents" | sed '/^format=/d' | tr '\n' ' ' | sed 's/ $//')"
   if [ "$got" = "$want" ]; then pass=$((pass + 1)); echo "ok   $name"
   else fail=$((fail + 1)); echo "FAIL $name: want '$want', got '$got'"; fi
 }
-
 expect_format() {
   local name="$1" reason="$2" want="$3" sha="${4-$PRH}" parents="${5-$BASE $PRH}" got
   got="$(bash "$classify" "$reason" "$sha" "$parents" | sed -n 's/^format=//p')"
@@ -61,7 +49,6 @@ expect "scripts/ci change runs harness"           $R "web=false gate=true tests=
 expect "manual build of a board-only change"      Manual "web=false gate=false tests=true" < <(board 3)
 expect "master push of a board-only change"       IndividualCI "web=false gate=false tests=true" < <(board 3)
 
-
 expect "guard: HEAD is the PR head (1 parent)"    $R "web=false gate=false tests=true" "$PRH" "$BASE" < <(board 3)
 expect "guard: HEAD^2 is not the PR head"         $R "web=false gate=false tests=true" "$PRH" "$BASE $OTHER" < <(board 3)
 expect "guard: PR head is HEAD^1, not HEAD^2"     $R "web=false gate=false tests=true" "$PRH" "$PRH $BASE" < <(board 3)
@@ -71,7 +58,6 @@ expect "guard: unexpanded ADO macro as sha"       $R "web=false gate=false tests
 expect "guard: no parents given"                  $R "web=false gate=false tests=true" "$PRH" "" < <(board 3)
 expect "guard: old 1-arg call fails closed"       $R "web=false gate=false tests=true" "" "" < <(board 3)
 expect "guard: web/gate unaffected"               $R "web=true gate=true tests=true" "$PRH" "$BASE" < <(echo azure-pipelines.yml)
-
 
 expect_format "format: code change needs the gate"      $R true  < <(code 1)
 expect_format "format: scripts-only PR skips the gate"  $R false < <(echo scripts/ci/classify-changes.sh)

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-
-
 set -uo pipefail
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 sut="$root/scripts/ci/playwright-chromium-ready.sh"
@@ -11,7 +9,6 @@ mkdir_c() { mkdir -p "$t/pw/$1"; [ "${2:-}" = done ] && touch "$t/pw/$1/INSTALLA
   case "$1" in chromium_headless_shell-*) mkdir -p "$t/pw/$1/chrome-headless-shell-linux64"
     printf '#!/bin/sh\n' >"$t/pw/$1/chrome-headless-shell-linux64/chrome-headless-shell"
     chmod +x "$t/pw/$1/chrome-headless-shell-linux64/chrome-headless-shell";; esac; return 0; }
-
 printf '#!/bin/sh\ncat "%s/ldd.out"\n' "$t" >"$t/fake-ldd"; chmod +x "$t/fake-ldd"; export PW_READY_LDD="$t/fake-ldd"
 export PW_READY_ARCH=x86_64
 ldd_ok() { printf '\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x0)\n' >"$t/ldd.out"; }
@@ -46,7 +43,6 @@ expect "headless shell binary missing" ready=false
 reset; mkjson 1234 1234
 expect "missing browsers path" ready=false "$t/b.json" "$t/nope"
 
-
 mvshell() { mv "$t/pw/chromium_headless_shell-1234/chrome-headless-shell-linux64" "$t/pw/chromium_headless_shell-1234/$1"; }
 reset; mkjson 1234 1234; mkdir_c chromium-1234 done; mkdir_c chromium_headless_shell-1234 done; mvshell chrome-headless-shell-linux-arm64
 PW_READY_ARCH=aarch64 expect "arm64 agent: linux-arm64 folder found" ready=true
@@ -64,7 +60,6 @@ PW_READY_ARCH=aarch64 expect "arm64 agent, renamed arm64 layout: glob finds it" 
 reset; mkjson 1234 1234; mkdir_c chromium-1234 done; mkdir_c chromium_headless_shell-1234 done
 PW_READY_ARCH=aarch64 expect "arm64 agent seeing only an x64 dir: fail closed" ready=false
 
-
 mkdir -p "$t/bin"
 uname_as() { printf '#!/bin/sh\necho %s\n' "$1" >"$t/bin/uname"; chmod +x "$t/bin/uname"; }
 reset; mkjson 1234 1234; mkdir_c chromium-1234 done; mkdir_c chromium_headless_shell-1234 done
@@ -75,21 +70,16 @@ uname_as arm64; PATH="$t/bin:$PATH" PW_READY_ARCH= expect "uname -m arm64 means 
 uname_as aarch64; PATH="$t/bin:$PATH" PW_READY_ARCH= expect "uname -m aarch64 means arm64" ready=true
 uname_as riscv64; PATH="$t/bin:$PATH" PW_READY_ARCH= expect "uname -m riscv64: unsupported, full install" ready=false
 
-
 printf '#!/bin/sh\necho "not a dynamic executable" >&2\nexit 1\n' >"$t/bad-ldd"; chmod +x "$t/bad-ldd"
 reset; mkjson 1234 1234; mkdir_c chromium-1234 done; mkdir_c chromium_headless_shell-1234 done
 PW_READY_LDD="$t/bad-ldd" expect "ldd exits non-zero" ready=false
 PW_READY_LDD="$t/no-such-ldd" expect "ldd not installed" ready=false
-
-
-
 
 step() { bash -c 'set -euo pipefail; v="$("$0" "$1" "$2")"; echo "$v"' "$sut" "$@" 2>/dev/null; }
 reset; mkjson 1234 1234; mkdir_c chromium-1248 done; mkdir_c chromium_headless_shell-1248 done
 if got="$(step "$t/b.json" "$t/pw")" && [ "$got" = ready=false ]; then pass=$((pass+1)); echo "ok   not-ready under set -e: exit 0, ready=false"; else fail=$((fail+1)); echo "FAIL not-ready under set -e: rc/verdict '$got'"; fi
 reset
 if got="$(step "$t/nope.json" "$t/pw")" && [ "$got" = ready=false ]; then pass=$((pass+1)); echo "ok   missing json under set -e: exit 0, ready=false"; else fail=$((fail+1)); echo "FAIL missing json under set -e: '$got'"; fi
-
 
 verify() { bash "$sut" --verify-libs "$t/b.json" "$t/pw" 2>/dev/null; }
 reset; mkjson 1234 1234; mkdir_c chromium-1234 done; mkdir_c chromium_headless_shell-1234 done
@@ -105,7 +95,6 @@ ldd_ok
 if got="$(verify)" && ! grep -q '##vso' <<<"$got"; then pass=$((pass+1)); echo "ok   verify-libs all resolve: exit 0"; else fail=$((fail+1)); echo "FAIL verify-libs ok: '$got'"; fi
 rm "$t/pw/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell"
 if verify >/dev/null; then fail=$((fail+1)); echo "FAIL verify-libs no binary: exit 0"; else pass=$((pass+1)); echo "ok   verify-libs no binary: exit 1"; fi
-
 
 full() { reset; mkjson 1234 1234; mkdir_c chromium-1234 done; mkdir_c chromium_headless_shell-1234 done; }
 full; printf '\tlibglib-2.0.so.0 => not found\n\tlibnss3.so => not found\n' >"$t/ldd.out"; got="$(verify)"

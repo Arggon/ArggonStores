@@ -1,10 +1,5 @@
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
 public class QueryKeysFreeTextEscapingTests
 {
     [Fact]
@@ -14,7 +9,6 @@ public class QueryKeysFreeTextEscapingTests
         var b = QueryKeys.StorefrontProducts("tienda:a", "p2", 1, null);
 
         Assert.NotEqual(a, b);
-
         Assert.DoesNotContain("a:p2", a);
     }
 
@@ -58,9 +52,6 @@ public class QueryKeysFreeTextEscapingTests
     [Fact]
     public void StoreBySubdomain_SubdomainContainingColon_CollidesWithPublicStoreNoMore()
     {
-
-
-
         var a = QueryKeys.StoreBySubdomain("x:y");
         var b = QueryKeys.StoreBySubdomain("x:y");
         Assert.Equal(a, b);

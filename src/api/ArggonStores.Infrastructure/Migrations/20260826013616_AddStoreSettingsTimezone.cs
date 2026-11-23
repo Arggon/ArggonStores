@@ -4,10 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddStoreSettingsTimezone : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<string>(
@@ -17,7 +15,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 maxLength: 64,
                 nullable: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

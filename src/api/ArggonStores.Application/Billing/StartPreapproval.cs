@@ -10,10 +10,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing;
 
-
-
-
-
 public sealed class StartPreapprovalRequest
 {
     public string? ReturnUrl { get; init; }
@@ -37,7 +33,6 @@ public abstract record StartPreapprovalResult
     public sealed record BadRequest(string Code, string Detail) : StartPreapprovalResult;
     public sealed record Conflict(string Code, string Detail) : StartPreapprovalResult;
     public sealed record NotFound(string Detail) : StartPreapprovalResult;
-
     public sealed record UpstreamUnavailable(string Code, string Detail) : StartPreapprovalResult;
 }
 
@@ -54,10 +49,6 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
         "transaction_amount",
         "transactionAmount",
     };
-
-
-
-
 
     public const string ReceptorIncompleteCode = "receptor_incomplete";
 
@@ -111,18 +102,11 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
                 "El monto del plan lo define el servidor. No envíes amount, planCode ni preapprovalPlanId.");
         }
 
-
         if (!TryResolveBackUrl(request.ReturnUrl, out var backUrl, out var backUrlError))
             return backUrlError!;
 
-
-
-
-
-
         if (await RequireCompleteReceptorAsync(storeId, cancellationToken) is { } receptorBlocked)
             return receptorBlocked;
-
 
         var gate = await _unitOfWork.ExecuteInTransactionAsync(
             ct => AssessStartAsync(storeId, ct),
@@ -191,11 +175,6 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
         }
 
         var now = _time.GetUtcNow().UtcDateTime;
-
-
-
-
-
 
         if (sub.Status is SubscriptionStatus.Trial && sub.TrialEndsAt > now)
         {
@@ -294,14 +273,6 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
             new(EarlyExit: result, ExternalReference: null, AmountArs: 0m, Reason: null, IdempotencyKey: null);
     }
 
-
-
-
-
-
-
-
-
     private async Task<StartPreapprovalResult?> RequireCompleteReceptorAsync(
         Guid storeId,
         CancellationToken cancellationToken)
@@ -317,11 +288,6 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
             + "al IVA, CUIT o DNI y nombre o razón social. Cargalos en Mi suscripción → Datos para tu "
             + "factura. Si ya los cargaste, probá de nuevo en unos minutos.");
     }
-
-
-
-
-
 
     private bool TryResolveBackUrl(string? returnUrl, out string? backUrl, out StartPreapprovalResult? error)
     {
@@ -339,7 +305,6 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
                 "returnUrl debe ser una URL absoluta http(s) con un origen permitido.");
             return false;
         }
-
 
         if (uri.Scheme == "http" && !_cors.AllowAnyOrigin)
         {
@@ -372,7 +337,6 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
                 "returnUrl no está permitido: no hay orígenes Cors configurados.");
             return false;
         }
-
 
         var builder = new UriBuilder(uri) { Fragment = string.Empty };
         backUrl = builder.Uri.AbsoluteUri;

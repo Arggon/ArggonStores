@@ -11,20 +11,12 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
-
 public class UnifiedLoginTest : BunitContext
 {
     private readonly Mock<IApiClient> _apiClient = new();
     private readonly Mock<IAuthState> _authState = new();
     private readonly Mock<ICustomerSessionState> _customerSession = new();
     private readonly Mock<ICustomerAccountClient> _accountClient = new();
-
 
     private readonly List<string> _attemptOrder = new();
 
@@ -90,9 +82,6 @@ public class UnifiedLoginTest : BunitContext
 
     private void SetupCustomerServerError()
     {
-
-
-
         _accountClient
             .Setup(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new CustomerApiException("Email o contraseña incorrectos.", 500))
@@ -131,14 +120,11 @@ public class UnifiedLoginTest : BunitContext
     private IRenderedComponent<Login> SubmitLoginForm(string identifier, string password = "Passw0rd1!")
     {
         var cut = Render<Login>();
-
-
         cut.Find("[data-testid='login-username']").Change(identifier);
         cut.Find("[data-testid='login-password']").Input(password);
         cut.Find("form").Submit();
         return cut;
     }
-
 
 
     [Fact]
@@ -161,9 +147,6 @@ public class UnifiedLoginTest : BunitContext
     [Fact]
     public void EmailIdentifier_CustomerBackendSucceeds_AdoptsCustomerSession_NavigatesToMarketplace()
     {
-
-
-
         SetupCustomerSuccess();
 
         var cut = SubmitLoginForm("jane@test.com");
@@ -182,8 +165,6 @@ public class UnifiedLoginTest : BunitContext
     [Fact]
     public void EmailIdentifier_CustomerBackendRejects_FallsBackToStaff()
     {
-
-
         SetupCustomerInvalidCredentials();
         SetupStaffSuccess();
 
@@ -230,8 +211,6 @@ public class UnifiedLoginTest : BunitContext
     [Fact]
     public void StaffRateLimited_ShowsRateLimitMessage_DoesNotAttemptCustomerBackend()
     {
-
-
         SetupStaffRateLimited();
 
         var cut = SubmitLoginForm("admin");
@@ -252,12 +231,6 @@ public class UnifiedLoginTest : BunitContext
         Assert.Equal(["customer"], _attemptOrder);
         _apiClient.Verify(c => c.PostAsync<LoginResponse>(It.IsAny<string>(), It.IsAny<object>()), Times.Never);
     }
-
-
-
-
-
-
 
 
     [Fact]
@@ -289,10 +262,6 @@ public class UnifiedLoginTest : BunitContext
     [Fact]
     public void CustomerServerError_AfterStaffInvalidCredentials_ShowsRetryHint_NotInvalidCredentials()
     {
-
-
-
-
         SetupStaffInvalidCredentials();
         SetupCustomerServerError();
 
@@ -306,9 +275,6 @@ public class UnifiedLoginTest : BunitContext
     [Fact]
     public void CustomerCsrfUnavailable_ShowsRetryHint_DoesNotAttemptStaffBackend()
     {
-
-
-
         _accountClient
             .Setup(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new CustomerCsrfUnavailableException("No pudimos verificar tu sesión. Volvé a intentarlo en unos segundos."))
@@ -325,9 +291,6 @@ public class UnifiedLoginTest : BunitContext
     [Fact]
     public void StaffFirstIdentifier_CustomerCsrfUnavailable_KeepsRetryHint_NotGenericMessage()
     {
-
-
-
         SetupStaffInvalidCredentials();
         _accountClient
             .Setup(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()))
@@ -363,7 +326,6 @@ public class UnifiedLoginTest : BunitContext
     }
 
 
-
     [Fact]
     public void LocalReturnUrl_IsHonoredAfterCustomerSignIn()
     {
@@ -375,8 +337,6 @@ public class UnifiedLoginTest : BunitContext
 
         cut.WaitForAssertion(() =>
             _customerSession.Verify(s => s.ApplySignIn(It.IsAny<string>(), It.IsAny<CustomerDto>()), Times.Once));
-
-
         var nav = Services.GetRequiredService<BunitNavigationManager>();
         Assert.EndsWith("/marketplace/stores", nav.Uri);
         Assert.Contains(nav.History, h => h.Uri == "/marketplace/stores");
@@ -385,7 +345,6 @@ public class UnifiedLoginTest : BunitContext
     [Fact]
     public void AbsoluteReturnUrl_IsIgnored_NavigatesToMarketplace()
     {
-
         Services.GetRequiredService<NavigationManager>().NavigateTo("/login?returnUrl=https%3A%2F%2Fevil.example%2Fphish");
         SetupStaffInvalidCredentials();
         SetupCustomerSuccess();
@@ -398,7 +357,6 @@ public class UnifiedLoginTest : BunitContext
         Assert.EndsWith("/marketplace", nav.Uri);
         Assert.Equal(ArggonStores.Web.Services.AppRoutes.Marketplace, nav.History.Last(h => h.Uri != "/login?returnUrl=https%3A%2F%2Fevil.example%2Fphish").Uri);
     }
-
 
 
     [Fact]
@@ -414,13 +372,9 @@ public class UnifiedLoginTest : BunitContext
     }
 
 
-
     [Fact]
     public void CredentialInputs_AssociatedFloatingLabels()
     {
-
-
-
         var cut = Render<Login>();
 
         var username = cut.Find("[data-testid='login-username']");
@@ -435,17 +389,10 @@ public class UnifiedLoginTest : BunitContext
     [Fact]
     public void ErrorAnnouncement_SingleAssertiveAlert_NoRedundantAriaLive()
     {
-
-
-
-
-
         SetupStaffInvalidCredentials();
         SetupCustomerInvalidCredentials();
 
         var cut = Render<Login>();
-
-
 
         Assert.Single(cut.FindAll("[role='alert']"));
         Assert.Empty(cut.FindAll("[aria-live]"));
@@ -456,8 +403,6 @@ public class UnifiedLoginTest : BunitContext
 
         cut.WaitForAssertion(() =>
             Assert.Contains("Usuario, email o contraseña inválidos", cut.Find("div[role='alert']").TextContent));
-
-
 
         Assert.Single(cut.FindAll("[role='alert']"));
         Assert.Empty(cut.FindAll("[aria-live]"));

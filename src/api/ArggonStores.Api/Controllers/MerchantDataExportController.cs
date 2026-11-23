@@ -8,11 +8,6 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace ArggonStores.Api.Controllers;
 
-
-
-
-
-
 [ApiController]
 [Route("api/export")]
 [Authorize(Roles = "Manager")]
@@ -32,12 +27,10 @@ public sealed class MerchantDataExportController : ControllerBase
         _logger = logger;
     }
 
-
     [HttpGet("merchant")]
     [Produces("application/json", "text/csv")]
     public async Task<IActionResult> Export([FromQuery] string? format, CancellationToken cancellationToken)
     {
-
         if (User.GetStoreId() is not { } storeId)
             return Forbid();
 

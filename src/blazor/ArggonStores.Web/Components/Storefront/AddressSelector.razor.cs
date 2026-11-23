@@ -6,14 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Components.Storefront;
 
-
-
-
-
-
-
-
-
 public partial class AddressSelector : ComponentBase
 {
     [Inject]
@@ -25,10 +17,8 @@ public partial class AddressSelector : ComponentBase
     [Inject]
     private ILogger<AddressSelector> Logger { get; set; } = default!;
 
-
     [Parameter]
     public CustomerAddressRequest CurrentAddress { get; set; } = new();
-
 
     [Parameter]
     public EventCallback<CustomerAddressDto> OnAddressSelected { get; set; }
@@ -61,7 +51,6 @@ public partial class AddressSelector : ComponentBase
         }
         catch (Exception ex)
         {
-
             Logger.LogWarning(ex, "Failed to load saved addresses for checkout");
             addresses = [];
         }
@@ -92,8 +81,6 @@ public partial class AddressSelector : ComponentBase
             selectedAddressId = saved.Id;
             saveChecked = false;
             saveLabel = "";
-
-
 
         }
         catch (Exception ex)

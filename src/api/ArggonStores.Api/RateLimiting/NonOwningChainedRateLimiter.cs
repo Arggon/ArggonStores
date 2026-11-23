@@ -2,27 +2,8 @@ using System.Threading.RateLimiting;
 
 namespace ArggonStores.Api.RateLimiting;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class NonOwningChainedRateLimiter(RateLimiter first, RateLimiter second) : RateLimiter
 {
-
-
     public override TimeSpan? IdleDuration => first.IdleDuration;
 
     protected override RateLimitLease AttemptAcquireCore(int permitCount)
@@ -63,7 +44,6 @@ public sealed class NonOwningChainedRateLimiter(RateLimiter first, RateLimiter s
 
     public override RateLimiterStatistics GetStatistics() => first.GetStatistics()!;
 
-
     protected override void Dispose(bool disposing)
     {
     }
@@ -72,8 +52,6 @@ public sealed class NonOwningChainedRateLimiter(RateLimiter first, RateLimiter s
 
     private static void Rollback(RateLimitLease lease)
     {
-
-
         lease.Dispose();
     }
 }

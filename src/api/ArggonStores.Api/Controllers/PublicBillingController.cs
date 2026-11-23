@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace ArggonStores.Api.Controllers;
 
-
 [ApiController]
 [Route("api/public/billing")]
 [EnableRateLimiting(RateLimitPolicies.PublicRead)]

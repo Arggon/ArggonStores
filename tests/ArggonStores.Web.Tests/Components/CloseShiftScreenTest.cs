@@ -142,7 +142,6 @@ public class CloseShiftScreenTest : BunitContext
 
         Assert.Equal("Escape", _registeredBinding!.Key);
         Assert.Equal(100, _registeredPriority);
-
         Assert.False(_canExecute!());
     }
 
@@ -159,15 +158,6 @@ public class CloseShiftScreenTest : BunitContext
         Assert.DoesNotContain("Cierre de turno", cut.Markup);
         Assert.False(_canExecute());
     }
-
-
-
-
-
-
-
-
-
 
 
     [Fact]
@@ -206,12 +196,6 @@ public class CloseShiftScreenTest : BunitContext
     {
         var cut = await RenderAndShowAsync();
         cut.WaitForAssertion(() => cut.Find("input[type='number']"));
-
-
-
-
-
-
 
         cut.Find("input[type='number']").Input("1,5");
         cut.FindAll("button").First(b => b.TextContent.Contains("Confirmar cierre")).Click();

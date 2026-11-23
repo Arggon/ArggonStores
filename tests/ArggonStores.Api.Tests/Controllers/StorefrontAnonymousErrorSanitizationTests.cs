@@ -13,14 +13,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
 public class StorefrontAnonymousErrorSanitizationTests : IClassFixture<PostgreSqlDatabaseFixture<StorefrontAnonymousErrorSanitizationTests>>
 {
     private readonly PostgreSqlDatabaseFixture<StorefrontAnonymousErrorSanitizationTests> _fixture;

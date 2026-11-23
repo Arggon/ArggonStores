@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-
-
 set -uo pipefail
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 pass=0; fail=0
 t="$(mktemp -d)"; trap 'rm -rf "$t"' EXIT
 cp "$root"/scripts/ci-agent/* "$t/"; mkdir "$t/bin"
 SECRET="s3cr3t-PAT-value"
-
 cat >"$t/bin/curl" <<F
 #!/bin/bash
 echo "ARGV: \$*" >>"$t/curl.log"; cat >>"$t/curl.stdin"
@@ -35,9 +32,6 @@ ok "docker run gets --shm-size=1g by default" 'grep -q -- "--shm-size=1g" "$t/do
 ok "docker run caps MSBuild memory (node reuse off, no build server/shared compiler, -m:2 via ARGGON_MSBUILD_MAXCPU)" 'grep -q -- "-e MSBUILDDISABLENODEREUSE=1 " "$t/docker.log" && grep -q -- "-e DOTNET_CLI_USE_MSBUILD_SERVER=0 " "$t/docker.log" && grep -q -- "-e UseSharedCompilation=false " "$t/docker.log" && grep -q -- "-e ARGGON_MSBUILD_MAXCPU=2 " "$t/docker.log"'
 reset; api null; MSBUILD_MAXCPU=4 bash "$t/run-agent-tmpsock.sh" >/dev/null 2>&1
 ok "MSBUILD_MAXCPU overrides the node cap" 'grep -q -- "-e ARGGON_MSBUILD_MAXCPU=4 " "$t/docker.log"'
-
-
-
 m='${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}'
 ok "pipeline: single build passes the cap, Test runs --no-build" '[ "$(grep -cF -- "$m" "$root/azure-pipelines.yml")" -eq 1 ] && [ "$(grep -c -- "dotnet test .*--no-build --no-restore" "$root/azure-pipelines.yml")" -ge 2 ]'
 ok "cap expands to nothing when unset, -m:2 when set" '[ -z "$(unset ARGGON_MSBUILD_MAXCPU; eval echo "$m")" ] && [ "$(ARGGON_MSBUILD_MAXCPU=2; eval echo "$m")" = -m:2 ]'
@@ -67,7 +61,6 @@ ok "recover --check without .env: local checks only, rc 0, no API" '[ $rc = 0 ] 
 reset; bash "$t/recover-after-reboot.sh" >/dev/null 2>&1; rc=$?
 ok "recover without .env (not --check): fails" '[ $rc = 1 ]'
 mv "$t/env.bak" "$t/.env"
-
 
 mkdir "$t/agent"; cd "$t/agent"
 printf '#!/bin/bash\necho "ARGV: $*" >>"%s/cfg.log"; echo "ENV: ${VSTS_AGENT_INPUT_TOKEN:-none}" >>"%s/cfg.log"; touch .agent\n' "$t" "$t" >config.sh

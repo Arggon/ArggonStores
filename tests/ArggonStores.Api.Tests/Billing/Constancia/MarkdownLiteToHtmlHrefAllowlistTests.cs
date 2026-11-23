@@ -3,10 +3,6 @@ using ArggonStores.Application.Billing.Constancia;
 
 namespace ArggonStores.Tests.Billing.Constancia;
 
-
-
-
-
 public class MarkdownLiteToHtmlHrefAllowlistTests
 {
     [Theory]
@@ -54,8 +50,6 @@ public class MarkdownLiteToHtmlHrefAllowlistTests
     [Fact]
     public void StoreNameMarkdownLink_SanitizedBeforeRender_CannotFormHref()
     {
-
-
         var forged = "[xss](javascript:alert(1))";
         var sanitized = ArggonStores.Domain.Billing.StoreNameSanitizer.ForDocument(forged);
         Assert.DoesNotContain('[', sanitized);
@@ -74,7 +68,6 @@ public class MarkdownLiteToHtmlHrefAllowlistTests
     [Fact]
     public void ContentBodyWithJavascriptMarkdownLink_ContentHtmlHasNoHref()
     {
-
         var contentBody = """
             # Constancia de Baja
 

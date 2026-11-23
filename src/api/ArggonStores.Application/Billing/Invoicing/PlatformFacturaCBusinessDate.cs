@@ -1,18 +1,11 @@
 namespace ArggonStores.Application.Billing.Invoicing;
 
-
-
-
-
-
 public static class PlatformFacturaCBusinessDate
 {
     public static readonly TimeZoneInfo Argentina =
         TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
 
-
     public const int DefaultServiceWindowDays = 10;
-
 
     public static DateOnly ToArtDate(DateTime utcInstant)
     {
@@ -20,10 +13,6 @@ public static class PlatformFacturaCBusinessDate
             utcInstant = DateTime.SpecifyKind(utcInstant.ToUniversalTime(), DateTimeKind.Utc);
         return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utcInstant, Argentina));
     }
-
-
-
-
 
     public static bool IsWithinServiceWindow(
         DateOnly cbteFch,

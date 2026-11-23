@@ -4,23 +4,13 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Receptor.Arca;
 
-
-
-
-
 public sealed record ArcaCondicionIvaReceptorRow(int Id, string Description, string? CmpClase);
-
 
 public interface IArcaFeParamClient
 {
     Task<IReadOnlyList<ArcaCondicionIvaReceptorRow>> GetCondicionIvaReceptorAsync(
         CancellationToken cancellationToken = default);
 }
-
-
-
-
-
 
 public sealed class ArcaFeParamClient : IArcaFeParamClient
 {

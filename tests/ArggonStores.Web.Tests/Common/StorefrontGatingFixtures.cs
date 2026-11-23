@@ -1,15 +1,5 @@
 namespace ArggonStores.Web.Tests.Common;
 
-
-
-
-
-
-
-
-
-
-
 public sealed class StorefrontProductRequest
 {
     internal enum MatchAxis { Any, Search, Page, Category }
@@ -22,15 +12,11 @@ public sealed class StorefrontProductRequest
         CategoryId = categoryId;
     }
 
-
     public static StorefrontProductRequest Any { get; } = new(MatchAxis.Any);
-
 
     public static StorefrontProductRequest ForSearch(string searchTerm) => new(MatchAxis.Search, searchTerm: searchTerm);
 
-
     public static StorefrontProductRequest OnPage(int page) => new(MatchAxis.Page, page: page);
-
 
     public static StorefrontProductRequest InCategory(Guid? categoryId) => new(MatchAxis.Category, categoryId: categoryId);
 
@@ -40,42 +26,12 @@ public sealed class StorefrontProductRequest
     internal Guid? CategoryId { get; }
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public static class StorefrontGatingFixtures
 {
-
     private const int PageSize = 24;
-
-
-
-
-
 
     public static QueryResult<PaginatedResponse<StorefrontProductDto>> MakeProductPage(params StorefrontProductDto[] items) =>
         MakePage(null, items);
-
-
-
-
-
-
 
     public static QueryResult<PaginatedResponse<StorefrontProductDto>> MakeProductPage(int totalPages, params StorefrontProductDto[] items) =>
         MakePage(totalPages, items);
@@ -89,56 +45,24 @@ public static class StorefrontGatingFixtures
         });
 
 
-
-
-
-
-
-
     public static void SetupProducts(this Mock<IStorefrontService> storefront, params StorefrontProductDto[] items) =>
         SetupProductsCore(storefront, StorefrontProductRequest.Any, MakePage(null, items), gate: null, throwOnRelease: null);
-
-
-
-
-
 
     public static void SetupProducts(this Mock<IStorefrontService> storefront, int totalPages, params StorefrontProductDto[] items) =>
         SetupProductsCore(storefront, StorefrontProductRequest.Any, MakePage(totalPages, items), gate: null, throwOnRelease: null);
 
-
-
-
-
-
     public static void SetupProducts(this Mock<IStorefrontService> storefront, StorefrontProductRequest request, params StorefrontProductDto[] items) =>
         SetupProductsCore(storefront, request, MakePage(null, items), gate: null, throwOnRelease: null);
-
 
     public static void SetupProducts(this Mock<IStorefrontService> storefront, StorefrontProductRequest request, int totalPages, params StorefrontProductDto[] items) =>
         SetupProductsCore(storefront, request, MakePage(totalPages, items), gate: null, throwOnRelease: null);
 
 
-
-
-
-
-
-
-
-
     public static void SetupDelayedProducts(this Mock<IStorefrontService> storefront, TaskCompletionSource gate, StorefrontProductRequest request, params StorefrontProductDto[] items) =>
         SetupProductsCore(storefront, request, MakePage(null, items), gate, throwOnRelease: null);
 
-
     public static void SetupDelayedProducts(this Mock<IStorefrontService> storefront, TaskCompletionSource gate, StorefrontProductRequest request, int totalPages, params StorefrontProductDto[] items) =>
         SetupProductsCore(storefront, request, MakePage(totalPages, items), gate, throwOnRelease: null);
-
-
-
-
-
-
 
     public static void SetupDelayedProducts(this Mock<IStorefrontService> storefront, TaskCompletionSource gate, StorefrontProductRequest request, Func<Exception> throwOnRelease, int totalPages, params StorefrontProductDto[] items) =>
         SetupProductsCore(storefront, request, MakePage(totalPages, items), gate, throwOnRelease);
@@ -150,11 +74,6 @@ public static class StorefrontGatingFixtures
         TaskCompletionSource? gate,
         Func<Exception>? throwOnRelease)
     {
-
-
-
-
-
         var setup = request.Axis switch
         {
             StorefrontProductRequest.MatchAxis.Search => storefront.Setup(s => s.GetStorefrontProductsAsync(
@@ -192,22 +111,6 @@ public static class StorefrontGatingFixtures
                 }));
         }
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     public static void WaitForQuiescence<T>(this IRenderedComponent<T> cut)
         where T : IComponent =>

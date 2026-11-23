@@ -1,16 +1,5 @@
 
-
-
-
-
-
 const registrations = new Map();
-
-
-
-
-
-
 
 export function register(root, dotNetRef) {
   unregister(root);
@@ -22,10 +11,6 @@ export function register(root, dotNetRef) {
   document.addEventListener('pointerdown', handler, true);
   registrations.set(root, handler);
 }
-
-
-
-
 
 export function unregister(root) {
   const handler = registrations.get(root);

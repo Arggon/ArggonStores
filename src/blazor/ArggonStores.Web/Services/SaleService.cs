@@ -38,8 +38,6 @@ public class SaleService : ISaleService
         RetryCount = 3,
     };
 
-
-
     private static readonly QueryOptions SaleOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(2),
@@ -69,11 +67,6 @@ public class SaleService : ISaleService
     {
         var query = $"?page={page}&pageSize={pageSize}";
         if (!string.IsNullOrEmpty(search)) query += $"&search={Uri.EscapeDataString(search)}";
-
-
-
-
-
         if (fromDate.HasValue) query += $"&fromDate={Uri.EscapeDataString(fromDate.Value.ToString("O"))}";
         if (toDate.HasValue) query += $"&toDate={Uri.EscapeDataString(toDate.Value.ToString("O"))}";
         var key = QueryKeys.Sales(new { page, pageSize, search, fromDate, toDate, storeId = CurrentStoreId });

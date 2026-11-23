@@ -5,41 +5,12 @@ using Testcontainers.PostgreSql;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public static class SharedPostgreSqlContainer
 {
     private static readonly object Gate = new();
     private static readonly TimeSpan DisposeTimeout = TimeSpan.FromSeconds(30);
     private static PostgreSqlContainer? _container;
     private static int _retainCount;
-
-
-
-
 
     public static PostgreSqlContainer Container
     {
@@ -56,7 +27,6 @@ public static class SharedPostgreSqlContainer
                     .WithLabel("arggon.testcontainers", "1")
                     .WithLabel("arggon.testcontainers.suite", "api");
 
-
                 var buildId = Environment.GetEnvironmentVariable("BUILD_BUILDID");
                 if (!string.IsNullOrWhiteSpace(buildId))
                 {
@@ -71,32 +41,17 @@ public static class SharedPostgreSqlContainer
         }
     }
 
-
-
-
-
-
-
-
     public static string GetConnectionString(string databaseName)
     {
         var builder = new DbConnectionStringBuilder
         {
             ConnectionString = Container.GetConnectionString(),
             ["Database"] = databaseName,
-
-
-
             ["Maximum Pool Size"] = "8",
             ["Timeout"] = "15",
         };
         return builder.ConnectionString;
     }
-
-
-
-
-
 
     internal static string GetUnpooledConnectionString(string databaseName)
     {
@@ -107,15 +62,9 @@ public static class SharedPostgreSqlContainer
             ["Pooling"] = "false",
             ["Timeout"] = "30",
         };
-
         builder.Remove("Maximum Pool Size");
         return builder.ConnectionString;
     }
-
-
-
-
-
 
     public static void Retain()
     {
@@ -124,14 +73,6 @@ public static class SharedPostgreSqlContainer
             _retainCount++;
         }
     }
-
-
-
-
-
-
-
-
 
     public static async Task ReleaseAsync()
     {
@@ -160,13 +101,6 @@ public static class SharedPostgreSqlContainer
         await DisposeContainerAsync(toDispose).ConfigureAwait(false);
     }
 
-
-
-
-
-
-
-
     public static async Task DisposeAsync()
     {
         PostgreSqlContainer? container;
@@ -189,9 +123,6 @@ public static class SharedPostgreSqlContainer
         await DisposeContainerAsync(container).ConfigureAwait(false);
     }
 
-
-
-
     internal static int RetainCount
     {
         get
@@ -211,7 +142,6 @@ public static class SharedPostgreSqlContainer
         }
         catch (Exception ex)
         {
-
             Debug.WriteLine($"SharedPostgreSqlContainer dispose: {ex.GetType().Name}: {ex.Message}");
         }
     }

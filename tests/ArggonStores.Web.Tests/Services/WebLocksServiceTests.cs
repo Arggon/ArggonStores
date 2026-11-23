@@ -6,15 +6,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
 public class WebLocksServiceTests
 {
     private static (WebLocksService Service, Mock<IJSObjectReference> Module, Mock<IJSInProcessRuntime> JsRuntime)
@@ -34,9 +25,6 @@ public class WebLocksServiceTests
 
     private static void SetupLockGranted(Mock<IJSObjectReference> module, WebLocksService service)
     {
-
-
-
         module
             .Setup(m => m.InvokeAsync<bool>("requestLock", It.IsAny<object?[]?>()))
             .Returns((string _, object?[]? args) =>
@@ -86,8 +74,6 @@ public class WebLocksServiceTests
     [Fact]
     public async Task ExecuteWithLockAsync_BrowserWithoutNavigatorLocks_RunsWorkWithoutMutex()
     {
-
-
         var (service, module, _) = CreateService(m => m
             .Setup(x => x.InvokeAsync<bool>("requestLock", It.IsAny<object?[]?>()))
             .Returns(new ValueTask<bool>(false)));
@@ -126,8 +112,6 @@ public class WebLocksServiceTests
     [Fact]
     public async Task ExecuteWithLockAsync_LockRequestFailsBeforeCallback_RunsWorkWithoutMutex()
     {
-
-
         var (service, module, _) = CreateService(m => m
             .Setup(x => x.InvokeAsync<bool>("requestLock", It.IsAny<object?[]?>()))
             .Throws(new JSException("lock request refused")));

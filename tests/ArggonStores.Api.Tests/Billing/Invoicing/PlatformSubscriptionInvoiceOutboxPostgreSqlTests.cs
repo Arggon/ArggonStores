@@ -13,11 +13,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-
-
-
-
-
 public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<PlatformSubscriptionInvoiceOutboxPostgreSqlTests>>,
         IAsyncLifetime
@@ -70,7 +65,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
 
         using (tenant.RunAs(StoreId, "test-outbox-store-scope"))
         {
-
             await Assert.ThrowsAsync<InvalidOperationException>(() => outbox.ClaimPendingAsync(10));
         }
     }
@@ -112,14 +106,12 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         var hookId = await SeedHookAsync("pay-outbox-lease", 100.00m);
         var clock = new FakeTimeProvider(Now);
         await using var context = CreateTenantContext(out var tenant);
-
         var outbox = NewOutbox(context, clock, tenant, leaseSeconds: 60);
 
         using (tenant.RunAsPlatform("test-outbox-lease-claim"))
         {
             var first = await outbox.ClaimPendingAsync(1);
             Assert.Equal(hookId, Assert.Single(first).HookId);
-
 
             Assert.Empty(await outbox.ClaimPendingAsync(1));
 
@@ -146,8 +138,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         using (tenant.RunAsPlatform("test-outbox-live-invoice"))
         {
             var claims = await outbox.ClaimPendingAsync(10);
-
-
             Assert.Equal(convergenceHookId, Assert.Single(claims).HookId);
         }
     }
@@ -172,7 +162,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         {
             await storeOutbox.MarkIssuedAsync(issuedHookId, Guid.NewGuid());
             await storeOutbox.MarkFailedAsync(failedHookId, "ARCA_REJECTED");
-
 
             await storeOutbox.MarkFailedAsync(issuedHookId, "ARCA_REJECTED");
         }
@@ -208,8 +197,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
     [Fact]
     public async Task ClaimPendingAsync_BatchSizedLease_PreventsReclaimWhileInFlight()
     {
-
-
         var hookId = await SeedHookAsync("pay-outbox-batch-lease", 55.00m);
         var clock = new FakeTimeProvider(Now);
         await using var context = CreateTenantContext(out var tenant);
@@ -238,14 +225,12 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         var hookId = await SeedHookAsync("pay-outbox-renew", 66.00m);
         var clock = new FakeTimeProvider(Now);
         await using var context = CreateTenantContext(out var tenant);
-
         var outbox = NewOutbox(context, clock, tenant, leaseSeconds: 60);
 
         PlatformSubscriptionInvoiceHookClaim claim;
         using (tenant.RunAsPlatform("test-outbox-renew-claim"))
             claim = Assert.Single(await outbox.ClaimPendingAsync(1));
         Assert.Equal(hookId, claim.HookId);
-
 
         clock.Advance(TimeSpan.FromSeconds(140));
         DateTime? renewed;
@@ -266,7 +251,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         var clock = new FakeTimeProvider(Now);
         await using var contextA = CreateTenantContext(out var tenantA);
         await using var contextB = CreateTenantContext(out var tenantB);
-
         var outboxA = NewOutbox(contextA, clock, tenantA, leaseSeconds: 60);
         var outboxB = NewOutbox(contextB, clock, tenantB, leaseSeconds: 60);
 
@@ -274,7 +258,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         using (tenantA.RunAsPlatform("test-outbox-steal-a-claim"))
             claimA = Assert.Single(await outboxA.ClaimPendingAsync(1));
         Assert.Equal(hookId, claimA.HookId);
-
 
         clock.Advance(TimeSpan.FromSeconds(151));
         PlatformSubscriptionInvoiceHookClaim claimB;
@@ -292,7 +275,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         }
         Assert.Equal(claimB.LeaseUntilUtc, leaseAfterB);
 
-
         using (tenantA.RunAs(StoreId, "test-outbox-steal-a-renew"))
             Assert.Null(await outboxA.RenewLeaseAsync(hookId, claimA.LeaseUntilUtc));
 
@@ -304,7 +286,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
             Assert.Equal(leaseAfterB, updatedAt);
         }
 
-
         using (tenantB.RunAsPlatform("test-outbox-steal-b-held"))
             Assert.Empty(await outboxB.ClaimPendingAsync(10));
     }
@@ -312,8 +293,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
     [Fact]
     public async Task RenewLeaseAsync_DoesNotShortenBatchSizedClaimLease()
     {
-
-
         var hookId = await SeedHookAsync("pay-outbox-renew-noshorten", 68.00m);
         var clock = new FakeTimeProvider(Now);
         await using var context = CreateTenantContext(out var tenant);
@@ -352,7 +331,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         await using var context = CreateTenantContext(out var tenant);
         var outbox = NewOutbox(context, clock, tenant, leaseSeconds: 60);
 
-
         PlatformSubscriptionInvoiceHookClaim issuedClaim, failedClaim, stolenClaim, parkClaim;
         using (tenant.RunAsPlatform("test-outbox-park-claim"))
         {
@@ -372,7 +350,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
             await outbox.MarkFailedAsync(failedId, "GATEWAY_TIMEOUT");
         }
 
-
         await using (var expire = CreateTenantContext(out var expireTenant))
         using (expireTenant.RunAs(StoreId, "test-outbox-park-expire"))
         {
@@ -382,7 +359,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
                 .ExecuteUpdateAsync(s => s.SetProperty(h => h.UpdatedAt, expired));
             Assert.Equal(1, rows);
         }
-
 
         clock.Advance(TimeSpan.FromSeconds(1));
         PlatformSubscriptionInvoiceHookClaim stolenByB;
@@ -403,7 +379,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
                 stolenId, StoreId, "OUTSIDE_CBTEFCH_WINDOW", stolenClaim.LeaseUntilUtc));
             Assert.True(await outbox.MarkNeedsReceptorAsync(
                 parkedId, StoreId, "OUTSIDE_CBTEFCH_WINDOW", parkClaim.LeaseUntilUtc));
-
             Assert.False(await outbox.MarkNeedsReceptorAsync(
                 parkedId, StoreId, "OUTSIDE_CBTEFCH_WINDOW", parkClaim.LeaseUntilUtc));
         }
@@ -435,7 +410,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         PlatformSubscriptionInvoiceHookClaim claim;
         using (tenant.RunAsPlatform("test-outbox-park-stale-claim"))
             claim = Assert.Single(await outbox.ClaimPendingAsync(1));
-
 
         clock.Advance(TimeSpan.FromSeconds(140));
         DateTime? renewed;
@@ -515,7 +489,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
     [Fact]
     public async Task ClaimPendingAsync_DoesNotClaimNotInvoiceableHooks()
     {
-
         var pendingId = await SeedHookAsync("pay-outbox-pending-closed-pair", 30.00m);
         var closedId = await SeedHookAsync("pay-outbox-closed", 40.00m);
         await using (var db = _fixture.CreateContext())
@@ -539,8 +512,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
     [Fact]
     public async Task ClaimPendingAsync_CarriesAuditedInvoiceDateOverride()
     {
-
-
         var overrideDate = new DateOnly(2026, 11, 6);
         var hookId = await SeedHookAsync("pay-outbox-redated", 40.00m);
         await using (var db = _fixture.CreateContext())

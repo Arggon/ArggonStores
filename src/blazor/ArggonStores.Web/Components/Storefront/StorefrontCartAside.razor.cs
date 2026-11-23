@@ -5,17 +5,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Components.Storefront;
 
-
-
-
-
-
-
-
-
-
-
-
 public partial class StorefrontCartAside : ComponentBase, IDisposable
 {
     [Inject]
@@ -24,76 +13,43 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     [Inject]
     private ICustomerSessionState CustomerSession { get; set; } = default!;
 
-
-
-
-
-
-
-
-
     [Parameter]
     public TimeProvider? TimeProvider { get; set; }
-
 
     [Parameter]
     public string? CurrencySymbol { get; set; }
 
-
     [Parameter]
     public string? AccountsBaseUrl { get; set; }
-
-
-
-
-
-
 
     [Parameter]
     public Func<Shared.Cart.CartItem, string?>? CategoryLookup { get; set; }
 
-
-
     [Parameter]
     public bool ShowCheckoutForm { get; set; }
-
 
     [Parameter]
     public EventCallback OnCheckout { get; set; }
 
-
     [Parameter]
     public RenderFragment? CheckoutForm { get; set; }
 
-
-
-
-
     private string liveStatusMessage = string.Empty;
     private string liveAlertMessage = string.Empty;
-
-
-
     private Guid? liveAlertProductId;
     private int lastSeenItemCount;
     private Dictionary<Guid, CartLineError> lastSeenLineErrors = new();
 
     protected override void OnInitialized()
     {
-
-
         lastSeenItemCount = CartState.Items.Count;
         lastSeenLineErrors = new Dictionary<Guid, CartLineError>(CartState.LineErrors);
-
-
 
         if (CartState.PendingUndo is { } pendingUndo)
         {
             liveStatusMessage = $"{pendingUndo.ProductName} eliminado del carrito. Deshacer disponible.";
             RestartUndoTimer();
         }
-
-
 
         CartState.OnChange += HandleCartStateChanged;
         CartState.OnPendingUndoChanged += HandlePendingUndoChanged;
@@ -104,20 +60,11 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     {
         var errors = new Dictionary<Guid, CartLineError>(CartState.LineErrors);
 
-
-
         var (statusMessage, alertMessage, alertProductId) = CartLiveRegionAnnouncer.ComputeLiveMessages(
             lastSeenItemCount,
             lastSeenLineErrors,
             CartState.Items.Count,
             errors);
-
-
-
-
-
-
-
 
         if (alertMessage.Length > 0)
         {
@@ -126,15 +73,9 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
         }
         else if (liveAlertProductId is { } announcedProductId && !errors.ContainsKey(announcedProductId))
         {
-
-
-
-
-
             liveAlertMessage = string.Empty;
             liveAlertProductId = null;
         }
-
 
         if (statusMessage.Length > 0)
             liveStatusMessage = statusMessage;
@@ -142,27 +83,15 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
         lastSeenItemCount = CartState.Items.Count;
         lastSeenLineErrors = errors;
 
-
-
         _ = InvokeAsync(StateHasChanged);
     }
-
-
 
     private void HandleCustomerSessionChanged()
         => _ = InvokeAsync(StateHasChanged);
 
-
-
-
-
-
     private static readonly TimeSpan UndoOfferTimeout = TimeSpan.FromSeconds(8);
 
     private CancellationTokenSource? _undoTimerCts;
-
-
-
 
     private StorefrontRemovedLineSnapshot? _timerOffer;
 
@@ -183,14 +112,9 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
         _ = InvokeAsync(StateHasChanged);
     }
 
-
-
-
     private void RestartUndoTimer()
     {
         CancelUndoTimer();
-
-
         if (CartState.PendingUndo is not { } offer)
             return;
 
@@ -244,40 +168,18 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
 
     private string CustomerFirstName => CustomerSession.Customer?.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [var first, ..] ? first : (CustomerSession.Customer?.FullName ?? string.Empty);
 
-
-
-
-
-
     private Task HandleLineQuantityChanged((Guid ProductId, decimal Quantity) change)
         => CartState.UpdateQuantity(change.ProductId, change.Quantity);
 
     private Task HandleRemoveLineItem(Shared.Cart.CartItem item)
         => CartState.RemoveItem(item.ProductId);
 
-
-
-
     private Task HandleAdjustLineError(Guid productId)
         => CartState.ApplyServerQuantity(productId);
 
-
-
-
-
-
     private static readonly TimeSpan RetrySyncCooldown = TimeSpan.FromSeconds(1.5);
 
-
-
-
-
-
-
     private DateTimeOffset _lastRetrySyncAttemptUtc;
-
-
-
 
     private Task HandleCartRetrySync()
     {
@@ -291,13 +193,6 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
         _lastRetrySyncAttemptUtc = now;
         return CartState.SyncCartWithServer();
     }
-
-
-
-
-
-
-
 
     private IReadOnlyList<(decimal Rate, decimal Tax)> TaxBreakdown
         => CartState.Items
@@ -320,13 +215,8 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
         return rounded;
     }
 
-
-
-
     private bool HasInvalidTaxRates
         => CartState.Items.Any(i => !TaxRateSemantics.IsValidFraction(i.TaxRate));
-
-
 
     private static string FormatRate(decimal rate)
         => TaxRateSemantics.PercentFromFraction(rate).ToString("0.###", CultureInfo.InvariantCulture);

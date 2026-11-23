@@ -9,16 +9,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Pages;
 
-
-
-
-
-
-
-
-
-
-
 public partial class StoreDetails
 {
     private const int ValidationStatusCode = 400;
@@ -31,7 +21,6 @@ public partial class StoreDetails
 
     [Inject]
     private ILogger<StoreDetails> Logger { get; set; } = default!;
-
 
     [Inject]
     private IStoreAccessState StoreAccess { get; set; } = default!;
@@ -48,7 +37,6 @@ public partial class StoreDetails
     private string name = string.Empty;
     private string address = string.Empty;
     private string subdomain = string.Empty;
-
     private string loadedSubdomain = string.Empty;
     private string? footerMessage;
     private string cuit = string.Empty;
@@ -149,7 +137,6 @@ public partial class StoreDetails
                 Address = address.Trim(),
                 Subdomain = subdomain.Trim(),
                 FooterMessage = footerMessage,
-
                 Cuit = CuitRules.Normalize(cuit.Trim()),
                 LegalName = legalName.Trim(),
                 IvaCondition = ivaCondition,
@@ -165,8 +152,6 @@ public partial class StoreDetails
         }
         catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode)
         {
-
-
             var footerError = ExtractValidationError(ex, "footer");
             var subdomainError = ExtractValidationError(ex, "subdomain");
             var cuitError = ExtractValidationError(ex, "cuit");
@@ -212,10 +197,6 @@ public partial class StoreDetails
         }
 
 
-
-
-
-
         if (string.IsNullOrWhiteSpace(subdomain))
         {
             validationErrors[nameof(subdomain)] = "El subdominio es obligatorio.";
@@ -223,7 +204,6 @@ public partial class StoreDetails
         else if (!string.Equals(StoreSubdomain.Normalize(subdomain), StoreSubdomain.Normalize(loadedSubdomain), StringComparison.Ordinal)
                  && StoreSubdomain.Validate(StoreSubdomain.Normalize(subdomain)) is { } subdomainRuleError)
         {
-
             validationErrors[nameof(subdomain)] = subdomainRuleError;
         }
 

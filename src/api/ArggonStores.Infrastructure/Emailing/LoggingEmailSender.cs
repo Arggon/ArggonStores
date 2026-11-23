@@ -5,12 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Emailing;
 
-
-
-
-
-
-
 public sealed class LoggingEmailSender(
     IOptions<EmailOptions> options,
     ILogger<LoggingEmailSender> logger) : IEmailSender

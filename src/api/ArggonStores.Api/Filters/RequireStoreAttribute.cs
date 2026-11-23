@@ -11,11 +11,6 @@ public class RequireStoreAttribute : ActionFilterAttribute
 {
     public string ParameterName { get; set; } = "storeId";
 
-
-
-
-
-
     public bool UniformNotFound { get; set; }
 
     public override async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)

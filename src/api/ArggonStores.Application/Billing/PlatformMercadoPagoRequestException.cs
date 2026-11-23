@@ -1,9 +1,5 @@
 namespace ArggonStores.Application.Billing;
 
-
-
-
-
 public sealed class PlatformMercadoPagoRequestException : Exception
 {
     public PlatformMercadoPagoRequestException(string message, int? statusCode = null, Exception? inner = null)
@@ -14,10 +10,6 @@ public sealed class PlatformMercadoPagoRequestException : Exception
 
     public int? StatusCode { get; }
 }
-
-
-
-
 
 public sealed class PlatformMercadoPagoUpstreamException : Exception
 {

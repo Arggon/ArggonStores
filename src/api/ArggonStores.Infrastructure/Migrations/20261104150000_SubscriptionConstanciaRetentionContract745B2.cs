@@ -4,19 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
-
     public partial class SubscriptionConstanciaRetentionContract745B2 : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -44,7 +33,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -55,7 +43,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     ALTER COLUMN "EffectiveAt" DROP NOT NULL,
                     ALTER COLUMN "RetainUntil" DROP NOT NULL;
                 """);
-
 
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
@@ -77,7 +64,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     ADD CONSTRAINT "CK_SubscriptionConstancias_RetainUntil_NotNull"
                     CHECK ("RetainUntil" IS NOT NULL) NOT VALID;
                 """);
-
 
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(

@@ -2,11 +2,6 @@ using ArggonStores.Application.Billing;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-
-
-
-
-
 public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
 {
     private readonly object _gate = new();
@@ -22,47 +17,30 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
     public int GetAuthorizedPaymentCalls { get; private set; }
     public int UpdatePreapprovalAmountCalls { get; private set; }
 
-
     public int FailNextAmountUpdates { get; set; }
-
 
     public List<(string PreapprovalId, decimal AmountArs, string IdempotencyKey)> AmountUpdates { get; } = new();
     public List<string> AmountIdempotencyKeys { get; } = new();
-
     public Exception? NextAmountUpdateFault { get; set; }
     public int CancelPreapprovalCalls { get; private set; }
     public int RefundPaymentCalls { get; private set; }
     public List<(string ProviderPaymentId, decimal? AmountArs, string IdempotencyKey)> RefundCalls { get; } = new();
     public List<string> RefundIdempotencyKeys { get; } = new();
-
     public PlatformRefundOutcome NextRefundOutcome { get; set; } = PlatformRefundOutcome.Succeeded;
-
     public Dictionary<string, PlatformRefundOutcome> RefundOutcomeByPaymentId { get; } = new(StringComparer.Ordinal);
     public int FailNextRefunds { get; set; }
     public string? NextRefundId { get; set; }
-
     public string? NextRefundErrorCode { get; set; }
-
     public string? NextListUnknownErrorCode { get; set; }
-
     public Dictionary<string, decimal> PriorRefundedTotalByPaymentId { get; } = new(StringComparer.Ordinal);
-
     public Dictionary<string, decimal> PriorInFlightTotalByPaymentId { get; } = new(StringComparer.Ordinal);
-
     public int RefundPostCalls { get; private set; }
-
 
     public Exception? CancelPreapprovalFault { get; set; }
 
-
-
-
-
     public PlatformPreapprovalGetResult? NextGetResult { get; set; }
 
-
     public Exception? NextGetFault { get; set; }
-
 
     public PlatformPreapprovalCreateRequest? LastCreateRequest { get; private set; }
 
@@ -78,7 +56,6 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
         ArgumentNullException.ThrowIfNull(request);
         if (request.Currency is not "ARS")
             throw new ArgumentException("Sandbox platform MP only accepts ARS.", nameof(request));
-
         if (string.IsNullOrWhiteSpace(request.IdempotencyKey))
             throw new ArgumentException("IdempotencyKey is required (maps to X-Idempotency-Key).", nameof(request));
 
@@ -124,7 +101,6 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
             }
             if (!_preapprovals.TryGetValue(preapprovalId, out var snap))
                 return Task.FromResult<PlatformPreapprovalGetResult>(PlatformPreapprovalGetResult.NotFound.Instance);
-
             if (string.IsNullOrEmpty(snap.Id))
                 return Task.FromResult<PlatformPreapprovalGetResult>(PlatformPreapprovalGetResult.Invalid.Instance);
             return Task.FromResult<PlatformPreapprovalGetResult>(
@@ -217,7 +193,6 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
             }
             if (!_preapprovals.TryGetValue(preapprovalId, out var snap))
             {
-
                 return Task.FromResult(new PlatformPreapprovalSnapshot
                 {
                     Id = preapprovalId,
@@ -233,7 +208,6 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
     }
 
 
-
     public Task<PlatformRefundResult> RefundPaymentAsync(
         string providerPaymentId,
         decimal? amountArs,
@@ -247,8 +221,6 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
             RefundPaymentCalls++;
             RefundCalls.Add((providerPaymentId.Trim(), amountArs, idempotencyKey.Trim()));
             RefundIdempotencyKeys.Add(idempotencyKey.Trim());
-
-
 
             var key = idempotencyKey.Trim();
             if (_refundsByKey.TryGetValue(key, out var prior))
@@ -379,14 +351,12 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
     }
 
-
     public void RemovePreapproval(string preapprovalId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(preapprovalId);
         lock (_gate)
             _preapprovals.Remove(preapprovalId.Trim());
     }
-
 
     public void SetPreapprovalExternalReference(string preapprovalId, string externalReference)
     {
@@ -406,7 +376,6 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
             };
         }
     }
-
 
     public void SetPreapprovalId(string lookupKey, string id)
     {

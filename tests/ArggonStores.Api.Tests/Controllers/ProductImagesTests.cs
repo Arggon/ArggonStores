@@ -13,12 +13,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class ProductImagesTests
     : IClassFixture<PostgreSqlDatabaseFixture<ProductImagesTests>>, IAsyncLifetime
 {
@@ -35,8 +29,6 @@ public class ProductImagesTests
     private static readonly Guid StorefrontProductId = Guid.Parse("e1000000-0000-0000-0000-000000000005");
     private static readonly Guid StorefrontPrimaryImageId = Guid.Parse("e1000000-0000-0000-0000-000000000006");
     private static readonly Guid StorefrontSecondaryImageId = Guid.Parse("e1000000-0000-0000-0000-000000000007");
-
-
 
     private static readonly byte[] PngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x11, 0x22, 0x33, 0x44];
     private static readonly byte[] JpegBytes = [0xFF, 0xD8, 0xFF, 0xE0, 0x55, 0x66, 0x77];
@@ -57,8 +49,6 @@ public class ProductImagesTests
     public ProductImagesTests(PostgreSqlDatabaseFixture<ProductImagesTests> fixture)
     {
         _fixture = fixture;
-
-
         _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString, new Dictionary<string, string?>
         {
             ["RateLimiting:PublicRead:PermitLimit"] = "10000",
@@ -90,7 +80,6 @@ public class ProductImagesTests
         _cashierClient.Dispose();
         _anonymousClient.Dispose();
     }
-
 
 
     [Fact]
@@ -137,7 +126,6 @@ public class ProductImagesTests
             created.Images.Select(image => image.SortOrder).ToList());
         Assert.Single(created.Images, image => image.IsPrimary);
         Assert.True(created.Images[0].IsPrimary);
-
 
         var fetched = await GetProductAsync(created.Id);
         Assert.Equal(created.Images.Select(image => image.Id), fetched.Images.Select(image => image.Id));
@@ -191,7 +179,6 @@ public class ProductImagesTests
     [Fact]
     public async Task CreateProduct_WithOversizedImage_Returns400()
     {
-
         var oversized = new byte[ProductImageRules.MaxImageBytes + 1];
         PngBytes.CopyTo(oversized, 0);
         var image = NewImage(oversized, PngContentType);
@@ -207,7 +194,6 @@ public class ProductImagesTests
     [Fact]
     public async Task CreateProduct_WithDeclaredContentTypeMismatch_Returns400()
     {
-
         var image = NewImage(PngBytes, JpegContentType);
 
         var response = await _managerClient.PostAsJsonAsync(
@@ -255,7 +241,6 @@ public class ProductImagesTests
     }
 
 
-
     [Fact]
     public async Task UpdateProduct_KeepsRemovesReordersAndAddsImages()
     {
@@ -287,7 +272,6 @@ public class ProductImagesTests
         Assert.True(updated.Images[0].IsPrimary);
         Assert.False(updated.Images[1].IsPrimary);
 
-
         Assert.Equal(JpegBytes, await GetImageBytesAsync(jpeg.Url));
         Assert.Equal(PngBytes, await GetImageBytesAsync(png.Url));
         Assert.Equal(HttpStatusCode.NotFound, (await _anonymousClient.GetAsync(webp.Url)).StatusCode);
@@ -307,7 +291,6 @@ public class ProductImagesTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var updated = (await response.Content.ReadFromJsonAsync<ProductDetailDto>(JsonOptions))!;
         Assert.Equal(before, updated.Images.Select(image => image.Id).ToList());
-
 
         Assert.Equal(PngBytes, await GetImageBytesAsync(updated.Images[0].Url));
     }
@@ -380,7 +363,6 @@ public class ProductImagesTests
     }
 
 
-
     [Fact]
     public async Task GetImage_WithUnknownId_Returns404()
     {
@@ -388,7 +370,6 @@ public class ProductImagesTests
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
-
 
 
     [Fact]
@@ -423,7 +404,6 @@ public class ProductImagesTests
     }
 
 
-
     [Fact]
     public async Task StorefrontProductList_IncludesEachProductsPrimaryImageFirst()
     {
@@ -455,11 +435,9 @@ public class ProductImagesTests
             product.Images.Select(image => image.Id).ToList());
         Assert.Equal(new[] { 0, 1 }, product.Images.Select(image => image.SortOrder).ToList());
 
-
         Assert.Equal(PngBytes, await GetImageBytesAsync(product.Images[0].Url));
         Assert.Equal(JpegBytes, await GetImageBytesAsync(product.Images[1].Url));
     }
-
 
 
     private static ProductImageInputDto NewImage(byte[] data, string contentType) => new()
@@ -494,10 +472,6 @@ public class ProductImagesTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<ProductDetailDto>(JsonOptions))!;
     }
-
-
-
-
 
     private async Task<HttpResponseMessage> PutImagesAsync(Guid productId, List<ProductImageInputDto>? images)
     {
@@ -538,7 +512,6 @@ public class ProductImagesTests
             .WithUser(ManagerUserId, "imagesmanager", "Manager123!", "Image Manager", UserRole.Manager, StoreId)
             .WithUser(CashierUserId, "imagescashier", "Test123!", "Image Cashier", UserRole.Cashier, StoreId)
             .WithCategory(CategoryId, "Image Category")
-
             .WithProduct(StorefrontProductId, "IMG-STOREFRONT", "Storefront Image Product", UnitType.Unit, 0.21m, CategoryId, ownerStoreId: StoreId)
             .WithStoreProduct(StoreId, StorefrontProductId)
             .WithInventory(StoreId, StorefrontProductId, stock: 5m)
@@ -547,9 +520,6 @@ public class ProductImagesTests
             .WithProductImage(StorefrontSecondaryImageId, StorefrontProductId, JpegBytes, JpegContentType, sortOrder: 1)
             .SaveAsync(_fixture.ConnectionString);
     }
-
-
-
 
     private static string GenerateTestToken(Guid userId, string role, Guid? storeId = null)
     {

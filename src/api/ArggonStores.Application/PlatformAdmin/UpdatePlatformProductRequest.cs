@@ -1,8 +1,5 @@
 namespace ArggonStores.Application.PlatformAdmin;
 
-
-
-
 public sealed class UpdatePlatformProductRequest
 {
     public string Barcode { get; init; } = string.Empty;
@@ -11,10 +8,8 @@ public sealed class UpdatePlatformProductRequest
     public string UnitType { get; init; } = string.Empty;
     public decimal TaxRate { get; init; }
     public Guid CategoryId { get; init; }
-
     public string Reason { get; init; } = string.Empty;
 }
-
 
 public sealed class PlatformProductDto
 {
@@ -29,7 +24,6 @@ public sealed class PlatformProductDto
     public DateTime UpdatedAt { get; init; }
     public Guid AuditId { get; init; }
 }
-
 
 public sealed class PlatformAuditActor
 {

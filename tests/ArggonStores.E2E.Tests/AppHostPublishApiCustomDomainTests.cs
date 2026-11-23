@@ -4,13 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
-
-
 public sealed class AppHostPublishApiCustomDomainTests : IDisposable
 {
     private readonly string _outputPath =
@@ -44,7 +37,6 @@ public sealed class AppHostPublishApiCustomDomainTests : IDisposable
         Assert.Contains("bindingType: (api_custom_domain_certificate != '') ? 'SniEnabled' : 'Disabled'", flat);
         Assert.Contains("/managedCertificates/${api_custom_domain_certificate}", flat);
         Assert.Contains("name: 'ARGGONSTORES_API_BASE_URL' value: 'https://api.arggonstores.com'", flat);
-
         Assert.Contains("external: true", flat);
     }
 
@@ -62,8 +54,6 @@ public sealed class AppHostPublishApiCustomDomainTests : IDisposable
     [Fact]
     public async Task Publish_KeepBindingMode_KeepsTheBindingButUsesTheEndpointBaseUrl()
     {
-
-
         var flat = await PublishApiBicepAsync(
             "Parameters:api-custom-domain=api.arggonstores.com",
             "Parameters:api-custom-domain-certificate=mc-aca-env-api-arggonstores",
@@ -89,10 +79,8 @@ public sealed class AppHostPublishApiCustomDomainTests : IDisposable
     [Theory]
     [InlineData("Parameters:api-custom-domain=api.arggonstores.com")]
     [InlineData("Parameters:api-custom-domain-certificate=mc-aca-env-api-arggonstores")]
-
     [InlineData("Parameters:api-custom-domain=Api.ArggonStores.com", "Parameters:api-custom-domain-certificate=mc-1")]
     [InlineData("Parameters:api-custom-domain=api.arggonstores.com", "Parameters:api-custom-domain-certificate=bad name;x")]
-
     [InlineData("Parameters:api-custom-domain=api.arggonstores.com", "Parameters:api-custom-domain-certificate=mc-1", "Parameters:api-public-host=evil.example.com")]
     [InlineData("Parameters:api-public-host=api.ashypebble-004eaa31.brazilsouth.azurecontainerapps.io")]
     public async Task InvalidCustomDomainConfiguration_FailsBeforePublishing(params string[] config)

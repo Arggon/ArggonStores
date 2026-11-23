@@ -4,19 +4,8 @@ using ArggonStores.Domain.ValueObjects;
 
 namespace ArggonStores.Application.Stores;
 
-
-
-
-
-
-
-
 public static class ReceiptIssuerLines
 {
-
-
-
-
     public const string NonFiscalLegend = "DOCUMENTO NO VÁLIDO COMO FACTURA";
 
     public static IReadOnlyList<string> Build(Store store)

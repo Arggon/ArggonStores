@@ -10,13 +10,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
-
-
 public class RefreshTokenCleanupServiceTests
 {
     private static (TestableRefreshTokenCleanupService Service, Mock<IRefreshTokenRepository> Repository, Mock<IUnitOfWork> UnitOfWork) CreateService(
@@ -63,9 +56,6 @@ public class RefreshTokenCleanupServiceTests
         var runner = service.RunScheduleAsync(cts.Token);
         try
         {
-
-
-
             timeProvider.Advance(TimeSpan.FromSeconds(29));
 
             repository.Verify(
@@ -103,10 +93,6 @@ public class RefreshTokenCleanupServiceTests
             })
             .ReturnsAsync(0);
 
-
-
-
-
         var secondCycleCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         unitOfWork
             .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
@@ -117,11 +103,8 @@ public class RefreshTokenCleanupServiceTests
         var runner = service.RunScheduleAsync(cts.Token);
         try
         {
-
-
             timeProvider.Advance(TimeSpan.FromMilliseconds(10));
             await firstCycleRan.Task.WaitAsync(TimeSpan.FromSeconds(5));
-
 
             timeProvider.Advance(TimeSpan.FromMilliseconds(50));
             await secondCycleCompleted.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -137,13 +120,6 @@ public class RefreshTokenCleanupServiceTests
             await runner;
         }
     }
-
-
-
-
-
-
-
 
     private sealed class TestableRefreshTokenCleanupService(
         IServiceScopeFactory scopeFactory,

@@ -5,20 +5,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class MakeEcommerceCartStoreIdRequired : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-
-
-
-
-
-
-
-
             migrationBuilder.Sql(
                 """
                 DELETE FROM "EcommerceCarts"
@@ -34,7 +24,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 oldType: "uuid",
                 oldNullable: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

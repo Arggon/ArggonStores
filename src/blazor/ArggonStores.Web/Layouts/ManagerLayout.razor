@@ -14,11 +14,6 @@
 <div id="layout-manager" class="@@container flex flex-col h-screen bg-surface overflow-hidden">
     <header class="h-12 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
         <div class="flex items-center gap-2.5">
-
-
-
-
-
             <button class="flex @@3xl:hidden p-1.5 rounded-lg hover:bg-chrome-dark-hover text-white transition-colors" type="button"
                     aria-label="Menú de navegación"
                     aria-controls="manager-mobile-nav"
@@ -80,8 +75,6 @@
     }
     else if (StoreAccess.SubscriptionsEnabled && Receptor.HasPendingFailure && !Receptor.SavedAfterFailure && !IsInventorySubscriptionPage)
     {
-
-
         <div class="bg-error-container text-on-surface px-4 py-2 text-sm flex flex-wrap items-center gap-2 min-w-0" role="status" data-testid="receptor-layout-banner">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">error</span>
             <p class="flex-1 min-w-0 [overflow-wrap:anywhere]">@ReceptorCopy.LayoutBanner</p>
@@ -92,26 +85,8 @@
     <div class="flex flex-1 overflow-hidden relative">
         @if (mobileSidebarOpen)
         {
-
-
             <div class="fixed inset-0 z-40 bg-black/50 @@3xl:hidden" aria-hidden="true" data-testid="manager-drawer-backdrop" @onclick="CloseMobileSidebar"></div>
         }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
         <aside id="manager-mobile-nav" @ref="_drawerRef" tabindex="-1"
                role="@(mobileSidebarOpen ? "dialog" : null)"
@@ -176,7 +151,6 @@
 @code {
     private bool mobileSidebarOpen = false;
 
-
     private bool IsInventorySubscriptionPage
     {
         get
@@ -190,15 +164,6 @@
     private string? _storeSubdomain;
     private bool _storeLoadFailed;
     private IAsyncDisposable? _escapeHandle;
-
-
-
-
-
-
-
-
-
 
     private ElementReference _drawerRef;
     private IJSObjectReference? _drawerInterop;
@@ -217,13 +182,9 @@
 
     private List<NavItem> BuildNavItems()
     {
-
-
-
         var browse = StoreAccess.CanBrowseStorefront;
         var pos = StoreAccess.CanCreatePosSale;
         var billingOrBrowse = StoreAccess.CanUseBilling || browse;
-
         return
         [
             new() { Icon = "dashboard", Label = "Panel", To = "/inventory", Disabled = !browse },
@@ -265,23 +226,17 @@
     protected override async Task OnInitializedAsync()
     {
         await StoreAccess.EnsureLoadedAsync();
-
         if (_disposed)
         {
             return;
         }
 
-
-
         StoreAccess.OnChange += OnStoreAccessChanged;
         Receptor.Changed += OnStoreAccessChanged;
         if (StoreAccess.SubscriptionsEnabled && StoreAccess.CanUseBilling)
         {
-
             _ = Receptor.EnsureProfileAsync();
         }
-
-
 
         _escapeHandle = await KeyboardShortcutService.RegisterAsync(
             new KeyBinding("Escape"),
@@ -314,10 +269,6 @@
         await BarcodeScanService.StartListeningAsync();
     }
 
-
-
-
-
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
@@ -326,9 +277,6 @@
         }
         await SyncDrawerSemanticsAsync();
     }
-
-
-
 
     private async Task SyncDrawerSemanticsAsync()
     {
@@ -362,10 +310,6 @@
         }
     }
 
-
-
-
-
     private async Task LoadStoreSubdomainAsync()
     {
         try
@@ -389,13 +333,10 @@
         {
             try
             {
-
-
                 await _drawerInterop.InvokeVoidAsync("deactivateDialog", _drawerRef);
             }
             catch (JSDisconnectedException)
             {
-
             }
             _drawerActivated = false;
         }
@@ -407,7 +348,6 @@
             }
             catch (JSDisconnectedException)
             {
-
             }
             _drawerInterop = null;
         }
@@ -428,13 +368,6 @@
         return longestMatch?.To == to;
     }
 
-
-
-
-
-
-
-
     private void OnStoreAccessChanged()
     {
         _ = InvokeAsync(StateHasChanged);
@@ -449,10 +382,6 @@
             NavigateToLoginOnce();
         }
     }
-
-
-
-
 
     private bool _redirectedToLogin;
 
@@ -470,8 +399,6 @@
     private async Task Logout()
     {
         await AuthState.Logout();
-
-
 
         NavigateToLoginOnce();
     }

@@ -4,11 +4,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Common;
 
-
-
-
-
-
 public static class StorefrontTestFixtures
 {
     private const string WeightInputSelector = "#storefront-weight-input";
@@ -30,21 +25,8 @@ public static class StorefrontTestFixtures
         };
     }
 
-
-
-
-
-
-
-
     public static StorefrontProductDto MakeProduct(string name) =>
         MakeProduct(null, name);
-
-
-
-
-
-
 
     public static StorefrontProductDto MakeStorefrontProduct(
         Guid? id = null,
@@ -83,15 +65,6 @@ public static class StorefrontTestFixtures
         };
     }
 
-
-
-
-
-
-
-
-
-
     public static CartItem MakePosItem(
         Guid? id = null,
         string name = "Test Product",
@@ -120,58 +93,20 @@ public static class StorefrontTestFixtures
         };
     }
 
-
-
-
-
-
-
-
     public static StorefrontCategoryDto MakeCategory(Guid? id = null, string name = "Frutas") =>
         new() { Id = id ?? Guid.NewGuid(), Name = name };
-
-
-
-
-
-
-
 
     public static void EnterWeight<T>(IRenderedComponent<T> cut, string weight)
         where T : IComponent =>
         cut.Find(WeightInputSelector).Change(weight);
 
-
-
-
-
-
-
     public static IElement CheckoutButton<T>(IRenderedComponent<T> cut)
         where T : IComponent =>
         cut.Find(CheckoutButtonSelector);
 
-
-
-
-
     public static void ClickCheckoutButton<T>(IRenderedComponent<T> cut)
         where T : IComponent =>
         cut.Find(CheckoutButtonSelector).Click();
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     public static Mock<IStorefrontCartState> CreateCartState(
         List<CartItem> tracked,
@@ -185,15 +120,12 @@ public static class StorefrontTestFixtures
         cartState.Setup(c => c.GetSubTotal()).Returns(SubTotal);
         cartState.Setup(c => c.GetTaxTotal()).Returns(TaxTotal);
         cartState.Setup(c => c.GetTotal()).Returns(() => SubTotal() + TaxTotal());
-
-
         cartState.Setup(c => c.AreTaxesEnabled).Returns(true);
         cartState.Setup(c => c.GetEffectiveLineAmount(It.IsAny<CartItem>()))
             .Returns<CartItem>(item => item.UnitPrice * item.Quantity * (1 + item.TaxRate));
 
         if (options.HasFlag(CartStateMockOptions.UpdateQuantitySemantics))
         {
-
             cartState.Setup(c => c.UpdateQuantity(It.IsAny<Guid>(), It.IsAny<decimal>()))
                 .Callback<Guid, decimal>((productId, quantity) =>
                 {
@@ -211,8 +143,6 @@ public static class StorefrontTestFixtures
 
         if (options.HasFlag(CartStateMockOptions.RemoveItemSemantics))
         {
-
-
             cartState.Setup(c => c.RemoveItem(It.IsAny<Guid>()))
                 .Callback<Guid>(productId =>
                 {
@@ -228,10 +158,6 @@ public static class StorefrontTestFixtures
 
         if (options.HasFlag(CartStateMockOptions.AddItemSemantics))
         {
-
-
-
-
             cartState.Setup(c => c.AddItem(It.IsAny<StorefrontProductDto>()))
                 .Callback<StorefrontProductDto>(p =>
                 {
@@ -278,27 +204,16 @@ public static class StorefrontTestFixtures
     }
 }
 
-
-
-
-
-
-
 [Flags]
 public enum CartStateMockOptions
 {
-
     None = 0,
-
 
     UpdateQuantitySemantics = 1 << 0,
 
-
     RemoveItemSemantics = 1 << 1,
 
-
     AddItemSemantics = 1 << 2,
-
 
     Default = UpdateQuantitySemantics | RemoveItemSemantics | AddItemSemantics
 }

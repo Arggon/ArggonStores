@@ -1,18 +1,4 @@
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 @if (string.IsNullOrEmpty(Href))
 {
     @CardContent
@@ -25,14 +11,8 @@ else
 }
 
 @code {
-
     private RenderFragment CardContent => @<Card Radius="card" Hover="false" Class="h-full p-5 sm:p-8 border-none">
         <article data-testid="storefront-product-@Product.Id" class="h-full">
-
-
-
-
-
             <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
                  data-testid="storefront-product-media-@Product.Id">
                 @if (PrimaryImage is not null)
@@ -55,8 +35,6 @@ else
             {
                 <p class="text-sm text-on-surface-variant">@Product.Description</p>
             }
-
-
             @if (Product.Perishable)
             {
                 <p data-testid="storefront-perishable-@Product.Id"
@@ -68,20 +46,10 @@ else
             <p class="text-sm font-medium @(Product.InStock ? "text-primary" : "text-on-surface-variant")" data-testid="storefront-stock-@Product.Id">
                 @StorefrontStockLabel.For(Product.InStock ? Product.AvailableStock : 0, Product.UnitType)
             </p>
-
-
-
-
-
-
-
             <div class="mt-4 flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <span class="min-w-0 max-w-full text-xl font-bold font-headline text-primary"><span class="whitespace-nowrap">@FormatMoney(StorefrontPricing.FinalPrice(Product.Price, Product.TaxRate, TaxesEnabled), CurrencySymbol)</span><wbr />/@GetUnitLabel(Product.UnitType)</span>
                 @if (Product.InStock)
                 {
-
-
-
                     <span class="w-full min-w-0 max-w-full sm:w-auto" @onclick:stopPropagation @onclick:preventDefault>
                         <Button Variant="primary" class="w-full max-w-full whitespace-normal max-sm:px-3 sm:w-auto" data-testid="@($"storefront-add-{Product.Id}")" OnClick="() => OnAddToCart.InvokeAsync(Product)">
                             <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>

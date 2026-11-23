@@ -22,12 +22,6 @@ public class WebhookEventRepository : IWebhookEventRepository
 
     public async Task<bool> AddAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
     {
-
-
-
-
-
-
         if (webhookEvent.StoreId is Guid storeId)
         {
             var provider = webhookEvent.Provider;
@@ -88,9 +82,6 @@ public class WebhookEventRepository : IWebhookEventRepository
                 return WebhookRequeueResult.Coalesced;
             }
 
-
-
-
             var atCap = stored.RequeueCount >= _requeueOptions.MaxRequeuesPerEvent;
             var interval = atCap ? _requeueOptions.CappedInterval : _requeueOptions.Cooldown;
             var nextCount = atCap ? stored.RequeueCount : stored.RequeueCount + 1;
@@ -112,7 +103,6 @@ public class WebhookEventRepository : IWebhookEventRepository
             WebhookRequeueResult result;
             if (status == WebhookEventStatus.Processing)
             {
-
                 affected = await guarded.ExecuteUpdateAsync(
                     setters => setters
                         .SetProperty(we => we.RequeueRequested, true)
@@ -144,7 +134,6 @@ public class WebhookEventRepository : IWebhookEventRepository
             {
                 return result;
             }
-
 
         }
 
@@ -204,12 +193,6 @@ public class WebhookEventRepository : IWebhookEventRepository
 
     public async Task<bool> SaveOutcomeAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
     {
-
-
-
-
-
-
         var claimed = webhookEvent.ClaimedLeaseUntil;
         if (claimed is null)
         {
@@ -224,17 +207,11 @@ public class WebhookEventRepository : IWebhookEventRepository
         var updatedAt = webhookEvent.UpdatedAt;
         var processedAt = webhookEvent.ProcessedAt;
 
-
-
-
         var requeue = status == WebhookEventStatus.Processed;
         var saveNow = DateTime.UtcNow;
         DateTime? requeueAt = WebhookEvent.TruncateToMicroseconds(saveNow.Add(_requeueOptions.Cooldown));
         DateTime? cappedRequeueAt = WebhookEvent.TruncateToMicroseconds(saveNow.Add(_requeueOptions.CappedInterval));
         var maxRequeues = _requeueOptions.MaxRequeuesPerEvent;
-
-
-
 
         var stateChanged = webhookEvent.ProviderStateChanged;
         var providerState = webhookEvent.LastProviderState;
@@ -259,8 +236,6 @@ public class WebhookEventRepository : IWebhookEventRepository
                     .SetProperty(we => we.LastProviderState, we => providerState ?? we.LastProviderState),
                 cancellationToken);
 
-
-
         var entry = _context.Entry(webhookEvent);
         if (entry.State != EntityState.Detached)
         {
@@ -272,7 +247,6 @@ public class WebhookEventRepository : IWebhookEventRepository
 
     public async Task<IReadOnlyList<WebhookEvent>> ListFailedAsync(Guid storeId, int take, CancellationToken cancellationToken = default)
     {
-
         return await _context.WebhookEvents
             .AsNoTracking()
             .Where(we => we.Status == WebhookEventStatus.Failed && we.StoreId == storeId)
@@ -283,7 +257,6 @@ public class WebhookEventRepository : IWebhookEventRepository
 
     public async Task<WebhookEvent?> GetByIdForStoreAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default)
     {
-
         return await _context.WebhookEvents
             .SingleOrDefaultAsync(we => we.Id == id && we.StoreId == storeId, cancellationToken);
     }
@@ -319,13 +292,9 @@ public class WebhookEventRepository : IWebhookEventRepository
         if (string.IsNullOrWhiteSpace(rawPayload))
             throw new ArgumentException("Raw payload is required.", nameof(rawPayload));
 
-
         const string provider = "MercadoPago.Subscription";
         var id = Guid.NewGuid();
         var reference = providerReference.Trim();
-
-
-
         var rows = await _context.Database.ExecuteSqlInterpolatedAsync(
             $"""
             INSERT INTO "WebhookEvents" ("Id", "Provider", "ProviderReference", "StoreId", "RawPayload", "Status", "RetryCount", "RequeueCount", "CreatedAt")

@@ -1,54 +1,4 @@
 #!/usr/bin/env bash
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 set -euo pipefail
 set +x
 
@@ -63,8 +13,6 @@ AZ="${AZ:-az}"
 : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
 PG_SERVER="${PG_SERVER:-postgres-cl-arggonstores}"
 PG_DATABASE="${PG_DATABASE:-stores}"
-
-
 if ! [[ "$PG_SERVER" =~ ^[a-z0-9-]+$ ]]; then
   echo "##vso[task.logissue type=error]PG_SERVER is invalid: use the Azure server name (lowercase letters, digits, '-')." >&2
   exit 2
@@ -95,15 +43,9 @@ if [ -n "$MIGRATION_TARGET" ]; then
     exit 2
   fi
 fi
-
-
-
-
 neutralize() { sed -u 's/##\([vV][sS][oO]\)/#~#\1/g; s/##\[/#~#[/g'; }
 
 mask() { if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setsecret]$1"; fi; }
-
-
 
 prod_connection() {
   local token oid user
@@ -123,12 +65,8 @@ prod_connection() {
   echo "Postgres Entra sign-in as $user on $PG_SERVER/$PG_DATABASE (lock_timeout=$MIGRATION_LOCK_TIMEOUT, command timeout ${MIGRATION_COMMAND_TIMEOUT}s; 0 = none)" | neutralize
   local conn="Host=$PG_SERVER.postgres.database.azure.com;Port=5432;Database=$PG_DATABASE;Username=$user;Password=$token;SSL Mode=Require;Command Timeout=$MIGRATION_COMMAND_TIMEOUT;Options=-c lock_timeout=$MIGRATION_LOCK_TIMEOUT"
   mask "$conn"
-
-
   export ConnectionStrings__DefaultConnection="$conn"
 }
-
-
 
 expected_last_migration() {
   find "$EF_PROJECT/Migrations" -maxdepth 1 -name '[0-9]*_*.cs' ! -name '*.Designer.cs' -printf '%f\n' 2>/dev/null \
@@ -137,14 +75,8 @@ expected_last_migration() {
 
 "$DOTNET" tool restore >/dev/null
 
-
-
-
-
 echo "== Restore packages for EF project and startup ($EF_STARTUP)"
 "$DOTNET" restore "$EF_STARTUP" --verbosity minimal
-
-
 
 read_history() {
   local out rc
@@ -153,9 +85,6 @@ read_history() {
   "$DOTNET" ef migrations list -p "$EF_PROJECT" -s "$EF_STARTUP" --no-color >"$out" 2>&1
   rc=$?
   set -e
-
-
-
   if [ "$rc" -ne 0 ] || grep -qiE 'Pending status not shown|unable to connect|error occurred (while )?accessing the database|could not connect' "$out"; then
     rm -f "$out"; echo "##vso[task.logissue type=error]Could not read applied migrations from prod (EF migrations list exit $rc)." >&2; exit 1
   fi
@@ -169,7 +98,6 @@ if [ "$mode" = "verify" ]; then
   prod_connection
   read_history
   if [ -n "$MIGRATION_TARGET" ]; then
-
     pending="$(grep '(Pending)' <<<"$ids" | sed 's/ (Pending)$//' | awk -v t="$MIGRATION_TARGET" '$0 <= t' | grep -c . || true)"
     later="$(grep '(Pending)' <<<"$ids" | sed 's/ (Pending)$//' | awk -v t="$MIGRATION_TARGET" '$0 > t' | grep -c . || true)"
     echo "Expected last migration (target):      $MIGRATION_TARGET"
@@ -198,12 +126,7 @@ if [ "$mode" = "verify" ]; then
 fi
 
 if [ "$mode" = "list" ]; then
-
-
-
-
   exp_pending=""; exp_applied=""; exp_src=""; exp_waves=""
-
   for v in EXPECTED_PENDING EXPECTED_LAST_APPLIED EXPECTED_PENDING_FILE; do
     case "${!v:-}" in '$('*')') printf -v "$v" '%s' "" ;; esac
   done
@@ -211,11 +134,9 @@ if [ "$mode" = "list" ]; then
   [ -n "$EXPECTED_PENDING_FILE" ] || { [ ! -f release/expected-pending.txt ] || EXPECTED_PENDING_FILE=release/expected-pending.txt; }
   if [ -n "${EXPECTED_PENDING:-}" ]; then
     exp_pending="$(tr -s ' \t' '\n\n' <<<"$EXPECTED_PENDING" | sed '/^$/d')"; exp_src="EXPECTED_PENDING"
-
     exp_waves="$(sed -n 's/^wave://p' <<<"$exp_pending")"; exp_pending="$(grep -v '^wave:' <<<"$exp_pending" || true)"
   elif [ -n "$EXPECTED_PENDING_FILE" ]; then
     [ -f "$EXPECTED_PENDING_FILE" ] || { echo "##vso[task.logissue type=error]EXPECTED_PENDING_FILE does not exist." >&2; exit 2; }
-
     exp_pending="$(sed 's/#.*//; s/[[:space:]]*$//; s/^[[:space:]]*//' "$EXPECTED_PENDING_FILE" | grep -v '^applied:' | grep -v '^wave:' | sed '/^$/d' || true)"
     exp_waves="$(sed 's/#.*//; s/[[:space:]]*$//; s/^[[:space:]]*//' "$EXPECTED_PENDING_FILE" | sed -n 's/^wave:[[:space:]]*//p')"
     exp_applied="$(sed -n 's/^[[:space:]]*applied:[[:space:]]*\([^[:space:]#]*\).*/\1/p' "$EXPECTED_PENDING_FILE" | tail -n 1)"
@@ -226,9 +147,6 @@ if [ "$mode" = "list" ]; then
   for id in $exp_pending $exp_applied $exp_waves; do
     [[ "$id" =~ $idre ]] || { echo "##vso[task.logissue type=error]Expected migration list is invalid: IDs look like 20261022142715_Name (digits, '_', letters)." >&2; exit 2; }
   done
-
-
-
   wave=""
   if [ -n "$MIGRATION_TARGET" ] && [ -z "$exp_src" ]; then
     echo "##vso[task.logissue type=error]A target run (migrateOnly + migrationTarget) needs the release's expected pending list: set EXPECTED_PENDING and EXPECTED_LAST_APPLIED at queue time, or commit release/expected-pending.txt. Deploy stopped before sign-in." >&2
@@ -240,8 +158,6 @@ if [ "$mode" = "list" ]; then
     exp_full="$(printf '%s\n' "$exp_applied" $exp_pending)"
     LC_ALL=C sort -C -u <<<"$exp_full" || { echo "##vso[task.logissue type=error]Expected migration list is invalid for a target run: the head and IDs must be unique and in ascending order." >&2; exit 2; }
     grep -qxF -- "$MIGRATION_TARGET" <<<"$exp_pending" || { echo "##vso[task.logissue type=error]MIGRATION_TARGET is not in the release's expected pending list ($exp_src); deploy stopped." >&2; exit 2; }
-
-
     [ -n "$exp_waves" ] || { echo "##vso[task.logissue type=error]A target run's expected list needs its wave boundaries ('wave: <id>' lines, or 'wave:<id>' tokens in EXPECTED_PENDING); deploy stopped before sign-in." >&2; exit 2; }
     LC_ALL=C sort -C -u <<<"$exp_waves" || { echo "##vso[task.logissue type=error]Wave boundaries must be unique and in ascending order." >&2; exit 2; }
     while read -r w; do grep -qxF -- "$w" <<<"$exp_pending" || { echo "##vso[task.logissue type=error]A wave boundary is not on the expected pending list; deploy stopped." >&2; exit 2; }; done <<<"$exp_waves"
@@ -259,8 +175,6 @@ if [ "$mode" = "list" ]; then
   rc=${PIPESTATUS[0]}
   set -e
   [ "$rc" -eq 0 ] || { echo "##vso[task.logissue type=error]EF migrations list failed (exit $rc)." >&2; exit 1; }
-
-
   if grep -qE 'Pending status not shown|An error occurred while accessing the database' "$llog"; then
     echo "##vso[task.logissue type=error]EF could not read the prod migration history (database unreachable or sign-in failed); the pending list is unknown. Deploy stopped." >&2
     exit 1
@@ -273,20 +187,14 @@ if [ "$mode" = "list" ]; then
   fi
   bad=0
   if [ -n "$wave" ]; then
-
-
     start="$(grep -nxF -- "${got_applied:-none}" <<<"$exp_full" | head -n 1 | cut -d: -f1 || true)"
     tpos="$(grep -nxF -- "$MIGRATION_TARGET" <<<"$exp_full" | head -n 1 | cut -d: -f1)"
     spos="$(grep -nxF -- "$wave_start" <<<"$exp_full" | head -n 1 | cut -d: -f1)"
-
-
     if [ -n "$start" ] && [ "$start" -lt "$spos" ]; then
       echo "Prod last applied ${got_applied}; this target's wave starts after $wave_start (target $MIGRATION_TARGET)." | neutralize
       echo "##vso[task.logissue type=error]MIGRATION_TARGET skips a wave: prod has not reached $wave_start yet. Queue the next wave boundary only; nothing applied." >&2
       exit 2
     fi
-
-
     resumed=""; [ -z "$start" ] || [ "$start" -le "$spos" ] || [ "$start" -ge "$tpos" ] || resumed=1
     if [ -z "$start" ] || [ "$start" -ge "$tpos" ]; then
       bad=1; exp_pending="$(tail -n +2 <<<"$exp_full")"
@@ -323,7 +231,6 @@ fi
 if [ -n "${EF_BUNDLE_DIR:-}" ]; then dir="$EF_BUNDLE_DIR"; else dir="$(mktemp -d)"; trap 'rm -rf "$dir"' EXIT; fi
 bundle="$dir/efbundle"
 echo "== Build EF migrations bundle (self-contained linux-x64)"
-
 ConnectionStrings__DefaultConnection="Host=build.invalid;Database=stores" "$DOTNET" ef migrations bundle -p "$EF_PROJECT" -s "$EF_STARTUP" \
   --self-contained -r linux-x64 --configuration Release -o "$bundle" --force --no-color
 [ -x "$bundle" ] || { echo "EF bundle was not produced at $bundle" >&2; exit 1; }
@@ -332,8 +239,6 @@ echo "== Apply EF migrations bundle to prod${MIGRATION_TARGET:+ (up to target $M
 prod_connection
 target_arg=()
 if [ -n "$MIGRATION_TARGET" ]; then
-
-
   read_history
   if ! grep -qxF "$MIGRATION_TARGET (Pending)" <<<"$ids" && [ "$last_applied" != "$MIGRATION_TARGET" ]; then
     echo "##vso[task.logissue type=error]MIGRATION_TARGET is already applied and later migrations are applied too: applying it would roll prod back. Nothing applied." >&2
@@ -341,9 +246,6 @@ if [ -n "$MIGRATION_TARGET" ]; then
   fi
   target_arg=("$MIGRATION_TARGET")
 fi
-
-
-
 blog="$dir/bundle.log"
 set +e
 "$bundle" "${target_arg[@]}" --no-color 2>&1 | neutralize | tee "$blog"

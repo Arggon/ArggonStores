@@ -5,10 +5,6 @@ using ArggonStores.Tests.Common;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-
-
-
-
 public class ArcaWsaaClientTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 12, 15, 0, 0, TimeSpan.Zero);

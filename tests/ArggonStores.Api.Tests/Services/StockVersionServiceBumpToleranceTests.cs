@@ -7,21 +7,9 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
-
-
 public class StockVersionServiceBumpToleranceTests
 {
     private static readonly Guid StoreId = Guid.NewGuid();
-
-
-
-
-
 
     private sealed class FailingWriteDistributedCache : IDistributedCache
     {
@@ -56,8 +44,6 @@ public class StockVersionServiceBumpToleranceTests
     {
         var failingCache = new FailingWriteDistributedCache();
         var service = new StockVersionService(failingCache);
-
-
 
         await service.BumpAsync(StoreId);
 

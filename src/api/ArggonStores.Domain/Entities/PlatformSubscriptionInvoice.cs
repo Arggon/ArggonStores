@@ -5,12 +5,6 @@ using ArggonStores.Domain.Fiscal;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
-
 public sealed class PlatformSubscriptionInvoice : ITenantScoped
 {
     private PlatformSubscriptionInvoice()
@@ -24,13 +18,11 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     public Guid SubscriptionInvoiceHookId { get; private set; }
     public string AuthorizedPaymentId { get; private set; } = string.Empty;
     public Guid IssuerId { get; private set; }
-
     public string Environment { get; private set; } = string.Empty;
     public string ReceiverDocTipo { get; private set; } = string.Empty;
     public string ReceiverDocNro { get; private set; } = string.Empty;
     public string ReceiverName { get; private set; } = string.Empty;
     public string ReceiverIvaCondition { get; private set; } = string.Empty;
-
     public int? CondicionIvaReceptorId { get; private set; }
     public int? CbteTipo { get; private set; }
     public int? PtoVta { get; private set; }
@@ -45,23 +37,17 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     public string? PdfBlobUri { get; private set; }
     public string? ArcaResultCode { get; private set; }
     public string? Observations { get; private set; }
-
     public string? ArcaRequestXml { get; private set; }
-
     public string? ArcaResponseXml { get; private set; }
-
     public DateTime? LastConsultedAt { get; private set; }
-
     public string? LastConsultResponseXml { get; private set; }
     public PlatformSubscriptionInvoiceStatus Status { get; private set; }
-
     public string IssuingMode { get; private set; } = string.Empty;
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
     public bool LegalHold { get; private set; }
     public DateOnly FiscalYearEnd { get; private set; }
     public DateOnly RetainUntil { get; private set; }
-
     public decimal CreditedAmountArs { get; private set; }
 
     public decimal RemainingBalanceArs => AmountArs - CreditedAmountArs;
@@ -137,14 +123,12 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         };
     }
 
-
     public void SnapshotReceptorConditionId(int condicionIvaReceptorId)
     {
         if (condicionIvaReceptorId <= 0)
             throw new DomainValidationException("CondicionIvaReceptorId must be positive.");
         CondicionIvaReceptorId = condicionIvaReceptorId;
     }
-
 
     public void AssignNumber(int cbteTipo, int ptoVta, long cbteNro, DateTime utcNow)
     {
@@ -163,7 +147,6 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-
     public void MarkUnknown(string? observations, DateTime utcNow)
     {
         if (Status != PlatformSubscriptionInvoiceStatus.Requesting)
@@ -175,7 +158,6 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-
     public void RecordFeCompConsultar(string? consultResponseXml, DateTime utcNow)
     {
         if (Status is not (PlatformSubscriptionInvoiceStatus.Unknown or PlatformSubscriptionInvoiceStatus.Requesting))
@@ -183,16 +165,10 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         if (CbteNro is null)
             throw new DomainValidationException("FECompConsultar requires CbteNro.");
         LastConsultedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-
-
         if (ArcaXmlSanitizer.TrySanitizeForStore(consultResponseXml, out var sanitized))
             LastConsultResponseXml = sanitized;
         UpdatedAt = LastConsultedAt.Value;
     }
-
-
-
-
 
     public void MarkRejected(
         string? arcaResultCode,
@@ -222,14 +198,12 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
                 $"Credit amount {amountArs} exceeds remaining balance {RemainingBalanceArs}.");
     }
 
-
     public void RecordCredit(decimal amountArs, DateTime utcNow)
     {
         AssertCanIssueCredit(amountArs);
         CreditedAmountArs += amountArs;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
-
 
     public void MarkAuthorized(
         string cae,

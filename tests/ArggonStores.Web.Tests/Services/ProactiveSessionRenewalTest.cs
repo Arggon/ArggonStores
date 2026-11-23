@@ -12,13 +12,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
 public class ProactiveSessionRenewalTest : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -81,9 +74,6 @@ public class ProactiveSessionRenewalTest : IDisposable
     [Fact]
     public async Task TimerFire_RefreshesSessionWithoutAny401()
     {
-
-
-
         ((IAuthStateTokenMutator)_authState).SetTokens("access-1", "stale-head");
         SeedPersistedRefreshToken("head-1");
 
@@ -96,7 +86,6 @@ public class ProactiveSessionRenewalTest : IDisposable
         Assert.Contains("head-1", _refreshHandler.RequestBodies[0]);
         Assert.Equal("new-access", _authState.AccessToken);
         Assert.Equal("new-refresh", _authState.RefreshToken);
-
         Assert.Equal("new-refresh", _localStorage.Storage[AuthState.RefreshTokenStorageKey]);
     }
 
@@ -105,9 +94,6 @@ public class ProactiveSessionRenewalTest : IDisposable
     {
         await _authState.InitializeAsync();
         Assert.False(_authState.IsAuthenticated);
-
-
-
 
         SeedPersistedRefreshToken("tab-a-head");
         _broadcastChannel.Raise(b => b.OnMessage += null, "logged-in");
@@ -130,8 +116,6 @@ public class ProactiveSessionRenewalTest : IDisposable
 
         _broadcastChannel.Raise(b => b.OnMessage += null, "logged-in");
 
-
-
         Assert.Equal(0, signals);
         Assert.Empty(_refreshHandler.Requests);
     }
@@ -146,8 +130,6 @@ public class ProactiveSessionRenewalTest : IDisposable
 
         _broadcastChannel.Raise(b => b.OnMessage += null, "logged-in");
 
-
-
         Assert.Equal(0, signals);
         Assert.Empty(_refreshHandler.Requests);
         Assert.Equal("own-access", _authState.AccessToken);
@@ -156,28 +138,17 @@ public class ProactiveSessionRenewalTest : IDisposable
     [Fact]
     public async Task BootRestore_ConcurrentCrossTabLogin_PostsThePersistedHeadOnce()
     {
-
-
-
-
-
-
         SeedPersistedRefreshToken("boot-head");
         _refreshHandler.GateFirstRequest();
 
         var boot = _authState.InitializeAsync();
         await _refreshHandler.WaitForRequestEnteredAsync();
 
-
-
-
         _broadcastChannel.Raise(b => b.OnMessage += null, "logged-in");
         _refreshHandler.ReleaseRequest();
 
         await boot;
         await WaitUntil.WaitUntilAsync(() => _authState.IsAuthenticated, description: "boot restore completes authenticated");
-
-
 
         var request = Assert.Single(_refreshHandler.Requests);
         Assert.Equal("/api/auth/refresh", request.RequestUri?.PathAndQuery);
@@ -196,15 +167,8 @@ public class ProactiveSessionRenewalTest : IDisposable
 
     private void SeedPersistedRefreshToken(string token)
     {
-
         _ = _localStorage.HandleSetItem(new object?[] { AuthState.RefreshTokenStorageKey, token });
     }
-
-
-
-
-
-
 
     private sealed class RecordingRefreshHandler : HttpMessageHandler
     {
@@ -215,7 +179,6 @@ public class ProactiveSessionRenewalTest : IDisposable
 
         public List<HttpRequestMessage> Requests { get; } = new();
         public List<string?> RequestBodies { get; } = new();
-
 
         public void GateFirstRequest() => _gateArmed = true;
 

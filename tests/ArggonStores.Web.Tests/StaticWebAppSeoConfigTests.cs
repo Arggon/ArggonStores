@@ -2,13 +2,6 @@ using System.Text.Json;
 
 namespace ArggonStores.Web.Tests;
 
-
-
-
-
-
-
-
 public class StaticWebAppSeoConfigTests
 {
     private static JsonElement LoadConfig()

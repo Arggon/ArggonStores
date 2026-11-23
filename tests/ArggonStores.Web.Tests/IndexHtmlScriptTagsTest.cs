@@ -2,17 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Web.Tests;
 
-
-
-
-
-
-
-
-
-
-
-
 public class IndexHtmlScriptTagsTest
 {
     private static readonly Regex ScriptTagRegex = new(
@@ -23,17 +12,12 @@ public class IndexHtmlScriptTagsTest
         """^export\s""",
         RegexOptions.Compiled | RegexOptions.Multiline);
 
-
-
-
     private static readonly Regex ModuleTypeRegex = new(
         "\\btype=\"module\"",
         RegexOptions.Compiled);
 
     private static string LoadWebRoot()
     {
-
-
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ArggonStores.slnx")))
         {
@@ -60,7 +44,6 @@ public class IndexHtmlScriptTagsTest
 
         foreach (var (src, attributes) in tags)
         {
-
             var pathPart = src.Split('?', 2)[0].Split('#', 2)[0];
             var jsPath = Path.Combine(webRoot, pathPart.Replace('/', Path.DirectorySeparatorChar));
             Assert.True(File.Exists(jsPath), $"index.html references missing file {src}");
@@ -104,10 +87,6 @@ public class IndexHtmlScriptTagsTest
     [Fact]
     public void ModalDialogScript_LoadsAtStartupAsEsModule()
     {
-
-
-
-
         var webRoot = LoadWebRoot();
         var indexHtml = File.ReadAllText(Path.Combine(webRoot, "index.html"));
 

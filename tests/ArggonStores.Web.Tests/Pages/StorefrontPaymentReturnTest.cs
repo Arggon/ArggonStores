@@ -7,10 +7,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
 public class StorefrontPaymentReturnTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -56,7 +52,6 @@ public class StorefrontPaymentReturnTest : BunitContext
                 {
                     Items = items.ToList().AsReadOnly(),
                     PageSize = 24,
-
                     TotalCount = 10 * 24,
                 },
                 false, false, null, false));
@@ -69,19 +64,11 @@ public class StorefrontPaymentReturnTest : BunitContext
     private IRenderedComponent<Storefront> RenderStorefront(params StorefrontProductDto[] products)
     {
         SetupProducts(products.Length > 0 ? products : new[] { MakeProduct("Manzanas") });
-
-
-
         JSInterop.SetupVoid("sessionStorage.setItem", _ => true).SetVoidResult();
         JSInterop.SetupVoid("sessionStorage.removeItem", _ => true).SetVoidResult();
         JSInterop.SetupVoid("localStorage.removeItem", _ => true).SetVoidResult();
         return Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
     }
-
-
-
-
-
 
     [Fact]
     public void PaymentReturnQuery_WithUnresolvableOrder_ShowsNotFoundGuidance()
@@ -90,14 +77,11 @@ public class StorefrontPaymentReturnTest : BunitContext
 
         var cut = RenderStorefront();
 
-
-
         cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
         Assert.DoesNotContain("Pago confirmado", cut.Markup);
         Assert.DoesNotContain("Pedido creado", cut.Markup);
         Assert.DoesNotContain("Manzanas", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='order-confirmation-summary']"));
-
 
         Assert.Equal(
             "/marketplace/stores/mi-tienda",
@@ -106,9 +90,7 @@ public class StorefrontPaymentReturnTest : BunitContext
             "/account/orders",
             cut.Find("[data-testid='order-not-found-orders-link']").GetAttribute("href"));
 
-
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-
 
         cut.WaitForAssertion(() =>
         {
@@ -116,14 +98,6 @@ public class StorefrontPaymentReturnTest : BunitContext
             Assert.DoesNotContain("paymentStatus", Nav.Uri);
         });
     }
-
-
-
-
-
-
-
-
 
     [Theory]
     [InlineData("/?foo_orderId=abc-123")]
@@ -135,17 +109,13 @@ public class StorefrontPaymentReturnTest : BunitContext
 
         var cut = RenderStorefront();
 
-
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
         Assert.DoesNotContain("Estado del pedido", cut.Markup);
         Assert.DoesNotContain("Pedido creado", cut.Markup);
 
-
         Assert.Contains("foo_orderId=abc-123", Nav.Uri);
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
-
-
 
     [Fact]
     public void PaymentReturn_NavigatesToCleanUrl_KeepingOtherParams()
@@ -163,19 +133,11 @@ public class StorefrontPaymentReturnTest : BunitContext
             Assert.Contains("page=2", Nav.Uri);
         });
 
-
-
-
-
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(
                 Subdomain, It.IsAny<string?>(), 2, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
-
-
-
 
     [Fact]
     public void OrphanOrderIdWithoutPaymentStatus_StripsParam_NoPaymentReturnState_SingleLoad()
@@ -184,15 +146,11 @@ public class StorefrontPaymentReturnTest : BunitContext
 
         var cut = RenderStorefront();
 
-
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
         Assert.DoesNotContain("Estado del pedido", cut.Markup);
         Assert.DoesNotContain("Pedido creado", cut.Markup);
 
-
         cut.WaitForAssertion(() => Assert.DoesNotContain("orderId", Nav.Uri));
-
-
 
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(
@@ -200,8 +158,6 @@ public class StorefrontPaymentReturnTest : BunitContext
             Times.Once);
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
-
-
 
     [Fact]
     public void OrphanOrderId_StripsParam_KeepingOtherParams_SingleLoad()
@@ -225,12 +181,6 @@ public class StorefrontPaymentReturnTest : BunitContext
             Times.Once);
     }
 
-
-
-
-
-
-
     [Theory]
     [InlineData("?paymentStatus=success")]
     [InlineData("?paymentStatus=")]
@@ -241,16 +191,12 @@ public class StorefrontPaymentReturnTest : BunitContext
 
         var cut = RenderStorefront();
 
-
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
         Assert.DoesNotContain("Estado del pedido", cut.Markup);
         Assert.DoesNotContain("Pedido creado", cut.Markup);
         Assert.DoesNotContain("No encontramos este pedido", cut.Markup);
 
-
         cut.WaitForAssertion(() => Assert.DoesNotContain("paymentStatus", Nav.Uri));
-
-
 
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(
@@ -258,9 +204,6 @@ public class StorefrontPaymentReturnTest : BunitContext
             Times.Once);
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
-
-
-
 
     [Fact]
     public void OrphanPaymentStatus_StripsParam_KeepingOtherParams_SingleLoad()
@@ -284,10 +227,6 @@ public class StorefrontPaymentReturnTest : BunitContext
                 Subdomain, It.IsAny<string?>(), 2, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
-
-
-
 
     [Theory]
     [InlineData("?orderId=abc-123&paymentStatus=")]
@@ -316,9 +255,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-
-
-
     [Fact]
     public void SpaNavigationWithOrphanPaymentStatus_DoesNotEnterReturnState_StripsParam()
     {
@@ -334,17 +270,11 @@ public class StorefrontPaymentReturnTest : BunitContext
         Assert.DoesNotContain("No encontramos este pedido", cut.Markup);
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
 
-
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(
                 Subdomain, It.IsAny<string?>(), 1, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
-
-
-
-
 
     [Fact]
     public void SpaNavigationWithReturnParams_EntersPaymentReturnState_ExactlyOnce()
@@ -367,14 +297,11 @@ public class StorefrontPaymentReturnTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Estado del pedido", cut.Markup));
         Assert.DoesNotContain("Manzanas", cut.Markup);
 
-
         cut.WaitForAssertion(() =>
         {
             Assert.DoesNotContain("orderId", Nav.Uri);
             Assert.DoesNotContain("paymentStatus", Nav.Uri);
         });
-
-
 
         cut.Render();
         Assert.Contains("Estado del pedido", cut.Markup);
@@ -382,8 +309,6 @@ public class StorefrontPaymentReturnTest : BunitContext
             s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
-
 
     [Fact]
     public void PaymentReturnWithPaidStatus_KeepsOrderToken_AndStoresReceipt()
@@ -412,9 +337,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         });
     }
 
-
-
-
     [Theory]
     [InlineData("Pending")]
     [InlineData("Authorized")]
@@ -439,8 +361,6 @@ public class StorefrontPaymentReturnTest : BunitContext
 
         Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "localStorage.removeItem");
     }
-
-
 
     [Theory]
     [InlineData("Failed")]
@@ -473,10 +393,6 @@ public class StorefrontPaymentReturnTest : BunitContext
     }
 
 
-
-
-
-
     [Fact]
     public void PaymentReturn_UnknownGuidWithoutSavedToken_ShowsNotFoundGuidance()
     {
@@ -498,9 +414,6 @@ public class StorefrontPaymentReturnTest : BunitContext
             Assert.DoesNotContain("paymentStatus", Nav.Uri);
         });
     }
-
-
-
 
     [Fact]
     public void PaymentReturn_SavedTokenResolvesNoOrder_ShowsGuidanceAndLogsWarning()
@@ -532,10 +445,6 @@ public class StorefrontPaymentReturnTest : BunitContext
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Once);
     }
-
-
-
-
 
     [Fact]
     public void PaymentReturn_OrderStatusLookupThrows_ShowsGuidanceAndLogsWarning()
@@ -569,9 +478,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         cut.WaitForAssertion(() => Assert.DoesNotContain("orderId", Nav.Uri));
     }
 
-
-
-
     [Fact]
     public void PaymentReturn_ResolvedOrder_StillShowsPaidConfirmation()
     {
@@ -599,8 +505,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         Assert.Single(cut.FindAll("[data-testid='order-confirmation-summary']"));
         Assert.Contains(orderId.ToString()[..8], cut.Markup);
     }
-
-
 
     [Fact]
     public void PaymentReturn_FailedPayNowRetry_UsesStoredToken()
@@ -657,10 +561,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         Assert.Contains("Actualizar", cut.Markup);
         Assert.DoesNotContain("Pagar ahora", cut.Markup);
     }
-
-
-
-
     [Fact]
     public void PaymentReturn_StripsAllMercadoPagoReturnParams_KeepingUnrelated()
     {
@@ -703,14 +603,10 @@ public class StorefrontPaymentReturnTest : BunitContext
             Assert.DoesNotContain("site_id", Nav.Uri);
             Assert.DoesNotContain("processing_mode", Nav.Uri);
             Assert.DoesNotContain("merchant_account_id", Nav.Uri);
-
             Assert.DoesNotContain("status=", Nav.Uri);
             Assert.Contains("page=2", Nav.Uri);
         });
     }
-
-
-
 
     [Theory]
     [InlineData(null)]
@@ -747,7 +643,6 @@ public class StorefrontPaymentReturnTest : BunitContext
     }
 
 
-
     [Fact]
     public void PaymentReturn_ResolvedPending_ShowsConfirmingCopy_HidesPayNow()
     {
@@ -775,7 +670,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         Assert.DoesNotContain("Pagar ahora", cut.Markup);
         Assert.DoesNotContain("Pago confirmado", cut.Markup);
     }
-
 
     [Fact]
     public void PaymentReturn_HardRefreshOfCleanedUrl_RestoresConfirmationFromReceipt()

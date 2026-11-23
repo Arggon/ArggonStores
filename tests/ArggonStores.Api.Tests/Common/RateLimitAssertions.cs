@@ -4,11 +4,6 @@ using System.Text.Json;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
 public static class RateLimitAssertions
 {
     public static async Task AssertTooManyRequestsAsync(

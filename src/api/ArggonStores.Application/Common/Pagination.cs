@@ -1,31 +1,12 @@
 namespace ArggonStores.Application.Common;
 
-
-
-
-
 public static class Pagination
 {
-
     public const int DefaultPageSize = 20;
-
 
     public const int MaxPageSize = 100;
 
-
-
-
-
-
-
-
     public const int MaxPage = 10_000;
-
-
-
-
-
-
 
     public static (int Page, int PageSize) Normalize(int page, int pageSize)
     {
@@ -33,12 +14,6 @@ public static class Pagination
         var normalizedPageSize = pageSize <= 0 ? DefaultPageSize : Math.Clamp(pageSize, 1, MaxPageSize);
         return (normalizedPage, normalizedPageSize);
     }
-
-
-
-
-
-
 
     public static int ToSkip(int page, int pageSize)
     {

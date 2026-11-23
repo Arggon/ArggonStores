@@ -9,16 +9,6 @@ public sealed class StorefrontCheckoutAccessibilityTests(E2EAppHostFixture fixtu
 {
     private const string StoreSubdomain = "principal";
 
-
-
-
-
-
-
-
-
-
-
     [Fact]
     public async Task CheckoutForm_HasNoLabelViolations()
     {
@@ -28,9 +18,6 @@ public sealed class StorefrontCheckoutAccessibilityTests(E2EAppHostFixture fixtu
 
         var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
 
-
-
-
         var productCard = Page.Locator("article[data-testid^=\"storefront-product-\"]").First;
         await Expect(productCard).ToBeVisibleAsync(new() { Timeout = timeout });
 
@@ -39,9 +26,6 @@ public sealed class StorefrontCheckoutAccessibilityTests(E2EAppHostFixture fixtu
         var productId = testId["storefront-product-".Length..];
 
         await Page.GetByTestId($"storefront-add-{productId}").ClickAsync();
-
-
-
 
         await Page.GetByTestId("checkout-open").ClickAsync();
 

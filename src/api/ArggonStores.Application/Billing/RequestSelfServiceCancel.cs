@@ -14,9 +14,7 @@ public sealed class RequestSelfServiceCancelCommand
 {
     public required Guid StoreId { get; init; }
     public Guid? RequestedByUserId { get; init; }
-
     public required string Kind { get; init; }
-
     public string? Note { get; init; }
 }
 
@@ -35,17 +33,6 @@ public interface IRequestSelfServiceCancelHandler
         RequestSelfServiceCancelCommand command,
         CancellationToken cancellationToken = default);
 }
-
-
-
-
-
-
-
-
-
-
-
 
 public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelHandler
 {
@@ -116,13 +103,11 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         if (!TrySanitizeNote(command.Note, out var note, out var noteError))
             return noteError!;
 
-
         var gate = await _unitOfWork.ExecuteInTransactionAsync(
             ct => AssessEligibilityAsync(command.StoreId, kind, ct),
             cancellationToken);
         if (gate.EarlyExit is not null)
             return gate.EarlyExit;
-
 
         if (!string.IsNullOrWhiteSpace(gate.MpPreapprovalId))
         {
@@ -135,7 +120,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             if (bind is not null)
                 return bind;
         }
-
 
         return await _unitOfWork.ExecuteInTransactionAsync(
             ct => FinalizeCancelAsync(
@@ -231,7 +215,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 "Mercado Pago rechazó la cancelación. Probá de nuevo en unos minutos.");
         }
 
-
         if (string.IsNullOrWhiteSpace(expectedExternalReference))
         {
             return BindMismatch(
@@ -247,11 +230,9 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                     : 0);
         }
 
-
         switch (getResult)
         {
             case PlatformPreapprovalGetResult.Invalid:
-
                 _logger.LogWarning(
                     "Self-service cancel MP GET empty/malformed preapproval snapshot; keeping cancel pending store={StoreId} kind={Kind} preapprovalLen={Len}",
                     storeId,
@@ -262,7 +243,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                     "No se pudo cancelar la suscripción en Mercado Pago. Probá de nuevo en unos minutos.");
 
             case PlatformPreapprovalGetResult.NotFound:
-
                 _logger.LogWarning(
                     "Self-service cancel finalizing without MP cancel store={StoreId} kind={Kind} preapprovalLen={Len} mp={Mp}",
                     storeId,
@@ -288,7 +268,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                         remoteRefLen: remoteRef.Length);
                 }
 
-
                 if (string.Equals(remote.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
                 {
                     _logger.LogWarning(
@@ -299,7 +278,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                         "already_cancelled");
                     return null;
                 }
-
 
                 var refOk = !string.IsNullOrEmpty(remoteRef)
                     && string.Equals(remoteRef, expectedExternalReference, StringComparison.Ordinal);
@@ -392,7 +370,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 "No hay una suscripción activa para esta tienda.");
         }
 
-
         if (sub.Status == SubscriptionStatus.Cancelled
             && string.Equals(sub.CancelReason, kind, StringComparison.Ordinal))
         {
@@ -430,7 +407,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         }
         catch (DomainValidationException)
         {
-
             return new RequestSelfServiceCancelResult.Conflict(
                 SelfServiceCancelErrorCodes.NotEligible,
                 "La suscripción ya está cancelada.");
@@ -447,13 +423,9 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 charge.MarkRefundPending(now);
         }
 
-
-
         var isRefundDecided = ConstanciaArt10TerEmailGate.IsRefundDecided(kind, approvedCharges);
 
         var tramiteId = NewTramiteId(kind, now);
-
-
         var requestLog = SubscriptionCancellationRequest.Create(
             storeId,
             sub.Id,
@@ -465,13 +437,8 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             mpPreapprovalId ?? sub.MpPreapprovalId);
         await _cancelRequests.AddAsync(requestLog, cancellationToken);
 
-
-
         var store = await _stores.GetByIdAsync(storeId, cancellationToken);
         var storeName = store?.Name ?? string.Empty;
-
-
-
         var isArrepentimiento = kind == SubscriptionCancelReasons.Arrepentimiento;
         DateTime? decidedForTemplate = isRefundDecided ? now : null;
         DateTime? effectiveForTemplate = isRefundDecided ? now : null;
@@ -491,10 +458,8 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             KindIsBaja = kind == SubscriptionCancelReasons.Baja,
             KindIsArrepentimiento = isArrepentimiento,
             IsRefundDecided = isRefundDecided,
-
             HasDeliveryChannel = false,
         });
-
         var constancia = SubscriptionConstancia.Create(
             storeId,
             sub.Id,
@@ -512,8 +477,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         _accessCache.Invalidate(storeId);
 
-
-
         try
         {
             await _constanciaViewDelivery.MarkAvailableAsync(constancia, cancellationToken);
@@ -529,10 +492,8 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 constancia.Id);
         }
 
-
         try
         {
-
             await _constanciaDelivery.DeliverAsync(constancia, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -561,8 +522,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         StoreSubscription sub,
         DateTime nowUtc)
     {
-
-
         if (sub.CurrentPeriodStart is not { } start)
         {
             return new RequestSelfServiceCancelResult.Conflict(
@@ -610,9 +569,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         return null;
     }
 
-
-
-
     internal static bool TrySanitizeNote(
         string? raw,
         out string? note,
@@ -648,7 +604,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
     private static string NewTramiteId(string kind, DateTime nowUtc)
     {
         var prefix = kind == SubscriptionCancelReasons.Arrepentimiento ? "ARR" : "BAJA";
-
         var suffix = Guid.NewGuid().ToString("N")[..12];
         return $"{prefix}-{nowUtc:yyyyMMdd}-{suffix}";
     }

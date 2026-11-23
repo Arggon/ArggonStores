@@ -20,8 +20,6 @@ public class OrderRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Order
     private static readonly Guid DairyCategoryId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private const string StoreSubdomain = "order-ratelimit-store";
 
-
-
     private const int PermitLimit = 2;
 
     public OrderRateLimitTests(PostgreSqlDatabaseFixture<OrderRateLimitTests> fixture)
@@ -36,8 +34,6 @@ public class OrderRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Order
                     {
                         ["RateLimiting:Order:PermitLimit"] = PermitLimit.ToString(),
                         ["RateLimiting:Order:WindowSeconds"] = "60",
-
-
                         ["RateLimiting:Cart:PermitLimit"] = "1000",
                         ["RateLimiting:Cart:WindowMinutes"] = "1"
                     });
@@ -66,10 +62,6 @@ public class OrderRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Order
             new CartLineRequest { ProductId = ProductId, Quantity = 1m }
         ]
     };
-
-
-
-
 
     private async Task<Guid> CreateCartAsync(string clientIp)
     {
@@ -130,7 +122,6 @@ public class OrderRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Order
     [Fact]
     public async Task CreateOrder_RateLimit_PartitionsByClientIp()
     {
-
         for (int i = 0; i < PermitLimit; i++)
         {
             var cartId = await CreateCartAsync("203.0.113.30");
@@ -138,11 +129,9 @@ public class OrderRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Order
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         }
 
-
         var otherCartId = await CreateCartAsync("203.0.113.31");
         var otherIpResponse = await CreateOrderAsync(otherCartId, "203.0.113.31");
         Assert.Equal(HttpStatusCode.Created, otherIpResponse.StatusCode);
-
 
         var sameIpCartId = await CreateCartAsync("203.0.113.30");
         var sameIpResponse = await CreateOrderAsync(sameIpCartId, "203.0.113.30");

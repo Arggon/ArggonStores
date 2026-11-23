@@ -8,7 +8,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
 public class MercadoPagoReconcileSweepLockTests
 {
     private static MercadoPagoOrderReconcileService Create(

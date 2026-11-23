@@ -10,12 +10,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
 public class StoreSettingsPageTest : BunitContext
 {
     private static readonly Guid StoreId = Guid.Parse("AAAA0001-0000-4000-8000-000000000001");
@@ -32,8 +26,6 @@ public class StoreSettingsPageTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
         _authState.SetupGet(a => a.StoreId).Returns(StoreId.ToString());
-
-
 
         _storeAccess = new Mock<IStoreAccessState>();
         _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
@@ -80,7 +72,6 @@ public class StoreSettingsPageTest : BunitContext
         Services.AddSingleton<IStoreSettingsService>(new StoreSettingsService(_apiClient.Object, _cache.Object, _authState.Object));
     }
 
-
     [Fact]
     public void SaveButton_Hidden_WhenCatalogMutateDenied()
     {
@@ -92,9 +83,6 @@ public class StoreSettingsPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Configurado", cut.Markup));
         Assert.Empty(cut.FindAll("[data-testid='store-settings-save']"));
         Assert.DoesNotContain("Guardar", cut.Markup);
-
-
-
 
         foreach (var id in new[] { "independent-approver-switch", "delivery-enabled-switch", "mercadopago-enabled-switch" })
         {
@@ -118,8 +106,6 @@ public class StoreSettingsPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-testid='store-settings-save']")));
     }
 
-
-
     [Fact]
     public void TextContainers_UseBreakWords_NotOverflowWrapAnywhere()
     {
@@ -131,10 +117,6 @@ public class StoreSettingsPageTest : BunitContext
         Assert.DoesNotContain("overflow-wrap:anywhere", cut.Markup, StringComparison.Ordinal);
         Assert.True(cut.FindAll(".break-words").Count >= 6);
     }
-
-
-
-
 
     [Fact]
     public void MercadoPagoButtons_LabelsAreShrinkableWrappingSpans()
@@ -321,7 +303,6 @@ public class StoreSettingsPageTest : BunitContext
         cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
 
         cut.WaitForAssertion(() => Assert.Contains(detail, cut.Markup));
-
         Assert.Contains("text-error", cut.Markup);
     }
 
@@ -333,17 +314,12 @@ public class StoreSettingsPageTest : BunitContext
 
         var cut = Render<StoreSettings>();
 
-
         cut.WaitForAssertion(() => Assert.Contains("08/26/2026 12:00", cut.Markup));
     }
 
     [Fact]
     public void Switches_RenderExplicitAriaChecked_TrueFalse_Strings()
     {
-
-
-
-
         RegisterSettingsService(ConfiguredSettings() with { DeliveryEnabled = true });
 
         var cut = Render<StoreSettings>();
@@ -397,13 +373,11 @@ public class StoreSettingsPageTest : BunitContext
             Assert.Contains("Para cobrar con tarjeta, primero conectá tu cuenta de Mercado Pago", error.TextContent);
         });
         Assert.DoesNotContain("Corregí los errores antes de guardar.", cut.Markup);
-
         Assert.Contains("No se pudo guardar. Revisá los errores.", cut.Markup);
         Assert.Single(cut.FindAll("*"), e => e.ChildElementCount == 0
             && e.TextContent.Contains(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage));
         _apiClient.Verify(a => a.PutAsync<StoreSettingsDto>(
             It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Never);
-
 
         cut.Find("[data-testid='mercadopago-enabled-switch']").Click();
         var off = cut.Find("[data-testid='mercadopago-enabled-switch']");
@@ -486,9 +460,6 @@ public class StoreSettingsPageTest : BunitContext
     [Fact]
     public void SuccessfulSave_RefreshesStoredCardsOnState_ForLaterOffToOnChecks()
     {
-
-
-
         var initial = ConfiguredSettings() with { MercadoPagoEnabled = false };
         var reloaded = initial with { MercadoPagoConfigured = false, MercadoPagoPublicKeyMasked = string.Empty };
         RegisterSettingsService(initial);
@@ -516,8 +487,6 @@ public class StoreSettingsPageTest : BunitContext
         cut.WaitForAssertion(() => _apiClient.Verify(a => a.PutAsync<StoreSettingsDto>(
             It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Once));
 
-
-
         var mpSwitch = cut.Find("[data-testid='mercadopago-enabled-switch']");
         Assert.Equal("false", mpSwitch.GetAttribute("aria-checked"));
         mpSwitch.Click();
@@ -543,11 +512,8 @@ public class StoreSettingsPageTest : BunitContext
 
         cut.Find("[data-testid='store-settings-save']").Click();
 
-
         cut.WaitForAssertion(() => Assert.Single(JSInterop.VerifyFocusAsyncInvoke(calledTimes: 1)));
     }
-
-
 
     [Fact]
     public void Layout_TextBlocksShrinkAndWrap_SoSaveBarStaysOnScreen()

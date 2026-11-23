@@ -10,13 +10,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
-
-
 public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLifetime
 {
     private const string DatabaseName = "payment_transaction_storeid_fill_trigger_1036_tests";
@@ -86,8 +79,6 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         Assert.Equal("20261103180000_" + FillMigrationSuffix, ids[fill]);
     }
 
-
-
     [Fact]
     public async Task BeforeM27_CreatesColumn_ThenM27NoOpsTheAdd_AndBackfillsLegacyRows()
     {
@@ -122,7 +113,6 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
             Assert.Equal(StoreAId, await StoreIdOfAsync(connection, legacy));
             Assert.True(await ConstraintExistsAsync(connection, StoreIdNotNullCheck));
 
-
             var underCheck = Guid.NewGuid();
             await InsertMasterShapedAsync(connection, underCheck, OrderAId);
             Assert.Equal(StoreAId, await StoreIdOfAsync(connection, underCheck));
@@ -136,15 +126,11 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         }
     }
 
-
-
     [Fact]
     public async Task OutOfOrder_OnDatabaseAlreadyPastM28_AppliesAndFills()
     {
         await using (var connection = await OpenAsync())
         {
-
-
             await ExecAsync(connection, $"""
                 DROP TRIGGER IF EXISTS {TriggerName} ON "PaymentTransactions";
                 DROP FUNCTION IF EXISTS public.{FunctionName}();
@@ -178,11 +164,9 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         }
     }
 
-
     [Fact]
     public async Task FillsOnlyWhenNull_AndNeverOverridesASuppliedValue()
     {
-
         await MigrateToAsync(W3TargetMigration);
         await MigrateToAsync(MigrationId(FillMigrationSuffix));
         var mismatched = Guid.NewGuid();
@@ -193,11 +177,8 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
             await ExecAsync(connection, $"""UPDATE "PaymentTransactions" SET "Status" = 1 WHERE "Id" = '{mismatched}'""");
             Assert.Equal(StoreBId, await StoreIdOfAsync(connection, mismatched));
 
-
             await ExecAsync(connection, $"""DELETE FROM "PaymentTransactions" WHERE "Id" = '{mismatched}'""");
         }
-
-
 
         await MigrateToAsync(W4TargetMigration);
         await using (var connection = await OpenAsync())
@@ -218,7 +199,6 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
             await InsertWithStoreIdAsync(connection, matching, OrderAId, StoreAId);
             Assert.Equal(StoreAId, await StoreIdOfAsync(connection, matching));
 
-
             var insert = await Assert.ThrowsAsync<PostgresException>(
                 () => InsertWithStoreIdAsync(connection, Guid.NewGuid(), OrderAId, StoreBId));
             Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, insert.SqlState);
@@ -227,17 +207,14 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
                 """));
             Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, update.SqlState);
 
-
             await ExecAsync(connection, $"""UPDATE "PaymentTransactions" SET "StoreId" = NULL WHERE "Id" = '{matching}'""");
             Assert.Equal(StoreAId, await StoreIdOfAsync(connection, matching));
         }
     }
 
-
     [Fact]
     public async Task MissingParentOrder_Raises_OnInsertAndUpdate()
     {
-
         await MigrateToAsync(W4TargetMigration);
         await using (var connection = await OpenAsync())
         {
@@ -256,15 +233,11 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         }
     }
 
-
     [Fact]
     public async Task ParentOrderWithNullStoreId_Raises()
     {
-
         await MigrateToAsync(W4TargetMigration);
         await using var connection = await OpenAsync();
-
-
 
         await ExecAsync(connection, $"""
             ALTER TABLE "EcommerceOrders" ALTER COLUMN "StoreId" DROP NOT NULL;
@@ -278,7 +251,6 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         Assert.Equal(0L, await ScalarAsync<long>(connection, $"""SELECT count(*) FROM "PaymentTransactions" WHERE "Id" = '{id}'"""));
     }
 
-
     [Fact]
     public async Task Rerun_WithTriggerFunctionAndColumnPresent_IsIdempotent()
     {
@@ -286,9 +258,6 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         {
             await using (var connection = await OpenAsync())
             {
-
-
-
                 await ExecAsync(connection, $"""
                     DELETE FROM "__EFMigrationsHistory" WHERE "MigrationId" = '{MigrationId(FillMigrationSuffix)}';
                     """);
@@ -315,9 +284,6 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         }
     }
 
-
-
-
     [Fact]
     public async Task FunctionAcl_IsOwnerOnly_EvenWithAMigratorDefaultAclGrantee()
     {
@@ -335,7 +301,6 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
                 DELETE FROM "__EFMigrationsHistory" WHERE "MigrationId" = '{MigrationId(FillMigrationSuffix)}';
                 CREATE FUNCTION public.fill1036_probe() RETURNS int LANGUAGE sql AS 'SELECT 1';
                 """);
-
             Assert.True(await ScalarAsync<bool>(connection, $"SELECT has_function_privilege('{api}', 'public.fill1036_probe()', 'EXECUTE')"));
             await ExecAsync(connection, "DROP FUNCTION public.fill1036_probe();");
 
@@ -349,7 +314,6 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
                 SELECT count(*) FROM pg_proc p, aclexplode(p.proacl) a
                 WHERE p.oid = 'public.{FunctionName}()'::regprocedure AND a.grantee <> p.proowner
                 """));
-
 
             var filled = Guid.NewGuid();
             await ExecAsync(connection, "SET ROLE arggon_app;");
@@ -367,9 +331,6 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
                 """);
         }
     }
-
-
-
 
     [Fact]
     public async Task Down_DropsOnlyTriggerAndFunction_AndW4DownsStillWork()
@@ -391,13 +352,10 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
             Assert.True(await ColumnExistsAsync(connection));
             Assert.Equal(StoreBId, await StoreIdOfAsync(connection, kept));
 
-
             var unfilled = Guid.NewGuid();
             await InsertMasterShapedAsync(connection, unfilled, OrderAId);
             Assert.Null(await StoreIdOfAsync(connection, unfilled));
         }
-
-
 
         await MigrateToHeadAsync();
         await MigrateToAsync(MigrationId(FillMigrationSuffix));
@@ -410,7 +368,6 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
             await ExecAsync(connection, $"""UPDATE "PaymentTransactions" SET "Status" = 1 WHERE "Id" = '{noColumn}'""");
         }
 
-
         await MigrateToHeadAsync();
         await MigrateToAsync(W3TargetMigration);
         await using (var connection = await OpenAsync())
@@ -420,8 +377,6 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
             Assert.False(await ColumnExistsAsync(connection));
         }
 
-
-
         await MigrateToHeadAsync();
         await using (var connection = await OpenAsync())
         {
@@ -430,8 +385,6 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
             Assert.True(await StoreIdIsNotNullAsync(connection));
         }
     }
-
-
 
     [Fact]
     public async Task AfterW3TriggerW4_OldAppInsertAsAppRole_GetsParentStoreId()
@@ -482,7 +435,6 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
 
         await context.SaveChangesAsync();
     }
-
 
     private static Task InsertMasterShapedAsync(NpgsqlConnection connection, Guid id, Guid orderId) =>
         ExecAsync(connection, $"""
@@ -565,7 +517,6 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         cmd.Parameters.AddWithValue("m", migrationId);
         return (bool)(await cmd.ExecuteScalarAsync())!;
     }
-
 
     private static Task<bool> TriggerExistsAsync(NpgsqlConnection connection) =>
         ScalarAsync<bool>(connection, $"""

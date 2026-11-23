@@ -6,10 +6,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-
-
-
-
 public class ArcaTicketProviderTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 12, 15, 0, 0, TimeSpan.Zero);
@@ -51,7 +47,6 @@ public class ArcaTicketProviderTests
         Assert.Equal(T0.AddHours(12), ticket.ExpiresAt);
         Assert.Single(handler.Requests);
 
-
         var body = handler.Requests[0].Body;
         var start = body.IndexOf("<wsaa:in0>", StringComparison.Ordinal) + "<wsaa:in0>".Length;
         var end = body.IndexOf("</wsaa:in0>", StringComparison.Ordinal);
@@ -72,11 +67,9 @@ public class ArcaTicketProviderTests
         await provider.GetTicketAsync();
         Assert.Equal(1, handler.Calls);
 
-
         time.Advance(TimeSpan.FromMinutes(705));
         await provider.GetTicketAsync();
         Assert.Equal(1, handler.Calls);
-
 
         time.Advance(TimeSpan.FromMinutes(10));
         await provider.GetTicketAsync();

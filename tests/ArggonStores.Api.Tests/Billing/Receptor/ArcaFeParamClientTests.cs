@@ -5,10 +5,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-
-
-
-
 public class ArcaFeParamClientTests
 {
     private static readonly (int Id, string Description)[] OfficialRows =

@@ -2,12 +2,6 @@ using System.Xml.Linq;
 
 namespace ArggonStores.Web.Tests;
 
-
-
-
-
-
-
 public class RobotsSitemapTest
 {
     private const string Apex = "https://arggonstores.com";
@@ -52,7 +46,6 @@ public class RobotsSitemapTest
 
         Assert.Contains("User-agent: *", text, StringComparison.Ordinal);
         Assert.Contains("Allow: /", text, StringComparison.Ordinal);
-
         Assert.Contains("Disallow: /pos", text, StringComparison.Ordinal);
         Assert.Contains("Disallow: /inventory", text, StringComparison.Ordinal);
         Assert.Contains("Disallow: /account/", text, StringComparison.Ordinal);
@@ -89,7 +82,6 @@ public class RobotsSitemapTest
         {
             Assert.Contains(Apex + route, locations);
         }
-
 
         Assert.DoesNotContain(locations, loc => loc.Contains("/pos", StringComparison.Ordinal));
         Assert.DoesNotContain(locations, loc => loc.Contains("/inventory", StringComparison.Ordinal));

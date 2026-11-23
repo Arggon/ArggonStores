@@ -9,10 +9,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Tenancy;
 
-
-
-
-
 public class TenantScopedLeakTests : IClassFixture<PostgreSqlDatabaseFixture<TenantScopedLeakTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa10");
@@ -237,8 +233,6 @@ public class TenantScopedLeakTests : IClassFixture<PostgreSqlDatabaseFixture<Ten
             orderA, OrderAttentionReason.InMediation, "leak-pay-a", now));
         ctx.OrderAttentionHistory.Add(OrderAttentionHistory.Raised(
             orderB, OrderAttentionReason.InMediation, "leak-pay-b", now));
-
-
 
         const string docVersion = "2026-10-28-draft-744";
         const string docSha = "4568fbe09bc31f906fbbdad6cf374acf9e4dc29a21895565051610d5ddfc943e";

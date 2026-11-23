@@ -5,11 +5,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
 public class SessionHintTest : BunitContext
 {
     private SessionHint CreateService() =>
@@ -36,8 +31,6 @@ public class SessionHintTest : BunitContext
     [Fact]
     public async Task HasSessionHintAsync_WhenInteropFails_FailsOpen()
     {
-
-
         JSInterop.Mode = JSRuntimeMode.Strict;
 
         Assert.True(await CreateService().HasSessionHintAsync());

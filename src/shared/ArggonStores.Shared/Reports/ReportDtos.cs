@@ -2,7 +2,6 @@ namespace ArggonStores.Shared.Reports;
 
 public sealed class StoreReportResponse
 {
-
     public DateOnly From { get; set; }
     public DateOnly To { get; set; }
     public string TimeZone { get; set; } = string.Empty;

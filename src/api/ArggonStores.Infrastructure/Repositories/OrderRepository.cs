@@ -56,11 +56,8 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         return affected == 1;
     }
 
-
     public virtual async Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default)
     {
-
-
         var statuses = await _context.Database
             .SqlQuery<int>($"SELECT \"Status\" AS \"Value\" FROM \"EcommerceOrders\" WHERE \"Id\" = {orderId} AND \"StoreId\" = {storeId} FOR UPDATE")
             .ToListAsync(cancellationToken);
@@ -98,8 +95,6 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
             return Array.Empty<Guid>();
         }
 
-
-
         return await _context.EcommerceOrders
             .AsNoTracking()
             .Where(o => o.StoreId == storeId)
@@ -111,12 +106,6 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
             .Take(take)
             .ToListAsync(cancellationToken);
     }
-
-
-
-
-
-
 
     public async Task<EcommerceOrder?> GetByTokenAsync(string token, CancellationToken cancellationToken = default)
     {
@@ -169,9 +158,6 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
     public async Task<(List<EcommerceOrder> Items, int TotalCount)> GetByCustomerPaginatedAsync(
         Guid customerId, int page, int pageSize, CancellationToken cancellationToken = default)
     {
-
-
-
         var query = _context.EcommerceOrders
             .AsNoTracking()
             .Where(o => o.CustomerId == customerId);
@@ -201,8 +187,6 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
     public async Task<EcommerceOrder?> GetByIdForWithdrawalAsync(
         Guid orderId, CancellationToken cancellationToken = default)
     {
-
-
         return await _context.EcommerceOrders
             .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
     }
@@ -210,18 +194,10 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
     public async Task<List<EcommerceOrder>> GetByCustomerForAnonymizationAsync(
         Guid customerId, CancellationToken cancellationToken = default)
     {
-
-
         return await _context.EcommerceOrders
             .Where(o => o.CustomerId == customerId)
             .ToListAsync(cancellationToken);
     }
-
-
-
-
-
-
 
     public async Task<EcommerceOrder?> GetByCustomerAndIdAsync(
         Guid customerId, Guid orderId, CancellationToken cancellationToken = default)
@@ -247,8 +223,6 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
 
     public async Task<EcommerceOrder?> GetWithItemsAndTransactionsAsync(Guid id, CancellationToken cancellationToken = default)
     {
-
-
         return await _context.EcommerceOrders
             .Include(o => o.Items)
             .Include(o => o.PaymentTransactions)

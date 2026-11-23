@@ -1,14 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
 \set ON_ERROR_STOP 1
 \if :{?phase}
 \else
@@ -48,9 +37,6 @@ DECLARE
   expected text; last_mig text; fails text[] := '{}'; n bigint; r record;
   v_edge text; v_set_edge text; v_exec_search_path text; v_app_member text := ''; v_exec_problems text[]; v_msg text;
   v_admin text := current_setting('rp.admin_set_role'); v_admin_matched text[]; v_api_blocked text[];
-
-
-
     c_dayc_expiry CONSTANT date := DATE '2026-11-26';
   v_db_scripts text := current_setting('rp.db_scripts_login'); v_expiry date; v_today date; v_m57 boolean; v_optb boolean;
   v_optb_problems text[]; v_optb_lines text[]; v_optb_line text;
@@ -59,23 +45,15 @@ DECLARE
   v_optb_keys text[]; v_p07_deferred text[] := '{}'; v_p07_msgs text[] := '{}'; v_test_mode boolean; v_sim boolean; v_i int; v_line text;
 BEGIN
   IF phase NOT IN ('dayA','dayB') THEN RAISE EXCEPTION 'phase must be dayA or dayB'; END IF;
-
-
-
   v_test_mode := coalesce(current_setting('arggon.check_ci', true), '') = '1' AND current_setting('is_superuser') = 'on';
   v_sim := v_test_mode AND coalesce(current_setting('arggon.check_test_platform_implicit', true), '') = 'on';
-
-
-
   expected := CASE phase WHEN 'dayA' THEN '20261024180000_AddAppDbRole' ELSE '20261114200851_AddOrderWithdrawalRequests' END;
   RAISE NOTICE 'INFO P00 phase=% user=% now_utc=%', phase, current_user, to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS"Z"');
-
 
   SELECT max("MigrationId"), count(*) INTO last_mig, n FROM "__EFMigrationsHistory";
   IF last_mig IS DISTINCT FROM expected THEN fails := fails || 'P01 head'::text;
      RAISE NOTICE 'FAIL P01 head=% rows=% expected=%', last_mig, n, expected;
   ELSE RAISE NOTICE 'PASS P01 head=% rows=% (expected rows: dayA 45, dayB 107 if prod history == master)', last_mig, n; END IF;
-
 
   SELECT count(*) INTO n FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
    WHERE c.relnamespace='public'::regnamespace AND (NOT i.indisvalid OR NOT i.indisready);
@@ -85,13 +63,11 @@ BEGIN
        RAISE NOTICE '     %', r.relname; END LOOP;
   ELSE RAISE NOTICE 'PASS P02 no invalid indexes'; END IF;
 
-
   SELECT count(*) INTO n FROM pg_constraint WHERE connamespace='public'::regnamespace AND NOT convalidated;
   IF n>0 THEN fails := fails || 'P03 NOT VALID constraints'::text; RAISE NOTICE 'FAIL P03 % NOT VALID constraints', n;
      FOR r IN SELECT conrelid::regclass t, conname FROM pg_constraint WHERE connamespace='public'::regnamespace AND NOT convalidated LOOP
        RAISE NOTICE '     %.%', r.t, r.conname; END LOOP;
   ELSE RAISE NOTICE 'PASS P03 all constraints validated'; END IF;
-
 
   SELECT count(*) INTO n FROM pg_trigger tg JOIN pg_class c ON c.oid=tg.tgrelid
    WHERE c.relnamespace='public'::regnamespace AND NOT tg.tgisinternal AND tg.tgenabled<>'O';
@@ -99,14 +75,12 @@ BEGIN
   ELSE RAISE NOTICE 'PASS P04 all user triggers enabled (% user triggers)',
      (SELECT count(*) FROM pg_trigger tg JOIN pg_class c ON c.oid=tg.tgrelid WHERE c.relnamespace='public'::regnamespace AND NOT tg.tgisinternal); END IF;
 
-
   SELECT count(*) INTO n FROM (
      SELECT relowner o FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind IN ('r','p','S','v','m')
      UNION ALL SELECT p.proowner FROM pg_proc p LEFT JOIN pg_depend d ON d.objid=p.oid AND d.deptype='e'
       WHERE p.pronamespace='public'::regnamespace AND d.objid IS NULL) x WHERE pg_get_userbyid(o)<>migrator;
   IF n>0 THEN fails := fails || 'P05 owners'::text; RAISE NOTICE 'FAIL P05 % public objects not owned by migrator', n;
   ELSE RAISE NOTICE 'PASS P05 all public objects owned by migrator'; END IF;
-
 
   IF to_regrole('arggon_app') IS NULL THEN fails := fails || 'P06 arggon_app missing'::text; RAISE NOTICE 'FAIL P06 arggon_app missing';
   ELSE
@@ -121,16 +95,12 @@ BEGIN
         AND EXISTS (SELECT 1 FROM aclexplode(defaclacl) a WHERE a.grantee='arggon_app'::regrole);
      IF n=0 THEN fails := fails || 'P06 default privileges'::text; RAISE NOTICE 'FAIL P06d no migrator default privileges for arggon_app';
      ELSE RAISE NOTICE 'PASS P06d migrator default privileges grant to arggon_app (% entries)', n; END IF;
-
      IF has_table_privilege('arggon_app','"Products"','SELECT') AND has_table_privilege('arggon_app','"OrderAttentionHistory"','INSERT')
         AND NOT has_table_privilege('arggon_app','"OrderAttentionHistory"','UPDATE')
         AND NOT has_table_privilege('arggon_app','"OrderAttentionHistory"','DELETE') THEN
         RAISE NOTICE 'PASS P06s arggon_app: SELECT Products, INSERT-only OrderAttentionHistory';
      ELSE fails := fails || 'P06 spot grants'::text; RAISE NOTICE 'FAIL P06s arggon_app spot grants wrong (Products SELECT / OrderAttentionHistory insert-only)'; END IF;
   END IF;
-
-
-
 
   v_exec_search_path := pg_catalog.current_setting('search_path');
   PERFORM pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', true);
@@ -140,35 +110,17 @@ BEGIN
                   has_function_privilege('public', p.oid, 'EXECUTE') pub,
                   CASE WHEN to_regrole(api) IS NULL THEN NULL
                        ELSE has_function_privilege(api, p.oid, 'EXECUTE')
-
                             OR (v_sim AND to_regrole('azure_pg_admin') IS NOT NULL AND pg_has_role(api, 'azure_pg_admin', 'USAGE')) END api_exec,
                   p.oid fn_oid
              FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND p.prosecdef ORDER BY 1 LOOP
      IF r.pub OR r.cfg NOT LIKE '%search_path=%' THEN fails := fails || ('P07 '||r.fn::text);
         RAISE NOTICE 'FAIL P07 % public_exec=% api_exec=% config=%', r.fn, r.pub, r.api_exec, r.cfg;
      ELSIF coalesce(r.api_exec, false) THEN
-
-
         v_p07_deferred := v_p07_deferred || (r.fn_oid::text);
         v_p07_msgs := v_p07_msgs || format('%s public_exec=%s api_exec=%s config=%s', r.fn, r.pub, r.api_exec, r.cfg);
      ELSE RAISE NOTICE 'PASS P07 % owner=% owner_login=% api_exec=% config=%', r.fn, r.owner, r.owner_login, r.api_exec, r.cfg; END IF;
   END LOOP;
   PERFORM pg_catalog.set_config('search_path', v_exec_search_path, true);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     v_expiry := CASE WHEN v_test_mode AND coalesce(current_setting('arggon.check_test_dayc_expiry', true), '') <> ''
                      THEN CASE WHEN current_setting('arggon.check_test_dayc_expiry', true) = 'none' THEN NULL
@@ -247,10 +199,6 @@ BEGIN
             FROM set_chain c JOIN set_edges e ON e.member = c.cur
             WHERE e.roleid <> ALL (c.path)
         ),
-
-
-
-
         reach_az AS (
             SELECT DISTINCT ch.start_role AS role_oid
             FROM chain ch JOIN pg_roles a ON a.oid = ch.cur AND a.rolname = 'azure_pg_admin'
@@ -291,7 +239,6 @@ BEGIN
                OR EXISTS (SELECT 1 FROM acl x WHERE x.oid = c.oid AND x.grantee = ch.cur)
         ),
         set_paths0 AS (
-
             SELECT d.oid, d.fn, r.oid AS role_oid, r.rolname, sc.path,
                    'SET ROLE membership ' || h.txt
                    || CASE WHEN t.oid = d.proowner THEN ' (function owner)'
@@ -308,19 +255,6 @@ BEGIN
             JOIN set_chain sc ON cardinality(sc.path) > 1
             JOIN pg_roles r ON r.oid = sc.start_role
             JOIN pg_roles t ON t.oid = sc.cur
-
-
-
-
-
-
-
-
-
-
-
-
-
             CROSS JOIN LATERAL (SELECT (
                    %4$L <> '' AND r.rolname = %4$L AND %4$L IS DISTINCT FROM %3$L
                    AND t.oid = d.proowner AND NOT t.rolsuper
@@ -329,8 +263,6 @@ BEGIN
                    AND NOT EXISTS (
                        SELECT 1 FROM generate_subscripts(sc.path, 1) AS gi(i)
                        WHERE gi.i < cardinality(sc.path)
-
-
                          AND NOT (EXISTS (SELECT 1 FROM pg_auth_members m
                                           WHERE m.member = sc.path[gi.i] AND m.roleid = sc.path[gi.i + 1] AND %6$s)
                                   AND NOT EXISTS (SELECT 1 FROM pg_auth_members m
@@ -355,9 +287,6 @@ BEGIN
               AND (t.rolsuper OR has_function_privilege(t.oid, d.oid, 'EXECUTE') OR t.oid IN (SELECT role_oid FROM sim_exec))
         ),
         set_paths AS (
-
-
-
             SELECT s.oid, s.fn, s.role_oid, s.rolname, s.how, s.path, s.accepted OR s.mig_ok AS accepted, s.admin_ok, s.mig_ok, s.api_blocked
             FROM (SELECT s0.*,
                          EXISTS (SELECT 1 FROM set_paths0 a
@@ -375,19 +304,6 @@ BEGIN
             UNION ALL
             SELECT oid, role_oid, how, path, 'set'::text, accepted FROM set_paths
         ),
-
-
-
-
-
-
-
-
-
-
-
-
-
         h10 AS (
             SELECT pg_catalog.to_regprocedure(x) AS oid
             FROM unnest(ARRAY['public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)',
@@ -424,8 +340,6 @@ BEGIN
             UNION ALL
             SELECT l3.oid, l3.fn, r.oid, CASE WHEN r.rolname = %12$L THEN 'L1' ELSE 'L2' END, r.rolname,
                    format('INHERIT membership %%I -> azure_pg_admin', r.rolname)
-
-
             FROM l3 JOIN pg_roles r ON r.rolname IN (%12$L, %13$L)
             WHERE NOT r.rolsuper AND r.oid <> l3.az_oid
               AND EXISTS (SELECT 1 FROM edges e WHERE e.member = r.oid AND e.roleid = l3.az_oid)
@@ -524,8 +438,6 @@ BEGIN
   IF cardinality(v_exec_problems) = 0 THEN
      RAISE NOTICE 'PASS P07x only arggon_app and the owner can EXECUTE the SECURITY DEFINER functions in public';
   END IF;
-
-
   FOR v_i IN 1 .. coalesce(cardinality(v_p07_deferred), 0) LOOP
      SELECT split_part(k, '|', 3) INTO v_line FROM unnest(v_optb_keys) k
       WHERE split_part(k, '|', 1) = v_p07_deferred[v_i] AND split_part(k, '|', 2) = api LIMIT 1;
@@ -536,7 +448,6 @@ BEGIN
         RAISE NOTICE 'FAIL P07 %', v_p07_msgs[v_i];
      END IF;
   END LOOP;
-
 
   IF phase='dayB' THEN
      SELECT a.attnotnull INTO r FROM pg_attribute a WHERE a.attrelid='"PaymentTransactions"'::regclass AND a.attname='StoreId';
@@ -551,7 +462,6 @@ BEGIN
         RAISE NOTICE 'FAIL P09m migrator lost CREATE on public';
      ELSE RAISE NOTICE 'PASS P09m migrator keeps CREATE on public'; END IF;
   END IF;
-
 
   EXECUTE 'SELECT count(*) FILTER (WHERE "OwnerType"=1) s, count(*) FILTER (WHERE "OwnerType"=2) p, count(*) t FROM "Products"' INTO r;
   RAISE NOTICE 'INFO P10 Products store-owned=% platform=% total=%', r.s, r.p, r.t;

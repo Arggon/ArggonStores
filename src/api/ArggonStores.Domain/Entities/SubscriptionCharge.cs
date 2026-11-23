@@ -3,9 +3,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
 public sealed class SubscriptionCharge : ITenantScoped
 {
     private SubscriptionCharge()
@@ -20,15 +17,10 @@ public sealed class SubscriptionCharge : ITenantScoped
     public string Currency { get; private set; } = "ARS";
     public string? ProviderPaymentId { get; private set; }
     public string Status { get; private set; } = "Pending";
-
     public bool RefundPending { get; private set; }
-
     public bool NcPending { get; private set; }
-
     public decimal? Gmv90Ars { get; private set; }
-
     public DateOnly? WindowStart { get; private set; }
-
     public DateOnly? WindowEnd { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
@@ -57,7 +49,6 @@ public sealed class SubscriptionCharge : ITenantScoped
             UpdatedAt = now,
         };
     }
-
 
     public static SubscriptionCharge CreateApproved(
         Guid storeId,
@@ -97,7 +88,6 @@ public sealed class SubscriptionCharge : ITenantScoped
         };
     }
 
-
     public void MarkRefundPending(DateTime utcNow)
     {
         if (!string.Equals(Status, "Approved", StringComparison.Ordinal))
@@ -108,7 +98,6 @@ public sealed class SubscriptionCharge : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-
     public void ClearRefundPending(DateTime utcNow)
     {
         if (!RefundPending)
@@ -117,7 +106,6 @@ public sealed class SubscriptionCharge : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-
     public void MarkNcPending(DateTime utcNow)
     {
         if (NcPending)
@@ -125,7 +113,6 @@ public sealed class SubscriptionCharge : ITenantScoped
         NcPending = true;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
-
 
     public void ClearNcPending(DateTime utcNow)
     {

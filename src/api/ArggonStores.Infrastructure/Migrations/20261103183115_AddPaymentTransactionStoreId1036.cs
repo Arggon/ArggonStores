@@ -4,15 +4,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
     public partial class AddPaymentTransactionStoreId1036 : Migration
     {
         private const string StoreIdIndex = "IX_PaymentTransactions_StoreId";
@@ -23,15 +14,12 @@ namespace ArggonStores.Infrastructure.Migrations
         private const string StoreIdNotNullCheck = "CK_PaymentTransactions_StoreId_NotNull";
         private const int BackfillBatchSize = 5000;
 
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
-
             migrationBuilder.Sql(
                 """ALTER TABLE "PaymentTransactions" ADD COLUMN IF NOT EXISTS "StoreId" uuid NULL;""");
-
 
             migrationBuilder.Sql(
                 $$"""
@@ -71,7 +59,6 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql(
                 "DROP PROCEDURE IF EXISTS public.backfill_payment_transaction_storeid_1036();",
                 suppressTransaction: true);
-
 
             migrationBuilder.Sql(
                 """
@@ -141,7 +128,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """,
                 suppressTransaction: true);
 
-
             migrationBuilder.Sql("SET lock_timeout = 0;", suppressTransaction: true);
             migrationBuilder.Sql(
                 $"""
@@ -165,7 +151,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 suppressTransaction: true);
 
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
-
 
             migrationBuilder.Sql(
                 $"""
@@ -227,10 +212,8 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
 
-
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
             migrationBuilder.Sql(
                 $"""ALTER TABLE "PaymentTransactions" DROP CONSTRAINT IF EXISTS "{StoreIdNotNullCheck}";""",

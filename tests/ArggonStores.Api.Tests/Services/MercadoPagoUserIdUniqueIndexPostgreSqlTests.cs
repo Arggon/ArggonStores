@@ -17,10 +17,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
 public class MercadoPagoUserIdUniqueIndexPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoUserIdUniqueIndexPostgreSqlTests>>
 {
@@ -136,7 +132,6 @@ public class MercadoPagoUserIdUniqueIndexPostgreSqlTests
             seed.Stores.Add(new Store(StoreB, "MP Store B 1054", "1 B St", null, null, null, null, null, null, "mp-b-1054r", now));
             await seed.SaveChangesAsync();
         }
-
 
         var tenantA = new TenantContext(NullLogger<TenantContext>.Instance);
         var tenantB = new TenantContext(NullLogger<TenantContext>.Instance);

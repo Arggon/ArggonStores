@@ -2,10 +2,6 @@ using ArggonStores.Web.Components.Storefront;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
 public class StorefrontOrderNotFoundTest : BunitContext
 {
     [Fact]
@@ -21,7 +17,6 @@ public class StorefrontOrderNotFoundTest : BunitContext
         Assert.Equal(
             "/account/orders",
             cut.Find("[data-testid='order-not-found-orders-link']").GetAttribute("href"));
-
 
         Assert.DoesNotContain("Pago confirmado", cut.Markup);
         Assert.DoesNotContain("Pago fallido", cut.Markup);

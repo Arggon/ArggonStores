@@ -21,18 +21,12 @@ public class CategoriesController : ControllerBase
         _logger = logger;
     }
 
-
-
-
     [HttpGet]
     public async Task<ActionResult<List<CategoryListDto>>> GetCategories()
     {
         var result = await _categoryService.GetAllCategoriesAsync(HttpContext.RequestAborted);
         return Ok(result);
     }
-
-
-
 
     [HttpPost]
     [Authorize(Roles = "Manager")]
@@ -51,17 +45,10 @@ public class CategoriesController : ControllerBase
         }
         catch (Exception ex)
         {
-
-
-
-
             _logger.LogError(ex, "Error creating category");
             return StatusCode(StatusCodes.Status500InternalServerError);
         }
     }
-
-
-
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<CategoryListDto>> GetCategoryById(Guid id)
@@ -72,9 +59,6 @@ public class CategoriesController : ControllerBase
 
         return Ok(category);
     }
-
-
-
 
     [HttpPut("{id:guid}")]
     [Authorize(Roles = "Manager")]
@@ -105,9 +89,6 @@ public class CategoriesController : ControllerBase
         }
     }
 
-
-
-
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult> DeleteCategory(Guid id)
@@ -135,13 +116,6 @@ public class CategoriesController : ControllerBase
             return StatusCode(StatusCodes.Status500InternalServerError);
         }
     }
-
-
-
-
-
-
-
 
     private ActionResult Rejected(CategoryOperationException ex, string operation)
     {

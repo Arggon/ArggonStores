@@ -4,21 +4,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
-
     public partial class AddWebhookEventsPlatformProviderReferenceUnique : Migration
     {
         private const string IndexName = "UQ_WebhookEvents_Provider_ProviderReference_PlatformNullStore";
         private const long AdvisoryLockKey = 7590973;
-
 
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -51,7 +40,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """,
                 suppressTransaction: true);
-
 
             migrationBuilder.Sql(
                 $"""
@@ -145,7 +133,6 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql($"SELECT pg_advisory_unlock({AdvisoryLockKey});", suppressTransaction: true);
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

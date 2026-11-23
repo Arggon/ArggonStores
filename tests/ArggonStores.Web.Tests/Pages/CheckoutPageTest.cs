@@ -32,9 +32,6 @@ public class CheckoutPageTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-
-
-
         var authState = new Mock<IAuthState>();
         authState.SetupGet(a => a.IsAuthenticated).Returns(true);
         authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
@@ -45,8 +42,6 @@ public class CheckoutPageTest : BunitContext
         _cartState.Setup(x => x.GetTaxTotal()).Returns(0m);
         _cartState.Setup(x => x.AreTaxesEnabled).Returns(true); _cartState.Setup(x => x.GetTaxTotal()).Returns(0m);
         _cartState.Setup(x => x.GetTotal()).Returns(0m);
-
-
         _cartState.Setup(x => x.HasAvailableStock(It.IsAny<ProductDto>())).Returns(true);
         Services.AddSingleton(_cartState.Object);
 
@@ -61,7 +56,6 @@ public class CheckoutPageTest : BunitContext
         Services.AddSingleton(new Mock<IProductService>().Object);
         Services.AddSingleton(new Mock<ICategoryService>().Object);
         Services.AddSingleton(_barcodeScanService.Object);
-
         var access = new Mock<IStoreAccessState>();
         access.SetupGet(x => x.Loaded).Returns(true);
         access.SetupGet(x => x.SubscriptionsEnabled).Returns(true);
@@ -81,7 +75,6 @@ public class CheckoutPageTest : BunitContext
         access.Setup(x => x.EnsureLoadedAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         Services.AddSingleton(access.Object);
         Services.AddSingleton(new Mock<IApiClient>().Object);
-
         Services.AddSingleton(new Mock<ICashShiftService>().Object);
         Services.AddSingleton(new Mock<IReceiptPrintService>().Object);
         Services.AddSingleton(new Mock<IStoreCrudService>().Object);
@@ -102,9 +95,6 @@ public class CheckoutPageTest : BunitContext
         Services.AddSingleton(_dateTimeZoneService.Object);
         Services.AddSingleton(new Mock<IShiftActionService>().Object);
 
-
-
-
         Services.AddSingleton(new Mock<IOrderService>().Object);
         Services.AddSingleton(new Mock<ISaleService>().Object);
         Services.AddSingleton(new Mock<IOrdersHubClient>().Object);
@@ -112,8 +102,6 @@ public class CheckoutPageTest : BunitContext
         pendingOrdersPoller.Setup(p => p.RefreshAsync()).ReturnsAsync(true);
         pendingOrdersPoller.Setup(p => p.GetPending()).Returns(new List<EcommerceOrderDto>());
         Services.AddSingleton(pendingOrdersPoller.Object);
-
-
 
         _quickAddService = new Mock<IPosQuickAddService>();
         Services.AddSingleton(_quickAddService.Object);
@@ -141,13 +129,6 @@ public class CheckoutPageTest : BunitContext
             Times.Exactly(2));
     }
 
-
-
-
-
-
-
-
     [Fact]
     public void UnauthenticatedBoot_SkipsShiftProbe_RendersClosedShiftGate_AndMountsNoPosSurface()
     {
@@ -164,8 +145,6 @@ public class CheckoutPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Abrí tu turno", cut.Markup));
         Assert.Empty(cut.FindComponents<ProductSearch>());
     }
-
-
 
     [Fact]
     public void AuthenticatedBoot_StillProbesCurrentShift_ExactlyOnce()
@@ -208,15 +187,6 @@ public class CheckoutPageTest : BunitContext
     [Fact]
     public void Page_Injects_Exactly_Six_Services()
     {
-
-
-
-
-
-
-
-
-
         var injections = typeof(Checkout)
             .GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
             .Where(p => p.GetCustomAttributes(typeof(InjectAttribute), true).Any())
@@ -244,11 +214,6 @@ public class CheckoutPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains(expected, cut.Markup));
     }
-
-
-
-
-
 
 
     private static ProductDto UnitProduct() => new()
@@ -299,11 +264,6 @@ public class CheckoutPageTest : BunitContext
         return cut.FindComponent<PosAddItemModal>();
     }
 
-
-
-
-
-
     private IRenderedComponent<PosLayout> RenderPosLayoutWithCheckout()
     {
         Services.AddLogging();
@@ -314,13 +274,9 @@ public class CheckoutPageTest : BunitContext
                 builder.OpenComponent<Checkout>(0);
                 builder.CloseComponent();
             }));
-
-
         layout.WaitForAssertion(() => Assert.Contains("Turno abierto", layout.Markup));
         return layout;
     }
-
-
 
     private static Exception? BoundaryException(IRenderedComponent<LoggingErrorBoundary> boundary) =>
         (Exception?)typeof(Microsoft.AspNetCore.Components.ErrorBoundaryBase)
@@ -357,21 +313,15 @@ public class CheckoutPageTest : BunitContext
         var modal = await OpenWeightModalAsync(cut, product);
         Assert.True(modal.Instance.Show);
 
-
-
         var modalInstance = modal.Instance;
 
         await Renderer.Dispatcher.InvokeAsync(() => modal.Instance.OnConfirm.InvokeAsync(1.5m));
 
         _cartState.Verify(x => x.AddItem(product, 1.5m, 1), Times.Once);
 
-
-
         var boundary = layout.FindComponent<LoggingErrorBoundary>();
         Assert.Same(failure, BoundaryException(boundary));
         layout.WaitForAssertion(() => Assert.Contains("Ocurrió un error inesperado", layout.Markup));
-
-
 
         Assert.True(modalInstance.Show);
     }
@@ -390,29 +340,18 @@ public class CheckoutPageTest : BunitContext
         var modal = await OpenUnitModalAsync(cut, product);
         Assert.True(modal.Instance.Show);
 
-
-
         var modalInstance = modal.Instance;
 
         await Renderer.Dispatcher.InvokeAsync(() => modal.Instance.OnConfirm.InvokeAsync(2));
 
         _cartState.Verify(x => x.AddItem(product, null, 2), Times.Once);
 
-
-
         var boundary = layout.FindComponent<LoggingErrorBoundary>();
         Assert.Same(failure, BoundaryException(boundary));
         layout.WaitForAssertion(() => Assert.Contains("Ocurrió un error inesperado", layout.Markup));
 
-
-
         Assert.True(modalInstance.Show);
     }
-
-
-
-
-
 
     [Fact]
     public async Task CompleteSale_Failure_KeepsPaymentModalOpen_AndShowsReason()
@@ -447,7 +386,6 @@ public class CheckoutPageTest : BunitContext
         var cut = Render<Checkout>();
         cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
 
-
         cut.Find("#pos-pay-now").Click();
         cut.WaitForAssertion(() => Assert.True(cut.FindComponent<CheckoutPaymentModal>().Instance.Show));
         cut.FindComponent<CheckoutPaymentModal>().FindAll("button")
@@ -459,15 +397,9 @@ public class CheckoutPageTest : BunitContext
         facade.Verify(f => f.CompleteCashSaleAsync(10m, "Cash", It.IsAny<CancellationToken>()), Times.Once);
         _cartState.Verify(x => x.ClearCart(), Times.Never);
         cut.WaitForAssertion(() => Assert.Contains("Insufficient stock for product Apple Juice 1L.", cut.Markup));
-
-
         Assert.True(cut.FindComponent<CheckoutPaymentModal>().Instance.Show);
         Assert.DoesNotContain("Venta #", cut.Markup);
     }
-
-
-
-
 
     [Fact]
     public void QuickAdd_OutOfStockRefusal_ShowsStockNotice_ExactlyOnce()
@@ -480,12 +412,6 @@ public class CheckoutPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Producto sin stock", cut.Markup));
         Assert.Single(cut.FindAll("div[role=alert]"), n => n.TextContent.Contains("Producto sin stock"));
     }
-
-
-
-
-
-
 
     [Fact]
     public async Task ConfirmAdd_UnitMode_CartRefusesOutOfStock_ShowsStockNoticeOnce_AndKeepsModalOpen()
@@ -523,10 +449,6 @@ public class CheckoutPageTest : BunitContext
         Assert.True(cut.FindComponent<PosAddItemModal>().Instance.Show);
     }
 
-
-
-
-
     [Fact]
     public async Task OutOfStockRow_ConvergesLineSnapshot_WithoutSecondNotice()
     {
@@ -538,13 +460,8 @@ public class CheckoutPageTest : BunitContext
         await Renderer.Dispatcher.InvokeAsync(() => search.Instance.OnOutOfStock.InvokeAsync(product));
 
         _cartState.Verify(x => x.RefreshStockSnapshot(product), Times.Once);
-
         Assert.Empty(cut.FindAll("div[role=alert]"));
     }
-
-
-
-
 
     [Fact]
     public void Scan_OutOfStockUnitProduct_ShowsStockNotice_AndDoesNotAdd()
@@ -564,13 +481,8 @@ public class CheckoutPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Producto sin stock", cut.Markup));
         _cartState.Verify(x => x.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()), Times.Never);
-
-
-
         _cartState.Verify(x => x.RefreshStockSnapshot(product), Times.Once);
     }
-
-
 
     [Fact]
     public void Scan_OutOfStockWeightProduct_ShowsStockNotice_AndDoesNotOpenWeightModal()
@@ -590,10 +502,8 @@ public class CheckoutPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Producto sin stock", cut.Markup));
         Assert.False(cut.FindComponent<PosAddItemModal>().Instance.Show);
-
         _cartState.Verify(x => x.RefreshStockSnapshot(product), Times.Once);
     }
-
 
     [Fact]
     public void Scan_InStockUnitProduct_AddsToCart()
@@ -615,10 +525,6 @@ public class CheckoutPageTest : BunitContext
             Times.Once));
         Assert.DoesNotContain("Producto sin stock", cut.Markup);
     }
-
-
-
-
 
     [Fact]
     public void OverlappingScan_ShowsNeutralNotice_AndIsNotQueued()
@@ -642,18 +548,11 @@ public class CheckoutPageTest : BunitContext
             p => p.GetProductByBarcodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Once);
 
-
         lookup.SetResult(new QueryResult<ProductDto>(product, false, false, null, false));
         cut.WaitForAssertion(() => _cartState.Verify(
             x => x.AddItem(product, null, 1),
             Times.Once));
     }
-
-
-
-
-
-
 
 
     [Fact]
@@ -675,7 +574,6 @@ public class CheckoutPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
         Assert.Empty(cut.FindAll("[data-testid='shift-load-failed']"));
-
         _checkoutFacade.Verify(
             f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()),
             Times.Exactly(2));
@@ -696,8 +594,6 @@ public class CheckoutPageTest : BunitContext
         Assert.Empty(cut.FindComponents<ProductSearch>());
     }
 
-
-
     [Fact]
     public void ShiftLoadNoContent_NullSuccess_ShowsClosedShiftGate_NotErrorState()
     {
@@ -714,9 +610,6 @@ public class CheckoutPageTest : BunitContext
     [Fact]
     public void ShiftLoadNotFound404_ShowsClosedShiftGate_NotErrorState()
     {
-
-
-
         _checkoutFacade
             .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResultFixtures.Failure<CashShiftResponse>("No open shift found", statusCode: 404));

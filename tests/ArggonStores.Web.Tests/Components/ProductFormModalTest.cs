@@ -8,10 +8,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
 public class ProductFormModalTest : BunitContext
 {
     private const string StoreId = "11111111-1111-1111-1111-111111111111";
@@ -57,8 +53,6 @@ public class ProductFormModalTest : BunitContext
         Services.AddSingleton(_authState.Object);
         Services.AddSingleton(_keyboardShortcutService.Object);
     }
-
-
 
     private ProductDto MakeProduct(
         decimal stock = 85m,
@@ -149,8 +143,6 @@ public class ProductFormModalTest : BunitContext
         Assert.Throws<ElementNotFoundException>(() => Cut.Find("#pfm-stock"));
     }
 
-
-
     [Fact]
     public void EditMode_OverlongBarcode_ShowsError_AndDoesNotSave()
     {
@@ -175,14 +167,12 @@ public class ProductFormModalTest : BunitContext
             .Add(c => c.EditingProduct, MakeProduct())
             .Add(c => c.StoreId, Guid.Parse(StoreId)));
 
-
     [Fact]
     public void Barcode_HasNoMaxLength_SoPastesAreNotTruncated()
     {
         RenderEdit();
         Assert.False(Cut.Find("#pfm-barcode").HasAttribute("maxlength"));
     }
-
 
     [Fact]
     public void OverlongBarcode_MarksTheFieldInvalid()
@@ -322,7 +312,6 @@ public class ProductFormModalTest : BunitContext
             .Add(c => c.EditingProduct, product)
             .Add(c => c.StoreId, Guid.Parse(StoreId)));
 
-
         Assert.Throws<ElementNotFoundException>(() => Cut.Find("#pfm-description textarea"));
 
         Cut.Find("#pfm-description").Click();
@@ -336,10 +325,6 @@ public class ProductFormModalTest : BunitContext
     }
 
 
-
-
-
-
     [Fact]
     public void EditMode_RendersTaxInputAsPercentOfStoredFraction()
     {
@@ -351,9 +336,6 @@ public class ProductFormModalTest : BunitContext
             .Add(c => c.StoreId, Guid.Parse(StoreId)));
 
         Assert.Equal("21", Cut.Find("#pfm-tax-rate").GetAttribute("value"));
-
-
-
 
         Assert.Contains("(%)", Cut.Find("label[for='pfm-tax-rate']").TextContent, StringComparison.Ordinal);
     }
@@ -390,9 +372,6 @@ public class ProductFormModalTest : BunitContext
         Assert.NotNull(captured);
         Assert.Equal(0.21m, captured!.TaxRate);
     }
-
-
-
 
     [Fact]
     public void TaxesDisabled_AddMode_HidesTaxRateField()
@@ -462,9 +441,6 @@ public class ProductFormModalTest : BunitContext
     {
         Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags(taxesEnabled: false));
 
-
-
-
         var product = MakeProduct(taxRate: 1.5m);
         UpdateProductRequest? captured = null;
         _productService
@@ -489,9 +465,6 @@ public class ProductFormModalTest : BunitContext
     [InlineData("100", 1)]
     public void AddMode_TaxPercentBoundaries_SubmitTheBoundFractions(string enteredPercent, decimal expectedFraction)
     {
-
-
-
         CreateProductRequest? captured = null;
         _productService
             .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
@@ -519,10 +492,6 @@ public class ProductFormModalTest : BunitContext
     [Fact]
     public void TaxPercent_NonCanonicalCommaText_IsRejectedVisibly()
     {
-
-
-
-
         Cut = Render<ProductFormModal>(p => p
             .Add(c => c.IsOpen, true)
             .Add(c => c.Mode, ProductFormModal.FormMode.Add));
@@ -538,10 +507,6 @@ public class ProductFormModalTest : BunitContext
             Times.Never);
         var error = Cut.Find("[data-testid='pfm-tax-rate-error']");
         Assert.Contains("tasa", error.TextContent, StringComparison.OrdinalIgnoreCase);
-
-
-
-
         Assert.Equal("alert", error.GetAttribute("role"));
         var input = Cut.Find("#pfm-tax-rate");
         Assert.Equal("true", input.GetAttribute("aria-invalid"));
@@ -581,7 +546,6 @@ public class ProductFormModalTest : BunitContext
             .Add(c => c.EditingProduct, product)
             .Add(c => c.StoreId, Guid.Parse(StoreId)));
 
-
         Assert.Equal("1000", Cut.Find("#pfm-tax-rate").GetAttribute("value"));
         Assert.NotNull(Cut.Find("[data-testid='pfm-tax-rate-warning']"));
 
@@ -601,11 +565,6 @@ public class ProductFormModalTest : BunitContext
     }
 
 
-
-
-
-
-
     [Fact]
     public void OpenAfterCategoryCreated_ShowsNewCategoryWithoutFullReload()
     {
@@ -614,26 +573,20 @@ public class ProductFormModalTest : BunitContext
             .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => QueryResultFixtures.Success(new List<CategoryListDto>(categories)));
 
-
         Cut = Render<ProductFormModal>(p => p
             .Add(c => c.IsOpen, false)
             .Add(c => c.Mode, ProductFormModal.FormMode.Add)
             .Add(c => c.StoreId, Guid.Parse(StoreId)));
 
-
-
         var created = new CategoryListDto { Id = Guid.NewGuid(), Name = "QA-mgr-cat-nueva" };
         categories.Add(created);
-
 
         Cut.Render(p => p.Add(c => c.IsOpen, true));
 
         Cut.WaitForAssertion(() => Assert.Contains(
             Cut.FindAll("#pfm-category option"),
             o => o.TextContent.Trim() == created.Name));
-
         _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
-
 
         Cut.Render(p => p.Add(c => c.IsOpen, false));
         var second = new CategoryListDto { Id = Guid.NewGuid(), Name = "QA-mgr-cat-segunda" };
@@ -644,7 +597,6 @@ public class ProductFormModalTest : BunitContext
             Cut.FindAll("#pfm-category option"),
             o => o.TextContent.Trim() == second.Name));
         _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
-
 
         Cut.Render(p => p.Add(c => c.StoreId, Guid.Parse(StoreId)));
         _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
@@ -661,10 +613,6 @@ public class ProductFormModalTest : BunitContext
 
         Assert.Equal("Ej.: 7891234567890", Cut.Find("#pfm-barcode").GetAttribute("placeholder"));
     }
-
-
-
-
 
 
     private static InputFileContent PngFile(string name = "foto.png") =>
@@ -689,7 +637,6 @@ public class ProductFormModalTest : BunitContext
         Assert.Equal(3, Cut!.FindAll("[data-testid='pfm-images-list'] li").Count);
         Assert.NotNull(Cut.Find("[data-testid='pfm-image-primary-badge']"));
         Assert.Equal(images[0].Url, Cut.Find("[data-testid='pfm-image-0'] img").GetAttribute("src"));
-
         Assert.Equal(2, Cut.FindAll("button[data-testid^='pfm-image-make-primary-']").Count);
         Assert.Equal(3, Cut.FindAll("button[data-testid^='pfm-image-remove-']").Count);
     }
@@ -763,7 +710,6 @@ public class ProductFormModalTest : BunitContext
         UploadFiles(PngFile());
         Cut!.WaitForAssertion(() => Assert.Equal(2, Cut.FindAll("[data-testid='pfm-images-list'] li").Count));
 
-
         var preview = Cut.Find("[data-testid='pfm-image-1'] img").GetAttribute("src");
         Assert.StartsWith("data:image/png;base64,", preview, StringComparison.Ordinal);
 
@@ -798,8 +744,6 @@ public class ProductFormModalTest : BunitContext
         Submit();
 
         Assert.NotNull(captured);
-
-
         Assert.NotNull(captured!.Images);
         Assert.Empty(captured.Images!);
     }
@@ -830,7 +774,6 @@ public class ProductFormModalTest : BunitContext
         RenderEdit(product);
 
         Assert.Equal(ProductImageRules.MaxImagesPerProduct, Cut!.FindAll("[data-testid='pfm-images-list'] li").Count);
-
         Assert.Empty(Cut.FindAll("[data-testid='pfm-images-input']"));
         Assert.NotNull(Cut.Find("[data-testid='pfm-images-max']"));
 
@@ -844,8 +787,6 @@ public class ProductFormModalTest : BunitContext
     [Fact]
     public void UploadSelectionBeyondRemainingCapacity_IsRefused_WithMessage()
     {
-
-
         var images = ProductImageTestFixtures.MakeImages(ProductImageRules.MaxImagesPerProduct - 1);
         var product = MakeProduct(images: images);
         UpdateProductRequest? captured = null;

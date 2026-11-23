@@ -4,21 +4,11 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Web.Tests;
 
-
-
-
-
-
-
-
 public class IconFontSubsetTest
 {
     private static readonly Regex IconElementText = new(
         "class=\"[^\"]*\\bmaterial-symbols-outlined\\b[^\"]*\"[^>]*>([^<]*)<",
         RegexOptions.Compiled | RegexOptions.Singleline);
-
-
-
 
     private static readonly Regex StringLiteral = new("\"([a-z0-9_]+)\"", RegexOptions.Compiled);
 
@@ -49,8 +39,6 @@ public class IconFontSubsetTest
             .ToDictionary(p => p[0].Trim(), p => p[1].Trim(), StringComparer.Ordinal);
 
     private static string Sha256Hex(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-
-
 
     private static IEnumerable<string> SourceFiles()
     {
@@ -120,7 +108,6 @@ public class IconFontSubsetTest
         var fontSha = Sha256Hex(font);
         Assert.Equal(lockFile["font_sha256"], fontSha);
         Assert.True(font.Length < 64 * 1024, $"the icon font should be a small subset, not {font.Length} bytes");
-
 
         var versioned = $"fonts/material-symbols-outlined.woff2?v={fontSha[..8]}";
         Assert.Contains(versioned, File.ReadAllText(Path.Combine(web, "wwwroot", "index.html")));

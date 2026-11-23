@@ -5,10 +5,6 @@ using ArggonStores.Domain.Fiscal;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
 public sealed class PlatformSubscriptionCreditNote : ITenantScoped
 {
     private PlatformSubscriptionCreditNote()
@@ -136,8 +132,6 @@ public sealed class PlatformSubscriptionCreditNote : ITenantScoped
         if (CbteNro is null)
             throw new DomainValidationException("FECompConsultar requires CbteNro.");
         LastConsultedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-
-
         if (ArcaXmlSanitizer.TrySanitizeForStore(consultResponseXml, out var sanitized))
             LastConsultResponseXml = sanitized;
         UpdatedAt = LastConsultedAt.Value;
@@ -159,7 +153,6 @@ public sealed class PlatformSubscriptionCreditNote : ITenantScoped
         Observations = observations;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
-
 
     public void MarkAuthorized(
         string cae,

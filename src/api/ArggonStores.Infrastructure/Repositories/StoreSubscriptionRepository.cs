@@ -25,8 +25,6 @@ public sealed class StoreSubscriptionRepository : IStoreSubscriptionRepository
         _db.StoreSubscriptions.FirstOrDefaultAsync(s => s.StoreId == storeId, cancellationToken);
 
     public Task<StoreSubscription?> GetTrackedByStoreIdForUpdateAsync(Guid storeId, CancellationToken cancellationToken = default) =>
-
-
         _db.StoreSubscriptions
             .FromSql($"""SELECT *, xmin FROM "StoreSubscriptions" WHERE "StoreId" = {storeId} FOR UPDATE""")
             .FirstOrDefaultAsync(cancellationToken);
@@ -42,10 +40,6 @@ public sealed class StoreSubscriptionRepository : IStoreSubscriptionRepository
             return Array.Empty<Guid>();
 
         var reminderHorizon = nowUtc.AddDays(reminderHorizonDays);
-
-
-
-
         var query = _db.StoreSubscriptions
             .AsNoTracking()
             .Where(s =>
@@ -104,8 +98,6 @@ public sealed class StoreSubscriptionRepository : IStoreSubscriptionRepository
     {
         if (take <= 0)
             return Array.Empty<Guid>();
-
-
 
         var query = _db.StoreSubscriptions
             .AsNoTracking()

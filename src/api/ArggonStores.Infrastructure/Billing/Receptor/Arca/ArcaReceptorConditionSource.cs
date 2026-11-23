@@ -5,21 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Receptor.Arca;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
 {
     public const string SourceName = "arca";
@@ -67,7 +52,6 @@ public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
             now = _time.GetUtcNow();
             lock (_gate)
             {
-
                 if (_lastGood is { } fresh && now < fresh.FreshUntil)
                     return Available(fresh.Entries, SourceName);
                 if (_retryAfter is { } retryAfter && now < retryAfter)
@@ -92,8 +76,6 @@ public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
             var entries = MapRows(rows, options, _logger);
             if (entries.Count == 0)
             {
-
-
                 return MarkFailureAndFallback("ARCA returned no mapped receptor conditions", options);
             }
 
@@ -109,8 +91,6 @@ public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-
-
             _logger.LogWarning(ex, "ARCA receptor-condition refresh failed; the last good answer or a 503 will be served");
             return MarkFailureAndFallback("ARCA call failed", options);
         }
@@ -151,11 +131,6 @@ public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
             reason);
         return ReceptorConditionSourceResult.Unavailable;
     }
-
-
-
-
-
 
     internal static IReadOnlyList<ReceptorConditionSourceEntry> MapRows(
         IReadOnlyList<ArcaCondicionIvaReceptorRow> rows,
@@ -201,11 +176,6 @@ public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
 
         return entries;
     }
-
-
-
-
-
 
     internal static bool IsClaseC(string cmpClase) =>
         cmpClase

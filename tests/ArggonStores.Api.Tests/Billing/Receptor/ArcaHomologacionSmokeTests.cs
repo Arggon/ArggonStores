@@ -5,28 +5,6 @@ using Xunit.Abstractions;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 [Trait("Category", "ArcaSmoke")]
 public class ArcaHomologacionSmokeTests
 {
@@ -90,8 +68,6 @@ public class ArcaHomologacionSmokeTests
 
         foreach (var row in rows.OrderBy(row => row.Id))
             _output.WriteLine($"Id={row.Id} Cmp_Clase={row.CmpClase ?? "<absent>"} Desc={row.Description}");
-
-
 
         var rowsOut = Environment.GetEnvironmentVariable(RowsOutVariable);
         if (!string.IsNullOrWhiteSpace(rowsOut))

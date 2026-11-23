@@ -7,21 +7,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
-
-
-
-
 public class CategorySiblingNameUniqueIndexMigrationTests : IAsyncLifetime
 {
     private const string IndexMigrationSuffix = "AddCategorySiblingNameUniqueIndex";
     private const string DatabaseName = "category_sibling_name_migration_tests";
-
-
 
     private static readonly Guid _legacyRootAId = Guid.Parse("10000000-0000-0000-0000-00000000000a");
     private static readonly Guid _legacyRootCId = Guid.Parse("10000000-0000-0000-0000-00000000000c");
@@ -43,12 +32,9 @@ public class CategorySiblingNameUniqueIndexMigrationTests : IAsyncLifetime
             await using var context = CreateContext();
             await context.Database.EnsureDeletedAsync();
 
-
             await context.Database.MigrateAsync(GetMigrationBeforeIndex(context));
 
             await SeedDuplicateSiblingsAsync();
-
-
 
             await context.Database.MigrateAsync();
         }
@@ -79,8 +65,6 @@ public class CategorySiblingNameUniqueIndexMigrationTests : IAsyncLifetime
 
         var categories = await context.Categories.AsNoTracking().ToListAsync();
 
-
-
         Assert.Equal(3, categories.Count);
 
         var legacy = Assert.Single(categories, c => c.Name.Equals("Legacy", StringComparison.OrdinalIgnoreCase));
@@ -98,16 +82,12 @@ public class CategorySiblingNameUniqueIndexMigrationTests : IAsyncLifetime
             .ToListAsync();
 
         Assert.Equal(2, products.Count);
-
         Assert.All(products, p => Assert.Equal(_oldChildUnderAId, p.CategoryId));
     }
 
     [Fact]
     public async Task Merge_CollapsesChildrenThatBecomeSiblingsAfterTheirParentsMerge()
     {
-
-
-
         await using var context = CreateContext();
 
         var olds = await context.Categories.AsNoTracking()
@@ -157,9 +137,6 @@ public class CategorySiblingNameUniqueIndexMigrationTests : IAsyncLifetime
 
     private async Task SeedDuplicateSiblingsAsync()
     {
-
-
-
         await using var context = CreateContext();
 
         var now = DateTime.UtcNow;

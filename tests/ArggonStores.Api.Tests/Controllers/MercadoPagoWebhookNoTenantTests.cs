@@ -13,12 +13,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class MercadoPagoWebhookNoTenantTests
     : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoWebhookNoTenantTests>>, IAsyncLifetime
 {
@@ -136,7 +130,6 @@ public class MercadoPagoWebhookNoTenantTests
 
     private async Task SeedCredentialsAsync()
     {
-
         await using var context = _fixture.CreateContext();
         using var scope = _factory.Services.CreateScope();
         var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();

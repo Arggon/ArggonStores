@@ -5,14 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.ForwardedHeaders;
 
-
-
-
-
-
-
-
-
 public class ForwardedHeadersStartupGuardTests
 {
     [Fact]

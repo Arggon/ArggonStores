@@ -49,7 +49,6 @@ public class ReceiptPrintServiceTest
     [Fact]
     public async Task PrintThermalAsync_StoreZoneBuenosAires_PayloadContainsLocalTimeNotUtc()
     {
-
         SetupPrintReceiptCapture();
         var sale = new SaleResponse { CreatedAt = UtcInstant };
         var store = new StoreDto { Id = StoreId, Name = "Arggon" };
@@ -82,9 +81,6 @@ public class ReceiptPrintServiceTest
 
     private void SetupPrintReceiptCapture()
     {
-
-
-
         _module
             .Setup(m => m.InvokeAsync<Microsoft.JSInterop.Infrastructure.IJSVoidResult>(
                 "printReceipt", It.IsAny<object?[]?>()))

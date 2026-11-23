@@ -14,8 +14,6 @@ public class PaymentTransactionRepository : Repository<PaymentTransaction>, IPay
     public async Task<PaymentTransaction?> GetByOrderIdAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default)
     {
         return await ScopedByStore(orderId, storeId)
-
-
             .OrderBy(pt => pt.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
     }
@@ -26,11 +24,6 @@ public class PaymentTransactionRepository : Repository<PaymentTransaction>, IPay
             .OrderBy(pt => pt.CreatedAt)
             .ToListAsync(cancellationToken);
     }
-
-
-
-
-
 
     private IQueryable<PaymentTransaction> ScopedByStore(Guid orderId, Guid storeId) =>
         _context.PaymentTransactions

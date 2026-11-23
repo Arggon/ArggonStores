@@ -14,20 +14,14 @@ public interface ISubscriptionConstanciaRepository
         string tramiteId,
         CancellationToken cancellationToken = default);
 
-
     Task<IReadOnlyList<SubscriptionConstancia>> ListByStoreIdAsync(
         Guid storeId,
         CancellationToken cancellationToken = default);
-
 
     Task<SubscriptionConstancia?> FindByIdForStoreAsync(
         Guid id,
         Guid storeId,
         CancellationToken cancellationToken = default);
-
-
-
-
 
     Task<IReadOnlyList<SubscriptionConstancia>> ListOverduePendingAsync(
         DateTime nowUtc,
@@ -35,11 +29,9 @@ public interface ISubscriptionConstanciaRepository
         int take,
         CancellationToken cancellationToken = default);
 
-
     Task<SubscriptionConstancia?> FindLatestArrepentimientoForSubscriptionAsync(
         Guid storeSubscriptionId,
         CancellationToken cancellationToken = default);
-
 
     Task<int> GetMaxVersionForCancellationRequestAsync(
         Guid cancellationRequestId,

@@ -19,15 +19,6 @@ public class MercadoPagoWebhookController : ControllerBase
 {
     private const string MercadoPagoProvider = "MercadoPago";
 
-
-
-
-
-
-
-
-
-
     internal static readonly TimeSpan SignatureMaxAge = TimeSpan.FromHours(24);
 
     private readonly IWebhookEventRepository _webhookEventRepository;
@@ -54,15 +45,7 @@ public class MercadoPagoWebhookController : ControllerBase
     }
 
     [HttpPost]
-
-
-
-
-
     [EnableRateLimiting(RateLimitPolicies.Webhook)]
-
-
-
     [RequestSizeLimit(WebhookRequeuePolicy.MaxBodyBytes)]
     public async Task<IActionResult> Receive()
     {
@@ -90,11 +73,6 @@ public class MercadoPagoWebhookController : ControllerBase
             return BadRequest();
         }
 
-
-
-
-
-
         var resolution = await ResolveStoreAsync(notification);
         if (resolution is null)
         {
@@ -115,9 +93,6 @@ public class MercadoPagoWebhookController : ControllerBase
         {
             return Forbid();
         }
-
-
-
 
         if (!IsFresh(signedTimestamp))
         {
@@ -156,13 +131,6 @@ public class MercadoPagoWebhookController : ControllerBase
             DateTime.UtcNow,
             storeId);
 
-
-
-
-
-
-
-
         var stored = await _webhookEventRepository.AddAsync(webhookEvent);
 
         if (stored)
@@ -179,9 +147,6 @@ public class MercadoPagoWebhookController : ControllerBase
             {
                 case WebhookRequeueResult.Requeued:
                 case WebhookRequeueResult.Deferred:
-
-
-
                     _logger.LogInformation(
                         "Requeued MercadoPago webhook event for {ProviderReference} of store {StoreId} on a new delivery ({Result}).",
                         notification.PaymentId,
@@ -201,8 +166,6 @@ public class MercadoPagoWebhookController : ControllerBase
                         storeId);
                     break;
                 case WebhookRequeueResult.NotEligible:
-
-
                     _logger.LogWarning(
                         "Duplicate MercadoPago webhook delivery for {ProviderReference} of store {StoreId}: the stored event is Failed (or missing) and was not requeued (see docs/runbooks/requeue-failed-webhook-event.md).",
                         notification.PaymentId,
@@ -221,23 +184,11 @@ public class MercadoPagoWebhookController : ControllerBase
         return Ok();
     }
 
-
-
-
-
-
-
-
-
-
-
     private async Task<(Guid StoreId, StoreMercadoPagoCredentials Credentials)?> ResolveStoreAsync(MercadoPagoWebhookNotification? notification)
     {
         var cliente = Request.Query["cliente"].ToString().Trim();
         if (Guid.TryParse(cliente, out var storeIdFromQuery))
         {
-
-
             using (_tenantContext.RunAs(storeIdFromQuery, "webhook-resolve-store-by-cliente"))
             {
                 var credentials = await _storeMercadoPagoResolver.ResolveAsync(storeIdFromQuery);
@@ -250,8 +201,6 @@ public class MercadoPagoWebhookController : ControllerBase
             return null;
         }
 
-
-
         Guid? storeIdFromUser;
         using (_tenantContext.RunAsPlatform("webhook-resolve-store-by-mp-user"))
         {
@@ -261,7 +210,6 @@ public class MercadoPagoWebhookController : ControllerBase
         {
             return null;
         }
-
 
         using (_tenantContext.RunAs(storeIdFromUser.Value, "webhook-resolve-credentials-after-user-id"))
         {
@@ -276,7 +224,6 @@ public class MercadoPagoWebhookController : ControllerBase
         {
             return false;
         }
-
 
         DateTimeOffset signedAt;
         try
@@ -359,7 +306,6 @@ public class MercadoPagoWebhookController : ControllerBase
         return !string.IsNullOrWhiteSpace(timestamp) && !string.IsNullOrWhiteSpace(signature);
     }
 
-
     private static async Task<string?> ReadBodyAsync(Stream body, int maxBytes, CancellationToken cancellationToken)
     {
         using var buffer = new MemoryStream();
@@ -379,8 +325,6 @@ public class MercadoPagoWebhookController : ControllerBase
         }
         catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
-
-
             return null;
         }
 

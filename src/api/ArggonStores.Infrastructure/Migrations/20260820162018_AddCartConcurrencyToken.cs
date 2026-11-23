@@ -4,10 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddCartConcurrencyToken : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<byte[]>(
@@ -18,7 +16,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 nullable: false,
                 defaultValue: new byte[0]);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

@@ -3,7 +3,6 @@ using ArggonStores.Shared.Retention;
 
 namespace ArggonStores.Tests.Build;
 
-
 public class ExportMarkMeterRegistrationTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(

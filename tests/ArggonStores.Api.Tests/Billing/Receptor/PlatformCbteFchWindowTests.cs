@@ -3,10 +3,6 @@ using ArggonStores.Application.Billing.Receptor;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-
-
-
-
 public class PlatformCbteFchWindowTests
 {
     private static readonly DateTime Now = new(2026, 11, 20, 15, 0, 0, DateTimeKind.Utc);
@@ -25,7 +21,6 @@ public class PlatformCbteFchWindowTests
     [Fact]
     public void ResolveIssueDate_OverrideOutsideWindow_ReturnsNull()
     {
-
         Assert.Null(PlatformCbteFchWindow.ResolveIssueDate(new DateOnly(2026, 11, 9), null, Now));
     }
 
@@ -43,7 +38,6 @@ public class PlatformCbteFchWindowTests
     [Fact]
     public void ResolveIssueDate_LastAuthorizedMovesOutsideWindow_ReturnsNull()
     {
-
         Assert.Null(PlatformCbteFchWindow.ResolveIssueDate(
             new DateOnly(2026, 11, 1),
             new DateOnly(2026, 11, 8),
@@ -53,7 +47,6 @@ public class PlatformCbteFchWindowTests
     [Fact]
     public void ResolveIssueDate_CreatedAtOverload_DelegatesToArtDate()
     {
-
         var created = new DateTime(2026, 11, 10, 2, 30, 0, DateTimeKind.Utc);
         Assert.Null(PlatformCbteFchWindow.ResolveIssueDate(created, null, Now));
         Assert.Equal(

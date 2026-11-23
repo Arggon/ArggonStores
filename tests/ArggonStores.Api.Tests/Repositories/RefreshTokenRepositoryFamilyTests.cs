@@ -9,17 +9,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Repositories;
 
-
-
-
-
-
-
-
-
-
-
-
 public class RefreshTokenRepositoryFamilyTests
 {
     private const string KeepRaw = "keep-token";
@@ -55,13 +44,11 @@ public class RefreshTokenRepositoryFamilyTests
     [Fact]
     public async Task MultiGenerationChain_Survives_AndSiblingChainIsRevoked()
     {
-
         var grandparent = Token("gp-hash", CustomerId, replacedBy: "parent-hash");
         var parent = Token("parent-hash", CustomerId, replacedBy: HashOf(KeepRaw));
         var keep = Token(HashOf(KeepRaw), CustomerId, replacedBy: "child-hash");
         var child = Token("child-hash", CustomerId, replacedBy: "grandchild-hash");
         var grandchild = Token("grandchild-hash", CustomerId);
-
 
         var siblingRoot = Token("sib-hash", CustomerId, replacedBy: "sib2-hash");
         var siblingChild = Token("sib2-hash", CustomerId);
@@ -72,9 +59,7 @@ public class RefreshTokenRepositoryFamilyTests
 
         await repository.RevokeAllForCustomerExceptFamilyAsync(CustomerId, HashOf(KeepRaw));
 
-
         Assert.All(new[] { grandparent, parent, keep, child, grandchild }, t => Assert.Null(t.RevokedAt));
-
         Assert.All(new[] { siblingRoot, siblingChild }, t => Assert.NotNull(t.RevokedAt));
         Assert.Equal(5, backing.Count(t => t.RevokedAt is null));
     }
@@ -82,9 +67,6 @@ public class RefreshTokenRepositoryFamilyTests
     [Fact]
     public async Task DisjointFamily_WithNoBackLink_IsRevoked()
     {
-
-
-
         var keep = Token(HashOf(KeepRaw), CustomerId, replacedBy: "keep-child-hash");
         var keepChild = Token("keep-child-hash", CustomerId);
         var orphanRoot = Token("orphan-hash", CustomerId, replacedBy: "orphan2-hash");
@@ -131,10 +113,6 @@ public class RefreshTokenRepositoryFamilyTests
     [Fact]
     public async Task CycleInChain_DoesNotLoopForever()
     {
-
-
-
-
         var keep = Token(HashOf(KeepRaw), CustomerId, replacedBy: "cycle-a-hash");
         var cycleA = Token("cycle-a-hash", CustomerId, replacedBy: "cycle-b-hash");
         var cycleB = Token("cycle-b-hash", CustomerId, replacedBy: HashOf(KeepRaw));
@@ -151,8 +129,6 @@ public class RefreshTokenRepositoryFamilyTests
     [Fact]
     public async Task UnknownKeepHash_RevokesEverything_ForThatCustomer()
     {
-
-
         var keep = Token(HashOf(KeepRaw), CustomerId);
         var other = Token("other-hash", CustomerId);
 
@@ -166,8 +142,6 @@ public class RefreshTokenRepositoryFamilyTests
     [Fact]
     public async Task AncestorsAreKept_EvenWhenChainIsInterleavedInStorage()
     {
-
-
         var parent = Token("parent-hash", CustomerId, replacedBy: HashOf(KeepRaw));
         var keep = Token(HashOf(KeepRaw), CustomerId, replacedBy: "child-hash");
         var child = Token("child-hash", CustomerId);
@@ -178,7 +152,6 @@ public class RefreshTokenRepositoryFamilyTests
 
         Assert.All(new[] { parent, keep, child }, t => Assert.Null(t.RevokedAt));
     }
-
 
 
     private static class DbSetMock

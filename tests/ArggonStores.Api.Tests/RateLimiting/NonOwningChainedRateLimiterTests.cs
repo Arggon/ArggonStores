@@ -3,13 +3,6 @@ using ArggonStores.Api.RateLimiting;
 
 namespace ArggonStores.Tests.RateLimiting;
 
-
-
-
-
-
-
-
 public class NonOwningChainedRateLimiterTests
 {
     [Fact]
@@ -31,9 +24,6 @@ public class NonOwningChainedRateLimiterTests
         using var chained = new NonOwningChainedRateLimiter(ipLimiter, tokenLimiter);
 
         Assert.True(chained.AttemptAcquire().IsAcquired);
-
-
-
 
         using var rejected = chained.AttemptAcquire();
         Assert.False(rejected.IsAcquired);
@@ -61,9 +51,6 @@ public class NonOwningChainedRateLimiterTests
 
         Assert.True(chained.AttemptAcquire().IsAcquired);
 
-
-
-
         Assert.False(chained.AttemptAcquire().IsAcquired);
         Assert.True(tokenLimiter.AttemptAcquire().IsAcquired);
     }
@@ -88,8 +75,6 @@ public class NonOwningChainedRateLimiterTests
 
         Assert.True(chained.AttemptAcquire().IsAcquired);
         Assert.False(chained.AttemptAcquire().IsAcquired);
-
-
 
         Assert.True(ipLimiter.AttemptAcquire().IsAcquired);
     }

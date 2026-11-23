@@ -1,36 +1,5 @@
 #!/bin/bash
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -57,8 +26,6 @@ teardown() {
   if [[ -n "$PG_NAME" ]]; then
     docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
   fi
-
-
   if [[ $status -eq 0 ]]; then
     rm -rf "$LOG_DIR"
   else
@@ -95,7 +62,6 @@ wait_for_url() {
   die "$name did not become ready at $url within ${timeout}s — see $LOG_DIR"
 }
 
-
 docker info >/dev/null 2>&1 || die "Docker daemon not running (the smoke boots a throwaway PostgreSQL container)"
 command -v node >/dev/null || die "node not on PATH"
 command -v dotnet >/dev/null || die "dotnet not on PATH"
@@ -114,7 +80,6 @@ WEB_URL="http://localhost:$WEB_PORT"
 
 mkdir -p "$EVIDENCE_DIR"
 
-
 PG_NAME="arggonstores-smoke-pg-$$"
 say "Starting throwaway PostgreSQL ($PG_IMAGE) on :$PG_PORT"
 docker run -d --rm --name "$PG_NAME" \
@@ -127,9 +92,6 @@ for i in $(seq 1 60); do
   sleep 1
 done
 say "PostgreSQL ready"
-
-
-
 
 say "Starting API on :$API_PORT (cold build can take a couple of minutes)"
 cd "$ROOT"
@@ -150,7 +112,6 @@ cd - >/dev/null
 
 wait_for_url "$API_URL/health/ready" "API"
 
-
 say "Starting Blazor WASM on :$WEB_PORT"
 cd "$ROOT"
 setsid env \
@@ -162,7 +123,6 @@ WEB_PID=$!
 cd - >/dev/null
 
 wait_for_url "$WEB_URL/" "Web"
-
 
 say "Seeding via API and driving the browser..."
 if SMOKE_API_URL="$API_URL" \

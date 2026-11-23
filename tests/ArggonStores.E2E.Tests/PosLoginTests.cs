@@ -12,14 +12,6 @@ public sealed class PosLoginTests(E2EAppHostFixture fixture) : PlaywrightPageTes
         await SignInThroughLoginPageAsync();
     }
 
-
-
-
-
-
-
-
-
     [Fact]
     public async Task Manager_SignsIn_AfterSharedBrowserLoginPartitionIsExhausted()
     {
@@ -30,10 +22,6 @@ public sealed class PosLoginTests(E2EAppHostFixture fixture) : PlaywrightPageTes
 
     private async Task SignInThroughLoginPageAsync()
     {
-
-
-
-
         await ConfigureApiBaseUrlAsync();
 
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + "/login");
@@ -52,19 +40,9 @@ public sealed class PosLoginTests(E2EAppHostFixture fixture) : PlaywrightPageTes
         });
     }
 
-
-
-
-
-
-
     private async Task ExhaustSharedBrowserLoginPartitionAsync()
     {
         var loginUrl = Fixture.ApiClient.BaseAddress!.ToString().TrimEnd('/') + "/api/auth/login";
-
-
-
-
 
         await using var context = await Browser.NewContextAsync();
         var page = await context.NewPageAsync();

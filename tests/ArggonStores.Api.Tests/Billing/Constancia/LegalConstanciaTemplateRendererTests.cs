@@ -75,7 +75,6 @@ public class LegalConstanciaTemplateRendererTests
     [Fact]
     public void Render_ReplacesFlatTokens_AndFormatsArtDates()
     {
-
         var text = _sut.Render(BaseModel(SubscriptionCancelReasons.Baja));
         Assert.Contains("BAJA-LEGAL-1", text, StringComparison.Ordinal);
         Assert.Contains("Tienda Demo", text, StringComparison.Ordinal);
@@ -144,7 +143,6 @@ public class LegalConstanciaTemplateRendererTests
     [Fact]
     public void Render_Body_HasNoTemplateKeyMarker_AndCreateAcceptsIt()
     {
-
         var text = _sut.Render(BaseModel(SubscriptionCancelReasons.Baja));
         Assert.False(text.StartsWith("templateKey=", StringComparison.Ordinal));
         Assert.DoesNotContain("templateKey=", text, StringComparison.Ordinal);
@@ -170,7 +168,6 @@ public class LegalConstanciaTemplateRendererTests
     [Fact]
     public void Render_Line1_WhenRefundDecided_UsesAsentadaWording()
     {
-
         var model = new ConstanciaTemplateModel
         {
             TramiteId = "ARREP-DECIDED-1",
@@ -267,8 +264,6 @@ public class LegalConstanciaTemplateRendererTests
         bool isRefundDecided,
         bool hasChannel)
     {
-
-
         var model = BaseModel(
             SubscriptionCancelReasons.Arrepentimiento,
             hasChannel: hasChannel,
@@ -303,7 +298,6 @@ public class LegalConstanciaTemplateRendererTests
             Assert.Contains("| Medio de entrega de esta constancia | Correo electrónico a m***@e***.com |", text, StringComparison.Ordinal);
         else
             Assert.DoesNotContain("Medio de entrega de esta constancia", text, StringComparison.Ordinal);
-
 
         Assert.DoesNotContain("\n\n| Trámite efectivizado |", section, StringComparison.Ordinal);
         Assert.DoesNotContain("\n\n| Medio de entrega", section, StringComparison.Ordinal);

@@ -36,9 +36,6 @@ public partial class StoreSettings
     [Inject]
     private ILogger<StoreSettings> Logger { get; set; } = default!;
 
-
-
-
     [Inject]
     private IStoreAccessState StoreAccess { get; set; } = default!;
 
@@ -46,8 +43,6 @@ public partial class StoreSettings
 
     private StoreSettingsDto? settings;
     private bool saving;
-
-
     private ArggonStores.Web.Components.UI.Button? saveButton;
     private bool restoreSaveFocus;
     private bool connectingOAuth;
@@ -62,11 +57,7 @@ public partial class StoreSettings
     private string? manualAccessToken;
     private string? manualPublicKey;
     private string? manualMode;
-
-
     private string? formError;
-
-
     private bool storedMercadoPagoEnabled;
     private const string GenericSaveErrorToast = "No se pudo guardar. Revisá los errores.";
     private const string MercadoPagoEnabledErrorId = "mp-enabled-error";
@@ -114,10 +105,6 @@ public partial class StoreSettings
         }
     }
 
-
-
-
-
     private async Task InitializeTimezoneSelectionAsync()
     {
         validationErrors.Remove(nameof(selectedTimezone));
@@ -134,8 +121,6 @@ public partial class StoreSettings
             var zone = await DateTimeZone.GetTargetZoneAsync(storeId);
             displayZone = zone;
 
-
-
             if (TimezoneCatalog.ContainsId(zone.Id))
             {
                 selectedTimezone = zone.Id;
@@ -143,9 +128,6 @@ public partial class StoreSettings
         }
         catch
         {
-
-
-
         }
     }
 
@@ -227,8 +209,6 @@ public partial class StoreSettings
             var result = await StoreSettingsService.GetMercadoPagoAuthorizationUrlAsync();
             if (!string.IsNullOrEmpty(result.AuthorizationUrl))
             {
-
-
                 await JSRuntime.InvokeVoidAsync("window.location.assign", result.AuthorizationUrl);
             }
             else
@@ -258,7 +238,6 @@ public partial class StoreSettings
 
         if (!Validate())
         {
-
             toastMessage = formError is null ? "Corregí los errores antes de guardar." : GenericSaveErrorToast;
             toastType = ToastType.Error;
             return;
@@ -284,8 +263,6 @@ public partial class StoreSettings
             toastType = ToastType.Success;
             ClearManualForm();
             await LoadSettings();
-
-
             storedMercadoPagoEnabled = savedMercadoPagoEnabled;
         }
         catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode
@@ -297,8 +274,6 @@ public partial class StoreSettings
         }
         catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode)
         {
-
-
             var message = ExtractValidationError(ex, "timezone") ?? ex.Message;
             validationErrors[nameof(selectedTimezone)] = message;
             toastMessage = message;
@@ -456,10 +431,6 @@ public partial class StoreSettings
         try
         {
             _agreementStatus = await StoreCrudService.GetAgreementAcceptanceAsync(storeId);
-
-
-
-
             if (_agreementStatus?.TermsAcceptedAtUtc is not null && displayZone is null)
             {
                 if (!string.IsNullOrEmpty(selectedTimezone))
@@ -489,7 +460,6 @@ public partial class StoreSettings
             _agreementLoadFailed = true;
         }
     }
-
 
     private string FormatAcceptedDate(DateTimeOffset acceptedAtUtc)
     {

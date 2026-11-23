@@ -5,11 +5,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Infrastructure.Repositories;
 
-
-
-
-
-
 public class ProductImageRepository : IProductImageRepository
 {
     private readonly PosDbContext _context;

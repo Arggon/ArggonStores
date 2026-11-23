@@ -1,26 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 extension microsoftGraphV1
 
 @description('Display name for the PlatformAdmin API / client app.')
@@ -46,7 +23,6 @@ resource adminApp 'Microsoft.Graph/applications@v1.0' = {
   description: 'Dedicated single-tenant PlatformAdmin audience (#1093 S2 / ADR-0010 F1 F12). Authz = groups claim (F3). F13: no admin refresh token.'
   signInAudience: 'AzureADMyOrg'
   isFallbackPublicClient: false
-
   groupMembershipClaims: 'ApplicationGroup'
   identifierUris: [
     identifierUri
@@ -58,16 +34,6 @@ resource adminApp 'Microsoft.Graph/applications@v1.0' = {
       enableAccessTokenIssuance: false
     }
   }
-
-
-
-
-
-
-
-
-
-
   optionalClaims: {
     accessToken: [
       {
@@ -122,8 +88,6 @@ resource adminApp 'Microsoft.Graph/applications@v1.0' = {
       }
     ]
   }
-
-
   requiredResourceAccess: []
   tags: [
     'PlatformAdmin'
@@ -138,8 +102,6 @@ resource adminApp 'Microsoft.Graph/applications@v1.0' = {
 resource adminSp 'Microsoft.Graph/servicePrincipals@v1.0' = {
   appId: adminApp.appId
   displayName: appDisplayName
-
-
   appRoleAssignmentRequired: false
   tags: [
     'WindowsAzureActiveDirectoryIntegratedApp'

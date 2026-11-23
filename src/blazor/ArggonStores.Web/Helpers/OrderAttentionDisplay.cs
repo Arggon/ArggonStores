@@ -1,30 +1,13 @@
 namespace ArggonStores.Web.Helpers;
 
-
-
-
-
-
 public static class OrderAttentionDisplay
 {
-
-
-
-
-
-
     public static string GetSeverity(string? reason) => reason?.Trim().ToLowerInvariant() switch
     {
         "inmediation" => "warning",
         "refunded" or "chargedback" or "partialrefund" => "info",
         _ => "danger",
     };
-
-
-
-
-
-
 
     public static string GetBannerClasses(string? reason) => GetSeverity(reason) switch
     {
@@ -33,7 +16,6 @@ public static class OrderAttentionDisplay
         _ => "border-error/40 bg-error-container text-error",
     };
 
-
     public static string GetBadgeClasses(string? reason) => GetSeverity(reason) switch
     {
         "warning" => "bg-warning-container text-on-warning-container",
@@ -41,14 +23,9 @@ public static class OrderAttentionDisplay
         _ => "bg-error text-on-error",
     };
 
-
-
-
-
     public static bool ShowRowBadge(ArggonStores.Shared.Products.EcommerceOrderDto order) =>
         order.NeedsAttention
         && !string.Equals(GetBadgeLabel(order.AttentionReason), OrderStatusDisplay.GetOrderStatusLabel(order.Status), StringComparison.OrdinalIgnoreCase);
-
 
     public static string GetFilterLabel(int count) => count switch
     {
@@ -57,13 +34,10 @@ public static class OrderAttentionDisplay
         _ => $"Necesita atención, {count} pedidos",
     };
 
-
     public const string ResolvedToastMessage = "Pedido marcado como resuelto";
-
 
     public const string ResolveConflictMessage =
         "La alerta de este pedido cambió mientras la veías. Actualizá el pedido para ver la alerta actual antes de resolverla.";
-
 
     public static string GetBadgeLabel(string? reason) => reason?.Trim().ToLowerInvariant() switch
     {
@@ -76,12 +50,6 @@ public static class OrderAttentionDisplay
         _ => "Necesita atención"
     };
 
-
-
-
-
-
-
     public static string GetBannerMessage(string? reason, string? status = null, bool canMutateCatalog = true)
     {
         var normalizedReason = reason?.Trim().ToLowerInvariant();
@@ -93,13 +61,9 @@ public static class OrderAttentionDisplay
         return GetDefaultBannerMessage(normalizedReason, canMutateCatalog);
     }
 
-
-
-
     private static string GetReversalBannerMessage(bool chargedBack, string? status)
     {
         var what = chargedBack
-
             ? (status is "paid" or "fulfilled" or "cancelled"
                 ? "Contracargo: el cliente desconoció un pago en Mercado Pago."
                 : "Contracargo: el cliente desconoció el pago en Mercado Pago.")
@@ -123,13 +87,10 @@ public static class OrderAttentionDisplay
         "doublecharge" => "Cobro duplicado: el cliente pagó más de una vez. Reembolsá el pago que sobra en Mercado Pago.",
         "inmediation" => "Pago en mediación en Mercado Pago: respondé el reclamo desde tu cuenta de Mercado Pago.",
         "partialrefund" when !canMutateCatalog =>
-
-
             "Reembolso parcial en Mercado Pago: la mercadería devuelta se podrá reponer cuando la tienda salga del modo restringido y marques la alerta como resuelta.",
         "partialrefund" => "Reembolso parcial en Mercado Pago: si te devolvieron mercadería, elegí qué reponer al marcar como resuelto. Si no elegís nada, se resuelve la alerta sin tocar el stock.",
         _ => "Este pedido necesita tu atención."
     };
-
 
     public static string GetRefundedReasonLabel(string? reason) =>
         string.Equals(reason?.Trim(), "ChargedBack", StringComparison.OrdinalIgnoreCase)

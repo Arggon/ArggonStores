@@ -1,12 +1,5 @@
 namespace ArggonStores.Web.Tests.Common;
 
-
-
-
-
-
-
-
 public sealed class FakeCustomerSession : ICustomerSessionState
 {
     public FakeCustomerSession(string? initialToken = null, string? csrfToken = "csrf")
@@ -22,30 +15,15 @@ public sealed class FakeCustomerSession : ICustomerSessionState
     public CustomerSessionRestoreStatus RestoreStatus { get; private set; } = CustomerSessionRestoreStatus.Guest;
     public string? RestoreError => null;
 
-
-
-
-
-
-
-
-
     public bool IsRefreshFailureRecoverable { get; private set; }
 
     public int RefreshCalls { get; private set; }
     public bool SignedOut { get; private set; }
     public bool RefreshSucceeds { get; set; } = true;
 
-
-
-
-
-
     public bool FailureIsRecoverable { get; set; }
 
-
     public string? CsrfToken { get; set; }
-
 
     public int CsrfCalls { get; private set; }
 
@@ -67,7 +45,6 @@ public sealed class FakeCustomerSession : ICustomerSessionState
         AccessToken = accessToken;
         Customer = customer;
         IsAuthenticated = true;
-
         IsRefreshFailureRecoverable = false;
     }
 
@@ -80,8 +57,6 @@ public sealed class FakeCustomerSession : ICustomerSessionState
         {
             if (FailureIsRecoverable)
             {
-
-
                 IsRefreshFailureRecoverable = true;
                 RestoreStatus = CustomerSessionRestoreStatus.Failed;
                 return Task.FromResult(false);

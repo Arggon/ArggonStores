@@ -11,11 +11,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Billing.Constancia;
 
-
-
-
-
-
 public class SubscriptionConstanciaOverduePostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<SubscriptionConstanciaOverduePostgreSqlTests>>
 {
@@ -83,7 +78,6 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
             seed.SubscriptionConstancias.AddRange(overdueA, overdueBAlerted, notDueC);
             await seed.SaveChangesAsync();
 
-
             seed.StoreSubscriptionEvents.Add(StoreSubscriptionEvent.Create(
                 storeB,
                 subB.Id,
@@ -101,7 +95,6 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
         var subRepo = new StoreSubscriptionRepository(ctx);
         var uow = new UnitOfWork(ctx);
 
-
         List<SubscriptionConstancia> listed;
         using (tenant.RunAsPlatform(ConstanciaOverdueTracker.PlatformSweepReason))
         {
@@ -113,7 +106,6 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
         Assert.Equal(storeA, listed[0].StoreId);
         Assert.DoesNotContain(listed, r => r.Id == overdueBAlerted.Id);
         Assert.DoesNotContain(listed, r => r.Id == notDueC.Id);
-
 
         var deliveryRepo = new SubscriptionConstanciaDeliveryRepository(ctx);
         var tracker = new ConstanciaOverdueTracker(
@@ -159,7 +151,6 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
                 .Where(e => e.StoreId == storeC && e.Reason == StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h)
                 .ToListAsync());
         }
-
 
         using (tenant.RunAsPlatform(ConstanciaOverdueTracker.PlatformSweepReason))
         {
@@ -271,7 +262,6 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
                 createdAtUtc: req.RequestedAt);
             seed.SubscriptionConstancias.Add(row);
             await seed.SaveChangesAsync();
-
 
             seed.SubscriptionConstanciaDeliveries.Add(SubscriptionConstanciaDelivery.Create(
                 row.Id, storeId, SubscriptionConstanciaDelivery.ChannelEmail,

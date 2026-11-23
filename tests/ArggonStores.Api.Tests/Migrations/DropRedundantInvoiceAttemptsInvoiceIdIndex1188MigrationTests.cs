@@ -7,11 +7,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
 [RequiresUnmigratedDatabase]
 public sealed class DropRedundantInvoiceAttemptsInvoiceIdIndex1188MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<DropRedundantInvoiceAttemptsInvoiceIdIndex1188MigrationTests>>
@@ -41,7 +36,6 @@ public sealed class DropRedundantInvoiceAttemptsInvoiceIdIndex1188MigrationTests
         Assert.Null(await IndexIsValidAsync(Single));
         Assert.True(await IndexIsValidAsync(Composite));
         Assert.Contains("(\"InvoiceId\", \"StoreId\")", await IndexDefinitionAsync(Composite), StringComparison.Ordinal);
-
         Assert.True(await IndexIsValidAsync("UQ_PlatformSubInvAtt_Invoice_AttemptKey"));
 
         await migrator.MigrateAsync(Before1188);
@@ -63,7 +57,6 @@ public sealed class DropRedundantInvoiceAttemptsInvoiceIdIndex1188MigrationTests
         await context.Database.EnsureDeletedAsync();
         await migrator.MigrateAsync(Before1188);
 
-
         await ExecAsync($"""CREATE INDEX "{Composite}" ON public."PlatformSubscriptionInvoiceAttempts" ("StoreId");""");
         await ExecAsync($"""UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'public."{Composite}"'::regclass;""");
 
@@ -77,7 +70,6 @@ public sealed class DropRedundantInvoiceAttemptsInvoiceIdIndex1188MigrationTests
     [Fact]
     public async Task AtHead_EveryModelIndexOnInvoiceAttemptsExistsInDb()
     {
-
         await using var context = _fixture.CreateContext();
         await context.Database.EnsureDeletedAsync();
         await context.Database.MigrateAsync();

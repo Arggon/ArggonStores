@@ -3,14 +3,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
-
-
-
 public sealed class OperationalPurgeAuthorization : ITenantScoped
 {
     public const int DefaultValidityHours = 24;
@@ -21,22 +13,15 @@ public sealed class OperationalPurgeAuthorization : ITenantScoped
 
     public Guid Id { get; private set; }
     public Guid StoreId { get; private set; }
-
     public Guid ApprovedBy { get; private set; }
     public DateTime ApprovedAt { get; private set; }
-
     public DateTime ExpiresAt { get; private set; }
-
     public string Reason { get; private set; } = string.Empty;
     public DateTime? ConsumedAt { get; private set; }
-
     public Guid? RunId { get; private set; }
 
     public bool IsAvailable(DateTime nowUtc) =>
         ConsumedAt is null && ExpiresAt > DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
-
-
-
 
     public static OperationalPurgeAuthorization Create(
         Guid storeId,
@@ -61,7 +46,6 @@ public sealed class OperationalPurgeAuthorization : ITenantScoped
             Reason = reason.Trim(),
         };
     }
-
 
     public static OperationalPurgeAuthorization CreateForTestsOrOutOfBand(
         Guid storeId,

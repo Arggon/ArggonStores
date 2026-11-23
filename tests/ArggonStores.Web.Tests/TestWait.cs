@@ -2,22 +2,6 @@ using System.Diagnostics;
 
 namespace ArggonStores.Web.Tests;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public static class TestWait
 {
     public static async Task UntilAsync(

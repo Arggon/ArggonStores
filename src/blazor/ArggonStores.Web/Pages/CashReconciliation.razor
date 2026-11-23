@@ -34,7 +34,6 @@
     else
     {
         <Card Hover="false" Class="overflow-hidden">
-
             <div class="hidden lg:block overflow-x-auto">
                 <table class="w-full">
                     <thead>
@@ -112,8 +111,6 @@
 
                 @if (shifts.TotalPages > 1)
                 {
-
-
                     <PagerNav CurrentPage="shifts.Page" TotalPages="shifts.TotalPages"
                               TotalCount="shifts.TotalCount" PageSize="shifts.PageSize"
                               IsBusy="isBusy" PageChanged="ChangePage" Justify="between"
@@ -121,7 +118,6 @@
                               data-testid="cash-reconciliation-pagination-desktop" />
                 }
             </div>
-
 
             <div class="lg:hidden flex flex-col gap-3 p-4">
                 @foreach (var shift in shifts.Items)
@@ -230,7 +226,6 @@
         }
         catch
         {
-
         }
     }
 
@@ -264,11 +259,6 @@
             isBusy = false;
         }
     }
-
-
-
-
-
 
     private async Task ChangePage(int page)
     {

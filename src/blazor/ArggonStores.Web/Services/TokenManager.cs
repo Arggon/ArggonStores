@@ -8,51 +8,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class TokenManager : ITokenManager
 {
-
-
-
-
-
     private const string CrossTabRefreshLockName = "arggonstores:auth:refresh";
 
     private readonly HttpClient _httpClient;
@@ -77,22 +34,6 @@ public class TokenManager : ITokenManager
     public async Task<bool> RefreshAsync(CancellationToken ct = default)
         => await RefreshForRestoreAsync(ct) is not null;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     public async Task<RefreshResponse?> RefreshForRestoreAsync(CancellationToken ct = default)
     {
         var authState = ResolveAuthState();
@@ -114,26 +55,14 @@ public class TokenManager : ITokenManager
         await _refreshLock.WaitAsync(ct);
         try
         {
-
-
-
             var currentRefreshToken = await authState.GetPersistedRefreshTokenAsync();
             if (string.IsNullOrEmpty(currentRefreshToken))
                 return null;
 
             if (!string.Equals(currentRefreshToken, observedRefreshToken, StringComparison.Ordinal))
             {
-
-
-
                 if (string.Equals(authState.RefreshToken, currentRefreshToken, StringComparison.Ordinal))
                 {
-
-
-
-
-
-
                     return new RefreshResponse
                     {
                         AccessToken = authState.AccessToken ?? string.Empty,
@@ -141,10 +70,6 @@ public class TokenManager : ITokenManager
                         User = authState.User ?? new UserDto()
                     };
                 }
-
-
-
-
 
             }
 
@@ -162,8 +87,6 @@ public class TokenManager : ITokenManager
             if (result is null)
                 return null;
 
-
-
             if (Volatile.Read(ref _generation) != generationAtStart)
                 return null;
 
@@ -180,19 +103,6 @@ public class TokenManager : ITokenManager
     {
         ResolveMutator().SetTokens(accessToken, refreshToken);
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     public async Task RevokeCurrentHeadAsync()
     {
@@ -220,8 +130,6 @@ public class TokenManager : ITokenManager
                 }
                 catch (Exception ex)
                 {
-
-
                     ResolveLogger().LogWarning(ex, "Server-side revoke of the current refresh head failed; continuing local logout");
                 }
             }
@@ -233,13 +141,6 @@ public class TokenManager : ITokenManager
             _refreshLock.Release();
         }
     }
-
-
-
-
-
-
-
 
     public async Task InvalidateSessionAsync()
     {
@@ -256,9 +157,6 @@ public class TokenManager : ITokenManager
 
     private async Task ApplyResultAsync(IAuthState authState, RefreshResponse result)
     {
-
-
-
         await authState.PersistRefreshTokenAsync(result.RefreshToken);
         ResolveMutator().SetTokens(result.AccessToken, result.RefreshToken);
         authState.ScheduleRefresh(authState.GetRefreshDelay());

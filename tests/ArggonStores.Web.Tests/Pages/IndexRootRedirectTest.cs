@@ -3,10 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
 public class IndexRootRedirectTest : BunitContext
 {
     private static Mock<IFeatureFlags> FlagMock(bool marketplaceEnabled)

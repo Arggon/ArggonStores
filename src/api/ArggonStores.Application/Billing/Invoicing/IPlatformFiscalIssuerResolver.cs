@@ -1,9 +1,5 @@
 namespace ArggonStores.Application.Billing.Invoicing;
 
-
-
-
-
 public interface IPlatformFiscalIssuerResolver
 {
     Task<PlatformFiscalIssuerSnapshot?> GetActiveAsync(

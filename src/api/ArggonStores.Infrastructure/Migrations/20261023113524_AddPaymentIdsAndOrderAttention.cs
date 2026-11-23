@@ -5,22 +5,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
     public partial class AddPaymentIdsAndOrderAttention : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-
-
-
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
             migrationBuilder.AddColumn<Guid>(
@@ -91,8 +79,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
-
-
             migrationBuilder.Sql(
                 """ALTER TABLE "PaymentTransactions" ADD CONSTRAINT "CK_PaymentTransactions_RefundedAmount" CHECK ("RefundedAmount" IS NULL OR ("RefundedAmount" >= 0 AND "RefundedAmount" <= "Amount")) NOT VALID;""");
             migrationBuilder.Sql(
@@ -101,12 +87,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """ALTER TABLE "EcommerceOrders" ADD CONSTRAINT "FK_EcommerceOrders_Users_AttentionResolvedBy" FOREIGN KEY ("AttentionResolvedBy") REFERENCES "Users" ("Id") ON DELETE SET NULL NOT VALID;""");
 
         }
-
-
-
-
-
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

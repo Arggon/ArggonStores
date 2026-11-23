@@ -2,11 +2,6 @@ using ArggonStores.Shared.Store;
 
 namespace ArggonStores.Web.Services.Abstractions;
 
-
-
-
-
-
 public interface IWithdrawalClient
 {
     Task<WithdrawalRequestCreatedDto> CreateAsync(WithdrawalRequestCreateRequest request, CancellationToken ct = default);

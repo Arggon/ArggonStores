@@ -21,14 +21,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.MercadoPago;
 
-
-
-
-
-
-
-
-
 public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
 {
     private const string ProdMode = "prod";
@@ -51,7 +43,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
     private readonly ITenantContext _tenantContext;
     private readonly IDbExceptionInspector _dbExceptionInspector;
     private readonly ILogger<MercadoPagoOAuthService> _logger;
-
 
     private const string CrossStoreMpAccountConflictDescription =
         "Esta cuenta de Mercado Pago ya está vinculada a otra tienda. Desvinculala allá o usá otra cuenta de Mercado Pago.";
@@ -87,18 +78,11 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             return Error.Failure(description: "MercadoPagoApplication:ClientId no está configurado.");
         }
 
-
-
-
-
         var redirectUri = app.RedirectUri;
         if (string.IsNullOrWhiteSpace(redirectUri))
         {
             return Error.Failure(description: "MercadoPagoApplication:RedirectUri no está configurado.");
         }
-
-
-
 
         var requestOptions = string.IsNullOrWhiteSpace(app.AccessToken)
             ? new RequestOptions()
@@ -126,10 +110,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             return Error.Failure(description: "No se pudo generar la URL de autorización de Mercado Pago.");
         }
 
-
-
-
-
         authorizationUrl = AppendState(authorizationUrl, state);
 
         return new MercadoPagoOAuthAuthorizationUrlDto { AuthorizationUrl = authorizationUrl };
@@ -150,8 +130,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         {
             return Error.Failure(description: "Las credenciales de la aplicación de Mercado Pago no están configuradas.");
         }
-
-
 
         var redirectUri = app.RedirectUri;
         if (string.IsNullOrWhiteSpace(redirectUri))
@@ -193,11 +171,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         var userId = credential.UserId == 0 ? string.Empty : credential.UserId.ToString();
         var mode = credential.LiveMode ? ProdMode : SandboxMode;
 
-
-
-
-
-
         if (!string.IsNullOrEmpty(userId))
         {
             Guid? conflictingStoreId;
@@ -220,15 +193,8 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             }
         }
 
-
-
-
-
-
         var sellerProfile = await GetSellerProfileAsync(credential.AccessToken, cancellationToken);
         var sellerEmail = sellerProfile.Email;
-
-
 
         using (_tenantContext.RunAs(storeId, "mercadopago-oauth-callback"))
         {
@@ -259,8 +225,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolationOn(
                 ex, StoreSettings.MercadoPagoUserIdUniqueIndexName))
             {
-
-
                 _logger.LogWarning(
                     ex,
                     "Refused MercadoPago OAuth link (unique index): MP user {MercadoPagoUserId} race for store {StoreId}.",
@@ -295,14 +259,8 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
                 Error: "MercadoPagoApplication:ClientSecret no está configurado.");
         }
 
-
-
         using (_tenantContext.RunAs(storeId, "mercadopago-oauth-refresh"))
         {
-
-
-
-
             await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
 
             var settings = await _dbContext.StoreSettings
@@ -331,9 +289,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
                     RequiresReAuthorization: true,
                     Error: "No se pudo descifrar el refresh token.");
             }
-
-
-
 
             var requestOptions = new RequestOptions { AccessToken = app.ClientSecret };
 
@@ -411,13 +366,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
     }
 
 
-
-
-
-
-
-
-
     private async Task<OAuthTokenResult> ExchangeAsync(
         MercadoPagoApplicationSettings app,
         string authorizationCode,
@@ -489,8 +437,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         OAuthTokenRequest request,
         CancellationToken cancellationToken)
     {
-
-
         var ownsClient = _httpClient is null;
         var http = _httpClient ?? new HttpClient();
         try
@@ -535,7 +481,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
 
     private async Task<SellerProfile> GetSellerProfileAsync(string accessToken, CancellationToken cancellationToken)
     {
-
         var ownsClient = _httpClient is null;
         var http = _httpClient ?? new HttpClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.mercadopago.com/users/me");
@@ -627,14 +572,12 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         return $"{authorizationUrl}{separator}state={Uri.EscapeDataString(state)}";
     }
 
-
     private sealed record OAuthTokenResult(
         string AccessToken,
         string RefreshToken,
         string? PublicKey,
         long UserId,
         bool LiveMode);
-
 
     private sealed class OAuthTokenRequest
     {
@@ -647,7 +590,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         public string TestToken { get; set; } = "false";
     }
 
-
     private sealed class OAuthTokenResponse
     {
         public string? AccessToken { get; set; }
@@ -656,10 +598,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         public long? UserId { get; set; }
         public bool LiveMode { get; set; }
     }
-
-
-
-
 
     private sealed class OAuthTokenAcquisitionException : Exception
     {

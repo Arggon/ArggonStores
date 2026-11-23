@@ -15,9 +15,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
 public class StorefrontTenantMismatchTests
 {
     [Fact]
@@ -25,7 +22,6 @@ public class StorefrontTenantMismatchTests
     {
         var middlewareStore = Guid.NewGuid();
         var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
-
         var _ = tenant.RunAs(middlewareStore, "storefront-request");
 
         var storeService = new Mock<IStoreService>(MockBehavior.Strict);

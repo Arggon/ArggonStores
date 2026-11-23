@@ -203,18 +203,13 @@ public class ProductService : IProductService
 
     public async Task<ProductDetailDto> CreateAsync(CreateProductRequest request, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
-
         ThrowIfInvalid(request.Name, request.Description, request.Barcode, request.UnitType, request.TaxRate);
 
         if (request.Price <= 0)
             throw new DomainValidationException("Price must be greater than zero.");
 
-
-
         if (storeId is null)
             throw new DomainValidationException("A store is required to create a product.");
-
-
 
         var images = ProductImageValidator.ValidateCreateImages(request.Images);
 
@@ -294,21 +289,14 @@ public class ProductService : IProductService
         if (product is null)
             return null;
 
-
-
-
         if (storeId is null)
             throw new CatalogOwnershipException(nameof(Product), id);
         await EnsureCanManageAsync(product, storeId.Value, cancellationToken);
-
 
         ThrowIfInvalid(request.Name, request.Description, request.Barcode, request.UnitType, request.TaxRate);
 
         if (request.Price <= 0)
             throw new DomainValidationException("Price must be greater than zero.");
-
-
-
 
         var imageUpdate = request.Images is null
             ? null
@@ -377,12 +365,6 @@ public class ProductService : IProductService
 
         return await GetByIdAsync(id, storeId, cancellationToken);
     }
-
-
-
-
-
-
 
     private async Task EnsureCanManageAsync(Product product, Guid storeId, CancellationToken cancellationToken)
     {
@@ -496,10 +478,6 @@ public class ProductService : IProductService
         }).ToList();
     }
 
-
-
-
-
     private async Task<Dictionary<Guid, IReadOnlyList<ProductImageDto>>> GetImagesByProductAsync(
         List<Guid> productIds,
         CancellationToken cancellationToken)
@@ -510,11 +488,6 @@ public class ProductService : IProductService
         var images = await _productImageRepository.GetReferencesByProductIdsAsync(productIds, cancellationToken);
         return ProductImageMapper.GroupByProduct(images);
     }
-
-
-
-
-
 
     private async Task<PreparedImageUpdate> PrepareImageUpdateAsync(
         Guid productId,
@@ -533,11 +506,6 @@ public class ProductService : IProductService
 
         return new PreparedImageUpdate(existing, entries);
     }
-
-
-
-
-
 
     private async Task ApplyImageUpdateAsync(Guid productId, PreparedImageUpdate update, DateTime now, CancellationToken cancellationToken)
     {
@@ -576,12 +544,7 @@ public class ProductService : IProductService
         }
     }
 
-
     private sealed record PreparedImageUpdate(List<ProductImage> Existing, List<PlannedProductImageEntry> Entries);
-
-
-
-
 
     private static void ThrowIfInvalid(string? name, string? description, string? barcode, string? unitType, decimal taxRate)
     {

@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddOrderWithdrawalRequests : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -58,7 +56,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "OrderWithdrawalRequests",
                 columns: new[] { "StoreId", "OrderId" });
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

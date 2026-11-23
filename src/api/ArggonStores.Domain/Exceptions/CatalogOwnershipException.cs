@@ -1,9 +1,5 @@
 namespace ArggonStores.Domain.Exceptions;
 
-
-
-
-
 public class CatalogOwnershipException : Exception
 {
     public CatalogOwnershipException(string entity, Guid id)

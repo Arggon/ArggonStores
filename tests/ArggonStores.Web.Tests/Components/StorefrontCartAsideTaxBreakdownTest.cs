@@ -4,13 +4,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
 public class StorefrontCartAsideTaxBreakdownTest : BunitContext
 {
     private readonly Mock<IStorefrontCartState> _cartState = new();
@@ -42,9 +35,6 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
     private IRenderedComponent<StorefrontCartAside> RenderAside()
         => Render<StorefrontCartAside>(p => p.Add(c => c.CurrencySymbol, "$"));
 
-
-
-
     [Fact]
     public void TaxesDisabled_HidesEveryIvaRow()
     {
@@ -58,12 +48,9 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='cart-tax-rate-']"));
         Assert.Empty(cut.FindAll("[data-testid^='cart-tax-rate-']"));
     }
-
-
     [Fact]
     public void MixedRates_RendersOneRowPerRate_Ascending_SummingToTaxTotal()
     {
-
         SetItems(
             MakeItem(name: "Vino", price: 10m, taxRate: 0.21m, quantity: 1m, unitType: "Unit"),
             MakeItem(name: "Manzanas", price: 10m, taxRate: 0.13m, quantity: 1m, unitType: "Unit"));
@@ -81,7 +68,6 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         Assert.Equal(3.40m, 1.30m + 2.10m);
     }
 
-
     [Fact]
     public void SingleRate_KeepsSimpleIvaRow_WithoutPercentage()
     {
@@ -97,7 +83,6 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid^='cart-tax-rate-']"));
     }
 
-
     [Fact]
     public void ZeroTax_KeepsSimpleIvaRow_WithZeroAmount()
     {
@@ -112,16 +97,9 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid^='cart-tax-rate-']"));
     }
 
-
-
-
-
     [Fact]
     public void MixedRates_GroupRoundingResidual_AbsorbedByLastGroup()
     {
-
-
-
         SetItems(
             MakeItem(name: "A", price: 0.07m, taxRate: 0.20m, quantity: 1m, unitType: "Unit"),
             MakeItem(name: "B", price: 0.07m, taxRate: 0.21m, quantity: 1m, unitType: "Unit"));
@@ -136,10 +114,6 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
                      decimal.Parse(rows[1].TextContent.Split('$')[1], ArggonStores.Shared.Formatting.MoneyFormat.NumberFormat);
         Assert.Equal(0.03m, rowSum);
     }
-
-
-
-
 
     [Fact]
     public void OutOfRangeRate_FlagsTheTaxLine_WithTheStoredFractionAmount()

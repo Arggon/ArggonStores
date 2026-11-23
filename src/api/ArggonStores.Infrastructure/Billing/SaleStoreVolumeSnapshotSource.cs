@@ -5,10 +5,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Infrastructure.Billing;
 
-
-
-
-
 public sealed class SaleStoreVolumeSnapshotSource : IStoreVolumeSnapshotSource
 {
     private readonly PosDbContext _db;
@@ -25,7 +21,6 @@ public sealed class SaleStoreVolumeSnapshotSource : IStoreVolumeSnapshotSource
             asOfUtc = DateTime.SpecifyKind(asOfUtc.ToUniversalTime(), DateTimeKind.Utc);
 
         var window = BandGmvMath.ResolveArtWindow(asOfUtc, windowDays);
-
 
         var gmv90 = await _db.Sales
             .AsNoTracking()
@@ -44,7 +39,6 @@ public sealed class SaleStoreVolumeSnapshotSource : IStoreVolumeSnapshotSource
         var historyDays = storeCreated is { } created
             ? BandGmvMath.ResolveArtHistoryDays(created, asOfUtc)
             : 0;
-
         var divisorDays = historyDays > 0
             ? Math.Min(historyDays, windowDays)
             : (gmv90 > 0 ? 1 : windowDays);

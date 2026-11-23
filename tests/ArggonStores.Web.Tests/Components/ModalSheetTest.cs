@@ -1,15 +1,5 @@
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
 public class ModalSheetTest : BunitContext
 {
     private int _closeCount;
@@ -39,7 +29,6 @@ public class ModalSheetTest : BunitContext
         var cut = RenderSheet(p => p.Add(x => x.Show, false));
 
         Assert.Equal("", cut.Markup.Trim());
-
         JSInterop.VerifyNotInvoke("activateDialog");
     }
 
@@ -57,14 +46,10 @@ public class ModalSheetTest : BunitContext
     }
 
 
-
-
-
     [Fact]
     public void Shown_RendersSheetAndCenteredDialogResponsiveClasses()
     {
         var cut = RenderSheet(p => p.Add(x => x.Show, true));
-
 
         Assert.Contains("items-end", cut.Markup);
         Assert.Contains("md:items-center", cut.Markup);
@@ -102,9 +87,6 @@ public class ModalSheetTest : BunitContext
         var cut = RenderSheet(p => p.Add(x => x.Show, true));
 
         var backdrop = cut.Find("[data-testid='modal-sheet-backdrop']");
-
-
-
         Assert.Contains("bg-on-surface/20", backdrop.GetAttribute("class")!);
         Assert.Contains("backdrop-blur-sm", backdrop.GetAttribute("class")!);
         backdrop.Click();

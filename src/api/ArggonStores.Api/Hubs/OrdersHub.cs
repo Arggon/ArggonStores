@@ -48,7 +48,6 @@ public class OrdersHub : Hub
                 null,
                 DateTime.UnixEpoch);
             var caps = _evaluator.Evaluate(view, _time.GetUtcNow().UtcDateTime);
-
             if (!caps.CanBrowseStorefront && !caps.CanCreatePosSale)
             {
                 _logger.LogInformation(
@@ -60,8 +59,6 @@ public class OrdersHub : Hub
         }
 
         await Groups.AddToGroupAsync(Context.ConnectionId, $"store-{storeId}");
-
-
 
         try
         {

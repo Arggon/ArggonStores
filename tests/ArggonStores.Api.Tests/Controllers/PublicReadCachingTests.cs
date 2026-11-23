@@ -10,17 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
-
-
-
 public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<PublicReadCachingTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<PublicReadCachingTests> _fixture;
@@ -57,8 +46,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-
-
                         ["RateLimiting:PublicRead:PermitLimit"] = "1000",
                         ["RateLimiting:PublicRead:WindowSeconds"] = "60"
                     });
@@ -66,11 +53,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
 
                 builder.ConfigureServices(services =>
                 {
-
-
-
-
-
                     services.AddScoped<StoreService>();
                     services.AddScoped<IStoreService>(sp =>
                         new CountingStoreService(sp.GetRequiredService<StoreService>(), _storeQueryCounter));
@@ -110,10 +92,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
         Assert.All(responses, response =>
         {
             Assert.True(response.Headers.Contains("Cache-Control"), "200 must carry Cache-Control");
-
-
-
-
             var cacheControl = string.Join(", ", response.Headers.GetValues("Cache-Control"));
             Assert.Equal(ExpectedCacheControl, cacheControl.Replace(" ", string.Empty));
         });
@@ -136,8 +114,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
         var categories = await second.Content.ReadFromJsonAsync<List<StorefrontCategoryDto>>(JsonOptions);
         Assert.NotNull(categories);
         Assert.Equal(new[] { "Cache Dairy" }, categories!.Select(c => c.Name).ToArray());
-
-
 
         Assert.Equal(storeCallsAfterFirst, _storeQueryCounter.Calls);
         Assert.Equal(catalogCallsAfterFirst, _catalogQueryCounter.Calls);
@@ -212,8 +188,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
         Assert.Equal(HttpStatusCode.NotFound, first.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, second.StatusCode);
 
-
-
         Assert.Equal(2, _storeQueryCounter.Calls);
 
         var valid = await _client.GetAsync($"/api/storefront/products?subdomain={StoreASubdomain}");
@@ -232,8 +206,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
 
         Assert.Equal(HttpStatusCode.BadRequest, first.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, second.StatusCode);
-
-
 
         Assert.Equal(0, _storeQueryCounter.Calls);
         Assert.Equal(0, _catalogQueryCounter.Calls);
@@ -266,7 +238,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
 
         var secondCategoriesA = await secondA.Content.ReadFromJsonAsync<List<StorefrontCategoryDto>>(JsonOptions);
 
-
         Assert.Equal(new[] { "Cache Dairy" }, secondCategoriesA!.Select(c => c.Name).ToArray());
         Assert.Equal(2, _storeQueryCounter.Calls);
         Assert.Equal(2, _catalogQueryCounter.Calls);
@@ -292,7 +263,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
 
         var secondStoreA = await secondA.Content.ReadFromJsonAsync<PublicStoreDto>(JsonOptions);
 
-
         Assert.Equal(StoreAName, secondStoreA!.Name);
         Assert.Equal(2, _storeQueryCounter.Calls);
     }
@@ -300,10 +270,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
     [Fact]
     public async Task GetProducts_ErrorResponses_DoNotCarryCacheableCacheControl()
     {
-
-
-
-
         var notFound = await _client.GetAsync("/api/storefront/products?subdomain=does-not-exist");
         Assert.Equal(HttpStatusCode.NotFound, notFound.StatusCode);
         Assert.Equal("no-store", string.Join(", ", notFound.Headers.GetValues("Cache-Control")).Replace(" ", ""));
@@ -315,7 +281,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
 
     private async Task SeedTestDataAsync()
     {
-
         var builder = new TestDataBuilder()
             .WithStore(StoreAId, StoreAName, "1 Cache Ave", StoreASubdomain)
             .WithCategory(StoreACategoryId, "Cache Dairy")

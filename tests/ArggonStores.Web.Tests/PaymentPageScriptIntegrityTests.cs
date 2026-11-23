@@ -3,20 +3,9 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Web.Tests;
 
-
-
-
-
-
-
 public class PaymentPageScriptIntegrityTests
 {
     private const string PinnedMercadoPagoSdkUrl = "https://sdk.mercadopago.com/js/v2";
-
-
-
-
-
 
     private static readonly string[] AuthorizedIndexScriptPaths =
     [
@@ -107,18 +96,11 @@ public class PaymentPageScriptIntegrityTests
         Assert.Contains("'self'", scriptSrc);
         Assert.Contains("'wasm-unsafe-eval'", scriptSrc);
         Assert.Contains("https://sdk.mercadopago.com", scriptSrc);
-
-
         Assert.Contains("https://http2.mlstatic.com", scriptSrc);
-
-
-
-
 
         Assert.DoesNotContain("'unsafe-inline'", scriptSrc);
         Assert.DoesNotContain("'unsafe-eval'", scriptSrc);
         Assert.DoesNotContain("'strict-dynamic'", scriptSrc);
-
 
         var tokens = scriptSrc.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Skip(1)
@@ -145,30 +127,22 @@ public class PaymentPageScriptIntegrityTests
         var csp = CspValue(root);
 
         var frameSrc = Directive(csp, "frame-src");
-
-
         Assert.Contains("https://*.mercadopago.com", frameSrc);
         Assert.Contains("https://mercadopago.com", frameSrc);
 
         var connectSrc = Directive(csp, "connect-src");
         Assert.Contains("'self'", connectSrc);
-
         Assert.Contains("https://api.arggonstores.com", connectSrc);
         Assert.Contains("https://*.azurecontainerapps.io", connectSrc);
-
-
         Assert.Contains("https://api.mercadopago.com", connectSrc);
         Assert.Contains("https://*.mercadopago.com", connectSrc);
-
         Assert.Contains("https://http2.mlstatic.com", connectSrc);
         Assert.Contains("https://api.mercadolibre.com", connectSrc);
-
         Assert.DoesNotContain(
             "https:",
             connectSrc.Replace("https://", string.Empty, StringComparison.Ordinal));
 
         var imgSrc = Directive(csp, "img-src");
-
         Assert.Contains("https://http2.mlstatic.com", imgSrc);
     }
 
@@ -183,19 +157,15 @@ public class PaymentPageScriptIntegrityTests
         Assert.True(pin.Success, "mercadopago.js must declare PINNED_SDK_URL");
         Assert.Equal(PinnedMercadoPagoSdkUrl, pin.Groups[1].Value);
 
-
         Assert.Contains("mp.loadSdk = function ()", js, StringComparison.Ordinal);
         Assert.DoesNotContain("mp.loadSdk = function (url", js, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("isAuthorizedSdkUrl", js, StringComparison.Ordinal);
         Assert.Contains("pinnedSdkUrl", js, StringComparison.Ordinal);
         Assert.Contains("SRI is not feasible", js, StringComparison.Ordinal);
 
-
         var srcAssignments = Regex.Matches(js, @"\.src\s*=\s*([^;]+);", RegexOptions.Multiline);
         var assignment = Assert.Single(srcAssignments);
         Assert.Equal("PINNED_SDK_URL", assignment.Groups[1].Value.Trim());
-
-
 
         Assert.DoesNotMatch(new Regex(@"crossOrigin\s*=|setAttribute\(\s*'crossorigin'", RegexOptions.IgnoreCase), js);
     }

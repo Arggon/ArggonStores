@@ -9,12 +9,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<RefundStockRestorePostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("74910000-0000-0000-0000-000000000001");
@@ -294,7 +288,6 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
                 }
                 catch (ArggonStores.Domain.Exceptions.OrderConcurrencyException)
                 {
-
                 }
                 catch (ArggonStores.Domain.Exceptions.InvalidStatusException)
                 {
@@ -308,15 +301,12 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
             Assert.NotNull(order.StockRestoredAt);
             Assert.Single(await RestoreMovementsAsync(orderId));
             Assert.Equal(InitialStock, await StockAsync());
-
             var (_, raceRows) = await LoadAsync(orderId);
             var raceRow = Assert.Single(raceRows, r => r.ProviderPaymentId == $"{round}8001");
             Assert.Equal(PaymentStatus.Refunded, raceRow.Status);
             Assert.Equal(raceRow.Amount, raceRow.RefundedAmount);
         }
     }
-
-
 
     [Fact]
     public async Task Refund_OnCancelledPaidOrder_RecordsRowWithoutStockOrFlag()
@@ -364,7 +354,6 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
     }
 
 
-
     private async Task ReverseAsync(Guid orderId, string paymentId, PaymentReversal reversal, string providerStatus, decimal? refundedAmount = null)
     {
         for (var attempt = 1; ; attempt++)
@@ -379,7 +368,6 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
             }
             catch (ArggonStores.Domain.Exceptions.OrderConcurrencyException) when (attempt < 3)
             {
-
             }
         }
     }

@@ -1,4 +1,3 @@
-
 using System;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +14,6 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261106141253_EmailSendRecordsRetryWindowIndex745")]
     partial class EmailSendRecordsRetryWindowIndex745
     {
-
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

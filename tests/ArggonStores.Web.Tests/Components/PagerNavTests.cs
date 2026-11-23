@@ -5,17 +5,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
 public class PagerNavTests : BunitContext
 {
     private readonly List<int> _requestedPages = [];
 
     public PagerNavTests()
     {
-
-
         Services.AddSingleton<ILogger<PagerNav>>(NullLogger<PagerNav>.Instance);
     }
 
@@ -70,7 +65,6 @@ public class PagerNavTests : BunitContext
     }
 
 
-
     [Fact]
     public void Render_WhenSinglePage_HidesNav()
     {
@@ -100,7 +94,6 @@ public class PagerNavTests : BunitContext
         Assert.NotNull(counter);
         Assert.Contains("Mostrando página 2 de 3", counter!.TextContent);
     }
-
 
 
     [Fact]
@@ -135,15 +128,9 @@ public class PagerNavTests : BunitContext
     }
 
 
-
     [Fact]
     public void NarrowViewportContract_ButtonsCarryAriaLabels_RowCanWrap_CounterStaysOneLine()
     {
-
-
-
-
-
         var cut = RenderPager(currentPage: 2, totalPages: 3);
 
         var (anterior, siguiente) = PagerButtons(cut);
@@ -164,13 +151,9 @@ public class PagerNavTests : BunitContext
     }
 
 
-
     [Fact]
     public void PageButtons_HaveCursorPointerWithDisabledVariantFallback()
     {
-
-
-
         var cut = RenderPager(currentPage: 1, totalPages: 3);
 
         foreach (var button in cut.FindAll("button"))
@@ -181,7 +164,6 @@ public class PagerNavTests : BunitContext
             Assert.Contains("disabled:cursor-not-allowed", classAttribute);
         }
     }
-
 
 
     [Fact]
@@ -208,8 +190,6 @@ public class PagerNavTests : BunitContext
     [Fact]
     public void SimpleCounter_KeptWhenRangeParamsOmitted()
     {
-
-
         var cut = RenderPager(currentPage: 2, totalPages: 3);
 
         var counter = cut.Find("nav").QuerySelector("[aria-current='page']");
@@ -220,9 +200,6 @@ public class PagerNavTests : BunitContext
     [Fact]
     public void ChevronIcons_AreAriaHidden_ButtonsKeepCleanAccessibleNames()
     {
-
-
-
         var cut = RenderPager(currentPage: 1, totalPages: 3);
 
         var (anterior, siguiente) = PagerButtons(cut);
@@ -250,7 +227,6 @@ public class PagerNavTests : BunitContext
     }
 
 
-
     [Fact]
     public void SiguienteClick_RaisesPageChangedWithNextPage()
     {
@@ -276,10 +252,6 @@ public class PagerNavTests : BunitContext
     [Fact]
     public void DisabledClick_DoesNotRaisePageChanged()
     {
-
-
-
-
         var firstPage = RenderPager(currentPage: 1, totalPages: 3);
         var (anteriorOnFirst, _) = PagerButtons(firstPage);
         anteriorOnFirst.Click();
@@ -294,10 +266,6 @@ public class PagerNavTests : BunitContext
     [Fact]
     public void BusyDisabledClick_StillRaisesPageChanged_HostOwnsRequestGating()
     {
-
-
-
-
         var cut = RenderPager(currentPage: 2, totalPages: 3, isBusy: true);
 
         var (_, siguiente) = PagerButtons(cut);
@@ -305,7 +273,6 @@ public class PagerNavTests : BunitContext
 
         Assert.Equal(new[] { 3 }, _requestedPages);
     }
-
 
 
     [Fact]
@@ -317,7 +284,6 @@ public class PagerNavTests : BunitContext
             cssClass: "mt-10",
             additionalAttributes: new Dictionary<string, object> { ["data-testid"] = "pager-x" });
 
-
         var nav = cut.Find("nav[data-testid='pager-x']");
         Assert.Equal("paginación", nav.GetAttribute("aria-label"));
 
@@ -326,16 +292,12 @@ public class PagerNavTests : BunitContext
         Assert.Contains("flex items-center justify-center gap-4", classAttribute);
         Assert.Contains("mt-10", classAttribute);
 
-
         Assert.Equal(1, classAttribute.Split(' ').Count(token => token == "mt-10"));
     }
 
     [Fact]
     public void Class_AndSplatClass_MergeBothSources()
     {
-
-
-
         var cut = RenderPager(
             currentPage: 1,
             totalPages: 3,
@@ -356,9 +318,6 @@ public class PagerNavTests : BunitContext
     [Fact]
     public void Render_WithOnAttribute_ThrowsInDebug()
     {
-
-
-
         var exception = Assert.Throws<InvalidOperationException>(() => RenderPager(
             currentPage: 1,
             totalPages: 3,

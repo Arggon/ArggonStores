@@ -5,34 +5,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class TestDataBuilder
 {
-
     public static readonly Guid ProductMilkId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     public static readonly Guid ProductBananasId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     public static readonly Guid ProductBreadId = Guid.Parse("33333333-3333-3333-3333-333333333333");
@@ -48,9 +22,6 @@ public sealed class TestDataBuilder
 
     private readonly List<Func<PosDbContext, DateTime, Task>> _seedActions = new();
 
-
-
-
     public TestDataBuilder WithStore(Guid id, string name, string address, string subdomain)
     {
         _seedActions.Add(async (context, now) =>
@@ -60,11 +31,6 @@ public sealed class TestDataBuilder
         });
         return this;
     }
-
-
-
-
-
 
     public TestDataBuilder WithInactiveStore(Guid id, string name, string address, string subdomain)
     {
@@ -78,9 +44,6 @@ public sealed class TestDataBuilder
         return this;
     }
 
-
-
-
     public TestDataBuilder WithCategory(Guid id, string name, Guid? parentCategoryId = null, Guid? ownerStoreId = null)
     {
         _seedActions.Add(async (context, _) =>
@@ -90,9 +53,6 @@ public sealed class TestDataBuilder
         });
         return this;
     }
-
-
-
 
     public TestDataBuilder WithProduct(Guid id, string barcode, string name, UnitType unitType, decimal taxRate, Guid categoryId, bool isActive = true, Guid? ownerStoreId = null)
     {
@@ -107,10 +67,6 @@ public sealed class TestDataBuilder
         return this;
     }
 
-
-
-
-
     public TestDataBuilder WithStoreProduct(Guid storeId, Guid productId, bool isActive = true)
     {
         _seedActions.Add(async (context, now) =>
@@ -120,10 +76,6 @@ public sealed class TestDataBuilder
         });
         return this;
     }
-
-
-
-
 
     public TestDataBuilder WithInventory(Guid storeId, Guid productId, decimal stock, int minStock = 10)
     {
@@ -135,10 +87,6 @@ public sealed class TestDataBuilder
         return this;
     }
 
-
-
-
-
     public TestDataBuilder WithPrice(Guid storeId, Guid productId, decimal price)
     {
         _seedActions.Add(async (context, now) =>
@@ -148,9 +96,6 @@ public sealed class TestDataBuilder
         });
         return this;
     }
-
-
-
 
     public TestDataBuilder WithUser(Guid id, string username, string password, string fullName, UserRole role, Guid? storeId, bool isActive = true)
     {
@@ -172,10 +117,6 @@ public sealed class TestDataBuilder
         return this;
     }
 
-
-
-
-
     public TestDataBuilder WithProductImage(
         Guid id,
         Guid productId,
@@ -191,19 +132,8 @@ public sealed class TestDataBuilder
         return this;
     }
 
-
-
-
-
     public TestDataBuilder WithCashier(Guid userId, Guid storeId, string username = "cashier1", string password = "Test123!", string fullName = "Cashier One")
         => WithUser(userId, username, password, fullName, UserRole.Cashier, storeId);
-
-
-
-
-
-
-
 
 
     public TestDataBuilder WithStorefrontCatalog(
@@ -245,12 +175,6 @@ public sealed class TestDataBuilder
         return this;
     }
 
-
-
-
-
-
-
     public TestDataBuilder WithCartCatalog(
         Guid? storeId = null,
         string subdomain = StoreSubdomain)
@@ -280,11 +204,6 @@ public sealed class TestDataBuilder
 
         return this;
     }
-
-
-
-
-
 
     public TestDataBuilder WithMilkBananasCatalog(
         Guid storeId,
@@ -326,12 +245,6 @@ public sealed class TestDataBuilder
     }
 
 
-
-
-
-
-
-
     public async Task SaveAsync(PosDbContext context)
     {
         var now = DateTime.UtcNow;
@@ -342,10 +255,6 @@ public sealed class TestDataBuilder
 
         await context.SaveChangesAsync();
     }
-
-
-
-
 
     public async Task SaveAsync(string connectionString)
     {

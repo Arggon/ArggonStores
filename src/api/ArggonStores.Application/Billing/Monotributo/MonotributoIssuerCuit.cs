@@ -2,13 +2,6 @@ using ArggonStores.Domain.ValueObjects;
 
 namespace ArggonStores.Application.Billing.Monotributo;
 
-
-
-
-
-
-
-
 public static class MonotributoIssuerCuit
 {
     public static bool TryNormalize(string? value, out string digits)

@@ -80,8 +80,6 @@ public class SalesController : ControllerBase
         }
         catch (ReceiptNumberConflictException ex)
         {
-
-
             _logger.LogWarning(ex, "Receipt number conflict creating sale for store {StoreId}", storeId);
             return Conflict(ex.Message);
         }
@@ -235,8 +233,6 @@ public class SalesController : ControllerBase
     [HttpPost("card-payment")]
     public async Task<ActionResult<CardPaymentResponse>> ProcessCardPayment([FromBody] CardPaymentRequest request)
     {
-
-
 #pragma warning disable CS0618
         if (_posSettings.MercadoPago.FallbackEnabled && !_posSettings.MercadoPago.Enabled)
 #pragma warning restore CS0618
@@ -254,17 +250,11 @@ public class SalesController : ControllerBase
             return Unauthorized();
         }
 
-
-
-
-
         var credentials = await _mercadoPagoResolver.ResolveAsync(storeId.Value, HttpContext.RequestAborted);
         if (credentials is null)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "Mercado Pago no está disponible en este momento.");
         }
-
-
 
         try
         {
@@ -364,8 +354,6 @@ public class SalesController : ControllerBase
     [EnableRateLimiting(RateLimitPolicies.PaymentPreference)]
     public async Task<ActionResult<PaymentPreferenceResponse>> CreatePaymentPreference([FromBody] PaymentPreferenceRequest request)
     {
-
-
 #pragma warning disable CS0618
         if (_posSettings.MercadoPago.FallbackEnabled && !_posSettings.MercadoPago.Enabled)
 #pragma warning restore CS0618
@@ -384,10 +372,6 @@ public class SalesController : ControllerBase
         {
             return Forbid();
         }
-
-
-
-
 
         var credentials = await _mercadoPagoResolver.ResolveAsync(storeId.Value, HttpContext.RequestAborted);
         if (credentials is null)

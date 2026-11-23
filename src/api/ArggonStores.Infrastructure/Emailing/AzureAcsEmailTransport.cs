@@ -9,10 +9,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Emailing;
 
-
-
-
-
 public sealed class AzureAcsEmailTransport : IAcsEmailTransport
 {
     private readonly IOptions<EmailOptions> _options;
@@ -25,7 +21,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
         _logger = logger;
         _client = new Lazy<EmailClient>(CreateClient);
     }
-
 
     internal AzureAcsEmailTransport(EmailClient client, ILogger<AzureAcsEmailTransport> logger)
     {
@@ -44,7 +39,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
             || uri.Scheme != Uri.UriSchemeHttps)
             throw new InvalidOperationException("Email:Acs:Endpoint must be an absolute https URI.");
 
-
         var clientId = Environment.GetEnvironmentVariable("AZURE_CLIENT_ID");
         TokenCredential credential = string.IsNullOrWhiteSpace(clientId)
             ? new DefaultAzureCredential()
@@ -57,7 +51,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-
 
         if (string.IsNullOrWhiteSpace(request.IdempotencyKey))
             return new AcsTransportResult.Failed("missing-idempotency-key", Retryable: false);
@@ -77,7 +70,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
         EmailSendOperation operation;
         try
         {
-
             operation = await _client.Value.SendAsync(
                 WaitUntil.Started,
                 message,
@@ -104,7 +96,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-
             _logger.LogWarning(
                 "ACS send start failed type={ExType} code={Code}",
                 ex.GetType().Name,
@@ -124,7 +115,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
 
         try
         {
-
             var operation = new EmailSendOperation(operationId, _client.Value);
             return await MapOperationAsync(operation, cancellationToken).ConfigureAwait(false);
         }
@@ -182,7 +172,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
 
     private static bool IsRetryable(RequestFailedException ex) =>
         ex.Status == 429 || ex.Status >= 500;
-
 
     public static Guid ToStableGuid(string key)
     {

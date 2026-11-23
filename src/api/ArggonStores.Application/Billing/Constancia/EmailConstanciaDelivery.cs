@@ -9,30 +9,17 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing.Constancia;
 
-
-
-
-
-
-
-
-
-
-
-
 public sealed class EmailConstanciaDelivery : IConstanciaDelivery
 {
     public const string MessageType = AcuseEmailTemplates.MessageType;
     public const string ChannelLabelEmail = SubscriptionConstancia.ChannelEmail;
     public static readonly TimeSpan RetryWindow = TimeSpan.FromHours(24);
 
-
     public const int MaxRetryAttempts = 5;
 
     public const string ErrorNoEmail = "no-email";
     public const string ErrorStartFailed = "start-failed";
     public const string ErrorStartFailedRetried = "start-failed-retried";
-
     public const string ErrorRetriesExhausted = "retries-exhausted";
 
     private readonly BillingOptions _billing;
@@ -99,7 +86,6 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
         var earliest = await _sendRecords.FindEarliestForKeyPrefixAsync(
             constancia.StoreId, baseKey, cancellationToken).ConfigureAwait(false);
 
-
         var windowStart = earliest?.CreatedAt ?? constancia.CreatedAt;
         var windowElapsed = now - windowStart > RetryWindow;
 
@@ -110,7 +96,6 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
                 constancia.StoreId,
                 constancia.Id,
                 constancia.Kind);
-
 
             if (latest is { Status: EmailSendRecord.StatusFailed, ErrorCode: ErrorNoEmail })
                 return;
@@ -165,7 +150,6 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             return;
         }
 
-
         var retryAttempt = 0;
         var sameKeyStartFailedRetry = false;
         EmailSendRecord? existing = null;
@@ -188,7 +172,6 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
 
             if (isFailedOrStranded)
             {
-
                 if (string.Equals(latest.ErrorCode, ErrorStartFailed, StringComparison.Ordinal)
                     || (latest.Status == EmailSendRecord.StatusUnknown
                         && string.IsNullOrWhiteSpace(latest.ProviderMessageId)
@@ -277,8 +260,6 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
 
         if (result.Ambiguous)
         {
-
-
             if (sameKeyStartFailedRetry && string.IsNullOrWhiteSpace(result.ProviderMessageId))
             {
                 var strandedId = await PersistSendAsync(
@@ -360,11 +341,6 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
     private static bool IsRetriesExhausted(EmailSendRecord? latest) =>
         latest is { Status: EmailSendRecord.StatusFailed, ErrorCode: ErrorRetriesExhausted };
 
-
-
-
-
-
     private async Task MarkRetriesExhaustedAsync(
         EmailSendRecord latest,
         SubscriptionConstancia constancia,
@@ -375,7 +351,6 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
     {
         if (IsRetriesExhausted(latest))
             return;
-
 
         var priorCause = string.IsNullOrWhiteSpace(latest.ErrorCode) || latest.ErrorCode == ErrorRetriesExhausted
             ? metricReason
@@ -438,7 +413,6 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             SubscriptionConstanciaDelivery.MessageTypeAcuse,
             emailSendRecordId);
 
-
         var inserted = await _deliveries.TryAddAsync(row, cancellationToken).ConfigureAwait(false);
         if (!inserted)
         {
@@ -479,7 +453,6 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             }
             catch (DbUpdateException ex) when (IsUniqueViolation(ex))
             {
-
                 _unitOfWork.ClearChangeTracker();
                 var winner = await _sendRecords.FindByIdempotencyKeyAsync(
                     storeId, idempotencyKey, cancellationToken).ConfigureAwait(false);

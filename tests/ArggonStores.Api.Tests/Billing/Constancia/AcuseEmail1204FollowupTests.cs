@@ -27,12 +27,10 @@ public class AcuseEmailComposerSecurityTests
             requestedAtUtc: new DateTime(2026, 11, 9, 15, 0, 0, DateTimeKind.Utc),
             miSuscripcionUrl: "https://example.test/app/billing/subscription");
 
-
         Assert.DoesNotContain('\r', rendered.Subject);
         Assert.DoesNotContain('\n', rendered.Subject);
         Assert.DoesNotContain('\u2028', rendered.Subject);
         Assert.Single(rendered.Subject.Split('\n'));
-
 
         Assert.DoesNotContain('\u2028', rendered.TextBody);
         Assert.Equal(

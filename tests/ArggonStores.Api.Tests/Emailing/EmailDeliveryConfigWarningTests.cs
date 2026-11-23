@@ -3,11 +3,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace ArggonStores.Tests.Emailing;
 
-
-
-
-
-
 public class EmailDeliveryConfigWarningTests
 {
     private static IConfiguration Config(params (string Key, string? Value)[] settings) =>

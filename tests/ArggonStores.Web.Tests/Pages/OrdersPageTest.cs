@@ -23,9 +23,6 @@ public class OrdersPageTest : BunitContext
 
     public OrdersPageTest()
     {
-
-
-
         JSInterop.Mode = JSRuntimeMode.Loose;
 
         var authState = new Mock<IAuthState>();
@@ -35,7 +32,6 @@ public class OrdersPageTest : BunitContext
 
         Services.AddSingleton(_orderService.Object);
         Services.AddSingleton(_dateTimeZoneService.Object);
-
         _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
         Services.AddSingleton(_storeAccess.Object);
 
@@ -71,7 +67,6 @@ public class OrdersPageTest : BunitContext
                 }, false, false, null, false));
     }
 
-
     [Fact]
     public void ReadOnly_HidesOrderStatusActions()
     {
@@ -91,7 +86,6 @@ public class OrdersPageTest : BunitContext
         Assert.DoesNotContain("Marcar como Pagado", cut.Markup);
         Assert.DoesNotContain("Completar", cut.Markup);
         Assert.DoesNotContain("Cancelar", cut.Markup);
-
         Assert.Empty(cut.FindAll("[data-testid='orders-th-acciones-desktop']"));
         Assert.DoesNotContain(cut.FindAll("div"), d => d.GetAttribute("data-testid")?.StartsWith("order-actions-") == true);
     }
@@ -137,20 +131,12 @@ public class OrdersPageTest : BunitContext
     [Fact]
     public void StatusFilter_SelectHasAccessibleName()
     {
-
-
-
-
         var cut = Render<Orders>();
 
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
 
         Assert.Equal("Filtrar por estado", cut.Find("select").GetAttribute("aria-label"));
     }
-
-
-
-
 
 
     private void SetupSingleOrder(EcommerceOrderDto order) =>
@@ -242,14 +228,6 @@ public class OrdersPageTest : BunitContext
     }
 
 
-
-
-
-
-
-
-
-
     private static IElement DesktopListRow(IRenderedComponent<Orders> cut) =>
         cut.Find("table[data-testid='orders-table-desktop'] tbody tr");
 
@@ -265,11 +243,6 @@ public class OrdersPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
 
         Assert.Equal("0", DesktopListRow(cut).GetAttribute("tabindex"));
-
-
-
-
-
 
         cut.InvokeAsync(() => DesktopListRow(cut).KeyDown(key));
 
@@ -293,17 +266,10 @@ public class OrdersPageTest : BunitContext
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
 
-
-
-
-
         cut.InvokeAsync(() => DesktopListRow(cut).QuerySelectorAll("td").Last().KeyDown("Enter"));
 
         Assert.DoesNotContain("Detalles del pedido", cut.Markup);
     }
-
-
-
 
     [Fact]
     public void MobileCard_IsNativeButton_AndClickOpensOrderDetailModal()
@@ -321,9 +287,6 @@ public class OrdersPageTest : BunitContext
 
         Assert.Contains("Detalles del pedido", cut.Markup);
     }
-
-
-
 
     [Fact]
     public void DetailModal_Header_Wraps_AndCloseButtonIsNamed44pxTarget()
@@ -371,8 +334,6 @@ public class OrdersPageTest : BunitContext
 
         Assert.DoesNotContain("Detalles del pedido", cut.Markup);
     }
-
-
 
 
     private static EcommerceOrderDto MakeOrder(int page) => new()
@@ -491,9 +452,6 @@ public class OrdersPageTest : BunitContext
         var siguiente = cut.Find("nav[data-testid='orders-pagination-desktop'] button:last-child");
         siguiente.Click();
 
-
-
-
         cut.Render();
         var nav = cut.Find("nav[data-testid='orders-pagination-desktop']");
         Assert.Equal("true", nav.GetAttribute("aria-busy"));
@@ -513,13 +471,6 @@ public class OrdersPageTest : BunitContext
     }
 
 
-
-
-
-
-
-
-
     [Fact]
     public void KpiCards_TotalPedidosShowsApiTotalCount_AndScopedCardsSayPage()
     {
@@ -528,22 +479,13 @@ public class OrdersPageTest : BunitContext
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Página 1", cut.Markup));
 
-
-
         Assert.Equal("82", cut.Find("[data-testid='orders-kpi-total']").TextContent.Trim());
-
-
-
 
         Assert.Contains("Pendientes en esta página", cut.Markup);
         Assert.Contains("Completados en esta página", cut.Markup);
         Assert.Contains("Ingresos en esta página", cut.Markup);
         Assert.Contains("$200,00", cut.Markup);
     }
-
-
-
-
 
 
     private static void AssertNoHoverPop(IElement card)
@@ -561,8 +503,6 @@ public class OrdersPageTest : BunitContext
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
 
-
-
         var kpiGrid = cut.Find("div.grid.xl\\:grid-cols-4");
         Assert.Equal(4, kpiGrid.Children.Count);
         foreach (var card in kpiGrid.Children)
@@ -570,16 +510,10 @@ public class OrdersPageTest : BunitContext
             AssertNoHoverPop(card);
         }
 
-
         var totalCard = cut.Find("[data-testid='orders-kpi-total']").Closest("div.shadow-card");
         Assert.NotNull(totalCard);
         AssertNoHoverPop(totalCard!);
     }
-
-
-
-
-
 
 
     [Fact]
@@ -613,7 +547,6 @@ public class OrdersPageTest : BunitContext
 
         cut.Find("[data-testid='orders-retry']").Click();
 
-
         _orderService.Verify(
             s => s.GetOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
                 It.IsAny<string?>(), It.IsAny<CancellationToken>()),
@@ -636,7 +569,6 @@ public class OrdersPageTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='orders-loading']"));
 
         cut.Find("[data-testid='orders-retry']").Click();
-
 
         _orderService.Verify(
             s => s.GetOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
@@ -665,13 +597,6 @@ public class OrdersPageTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='orders-load-error']"));
         Assert.Empty(cut.FindAll("[data-testid='orders-load-failed']"));
     }
-
-
-
-
-
-
-
 
 
     private IRenderedComponent<Orders> RenderWithOpenDetail()

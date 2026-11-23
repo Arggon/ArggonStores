@@ -2,31 +2,6 @@ using Microsoft.JSInterop.Infrastructure;
 
 namespace ArggonStores.Web.Tests.Common;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class FakeLocalStorageModule
 {
     private readonly Mock<IJSObjectReference> _module;
@@ -51,31 +26,17 @@ public sealed class FakeLocalStorageModule
             .Returns((string methodName, object?[]? args) => HandleSetItem(args));
     }
 
-
     public IJSObjectReference Object => _module.Object;
-
-
 
     public Mock<IJSObjectReference> Mock => _module;
 
-
     public IReadOnlyDictionary<string, string?> Storage => _storage;
-
 
     public IReadOnlyList<object?[]?> SetItemWrites => _setItemWrites;
 
-
-
-
-
-
-
     public IReadOnlyList<Task> SetItemWriteSignals => _setItemWriteSignals;
 
-
     public string LastSetItemPayload => (string)_setItemWrites[^1]![1]!;
-
-
 
     public void ArmSetItemGate()
     {
@@ -83,14 +44,11 @@ public sealed class FakeLocalStorageModule
         _setItemGateConsumed = false;
     }
 
-
     public void CompleteSetItemGate() => _setItemGate!.SetResult();
 
     public ValueTask<IJSVoidResult> HandleSetItem(object?[]? args)
     {
         _setItemWrites.Add(args);
-
-
         if (args is [{ } key, { } payload, ..])
             _storage[key.ToString() ?? string.Empty] = payload.ToString();
         var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -113,14 +71,6 @@ public sealed class FakeLocalStorageModule
         signal.SetResult();
         return new ValueTask<IJSVoidResult>();
     }
-
-
-
-
-
-
-
-
 
     public bool Remove(string key) => _storage.Remove(key);
 }

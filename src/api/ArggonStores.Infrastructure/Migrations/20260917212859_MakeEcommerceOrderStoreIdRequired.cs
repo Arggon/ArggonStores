@@ -5,28 +5,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class MakeEcommerceOrderStoreIdRequired : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -46,7 +28,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 oldType: "uuid",
                 oldNullable: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

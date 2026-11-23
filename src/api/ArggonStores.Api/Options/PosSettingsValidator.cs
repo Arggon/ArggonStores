@@ -5,32 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class PosSettingsValidator : IValidateOptions<PosSettings>
 {
     public const int MaxCurrencySymbolLength = 8;
@@ -64,9 +38,6 @@ public sealed class PosSettingsValidator : IValidateOptions<PosSettings>
             predicate: char.IsAsciiLetter,
             predicateDescription: "3-letter ISO 4217 alphabetic code",
             failures);
-
-
-
 
 #pragma warning disable CS0618
         if (_environment.IsProductionLike() && options.MercadoPago.FallbackEnabled)
@@ -130,11 +101,6 @@ public sealed class PosSettingsValidator : IValidateOptions<PosSettings>
 
 public static class PosSettingsOptionsExtensions
 {
-
-
-
-
-
     public static IServiceCollection AddPosSettingsValidation(this IServiceCollection services)
     {
         services.AddSingleton<IValidateOptions<PosSettings>, PosSettingsValidator>();

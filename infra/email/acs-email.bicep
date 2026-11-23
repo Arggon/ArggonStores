@@ -1,17 +1,4 @@
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 @description('Master switch. false (default) = deploy creates no resources.')
 param enableAcsEmail bool = false
 
@@ -70,7 +57,6 @@ resource emailService 'Microsoft.Communication/emailServices@2025-09-01' = if (e
   }
 }
 
-
 resource domain 'Microsoft.Communication/emailServices/domains@2025-09-01' = if (enableAcsEmail) {
   parent: emailService
   name: customDomainName
@@ -97,29 +83,12 @@ resource communicationService 'Microsoft.Communication/communicationServices@202
   tags: tags
   properties: {
     dataLocation: dataLocation
-
     disableLocalAuth: true
-
-
     linkedDomains: linkDomain ? [
       domain.id
     ] : []
   }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 var sendRoleName = guid(resourceGroup().id, namePrefix, 'acs-email-sender')
 resource emailSenderRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = if (enableAcsEmail) {
@@ -143,7 +112,6 @@ resource emailSenderRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = 
   }
 }
 
-
 resource apiSendAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableAcsEmail && !empty(apiPrincipalId)) {
   name: guid(communicationService.id, apiPrincipalId, sendRoleName)
   scope: communicationService
@@ -153,12 +121,6 @@ resource apiSendAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' 
     principalType: 'ServicePrincipal'
   }
 }
-
-
-
-
-
-
 
 resource emailDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (enableAcsEmail && enableDiagnostics && !empty(logAnalyticsWorkspaceId)) {
   name: 'acs-email-to-law'
@@ -264,9 +226,6 @@ resource suppressedAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-prev
     }
   }
 }
-
-
-
 
 output acsEndpoint string = enableAcsEmail ? 'https://${communicationService!.properties.hostName}' : ''
 output fromAddress string = enableAcsEmail ? '${senderUsername}@${customDomainName}' : ''

@@ -2,22 +2,16 @@ namespace ArggonStores.Application.Payments;
 
 public sealed class MercadoPagoPaymentDetails
 {
-
     public string? Id { get; init; }
     public string Status { get; init; } = string.Empty;
     public string? ExternalReference { get; init; }
     public decimal? TransactionAmount { get; init; }
-
     public decimal? TransactionAmountRefunded { get; init; }
     public string? CurrencyId { get; init; }
-
     public string? StatusDetail { get; init; }
-
     public DateTime? DateLastUpdated { get; init; }
-
     public string? CollectorId { get; init; }
 }
-
 
 public sealed class MercadoPagoPaymentSearchPage
 {
@@ -30,11 +24,6 @@ public sealed class MercadoPagoPaymentSearchPage
 public interface IMercadoPagoPaymentReader
 {
     Task<MercadoPagoPaymentDetails?> GetPaymentAsync(Guid storeId, string paymentId, CancellationToken cancellationToken = default);
-
-
-
-
-
 
     Task<MercadoPagoPaymentSearchPage> SearchByExternalReferenceAsync(
         Guid storeId,

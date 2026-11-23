@@ -131,12 +131,10 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
         Assert.NotNull(result);
         Assert.NotEmpty(result.AccessToken);
 
-
         var parts = result.AccessToken.Split('.');
         Assert.Equal(3, parts.Length);
 
         var payload = parts[1];
-
         var paddedPayload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
         var decodedPayload = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(paddedPayload));
         Assert.Contains(TestUsername, decodedPayload);
@@ -272,12 +270,6 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
     [Fact]
     public async Task Logout_WithStaleRotatedToken_Returns200AndSuccessorHeadRemainsUsable()
     {
-
-
-
-
-
-
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest
         {
             Username = TestUsername,
@@ -351,9 +343,6 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
     }
 
 
-
-
-
     private async Task<HttpResponseMessage> PostAsLoginPolicyTestAsync<T>(string url, T payload, string clientIp)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
@@ -391,10 +380,6 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
     [Fact]
     public async Task Login_RateLimit_SharedWithLogout_ButNotWithSessionRefresh()
     {
-
-
-
-
         using var scope = _factory.Services.CreateScope();
         var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
         var permitLimit = config.GetValue<int>("RateLimiting:Login:PermitLimit");
@@ -414,14 +399,11 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
             }
         }
 
-
-
         var refresh = await PostAsLoginPolicyTestAsync("/api/auth/refresh", new RefreshRequest
         {
             RefreshToken = ""
         }, "203.0.113.102");
         Assert.Equal(HttpStatusCode.BadRequest, refresh.StatusCode);
-
 
         var logout = await PostAsLoginPolicyTestAsync("/api/auth/logout", new LogoutRequest
         {
@@ -513,13 +495,6 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
     [Fact]
     public async Task Login_RateLimit_WindowResetsAfterExpiry()
     {
-
-
-
-
-
-
-
         var fakeTimeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow);
         using var factory = new IntegrationTestFactory(_fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
@@ -585,10 +560,6 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
         limitedRequest.Headers.Add("X-Forwarded-For", "203.0.113.105");
         var limitedResponse = await client.SendAsync(limitedRequest);
         Assert.Equal(HttpStatusCode.TooManyRequests, limitedResponse.StatusCode);
-
-
-
-
 
         fakeTimeProvider.Advance(TimeSpan.FromSeconds(10));
 

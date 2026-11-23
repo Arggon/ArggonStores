@@ -5,10 +5,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
 public sealed class PlatformSubscriptionCreditNoteAttempt : ITenantScoped
 {
     public const int AttemptKeyMaxLength = 128;

@@ -27,11 +27,6 @@ public class StorefrontProductRepository : Repository<Product>, IStorefrontProdu
             query = query.Where(p => p.StoreProducts.Any(sp => sp.StoreId == storeId.Value && sp.IsActive));
         }
 
-
-
-
-
-
         query = query.Where(p => _context.StoreProductPrices.Any(spp =>
             spp.ProductId == p.Id && spp.Price > 0 && (!storeId.HasValue || spp.StoreId == storeId.Value)));
 
@@ -79,11 +74,6 @@ public class StorefrontProductRepository : Repository<Product>, IStorefrontProdu
             .Where(p => p.IsActive && p.StoreProducts.Any(sp => sp.StoreId == storeId && sp.IsActive))
             .ToListAsync(cancellationToken);
     }
-
-
-
-
-
 
     public async Task<List<Category>> GetCategoriesWithActiveProductsAsync(Guid storeId, CancellationToken cancellationToken = default)
     {

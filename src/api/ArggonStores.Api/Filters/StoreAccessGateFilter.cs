@@ -11,10 +11,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Filters;
 
-
-
-
-
 public sealed class StoreAccessGateFilter : IAsyncActionFilter
 {
     private static readonly HashSet<string> StaffRoles = new(StringComparer.OrdinalIgnoreCase)
@@ -38,8 +34,6 @@ public sealed class StoreAccessGateFilter : IAsyncActionFilter
 
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-
-
         if (context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null)
         {
             await next();
@@ -72,16 +66,13 @@ public sealed class StoreAccessGateFilter : IAsyncActionFilter
 
         if (storeId is null || !isStaff)
         {
-
             await next();
             return;
         }
 
-
         var accessCache = context.HttpContext.RequestServices
             .GetRequiredService<IStoreSubscriptionAccessCache>();
         var view = await accessCache.GetAsync(storeId.Value, context.HttpContext.RequestAborted);
-
         view ??= StoreSubscriptionView.FromRaw(
             SubscriptionStatus.Cancelled,
             null,
@@ -161,7 +152,6 @@ public sealed class StoreAccessGateFilter : IAsyncActionFilter
             {
                 "Products" or "Categories" or "Customers" or "Storefront"
                     => [StoreAccessAllowKind.CatalogRead],
-
                 "Dashboard" or "Sales" or "Cash"
                     => [StoreAccessAllowKind.CatalogRead],
                 "Reports" => [StoreAccessAllowKind.Export],

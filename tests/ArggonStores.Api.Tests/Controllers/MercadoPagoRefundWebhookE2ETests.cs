@@ -17,11 +17,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
 public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoRefundWebhookE2ETests>>, IAsyncLifetime
 {
     private const string WebhookSecret = "e2e_refund_webhook_secret";
@@ -84,8 +79,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         Assert.Single(await RestoreMovementsAsync());
         var raisedAt = order.AttentionRaisedAt;
 
-
-
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(refundBody)).StatusCode);
         var stored = await SingleEventAsync();
         Assert.Equal(WebhookEventStatus.Processed, stored.Status);
@@ -128,7 +121,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
 
         var claimed = await SingleEventAsync();
 
-
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody())).StatusCode);
 
         var flagged = await SingleEventAsync();
@@ -137,7 +129,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         Assert.True(flagged.RequeueRequested);
         Assert.Equal(1, flagged.RequeueCount);
 
-
         using (var scope = _factory.Services.CreateScope())
         {
             var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
@@ -145,7 +136,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
             var another = new WebhookEvent(Guid.NewGuid(), flagged.Provider, PaymentId, NextBody(), DateTime.UtcNow, flagged.StoreId);
             Assert.Equal(WebhookRequeueResult.Coalesced, await repository.RequeueOnNewDeliveryAsync(another));
         }
-
 
         using (var scope = _factory.Services.CreateScope())
         {
@@ -163,7 +153,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         Assert.Null(requeued.LockedUntil);
         Assert.NotNull(requeued.NextRetryAt);
         Assert.Equal(EcommerceOrderStatus.Paid, (await LoadAsync()).Order.Status);
-
 
         _truth.Status = "refunded";
         _truth.Refunded = 55m;
@@ -236,7 +225,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         _truth.Refunded = 55m;
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody())).StatusCode);
 
-
         var throttled = await SingleEventAsync();
         Assert.Equal(WebhookEventStatus.Pending, throttled.Status);
         Assert.Equal(Defaults.MaxRequeuesPerEvent, throttled.RequeueCount);
@@ -253,7 +241,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         var processed = await SingleEventAsync();
         Assert.Equal(0, processed.RequeueCount);
         Assert.NotEqual(atCap.LastProviderState, processed.LastProviderState);
-
 
         await DeliverAndDrainAsync("charged_back", 55m);
         Assert.Equal(OrderAttentionReason.ChargedBack, (await LoadAsync()).Order.AttentionReason);
@@ -414,9 +401,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
     [Fact]
     public async Task RefundAfterApprovalEventDeadLettered_DoesNotReviveIt_UntilManualRequeue()
     {
-
-
-
         await DeliverAndDrainAsync("approved", 0m, "payment.created");
         Assert.Equal(EcommerceOrderStatus.Paid, (await LoadAsync()).Order.Status);
         await using (var context = _fixture.CreateContext())
@@ -441,8 +425,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         Assert.Null(order.StockRestoredAt);
         Assert.Equal(99m, await StockAsync());
         Assert.Empty(await RestoreMovementsAsync());
-
-
 
         using (var scope = _factory.Services.CreateScope())
         {
@@ -491,8 +473,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         return body;
     }
 
-
-
     private async Task DrainAsync()
     {
         var deadline = DateTime.UtcNow.AddSeconds(30);
@@ -505,7 +485,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
                 var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
                 foreach (var claimed in await repository.ClaimPendingAsync(10, DateTime.UtcNow, TimeSpan.FromMinutes(5)))
                 {
-
                     if (claimed.StoreId is Guid storeId)
                     {
                         using (tenant.RunAs(storeId, "test-webhook-process-event"))
@@ -542,7 +521,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
             .ExecuteUpdateAsync(s => s.SetProperty(e => e.RequeueCount, count));
     }
 
-
     private async Task<WebhookRequeueResult[]> ParallelRequeueAsync(int count)
     {
         var stored = await SingleEventAsync();
@@ -560,8 +538,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         return await Task.WhenAll(tasks);
     }
 
-
-
     private async Task ExpireCooldownAsync()
     {
         var aged = DateTime.UtcNow.Subtract(Defaults.CappedInterval).AddSeconds(-5);
@@ -578,7 +554,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         var id = Interlocked.Increment(ref _notificationId);
         return $"{{\"id\":{id},\"topic\":\"payment\",\"action\":\"{action}\",\"data\":{{\"id\":\"{PaymentId}\"}}}}";
     }
-
 
     private static HttpContent ChunkedContent(string body)
     {
@@ -643,7 +618,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
 
     private async Task SeedAsync()
     {
-
         var now = DateTime.UtcNow;
         await using var context = _fixture.CreateContext();
         using var scope = _factory.Services.CreateScope();

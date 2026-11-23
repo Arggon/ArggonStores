@@ -18,10 +18,7 @@ public class MarketplaceSearchRepository : IMarketplaceSearchRepository
     public async Task<MarketplacePaginatedResult> SearchAsync(string query, int page, int pageSize, CancellationToken cancellationToken = default)
     {
         var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
-
-
         var searchPattern = $"%{query}%";
-
 
         var qualifyingProductIds = _context.StoreProducts
             .Join(_context.StoreInventories,
@@ -135,8 +132,6 @@ public class MarketplaceSearchRepository : IMarketplaceSearchRepository
 
     private IQueryable<Product> ApplyNameFilter(IQueryable<Product> query, string searchPattern)
     {
-
-
         return query.Where(p => EF.Functions.ILike(p.Name, searchPattern));
     }
 }

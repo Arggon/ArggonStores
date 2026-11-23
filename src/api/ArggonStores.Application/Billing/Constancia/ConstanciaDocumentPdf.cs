@@ -6,10 +6,6 @@ using QuestPDF.Infrastructure;
 
 namespace ArggonStores.Application.Billing.Constancia;
 
-
-
-
-
 public static class ConstanciaDocumentPdf
 {
     static ConstanciaDocumentPdf()
@@ -73,7 +69,6 @@ public static class ConstanciaDocumentPdf
             });
         }).GeneratePdf();
     }
-
 
     public static string FormatIssuedAtArt(DateTime createdAtUtc) =>
         LegalConstanciaTemplateRenderer.FormatArt(createdAtUtc);

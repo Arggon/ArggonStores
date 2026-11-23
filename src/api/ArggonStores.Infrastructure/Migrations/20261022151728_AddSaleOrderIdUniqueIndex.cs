@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddSaleOrderIdUniqueIndex : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<Guid>(
@@ -16,8 +14,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "Sales",
                 type: "uuid",
                 nullable: true);
-
-
 
             migrationBuilder.Sql(
                 "UPDATE \"Sales\" s SET \"OrderId\" = s.\"ExternalId\" " +
@@ -31,7 +27,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 unique: true,
                 filter: "\"OrderId\" IS NOT NULL");
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

@@ -2,10 +2,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
 public static class FiscalArchiveGuards
 {
     public static DateOnly ComputeRetainUntil(DateOnly fiscalYearEnd, int fiscalArchiveYears)
@@ -24,7 +20,6 @@ public static class FiscalArchiveGuards
         if (source > archived)
             throw new DomainValidationException("SourceCreatedAt must be on or before ArchivedAt.");
     }
-
 
     public static void ValidateRetainUntilFormula(DateOnly fiscalYearEnd, DateOnly retainUntil, int fiscalArchiveYears)
     {

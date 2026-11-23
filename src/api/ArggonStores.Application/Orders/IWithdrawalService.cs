@@ -3,11 +3,6 @@ using ErrorOr;
 
 namespace ArggonStores.Application.Orders;
 
-
-
-
-
-
 public interface IWithdrawalService
 {
     Task<ErrorOr<WithdrawalRequestCreatedDto>> CreateAsync(

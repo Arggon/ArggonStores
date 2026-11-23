@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddPerStoreMercadoPagoCredentials : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropIndex(
@@ -104,7 +102,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 columns: new[] { "StoreId", "NextRetryAt" },
                 filter: "\"Status\" = 0");
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

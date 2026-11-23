@@ -2,11 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Tests.Build;
 
-
-
-
-
-
 public class RunAsUsingConventionTests
 {
     private static readonly Regex CallSite = new(
@@ -26,7 +21,6 @@ public class RunAsUsingConventionTests
 
         foreach (var file in Directory.EnumerateFiles(srcRoot, "*.cs", SearchOption.AllDirectories))
         {
-
             if (file.EndsWith("ITenantContext.cs", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
@@ -40,7 +34,6 @@ public class RunAsUsingConventionTests
                 {
                     continue;
                 }
-
 
                 var trimmed = lines[i].TrimStart();
                 if (trimmed.StartsWith("IDisposable ", StringComparison.Ordinal)

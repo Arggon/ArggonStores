@@ -3,22 +3,13 @@ using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Application.Billing;
 
-
-
-
-
 public static class BandGmvMath
 {
     public static readonly TimeZoneInfo Argentina =
         TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
 
-
     public static decimal NetPosSaleContribution(SaleStatus status, decimal total) =>
         status == SaleStatus.Completed ? total : 0m;
-
-
-
-
 
     public static BandGmvArtWindow ResolveArtWindow(DateTime asOfUtc, int windowDays)
     {
@@ -32,7 +23,6 @@ public static class BandGmvMath
         var windowEndInclusive = todayArt.AddDays(-1);
         var windowStartInclusive = windowEndInclusive.AddDays(-(windowDays - 1));
 
-
         var startUtc = ArtDateStartUtc(windowStartInclusive);
         var endUtc = ArtDateStartUtc(todayArt);
         return new BandGmvArtWindow(startUtc, endUtc, windowStartInclusive, windowEndInclusive, windowDays);
@@ -44,7 +34,6 @@ public static class BandGmvMath
         return TimeZoneInfo.ConvertTimeToUtc(local, Argentina);
     }
 
-
     public static decimal To30DayEquivalent(decimal netSumArs, int windowDays, int historyDays)
     {
         if (netSumArs <= 0m)
@@ -52,10 +41,6 @@ public static class BandGmvMath
         var divisor = Math.Clamp(historyDays, 1, Math.Max(1, windowDays));
         return decimal.Round(netSumArs / divisor * 30m, 2, MidpointRounding.AwayFromZero);
     }
-
-
-
-
 
     public static int ResolveArtHistoryDays(DateTime storeCreatedAtUtc, DateTime asOfUtc)
     {
@@ -75,7 +60,6 @@ public static class BandGmvMath
         decimal.Round(a, 2, MidpointRounding.AwayFromZero)
         == decimal.Round(b, 2, MidpointRounding.AwayFromZero);
 
-
     public static string AmountPutIdempotencyKey(
         Guid storeId,
         string preapprovalId,
@@ -85,10 +69,6 @@ public static class BandGmvMath
             CultureInfo.InvariantCulture,
             $"preapproval-amount:{storeId:N}:{preapprovalId.Trim()}:{decimal.Round(amountArs, 2, MidpointRounding.AwayFromZero):0.00}:{planId:N}");
 }
-
-
-
-
 
 public readonly record struct BandGmvArtWindow(
     DateTime StartUtc,

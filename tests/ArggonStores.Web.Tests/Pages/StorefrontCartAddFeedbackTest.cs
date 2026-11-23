@@ -5,17 +5,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
-
-
-
-
-
 public class StorefrontCartAddFeedbackTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -66,9 +55,6 @@ public class StorefrontCartAddFeedbackTest : BunitContext
                 _cartState.Raise(c => c.OnChange += null);
             })
             .Returns(Task.FromResult(CartAddOutcome.Added));
-
-
-
         _cartState.Setup(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()))
             .Callback<StorefrontProductDto, decimal>((p, quantity) =>
             {
@@ -88,8 +74,6 @@ public class StorefrontCartAddFeedbackTest : BunitContext
                 _cartState.Raise(c => c.OnChange += null);
             })
             .Returns(Task.FromResult(CartAddOutcome.Added));
-
-
 
         this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object,
             cartState: _cartState.Object, toastService: _toastService);
@@ -121,7 +105,6 @@ public class StorefrontCartAddFeedbackTest : BunitContext
         => cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
 
 
-
     [Fact]
     public void UnitAdd_ShowsSuccessToast_LiveRegionAnnouncesCartCountNotToastText()
     {
@@ -136,16 +119,12 @@ public class StorefrontCartAddFeedbackTest : BunitContext
             Assert.Contains("Producto agregado al carrito", toast.TextContent);
         });
 
-
-
         var status = cut.Find("[data-testid='cart-live-region'] span[role='status']");
         Assert.Contains("Carrito: 1 artículo.", status.TextContent);
         Assert.DoesNotContain("Producto agregado al carrito", status.TextContent);
 
-
         cut.WaitForAssertion(() => Assert.Contains("1", cut.Find("aside").TextContent));
     }
-
 
 
     [Fact]
@@ -167,7 +146,6 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     }
 
 
-
     [Fact]
     public void RapidSuccessiveAdds_SingleActiveToast_SequenceChanges_NoDuplicateAnnouncement()
     {
@@ -182,14 +160,9 @@ public class StorefrontCartAddFeedbackTest : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-
             Assert.True(_toastService.Current!.Sequence > firstSequence);
 
-
             Assert.Single(cut.FindAll("[data-testid='toast-host'] div[role='status']"));
-
-
-
 
             Assert.Single(cut.FindAll("[data-testid='cart-live-region'] span[role='status']"));
             var status = cut.Find("[data-testid='cart-live-region'] span[role='status']");
@@ -207,8 +180,6 @@ public class StorefrontCartAddFeedbackTest : BunitContext
         AddProduct(cut, product);
         cut.WaitForAssertion(() => Assert.Contains("Producto agregado al carrito", cut.Markup));
 
-
-
         _toastService.Dismiss();
 
         cut.WaitForAssertion(() =>
@@ -220,13 +191,11 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     }
 
 
-
     [Fact]
     public void SyncInProgress_IndicatorVisible_IdleAgain_IndicatorGone()
     {
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan");
         var cut = RenderWithProducts(product);
-
 
         _isSyncing = true;
         _cartState.Raise(c => c.OnChange += null);
@@ -238,14 +207,12 @@ public class StorefrontCartAddFeedbackTest : BunitContext
             Assert.Contains("Guardando", indicator.TextContent);
         });
 
-
         _isSyncing = false;
         _cartState.Raise(c => c.OnChange += null);
 
         cut.WaitForAssertion(() =>
             Assert.Empty(cut.FindAll("[data-testid='cart-sync-indicator']")));
     }
-
 
 
     [Fact]
@@ -270,21 +237,9 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     }
 
 
-
-
-
-
-
-
-
     [Fact]
     public void UnitAdd_RefusedByReservedStock_ShowsExactlyOneErrorToast_NeverSuccess()
     {
-
-
-
-
-
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan", availableStock: 4);
         _trackedItems.Add(new CartItem
         {
@@ -304,17 +259,11 @@ public class StorefrontCartAddFeedbackTest : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-
             var alert = cut.Find("[data-testid='toast-host'] div[role='alert']");
             Assert.Contains("Producto sin stock", alert.TextContent);
             Assert.Empty(cut.FindAll("[data-testid='toast-host'] div[role='status']"));
 
-
-
-
             Assert.Equal(1L, _toastService.Current!.Sequence);
-
-
 
             Assert.Single(cut.FindAll($"[data-testid='cart-line-{product.Id}']"));
         });
@@ -323,12 +272,6 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     [Fact]
     public void UnitAdd_GateRefusesAgainstPrediction_CorrectsToastToError()
     {
-
-
-
-
-
-
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan");
         var cut = RenderWithProducts(product);
 
@@ -339,11 +282,9 @@ public class StorefrontCartAddFeedbackTest : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-
             var alert = cut.Find("[data-testid='toast-host'] div[role='alert']");
             Assert.Contains("Producto sin stock", alert.TextContent);
             Assert.Empty(cut.FindAll("[data-testid='toast-host'] div[role='status']"));
-
 
             Assert.DoesNotContain(product.Name, cut.Find("aside").TextContent);
         });
@@ -354,8 +295,6 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     {
         var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 10m, unitType: "Weight", availableStock: 5);
         var cut = RenderWithProducts(product);
-
-
 
         _cartState.Setup(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id), It.IsAny<decimal>()))
             .Returns(Task.FromResult(CartAddOutcome.OutOfStock));
@@ -370,26 +309,15 @@ public class StorefrontCartAddFeedbackTest : BunitContext
             Assert.Contains("Producto sin stock", alert.TextContent);
             Assert.Empty(cut.FindAll("[data-testid='toast-host'] div[role='status']"));
 
-
-
             Assert.NotNull(cut.Find("[data-testid='storefront-weight-modal']"));
             Assert.DoesNotContain("Manzanas", cut.Find("aside").TextContent);
         });
     }
 
 
-
-
-
-
-
-
     [Fact]
     public void WeightModal_OpenedBlocked_ConvergesLineSnapshot()
     {
-
-
-
         var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 10m, unitType: "Weight", availableStock: 5);
         _trackedItems.Add(new CartItem
         {
@@ -405,8 +333,6 @@ public class StorefrontCartAddFeedbackTest : BunitContext
 
         AddProduct(cut, product);
 
-
-
         _cartState.Verify(c => c.RefreshStockSnapshot(It.Is<StorefrontProductDto>(p => p.Id == product.Id)), Times.Once);
         _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='storefront-weight-modal']")));
@@ -415,9 +341,6 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     [Fact]
     public void WeightModal_OpenedWithRemainder_DoesNotConverge()
     {
-
-
-
         var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 10m, unitType: "Weight", availableStock: 5);
         var cut = RenderWithProducts(product);
 
@@ -430,10 +353,6 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     [Fact]
     public void UnitAdd_RefusedByPrediction_FunnelsIntoAddItem_NeverConvergesDirectly()
     {
-
-
-
-
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan", availableStock: 4);
         _trackedItems.Add(new CartItem
         {

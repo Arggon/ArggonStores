@@ -10,12 +10,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class PublicControllerTests : IClassFixture<PostgreSqlDatabaseFixture<PublicControllerTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<PublicControllerTests> _fixture;
@@ -90,8 +84,6 @@ public class PublicControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Pub
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-
-
     [Fact]
     public async Task GetBySubdomain_WithFooterMessage_ReturnsFooterMessage()
     {
@@ -115,9 +107,6 @@ public class PublicControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Pub
     [Fact]
     public async Task GetBySubdomain_WithoutFooterMessage_ReturnsNullFooterMessage()
     {
-
-
-
         await using (var context = _fixture.CreateContext())
         {
             await context.Stores
@@ -136,7 +125,6 @@ public class PublicControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Pub
     }
 
 
-
     [Fact]
     public async Task GetBySubdomain_WithoutSettingsRow_ReportsBothCapabilitiesEnabled()
     {
@@ -148,8 +136,6 @@ public class PublicControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Pub
         var store = await response.Content.ReadFromJsonAsync<PublicStoreDto>();
         Assert.NotNull(store);
         Assert.True(store.DeliveryEnabled);
-
-
         Assert.True(store.MercadoPagoEnabled);
     }
 

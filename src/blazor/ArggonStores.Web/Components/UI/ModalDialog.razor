@@ -3,15 +3,6 @@
 
 
 
-
-
-
-
-
-
-
-
-
 @if (Open)
 {
     <div @ref="panelRef"
@@ -31,21 +22,15 @@
 @code {
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
-
     [Parameter] public bool Open { get; set; } = true;
-
 
     [Parameter] public string? LabelledBy { get; set; }
 
-
     [Parameter] public string? Label { get; set; }
-
 
     [Parameter] public string? DescribedBy { get; set; }
 
-
     [Parameter] public string Class { get; set; } = "";
-
 
     [Parameter] public EventCallback OnClose { get; set; }
 
@@ -56,8 +41,6 @@
     private DotNetObjectReference<ModalDialog>? dotNetRef;
     private bool activated;
     private bool disposed;
-
-
 
     private string? ResolvedLabelledBy => string.IsNullOrWhiteSpace(LabelledBy) ? null : LabelledBy;
     private string? ResolvedLabel =>
@@ -86,8 +69,6 @@
                 return;
             }
 
-
-
             interop ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
             if (disposed)
             {
@@ -99,8 +80,6 @@
         }
         else if (activated)
         {
-
-
             activated = false;
             if (interop is not null)
             {
@@ -116,8 +95,6 @@
             await OnClose.InvokeAsync();
         }
     }
-
-
 
     [JSInvokable]
     public async Task OnEscape()
@@ -137,16 +114,12 @@
             {
                 if (activated)
                 {
-
-
-
                     await interop.InvokeVoidAsync("deactivateDialog", panelRef);
                 }
                 await interop.DisposeAsync();
             }
             catch (JSDisconnectedException)
             {
-
             }
         }
         activated = false;

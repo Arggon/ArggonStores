@@ -11,13 +11,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
 public class WebhookRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<WebhookRateLimitTests>>, IAsyncLifetime
 {
     private const string TestWebhookSecret = "webhook_rate_limit_secret_key_123";
@@ -27,9 +20,6 @@ public class WebhookRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Web
     private HttpClient _client = null!;
 
     private static readonly Guid StoreId = Guid.Parse("cccccccc-1111-1111-1111-111111111111");
-
-
-
 
     private const int PermitLimit = 2;
 
@@ -67,8 +57,6 @@ public class WebhookRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Web
     [Fact]
     public async Task Webhook_LegitimateRetries_StaysWithinBudget_Returns200()
     {
-
-
         for (var i = 0; i < PermitLimit; i++)
         {
             var response = await SendSignedWebhookAsync("203.0.113.50", paymentId: "9001");
@@ -101,7 +89,6 @@ public class WebhookRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Web
     [Fact]
     public async Task Webhook_RateLimit_PartitionsByClientIp()
     {
-
         for (var i = 0; i <= PermitLimit; i++)
         {
             var response = await SendSignedWebhookAsync("203.0.113.52", paymentId: $"9003-{i}");
@@ -115,11 +102,8 @@ public class WebhookRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Web
             }
         }
 
-
-
         var otherIpResponse = await SendSignedWebhookAsync("203.0.113.53", paymentId: "9004");
         Assert.Equal(HttpStatusCode.OK, otherIpResponse.StatusCode);
-
 
         var sameIpResponse = await SendSignedWebhookAsync("203.0.113.52", paymentId: "9005");
         Assert.Equal(HttpStatusCode.TooManyRequests, sameIpResponse.StatusCode);

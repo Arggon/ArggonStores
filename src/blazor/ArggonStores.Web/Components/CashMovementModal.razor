@@ -99,8 +99,6 @@
     private void ResetAmount()
     {
         amount = 0;
-
-
         amountInput = Formatting.FormatNumberInput(0m);
         amountError = null;
         notes = null;
@@ -112,8 +110,6 @@
     {
         amountInput = e.Value?.ToString() ?? "";
         amountError = null;
-
-
 
         if (Formatting.TryParseNumberInput(amountInput, out var parsed))
         {
@@ -128,7 +124,6 @@
 
     private void HandleKeyDown(KeyboardEventArgs e)
     {
-
         if (e.Key == "Enter" && !isLoading)
         {
             _ = Submit();

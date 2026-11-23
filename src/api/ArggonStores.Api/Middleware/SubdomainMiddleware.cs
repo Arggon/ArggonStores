@@ -39,8 +39,6 @@ public class SubdomainMiddleware
     {
         if (host.Contains("localhost")) return true;
         if (host.StartsWith("www.")) return true;
-
-
         if (host.StartsWith("api.", StringComparison.OrdinalIgnoreCase)) return true;
         if (!host.EndsWith(BaseDomain) && !host.EndsWith($"localhost:") && !host.EndsWith("127.0.0.1")) return false;
         if (host.StartsWith("127.0.0.1") || host.Contains("localhost")) return true;

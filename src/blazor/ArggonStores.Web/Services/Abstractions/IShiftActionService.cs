@@ -1,9 +1,5 @@
 namespace ArggonStores.Web.Services.Abstractions;
 
-
-
-
-
 public interface IShiftActionService
 {
     event Action? OpenShiftRequested;

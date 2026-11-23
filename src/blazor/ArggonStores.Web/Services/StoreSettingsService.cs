@@ -18,8 +18,6 @@ public class StoreSettingsService : IStoreSettingsService
 
     private Guid? CurrentStoreId => Guid.TryParse(_authState.StoreId, out var storeId) ? storeId : null;
 
-
-
     private static readonly QueryOptions SettingsOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(5),
@@ -47,9 +45,6 @@ public class StoreSettingsService : IStoreSettingsService
     public Task<MercadoPagoOAuthAuthorizationUrlDto> GetMercadoPagoAuthorizationUrlAsync(CancellationToken ct = default)
     {
         var storeId = CurrentStoreId ?? throw new InvalidOperationException("Store not found");
-
-
-
         return GetStartUrlAsync(storeId, ct);
     }
 

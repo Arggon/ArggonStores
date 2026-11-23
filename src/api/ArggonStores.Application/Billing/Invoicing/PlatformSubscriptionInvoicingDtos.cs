@@ -1,9 +1,5 @@
 namespace ArggonStores.Application.Billing.Invoicing;
 
-
-
-
-
 public sealed record PlatformCaeRequest(
     string IssuerCuit,
     int PtoVta,
@@ -19,12 +15,7 @@ public sealed record PlatformCaeRequest(
     int? ReceiverDocTipo,
     long? ReceiverDocNro,
     PlatformAssociatedComprobante? AssociatedOriginal,
-
-
-
-
     int? CondicionIvaReceptorId);
-
 
 public sealed record PlatformAssociatedComprobante(int Tipo, int PtoVta, long Nro);
 

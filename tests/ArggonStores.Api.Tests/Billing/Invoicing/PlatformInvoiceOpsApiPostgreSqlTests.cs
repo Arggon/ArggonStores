@@ -21,12 +21,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-
-
-
-
-
-
 public class PlatformInvoiceOpsApiPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<PlatformInvoiceOpsApiPostgreSqlTests>>,
         IAsyncLifetime
@@ -69,7 +63,6 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
             ["RateLimiting:PlatformAdminWrite:PermitLimit"] = "10000",
             ["RateLimiting:PlatformAdminWrite:WindowMinutes"] = "15",
             ["Billing:PlatformInvoiceOpsEnabled"] = "true",
-
             ["Billing:PlatformInvoicingEnabled"] = "false",
         };
         if (extra is not null)
@@ -102,7 +95,6 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
         await db.SaveChangesAsync();
     }
 
-
     private async Task<Guid> SeedParkedHookAsync(string paymentId, string code, DateTime? createdAtUtc = null)
     {
         var created = createdAtUtc ?? DateTime.UtcNow;
@@ -124,7 +116,6 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
         await db.SaveChangesAsync();
         return hook.Id;
     }
-
 
     private async Task SeedInvoiceForHookAsync(Guid hookId, string paymentId)
     {
@@ -236,7 +227,6 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
         JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
 
 
-
     [Fact]
     public async Task List_WithoutAuthorization_IsRejected()
     {
@@ -316,7 +306,6 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
         Assert.True(hooks[0].GetProperty("outsideWindowNow").GetBoolean());
         Assert.True(hooks[0].GetProperty("canRequeueWithDate").GetBoolean());
         Assert.True(hooks[0].GetProperty("canClose").GetBoolean());
-
         foreach (var forbidden in new[] { "receptorDocNro", "receptorName", "docNro", "cuit" })
             Assert.False(hooks[0].TryGetProperty(forbidden, out _), forbidden);
     }
@@ -332,7 +321,6 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
         Assert.Equal(PlatformInvoiceOpsService.MaxLimit,
             (await ReadJsonAsync(response)).GetProperty("limit").GetInt32());
     }
-
 
 
     [Fact]
@@ -361,9 +349,7 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
             Assert.Null(hook.LastErrorCode);
             Assert.NotNull(hook.ReceptorRequeuedAt);
             Assert.Null(hook.FiscalDocumentId);
-
             Assert.False(await db.PlatformSubscriptionInvoices.AnyAsync(i => i.SubscriptionInvoiceHookId == hookId));
-
         }
 
         await using (var conn = new NpgsqlConnection(_fixture.ConnectionString))
@@ -388,7 +374,6 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
             Assert.Contains("Pending", reader.GetString(7));
             Assert.Contains(PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, reader.GetString(6));
         }
-
 
         using var scope = _factory.Services.CreateScope();
         var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
@@ -422,10 +407,6 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
     [Fact]
     public async Task RequeueWithDate_DateBeforeCharge_IsRefusedByNoBackdateGuard_AndValidDateStillSucceeds()
     {
-
-
-
-
         var hookId = await SeedParkedHookAsync(
             "pay-ops-redate-backdate", PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, DateTime.UtcNow.AddDays(-5));
 
@@ -437,8 +418,6 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
         var body = await response.Content.ReadAsStringAsync();
         Assert.Contains("backdate", body);
         Assert.DoesNotContain("official", body);
-
-
 
         var valid = await client.PostAsync(
             $"/api/platform-admin/billing/invoice-hooks/{hookId}/requeue-with-date",
@@ -561,7 +540,6 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
     }
 
 
-
     [Fact]
     public async Task CloseNotInvoiceable_HappyPath_IsTerminalWithAuditReason()
     {
@@ -582,7 +560,6 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
         {
             var hook = await db.SubscriptionInvoiceHooks.AsNoTracking().SingleAsync(h => h.Id == hookId);
             Assert.Equal(SubscriptionInvoiceHookStatus.NotInvoiceable, hook.Status);
-
             Assert.Equal(PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, hook.LastErrorCode);
             Assert.Null(hook.FiscalDocumentId);
             Assert.False(await db.PlatformSubscriptionInvoices.AnyAsync(i => i.SubscriptionInvoiceHookId == hookId));
@@ -604,7 +581,6 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
             Assert.Equal("refund issued before any Factura C for this charge; ticket #1328; two-person approval recorded", reader.GetString(2));
             Assert.Contains("NotInvoiceable", reader.GetString(3));
         }
-
 
         var repeat = await client.PostAsync(
             $"/api/platform-admin/billing/invoice-hooks/{hookId}/close-not-invoiceable",

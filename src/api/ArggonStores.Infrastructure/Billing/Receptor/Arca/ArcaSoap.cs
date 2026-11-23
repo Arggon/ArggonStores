@@ -9,10 +9,6 @@ using ArggonStores.Domain.Fiscal;
 
 namespace ArggonStores.Infrastructure.Billing.Receptor.Arca;
 
-
-
-
-
 public class ArcaServiceException : Exception
 {
     public ArcaServiceException(string message)
@@ -25,10 +21,6 @@ public class ArcaServiceException : Exception
     {
     }
 }
-
-
-
-
 
 public sealed class ArcaConfigurationException : ArcaServiceException
 {
@@ -43,10 +35,6 @@ public sealed class ArcaConfigurationException : ArcaServiceException
     }
 }
 
-
-
-
-
 public sealed class ArcaTicketAlreadyValidException : ArcaServiceException
 {
     public ArcaTicketAlreadyValidException(string message)
@@ -59,12 +47,6 @@ public sealed class ArcaTicketAlreadyValidException : ArcaServiceException
     {
     }
 }
-
-
-
-
-
-
 
 public sealed class ArcaFaultException : ArcaServiceException
 {
@@ -87,11 +69,6 @@ public sealed class ArcaFaultException : ArcaServiceException
             ? $"{operation}: ARCA fault {statusCode}: {faultDetail}"
             : $"{operation}: ARCA fault {statusCode}: {faultDetail} (code {faultCode})";
 }
-
-
-
-
-
 
 public sealed class ArcaSoapHttpClient : IDisposable
 {
@@ -122,7 +99,6 @@ public sealed class ArcaSoapHttpClient : IDisposable
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-
             throw new ArcaServiceException($"{operation}: ARCA request timed out.");
         }
         catch (HttpRequestException ex)
@@ -139,11 +115,6 @@ public sealed class ArcaSoapHttpClient : IDisposable
             return body;
         }
     }
-
-
-
-
-
 
     private static async Task<string> ReadBoundedBodyAsync(
         HttpContent content,
@@ -167,11 +138,6 @@ public sealed class ArcaSoapHttpClient : IDisposable
 
         return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
-
-
-
-
-
 
     private static ArcaServiceException NonSuccessResponse(
         string operation,
@@ -201,7 +167,6 @@ public sealed class ArcaSoapHttpClient : IDisposable
         }
         catch (ArcaServiceException)
         {
-
             return null;
         }
     }
@@ -209,13 +174,7 @@ public sealed class ArcaSoapHttpClient : IDisposable
     public void Dispose() => _http.Dispose();
 }
 
-
 internal sealed record ArcaSoapError(string? Code, string? Message);
-
-
-
-
-
 
 internal static partial class ArcaSoap
 {
@@ -224,7 +183,6 @@ internal static partial class ArcaSoap
     private static readonly Regex SecretPair = new(
         @"(?i)\b(token|sign|password|certificatep12|p12)\b\s*[:=]?\s*\S+",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
 
     private static readonly Regex CuitLike = new(
         @"\b\d{11}\b",
@@ -242,7 +200,6 @@ internal static partial class ArcaSoap
         }
         catch (XmlException ex)
         {
-
             throw new ArcaServiceException($"{operation}: ARCA returned malformed or unsafe XML.", ex);
         }
     }
@@ -255,7 +212,6 @@ internal static partial class ArcaSoap
 
     public static string? DescendantValue(XElement parent, string localName) =>
         ByLocalName(parent, localName).Select(e => e.Value).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v));
-
 
     public static ArcaSoapError? TryReadError(XDocument document)
     {
@@ -273,14 +229,9 @@ internal static partial class ArcaSoap
             : new ArcaSoapError(ChildValue(error, "Code"), ChildValue(error, "Msg"));
     }
 
-
     public static bool IsAlreadyHasTicket(ArcaSoapError error) =>
         string.Equals(error.Code?.Trim(), "601", StringComparison.Ordinal)
         || (error.Message?.Contains("ya posee un ta", StringComparison.OrdinalIgnoreCase) ?? false);
-
-
-
-
 
     public static string SanitizeDetail(string? value, int maxLength = 200)
     {
@@ -291,7 +242,6 @@ internal static partial class ArcaSoap
         redacted = CuitLike.Replace(redacted, "[redacted-cuit]");
         return redacted.Length <= maxLength ? redacted : string.Concat(redacted.AsSpan(0, maxLength), "…");
     }
-
 
     public static string DescribeError(string operation, ArcaSoapError error) =>
         string.Create(

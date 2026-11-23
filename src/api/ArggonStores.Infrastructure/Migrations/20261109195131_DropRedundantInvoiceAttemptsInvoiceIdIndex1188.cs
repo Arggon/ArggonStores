@@ -4,30 +4,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     public partial class DropRedundantInvoiceAttemptsInvoiceIdIndex1188 : Migration
     {
         private const string Composite = "IX_PlatformSubscriptionInvoiceAttempts_InvoiceId_StoreId";
         private const string Single = "IX_PlatformSubscriptionInvoiceAttempts_InvoiceId";
-
 
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -49,7 +29,6 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
 
-
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
@@ -69,8 +48,6 @@ namespace ArggonStores.Infrastructure.Migrations
 
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
-
-
 
         private static void DropInvalidLeftover(MigrationBuilder migrationBuilder, string index, string parkedName)
         {

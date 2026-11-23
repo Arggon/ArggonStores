@@ -2,15 +2,9 @@ using ArggonStores.Shared.Billing;
 
 namespace ArggonStores.Web.Services.Abstractions;
 
-
-
-
-
 public interface IReceptorBillingClient
 {
-
     Task<ReceptorLoad<ReceptorProfileDto>> GetProfileAsync(CancellationToken ct = default);
-
 
     Task<ReceptorLoad<ReceptorConditionOptionsDto>> GetOptionsAsync(CancellationToken ct = default);
 
@@ -40,7 +34,6 @@ public enum ReceptorSaveStatus
     Error,
     Forbidden,
 }
-
 
 public sealed record ReceptorSaveOutcome(
     ReceptorSaveStatus Status,

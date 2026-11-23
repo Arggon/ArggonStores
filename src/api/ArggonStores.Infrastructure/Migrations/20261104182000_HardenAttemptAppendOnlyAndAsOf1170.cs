@@ -4,20 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
-
-
     public partial class HardenAttemptAppendOnlyAndAsOf1170 : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -190,7 +178,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -207,7 +194,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 DROP FUNCTION IF EXISTS public.platform_subscription_attempt_block_truncate();
                 DROP FUNCTION IF EXISTS public.platform_subscription_attempt_block_update();
                 """);
-
 
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(

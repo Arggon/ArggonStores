@@ -11,27 +11,15 @@ public interface IEmailSendRecordRepository
         string idempotencyKey,
         CancellationToken cancellationToken = default);
 
-
-
-
-
     Task<EmailSendRecord?> FindLatestForKeyPrefixAsync(
         Guid storeId,
         string keyPrefix,
         CancellationToken cancellationToken = default);
 
-
-
-
     Task<EmailSendRecord?> FindEarliestForKeyPrefixAsync(
         Guid storeId,
         string keyPrefix,
         CancellationToken cancellationToken = default);
-
-
-
-
-
 
     Task<IReadOnlyList<EmailSendRecord>> ListStaleUnknownWithOperationIdAsync(
         string messageType,
@@ -40,28 +28,17 @@ public interface IEmailSendRecordRepository
         int take,
         CancellationToken cancellationToken = default);
 
-
-
-
-
     Task<IReadOnlyList<EmailSendRecord>> ListUnknownForReconcileAsync(
         string messageType,
         DateTime notBeforeUtc,
         int take,
         CancellationToken cancellationToken = default);
 
-
-
-
-
-
-
     Task<IReadOnlyList<EmailSendRecord>> ListFailedForRetryAsync(
         string messageType,
         DateTime notBeforeUtc,
         int take,
         CancellationToken cancellationToken = default);
-
 
     Task<IReadOnlyList<EmailSendRecord>> ListUnknownWithoutOperationIdAsync(
         string messageType,

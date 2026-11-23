@@ -1,21 +1,10 @@
 namespace ArggonStores.Infrastructure.Emailing;
 
-
-
-
-
 public interface IAcsEmailTransport
 {
-
-
-
-
     Task<AcsTransportResult> SendOnceAsync(
         AcsTransportRequest request,
         CancellationToken cancellationToken);
-
-
-
 
     Task<AcsTransportResult> GetOperationStatusAsync(
         string operationId,

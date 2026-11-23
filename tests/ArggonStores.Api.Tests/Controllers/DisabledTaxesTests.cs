@@ -12,16 +12,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
-
-
 public class DisabledTaxesTests : IClassFixture<PostgreSqlDatabaseFixture<DisabledTaxesTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<DisabledTaxesTests> _fixture;
@@ -33,9 +23,6 @@ public class DisabledTaxesTests : IClassFixture<PostgreSqlDatabaseFixture<Disabl
     private const string StoreSubdomain = "disabled-taxes-store";
     private static readonly Guid ProductId = Guid.Parse("52525252-5252-5252-5252-525252525252");
     private static readonly Guid CashierUserId = Guid.Parse("53535353-5353-5353-5353-535353535353");
-
-
-
 
     private const decimal ProductPrice = 10m;
 
@@ -162,8 +149,6 @@ public class DisabledTaxesTests : IClassFixture<PostgreSqlDatabaseFixture<Disabl
 
         var order = await orderResponse.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>();
         Assert.NotNull(order);
-
-
         Assert.Equal(20m, order.Total);
     }
 

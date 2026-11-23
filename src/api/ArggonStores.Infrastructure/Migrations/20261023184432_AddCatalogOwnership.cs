@@ -5,20 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddCatalogOwnership : Migration
     {
-
-
-
-
-
-
-
-
-
-
-
         public const string BackfillSql = """
             DO $$
             DECLARE
@@ -92,13 +80,8 @@ namespace ArggonStores.Infrastructure.Migrations
             END $$;
             """;
 
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-
-
-
-
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
             migrationBuilder.AddColumn<Guid>(
@@ -167,7 +150,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 principalColumn: "Id",
                 onDelete: ReferentialAction.Restrict);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

@@ -6,9 +6,6 @@ public interface ISubscriptionCancellationRequestRepository
 {
     Task AddAsync(SubscriptionCancellationRequest request, CancellationToken cancellationToken = default);
 
-
-
-
     Task<SubscriptionCancellationRequest?> FindLatestByStoreAndKindAsync(
         Guid storeId,
         string kind,

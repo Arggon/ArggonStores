@@ -8,25 +8,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Components.Inventory;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class InventoryDataPlane : IDisposable
 {
     private readonly IStoreInventoryClientService _storeService;
@@ -63,9 +44,6 @@ public sealed class InventoryDataPlane : IDisposable
     }
 
 
-
-
-
     public string SearchTerm { get; set; } = "";
     public string? SelectedCategoryId { get; set; }
 
@@ -76,43 +54,19 @@ public sealed class InventoryDataPlane : IDisposable
     public int TotalPages { get; private set; } = 1;
     public int TotalCount { get; private set; }
 
-
-
-
-
-
     public bool IsBusy { get; private set; }
-
-
-
-
-
-
 
     internal Task? SearchDebounceTaskForTests => searchDebounce.PendingLoad;
 
-
-
-
-
     private int productsRequestId;
     private CancellationTokenSource? productsCts;
-
-
-
-
-
-
-
 
     private readonly CancellationTokenSource disposeCts = new();
     private readonly SearchDebounceScheduler searchDebounce;
 
 
-
     public async Task LoadProducts()
     {
-
         productsCts?.Cancel();
         productsCts?.Dispose();
         productsCts = CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token);
@@ -129,8 +83,6 @@ public sealed class InventoryDataPlane : IDisposable
             var response = await _productService.GetProductsAsync(CurrentPage, pageSize, SearchTerm, SelectedCategoryId, productsCts.Token);
             if (requestId != productsRequestId)
             {
-
-
                 return;
             }
 
@@ -166,7 +118,6 @@ public sealed class InventoryDataPlane : IDisposable
             }
             catch (OperationCanceledException)
             {
-
             }
             catch (Exception ex)
             {
@@ -175,7 +126,6 @@ public sealed class InventoryDataPlane : IDisposable
         }
         catch (OperationCanceledException)
         {
-
         }
         catch (Exception ex)
         {
@@ -187,10 +137,6 @@ public sealed class InventoryDataPlane : IDisposable
             if (requestId == productsRequestId)
             {
                 IsBusy = false;
-
-
-
-
                 try
                 {
                     _stateChanged();
@@ -215,10 +161,6 @@ public sealed class InventoryDataPlane : IDisposable
     }
 
 
-
-
-
-
     public bool UpdateProduct(ProductDto updated)
     {
         var idx = Products.FindIndex(p => p.Id == updated.Id);
@@ -230,7 +172,6 @@ public sealed class InventoryDataPlane : IDisposable
         Products[idx] = updated;
         return true;
     }
-
 
 
     public void HandleSearchInput()
@@ -245,16 +186,12 @@ public sealed class InventoryDataPlane : IDisposable
         await LoadProducts();
     }
 
-
-
     public async Task SearchAndReloadAsync(string term)
     {
         SearchTerm = term;
         CurrentPage = 1;
         await LoadProducts();
     }
-
-
 
     public async Task ChangePage(int page)
     {
@@ -274,9 +211,6 @@ public sealed class InventoryDataPlane : IDisposable
 
     public void Dispose()
     {
-
-
-
         searchDebounce.Dispose();
         productsCts?.Cancel();
         productsCts?.Dispose();

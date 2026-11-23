@@ -21,31 +21,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     private const string CartSyncFailedMessage = "No pudimos guardar tu carrito. Intentalo de nuevo.";
     private const string CartRateLimitedCode = "cart-rate-limited";
 
-
-
-
-
-
     private string? _initializedForSubdomain;
 
-
-
-
-
-
-
-
-
     private enum CartMutationKind { Add, Update, Remove, Clear }
-
-
-
-
-
-
-
-
-
 
     private readonly record struct PendingMutation(
         CartMutationKind Kind,
@@ -54,44 +32,21 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
     private PendingMutation? _pendingMutation;
 
-
-
-
-
-
-
     private bool _deletePending;
-
-
 
     private readonly Dictionary<Guid, CartLineError> _lineErrors = new();
 
     public IReadOnlyDictionary<Guid, CartLineError> LineErrors => _lineErrors;
 
-
-
-
-
-
-
-
     private DateTimeOffset? _rateLimitedUntil;
 
     internal DateTimeOffset? RateLimitedUntil => _rateLimitedUntil;
-
-
-
-
-
 
     private StorefrontRemovedLineSnapshot? _pendingUndo;
 
     public StorefrontRemovedLineSnapshot? PendingUndo => _pendingUndo;
 
-
     public event Action? OnPendingUndoChanged;
-
-
 
     private void NotifyPendingUndoChanged()
     {
@@ -105,40 +60,13 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
     }
 
-
-
-
     private CartLineError? _cartError;
 
     public CartLineError? CartError => _cartError;
 
-
-
-
-
-
     private bool _isSyncing;
 
     public bool IsSyncing => _isSyncing;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     private bool _syncPending;
 
@@ -153,7 +81,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         NotifyStateChanged();
     }
 
-
     public Guid? CurrentCartId => _currentCartId;
 
     public StorefrontCartState(LocalStorage storage, IStorefrontService storefrontService, ILogger<StorefrontCartState> logger, IFeatureFlags featureFlags, TimeProvider? timeProvider = null)
@@ -167,20 +94,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
     public void SetSubdomain(string subdomain) => _subdomain = subdomain;
 
-
-
-
-
-
     private string? _customerAccessToken;
-
-
-
-
-
-
-
-
 
     public void SetCustomerToken(string? accessToken)
     {
@@ -193,18 +107,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
     private string StorageKey => $"{StorageKeyPrefix}{_subdomain}";
 
-
-
-
-
-
-
     public override async Task InitializeAsync()
     {
-
-
-
-
         await FlushPendingPersistAndSwallowAsync();
 
         await RunGatedAsync(async () =>
@@ -214,17 +118,10 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
             var replacedItems = MutableItems.Count > 0;
             MutableItems.Clear();
-
-
-
-
-
             if (!string.IsNullOrEmpty(_initializedForSubdomain) && _initializedForSubdomain != _subdomain)
             {
                 _currentCartId = null;
                 _deletePending = false;
-
-
                 _lineErrors.Clear();
                 _cartError = null;
             }
@@ -243,30 +140,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                             if (!Guid.TryParse(item.ProductId, out var productGuid))
                                 continue;
 
-
-
-
                             if (item.Quantity <= 0 || (item.UnitPrice ?? 0) < 0)
                                 continue;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
                             var clampedQuantity = Math.Min(item.Quantity, CartLimits.MaxQuantityPerLine);
 
@@ -279,12 +154,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                                 UnitPrice = item.UnitPrice ?? 0,
                                 TaxRate = item.TaxRate ?? 0,
                                 Quantity = clampedQuantity,
-
-
-
-
-
-
                                 Stock = Math.Clamp(item.Stock ?? 0, 0m, int.MaxValue)
                             });
                         }
@@ -293,18 +162,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                     }
                 }
 
-
-
-
                 if (!string.IsNullOrEmpty(_subdomain))
                 {
                     _initializedForSubdomain = _subdomain;
-
-
-
-
-
-
                     _syncPending = MutableItems.Count > 0;
                 }
             }
@@ -312,8 +172,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             {
                 _logger.LogWarning(ex, "Failed to load persisted cart for storefront {Subdomain}", _subdomain);
             }
-
-
 
             if (replacedItems && !notified)
                 NotifyStateChanged();
@@ -325,25 +183,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
     public async Task<CartAddOutcome> AddItem(StorefrontProductDto product, decimal quantity)
     {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
         var outcome = CartAddOutcome.Added;
 
         await RunGatedAsync(async () =>
@@ -351,27 +190,15 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             if (!product.InStock || quantity <= 0 || quantity > SellableStockFor(product))
             {
                 outcome = CartAddOutcome.OutOfStock;
-
-
-
-
-
-
-
                 RefreshStockSnapshotOnRefusal(product);
                 return;
             }
 
             var existingIndex = MutableItems.FindIndex(i => i.ProductId == product.Id);
 
-
-
-
             if (existingIndex >= 0)
             {
                 var existing = MutableItems[existingIndex];
-
-
                 existing.Quantity = SaturatingMath.Add(existing.Quantity, quantity);
             }
             else
@@ -391,9 +218,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
             SchedulePersist();
             _pendingMutation = new PendingMutation(CartMutationKind.Add, product.Id, quantity);
-
             _syncPending = true;
-
             ClearPendingUndoCore();
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
@@ -402,42 +227,11 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         return outcome;
     }
 
-
-
-
-
-
     private decimal SellableStockFor(StorefrontProductDto product)
         => Math.Max(0m, product.AvailableStock
             - CartQuantityMath.SumQuantityFor(MutableItems, product.Id, product.UnitType));
 
-
-
-
-
-
-
-
-
-
-
     private void RefreshStockSnapshotOnRefusal(StorefrontProductDto product) => RefreshStockSnapshotCore(product);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     public Task RefreshStockSnapshot(StorefrontProductDto product)
         => RunGatedAsync(() =>
@@ -445,8 +239,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             RefreshStockSnapshotCore(product);
             return Task.CompletedTask;
         });
-
-
 
     private void RefreshStockSnapshotCore(StorefrontProductDto product)
     {
@@ -470,11 +262,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     public async Task RemoveItem(Guid productId)
         => await RunGatedAsync(() => RemoveItemCoreAsync(productId));
 
-
-
-
-
-
     private async Task SyncCartWithServerCoreWithIntentResetAsync()
     {
         try
@@ -487,14 +274,11 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
     }
 
-
     private async Task RemoveItemCoreAsync(Guid productId)
     {
         var existingIndex = MutableItems.FindIndex(i => i.ProductId == productId);
         if (existingIndex >= 0)
         {
-
-
             var removed = MutableItems[existingIndex];
             _pendingUndo = new StorefrontRemovedLineSnapshot(
                 removed.ProductId,
@@ -504,22 +288,16 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 removed.UnitPrice,
                 removed.TaxRate);
             MutableItems.RemoveAt(existingIndex);
-
             _lineErrors.Remove(productId);
             SchedulePersist();
-
-
-
             NotifyStateChanged();
             NotifyPendingUndoChanged();
             _pendingMutation = new PendingMutation(CartMutationKind.Remove, ProductId: null, AddDelta: 0);
-
             _syncPending = true;
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         }
     }
-
 
     private void ClearPendingUndoCore()
     {
@@ -531,17 +309,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     }
 
     public void DismissPendingUndo()
-
-
-
         => ClearPendingUndoCore();
-
-
-
-
-
-
-
 
     public void DismissPendingUndo(StorefrontRemovedLineSnapshot expected)
     {
@@ -554,23 +322,14 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     public async Task UndoRemoveAsync()
         => await RunGatedAsync(UndoRemoveCoreAsync);
 
-
-
-
     private async Task UndoRemoveCoreAsync()
     {
         if (_pendingUndo is not { } snapshot)
             return;
 
-
-
-
         var existingIndex = MutableItems.FindIndex(i => i.ProductId == snapshot.ProductId);
         if (existingIndex >= 0)
         {
-
-
-
             MutableItems[existingIndex].Quantity = SaturatingMath.Add(MutableItems[existingIndex].Quantity, snapshot.Quantity);
         }
         else
@@ -587,14 +346,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
 
         SchedulePersist();
-
-
         ClearPendingUndoCore();
         NotifyStateChanged();
-
-
-
-
 
         StorefrontProductDto? product = null;
         try
@@ -613,9 +366,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             if (existingIndex >= 0)
             {
                 var line = MutableItems[existingIndex];
-
-
-
                 if (line.ProductName != fresh.Name || line.Barcode != fresh.Barcode
                     || line.UnitPrice != fresh.Price || line.TaxRate != fresh.TaxRate
                     || line.Stock != fresh.AvailableStock)
@@ -631,25 +381,17 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             }
         }
 
-
-
         _pendingMutation = new PendingMutation(CartMutationKind.Add, snapshot.ProductId, snapshot.Quantity);
-
         _syncPending = true;
         await SyncCartWithServerCoreWithIntentResetAsync();
         NotifyStateChanged();
     }
-
-
-
 
     public async Task UpdateQuantity(Guid productId, decimal quantity)
         => await RunGatedAsync(() => UpdateQuantityCoreAsync(productId, quantity));
 
     public async Task ApplyServerQuantity(Guid productId)
         => await RunGatedAsync(() => ApplyServerQuantityCoreAsync(productId));
-
-
 
     private async Task UpdateQuantityCoreAsync(Guid productId, decimal quantity)
     {
@@ -664,21 +406,15 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         {
             var item = MutableItems[existingIndex];
             item.Quantity = quantity;
-
             _lineErrors.Remove(productId);
             SchedulePersist();
             _pendingMutation = new PendingMutation(CartMutationKind.Update, productId, AddDelta: 0);
-
             _syncPending = true;
-
             ClearPendingUndoCore();
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         }
     }
-
-
-
 
     private async Task ApplyServerQuantityCoreAsync(Guid productId)
     {
@@ -688,7 +424,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         var existingIndex = MutableItems.FindIndex(i => i.ProductId == productId);
         if (existingIndex < 0)
         {
-
             _lineErrors.Remove(productId);
             return;
         }
@@ -701,9 +436,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         _lineErrors.Remove(productId);
         SchedulePersist();
         _pendingMutation = new PendingMutation(CartMutationKind.Update, productId, AddDelta: 0);
-
         _syncPending = true;
-
         ClearPendingUndoCore();
         await SyncCartWithServerCoreWithIntentResetAsync();
         NotifyStateChanged();
@@ -717,20 +450,12 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             _lineErrors.Clear();
             SchedulePersist();
             _pendingMutation = new PendingMutation(CartMutationKind.Clear, ProductId: null, AddDelta: 0);
-
-
             _syncPending = true;
-
-
             ClearPendingUndoCore();
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         });
     }
-
-
-
-
 
     public async Task ClearCartAfterOrder()
     {
@@ -743,30 +468,17 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             _currentCartId = null;
             _deletePending = false;
             _pendingMutation = null;
-
-
-
             _syncPending = false;
-
-
             ClearPendingUndoCore();
             NotifyStateChanged();
             return Task.CompletedTask;
         });
     }
 
-
-
-
-
-
-
     private static decimal LineAmount(CartItem i) => SaturatingMath.Multiply(i.UnitPrice, i.Quantity);
 
     public decimal GetSubTotal() =>
         RoundMoney(SaturatingMath.Sum(MutableItems.Select(LineAmount)));
-
-
 
     public bool AreTaxesEnabled => _featureFlags.AreTaxesEnabled;
 
@@ -774,11 +486,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         AreTaxesEnabled
             ? RoundMoney(SaturatingMath.Sum(MutableItems.Select(i => SaturatingMath.Multiply(LineAmount(i), i.TaxRate))))
             : 0m;
-
-
-
-
-
 
     public decimal GetEffectiveLineAmount(CartItem item) =>
         RoundMoney(AreTaxesEnabled
@@ -789,22 +496,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
     public async Task SyncCartWithServer()
         => await RunGatedAsync(SyncCartWithServerCoreAsync);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     private async Task SyncCartWithServerCoreAsync()
     {
@@ -825,22 +516,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     private void SnapOffGridQuantitiesForSync()
     {
         var changed = false;
@@ -851,7 +526,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             if (snapped <= 0)
             {
                 MutableItems.RemoveAt(i);
-
                 _lineErrors.Remove(line.ProductId);
                 changed = true;
             }
@@ -861,9 +535,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 changed = true;
             }
         }
-
-
-
 
         if (_pendingMutation is { } pending)
         {
@@ -890,21 +561,11 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             SchedulePersist();
     }
 
-
-
-
     private async Task SyncCartWithServerCoreInternalAsync()
     {
-
-
         SnapOffGridQuantitiesForSync();
 
         SchedulePersist();
-
-
-
-
-
 
         if (_rateLimitedUntil is { } rateLimitedUntil)
         {
@@ -924,16 +585,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         {
             if (!_currentCartId.HasValue)
             {
-
-
-
-
                 _syncPending = false;
                 return;
             }
-
-
-
 
             var isRetry = _deletePending;
             try
@@ -944,39 +598,24 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 await _storefrontService.DeleteCartAsync(_currentCartId.Value, _subdomain);
                 _currentCartId = null;
                 _deletePending = false;
-
                 _cartError = null;
-
                 _syncPending = false;
             }
             catch (ApiException ex) when (ex.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
             {
-
-
-
                 _logger.LogWarning(ex, "Server cart {CartId} already deleted (404); releasing identity.", _currentCartId);
                 _currentCartId = null;
                 _deletePending = false;
-
-
                 _syncPending = false;
             }
             catch (ApiException ex) when (TryGetCartRateLimitDelay(ex, _timeProvider.GetUtcNow(), out var deleteDelay))
             {
-
-
-
                 ApplyRateLimitBackoff(deleteDelay);
             }
             catch (Exception ex)
             {
-
-
                 _deletePending = true;
                 _logger.LogWarning(ex, "Error clearing cart on the server; delete retry pending for cart {CartId}", _currentCartId);
-
-
-
                 _cartError = new CartLineError(
                     Code: "cart-sync-failed",
                     DisplayMessage: BuildGenericSyncFailedMessage(CartSyncFailedMessage, ex),
@@ -992,9 +631,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
         catch (ApiException ex) when (_currentCartId.HasValue && ex.StatusCode == (int)System.Net.HttpStatusCode.Conflict)
         {
-
-
-
             await ResolveConflictWithServerAsync();
         }
         catch (ApiException ex) when (_currentCartId.HasValue && ex.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
@@ -1012,29 +648,14 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
     }
 
-
-
-
-
-
-
-
-
-
     private void RecordLineErrorFromSyncFailure(Exception ex)
     {
-
-
-
-
         if (ex is ApiException rateLimitException
             && TryGetCartRateLimitDelay(rateLimitException, _timeProvider.GetUtcNow(), out var rateLimitDelay))
         {
             ApplyRateLimitBackoff(rateLimitDelay);
             return;
         }
-
-
 
         Guid? pendingProductId = _pendingMutation is { } pending
             ? pending.Kind switch
@@ -1043,10 +664,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 CartMutationKind.Remove or CartMutationKind.Clear => null,
             }
             : null;
-
-
-
-
 
         string? code = null;
         decimal? serverAvailableQuantity = null;
@@ -1069,18 +686,12 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 serverAvailableQuantity = quantity;
             }
 
-
-
-
-
             if (extensions.TryGetValue(CartSyncErrorMetadata.ProductId, out var rejectedProductElement)
                 && rejectedProductElement.ValueKind == JsonValueKind.String
                 && Guid.TryParse(rejectedProductElement.GetString(), out var parsedRejectedProduct))
             {
                 rejectedProductId = parsedRejectedProduct;
             }
-
-
 
             if (extensions.TryGetValue(CartSyncErrorMetadata.RequestedQuantity, out var requestedQuantityElement)
                 && requestedQuantityElement.ValueKind == JsonValueKind.Number
@@ -1089,19 +700,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 serverRequestedQuantity = requestedQuantity;
             }
 
-
-
-
-
-
             serverDetail = SanitizeServerDetail(problemDetails.Detail);
         }
-
-
-
-
-
-
 
         var line = (rejectedProductId is { } rejected
                 ? MutableItems.FirstOrDefault(i => i.ProductId == rejected)
@@ -1118,10 +718,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
         var insufficientStock = code == CartErrorCodes.InsufficientStock;
 
-
-
-
-
         if (code == CartErrorCodes.TooManyLines)
         {
             _lineErrors[line.ProductId] = new CartLineError(
@@ -1131,10 +727,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             return;
         }
 
-
-
-
-
         if (code == CartErrorCodes.QuantityTooLarge)
         {
             _lineErrors[line.ProductId] = new CartLineError(
@@ -1143,13 +735,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 ServerQuantity: null);
             return;
         }
-
-
-
-
-
-
-
 
         var available = insufficientStock ? serverAvailableQuantity : null;
         _lineErrors[line.ProductId] = new CartLineError(
@@ -1162,20 +747,10 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             ServerQuantity: available is > 0 ? available : null);
     }
 
-
-
-
-
     private static string BuildInsufficientStockMessage(decimal available, decimal? requestedQuantity)
         => requestedQuantity is > 0
             ? $"No hay suficiente stock disponible: pediste {Formatting.FormatQuantityValue(requestedQuantity.Value)} y solo quedan {Formatting.FormatQuantityValue(available)} unidades."
             : $"No hay suficiente stock disponible: solo quedan {Formatting.FormatQuantityValue(available)} unidades.";
-
-
-
-
-
-
 
     private static string BuildGenericSyncFailedMessage(
         string fallbackMessage,
@@ -1209,10 +784,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
     private const int MaxServerDetailLength = 300;
 
-
-
-
-
     private static bool TryGetCartRateLimitDelay(ApiException ex, DateTimeOffset now, out TimeSpan delay)
     {
         delay = TimeSpan.Zero;
@@ -1241,9 +812,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         return false;
     }
 
-
-
-
     private void ApplyRateLimitBackoff(TimeSpan delay)
     {
         _rateLimitedUntil = _timeProvider.GetUtcNow() + delay;
@@ -1262,21 +830,13 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             ? await _storefrontService.CreateOrUpdateCartAsync(BuildUpsertRequest(), _subdomain)
             : await _storefrontService.CreateOrUpdateCartAsCustomerAsync(BuildUpsertRequest(), _customerAccessToken, _subdomain);
 
-
-
     private async Task UpsertLocalItemsAsync()
     {
         var cart = await UpsertAsync();
         _currentCartId = cart.Id;
-
-
         _deletePending = false;
-
         _lineErrors.Clear();
-
         _cartError = null;
-
-
         _syncPending = false;
         SchedulePersist();
     }
@@ -1291,36 +851,14 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }).ToList()
     };
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     private async Task ResolveConflictWithServerAsync()
     {
         var refreshed = await TryReadServerCartAsync();
         if (refreshed is null)
         {
-
-
             _logger.LogWarning("Could not refresh server cart after conflict; keeping local cart.");
             return;
         }
-
-
-
-
-
 
         List<CartItem> resolved = _pendingMutation is not { } pending
             ? MutableItems.ToList()
@@ -1329,8 +867,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 CartMutationKind.Add => MergeServerCartWithLocalItems(
                     MapServerCartItems(refreshed), MutableItems,
                     pending.ProductId, pending.AddDelta),
-
-
                 CartMutationKind.Update or CartMutationKind.Remove or CartMutationKind.Clear
                     => MutableItems.ToList(),
             };
@@ -1344,37 +880,20 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
         catch (ApiException ex) when (ex.StatusCode == (int)System.Net.HttpStatusCode.Conflict)
         {
-
-
-
-
             var adopted = await TryReadServerCartAsync() ?? refreshed;
             ReplaceItems(MapServerCartItems(adopted));
             _currentCartId = adopted.Id;
-
-
             _syncPending = false;
             SchedulePersist();
         }
         catch (ApiException ex) when (ex.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
         {
-
-
-
             _currentCartId = null;
             _deletePending = false;
             await SyncCartWithServerCoreInternalAsync();
         }
         catch (ApiException ex) when (TryGetCartRateLimitDelay(ex, _timeProvider.GetUtcNow(), out var retryDelay))
         {
-
-
-
-
-
-
-
-
             ApplyRateLimitBackoff(retryDelay);
         }
         catch (Exception ex)
@@ -1382,10 +901,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             _logger.LogWarning(ex, "Error re-syncing cart after conflict");
         }
     }
-
-
-
-
 
     private async Task<PublicCartDto?> TryReadServerCartAsync()
     {
@@ -1403,10 +918,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             return null;
         }
     }
-
-
-
-
 
     private List<CartItem> MapServerCartItems(PublicCartDto cart)
     {
@@ -1427,16 +938,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
         return items;
     }
-
-
-
-
-
-
-
-
-
-
 
     private static List<CartItem> MergeServerCartWithLocalItems(
         IReadOnlyList<CartItem> serverItems,
@@ -1459,8 +960,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             {
                 if (indexByProduct.TryGetValue(localItem.ProductId, out var serverLine))
                 {
-
-
                     serverLine.Quantity = SaturatingMath.Add(serverLine.Quantity, addedQuantityDelta);
                 }
                 else
@@ -1471,9 +970,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             }
             else if (!indexByProduct.ContainsKey(localItem.ProductId))
             {
-
-
-
                 indexByProduct[localItem.ProductId] = localItem;
                 merged.Add(localItem);
             }
@@ -1481,8 +977,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
         return merged;
     }
-
-
 
     private void ReplaceItems(IEnumerable<CartItem> items)
     {

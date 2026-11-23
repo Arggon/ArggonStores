@@ -11,10 +11,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
 public class InactiveStoreAuthTests : IClassFixture<PostgreSqlDatabaseFixture<InactiveStoreAuthTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("92800000-0000-0000-0000-000000000001");

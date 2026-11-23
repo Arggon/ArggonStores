@@ -3,10 +3,6 @@ using ArggonStores.Web.Pages.Public;
 
 namespace ArggonStores.Web.Tests.Legal;
 
-
-
-
-
 public class PublishedDpaPageDriftTests
 {
     private const string EmbeddedName = "ArggonStores.Web.Legal.es-AR.anexo-encargado-tratamiento.md";

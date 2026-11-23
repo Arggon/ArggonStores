@@ -2,10 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Tests.Retention;
 
-
-
-
-
 public class OperationalPurgeArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -20,7 +16,6 @@ public class OperationalPurgeArchitectureTests
         "OperationalPurgeStepAudits",
         "OperationalPurgeAuthorizations",
     ];
-
 
     private static readonly string[] ArchiveReferenceAllowlist =
     [
@@ -84,11 +79,9 @@ public class OperationalPurgeArchitectureTests
         var methodEnd = text.IndexOf("public async Task TombstoneStoreAsync", methodStart, StringComparison.Ordinal);
         Assert.True(methodEnd > methodStart);
         var body = text[methodStart..methodEnd];
-
         var deletes = Regex.Matches(body, @"ExecuteDeleteAsync");
         Assert.True(deletes.Count >= 10, $"Expected many ExecuteDeleteAsync call sites, found {deletes.Count}");
         Assert.Contains("storeId", body, StringComparison.Ordinal);
-
         Assert.True(Regex.Matches(body, @"storeId").Count >= deletes.Count);
     }
 
@@ -115,7 +108,6 @@ public class OperationalPurgeArchitectureTests
     {
         var file = Path.Combine(RepoRoot, "src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs");
         var text = File.ReadAllText(file);
-
         var start = text.IndexOf("public IReadOnlyList<string> DeleteOrder", StringComparison.Ordinal);
         var end = text.IndexOf("public async Task<IReadOnlyList<Guid>> ListCandidateStoreIdsAsync", start, StringComparison.Ordinal);
         Assert.True(start >= 0 && end > start);
@@ -137,7 +129,6 @@ public class OperationalPurgeArchitectureTests
             "RunAs(storeId, \"operational-purge-authorization-mint\")",
             src,
             StringComparison.Ordinal);
-
 
         var withoutComments = Regex.Replace(
             src,

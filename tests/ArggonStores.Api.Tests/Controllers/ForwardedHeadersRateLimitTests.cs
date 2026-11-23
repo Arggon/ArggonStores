@@ -11,11 +11,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
 public class SetConnectionRemoteIpAddressFilter(string remoteIpAddress) : IStartupFilter
 {
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) =>
@@ -30,18 +25,6 @@ public class SetConnectionRemoteIpAddressFilter(string remoteIpAddress) : IStart
             next(app);
         };
 }
-
-
-
-
-
-
-
-
-
-
-
-
 
 public class ForwardedHeadersRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<ForwardedHeadersRateLimitTests>>, IAsyncLifetime
 {
@@ -62,13 +45,7 @@ public class ForwardedHeadersRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     {
         _fixture = fixture;
 
-
-
-
         _trustedProxyFactory = CreateFactory(knownProxies: "127.0.0.1", connectionIp: "127.0.0.1");
-
-
-
 
         _untrustedProxyFactory = CreateFactory(knownProxies: "192.0.2.1", connectionIp: "198.51.100.7");
     }
@@ -83,11 +60,6 @@ public class ForwardedHeadersRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
                         ["ForwardedHeaders:KnownProxies:0"] = knownProxies,
-
-
-
-
-
                         ["ForwardedHeaders:KnownProxies:1"] = "0.0.0.0",
                         ["RateLimiting:Cart:PermitLimit"] = PermitLimit.ToString(),
                         ["RateLimiting:Cart:WindowMinutes"] = "1",
@@ -95,13 +67,6 @@ public class ForwardedHeadersRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
                         ["RateLimiting:Order:WindowSeconds"] = "60"
                     });
                 });
-
-
-
-
-
-
-
                 builder.ConfigureServices(services =>
                     services.AddSingleton<IStartupFilter>(new SetConnectionRemoteIpAddressFilter(connectionIp)));
             });
@@ -146,10 +111,6 @@ public class ForwardedHeadersRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task SpoofedForwardedFor_FromUntrustedSource_DoesNotCreateFreshPartition()
     {
-
-
-
-
         for (var i = 0; i <= PermitLimit; i++)
         {
             var response = await _untrustedProxyClient.SendAsync(
@@ -166,7 +127,6 @@ public class ForwardedHeadersRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
             }
         }
 
-
         var stillLimited = await _untrustedProxyClient.SendAsync(
             CartRequest(_untrustedProxyClient, "203.0.113.200"));
         Assert.Equal(HttpStatusCode.TooManyRequests, stillLimited.StatusCode);
@@ -175,21 +135,17 @@ public class ForwardedHeadersRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task ForwardedFor_FromTrustedProxy_PartitionsByForwardedIp()
     {
-
         for (var i = 0; i < PermitLimit; i++)
         {
             var response = await _trustedProxyClient.SendAsync(CartRequest(_trustedProxyClient, "203.0.113.60"));
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         }
 
-
         var otherIp = await _trustedProxyClient.SendAsync(CartRequest(_trustedProxyClient, "203.0.113.61"));
         Assert.Equal(HttpStatusCode.Created, otherIp.StatusCode);
 
-
         var sameIp = await _trustedProxyClient.SendAsync(CartRequest(_trustedProxyClient, "203.0.113.60"));
         Assert.Equal(HttpStatusCode.TooManyRequests, sameIp.StatusCode);
-
 
         var noHeader = await _trustedProxyClient.SendAsync(CartRequest(_trustedProxyClient, null));
         Assert.Equal(HttpStatusCode.Created, noHeader.StatusCode);

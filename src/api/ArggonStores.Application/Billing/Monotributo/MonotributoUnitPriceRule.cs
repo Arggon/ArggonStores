@@ -1,9 +1,5 @@
 namespace ArggonStores.Application.Billing.Monotributo;
 
-
-
-
-
 public enum MonotributoActivityKind
 {
     Services = 0,
@@ -25,9 +21,6 @@ public readonly record struct MonotributoUnitPriceCheckResult(
 
 public static class MonotributoUnitPriceRule
 {
-
-
-
     public const decimal DefaultGoodsMaxUnitPriceArs = 716_840.77m;
 
     public static MonotributoUnitPriceCheckResult Evaluate(

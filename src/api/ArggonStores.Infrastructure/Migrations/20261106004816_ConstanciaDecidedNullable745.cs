@@ -5,19 +5,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
     public partial class ConstanciaDecidedNullable745 : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
             migrationBuilder.AlterColumn<DateTime>(
@@ -35,10 +26,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 nullable: true,
                 oldClrType: typeof(DateTime),
                 oldType: "timestamp with time zone");
-
-
-
-
 
             migrationBuilder.Sql(
                 """
@@ -58,10 +45,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END
                 $fn$;
                 """);
-
-
-
-
 
             migrationBuilder.Sql(
                 """
@@ -110,10 +93,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-
             migrationBuilder.Sql(
                 """
                 SET LOCAL lock_timeout = '5s';
@@ -123,7 +104,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     "EffectiveAt" = COALESCE("EffectiveAt", "DecidedAt", "RequestedAt")
                 WHERE "DecidedAt" IS NULL OR "EffectiveAt" IS NULL;
                 """);
-
 
             migrationBuilder.Sql(
                 """

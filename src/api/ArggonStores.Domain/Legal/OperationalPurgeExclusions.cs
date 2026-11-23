@@ -1,15 +1,5 @@
 namespace ArggonStores.Domain.Legal;
 
-
-
-
-
-
-
-
-
-
-
 public static class OperationalPurgeExclusions
 {
     public static readonly IReadOnlyList<string> LegalEvidenceTables =
@@ -21,15 +11,12 @@ public static class OperationalPurgeExclusions
         "SubscriptionConstanciaRetentionEvents",
     ];
 
-
     public static readonly IReadOnlyList<string> FiscalArchiveTables =
     [
         "PlatformSubscriptionInvoices",
         "PlatformSubscriptionCreditNotes",
         "PlatformSubscriptionInvoiceAttempts",
         "PlatformSubscriptionCreditNoteAttempts",
-
-
     ];
 
     public static bool IsExcluded(string tableName) =>

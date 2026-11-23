@@ -155,10 +155,8 @@ public class StoreSettingsServiceIntegrationTests : IClassFixture<PostgreSqlData
             await seedContext.SaveChangesAsync();
         }
 
-
         using var staleContext = _fixture.CreateContext();
         var tracked = await staleContext.StoreSettings.SingleAsync(ss => ss.StoreId == storeId);
-
 
         using (var winningContext = _fixture.CreateContext())
         {

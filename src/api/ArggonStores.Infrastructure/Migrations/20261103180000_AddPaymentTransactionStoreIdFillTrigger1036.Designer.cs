@@ -1,4 +1,3 @@
-
 using System;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +14,6 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261103180000_AddPaymentTransactionStoreIdFillTrigger1036")]
     partial class AddPaymentTransactionStoreIdFillTrigger1036
     {
-
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

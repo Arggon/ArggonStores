@@ -30,12 +30,6 @@ public class SaleService : ISaleService
     private readonly TimeProvider _timeProvider;
     private readonly IStoreCustomerRepository? _storeCustomerRepository;
 
-
-
-
-
-
-
     private const int MaxReceiptNumberingAttempts = 3;
 
     public SaleService(
@@ -66,9 +60,6 @@ public class SaleService : ISaleService
         _storeSettingsRepository = storeSettingsRepository;
         _dbExceptionInspector = dbExceptionInspector;
         _taxPolicy = taxPolicy;
-
-
-
         _timeProvider = timeProvider ?? TimeProvider.System;
         _storeCustomerRepository = storeCustomerRepository;
     }
@@ -96,11 +87,6 @@ public class SaleService : ISaleService
 
         var now = _timeProvider.GetUtcNow().UtcDateTime;
 
-
-
-
-
-
         var taxesEnabled = _taxPolicy.TaxesEnabled;
 
         var storeSettings = storeId != Guid.Empty
@@ -116,7 +102,6 @@ public class SaleService : ISaleService
         var productDict = products.ToDictionary(p => p.Id);
 
         var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId, cancellationToken);
-
 
         var inventories = storeId != Guid.Empty
             ? await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId, productIds, cancellationToken)
@@ -137,18 +122,8 @@ public class SaleService : ISaleService
             if (product.UnitType == UnitType.Weight &&
                 !CartItem.IsWithinDecimalPlaces(requestItem.Quantity, CartItem.UnitTypeWeight))
             {
-
-
-
                 throw new DomainValidationException($"Quantity must have at most {CartItem.MaxWeightDecimalPlaces} decimal places for weight products.");
             }
-
-
-
-
-
-
-
 
             EnsureSellableTaxRate(product.Name, product.TaxRate);
 
@@ -168,9 +143,6 @@ public class SaleService : ISaleService
 
             if (availableStock < requestItem.Quantity)
             {
-
-
-
                 throw new InsufficientStockException($"Insufficient stock for product {product.Name}.");
             }
 
@@ -185,13 +157,6 @@ public class SaleService : ISaleService
 
         try
         {
-
-
-
-
-
-
-
             for (var attempt = 1; ; attempt++)
             {
                 try
@@ -227,13 +192,6 @@ public class SaleService : ISaleService
                                 }
                             }
                         }
-
-
-
-
-
-
-
 
                         var (receiptDayStartUtc, receiptDayEndUtc) = GetReceiptDayBounds(now, storeTimeZone);
                         var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(storeId, receiptDayStartUtc, receiptDayEndUtc, ct) + 1;
@@ -297,9 +255,6 @@ public class SaleService : ISaleService
                 }
                 catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex) && attempt < MaxReceiptNumberingAttempts)
                 {
-
-
-
                     _unitOfWork.ClearChangeTracker();
                 }
             }
@@ -311,14 +266,10 @@ public class SaleService : ISaleService
         }
         catch (DbUpdateConcurrencyException ex)
         {
-
-
             throw new StockConcurrencyException("The product stock was modified by another transaction. Please try again.", ex);
         }
         catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex))
         {
-
-
             throw new ReceiptNumberConflictException(
                 "No se pudo asignar un número de recibo único después de varios intentos. Reintentá la venta.", ex);
         }
@@ -405,12 +356,6 @@ public class SaleService : ISaleService
         Guid? storeId = null,
         CancellationToken cancellationToken = default)
     {
-
-
-
-
-
-
         TimeZoneInfo? storeTimeZone = null;
         if (storeId.HasValue && storeId.Value != Guid.Empty)
         {
@@ -476,19 +421,8 @@ public class SaleService : ISaleService
         };
     }
 
-
-
-
-
-
-
-
-
-
     internal Task<SalesStatsPeriodsUtc> ComputeStatsPeriodsAsync(Guid? storeId, CancellationToken cancellationToken)
         => ComputeStatsPeriodsAsync(storeId, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
-
-
 
     internal async Task<SalesStatsPeriodsUtc> ComputeStatsPeriodsAsync(Guid? storeId, DateTime nowUtc, CancellationToken cancellationToken)
     {
@@ -540,13 +474,6 @@ public class SaleService : ISaleService
 
     public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, bool stockMovementAlreadyRecorded, CancellationToken cancellationToken = default)
     {
-
-
-
-
-
-
-
         foreach (var item in order.Items)
         {
             EnsureSellableTaxRate(item.ProductName, item.TaxRate);
@@ -596,14 +523,6 @@ public class SaleService : ISaleService
             cashierName = user?.FullName;
         }
 
-
-
-
-
-
-
-
-
         var isCashPayment = order.PaymentMethod == PaymentMethod.Cash;
         if (isCashPayment && cashierId.HasValue)
         {
@@ -637,15 +556,8 @@ public class SaleService : ISaleService
 
         if (isCashPayment && cashierId.HasValue)
         {
-
-
-
-
             await _cashShiftService.RecordSaleAsync(cashierId.Value, sale.Id, sale.Total, cancellationToken);
         }
-
-
-
 
         if (!stockMovementAlreadyRecorded)
         {
@@ -689,20 +601,6 @@ public class SaleService : ISaleService
         }
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     internal static (DateTime? FromUtc, DateTime? ToUtcExclusive) ResolveSalesHistoryBounds(
         DateTime? fromDate, DateTime? toDate, TimeZoneInfo? storeTimeZone)
     {
@@ -720,9 +618,6 @@ public class SaleService : ISaleService
         return (fromUtc, toUtcExclusive);
     }
 
-
-
-
     private static DateTime EnsureUtc(DateTime value)
     {
         if (value.Kind == DateTimeKind.Utc)
@@ -738,8 +633,6 @@ public class SaleService : ISaleService
     private static DateTime ConvertLocalToUtc(DateTime localDate, TimeZoneInfo storeTimeZone)
     {
         var unspecified = DateTime.SpecifyKind(localDate, DateTimeKind.Unspecified);
-
-
         return storeTimeZone.IsInvalidTime(unspecified)
             ? unspecified - storeTimeZone.GetUtcOffset(unspecified)
             : TimeZoneInfo.ConvertTimeToUtc(unspecified, storeTimeZone);
@@ -752,10 +645,6 @@ public class SaleService : ISaleService
             : TimeZoneInfo.ConvertTimeFromUtc(utcNow, storeTimeZone);
         return $"T001-{receiptDate:yyyyMMdd}-{receiptSequence:D4}";
     }
-
-
-
-
 
     internal static (DateTime FromUtc, DateTime ToUtcExclusive) GetReceiptDayBounds(DateTime utcNow, TimeZoneInfo? storeTimeZone)
     {
@@ -775,16 +664,6 @@ public class SaleService : ISaleService
         Enum.TryParse<PaymentMethod>(value, ignoreCase: true, out var parsed)
             ? parsed
             : throw new DomainValidationException($"Unsupported payment method: {value}");
-
-
-
-
-
-
-
-
-
-
 
     private static void EnsureSellableTaxRate(string productName, decimal taxRate)
     {
@@ -834,11 +713,6 @@ public class SaleService : ISaleService
         };
     }
 
-
-
-
-
-
     public async Task<StoreCustomer?> ResolveCustomerAsync(Guid storeId, Guid? customerId, CancellationToken cancellationToken = default)
     {
         if (customerId is null || customerId == Guid.Empty)
@@ -857,14 +731,6 @@ public class SaleService : ISaleService
 }
 
 public sealed record CreateSaleResult(SaleResponse Sale, bool Created);
-
-
-
-
-
-
-
-
 
 internal sealed record SalesStatsPeriodsUtc
 {

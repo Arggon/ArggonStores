@@ -8,15 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Monotributo;
 
-
-
-
-
-
-
-
-
-
 public sealed class MonotributoRollingIngresoQuery : IMonotributoRollingIngresoQuery
 {
     private const string ProductionEnvironment = "Production";
@@ -89,11 +80,6 @@ public sealed class MonotributoRollingIngresoQuery : IMonotributoRollingIngresoQ
             firstFc,
             IssuerFound: true);
     }
-
-
-
-
-
 
     private IQueryable<Guid> MatchingProductionIssuerIds(string cuitDigits) =>
         _db.Database.SqlQuery<Guid>($"""

@@ -4,16 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
     public partial class HardenConstanciaAndPurgeDefinerOwnership1196 : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -125,11 +117,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-
-
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql("-- #1196 Down: ownership pin retained (expand-only hardening).");
         }

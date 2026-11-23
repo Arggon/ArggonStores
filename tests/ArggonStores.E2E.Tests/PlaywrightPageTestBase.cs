@@ -14,8 +14,6 @@ public abstract class PlaywrightPageTestBase : PageTest
 {
     static PlaywrightPageTestBase()
     {
-
-
         var browser = Environment.GetEnvironmentVariable("BROWSER");
         if (!string.IsNullOrEmpty(browser)
             && browser is not ("chromium" or "firefox" or "webkit"))
@@ -24,31 +22,10 @@ public abstract class PlaywrightPageTestBase : PageTest
         }
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     private static int _nextPartitionOctet;
 
     private readonly E2EAppHostFixture _fixture;
     private bool _sessionSeeded;
-
-
-
-
-
-
 
     private static readonly bool TracingEnabled = IsTruthy(Environment.GetEnvironmentVariable("E2E_TRACE"));
     private bool _tracingStarted;
@@ -59,9 +36,6 @@ public abstract class PlaywrightPageTestBase : PageTest
             || value.Equals("true", StringComparison.OrdinalIgnoreCase)
             || value.Equals("yes", StringComparison.OrdinalIgnoreCase));
 
-
-
-
     private string _rateLimitPartitionIp = string.Empty;
 
     protected PlaywrightPageTestBase(E2EAppHostFixture fixture) => _fixture = fixture;
@@ -70,11 +44,6 @@ public abstract class PlaywrightPageTestBase : PageTest
 
     protected string PosBaseUrl => _fixture.PosBaseUrl;
 
-
-
-
-
-
     protected string RateLimitPartitionIp => _rateLimitPartitionIp;
 
     private static string NextRateLimitPartitionIp()
@@ -82,10 +51,6 @@ public abstract class PlaywrightPageTestBase : PageTest
         var octet = ((Interlocked.Increment(ref _nextPartitionOctet) - 1) % 254) + 1;
         return $"10.0.0.{octet}";
     }
-
-
-
-
 
     private static string? _apiDatabaseDownReason;
 
@@ -126,13 +91,8 @@ public abstract class PlaywrightPageTestBase : PageTest
 
         _rateLimitPartitionIp = NextRateLimitPartitionIp();
 
-
-
-
         await Context.RouteAsync("**/api/**", route =>
         {
-
-
             var headers = new Dictionary<string, string>(route.Request.Headers)
             {
                 ["X-Forwarded-For"] = _rateLimitPartitionIp,
@@ -168,10 +128,6 @@ public abstract class PlaywrightPageTestBase : PageTest
         await base.DisposeAsync().ConfigureAwait(false);
     }
 
-
-
-
-
     protected async Task WaitForBlazorInteractiveAsync()
     {
         await Page.WaitForSelectorAsync(
@@ -179,13 +135,9 @@ public abstract class PlaywrightPageTestBase : PageTest
             new()
             {
                 State = WaitForSelectorState.Detached,
-
-
                 Timeout = (float)E2EAppHostFixture.StartupTimeout.TotalMilliseconds,
             });
     }
-
-
 
     protected async Task ConfigureApiBaseUrlAsync()
     {
@@ -197,14 +149,9 @@ public abstract class PlaywrightPageTestBase : PageTest
         }));
     }
 
-
-
-
-
     protected async Task SignInViaApiAsync()
     {
         await SeedSessionViaApiAsync();
-
 
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + "/pos");
         await WaitForBlazorInteractiveAsync();
@@ -215,12 +162,6 @@ public abstract class PlaywrightPageTestBase : PageTest
         });
     }
 
-
-
-
-
-
-
     protected async Task HardLoadAuthenticatedPageAsync(string path)
     {
         await SeedSessionViaApiAsync();
@@ -230,59 +171,17 @@ public abstract class PlaywrightPageTestBase : PageTest
     }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     protected async Task ArmRouteAbortAsync(string urlPattern) =>
         await Page.RouteAsync(urlPattern, route => route.AbortAsync());
 
-
-
-
-
     protected async Task DisarmRouteAbortAsync(string urlPattern) =>
         await Page.UnrouteAsync(urlPattern);
-
-
-
-
-
 
     protected async Task ReloadToFreshQueryStateAsync()
     {
         await Page.ReloadAsync();
         await WaitForBlazorInteractiveAsync();
     }
-
-
-
-
-
-
-
-
-
-
 
     protected async Task ExpectVisibleOrFailFastOnErrorStateAsync(ILocator expected, params string[] errorTestIds)
     {
@@ -300,8 +199,6 @@ public abstract class PlaywrightPageTestBase : PageTest
 
         if (winner == errorTask && errorTask.IsCompletedSuccessfully)
         {
-
-
             _ = dataTask.ContinueWith(static t => _ = t.Exception, TaskScheduler.Default);
 
             var rendered = new List<string>();
@@ -319,19 +216,9 @@ public abstract class PlaywrightPageTestBase : PageTest
                 $"{E2EAppHostFixture.AssertionTimeout.TotalSeconds:0}s timeout. Page: {Page.Url}");
         }
 
-
-
-
-
-
         _ = errorTask.ContinueWith(static t => _ = t.Exception, TaskScheduler.Default);
         await dataTask.ConfigureAwait(false);
     }
-
-
-
-
-
 
     protected async Task<ILocator> ExpectAnyTestidVisibleAsync(params string[] testIds)
     {
@@ -343,14 +230,6 @@ public abstract class PlaywrightPageTestBase : PageTest
         });
         return failureState;
     }
-
-
-
-
-
-
-
-
 
     private async Task SeedSessionViaApiAsync()
     {
@@ -371,17 +250,11 @@ public abstract class PlaywrightPageTestBase : PageTest
         _sessionSeeded = true;
     }
 
-
-
-
-
     private async Task EnsureOpenShiftViaApiAsync(string accessToken)
     {
         using var current = new HttpRequestMessage(HttpMethod.Get, "/api/cash/current-shift");
         current.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         using var currentResponse = await Fixture.ApiClient.SendAsync(current);
-
-
         var noOpenShift = currentResponse.StatusCode is System.Net.HttpStatusCode.NoContent
             or System.Net.HttpStatusCode.NotFound;
         if (currentResponse.IsSuccessStatusCode && !noOpenShift)
@@ -409,12 +282,6 @@ public abstract class PlaywrightPageTestBase : PageTest
                 $"POST /api/cash/start-shift failed with {(int)openResponse.StatusCode}: {openBody}");
         }
     }
-
-
-
-
-
-
 
     private async Task<LoginResponseDto> LoginViaApiAsync()
     {

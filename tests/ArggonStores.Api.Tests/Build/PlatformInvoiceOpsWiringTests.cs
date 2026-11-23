@@ -2,11 +2,6 @@ using System.Text.Json;
 
 namespace ArggonStores.Tests.Build;
 
-
-
-
-
-
 public class PlatformInvoiceOpsWiringTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -63,9 +58,6 @@ public class PlatformInvoiceOpsWiringTests
     [Fact]
     public void Controller_HidesBehindOpsFlag_OnThePlatformAdminSurface()
     {
-
-
-
         var path = Path.Combine(
             RepoRoot, "src", "api", "ArggonStores.Api", "Controllers", "PlatformAdminController.cs");
         var text = File.ReadAllText(path);

@@ -17,13 +17,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
 public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<SaleTaxRateHardFailTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1");
@@ -70,9 +63,6 @@ public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task PostSale_ProductWithLegacyOutOfRangeTaxRate_Returns400WithInventoryGuidanceAndNoPartialState()
     {
-
-
-
         using (var setupScope = _factory.Services.CreateScope())
         {
             var setupContext = setupScope.ServiceProvider.GetRequiredService<PosDbContext>();
@@ -140,8 +130,6 @@ public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<
         var sale = await response.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
         Assert.NotNull(sale);
 
-
-
         Assert.Equal(20m, sale!.SubTotal);
         Assert.Equal(10m, sale.TaxTotal);
         Assert.Equal(30m, sale.Total);
@@ -152,10 +140,6 @@ public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task PostSale_SubPercentTaxRate_SaleLineSnapshotCarriesTheExactFraction()
     {
-
-
-
-
         var subPercentProductId = Guid.NewGuid();
         await using (var setupScope = _factory.Services.CreateAsyncScope())
         {
@@ -196,9 +180,6 @@ public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<
         var sale = await response.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
         Assert.NotNull(sale);
 
-
-
-
         var line = Assert.Single(sale!.Items, i => i.ProductId == subPercentProductId);
         Assert.Equal(0.005m, line.TaxRate);
         Assert.Equal(10m, sale.SubTotal);
@@ -209,19 +190,11 @@ public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task PutOrderPaid_OrderWithLegacyOutOfRangeTaxRate_RefusesConversionAndRollsBack()
     {
-
-
-
-
-
         using (var setupScope = _factory.Services.CreateScope())
         {
             var setupContext = setupScope.ServiceProvider.GetRequiredService<PosDbContext>();
             var product = await setupContext.Products.SingleAsync(p => p.Id == LegacyRateProductId);
             setupContext.Entry(product).Property(p => p.TaxRate).CurrentValue = 10m;
-
-
-
 
             var order = new EcommerceOrder(
                 OrderId,
@@ -367,8 +340,6 @@ public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<
             (FullRateProductId, "1000000000013", "Full Rate Product", 1m)
         })
         {
-
-
             await context.Products.AddAsync(new Product(productId, barcode, name, null, UnitType.Unit, taxRate, CategoryId, T0, true));
             await context.StoreProducts.AddAsync(new StoreProduct
             {

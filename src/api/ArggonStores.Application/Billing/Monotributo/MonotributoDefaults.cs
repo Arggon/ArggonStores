@@ -1,13 +1,8 @@
 namespace ArggonStores.Application.Billing.Monotributo;
 
-
-
-
-
 public static class MonotributoDefaults
 {
     public const string ArtTimeZoneId = "America/Argentina/Buenos_Aires";
-
 
     public const string CapPeriodLabel = "2026-08";
 
@@ -19,11 +14,6 @@ public static class MonotributoDefaults
 
     public const decimal WatchRatio = 0.70m;
     public const decimal UrgentRatio = 0.85m;
-
-
-
-
-
 
     public const decimal MeanMonthDays = 365.25m / 12m;
 }

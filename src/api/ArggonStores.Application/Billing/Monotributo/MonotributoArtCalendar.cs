@@ -1,9 +1,5 @@
 namespace ArggonStores.Application.Billing.Monotributo;
 
-
-
-
-
 public static class MonotributoArtCalendar
 {
     public const string ArtTimeZoneId = MonotributoDefaults.ArtTimeZoneId;
@@ -14,12 +10,6 @@ public static class MonotributoArtCalendar
         var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), zone);
         return DateOnly.FromDateTime(local);
     }
-
-
-
-
-
-
 
     public static (DateOnly FromInclusive, DateOnly ToInclusive) Rolling12MonthWindow(DateOnly evaluationArt)
     {

@@ -5,17 +5,11 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
 public class QueryCacheService : IQueryCacheService
 {
     private readonly IMemoryCache _cache;
     private readonly ILogger<QueryCacheService> _logger;
     private readonly Dictionary<string, CacheEntry> _metadata = new();
-
 
     private static readonly TimeSpan DefaultStaleTime = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan DefaultAbsoluteExpiration = TimeSpan.FromMinutes(5);
@@ -28,10 +22,6 @@ public class QueryCacheService : IQueryCacheService
         _logger = logger;
     }
 
-
-
-
-
     public async Task<QueryResult<T>> GetOrFetchAsync<T>(
         string key,
         Func<Task<T>> fetchFn,
@@ -40,14 +30,12 @@ public class QueryCacheService : IQueryCacheService
     {
         options ??= QueryOptions.Default;
 
-
         if (_cache.TryGetValue<CachedValue<T>>(key, out var cached))
         {
             var age = DateTime.UtcNow - cached!.FetchedAt;
 
             if (age < options.StaleTime)
             {
-
                 if (options.RefetchInterval.HasValue)
                 {
                     _ = RefreshInBackgroundAsync(key, fetchFn, options);
@@ -56,7 +44,6 @@ public class QueryCacheService : IQueryCacheService
             }
             else
             {
-
                 if (!options.RefetchInterval.HasValue || age < options.RefetchInterval.Value)
                 {
                     _ = RefreshInBackgroundAsync(key, fetchFn, options);
@@ -65,12 +52,8 @@ public class QueryCacheService : IQueryCacheService
             }
         }
 
-
         return await FetchAndCacheAsync(key, fetchFn, options, ct);
     }
-
-
-
 
     public async Task<QueryResult<T>> FetchAndCacheAsync<T>(
         string key,
@@ -102,9 +85,6 @@ public class QueryCacheService : IQueryCacheService
         );
     }
 
-
-
-
     public async Task<QueryResult<T>> InvalidateAndFetchAsync<T>(
         string key,
         Func<Task<T>> fetchFn,
@@ -115,10 +95,6 @@ public class QueryCacheService : IQueryCacheService
         return await FetchAndCacheAsync(key, fetchFn, options, ct);
     }
 
-
-
-
-
     public void InvalidateByPrefix(string prefix)
     {
         var keysToRemove = _metadata.Keys.Where(k => k.StartsWith(prefix)).ToList();
@@ -128,18 +104,11 @@ public class QueryCacheService : IQueryCacheService
         }
     }
 
-
-
-
     public void Remove(string key)
     {
         _cache.Remove(key);
         _metadata.Remove(key);
     }
-
-
-
-
 
     public void ClearAll()
     {
@@ -148,9 +117,6 @@ public class QueryCacheService : IQueryCacheService
             Remove(key);
         }
     }
-
-
-
 
     public bool IsCached(string key) => _cache.TryGetValue(key, out _);
 
@@ -172,7 +138,6 @@ public class QueryCacheService : IQueryCacheService
         }
         catch (Exception ex)
         {
-
             _logger.LogWarning(ex, "Background cache refresh failed for key {CacheKey}", key);
         }
     }
@@ -198,24 +163,14 @@ public class QueryCacheService : IQueryCacheService
             }
             catch (OperationCanceledException)
             {
-
                 throw;
             }
             catch (Exception ex)
             {
                 lastError = ex;
-
-
-
                 if (ex is ApiException apiEx)
                 {
                     lastStatusCode = apiEx.StatusCode;
-
-
-
-
-
-
                     if (IsDeterministicClientError(apiEx.StatusCode))
                     {
                         return new FetchResult<T>(default, false, ex.Message, apiEx.StatusCode);
@@ -235,7 +190,6 @@ public class QueryCacheService : IQueryCacheService
 
         return new FetchResult<T>(default, false, lastError?.Message ?? "Unknown error", lastStatusCode);
     }
-
 
     private static bool IsDeterministicClientError(int statusCode) =>
         statusCode is 400 or 401 or 403 or 404 or 429;
@@ -258,9 +212,6 @@ public class QueryCacheService : IQueryCacheService
         public DateTime FetchedAt { get; } = fetchedAt;
     }
 
-
-
-
     private struct FetchResult<T>
     {
         public T? Data { get; init; }
@@ -278,9 +229,6 @@ public class QueryCacheService : IQueryCacheService
     }
 }
 
-
-
-
 public class QueryOptions
 {
     public TimeSpan StaleTime { get; init; } = TimeSpan.FromSeconds(30);
@@ -289,14 +237,8 @@ public class QueryOptions
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(1);
     public TimeSpan? AbsoluteExpirationRelativeToNow { get; init; }
 
-
-
-
     public static readonly QueryOptions Default = new();
 }
-
-
-
 
 public class QueryResult<T>
 {
@@ -306,15 +248,6 @@ public class QueryResult<T>
     public string? Error { get; init; }
     public bool IsStale { get; init; }
     public int TotalPages { get; init; }
-
-
-
-
-
-
-
-
-
 
     public int? StatusCode { get; init; }
 

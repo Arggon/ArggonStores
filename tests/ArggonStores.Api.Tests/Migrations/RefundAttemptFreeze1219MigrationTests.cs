@@ -3,13 +3,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
-
-
 [RequiresUnmigratedDatabase]
 public class RefundAttemptFreeze1219MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<RefundAttemptFreeze1219MigrationTests>>
@@ -32,9 +25,6 @@ public class RefundAttemptFreeze1219MigrationTests
         var storeId = Guid.NewGuid();
         var chargeId = Guid.NewGuid();
 
-
-
-
         await ExecAsync(owner, "SET session_replication_role = replica;");
         try
         {
@@ -51,7 +41,6 @@ public class RefundAttemptFreeze1219MigrationTests
         {
             await ExecAsync(owner, "SET session_replication_role = origin;");
         }
-
 
         await ExecAsync(owner, $"""
             UPDATE "SubscriptionChargeRefundAttempts"
@@ -74,7 +63,6 @@ public class RefundAttemptFreeze1219MigrationTests
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, ex.SqlState);
             Assert.Contains("immutable after insert", ex.MessageText, StringComparison.Ordinal);
         }
-
 
         await ExecAsync(owner, $"""DELETE FROM "SubscriptionChargeRefundAttempts" WHERE "Id" = '{id}'::uuid;""");
     }

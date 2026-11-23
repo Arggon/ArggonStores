@@ -28,10 +28,6 @@ public class ApiException : Exception
         {
             using var doc = JsonDocument.Parse(ResponseBody);
             var root = doc.RootElement;
-
-
-
-
             if (root.TryGetProperty("type", out _) || root.TryGetProperty("title", out _) || root.TryGetProperty("detail", out _))
             {
                 problemDetails = JsonSerializer.Deserialize<ProblemDetails>(ResponseBody, ClientJsonSerializerOptions.Default);
@@ -40,9 +36,6 @@ public class ApiException : Exception
         }
         catch
         {
-
-
-
         }
 
         problemDetails = null;
@@ -84,10 +77,6 @@ public class ApiException : Exception
         }
         catch
         {
-
-
-
-
             var text = responseBody.Trim();
             if (text.Length == 0)
                 return fallback ?? "An error occurred";
@@ -104,9 +93,6 @@ public record ProblemDetails
     public int? Status { get; init; }
     public string? Detail { get; init; }
     public Dictionary<string, JsonElement>? Errors { get; init; }
-
-
-
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extensions { get; init; }

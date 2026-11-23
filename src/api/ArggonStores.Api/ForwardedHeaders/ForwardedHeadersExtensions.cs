@@ -6,28 +6,6 @@ namespace ArggonStores.Api.ForwardedHeaders;
 
 public static class ForwardedHeadersExtensions
 {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     public static void UseAppForwardedHeaders(this WebApplication app)
     {
         var section = app.Configuration.GetSection("ForwardedHeaders");
@@ -42,22 +20,16 @@ public static class ForwardedHeadersExtensions
             ForwardLimit = section.GetValue<int?>("ForwardLimit") ?? 1
         };
 
-
-
-
-
         options.KnownProxies.Clear();
         options.KnownIPNetworks.Clear();
 
         foreach (var entry in knownProxyEntries.Concat(knownNetworkEntries))
         {
-
             if (IPAddress.TryParse(entry, out var ip))
             {
                 options.KnownProxies.Add(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip);
                 continue;
             }
-
 
             var slash = entry.IndexOf('/', StringComparison.Ordinal);
             if (slash > 0 && IPAddress.TryParse(entry[..slash], out var prefix) && int.TryParse(entry[(slash + 1)..], out var prefixLength))
@@ -85,11 +57,6 @@ public static class ForwardedHeadersExtensions
 
             if (!app.Environment.IsDevelopment())
             {
-
-
-
-
-
                 if (!section.GetValue<bool>("AllowMissingKnownProxies"))
                 {
                     throw new InvalidOperationException(

@@ -12,11 +12,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-
-
-
-
-
 public class PlatformSubscriptionInvoiceProcessorTests
 {
     private static readonly Guid StoreId = Guid.Parse("974c0001-0000-4000-8000-000000000001");
@@ -115,14 +110,12 @@ public class PlatformSubscriptionInvoiceProcessorTests
         Assert.Null(invoice.CbteNro);
         Assert.Equal(0, gateway.RequestCaeCalls);
         Assert.Equal(0, gateway.GetLastAuthorizedCalls);
-
         Assert.Equal("Pending", outbox.Snapshot().Single().Status);
     }
 
     [Fact]
     public async Task ManualMode_WorksWithoutGatewayAdapter()
     {
-
         var claim = NewClaim();
         var outbox = new FakePlatformSubscriptionInvoiceOutbox();
         var store = new FakeInvoiceStore(NewContext());
@@ -197,7 +190,6 @@ public class PlatformSubscriptionInvoiceProcessorTests
 
         Assert.Equal(PlatformInvoicingProcessOutcome.Issued, outcome);
         var request = Assert.Single(gateway.Requests);
-
         Assert.Equal(claim.AmountArs, request.ImpTotal);
         Assert.Equal(PlatformFacturaCMoney.FacturaCCbteTipo, request.CbteTipo);
         Assert.Equal(2, request.PtoVta);
@@ -209,7 +201,6 @@ public class PlatformSubscriptionInvoiceProcessorTests
         Assert.Equal(PlatformSubscriptionInvoiceStatus.Authorized, invoice.Status);
         Assert.NotNull(store.Authorization);
         Assert.Equal(claim.HookId, invoice.SubscriptionInvoiceHookId);
-
 
         Assert.False(string.IsNullOrWhiteSpace(store.Authorization!.QrJson));
         Assert.False(string.IsNullOrWhiteSpace(store.Authorization.QrUrl));
@@ -228,8 +219,6 @@ public class PlatformSubscriptionInvoiceProcessorTests
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
         await processor.ProcessAsync(claimed);
         Assert.Equal(1, gateway.RequestCaeCalls);
-
-
 
         var secondOutbox = new FakePlatformSubscriptionInvoiceOutbox();
         secondOutbox.Enqueue(claim);
@@ -333,7 +322,6 @@ public class PlatformSubscriptionInvoiceProcessorTests
     [Fact]
     public async Task AutomatedMode_SendsCondicionIvaReceptorId_OnTheCaeRequest()
     {
-
         var claim = NewClaim();
         var (processor, outbox, _, gateway, _) = NewHarness(PlatformIssuingMode.AutomatedRece);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
@@ -441,8 +429,6 @@ public class PlatformSubscriptionInvoiceProcessorTests
         var (processor, outbox, store, gateway, _) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
-
-
         var tampered = claimed with { AmountArs = 0m };
 
         var outcome = await processor.ProcessAsync(tampered);
@@ -465,8 +451,6 @@ public class PlatformSubscriptionInvoiceProcessorTests
 
         var worker = processor.ProcessAsync(claimed);
         await gateway.WaitUntilRequestStartedAsync(TimeSpan.FromSeconds(5));
-
-
 
         var ledger = new Mock<ISubscriptionBillingLedger>();
         SubscriptionInvoiceHook? appendedHook = null;
@@ -505,7 +489,6 @@ public class PlatformSubscriptionInvoiceProcessorTests
         Assert.Equal(PlatformInvoicingProcessOutcome.Issued, outcome);
     }
 
-
     [Fact]
     public async Task AutoIssue_BumpsCbteFch_ToLastAuthorizedDate_WhenInsideWindow()
     {
@@ -526,8 +509,6 @@ public class PlatformSubscriptionInvoiceProcessorTests
     [Fact]
     public async Task AutoIssue_TreatsAuditedInvoiceDateOverride_AsTheCbteFchBasis()
     {
-
-
         var hookCreated = new DateTime(2026, 11, 3, 15, 0, 0, DateTimeKind.Utc);
         var now = new DateTime(2026, 11, 23, 15, 0, 0, DateTimeKind.Utc);
         var overrideDate = PlatformCbteFchWindow.ToIssueDate(now);
@@ -566,8 +547,6 @@ public class PlatformSubscriptionInvoiceProcessorTests
     [Fact]
     public async Task AutoIssue_WindowUsesArtDate_UtcMidnightEdgeParks()
     {
-
-
         var hookCreated = new DateTime(2026, 11, 10, 2, 30, 0, DateTimeKind.Utc);
         var now = new DateTime(2026, 11, 20, 3, 30, 0, DateTimeKind.Utc);
         var claim = NewClaim(createdAtUtc: hookCreated);
@@ -683,7 +662,6 @@ public class PlatformSubscriptionInvoiceProcessorTests
             CancellationToken cancellationToken = default) =>
             Task.FromResult(LastAuthorizedCbteFch);
     }
-
 
     private sealed class RecordingGateway : IPlatformSubscriptionInvoicingGateway
     {

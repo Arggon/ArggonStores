@@ -4,18 +4,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Components.Storefront;
 
-
-
-
-
-
-
-
-
-
-
-
-
 public partial class StorefrontMobileCartBar : ComponentBase, IDisposable
 {
     [Inject]
@@ -24,20 +12,10 @@ public partial class StorefrontMobileCartBar : ComponentBase, IDisposable
     [Inject]
     private IJSRuntime JSRuntime { get; set; } = default!;
 
-
     [Parameter]
     public string? CurrencySymbol { get; set; }
 
-
-
-
-
-
-
-
     internal const string CartAsideElementId = "storefront-cart";
-
-
 
     private bool HasItems => CartState.Items.Count > 0;
 
@@ -46,20 +24,10 @@ public partial class StorefrontMobileCartBar : ComponentBase, IDisposable
 
     protected override void OnInitialized()
     {
-
-
-
         CartState.OnChange += HandleCartStateChanged;
     }
 
-
-
     private void HandleCartStateChanged() => _ = InvokeAsync(StateHasChanged);
-
-
-
-
-
 
     private void HandleViewCart()
         => JSRuntime.InvokeVoidAsync("window.scrollReveal.toCartAside", CartAsideElementId);

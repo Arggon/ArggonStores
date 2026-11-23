@@ -4,12 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
-
 public sealed class AppHostPublishBillingPublicAppBaseUrlTests : IDisposable
 {
     private readonly string _outputPath =
@@ -36,8 +30,6 @@ public sealed class AppHostPublishBillingPublicAppBaseUrlTests : IDisposable
     [Fact]
     public async Task Publish_WithBillingPublicAppBaseUrl_InjectsTheEnvVar()
     {
-
-
         var parameters = AppHostPublishAutoMigrateTests.ProdDeployParameters;
         Assert.Contains(parameters, p => p.StartsWith(ParameterKey, StringComparison.Ordinal));
 

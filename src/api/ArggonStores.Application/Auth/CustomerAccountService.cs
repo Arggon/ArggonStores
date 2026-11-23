@@ -18,9 +18,6 @@ public class CustomerAccountService : ICustomerAccountService
     public const int MaxFailedAccessCount = 5;
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
 
-
-
-
     public static readonly TimeSpan PasswordResetTokenLifetime = TimeSpan.FromMinutes(15);
 
     private const string GenericInvalidCredentialsError = "Invalid email or password.";
@@ -28,9 +25,6 @@ public class CustomerAccountService : ICustomerAccountService
 
     private static readonly System.Text.RegularExpressions.Regex EmailRegex =
         new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", System.Text.RegularExpressions.RegexOptions.Compiled);
-
-
-
 
     private const string DummyPasswordHash = "$2a$12$/b7Atg1nrsMcV.Bixj1oUe6I5FjViH9OPmadHabGqcQONUExo4Oym";
 
@@ -88,9 +82,6 @@ public class CustomerAccountService : ICustomerAccountService
 
         var existing = await _customerRepository.GetByEmailAsync(email, cancellationToken);
         if (existing is not null)
-
-
-
             return Error.Conflict("Customer.Email", "An account with this email already exists.");
 
         var customer = new Customer(
@@ -101,9 +92,6 @@ public class CustomerAccountService : ICustomerAccountService
             string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim());
 
         await _customerRepository.AddAsync(customer, cancellationToken);
-
-
-
 
 
         var response = await IssueSessionAsync(customer, deviceFingerprint, cancellationToken);
@@ -121,16 +109,11 @@ public class CustomerAccountService : ICustomerAccountService
 
         if (customer is null || !customer.IsActive)
         {
-
-
-
-
             if (customer is null)
                 _passwordHasher.Verify(request.Password, DummyPasswordHash);
 
             return Error.Failure("Customer.InvalidCredentials", GenericInvalidCredentialsError);
         }
-
 
         if (customer.IsLockedOut(now))
             return Error.Failure("Customer.LockedOut", AccountLockedError);
@@ -186,11 +169,6 @@ public class CustomerAccountService : ICustomerAccountService
         return ToDto(customer);
     }
 
-
-
-
-
-
     public async Task<ErrorOr<Success>> ChangePasswordAsync(Guid customerId, CustomerChangePasswordRequest request, string? currentRefreshToken, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(request.CurrentPassword))
@@ -208,24 +186,11 @@ public class CustomerAccountService : ICustomerAccountService
 
         customer.SetPassword(_passwordHasher.Hash(request.NewPassword));
 
-
-
         await _refreshTokenService.RevokeAllForCustomerExceptFamilyAsync(customer.Id, currentRefreshToken ?? string.Empty, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success;
     }
-
-
-
-
-
-
-
-
-
-
-
 
 
     public const int MaxSavedAddresses = 20;
@@ -235,7 +200,6 @@ public class CustomerAccountService : ICustomerAccountService
         var customer = await _customerRepository.GetWithAddressesAsync(customerId, cancellationToken);
         if (customer is null || !customer.IsActive)
             return Error.NotFound("Customer.NotFound", "Customer not found.");
-
 
         var addresses = customer.Addresses
             .OrderByDescending(a => a.IsDefault)
@@ -257,19 +221,12 @@ public class CustomerAccountService : ICustomerAccountService
                 "CustomerAddress.Limit",
                 $"No se pueden guardar más de {MaxSavedAddresses} direcciones.");
 
-
         var isDefault = request.IsDefault || customer.Addresses.Count == 0;
 
         try
         {
-
-
-
-
             var address = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
-
-
                 if (isDefault && customer.Addresses.Any(a => a.IsDefault))
                 {
                     foreach (var existing in customer.Addresses.Where(a => a.IsDefault))
@@ -290,8 +247,6 @@ public class CustomerAccountService : ICustomerAccountService
                     request.StateOrProvince?.Trim() ?? string.Empty,
                     string.IsNullOrWhiteSpace(request.PostalCode) ? null : request.PostalCode.Trim(),
                     isDefault);
-
-
 
                 await _customerRepository.AddAddressAsync(created, ct);
                 await _unitOfWork.SaveChangesAsync(ct);
@@ -318,8 +273,6 @@ public class CustomerAccountService : ICustomerAccountService
 
         try
         {
-
-
             var updated = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
                 address.Update(
@@ -332,15 +285,12 @@ public class CustomerAccountService : ICustomerAccountService
 
                 if (request.IsDefault && !address.IsDefault)
                 {
-
-
                     foreach (var existing in customer.Addresses.Where(a => a.IsDefault))
                     {
                         existing.SetDefault(false);
                     }
 
                     await _unitOfWork.SaveChangesAsync(ct);
-
 
                     address.SetDefault(true);
                 }
@@ -382,8 +332,6 @@ public class CustomerAccountService : ICustomerAccountService
         if (address is null)
             return Error.NotFound("CustomerAddress.NotFound", "Address not found.");
 
-
-
         var updated = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
             foreach (var existing in customer.Addresses.Where(a => a.IsDefault))
@@ -402,7 +350,6 @@ public class CustomerAccountService : ICustomerAccountService
     }
 
 
-
     public async Task<ErrorOr<PaginatedResponse<CustomerOrderDto>>> GetOrdersAsync(Guid customerId, int page, int pageSize, CancellationToken cancellationToken = default)
     {
         var customer = await _customerRepository.GetByIdAsync(customerId, cancellationToken);
@@ -412,16 +359,12 @@ public class CustomerAccountService : ICustomerAccountService
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
-
         List<EcommerceOrder> items;
         int totalCount;
         using (_tenantContext.RunAsPlatform("customer-orders-list"))
         {
             (items, totalCount) = await _orderRepository.GetByCustomerPaginatedAsync(customerId, page, pageSize, cancellationToken);
         }
-
-
-
 
         var storeIds = items.Select(o => o.StoreId).Distinct().ToList();
         var storesById = new Dictionary<Guid, Store>();
@@ -445,7 +388,6 @@ public class CustomerAccountService : ICustomerAccountService
 
     public async Task<ErrorOr<CustomerOrderDetailDto>> GetOrderDetailAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default)
     {
-
         EcommerceOrder? order;
         using (_tenantContext.RunAsPlatform("customer-order-detail"))
         {
@@ -456,7 +398,6 @@ public class CustomerAccountService : ICustomerAccountService
             return Error.NotFound("Order.NotFound", "Order not found.");
 
         var store = await _storeRepository.GetByIdAsync(order.StoreId, cancellationToken);
-
         bool paymentInReview;
         using (_tenantContext.RunAs(order.StoreId, "customer-order-detail-payment-review"))
         {
@@ -472,7 +413,6 @@ public class CustomerAccountService : ICustomerAccountService
 
     public async Task<ErrorOr<PaymentPreferenceResponse>> CreateOrderPaymentPreferenceAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken = default)
     {
-
         EcommerceOrder? order;
         using (_tenantContext.RunAsPlatform("customer-order-pay-now-resolve"))
         {
@@ -482,26 +422,11 @@ public class CustomerAccountService : ICustomerAccountService
         if (order is null)
             return Error.NotFound("Order.NotFound", "Order not found.");
 
-
-
-
-
-
-
-
-
-
         if (order.Status is not (EcommerceOrderStatus.PendingPayment or EcommerceOrderStatus.Failed))
             return Error.Validation("Order.PaymentPreference", "Este pedido ya no se puede pagar en línea.");
 
         try
         {
-
-
-
-
-
-
             using (_tenantContext.RunAs(order.StoreId, "customer-order-pay-now"))
             {
                 var (initPoint, preferenceId) = await _paymentService.CreateAccountPaymentPreferenceAsync(order.Id, order, cancellationToken);
@@ -509,16 +434,12 @@ public class CustomerAccountService : ICustomerAccountService
                 {
                     InitPoint = initPoint,
                     PreferenceId = preferenceId,
-
-
                     PublicKey = string.Empty
                 };
             }
         }
         catch (DomainValidationException ex)
         {
-
-
             return Error.Validation("Order.PaymentPreference", ex.Message);
         }
         catch (InvalidOperationException)
@@ -637,14 +558,11 @@ public class CustomerAccountService : ICustomerAccountService
     }
 
 
-
     public async Task<ErrorOr<CustomerDataExportDto>> ExportDataAsync(Guid customerId, CancellationToken cancellationToken = default)
     {
         var customer = await _customerRepository.GetWithAddressesAsync(customerId, cancellationToken);
         if (customer is null || !customer.IsActive)
             return Error.NotFound("Customer.NotFound", "Customer not found.");
-
-
 
         List<EcommerceOrder> orders;
         using (_tenantContext.RunAsPlatform("customer-data-export"))
@@ -736,8 +654,6 @@ public class CustomerAccountService : ICustomerAccountService
         {
             orders = await _orderRepository.GetByCustomerForAnonymizationAsync(customerId, cancellationToken);
         }
-
-
 
         if (orders.Any(o => o.Status is EcommerceOrderStatus.PendingPayment or EcommerceOrderStatus.Paid))
             return Error.Conflict("Customer.ActiveOrders", "Tenés pedidos en curso. Esperá a que se completen o se cancelen antes de eliminar la cuenta.");

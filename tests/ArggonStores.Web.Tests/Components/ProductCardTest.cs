@@ -2,11 +2,6 @@ using ArggonStores.Web.Components;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
 public class ProductCardTest : BunitContext
 {
     private StorefrontProductDto Product(string name, decimal price, string unitType, bool inStock = true) => new()
@@ -88,7 +83,6 @@ public class ProductCardTest : BunitContext
     [Fact]
     public void StockLine_ShowsRealRemainingUnits_InsteadOfDisponiblePlaceholder()
     {
-
         var product = Product("Pan", 4.9m, "Unit") with { AvailableStock = 3 };
 
         var cut = Render<ProductCard>(p => p.Add(c => c.Product, product).Add(c => c.OnAddToCart, _ => { }));
@@ -121,8 +115,6 @@ public class ProductCardTest : BunitContext
     [Fact]
     public void PriceLabel_WithTaxesEnabled_ShowsFinalPriceIncludingIva()
     {
-
-
         var product = Product("Yerba", 4850m, "Unit");
 
         var cut = Render<ProductCard>(p => p
@@ -177,9 +169,6 @@ public class ProductCardTest : BunitContext
         Assert.Empty(cut.FindAll($"button[data-testid='storefront-add-{product.Id}']"));
     }
 
-
-
-
     [Fact]
     public void WithHref_WrapsCardInAnchor_PointingAtDetailRoute()
     {
@@ -225,10 +214,6 @@ public class ProductCardTest : BunitContext
     }
 
 
-
-
-
-
     [Fact]
     public void WithImages_RendersPrimaryImage_InAFullWidthMediaArea()
     {
@@ -250,7 +235,6 @@ public class ProductCardTest : BunitContext
         Assert.Contains("h-full", image.ClassName);
         Assert.Contains("w-full", image.ClassName);
         Assert.Contains("object-cover", image.ClassName);
-
         Assert.DoesNotContain(ProductEmoji.GetEmoji(product.Name, product.CategoryName), cut.Markup);
     }
 
@@ -260,7 +244,6 @@ public class ProductCardTest : BunitContext
         var product = Product("Manzanas", 15.5m, "Weight");
 
         var cut = Render<ProductCard>(p => p.Add(c => c.Product, product).Add(c => c.OnAddToCart, _ => { }));
-
 
         var media = cut.Find($"[data-testid='storefront-product-media-{product.Id}']");
         Assert.Contains(ProductEmoji.GetEmoji(product.Name, product.CategoryName), media.TextContent);

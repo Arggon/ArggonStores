@@ -5,13 +5,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Components.UI;
 
-
-
-
-
-
-
-
 public class InputTest : BunitContext
 {
     public InputTest()
@@ -71,8 +64,6 @@ public class InputTest : BunitContext
     [Fact]
     public void Render_WithMixedCasingOnAttributes_ThrowsNamingOffender()
     {
-
-
         var upper = Assert.Throws<InvalidOperationException>(() => RenderInput(
             new Dictionary<string, object> { ["ONINPUT"] = "evil()" }));
         Assert.Contains("ONINPUT", upper.Message);
@@ -155,11 +146,6 @@ public class InputTest : BunitContext
     [Fact]
     public void LabelledInput_RendersTheDomHooksTheFloatingLabelCssKeysOff()
     {
-
-
-
-
-
         var cut = RenderInput();
 
         var input = cut.Find("input");
@@ -167,8 +153,6 @@ public class InputTest : BunitContext
         Assert.Equal(" ", input.GetAttribute("placeholder"));
 
         var label = cut.Find("label");
-
-
         Assert.Equal("label", input.NextElementSibling!.LocalName);
         Assert.Contains("Monto", label.TextContent);
     }
@@ -176,15 +160,6 @@ public class InputTest : BunitContext
     [Fact]
     public void FloatingLabelRule_SingleSourcesFloatViaIndividualTranslateScale_NotTransformShorthand()
     {
-
-
-
-
-
-
-
-
-
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ArggonStores.slnx")))
         {
@@ -208,8 +183,6 @@ public class InputTest : BunitContext
         Assert.Contains("scale: 0.75", body);
         Assert.DoesNotMatch(@"(^|[;\s])transform\s*:", body);
     }
-
-
 
     [Fact]
     public void Label_IsAssociatedWithInput_ViaForAndId()

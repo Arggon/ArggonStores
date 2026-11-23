@@ -7,10 +7,6 @@ public interface IMerchantAgreementAcceptanceRepository
 {
     void Add(MerchantAgreementAcceptance acceptance);
 
-
-
-
-
     Task<IReadOnlyDictionary<MerchantAgreementDocumentType, MerchantAgreementAcceptance>> GetLatestByStoreAsync(
         Guid storeId,
         CancellationToken cancellationToken = default);

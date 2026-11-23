@@ -4,12 +4,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Retention;
 
-
-
-
-
-
-
 public class ExportCompletedAtDefiner1143Tests
     : IClassFixture<PostgreSqlDatabaseFixture<ExportCompletedAtDefiner1143Tests>>, IAsyncLifetime
 {
@@ -116,7 +110,6 @@ public class ExportCompletedAtDefiner1143Tests
                      0, now(), now());
                 """);
 
-
             var suspended = DateTime.UtcNow.AddDays(-40);
             var eligible = suspended.AddDays(90);
             await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
@@ -180,8 +173,6 @@ public class ExportCompletedAtDefiner1143Tests
     [Fact]
     public async Task AppRole_CannotRebindSuspendedAt_StaleExportStaysInvalid()
     {
-
-
         var episode1 = DateTime.UtcNow.AddDays(-100);
         var eligible1 = episode1.AddDays(90);
         var episode2 = DateTime.UtcNow.AddDays(-5);
@@ -227,7 +218,6 @@ public class ExportCompletedAtDefiner1143Tests
                 DateTime.SpecifyKind(episode1, DateTimeKind.Utc).ToString("O")[..19],
                 suspended.ToString("O")[..19]);
             Assert.False(reader.IsDBNull(1));
-
             Assert.NotEqual(
                 DateTime.SpecifyKind(episode2, DateTimeKind.Utc).ToString("O")[..19],
                 suspended.ToString("O")[..19]);

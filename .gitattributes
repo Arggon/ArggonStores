@@ -6,13 +6,6 @@ scripts/ci-agent/box/* text eol=lf
 src/blazor/ArggonStores.Web/wwwroot/css/app.css linguist-generated=true
 src/blazor/ArggonStores.Web/IconFont/all-icon-names.txt linguist-generated=true
 
-
-
-
-
-
-
-
 .agents/** text eol=lf
 .opencode/** text eol=lf
 opencode.jsonc text eol=lf
@@ -42,14 +35,8 @@ scripts/db/dayc/*.sql text eol=lf
 scripts/db/dayc/*.sha256 text eol=lf
 scripts/db/dayc/*.exact text eol=lf
 scripts/db/dayc/*.shapes text eol=lf
-
 scripts/db/dayc/archive/* text eol=lf
 scripts/tests/fixtures/dayb-post/* text eol=lf
-
-
-
-
-
 
 src/api/ArggonStores.Infrastructure/Legal/Published/** text eol=lf
 docs/*/legal/** text eol=lf

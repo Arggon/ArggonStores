@@ -4,10 +4,6 @@ using Bunit;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
 public class ProductCardPerishableTest : BunitContext
 {
     private static StorefrontProductDto Product(bool perishable) => new()

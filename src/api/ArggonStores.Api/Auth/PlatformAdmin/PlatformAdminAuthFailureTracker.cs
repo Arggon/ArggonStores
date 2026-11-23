@@ -2,19 +2,9 @@ using System.Collections.Concurrent;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
-
-
-
-
-
-
-
-
 public sealed class PlatformAdminAuthFailureTracker
 {
-
     internal const int PruneMinIntervalMilliseconds = 1_000;
-
 
     internal const int MaxEntries = 4_096;
 
@@ -32,14 +22,7 @@ public sealed class PlatformAdminAuthFailureTracker
         _gateStartTimestamp = clock.GetTimestamp();
     }
 
-
     internal ConcurrentDictionary<string, Entry> Entries => _entries;
-
-
-
-
-
-
 
     public bool IsLockedOut(string key, PlatformAdminOptions options)
     {
@@ -64,8 +47,6 @@ public sealed class PlatformAdminAuthFailureTracker
             }
         }
 
-
-
         return CapBlocksNewKeys();
     }
 
@@ -82,10 +63,6 @@ public sealed class PlatformAdminAuthFailureTracker
 
         if (!_entries.ContainsKey(key))
         {
-
-
-
-
             if (CapBlocksNewKeys())
                 return;
 
@@ -125,14 +102,11 @@ public sealed class PlatformAdminAuthFailureTracker
         {
             lock (entry.Gate)
             {
-
                 entry.Failures.Clear();
                 entry.LockedUntil = null;
                 entry.LastActivityUtc = _clock.GetUtcNow();
             }
         }
-
-
     }
 
     private bool CapBlocksNewKeys()
@@ -145,8 +119,6 @@ public sealed class PlatformAdminAuthFailureTracker
         {
             lock (entry.Gate)
             {
-
-
                 if (entry.LockedUntil is not { } until || until <= now)
                     return false;
             }
@@ -157,11 +129,6 @@ public sealed class PlatformAdminAuthFailureTracker
 
     private long GateMilliseconds() =>
         (long)_clock.GetElapsedTime(_gateStartTimestamp).TotalMilliseconds;
-
-
-
-
-
 
     internal void PruneIdleEntries(PlatformAdminOptions options, long nowMilliseconds)
     {
@@ -194,16 +161,10 @@ public sealed class PlatformAdminAuthFailureTracker
         EnforceCap(now, idleThreshold);
     }
 
-
-
-
-
-
     internal void EnforceCap(DateTimeOffset now, TimeSpan? idleThreshold = null)
     {
         if (_entries.Count <= _maxEntries)
             return;
-
 
         if (idleThreshold is { } threshold)
         {
@@ -223,7 +184,6 @@ public sealed class PlatformAdminAuthFailureTracker
             }
         }
 
-
         foreach (var (key, entry) in _entries)
         {
             if (_entries.Count <= _maxEntries)
@@ -236,8 +196,6 @@ public sealed class PlatformAdminAuthFailureTracker
 
             _entries.TryRemove(KeyValuePair.Create(key, entry));
         }
-
-
 
     }
 

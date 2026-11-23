@@ -1,19 +1,5 @@
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class MercadoPagoOAuthState
 {
     public Guid Id { get; set; }

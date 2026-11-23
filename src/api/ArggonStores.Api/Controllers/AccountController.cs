@@ -16,13 +16,6 @@ using ArggonStores.Api.RateLimiting;
 
 namespace ArggonStores.Api.Controllers;
 
-
-
-
-
-
-
-
 [ApiController]
 [Route("api/account")]
 public class AccountController : ControllerBase
@@ -75,19 +68,12 @@ public class AccountController : ControllerBase
         return ToAuthResult(result);
     }
 
-
-
-
-
-
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.Antiforgery)]
     [HttpGet("antiforgery/token")]
     public IActionResult GetAntiforgeryToken()
     {
         var tokens = _antiforgery.GetAndStoreTokens(HttpContext);
-
-
         Response.Headers.CacheControl = "no-store";
         Response.Headers.Pragma = "no-cache";
         return Ok(new AntiforgeryTokenResponse
@@ -96,17 +82,6 @@ public class AccountController : ControllerBase
             HeaderName = AntiforgeryHeaderName
         });
     }
-
-
-
-
-
-
-
-
-
-
-
 
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.SessionRefresh)]
@@ -162,10 +137,6 @@ public class AccountController : ControllerBase
         return ToResult(result);
     }
 
-
-
-
-
     [Authorize(Policy = "Customer")]
     [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [HttpGet("me/export")]
@@ -183,11 +154,6 @@ public class AccountController : ControllerBase
             new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true });
         return File(payload, "application/json", $"arggonstores-mis-datos-{customerId:N}.json");
     }
-
-
-
-
-
 
     [Authorize(Policy = "Customer")]
     [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
@@ -220,20 +186,6 @@ public class AccountController : ControllerBase
     }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     [Authorize(Policy = "Customer")]
     [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [ValidateCustomerAntiforgery]
@@ -250,7 +202,6 @@ public class AccountController : ControllerBase
 
         return Ok(new CustomerMessageResponse { Message = "Password updated." });
     }
-
 
 
     [Authorize(Policy = "Customer")]
@@ -318,7 +269,6 @@ public class AccountController : ControllerBase
     }
 
 
-
     [Authorize(Policy = "Customer")]
     [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [HttpGet("orders")]
@@ -330,11 +280,6 @@ public class AccountController : ControllerBase
         var result = await _accountService.GetOrdersAsync(customerId, page, pageSize, HttpContext.RequestAborted);
         return ToResult(result);
     }
-
-
-
-
-
 
     [Authorize(Policy = "Customer")]
     [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
@@ -348,13 +293,6 @@ public class AccountController : ControllerBase
         return ToResult(result);
     }
 
-
-
-
-
-
-
-
     [Authorize(Policy = "Customer")]
     [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [ValidateCustomerAntiforgery]
@@ -367,10 +305,6 @@ public class AccountController : ControllerBase
         var result = await _accountService.CreateOrderPaymentPreferenceAsync(customerId, orderId, HttpContext.RequestAborted);
         return ToResult(result);
     }
-
-
-
-
 
     private Guid? CurrentCustomerId()
     {
@@ -386,7 +320,6 @@ public class AccountController : ControllerBase
         var rotated = await _refreshTokenService.ValidateAndRotateAsync(rawToken, null, cancellationToken);
         if (rotated == null)
             return null;
-
 
         if (rotated.Token.CustomerId is not { } customerId || rotated.Token.SubjectType != Domain.Enums.RefreshTokenSubjectType.Customer)
             return null;
@@ -407,8 +340,6 @@ public class AccountController : ControllerBase
 
         var auth = result.Value;
         SetSessionCookie(auth.RawRefreshToken);
-
-
 
         return Ok(new CustomerAuthResponse
         {
@@ -489,16 +420,10 @@ public class AccountController : ControllerBase
             ErrorType.NotFound => NotFound(new { error = error.Description }),
             ErrorType.Conflict => Conflict(new { error = error.Description }),
             ErrorType.Unauthorized => Unauthorized(new { error = error.Description }),
-
             ErrorType.Failure => Unauthorized(new { error = error.Description }),
             _ => BadRequest(new { error = error.Description })
         };
     }
-
-
-
-
-
 
     private CookieOptions BuildCookieOptions(bool forDelete)
     {
@@ -512,14 +437,10 @@ public class AccountController : ControllerBase
 
         if (!forDelete)
         {
-
-
             var expiryDays = _configuration.GetValue("Jwt:RefreshTokenExpiryDays", 7);
             options.IsEssential = true;
             options.MaxAge = TimeSpan.FromDays(expiryDays);
         }
-
-
 
         var parentDomain = _cookieOptions.ParentDomain;
         if (!string.IsNullOrWhiteSpace(parentDomain)
@@ -534,9 +455,6 @@ public class AccountController : ControllerBase
     private void SetSessionCookie(string rawRefreshToken)
     {
         Response.Cookies.Append(_cookieOptions.CookieName, rawRefreshToken, BuildCookieOptions(forDelete: false));
-
-
-
         Response.Cookies.Append(AccountCookies.SessionHint, "1", BuildSessionHintCookieOptions(forDelete: false));
     }
 
@@ -545,13 +463,6 @@ public class AccountController : ControllerBase
         Response.Cookies.Delete(_cookieOptions.CookieName, BuildCookieOptions(forDelete: true));
         Response.Cookies.Delete(AccountCookies.SessionHint, BuildSessionHintCookieOptions(forDelete: true));
     }
-
-
-
-
-
-
-
 
     private CookieOptions BuildSessionHintCookieOptions(bool forDelete)
     {

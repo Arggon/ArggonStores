@@ -10,11 +10,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
 public class CacheFailureDegradationTests : IClassFixture<PostgreSqlDatabaseFixture<CacheFailureDegradationTests>>
 {
     private readonly PostgreSqlDatabaseFixture<CacheFailureDegradationTests> _fixture;
@@ -94,7 +89,6 @@ public class CacheFailureDegradationTests : IClassFixture<PostgreSqlDatabaseFixt
         var resolver = new StoreProductPriceResolver(context, cache);
 
         var first = await resolver.GetPriceAsync(productId, storeId);
-
         var stored = context.StoreProductPrices.Single();
         stored.Price = 55m;
         context.SaveChanges();
@@ -106,7 +100,6 @@ public class CacheFailureDegradationTests : IClassFixture<PostgreSqlDatabaseFixt
     }
 
 
-
     [Fact]
     public async Task GetPriceAsync_CacheWriteThrows_ReturnsDbPriceAndRetriesBounded()
     {
@@ -116,7 +109,6 @@ public class CacheFailureDegradationTests : IClassFixture<PostgreSqlDatabaseFixt
         var failingCache = new WriteFailingDistributedCache();
         var logger = new CapturingLogger<StoreProductPriceResolver>();
         var resolver = new StoreProductPriceResolver(context, failingCache, logger);
-
 
         var price = await resolver.GetPriceAsync(productId, storeId);
 
@@ -135,8 +127,6 @@ public class CacheFailureDegradationTests : IClassFixture<PostgreSqlDatabaseFixt
         var failingCache = new WriteFailingDistributedCache();
         var logger = new CapturingLogger<StoreProductPriceResolver>();
         var resolver = new StoreProductPriceResolver(context, failingCache, logger);
-
-
 
         await resolver.InvalidatePriceCacheAsync(productId, storeId);
 

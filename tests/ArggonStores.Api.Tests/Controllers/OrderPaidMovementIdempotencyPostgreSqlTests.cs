@@ -10,15 +10,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
-
 public class OrderPaidMovementIdempotencyPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderPaidMovementIdempotencyPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("75700000-0000-0000-0000-000000000001");
@@ -114,7 +105,6 @@ public class OrderPaidMovementIdempotencyPostgreSqlTests : IClassFixture<Postgre
     }
 
 
-
     private async Task ApproveAsync(Guid orderId, string paymentId)
     {
         for (var attempt = 1; ; attempt++)
@@ -144,14 +134,11 @@ public class OrderPaidMovementIdempotencyPostgreSqlTests : IClassFixture<Postgre
         }
         catch (OrderConcurrencyException)
         {
-
         }
         catch (DomainValidationException)
         {
-
         }
     }
-
 
     private async Task<EcommerceOrder> SeedReservedOrderAsync()
     {
@@ -209,7 +196,6 @@ public class OrderPaidMovementIdempotencyPostgreSqlTests : IClassFixture<Postgre
             Assert.Equal(item.Quantity, row.Quantity);
             Assert.Equal($"Order {seeded.OrderToken} reserved", row.Notes);
         }
-
 
         var stockA = (await db.StoreInventories.AsNoTracking().SingleAsync(si => si.StoreId == StoreId && si.ProductId == ProductA)).Stock;
         var stockB = (await db.StoreInventories.AsNoTracking().SingleAsync(si => si.StoreId == StoreId && si.ProductId == ProductB)).Stock;

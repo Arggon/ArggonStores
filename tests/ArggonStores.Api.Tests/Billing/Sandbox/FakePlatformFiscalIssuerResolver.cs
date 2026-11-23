@@ -2,7 +2,6 @@ using ArggonStores.Application.Billing.Invoicing;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-
 public sealed class FakePlatformFiscalIssuerResolver : IPlatformFiscalIssuerResolver
 {
     private readonly object _gate = new();

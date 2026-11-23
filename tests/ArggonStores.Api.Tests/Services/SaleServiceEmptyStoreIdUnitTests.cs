@@ -10,11 +10,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
 public class SaleServiceEmptyStoreIdUnitTests
 {
     private static readonly Guid ProductId = Guid.NewGuid();
@@ -49,8 +44,6 @@ public class SaleServiceEmptyStoreIdUnitTests
         priceResolver
             .Setup(r => r.GetPricesAsync(It.IsAny<List<Guid>>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 10m });
-
-
 
         storeInventoryRepository
             .Setup(r => r.GetByStoreProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))

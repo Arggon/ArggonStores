@@ -1,9 +1,5 @@
 namespace ArggonStores.Domain.Enums;
 
-
-
-
-
 public enum SubscriptionAccessMode
 {
     EndOfTrialGrace = 0,

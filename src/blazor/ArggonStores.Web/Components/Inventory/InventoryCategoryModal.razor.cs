@@ -7,13 +7,6 @@ using ArggonStores.Shared.Products;
 
 namespace ArggonStores.Web.Components.Inventory;
 
-
-
-
-
-
-
-
 public partial class InventoryCategoryModal : ComponentBase
 {
     [Inject] private ICategoryService CategoryService { get; set; } = default!;
@@ -28,8 +21,6 @@ public partial class InventoryCategoryModal : ComponentBase
     private Guid? editingCategoryId;
     private string editCategoryName = "";
     private string categoryError = "";
-
-
 
     private readonly string titleId = $"inventory-category-title-{Guid.NewGuid():N}";
 
@@ -54,8 +45,6 @@ public partial class InventoryCategoryModal : ComponentBase
         }
         catch (Exception ex)
         {
-
-
             Logger.LogWarning(ex, "Failed to create category {CategoryName}", newCategoryName);
             categoryError = CategoryFailureMessage.ForSave(ex);
         }
@@ -114,8 +103,6 @@ public partial class InventoryCategoryModal : ComponentBase
         }
         catch (Exception ex)
         {
-
-
             Logger.LogWarning(ex, "Failed to delete category {CategoryId}", id);
             categoryError = CategoryFailureMessage.ForDelete(ex);
         }

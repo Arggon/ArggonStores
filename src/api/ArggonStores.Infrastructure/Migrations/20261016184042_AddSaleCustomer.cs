@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddSaleCustomer : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<string>(
@@ -44,7 +42,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 principalColumn: "Id",
                 onDelete: ReferentialAction.SetNull);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

@@ -22,14 +22,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
 public class StoresControllerTypedErrorTests
     : IClassFixture<PostgreSqlDatabaseFixture<StoresControllerTypedErrorTests>>
 {
@@ -50,8 +42,6 @@ public class StoresControllerTypedErrorTests
     {
         _fixture = fixture;
     }
-
-
 
     [Fact]
     public async Task PostStores_AsManager_IsGone()
@@ -150,8 +140,6 @@ public class StoresControllerTypedErrorTests
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
-
-
         Assert.Contains("\"status\":404", body);
         Assert.Contains("Not Found", body);
     }
@@ -255,10 +243,6 @@ public class StoresControllerTypedErrorTests
         var body = await response.Content.ReadAsStringAsync();
         Assert.Equal("Store not found.", body);
     }
-
-
-
-
 
     private WebApplicationFactory<Program> CreateFactoryIgnoringStoreActivity() =>
         new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig).WithWebHostBuilder(builder =>

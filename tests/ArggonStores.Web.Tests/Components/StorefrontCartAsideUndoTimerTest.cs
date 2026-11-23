@@ -4,14 +4,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
 public class StorefrontCartAsideUndoTimerTest : BunitContext
 {
     private static readonly TimeSpan UndoOfferTimeout = TimeSpan.FromSeconds(8);
@@ -49,9 +41,6 @@ public class StorefrontCartAsideUndoTimerTest : BunitContext
     private static StorefrontRemovedLineSnapshot MakeOffer(Guid productId) =>
         new(productId, "Manzanas", 1m, CartItem.UnitTypeUnit, 10m, 0m);
 
-
-
-
     [Fact]
     public async Task TimerExpiry_DismissesCapturedOffer_ThroughGatedOverload()
     {
@@ -64,25 +53,16 @@ public class StorefrontCartAsideUndoTimerTest : BunitContext
         _cartState.Verify(c => c.DismissPendingUndo(), Times.Never);
     }
 
-
-
-
-
-
     [Fact]
     public async Task TimerExpiry_AfterNewerOfferReplacedOld_DiscardsOnlyTheNewOffer()
     {
         var oldOffer = MakeOffer(Guid.NewGuid());
         var cut = RenderAsideWithOffer(oldOffer);
 
-
-
         _time.Advance(UndoOfferTimeout - TimeSpan.FromSeconds(0.5));
         var newOffer = MakeOffer(Guid.NewGuid());
         _pendingUndo = newOffer;
         _cartState.Raise(c => c.OnPendingUndoChanged += null);
-
-
 
         _time.Advance(UndoOfferTimeout);
         cut.WaitForAssertion(() =>

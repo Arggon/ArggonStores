@@ -4,10 +4,6 @@
 @inject IStoreProductClientService StoreService
 
 
-
-
-
-
 @if (IsOpen)
 {
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
@@ -16,7 +12,6 @@
                      LabelledBy="@titleId"
                      Class="glass-modal rounded-3xl shadow-modal animate-modal-in w-full max-w-4xl flex flex-col max-h-[90vh]"
                      OnClose="OnClose">
-
             <div class="flex items-center justify-between px-6 py-4 border-b border-outline-variant/20 shrink-0">
                 <div>
                     <h2 id="@titleId" class="text-xl font-bold text-on-surface font-headline">Catálogo global de productos</h2>
@@ -26,7 +21,6 @@
                     <span class="material-symbols-outlined text-[20px]">close</span>
                 </button>
             </div>
-
 
             <div class="p-6 shrink-0 flex flex-col gap-4 border-b border-outline-variant/20">
                 <div class="relative">
@@ -44,7 +38,6 @@
                     </div>
                 }
             </div>
-
 
             <div class="flex-1 overflow-y-auto p-6 bg-surface-container-lowest">
                 @if (isLoading)
@@ -104,7 +97,6 @@
                 }
             </div>
 
-
             <div class="p-6 border-t border-outline-variant/20 shrink-0 bg-surface-container-lowest rounded-b-xl flex flex-col sm:flex-row items-center justify-between gap-4">
                 <button type="button"
                         @onclick="HandleAddNew"
@@ -147,8 +139,6 @@
     [Parameter] public EventCallback OnProductsAdded { get; set; }
     [Parameter] public Guid? StoreId { get; set; }
 
-
-
     private readonly string titleId = $"product-picker-title-{Guid.NewGuid():N}";
 
     private string searchTerm = "";
@@ -181,9 +171,6 @@
         apiError = null;
         try
         {
-
-
-
             var all = new List<ProductCatalogDto>();
             var page = 1;
             const int pageSize = 100;

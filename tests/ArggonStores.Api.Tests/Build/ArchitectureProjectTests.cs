@@ -3,22 +3,10 @@ using Xunit;
 
 namespace ArggonStores.Tests.Build;
 
-
-
-
-
-
-
-
 public class ArchitectureProjectTests
 {
-
     private static readonly string RepoRoot = Path.GetFullPath(
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-
-
-
-
 
     private static readonly string[] InfraPackageMarkers =
     [
@@ -67,8 +55,6 @@ public class ArchitectureProjectTests
 
     private static IEnumerable<string> GetReferences(XDocument projectFile)
     {
-
-
         foreach (var name in new[] { "ProjectReference", "PackageReference" })
         {
             var elements = projectFile.Descendants(name)
@@ -87,13 +73,11 @@ public class ArchitectureProjectTests
 
     private static bool ForbiddenForApplication(string reference)
     {
-
         if (reference.Contains("ArggonStores.Infrastructure", StringComparison.OrdinalIgnoreCase) ||
             reference.Contains("ArggonStores.Api", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
-
 
         if (reference.StartsWith("PackageReference:", StringComparison.Ordinal) &&
             InfraPackageMarkers.Any(marker =>

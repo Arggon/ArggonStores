@@ -8,16 +8,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
 public class PosAddItemModalTest : BunitContext
 {
     private readonly Mock<ICartState> _cartState;
@@ -44,17 +34,12 @@ public class PosAddItemModalTest : BunitContext
         Services.AddSingleton(_keyboardShortcutService.Object);
     }
 
-
-
-
     private static ProductDto MakeProduct(string unitType, decimal stock = 10m, decimal price = 5m)
         => CatalogTestFixtures.MakeProduct(
             name: unitType == CartItem.UnitTypeWeight ? "Manzanas" : "Gaseosa 600ml",
             price: price,
             stock: stock,
             unitType: unitType);
-
-
 
     private static CartItem MakeCartLine(ProductDto product, decimal reserved)
         => StorefrontTestFixtures.MakePosItem(
@@ -67,10 +52,7 @@ public class PosAddItemModalTest : BunitContext
             stock: product.Stock,
             taxRate: 0m);
 
-
     private static IElement AddButton(IRenderedComponent<PosAddItemModal> cut) =>
-
-
         cut.Find("[data-testid='pos-item-modal-confirm']");
 
     private static IElement CancelButton(IRenderedComponent<PosAddItemModal> cut) =>
@@ -78,9 +60,6 @@ public class PosAddItemModalTest : BunitContext
 
     private static IElement Input(IRenderedComponent<PosAddItemModal> cut) =>
         cut.Find("#pos-add-item-quantity");
-
-
-
 
     private static IReadOnlyList<IElement> StepperButtons(IRenderedComponent<PosAddItemModal> cut)
     {
@@ -96,9 +75,6 @@ public class PosAddItemModalTest : BunitContext
 
     private static void ClickAddToCart(IRenderedComponent<PosAddItemModal> cut) => AddButton(cut).Click();
 
-
-
-
     private static void SetDraft(IRenderedComponent<PosAddItemModal> cut, decimal value)
     {
         var field = typeof(PosAddItemModal)
@@ -107,7 +83,6 @@ public class PosAddItemModalTest : BunitContext
         field!.SetValue(cut.Instance, value);
         cut.Render();
     }
-
 
     private IRenderedComponent<PosAddItemModal> RenderModal(
         ProductDto product,
@@ -126,7 +101,6 @@ public class PosAddItemModalTest : BunitContext
         Action<decimal>? onConfirm = null,
         Action? onCancel = null)
         => RenderModal(MakeProduct(unitType, stock, price), onConfirm, onCancel);
-
 
 
     [Theory]
@@ -162,10 +136,6 @@ public class PosAddItemModalTest : BunitContext
     [InlineData("Unit")]
     public void ModalMarkup_DoesNotLeakRazorCommentsAsAttributes(string unitType)
     {
-
-
-
-
         var cut = RenderModal(unitType);
 
         Assert.DoesNotContain("@*", cut.Markup);
@@ -178,11 +148,6 @@ public class PosAddItemModalTest : BunitContext
     {
         var cut = RenderModal(unitType);
 
-
-
-
-
-
         Assert.DoesNotContain(" onfocus=", cut.Markup);
         Assert.DoesNotContain("this.select()", cut.Markup);
     }
@@ -193,10 +158,6 @@ public class PosAddItemModalTest : BunitContext
     public void OnShow_FocusFlow_InvokesSelectInterop(string unitType)
     {
         var cut = RenderModal(unitType);
-
-
-
-
 
         var import = JSInterop.Invocations["import"].Single(i =>
             (string?)i.Arguments[0] == "./js/inputSelect.js");
@@ -215,9 +176,6 @@ public class PosAddItemModalTest : BunitContext
 
         Assert.Contains(JSInterop.Invocations, i => i.Identifier == "selectText");
     }
-
-
-
 
     [Theory]
     [InlineData("Weight", "1.0")]
@@ -271,16 +229,8 @@ public class PosAddItemModalTest : BunitContext
         Assert.Contains("Sin stock", cut.Markup);
         Assert.DoesNotContain("En stock", cut.Markup);
         Assert.NotNull(AddButton(cut).GetAttribute("disabled"));
-
-
         Assert.DoesNotContain("Stock insuficiente", cut.Markup);
     }
-
-
-
-
-
-
 
     [Theory]
     [InlineData("Weight")]
@@ -298,8 +248,6 @@ public class PosAddItemModalTest : BunitContext
 
         _cartState.Verify(x => x.RefreshStockSnapshot(product), Times.Once);
     }
-
-
 
     [Theory]
     [InlineData("Weight")]
@@ -326,8 +274,6 @@ public class PosAddItemModalTest : BunitContext
             incrementBtn.Click();
         }
 
-
-
         cut.WaitForAssertion(() =>
         {
             Assert.Equal(expectedValue, Input(cut).GetAttribute("value"));
@@ -343,9 +289,6 @@ public class PosAddItemModalTest : BunitContext
     {
         decimal? confirmed = null;
         var cut = RenderModal(unitType, stock: 10m, onConfirm: d => confirmed = d);
-
-
-
 
         Input(cut).Input(typed);
         Input(cut).KeyDown("Enter");
@@ -381,10 +324,6 @@ public class PosAddItemModalTest : BunitContext
         Assert.Null(confirmed);
     }
 
-
-
-
-
     [Theory]
     [InlineData("Weight")]
     [InlineData("Unit")]
@@ -400,9 +339,6 @@ public class PosAddItemModalTest : BunitContext
         Assert.Null(confirmed);
     }
 
-
-
-
     [Theory]
     [InlineData("Weight")]
     [InlineData("Unit")]
@@ -417,11 +353,6 @@ public class PosAddItemModalTest : BunitContext
         Assert.False(cancelled);
         Assert.Null(confirmed);
     }
-
-
-
-
-
 
     [Theory]
     [InlineData("Weight")]
@@ -451,14 +382,11 @@ public class PosAddItemModalTest : BunitContext
     }
 
 
-
     [Fact]
     public void TypingAboveStock_ClampsAtAvailableStock_OnCommit()
     {
         decimal? confirmed = null;
         var cut = RenderModal(CartItem.UnitTypeWeight, stock: 5m, price: 10m, onConfirm: d => confirmed = d);
-
-
 
         Input(cut).Change("6");
 
@@ -493,12 +421,9 @@ public class PosAddItemModalTest : BunitContext
         decimal? confirmed = null;
         var cut = RenderModal(CartItem.UnitTypeWeight, stock: 100m, price: 10m, onConfirm: d => confirmed = d);
 
-
-
         Input(cut).Input("15");
         Assert.Contains("value=\"15\"", cut.Markup);
         Assert.DoesNotContain("$150,00", cut.Markup);
-
 
         Input(cut).Blur();
         Assert.Contains("$150,00", cut.Markup);
@@ -550,8 +475,6 @@ public class PosAddItemModalTest : BunitContext
         decimal? confirmed = null;
         var cut = RenderModal(CartItem.UnitTypeWeight, stock: 5m, price: 10m, onConfirm: d => confirmed = d);
 
-
-
         Input(cut).Change("1.75");
 
         Assert.Contains("value=\"1.75\"", cut.Markup);
@@ -567,8 +490,6 @@ public class PosAddItemModalTest : BunitContext
     {
         decimal? confirmed = null;
         var cut = RenderModal(CartItem.UnitTypeWeight, stock: 5m, price: 10m, onConfirm: d => confirmed = d);
-
-
 
         Input(cut).Change("1.555");
 
@@ -628,7 +549,6 @@ public class PosAddItemModalTest : BunitContext
     {
         var cut = RenderModal(CartItem.UnitTypeWeight, stock: 5m, price: 10m);
 
-
         var button = DecrementButton(cut);
         for (int i = 0; i < 10; i++)
         {
@@ -642,7 +562,6 @@ public class PosAddItemModalTest : BunitContext
 
         Assert.Contains("value=\"0.0\"", cut.Markup);
     }
-
 
 
     [Fact]
@@ -677,8 +596,6 @@ public class PosAddItemModalTest : BunitContext
 
         var cut = RenderModal(product, onConfirm: d => confirmed = d);
 
-
-
         Input(cut).Change("5");
 
         Assert.Contains("value=\"1\"", cut.Markup);
@@ -694,8 +611,6 @@ public class PosAddItemModalTest : BunitContext
     public void Unit_AvailableStock_ExcludesWeightLines()
     {
         var product = MakeProduct(CartItem.UnitTypeUnit, stock: 10m);
-
-
         var weightItem = StorefrontTestFixtures.MakePosItem(
             id: product.Id,
             name: product.Name,
@@ -728,7 +643,6 @@ public class PosAddItemModalTest : BunitContext
     }
 
 
-
     [Fact]
     public void ProductWithImages_RendersCarousel_InBothImageAreas()
     {
@@ -736,7 +650,6 @@ public class PosAddItemModalTest : BunitContext
         var product = MakeProduct(CartItem.UnitTypeUnit) with { Images = images };
 
         var cut = RenderModal(product);
-
 
         Assert.Equal(2, cut.FindAll("[data-testid='product-carousel']").Count);
         Assert.All(
@@ -752,7 +665,6 @@ public class PosAddItemModalTest : BunitContext
         var product = MakeProduct(CartItem.UnitTypeWeight) with { Images = images };
         decimal? confirmed = null;
         var cut = RenderModal(product, onConfirm: d => confirmed = d);
-
 
         var nextButtons = cut.FindAll("[data-testid='product-carousel-next']");
         nextButtons[0].Click();
@@ -771,7 +683,6 @@ public class PosAddItemModalTest : BunitContext
         var cut = RenderModal(product);
 
         Assert.Empty(cut.FindAll("[data-testid='product-carousel-image']"));
-
         Assert.Equal(2, cut.FindAll("[data-testid='product-carousel']").Count);
         Assert.Contains("G", cut.Markup);
     }
@@ -783,8 +694,6 @@ public class PosAddItemModalTest : BunitContext
         var product = MakeProduct(CartItem.UnitTypeUnit) with { Images = images };
 
         var cut = RenderModal(product);
-
-
 
         var carousels = cut.FindAll("[data-testid='product-carousel']");
         Assert.Equal(2, carousels.Count);

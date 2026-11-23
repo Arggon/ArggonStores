@@ -9,11 +9,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
 public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<AnonymousSurfaceRateLimitTests>>, IAsyncLifetime
 {
     private const string AntiforgeryHeader = "X-CSRF-TOKEN";
@@ -22,14 +17,8 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     private readonly WebApplicationFactory<Program> _factory;
     private HttpClient _client = null!;
 
-
-
     private const int LoginPermitLimit = 2;
-
-
     private const int AntiforgeryPermitLimit = 6;
-
-
 
     private const int SessionRefreshPermitLimit = 2;
 
@@ -49,14 +38,10 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
                         ["RateLimiting:SessionRefresh:WindowSeconds"] = "60",
                         ["RateLimiting:Antiforgery:PermitLimit"] = AntiforgeryPermitLimit.ToString(),
                         ["RateLimiting:Antiforgery:WindowSeconds"] = "60",
-
-
                         ["RateLimiting:PublicRead:PermitLimit"] = AntiforgeryPermitLimit.ToString(),
                         ["RateLimiting:PublicRead:WindowSeconds"] = "60",
-
                         ["MercadoPagoApplication:OAuthFailureRedirectUri"] = "http://localhost:8080/oauth/failure",
                         ["MercadoPagoApplication:OAuthSuccessRedirectUri"] = "http://localhost:8080/oauth/success",
-
                         ["Antiforgery:CookieSecurePolicy"] = "SameAsRequest"
                     });
                 });
@@ -65,7 +50,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
 
     public async Task InitializeAsync()
     {
-
         _client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await _fixture.ResetDatabaseAsync();
     }
@@ -101,9 +85,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task AntiforgeryToken_NormalUsage_StaysWellUnderLimit_AndNoStoreHeader()
     {
-
-
-
         for (var i = 0; i < 3; i++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, "/api/account/antiforgery/token");
@@ -119,7 +100,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task AuthRefresh_RateLimit_Returns429()
     {
-
         HttpResponseMessage? limited = null;
 
         for (var i = 0; i <= SessionRefreshPermitLimit; i++)
@@ -146,8 +126,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task CustomerRefresh_RateLimit_Returns429()
     {
-
-
         HttpResponseMessage? limited = null;
 
         for (var i = 0; i <= SessionRefreshPermitLimit; i++)
@@ -163,9 +141,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task CustomerRefresh_NormalUsage_PassesWellUnderLimit()
     {
-
-
-
         for (var i = 0; i < SessionRefreshPermitLimit; i++)
         {
             var response = await SendWithAntiforgeryAsync("/api/account/refresh", new CustomerRefreshRequest { RefreshToken = $"invalid-{i}" }, "203.0.113.115");
@@ -177,10 +152,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task LoginAfterRefreshBudgetExhausted_IsStillProcessed()
     {
-
-
-
-
         const string ip = "203.0.113.116";
         for (var i = 0; i <= SessionRefreshPermitLimit; i++)
         {
@@ -200,8 +171,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task RefreshAfterLoginBudgetExhausted_IsStillProcessed()
     {
-
-
         const string ip = "203.0.113.117";
         for (var i = 0; i <= LoginPermitLimit; i++)
         {
@@ -225,7 +194,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
 
         for (var i = 0; i <= AntiforgeryPermitLimit; i++)
         {
-
             var response = await _client.GetAsync("/api/stores/settings/mercadopago/oauth/callback?state=not-a-guid");
             if (i < AntiforgeryPermitLimit)
                 Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
@@ -248,8 +216,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
         return await _client.SendAsync(request);
     }
 
-
-
     private async Task<HttpResponseMessage> SendWithAntiforgeryAsync(string url, object payload, string clientIp)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
@@ -264,7 +230,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     private async Task<string> GetAntiforgeryTokenAsync(string? clientIp = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/account/antiforgery/token");
-
         if (clientIp != null)
             request.Headers.Add("X-Forwarded-For", clientIp);
         var response = await _client.SendAsync(request);

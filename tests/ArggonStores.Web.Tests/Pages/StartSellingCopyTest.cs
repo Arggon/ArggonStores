@@ -2,11 +2,6 @@ using ArggonStores.Web.Pages.Marketplace;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
 public class StartSellingCopyTest : BunitContext
 {
     [Fact]
@@ -27,7 +22,6 @@ public class StartSellingCopyTest : BunitContext
 
         Assert.Contains("3 meses gratis", cut.Markup);
         Assert.DoesNotContain("Crear mi tienda Gratis", cut.Markup);
-
         var gratis = System.Text.RegularExpressions.Regex.Matches(cut.Markup, "gratis", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count;
         var trial = System.Text.RegularExpressions.Regex.Matches(cut.Markup, "3 meses gratis", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count;
         Assert.Equal(trial, gratis);

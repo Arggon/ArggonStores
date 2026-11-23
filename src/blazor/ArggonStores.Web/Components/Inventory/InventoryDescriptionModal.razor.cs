@@ -18,13 +18,8 @@ public partial class InventoryDescriptionModal : ComponentBase
     private ElementReference descModalInputRef;
     private readonly PendingFocus focusDescInput = new();
 
-
-
     private readonly string titleId = $"inventory-description-title-{Guid.NewGuid():N}";
-
     internal const int NearLimitThreshold = 50;
-
-
 
     private string LimitStatus =>
         DescriptionDraft.Length >= ProductValidator.DescriptionMaxLength

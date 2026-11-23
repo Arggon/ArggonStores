@@ -5,12 +5,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
 public class StorefrontCartLineRemoveTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -20,7 +14,6 @@ public class StorefrontCartLineRemoveTest : BunitContext
 
     public StorefrontCartLineRemoveTest()
     {
-
         _cartState = CreateCartState(_trackedItems);
         _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
 
@@ -50,7 +43,6 @@ public class StorefrontCartLineRemoveTest : BunitContext
         {
             Assert.DoesNotContain($"cart-line-{apples.ProductId}", cut.Markup);
             Assert.Contains($"cart-line-{bread.ProductId}", cut.Markup);
-
             Assert.Contains("$11,30", cut.Find("aside").TextContent);
         });
         Assert.Single(_trackedItems, i => i.ProductId == bread.ProductId);

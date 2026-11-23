@@ -17,18 +17,10 @@ public sealed class E2EAppHostFixture : IAsyncLifetime
 
     public HttpClient ApiClient => _apiClient ??= App.CreateHttpClient("api");
 
-
-
-
-
     public static TimeSpan StartupTimeout =>
         Environment.GetEnvironmentVariable("CI") is not null
             ? TimeSpan.FromMinutes(5)
             : TimeSpan.FromSeconds(30);
-
-
-
-
 
     public static TimeSpan AssertionTimeout =>
         int.TryParse(Environment.GetEnvironmentVariable("E2E_ASSERTION_TIMEOUT_SECONDS"), out var seconds) && seconds > 0
@@ -55,11 +47,6 @@ public sealed class E2EAppHostFixture : IAsyncLifetime
                 "Parameters:pos-origin=http://localhost:8080",
             ])
             .WaitAsync(StartupTimeout);
-
-
-
-
-
 
         foreach (var resource in appHost.Resources)
         {

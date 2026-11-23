@@ -1,17 +1,4 @@
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 \set ON_ERROR_STOP on
 
 \echo 'REFUSING TO RUN: this is a DRAFT. Replace this guard after Gonzalo approves,'

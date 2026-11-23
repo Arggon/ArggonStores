@@ -12,13 +12,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
 public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfSignupGateTests>>
 {
     private readonly PostgreSqlDatabaseFixture<SelfSignupGateTests> _fixture;
@@ -60,7 +53,6 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
     public async Task Register_GateOffByDefault_Returns400SelfSignupClosed_AndWritesNothing()
     {
         await _fixture.ResetDatabaseAsync();
-
         using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
         using var client = factory.CreateClient();
         var before = await CountRowsAsync(factory);
@@ -172,8 +164,6 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
 
         var body = await client.GetStringAsync("/api/stores/agreement-versions?locale=es-AR");
 
-
-
         using var doc = JsonDocument.Parse(body);
         Assert.True(doc.RootElement.TryGetProperty("selfSignupOpen", out var open), body);
         Assert.Equal(expected ? JsonValueKind.True : JsonValueKind.False, open.ValueKind);
@@ -184,7 +174,6 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
     public async Task LegacySelfSignupEnabledKey_NoLongerOpensAnything()
     {
         await _fixture.ResetDatabaseAsync();
-
         using var factory = new IntegrationTestFactory(
             _fixture.ConnectionString,
             new Dictionary<string, string?> { ["MerchantAgreement:SelfSignupEnabled"] = "true" });
@@ -200,11 +189,6 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
         Assert.False(versions!.SelfSignupOpen);
         Assert.Equal(before, await CountRowsAsync(factory));
     }
-
-
-
-
-
 
     [Theory]
     [InlineData("")]
@@ -259,10 +243,6 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
         return null;
     }
 }
-
-
-
-
 
 public class MerchantAgreementOptionsRegistrationTests
 {
@@ -327,10 +307,6 @@ public class MerchantAgreementOptionsRegistrationTests
         Assert.DoesNotContain("t-1", validation.Message);
     }
 }
-
-
-
-
 
 public class LegacySelfSignupKeyWarningTests
 {
@@ -399,11 +375,6 @@ public class LegacySelfSignupKeyWarningTests
     }
 }
 
-
-
-
-
-
 public class SelfSignupGateConfigTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -425,45 +396,12 @@ public class SelfSignupGateConfigTests
             .AddJsonFile(Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", fileName), optional: false)
             .Build();
 
-
         var raw = config["MerchantAgreement:Published"];
         Assert.True(
             raw is null || (bool.TryParse(raw, out var enabled) && !enabled),
             $"{fileName} must leave MerchantAgreement:Published absent or false.");
         Assert.Null(config["MerchantAgreement:SelfSignupEnabled"]);
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     private static readonly System.Text.RegularExpressions.Regex GateKey = new(
         @"merchantagreement(?::|__)(?:published|selfsignupenabled)[""']?\s*(?!:-)[:=]"
@@ -478,16 +416,6 @@ public class SelfSignupGateConfigTests
         + @"|keyvaluepair\s*<[^>]*>\s*\(\s*[@$]{0,2}[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*,"
         + @"|\{\s*[@$]{0,2}[""']merchantagreement(?::|__)(?:published|selfsignupenabled)[""']\s*,",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-
-
-
-
-
-
-
-
-
-
 
     internal static IReadOnlyList<string> GateSettingLines(string text)
     {
@@ -529,10 +457,6 @@ public class SelfSignupGateConfigTests
     private static readonly System.Text.RegularExpressions.Regex NestedPublishedKey = new(
         @"^[""']?published[""']?\s*:",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-
-
-
-
 
     private static IEnumerable<string> NestedPublishedInMerchantAgreement(string text)
     {
@@ -625,11 +549,6 @@ public class SelfSignupGateConfigTests
         }
     }
 
-
-
-
-
-
     internal static IReadOnlyList<string> GuardedFiles()
     {
         var files = new HashSet<string>(StringComparer.Ordinal);
@@ -678,7 +597,6 @@ public class SelfSignupGateConfigTests
     [InlineData("{\"MerchantAgreement:Published\":true}")]
     [InlineData("{\"MerchantAgreement\":{\"Published\":true}}")]
     [InlineData("MerchantAgreement: { Published: true }")]
-
     [InlineData("MerchantAgreement__SelfSignupEnabled=true")]
     [InlineData("merchantagreement__selfsignupenabled=true")]
     [InlineData("\"MERCHANTAGREEMENT:SELFSIGNUPENABLED\": \"true\"")]
@@ -692,17 +610,13 @@ public class SelfSignupGateConfigTests
     [InlineData("$env:MerchantAgreement__SelfSignupEnabled = 'true'")]
     [InlineData("    \"SelfSignupEnabled\": true")]
     [InlineData("  selfSignupEnabled: true")]
-
     [InlineData("    .WithEnvironment(\"MerchantAgreement__SelfSignupEnabled\", \"true\")")]
     [InlineData("    .WithEnvironment(\"merchantagreement__selfsignupenabled\", selfSignupParam)")]
     [InlineData("builder.Configuration[\"MerchantAgreement:SelfSignupEnabled\"] = \"true\";")]
     [InlineData("config['MERCHANTAGREEMENT__SELFSIGNUPENABLED'] = 'true'")]
-
     [InlineData("api.WithEnvironment(\"MerchantAgreement__SelfSignupEnabled\", \"true\")")]
     [InlineData("context.EnvironmentVariables[\"MerchantAgreement__SelfSignupEnabled\"] = \"true\"")]
-
     [InlineData("{\"MerchantAgreement\":{\"SelfSignupEnabled\":true}}")]
-
     [InlineData("dotnet run -- --MerchantAgreement:SelfSignupEnabled true")]
     [InlineData("dotnet ArggonStores.Api.dll --merchantagreement__selfsignupenabled \"$OPEN\"")]
     [InlineData("{\"MerchantAgreement:SelfSignupEnabled\":true}")]
@@ -710,12 +624,10 @@ public class SelfSignupGateConfigTests
     [InlineData("MerchantAgreement: { SelfSignupEnabled: true }")]
     [InlineData("env: { MerchantAgreement__SelfSignupEnabled: 'true' }")]
     [InlineData("[Environment]::SetEnvironmentVariable(\"MerchantAgreement__SelfSignupEnabled\", \"true\", \"Process\")")]
-
     [InlineData("    \"SelfSignupEnabled\": true,")]
     [InlineData("MerchantAgreement: { TermsVersion: v1, SelfSignupEnabled: true }")]
     [InlineData("{ \"TermsVersion\": \"v1\", \"SelfSignupEnabled\": true }")]
     [InlineData("Environment.SetEnvironmentVariable(\"MerchantAgreement__Published\", \"true\");")]
-
     [InlineData("api.WithEnvironment(\n    \"MerchantAgreement__Published\", \"true\");")]
     [InlineData("api.WithEnvironment(@\"MerchantAgreement__Published\", \"true\");")]
     [InlineData("api.WithEnvironment($\"MerchantAgreement__Published\", \"true\");")]
@@ -736,41 +648,30 @@ public class SelfSignupGateConfigTests
         Assert.Single(GateSettingLines(line));
     }
 
-
-
-
-
     [Theory]
-
     [InlineData("# never set or toggle MerchantAgreement__SelfSignupEnabled")]
     [InlineData("  # MerchantAgreement__SelfSignupEnabled=true would open self-signup; don't.")]
     [InlineData("// MerchantAgreement:SelfSignupEnabled: true is forbidden in launchSettings")]
-
     [InlineData("echo \"STOP: do not enable MerchantAgreement__SelfSignupEnabled before Legal publishes the texts\" >&2")]
     [InlineData("echo \"STOP: MerchantAgreement:SelfSignupEnabled must stay absent or false\"")]
     [InlineData("grep -qiE 'MerchantAgreement__SelfSignupEnabled' \"$f\" && echo found")]
     [InlineData("public bool SelfSignupEnabled { get; set; }")]
-
     [InlineData("# required), and #1299 closes the endpoint (MerchantAgreement.SelfSignupClosed).")]
     [InlineData("# rows) and never set or toggle MerchantAgreement__SelfSignupEnabled or")]
     [InlineData("  echo \"Admin login failed (HTTP $code). This deploy does not create the admin via public self-signup (POST /api/stores/register). If the account is missing, provision it through an approved ops path (not by enabling MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published), then re-run.\" >&2")]
-
     [InlineData("# MerchantAgreement__Published; the old SelfSignupEnabled key must not be set either.")]
     [InlineData("gate_pat='merchantagreement__(selfsignupenabled|published)[[:space:]]*=|merchantagreement:(selfsignupenabled|published)[[:space:]]*='")]
     [InlineData("    echo \"FAIL ${_f#\"$ROOT\"/} assigns MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published (any case)\"")]
     [InlineData("[ \"$gate_assign\" = 0 ] && ok \"no scripts/deploy/*.sh sets or toggles MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published (any letter case, Security #1299 P2-2 / #1305)\"   || ko \"deploy scripts must not set or toggle MerchantAgreement__SelfSignupEnabled or MerchantAgreement__Published in any letter case (Security #1299 P2-2 / #1305)\"")]
-
     [InlineData("# never set or toggle MerchantAgreement__Published")]
     [InlineData("echo \"STOP: MerchantAgreement:Published stays absent or false until Legal publishes the texts\" >&2")]
     [InlineData("public bool Published { get; set; }")]
     [InlineData("    types: [published]")]
     [InlineData("check \"off: SPA published as before, no rollout commands, no bake\" 0 \"$rc\"")]
-
     [InlineData("az containerapp show -n api -g rg --query properties.template.containers[0].env | jq -r '.[] | select(.name==\"MerchantAgreement__SelfSignupEnabled\") | .value'")]
     [InlineData("val=$(printenv \"MerchantAgreement__SelfSignupEnabled\")")]
     [InlineData("jq -r '.[] | select(.name==\"MerchantAgreement__Published\") | .value'")]
     [InlineData("echo \"STOP: --MerchantAgreement:SelfSignupEnabled must never be passed\"")]
-
     [InlineData("az containerapp show -n api -g rg --query properties.template.containers[0].env -o json | jq -r '.[] | select(.name | IN(\"MerchantAgreement__SelfSignupEnabled\",\"MerchantAgreement__Published\")) | \"\\(.name)=\\(.value)\"'")]
     [InlineData("jq -r '.[] | select(.name | IN(\"MerchantAgreement__Published\", \"MerchantAgreement__SelfSignupEnabled\")) | .value'")]
     [InlineData("keys=(\"MerchantAgreement__Published\", \"MerchantAgreement__SelfSignupEnabled\")")]
@@ -781,12 +682,10 @@ public class SelfSignupGateConfigTests
     [InlineData("        selfSignupEnabled: false,")]
     [InlineData("        selfSignupEnabled: config.Open);")]
     [InlineData("var opts = new GateOptions(published: true);")]
-
     [InlineData("az containerapp show -n api -g rg --query \"properties.template.containers[0].env[?name=='MerchantAgreement__SelfSignupEnabled'].value\" -o tsv")]
     [InlineData("az containerapp show -n api -g rg --query \"properties.template.containers[0].env[?name=='MerchantAgreement__Published'].value\" -o tsv")]
     [InlineData("open=\"${MerchantAgreement__SelfSignupEnabled:-false}\"")]
     [InlineData("[ \"${MerchantAgreement__Published:-false}\" = false ] || { echo STOP; exit 1; }")]
-
     [InlineData("SomeOtherSection:\n  Published: true")]
     [InlineData("SubscriptionPlan:\n  Published: true")]
     [InlineData("\"SubscriptionPlan\": {\n  \"Published\": true\n}")]
@@ -795,11 +694,6 @@ public class SelfSignupGateConfigTests
     {
         Assert.Empty(GateSettingLines(line));
     }
-
-
-
-
-
 
     [Theory]
     [InlineData("api.WithEnvironment(\"MerchantAgreement__SelfSignupEnabled\", \"true\");")]
@@ -827,9 +721,7 @@ public class SelfSignupGateConfigTests
         }
     }
 
-
     private static bool SetsGate(string path) => GateSettingLines(File.ReadAllText(path)).Count > 0;
-
 
     [Theory]
     [InlineData("api.WithEnvironment(\"MerchantAgreement__SelfSignupEnabled\"\n    , \"true\");")]
@@ -839,10 +731,6 @@ public class SelfSignupGateConfigTests
     {
         Assert.Single(GateSettingLines(text));
     }
-
-
-
-
 
     [Theory]
     [InlineData("MerchantAgreement:\n  Published: true")]

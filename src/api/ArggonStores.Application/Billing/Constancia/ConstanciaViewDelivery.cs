@@ -5,18 +5,8 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing.Constancia;
 
-
-
-
-
-
 public interface IConstanciaViewDelivery
 {
-
-
-
-
-
     Task MarkAvailableAsync(SubscriptionConstancia constancia, CancellationToken cancellationToken = default);
 }
 

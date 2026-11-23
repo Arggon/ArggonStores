@@ -5,15 +5,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
-
-
-
 public class MarketplaceHomepageTest : BunitContext
 {
     private readonly Mock<IMarketplaceClientService> _marketplaceService = new();
@@ -32,8 +23,6 @@ public class MarketplaceHomepageTest : BunitContext
                 false, false, null, false));
 
         Services.AddSingleton(_marketplaceService.Object);
-
-
         Services.AddSingleton<ILogger<Homepage>>(NullLogger<Homepage>.Instance);
         Services.AddSingleton<ILogger<Button>>(NullLogger<Button>.Instance);
     }
@@ -41,8 +30,6 @@ public class MarketplaceHomepageTest : BunitContext
     private IRenderedComponent<Homepage> RenderLoadedHomepage()
     {
         var cut = Render<Homepage>();
-
-
         cut.WaitForAssertion(() => Assert.Contains("Tienda Alpha", cut.Markup));
         return cut;
     }
@@ -59,8 +46,6 @@ public class MarketplaceHomepageTest : BunitContext
             _marketplaceService.Verify(s => s.GetPublicStoresAsync(It.IsAny<CancellationToken>()), Times.Once));
     }
 
-
-
     [Fact]
     public void Render_HowItWorks_DescribesOneCartPerStore()
     {
@@ -76,7 +61,6 @@ public class MarketplaceHomepageTest : BunitContext
     {
         var cut = RenderLoadedHomepage();
         var navigation = Services.GetRequiredService<NavigationManager>();
-
 
         cut.Find("input").Change("leche");
 

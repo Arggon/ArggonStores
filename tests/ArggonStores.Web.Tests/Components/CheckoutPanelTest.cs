@@ -7,7 +7,6 @@ public class CheckoutPanelTest : BunitContext
 {
     public CheckoutPanelTest()
     {
-
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddSingleton<IPosCustomerState>(new PosCustomerState());
         Services.AddSingleton(new Mock<IStoreCustomerService>().Object);
@@ -46,8 +45,6 @@ public class CheckoutPanelTest : BunitContext
         Assert.Contains("$4,20", cut.Markup);
         Assert.Contains("$24,20", cut.Markup);
     }
-
-
 
     [Fact]
     public void HidesImpuestoRow_WhenTaxesDisabled()

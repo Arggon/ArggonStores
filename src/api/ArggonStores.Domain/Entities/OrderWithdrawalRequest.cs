@@ -4,12 +4,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
-
 public class OrderWithdrawalRequest : ITenantScoped
 {
     public OrderWithdrawalRequest()
@@ -113,7 +107,6 @@ public class OrderWithdrawalRequest : ITenantScoped
         ResolvedAt = now;
         UpdatedAt = now;
     }
-
 
     public void Complete(decimal refundedAmount, DateTime now)
     {

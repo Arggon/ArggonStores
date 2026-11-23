@@ -3,17 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
-
 public class StorefrontMobileCartBarTest : BunitContext
 {
     private readonly Mock<IStorefrontCartState> _cartState = new();
@@ -24,8 +13,6 @@ public class StorefrontMobileCartBarTest : BunitContext
         _cartState.Setup(c => c.Items).Returns(() => _items.AsReadOnly());
         _cartState.Setup(c => c.GetTotal()).Returns(() => _items.Sum(i => i.UnitPrice * i.Quantity));
         Services.AddSingleton(_cartState.Object);
-
-
         JSInterop.Mode = JSRuntimeMode.Strict;
     }
 
@@ -41,7 +28,6 @@ public class StorefrontMobileCartBarTest : BunitContext
 
     private IRenderedComponent<StorefrontMobileCartBar> RenderBar(string? currency = "$") =>
         Render<StorefrontMobileCartBar>(p => p.Add(c => c.CurrencySymbol, currency));
-
 
 
     [Fact]
@@ -71,9 +57,6 @@ public class StorefrontMobileCartBarTest : BunitContext
         var cut = RenderBar();
         Assert.Empty(cut.FindAll("[data-testid='storefront-mobile-cart-bar']"));
 
-
-
-
         _items.Add(MakeLine());
         _cartState.Raise(c => c.OnChange += null);
 
@@ -97,8 +80,6 @@ public class StorefrontMobileCartBarTest : BunitContext
     }
 
 
-
-
     [Fact]
     public void Bar_IsSticky_AndMobileOnly()
     {
@@ -109,7 +90,6 @@ public class StorefrontMobileCartBarTest : BunitContext
         Assert.Contains("sticky", classes);
         Assert.Contains("lg:hidden", classes);
     }
-
 
 
     [Fact]
@@ -127,8 +107,6 @@ public class StorefrontMobileCartBarTest : BunitContext
     [Fact]
     public void AsideElementId_MatchesTheCartAsideMarkupContract()
     {
-
-
         Assert.Equal("storefront-cart", StorefrontMobileCartBar.CartAsideElementId);
     }
 }

@@ -1,14 +1,7 @@
 namespace ArggonStores.Web.Tests.Common;
 
-
-
-
-
-
-
 public static class ProductImageTestFixtures
 {
-
     public static ProductImageDto MakeImage(int index = 0, bool isPrimary = false, string? url = null)
     {
         var id = Guid.NewGuid();
@@ -21,18 +14,10 @@ public static class ProductImageTestFixtures
         };
     }
 
-
-
-
-
     public static IReadOnlyList<ProductImageDto> MakeImages(int count) =>
         Enumerable.Range(0, count)
             .Select(index => MakeImage(index, isPrimary: index == 0))
             .ToList();
-
-
-
-
 
     public static byte[] PngBytes(int length = 16)
     {
@@ -47,7 +32,6 @@ public static class ProductImageTestFixtures
         bytes[7] = 0x0A;
         return bytes;
     }
-
 
     public static byte[] InvalidImageBytes() =>
         "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"u8.ToArray();

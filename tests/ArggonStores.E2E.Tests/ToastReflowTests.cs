@@ -3,11 +3,6 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
 [Trait("Category", "E2E")]
 public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -41,11 +36,8 @@ public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPage
 
         var toast = Page.Locator(".toast-placement");
         await Expect(toast).ToBeVisibleAsync(new() { Timeout = timeout });
-
-
         await toast.EvaluateAsync("t => Promise.all(t.getAnimations().map(a => a.finished.catch(() => null)))");
         await Page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
-
 
         var box = await toast.EvaluateAsync<double[]>(
             "t => { const r = t.getBoundingClientRect(); return [r.top, r.bottom, window.innerHeight, t.scrollHeight, t.clientHeight]; }");
@@ -55,7 +47,6 @@ public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPage
 
         if (box[3] > box[4] + 1)
         {
-
             var reached = await toast.EvaluateAsync<bool>(
                 "t => { t.scrollTop = t.scrollHeight; return Math.abs(t.scrollTop + t.clientHeight - t.scrollHeight) <= 1; }");
             Assert.True(reached, $"The end of the toast cannot be scrolled into view at {width}px.");
@@ -69,10 +60,6 @@ public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPage
         await close.ClickAsync();
         await Expect(toast).ToHaveCountAsync(0, new() { Timeout = timeout });
     }
-
-
-
-
 
     [Theory]
     [InlineData(360)]
@@ -103,7 +90,6 @@ public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPage
         await Page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
         await Expect(save).ToBeFocusedAsync(new() { Timeout = timeout });
 
-
         var dims = await toast.EvaluateAsync<double[]>(
             "t => { const m = t.firstElementChild, c = t.querySelector('.toast-close'), cs = getComputedStyle(t);" +
             " const inner = t.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);" +
@@ -123,9 +109,6 @@ public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPage
         await Expect(Page.Locator(".toast-placement")).ToHaveCountAsync(0, new() { Timeout = timeout });
         await Expect(save).ToBeFocusedAsync(new() { Timeout = timeout });
     }
-
-
-
 
     [Fact]
     public async Task OpenPopover_KeepsEsc_ToastStaysOpen()
@@ -148,7 +131,6 @@ public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPage
         await Page.Keyboard.PressAsync("Enter");
         var toast = Page.Locator(".toast-placement[role=alert]");
         await Expect(toast).ToBeVisibleAsync(new() { Timeout = timeout });
-
 
         await Page.EvaluateAsync(@"() => {
             const p = document.createElement('div');

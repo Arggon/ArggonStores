@@ -3,14 +3,6 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
-
-
-
 [Trait("Category", "E2E")]
 public sealed class LogoutReloadSessionTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -31,15 +23,11 @@ public sealed class LogoutReloadSessionTests(E2EAppHostFixture fixture) : Playwr
             new() { Timeout = timeout });
         await Page.GetByTestId("header-sign-out").ClickAsync();
         var logoutResponse = await loggedOut;
-
-
         Assert.True(
             logoutResponse.Ok,
             $"POST /api/account/logout failed with status {logoutResponse.Status}");
 
         await Expect(Page.GetByTestId("header-sign-out")).ToHaveCountAsync(0, new() { Timeout = timeout });
-
-
 
         await Page.ReloadAsync();
         await WaitForBlazorInteractiveAsync();
@@ -52,8 +40,6 @@ public sealed class LogoutReloadSessionTests(E2EAppHostFixture fixture) : Playwr
     [Fact]
     public async Task Manager_Logout_ThenReload_ProtectedPageRedirectsToLogin()
     {
-
-
         await ConfigureApiBaseUrlAsync();
         var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
 

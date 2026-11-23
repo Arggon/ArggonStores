@@ -6,10 +6,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Repositories;
 
-
-
-
-
 public class EmailSendRecordRepositoryPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<EmailSendRecordRepositoryPostgreSqlTests>>
 {
@@ -34,7 +30,6 @@ public class EmailSendRecordRepositoryPostgreSqlTests
             seed.Stores.Add(new Store(
                 storeId, "Acuse Exhaust Store", "1 Test St",
                 null, null, null, null, null, null, "acuse-exh-1180", now));
-
 
             for (var i = 0; i < 150; i++)
             {
@@ -64,7 +59,6 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                     now.AddMinutes(-10 - i),
                     errorCode: EmailConstanciaDelivery.ErrorRetriesExhausted));
             }
-
 
             seed.EmailSendRecords.Add(EmailSendRecord.Create(
                 storeId,
@@ -97,8 +91,6 @@ public class EmailSendRecordRepositoryPostgreSqlTests
     [Fact]
     public async Task ListFailedForRetryAsync_100RecoveredPlusOneOlderLive_StillReturnsLive()
     {
-
-
         await _fixture.ResetDatabaseAsync();
 
         var storeId = Guid.Parse("e856f528-1180-4a00-9a00-000000000002");
@@ -109,7 +101,6 @@ public class EmailSendRecordRepositoryPostgreSqlTests
             seed.Stores.Add(new Store(
                 storeId, "Acuse Recovered Store", "2 Test St",
                 null, null, null, null, null, null, "acuse-rec-1180", now));
-
 
             seed.EmailSendRecords.Add(EmailSendRecord.Create(
                 storeId,
@@ -162,9 +153,6 @@ public class EmailSendRecordRepositoryPostgreSqlTests
     [Fact]
     public async Task ListFailedForRetryAsync_BoundedByRetryWindow_ExcludesExpiredNewest()
     {
-
-
-
         await _fixture.ResetDatabaseAsync();
 
         var storeId = Guid.Parse("e856f528-1180-4a00-9a00-000000000004");
@@ -176,14 +164,12 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                 storeId, "Acuse Window Store", "4 Test St",
                 null, null, null, null, null, null, "acuse-win-1180", now));
 
-
             seed.EmailSendRecords.Add(EmailSendRecord.Create(
                 storeId, "acuse:TRAMITE-EXPIRED:Baja", AcuseEmailTemplates.MessageType,
                 "x***@e***.com", EmailSendRecord.StatusFailed, now.AddHours(-40), errorCode: "acs-failed"));
             seed.EmailSendRecords.Add(EmailSendRecord.Create(
                 storeId, "acuse:TRAMITE-EXPIRED:Baja:retry-1", AcuseEmailTemplates.MessageType,
                 "x***@e***.com", EmailSendRecord.StatusFailed, now.AddHours(-30), errorCode: "acs-failed"));
-
 
             seed.EmailSendRecords.Add(EmailSendRecord.Create(
                 storeId, "acuse:TRAMITE-WINDOW-LIVE:Baja", AcuseEmailTemplates.MessageType,
@@ -209,8 +195,6 @@ public class EmailSendRecordRepositoryPostgreSqlTests
     [Fact]
     public async Task ListFailedForRetryAsync_QueryPlan_UsesRetryWindowIndex()
     {
-
-
         await _fixture.ResetDatabaseAsync();
 
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
@@ -271,7 +255,6 @@ public class EmailSendRecordRepositoryPostgreSqlTests
         Assert.Contains("IX_EmailSendRecords_RetryWindow", plan, StringComparison.Ordinal);
         Assert.DoesNotContain("Seq Scan on \"EmailSendRecords\"", plan, StringComparison.Ordinal);
 
-
         var indexCond = planLines.FirstOrDefault(l => l.Contains("Index Cond", StringComparison.Ordinal));
         Assert.NotNull(indexCond);
         Assert.Contains("CreatedAt", indexCond!, StringComparison.Ordinal);
@@ -280,8 +263,6 @@ public class EmailSendRecordRepositoryPostgreSqlTests
     [Fact]
     public async Task ListFailedForRetryAsync_WhenNewestIsUnknown_DoesNotListOlderFailed()
     {
-
-
         await _fixture.ResetDatabaseAsync();
 
         var storeId = Guid.Parse("e856f528-1180-4a00-9a00-000000000003");
@@ -310,7 +291,6 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                 EmailSendRecord.StatusUnknown,
                 now.AddMinutes(-5),
                 providerMessageId: "op-unk-001"));
-
 
             seed.EmailSendRecords.Add(EmailSendRecord.Create(
                 storeId,
@@ -342,8 +322,6 @@ public class EmailSendRecordRepositoryPostgreSqlTests
     [Fact]
     public async Task ListStaleUnknownWithOperationIdAsync_BoundsWindow_ExcludesTooOldAndTooNew()
     {
-
-
         await _fixture.ResetDatabaseAsync();
 
         var storeId = Guid.Parse("e856f528-1180-4a00-9a00-000000000120");

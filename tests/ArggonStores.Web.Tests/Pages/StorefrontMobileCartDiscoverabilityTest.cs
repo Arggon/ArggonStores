@@ -6,17 +6,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
-
-
-
-
-
 public class StorefrontMobileCartDiscoverabilityTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -67,9 +56,6 @@ public class StorefrontMobileCartDiscoverabilityTest : BunitContext
             })
             .Returns(Task.CompletedTask);
 
-
-
-
         this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object, _cartState.Object);
     }
 
@@ -101,7 +87,6 @@ public class StorefrontMobileCartDiscoverabilityTest : BunitContext
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 10m, taxRate: 0m);
         var cut = RenderWithProducts(product);
 
-
         Assert.Empty(cut.FindAll("[data-testid='storefront-mobile-cart-bar']"));
 
         cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
@@ -117,8 +102,6 @@ public class StorefrontMobileCartDiscoverabilityTest : BunitContext
     {
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 10m, taxRate: 0m);
         var cut = RenderWithProducts(product);
-
-
 
         var aside = cut.Find($"aside#{StorefrontMobileCartBar.CartAsideElementId}");
         Assert.Equal("-1", aside.GetAttribute("tabindex"));

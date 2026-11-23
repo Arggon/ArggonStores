@@ -37,13 +37,10 @@ public sealed class SubscriptionChargeRefundAttemptConfiguration
             .IsUnique()
             .HasDatabaseName("UQ_SubChargeRefundAtt_IdempotencyKey");
 
-
-
         entity.HasIndex(a => a.SubscriptionChargeId)
             .IsUnique()
             .HasFilter("\"Status\" IN (0, 1, 4)")
             .HasDatabaseName("UQ_SubChargeRefundAtt_Charge_Open");
-
 
         entity.HasIndex(a => new { a.Status, a.CreatedAt, a.Id })
             .HasDatabaseName("IX_SubChargeRefundAtt_OverdueSweep")

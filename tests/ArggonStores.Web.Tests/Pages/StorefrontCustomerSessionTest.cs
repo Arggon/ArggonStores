@@ -9,11 +9,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
 public class StorefrontCustomerSessionTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -137,7 +132,6 @@ public class StorefrontCustomerSessionTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='customer-session']"));
 
         OpenCheckout(cut);
-
         Assert.Equal(string.Empty, cut.Find("[data-testid='checkout-customer-name']").GetAttribute("value"));
         Assert.Empty(cut.FindAll("[data-testid='address-selector']"));
     }
@@ -167,8 +161,6 @@ public class StorefrontCustomerSessionTest : BunitContext
     [Fact]
     public void Authenticated_RaisesSessionChange_SyncsCartWithCustomerContext()
     {
-
-
         SetupGuest();
         var cut = RenderStorefront();
 

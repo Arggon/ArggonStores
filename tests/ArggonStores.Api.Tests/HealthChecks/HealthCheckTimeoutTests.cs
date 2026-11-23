@@ -9,11 +9,6 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace ArggonStores.Tests.HealthChecks;
 
-
-
-
-
-
 public sealed class HealthCheckTimeoutTests : IAsyncLifetime
 {
     private readonly TcpListener _hungDb = new(IPAddress.Loopback, 0);
@@ -40,7 +35,6 @@ public sealed class HealthCheckTimeoutTests : IAsyncLifetime
         });
 
         var port = ((IPEndPoint)_hungDb.LocalEndpoint).Port;
-
         _factory = new IntegrationTestFactory(
             $"Host=127.0.0.1;Port={port};Database=hung;Username=u;Password=not-a-secret-829;Timeout=60;Command Timeout=60;Pooling=false");
         return Task.CompletedTask;

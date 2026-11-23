@@ -3,20 +3,10 @@ using Microsoft.AspNetCore.Components;
 
 namespace ArggonStores.Web.Components.Storefront;
 
-
-
-
-
-
-
-
-
 public partial class StorefrontToastHost : IDisposable
 {
     [Inject]
     private IToastService ToastService { get; set; } = default!;
-
-
 
     private long toastSequence;
 
@@ -32,23 +22,16 @@ public partial class StorefrontToastHost : IDisposable
             toastSequence = toast.Sequence;
         }
 
-
-
-
         _ = InvokeAsync(StateHasChanged);
     }
 
     private void HandleToastClose()
     {
-
-
         if (ToastService.Current is { } toast && ToastService.IsCurrent(toast))
         {
             ToastService.Dismiss();
         }
     }
-
-
 
     private void HandlePausedChanged(bool paused)
     {

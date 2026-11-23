@@ -1,17 +1,8 @@
 namespace ArggonStores.Application.Billing.Receptor;
 
-
-
-
-
-
 public interface IReceptorProfileRepository
 {
     Task<ReceptorProfileSnapshot?> GetAsync(Guid storeId, CancellationToken cancellationToken = default);
-
-
-
-
 
     Task<int?> TrySaveAsync(
         Guid storeId,
@@ -20,30 +11,17 @@ public interface IReceptorProfileRepository
         DateTime utcNow,
         CancellationToken cancellationToken = default);
 
-
     Task<bool> HasPendingReceptorFailureAsync(Guid storeId, CancellationToken cancellationToken = default);
-
 
     Task<IReadOnlyList<ReceptorRequeueCandidate>> ListRequeueCandidatesAsync(
         Guid storeId,
         CancellationToken cancellationToken = default);
-
-
-
-
-
-
 
     Task<bool> TryPromoteAsync(
         Guid storeId,
         Guid hookId,
         DateTime utcNow,
         CancellationToken cancellationToken = default);
-
-
-
-
-
 
     Task<bool> TryFlagManualReviewAsync(
         Guid storeId,
@@ -52,7 +30,6 @@ public interface IReceptorProfileRepository
         DateTime utcNow,
         CancellationToken cancellationToken = default);
 }
-
 
 public sealed record ReceptorProfileSnapshot(
     string? ConditionKey,

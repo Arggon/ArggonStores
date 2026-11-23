@@ -42,7 +42,6 @@ public class StorefrontProductService : IStorefrontProductService
         var productIds = products.Select(p => p.Id).ToList();
 
         var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId, cancellationToken);
-
         var inventories = storeId.HasValue
             ? await _storeInventoryRepository.GetStockForProductIdsAsync(storeId.Value, productIds, cancellationToken)
             : [];
@@ -52,10 +51,6 @@ public class StorefrontProductService : IStorefrontProductService
             .ToDictionary(g => g.Key, g => g.Sum(si => si.Stock));
 
         var imagesByProduct = await GetImagesByProductAsync(productIds, cancellationToken);
-
-
-
-
 
         return new PaginatedResponse<StorefrontProductDto>
         {
@@ -92,7 +87,6 @@ public class StorefrontProductService : IStorefrontProductService
         if (product is null || !product.IsActive)
             return null;
 
-
         var inventories = storeId.HasValue
             ? await _storeInventoryRepository.GetStockForProductIdsAsync(storeId.Value, [id], cancellationToken)
             : [];
@@ -123,10 +117,6 @@ public class StorefrontProductService : IStorefrontProductService
                 await _productImageRepository.GetReferencesByProductIdsAsync([product.Id], cancellationToken))
         };
     }
-
-
-
-
 
     private async Task<Dictionary<Guid, IReadOnlyList<ProductImageDto>>> GetImagesByProductAsync(
         List<Guid> productIds,

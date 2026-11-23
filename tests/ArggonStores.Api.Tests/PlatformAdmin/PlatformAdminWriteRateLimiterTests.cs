@@ -10,7 +10,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.PlatformAdmin;
 
-
 public class PlatformAdminWriteRateLimiterTests
 {
     private static readonly TimeSpan ShortWindow = TimeSpan.FromSeconds(1);
@@ -81,7 +80,6 @@ public class PlatformAdminWriteRateLimiterTests
         var store = new PlatformAdminWriteRateLimiter(clock, maxPartitions: 2);
         var window = TimeSpan.FromMinutes(15);
 
-
         using (var lease0 = await store.AcquireAsync("pa-write:oid:a", permitLimit: 1, window, CancellationToken.None))
             Assert.True(lease0.IsAcquired);
         using (var lease1 = await store.AcquireAsync("pa-write:oid:b", permitLimit: 1, window, CancellationToken.None))
@@ -90,12 +88,10 @@ public class PlatformAdminWriteRateLimiterTests
         Assert.Equal(2, store.Limiters.Count);
         Assert.All(store.Limiters.Values, l => Assert.Null(l.IdleDuration));
 
-
         store.EnforceCap(window);
         Assert.Equal(2, store.Limiters.Count);
         Assert.True(store.Limiters.ContainsKey("pa-write:oid:a"));
         Assert.True(store.Limiters.ContainsKey("pa-write:oid:b"));
-
 
         using var rejected = await store.AcquireAsync("pa-write:oid:c", permitLimit: 1, window, CancellationToken.None);
         Assert.False(rejected.IsAcquired);

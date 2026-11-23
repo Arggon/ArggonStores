@@ -9,13 +9,6 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
-
-
 [Trait("Category", "E2E")]
 public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -41,19 +34,10 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
             "() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
         Assert.True(overflow <= 0, $"Pedidos scrolls sideways by {overflow}px at {width}px with 200% text.");
 
-
-
-
         var mainOverflow = await Page.EvaluateAsync<int>(
             "() => { const main = document.querySelector('main'); return main ? main.scrollWidth - main.clientWidth : 0; }");
         Assert.True(mainOverflow <= 0, $"Pedidos' main scroll container overflows sideways by {mainOverflow}px at {width}px with 200% text.");
     }
-
-
-
-
-
-
 
     [Theory]
     [InlineData(360)]
@@ -92,10 +76,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         Assert.True(overflow[1] <= 0, $"Pedidos scrolls sideways by {overflow[1]}px at {width}px with 200% text.");
         Assert.True(overflow[2] <= 0, $"The attention badge paints {overflow[2]}px past its order card at {width}px with 200% text.");
     }
-
-
-
-
 
     [Theory]
     [InlineData(1024, 100)]
@@ -140,8 +120,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         Assert.True(worst <= 0, $"A Pedidos status/attention pill paints {worst}px past its Estado cell at {width}px with {textScalePercent}% text.");
     }
 
-
-
     [Theory]
     [InlineData(360)]
     [InlineData(412)]
@@ -172,7 +150,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
             "() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
         Assert.True(pageOverflow <= 0, $"Pedidos scrolls sideways by {pageOverflow}px with the modal open at {width}px.");
 
-
         var close = dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar", Exact = true });
         await Expect(close).ToBeVisibleAsync(new() { Timeout = timeout });
         var box = await close.EvaluateAsync<double[]>(
@@ -200,15 +177,12 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         await Expect(markPaid.First).ToBeVisibleAsync(new() { Timeout = timeout });
 
         await markPaid.First.ClickAsync();
-
         await Expect(table.GetByText("Pagada", new() { Exact = true }).First)
             .ToBeVisibleAsync(new() { Timeout = timeout });
         await Expect(markPaid.First).ToBeVisibleAsync(new() { Timeout = timeout });
 
         AssertNoContrastViolations(await table.RunAxe(ContrastOnly), "the orders table");
     }
-
-
 
     [Fact]
     public async Task Orders_PhoneMarkPaidAndCompletarButtons_PassColorContrast()
@@ -230,7 +204,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
             .ToBeVisibleAsync(new() { Timeout = timeout });
         await Expect(markPaid.First).ToBeVisibleAsync(new() { Timeout = timeout });
 
-
         var list = Page.Locator("[data-testid^='order-item-']").First.Locator("xpath=..");
         AssertNoContrastViolations(await list.RunAxe(ContrastOnly), "the phone order cards");
     }
@@ -249,13 +222,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
                 Environment.NewLine,
                 offenders.SelectMany(v => v.Nodes).Select(n => $"  {n.Html}")));
     }
-
-
-
-
-
-
-
 
     private async Task<Guid> SeedOrderViaApiAsync()
     {
@@ -326,12 +292,7 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         }
     }
 
-
-
     private static readonly Regex OrdersListUrl = new(@"/api/storefront/orders\?page=\d+", RegexOptions.Compiled);
-
-
-
 
     private static readonly SemaphoreSlim AttentionSeedLock = new(1, 1);
     private static string? _attentionListPayload;
@@ -359,14 +320,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
             Body = payload,
         }));
     }
-
-
-
-
-
-
-
-
 
     private async Task<string> BuildAttentionListPayloadAsync()
     {
@@ -396,7 +349,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
 
         return root.ToJsonString();
     }
-
 
     private async Task<string> LoginForAccessTokenAsync()
     {

@@ -20,7 +20,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Billing;
 
-
 public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<StoreAccessGateTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("97320001-0000-4000-8000-000000000001");
@@ -110,7 +109,6 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     public async Task T_gate_3c_BillingGetSubscription_Succeeds_On_Restricted(
         SubscriptionStatus status, SubscriptionAccessMode? accessMode)
     {
-
         await SeedSubscriptionAsync(status, accessMode);
         using var client = AuthedClient();
         var response = await client.GetAsync("/api/billing/subscription");
@@ -132,7 +130,6 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     [Fact]
     public async Task T_gate_5_Awaiting_BillingOnly_DenyMutate_NullAccessModeCoveredByUnitTest()
     {
-
         await SeedSubscriptionAsync(
             SubscriptionStatus.AwaitingPaymentMethod,
             SubscriptionAccessMode.BillingOnly);
@@ -152,7 +149,6 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     [Fact]
     public async Task T_gate_6b_Suspended_MerchantDataExport_200()
     {
-
         await SeedSubscriptionAsync(SubscriptionStatus.Suspended);
         using var client = AuthedClient();
         var response = await client.GetAsync("/api/export/merchant?format=json");
@@ -176,7 +172,6 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     {
         await SeedSubscriptionAsync(SubscriptionStatus.Trial);
         using var client = AuthedClient();
-
         var response = await client.PutAsJsonAsync($"/api/products/{ProductId}", UpdateBody());
         Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
         if (response.StatusCode == HttpStatusCode.Forbidden)
@@ -195,7 +190,6 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     [Fact]
     public async Task T_gate_11_MissingSubscription_DenyMutate()
     {
-
         using var client = AuthedClient();
         var response = await client.PutAsJsonAsync($"/api/products/{ProductId}", UpdateBody());
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -211,7 +205,6 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         var before = await cache.GetAsync(StoreId);
         Assert.NotNull(before);
         Assert.Equal(SubscriptionStatus.Trial, before!.Status);
-
 
         await using var dbScope = _factory.Services.CreateAsyncScope();
         var db = dbScope.ServiceProvider.GetRequiredService<PosDbContext>();
@@ -230,7 +223,6 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     [Fact]
     public async Task T_gate_1_FlagOff_ReadOnly_PutStillSucceeds()
     {
-
         await using var factory = new IntegrationTestFactory(_fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
@@ -273,7 +265,6 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     {
         await SeedSubscriptionAsync(SubscriptionStatus.Suspended);
         using var client = AuthedClient();
-
         var response = await client.PostAsync($"/api/webhooks/events/{Guid.NewGuid()}/requeue", content: null);
         Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
         if (response.StatusCode == HttpStatusCode.Forbidden)
@@ -316,11 +307,6 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         await AssertStoreAccessDeniedAsync(response);
     }
-
-
-
-
-
 
     [Theory]
     [InlineData("GET", "/api/billing/subscription", false)]
@@ -390,11 +376,9 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
 
 
 
-
     [Fact]
     public async Task T_pd3_1_PastDue_InsideReadOnlyFromDay_PutProduct_Not403()
     {
-
         await SeedSubscriptionAsync(
             SubscriptionStatus.PastDue,
             graceKind: SubscriptionGraceKind.PastDue);
@@ -422,7 +406,6 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     [Fact]
     public async Task T_pd3_3_PastDue_PastSuspendFromDay_SoftSuspended_CatalogGet403_BillingOk()
     {
-
         await SeedSubscriptionAsync(
             SubscriptionStatus.PastDue,
             graceKind: SubscriptionGraceKind.PastDue,
@@ -509,7 +492,6 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         });
         Assert.NotEqual(HttpStatusCode.Forbidden, putB.StatusCode);
 
-
         var cross = await clientA.GetAsync($"/api/products/{productB}");
         Assert.True(
             cross.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
@@ -587,8 +569,6 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         SubscriptionGraceKind? graceKind = null,
         DateTime? graceStartedAt = null)
     {
-
-
         await using var db = _fixture.CreateContext();
         var existing = await db.StoreSubscriptions.SingleOrDefaultAsync(s => s.StoreId == storeId);
         if (existing is not null)
@@ -598,7 +578,6 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         var now = DateTime.UtcNow;
         var sub = StoreSubscription.CreateTrial(storeId, now, SubscriptionPlan.SeedIds.B0);
         SetProp(sub, nameof(StoreSubscription.Status), status);
-
         if (status == SubscriptionStatus.AwaitingPaymentMethod)
             SetProp(sub, nameof(StoreSubscription.AccessMode), accessMode ?? SubscriptionAccessMode.BillingOnly);
         else

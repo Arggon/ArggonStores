@@ -4,12 +4,6 @@ using Microsoft.JSInterop;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
 public sealed class DateTimeZoneService : IDateTimeZoneService
 {
     private static readonly TimeSpan ZoneCacheTtl = TimeSpan.FromMinutes(5);
@@ -31,7 +25,6 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
         _timeProvider = timeProvider;
     }
 
-
     public async Task<TimeZoneInfo> GetTargetZoneAsync(Guid storeId, CancellationToken ct = default)
     {
         var now = _timeProvider.GetUtcNow();
@@ -50,10 +43,8 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
         return zone;
     }
 
-
     public DateTimeOffset Convert(DateTimeOffset utc, TimeZoneInfo? zone = null)
         => TimeZoneInfo.ConvertTime(utc, zone ?? _lastResolvedZone);
-
 
     public string Format(DateTimeOffset utc, string? format = null, TimeZoneInfo? zone = null)
         => Convert(utc, zone).ToString(format ?? DateTimeFormats.ListDateTime, CultureInfo.InvariantCulture);
@@ -68,7 +59,6 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
         }
         catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TaskCanceledException)
         {
-
             return null;
         }
     }
@@ -104,7 +94,6 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
         {
-
             return null;
         }
     }
@@ -113,7 +102,6 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
     {
         try
         {
-
             return TimeZoneInfo.FindSystemTimeZoneById(ianaId);
         }
         catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)

@@ -1,6 +1,5 @@
 namespace ArggonStores.Application.Billing;
 
-
 public sealed record StoreAccessCapabilities(
     bool CanBrowseStorefront,
     bool CanMutateCatalog,

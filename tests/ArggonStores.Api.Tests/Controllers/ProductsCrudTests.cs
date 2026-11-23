@@ -21,7 +21,6 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
     private HttpClient _cashierClient = null!;
     private HttpClient _managerClient = null!;
 
-
     private static readonly Guid _seededStoreId = Guid.Parse("e0000000-0000-0000-0000-000000000001");
     private static readonly Guid _seededCategoryId = Guid.Parse("e0000000-0000-0000-0000-000000000002");
     private static readonly Guid _seededProduct1Id = Guid.Parse("e0000000-0000-0000-0000-000000000003");
@@ -64,7 +63,6 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         _cashierClient.Dispose();
         _managerClient.Dispose();
     }
-
 
 
     [Fact]
@@ -131,7 +129,6 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
         var content = await response.Content.ReadAsStringAsync();
-
         Assert.Equal("Ingresá el nombre del producto.", content);
     }
 
@@ -180,8 +177,6 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
     [Fact]
     public async Task CreateProduct_WithOutOfRangeTaxRate_Returns400BadRequest()
     {
-
-
         var request = new CreateProductRequest
         {
             Barcode = "TAX-RATE-BARCODE",
@@ -199,17 +194,12 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         var content = await response.Content.ReadAsStringAsync();
         Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
 
-
-
         Assert.DoesNotContain(await ListProductBarcodesAsync(), b => b == request.Barcode);
     }
 
     [Fact]
     public async Task GetProductById_WithStoredFractionTaxRate_ReturnsTheFractionNeverThePercent()
     {
-
-
-
         var request = new CreateProductRequest
         {
             Barcode = "TAX-FRACTION-READBACK",
@@ -267,8 +257,6 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         var content = await response.Content.ReadAsStringAsync();
         Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
 
-
-
         var fetched = await _managerClient.GetAsync($"/api/products/{_seededProduct1Id}");
         Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
 
@@ -282,8 +270,6 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
     [Fact]
     public async Task CreateProduct_WithBoundaryTaxRates_PersistsFraction()
     {
-
-
         var boundaryRates = new[] { 0m, 1m };
 
         foreach (var (boundaryRate, index) in boundaryRates.Select((rate, i) => (rate, i)))
@@ -313,10 +299,6 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
     [Fact]
     public async Task CreateProduct_WithSubPercentTaxRate_PersistsExactly()
     {
-
-
-
-
         var request = new CreateProductRequest
         {
             Barcode = "TAX-SUBPERCENT",
@@ -337,7 +319,6 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.NotNull(created);
         Assert.Equal(0.005m, created.TaxRate);
 
-
         var fetched = await _managerClient.GetAsync($"/api/products/{created.Id}");
         Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
 
@@ -349,9 +330,6 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
     [Fact]
     public async Task CreateProduct_WithFractionBeyondSupportedScale_Returns400BadRequest()
     {
-
-
-
         var request = new CreateProductRequest
         {
             Barcode = "TAX-SCALE-BARCODE",
@@ -370,12 +348,8 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("decimal places", content, StringComparison.OrdinalIgnoreCase);
 
-
-
-
         Assert.DoesNotContain(await ListProductBarcodesAsync(), b => b == request.Barcode);
     }
-
 
 
     [Fact]
@@ -400,7 +374,6 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
-
 
 
     [Fact]
@@ -466,7 +439,6 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
     }
 
 
-
     [Fact]
     public async Task DeleteProduct_WithManagerToken_Returns204NoContent()
     {
@@ -486,10 +458,8 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
     [Fact]
     public async Task DeleteProduct_ThenGetById_ReturnsProductWithIsActiveFalse()
     {
-
         var deleteResponse = await _managerClient.DeleteAsync($"/api/products/{_seededProduct1Id}");
         Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
-
 
         var getResponse = await _managerClient.GetAsync($"/api/products/{_seededProduct1Id}");
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
@@ -500,7 +470,6 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.NotNull(product);
         Assert.False(product.IsActive);
     }
-
 
 
     [Fact]
@@ -517,11 +486,6 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.NotEmpty(result.Items);
         Assert.All(result.Items, p => Assert.Equal(_seededCategoryId, p.CategoryId));
     }
-
-
-
-
-
 
 
     private static string GenerateTestToken(Guid userId, string role, Guid? storeId = null, string? fullName = null)

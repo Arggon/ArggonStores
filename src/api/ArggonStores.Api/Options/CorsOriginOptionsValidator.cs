@@ -5,16 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
-
-
-
-
-
-
-
-
-
-
 public sealed class CorsOriginOptionsValidator : IValidateOptions<CorsOriginOptions>
 {
     private readonly IHostEnvironment _environment;
@@ -47,7 +37,6 @@ public sealed class CorsOriginOptionsValidator : IValidateOptions<CorsOriginOpti
         return failures.Count > 0 ? ValidateOptionsResult.Fail(failures) : ValidateOptionsResult.Success;
     }
 
-
     public static bool IsExactHttpsOrigin(string? value) =>
         !string.IsNullOrEmpty(value)
         && Uri.TryCreate(value, UriKind.Absolute, out var uri)
@@ -59,7 +48,6 @@ public sealed class CorsOriginOptionsValidator : IValidateOptions<CorsOriginOpti
 
 public static class CorsOriginOptionsExtensions
 {
-
     public static IServiceCollection AddCorsOriginValidation(this IServiceCollection services)
     {
         services.AddSingleton<IValidateOptions<CorsOriginOptions>, CorsOriginOptionsValidator>();

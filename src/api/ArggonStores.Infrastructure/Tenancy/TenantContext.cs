@@ -3,7 +3,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Infrastructure.Tenancy;
 
-
 public sealed class TenantContext : ITenantContext
 {
     private readonly ILogger<TenantContext> _logger;
@@ -42,7 +41,6 @@ public sealed class TenantContext : ITenantContext
 
         _storeId = storeId;
         _isPlatform = false;
-
         _logger.LogDebug(
             "AUDIT tenant-run-as: store {StoreId} reason {Reason}",
             storeId,

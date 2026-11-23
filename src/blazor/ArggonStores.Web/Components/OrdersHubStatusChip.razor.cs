@@ -4,13 +4,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Components;
 
-
-
-
-
-
-
-
 public partial class OrdersHubStatusChip : IDisposable
 {
     [Inject]

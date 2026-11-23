@@ -9,47 +9,10 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Components.Storefront;
 
-
-
-
-
-
-
-
 public sealed record StorefrontCheckoutOrderCreated(
     EcommerceOrderDto Order,
     string? InitPoint,
     string? PreferenceError);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 public partial class StorefrontCheckout : ComponentBase
 {
@@ -71,11 +34,8 @@ public partial class StorefrontCheckout : ComponentBase
     [Inject]
     private ICustomerSessionState CustomerSession { get; set; } = default!;
 
-
     [Parameter]
     public string Subdomain { get; set; } = string.Empty;
-
-
 
     [Parameter]
     public string? PrefillName { get; set; }
@@ -86,40 +46,20 @@ public partial class StorefrontCheckout : ComponentBase
     [Parameter]
     public string? PrefillPhone { get; set; }
 
-
     [Parameter]
     public bool IsAuthenticated { get; set; }
-
-
-
-
-
-
-
 
     [Parameter]
     public string? CustomerAccessToken { get; set; }
 
-
-
-
-
     [Parameter]
     public string? AccountsBaseUrl { get; set; }
-
 
     [Parameter]
     public EventCallback OnCancel { get; set; }
 
-
-
     [Parameter]
     public EventCallback<StorefrontCheckoutOrderCreated> OnOrderCreated { get; set; }
-
-
-
-
-
 
     private sealed class CheckoutFormModel
     {
@@ -127,9 +67,6 @@ public partial class StorefrontCheckout : ComponentBase
         public string CustomerEmail { get; set; } = string.Empty;
         public string? CustomerPhone { get; set; }
         public string FulfillmentMethod { get; set; } = "Delivery";
-
-
-
         public string PaymentMethod { get; set; } = "Card";
         public string? ShippingAddressLine1 { get; set; }
         public string? ShippingAddressLine2 { get; set; }
@@ -158,56 +95,22 @@ public partial class StorefrontCheckout : ComponentBase
     private CheckoutFormModel model = new();
     private string? errorMessage;
 
-
-
-
-
-
-
-
     private bool sessionExpired;
     private bool guestConfirmed;
 
-
-
-
-
-
-
     private string? expiredForToken;
-
-
 
     internal const string SessionExpiredMessage =
         "No pudimos renovar tu sesión. El pedido se crearía como invitado, sin vincularse a tu cuenta.";
 
-
-
     internal const string GuestConfirmedMessage =
         "Este pedido se creará como invitado, sin vincularse a tu cuenta.";
 
-
-
-
-
-
-
-
-
-
     private bool isSubmitting;
-
-
-
-
-
 
     private bool deliveryEnabled = true;
     private bool mercadoPagoEnabled = true;
     private string capabilitiesSubdomain = string.Empty;
-
-
-
 
     private ElementReference customerNameInput;
     private ElementReference checkoutFormContainer;
@@ -215,24 +118,11 @@ public partial class StorefrontCheckout : ComponentBase
 
     private Task HandleCancel() => OnCancel.InvokeAsync();
 
-
-
-
-
-
-
     private void ConfirmGuestOrder()
     {
         sessionExpired = false;
         guestConfirmed = true;
-
-
-
-
-
     }
-
-
 
     internal string? LoginUrl =>
         string.IsNullOrEmpty(AccountsBaseUrl) ? null : AccountsBaseUrl.TrimEnd('/') + "/login";
@@ -247,13 +137,6 @@ public partial class StorefrontCheckout : ComponentBase
     protected override void OnParametersSet()
     {
         ApplyPrefill();
-
-
-
-
-
-
-
         if (CustomerSession.IsAuthenticated
             && !string.IsNullOrEmpty(CustomerSession.AccessToken)
             && !string.Equals(CustomerSession.AccessToken, expiredForToken, StringComparison.Ordinal))
@@ -266,9 +149,6 @@ public partial class StorefrontCheckout : ComponentBase
 
     protected override async Task OnParametersSetAsync()
     {
-
-
-
         if (!string.Equals(Subdomain, capabilitiesSubdomain, StringComparison.Ordinal))
         {
             await LoadStoreCapabilitiesAsync();
@@ -291,8 +171,6 @@ public partial class StorefrontCheckout : ComponentBase
             {
                 deliveryEnabled = store.DeliveryEnabled;
                 mercadoPagoEnabled = store.MercadoPagoEnabled;
-
-
                 if (!deliveryEnabled && model.FulfillmentMethod == "Delivery")
                 {
                     model.FulfillmentMethod = "Pickup";
@@ -308,11 +186,6 @@ public partial class StorefrontCheckout : ComponentBase
         }
     }
 
-
-
-
-
-
     private void ApplyPrefill()
     {
         if (!string.IsNullOrWhiteSpace(PrefillName) && string.IsNullOrWhiteSpace(model.CustomerName))
@@ -325,24 +198,8 @@ public partial class StorefrontCheckout : ComponentBase
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-
-
-
         await focusCustomerName.RunAsync(RevealAsync);
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     private async Task RevealAsync()
     {
@@ -353,21 +210,15 @@ public partial class StorefrontCheckout : ComponentBase
     private void HandleFulfillmentChange(ChangeEventArgs e)
     {
         model.FulfillmentMethod = e.Value?.ToString() ?? "Delivery";
-
-
         if (model.FulfillmentMethod != "Pickup")
         {
             model.PaymentMethod = "Card";
         }
     }
 
-
-
     private bool IsCashPayment => string.Equals(model.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase);
 
     private void SelectPaymentMethod(string method) => model.PaymentMethod = method;
-
-
 
     private string PaymentOptionClass(string method) => model.PaymentMethod == method
         ? "w-full py-3 px-4 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary shadow-lg hover:shadow-xl active:scale-[0.98] transition-all duration-200 text-sm font-semibold min-h-[48px]"
@@ -393,9 +244,6 @@ public partial class StorefrontCheckout : ComponentBase
 
     private async Task SubmitOrder()
     {
-
-
-
         if (isSubmitting)
         {
             return;
@@ -427,12 +275,6 @@ public partial class StorefrontCheckout : ComponentBase
                 return;
             }
 
-
-
-
-
-
-
             await CartState.SyncCartWithServer();
             if (!CartState.CurrentCartId.HasValue)
             {
@@ -441,16 +283,6 @@ public partial class StorefrontCheckout : ComponentBase
             }
 
             var orderRequest = model.ToRequest(CartState.CurrentCartId.Value);
-
-
-
-
-
-
-
-
-
-
 
             string? orderBearerToken;
             if (string.IsNullOrEmpty(CustomerAccessToken) || guestConfirmed)
@@ -462,8 +294,6 @@ public partial class StorefrontCheckout : ComponentBase
                 var renewed = await CustomerSession.TrySilentRefreshAsync();
                 if (renewed && !string.IsNullOrEmpty(CustomerSession.AccessToken))
                 {
-
-
                     orderBearerToken = CustomerSession.AccessToken;
                 }
                 else
@@ -477,13 +307,6 @@ public partial class StorefrontCheckout : ComponentBase
             var order = string.IsNullOrEmpty(orderBearerToken)
                 ? await StorefrontService.CreateOrderAsync(orderRequest, Subdomain)
                 : await StorefrontService.CreateOrderAsCustomerAsync(orderRequest, orderBearerToken, Subdomain);
-
-
-
-
-
-
-
 
             string? initPoint = null;
             string? preferenceError = null;
@@ -501,11 +324,7 @@ public partial class StorefrontCheckout : ComponentBase
                 }
             }
 
-
-
             await CartState.ClearCartAfterOrder();
-
-
 
             sessionExpired = false;
             guestConfirmed = false;
@@ -520,8 +339,6 @@ public partial class StorefrontCheckout : ComponentBase
         }
         finally
         {
-
-
             isSubmitting = false;
         }
     }

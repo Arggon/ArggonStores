@@ -2,10 +2,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
 public sealed class MonotributoTripwireAudit
 {
     private MonotributoTripwireAudit()
@@ -13,19 +9,11 @@ public sealed class MonotributoTripwireAudit
     }
 
     public Guid Id { get; private set; }
-
     public DateOnly EvaluationDateArt { get; private set; }
-
-
-
-
-
     public string Track { get; private set; } = string.Empty;
-
     public string Level { get; private set; } = string.Empty;
     public string CapLabel { get; private set; } = string.Empty;
     public decimal CapArs { get; private set; }
-
     public decimal MetricValueArs { get; private set; }
     public decimal Ratio { get; private set; }
     public DateOnly WindowFromArt { get; private set; }

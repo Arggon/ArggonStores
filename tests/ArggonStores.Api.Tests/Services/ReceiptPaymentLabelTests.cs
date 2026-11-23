@@ -4,14 +4,6 @@ using Xunit;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
-
-
-
 public class ReceiptPaymentLabelTests
 {
     [Theory]
@@ -27,8 +19,6 @@ public class ReceiptPaymentLabelTests
     [Fact]
     public void Label_ForEveryEnumValue_IsMapped_NotTheRawName()
     {
-
-
         foreach (var method in Enum.GetValues<PaymentMethod>())
         {
             var label = PaymentMethodHelper.GetSpanishLabel(method.ToString());

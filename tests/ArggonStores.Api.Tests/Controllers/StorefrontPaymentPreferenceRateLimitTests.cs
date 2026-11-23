@@ -14,17 +14,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
-
-
-
 public class StorefrontPaymentPreferenceRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<StorefrontPaymentPreferenceRateLimitTests>>
 {
     private readonly PostgreSqlDatabaseFixture<StorefrontPaymentPreferenceRateLimitTests> _fixture;
@@ -33,8 +22,6 @@ public class StorefrontPaymentPreferenceRateLimitTests : IClassFixture<PostgreSq
     private static readonly Guid OrderValid1Id = Guid.Parse("CCCC2002-0000-4000-8000-000000000002");
     private static readonly Guid OrderValid2Id = Guid.Parse("CCCC2003-0000-4000-8000-000000000003");
     private static readonly Guid OrderLimitId = Guid.Parse("CCCC2004-0000-4000-8000-000000000004");
-
-
 
     private const string TokenValid1 = "order-token-ratelimit-valid-1";
     private const string TokenValid2 = "order-token-ratelimit-valid-2";
@@ -62,13 +49,10 @@ public class StorefrontPaymentPreferenceRateLimitTests : IClassFixture<PostgreSq
         using var factory = await CreateFactoryAsync(tokenPermits: TokenPermitLimit, ipPermits: 100);
         using var client = factory.CreateClient();
 
-
         Assert.Equal(HttpStatusCode.OK, (await SendPaymentPreferenceAsync(client, OrderValid1Id, TokenValid1, ip)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await SendPaymentPreferenceAsync(client, OrderValid1Id, TokenValid1, ip)).StatusCode);
-
 
         Assert.Equal(HttpStatusCode.OK, (await SendPaymentPreferenceAsync(client, OrderValid2Id, TokenValid2, ip)).StatusCode);
-
 
         var limited = await SendPaymentPreferenceAsync(client, OrderValid1Id, TokenValid1, ip);
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
@@ -82,16 +66,13 @@ public class StorefrontPaymentPreferenceRateLimitTests : IClassFixture<PostgreSq
         using var factory = await CreateFactoryAsync(tokenPermits: 1000, ipPermits: 2);
         using var client = factory.CreateClient();
 
-
         Assert.Equal(HttpStatusCode.BadRequest, (await SendPaymentPreferenceAsync(client, OrderValid1Id, "does-not-exist", ip)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await SendPaymentPreferenceAsync(client, OrderValid1Id, "does-not-exist", ip)).StatusCode);
-
 
         var noToken = await SendPaymentPreferenceAsync(client, OrderValid1Id, token: null, ip);
         Assert.Equal(HttpStatusCode.TooManyRequests, noToken.StatusCode);
         Assert.True(noToken.Headers.Contains("Retry-After"), "429 response must include Retry-After header");
         Assert.InRange(int.Parse(noToken.Headers.GetValues("Retry-After").First()), 1, 15 * 60);
-
 
         Assert.Equal(HttpStatusCode.BadRequest, (await SendPaymentPreferenceAsync(client, OrderValid1Id, "does-not-exist", otherIp)).StatusCode);
     }
@@ -129,10 +110,6 @@ public class StorefrontPaymentPreferenceRateLimitTests : IClassFixture<PostgreSq
         using var client = factory.CreateClient();
 
         Assert.Equal(HttpStatusCode.OK, (await SendPaymentPreferenceAsync(client, OrderValid1Id, TokenValid1, ip)).StatusCode);
-
-
-
-
 
         var limited = await SendPaymentPreferenceAsync(client, OrderValid1Id, TokenValid1, ip);
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);

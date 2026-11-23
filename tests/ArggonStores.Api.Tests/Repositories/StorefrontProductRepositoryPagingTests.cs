@@ -6,14 +6,6 @@ using ArggonStores.Tests.Common;
 
 namespace ArggonStores.Tests.Repositories;
 
-
-
-
-
-
-
-
-
 public class StorefrontProductRepositoryPagingTests : IClassFixture<PostgreSqlDatabaseFixture<StorefrontProductRepositoryPagingTests>>
 {
     private readonly PostgreSqlDatabaseFixture<StorefrontProductRepositoryPagingTests> _fixture;
@@ -22,9 +14,6 @@ public class StorefrontProductRepositoryPagingTests : IClassFixture<PostgreSqlDa
     {
         _fixture = fixture;
     }
-
-
-
 
     [Fact]
     public async Task GetActiveWithStockAsync_StoreScoped_PriceFilterAppliesBeforePaging()
@@ -59,19 +48,11 @@ public class StorefrontProductRepositoryPagingTests : IClassFixture<PostgreSqlDa
 
         var (page1, totalCount) = await repository.GetActiveWithStockAsync(null, 1, 2);
 
-
-
         Assert.Equal(3, totalCount);
         Assert.Equal(2, page1.Count);
         Assert.All(page1, p => Assert.NotEqual("NoPrice Product", p.Name));
         Assert.Equal(new[] { "Alpha Product", "Bravo Product" }, page1.Select(p => p.Name));
     }
-
-
-
-
-
-
 
 
     private async Task<Guid> SeedCatalogAsync()

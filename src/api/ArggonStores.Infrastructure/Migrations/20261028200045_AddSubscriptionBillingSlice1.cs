@@ -5,16 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
     public partial class AddSubscriptionBillingSlice1 : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -302,7 +294,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 column: "Code",
                 unique: true);
 
-
             migrationBuilder.Sql(
                 """
                 INSERT INTO "SubscriptionPlans" (
@@ -324,7 +315,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     "IsPublished" = EXCLUDED."IsPublished",
                     "UpdatedAt" = EXCLUDED."UpdatedAt";
                 """);
-
 
             migrationBuilder.Sql(
                 """
@@ -354,7 +344,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 BEFORE INSERT OR UPDATE OR DELETE ON "StoreSubscriptionEvents"
                 FOR EACH ROW EXECUTE FUNCTION public."StoreSubscriptionEvents_guard"();
                 """);
-
 
             migrationBuilder.Sql(
                 """
@@ -387,7 +376,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

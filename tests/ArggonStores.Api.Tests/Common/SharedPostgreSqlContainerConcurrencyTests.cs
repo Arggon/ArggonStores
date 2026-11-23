@@ -3,19 +3,6 @@ using System.Threading;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 [CollectionDefinition("SharedPostgreSqlContainerConcurrency", DisableParallelization = true)]
 public sealed class SharedPostgreSqlContainerConcurrencyCollection
 {
@@ -27,8 +14,6 @@ public sealed class SharedPostgreSqlContainerConcurrencyTests
     [Fact]
     public async Task RetainRelease_Storm_KeepsCountConsistent()
     {
-
-
         SharedPostgreSqlContainer.Retain();
         var baseline = SharedPostgreSqlContainer.RetainCount;
         Assert.True(baseline >= 1);
@@ -63,9 +48,6 @@ public sealed class SharedPostgreSqlContainerConcurrencyTests
     [Fact]
     public async Task ConcurrentRetain_AgainstWouldBeLastRelease_DoesNotCorruptCount()
     {
-
-
-
         SharedPostgreSqlContainer.Retain();
         SharedPostgreSqlContainer.Retain();
         var afterSetup = SharedPostgreSqlContainer.RetainCount;
@@ -96,7 +78,6 @@ public sealed class SharedPostgreSqlContainerConcurrencyTests
 
         await Task.WhenAll(releaseTask, retainTask);
         Assert.Null(error);
-
 
         Assert.Equal(afterSetup - 1, SharedPostgreSqlContainer.RetainCount);
 

@@ -12,16 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class MarketplaceSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<MarketplaceSearchPostgreSqlTests>>, IAsyncLifetime
 {
-
-
     private const string PgTrgmIndexName = "IX_Products_Name_Trgm";
 
     private readonly PostgreSqlDatabaseFixture<MarketplaceSearchPostgreSqlTests> _fixture;
@@ -59,12 +51,6 @@ public class MarketplaceSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabase
     }
 
 
-
-
-
-
-
-
     [Fact]
     public async Task Search_QueryMilk_ReturnsOnlyQualifyingMilkProductsWithStoreInfo()
     {
@@ -79,7 +65,6 @@ public class MarketplaceSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         Assert.Equal(2, result.Items.Count);
         Assert.All(result.Items, i => Assert.Contains("milk", i.ProductName, StringComparison.OrdinalIgnoreCase));
 
-
         Assert.All(result.Items, i =>
         {
             Assert.NotEmpty(i.Stores);
@@ -87,12 +72,6 @@ public class MarketplaceSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabase
             Assert.All(i.Stores, s => Assert.Equal("marketplace-test", s.Subdomain));
         });
     }
-
-
-
-
-
-
 
     [Fact]
     public async Task PgTrgmIndex_OnProductsName_Exists()
@@ -111,7 +90,6 @@ public class MarketplaceSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         Assert.Contains("USING gin", row.IndexDef, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("gin_trgm_ops", row.IndexDef, StringComparison.OrdinalIgnoreCase);
     }
-
 
 
     private sealed class IndexRow
@@ -143,9 +121,7 @@ public class MarketplaceSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         {
             new Product(Guid.NewGuid(), "7891000000001", "Whole Milk 1L", null, UnitType.Unit, 0.10m, dairy.Id, now, true),
             new Product(Guid.NewGuid(), "7891000000002", "Fresh Milk 500ml", null, UnitType.Unit, 0.10m, dairy.Id, now, true),
-
             new Product(Guid.NewGuid(), "7891000000003", "Skimmed Milk 1L", null, UnitType.Unit, 0.10m, dairy.Id, now, true),
-
             new Product(Guid.NewGuid(), "2001000000001", "Bananas", null, UnitType.Weight, 0.10m, dairy.Id, now, true)
         };
         await context.Products.AddRangeAsync(products);
@@ -163,8 +139,6 @@ public class MarketplaceSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabase
                 IsActive = true,
                 AddedAt = now
             }));
-
-
 
         await context.StoreInventories.AddAsync(
             new StoreInventory(Guid.NewGuid(), TestStoreId, qualifying[0].Id, 10m, 5, now));

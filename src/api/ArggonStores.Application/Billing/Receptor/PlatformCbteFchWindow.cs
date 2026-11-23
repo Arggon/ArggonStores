@@ -2,22 +2,8 @@ using ArggonStores.Application.Billing.Invoicing;
 
 namespace ArggonStores.Application.Billing.Receptor;
 
-
-
-
-
-
-
-
-
-
 public static class PlatformCbteFchWindow
 {
-
-
-
-
-
     public const string ErrorOutsideCbteFchWindow = "OUTSIDE_CBTEFCH_WINDOW";
 
     public const int ServiceWindowDays = PlatformFacturaCBusinessDate.DefaultServiceWindowDays;
@@ -27,22 +13,14 @@ public static class PlatformCbteFchWindow
     public static int DaysFor(int concepto) =>
         concepto == ConceptoProductos ? GoodsWindowDays : ServiceWindowDays;
 
-
     public static DateOnly ToIssueDate(DateTime hookCreatedAtUtc) =>
         PlatformFacturaCBusinessDate.ToArtDate(hookCreatedAtUtc);
-
 
     public static bool IsWithin(int concepto, DateTime hookCreatedAtUtc, DateTime utcNow) =>
         IsWithin(concepto, ToIssueDate(hookCreatedAtUtc), utcNow);
 
-
     public static bool IsWithin(int concepto, DateOnly cbteFch, DateTime utcNow) =>
         PlatformFacturaCBusinessDate.IsWithinServiceWindow(cbteFch, utcNow, DaysFor(concepto));
-
-
-
-
-
 
     public static DateOnly? ResolveIssueDate(
         DateTime hookCreatedAtUtc,
@@ -50,12 +28,6 @@ public static class PlatformCbteFchWindow
         DateTime utcNow,
         int concepto = PlatformFacturaCMoney.ConceptoServicios) =>
         ResolveIssueDate(ToIssueDate(hookCreatedAtUtc), lastAuthorizedCbteFch, utcNow, concepto);
-
-
-
-
-
-
 
     public static DateOnly? ResolveIssueDate(
         DateOnly hookBasisDate,

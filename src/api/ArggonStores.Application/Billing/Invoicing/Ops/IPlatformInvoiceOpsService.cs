@@ -2,27 +2,11 @@ using ArggonStores.Application.PlatformAdmin;
 
 namespace ArggonStores.Application.Billing.Invoicing.Ops;
 
-
-
-
-
-
-
-
-
-
-
 public interface IPlatformInvoiceOpsService
 {
-
     Task<PlatformInvoiceParkedHooksResponse> GetParkedHooksAsync(
         int take,
         CancellationToken cancellationToken = default);
-
-
-
-
-
 
     Task<ParkedInvoiceHookResolutionDto?> RequeueWithInvoiceDateAsync(
         Guid hookId,
@@ -30,17 +14,12 @@ public interface IPlatformInvoiceOpsService
         PlatformAuditActor actor,
         CancellationToken cancellationToken = default);
 
-
-
-
-
     Task<ParkedInvoiceHookResolutionDto?> CloseAsNotInvoiceableAsync(
         Guid hookId,
         CloseParkedInvoiceHookRequest request,
         PlatformAuditActor actor,
         CancellationToken cancellationToken = default);
 }
-
 
 public sealed record PlatformInvoiceParkedHooksResponse(
     int TotalParked,
@@ -50,10 +29,6 @@ public sealed record PlatformInvoiceParkedHooksResponse(
     bool Truncated,
     DateTime? OldestCreatedAtUtc,
     IReadOnlyList<PlatformInvoiceParkedHookDto> Hooks);
-
-
-
-
 
 public sealed record PlatformInvoiceParkedHookDto(
     Guid HookId,

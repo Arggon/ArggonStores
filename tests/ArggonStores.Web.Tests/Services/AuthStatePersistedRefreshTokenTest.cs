@@ -5,17 +5,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
-
-
 public class AuthStatePersistedRefreshTokenTest
 {
     private readonly FakeLocalStorageModule _localStorage = new();
@@ -62,8 +51,6 @@ public class AuthStatePersistedRefreshTokenTest
     [Fact]
     public async Task GetPersistedRefreshTokenAsync_EmptyStore_ReturnsNullEvenWithInMemoryToken()
     {
-
-
         ((IAuthStateTokenMutator)_authState).SetTokens("access", "stale-in-memory");
 
         var result = await _authState.GetPersistedRefreshTokenAsync();
@@ -87,10 +74,6 @@ public class AuthStatePersistedRefreshTokenTest
     [Fact]
     public async Task Logout_DelegatesServerRevokeToTokenManager_AndClearsLocalState()
     {
-
-
-
-
         AllowStorageRemovals();
         ((IAuthStateTokenMutator)_authState).SetTokens("access", "in-memory");
 
@@ -106,10 +89,6 @@ public class AuthStatePersistedRefreshTokenTest
     [Fact]
     public async Task RemoteLogout_DelegatesServerRevokeToTokenManager()
     {
-
-
-
-
         AllowStorageRemovals();
         _broadcastChannel.Setup(c => c.InitializeAsync()).Returns(Task.CompletedTask);
 
@@ -138,7 +117,6 @@ public class AuthStatePersistedRefreshTokenTest
     private sealed class RecordingHttpMessageHandler : HttpMessageHandler
     {
         public List<HttpRequestMessage> Requests { get; } = new();
-
 
         public List<string?> RequestBodies { get; } = new();
 

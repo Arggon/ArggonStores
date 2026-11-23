@@ -1,11 +1,3 @@
-
-
-
-
-
-
-
-
 BEGIN TRANSACTION READ ONLY;
 
 WITH reserved(name) AS (

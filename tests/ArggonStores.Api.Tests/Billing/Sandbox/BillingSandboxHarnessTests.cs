@@ -4,11 +4,6 @@ using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-
-
-
-
-
 public class BillingSandboxHarnessTests
 {
     [Fact]
@@ -17,7 +12,6 @@ public class BillingSandboxHarnessTests
         var h = new BillingSandboxHarness(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
         var sub = h.StartTrial();
         Assert.Equal(SubscriptionStatus.Trial, sub.Status);
-
 
         h.Clock.Advance(sub.TrialEndsAt - h.UtcNow);
         sub.EnterAwaitingPaymentMethodEndOfTrial(h.UtcNow);
@@ -65,19 +59,13 @@ public class BillingSandboxHarnessTests
         Assert.True(h.VerifySignature(good, dataId));
         Assert.False(h.VerifySignature(h.BadSignatureHeader(dataId), dataId));
 
-
         var oldSecret = h.PlatformWebhookSecret;
         h.PreviousPlatformWebhookSecret = oldSecret;
-
-
         var (ts, v1) = PlatformWebhookSignature.Sign(dataId, oldSecret, h.Clock.GetUtcNow());
         var headerOld = PlatformWebhookSignature.FormatHeader(ts, v1);
         Assert.True(h.VerifySignature(headerOld, dataId));
 
-
         h.PreviousPlatformWebhookSecret = null;
-
-
         var h2 = new BillingSandboxHarness(platformWebhookSecret: "brand-new-secret");
         Assert.False(h2.VerifySignature(headerOld, dataId));
     }
@@ -95,7 +83,6 @@ public class BillingSandboxHarnessTests
         Assert.NotNull(second);
         Assert.Equal(first!.Id, second!.Id);
         Assert.Equal(2, h.PlatformMp.GetAuthorizedPaymentCalls);
-
         Assert.Equal(pay.Id, first.Id);
     }
 
@@ -109,7 +96,6 @@ public class BillingSandboxHarnessTests
         var pending = h.UnfetchedForReconcile(pre.Id);
         Assert.Contains(pending, p => p.Id == missed.Id);
 
-
         _ = await h.PlatformMp.GetAuthorizedPaymentAsync(missed.Id);
         Assert.Empty(h.UnfetchedForReconcile(pre.Id));
     }
@@ -117,33 +103,22 @@ public class BillingSandboxHarnessTests
     [Fact]
     public void ShopperOrderReconcile_Row_PointsAtExisting748bStubs()
     {
-
-
-
-
         var shopperReconcilerTests = typeof(BillingSandboxHarnessTests).Assembly
             .GetTypes()
             .Any(t => t.Name == "MercadoPagoOrderReconcilerUnitTests");
         Assert.True(shopperReconcilerTests);
     }
 
-
-
-
-
     [Fact]
     public async Task R4_PlanUpgrade_ThenDowngrade_PutsServerAmountOnFakeMp()
     {
         var h = new BillingSandboxHarness(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
-
         const decimal b0Amount = 19999m;
         const decimal b1Amount = 44999m;
         var (sub, pre) = await h.StartActiveWithAuthorizedPreapprovalAsync(amountArs: b0Amount);
-
         sub.RefreshCurrentPeriod(h.UtcNow, h.UtcNow, h.UtcNow.AddMonths(1));
 
         Assert.Equal(SubscriptionPlan.SeedIds.B0, sub.PlanId);
-
 
         var notice = h.NoticeBandUpgrade(sub, SubscriptionPlan.SeedIds.B1);
         Assert.NotNull(notice);
@@ -159,7 +134,6 @@ public class BillingSandboxHarnessTests
         Assert.Contains(
             h.PlatformMp.AmountUpdates,
             u => u.PreapprovalId == pre.Id && u.AmountArs == b1Amount);
-
 
         sub.RefreshCurrentPeriod(h.UtcNow, h.UtcNow, h.UtcNow.AddMonths(1));
         Assert.False(h.ObserveDowngradeCycle(sub, SubscriptionPlan.SeedIds.B0));
@@ -177,10 +151,6 @@ public class BillingSandboxHarnessTests
         Assert.Equal(2, h.PlatformMp.UpdatePreapprovalAmountCalls);
         Assert.Equal(StoreSubscriptionEvent.Reasons.BandApplied, appliedDown.Reason);
     }
-
-
-
-
 
     [Fact]
     public async Task Pd5_MpAutoCancel_Resubscribe_ClearsPreapproval_EntersBillingOnly()
@@ -215,10 +185,6 @@ public class BillingSandboxHarnessTests
         Assert.NotEqual(pre.Id, active.MpPreapprovalId);
     }
 
-
-
-
-
     [Fact]
     public async Task R4_AmountReconcile_AfterFailedPut_NextSweepConverges()
     {
@@ -235,10 +201,8 @@ public class BillingSandboxHarnessTests
         await Assert.ThrowsAsync<PlatformMercadoPagoUpstreamException>(async () =>
             await h.ApplyDueBandUpgradeAsync(sub, SubscriptionPlan.SeedIds.B1, b1Amount));
         Assert.Equal(SubscriptionPlan.SeedIds.B1, sub.PlanId);
-
         Assert.Equal(b0Amount, (await h.PlatformMp.GetPreapprovalAsync(pre.Id)).SnapshotOrNull()!.AutoRecurringAmount);
         Assert.Equal(1, h.PlatformMp.UpdatePreapprovalAmountCalls);
-
 
         var put = await h.ReconcilePreapprovalAmountIfNeededAsync(sub, b1Amount);
         Assert.True(put);
@@ -262,7 +226,6 @@ public class BillingSandboxHarnessTests
     [Fact]
     public void Gmv_NetPos_VoidsNeverAdd()
     {
-
         var completed = BandGmvMath.NetPosSaleContribution(SaleStatus.Completed, 50_000m);
         var voided = BandGmvMath.NetPosSaleContribution(SaleStatus.Voided, 50_000m);
         Assert.Equal(50_000m, completed);

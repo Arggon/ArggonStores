@@ -7,14 +7,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
-
-
-
 public sealed class RevokeNonAppDefinerExecute1291MigrationTests
     : IClassFixture<IsolatedPostgreSqlClusterLease<RevokeNonAppDefinerExecute1291MigrationTests>>
 {
@@ -82,7 +74,6 @@ public sealed class RevokeNonAppDefinerExecute1291MigrationTests
             Assert.Single(notices, n => n.MessageText.StartsWith("#1291 removed default EXECUTE on FUNCTIONS (schema public) for " + api, StringComparison.Ordinal));
             Assert.DoesNotContain(notices, n => n.Severity == "WARNING");
 
-
             await ExecAsync(db, $"""
                 CREATE FUNCTION public.m57_probe_{suffix}() RETURNS int LANGUAGE sql AS 'SELECT 1';
                 CREATE TABLE public.m57_probe_{suffix} (id int);
@@ -93,13 +84,11 @@ public sealed class RevokeNonAppDefinerExecute1291MigrationTests
                 """));
             Assert.True(await ScalarAsync<bool>(db, $"SELECT has_table_privilege({Lit(api)}, 'public.m57_probe_{suffix}', 'UPDATE');"));
 
-
             await MigratePlainAsync(db, Parent);
             Assert.False(await HistoryHasAsync(db, M57));
             Assert.Equal(0L, await DirectEntriesAsync(db, api));
             Assert.Equal(0L, await DefaultAclPrivsAsync(db, api, 'f'));
             Assert.Equal(4L, await DefaultAclPrivsAsync(db, api, 'r'));
-
 
             var again = await MigrateCapturingAsync(db, M57);
             Assert.True(await HistoryHasAsync(db, M57));

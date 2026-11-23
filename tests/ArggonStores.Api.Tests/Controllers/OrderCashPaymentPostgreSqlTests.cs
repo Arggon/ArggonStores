@@ -19,16 +19,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
-
-
 public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderCashPaymentPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("eeeeeeee-0000-0000-0000-000000000001");
@@ -72,16 +62,11 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
     }
 
 
-
     [Fact]
     public async Task CreateOrder_CashPickup_PersistsCashMethod_WithoutPaymentTransaction()
     {
         var order = await CreateOrderViaApiAsync("Cash", "Pickup");
         Assert.NotNull(order);
-
-
-
-
 
         Assert.Equal("Cash", order!.PaymentMethod);
 
@@ -92,8 +77,6 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
 
         Assert.Equal(PaymentMethod.Cash, stored.PaymentMethod);
         Assert.Equal(EcommerceOrderStatus.PendingPayment, stored.Status);
-
-
         Assert.Empty(stored.PaymentTransactions);
     }
 
@@ -134,10 +117,6 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
     [Fact]
     public async Task CreateOrder_WithoutPaymentMethod_DefaultsCard_WithMercadoPagoTransaction()
     {
-
-
-
-
         var response = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", new
         {
             cartId = CartWithItemsId,
@@ -161,7 +140,6 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
     }
 
 
-
     [Fact]
     public async Task CreatePaymentPreference_CashOrder_Returns400()
     {
@@ -175,7 +153,6 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
         var response = await _client.SendAsync(request);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
-
 
 
     [Fact]
@@ -198,8 +175,6 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
         var sale = await db.Sales.Include(s => s.Items).SingleAsync(s => s.ExternalId == order.Id);
         Assert.Equal(PaymentMethod.Cash, sale.PaymentMethod);
         Assert.Equal("Ecommerce", sale.Source);
-
-
 
         var shift = await db.CashShifts.SingleAsync(cs => cs.CashierId == ManagerUserId);
         var cashTransaction = Assert.Single(await db.CashTransactions
@@ -231,15 +206,12 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
         Assert.Equal(EcommerceOrderStatus.PendingPayment, stored.Status);
         Assert.Equal(PaymentStatus.Pending, stored.PaymentStatus);
         Assert.Equal(0, await db.Sales.CountAsync());
-
         Assert.Equal(0, await db.StockMovements.CountAsync(sm => sm.Notes == null || !sm.Notes.EndsWith(" reserved")));
     }
 
     [Fact]
     public async Task UpdateOrderStatus_CardOrder_CreatesCardSale_WithoutTouchingOpenShift()
     {
-
-
         var order = await CreateOrderViaApiAsync("Card", "Pickup");
         Assert.NotNull(order);
         await StartShiftAsync();
@@ -261,7 +233,6 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
         Assert.Equal(0, await db.CashTransactions
             .CountAsync(ct => ct.CashShiftId == shift.Id && ct.Type == CashTransactionType.Sale));
     }
-
 
 
     private async Task<AnonymousOrderResponseDto?> CreateOrderViaApiAsync(string paymentMethod, string fulfillmentMethod)

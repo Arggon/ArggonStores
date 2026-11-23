@@ -14,12 +14,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class AgreementAcceptanceGateTests
     : IClassFixture<PostgreSqlDatabaseFixture<AgreementAcceptanceGateTests>>, IAsyncLifetime
 {
@@ -63,7 +57,6 @@ public class AgreementAcceptanceGateTests
     [Fact]
     public async Task Accept_GateOffByDefault_Returns400AcceptanceClosed_AndWritesNoRow()
     {
-
         using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
         using var client = ManagerClient(factory);
         var before = await CountAcceptanceRowsAsync();

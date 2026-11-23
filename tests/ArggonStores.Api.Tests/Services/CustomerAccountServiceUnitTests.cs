@@ -10,14 +10,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
-
-
-
 public class CustomerAccountServiceUnitTests
 {
     private const string ValidPassword = "Passw0rd123";
@@ -96,7 +88,6 @@ public class CustomerAccountServiceUnitTests
     }
 
 
-
     [Fact]
     public async Task register_creates_customer_with_normalized_email_and_hashed_password()
     {
@@ -131,8 +122,6 @@ public class CustomerAccountServiceUnitTests
     [Fact]
     public async Task register_does_not_touch_order_repository()
     {
-
-
         var service = CreateService();
         Customer? added = null;
         _customerRepository
@@ -205,7 +194,6 @@ public class CustomerAccountServiceUnitTests
         _refreshTokenService.Verify(r => r.IssueRefreshTokenAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
         _refreshTokenService.Verify(r => r.IssueCustomerRefreshTokenAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
-
 
 
     private Customer SetupCustomer(string passwordHash = "hashed-password", bool isActive = true)
@@ -323,7 +311,6 @@ public class CustomerAccountServiceUnitTests
     }
 
 
-
     [Fact]
     public async Task logout_revokes_the_refresh_token_family()
     {
@@ -343,7 +330,6 @@ public class CustomerAccountServiceUnitTests
 
         _refreshTokenService.Verify(r => r.RevokeFamilyAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
-
 
 
     [Fact]

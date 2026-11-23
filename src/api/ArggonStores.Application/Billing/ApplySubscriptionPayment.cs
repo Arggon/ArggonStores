@@ -7,10 +7,6 @@ namespace ArggonStores.Application.Billing;
 
 public interface IApplySubscriptionPayment
 {
-
-
-
-
     Task ApplyAuthorizedPaymentAsync(
         StoreSubscription subscription,
         PlatformPaymentSnapshot payment,
@@ -25,7 +21,6 @@ public interface IApplySubscriptionPayment
         CancellationToken cancellationToken = default);
 }
 
-
 public interface ISubscriptionBillingLedger
 {
     Task<bool> ChargeExistsAsync(string providerPaymentId, CancellationToken cancellationToken = default);
@@ -33,12 +28,10 @@ public interface ISubscriptionBillingLedger
     Task AddHookAsync(SubscriptionInvoiceHook hook, CancellationToken cancellationToken = default);
     Task SaveAsync(CancellationToken cancellationToken = default);
 
-
     Task<IReadOnlyList<SubscriptionCharge>> ListApprovedChargesForSubscriptionAsync(
         Guid storeSubscriptionId,
         CancellationToken cancellationToken = default);
 }
-
 
 public sealed class ApplySubscriptionPayment : IApplySubscriptionPayment
 {

@@ -3,11 +3,6 @@ using ArggonStores.Infrastructure.Data;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
 public static class LegacyStoreSql
 {
     public static Task InsertAsync(

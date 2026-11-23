@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-
-
-
-
-
-
-
-
-
-
 set -euo pipefail
 set +x
 fail() { echo "##vso[task.logissue type=error]$* Nothing changed." >&2; exit 1; }

@@ -1,8 +1,4 @@
 #!/bin/bash
-
-
-
-
 set -e
 : "${AZP_URL:?}" "${AZP_TOKEN:?}"
 AZP_POOL="${AZP_POOL:-Default}"; AZP_AGENT_NAME="${AZP_AGENT_NAME:-$(hostname)}"

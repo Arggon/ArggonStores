@@ -1,53 +1,4 @@
 #!/usr/bin/env bash
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 set -euo pipefail
 set +x
 AZ="${AZ:-az}"; CURL="${CURL:-curl}"; SLEEP="${SLEEP:-sleep}"
@@ -58,13 +9,10 @@ for v in DB_SCRIPTS_TIMEOUT SMOKE_POLL_SECONDS REVISION_RETRIES; do
   [[ "${!v}" =~ ^[0-9]+$ ]] || { echo "##vso[task.logissue type=error]$v is invalid: use whole seconds." >&2; exit 2; }
 done
 ROLLBACK_HINT="The new version is already live: decide on rollback per ArggonManager/docs/runbooks/prod-deploy-strategy.md section 8 (Rollback)."
-
-
 if [ "${SMOKE_REVISION_AT_ZERO:-}" = 1 ]; then
   ROLLBACK_HINT="The new api revision is at 0% (label rel): the previous revision keeps 100% of traffic, nothing to roll back."
 fi
 err() { echo "##vso[task.logissue type=error]$* $ROLLBACK_HINT" >&2; exit 1; }
-
 clean() { tr -cd 'A-Za-z0-9._ -' <<<"$1"; }
 fqdn_ok() { [[ "$1" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "##vso[task.logissue type=error]API FQDN is invalid." >&2; exit 2; }; }
 
@@ -90,7 +38,6 @@ case "$cmd" in
     done ;;
   revision)
     : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
-
     attempt=1
     while :; do
       problem=""
@@ -139,7 +86,6 @@ case "$cmd" in
     out="$(mktemp)"; trap 'rm -f "$out"' EXIT
     code="$("$CURL" -sS --max-time 20 -o "$out" -w '%{http_code}' "https://${fqdn}/health/ready" 2>/dev/null || true)"
     [ "$code" = "200" ] || err "GET /health/ready returned HTTP $(clean "$code"), want 200."
-
     jq -e '.entries.mercado_pago.status != null' "$out" >/dev/null 2>&1 \
       || err "GET /health/ready JSON is missing entries.mercado_pago (payment readiness check not registered)."
     mp_status="$(jq -r '.entries.mercado_pago.status // empty' "$out")"
@@ -147,7 +93,6 @@ case "$cmd" in
       Healthy)
         echo "Payment readiness passed (GET /health/ready includes mercado_pago=Healthy)" ;;
       Degraded)
-
         echo "##vso[task.logissue type=warning]GET /health/ready mercado_pago is Degraded (tenant MercadoPago config). Deploy smoke continues." >&2
         echo "Payment readiness warning (GET /health/ready mercado_pago=Degraded; treated as warning, not a deploy failure)" ;;
       Unhealthy)
@@ -157,7 +102,6 @@ case "$cmd" in
     esac ;;
   oauth-callback)
     fqdn="${2:-}"; fqdn_ok "$fqdn"
-
     hdr="$(mktemp)"; trap 'rm -f "$hdr"' EXIT
     code="$("$CURL" -sS --max-time 15 -o /dev/null -D "$hdr" -w '%{http_code}' \
              "https://${fqdn}/api/stores/settings/mercadopago/oauth/callback" 2>/dev/null || true)"
@@ -176,7 +120,6 @@ case "$cmd" in
       [[ "$cliente" =~ ^[A-Fa-f0-9-]{36}$ ]] || { echo "##vso[task.logissue type=error]SMOKE_WEBHOOK_CLIENTE must be a GUID." >&2; exit 2; }
       url="${url}?data.id=smoke-unsigned&cliente=${cliente}"
     fi
-
     code="$("$CURL" -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST \
              -H 'Content-Type: application/json' \
              -d '{"type":"payment","action":"payment.updated","data":{"id":"smoke-unsigned"}}' \
@@ -185,8 +128,6 @@ case "$cmd" in
       403)
         echo "Unsigned webhook rejected (POST /api/webhooks/mercadopago -> 403)" ;;
       503)
-
-
         if [ -n "$cliente" ]; then
           err "Unsigned webhook with SMOKE_WEBHOOK_CLIENTE returned 503 (store unresolved or no webhook secret); want 403."
         fi
@@ -196,8 +137,6 @@ case "$cmd" in
     esac ;;
   fallback-off)
     : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
-
-
     raw=""; secret_ref=""
     if ! raw="$("$AZ" containerapp show -g "$AZURE_RESOURCE_GROUP" -n api \
             --query "properties.template.containers[0].env[?name=='PosSettings__MercadoPago__FallbackEnabled'].value | [0]" \
@@ -226,16 +165,13 @@ case "$cmd" in
     [[ "$path" =~ ^/[A-Za-z0-9._/-]*$ ]] || { echo "##vso[task.logissue type=error]hsts path is invalid." >&2; exit 2; }
     hdr="$(mktemp)"; trap 'rm -f "$hdr"' EXIT
     code="$("$CURL" -sS --max-time 15 -o /dev/null -D "$hdr" -w '%{http_code}'              "https://${fqdn}${path}" 2>/dev/null || true)"
-
     [ "$code" != "000" ] && [ -n "$code" ] || err "HSTS probe https://${fqdn}${path} got no HTTP answer."
     sts="$(tr -d '\r' <"$hdr" | awk 'tolower($1)=="strict-transport-security:"{sub(/^[^:]+:[ \t]*/,""); print; exit}')"
     [ -n "$sts" ] || err "HTTPS https://${fqdn}${path} is missing Strict-Transport-Security (HTTP $(clean "$code"))."
-
     age="$(printf '%s' "$sts" | sed -n 's/.*max-age=\([0-9][0-9]*\).*/\1/p' | head -1)"
     [ -n "$age" ] || err "Strict-Transport-Security has no max-age (got '$(clean "$sts")')."
     [ "$age" -ge 31536000 ] || err "Strict-Transport-Security max-age=$(clean "$age") is below 31536000."
     echo "HSTS ok (https://${fqdn}${path} -> Strict-Transport-Security max-age=${age})"
-
     swa="${SMOKE_SWA_FQDN:-}"
     if [ -n "$swa" ]; then
       fqdn_ok "$swa"
@@ -245,7 +181,6 @@ case "$cmd" in
       ssts="$(tr -d '\r' <"$shdr" | awk 'tolower($1)=="strict-transport-security:"{sub(/^[^:]+:[ \t]*/,""); print; exit}')"
       [ -n "$ssts" ] || err "SWA https://${swa}/ is missing Strict-Transport-Security (edge should send it)."
       sage="$(printf '%s' "$ssts" | sed -n 's/.*max-age=\([0-9][0-9]*\).*/\1/p' | head -1)"
-
       [ -n "$sage" ] && [ "$sage" -ge 10886400 ] || err "SWA Strict-Transport-Security max-age=$(clean "${sage:-missing}") is below 10886400."
       echo "HSTS SWA ok (https://${swa}/ -> max-age=${sage})"
     fi ;;

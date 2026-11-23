@@ -12,12 +12,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderAttentionPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("75800000-0000-0000-0000-000000000001");
@@ -43,8 +37,6 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
         var now = DateTime.UtcNow;
         context.Stores.Add(new Store(StoreId, "Attention Store", "1 Flag St", null, null, null, null, null, null, "attention-758", now));
         context.Stores.Add(new Store(OtherStoreId, "Other Store", "2 Flag St", null, null, null, null, null, null, "attention-758-b", now));
-
-
         context.Users.Add(new User
         {
             Id = ManagerUserId,
@@ -154,8 +146,6 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
     [Fact]
     public async Task Resolve_ReasonSwappedAfterDisplay_Returns409_NewFlagStaysActive()
     {
-
-
         var orderId = await SeedOrderAsync(StoreId, EcommerceOrderStatus.Paid);
         await RaiseAsync(orderId, OrderAttentionReason.InMediation);
 
@@ -190,7 +180,6 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
     [Fact]
     public async Task Resolve_RoundTripsStoredRaisedAt_Succeeds()
     {
-
         var orderId = await SeedOrderAsync(StoreId, EcommerceOrderStatus.Paid);
         await RaiseAsync(orderId, OrderAttentionReason.DoubleCharge);
         using var scope = _factory.Services.CreateScope();
@@ -209,7 +198,6 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
     [InlineData(1, 100_000, 1, 100)]
     public async Task Paging_IsClamped_OnEveryOrderList(int page, int pageSize, int expectedPage, int expectedPageSize)
     {
-
         var customerId = await SeedCustomerAsync();
         for (var i = 0; i < 105; i++)
         {
@@ -266,7 +254,6 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
             }
             catch (PaymentAfterCancellationException)
             {
-
                 return;
             }
             catch (OrderConcurrencyException) when (attempt < 3)
@@ -274,10 +261,6 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
             }
         }
     }
-
-
-
-
 
     private async Task<Guid> SeedCustomerAsync()
     {
@@ -307,10 +290,6 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
         await context.SaveChangesAsync();
         return order.Id;
     }
-
-
-
-
 
     private sealed class StatusChangeBeforeLockOrderRepository(PosDbContext context, string connectionString)
         : OrderRepository(context)

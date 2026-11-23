@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class MakeProductPriceHistoryStoreIdNullable : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AlterColumn<Guid>(
@@ -19,7 +17,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 oldClrType: typeof(Guid),
                 oldType: "uuid");
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

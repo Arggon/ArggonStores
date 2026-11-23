@@ -7,10 +7,6 @@ namespace ArggonStores.Infrastructure.Emailing;
 
 public static class EmailServiceCollectionExtensions
 {
-
-
-
-
     public static IServiceCollection AddEmailSender(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
@@ -34,7 +30,6 @@ public static class EmailServiceCollectionExtensions
             };
         });
 
-
         services.AddSingleton<IEmailOperationStatusProbe>(sp =>
         {
             var sender = sp.GetRequiredService<IEmailSender>();
@@ -52,7 +47,6 @@ public static class EmailServiceCollectionExtensions
         return ActivatorUtilities.CreateInstance<AcsEmailSender>(sp, transport);
     }
 }
-
 
 public sealed class EmailOptionsValidator : IValidateOptions<EmailOptions>
 {

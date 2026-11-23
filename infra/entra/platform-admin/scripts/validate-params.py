@@ -1,4 +1,3 @@
-
 """Offline param gate for PlatformAdmin Entra templates (Security P2-3).
 
 Fails if Staging/Production webRedirectUris contain localhost / 127.0.0.1,

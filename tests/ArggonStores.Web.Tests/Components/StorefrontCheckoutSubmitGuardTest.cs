@@ -3,18 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
-
-
 public class StorefrontCheckoutSubmitGuardTest : BunitContext
 {
     private const string ConfirmSelector = "[data-testid='checkout-confirm']";
@@ -39,7 +27,6 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
         _storefrontService
             .Setup(s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PaymentPreferenceResponse { InitPoint = "https://pay.test/init" });
-
 
         _marketplaceClient
             .Setup(c => c.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -67,13 +54,11 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
     private static EcommerceOrderDto NewOrder() =>
         new() { Id = Guid.NewGuid(), OrderToken = "tok", PaymentStatus = "pending" };
 
-
     private int OrderPosts =>
         _storefrontService.Invocations.Count(i => i.Method.Name == nameof(IStorefrontService.CreateOrderAsync));
 
     private bool ConfirmIsDisabled(IRenderedComponent<StorefrontCheckout> cut) =>
         cut.Find(ConfirmSelector).HasAttribute("disabled");
-
 
     private IRenderedComponent<StorefrontCheckout> RenderPickupCheckout(Action<StorefrontCheckoutOrderCreated>? onOrderCreated = null)
     {
@@ -94,7 +79,6 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
     [Fact]
     public void Confirm_IsDisabled_WhileTheOrderSubmissionIsInFlight_AndReEnabledAfterwards()
     {
-
         var gate = new TaskCompletionSource<EcommerceOrderDto>();
         _storefrontService
             .Setup(s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
@@ -109,7 +93,6 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
         cut.WaitForAssertion(() => Assert.True(ConfirmIsDisabled(cut)));
 
         gate.SetResult(NewOrder());
-
 
         cut.WaitForAssertion(() => Assert.NotNull(raised));
         cut.WaitForAssertion(() => Assert.False(ConfirmIsDisabled(cut)));
@@ -131,10 +114,7 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
         cut.WaitForState(() => OrderPosts == 1);
         cut.WaitForAssertion(() => Assert.True(ConfirmIsDisabled(cut)));
 
-
         cut.Find(ConfirmSelector).Click();
-
-
 
         Assert.Equal(1, OrderPosts);
         _cartState.Verify(c => c.SyncCartWithServer(), Times.Once);
@@ -143,7 +123,6 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.NotNull(raised));
         Assert.Equal(1, OrderPosts);
-
         _cartState.Verify(c => c.ClearCartAfterOrder(), Times.Once);
     }
 
@@ -156,7 +135,6 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
             p.Add(c => c.Subdomain, "mi-tienda");
             p.Add(c => c.OnOrderCreated, e => { raised = e; return Task.CompletedTask; });
         });
-
 
         cut.Find(ConfirmSelector).Click();
 
@@ -189,7 +167,6 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains(
             "Error al crear la orden",
             cut.Find("[data-testid='checkout-form']").TextContent));
-
 
         SetupOrderAccepted();
         cut.Find(ConfirmSelector).Click();

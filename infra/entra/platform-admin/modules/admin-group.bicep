@@ -1,13 +1,3 @@
-
-
-
-
-
-
-
-
-
-
 extension microsoftGraphV1
 
 @description('Display name for the PlatformAdmin security group.')
@@ -27,8 +17,6 @@ resource adminGroup 'Microsoft.Graph/groups@v1.0' = {
   securityEnabled: true
   mailNickname: mailNickname
   visibility: 'Private'
-
-
   isAssignableToRole: true
 }
 

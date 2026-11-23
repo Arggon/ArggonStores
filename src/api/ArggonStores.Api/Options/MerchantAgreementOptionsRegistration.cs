@@ -3,21 +3,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public static class MerchantAgreementOptionsRegistration
 {
     public const string PublishedKey = MerchantAgreementOptions.PublishedConfigKey;
@@ -35,21 +20,13 @@ public static class MerchantAgreementOptionsRegistration
     {
         var section = configuration.GetSection(MerchantAgreementOptions.SectionName);
         services.AddOptions<MerchantAgreementOptions>()
-
-
             .Configure(_ => EnsurePublishedIsBoolean(section))
             .Bind(section)
             .ValidateOnStart();
-
-
         services.AddHostedService(sp => new LegacySelfSignupKeyWarning(
             section, sp.GetRequiredService<ILogger<LegacySelfSignupKeyWarning>>()));
         return services;
     }
-
-
-
-
 
     public static void EnsurePublishedIsBoolean(IConfiguration merchantAgreementSection)
     {
@@ -63,12 +40,6 @@ public static class MerchantAgreementOptionsRegistration
             [InvalidPublishedMessage]);
     }
 }
-
-
-
-
-
-
 
 public sealed class LegacySelfSignupKeyWarning : IHostedService
 {
@@ -91,7 +62,6 @@ public sealed class LegacySelfSignupKeyWarning : IHostedService
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
 
     public bool WarnIfPresent()
     {

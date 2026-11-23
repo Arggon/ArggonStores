@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ArggonStores.Api.Controllers;
 
-
 [ApiController]
 [Route("api/customers")]
 [Authorize]
@@ -31,7 +30,6 @@ public class CustomersController : ControllerBase
         return Ok(await _service.ListAsync(storeId, search, HttpContext.RequestAborted));
     }
 
-
     [HttpGet("lookup")]
     [Authorize(Roles = "Manager,Cashier")]
     public async Task<ActionResult<List<StoreCustomerLookupDto>>> Lookup([FromQuery] string? q)
@@ -39,7 +37,6 @@ public class CustomersController : ControllerBase
         if (User.GetStoreId() is not { } storeId) return Forbid();
         return Ok(await _service.LookupAsync(storeId, q, HttpContext.RequestAborted));
     }
-
 
     [HttpGet("{id:guid}/history")]
     [Authorize(Roles = "Manager")]

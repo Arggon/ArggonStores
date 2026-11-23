@@ -3,11 +3,6 @@ using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Application.Retention;
 
-
-
-
-
-
 public interface IOperationalPurgeRepository
 {
     Task<IReadOnlyList<Guid>> ListCandidateStoreIdsAsync(
@@ -25,19 +20,11 @@ public interface IOperationalPurgeRepository
 
     Task<StoreOperationalPurgeState?> GetPurgeStateAsync(Guid storeId, CancellationToken cancellationToken = default);
 
-
-
-
-
     Task EnsurePendingAsync(
         Guid storeId,
         DateTime suspendedAtUtc,
         DateTime purgeEligibleAtUtc,
         CancellationToken cancellationToken = default);
-
-
-
-
 
     Task ApplyTransitionAsync(
         Guid storeId,
@@ -51,17 +38,10 @@ public interface IOperationalPurgeRepository
 
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 
-
-
-
     Task<OperationalPurgeAuthorization?> FindAvailableAuthorizationAsync(
         Guid storeId,
         DateTime nowUtc,
         CancellationToken cancellationToken = default);
-
-
-
-
 
     Task<OperationalPurgeAuthorizationMintResult> MintAuthorizationAsync(
         Guid storeId,
@@ -74,12 +54,6 @@ public interface IOperationalPurgeRepository
         Guid correlationId,
         CancellationToken cancellationToken = default);
 
-
-
-
-
-
-
     Task<OperationalPurgeExportCompletedResult> MarkExportCompletedAsync(
         Guid storeId,
         DateTime suspendedAtUtc,
@@ -88,11 +62,6 @@ public interface IOperationalPurgeRepository
         string actorTid,
         Guid correlationId,
         CancellationToken cancellationToken = default);
-
-
-
-
-
 
     Task<bool> TryConsumeAuthorizationAsync(
         Guid authorizationId,
@@ -116,10 +85,6 @@ public interface IOperationalPurgeRepository
         IReadOnlyDictionary<string, int> expected,
         CancellationToken cancellationToken = default);
 
-
-
-
-
     Task<DestructiveBatchResult> DeleteBatchGuardedAsync(
         Guid storeId,
         string tableKey,
@@ -127,9 +92,6 @@ public interface IOperationalPurgeRepository
         int retentionDays,
         DateTime nowUtc,
         CancellationToken cancellationToken = default);
-
-
-
 
     Task<string?> LockStoreAndEvaluateGatesAsync(
         Guid storeId,
@@ -144,7 +106,6 @@ public interface IOperationalPurgeRepository
     Task DeactivateStoreUsersAsync(Guid storeId, CancellationToken cancellationToken = default);
 }
 
-
 public sealed record OperationalPurgeAuthorizationMintResult(
     Guid AuthorizationId,
     Guid AuditId,
@@ -152,12 +113,10 @@ public sealed record OperationalPurgeAuthorizationMintResult(
     DateTime ExpiresAt,
     Guid ApprovedBy);
 
-
 public sealed record OperationalPurgeExportCompletedResult(
     bool WasSet,
     Guid? AuditId,
     DateTime? ExportCompletedAt,
     bool Rearmed);
-
 
 public sealed record DestructiveBatchResult(bool GatePassed, string? GateErrorCode, int Deleted);

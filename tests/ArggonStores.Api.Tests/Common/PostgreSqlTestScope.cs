@@ -5,14 +5,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
-
-
-
 public sealed class PostgreSqlTestScope : IAsyncDisposable
 {
     private readonly NpgsqlConnection _connection;
@@ -25,10 +17,6 @@ public sealed class PostgreSqlTestScope : IAsyncDisposable
         _transaction = transaction;
     }
 
-
-
-
-
     public static async Task<PostgreSqlTestScope> BeginAsync(string connectionString)
     {
         var connection = new NpgsqlConnection(connectionString);
@@ -36,11 +24,6 @@ public sealed class PostgreSqlTestScope : IAsyncDisposable
         var transaction = await connection.BeginTransactionAsync();
         return new PostgreSqlTestScope(connection, transaction);
     }
-
-
-
-
-
 
     public PosDbContext CreateContext()
     {

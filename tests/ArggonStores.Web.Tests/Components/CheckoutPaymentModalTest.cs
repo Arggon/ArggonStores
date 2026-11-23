@@ -6,13 +6,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
 public class CheckoutPaymentModalTest : BunitContext
 {
     private readonly Mock<IKeyboardShortcutService> _shortcuts = new();
@@ -43,7 +36,6 @@ public class CheckoutPaymentModalTest : BunitContext
         var labelledBy = dialog.GetAttribute("aria-labelledby");
         Assert.False(string.IsNullOrEmpty(labelledBy));
         Assert.Equal("Seleccionar método de pago", cut.Find($"#{labelledBy}").TextContent.Trim());
-
 
         cut.FindAll("button").First(b => b.TextContent.Contains("Efectivo")).Click();
 
@@ -105,9 +97,6 @@ public class CheckoutPaymentModalTest : BunitContext
         Assert.True(selected);
     }
 
-
-
-
     [Fact]
     public void CashStep_SubmissionFailure_ShowsMessageInModal()
     {
@@ -124,8 +113,6 @@ public class CheckoutPaymentModalTest : BunitContext
         Assert.Contains("Insufficient stock for product Apple Juice 1L.", cut.Markup);
     }
 
-
-
     [Fact]
     public void CashStep_RepeatedFailure_IsShownAgain()
     {
@@ -139,7 +126,6 @@ public class CheckoutPaymentModalTest : BunitContext
             new CheckoutPaymentModal.PaymentSubmissionFailure("Error en venta: boom")));
         Assert.Contains("boom", cut.Markup);
 
-
         cut.Find("button[aria-label='Cerrar']").Click();
         cut.WaitForAssertion(
             () => Assert.DoesNotContain("boom", cut.Markup),
@@ -150,11 +136,6 @@ public class CheckoutPaymentModalTest : BunitContext
         Assert.Contains("boom", cut.Markup);
     }
 
-
-
-
-
-
     [Fact]
     public void AriaDisabled_RendersExplicitTrueFalse_Strings()
     {
@@ -164,24 +145,15 @@ public class CheckoutPaymentModalTest : BunitContext
 
         cut.FindAll("button").First(b => b.TextContent.Contains("Efectivo")).Click();
 
-
-
         var complete = cut.FindAll("button").First(b => b.TextContent.Contains("Completar venta"));
         Assert.Equal("true", complete.GetAttribute("aria-disabled"));
 
         cut.Find("[data-testid='checkout-cash-input']").Input("100,5");
 
-
-
         Assert.Equal("false", cut.FindAll("button")
             .First(b => b.TextContent.Contains("Completar venta"))
             .GetAttribute("aria-disabled"));
     }
-
-
-
-
-
 
     [Fact]
     public void CashStep_NonCanonicalText_IsRejectedVisibly_RawTextPreserved_CompletionBlocked()
@@ -204,8 +176,6 @@ public class CheckoutPaymentModalTest : BunitContext
             .First(b => b.TextContent.Contains("Completar venta"))
             .GetAttribute("aria-disabled"));
     }
-
-
 
     [Fact]
     public void Dialog_TotalAndPadding_AreResponsive()

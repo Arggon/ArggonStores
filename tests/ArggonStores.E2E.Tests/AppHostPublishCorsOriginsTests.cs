@@ -4,14 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
-
-
-
 public sealed class AppHostPublishCorsOriginsTests : IDisposable
 {
     private const string PublicOrigin = "https://arggonstores.com";
@@ -47,11 +39,8 @@ public sealed class AppHostPublishCorsOriginsTests : IDisposable
         Assert.Contains("name: 'Cors__AllowedOrigins__0' value: pos_origin_value", flat);
         Assert.Contains($"name: 'Cors__AllowedOrigins__1' value: '{SwaOrigin}'", flat);
         Assert.Contains("name: 'Cors__AllowedOrigins__2' value: 'https://legacy.arggon.test:8443'", flat);
-
         Assert.DoesNotContain("Cors__AllowedOrigins__3", flat);
         Assert.Contains("name: 'PosSettings__StorefrontBaseUrl' value: pos_origin_value", flat);
-
-
         var host = new Uri(PublicOrigin).Host;
         Assert.Matches(
             $"name: 'MercadoPagoApplication__OAuthSuccessRedirectUri' value: 'https?://{Regex.Escape(host)}/inventory/store-settings'", flat);
@@ -73,7 +62,6 @@ public sealed class AppHostPublishCorsOriginsTests : IDisposable
     [InlineData("http://arggonstores.com")]
     [InlineData("https://arggonstores.com/marketplace")]
     [InlineData("https://arggonstores.com?x=1")]
-
     [InlineData("http://localhost:8080")]
     [InlineData("http://127.0.0.1:5000")]
     public async Task InvalidAdditionalOrigin_FailsBeforePublishing(string bad)

@@ -17,8 +17,6 @@ public class CartItemsGridTest : BunitContext
     [Fact]
     public void SummaryText_IsIdenticalInCartPanelAndCartItemsGrid()
     {
-
-
         var items = new[]
         {
             MakePosItem(name: "Test Weight Product", unitType: CartItem.UnitTypeWeight, price: 20m, weight: 0.5m, taxRate: 0m, barcode: null),

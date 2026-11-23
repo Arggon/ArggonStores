@@ -8,44 +8,12 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
-
-
-
-
 public class CustomerApiException(string message, int? statusCode = null) : Exception(message)
 {
     public int? StatusCode { get; } = statusCode;
 }
 
-
-
-
-
-
-
-
-
 public sealed class CustomerCsrfUnavailableException(string message) : CustomerApiException(message);
-
-
-
-
-
-
-
-
-
-
-
-
 
 public abstract class CustomerHttpService(
     HttpClient httpClient,
@@ -56,33 +24,13 @@ public abstract class CustomerHttpService(
     protected JsonSerializerOptions JsonOptions { get; } = jsonOptions;
     protected ILogger Logger { get; } = logger;
 
-
     protected virtual string? GetBearerToken() => null;
-
 
     protected virtual Task<string?> ResolveCsrfTokenAsync(CancellationToken ct)
         => Task.FromResult<string?>(null);
 
-
-
-
-
-
-
-
     protected virtual Task<bool> RefreshOnUnauthorizedAsync(CancellationToken ct)
         => Task.FromResult(false);
-
-
-
-
-
-
-
-
-
-
-
 
     protected virtual Task HandleSessionExpiredAsync(CancellationToken ct)
         => Task.CompletedTask;
@@ -98,19 +46,12 @@ public abstract class CustomerHttpService(
         var token = accessToken ?? GetBearerToken();
         var response = await SendCoreAsync(method, endpoint, content, token, csrfToken, ct);
 
-
-
-
-
         if (response.StatusCode == HttpStatusCode.Unauthorized
             && !string.IsNullOrEmpty(token)
             && !IsSessionEndpoint(endpoint))
         {
             if (await RefreshOnUnauthorizedAsync(ct))
             {
-
-
-
                 response = await SendCoreAsync(method, endpoint, content, accessToken ?? GetBearerToken(), csrfToken, ct);
                 if (response.StatusCode == HttpStatusCode.Unauthorized)
                     await HandleSessionExpiredAsync(ct);
@@ -133,16 +74,10 @@ public abstract class CustomerHttpService(
         CancellationToken ct)
     {
         var request = new HttpRequestMessage(method, endpoint) { Content = content };
-
-
         request.SetBrowserRequestCredentials(BrowserRequestCredentials.Include);
 
         if (!string.IsNullOrEmpty(token))
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-
-
-
-
 
         var csrf = csrfToken;
         if (RequiresAntiforgery(method))
@@ -158,24 +93,11 @@ public abstract class CustomerHttpService(
         return await HttpClient.SendAsync(request, ct);
     }
 
-
-
-
-
     private static bool RequiresAntiforgery(HttpMethod method) =>
         method == HttpMethod.Post || method == HttpMethod.Put || method == HttpMethod.Patch || method == HttpMethod.Delete;
 
-
-
-
-
     internal const string CsrfUnavailableMessage =
         "No pudimos verificar tu sesión. Volvé a intentarlo en unos segundos.";
-
-
-
-
-
 
     private static bool IsSessionEndpoint(string endpoint) =>
         endpoint.Contains("api/account/refresh", StringComparison.Ordinal)
@@ -188,10 +110,6 @@ public abstract class CustomerHttpService(
             return default;
         return JsonSerializer.Deserialize<T>(body, JsonOptions);
     }
-
-
-
-
 
     protected async Task<T> ReadOkAsync<T>(HttpResponseMessage response, string fallbackError, CancellationToken ct, string? endpoint = null)
     {

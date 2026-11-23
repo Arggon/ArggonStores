@@ -12,31 +12,9 @@ using ArggonStores.Infrastructure.Data.Configurations.PlatformAdmin;
 
 namespace ArggonStores.Infrastructure.Data;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class PosDbContext : DbContext
 {
-
     private readonly ITenantContext? _tenant;
-
-
-
-
-
 
     internal PosDbContext(DbContextOptions<PosDbContext> options)
         : base(options)
@@ -44,21 +22,12 @@ public class PosDbContext : DbContext
         _tenant = null;
     }
 
-
-
-
-
     public PosDbContext(DbContextOptions<PosDbContext> options, ITenantContext tenant)
         : base(options)
     {
         ArgumentNullException.ThrowIfNull(tenant);
         _tenant = tenant;
     }
-
-
-
-
-
 
     internal ITenantContext? TenantContext => _tenant;
 
@@ -139,22 +108,12 @@ public class PosDbContext : DbContext
         value => new Phone(value));
 
 
-
-
-
-
     private bool TenantFilterBypass => _tenant is null || _tenant.IsPlatform;
-
-
-
-
 
     private Guid TenantFilterStoreId
     {
         get
         {
-
-
             if (_tenant is null || _tenant.IsPlatform)
             {
                 return Guid.Empty;
@@ -175,7 +134,6 @@ public class PosDbContext : DbContext
         base.OnModelCreating(modelBuilder);
 
         modelBuilder.HasPostgresExtension("pg_trgm");
-
 
         modelBuilder.Entity<Product>(entity =>
         {
@@ -208,10 +166,6 @@ public class PosDbContext : DbContext
             entity.Property(p => p.Description)
                 .HasMaxLength(1000);
 
-
-
-
-
             entity.Property(p => p.TaxRate)
                 .HasColumnType("decimal(18,4)");
 
@@ -227,17 +181,12 @@ public class PosDbContext : DbContext
             entity.Property(p => p.UpdatedAt)
                 .IsRequired();
 
-
             entity.HasOne(p => p.Category)
                 .WithMany(c => c.Products)
                 .HasForeignKey(p => p.CategoryId)
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Restrict);
         });
-
-
-
-
 
         modelBuilder.Entity<ProductImage>(entity =>
         {
@@ -266,13 +215,10 @@ public class PosDbContext : DbContext
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Cascade);
 
-
-
             entity.ToTable(t => t.HasCheckConstraint(
                 "CK_ProductImages_SortOrder",
                 "\"SortOrder\" >= 0 AND \"SortOrder\" < 8"));
         });
-
 
         modelBuilder.Entity<StockMovement>(entity =>
         {
@@ -295,16 +241,10 @@ public class PosDbContext : DbContext
             entity.HasIndex(sm => sm.ProductId);
             entity.HasIndex(sm => sm.StoreId);
 
-
-
             entity.Property(sm => sm.Reason)
                 .HasConversion<int>()
                 .HasDefaultValue(StockMovementReason.Unspecified)
                 .HasSentinel(StockMovementReason.Unspecified);
-
-
-
-
 
             entity.HasIndex(sm => new { sm.EcommerceOrderId, sm.ProductId, sm.Reason })
                 .HasDatabaseName(StockMovement.OrderStockRestoreUniqueIndexName)
@@ -333,7 +273,6 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-
         modelBuilder.Entity<Category>(entity =>
         {
             entity.HasKey(c => c.Id);
@@ -356,20 +295,12 @@ public class PosDbContext : DbContext
                 .HasMaxLength(100);
 
 
-
-
-
-
-
-
-
             entity.HasOne(c => c.ParentCategory)
                 .WithMany(c => c.Children)
                 .HasForeignKey(c => c.ParentCategoryId)
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.Restrict);
         });
-
 
         modelBuilder.Entity<User>(entity =>
         {
@@ -407,15 +338,9 @@ public class PosDbContext : DbContext
                 .IsRequired();
         });
 
-
-
-
-
         modelBuilder.Entity<MercadoPagoOAuthState>(entity =>
         {
             entity.HasKey(s => s.Id);
-
-
 
             entity.Property(s => s.TicketHash)
                 .IsRequired()
@@ -423,7 +348,6 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(s => s.TicketHash)
                 .IsUnique();
-
 
             entity.Property(s => s.StateHash)
                 .HasMaxLength(64);
@@ -450,7 +374,6 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-
         modelBuilder.Entity<RefreshToken>(entity =>
         {
             entity.HasKey(rt => rt.Id);
@@ -466,8 +389,6 @@ public class PosDbContext : DbContext
             entity.HasIndex(rt => new { rt.UserId, rt.SubjectType });
 
             entity.HasIndex(rt => new { rt.CustomerId, rt.SubjectType });
-
-
 
             entity.HasOne(rt => rt.User)
                 .WithMany()
@@ -492,7 +413,6 @@ public class PosDbContext : DbContext
                 .HasDefaultValue(RefreshTokenSubjectType.Staff);
         });
 
-
         modelBuilder.Entity<Customer>(entity =>
         {
             entity.HasKey(c => c.Id);
@@ -500,8 +420,6 @@ public class PosDbContext : DbContext
             entity.Property(c => c.Email)
                 .IsRequired()
                 .HasMaxLength(320);
-
-
 
             entity.HasIndex(c => c.Email)
                 .IsUnique();
@@ -523,7 +441,6 @@ public class PosDbContext : DbContext
             entity.Property(c => c.CreatedAt)
                 .IsRequired();
 
-
             entity.Property(c => c.PasswordResetTokenHash)
                 .HasMaxLength(64);
 
@@ -535,7 +452,6 @@ public class PosDbContext : DbContext
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Cascade);
         });
-
 
         modelBuilder.Entity<OrderWithdrawalRequest>(entity =>
         {
@@ -553,7 +469,6 @@ public class PosDbContext : DbContext
                 .HasForeignKey(w => w.OrderId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
-
 
         modelBuilder.Entity<CustomerAddress>(entity =>
         {
@@ -583,15 +498,10 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(a => a.CustomerId);
 
-
             entity.HasIndex(a => new { a.CustomerId, a.IsDefault })
                 .IsUnique()
                 .HasFilter("\"IsDefault\" = true");
         });
-
-
-
-
 
         modelBuilder.Entity<EcommerceOrder>(entity =>
         {
@@ -604,9 +514,6 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.SetNull);
         });
 
-
-
-
         modelBuilder.Entity<EcommerceCart>(entity =>
         {
             entity.HasIndex(c => c.CustomerId);
@@ -617,7 +524,6 @@ public class PosDbContext : DbContext
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.SetNull);
         });
-
 
         modelBuilder.Entity<Sale>(entity =>
         {
@@ -634,9 +540,6 @@ public class PosDbContext : DbContext
                 .IsUnique()
                 .HasDatabaseName(Sale.ExternalIdUniqueIndexName);
 
-
-
-
             entity.HasIndex(s => s.OrderId)
                 .IsUnique()
                 .HasFilter("\"OrderId\" IS NOT NULL")
@@ -648,8 +551,6 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(s => new { s.StoreId, s.ReceiptNumber })
                 .IsUnique();
-
-
 
             entity.Property(s => s.CustomerName).HasMaxLength(StoreCustomer.FullNameMaxLength);
             entity.Property(s => s.CustomerDocument).HasMaxLength(StoreCustomer.DocumentMaxLength);
@@ -685,12 +586,10 @@ public class PosDbContext : DbContext
             entity.Property(s => s.CreatedAt)
                 .IsRequired();
 
-
             entity.HasOne(s => s.Cashier)
                 .WithMany()
                 .HasForeignKey(s => s.CashierId)
                 .OnDelete(DeleteBehavior.Restrict);
-
 
             entity.HasMany(s => s.Items)
                 .WithOne(si => si.Sale)
@@ -698,7 +597,6 @@ public class PosDbContext : DbContext
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Cascade);
         });
-
 
         modelBuilder.Entity<SaleItem>(entity =>
         {
@@ -717,9 +615,6 @@ public class PosDbContext : DbContext
 
             entity.Property(si => si.Quantity)
                 .HasColumnType("decimal(18,3)");
-
-
-
 
             entity.Property(si => si.TaxRate)
                 .HasColumnType("decimal(18,4)");
@@ -808,10 +703,6 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(o => o.StoreId);
 
-
-
-
-
             entity.HasIndex(o => o.OrderToken)
                 .IsUnique();
 
@@ -847,14 +738,6 @@ public class PosDbContext : DbContext
             entity.Property(o => o.FulfillmentMethod)
                 .HasConversion<int>();
 
-
-
-
-
-
-
-
-
             entity.Property(o => o.PaymentMethod)
                 .HasConversion<string>()
                 .HasMaxLength(20)
@@ -865,7 +748,6 @@ public class PosDbContext : DbContext
 
             entity.Property(o => o.PaymentStatus)
                 .HasConversion<int>();
-
 
             entity.Property(o => o.AttentionReason)
                 .HasConversion<int>()
@@ -882,13 +764,9 @@ public class PosDbContext : DbContext
                 "CK_EcommerceOrders_AttentionResolvedAfterRaised",
                 "\"AttentionResolvedAt\" IS NULL OR \"AttentionResolvedAt\" >= \"AttentionRaisedAt\""));
 
-
-
             entity.HasIndex(o => new { o.StoreId, o.AttentionReason })
                 .HasDatabaseName("IX_EcommerceOrders_StoreId_AttentionReason")
                 .HasFilter("\"AttentionReason\" <> 0");
-
-
 
             entity.HasIndex(o => new { o.StoreId, o.CreatedAt })
                 .HasDatabaseName("IX_EcommerceOrders_StoreId_CreatedAt_PendingCard")
@@ -925,12 +803,6 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-
-
-
-
-
-
         modelBuilder.Entity<OrderAttentionHistory>(entity =>
         {
             entity.ToTable("OrderAttentionHistory", t =>
@@ -958,9 +830,6 @@ public class PosDbContext : DbContext
                 .HasDatabaseName("IX_OrderAttentionHistory_OrderId_CreatedAt");
         });
 
-
-
-
         modelBuilder.Entity<MerchantAgreementDocument>(entity =>
         {
             entity.ToTable("MerchantAgreementDocuments", t =>
@@ -983,7 +852,6 @@ public class PosDbContext : DbContext
             entity.HasIndex(d => new { d.DocumentType, d.Version, d.Locale })
                 .IsUnique()
                 .HasDatabaseName("UQ_MerchantAgreementDocuments_Type_Version_Locale");
-
             entity.HasAlternateKey(d => new { d.DocumentType, d.Version, d.Locale, d.Sha256 })
                 .HasName("UQ_MerchantAgreementDocuments_Type_Version_Locale_Sha256");
         });
@@ -1013,13 +881,10 @@ public class PosDbContext : DbContext
             entity.Property(a => a.IpAddress).HasMaxLength(MerchantAgreementAcceptance.IpAddressMaxLength);
             entity.Property(a => a.UserAgent).HasMaxLength(MerchantAgreementAcceptance.UserAgentMaxLength);
 
-
             entity.HasOne<Store>()
                 .WithMany()
                 .HasForeignKey(a => a.StoreId)
                 .OnDelete(DeleteBehavior.Restrict);
-
-
 
             entity.HasOne<MerchantAgreementDocument>()
                 .WithMany()
@@ -1042,7 +907,6 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(a => new { a.StoreId, a.DocumentType, a.AcceptedAtUtc })
                 .HasDatabaseName("IX_MerchantAgreementAcceptances_StoreId_DocumentType_AcceptedAtUtc");
-
         });
 
         modelBuilder.Entity<EcommerceOrderItem>(entity =>
@@ -1066,9 +930,6 @@ public class PosDbContext : DbContext
 
             entity.Property(i => i.Quantity)
                 .HasColumnType("decimal(18,3)");
-
-
-
 
             entity.Property(i => i.QuantityRestored)
                 .HasColumnType("decimal(18,3)")
@@ -1094,8 +955,6 @@ public class PosDbContext : DbContext
 
             entity.HasKey(t => t.Id);
 
-
-
             entity.HasIndex(t => t.StoreId)
                 .HasDatabaseName("IX_PaymentTransactions_StoreId");
             entity.HasIndex(t => new { t.StoreId, t.EcommerceOrderId })
@@ -1118,11 +977,6 @@ public class PosDbContext : DbContext
 
             entity.Property(t => t.Status)
                 .HasConversion<int>();
-
-
-
-
-
 
             entity.Property(t => t.ProviderPaymentId);
             entity.Property(t => t.ProviderStatus);
@@ -1178,7 +1032,6 @@ public class PosDbContext : DbContext
             entity.Property(s => s.GrossIncomeNumber)
                 .HasMaxLength(50);
 
-
             entity.Property(s => s.ReceptorConditionKey)
                 .HasMaxLength(30);
 
@@ -1197,7 +1050,6 @@ public class PosDbContext : DbContext
 
             entity.Property(s => s.IsActive)
                 .HasDefaultValue(true);
-
 
             entity.Property(s => s.LegalHold)
                 .HasDefaultValue(false);
@@ -1219,7 +1071,6 @@ public class PosDbContext : DbContext
             entity.Property(s => s.UpdatedAt)
                 .IsRequired();
         });
-
 
         modelBuilder.Entity<StoreProduct>(entity =>
         {
@@ -1246,7 +1097,6 @@ public class PosDbContext : DbContext
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Cascade);
         });
-
 
         modelBuilder.Entity<StoreInventory>(entity =>
         {
@@ -1281,7 +1131,6 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-
         modelBuilder.Entity<StoreCustomer>(entity =>
         {
             entity.HasKey(x => x.Id);
@@ -1302,8 +1151,6 @@ public class PosDbContext : DbContext
             entity.Property(x => x.RequireIndependentApprover)
                 .IsRequired();
 
-
-
             entity.Property(x => x.DeliveryEnabled)
                 .IsRequired()
                 .HasDefaultValue(true);
@@ -1318,13 +1165,8 @@ public class PosDbContext : DbContext
                 .IsRequired(false)
                 .HasMaxLength(64);
 
-
-
-
-
             entity.Property(x => x.Version)
                 .IsRowVersion();
-
 
             entity.Property(x => x.MercadoPagoEnabled)
                 .IsRequired(false);
@@ -1352,8 +1194,6 @@ public class PosDbContext : DbContext
             entity.Property(x => x.MercadoPagoUserId)
                 .IsRequired(false)
                 .HasMaxLength(100);
-
-
 
             entity.HasIndex(x => x.MercadoPagoUserId)
                 .IsUnique()
@@ -1384,7 +1224,6 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-
         modelBuilder.Entity<StoreProductPrice>(entity =>
         {
             entity.HasKey(sp => sp.Id);
@@ -1410,7 +1249,6 @@ public class PosDbContext : DbContext
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Cascade);
         });
-
 
         modelBuilder.Entity<ProductPriceHistory>(entity =>
         {
@@ -1445,7 +1283,6 @@ public class PosDbContext : DbContext
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.SetNull);
         });
-
 
         modelBuilder.Entity<CashShift>(entity =>
         {
@@ -1503,7 +1340,6 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-
         modelBuilder.Entity<CashTransaction>(entity =>
         {
             entity.HasKey(ct => ct.Id);
@@ -1524,7 +1360,6 @@ public class PosDbContext : DbContext
             entity.HasIndex(ct => new { ct.ReferenceType, ct.ReferenceId });
         });
 
-
         modelBuilder.Entity<WebhookEvent>(entity =>
         {
             entity.ToTable("WebhookEvents");
@@ -1539,7 +1374,6 @@ public class PosDbContext : DbContext
                 .IsRequired()
                 .HasMaxLength(200);
 
-
             entity.Property(we => we.RawPayload)
                 .IsRequired();
 
@@ -1549,31 +1383,23 @@ public class PosDbContext : DbContext
             entity.Property(we => we.LastError)
                 .IsRequired(false);
 
-
             entity.Ignore(we => we.ClaimedLeaseUntil);
             entity.Ignore(we => we.ProviderStateChanged);
 
             entity.Property(we => we.LastProviderState)
                 .HasMaxLength(200);
 
-
-
             entity.HasIndex(we => new { we.Provider, we.StoreId, we.ProviderReference })
                 .IsUnique();
-
-
 
             entity.HasIndex(we => new { we.Provider, we.ProviderReference })
                 .IsUnique()
                 .HasFilter("\"StoreId\" IS NULL")
                 .HasDatabaseName("UQ_WebhookEvents_Provider_ProviderReference_PlatformNullStore");
 
-
-
             entity.HasIndex(we => new { we.StoreId, we.NextRetryAt })
                 .HasFilter("\"Status\" = 0");
         });
-
 
         modelBuilder.ApplyConfiguration(new SubscriptionPlanConfiguration());
         modelBuilder.ApplyConfiguration(new StoreSubscriptionConfiguration());
@@ -1591,7 +1417,6 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new PlatformSubscriptionInvoiceAttemptConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformSubscriptionCreditNoteAttemptConfiguration());
 
-
         modelBuilder.ApplyConfiguration(new StoreOperationalPurgeStateConfiguration());
         modelBuilder.ApplyConfiguration(new FiscalArchiveBillingChargeConfiguration());
         modelBuilder.ApplyConfiguration(new FiscalArchiveBillingEventConfiguration());
@@ -1604,10 +1429,6 @@ public class PosDbContext : DbContext
 
         ApplyTenantQueryFilters(modelBuilder);
     }
-
-
-
-
 
     private void ApplyTenantQueryFilters(ModelBuilder modelBuilder)
     {

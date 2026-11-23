@@ -14,8 +14,6 @@ public class StoreInventoryClientService : IStoreInventoryClientService
         _cache = cache;
     }
 
-
-
     private static readonly QueryOptions InventoryOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(1),

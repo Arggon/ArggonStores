@@ -1,12 +1,10 @@
 namespace ArggonStores.Domain.Abstractions;
 
-
 public record MarketplacePaginatedResult
 {
     public List<MarketplaceSearchQueryItem> Items { get; init; } = [];
     public int TotalCount { get; init; }
 }
-
 
 public record MarketplaceSearchQueryItem
 {
@@ -16,7 +14,6 @@ public record MarketplaceSearchQueryItem
     public string UnitType { get; init; } = string.Empty;
     public List<MarketplaceStoreQueryItem> Stores { get; init; } = [];
 }
-
 
 public record MarketplaceStoreQueryItem
 {

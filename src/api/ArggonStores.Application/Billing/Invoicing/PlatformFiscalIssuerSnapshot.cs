@@ -1,9 +1,5 @@
 namespace ArggonStores.Application.Billing.Invoicing;
 
-
-
-
-
 public sealed record PlatformFiscalIssuerSnapshot(
     Guid Id,
     string Code,
@@ -21,7 +17,6 @@ public sealed record PlatformFiscalIssuerSnapshot(
     string? KeyVaultCertVersion,
     bool IsActive)
 {
-
     public int ActivePointOfSale =>
         IssuingMode == PlatformIssuingMode.AutomatedRece
             ? AutomatedRecePointOfSale

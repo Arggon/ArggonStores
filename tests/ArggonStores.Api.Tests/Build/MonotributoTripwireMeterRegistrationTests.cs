@@ -3,7 +3,6 @@ using ArggonStores.Shared.Billing;
 
 namespace ArggonStores.Tests.Build;
 
-
 public class MonotributoTripwireMeterRegistrationTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(

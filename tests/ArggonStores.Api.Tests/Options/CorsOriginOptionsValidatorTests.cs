@@ -6,8 +6,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.ApiOptions;
 
-
-
 public class CorsOriginOptionsValidatorTests
 {
     private static ValidateOptionsResult Validate(string environment, params string[] origins) =>

@@ -1,10 +1,5 @@
 namespace ArggonStores.Domain.Exceptions;
 
-
-
-
-
-
 public class DuplicateProviderPaymentException : Exception
 {
     public DuplicateProviderPaymentException(string? providerPaymentId, Exception? innerException = null)

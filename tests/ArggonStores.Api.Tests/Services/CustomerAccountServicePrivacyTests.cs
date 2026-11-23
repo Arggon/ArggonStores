@@ -11,10 +11,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
 public class CustomerAccountServicePrivacyTests
 {
     private readonly Mock<ICustomerRepository> _customers = new();

@@ -183,7 +183,6 @@ public class StoreSubscriptionDomainTests
     [Fact]
     public void T_sub_7b_StartRetention_DoesNotFlipIsActive_Contract()
     {
-
         var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
         sub.EnterAwaitingPaymentMethodEndOfTrial(Now.AddMonths(3));
         sub.EnterReadOnly(Now.AddMonths(3).AddDays(7));

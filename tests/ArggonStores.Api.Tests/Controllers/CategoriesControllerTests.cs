@@ -20,7 +20,6 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
     private HttpClient _cashierClient = null!;
     private HttpClient _managerClient = null!;
 
-
     private static readonly Guid _rootCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000001");
     private static readonly Guid _subCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000002");
     private static readonly Guid _emptyRootId = Guid.Parse("f0000000-0000-0000-0000-000000000003");
@@ -154,7 +153,6 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
     }
 
 
-
     [Fact]
     public async Task PostCategory_DuplicateSiblingName_Returns409_WithStableCode()
     {
@@ -165,7 +163,6 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal(CategoryErrorCodes.DuplicateName, await ReadErrorCodeAsync(response));
-
         Assert.Equal(before, await ListCategoryNamesAsync());
     }
 
@@ -199,8 +196,6 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
     [Fact]
     public async Task PostCategory_SameNameUnderDifferentParent_IsAllowed()
     {
-
-
         var request = new CreateCategoryRequest { Name = "Dairy", ParentCategoryId = _emptyRootId };
 
         var response = await _managerClient.PostAsJsonAsync("/api/categories", request);
@@ -286,8 +281,6 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
     [Fact]
     public async Task PutCategory_MoveUnderDifferentParentKeepingItsName_Returns200()
     {
-
-
         var request = new UpdateCategoryRequest { Name = "Dairy", ParentCategoryId = _emptyRootId };
 
         var response = await _managerClient.PutAsJsonAsync($"/api/categories/{_subCategoryId}", request);

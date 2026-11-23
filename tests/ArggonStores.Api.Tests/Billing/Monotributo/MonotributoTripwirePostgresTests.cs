@@ -16,10 +16,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Billing.Monotributo;
 
-
-
-
-
 public sealed class MonotributoTripwirePostgresTests
     : IClassFixture<PostgreSqlDatabaseFixture<MonotributoTripwirePostgresTests>>
 {
@@ -51,7 +47,6 @@ public sealed class MonotributoTripwirePostgresTests
                 db, storeId, subId, chargeId, hookId, pay, prodIssuer.Id, "Production",
                 10_000m, new DateOnly(2026, 6, 1), now, cbteTipo: 11, cbteNro: 1);
             invId = inv.Id;
-
 
             var (_, charge2, hook2, pay2) = await SeedSubChargeHookAsync(db, storeId, now, 5_000m, suffix: "b");
             await SeedAuthorizedInvoiceAsync(
@@ -86,7 +81,6 @@ public sealed class MonotributoTripwirePostgresTests
         var tenant = NewTenant();
         await using var db = _fixture.CreateContext(tenant);
         var (prodIssuer, homoIssuer) = await SeedIssuersAsync(db, tenant, now);
-
 
         PlatformFiscalIssuer otherIssuer;
         using (tenant.RunAsPlatform("seed-other-issuer"))
@@ -151,7 +145,6 @@ public sealed class MonotributoTripwirePostgresTests
 
         using (tenant.RunAs(storeId, "seed-anniv"))
         {
-
             for (var i = 0; i <= 12; i++)
             {
                 var fch = new DateOnly(2025, 11, 9).AddMonths(i);
@@ -244,7 +237,6 @@ public sealed class MonotributoTripwirePostgresTests
 
         await AssertCheckViolationAsync(conn, sql, "recategorization", "watch", 1m, 1m, 0.1m, 0.5m);
 
-
         await using (var cmd = new NpgsqlCommand(sql, conn))
         {
             cmd.Parameters.AddWithValue("id", Guid.NewGuid());
@@ -265,7 +257,6 @@ public sealed class MonotributoTripwirePostgresTests
         var now = DateTime.UtcNow;
         var tenant = NewTenant();
         await using var db = _fixture.CreateContext(tenant);
-
 
         var b0 = await db.SubscriptionPlans.AsNoTracking()
             .SingleAsync(p => p.Id == SubscriptionPlan.SeedIds.B0);
@@ -305,7 +296,6 @@ public sealed class MonotributoTripwirePostgresTests
                     sub.ActivateFromTrialWithPeriod(now.AddDays(-30), now.AddDays(-30), now.AddDays(335));
                     sub.CancelFromMercadoPago(now);
                 }
-
                 await db.SaveChangesAsync();
                 return storeId;
             }
@@ -326,7 +316,6 @@ public sealed class MonotributoTripwirePostgresTests
                 Options.Create(new BillingOptions { PastDueGraceDays = 10 }),
                 new FakeTime(now));
             var mrr = await q.SumPayingMrrArsAsync();
-
             Assert.Equal(decimal.Round(b0.AmountArs * 2m, 2), mrr);
         }
     }
@@ -613,8 +602,6 @@ public sealed class MonotributoTripwirePostgresTests
                 await db.SaveChangesAsync();
             }
         }
-
-
 
         await SeedPastDue(TimeSpan.FromDays(10) - TimeSpan.FromHours(1), "g9");
         await SeedPastDue(TimeSpan.FromDays(10), "g10");

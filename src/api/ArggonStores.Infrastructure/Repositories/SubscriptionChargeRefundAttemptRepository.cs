@@ -82,7 +82,6 @@ public sealed class SubscriptionChargeRefundAttemptRepository : ISubscriptionCha
         if (take <= 0)
             return Array.Empty<SubscriptionChargeRefundAttempt>();
 
-
         var open = new[]
         {
             SubscriptionChargeRefundAttemptStatus.Pending,

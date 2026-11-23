@@ -11,13 +11,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
-
-
-
-
-
-
-
 [ApiController]
 [Route("api/billing/receptor")]
 [Authorize(Roles = "Manager")]
@@ -32,7 +25,6 @@ public sealed class BillingReceptorController : ControllerBase
         _receptor = receptor;
         _billing = billing.Value;
     }
-
 
     [HttpGet("condition-options")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]

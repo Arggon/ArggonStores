@@ -2,10 +2,6 @@ using System.Globalization;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
 [Collection(nameof(CultureSensitiveCollection))]
 public class FormattingCurrencyTest
 {
@@ -32,7 +28,6 @@ public class FormattingCurrencyTest
     [Fact]
     public void FormatMoney_WithSymbol_KeepsArgentineGroupedTwoDecimals_UnderAnyCulture()
     {
-
         var original = CultureInfo.CurrentCulture;
         try
         {

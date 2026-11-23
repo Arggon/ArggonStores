@@ -3,16 +3,9 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
-
-
-
 public sealed class PlatformAdminRequirement : IAuthorizationRequirement
 {
 }
-
-
-
-
 
 public sealed class PlatformAdminAuthorizationHandler : AuthorizationHandler<PlatformAdminRequirement>
 {
@@ -35,13 +28,11 @@ public sealed class PlatformAdminAuthorizationHandler : AuthorizationHandler<Pla
         if (user?.Identity?.IsAuthenticated != true)
             return Task.CompletedTask;
 
-
         var adminIdentity = user.Identities.FirstOrDefault(i =>
             i.IsAuthenticated &&
             string.Equals(i.AuthenticationType, PlatformAdminAuthDefaults.AuthenticationScheme, StringComparison.Ordinal));
         if (adminIdentity is null)
             return Task.CompletedTask;
-
 
         if (user.FindFirst("StoreId") is not null || adminIdentity.FindFirst("StoreId") is not null)
             return Task.CompletedTask;

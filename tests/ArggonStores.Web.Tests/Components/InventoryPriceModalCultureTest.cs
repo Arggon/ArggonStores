@@ -6,17 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
-
 [Collection(nameof(CultureSensitiveCollection))]
 public class InventoryPriceModalCultureTest : BunitContext
 {
@@ -91,8 +80,6 @@ public class InventoryPriceModalCultureTest : BunitContext
         TestCultureScope.Run("es-AR", () =>
         {
             var cut = RenderModal(price: 10m);
-
-
 
             cut.Find("input[type='number']").Input("1,5");
             Save(cut);

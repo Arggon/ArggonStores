@@ -4,12 +4,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Data;
 
-
-
-
-
-
-
 public class WebhookEventUniqueIndexTests : IClassFixture<PostgreSqlDatabaseFixture<WebhookEventUniqueIndexTests>>
 {
     private readonly PostgreSqlDatabaseFixture<WebhookEventUniqueIndexTests> _fixture;
@@ -87,7 +81,6 @@ public class WebhookEventUniqueIndexTests : IClassFixture<PostgreSqlDatabaseFixt
 
         Assert.Equal(2, stored.Count);
     }
-
 
 
     private static WebhookEvent NewWebhookEvent(string providerReference, Guid? storeId = null) =>

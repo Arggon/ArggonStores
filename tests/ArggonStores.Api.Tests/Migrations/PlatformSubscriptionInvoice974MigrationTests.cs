@@ -10,7 +10,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
 [RequiresUnmigratedDatabase]
 public class PlatformSubscriptionInvoice974MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<PlatformSubscriptionInvoice974MigrationTests>>
@@ -161,7 +160,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
             issuingMode: "ManualComprobantesEnLinea",
             utcNow: now,
             isActive: false);
-
         using (tenant.RunAsPlatform("test-974-issuer-seed"))
         {
             ctx.PlatformFiscalIssuers.Add(issuer);
@@ -204,7 +202,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
             ctx.PlatformSubscriptionInvoices.Add(invA);
             await ctx.SaveChangesAsync();
 
-
             invA.MarkRejected("R", "rejected-for-test", now);
             ctx.PlatformSubscriptionInvoiceAttempts.Add(PlatformSubscriptionInvoiceAttempt.Create(
                 storeId, invA.Id, PlatformSubscriptionInvoiceAttempt.BuildAttemptKey(1001, "issue", 1), 1001,
@@ -214,7 +211,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
             await ctx.SaveChangesAsync();
             Assert.Null(invA.CbteNro);
             Assert.Equal(PlatformSubscriptionInvoiceStatus.Rejected, invA.Status);
-
 
             var invB = PlatformSubscriptionInvoice.CreatePending(
                 storeId, subId, chargeBId, hookBId, payB, issuer.Id, "Homologacion",
@@ -780,7 +776,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
 
-
         await using (var cmd = new NpgsqlCommand(
             """UPDATE "PlatformSubscriptionInvoices" SET "CbteNro" = NULL WHERE "Id" = @id;""",
             conn))
@@ -789,7 +784,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
             var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
             Assert.Equal("27000", ex.SqlState);
         }
-
 
         await using (var cmd = new NpgsqlCommand(
             """
@@ -805,7 +799,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
             Assert.Equal(1, await cmd.ExecuteNonQueryAsync());
         }
 
-
         await using (var cmd = new NpgsqlCommand(
             """UPDATE "PlatformSubscriptionInvoices" SET "Observations" = 'nope' WHERE "Id" = @id;""",
             conn))
@@ -814,7 +807,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
             var ex = await Assert.ThrowsAsync<PostgresException>(async () => await cmd.ExecuteNonQueryAsync());
             Assert.Equal("27000", ex.SqlState);
         }
-
 
         await using (var cmd = new NpgsqlCommand(
             """UPDATE "PlatformSubscriptionInvoices" SET "AmountArs" = 1 WHERE "Id" = @id;""",
@@ -883,7 +875,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
             inv.AssignNumber(11, 11, 8118, now);
             inv.MarkUnknown("timeout", now);
             inv.RecordFeCompConsultar("<consultar-auth/>", now);
-
             ctx.PlatformSubscriptionInvoices.Add(inv);
             await ctx.SaveChangesAsync();
             invoiceId = inv.Id;
@@ -1332,11 +1323,9 @@ public class PlatformSubscriptionInvoice974MigrationTests
             await ctx.SaveChangesAsync();
             invoiceId = inv.Id;
 
-
             inv.MarkRejected("never-received", "arca never saw it", now);
             var ex = await Assert.ThrowsAsync<DbUpdateException>(() => ctx.SaveChangesAsync());
             Assert.Contains("attempt", (ex.InnerException?.Message ?? ex.Message), StringComparison.OrdinalIgnoreCase);
-
 
             ctx.ChangeTracker.Clear();
             using (tenant.RunAs(storeId, "test-974-ra-retry"))
@@ -1615,7 +1604,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
             ctx.PlatformSubscriptionInvoices.Add(inv);
             await ctx.SaveChangesAsync();
 
-
             inv.MarkRejected("never-received", "mismatch", now);
             ctx.PlatformSubscriptionInvoiceAttempts.Add(PlatformSubscriptionInvoiceAttempt.Create(
                 storeId, inv.Id, PlatformSubscriptionInvoiceAttempt.BuildAttemptKey(9999, "consult", 1), 9999,
@@ -1727,7 +1715,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
     [Fact]
     public async Task AttemptTables_BlockUpdateAndTruncate_AppendOnly()
     {
-
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
 
@@ -1759,7 +1746,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
                 Assert.Contains("TRUNCATE", ex.MessageText, StringComparison.OrdinalIgnoreCase);
             }
         }
-
 
         var storeId = Guid.NewGuid();
         var invoiceId = Guid.NewGuid();
@@ -1816,7 +1802,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
     [Fact]
     public async Task PurgeExpired_RejectsAsOfAfterArtToday_InvoiceAndCreditNote()
     {
-
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
         var storeId = Guid.NewGuid();
@@ -1854,7 +1839,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
     [Fact]
     public async Task PurgeExpired_RejectsNullAsOf_InvoiceAndCreditNote()
     {
-
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
         var storeId = Guid.NewGuid();
@@ -1887,7 +1871,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
     [Fact]
     public async Task PurgeExpired_AllowsAsOfEqualToArtToday_InvoiceAndCreditNote()
     {
-
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
         var storeId = Guid.NewGuid();
@@ -1997,7 +1980,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
                 await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
                 await conn.OpenAsync();
                 await using var tx = await conn.BeginTransactionAsync();
-
                 await using (var lockCmd = new NpgsqlCommand(
                     """SELECT 1 FROM "PlatformSubscriptionInvoices" WHERE "Id" = @id FOR UPDATE;""",
                     conn))
@@ -2145,7 +2127,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
             Assert.Equal(70m, (decimal)(await cmd.ExecuteScalarAsync())!);
         }
 
-
         await using (var cmd = new NpgsqlCommand(
             """
             INSERT INTO "PlatformSubscriptionCreditNotes" (
@@ -2194,7 +2175,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
     [Fact]
     public async Task Unknown974_Architect_M6a_NonRejectedNullOut_Blocked_InvoiceAndCreditNote()
     {
-
         var now = DateTime.UtcNow;
         var fyEnd = new DateOnly(now.Year, 12, 31);
         var retain = FiscalArchiveGuards.ComputeRetainUntil(fyEnd, 10);
@@ -2268,7 +2248,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
 
-
         await using (var tx = await conn.BeginTransactionAsync())
         {
             await using (var ins = new NpgsqlCommand(
@@ -2297,13 +2276,11 @@ public class PlatformSubscriptionInvoice974MigrationTests
             {
                 upd.Parameters.AddWithValue("id", creditNoteId);
                 var ex = await Assert.ThrowsAsync<PostgresException>(() => upd.ExecuteNonQueryAsync());
-
                 Assert.True(ex.SqlState is "23514" or "27000", ex.SqlState);
             }
 
             await tx.RollbackAsync();
         }
-
 
         using (tenant.RunAs(storeId, "test-974-m6a-inv"))
         {
@@ -2425,20 +2402,16 @@ public class PlatformSubscriptionInvoice974MigrationTests
             await ctx.SaveChangesAsync();
             invoiceId = inv.Id;
 
-
             ctx.PlatformSubscriptionInvoiceAttempts.Add(PlatformSubscriptionInvoiceAttempt.Create(
                 storeId, invoiceId, PlatformSubscriptionInvoiceAttempt.BuildAttemptKey(6201, "consult", 1), 6201,
                 PlatformSubscriptionInvoiceAttemptOutcome.NeverReceivedReleased,
                 PlatformSubscriptionInvoiceAttemptReason.NeverReceived,
                 fyEnd, retain, now, consultResponseXml: "<not-found/>"));
             await ctx.SaveChangesAsync();
-
         }
-
 
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
-
 
         await using (var tx = await conn.BeginTransactionAsync())
         {
@@ -2517,7 +2490,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
     [Fact]
     public async Task Unknown974_Reviewer_L2_ReleaseInsideSavepoint_SucceedsWithCreatedXactId()
     {
-
         var now = DateTime.UtcNow;
         var fyEnd = new DateOnly(now.Year, 12, 31);
         var retain = FiscalArchiveGuards.ComputeRetainUntil(fyEnd, 10);
@@ -2608,7 +2580,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
             """, conn, (NpgsqlTransaction)tx))
         {
             upd.Parameters.AddWithValue("id", invoiceId);
-
             Assert.Equal(1, await upd.ExecuteNonQueryAsync());
         }
 
@@ -2723,8 +2694,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
     [Fact]
     public async Task PurgeExpired_RequiresMatchingStoreGuc_InvoiceAndCreditNote()
     {
-
-
         var storeId = Guid.NewGuid();
         foreach (var fn in new[]
                  {
@@ -2774,7 +2743,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
     [Fact]
     public async Task PurgeExpired_WithMatchingGuc_DeletesOnlyExpiredNonLegalHoldRows()
     {
-
         var (storeId, invoiceId) = await SeedExpiredInvoiceAttemptsAsync();
         var (otherStoreId, otherInvoiceId) = await SeedExpiredInvoiceAttemptsAsync();
 
@@ -2792,7 +2760,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
             Assert.Equal(1L, remaining);
             Assert.Equal(1L, await ScalarAsync<long>(conn,
                 $"""SELECT count(*) FROM public."PlatformSubscriptionInvoiceAttempts" WHERE "InvoiceId" = '{invoiceId}'::uuid AND "LegalHold";"""));
-
             Assert.Equal(2L, await ScalarAsync<long>(conn,
                 $"""SELECT count(*) FROM public."PlatformSubscriptionInvoiceAttempts" WHERE "InvoiceId" = '{otherInvoiceId}'::uuid;"""));
             Assert.True(otherStoreId != storeId);
@@ -2806,8 +2773,6 @@ public class PlatformSubscriptionInvoice974MigrationTests
     [Fact]
     public async Task Unknown974_Architect_H10_PgCurrentXactIdCast_WorksOnTestImage()
     {
-
-
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
         await using (var ver = new NpgsqlCommand("SHOW server_version_num;", conn))

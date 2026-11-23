@@ -36,7 +36,6 @@ public class PaginationTests
         Assert.Equal(20, pageSize);
     }
 
-
     [Theory]
     [InlineData(2147483647)]
     [InlineData(999999)]

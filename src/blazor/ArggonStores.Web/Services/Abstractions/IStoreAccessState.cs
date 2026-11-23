@@ -14,31 +14,17 @@ public interface IStoreAccessState
     bool CanExport { get; }
     bool ShowAccessBanner { get; }
     string BannerText { get; }
-
     string BannerIcon { get; }
-
     string BannerSeverity { get; }
-
     string BannerRole { get; }
-
     string BillingCtaHref { get; }
     string BillingCtaLabel { get; }
-
-
-
-
 
     event Action? OnChange;
 
     Task EnsureLoadedAsync(CancellationToken cancellationToken = default);
 
-
     void Invalidate();
-
-
-
-
-
 
     Task RefreshAfterAccessDeniedAsync(CancellationToken cancellationToken = default);
 }

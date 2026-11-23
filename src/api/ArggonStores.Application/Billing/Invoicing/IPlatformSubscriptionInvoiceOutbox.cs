@@ -1,27 +1,10 @@
 namespace ArggonStores.Application.Billing.Invoicing;
 
-
-
-
-
 public interface IPlatformSubscriptionInvoiceOutbox
 {
-
-
-
-
-
     Task<IReadOnlyList<PlatformSubscriptionInvoiceHookClaim>> ClaimPendingAsync(
         int maxCount,
         CancellationToken cancellationToken = default);
-
-
-
-
-
-
-
-
 
     Task<DateTime?> RenewLeaseAsync(
         Guid hookId,
@@ -38,13 +21,6 @@ public interface IPlatformSubscriptionInvoiceOutbox
         string errorCode,
         CancellationToken cancellationToken = default);
 
-
-
-
-
-
-
-
     Task<bool> MarkNeedsReceptorAsync(
         Guid hookId,
         Guid storeId,
@@ -52,18 +28,10 @@ public interface IPlatformSubscriptionInvoiceOutbox
         DateTime renewedLeaseUntilUtc,
         CancellationToken cancellationToken = default);
 
-
-
-
-
-
-
-
     Task<IReadOnlyList<PlatformSubscriptionInvoiceSlaBreach>> ListPendingSlaBreachesAsync(
         TimeSpan sla,
         DateTime utcNow,
         CancellationToken cancellationToken = default);
-
 
     public const int SlaBreachLimit = 200;
 }

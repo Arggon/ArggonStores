@@ -6,12 +6,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
 public class StorefrontCartSyncErrorTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -24,8 +18,6 @@ public class StorefrontCartSyncErrorTest : BunitContext
 
     public StorefrontCartSyncErrorTest()
     {
-
-
         _cartState = CreateCartState(
             _trackedItems,
             CartStateMockOptions.RemoveItemSemantics,
@@ -36,13 +28,10 @@ public class StorefrontCartSyncErrorTest : BunitContext
             .Callback(() =>
             {
                 _syncCartCalls++;
-
                 _cartError = null;
                 _cartState.Raise(c => c.OnChange += null);
             })
             .Returns(Task.CompletedTask);
-
-
 
         _cartState.Setup(c => c.UpdateQuantity(It.IsAny<Guid>(), It.IsAny<decimal>()))
             .Callback<Guid, decimal>((productId, quantity) =>
@@ -155,7 +144,6 @@ public class StorefrontCartSyncErrorTest : BunitContext
             Assert.Contains($"cart-line-error-{item.ProductId}", cut.Markup));
 
         Assert.DoesNotContain($"cart-error-adjust-{item.ProductId}", cut.Markup);
-
         cut.Find($"button[data-testid='cart-error-remove-{item.ProductId}']").Click();
         cut.WaitForAssertion(() =>
             _cartState.Verify(c => c.RemoveItem(item.ProductId), Times.Once));
@@ -185,8 +173,6 @@ public class StorefrontCartSyncErrorTest : BunitContext
     public void LineError_OtherLinesRemainEditable_AndErrorPersists()
     {
         var errored = MakeItem(name: "Manzanas");
-
-
         var other = MakeItem(name: "Pan", price: 5m, quantity: 2, unitType: CartItem.UnitTypeUnit, stock: 10m);
         var cut = RenderWithItems(errored, other);
         _lineErrors[errored.ProductId] = InsufficientStock();
@@ -195,13 +181,11 @@ public class StorefrontCartSyncErrorTest : BunitContext
         cut.WaitForAssertion(() =>
             Assert.Contains($"cart-line-error-{errored.ProductId}", cut.Markup));
 
-
         cut.Find($"div[data-testid='cart-line-{other.ProductId}'] button[aria-label='Aumentar cantidad']").Click();
 
         cut.WaitForAssertion(() =>
         {
             _cartState.Verify(c => c.UpdateQuantity(other.ProductId, 3m), Times.Once);
-
             Assert.Contains($"cart-line-error-{errored.ProductId}", cut.Markup);
             Assert.Single(_lineErrors, e => e.Key == errored.ProductId);
         });
@@ -253,9 +237,6 @@ public class StorefrontCartSyncErrorTest : BunitContext
             Assert.Contains("No hay suficiente stock", alert.TextContent);
         });
     }
-
-
-
 
     [Fact]
     public void CartLevelError_RendersBannerWithRetry_AboveLineList()

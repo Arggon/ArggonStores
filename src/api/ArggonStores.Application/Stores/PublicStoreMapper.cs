@@ -3,14 +3,6 @@ using ArggonStores.Shared.Store;
 
 namespace ArggonStores.Application.Stores;
 
-
-
-
-
-
-
-
-
 public static class PublicStoreMapper
 {
     public static PublicStoreDto ToPublicStoreDto(
@@ -34,22 +26,10 @@ public static class PublicStoreMapper
             Latitude = store.Latitude,
             Longitude = store.Longitude,
             Subdomain = store.Subdomain,
-
-
-
             LegalName = string.IsNullOrWhiteSpace(store.LegalName) ? null : store.LegalName.Trim(),
             Cuit = string.IsNullOrWhiteSpace(store.Cuit) ? null : store.Cuit.Trim(),
-
-
-
             CurrencySymbol = posSettings.CurrencySymbol.Trim(),
             CurrencyCode = posSettings.CurrencyCode.Trim(),
-
-
-
-
-
-
             DeliveryEnabled = storeSettings?.DeliveryEnabled ?? true,
             MercadoPagoEnabled = storeSettings is null
                 || (storeSettings.MercadoPagoEnabled == true && storeSettings.MercadoPagoConfigured)

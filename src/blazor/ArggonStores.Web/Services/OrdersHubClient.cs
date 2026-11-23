@@ -4,17 +4,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
-
-
-
 public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
 {
     private const int MaxInitialConnectAttempts = 5;
@@ -35,7 +24,6 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
         : this(authState, Task.Delay, hubUrl => BuildConnection(authState, hubUrl))
     {
     }
-
 
     internal OrdersHubClient(
         IAuthState authState,
@@ -69,8 +57,6 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
             _connection.Closed += OnConnectionClosed;
         }
 
-
-
         if (Interlocked.CompareExchange(ref _startLoopActive, 1, 0) != 0)
         {
             return;
@@ -96,9 +82,6 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
                         && !initialCts.IsCancellationRequested
                         && ex is not OperationCanceledException)
                 {
-
-
-
                     TransitionTo(HubConnectionState.Reconnecting);
                     await _delay(InitialRetryDelay(attempt), initialCts.Token);
                 }
@@ -106,8 +89,6 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
         }
         catch (OperationCanceledException) when (initialCts.IsCancellationRequested || ct.IsCancellationRequested)
         {
-
-
             TransitionTo(HubConnectionState.Disconnected);
         }
         catch (Exception)
@@ -117,8 +98,6 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
         }
         finally
         {
-
-
             if (ReferenceEquals(_startCts, initialCts))
             {
                 _startCts = null;
@@ -130,10 +109,6 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
 
     public async Task StopAsync(CancellationToken ct = default)
     {
-
-
-
-
         Volatile.Read(ref _startCts)?.Cancel();
 
         if (_connection != null)
@@ -158,8 +133,6 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
         }
     }
 
-
-
     private static TimeSpan InitialRetryDelay(int failedAttempt)
     {
         var delayMs = Math.Min(1000 * Math.Pow(2, failedAttempt - 1), MaxReconnectDelay.TotalMilliseconds);
@@ -168,13 +141,6 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
 
     private static HubConnection BuildConnection(IAuthState authState, string hubUrl)
     {
-
-
-
-
-
-
-
         return new HubConnectionBuilder()
             .WithUrl(hubUrl, HttpTransportType.ServerSentEvents | HttpTransportType.LongPolling, options =>
             {
@@ -199,7 +165,6 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
 
     private Task OnConnectionClosed(Exception? _)
     {
-
         TransitionTo(HubConnectionState.Disconnected);
         return Task.CompletedTask;
     }
@@ -213,7 +178,6 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
             _state = state;
             handlers = StateChanged;
         }
-
 
         handlers?.Invoke();
     }

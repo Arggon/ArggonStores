@@ -1,15 +1,5 @@
 #!/usr/bin/env bash
-
-
-
-
-
 set -uo pipefail
-
-
-
-
-
 if [ -z "${ADO_SAFE_HARNESS_CHILD:-}" ]; then
   _ado_f=(); [[ $- == *e* ]] && _ado_f+=(-e); [ -o pipefail ] && _ado_f+=(-o pipefail)
   _ado_cap="$(mktemp)"
@@ -28,7 +18,6 @@ pass=0; fail=0; pending=0
 ok() { pass=$((pass+1)); echo "ok   $1"; }
 ko() { fail=$((fail+1)); echo "FAIL $1"; }
 const() { sed -n "s/^$1='\([^']*\)'.*/\1/p" "$W"; }
-
 for pair in CAR_SHA:scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql \
             SCAN_SHA:scripts/deploy/lib/dayc-scan.sh \
             VALIDATE_SHA:scripts/db/dayc/validate-prechecks.sql \
@@ -52,9 +41,6 @@ for pin in scripts/db/dayc/*.sha256; do
   (cd "$ROOT" && [ "$(grep -c '' "$pin")" = 1 ] && grep -qxE "[0-9a-f]{64}  ${pin%.sha256}\.sql" "$pin" && sha256sum -c --status "$pin") \
     && ok "$pin is one line naming its own path and matches" || ko "$pin"
 done
-
-
-
 if grep -Eq '(FROM|JOIN)[[:space:]]+"(Products|Categories|StoreProducts)"' "$ROOT/scripts/db/dayc/rd8-catalog-preview.sql"; then
   ko "rd8-catalog-preview.sql has an unqualified relation (depends on session search_path)"
 elif grep -qF 'FROM public."StoreProducts"' "$ROOT/scripts/db/dayc/rd8-catalog-preview.sql" \
@@ -64,13 +50,7 @@ elif grep -qF 'FROM public."StoreProducts"' "$ROOT/scripts/db/dayc/rd8-catalog-p
 else
   ko "rd8-catalog-preview.sql public. qualification is incomplete"
 fi
-
 [ "$(const PINNED_VALIDATE_SHA)" = d63c482adf0f049244658a29f9d95f7d1fbf34393d09cf6b71ffdcbe406c0d5e ] && ok "validate-prechecks.sql is the 2135 kit manifest line 96 file (d63c482a)" || ko "validate sha is not d63c482a"
-
-
-
-
-
 for lit in PINNED_POST_SHA:60defbf74ecbede363099aeccb5bf3b72247c2b6007759be783abd18f8e58fe7 \
            PINNED_CAR_SHA:fa3c6c862ebd8fa044fed26cef9d9fb7c839de0cca767da2f42a734602990e91 \
            PINNED_D3_EXACT_SHA:fefa7021bee89f8824433f486568e5fad205d46063ba620eda405581d0a32895 \
@@ -79,9 +59,6 @@ for lit in PINNED_POST_SHA:60defbf74ecbede363099aeccb5bf3b72247c2b6007759be783ab
            PINNED_RD8_SHA:ef935ff1efece83afb12d4d3b9b56f026ecf9ca1f5d37762310171d9df1fea32; do
   [ "$(const "${lit%%:*}")" = "${lit#*:}" ] && ok "${lit%%:*} is the approved literal ${lit#*:}" || ko "${lit%%:*} is not the approved ${lit#*:}"
 done
-
-
-
 W3T_ARCH="$ROOT/scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.sql"
 if [ -f "$W3T_ARCH" ] && [ "$(sha256sum "$W3T_ARCH" | cut -d' ' -f1)" = 76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c ] \
    && grep -qx '76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c  scripts/db/dayc/w3t-verify-1036.sql' "$ROOT/scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.sha256" \

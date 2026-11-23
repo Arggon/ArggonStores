@@ -61,8 +61,6 @@ public class StoreProductRepository : Repository<StoreProduct>, IStoreProductRep
         if (productIds.Count == 0)
             return [];
 
-
-
         return await _context.StoreProducts
             .Where(sp => sp.StoreId == storeId && productIds.Contains(sp.ProductId))
             .ToListAsync(cancellationToken);

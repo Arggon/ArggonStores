@@ -22,16 +22,10 @@
     private string SafeBajaHref => AllowlistedOrDefault(BajaHref, DefaultBajaHref);
     private string SafeArrepHref => AllowlistedOrDefault(ArrepHref, DefaultArrepHref);
 
-
-
-
-
-
     internal static string AllowlistedOrDefault(string? value, string fallback)
     {
         if (string.IsNullOrWhiteSpace(value))
             return fallback;
-
 
         if (value == DefaultBajaHref || value == DefaultArrepHref)
             return value;

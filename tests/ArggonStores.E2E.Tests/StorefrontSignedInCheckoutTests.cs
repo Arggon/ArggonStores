@@ -3,13 +3,6 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
-
-
 [Trait("Category", "E2E")]
 public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -25,8 +18,6 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
 
         await RegisterCustomerAsync(email, timeout);
 
-
-
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + $"/storefront/{StoreSubdomain}");
         await WaitForBlazorInteractiveAsync();
 
@@ -41,10 +32,7 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
         await Page.GetByTestId("checkout-open").ClickAsync();
 
         await Expect(Page.GetByTestId("checkout-form")).ToBeVisibleAsync(new() { Timeout = timeout });
-
-
         await Expect(Page.GetByTestId("address-selector")).ToBeVisibleAsync(new() { Timeout = timeout });
-
 
         await Page.GetByTestId("checkout-fulfillment").SelectOptionAsync("Pickup");
 
@@ -53,16 +41,10 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
             new() { Timeout = timeout });
         await Page.GetByTestId("checkout-confirm").ClickAsync();
         var orderResponse = await orderPosted;
-
-
-
-
-
         Assert.True(orderResponse.Ok, $"POST /api/storefront/orders failed: {orderResponse.Status}: {await orderResponse.TextAsync()}");
 
         var orderId = await ReadOrderIdAsync(orderResponse);
         await Expect(Page.GetByText("Pedido creado")).ToBeVisibleAsync(new() { Timeout = timeout });
-
 
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + "/account/orders");
         await WaitForBlazorInteractiveAsync();
@@ -73,11 +55,6 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
     [Fact]
     public async Task SignedInCustomer_OrderRow_OpensDetail_AndPayNowSurfacesServerOutcome()
     {
-
-
-
-
-
         await ConfigureApiBaseUrlAsync();
         var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
         var email = $"e2e-order-detail-{Guid.NewGuid():N}@example.com";
@@ -103,13 +80,11 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
             new() { Timeout = timeout });
         await Page.GetByTestId("checkout-confirm").ClickAsync();
         var orderResponse = await orderPosted;
-
         Assert.True(orderResponse.Ok, $"POST /api/storefront/orders failed: {orderResponse.Status}: {await orderResponse.TextAsync()}");
         var orderId = await ReadOrderIdAsync(orderResponse);
 
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + "/account/orders");
         await WaitForBlazorInteractiveAsync();
-
 
         var row = Page.GetByTestId($"order-row-{orderId}");
         await Expect(row).ToBeVisibleAsync(new() { Timeout = timeout });
@@ -119,13 +94,6 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
         await Expect(Page.GetByTestId("order-detail-page")).ToBeVisibleAsync(new() { Timeout = timeout });
         await Expect(Page.GetByTestId("order-detail-status")).ToContainTextAsync("Pendiente de pago", new() { Timeout = timeout });
         await Expect(Page.GetByTestId("order-detail-total")).ToBeVisibleAsync(new() { Timeout = timeout });
-
-
-
-
-
-
-
 
         await Expect(Page.GetByTestId("order-pay-now")).ToBeVisibleAsync(new() { Timeout = timeout });
         await ArmRouteAbortAsync("**/api/account/orders/*/payment-preference**");
@@ -145,7 +113,6 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
         await Page.GetByTestId("account-register-password").FillAsync(CustomerPassword);
         await Page.GetByTestId("account-register-password-confirm").FillAsync(CustomerPassword);
         await Page.GetByTestId("account-register-submit").ClickAsync();
-
 
         await Expect(Page.GetByTestId("account-profile-page")).ToBeVisibleAsync(new() { Timeout = timeout });
     }

@@ -35,7 +35,6 @@ public sealed class MonotributoTripwireEvaluatorTests
     [Fact]
     public void Tracks_AreIndependent_SameValueDifferentCaps()
     {
-
         var value = 9_000_000m;
         Assert.Equal(MonotributoTripwireLevel.Watch, MonotributoTripwireEvaluator.Classify(value, CapA));
         Assert.Equal(MonotributoTripwireLevel.None, MonotributoTripwireEvaluator.Classify(value, CapK));

@@ -2,10 +2,6 @@ using System.Xml.Linq;
 
 namespace ArggonStores.Tests.Emailing;
 
-
-
-
-
 public class AcsEmailArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(

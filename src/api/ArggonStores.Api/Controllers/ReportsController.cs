@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ArggonStores.Api.Controllers;
 
-
 [ApiController]
 [Route("api/reports")]
 [Authorize(Roles = "Manager")]
@@ -23,7 +22,6 @@ public class ReportsController : ControllerBase
         _service = service;
         _logger = logger;
     }
-
 
     [HttpGet]
     public async Task<ActionResult<StoreReportResponse>> Get([FromQuery] DateOnly? from, [FromQuery] DateOnly? to)

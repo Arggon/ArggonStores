@@ -2,12 +2,6 @@ using ArggonStores.Domain.Entities;
 
 namespace ArggonStores.Domain.Configuration;
 
-
-
-
-
-
-
 public sealed class MerchantAgreementOptions
 {
     public const string SectionName = "MerchantAgreement";
@@ -22,39 +16,7 @@ public sealed class MerchantAgreementOptions
     public string CheckboxLabelVersion { get; set; } = DefaultCheckboxLabelVersion;
     public string DefaultLocaleCode { get; set; } = DefaultLocale;
 
-
-
-
-
     public const string PublishedConfigKey = SectionName + ":" + nameof(Published);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     public bool Published { get; set; }
 

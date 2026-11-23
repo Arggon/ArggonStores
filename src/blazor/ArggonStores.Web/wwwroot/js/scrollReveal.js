@@ -1,10 +1,3 @@
-
-
-
-
-
-
-
 window.scrollReveal = {
     intoView(el) {
         if (!el) return;
@@ -15,13 +8,6 @@ window.scrollReveal = {
             block: 'start',
         });
     },
-
-
-
-
-
-
-
 
     toCartAside(id) {
         const el = document.getElementById(id);

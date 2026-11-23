@@ -2,16 +2,9 @@ using System.Globalization;
 
 namespace ArggonStores.Domain.Billing;
 
-
-
-
-
-
-
 public static class StoreNameSanitizer
 {
     public const int ForDocumentMaxLength = 120;
-
 
     public static string ForDocument(string? storeName, int maxLength = ForDocumentMaxLength)
     {
@@ -33,7 +26,6 @@ public static class StoreNameSanitizer
             var category = CharUnicodeInfo.GetUnicodeCategory(ch);
             if (category is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
                 continue;
-
             if (ch is '[' or ']' or '(' or ')' or '*')
                 continue;
             buffer[n++] = ch;

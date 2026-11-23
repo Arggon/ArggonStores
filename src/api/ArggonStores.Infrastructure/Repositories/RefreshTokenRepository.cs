@@ -51,9 +51,6 @@ public class RefreshTokenRepository : Repository<RefreshToken>, IRefreshTokenRep
             .Where(rt => rt.CustomerId == customerId)
             .ToListAsync(ct);
 
-
-
-
         var byHash = tokens.ToDictionary(rt => rt.TokenHash);
         var keepFamily = new HashSet<string>();
 

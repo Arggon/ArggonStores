@@ -2,20 +2,10 @@ using System.Text.Json;
 
 namespace ArggonStores.Web.Tests;
 
-
-
-
-
-
-
-
 public class StaticWebAppConfigTests
 {
     private static JsonElement LoadConfig()
     {
-
-
-
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ArggonStores.slnx")))
         {
@@ -44,17 +34,12 @@ public class StaticWebAppConfigTests
         var value = csp.GetString();
         Assert.False(string.IsNullOrWhiteSpace(value), "Content-Security-Policy must not be empty");
 
-
         Assert.Contains("default-src 'self'", value);
         Assert.Contains("script-src", value);
         Assert.Contains("'wasm-unsafe-eval'", value);
         Assert.Contains("https://sdk.mercadopago.com", value);
-
-
-
         Assert.Contains("https://http2.mlstatic.com", value);
         Assert.Contains("connect-src", value);
-
         var connectSrc = value!.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .Single(d => d.StartsWith("connect-src", StringComparison.Ordinal));
         Assert.DoesNotContain("https:", connectSrc.Replace("https://", string.Empty, StringComparison.Ordinal));
@@ -63,13 +48,6 @@ public class StaticWebAppConfigTests
     [Fact]
     public void ImgSrc_AllowsTheApiOriginsThatServeProductImages()
     {
-
-
-
-
-
-
-
         var config = LoadConfig();
         Assert.True(config.TryGetProperty("globalHeaders", out var globalHeaders));
         Assert.True(globalHeaders.TryGetProperty("Content-Security-Policy", out var csp));
@@ -78,11 +56,8 @@ public class StaticWebAppConfigTests
             .Single(d => d.StartsWith("img-src", StringComparison.Ordinal));
 
         Assert.Contains("https://api.arggonstores.com", imgSrc);
-
         Assert.Contains("https://*.azurecontainerapps.io", imgSrc);
-
         Assert.Contains("data:", imgSrc);
-
         Assert.DoesNotContain("https:", imgSrc.Replace("https://", string.Empty, StringComparison.Ordinal));
     }
 
@@ -114,9 +89,6 @@ public class StaticWebAppConfigTests
     [Fact]
     public void LegacyAccountLoginRoute_PermanentlyRedirectsToUnifiedLogin()
     {
-
-
-
         var config = LoadConfig();
         Assert.True(config.TryGetProperty("routes", out var routes), "routes array is missing");
 
@@ -137,11 +109,6 @@ public class StaticWebAppConfigTests
     [Fact]
     public void GlobalHeaders_DoNotDeclareHsts_EdgeEnforcesIt()
     {
-
-
-
-
-
         var config = LoadConfig();
         Assert.True(config.TryGetProperty("globalHeaders", out var globalHeaders));
         Assert.False(
@@ -152,8 +119,6 @@ public class StaticWebAppConfigTests
     [Fact]
     public void AcuerdoRoute_SendsXRobotsTagNoIndexWhileDraft()
     {
-
-
         var config = LoadConfig();
         Assert.True(config.TryGetProperty("routes", out var routes), "routes array is missing");
 

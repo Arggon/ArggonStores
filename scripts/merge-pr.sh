@@ -1,43 +1,11 @@
 #!/usr/bin/env bash
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 set -euo pipefail
 
 readonly CSS_BUNDLE_CHECK="css-bundle"
 readonly WEB_PATH_PREFIX="src/blazor/ArggonStores.Web/"
 readonly HARNESS_CHECK="merge-pr-harness"
 readonly MERGE_PR_SCRIPT="scripts/merge-pr.sh"
-
-
 
 usage() {
   awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
@@ -101,24 +69,11 @@ command -v gh >/dev/null 2>&1 || fail_env "'gh' not found in PATH"
 command -v jq >/dev/null 2>&1 || fail_env "'jq' not found in PATH (used to read the check rollup)"
 gh auth status >/dev/null 2>&1 || fail_env "gh is not authenticated (gh auth login)"
 
-
-
-
 pr_json="$(gh pr view "$pr" --json number,title,url,state,isDraft,baseRefName,headRefName,headRefOid,files ${repo:+--repo "$repo"})" \
   || fail_env "cannot read PR '$pr'"
 
-
-
-
-
-
-
-
-
-
 checks_stdout="$(mktemp)"
 checks_stderr="$(mktemp)"
-
 trap 'rm -f "$checks_stdout" "$checks_stderr"' EXIT
 
 checks_exit=0
@@ -128,7 +83,6 @@ checks_json="$(cat "$checks_stdout")"
 
 if [ "$checks_exit" -ne 0 ]; then
   if grep -q 'no checks reported' "$checks_stderr"; then
-
     checks_json='[]'
   else
     fail_env "could not read the check rollup of PR '${pr}' (gh pr checks exited ${checks_exit}) —
@@ -151,7 +105,6 @@ url="$(echo "$pr_json" | jq -r '.url')"
 touches_web="$(echo "$pr_json" | jq -r --arg p "$WEB_PATH_PREFIX" \
   '[.files[].path | select(startswith($p))] | length > 0')"
 
-
 touches_merge_gate="$(echo "$pr_json" | jq -r --arg p "$MERGE_PR_SCRIPT" \
   '[.files[].path | select(. == $p)] | length > 0')"
 
@@ -171,12 +124,8 @@ if [ "$is_draft" = "true" ]; then
   blocked "PR #${number} is still a draft."
 fi
 
-
 echo
 if [ "$(echo "$checks_json" | jq 'length')" -eq 0 ]; then
-
-
-
   echo "checks: NONE reported for this PR — merging with no CI verification."
   echo "  No workflow covers this branch (ArggonManager/docs/runbooks/merge-pr.md,"
   echo "  'Known limits'). Verified by hand that the diff needs no gate."
@@ -186,19 +135,12 @@ else
 fi
 echo
 
-
-
-
-
-
 check_bucket() {
   echo "$checks_json" | jq -r --arg n "$1" \
     '[.[] | select(.name == $n or (.name | endswith("(" + $n + ")")) or (.name | endswith(" " + $n + ")")))][0].bucket // empty'
 }
 
 not_passing="$(echo "$checks_json" | jq -r '[.[] | select(.bucket != "pass")] | .[] | "\(.bucket) \(.name)"')"
-
-
 failing="$(echo "$not_passing" | grep -vE '^(pending|skipping) ' || true)"
 pending="$(echo "$not_passing" | grep '^pending ' || true)"
 skipped="$(echo "$not_passing" | grep '^skipping ' || true)"
@@ -214,17 +156,10 @@ $(printf '  %s\n' "$failing")
 A red check is never merged (PR #514 shipped a stale Tailwind bundle this way)."
 fi
 if [ -n "$skipped" ]; then
-
-
   echo "note: skipped by their own job conditions (not failures):"
   printf '  %s\n' "$skipped"
   echo
 fi
-
-
-
-
-
 
 css_bucket="$(check_bucket "$CSS_BUNDLE_CHECK")"
 if [ "$touches_web" = "true" ]; then
@@ -242,13 +177,6 @@ regenerate the bundle and push it (see azure-pipelines.yml):
 elif [ -z "$css_bucket" ]; then
   echo "drift gate: no web files changed, so '${CSS_BUNDLE_CHECK}' is path-filtered out (expected)."
 fi
-
-
-
-
-
-
-
 
 harness_bucket="$(check_bucket "$HARNESS_CHECK")"
 if [ "$touches_merge_gate" = "true" ]; then

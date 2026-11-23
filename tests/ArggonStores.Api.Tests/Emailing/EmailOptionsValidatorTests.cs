@@ -157,7 +157,6 @@ public class EmailOptionsValidatorTests
     [Fact]
     public void Validate_Smtp_AnonymousWithoutStartTls_Succeeds()
     {
-
         var options = new EmailOptions
         {
             Provider = EmailProvider.Smtp,

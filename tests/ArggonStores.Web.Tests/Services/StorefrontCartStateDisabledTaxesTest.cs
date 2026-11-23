@@ -11,19 +11,8 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
 public class StorefrontCartStateDisabledTaxesTest
 {
-
-
-
     private static StorefrontCartState CreateCart(bool taxesEnabled, params CartItem[] items)
     {
         var localStorage = new FakeLocalStorageModule();
@@ -88,7 +77,6 @@ public class StorefrontCartStateDisabledTaxesTest
     {
         var line = TaxedLine();
         var cart = CreateCart(taxesEnabled: true, line);
-
 
         Assert.Equal(4.20m, cart.GetTaxTotal());
         Assert.Equal(24.20m, cart.GetTotal());

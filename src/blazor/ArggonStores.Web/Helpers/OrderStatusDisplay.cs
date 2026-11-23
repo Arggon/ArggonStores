@@ -1,20 +1,7 @@
 namespace ArggonStores.Web.Helpers;
 
-
-
-
-
-
-
-
 public static class OrderStatusDisplay
 {
-
-
-
-
-
-
     public static string GetOrderStatusLabel(string? status)
     {
         return status?.Trim().ToLowerInvariant() switch
@@ -30,11 +17,6 @@ public static class OrderStatusDisplay
         };
     }
 
-
-
-
-
-
     public static string GetPaymentStatusBadgeClass(string? status)
     {
         return status?.Trim().ToLowerInvariant() switch
@@ -44,12 +26,6 @@ public static class OrderStatusDisplay
             _ => "bg-surface-container text-on-surface-variant"
         };
     }
-
-
-
-
-
-
 
     public static string GetPaymentStatusLabel(string? status)
     {

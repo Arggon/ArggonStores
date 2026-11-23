@@ -1,10 +1,5 @@
 namespace ArggonStores.Tests.Build;
 
-
-
-
-
-
 public class PlatformSubscriptionWebhookArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -33,7 +28,6 @@ public class PlatformSubscriptionWebhookArchitectureTests
     {
         var text = ControllerText();
 
-
         Assert.Equal(
             2,
             CountOccurrences(text, "RunAsPlatform(\"subscription-webhook-resolve-preapproval\")"));
@@ -41,7 +35,6 @@ public class PlatformSubscriptionWebhookArchitectureTests
             "RunAsPlatform(\"subscription-webhook-resolve-preapproval\")",
             "___",
             StringComparison.Ordinal));
-
 
         foreach (var block in ExtractUsingBlocks(text, "RunAsPlatform"))
         {
@@ -71,7 +64,6 @@ public class PlatformSubscriptionWebhookArchitectureTests
                 "store-scoped RunAs must apply payment or preapproval");
         }
 
-
         Assert.DoesNotContain("IgnoreQueryFilters", text, StringComparison.Ordinal);
     }
 
@@ -83,12 +75,10 @@ public class PlatformSubscriptionWebhookArchitectureTests
         return count;
     }
 
-
     private static IReadOnlyList<string> ExtractUsingBlocks(string text, string usingCallPrefix)
     {
         var blocks = new List<string>();
         var search = "using (_tenant." + usingCallPrefix;
-
         var alt = "using (_tenantContext." + usingCallPrefix;
         foreach (var marker in new[] { search, alt })
         {

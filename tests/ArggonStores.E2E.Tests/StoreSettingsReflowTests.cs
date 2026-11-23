@@ -2,11 +2,6 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
 [Trait("Category", "E2E")]
 public sealed class StoreSettingsReflowTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -29,7 +24,6 @@ public sealed class StoreSettingsReflowTests(E2EAppHostFixture fixture) : Playwr
         await Expect(save).ToBeVisibleAsync(new() { Timeout = timeout });
 
         await Page.AddStyleTagAsync(new() { Content = "html{font-size:200% !important}" });
-
         await Page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
 
         var overflow = await Page.EvaluateAsync<int>(
@@ -40,9 +34,6 @@ public sealed class StoreSettingsReflowTests(E2EAppHostFixture fixture) : Playwr
         {
             var el = Page.Locator($"[data-testid={testId}]");
             await Expect(el).ToBeVisibleAsync(new() { Timeout = timeout });
-
-
-
 
             var clip = await el.EvaluateAsync<int[]>(
                 "e => { const b = e.closest('button') ?? e; let r;" +

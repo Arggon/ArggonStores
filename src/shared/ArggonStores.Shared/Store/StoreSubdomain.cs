@@ -2,12 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Shared.Store;
 
-
-
-
-
-
-
 public static class StoreSubdomain
 {
     public const int MinLength = 3;
@@ -25,7 +19,6 @@ public static class StoreSubdomain
         @"^(?!.*--)[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$",
         RegexOptions.CultureInvariant);
 
-
     public static readonly IReadOnlySet<string> Reserved = new HashSet<string>(StringComparer.Ordinal)
     {
         "www", "api", "admin", "app", "mail", "email", "smtp", "imap", "pop", "ftp", "sftp",
@@ -38,7 +31,6 @@ public static class StoreSubdomain
     };
 
     public static string Normalize(string subdomain) => subdomain.Trim().ToLowerInvariant();
-
 
     public static string? Validate(string normalized)
     {

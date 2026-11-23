@@ -7,8 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
 public class OrdersAttentionPageTest : BunitContext
 {
     private readonly Mock<IOrderService> _orderService = new();
@@ -24,7 +22,6 @@ public class OrdersAttentionPageTest : BunitContext
         Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(_authState.Object);
         Services.AddSingleton(_orderService.Object);
-
         _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
         Services.AddSingleton(_storeAccess.Object);
 
@@ -130,7 +127,6 @@ public class OrdersAttentionPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Pagos en Mercado Pago:", cut.Markup));
 
         var banner = cut.Find("[data-testid='order-attention-banner']");
-
         Assert.Null(banner.GetAttribute("role"));
         Assert.Contains("Pedido cancelado con pago aprobado: reembolsalo en Mercado Pago.", banner.TextContent);
         Assert.Contains("$20.000,00", cut.Find("[data-testid='order-attention-payment-111']").TextContent);
@@ -153,17 +149,13 @@ public class OrdersAttentionPageTest : BunitContext
         cut.Find("[data-testid='order-attention-resolve']").Click();
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-testid='order-attention-banner']")));
-
         var toast = cut.Find("[data-testid='order-attention-toast']");
         Assert.Equal("status", toast.GetAttribute("role"));
         Assert.Contains("Pedido marcado como resuelto", toast.TextContent);
         Assert.Equal("-1", cut.Find("h2").GetAttribute("tabindex"));
         JSInterop.VerifyFocusAsyncInvoke();
-
         _orderService.Verify(s => s.ResolveAttentionAsync(flagged.Id, "RefundRequired", flagged.AttentionRaisedAt!.Value, It.IsAny<IReadOnlyList<PartialRefundStockRestoreLine>?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
-
-
 
     [Fact]
     public void ReadOnly_Detail_HidesAttentionResolve()
@@ -200,7 +192,6 @@ public class OrdersAttentionPageTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='order-attention-resolve']"));
         Assert.Empty(cut.FindAll("[data-testid='order-partial-refund-stock-picker']"));
 
-
         var banner = cut.Find("[data-testid='order-attention-banner']").TextContent;
         Assert.Contains("modo restringido", banner);
         Assert.DoesNotContain("elegí qué reponer", banner);
@@ -231,7 +222,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_ResolveConflict_ShowsRefreshVoseoMessage_KeepsBanner()
     {
-
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
         _orderService
@@ -258,7 +248,6 @@ public class OrdersAttentionPageTest : BunitContext
     [InlineData("PartialRefund", "info", "bg-primary-fixed", "info")]
     public void Detail_BannerSeverity_FollowsReason(string reason, string severity, string bgClass, string icon)
     {
-
         SetupList(CancelledPaidOrder() with { AttentionReason = reason });
 
         var cut = Render<Orders>();
@@ -274,7 +263,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_ResolveButton_IsAtLeast44pxTall()
     {
-
         SetupList(CancelledPaidOrder());
 
         var cut = Render<Orders>();
@@ -282,14 +270,12 @@ public class OrdersAttentionPageTest : BunitContext
         cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
 
         Assert.Contains("min-h-11", cut.Find("[data-testid='order-attention-resolve']").ClassList);
-
         Assert.Contains("hyphens-none", cut.Find("[data-testid='order-attention-resolve']").ClassList);
     }
 
     [Fact]
     public void Detail_ResolveInFlight_ChangesLabel_AriaBusy_ErrorIsAlert()
     {
-
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
         var pending = new TaskCompletionSource<EcommerceOrderDto?>();
@@ -315,7 +301,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Filter_AccessibleName_IncludesCount()
     {
-
         SetupList(CancelledPaidOrder());
         _orderService.Setup(s => s.GetAttentionCountAsync(It.IsAny<CancellationToken>())).ReturnsAsync(7);
 
@@ -328,8 +313,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Layout_WrapsAndBreaksLongIds_DesktopBadgeOnOneLine()
     {
-
-
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
 
@@ -339,9 +322,6 @@ public class OrdersAttentionPageTest : BunitContext
         Assert.Contains("flex-wrap", header.ClassList);
         Assert.Contains("flex-wrap", cut.Find("[data-testid='orders-attention-filter']").ParentElement!.ClassList);
         Assert.Contains("whitespace-nowrap", cut.Find($"[data-testid='order-attention-badge-desktop-{flagged.Id}']").ClassList);
-
-
-
         var estadoHeader = cut.FindAll("table[data-testid='orders-table-desktop'] thead th")[2];
         Assert.Contains("w-[10rem]", estadoHeader.ClassList);
 
@@ -349,9 +329,6 @@ public class OrdersAttentionPageTest : BunitContext
         var banner = cut.Find("[data-testid='order-attention-banner']");
         Assert.Contains("min-w-0", banner.ClassList);
         Assert.Contains("[overflow-wrap:anywhere]", cut.Find("[data-testid='order-attention-payment-111'] .font-mono").ClassList);
-
-
-
         var iconWrapper = cut.Find("[data-testid='order-attention-icon']");
         Assert.Contains("hidden", iconWrapper.ClassList);
         Assert.Contains("sm:inline-flex", iconWrapper.ClassList);
@@ -374,12 +351,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void MobileCard_PillsWrapInsteadOfForcingTheCardWider()
     {
-
-
-
-
-
-
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
 
@@ -435,22 +406,18 @@ public class OrdersAttentionPageTest : BunitContext
 
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Devuelto", cut.Markup));
-
         var row = cut.FindAll("table[data-testid='orders-table-desktop'] tbody tr td")[2].TextContent;
-
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(row, "Reembolsado"));
         Assert.Equal(reason == "ChargedBack" ? 1 : 0, cut.FindAll($"[data-testid='order-attention-badge-desktop-{refunded.Id}']").Count);
         cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
 
         var info = cut.Find("[data-testid='order-refunded-info']");
         Assert.Contains("Reembolsado", info.TextContent);
-
         var pill = info.QuerySelector("span.rounded-full")!;
         Assert.Equal("Reembolsado", pill.TextContent.Trim());
         foreach (var c in new[] { "whitespace-nowrap", "shrink-0", "hyphens-none" }) Assert.Contains(c, pill.ClassList);
         Assert.Contains($"Motivo: {label}", info.TextContent);
         Assert.Contains("Stock repuesto automáticamente", cut.Find("[data-testid='order-stock-restored']").TextContent);
-
         Assert.DoesNotContain("Cancelar", cut.Find("table[data-testid='orders-table-desktop'] tbody tr").TextContent);
     }
 
@@ -554,7 +521,6 @@ public class OrdersAttentionPageTest : BunitContext
         Assert.Empty(cut.FindAll($"[data-testid='order-attention-badge-desktop-{resolved.Id}']"));
     }
 
-
     [Fact]
     public void AttentionCount_OutOfOrderResponses_KeepNewestCount()
     {
@@ -579,7 +545,6 @@ public class OrdersAttentionPageTest : BunitContext
         _orderService.Verify(s => s.GetAttentionCountAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
-
     [Fact]
     public void LoadOrders_WaitsForCountAndList_ThenRendersBoth()
     {
@@ -588,7 +553,6 @@ public class OrdersAttentionPageTest : BunitContext
         _orderService.Setup(s => s.GetAttentionCountAsync(It.IsAny<CancellationToken>())).Returns(count.Task);
 
         var cut = Render<Orders>();
-
         Assert.Empty(cut.FindAll("[data-testid='orders-attention-count']"));
         Assert.DoesNotContain("Cliente Reembolso", cut.Markup);
 
@@ -603,8 +567,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_ShowsFullAttentionHistory_WithResolverOnlyWhenReturned()
     {
-
-
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
         _orderService.Setup(s => s.GetAttentionHistoryAsync(flagged.Id, It.IsAny<CancellationToken>()))
@@ -658,14 +620,12 @@ public class OrdersAttentionPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains(
             "No se pudo cargar el historial de alertas.",
             cut.Find("[data-testid='order-attention-history-error']").TextContent));
-
         Assert.Contains("Historial de alertas", cut.Find("[data-testid='order-attention-history'] h3").TextContent);
     }
 
     [Fact]
     public void Detail_HistoryLoadFails_RetryReloadsHistory()
     {
-
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
         _orderService.SetupSequence(s => s.GetAttentionHistoryAsync(flagged.Id, It.IsAny<CancellationToken>()))
@@ -700,7 +660,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_HistoryAtCap_ShowsLatestEntriesHint()
     {
-
         var at = new DateTimeOffset(2026, 10, 23, 12, 0, 0, TimeSpan.Zero);
         var rows = Enumerable.Range(0, OrderAttentionHistoryDto.Limit)
             .Select(i => new OrderAttentionHistoryDto { Event = "Raised", Reason = "DoubleCharge", At = at.AddMinutes(-i) })
@@ -726,7 +685,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_ResolverUserDeleted_ShowsFallbackLabel()
     {
-
         var cut = OpenFlaggedWithHistory(CancelledPaidOrder(),
             [new OrderAttentionHistoryDto { Event = "Resolved", Reason = "DoubleCharge", At = DateTimeOffset.UtcNow, ResolvedByUserId = Guid.NewGuid() }]);
 
@@ -738,7 +696,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_ResolvedWithoutAdminFields_ShowsNoResolver()
     {
-
         var cut = OpenFlaggedWithHistory(CancelledPaidOrder(),
             [new OrderAttentionHistoryDto { Event = "Resolved", Reason = "DoubleCharge", At = DateTimeOffset.UtcNow }]);
 
@@ -749,13 +706,11 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_FlagWithEmptyHistory_ExplainsHistoryStartsLater()
     {
-
         var cut = OpenFlaggedWithHistory(CancelledPaidOrder(), []);
 
         cut.WaitForAssertion(() => Assert.Contains(
             "Esta alerta es anterior al historial, así que no tiene entradas.",
             cut.Find("[data-testid='order-attention-history-empty']").TextContent));
-
         Assert.NotNull(cut.Find("[data-testid='order-attention-history'] [data-testid='order-attention-history-empty']"));
         Assert.Contains("Historial de alertas", cut.Find("[data-testid='order-attention-history'] h3").TextContent);
     }
@@ -763,7 +718,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_HistoryReloadSucceeds_ClearsStaleError()
     {
-
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
         _orderService.SetupSequence(s => s.GetAttentionHistoryAsync(flagged.Id, It.IsAny<CancellationToken>()))
@@ -823,7 +777,6 @@ public class OrdersAttentionPageTest : BunitContext
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
         cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
-
 
         cut.WaitForAssertion(() => Assert.Contains("elegí qué reponer", cut.Markup));
         Assert.NotNull(cut.Find("[data-testid='order-partial-refund-stock-picker']"));

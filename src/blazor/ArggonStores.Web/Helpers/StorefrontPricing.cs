@@ -1,13 +1,5 @@
 namespace ArggonStores.Web.Helpers;
 
-
-
-
-
-
-
-
-
 public static class StorefrontPricing
 {
     public static decimal FinalPrice(decimal netPrice, decimal taxRate, bool taxesEnabled) =>

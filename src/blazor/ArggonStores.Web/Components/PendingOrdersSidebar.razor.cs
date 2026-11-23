@@ -8,8 +8,6 @@ namespace ArggonStores.Web.Components;
 
 public partial class PendingOrdersSidebar
 {
-
-
     [CascadingParameter(Name = "PosOverlayOutlet")]
     public bool UseOverlayOutlet { get; set; }
 
@@ -22,10 +20,6 @@ public partial class PendingOrdersSidebar
     private bool isLoading = true;
     private bool loadError = false;
 
-
-
-
-
     private string? actionError;
     private ConfirmAction? confirmingAction;
     private bool isUpdating = false;
@@ -37,8 +31,6 @@ public partial class PendingOrdersSidebar
     private EcommerceOrderDto? detailOrder = null;
     private TimeZoneInfo? displayZone;
 
-
-
     private readonly string detailTitleId = $"pending-order-detail-title-{Guid.NewGuid():N}";
 
     private class ConfirmAction
@@ -49,16 +41,10 @@ public partial class PendingOrdersSidebar
 
     protected override async Task OnInitializedAsync()
     {
-
-
-
         _escapeHandle = await KeyboardShortcutService.RegisterAsync(
             new KeyBinding("Escape"),
             _ =>
             {
-
-
-
                 if (_escapeHandledByDialog)
                 {
                     _escapeHandledByDialog = false;
@@ -69,11 +55,6 @@ public partial class PendingOrdersSidebar
                 return Task.CompletedTask;
             },
             priority: 100,
-
-
-
-
-
             canExecute: () => showDetailModal || _escapeHandledByDialog);
 
         await ResolveDisplayZoneAsync();
@@ -125,14 +106,6 @@ public partial class PendingOrdersSidebar
         showDetailModal = true;
     }
 
-
-
-
-
-
-
-
-
     private bool _escapeHandledByDialog;
 
     private void CloseDetailFromEscape()
@@ -150,9 +123,6 @@ public partial class PendingOrdersSidebar
         detailOrder = null;
         confirmingAction = null;
     }
-
-
-
 
     private async Task ConfirmFromDetail()
     {
@@ -177,8 +147,6 @@ public partial class PendingOrdersSidebar
             }
             else
             {
-
-
                 Logger.LogWarning("No sale found for external order id {OrderId}; receipt not shown", orderId);
                 actionError = "No se encontró el recibo del pedido";
             }
@@ -205,10 +173,6 @@ public partial class PendingOrdersSidebar
     private void ConfirmFulfill(Guid id) => SetConfirmAction(id, "Fulfilled");
     private void ConfirmCancel(Guid id) => SetConfirmAction(id, "Cancelled");
 
-
-
-
-
     private string ConfirmPrompt => (detailOrder, confirmingAction) is not ({ } order, { } action)
         ? string.Empty
         : action.Status switch
@@ -222,14 +186,9 @@ public partial class PendingOrdersSidebar
     {
         "Fulfilled" => "Confirmar entrega",
         "Cancelled" => "Confirmar cancelación",
-
-
         "Paid" when IsCashOrder(detailOrder) => "Cobrar efectivo",
         _ => "Confirmar pago",
     };
-
-
-
 
     private static bool IsCashOrder(EcommerceOrderDto? order) =>
         string.Equals(order?.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase);
@@ -247,7 +206,6 @@ public partial class PendingOrdersSidebar
         }
         catch
         {
-
         }
     }
 

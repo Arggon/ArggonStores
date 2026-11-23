@@ -4,13 +4,6 @@ using Microsoft.AspNetCore.DataProtection;
 
 namespace ArggonStores.Tests.Security;
 
-
-
-
-
-
-
-
 public class DataProtectionCredentialProtectorTests
 {
     private static DataProtectionCredentialProtector CreateProtector()
@@ -49,8 +42,6 @@ public class DataProtectionCredentialProtectorTests
         var first = await protector.EncryptAsync(secret);
         var second = await protector.EncryptAsync(secret);
 
-
-
         Assert.NotEqual(first, second);
     }
 
@@ -74,9 +65,6 @@ public class DataProtectionCredentialProtectorTests
 
         var encrypted = await firstProtector.EncryptAsync("APP_USR-TEST_ACCESS_TOKEN_12345");
 
-
-
-
         await Assert.ThrowsAsync<CryptographicException>(() => secondProtector.DecryptAsync(encrypted));
     }
 
@@ -95,7 +83,6 @@ public class DataProtectionCredentialProtectorTests
 
         await Assert.ThrowsAsync<ArgumentException>(() => protector.EncryptAsync(string.Empty));
     }
-
 
     private static string Tamper(string value)
     {

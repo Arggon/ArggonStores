@@ -6,11 +6,6 @@ namespace ArggonStores.Application.Legal;
 
 public interface IMerchantAgreementAcceptanceService
 {
-
-
-
-
-
     bool IsPublished { get; }
 
     Task<MerchantAgreementCurrentVersionsDto> GetCurrentVersionsAsync(
@@ -19,23 +14,11 @@ public interface IMerchantAgreementAcceptanceService
 
     Task<MerchantAgreementAcceptanceStatusDto> GetStatusAsync(Guid storeId, CancellationToken cancellationToken = default);
 
-
-
-
-
     Task<MerchantAgreementAcceptedDocumentDto?> GetAcceptedTermsDocumentAsync(
         Guid storeId,
         CancellationToken cancellationToken = default);
 
-
     Task<bool> HasAcceptedCurrentAsync(Guid storeId, CancellationToken cancellationToken = default);
-
-
-
-
-
-
-
 
     Task<ErrorOr<MerchantAgreementAcceptanceStatusDto>> AcceptCurrentAsync(
         Guid storeId,
@@ -45,10 +28,6 @@ public interface IMerchantAgreementAcceptanceService
         string? ipAddress,
         string? userAgent,
         CancellationToken cancellationToken = default);
-
-
-
-
 
     Task RecordSignupAcceptancesAsync(
         Guid storeId,

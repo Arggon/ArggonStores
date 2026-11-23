@@ -14,9 +14,6 @@ namespace ArggonStores.Api.Controllers;
 
 [ApiController]
 [Route("api/public/stores")]
-
-
-
 [AllowAnonymous]
 [EnableRateLimiting(RateLimitPolicies.PublicRead)]
 public class PublicController : ControllerBase
@@ -52,13 +49,9 @@ public class PublicController : ControllerBase
         if (store is null)
             return NotFound();
 
-
-
         StoreSettingsDto? settings;
         using (_tenantContext.RunAs(store.Id, "public-store-by-subdomain"))
         {
-
-
             settings = await _storeSettingsService.GetAsync(store.Id, HttpContext.RequestAborted);
         }
 

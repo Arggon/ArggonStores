@@ -1,119 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 \set ON_ERROR_STOP on
 \if :{?migrator}
 SELECT set_config('arggon.check_migrator', :'migrator', false) AS check_app_role_migrator \gset
@@ -140,10 +24,7 @@ SELECT set_config('arggon.check_admin_set_role', :'admin_set_role', false) AS ch
 \else
 SELECT set_config('arggon.check_admin_set_role', '', false) AS check_app_role_admin_set_role \gset
 \endif
-
 DO $$
-
-
 DECLARE
     problems text[] := ARRAY[]::pg_catalog.text[];
     r record;
@@ -156,13 +37,7 @@ DECLARE
     v_admin_matched text[];
     v_api text := coalesce(pg_catalog.current_setting('arggon.check_api_login', true), '');
     v_api_blocked text[];
-
-
-
     c_dayc_expiry CONSTANT date := DATE '2026-11-26';
-
-
-
     c_optb_api_login CONSTANT name := 'api_identity-zte5gyclyjcfe';
     c_optb_db_scripts_login CONSTANT name := 'db_scripts_identity-zte5gyclyjcfe';
     v_api_eff text;
@@ -181,8 +56,6 @@ DECLARE
     v_exec_problems text[];
     v_app_member_direct boolean;
     v_script_search_path text;
-
-
     v_rd2_helpers constant text[] := ARRAY[
         'public.platform_subscription_credit_note_attempts_purge_expired(uuid,date,integer)',
         'public.platform_subscription_credit_note_mark_authorized(uuid,text,date,date,text,text,text,text,text,text,text)',
@@ -198,17 +71,9 @@ DECLARE
     v_rd2_exempt int := 0;
     v_search_path text;
 BEGIN
-
-
-
-
     v_script_search_path := pg_catalog.current_setting('search_path');
     PERFORM pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', true);
-
-
     v_test_mode := v_ci = '1' AND current_setting('is_superuser') = 'on';
-
-
     IF pg_catalog.current_setting('is_superuser') OPERATOR(pg_catalog.=) 'on' AND v_ci OPERATOR(pg_catalog.<>) '1' THEN
         RAISE EXCEPTION
             'app role check failed: refuse to run as superuser outside CI (set arggon.check_ci=1 for Testcontainers, or use a non-superuser migrator session)';
@@ -219,7 +84,6 @@ BEGIN
     END IF;
 
     SELECT oid INTO v_app_oid FROM pg_roles WHERE rolname = 'arggon_app';
-
 
     IF current_setting('server_version_num')::int >= 160000 THEN
         problems := problems || ARRAY(
@@ -249,8 +113,6 @@ BEGIN
             WHERE m.roleid = v_app_oid AND m.admin_option
               AND NOT m.inherit_option AND NOT m.set_option
               AND pg_get_userbyid(m.member) = v_migrator
-
-
               AND NOT EXISTS (SELECT 1 FROM pg_auth_members x
                               WHERE x.roleid = v_app_oid AND x.member = m.member
                                 AND (x.inherit_option OR x.set_option));
@@ -262,7 +124,6 @@ BEGIN
             SELECT oid FROM pg_roles WHERE rolname = 'arggon_app'
             UNION
             SELECT m.member FROM pg_auth_members m JOIN app_roles a ON m.roleid = a.oid
-
             WHERE NOT (m.roleid = v_app_oid AND m.member IS NOT DISTINCT FROM v_exempt)
         )
         SELECT ro.oid, ro.rolname, ro.rolsuper, ro.rolcreaterole, ro.rolcreatedb, ro.rolreplication, ro.rolbypassrls
@@ -362,9 +223,6 @@ BEGIN
     END LOOP;
 
 
-
-
-
     problems := problems || ARRAY(
         SELECT format('%I has table-level UPDATE on EmailSendRecords', 'arggon_app')
         WHERE to_regclass('public."EmailSendRecords"') IS NOT NULL
@@ -382,8 +240,6 @@ BEGIN
         WHERE to_regclass('public."EmailSendRecords"') IS NOT NULL
           AND NOT has_column_privilege('arggon_app', 'public."EmailSendRecords"', x.col, 'UPDATE')
     );
-
-
     problems := problems || ARRAY(
         SELECT format('%I has table-level UPDATE on SubscriptionChargeRefundAttempts', 'arggon_app')
         WHERE to_regclass('public."SubscriptionChargeRefundAttempts"') IS NOT NULL
@@ -404,9 +260,6 @@ BEGIN
           AND NOT has_column_privilege('arggon_app', 'public."SubscriptionChargeRefundAttempts"', x.col, 'UPDATE')
     );
 
-
-
-
     problems := problems || ARRAY(
         SELECT format('%I has table-level UPDATE on SubscriptionCharges', 'arggon_app')
         WHERE to_regclass('public."SubscriptionCharges"') IS NOT NULL
@@ -425,7 +278,6 @@ BEGIN
         WHERE to_regclass('public."SubscriptionCharges"') IS NOT NULL
           AND NOT has_column_privilege('arggon_app', 'public."SubscriptionCharges"', x.col, 'UPDATE')
     );
-
     problems := problems || ARRAY(
         SELECT format('arggon_app has UPDATE on SubscriptionChargeRefundAttempts.%s (must be denied)', c.column_name)
         FROM information_schema.columns c
@@ -434,8 +286,6 @@ BEGIN
                                     'RequestedAt', 'SettledAt', 'FailureCount')
           AND has_column_privilege('arggon_app', format('public.%I', c.table_name), c.column_name, 'UPDATE')
     );
-
-
     problems := problems || ARRAY(
         SELECT format('trigger %s on %s is missing, disabled, or mis-bound', x.trg, x.rel)
         FROM (VALUES
@@ -457,7 +307,6 @@ BEGIN
           )
     );
 
-
     problems := problems || ARRAY(
         SELECT format('arggon_app has UPDATE on SubscriptionConstanciaDeliveries.%s', c.column_name)
         FROM information_schema.columns c
@@ -465,8 +314,6 @@ BEGIN
           AND c.table_name = 'SubscriptionConstanciaDeliveries'
           AND has_column_privilege('arggon_app', format('public.%I', c.table_name), c.column_name, 'UPDATE')
     );
-
-
 
     problems := problems || ARRAY(
         SELECT format('default privileges for arggon_app on %s in public (for role %I) are missing',
@@ -491,8 +338,6 @@ BEGIN
           AND a.grantee = 'arggon_app'::regrole
           AND a.privilege_type NOT IN ('SELECT', 'INSERT')
     );
-
-
 
     problems := problems || ARRAY(
         SELECT format('SECURITY DEFINER function public.%I (owner %I)', p.proname, pg_get_userbyid(p.proowner))
@@ -582,7 +427,6 @@ BEGIN
           AND NOT has_function_privilege('arggon_app', p.oid, 'EXECUTE')
     );
 
-
     problems := problems || ARRAY(
         SELECT format('SECURITY DEFINER helper public.%I must not be executable by arggon_app (long-purge flags off)', p.proname)
         FROM pg_proc p
@@ -595,54 +439,6 @@ BEGIN
           AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app')
           AND has_function_privilege('arggon_app', p.oid, 'EXECUTE')
     );
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     v_expiry := CASE WHEN v_test_mode AND coalesce(current_setting('arggon.check_test_dayc_expiry', true), '') <> ''
                      THEN CASE WHEN current_setting('arggon.check_test_dayc_expiry', true) = 'none' THEN NULL
@@ -659,7 +455,6 @@ BEGIN
         v_optb_problems := v_optb_problems || format('option B exception EXPIRED: today %s is after c_dayc_expiry %s (Day C + 14 days); a new acceptance from Gonzalo is required', v_today, v_expiry);
         RAISE WARNING 'strict DEFINER EXECUTE: option B exception EXPIRED (today % > c_dayc_expiry %); inert, azure_pg_admin lines FAIL', v_today, v_expiry;
     ELSE
-
         IF pg_catalog.to_regclass('public."__EFMigrationsHistory"') IS NOT NULL
            AND pg_catalog.has_table_privilege(pg_catalog.to_regclass('public."__EFMigrationsHistory"'), 'SELECT') THEN
             EXECUTE 'SELECT EXISTS (SELECT 1 FROM public."__EFMigrationsHistory" WHERE "MigrationId" = $1)'
@@ -673,8 +468,6 @@ BEGIN
             RAISE NOTICE 'strict DEFINER EXECUTE: option B accepted by Gonzalo 2026-11-10 09:45 ART (#1291); expires at step 3 completion or Day C + 14 days, whichever is first (c_dayc_expiry %)', v_expiry;
         END IF;
     END IF;
-
-
     v_api_eff := CASE WHEN v_api <> '' THEN v_api ELSE c_optb_api_login END;
     v_exec_search_path := pg_catalog.current_setting('search_path');
     PERFORM pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', true);
@@ -725,10 +518,6 @@ BEGIN
             FROM set_chain c JOIN set_edges e ON e.member = c.cur
             WHERE e.roleid <> ALL (c.path)
         ),
-
-
-
-
         reach_az AS (
             SELECT DISTINCT ch.start_role AS role_oid
             FROM chain ch JOIN pg_roles a ON a.oid = ch.cur AND a.rolname = 'azure_pg_admin'
@@ -769,7 +558,6 @@ BEGIN
                OR EXISTS (SELECT 1 FROM acl x WHERE x.oid = c.oid AND x.grantee = ch.cur)
         ),
         set_paths0 AS (
-
             SELECT d.oid, d.fn, r.oid AS role_oid, r.rolname, sc.path,
                    'SET ROLE membership ' || h.txt
                    || CASE WHEN t.oid = d.proowner THEN ' (function owner)'
@@ -786,19 +574,6 @@ BEGIN
             JOIN set_chain sc ON cardinality(sc.path) > 1
             JOIN pg_roles r ON r.oid = sc.start_role
             JOIN pg_roles t ON t.oid = sc.cur
-
-
-
-
-
-
-
-
-
-
-
-
-
             CROSS JOIN LATERAL (SELECT (
                    %4$L <> '' AND r.rolname = %4$L AND %4$L IS DISTINCT FROM %3$L
                    AND t.oid = d.proowner AND NOT t.rolsuper
@@ -807,8 +582,6 @@ BEGIN
                    AND NOT EXISTS (
                        SELECT 1 FROM generate_subscripts(sc.path, 1) AS gi(i)
                        WHERE gi.i < cardinality(sc.path)
-
-
                          AND NOT (EXISTS (SELECT 1 FROM pg_auth_members m
                                           WHERE m.member = sc.path[gi.i] AND m.roleid = sc.path[gi.i + 1] AND %6$s)
                                   AND NOT EXISTS (SELECT 1 FROM pg_auth_members m
@@ -833,9 +606,6 @@ BEGIN
               AND (t.rolsuper OR has_function_privilege(t.oid, d.oid, 'EXECUTE') OR t.oid IN (SELECT role_oid FROM sim_exec))
         ),
         set_paths AS (
-
-
-
             SELECT s.oid, s.fn, s.role_oid, s.rolname, s.how, s.path, s.accepted OR s.mig_ok AS accepted, s.admin_ok, s.mig_ok, s.api_blocked
             FROM (SELECT s0.*,
                          EXISTS (SELECT 1 FROM set_paths0 a
@@ -853,18 +623,6 @@ BEGIN
             UNION ALL
             SELECT oid, role_oid, how, path, 'set'::text, accepted FROM set_paths
         ),
-
-
-
-
-
-
-
-
-
-
-
-
         h10 AS (
             SELECT pg_catalog.to_regprocedure(x) AS oid
             FROM unnest(%14$L::text[]) AS x
@@ -892,8 +650,6 @@ BEGIN
             UNION ALL
             SELECT l3.oid, l3.fn, r.oid, CASE WHEN r.rolname = %12$L THEN 'L1' ELSE 'L2' END, r.rolname,
                    format('INHERIT membership %%I -> azure_pg_admin', r.rolname)
-
-
             FROM l3 JOIN pg_roles r ON r.rolname IN (%12$L, %13$L)
             WHERE NOT r.rolsuper AND r.oid <> l3.az_oid
               AND EXISTS (SELECT 1 FROM edges e WHERE e.member = r.oid AND e.roleid = l3.az_oid)
@@ -939,14 +695,12 @@ BEGIN
        v_optb, v_db_scripts, CASE WHEN v_test_mode AND pg_catalog.current_setting('arggon.check_test_platform_implicit', true) = 'on' THEN 'true' ELSE 'false' END,
        c_optb_api_login, c_optb_db_scripts_login, v_rd2_helpers)
         INTO v_exec_problems, v_admin_matched, v_api_blocked, v_optb_lines;
-
     IF pg_catalog.cardinality(v_exec_problems) > 0 THEN
         v_exec_problems := v_exec_problems || v_optb_problems;
     END IF;
     FOREACH v_optb_line IN ARRAY v_optb_lines LOOP
         RAISE NOTICE 'strict DEFINER EXECUTE: % (expires c_dayc_expiry %)', v_optb_line, v_expiry;
     END LOOP;
-
     IF v_api <> '' AND v_api <> c_optb_api_login THEN
         v_exec_problems := v_exec_problems || format('-v api_login=%I differs from c_optb_api_login=%I (option B L1 is hard-coded; change both in a Security-gated commit)', v_api, c_optb_api_login);
     END IF;
@@ -956,7 +710,6 @@ BEGIN
     IF v_admin <> '' AND v_admin = v_api_eff THEN
         v_exec_problems := v_exec_problems || format('-v admin_set_role=%I equals the api login (-v api_login, else c_optb_api_login): the admin SET ROLE exception must never be the API login', v_admin);
     END IF;
-
     IF v_api <> '' AND v_app_member <> '' AND v_app_member <> v_api THEN
         v_exec_problems := v_exec_problems || format('-v app_member_execute=%I differs from -v api_login=%I: PR-B names the API login as the only accepted app member', v_app_member, v_api);
     END IF;
@@ -987,8 +740,6 @@ BEGIN
         END IF;
     END IF;
     IF v_app_member <> '' THEN
-
-
         EXECUTE format('SELECT EXISTS (SELECT 1 FROM pg_auth_members m JOIN pg_roles mr ON mr.oid = m.member
                         WHERE mr.rolname = $1 AND m.roleid = (SELECT oid FROM pg_roles WHERE rolname = %L) AND %s)',
                        'arggon_app', v_edge)
@@ -1001,13 +752,6 @@ BEGIN
     END IF;
     PERFORM pg_catalog.set_config('search_path', v_exec_search_path, true);
     problems := problems || v_exec_problems;
-
-
-
-
-
-
-
 
     v_search_path := pg_catalog.current_setting('search_path');
     PERFORM pg_catalog.set_config('search_path', 'pg_catalog, pg_temp', true);
@@ -1034,8 +778,6 @@ BEGIN
     END LOOP;
     PERFORM pg_catalog.set_config('search_path', v_search_path, true);
 
-
-
     problems := problems || ARRAY(
         SELECT format('SECURITY DEFINER helper public.%I owner %I is a superuser (forbidden outside CI)', p.proname, mint_owner.rolname)
         FROM pg_proc p
@@ -1058,7 +800,6 @@ BEGIN
           AND v_ci <> '1'
     );
 
-
     IF to_regclass('public."OperationalPurgeAuthorizations"') IS NOT NULL
        AND NOT EXISTS (
            SELECT 1 FROM pg_proc p
@@ -1069,7 +810,6 @@ BEGIN
         problems := problems || ARRAY['SECURITY DEFINER mint public.purge_authorization_mint is missing'];
     END IF;
 
-
     IF to_regclass('public."StoreOperationalPurgeStates"') IS NOT NULL
        AND NOT EXISTS (
            SELECT 1 FROM pg_proc p
@@ -1079,8 +819,6 @@ BEGIN
        ) THEN
         problems := problems || ARRAY['SECURITY DEFINER helper public.purge_state_mark_export_completed is missing'];
     END IF;
-
-
 
     IF to_regclass('public."StoreOperationalPurgeStates"') IS NOT NULL
        AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
@@ -1112,7 +850,6 @@ BEGIN
         );
     END IF;
 
-
     IF to_regclass('public."StoreOperationalPurgeStates"') IS NOT NULL THEN
         IF NOT EXISTS (
             SELECT 1 FROM pg_proc p
@@ -1132,7 +869,6 @@ BEGIN
         END IF;
     END IF;
 
-
     IF to_regclass('public."PlatformSubscriptionInvoices"') IS NOT NULL THEN
         IF NOT EXISTS (
             SELECT 1 FROM pg_proc p
@@ -1151,7 +887,6 @@ BEGIN
             problems := problems || ARRAY['SECURITY DEFINER helper public.platform_subscription_credit_note_mark_authorized is missing'];
         END IF;
     END IF;
-
 
     IF to_regclass('public."PlatformSubscriptionInvoiceAttempts"') IS NOT NULL THEN
         IF NOT EXISTS (
@@ -1173,7 +908,6 @@ BEGIN
             problems := problems || ARRAY['SECURITY DEFINER helper public.platform_subscription_credit_note_attempts_purge_expired is missing'];
         END IF;
     END IF;
-
 
     IF to_regclass('public."SubscriptionConstancias"') IS NOT NULL
        AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
@@ -1200,8 +934,6 @@ BEGIN
                 c.col,
                 'UPDATE')
         );
-
-
         IF EXISTS (
             SELECT 1
             FROM pg_attribute a
@@ -1227,7 +959,6 @@ BEGIN
         IF NOT has_column_privilege('arggon_app', 'public."SubscriptionConstancias"', 'LegalHold', 'UPDATE') THEN
             problems := problems || ARRAY['arggon_app must UPDATE SubscriptionConstancias.LegalHold'];
         END IF;
-
         IF NOT EXISTS (
             SELECT 1 FROM pg_proc p
             WHERE p.pronamespace = 'public'::regnamespace
@@ -1241,7 +972,6 @@ BEGIN
             'EXECUTE') THEN
             problems := problems || ARRAY['arggon_app must not EXECUTE subscription_constancia_release_legal_hold yet'];
         END IF;
-
         IF NOT EXISTS (
             SELECT 1 FROM pg_proc p
             WHERE p.pronamespace = 'public'::regnamespace
@@ -1256,8 +986,6 @@ BEGIN
             END IF;
         END IF;
     END IF;
-
-
 
     IF to_regclass('public."PlatformSubscriptionInvoices"') IS NOT NULL
        AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'arggon_app') THEN
@@ -1289,7 +1017,6 @@ BEGIN
                 'UPDATE')
         );
 
-
         IF EXISTS (
             SELECT 1 FROM information_schema.columns
             WHERE table_schema = 'public'
@@ -1317,8 +1044,6 @@ BEGIN
         END IF;
     END IF;
 
-
-
     IF EXISTS (
         SELECT 1
         FROM pg_namespace n
@@ -1329,7 +1054,6 @@ BEGIN
     ) THEN
         problems := problems || ARRAY['PUBLIC must not have CREATE on schema public'];
     END IF;
-
 
     problems := problems || ARRAY(
         SELECT format('BEFORE UPDATE append-only trigger missing or disabled on %s', t.tbl)
@@ -1353,7 +1077,6 @@ BEGIN
         )
     );
 
-
     problems := problems || ARRAY(
         SELECT format('BEFORE TRUNCATE append-only trigger missing or disabled on %s', t.tbl)
         FROM unnest(ARRAY[
@@ -1374,8 +1097,6 @@ BEGIN
               AND p.proname = 'platform_subscription_attempt_block_truncate'
         )
     );
-
-
 
     problems := problems || ARRAY(
         SELECT format('BEFORE INSERT trigger forcing %s.CreatedXactId is missing or disabled', t.tbl)
@@ -1403,8 +1124,6 @@ BEGIN
               AND p.proname = 'platform_subscription_attempt_force_created_xact_id'
         )
     );
-
-
 
     problems := problems || ARRAY(
         SELECT format('BEFORE INSERT trigger forcing %s.CreatedXactId is missing or disabled', t.tbl)
@@ -1447,8 +1166,6 @@ BEGIN
         problems := problems || ARRAY[
             'SubscriptionConstanciaRetentionEvents append-only BEFORE UPDATE/DELETE trigger missing or disabled'];
     END IF;
-
-
 
     IF to_regclass('public."MonotributoTripwireAudits"') IS NOT NULL THEN
         problems := problems || ARRAY(
@@ -1502,8 +1219,6 @@ BEGIN
           AND NOT EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.roleid = v_app_oid AND m.admin_option) THEN
         RAISE NOTICE 'app role check passed: arggon_app and its members own nothing in public; no ADMIN membership of arggon_app is present';
     ELSE
-
-
         RAISE NOTICE 'app role check passed: arggon_app and its members own nothing in public';
     END IF;
 END

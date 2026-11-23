@@ -1,10 +1,5 @@
 namespace ArggonStores.Application.Billing.Monotributo;
 
-
-
-
-
-
 public static class MonotributoRollingIngresoMath
 {
     public static decimal NetIngresoBrutoArs(decimal facturaCSumArs, decimal notaCreditoCSumArs)
@@ -13,12 +8,6 @@ public static class MonotributoRollingIngresoMath
                   - decimal.Round(notaCreditoCSumArs, 2, MidpointRounding.AwayFromZero);
         return net < 0m ? 0m : net;
     }
-
-
-
-
-
-
 
     public static decimal CountMonthsOfHistory(DateOnly firstInvoiceArt, DateOnly evaluationArt)
     {

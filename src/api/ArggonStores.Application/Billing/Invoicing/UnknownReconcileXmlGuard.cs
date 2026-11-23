@@ -6,15 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Application.Billing.Invoicing;
 
-
-
-
-
-
-
-
-
-
 public static class UnknownReconcileXmlGuard
 {
     public readonly record struct Result(
@@ -22,10 +13,6 @@ public static class UnknownReconcileXmlGuard
         bool Unparseable,
         bool KeptPrevious,
         PlatformSubscriptionInvoiceAttemptReason? FailureReason);
-
-
-
-
 
     public static Result SanitizeOrKeepPrevious(
         string? rawBody,
@@ -51,7 +38,6 @@ public static class UnknownReconcileXmlGuard
         }
         catch (XmlException ex)
         {
-
             logger.LogError(
                 ex,
                 "ARCA XML sanitize failed closed for {Context} (raw body not logged)",
@@ -59,12 +45,6 @@ public static class UnknownReconcileXmlGuard
             throw;
         }
     }
-
-
-
-
-
-
 
     public static Result RecordConsult(
         PlatformSubscriptionInvoice invoice,
@@ -77,7 +57,6 @@ public static class UnknownReconcileXmlGuard
         invoice.RecordFeCompConsultar(result.SanitizedXml, utcNow);
         return result;
     }
-
 
     public static Result RecordConsult(
         PlatformSubscriptionCreditNote creditNote,

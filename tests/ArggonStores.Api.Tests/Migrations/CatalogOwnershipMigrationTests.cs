@@ -8,14 +8,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
-
-
-
 public class CatalogOwnershipMigrationTests : IAsyncLifetime
 {
     private const string MigrationSuffix = "AddCatalogOwnership";
@@ -30,11 +22,8 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
     private static readonly Guid MultiLinked = Guid.Parse("b7290000-0000-0000-0000-000000000002");
     private static readonly Guid Unlinked = Guid.Parse("b7290000-0000-0000-0000-000000000003");
     private static readonly Guid SingleLinkedInMixed = Guid.Parse("b7290000-0000-0000-0000-000000000004");
-
     private static readonly Guid ActivePlusInactiveLink = Guid.Parse("b7290000-0000-0000-0000-000000000005");
-
     private static readonly Guid OnlyInactiveLink = Guid.Parse("b7290000-0000-0000-0000-000000000006");
-
     private static readonly Guid SoftDeletedOtherStore = Guid.Parse("b7290000-0000-0000-0000-000000000007");
     private static readonly Guid SoftDeletedOnly = Guid.Parse("b7290000-0000-0000-0000-000000000008");
     private static readonly Guid SoftDeletedOnlyCategory = Guid.Parse("c7290000-0000-0000-0000-000000000004");
@@ -98,7 +87,6 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
         AssertOwner(OwnerType.Store, Store1, categories[SingleStoreCategory].OwnerType, categories[SingleStoreCategory].OwnerStoreId);
         AssertOwner(OwnerType.Platform, null, categories[MixedCategory].OwnerType, categories[MixedCategory].OwnerStoreId);
         AssertOwner(OwnerType.Platform, null, categories[EmptyCategory].OwnerType, categories[EmptyCategory].OwnerStoreId);
-
         AssertOwner(OwnerType.Platform, null, categories[SoftDeletedOnlyCategory].OwnerType, categories[SoftDeletedOnlyCategory].OwnerStoreId);
     }
 
@@ -173,10 +161,6 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
 
     private async Task SeedLegacyCatalogAsync()
     {
-
-
-
-
         await using var context = CreateContext();
         var now = DateTime.UtcNow;
         await LegacyStoreSql.InsertAsync(context, Store1, "Store 1", "Addr 1", "mig-729-one", now);
@@ -224,11 +208,6 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
         return new PosDbContext(options);
     }
 }
-
-
-
-
-
 
 public class CatalogOwnershipMigrationShapeTests
 {

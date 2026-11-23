@@ -7,11 +7,6 @@ using ArggonStores.Tests.Common;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
 public class StorefrontCategoriesTests : IClassFixture<PostgreSqlDatabaseFixture<StorefrontCategoriesTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<StorefrontCategoriesTests> _fixture;
@@ -46,9 +41,6 @@ public class StorefrontCategoriesTests : IClassFixture<PostgreSqlDatabaseFixture
         _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
-
-
-
 
         await new TestDataBuilder()
             .WithStorefrontCatalog()

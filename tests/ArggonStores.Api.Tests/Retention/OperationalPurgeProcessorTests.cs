@@ -12,10 +12,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Retention;
 
-
-
-
-
 public class OperationalPurgeProcessorTests
     : IClassFixture<PostgreSqlDatabaseFixture<OperationalPurgeProcessorTests>>
 {
@@ -55,7 +51,6 @@ public class OperationalPurgeProcessorTests
             {
                 Assert.True(gate.Success);
                 Assert.Contains(audits, a => a.Step == OperationalPurgeStepAudit.Steps.SkippedDryRun);
-
                 Assert.DoesNotContain(audits, a => a.Step == OperationalPurgeStepAudit.Steps.ArchiveVerify);
                 Assert.Equal(OperationalPurgeStatus.Pending, state.Status);
                 Assert.Equal(0, await ctx.FiscalArchiveBillingCharges.CountAsync(c => c.StoreId == storeId));
@@ -64,7 +59,6 @@ public class OperationalPurgeProcessorTests
             {
                 Assert.False(gate.Success);
                 Assert.Equal(OperationalPurgeStepAudit.ErrorCodes.NotEligible, gate.ErrorCode);
-
                 Assert.Equal(OperationalPurgeStatus.Pending, state.Status);
             }
         }
@@ -198,7 +192,6 @@ public class OperationalPurgeProcessorTests
         await using (var ctx = _fixture.CreateContext(tenant))
         using (tenant.RunAs(storeId, "seed-stale-export"))
         {
-
             var state = StoreOperationalPurgeState.CreatePending(
                 storeId, episode1, episode1.AddDays(90), now);
             state.MarkExportCompleted(now.AddDays(-100), now.AddDays(-100));
@@ -372,7 +365,6 @@ public class OperationalPurgeProcessorTests
             Assert.Equal(OperationalPurgeStatus.Failed, state.Status);
             Assert.True(await assertCtx.OperationalPurgeStepAudits.AnyAsync(a =>
                 a.StoreId == storeId && a.ErrorCode == OperationalPurgeStepAudit.ErrorCodes.LegalHold));
-
             Assert.NotEqual(OperationalPurgeStatus.Purged, state.Status);
         }
     }
@@ -408,7 +400,6 @@ public class OperationalPurgeProcessorTests
         {
             using (tenant.RunAs(storeId, "seed-oah"))
             {
-
                 var order = await ctx.EcommerceOrders.SingleAsync(o => o.Id == orderWithOah);
                 ctx.OrderAttentionHistory.Add(OrderAttentionHistory.Raised(order, OrderAttentionReason.RefundRequired, null, now));
                 await ctx.SaveChangesAsync();
@@ -439,13 +430,10 @@ public class OperationalPurgeProcessorTests
     [Fact]
     public async Task CrashResume_FromPurging_MidBatch_FinishesStepAndContinues()
     {
-
-
         await _fixture.ResetDatabaseAsync();
         var now = DateTime.UtcNow;
         var storeId = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false, withInventory: false);
         var authId = await SeedAuthorizationAsync(storeId, now);
-
 
         await using (var seed = _fixture.CreateContext())
         {
@@ -469,8 +457,6 @@ public class OperationalPurgeProcessorTests
                 state.BeginArchiving(now);
                 state.MarkArchived("ArchiveVerify", "{}", now);
                 state.BeginPurging(now);
-
-
                 state.Checkpoint(OperationalPurgeStepAudit.Steps.DeleteBatchPrefix + "StoreProductPrices", "{}", now);
                 state.RecordAuthorizationConsumed(authId, now);
                 var auth = await ctx.OperationalPurgeAuthorizations.SingleAsync(a => a.Id == authId);
@@ -487,7 +473,6 @@ public class OperationalPurgeProcessorTests
             FiscalArchiveYears = 10,
             PurgeDeleteBatchSize = 2,
         });
-
 
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
         {
@@ -514,7 +499,6 @@ public class OperationalPurgeProcessorTests
                     state.LastCompletedStep);
             }
         }
-
 
         await RunProcessorAsync(storeId, now, opts);
 
@@ -665,7 +649,6 @@ public class OperationalPurgeProcessorTests
         return storeId;
     }
 
-
     private sealed class HoldOnFirstDeleteRepository : IOperationalPurgeRepository
     {
         private readonly IOperationalPurgeRepository _inner;
@@ -757,7 +740,6 @@ public class OperationalPurgeProcessorTests
         public Task DeactivateStoreUsersAsync(Guid storeId, CancellationToken cancellationToken = default) =>
             _inner.DeactivateStoreUsersAsync(storeId, cancellationToken);
     }
-
     private sealed class CrashAfterNDeletesRepository : IOperationalPurgeRepository
     {
         private readonly IOperationalPurgeRepository _inner;

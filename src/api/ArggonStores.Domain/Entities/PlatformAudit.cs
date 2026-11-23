@@ -2,10 +2,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
 public sealed class PlatformAudit
 {
     private PlatformAudit()
@@ -14,33 +10,24 @@ public sealed class PlatformAudit
 
     public Guid Id { get; private set; }
     public DateTime AtUtc { get; private set; }
-
     public string ActorOid { get; private set; } = string.Empty;
-
     public string ActorTid { get; private set; } = string.Empty;
     public string Action { get; private set; } = string.Empty;
     public string ResourceType { get; private set; } = string.Empty;
     public string ResourceId { get; private set; } = string.Empty;
-
     public long? AuthTime { get; private set; }
-
     public string? AmrSummary { get; private set; }
-
     public string? AcrsSummary { get; private set; }
     public string Reason { get; private set; } = string.Empty;
     public Guid CorrelationId { get; private set; }
-
     public string? BeforeJson { get; private set; }
-
     public string? AfterJson { get; private set; }
 
     public static class Actions
     {
         public const string CatalogProductUpdate = "catalog.product.update";
         public const string OperationalPurgeAuthorize = "retention.operational-purge.authorize";
-
         public const string InvoiceHookRequeueWithDate = "billing.invoice-hook.requeue-with-date";
-
         public const string InvoiceHookCloseNotInvoiceable = "billing.invoice-hook.close-not-invoiceable";
     }
 
@@ -48,7 +35,6 @@ public sealed class PlatformAudit
     {
         public const string Product = "Product";
         public const string OperationalPurgeAuthorization = "OperationalPurgeAuthorization";
-
         public const string SubscriptionInvoiceHook = "SubscriptionInvoiceHook";
     }
 

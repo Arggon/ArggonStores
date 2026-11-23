@@ -1,9 +1,5 @@
 namespace ArggonStores.Application.Export;
 
-
-
-
-
 public static class CsvFormulaGuard
 {
     public static string Neutralize(string? value)
@@ -17,7 +13,6 @@ public static class CsvFormulaGuard
 
         return value;
     }
-
 
     public static string Cell(string? value)
     {

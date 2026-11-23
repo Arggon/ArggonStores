@@ -7,7 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
 public class SubscriptionPageConstanciaViewGateTest : BunitContext
 {
     private readonly Mock<ISubscriptionBillingClient> _billing = new();

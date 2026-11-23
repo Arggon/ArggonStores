@@ -12,7 +12,6 @@ public class CustomersPageTest : BunitContext
     public CustomersPageTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
-
         _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
         Services.AddSingleton(_service.Object);
         Services.AddSingleton(_storeAccess.Object);
@@ -37,7 +36,6 @@ public class CustomersPageTest : BunitContext
         _service.Setup(s => s.ListAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
         var cut = Render<Customers>();
         cut.WaitForAssertion(() => Assert.Contains("Todavía no tenés clientes", cut.Markup));
-
         Assert.Contains("Agregá tu primer cliente con «Nuevo cliente».", cut.Markup);
     }
 
@@ -53,7 +51,6 @@ public class CustomersPageTest : BunitContext
         Assert.DoesNotContain("Agregá tu primer cliente con «Nuevo cliente».", cut.Markup);
     }
 
-
     [Fact]
     public void ReadOnly_HidesCustomerMutateAffordances()
     {
@@ -67,7 +64,6 @@ public class CustomersPageTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid=customers-new]"));
         Assert.DoesNotContain(cut.FindAll("button"), b => b.GetAttribute("title") == "Editar");
         Assert.DoesNotContain(cut.FindAll("button"), b => b.GetAttribute("title") == "Eliminar");
-
         Assert.Single(cut.FindAll("[data-testid=customer-history-open]"));
     }
 

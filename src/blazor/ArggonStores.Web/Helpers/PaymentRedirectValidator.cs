@@ -1,23 +1,5 @@
 namespace ArggonStores.Web.Helpers;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public static class PaymentRedirectValidator
 {
     private static readonly string[] AllowedHostSuffixes =

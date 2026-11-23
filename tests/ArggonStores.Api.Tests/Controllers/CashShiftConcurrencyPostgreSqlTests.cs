@@ -14,14 +14,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
 public class CashShiftConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<CashShiftConcurrencyPostgreSqlTests>>, IAsyncLifetime
 {
     private const int ParallelRequestCount = 5;
@@ -56,7 +48,6 @@ public class CashShiftConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
     {
         _client.Dispose();
     }
-
 
 
     [Fact]
@@ -155,7 +146,6 @@ public class CashShiftConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
             }
         }
     }
-
 
 
     private async Task<HttpResponseMessage> PostStartShiftAsync(decimal openingBalance, string token)

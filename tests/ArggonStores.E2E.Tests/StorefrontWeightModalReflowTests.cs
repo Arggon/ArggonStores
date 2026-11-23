@@ -2,11 +2,6 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
 [Trait("Category", "E2E")]
 public sealed class StorefrontWeightModalReflowTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -20,7 +15,6 @@ public sealed class StorefrontWeightModalReflowTests(E2EAppHostFixture fixture) 
 
         var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
         await Expect(Page.Locator("[data-testid^=storefront-add-]").First).ToBeVisibleAsync(new() { Timeout = timeout });
-
 
         var clicked = await Page.EvaluateAsync<bool>(
             "() => { const t = [...document.querySelectorAll('h1,h2,h3,h4,p,span,a')].find(e => e.textContent.trim() === 'Bananas');" +

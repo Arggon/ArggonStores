@@ -2,23 +2,10 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing.Receptor;
 
-
-
-
-
-
-
-
-
-
-
-
-
 public interface IReceptorConditionSource
 {
     Task<ReceptorConditionSourceResult> GetConditionsAsync(CancellationToken cancellationToken = default);
 }
-
 
 public sealed record ReceptorConditionSourceEntry(string Key, int CondicionIvaReceptorId, string? Label);
 
@@ -30,7 +17,6 @@ public sealed record ReceptorConditionSourceResult(
     public static ReceptorConditionSourceResult Unavailable { get; } =
         new(false, "none", Array.Empty<ReceptorConditionSourceEntry>());
 }
-
 
 public sealed class ConfigSeedReceptorConditionSource : IReceptorConditionSource
 {

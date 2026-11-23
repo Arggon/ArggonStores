@@ -50,8 +50,6 @@ public class Store
     public double? Longitude { get; private set; }
     public string Subdomain { get; private set; } = string.Empty;
 
-
-
     public string? Cuit { get; private set; }
     public string? LegalName { get; private set; }
     public IvaCondition? IvaCondition { get; private set; }
@@ -59,46 +57,29 @@ public class Store
     public DateOnly? ActivityStartDate { get; private set; }
     public bool IsActive { get; private set; }
 
-
-
-
-
     public bool LegalHold { get; private set; }
 
     public LegalHoldReasonCode? LegalHoldReasonCode { get; private set; }
-
     public Guid? LegalHoldSetBy { get; private set; }
     public DateTime? LegalHoldSetAt { get; private set; }
 
-
     public Guid? LegalHoldClearedBy { get; private set; }
     public DateTime? LegalHoldClearedAt { get; private set; }
-
     public string? LegalHoldClearReason { get; private set; }
 
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
 
-
-
-
-
-
     public string? ReceptorConditionKey { get; private set; }
-
 
     public int? ReceptorCondicionIvaId { get; private set; }
 
-
     public int? ReceptorDocTipo { get; private set; }
-
 
     public string? ReceptorDocNro { get; private set; }
 
-
     public string? ReceptorName { get; private set; }
-
 
     public int ReceptorProfileVersion { get; private set; }
 
@@ -174,10 +155,6 @@ public class Store
         UpdatedAt = DateTime.UtcNow;
     }
 
-
-
-
-
     public void UpdateFiscalData(
         string? cuit,
         string? legalName,
@@ -226,11 +203,6 @@ public class Store
         UpdatedAt = DateTime.UtcNow;
     }
 
-
-
-
-
-
     public void SetReceptorProfile(
         string conditionKey,
         int condicionIvaId,
@@ -267,11 +239,6 @@ public class Store
         UpdatedAt = DateTime.UtcNow;
     }
 
-
-
-
-
-
     public StoreLegalHoldEvent SetLegalHold(LegalHoldReasonCode reasonCode, Guid setBy, DateTime utcNow)
     {
         if (setBy == Guid.Empty)
@@ -287,10 +254,6 @@ public class Store
         return StoreLegalHoldEvent.ForSet(Id, reasonCode, setBy, LegalHoldSetAt.Value);
     }
 
-
-
-
-
     public StoreLegalHoldEvent ClearLegalHold(Guid clearedBy, string reason, DateTime utcNow)
     {
         if (clearedBy == Guid.Empty)
@@ -305,7 +268,6 @@ public class Store
         var priorReason = LegalHoldReasonCode;
         var at = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
         LegalHold = false;
-
         LegalHoldClearedBy = clearedBy;
         LegalHoldClearedAt = at;
         LegalHoldClearReason = reason.Trim();

@@ -15,10 +15,6 @@ public sealed class StoreOperationalPurgeStateConfiguration : IEntityTypeConfigu
         entity.Property(s => s.CountsJson).HasColumnType("jsonb");
         entity.Property(s => s.Status).HasConversion<int>();
 
-
-
-
-
         IgnoreAfterSave(entity.Property(s => s.SuspendedAt));
         IgnoreAfterSave(entity.Property(s => s.PurgeEligibleAt));
         IgnoreAfterSave(entity.Property(s => s.ExportCompletedAt));

@@ -3,45 +3,6 @@ using System.Threading.RateLimiting;
 
 namespace ArggonStores.Api.RateLimiting;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class TimeProviderFixedWindowRateLimiter : ReplenishingRateLimiter
 {
     private static readonly RateLimitLease SuccessfulLease = new FixedWindowLease(true, null);
@@ -94,20 +55,13 @@ public sealed class TimeProviderFixedWindowRateLimiter : ReplenishingRateLimiter
 
         if (_options.AutoReplenishment)
         {
-
-
-
-
             _renewTimer = _timeProvider.CreateTimer(ReplenishFromTimer, this, _options.Window, _options.Window);
         }
     }
 
-
     public override TimeSpan ReplenishmentPeriod => _options.Window;
 
-
     public override bool IsAutoReplenishing => _options.AutoReplenishment;
-
 
     public override TimeSpan? IdleDuration
     {
@@ -120,7 +74,6 @@ public sealed class TimeProviderFixedWindowRateLimiter : ReplenishingRateLimiter
             }
         }
     }
-
 
     public override RateLimiterStatistics? GetStatistics()
     {
@@ -137,11 +90,8 @@ public sealed class TimeProviderFixedWindowRateLimiter : ReplenishingRateLimiter
         }
     }
 
-
     public override bool TryReplenish()
     {
-
-
         if (_options.AutoReplenishment)
         {
             return false;
@@ -150,7 +100,6 @@ public sealed class TimeProviderFixedWindowRateLimiter : ReplenishingRateLimiter
         ReplenishInternal(_timeProvider.GetTimestamp());
         return true;
     }
-
 
     protected override RateLimitLease AttemptAcquireCore(int permitCount)
     {
@@ -172,14 +121,10 @@ public sealed class TimeProviderFixedWindowRateLimiter : ReplenishingRateLimiter
         }
     }
 
-
     protected override ValueTask<RateLimitLease> AcquireAsyncCore(int permitCount, CancellationToken cancellationToken = default)
     {
-
-
         return new ValueTask<RateLimitLease>(AttemptAcquireCore(permitCount));
     }
-
 
     protected override void Dispose(bool disposing)
     {
@@ -199,7 +144,6 @@ public sealed class TimeProviderFixedWindowRateLimiter : ReplenishingRateLimiter
             _renewTimer?.Dispose();
         }
     }
-
 
     protected override ValueTask DisposeAsyncCore()
     {
@@ -231,12 +175,6 @@ public sealed class TimeProviderFixedWindowRateLimiter : ReplenishingRateLimiter
         return false;
     }
 
-
-
-
-
-
-
     private void RollWindowIfExpired()
     {
         var nowTicks = _timeProvider.GetTimestamp();
@@ -248,12 +186,6 @@ public sealed class TimeProviderFixedWindowRateLimiter : ReplenishingRateLimiter
         ReplenishCoreLocked(nowTicks);
     }
 
-
-
-
-
-
-
     private void ReplenishInternal(long nowTicks)
     {
         lock (_lock)
@@ -261,7 +193,6 @@ public sealed class TimeProviderFixedWindowRateLimiter : ReplenishingRateLimiter
             ReplenishCoreLocked(nowTicks);
         }
     }
-
 
     private void ReplenishCoreLocked(long nowTicks)
     {
@@ -279,7 +210,6 @@ public sealed class TimeProviderFixedWindowRateLimiter : ReplenishingRateLimiter
 
         if (_permitCount >= _options.PermitLimit)
         {
-
             return;
         }
 
@@ -293,8 +223,6 @@ public sealed class TimeProviderFixedWindowRateLimiter : ReplenishingRateLimiter
 
     private FixedWindowLease CreateFailedWindowLease(int permitCount)
     {
-
-
         var replenishAmount = permitCount - (int)_permitCount;
         var replenishWindow = Math.Max(replenishAmount / _options.PermitLimit, 1);
         return new FixedWindowLease(false, TimeSpan.FromTicks(_options.Window.Ticks * replenishWindow));
@@ -307,11 +235,6 @@ public sealed class TimeProviderFixedWindowRateLimiter : ReplenishingRateLimiter
             throw new ObjectDisposedException(nameof(TimeProviderFixedWindowRateLimiter));
         }
     }
-
-
-
-
-
 
     private sealed class FixedWindowLease(bool isAcquired, TimeSpan? retryAfter) : RateLimitLease
     {

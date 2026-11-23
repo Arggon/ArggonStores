@@ -13,10 +13,6 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
     {
     }
 
-
-
-
-
     public async Task<(List<Sale> Items, int TotalCount)> GetSalesPaginatedAsync(
         string? search, int page, int pageSize, DateTime? fromUtc, DateTime? toUtcExclusive, Guid? storeId, CancellationToken cancellationToken = default)
     {
@@ -105,9 +101,6 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
             .Where(s => s.StoreId == storeId)
             .CountAsync(cancellationToken) + 1;
     }
-
-
-
 
     public async Task<int> GetDailyReceiptCountAsync(Guid storeId, DateTime fromUtc, DateTime toUtcExclusive, CancellationToken cancellationToken = default)
     {

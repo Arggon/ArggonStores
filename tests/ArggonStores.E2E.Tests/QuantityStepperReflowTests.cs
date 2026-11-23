@@ -2,10 +2,6 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
 [Trait("Category", "E2E")]
 public sealed class QuantityStepperReflowTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -26,7 +22,6 @@ public sealed class QuantityStepperReflowTests(E2EAppHostFixture fixture) : Play
         await Expect(input).ToBeVisibleAsync(new() { Timeout = timeout });
 
         await Page.AddStyleTagAsync(new() { Content = "html{font-size:200% !important}" });
-
         await Page.EvaluateAsync("async () => { await Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }");
 
         var m = await input.EvaluateAsync<double[]>(
@@ -41,8 +36,6 @@ public sealed class QuantityStepperReflowTests(E2EAppHostFixture fixture) : Play
         Assert.True(m[1] == 0, "The stepper's unit label overlaps the - button at 1280px with 200% text.");
         Assert.True(m[2] >= 44, $"A stepper button shrank to {m[2]}px, below the 44px touch target.");
     }
-
-
 
     [Fact]
     public async Task CartLineStepper_At360With200PercentText_ValueIsNotClipped()
@@ -63,8 +56,6 @@ public sealed class QuantityStepperReflowTests(E2EAppHostFixture fixture) : Play
         await Page.AddStyleTagAsync(new() { Content = "html{font-size:200% !important}" });
         await Page.EvaluateAsync("async () => { await Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }");
 
-
-
         var m = await input.EvaluateAsync<double[]>(
             "i => { i.value = '999'; const st = i.parentElement.parentElement; const [minus, plus] = st.querySelectorAll(':scope > button');" +
             " const pr = plus.getBoundingClientRect(), mr = minus.getBoundingClientRect(), sr = st.getBoundingClientRect();" +
@@ -74,10 +65,6 @@ public sealed class QuantityStepperReflowTests(E2EAppHostFixture fixture) : Play
         Assert.True(m[2] >= 44, $"A stepper button shrank to {m[2]}px, below the 44px touch target.");
         Assert.True(m[3] == 0, "The + button spills out of the stepper at 360px with 200% text.");
     }
-
-
-
-
 
     [Fact]
     public async Task WeightModalStepper_At360With200PercentText_WidestWeightIsNotClipped()
@@ -101,7 +88,6 @@ public sealed class QuantityStepperReflowTests(E2EAppHostFixture fixture) : Play
         await Page.AddStyleTagAsync(new() { Content = "html{font-size:200% !important}" });
         await Page.EvaluateAsync("async () => { await Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }");
 
-
         var m = await input.EvaluateAsync<double[]>(
             "i => { i.value = '12.345'; const st = i.parentElement.parentElement; const [minus, plus] = st.querySelectorAll(':scope > button');" +
             " const pr = plus.getBoundingClientRect(), mr = minus.getBoundingClientRect(), sr = st.getBoundingClientRect();" +
@@ -111,10 +97,6 @@ public sealed class QuantityStepperReflowTests(E2EAppHostFixture fixture) : Play
         Assert.True(m[2] >= 44, $"A stepper button shrank to {m[2]}px, below the 44px touch target.");
         Assert.True(m[3] == 0, "The + button spills out of the stepper at 360px with 200% text.");
     }
-
-
-
-
 
     [Theory]
     [InlineData(360, true)]

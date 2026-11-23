@@ -5,14 +5,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.Services;
 
-
-
-
-
-
-
-
-
 public class MercadoPagoOAuthTokenRefreshService : BackgroundService
 {
     private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromMinutes(1);
@@ -68,8 +60,6 @@ public class MercadoPagoOAuthTokenRefreshService : BackgroundService
     {
         try
         {
-
-
             List<Guid> dueStores;
             using (var sweepScope = _scopeFactory.CreateScope())
             {
@@ -113,10 +103,6 @@ public class MercadoPagoOAuthTokenRefreshService : BackgroundService
             _logger.LogError(ex, "Failed to refresh MercadoPago OAuth tokens");
         }
     }
-
-
-
-
 
     private async Task PurgeExpiredOAuthStatesAsync(CancellationToken stoppingToken)
     {

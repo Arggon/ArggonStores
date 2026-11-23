@@ -32,8 +32,6 @@ public class MarketplaceSearchService : IMarketplaceSearchService
                 TotalCount = 0
             };
 
-
-
         MarketplacePaginatedResult result;
         using (_tenantContext.RunAsPlatform("marketplace-search"))
         {

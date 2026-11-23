@@ -228,10 +228,6 @@ public class ReceiptService : IReceiptService
 
         var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId, cancellationToken);
 
-
-
-
-
         var taxesEnabled = _taxPolicy.TaxesEnabled;
 
         var saleItems = new List<SaleItem>();

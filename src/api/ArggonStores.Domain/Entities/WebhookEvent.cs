@@ -49,22 +49,11 @@ public class WebhookEvent
     public DateTime? UpdatedAt { get; private set; }
     public DateTime? ProcessedAt { get; private set; }
 
-
-
-
-
     public int RequeueCount { get; private set; }
-
-
-
-
-
 
     public string? LastProviderState { get; private set; }
 
-
     public bool ProviderStateChanged { get; private set; }
-
 
     public void RecordProviderState(string state)
     {
@@ -75,30 +64,14 @@ public class WebhookEvent
         }
     }
 
-
-
-
-
     public bool RequeueRequested { get; private set; }
 
-
-
-
-
-
-
     public DateTime? ClaimedLeaseUntil { get; private set; }
-
 
     public void RecordClaim(DateTime lockedUntil)
     {
         ClaimedLeaseUntil = TruncateToMicroseconds(lockedUntil);
     }
-
-
-
-
-
 
     public static DateTime TruncateToMicroseconds(DateTime value) =>
         new(value.Ticks - (value.Ticks % 10), value.Kind);
@@ -190,8 +163,6 @@ public class WebhookEvent
         RetryCount = 0;
         NextRetryAt = null;
         LockedUntil = null;
-
-
         UpdatedAt = DateTime.UtcNow;
     }
 }

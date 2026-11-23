@@ -20,9 +20,6 @@ public class StoreSettings : ITenantScoped
     public Guid Id { get; private set; }
     public Guid StoreId { get; private set; }
     public bool RequireIndependentApprover { get; private set; } = true;
-
-
-
     public bool DeliveryEnabled { get; private set; } = true;
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
@@ -41,11 +38,6 @@ public class StoreSettings : ITenantScoped
     public string? MercadoPagoSellerEmail { get; private set; }
     public DateTime? MercadoPagoUpdatedAt { get; private set; }
     public DateTime? MercadoPagoAuthorizedAt { get; private set; }
-
-
-
-
-
 
     public const string MercadoPagoUserIdUniqueIndexName = "UX_StoreSettings_MercadoPagoUserId";
 

@@ -1,17 +1,5 @@
 namespace ArggonStores.Web.Helpers;
 
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class SearchDebounceScheduler : IDisposable
 {
     private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(500);
@@ -29,33 +17,13 @@ public sealed class SearchDebounceScheduler : IDisposable
         _load = load;
     }
 
-
-
-
     public static SearchDebounceScheduler LinkedTo(CancellationTokenSource disposeCts, Func<Task> load) =>
         LinkedTo(disposeCts, Debounce, load);
-
-
-
-
-
 
     public static SearchDebounceScheduler LinkedTo(CancellationTokenSource disposeCts, TimeSpan debounce, Func<Task> load) =>
         new(debounce, () => CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token), load);
 
-
-
-
-
-
-
-
-
-
     internal Task? PendingLoad => _pendingLoad;
-
-
-
 
     public void Schedule(TimeProvider? timeProvider)
     {
@@ -64,10 +32,6 @@ public sealed class SearchDebounceScheduler : IDisposable
         _cts = cts;
         _pendingLoad = RunAsync(cts, timeProvider ?? TimeProvider.System);
     }
-
-
-
-
 
     public void CancelPendingLoad()
     {
@@ -85,7 +49,6 @@ public sealed class SearchDebounceScheduler : IDisposable
         }
         catch (OperationCanceledException)
         {
-
         }
     }
 

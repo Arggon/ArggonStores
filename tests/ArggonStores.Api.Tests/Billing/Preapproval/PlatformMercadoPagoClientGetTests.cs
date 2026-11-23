@@ -16,10 +16,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Billing.Preapproval;
 
-
-
-
-
 public class PlatformMercadoPagoClientGetTests
 {
     private const string PreapprovalId = "preapproval-unit-1";
@@ -119,8 +115,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task GetPreapprovalAsync_Http200JsonNull_ReturnsInvalid()
     {
-
-
         var handler = new StubHandler(HttpStatusCode.OK, "null");
         var sut = CreateSut(handler);
 
@@ -235,7 +229,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task CancelPreapprovalAsync_WrappedPutTimeout_ThrowsUpstream()
     {
-
         var handler = new StubHandler((_, _) => throw new TaskCanceledException("HTTP timeout"));
         var sut = CreateSut(handler);
 
@@ -281,8 +274,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task CancelPreapprovalAsync_Http200JsonNull_ThrowsUpstream()
     {
-
-
         var handler = new StubHandler(HttpStatusCode.OK, "null");
         var sut = CreateSut(handler);
 
@@ -361,7 +352,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task RefundPaymentAsync_ListRefundsHttp400_ReturnsUnknown_WithoutPost()
     {
-
         var handler = new RefundStubHandler(
             listRefundsStatus: HttpStatusCode.BadRequest,
             listRefundsBody: """{"message":"bad request","status":400}""");
@@ -470,7 +460,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task RefundPaymentAsync_ListRefundsEmptyBody_ReturnsUnknown_WithoutPost()
     {
-
         var handler = new RefundStubHandler(
             listRefundsStatus: HttpStatusCode.OK,
             listRefundsBody: "");
@@ -487,7 +476,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task RefundPaymentAsync_ListRefundsNullBody_ReturnsUnknown_WithoutPost()
     {
-
         var handler = new RefundStubHandler(
             listRefundsStatus: HttpStatusCode.OK,
             listRefundsBody: "null");
@@ -504,7 +492,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task RefundPaymentAsync_ListRefundsItemWithNullAmount_ReturnsUnknown_WithoutPost()
     {
-
         var handler = new RefundStubHandler(
             listRefundsStatus: HttpStatusCode.OK,
             listRefundsBody: """[{"id":11,"payment_id":123456789,"amount":40,"status":"approved"},{"id":12,"payment_id":123456789,"status":"approved"}]""");
@@ -521,7 +508,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task RefundPaymentAsync_ListRefundsItemMissingAmount_ReturnsUnknown_WithoutPost()
     {
-
         var handler = new RefundStubHandler(
             listRefundsStatus: HttpStatusCode.OK,
             listRefundsBody: """[{"id":11,"payment_id":123456789,"status":"approved"}]""");
@@ -556,7 +542,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task RefundPaymentAsync_ListRefundsRejectedRow_IsExcluded_AndMayPost()
     {
-
         var handler = new RefundStubHandler(
             listRefundsStatus: HttpStatusCode.OK,
             listRefundsBody: """[{"id":11,"payment_id":123456789,"amount":100,"status":"rejected"}]""",
@@ -737,7 +722,6 @@ public class PlatformMercadoPagoClientGetTests
         Assert.Equal(PlatformRefundOutcome.Unknown, firstResult.Outcome);
         Assert.Equal(PlatformRefundAmountGuard.InFlightUnknownErrorCode, firstResult.ErrorCode);
         Assert.Equal(0, first.RefundPosts);
-
 
         var second = new RefundStubHandler(
             listRefundsStatus: HttpStatusCode.OK,
@@ -995,9 +979,6 @@ public class PlatformMercadoPagoClientGetTests
         }
     }
 
-
-
-
     private sealed class NoRetrySdkHttp : IHttpClient
     {
         private readonly DefaultHttpClient _inner;
@@ -1011,10 +992,6 @@ public class PlatformMercadoPagoClientGetTests
             CancellationToken cancellationToken) =>
             _inner.SendAsync(request, new DefaultRetryStrategy(0), cancellationToken);
     }
-
-
-
-
 
     private sealed class RefundStubHandler : HttpMessageHandler
     {

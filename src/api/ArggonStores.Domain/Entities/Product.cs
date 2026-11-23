@@ -22,9 +22,6 @@ public class Product
         bool isActive = true,
         bool perishable = false)
     {
-
-
-
         ValidateTaxRate(taxRate);
 
         Id = id;
@@ -64,22 +61,11 @@ public class Product
     [JsonInclude]
     public bool IsActive { get; private set; }
 
-
-
-
-
-
     [JsonInclude]
     public OwnerType OwnerType { get; private set; } = OwnerType.Platform;
 
-
     [JsonInclude]
     public Guid? OwnerStoreId { get; private set; }
-
-
-
-
-
 
     [JsonInclude]
     public bool Perishable { get; private set; }
@@ -96,7 +82,6 @@ public class Product
 
     public void Update(string barcode, string name, string? description, UnitType unitType, decimal taxRate, Guid categoryId, bool perishable = false)
     {
-
         ValidateTaxRate(taxRate);
 
         Barcode = barcode;
@@ -114,11 +99,6 @@ public class Product
         OwnerType = OwnerType.Store;
         OwnerStoreId = storeId;
     }
-
-
-
-
-
 
     public bool IsOwnedBy(Guid storeId) => OwnerType == OwnerType.Store && OwnerStoreId == storeId;
 

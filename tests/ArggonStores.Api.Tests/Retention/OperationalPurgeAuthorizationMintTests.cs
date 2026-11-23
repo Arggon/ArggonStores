@@ -15,9 +15,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Retention;
 
-
-
-
 public class OperationalPurgeAuthorizationMintTests
     : IClassFixture<PostgreSqlDatabaseFixture<OperationalPurgeAuthorizationMintTests>>, IAsyncLifetime
 {
@@ -367,7 +364,6 @@ public class OperationalPurgeAuthorizationMintTests
     [Fact]
     public async Task AppRole_RawInsert_Denied_AfterHarden()
     {
-
         var login = "app_mint_" + Guid.NewGuid().ToString("N")[..8];
         const string password = "app-mint-harden";
         await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
@@ -449,7 +445,6 @@ public class OperationalPurgeAuthorizationMintTests
         cmd.Parameters.AddWithValue("approvedBy", Guid.Parse(ActorOid));
         cmd.Parameters.AddWithValue("reason", new string('x', 129));
         var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
-
         Assert.True(
             ex.SqlState is PostgresErrorCodes.CheckViolation or PostgresErrorCodes.StringDataRightTruncation,
             $"Expected CHECK or truncation rejection, got {ex.SqlState}");
@@ -485,7 +480,6 @@ public class OperationalPurgeAuthorizationMintTests
             await using var app = new NpgsqlConnection(builder.ConnectionString);
             await app.OpenAsync();
 
-
             await using (var missing = new NpgsqlCommand(
                 """
                 SELECT * FROM public.purge_authorization_mint(
@@ -500,7 +494,6 @@ public class OperationalPurgeAuthorizationMintTests
                 Assert.Equal("22023", missingEx.SqlState);
                 Assert.Contains("Store context", missingEx.MessageText, StringComparison.OrdinalIgnoreCase);
             }
-
 
             await using (var mismatchTx = await app.BeginTransactionAsync())
             {
@@ -548,7 +541,6 @@ public class OperationalPurgeAuthorizationMintTests
                 var ex = await Assert.ThrowsAsync<PostgresException>(() => bad.ExecuteReaderAsync());
                 Assert.Equal("22023", ex.SqlState);
             }
-
 
             await tx.RollbackAsync();
 
@@ -625,7 +617,6 @@ public class OperationalPurgeAuthorizationMintTests
 
     private async Task<Guid> SeedAuthorizationAsync(Guid storeId, DateTime approvedAtUtc, string reason)
     {
-
         var auth = OperationalPurgeAuthorization.Create(
             storeId,
             Guid.Parse(ActorOid),

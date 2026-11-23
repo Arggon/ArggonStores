@@ -9,29 +9,13 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.RateLimiting;
 
-
-
-
-
-
 public static class RateLimiterPolicyExtensions
 {
     public static IServiceCollection AddAppRateLimiting(this IServiceCollection services)
     {
-
-
-
-
         services.AddSingleton<StorefrontPaymentPreferenceLimiterStore>();
         services.AddSingleton<IOrderTokenPartitionValidator, OrderTokenPartitionValidator>();
         services.TryAddSingleton<IRateLimitPartitionKeyResolver, RemoteIpRateLimitPartitionKeyResolver>();
-
-
-
-
-
-
-
 
         services.TryAddSingleton(TimeProvider.System);
 
@@ -41,16 +25,6 @@ public static class RateLimiterPolicyExtensions
 
             options.AddPolicy(RateLimitPolicies.Login, context =>
                 CreateFixedWindowPartition(context, ResolveConfig(context), "Login", 5, 15));
-
-
-
-
-
-
-
-
-
-
 
             options.AddPolicy(RateLimitPolicies.SessionRefresh, context =>
                 CreateSlidingWindowPartition(context, ResolveConfig(context), "SessionRefresh", 60, 60));
@@ -64,15 +38,8 @@ public static class RateLimiterPolicyExtensions
             options.AddPolicy(RateLimitPolicies.Cart, context =>
                 CreateFixedWindowPartition(context, ResolveConfig(context), "Cart", 60, 15));
 
-
-
             options.AddPolicy(RateLimitPolicies.Order, context =>
                 CreateSlidingWindowPartition(context, ResolveConfig(context), "Order", 10, 60));
-
-
-
-
-
 
             options.AddPolicy(RateLimitPolicies.StorefrontPaymentPreference, context =>
                 context.RequestServices.GetRequiredService<StorefrontPaymentPreferenceLimiterStore>()
@@ -81,43 +48,17 @@ public static class RateLimiterPolicyExtensions
                         ResolveConfig(context),
                         context.RequestServices.GetRequiredService<IOrderTokenPartitionValidator>()));
 
-
-
-
-
-
-
-
-
-
             options.AddPolicy(RateLimitPolicies.Antiforgery, context =>
                 CreateSlidingWindowPartition(context, ResolveConfig(context), "Antiforgery", 60, 60));
-
-
-
-
 
             options.AddPolicy(RateLimitPolicies.PublicRead, context =>
                 CreateSlidingWindowPartition(context, ResolveConfig(context), "PublicRead", 100, 60));
 
-
-
             options.AddPolicy(RateLimitPolicies.AuthenticatedApi, context =>
                 CreateFixedWindowPartition(context, ResolveConfig(context), "AuthenticatedApi", 100, 15));
 
-
-
-
-
-
-
-
-
             options.AddPolicy(RateLimitPolicies.Webhook, context =>
                 CreateSlidingWindowPartition(context, ResolveConfig(context), "Webhook", 100, 60));
-
-
-
 
             options.AddPolicy(RateLimitPolicies.DataExport, context =>
             {
@@ -138,9 +79,6 @@ public static class RateLimiterPolicyExtensions
                         },
                         timeProvider));
             });
-
-
-
 
 
             options.AddPolicy(RateLimitPolicies.BillingPreapproval, context =>
@@ -176,9 +114,6 @@ public static class RateLimiterPolicyExtensions
                     .GetSection($"RateLimiting:{sectionName}");
                 var (ws, wm, _) = ReadRateLimitConfig(section, defaultPermits: 0, defaultWindowMinutes: 15, defaultWindowSeconds: 0);
 
-
-
-
                 if (ws <= 0)
                 {
                     ws = section.GetSection("Token").GetValue<int>("WindowSeconds");
@@ -206,11 +141,6 @@ public static class RateLimiterPolicyExtensions
 
     private static IConfiguration ResolveConfig(HttpContext context) =>
         context.RequestServices.GetRequiredService<IConfiguration>();
-
-
-
-
-
 
     private static (int WindowSeconds, int WindowMinutes, int PermitLimit) ReadRateLimitConfig(
         IConfigurationSection section,
@@ -270,42 +200,14 @@ public static class RateLimiterPolicyExtensions
 
 
     private static string ResolveClientIp(HttpContext context) =>
-
-
-
-
         context.RequestServices.GetRequiredService<IRateLimitPartitionKeyResolver>().Resolve(context);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class StorefrontPaymentPreferenceLimiterStore
 {
-
-
-
-
-
-
     internal const int PruneMinIntervalMilliseconds = 1_000;
 
     private readonly TimeProvider _timeProvider;
-
-
 
     private readonly long _gateStartTimestamp;
 
@@ -317,8 +219,6 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
         _timeProvider = timeProvider;
         _gateStartTimestamp = timeProvider.GetTimestamp();
     }
-
-
 
     internal ConcurrentDictionary<string, RateLimiter> TokenLimiters { get; } = new();
     internal ConcurrentDictionary<string, RateLimiter> IpLimiters { get; } = new();
@@ -335,8 +235,6 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
         var tokenPermits = tokenSection.GetValue("PermitLimit", 10);
         var tokenWindow = TimeSpan.FromSeconds(tokenSection.GetValue("WindowSeconds", 60));
         var ipPermits = ipSection.GetValue("PermitLimit", 30);
-
-
         var ipWindowSeconds = ipSection.GetValue("WindowSeconds", 0);
         var ipWindow = ipWindowSeconds > 0
             ? TimeSpan.FromSeconds(ipWindowSeconds)
@@ -346,19 +244,10 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
         var headerToken = context.Request.Headers["X-Order-Token"].FirstOrDefault();
         var validatedToken = validator.TryGetValidatedOrderToken(context, headerToken);
 
-
-
-
-
         var key = validatedToken is null ? $"ip:{ip}" : $"ip:{ip}|token:{validatedToken}";
 
         return RateLimitPartition.Get(key, _ =>
         {
-
-
-
-
-
             var limiter = PartitionLimiters.GetOrAdd(key, _ =>
             {
                 var ipLimiter = IpLimiters.GetOrAdd(
@@ -387,18 +276,8 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
                     }),
                     (Permits: tokenPermits, Window: tokenWindow));
 
-
-
-
-
-
                 return new NonOwningChainedRateLimiter(ipLimiter, tokenLimiter);
             });
-
-
-
-
-
 
             PruneIdleLimiters(ipWindow, tokenWindow, GateMilliseconds());
 
@@ -406,22 +285,7 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
         });
     }
 
-
-
-
-
-
-
     private long GateMilliseconds() => (long)_timeProvider.GetElapsedTime(_gateStartTimestamp).TotalMilliseconds;
-
-
-
-
-
-
-
-
-
 
     internal void PruneIdleLimiters(TimeSpan ipWindow, TimeSpan tokenWindow, long nowMilliseconds)
     {
@@ -441,11 +305,6 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
     {
         foreach (var (key, limiter) in limiters)
         {
-
-
-
-
-
             if (limiter.IdleDuration is { } idle && idle > idleThreshold)
             {
                 limiters.TryRemove(KeyValuePair.Create(key, limiter));
@@ -454,40 +313,14 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
     }
 }
 
-
-
-
-
-
 public interface IOrderTokenPartitionValidator
 {
-
-
-
     string? TryGetValidatedOrderToken(HttpContext context, string? headerToken);
 }
-
-
-
-
-
-
-
-
-
-
 
 public sealed class OrderTokenPartitionValidator(IMemoryCache cache) : IOrderTokenPartitionValidator
 {
     private static readonly TimeSpan PositiveCacheDuration = TimeSpan.FromMinutes(5);
-
-
-
-
-
-
-
-
 
     internal static readonly TimeSpan NegativeCacheDuration = TimeSpan.FromSeconds(2);
 
@@ -503,9 +336,6 @@ public sealed class OrderTokenPartitionValidator(IMemoryCache cache) : IOrderTok
         {
             return cached.Value ? headerToken : null;
         }
-
-
-
 
         var tenant = context.RequestServices.GetRequiredService<ITenantContext>();
         var db = context.RequestServices.GetRequiredService<PosDbContext>();

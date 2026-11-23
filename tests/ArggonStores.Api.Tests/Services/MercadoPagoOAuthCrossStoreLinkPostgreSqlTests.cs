@@ -17,12 +17,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
-
 public class MercadoPagoOAuthCrossStoreLinkPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoOAuthCrossStoreLinkPostgreSqlTests>>
 {
@@ -88,8 +82,6 @@ public class MercadoPagoOAuthCrossStoreLinkPostgreSqlTests
         var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
         await using var ctx = _fixture.CreateContext(tenant);
 
-
-
         Guid? underStoreB;
         using (tenant.RunAs(StoreB, "red-proof-store-b"))
         {
@@ -122,7 +114,6 @@ public class MercadoPagoOAuthCrossStoreLinkPostgreSqlTests
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Conflict, result.FirstError.Type);
         Assert.Contains("otra tienda", result.FirstError.Description, StringComparison.OrdinalIgnoreCase);
-
 
         using (tenant.RunAs(StoreB, "assert-b-unlinked"))
         {

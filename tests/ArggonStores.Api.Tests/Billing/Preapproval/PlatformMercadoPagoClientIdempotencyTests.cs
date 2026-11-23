@@ -11,10 +11,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Billing.Preapproval;
 
-
-
-
-
 public class PlatformMercadoPagoClientIdempotencyTests
 {
     [Fact]
@@ -75,7 +71,6 @@ public class PlatformMercadoPagoClientIdempotencyTests
         Assert.NotNull(captured);
         Assert.True(captured!.CustomHeaders.TryGetValue(Headers.IDEMPOTENCY_KEY, out var sent));
         Assert.Equal(expectedKey, sent);
-
 
         RequestOptions? capturedRetry = null;
         var sutRetry = new PlatformMercadoPagoClient(

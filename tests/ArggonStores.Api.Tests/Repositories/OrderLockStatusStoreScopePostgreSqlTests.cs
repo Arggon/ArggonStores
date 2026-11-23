@@ -7,11 +7,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Repositories;
 
-
-
-
-
-
 public class OrderLockStatusStoreScopePostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<OrderLockStatusStoreScopePostgreSqlTests>>
 {
@@ -48,12 +43,8 @@ public class OrderLockStatusStoreScopePostgreSqlTests
         await using var lockerTx = await locker.Database.BeginTransactionAsync();
         var repo = new OrderRepository(locker);
 
-
         var wrongStore = await repo.LockStatusForUpdateAsync(orderBId, storeA);
         Assert.Null(wrongStore);
-
-
-
 
         await using (var probe = new NpgsqlConnection(_fixture.ConnectionString))
         {
@@ -74,7 +65,6 @@ public class OrderLockStatusStoreScopePostgreSqlTests
             Assert.Equal((int)EcommerceOrderStatus.PendingPayment, status);
             await probeTx.RollbackAsync();
         }
-
 
         var rightStore = await repo.LockStatusForUpdateAsync(orderBId, storeB);
         Assert.Equal(EcommerceOrderStatus.PendingPayment, rightStore);

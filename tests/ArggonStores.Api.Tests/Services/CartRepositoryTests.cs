@@ -36,11 +36,6 @@ public class CartRepositoryTests : IClassFixture<PostgreSqlDatabaseFixture<CartR
     [Fact]
     public async Task AddItemsAsync_UsesAsyncEfVariant_AndForwardsCancellationToken()
     {
-
-
-
-
-
         await using var scope = await _fixture.BeginScopeAsync();
         await using var context = scope.CreateContext();
         var repo = new CartRepository(context);

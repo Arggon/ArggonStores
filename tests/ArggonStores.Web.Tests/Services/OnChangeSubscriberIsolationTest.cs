@@ -11,20 +11,8 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
-
-
 public class OnChangeSubscriberIsolationTest
 {
-
 
     [Fact]
     public async Task PosCartState_ThrowingEarlySubscriber_DoesNotPreventLaterSubscribersOrBreakMutation()
@@ -33,8 +21,6 @@ public class OnChangeSubscriberIsolationTest
         var notified = 0;
         cart.OnChange += () => throw new InvalidOperationException("subscriber boom");
         cart.OnChange += () => notified++;
-
-
 
         await cart.AddItem(CatalogTestFixtures.MakeProduct());
 
@@ -61,7 +47,6 @@ public class OnChangeSubscriberIsolationTest
     }
 
 
-
     [Fact]
     public async Task AuthState_ThrowingSubscriber_DoesNotPreventCoSubscribersOrBreakInvoker()
     {
@@ -76,7 +61,6 @@ public class OnChangeSubscriberIsolationTest
             RefreshToken = "refresh",
             User = new UserDto { Username = "admin" },
         };
-
 
         await auth.LoginWithResponseAsync(response);
 
@@ -94,11 +78,7 @@ public class OnChangeSubscriberIsolationTest
             .ReturnsAsync(localStorage.Object);
         var auth = CreateAuthState(broadcast.Object, jsRuntime.Object);
 
-
-
         await auth.InitializeAsync();
-
-
 
         _ = localStorage.HandleSetItem(new object?[] { AuthState.RefreshTokenStorageKey, "pending-refresh" });
 
@@ -106,13 +86,10 @@ public class OnChangeSubscriberIsolationTest
         auth.OnRefreshNeeded += () => throw new InvalidOperationException("refresh subscriber boom");
         auth.OnRefreshNeeded += () => notified++;
 
-
-
         broadcast.Raise(b => b.OnMessage += null, "logged-in");
 
         Assert.Equal(1, notified);
     }
-
 
 
     [Fact]
@@ -140,7 +117,6 @@ public class OnChangeSubscriberIsolationTest
 
         Assert.Equal(1, notified);
     }
-
 
 
     [Fact]
@@ -191,15 +167,12 @@ public class OnChangeSubscriberIsolationTest
     }
 
 
-
     private static AuthState CreateAuthState(IBroadcastChannelService? broadcast = null, IJSRuntime? jsRuntime = null) => new(
         new LocalStorage(jsRuntime ?? new FakeJsRuntime()),
         Mock.Of<ITokenManager>(),
         broadcast ?? Mock.Of<IBroadcastChannelService>(),
         Mock.Of<IQueryCacheService>(),
         NullLogger<AuthState>.Instance);
-
-
 
     private static PosCartState CreatePosCartState(ILogger<PosCartState>? logger = null) =>
         new(new LocalStorage(new FakeJsRuntime()), logger ?? NullLogger<PosCartState>.Instance, new TestFeatureFlags(), new FakeTimeProvider());
@@ -214,10 +187,6 @@ public class OnChangeSubscriberIsolationTest
             new FakeSessionHint(hasHint: false),
             new FakeCrossTabLock());
     }
-
-
-
-
 
     private sealed class FakeJsRuntime : IJSRuntime
     {

@@ -2,10 +2,6 @@ using System.Globalization;
 
 namespace ArggonStores.Web.Components.Billing;
 
-
-
-
-
 public static class ReceptorCopy
 {
     public const string Heading = "Datos para tu factura";
@@ -64,16 +60,13 @@ public static class ReceptorCopy
 
     public const string SectionHref = "/inventory/subscription#receptor-billing";
 
-
     public static string DocTypeSwitched(string docLabel) =>
         $"Cambiaste la condición: ahora te pedimos tu {docLabel}.";
-
 
     public static string DniInvalid(int min, int max) =>
         min == max
             ? $"El DNI debe tener {min.ToString(CultureInfo.InvariantCulture)} números."
             : $"El DNI debe tener entre {min.ToString(CultureInfo.InvariantCulture)} y {max.ToString(CultureInfo.InvariantCulture)} números.";
-
 
     public static IReadOnlyList<string> All { get; } =
     [
@@ -87,12 +80,10 @@ public static class ReceptorCopy
     ];
 }
 
-
 public static class ReceptorDocFormat
 {
     public static string Digits(string? value) =>
         string.IsNullOrEmpty(value) ? string.Empty : new string(value.Where(char.IsAsciiDigit).ToArray());
-
 
     public static string Normalize(string? value) =>
         string.IsNullOrEmpty(value)

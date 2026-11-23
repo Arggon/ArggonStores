@@ -4,7 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
 public class PosCustomerPickerTest : BunitContext
 {
     private readonly Mock<IStoreCustomerService> _service = new();

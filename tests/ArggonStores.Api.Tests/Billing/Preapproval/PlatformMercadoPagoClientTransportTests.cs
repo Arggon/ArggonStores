@@ -11,16 +11,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Billing.Preapproval;
 
-
-
-
-
-
-
-
-
-
-
 public class PlatformMercadoPagoClientTransportTests
 {
     private static PlatformMercadoPagoClient CreateSut(

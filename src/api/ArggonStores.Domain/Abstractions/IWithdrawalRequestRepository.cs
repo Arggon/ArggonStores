@@ -4,12 +4,9 @@ namespace ArggonStores.Domain.Abstractions;
 
 public interface IWithdrawalRequestRepository : IRepository<OrderWithdrawalRequest>
 {
-
     Task<OrderWithdrawalRequest?> GetByIdForStoreAsync(Guid storeId, Guid id, CancellationToken cancellationToken = default);
 
-
     Task<OrderWithdrawalRequest?> GetOpenByOrderAsync(Guid storeId, Guid orderId, CancellationToken cancellationToken = default);
-
 
     Task<OrderWithdrawalRequest?> GetLatestByOrderAsync(Guid storeId, Guid orderId, CancellationToken cancellationToken = default);
 

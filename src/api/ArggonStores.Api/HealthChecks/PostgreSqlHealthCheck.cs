@@ -28,7 +28,6 @@ public class PostgreSqlHealthCheck : IHealthCheck
         {
             await using var scope = _scopeFactory.CreateAsyncScope();
             var dbContext = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-
             var canConnect = await HealthCheckTimeout.RunAsync(
                 ct => dbContext.Database.CanConnectAsync(ct), _timeout, cancellationToken);
 
@@ -40,7 +39,6 @@ public class PostgreSqlHealthCheck : IHealthCheck
         }
         catch (Exception ex)
         {
-
             return HealthCheckResult.Unhealthy("PostgreSQL is not reachable", ex);
         }
     }

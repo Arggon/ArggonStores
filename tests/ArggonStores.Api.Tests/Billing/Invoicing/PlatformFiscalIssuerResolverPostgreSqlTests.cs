@@ -8,10 +8,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-
-
-
-
 public class PlatformFiscalIssuerResolverPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<PlatformFiscalIssuerResolverPostgreSqlTests>>,
         IAsyncLifetime
@@ -75,7 +71,6 @@ public class PlatformFiscalIssuerResolverPostgreSqlTests
         Assert.Equal(1, homologacion.ManualPointOfSale);
         Assert.Equal(2, homologacion.AutomatedRecePointOfSale);
 
-
         Assert.Null(await resolver.GetActiveAsync(PlatformFiscalEnvironment.Production));
     }
 
@@ -86,7 +81,6 @@ public class PlatformFiscalIssuerResolverPostgreSqlTests
         {
             var homologacion = await db.PlatformFiscalIssuers
                 .SingleAsync(i => i.Code == "homologacion-issuer");
-
             typeof(PlatformFiscalIssuer)
                 .GetProperty(nameof(PlatformFiscalIssuer.IssuingMode))!
                 .SetValue(homologacion, "BogusMode");

@@ -2,10 +2,6 @@ using ArggonStores.Application.Billing;
 
 namespace ArggonStores.Tests.Billing.Constancia;
 
-
-
-
-
 public class ConstanciaViewStickyRuleTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(

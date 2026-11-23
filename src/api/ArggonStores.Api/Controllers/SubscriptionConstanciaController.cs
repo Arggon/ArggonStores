@@ -11,10 +11,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
-
-
-
-
 [ApiController]
 [Route("api/billing/subscription/constancias")]
 [Authorize(Roles = "Manager")]
@@ -33,7 +29,6 @@ public sealed class SubscriptionConstanciaController : ControllerBase
         _options = options.Value;
     }
 
-
     [HttpGet]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
     [ProducesResponseType(typeof(IReadOnlyList<SubscriptionConstanciaSummaryDto>), StatusCodes.Status200OK)]
@@ -49,7 +44,6 @@ public sealed class SubscriptionConstanciaController : ControllerBase
         var rows = await _queries.ListForStoreAsync(storeId, cancellationToken).ConfigureAwait(false);
         return Ok(rows);
     }
-
 
     [HttpGet("{id:guid}")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
@@ -70,10 +64,6 @@ public sealed class SubscriptionConstanciaController : ControllerBase
         return Ok(row);
     }
 
-
-
-
-
     [HttpGet("{id:guid}/download")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
     [Produces("application/pdf")]
@@ -93,7 +83,6 @@ public sealed class SubscriptionConstanciaController : ControllerBase
 
         var issuedArt = ConstanciaDocumentPdf.FormatIssuedAtArt(row.CreatedAt);
         var pdf = ConstanciaDocumentPdf.Render(row.Kind, row.TramiteId, issuedArt, row.ContentBody);
-
         var safe = string.Concat(row.TramiteId.Select(SanitizeFileNameChar));
         if (string.IsNullOrWhiteSpace(safe))
             safe = row.Id.ToString("N");

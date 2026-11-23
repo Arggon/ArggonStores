@@ -4,9 +4,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
 public sealed class StoreSubscriptionEvent : ITenantScoped
 {
     private StoreSubscriptionEvent()
@@ -52,11 +49,6 @@ public sealed class StoreSubscriptionEvent : ITenantScoped
         public const string ResubscribeStarted = "resubscribe-started";
         public const string MerchantBaja = "merchant-baja";
         public const string MerchantArrepentimiento = "merchant-arrepentimiento";
-
-
-
-
-
         public const string ConstanciaOverdue72h = "constancia-overdue-72h";
     }
 

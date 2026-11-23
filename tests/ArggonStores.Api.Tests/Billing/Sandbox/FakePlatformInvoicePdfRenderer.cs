@@ -3,7 +3,6 @@ using ArggonStores.Application.Billing.Invoicing;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-
 public sealed class FakePlatformInvoicePdfRenderer : IPlatformInvoicePdfRenderer
 {
     public int RenderCalls { get; private set; }

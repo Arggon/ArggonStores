@@ -2,9 +2,6 @@ using ArggonStores.Shared.Cart;
 
 namespace ArggonStores.Web.Tests.Helpers;
 
-
-
-
 public class CartQuantityMathTest
 {
     private static CartItem Line(
@@ -74,7 +71,6 @@ public class CartQuantityMathTest
             Line(productId: id, unitType: CartItem.UnitTypeUnit, quantity: 1m, weight: null),
             Line(productId: id, unitType: CartItem.UnitTypeUnit, quantity: 1m, weight: 9.5m),
         };
-
         Assert.Equal(10.5m, CartQuantityMath.ReservedQuantityFor(items, id, CartItem.UnitTypeUnit));
     }
 
@@ -121,7 +117,6 @@ public class CartQuantityMathTest
             Line(productId: id, unitType: CartItem.UnitTypeWeight, quantity: 1m, weight: null),
             Line(productId: id, unitType: CartItem.UnitTypeWeight, quantity: 1m, weight: 2m),
         };
-
         Assert.Equal(2m, CartQuantityMath.ReservedWeightFor(items, id, CartItem.UnitTypeWeight));
     }
 
@@ -134,7 +129,6 @@ public class CartQuantityMathTest
             Line(productId: id, unitType: CartItem.UnitTypeWeight, quantity: 1.2m, weight: 9.9m),
             Line(productId: id, unitType: CartItem.UnitTypeWeight, quantity: 0.8m, weight: null),
         };
-
         Assert.Equal(2m, CartQuantityMath.SumQuantityFor(items, id, CartItem.UnitTypeWeight));
     }
 
@@ -154,8 +148,6 @@ public class CartQuantityMathTest
         Assert.Equal(3m, CartQuantityMath.SaleQuantity(item));
     }
 
-
-
     [Fact]
     public void ReservedQuantityFor_NegativeQuantities_FloorsAtZero()
     {
@@ -172,7 +164,6 @@ public class CartQuantityMathTest
     public void ReservedQuantityFor_MixedSigns_SumsBeforeClamp()
     {
         var id = Guid.NewGuid();
-
         var items = new[]
         {
             Line(productId: id, quantity: -5m),
@@ -186,7 +177,6 @@ public class CartQuantityMathTest
     {
         var id = Guid.NewGuid();
         var items = new[] { Line(productId: id, quantity: -1m, weight: -7.5m) };
-
         Assert.Equal(0m, CartQuantityMath.ReservedQuantityFor(items, id, CartItem.UnitTypeUnit));
     }
 
@@ -210,8 +200,6 @@ public class CartQuantityMathTest
     public void ReservedQuantityFor_NearDecimalMaxValue_DoesNotThrow()
     {
         var id = Guid.NewGuid();
-
-
         var items = new[]
         {
             Line(productId: id, quantity: decimal.MaxValue - 1m),
@@ -235,9 +223,6 @@ public class CartQuantityMathTest
     public void ReservedQuantityFor_TwoMinValueLines_SaturatesBelowAndFloorsAtZero()
     {
         var id = Guid.NewGuid();
-
-
-
         var items = new[]
         {
             Line(productId: id, quantity: decimal.MinValue),
@@ -250,8 +235,6 @@ public class CartQuantityMathTest
     public void ReservedQuantityFor_MinValueSaturatedThenPositive_RecoversLegitimateSum()
     {
         var id = Guid.NewGuid();
-
-
         var items = new[]
         {
             Line(productId: id, quantity: decimal.MinValue),

@@ -4,7 +4,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Tests.Domain;
 
-
 public class LegalHoldAndFiscalArchiveGuardTests
 {
     private static Store NewStore(DateTime now) =>

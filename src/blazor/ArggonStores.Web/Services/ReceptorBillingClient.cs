@@ -67,7 +67,6 @@ public sealed class ReceptorBillingClient(IApiClient api) : IReceptorBillingClie
         }
     }
 
-
     internal static Dictionary<string, string> ParseFieldErrors(string? body)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -97,7 +96,6 @@ public sealed class ReceptorBillingClient(IApiClient api) : IReceptorBillingClie
         }
         catch (JsonException)
         {
-
         }
         return result;
     }

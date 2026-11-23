@@ -74,20 +74,6 @@ public class StoresController : ControllerBase
         _logger = logger;
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     [HttpGet]
     [Authorize(Roles = "Manager")]
     [ProducesResponseType(typeof(List<StoreSummaryDto>), StatusCodes.Status200OK)]
@@ -147,24 +133,12 @@ public class StoresController : ControllerBase
         return Ok(result.Value);
     }
 
-
-
-
-
-
-
     internal const string MercadoPagoOAuthNonceCookiePrefix = "__Host-mp_oauth_nonce_";
 
     internal static string MercadoPagoOAuthNonceCookieName(Guid storeId) =>
         MercadoPagoOAuthNonceCookiePrefix + storeId.ToString("N");
 
     private const int MaxLoggedOAuthErrorLength = 200;
-
-
-
-
-
-
 
     [HttpGet("{id:guid}/settings/mercadopago/oauth/authorize")]
     [Authorize(Roles = "Manager")]
@@ -176,7 +150,6 @@ public class StoresController : ControllerBase
         {
             return Forbid();
         }
-
 
         var ticket = await _mercadoPagoOAuthStateStore.IssueTicketAsync(id, userId, HttpContext.RequestAborted);
         if (ticket is null)
@@ -193,28 +166,6 @@ public class StoresController : ControllerBase
         });
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     [HttpGet("{id:guid}/settings/mercadopago/oauth/start")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.PublicRead)]
@@ -222,7 +173,6 @@ public class StoresController : ControllerBase
     {
         var failureUri = AppendQuery(_mercadoPagoApplicationOptions.Value.OAuthFailureRedirectUri, "oauth", "error");
         var cookieName = MercadoPagoOAuthNonceCookieName(id);
-
 
         Response.Headers["Referrer-Policy"] = "no-referrer";
 
@@ -247,7 +197,6 @@ public class StoresController : ControllerBase
         if (result.IsError)
         {
             _logger.LogWarning("Error building MercadoPago authorization URL for store {StoreId}: {Error}", id, result.FirstError.Description);
-
             await _mercadoPagoOAuthStateStore.ConsumeAsync(issued.State, _ => null, HttpContext.RequestAborted);
             Response.Cookies.Delete(cookieName, BuildOAuthNonceCookieOptions(forDelete: true));
             return Redirect(failureUri);
@@ -256,7 +205,6 @@ public class StoresController : ControllerBase
         Response.Cookies.Append(cookieName, issued.BrowserNonce, BuildOAuthNonceCookieOptions(forDelete: false));
         return Redirect(result.Value.AuthorizationUrl);
     }
-
 
     [HttpGet("settings/mercadopago/oauth/callback")]
     [AllowAnonymous]
@@ -268,8 +216,6 @@ public class StoresController : ControllerBase
         [FromQuery] string? error_description)
     {
         var redirectUri = _mercadoPagoApplicationOptions.Value.OAuthFailureRedirectUri;
-
-
 
         Guid? cookieStoreId = null;
         string? NonceFor(Guid storeId)
@@ -283,15 +229,10 @@ public class StoresController : ControllerBase
             _logger.LogWarning(
                 "MercadoPago OAuth callback rejected. Error: {Error}, Description: {Description}",
                 SanitizeForLog(error), SanitizeForLog(error_description));
-
             await _mercadoPagoOAuthStateStore.ConsumeAsync(state, storeId => { cookieStoreId = storeId; return null; }, HttpContext.RequestAborted);
             DeleteNonceCookie(cookieStoreId);
             return Redirect(AppendQuery(redirectUri, "oauth", "error"));
         }
-
-
-
-
 
         var grant = await _mercadoPagoOAuthStateStore.ConsumeAsync(state, NonceFor, HttpContext.RequestAborted);
         DeleteNonceCookie(cookieStoreId);
@@ -327,12 +268,6 @@ public class StoresController : ControllerBase
     }
 
 
-
-
-
-
-
-
     [HttpGet("agreement-versions")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.PublicRead)]
@@ -351,10 +286,6 @@ public class StoresController : ControllerBase
         }
     }
 
-
-
-
-
     [HttpGet("{id:guid}/agreement-acceptance")]
     [Authorize(Roles = "Manager")]
     [RequireStore(ParameterName = "id", UniformNotFound = true)]
@@ -363,11 +294,6 @@ public class StoresController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<MerchantAgreementAcceptanceStatusDto>> GetAgreementAcceptance(Guid id)
         => Ok(await _merchantAgreementAcceptance.GetStatusAsync(id, HttpContext.RequestAborted));
-
-
-
-
-
 
     [HttpGet("{id:guid}/agreement-acceptance/terms")]
     [Authorize(Roles = "Manager")]
@@ -382,10 +308,6 @@ public class StoresController : ControllerBase
             return NotFound();
         return Ok(doc);
     }
-
-
-
-
 
     [HttpPost("{id:guid}/agreement-acceptance")]
     [Authorize(Roles = "Manager")]
@@ -402,8 +324,6 @@ public class StoresController : ControllerBase
         if (User.GetUserId() is not { } userId)
             return Forbid();
 
-
-
         var role = User.IsInRole(nameof(UserRole.Manager)) ? UserRole.Manager : UserRole.Cashier;
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
         var userAgent = Request.Headers.UserAgent.ToString();
@@ -418,21 +338,11 @@ public class StoresController : ControllerBase
         return Ok(result.Value);
     }
 
-
-
-
-
-
-
     [HttpGet("subdomain/{subdomain}")]
     [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     public async Task<ActionResult<StoreDto>> GetBySubdomain(string subdomain)
     {
         var store = await _storeService.GetBySubdomainAsync(subdomain, HttpContext.RequestAborted);
-
-
-
-
 
         if (store is null || User.GetStoreId() is not { } callerStoreId || callerStoreId != store.Id)
             return NotFound();
@@ -445,12 +355,6 @@ public class StoresController : ControllerBase
     [EnableRateLimiting(RateLimitPolicies.Register)]
     public async Task<ActionResult<RegisterStoreResponseDto>> Register([FromBody] CreateStoreDto request)
     {
-
-
-
-
-
-
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
         var userAgent = Request.Headers.UserAgent.ToString();
         var result = await _storeService.RegisterAsync(request, ip, userAgent, HttpContext.RequestAborted);
@@ -599,15 +503,6 @@ public class StoresController : ControllerBase
     }
 
 
-
-
-
-
-
-
-
-
-
     internal bool IsAllowedOAuthStartOrigin(HttpRequest request)
     {
         var candidates = CollectOAuthStartOriginCandidates(request);
@@ -630,13 +525,11 @@ public class StoresController : ControllerBase
         var allowAny = cors.GetValue("AllowAnyOrigin", false);
         if (allowAny && (_environment.IsDevelopment() || _environment.IsEnvironment("Testing")))
         {
-
             return true;
         }
 
         return false;
     }
-
 
     internal static List<string> CollectOAuthStartOriginCandidates(HttpRequest request)
     {
@@ -687,7 +580,6 @@ public class StoresController : ControllerBase
         IsEssential = true,
         MaxAge = forDelete ? null : IMercadoPagoOAuthStateStore.Lifetime
     };
-
 
     internal static string? SanitizeForLog(string? value)
     {

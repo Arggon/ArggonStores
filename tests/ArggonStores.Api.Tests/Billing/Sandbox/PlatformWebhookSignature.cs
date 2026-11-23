@@ -3,19 +3,9 @@ using System.Text;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-
-
-
-
-
-
-
 public static class PlatformWebhookSignature
 {
     public const string DefaultRequestId = "req-sandbox-976";
-
-
-
 
     public static (string Ts, string V1) Sign(
         string dataId,
@@ -41,12 +31,7 @@ public static class PlatformWebhookSignature
         return (ts, v1);
     }
 
-
     public static string FormatHeader(string ts, string v1) => $"ts={ts},v1={v1}";
-
-
-
-
 
     public static bool TryVerify(
         string header,

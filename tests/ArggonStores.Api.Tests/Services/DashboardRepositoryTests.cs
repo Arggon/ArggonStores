@@ -50,7 +50,6 @@ public class DashboardRepositoryTests : IClassFixture<PostgreSqlDatabaseFixture<
         var repo = new DashboardRepository(context);
         var result = await repo.GetDashboardStatsAsync(null, LegacyUtcPeriods());
 
-
         Assert.Equal(2, result.TotalSkuCount);
     }
 
@@ -63,8 +62,6 @@ public class DashboardRepositoryTests : IClassFixture<PostgreSqlDatabaseFixture<
 
         var repo = new DashboardRepository(context);
         var alerts = await repo.GetCriticalStockAlertsAsync(StoreId);
-
-
 
         Assert.Equal(2, alerts.Count);
         Assert.Equal("P3", alerts[0].ProductName);
@@ -89,9 +86,6 @@ public class DashboardRepositoryTests : IClassFixture<PostgreSqlDatabaseFixture<
         Assert.Equal(5m, movement.Quantity);
         Assert.Equal("System", movement.UserName);
     }
-
-
-
 
     private static DashboardTurnoverPeriodsUtc LegacyUtcPeriods() => new()
     {

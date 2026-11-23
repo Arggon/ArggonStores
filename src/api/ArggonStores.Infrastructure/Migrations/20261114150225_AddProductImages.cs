@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddProductImages : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -39,7 +37,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "ProductImages",
                 column: "ProductId");
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

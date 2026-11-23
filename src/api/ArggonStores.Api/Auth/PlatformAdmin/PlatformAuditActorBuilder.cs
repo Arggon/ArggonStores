@@ -5,12 +5,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
-
-
-
-
-
-
 public static class PlatformAuditActorBuilder
 {
     public static PlatformAuditActor Build(ClaimsPrincipal user, HttpContext context)

@@ -14,11 +14,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
-
-
-
-
-
 [ApiController]
 [AllowAnonymous]
 [Route("api/webhooks/mercadopago/subscription")]
@@ -83,7 +78,6 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
-
         if (!IsValidSignature(webhookSecret, out var signedTimestamp))
             return Forbid();
 
@@ -94,7 +88,6 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
                 SignatureMaxAge.TotalHours);
             return Forbid();
         }
-
 
         if (!TryParseTopicAndId(rawBody, out var topic, out var resourceId))
             return BadRequest();
@@ -110,13 +103,11 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
 
         if (!PlatformSubscriptionWebhookMatrix.AllowlistedTopics.Contains(topic))
         {
-
             _logger.LogDebug("Platform subscription webhook no-op for non-allowlisted topic {Topic}", topic);
             return Ok();
         }
 
         var now = _clock.GetUtcNow().UtcDateTime;
-
 
         if (string.Equals(topic, "subscription_authorized_payment", StringComparison.OrdinalIgnoreCase))
         {
@@ -129,7 +120,6 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
 
             return await ProcessAuthorizedPaymentAsync(payment, rawBody, resourceId, now, cancellationToken);
         }
-
 
         var get = await _platformMp.GetPreapprovalAsync(resourceId, cancellationToken);
         var preapproval = get.SnapshotOrNull();
@@ -160,7 +150,6 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
 
         if (storeId is null)
         {
-
             _logger.LogWarning(
                 "Platform subscription webhook: no store for preapproval (payment {PaymentId})",
                 payment.Id);
@@ -325,7 +314,6 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
                 topic = topicEl.GetString() ?? "";
             else if (root.TryGetProperty("action", out var actionEl) && actionEl.ValueKind == JsonValueKind.String)
             {
-
                 topic = actionEl.GetString() ?? "";
             }
 

@@ -190,7 +190,6 @@ public class StoreSettingsServiceTests
     }
 
 
-
     private static StoreSettings BuildConfiguredSettings(Guid storeId)
     {
         var settings = new StoreSettings(Guid.NewGuid(), storeId);
@@ -226,8 +225,6 @@ public class StoreSettingsServiceTests
         Assert.Equal("prod", dto.MercadoPagoMode);
         Assert.Equal("••••1234", dto.MercadoPagoPublicKeyMasked);
         Assert.DoesNotContain("APP_USR-PUBLIC_KEY_ABCD1234", dto.MercadoPagoPublicKeyMasked);
-
-
         Assert.DoesNotContain("existing-access-token", dto.ToString(), StringComparison.Ordinal);
     }
 
@@ -303,7 +300,6 @@ public class StoreSettingsServiceTests
         var result = await service.UpdateAsync(storeId, new UpdateStoreSettingsRequest
         {
             RequireIndependentApprover = false
-
         });
 
         Assert.False(result.IsError);
@@ -326,8 +322,6 @@ public class StoreSettingsServiceTests
         repository
             .Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(existing);
-
-
 
         var result = await service.UpdateAsync(storeId, new UpdateStoreSettingsRequest
         {
@@ -366,11 +360,9 @@ public class StoreSettingsServiceTests
         Assert.False(result.IsError);
         Assert.False(existing.MercadoPagoEnabled);
         Assert.False(result.Value.MercadoPagoEnabled);
-
         Assert.Equal("enc:existing-access-token", existing.MercadoPagoAccessTokenEncrypted);
         protector.Verify(p => p.EncryptAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
-
 
 
     [Fact]
@@ -464,7 +456,6 @@ public class StoreSettingsServiceTests
         Assert.Null(existing.Timezone);
         Assert.Null(result.Value.Timezone);
     }
-
 
 
     [Fact]
@@ -607,7 +598,6 @@ public class StoreSettingsServiceTests
     }
 
 
-
     private static (StoreSettingsService Service, Mock<IUnitOfWork> UnitOfWork, StoreSettings Settings) ArrangeMercadoPago(
         StoreSettings settings)
     {
@@ -728,7 +718,6 @@ public class StoreSettingsServiceTests
     [Fact]
     public async Task Update_AlreadyOnStoreWithoutCredentials_CanSaveUnrelatedSettings()
     {
-
         var (service, unitOfWork, settings) = ArrangeMercadoPago(BuildSettings(true, "enc:stored-token", null));
 
         var result = await service.UpdateAsync(settings.StoreId, new UpdateStoreSettingsRequest

@@ -5,12 +5,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Data;
 
-
-
-
-
-
-
 public class EcommerceOrderTokenIndexTests : IClassFixture<PostgreSqlDatabaseFixture<EcommerceOrderTokenIndexTests>>
 {
     private readonly PostgreSqlDatabaseFixture<EcommerceOrderTokenIndexTests> _fixture;
@@ -80,7 +74,6 @@ public class EcommerceOrderTokenIndexTests : IClassFixture<PostgreSqlDatabaseFix
 
         Assert.Equal(2, stored.Count);
     }
-
 
 
     private static EcommerceOrder NewOrder(string? orderToken) =>

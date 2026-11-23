@@ -3,10 +3,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
 public sealed class EmailSendRecord : ITenantScoped
 {
     public const int IdempotencyKeyMaxLength = 128;

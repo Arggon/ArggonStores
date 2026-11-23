@@ -115,7 +115,6 @@ public class EmailConstanciaDeliveryTests
     [Fact]
     public async Task DeliverAsync_ConstanciaFlagOn_AcuseFlagOff_IsNoOp()
     {
-
         var sut = CreateSut(
             out var email, out _, out _, out _, out _,
             acuseEnabled: false, constanciaEnabled: true);
@@ -290,7 +289,6 @@ public class EmailConstanciaDeliveryTests
         stores.Setup(s => s.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(CreateStoreWithEmail(""));
 
-
         stores.Setup(s => s.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Store(
                 id: StoreId, name: "Tienda", address: "x", phone: null, email: null,
@@ -325,7 +323,6 @@ public class EmailConstanciaDeliveryTests
     [Fact]
     public async Task DeliverAsync_StoreNameWithScriptAndQuotes_DoesNotEmitRawHtml()
     {
-
         var row = NewConstancia(tramite: "BAJA-XSS-1");
         var sut = CreateSut(out var email, out var sends, out var deliveries, out _, out var stores);
         var hostile = new Store(
@@ -364,7 +361,6 @@ public class EmailConstanciaDeliveryTests
     [Fact]
     public async Task DeliverAsync_FailedPrior_UsesNewIdempotencyKeyForRetry()
     {
-
         var row = NewConstancia(tramite: "BAJA-RETRY-1");
         var baseKey = EmailConstanciaDelivery.IdempotencyKeyFor(row.TramiteId, row.Kind);
         var prior = EmailSendRecord.Create(
@@ -409,8 +405,6 @@ public class EmailConstanciaDeliveryTests
     [Fact]
     public async Task DeliverAsync_FailedRetries_StopAfterWindowFromFirstAttempt_MarksRetriesExhausted()
     {
-
-
         var row = NewConstancia(tramite: "BAJA-M1-WINDOW");
         var baseKey = EmailConstanciaDelivery.IdempotencyKeyFor(row.TramiteId, row.Kind);
         var first = EmailSendRecord.Create(
@@ -477,7 +471,6 @@ public class EmailConstanciaDeliveryTests
     [Fact]
     public async Task DeliverAsync_StartFailed_RetriesSameKeyOnce_ThenMintsRetryN()
     {
-
         var row = NewConstancia(tramite: "BAJA-STARTFAIL-1");
         var baseKey = EmailConstanciaDelivery.IdempotencyKeyFor(row.TramiteId, row.Kind);
         var prior = EmailSendRecord.Create(
@@ -515,7 +508,6 @@ public class EmailConstanciaDeliveryTests
     [Fact]
     public async Task DeliverAsync_ConcurrentInsertUniqueViolation_ReloadsWinnerAndContinues()
     {
-
         var row = NewConstancia(tramite: "BAJA-RACE-23505");
         var baseKey = EmailConstanciaDelivery.IdempotencyKeyFor(row.TramiteId, row.Kind);
         var winner = EmailSendRecord.Create(
@@ -543,7 +535,6 @@ public class EmailConstanciaDeliveryTests
 
         email.Setup(e => e.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EmailSendResult.Ok("op-loser"));
-
 
         var call = 0;
         uow.Reset();

@@ -32,7 +32,6 @@ public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubT
         _fixture = fixture;
     }
 
-
     public async Task InitializeAsync()
     {
         await _fixture.ResetDatabaseAsync();
@@ -75,8 +74,6 @@ public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubT
         var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.On<string>("orderChanged", payload => received.TrySetResult(payload));
 
-
-
         var storeJoined = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.On<object?>("storeJoined", payload => storeJoined.TrySetResult(payload));
 
@@ -101,8 +98,6 @@ public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubT
 
         var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.On<string>("orderChanged", payload => received.TrySetResult(payload));
-
-
 
         var storeJoined = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.On<object?>("storeJoined", payload => storeJoined.TrySetResult(payload));
@@ -137,9 +132,7 @@ public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubT
         }
         catch (Exception)
         {
-
         }
-
 
         var joined = await Task.WhenAny(storeJoined.Task, Task.Delay(TimeSpan.FromSeconds(2)));
         Assert.NotSame(storeJoined.Task, joined);
@@ -161,7 +154,6 @@ public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubT
 
         await connection.StartAsync();
         await storeJoined.Task.WaitAsync(TimeSpan.FromSeconds(10));
-
 
         await SetSubscriptionStatusAsync(SubscriptionStatus.Suspended);
 

@@ -2,12 +2,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
-
 public sealed class MigratedTemplateDatabaseTests
     : IClassFixture<PostgreSqlDatabaseFixture<MigratedTemplateDatabaseTests>>
 {

@@ -7,29 +7,8 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing.Invoicing;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscriptionInvoiceProcessor
 {
-
     public const string ErrorIssuerNotConfigured = "ISSUER_NOT_CONFIGURED";
     public const string ErrorReceiverCuitMissing = "RECEIVER_CUIT_MISSING";
     public const string ErrorChargeNotFound = "CHARGE_NOT_FOUND";
@@ -57,8 +36,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         IOptions<BillingOptions> options,
         TimeProvider timeProvider,
         ILogger<PlatformSubscriptionInvoiceProcessor> logger,
-
-
         IPlatformSubscriptionInvoicingGateway? gateway = null)
     {
         _outbox = outbox;
@@ -80,9 +57,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         var existing = await _store.FindByHookIdAsync(claim.HookId, cancellationToken);
         if (existing is not null)
         {
-
-
-
             if (existing.Status == PlatformSubscriptionInvoiceStatus.Authorized)
             {
                 await _outbox.MarkIssuedAsync(claim.HookId, existing.Id, cancellationToken);
@@ -95,7 +69,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
                 existing.Status);
             return PlatformInvoicingProcessOutcome.Ignored;
         }
-
 
         if (!IsValidArsAmount(claim.AmountArs))
         {
@@ -130,8 +103,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         var receiver = context.Receiver;
         if (receiver is null || receiver.CondicionIvaReceptorId <= 0)
         {
-
-
             _logger.LogWarning(
                 "Store {StoreId} has no complete receptor profile (CUIT/DNI + IVA condition); hook {HookId} fails closed",
                 claim.StoreId,
@@ -236,11 +207,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
     {
         var cbteTipo = issuer.DefaultCbteTipo;
         var ptoVta = issuer.ActivePointOfSale;
-
-
-
-
-
         var basisDate = claim.InvoiceDateOverride ?? PlatformCbteFchWindow.ToIssueDate(claim.CreatedAtUtc);
         var lastAuthorizedDate = await _store.GetLastAuthorizedCbteFchAsync(
             issuer.Id, issuer.Environment.ToString(), ptoVta, cbteTipo, cancellationToken);
@@ -302,14 +268,11 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
             now,
             PlatformSubscriptionInvoiceStatus.PendingManual);
 
-
-
         invoice.SnapshotReceptorConditionId(receiver.CondicionIvaReceptorId);
         invoice.AssignNumber(cbteTipo, ptoVta, cbteNro, now);
 
         if (!await _store.TryAddAsync(invoice, cancellationToken))
         {
-
             _logger.LogInformation(
                 "Invoice outbox hook {HookId} could not reserve cbteNro {CbteNro} on {PtoVta}/{CbteTipo}; another worker won",
                 claim.HookId,
@@ -325,7 +288,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
             CbteTipo: cbteTipo,
             CbteNro: cbteNro,
             CbteFch: cbteFch,
-
             ImpTotal: claim.AmountArs,
             Currency: PlatformFacturaCMoney.ArsCurrencyCode,
             Concepto: PlatformFacturaCMoney.ConceptoServicios,
@@ -344,7 +306,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-
             result = new PlatformCaeRequestResult(
                 PlatformCaeOutcome.Unknown, null, null, "TIMEOUT", "gateway timeout");
         }
@@ -362,7 +323,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         switch (result.Outcome)
         {
             case PlatformCaeOutcome.Authorized when string.IsNullOrWhiteSpace(result.Cae) || result.CaeFchVto is null:
-
                 _logger.LogWarning(
                     "Invoice outbox received Authorized without CAE/expiry for hook {HookId}; treating as Unknown",
                     claim.HookId);
@@ -374,7 +334,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
                 return PlatformInvoicingProcessOutcome.Issued;
 
             case PlatformCaeOutcome.Rejected:
-
                 await _store.MarkRejectedAsync(
                     invoice.Id,
                     BuildAttempt(claim, invoice, cbteNro,
@@ -435,8 +394,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
     {
         var note = string.IsNullOrWhiteSpace(observations) ? resultCode : observations;
         await _store.MarkUnknownAsync(invoice.Id, note, cancellationToken);
-
-
         await _outbox.MarkFailedAsync(claim.HookId, ErrorArcaUnknown, cancellationToken);
         await TryAddAttemptAsync(
             claim,
@@ -492,7 +449,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         }
         catch (DomainValidationException ex)
         {
-
             _logger.LogError(ex, "Invoice outbox: could not build attempt audit for hook {HookId}", claim.HookId);
         }
     }
@@ -517,7 +473,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
             errorCode,
             claim.LeaseUntilUtc,
             cancellationToken);
-
         return parked
             ? PlatformInvoicingProcessOutcome.ParkedForReview
             : PlatformInvoicingProcessOutcome.Ignored;
@@ -538,7 +493,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         }
         catch (Exception ex)
         {
-
             _logger.LogError(
                 ex,
                 "Invoice outbox: QR build failed for cbteNro {CbteNro}; persisting CAE without QR",

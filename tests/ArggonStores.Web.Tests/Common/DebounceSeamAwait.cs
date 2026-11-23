@@ -1,41 +1,10 @@
-
-
-
-
 using Xunit.Sdk;
 
 namespace ArggonStores.Web.Tests.Common;
 
-
-
-
-
-
-
-
-
-
-
 public static class DebounceSeamAwait
 {
-
-
-
-
-
-
-
-
-
-
-
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(60);
-
-
-
-
-
-
 
     public static async Task<Task> AwaitSeam(this Task? seam, TimeSpan? timeout = null)
     {

@@ -4,12 +4,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Emailing;
 
-
-
-
-
-
-
 public sealed class ConstanciaEmailDeliveryProviderValidator(
     IHostEnvironment environment,
     IOptions<BillingOptions> billing) : IValidateOptions<EmailOptions>

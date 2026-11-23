@@ -9,11 +9,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
 public class OrderItemQuantityRestoredMigrationTests : IAsyncLifetime
 {
     private const string MigrationSuffix = "AddOrderItemQuantityRestored";
@@ -27,8 +22,6 @@ public class OrderItemQuantityRestoredMigrationTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-
-
         SharedPostgreSqlContainer.Retain();
         try
         {

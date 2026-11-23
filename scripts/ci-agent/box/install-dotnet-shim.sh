@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-
-
 set -euo pipefail
 src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/dotnet-heavy-shim"
 bindir="${DOTNET_SHIM_BINDIR:-$HOME/.local/bin}"

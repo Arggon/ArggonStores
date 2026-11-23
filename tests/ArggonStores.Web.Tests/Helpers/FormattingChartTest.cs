@@ -2,18 +2,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Helpers;
 
-
-
-
-
-
-
-
-
-
-
-
-
 [Collection(nameof(CultureSensitiveCollection))]
 public class FormattingChartTest
 {
@@ -58,8 +46,6 @@ public class FormattingChartTest
     {
         TestCultureScope.Run(cultureName, () =>
         {
-
-
             Assert.Equal("3,5", Formatting.FormatSharePercent(3.5m));
             Assert.Equal("12,3k", Formatting.FormatCompactUnits(12345m));
             Assert.Equal("452.39", Formatting.FormatSvgNumber(452.39));

@@ -21,8 +21,6 @@ public class EcommerceOrder : ITenantScoped
         Guid id,
         Guid storeId,
         Guid sourceCartId,
-
-
         string? orderToken,
         string customerName,
         string customerEmail,
@@ -71,24 +69,12 @@ public class EcommerceOrder : ITenantScoped
 
     public Guid Id { get; private set; }
 
-
-
-
-
-
     public Guid StoreId { get; private set; }
     public Guid SourceCartId { get; private set; }
     public string CustomerName { get; private set; } = string.Empty;
     public string CustomerEmail { get; private set; } = string.Empty;
     public string? CustomerPhone { get; private set; }
     public FulfillmentMethod FulfillmentMethod { get; private set; }
-
-
-
-
-
-
-
     public PaymentMethod PaymentMethod { get; private set; } = PaymentMethod.Card;
     public string? ShippingAddressLine1 { get; private set; }
     public string? ShippingAddressLine2 { get; private set; }
@@ -111,36 +97,14 @@ public class EcommerceOrder : ITenantScoped
     public ICollection<EcommerceOrderItem> Items { get; set; } = [];
     public ICollection<PaymentTransaction> PaymentTransactions { get; set; } = [];
 
-
-
-
-
-
-
-
-
-
     public bool StockReserved { get; private set; }
-
-
-
-
 
     public OrderAttentionReason AttentionReason { get; private set; }
     public DateTime? AttentionRaisedAt { get; private set; }
     public DateTime? AttentionResolvedAt { get; private set; }
     public Guid? AttentionResolvedBy { get; private set; }
 
-
-
-
-
     public DateTime? StockRestoredAt { get; private set; }
-
-
-
-
-
 
     public bool RaiseAttention(OrderAttentionReason reason, DateTime now)
     {
@@ -163,12 +127,7 @@ public class EcommerceOrder : ITenantScoped
         return true;
     }
 
-
     public bool NeedsAttention => AttentionReason != OrderAttentionReason.None && AttentionResolvedAt is null;
-
-
-
-
 
     public bool ResolveAttention(Guid resolvedBy, DateTime now)
     {
@@ -182,11 +141,6 @@ public class EcommerceOrder : ITenantScoped
         UpdatedAt = now;
         return true;
     }
-
-
-
-
-
 
     public bool AutoResolveAttention(OrderAttentionReason expected, DateTime now)
     {
@@ -262,11 +216,6 @@ public class EcommerceOrder : ITenantScoped
         }
     }
 
-
-
-
-
-
     public bool MarkRefunded(DateTime now)
     {
         if (Status == EcommerceOrderStatus.Refunded)
@@ -327,11 +276,6 @@ public class EcommerceOrder : ITenantScoped
             _ => throw new InvalidStatusException("Unsupported payment status value.")
         };
     }
-
-
-
-
-
     public void AnonymizeCustomerData()
     {
         CustomerId = null;
@@ -396,21 +340,11 @@ public class EcommerceOrderItem
     public decimal LineTaxTotal { get; private set; }
     public decimal LineTotal { get; private set; }
 
-
-
-
-
-
     public decimal QuantityRestored { get; private set; }
-
 
     public decimal RemainingRestorable => Quantity - QuantityRestored;
 
     public EcommerceOrder Order { get; set; } = null!;
-
-
-
-
 
     public bool TryRecordRestoredQuantity(decimal quantity)
     {
@@ -422,7 +356,6 @@ public class EcommerceOrderItem
         QuantityRestored += quantity;
         return true;
     }
-
 
     public void MarkFullyRestored()
     {
@@ -462,10 +395,6 @@ public class PaymentTransaction : ITenantScoped
         CompletedAt = completedAt;
     }
 
-
-
-
-
     public PaymentTransaction(
         Guid id,
         Guid storeId,
@@ -482,33 +411,20 @@ public class PaymentTransaction : ITenantScoped
 
     public Guid Id { get; private set; }
 
-
     public Guid StoreId { get; private set; }
 
     public Guid EcommerceOrderId { get; private set; }
     public string Provider { get; private set; } = string.Empty;
-
-
-
-
     public string? ProviderReference { get; private set; }
-
 
     public string? ProviderPaymentId { get; private set; }
     public string? ProviderStatus { get; private set; }
     public DateTime? ProviderStatusAt { get; private set; }
     public decimal? RefundedAmount { get; private set; }
 
-
-
-
-
-
     public const string ProviderPaymentIdUniqueIndexName = "UX_PaymentTransactions_Provider_ProviderPaymentId";
 
-
     public const string OrderStoreMatchForeignKeyName = "FK_PaymentTransactions_EcommerceOrders_Id_StoreId";
-
 
     public const string EcommerceOrdersIdStoreIdUniqueIndexName = "UQ_EcommerceOrders_Id_StoreId";
     public string? ProviderInitPoint { get; private set; }
@@ -525,11 +441,6 @@ public class PaymentTransaction : ITenantScoped
         ProviderReference = string.IsNullOrWhiteSpace(providerReference) ? ProviderReference : providerReference.Trim();
         CompletedAt = status == PaymentStatus.Pending ? null : completedAt;
     }
-
-
-
-
-
 
     public void RecordProviderPayment(string providerPaymentId, PaymentStatus status, string? providerStatus, DateTime now)
     {
@@ -550,10 +461,6 @@ public class PaymentTransaction : ITenantScoped
         ProviderStatusAt = now;
         CompletedAt = status == PaymentStatus.Pending ? null : now;
     }
-
-
-
-
 
     public void RecordRefundedAmount(decimal refundedAmount)
     {

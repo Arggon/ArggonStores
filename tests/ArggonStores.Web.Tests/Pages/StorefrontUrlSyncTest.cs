@@ -10,13 +10,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
-
 public class StorefrontUrlSyncTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -46,7 +39,6 @@ public class StorefrontUrlSyncTest : BunitContext
         _cartState.Setup(c => c.GetSubTotal()).Returns(0m);
         _cartState.Setup(c => c.GetTaxTotal()).Returns(0m);
         _cartState.Setup(c => c.GetTotal()).Returns(0m);
-
 
         this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object,
             _cartState.Object, timeProvider: new FakeTimeProvider());
@@ -107,7 +99,6 @@ public class StorefrontUrlSyncTest : BunitContext
     }
 
 
-
     [Fact]
     public void DeepLink_Page3_LoadsPage3()
     {
@@ -132,8 +123,6 @@ public class StorefrontUrlSyncTest : BunitContext
     {
         SetupPagedProducts(totalPages: 3, MakeProduct("Manzanas"));
 
-
-
         var query = pageValue == "page=" ? "page=" : $"page={pageValue}";
         RenderAt($"/?{query}");
 
@@ -141,10 +130,6 @@ public class StorefrontUrlSyncTest : BunitContext
         VerifyProductsCalledWithPage(1, Times.Once());
         VerifyProductsCalledWithPage(It.Is<int>(p => p > 1), Times.Never());
     }
-
-
-
-
 
 
     [Fact]
@@ -170,13 +155,6 @@ public class StorefrontUrlSyncTest : BunitContext
 
         RenderAt("/?%70age=2");
 
-
-
-
-
-
-
-
         cut!.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut!.Markup));
         VerifyProductsCalledWithPage(2, Times.Once());
         VerifyProductsCalledWithPage(1, Times.Never());
@@ -184,13 +162,9 @@ public class StorefrontUrlSyncTest : BunitContext
         var (_, siguiente) = PagerButtons();
         siguiente.Click();
         cut.WaitForAssertion(() => Assert.Contains("Cerezas Página 3", cut!.Markup));
-
-
         Assert.DoesNotContain("%70age", Nav.Uri);
         Assert.EndsWith("?page=3", Nav.Uri);
     }
-
-
 
 
     [Fact]
@@ -206,7 +180,6 @@ public class StorefrontUrlSyncTest : BunitContext
         var (_, siguiente) = PagerButtons();
         siguiente.Click();
         cut.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut!.Markup));
-
 
         var entry = TestNav.History.First();
         Assert.Equal(pushesBefore + 1, TestNav.History.Count());
@@ -239,8 +212,6 @@ public class StorefrontUrlSyncTest : BunitContext
         chip.Click();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
 
-
-
         Assert.Equal(pushesAfterUserChange, TestNav.History.Count());
         var entry = TestNav.History.First();
         Assert.True(entry.Options.ReplaceHistoryEntry);
@@ -266,8 +237,6 @@ public class StorefrontUrlSyncTest : BunitContext
     }
 
 
-
-
     [Fact]
     public void LocationChanged_ToDifferentPage_LoadsThatPage_Once()
     {
@@ -278,11 +247,9 @@ public class StorefrontUrlSyncTest : BunitContext
         RenderAt("/");
         cut!.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
 
-
         Nav.NavigateTo("/?page=3", forceLoad: false);
         cut.WaitForAssertion(() => Assert.Contains("Cerezas Página 3", cut!.Markup));
         VerifyProductsCalledWithPage(3, Times.Once());
-
 
         Nav.NavigateTo("/?page=2", forceLoad: false);
         cut.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut!.Markup));
@@ -298,8 +265,6 @@ public class StorefrontUrlSyncTest : BunitContext
 
         RenderAt("/");
         cut!.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
-
-
 
         var (_, siguiente) = PagerButtons();
         siguiente.Click();
@@ -323,8 +288,6 @@ public class StorefrontUrlSyncTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut!.Markup));
         var pushesAfterUserChange = TestNav.History.Count();
 
-
-
         cut.Find("input[data-testid='storefront-search']").Input("limón");
 
         Assert.Equal(pushesAfterUserChange, TestNav.History.Count());
@@ -332,8 +295,6 @@ public class StorefrontUrlSyncTest : BunitContext
         Assert.DoesNotContain("page=", Nav.Uri);
         Assert.DoesNotContain("limón", Nav.Uri);
     }
-
-
 
 
     [Fact]
@@ -347,11 +308,8 @@ public class StorefrontUrlSyncTest : BunitContext
         cut!.WaitForAssertion(() => Assert.Contains("Peras Última Página", cut!.Markup));
         Assert.Contains("Mostrando página 2 de 2", PaginationNav().TextContent);
 
-
-
         VerifyProductsCalledWithPage(9, Times.Once());
         VerifyProductsCalledWithPage(2, Times.Once());
-
 
         Assert.Contains("page=2", Nav.Uri);
         var entry = TestNav.History.First();

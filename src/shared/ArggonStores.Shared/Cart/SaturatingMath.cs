@@ -1,20 +1,7 @@
 namespace ArggonStores.Shared.Cart;
 
-
-
-
-
-
-
-
-
 public static class SaturatingMath
 {
-
-
-
-
-
     public static decimal Add(decimal a, decimal b)
     {
         if (b > 0m && a > decimal.MaxValue - b)
@@ -30,13 +17,6 @@ public static class SaturatingMath
         return a + b;
     }
 
-
-
-
-
-
-
-
     public static decimal Multiply(decimal a, decimal b)
     {
         try
@@ -48,14 +28,6 @@ public static class SaturatingMath
             return (a > 0m) == (b > 0m) ? decimal.MaxValue : decimal.MinValue;
         }
     }
-
-
-
-
-
-
-
-
 
     public static decimal Sum(IEnumerable<decimal> amounts)
     {

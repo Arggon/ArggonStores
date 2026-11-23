@@ -4,17 +4,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
-
 public class StorefrontCartAsideStickyColumnTest : BunitContext
 {
     [Fact]

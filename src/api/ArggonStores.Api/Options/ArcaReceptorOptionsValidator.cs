@@ -7,13 +7,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
-
-
-
-
-
-
-
 public sealed class ArcaReceptorOptionsValidator : IValidateOptions<ArcaReceptorOptions>
 {
     public ValidateOptionsResult Validate(string? name, ArcaReceptorOptions options)
@@ -123,13 +116,6 @@ public sealed class ArcaReceptorOptionsValidator : IValidateOptions<ArcaReceptor
     }
 }
 
-
-
-
-
-
-
-
 public static class ArcaReceptorRegistration
 {
     public static IServiceCollection AddReceptorConditionSource(
@@ -168,10 +154,6 @@ public static class ArcaReceptorRegistration
         services.AddSingleton<IReceptorConditionSource>(sp => sp.GetRequiredService<ArcaReceptorConditionSource>());
         return services;
     }
-
-
-
-
 
     public static bool IsEnabledButUnconfigured(IConfiguration configuration)
     {

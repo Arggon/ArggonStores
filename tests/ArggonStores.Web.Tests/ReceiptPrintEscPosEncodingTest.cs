@@ -3,13 +3,6 @@ using System.Text.Json;
 
 namespace ArggonStores.Web.Tests;
 
-
-
-
-
-
-
-
 public class ReceiptPrintEscPosEncodingTest
 {
     private static string ModulePath()
@@ -26,11 +19,8 @@ public class ReceiptPrintEscPosEncodingTest
         return path;
     }
 
-
     private static byte[] RunModule(string expression)
     {
-
-
         var source = Convert.ToBase64String(File.ReadAllBytes(ModulePath()));
         var url = "data:text/javascript;base64," + source;
         var script = $"const m = await import({JsonSerializer.Serialize(url)});\n" +
@@ -88,8 +78,6 @@ public class ReceiptPrintEscPosEncodingTest
     [Fact]
     public void UnsupportedCharacters_FallBackToAscii_NeverRawUtf8()
     {
-
-
         var bytes = RunModule("m.encodeCp858('Gődőr “x” ✓')");
 
         Assert.Equal("Godor \"x\" ?"u8.ToArray(), bytes);
@@ -130,9 +118,6 @@ public class ReceiptPrintEscPosEncodingTest
     [Fact]
     public void ItemLine_WithEllipsisFallbackNearLimit_StaysWithinPaperWidthAndAligned()
     {
-
-
-
         const string name = "Galletitas surtidas edición espec…";
         Assert.Equal(34, name.Length);
         var bytes = RunModule(
@@ -161,7 +146,6 @@ public class ReceiptPrintEscPosEncodingTest
     [Fact]
     public void EmojiWithSkinTone_And_ZwjFamily_EachBecomeOneQuestionMark()
     {
-
         var bytes = RunModule("m.encodeCp858('a\\u{1F44D}\\u{1F3FD}b\\u{1F468}\\u200D\\u{1F469}\\u200D\\u{1F467}\\u200D\\u{1F466}c')");
 
         Assert.Equal("a?b?c"u8.ToArray(), bytes);
@@ -182,7 +166,6 @@ public class ReceiptPrintEscPosEncodingTest
 
         return lines.Select(StripLeadingEscapes).ToList();
     }
-
 
     private static byte[] StripLeadingEscapes(byte[] line)
     {

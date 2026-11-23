@@ -75,7 +75,6 @@ public class PaymentServiceUnitTests
     }
 
 
-
     [Fact]
     public async Task CreatePaymentPreference_NoExistingTransaction_CreatesAndStoresPendingTransaction()
     {
@@ -226,7 +225,6 @@ public class PaymentServiceUnitTests
             .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => Rows((PaymentTransaction?)null));
 
-
         var order = BuildOrder();
         order.Items =
         [
@@ -240,7 +238,6 @@ public class PaymentServiceUnitTests
             r.Items[0].Quantity == 1 &&
             r.Items[0].UnitPrice == 0.695m)), Times.Once);
     }
-
 
 
     [Theory]
@@ -312,7 +309,6 @@ public class PaymentServiceUnitTests
     }
 
 
-
     [Fact]
     public async Task ProcessCardPayment_GatewaySuccess_ReturnsGatewayOutcome()
     {
@@ -365,7 +361,6 @@ public class PaymentServiceUnitTests
     }
 
 
-
     [Fact]
     public void GetPublicKey_ReturnsGatewayPublicKey()
     {
@@ -390,7 +385,6 @@ public class PaymentServiceUnitTests
 
         Assert.Same(transaction, result);
     }
-
 
 
     private static readonly DateTime RetryNow = new(2026, 10, 24, 15, 0, 0, DateTimeKind.Utc);
@@ -441,8 +435,6 @@ public class PaymentServiceUnitTests
         transactionRepository.Verify(r => r.AddAsync(It.IsAny<PaymentTransaction>(), It.IsAny<CancellationToken>()), Times.Never);
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
-
-
 
     [Fact]
     public async Task CreatePaymentPreference_PendingRetryWithOpenPreference_ReusesInitPoint_NoSecondCreate()
@@ -504,8 +496,6 @@ public class PaymentServiceUnitTests
         gateway.Verify(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoPreferenceRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-
-
     [Theory]
     [InlineData(EcommerceOrderStatus.Paid, PaymentStatus.Paid)]
     [InlineData(EcommerceOrderStatus.Fulfilled, PaymentStatus.Paid)]
@@ -544,7 +534,6 @@ public class PaymentServiceUnitTests
     }
 
 
-
     [Fact]
     public async Task CreatePaymentPreference_StorefrontAndAccount_SendCreatedAtPlusWindowAsExpiration()
     {
@@ -571,7 +560,6 @@ public class PaymentServiceUnitTests
         var createdAt = RetryNow.AddMinutes(-50);
         var order = BuildOrder(EcommerceOrderStatus.Failed, PaymentStatus.Failed, createdAt);
         var requests = new List<MercadoPagoPreferenceRequest>();
-
 
         foreach (var now in new[] { createdAt.AddMinutes(1), RetryNow })
         {

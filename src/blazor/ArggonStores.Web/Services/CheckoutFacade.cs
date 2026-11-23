@@ -6,12 +6,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
 public class CheckoutFacade : ICheckoutFacade
 {
     private readonly ICartState cartState;
@@ -28,7 +22,6 @@ public class CheckoutFacade : ICheckoutFacade
         this.cashShiftService = cashShiftService;
         this.apiClient = apiClient;
     }
-
 
     public async Task<CheckoutSaleResult> CompleteCashSaleAsync(decimal cashTendered, string paymentMethod, CancellationToken ct = default)
     {
@@ -51,7 +44,6 @@ public class CheckoutFacade : ICheckoutFacade
             };
         }
 
-
         await cartState.ClearCart();
         customerState?.Reset();
         var shiftResult = await cashShiftService.GetCurrentShiftAsync(ct);
@@ -64,7 +56,6 @@ public class CheckoutFacade : ICheckoutFacade
             CurrentShift = shiftResult.IsError ? null : shiftResult.Data
         };
     }
-
 
     public async Task<CardPaymentResult> ProcessCardPaymentAsync(CardPaymentInput input, CancellationToken ct = default)
     {
@@ -84,7 +75,6 @@ public class CheckoutFacade : ICheckoutFacade
         var result = await saleService.ProcessCardPaymentAsync(request, ct);
         if (result.Data is { Success: true, Sale: not null } cardResult)
         {
-
             await cartState.ClearCart();
             customerState?.Reset();
             return new CardPaymentResult
@@ -103,7 +93,6 @@ public class CheckoutFacade : ICheckoutFacade
             ErrorMessage = result.Data?.ErrorMessage ?? result.Error ?? "Error desconocido"
         };
     }
-
 
     public async Task<ReceiptPreviewResult> GetReceiptPreviewAsync(ReceiptPreviewContext context, CancellationToken ct = default)
     {
@@ -141,10 +130,8 @@ public class CheckoutFacade : ICheckoutFacade
         return new ReceiptPreviewResult { Success = true, Sale = sale, PdfBytes = pdfBytes };
     }
 
-
     public Task<QueryResult<CashShiftResponse>> GetCurrentShiftAsync(CancellationToken ct = default)
         => cashShiftService.GetCurrentShiftAsync(ct);
-
 
     private static List<SaleItemRequest> MapSaleItems(IReadOnlyList<CartItem> items)
         => items.Select(i => new SaleItemRequest

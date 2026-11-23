@@ -5,12 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Services;
 
-
-
-
-
-
-
 public sealed class ConstanciaOverdueService : BackgroundService
 {
     private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromMinutes(3);
@@ -59,7 +53,6 @@ public sealed class ConstanciaOverdueService : BackgroundService
             _logger.LogDebug(ex, "Constancia overdue service stopped");
         }
     }
-
 
     internal async Task SweepAsync(CancellationToken stoppingToken)
     {

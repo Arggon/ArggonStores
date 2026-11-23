@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-
-
-
-
-
-
-
-
-
-
 set -euo pipefail
 check_only=0
 if [ "${1:-}" = "--check" ]; then

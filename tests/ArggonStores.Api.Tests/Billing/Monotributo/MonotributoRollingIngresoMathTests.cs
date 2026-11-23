@@ -21,8 +21,6 @@ public sealed class MonotributoRollingIngresoMathTests
     [Fact]
     public void CountMonthsOfHistory_UsesExactFraction_NotWholeMonthFloor()
     {
-
-
         var months = MonotributoRollingIngresoMath.CountMonthsOfHistory(
             new DateOnly(2026, 1, 15), new DateOnly(2026, 6, 15));
         Assert.True(months < 5m, $"expected exact fraction < 5, got {months}");
@@ -38,7 +36,6 @@ public sealed class MonotributoRollingIngresoMathTests
         var months = MonotributoRollingIngresoMath.CountMonthsOfHistory(
             new DateOnly(2026, 1, 15), new DateOnly(2026, 6, 15));
         var annualized = MonotributoRollingIngresoMath.Annualize(5_000_000m, months);
-
         Assert.True(annualized > 12_000_000m, $"exact fraction should inflate less conservatively than floor; got {annualized}");
     }
 

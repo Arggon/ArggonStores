@@ -9,12 +9,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class CartServicePostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<CartServicePostgreSqlTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<CartServicePostgreSqlTests> _fixture;
@@ -54,7 +48,6 @@ public class CartServicePostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixtur
     }
 
 
-
     [Fact]
     public async Task UpsertCart_UpdateExistingCart_Returns200WithUpdatedItems()
     {
@@ -88,7 +81,6 @@ public class CartServicePostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixtur
         Assert.Single(updatedCart.Items);
         Assert.Equal(ProductMilkId, updatedCart.Items[0].ProductId);
         Assert.Equal(3m, updatedCart.Items[0].Quantity);
-
 
         Assert.Equal(11.97m, updatedCart.SubTotal);
         Assert.Equal(1.20m, updatedCart.TaxTotal);
@@ -157,10 +149,6 @@ public class CartServicePostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixtur
             Items = [new CartLineRequest { ProductId = ProductBreadId, Quantity = 1m }]
         };
 
-
-
-
-
         var gate = Assert.IsType<CartUpsertGate>(
             _factory.Services.GetRequiredService<ICartUpsertBarrier>());
         gate.Arm(participants: 2);
@@ -188,7 +176,6 @@ public class CartServicePostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixtur
             gate.Disarm();
         }
     }
-
 
 
     [Fact]

@@ -5,7 +5,6 @@ using ArggonStores.Shared.Customers;
 
 namespace ArggonStores.Application.Customers;
 
-
 public sealed class StoreCustomerOperationException : DomainValidationException
 {
     public StoreCustomerOperationException(string message, bool conflict = false) : base(message) => IsConflict = conflict;
@@ -19,9 +18,7 @@ public interface IStoreCustomerService
     Task<StoreCustomerDto> CreateAsync(Guid storeId, SaveStoreCustomerRequest request, CancellationToken ct = default);
     Task<StoreCustomerDto?> UpdateAsync(Guid storeId, Guid id, SaveStoreCustomerRequest request, CancellationToken ct = default);
     Task<bool> DeleteAsync(Guid storeId, Guid id, CancellationToken ct = default);
-
     Task<List<StoreCustomerLookupDto>> LookupAsync(Guid storeId, string? query, CancellationToken ct = default);
-
     Task<List<StoreCustomerHistoryItem>?> GetHistoryAsync(Guid storeId, Guid id, CancellationToken ct = default);
 }
 

@@ -7,11 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Data;
 
-
-
-
-
-
 public class DataSeederTests : IClassFixture<PostgreSqlDatabaseFixture<DataSeederTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<DataSeederTests> _fixture;

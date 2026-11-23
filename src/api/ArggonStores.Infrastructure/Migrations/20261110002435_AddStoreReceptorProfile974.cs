@@ -5,18 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
     public partial class AddStoreReceptorProfile974 : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -26,7 +16,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "SubscriptionInvoiceHooks",
                 type: "timestamp with time zone",
                 nullable: true);
-
 
             migrationBuilder.Sql(
                 """
@@ -40,14 +29,11 @@ namespace ArggonStores.Infrastructure.Migrations
                     ADD COLUMN "ReceptorUpdatedAt" timestamp with time zone;
                 """);
 
-
             migrationBuilder.AddColumn<int>(
                 name: "CondicionIvaReceptorId",
                 table: "PlatformSubscriptionInvoices",
                 type: "integer",
                 nullable: true);
-
-
 
             migrationBuilder.Sql(
                 """
@@ -90,7 +76,6 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql("""ALTER TABLE "Stores" VALIDATE CONSTRAINT "CK_Stores_ReceptorName_Length";""");
             migrationBuilder.Sql("""ALTER TABLE "Stores" VALIDATE CONSTRAINT "CK_Stores_ReceptorProfile_AllOrNone";""");
 
-
             migrationBuilder.Sql(
                 """
                 ALTER TABLE "PlatformSubscriptionInvoices"
@@ -101,12 +86,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 """ALTER TABLE "PlatformSubscriptionInvoices" VALIDATE CONSTRAINT "CK_PlatformSubscriptionInvoices_CondicionIvaReceptorId_Positive";""");
         }
 
-
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-
-
-
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """

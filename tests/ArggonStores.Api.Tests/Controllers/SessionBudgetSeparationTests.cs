@@ -7,15 +7,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
-
 public class SessionBudgetSeparationTests : IClassFixture<PostgreSqlDatabaseFixture<SessionBudgetSeparationTests>>, IAsyncLifetime
 {
     private const string AntiforgeryHeader = "X-CSRF-TOKEN";
@@ -34,12 +25,8 @@ public class SessionBudgetSeparationTests : IClassFixture<PostgreSqlDatabaseFixt
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-
-
-
                         ["RateLimiting:Login:PermitLimit"] = "1",
                         ["RateLimiting:Login:WindowSeconds"] = "60",
-
                         ["Antiforgery:CookieSecurePolicy"] = "SameAsRequest"
                     });
                 });
@@ -61,10 +48,6 @@ public class SessionBudgetSeparationTests : IClassFixture<PostgreSqlDatabaseFixt
     [Fact]
     public async Task ElevenHardLoads_ThenLogin_IsStillProcessed()
     {
-
-
-
-
         const string ip = "203.0.113.130";
 
         for (var i = 0; i < 11; i++)
@@ -85,15 +68,12 @@ public class SessionBudgetSeparationTests : IClassFixture<PostgreSqlDatabaseFixt
             ip,
             loginToken);
 
-
         Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
     }
 
     [Fact]
     public async Task ExhaustedLoginWindow_DoesNotBlockTheSessionBootstrap()
     {
-
-
         const string ip = "203.0.113.131";
 
         var (_, firstToken) = await GetAntiforgeryAsync(ip);
@@ -121,8 +101,6 @@ public class SessionBudgetSeparationTests : IClassFixture<PostgreSqlDatabaseFixt
     [Fact]
     public async Task DefaultAntiforgeryBudget_AllowsRepeatedHardLoadBootstraps()
     {
-
-
         const string ip = "203.0.113.132";
 
         for (var i = 0; i < 12; i++)

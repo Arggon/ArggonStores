@@ -4,14 +4,8 @@ using System.Xml;
 
 namespace ArggonStores.Domain.Fiscal;
 
-
-
-
-
-
 public static class ArcaXmlSanitizer
 {
-
     public const int MaxUtf8Bytes = 1_048_576;
 
     private static readonly HashSet<string> SecretLocalNames = new(StringComparer.OrdinalIgnoreCase)
@@ -28,11 +22,6 @@ public static class ArcaXmlSanitizer
         @"<\s*([\w.-]+:)?(token|sign)\b",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-
-
-
-
-
     public static string? SanitizeForStore(string? xml)
     {
         if (string.IsNullOrWhiteSpace(xml))
@@ -45,11 +34,6 @@ public static class ArcaXmlSanitizer
         AssertNoResidualSecrets(doc);
         return doc.OuterXml;
     }
-
-
-
-
-
 
     public static bool TrySanitizeForStore(string? xml, out string? sanitized)
     {
@@ -74,7 +58,6 @@ public static class ArcaXmlSanitizer
         sanitized = doc.OuterXml;
         return true;
     }
-
 
     public static bool ContainsSecretTags(string? xml)
     {
@@ -110,7 +93,6 @@ public static class ArcaXmlSanitizer
         if (ContainsSecretTags(doc.OuterXml) || ContainsSecretInDecodedText(doc))
             throw new XmlException("ARCA XML still contains WSAA Token/Sign after sanitization.");
     }
-
 
     private static void RejectProcessingInstructions(XmlNode node)
     {
@@ -168,7 +150,6 @@ public static class ArcaXmlSanitizer
             if (!string.IsNullOrEmpty(node.Value))
                 yield return node.Value;
         }
-
 
         if (node.Attributes is not null)
         {

@@ -102,7 +102,6 @@ public class WebhookEventProcessorUnitTests
         };
 
 
-
     [Fact]
     public async Task Process_ApprovedPayment_MarksProcessedAndUpdatesOrder()
     {
@@ -127,9 +126,6 @@ public class WebhookEventProcessorUnitTests
             Times.Once);
         webhookEventRepository.Verify(r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
-
-
-
 
     [Fact]
     public async Task Process_ApprovedPayment_PersistsProcessedOutcomeForThisEvent()
@@ -156,7 +152,6 @@ public class WebhookEventProcessorUnitTests
         Assert.Equal(WebhookEventStatus.Processed, persisted);
         webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
-
 
     [Fact]
     public async Task Process_LeaseLost_LogsWarning()
@@ -213,7 +208,6 @@ public class WebhookEventProcessorUnitTests
 
         var result = await processor.ProcessAsync(webhookEvent);
 
-
         Assert.True(result.Succeeded);
         Assert.Equal(WebhookEventStatus.Processed, persisted);
         Assert.Null(persistedError);
@@ -223,8 +217,6 @@ public class WebhookEventProcessorUnitTests
     [Fact]
     public async Task Process_ArsPayment_WithDefaultPosSettings_IsAccepted()
     {
-
-
         var paymentReader = new Mock<IMercadoPagoPaymentReader>();
         var orderService = new Mock<IOrderService>();
         var webhookEventRepository = new Mock<IWebhookEventRepository>();
@@ -253,7 +245,6 @@ public class WebhookEventProcessorUnitTests
             s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, PaymentStatus.Paid.ToString(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
 
 
     [Theory]
@@ -369,7 +360,6 @@ public class WebhookEventProcessorUnitTests
     }
 
 
-
     [Theory]
     [InlineData("authorized_unknown")]
     [InlineData("")]
@@ -455,7 +445,6 @@ public class WebhookEventProcessorUnitTests
     }
 
 
-
     [Theory]
     [MemberData(nameof(TransientExceptions))]
     public async Task Process_TransientFailure_ReturnsRetryableWithoutMutatingEvent(Exception exception)
@@ -484,10 +473,6 @@ public class WebhookEventProcessorUnitTests
         new System.Net.Sockets.SocketException(),
         new DbUpdateException("DB write failed", new InvalidOperationException())
     };
-
-
-
-
 
     [Fact]
     public async Task Process_InsufficientStockValidation_ReturnsRetryableWithoutMutatingEvent()
@@ -564,9 +549,6 @@ public class WebhookEventProcessorUnitTests
         Assert.True(result.IsRetryableFailure);
     }
 
-
-
-
     [Fact]
     public async Task Process_DomainValidationWithInsufficientStockCopy_IsNotTransient()
     {
@@ -621,7 +603,6 @@ public class WebhookEventProcessorUnitTests
     }
 
 
-
     [Fact]
     public async Task Process_ReplayPaidOnAlreadyPaidOrder_DoesNotDeductStockOrCreateSecondSale()
     {
@@ -663,7 +644,6 @@ public class WebhookEventProcessorUnitTests
         orderRepository
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
-
         orderRepository
             .SetupSequence(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.PendingPayment)
@@ -696,15 +676,12 @@ public class WebhookEventProcessorUnitTests
             r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()),
             Times.Once);
         stockVersionService.Verify(v => v.BumpAsync(StoreId, It.IsAny<CancellationToken>()), Times.Once);
-
-
         unitOfWork.Verify(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
         var row = Assert.Single(order.PaymentTransactions);
         Assert.Equal(PaymentReference, row.ProviderPaymentId);
         Assert.Equal(OrderAttentionReason.None, order.AttentionReason);
         orderRepository.Verify(r => r.AddPaymentTransaction(It.IsAny<PaymentTransaction>()), Times.Never);
     }
-
 
 
     public static TheoryData<string, Func<Guid, MercadoPagoPaymentDetails>, string> MismatchedPayments() => new()
@@ -750,7 +727,6 @@ public class WebhookEventProcessorUnitTests
     [Fact]
     public async Task Process_ApprovedPaymentForAnotherStoresOrder_IsRejected()
     {
-
         var processor = CreateProcessor(out var paymentReader, out var orderService, out var webhookEventRepository);
         var webhookEvent = BuildClaimedWebhookEvent();
         var orderId = Guid.NewGuid();
@@ -831,7 +807,6 @@ public class WebhookEventProcessorUnitTests
 
         var result = await processor.ProcessAsync(webhookEvent);
 
-
         Assert.True(result.Succeeded);
         Assert.Equal(WebhookEventStatus.Processed, webhookEvent.Status);
         orderService.Verify(s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, PaymentStatus.Paid.ToString(), "approved", It.IsAny<CancellationToken>()), Times.Once);
@@ -858,7 +833,6 @@ public class WebhookEventProcessorUnitTests
         orderService.Verify(s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, expectedStatus, It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
         orderService.Verify(s => s.UpdatePaymentStatusAsync(It.IsAny<Guid>(), It.IsAny<string?>(), PaymentStatus.Paid.ToString(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
-
 
 
     [Fact]
@@ -921,7 +895,6 @@ public class WebhookEventProcessorUnitTests
             .SetupSequence(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(pending)
             .ReturnsAsync(paidByWinner);
-
         orderRepository
             .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.Paid);
@@ -964,8 +937,6 @@ public class WebhookEventProcessorUnitTests
         await Assert.ThrowsAsync<OrderConcurrencyException>(
             () => orderService.UpdatePaymentStatusAsync(orderId, PaymentReference, nameof(PaymentStatus.Paid)));
     }
-
-
 
     [Fact]
     public async Task UpdatePaymentStatus_CancelCommittedBeforeLock_ThrowsPaymentAfterCancellation_NoSaleNoStock()
@@ -1028,9 +999,6 @@ public class WebhookEventProcessorUnitTests
             Times.Never);
     }
 
-
-
-
     [Fact]
     public async Task UpdatePaymentStatus_ExecutionStrategyRetry_ReloadsOrderAndPaysOnce()
     {
@@ -1060,7 +1028,6 @@ public class WebhookEventProcessorUnitTests
         orderRepository
             .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.PendingPayment);
-
         orderRepository
             .Setup(r => r.TryConsumeStockReservationAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
@@ -1068,8 +1035,6 @@ public class WebhookEventProcessorUnitTests
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
             .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>(async (operation, ct) =>
             {
-
-
                 await operation(ct);
                 return await operation(ct);
             });
@@ -1084,7 +1049,6 @@ public class WebhookEventProcessorUnitTests
         unitOfWork.Verify(u => u.ClearChangeTracker(), Times.AtLeast(2));
         Assert.Equal(2, saleOrders.Count);
         Assert.NotSame(saleOrders[0], saleOrders[1]);
-
         Assert.Contains(saleOrders[1], loaded);
     }
 

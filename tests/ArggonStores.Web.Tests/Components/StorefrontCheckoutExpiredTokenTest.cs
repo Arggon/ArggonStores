@@ -9,16 +9,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
 public class StorefrontCheckoutExpiredTokenTest : BunitContext
 {
     private readonly Mock<IStorefrontService> _storefrontService = new();
@@ -60,10 +50,6 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
         Services.AddSingleton(_storefrontService.Object);
         Services.AddSingleton(_cartState.Object);
         Services.AddSingleton(_marketplaceClient.Object);
-
-
-
-
         Services.AddSingleton(Mock.Of<IAddressService>());
     }
 
@@ -78,9 +64,6 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
             p.Add(c => c.AccountsBaseUrl, accountsBaseUrl);
         });
 
-
-
-
     private static void SwitchToPickup(IRenderedComponent<StorefrontCheckout> cut) =>
         cut.Find("[data-testid='checkout-fulfillment']").Change("Pickup");
 
@@ -94,7 +77,6 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
         SwitchToPickup(cut);
         cut.Find("[data-testid='checkout-confirm']").Click();
 
-
         cut.WaitForAssertion(() => Assert.Contains(
             StorefrontCheckout.SessionExpiredMessage,
             cut.Find("[data-testid='checkout-session-expired']").TextContent));
@@ -105,10 +87,7 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
         _storefrontService.Verify(
             s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Never);
-
-
         Assert.True(_customerSession.SignedOut);
-
         Assert.False(cut.Find("[data-testid='checkout-confirm']").HasAttribute("disabled"));
     }
 
@@ -126,8 +105,6 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
         SwitchToPickup(cut);
         cut.Find("[data-testid='checkout-confirm']").Click();
 
-
-
         cut.WaitForAssertion(() => Assert.Contains(
             StorefrontCheckout.SessionExpiredMessage,
             cut.Find("[data-testid='checkout-session-expired']").TextContent));
@@ -139,9 +116,6 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
             Times.Never);
         Assert.False(_customerSession.SignedOut);
         Assert.True(_customerSession.IsRefreshFailureRecoverable);
-
-
-
 
         cut.Render();
         Assert.Contains(
@@ -170,13 +144,11 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
         cut.Find("[data-testid='checkout-confirm']").Click();
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='checkout-session-expired']")));
 
-
         cut.Find("[data-testid='checkout-guest-confirm']").Click();
         Assert.Null(cut.FindAll("[data-testid='checkout-session-expired']").FirstOrDefault());
         Assert.Contains(
             StorefrontCheckout.GuestConfirmedMessage,
             cut.Find("[data-testid='checkout-guest-note']").TextContent);
-
 
         cut.Find("[data-testid='checkout-confirm']").Click();
         cut.WaitForAssertion(() => Assert.NotNull(raised));
@@ -199,10 +171,6 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
         cut.Find("[data-testid='checkout-confirm']").Click();
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='checkout-session-expired']")));
         cut.Find("[data-testid='checkout-guest-confirm']").Click();
-
-
-
-
 
         _customerSession.RefreshSucceeds = true;
         _customerSession.ApplySignIn("new-token", new ArggonStores.Shared.Auth.CustomerDto { Id = Guid.NewGuid(), Email = "ana@test.com", FullName = "Ana" });

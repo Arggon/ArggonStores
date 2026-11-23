@@ -4,20 +4,6 @@ using ArggonStores.Web.Models;
 
 namespace ArggonStores.Web.Helpers;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public static class CategoryFailureMessage
 {
     private const int ConflictStatusCode = 409;
@@ -34,7 +20,6 @@ public static class CategoryFailureMessage
     private const string DuplicateName =
         "Ya existe una categoría con ese nombre en el mismo nivel. Usá un nombre diferente.";
 
-
     public static string ForSave(Exception error) => ReadErrorCode(error) switch
     {
         CategoryErrorCodes.DuplicateName => DuplicateName,
@@ -43,10 +28,6 @@ public static class CategoryFailureMessage
         _ when IsConflict(error) => DuplicateName,
         _ => SaveFailed,
     };
-
-
-
-
 
     public static string ForDelete(Exception error) => ReadErrorCode(error) switch
     {

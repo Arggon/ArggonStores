@@ -4,17 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Common;
 
-
-
-
-
-
-
-
-
-
-
-
 public static class StorefrontTestServices
 {
     public static void RegisterStorefrontServices(this BunitContext ctx,
@@ -30,7 +19,6 @@ public static class StorefrontTestServices
         ctx.JSInterop.Mode = JSRuntimeMode.Loose;
 
         var services = ctx.Services;
-
         services.AddSingleton(timeProvider ?? TimeProvider.System);
         services.AddSingleton(marketplace ?? Mock.Of<IMarketplaceClientService>());
         services.AddSingleton(storefront ?? Mock.Of<IStorefrontService>());

@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
 public class SubscriptionPageTest : BunitContext
 {
     private readonly Mock<ISubscriptionBillingClient> _billing = new();

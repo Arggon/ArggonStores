@@ -35,11 +35,6 @@ public class StoreProductService : IStoreProductService
         _stockVersionService = stockVersionService;
     }
 
-
-
-
-
-
     public async Task<ErrorOr<List<ProductDto>>> GetProductsAsync(Guid storeId, CancellationToken cancellationToken = default)
     {
         var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
@@ -174,8 +169,6 @@ public class StoreProductService : IStoreProductService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         await _stockVersionService.BumpAsync(storeId, cancellationToken);
-
-
 
         var productsResult = await GetProductsAsync(storeId, cancellationToken);
         if (productsResult.IsError)

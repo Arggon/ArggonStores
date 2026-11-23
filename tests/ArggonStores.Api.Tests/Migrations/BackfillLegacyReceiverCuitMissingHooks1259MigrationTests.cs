@@ -7,15 +7,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
-
-
-
-
 [RequiresUnmigratedDatabase]
 public sealed class BackfillLegacyReceiverCuitMissingHooks1259MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<BackfillLegacyReceiverCuitMissingHooks1259MigrationTests>>
@@ -101,8 +92,6 @@ public sealed class BackfillLegacyReceiverCuitMissingHooks1259MigrationTests
         Assert.Equal(3, await HookStatusAsync(productNr));
         Assert.Equal(1, await AuditCountAsync());
         Assert.False(await ProcedureExistsAsync());
-
-
 
         await migrator.MigrateAsync(Parent);
         Assert.Equal(3, await HookStatusAsync(eligible));
@@ -289,9 +278,6 @@ public sealed class BackfillLegacyReceiverCuitMissingHooks1259MigrationTests
             WHERE "Action" = $1 AND "ResourceId" = $2
             """,
             AuditAction, hookId.ToString());
-
-
-
         AssertNoReceptorPii(beforeJson);
         AssertNoReceptorPii(afterJson);
         Assert.Equal(4, await ScalarAsync<int>(

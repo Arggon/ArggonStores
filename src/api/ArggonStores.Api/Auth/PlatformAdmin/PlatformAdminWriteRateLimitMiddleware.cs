@@ -5,17 +5,8 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
-
-
-
-
-
-
-
-
 public sealed class PlatformAdminWriteRateLimitMiddleware
 {
-
     public const string MeterName = "ArggonStores.PlatformAdmin.WriteRateLimit";
 
     private static readonly Meter Meter = new(MeterName, "1.0.0");
@@ -55,7 +46,6 @@ public sealed class PlatformAdminWriteRateLimitMiddleware
             return;
         }
 
-
         if (context.User.Identity?.IsAuthenticated != true)
         {
             await _next(context);
@@ -66,8 +56,6 @@ public sealed class PlatformAdminWriteRateLimitMiddleware
             ?? context.User.FindFirstValue(PlatformAdminAuthDefaults.ObjectIdClaimTypeMapped);
         if (string.IsNullOrWhiteSpace(oid))
         {
-
-
             logger.LogWarning(
                 "PlatformAdmin write rejected: authenticated principal missing oid (path={Path}).",
                 path.Value);
@@ -98,9 +86,6 @@ public sealed class PlatformAdminWriteRateLimitMiddleware
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-
-
-
             FailOpenCounter.Add(1);
             logger.LogWarning(
                 ex,

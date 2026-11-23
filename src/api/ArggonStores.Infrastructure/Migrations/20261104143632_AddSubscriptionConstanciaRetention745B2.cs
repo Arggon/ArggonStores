@@ -4,32 +4,13 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     public partial class AddSubscriptionConstanciaRetention745B2 : Migration
     {
         private const int BackfillBatchSize = 5000;
 
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-
-
 
             migrationBuilder.Sql(
                 """
@@ -39,7 +20,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     ADD COLUMN IF NOT EXISTS "RetainUntil" date NULL,
                     ADD COLUMN IF NOT EXISTS "LegalHold" boolean NOT NULL DEFAULT FALSE;
                 """);
-
 
             migrationBuilder.Sql(
                 """
@@ -72,7 +52,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     FOR EACH ROW
                     EXECUTE FUNCTION public.subscription_constancia_retention_insert_fill();
                 """);
-
 
             migrationBuilder.Sql(
                 """
@@ -162,8 +141,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
 
-
-
             migrationBuilder.Sql(
                 $$"""
                 CREATE OR REPLACE PROCEDURE public.backfill_subscription_constancia_retention_745b2()
@@ -223,7 +200,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
 
-
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """
@@ -236,8 +212,6 @@ namespace ArggonStores.Infrastructure.Migrations
                             + INTERVAL '5 years')::date)
                     ) NOT VALID;
                 """);
-
-
 
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
@@ -259,7 +233,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     CHECK ("RetainUntil" IS NOT NULL) NOT VALID;
                 """);
 
-
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """
@@ -274,7 +247,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     END IF;
                 END $$;
                 """);
-
 
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
@@ -431,7 +403,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     EXECUTE FUNCTION public.subscription_constancia_retention_audit();
                 """);
 
-
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """
@@ -535,8 +506,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 $owner$;
                 """);
 
-
-
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """
@@ -549,7 +518,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END
                 $h10$;
                 """);
-
 
             migrationBuilder.Sql("SET lock_timeout = 0;", suppressTransaction: true);
             migrationBuilder.Sql(
@@ -570,7 +538,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 suppressTransaction: true);
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
 
-
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """
@@ -589,10 +556,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     VALIDATE CONSTRAINT "CK_SubscriptionConstancias_RetainUntil_NotNull";
                 """);
 
-
-
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {
@@ -675,8 +639,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     END IF;
                 END $$;
                 """);
-
-
 
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(

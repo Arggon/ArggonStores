@@ -9,15 +9,9 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
 public class PaymentTransactionStoreId1036MigrationTests : IAsyncLifetime
 {
     private const string AddMigrationSuffix = "AddPaymentTransactionStoreId1036";
-
-
 
     private const string FillTriggerMigrationSuffix = "AddPaymentTransactionStoreIdFillTrigger1036";
     private const string DatabaseName = "payment_transaction_storeid_1036_migration_tests";
@@ -92,7 +86,6 @@ public class PaymentTransactionStoreId1036MigrationTests : IAsyncLifetime
             cmd.Parameters.AddWithValue("id", paymentId);
             Assert.Equal(StoreId, (Guid)(await cmd.ExecuteScalarAsync())!);
 
-
             var drift = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(connection, $"""
                 UPDATE "PaymentTransactions" SET "StoreId" = '{StoreBId}' WHERE "Id" = '{paymentId}'
                 """));
@@ -115,7 +108,6 @@ public class PaymentTransactionStoreId1036MigrationTests : IAsyncLifetime
         {
             Assert.False(await ColumnExistsAsync(connection, "PaymentTransactions", "StoreId"));
 
-
             await ExecAsync(connection, """
                 ALTER TABLE "PaymentTransactions"
                   DROP CONSTRAINT IF EXISTS "FK_PaymentTransactions_EcommerceOrders_EcommerceOrderId";
@@ -135,7 +127,6 @@ public class PaymentTransactionStoreId1036MigrationTests : IAsyncLifetime
             Assert.Contains("#1036 S4", ex.MessageText);
             Assert.Contains("no parent EcommerceOrder", ex.MessageText);
         }
-
 
         await using (var connection = await OpenAsync())
         {

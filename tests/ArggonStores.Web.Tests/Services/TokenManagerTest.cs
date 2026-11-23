@@ -23,9 +23,6 @@ public class TokenManagerTest
         services.AddSingleton<IAuthState>(authState);
         provider = services.BuildServiceProvider();
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-
-
-
         return new TokenManager(httpClient, provider, JsonOptions, new FakeCrossTabLock());
     }
 
@@ -54,8 +51,6 @@ public class TokenManagerTest
         await handler.WaitForRequestEnteredAsync();
         var caller2 = manager.RefreshAsync();
 
-
-
         handler.ReleaseRequest();
         var results = await Task.WhenAll(caller1, caller2);
 
@@ -81,7 +76,6 @@ public class TokenManagerTest
         handler.ReleaseRequest();
         var results = await Task.WhenAll(caller1, caller2);
 
-
         Assert.Equal(1, handler.Requests.Count(r => r.RequestUri?.PathAndQuery == "/api/auth/refresh"));
         Assert.All(results, r => Assert.True(r));
     }
@@ -95,8 +89,6 @@ public class TokenManagerTest
 
         var refresh = manager.RefreshAsync();
         await handler.WaitForRequestEnteredAsync();
-
-
 
         var invalidate = manager.InvalidateSessionAsync();
         Assert.False(invalidate.IsCompleted);
@@ -121,15 +113,12 @@ public class TokenManagerTest
         var refresh = manager.RefreshAsync();
         await handler.WaitForRequestEnteredAsync();
 
-
         var invalidate = manager.InvalidateSessionAsync();
         Assert.False(invalidate.IsCompleted);
 
         handler.ReleaseRequest();
         await Task.WhenAll(refresh, invalidate);
         var refreshed = await refresh;
-
-
 
         Assert.True(refreshed);
         Assert.Equal("new-access", authState.AccessToken);
@@ -196,10 +185,6 @@ public class TokenManagerTest
     [Fact]
     public async Task RefreshAsync_PersistedTokenRotatedByAnotherTab_UsesPersistedHead()
     {
-
-
-
-
         var handler = new GatedHttpMessageHandler(RefreshSuccessJson("new-access", "new-refresh"));
         var authState = new TestAuthState { AccessToken = "expired-access", RefreshToken = "stale-refresh" };
         authState.SeedPersistedRefreshToken("rotated-by-other-tab");
@@ -217,8 +202,6 @@ public class TokenManagerTest
     [Fact]
     public async Task RefreshAsync_PersistedTokenClearedExternally_ReturnsFalseWithoutHttpCall()
     {
-
-
         var handler = new GatedHttpMessageHandler(RefreshSuccessJson("new-access", "new-refresh"));
         var authState = new TestAuthState { AccessToken = "expired-access", RefreshToken = "stale-refresh" };
         authState.SeedPersistedRefreshToken(null);
@@ -233,17 +216,12 @@ public class TokenManagerTest
     [Fact]
     public async Task RefreshAsync_PersistedHeadRotatedWhileCallerWaited_RevalidatesBeforePosting()
     {
-
-
-
-
         var handler = new GatedHttpMessageHandler(RefreshSuccessJson("new-access", "new-refresh"), gateFirstRequest: true);
         var authState = new TestAuthState { AccessToken = "expired-access", RefreshToken = "stale-refresh" };
         var manager = CreateManager(handler, authState, out _);
 
         var caller1 = manager.RefreshAsync();
         await handler.WaitForRequestEnteredAsync();
-
 
         authState.SeedPersistedRefreshToken("rotated-by-other-tab");
         var caller2 = manager.RefreshAsync();
@@ -260,11 +238,6 @@ public class TokenManagerTest
     [Fact]
     public async Task RevokeCurrentHeadAsync_WhileRefreshInFlight_WaitsAndRevokesRotatedHead()
     {
-
-
-
-
-
         var handler = new GatedHttpMessageHandler(RefreshSuccessJson("new-access", "new-refresh"), gateFirstRequest: true);
         var authState = new TestAuthState { AccessToken = "access", RefreshToken = "old-refresh" };
         var manager = CreateManager(handler, authState, out _);
@@ -299,8 +272,6 @@ public class TokenManagerTest
     [Fact]
     public async Task RevokeCurrentHeadAsync_LogoutEndpointFails_CompletesWithoutThrowing()
     {
-
-
         var handler = new GatedHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.InternalServerError));
         var authState = new TestAuthState { RefreshToken = "current-head" };
         var manager = CreateManager(handler, authState, out _);
@@ -311,11 +282,6 @@ public class TokenManagerTest
         Assert.Contains("current-head", handler.RequestBodies.Single());
     }
 
-
-
-
-
-
     private sealed class GatedHttpMessageHandler : HttpMessageHandler
     {
         private readonly HttpResponseMessage _response;
@@ -325,7 +291,6 @@ public class TokenManagerTest
         private int _requestsSeen;
 
         public List<HttpRequestMessage> Requests { get; } = new();
-
 
         public List<string?> RequestBodies { get; } = new();
 
@@ -372,11 +337,6 @@ public class TokenManagerTest
 
         private string? _persistedHead;
         private bool _persistedHeadSeeded;
-
-
-
-
-
 
         public void SeedPersistedRefreshToken(string? token)
         {

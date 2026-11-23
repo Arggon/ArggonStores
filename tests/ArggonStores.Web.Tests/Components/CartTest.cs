@@ -449,14 +449,6 @@ public class CartTest : BunitContext
     }
 
 
-
-
-
-
-
-
-
-
     [Fact]
     public async Task RestoredCart_LineAboveStockSnapshot_PlusDisabled_NormalLineCapsAtStock()
     {
@@ -472,9 +464,7 @@ public class CartTest : BunitContext
         var normalId = Guid.NewGuid();
         var restored = new List<CartItem>
         {
-
             new() { ProductId = aboveId, ProductName = "Above Stock", UnitType = CartItem.UnitTypeUnit, UnitPrice = 10m, Quantity = 5, Stock = 2m, LineTotal = 50m, TaxRate = 0.21m },
-
             new() { ProductId = normalId, ProductName = "Normal", UnitType = CartItem.UnitTypeUnit, UnitPrice = 10m, Quantity = 1, Stock = 3m, LineTotal = 10m, TaxRate = 0.21m },
         };
         localStorage.Mock
@@ -488,16 +478,10 @@ public class CartTest : BunitContext
 
         var cut = Render<Cart>();
 
-
-
-
         var PlusButtons = () => cut.FindAll("button[aria-label='Aumentar cantidad']");
         var Inputs = () => cut.FindAll("input[type='number']");
 
         Assert.Equal(4, PlusButtons().Count);
-
-
-
 
         Assert.NotNull(PlusButtons()[0].GetAttribute("disabled"));
         Assert.NotNull(PlusButtons()[1].GetAttribute("disabled"));
@@ -505,8 +489,6 @@ public class CartTest : BunitContext
 
         PlusButtons()[0].Click();
         Assert.Equal(5, cartState.Items[0].Quantity);
-
-
 
         Assert.Null(PlusButtons()[2].GetAttribute("disabled"));
         PlusButtons()[2].Click();
@@ -519,8 +501,6 @@ public class CartTest : BunitContext
         PlusButtons()[2].Click();
         Assert.Equal(3, cartState.Items[1].Quantity);
 
-
-
         Inputs()[0].Change("2");
         Assert.Equal(2, cartState.Items[0].Quantity);
     }
@@ -528,7 +508,6 @@ public class CartTest : BunitContext
     [Fact]
     public void LongProductName_WrapsToTwoLines_InsteadOfSingleLineTruncation()
     {
-
         const string longName = "Yogur Bebible Frutilla Sachet Familiar 1L";
         var items = new List<CartItem> { MakePosItem(name: longName) }.AsReadOnly();
         var cartState = new Mock<ICartState>();

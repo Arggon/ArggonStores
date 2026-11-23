@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddCashShiftTables : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -98,7 +96,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "CashTransactions",
                 columns: new[] { "ReferenceType", "ReferenceId" });
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

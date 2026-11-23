@@ -4,13 +4,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
-
-
 public sealed class StoreOperationalPurgeState : ITenantScoped
 {
     private StoreOperationalPurgeState()
@@ -23,11 +16,9 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
     public DateTime? ExportCompletedAt { get; private set; }
     public OperationalPurgeStatus Status { get; private set; }
     public string? LastCompletedStep { get; private set; }
-
     public string? CountsJson { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
-
     public Guid? ConsumedAuthorizationId { get; private set; }
 
     public static StoreOperationalPurgeState CreatePending(
@@ -61,22 +52,11 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
         Touch(utcNow);
     }
 
-
-
-
-
     public bool IsSameEpisode(DateTime suspendedSinceUtc)
     {
         var episode = DateTime.SpecifyKind(suspendedSinceUtc, DateTimeKind.Utc);
         return SuspendedAt == episode;
     }
-
-
-
-
-
-
-
 
     public void RearmForNewEpisode(DateTime suspendedAtUtc, DateTime purgeEligibleAtUtc, DateTime utcNow)
     {
@@ -94,12 +74,6 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
         CountsJson = null;
         Touch(utcNow);
     }
-
-
-
-
-
-
 
     public void MarkExportCompleted(DateTime completedAtUtc, DateTime utcNow)
     {

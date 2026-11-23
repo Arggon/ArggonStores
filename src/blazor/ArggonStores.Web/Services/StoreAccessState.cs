@@ -6,14 +6,12 @@ namespace ArggonStores.Web.Services;
 
 public sealed class StoreAccessState : IStoreAccessState
 {
-
     public const string DefaultBillingCtaHref = "/inventory/subscription";
 
     private readonly IApiClient _api;
     private readonly IAuthState _authState;
     private readonly ILogger _logger;
     private readonly object _gate = new();
-
 
     private int _generation;
     private int _loadedGeneration = -1;
@@ -115,8 +113,6 @@ public sealed class StoreAccessState : IStoreAccessState
         lock (_gate)
         {
             _generation++;
-
-
             _loadTask = null;
         }
     }
@@ -128,11 +124,8 @@ public sealed class StoreAccessState : IStoreAccessState
 
         lock (_gate)
         {
-
             if (_deniedRefreshTask is { IsCompleted: false })
                 return _deniedRefreshTask;
-
-
 
             _generation++;
             _loadTask = null;
@@ -190,15 +183,11 @@ public sealed class StoreAccessState : IStoreAccessState
         }
         catch
         {
-
-
         }
         finally
         {
             lock (_gate)
             {
-
-
                 if (_loadTask?.IsCompleted == true)
                     _loadTask = null;
             }

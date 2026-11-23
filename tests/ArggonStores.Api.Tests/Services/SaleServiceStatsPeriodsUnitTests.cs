@@ -7,24 +7,11 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
-
-
 public class SaleServiceStatsPeriodsUnitTests
 {
     [Fact]
     public async Task ComputeStatsPeriods_UtcMinus3Store_MonthEndLocalSaleStaysUnderItsLocalMonth()
     {
-
-
-
-
-
-
         var nowUtc = new DateTime(2026, 10, 1, 5, 0, 0, DateTimeKind.Utc);
         var monthEndLocalSaleUtc = new DateTime(2026, 10, 1, 2, 30, 0, DateTimeKind.Utc);
 
@@ -39,10 +26,6 @@ public class SaleServiceStatsPeriodsUnitTests
     [Fact]
     public async Task ComputeStatsPeriods_UtcMinus3Store_PreviousBucketKeepsMonthToDateAlignment()
     {
-
-
-
-
         var nowUtc = new DateTime(2026, 10, 3, 14, 30, 0, DateTimeKind.Utc);
 
         var periods = await CreateServiceWithTimezone("America/Argentina/Buenos_Aires")

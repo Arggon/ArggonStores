@@ -19,7 +19,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Billing.Preapproval;
 
-
 public class BillingPreapprovalRateLimitTests
     : IClassFixture<PostgreSqlDatabaseFixture<BillingPreapprovalRateLimitTests>>, IAsyncLifetime
 {
@@ -58,7 +57,6 @@ public class BillingPreapprovalRateLimitTests
             }
         }
 
-
         await SeedCompleteReceptorAsync();
 
         _fakeMp = new FakePlatformMercadoPagoClient();
@@ -72,7 +70,6 @@ public class BillingPreapprovalRateLimitTests
                 ["Cors:AllowAnyOrigin"] = "true",
                 ["RateLimiting:BillingPreapproval:PermitLimit"] = "2",
                 ["RateLimiting:BillingPreapproval:WindowMinutes"] = "15",
-
                 ["Billing:Receptor:ConditionSeed:0:Key"] = ReceptorDocRules.ConsumidorFinal,
                 ["Billing:Receptor:ConditionSeed:0:CondicionIvaReceptorId"] = "94",
             },
@@ -92,8 +89,6 @@ public class BillingPreapprovalRateLimitTests
     {
         using var client = AuthedClient();
 
-
-
         var first = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         await ClearPreapprovalLinkAsync();
@@ -106,7 +101,6 @@ public class BillingPreapprovalRateLimitTests
         Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
         Assert.True(third.Headers.Contains("Retry-After"));
     }
-
 
     private async Task SeedCompleteReceptorAsync()
     {
@@ -131,7 +125,6 @@ public class BillingPreapprovalRateLimitTests
         await db.SaveChangesAsync();
 
         var sub = StoreSubscription.CreateTrial(StoreId, DateTime.UtcNow, SubscriptionPlan.SeedIds.B0);
-
         SetProp(sub, nameof(StoreSubscription.Status), SubscriptionStatus.ReadOnly);
         db.StoreSubscriptions.Add(sub);
         await db.SaveChangesAsync();

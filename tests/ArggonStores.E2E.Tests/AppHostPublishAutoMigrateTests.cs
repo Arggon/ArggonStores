@@ -6,27 +6,13 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
-
-
-
 public sealed class AppHostPublishAutoMigrateTests : IDisposable
 {
     private readonly string _outputPath =
         Path.Combine(Path.GetTempPath(), "arggon-apphost-automigrate-" + Guid.NewGuid().ToString("N"));
 
-
-
-
-
-
     private static readonly Regex ParameterAssignment =
         new(@"(?:^|[\s""])Parameters__(?<key>[A-Za-z0-9_-]+)=(?:""(?<val>[^""]*)""|(?<val>[^\s""]+))");
-
 
     internal static readonly string[] ProdDeployParameters = ParseDeployProdParameters();
 
@@ -60,7 +46,6 @@ public sealed class AppHostPublishAutoMigrateTests : IDisposable
                 {
                     value = m.Groups["key"].Value == "pos_origin" ? "pos.example.test" : "x";
                 }
-
                 parameters[m.Groups["key"].Value] = value;
             }
         }
@@ -70,7 +55,6 @@ public sealed class AppHostPublishAutoMigrateTests : IDisposable
     [Fact]
     public void DeployProdScript_PassesDbFlagsAsFalse()
     {
-
         Assert.Contains("Parameters:db_automigrate=false", ProdDeployParameters);
         Assert.Contains("Parameters:db_seeddata=false", ProdDeployParameters);
     }
@@ -109,7 +93,6 @@ public sealed class AppHostPublishAutoMigrateTests : IDisposable
         Assert.Contains("name: 'Database__AutoMigrate' value: db_automigrate_value", flat);
         Assert.Single(Regex.Matches(flat, "Database__AutoMigrate"));
         Assert.Contains("name: 'Database__SeedData' value: db_seeddata_value", flat);
-
         Assert.DoesNotMatch(@"Database__(AutoMigrate|SeedData)' value: '?true", flat);
     }
 

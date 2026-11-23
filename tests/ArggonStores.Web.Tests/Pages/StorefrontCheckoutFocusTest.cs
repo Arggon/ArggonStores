@@ -9,12 +9,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
 public class StorefrontCheckoutFocusTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -86,10 +80,6 @@ public class StorefrontCheckoutFocusTest : BunitContext
     [Fact]
     public void RevealCheckoutForm_InvokesScrollIntoViewInterop()
     {
-
-
-
-
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 

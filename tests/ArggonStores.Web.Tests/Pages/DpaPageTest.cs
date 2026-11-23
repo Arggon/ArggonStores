@@ -6,10 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
 public class DpaPageTest : BunitContext
 {
     private readonly Mock<IStoreCrudService> _stores = new();

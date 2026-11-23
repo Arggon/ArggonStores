@@ -9,10 +9,6 @@ using Npgsql;
 
 namespace ArggonStores.Infrastructure.Billing.Invoicing;
 
-
-
-
-
 public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvoiceStore
 {
     private const int ObservationsMaxLength = 2048;
@@ -62,9 +58,6 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
             .Select(s => new { s.CurrentPeriodStart, s.CurrentPeriodEnd })
             .FirstOrDefaultAsync(cancellationToken);
 
-
-
-
         var profile = await _receptors.GetAsync(storeId, cancellationToken);
         var conditions = await _conditions.GetAsync(cancellationToken);
         var receiver = ReceptorInvoiceReceiverResolver.Resolve(profile, conditions, _receptorOptions.CurrentValue);
@@ -101,8 +94,6 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
     {
         ArgumentNullException.ThrowIfNull(authorization);
 
-
-
         await _db.Database.ExecuteSqlInterpolatedAsync(
             $"""
             SELECT public.platform_subscription_invoice_mark_authorized(
@@ -129,8 +120,6 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(attempt);
-
-
 
         return _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
@@ -170,7 +159,6 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
         PlatformSubscriptionInvoiceAttempt attempt,
         CancellationToken cancellationToken)
     {
-
         await _db.Database.ExecuteSqlInterpolatedAsync(
             $"""
             INSERT INTO "PlatformSubscriptionInvoiceAttempts"
@@ -194,9 +182,6 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
         int cbteTipo,
         CancellationToken cancellationToken = default)
     {
-
-
-
         var authorized = (int)PlatformSubscriptionInvoiceStatus.Authorized;
         var dates = await _db.Database
             .SqlQuery<DateOnly>(

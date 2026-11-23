@@ -2,14 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Web.Tests;
 
-
-
-
-
-
-
-
-
 public class IndexHtmlCanonicalHostTest
 {
     private const string Placeholder = """<meta name="arggon-canonical-redirect" content="" />""";
@@ -68,7 +60,6 @@ public class IndexHtmlCanonicalHostTest
         Assert.Contains("var PUBLIC_ORIGIN = 'https://arggonstores.com';", js);
         Assert.Contains("window.location.hostname !== SWA_DEFAULT_HOST", js);
         Assert.Contains("window.location.replace(PUBLIC_ORIGIN + window.location.pathname + window.location.search + window.location.hash)", js);
-
         Assert.Single(Regex.Matches(js, @"getAttribute\("));
         Assert.Contains("!meta.getAttribute('content')", js);
         Assert.Single(Regex.Matches(js, @"location\.replace\("));

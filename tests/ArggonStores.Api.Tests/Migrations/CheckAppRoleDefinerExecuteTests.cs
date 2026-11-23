@@ -9,17 +9,6 @@ using CheckAppRoleCluster = ArggonStores.Tests.Common.IsolatedPostgreSqlCluster<
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
-
-
-
-
-
-
 [Collection(nameof(CheckAppRoleAdminMembershipTests))]
 public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlClusterLease<CheckAppRoleClusterKey>>
 {
@@ -36,12 +25,10 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     public async Task CleanSetup_Passes()
     {
         var db = await DatabaseAsync();
-
         var (exit, output) = await RunCheckAsync(db, NoExpiry);
         Assert.True(exit == 0, output);
         Assert.Contains("app role check passed", output);
         Assert.DoesNotContain("is executable by", output);
-
         var notices = output.Split('\n').Where(l => l.Contains("strict DEFINER EXECUTE:", StringComparison.Ordinal)).ToList();
         Assert.True(notices.Count == 1, output);
         Assert.Contains("option B exception inert (c_dayc_expiry is NULL)", notices[0]);
@@ -193,7 +180,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task SetOnlyMembership_IntoARoleThatInheritsExecute_Fails()
     {
-
         var db = await DatabaseAsync();
         var x = NewRole("sin");
         var m = NewRole("m");
@@ -226,7 +212,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task LoginMemberOfOwner_FailsWithOwnerChain()
     {
-
         var db = await DatabaseAsync();
         var x = NewRole("own");
         var o = NewRole("o");
@@ -265,7 +250,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task NestedChain_ToArggonApp_FailsEvenWhenNamed()
     {
-
         var db = await DatabaseAsync();
         var x = NewRole("nap");
         var mid = NewRole("mid");
@@ -310,7 +294,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task DatabaseOwnerEdge_AndBuiltInRole_AreReported()
     {
-
         var db = await DatabaseAsync();
         var dbo = NewRole("dbo");
         await WithRolesAsync(db, [], [dbo],
@@ -341,8 +324,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task HostileSearchPath_AndShadowingCatalogView_DoNotHideAFinding()
     {
-
-
         var db = await DatabaseAsync();
         var x = NewRole("hsp");
         await WithRolesAsync(db, [x], [],
@@ -373,8 +354,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
             await ExecAsync(conn, script);
         });
     }
-
-
 
     private static string Admin(string role) => $"-v admin_set_role={role}";
 
@@ -432,7 +411,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task NamedAdmin_SetChainThroughAnotherRole_StartsAtTheAdmin_AndAnotherStartFails()
     {
-
         var db = await DatabaseAsync();
         var adm = NewRole("adm");
         var x = NewRole("x");
@@ -448,8 +426,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
                 Assert.DoesNotContain($"is executable by {adm} ", output);
             });
     }
-
-
 
     [Fact]
     public async Task NamedAdmin_SetIntoSuperuser_Fails()
@@ -501,7 +477,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task NamedAdmin_SetIntoOwnerThroughASuperuserHop_Fails()
     {
-
         var db = await DatabaseAsync();
         var adm = NewRole("adm");
         var su = NewRole("su");
@@ -541,7 +516,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task NamedAdmin_ChainThroughNonMigratorIntermediate_Fails()
     {
-
         var db = await DatabaseAsync();
         var adm = NewRole("adm");
         var mig = NewRole("mig");
@@ -562,8 +536,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task NamedAdmin_SetIntoMigrator_ThenMigratorIntoMintOwner_Passes()
     {
-
-
         var db = await DatabaseAsync();
         var adm = NewRole("adm");
         var mig = NewRole("mig");
@@ -609,7 +581,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task NamedAdmin_PathThroughAzurePgAdmin_Fails()
     {
-
         var db = await DatabaseAsync();
         var adm = NewRole("adm");
         var o = NewRole("o");
@@ -625,13 +596,10 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
             });
     }
 
-
-
     private const string ApiName = "api_identity-zte5gyclyjcfe";
     private const string DbsName = "db_scripts_identity-zte5gyclyjcfe";
 
     private static string Api(string role) => $"-v api_login={role}";
-
 
     private static string D(string role) =>
         System.Text.RegularExpressions.Regex.IsMatch(role, "^[a-z_][a-z0-9_]*$") ? role : Q(role);
@@ -642,7 +610,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task AdminSetRole_EqualsApiLogin_Fails()
     {
-
         var db = await DatabaseAsync();
         var o = NewRole("o");
         await WithRolesAsync(db, [ApiName], [o],
@@ -663,7 +630,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task ApiLogin_OnAcceptedPath_Fails()
     {
-
         var db = await DatabaseAsync();
         var adm = NewRole("adm");
         var mo = NewRole("mo");
@@ -692,7 +658,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
             Assert.True(exit == 0, output);
             Assert.DoesNotContain("api_login", output);
             Assert.Contains($"admin SET ROLE exception {adm} accepted 2 SET ROLE path(s)", output);
-
 
             var (setExit, set) = await RunCheckAsync(db, $"-v migrator={mig} {Admin(adm)} {Api(ApiName)}");
             Assert.True(setExit == 0, set);
@@ -726,7 +691,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
         });
     }
 
-
     [Fact]
     public async Task NamedAdmin_MultiGrantorHop_WithAnInheritingRow_Fails_AndAllSetOnly_Passes()
     {
@@ -747,7 +711,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
                 Assert.Contains($"-v admin_set_role={adm} matched no owner-only SET ROLE path; nothing accepted", output);
                 Assert.Contains($"SET ROLE membership {adm} -> {o} (function owner)", output);
 
-
                 await ExecAsync(conn, $"REVOKE {o} FROM {adm} GRANTED BY {g2} CASCADE; GRANT {o} TO {adm} WITH INHERIT FALSE, SET TRUE GRANTED BY {g2};");
                 Assert.Equal(2L, (long)(await new NpgsqlCommand(
                     $"SELECT count(*) FROM pg_auth_members WHERE member = '{adm}'::regrole AND roleid = '{o}'::regrole", conn).ExecuteScalarAsync())!);
@@ -756,8 +719,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
                 Assert.Contains($"admin SET ROLE exception {adm} accepted 1 SET ROLE path(s) (owner-only, SET-only; -v admin_set_role): {FnText} via SET ROLE membership {adm} -> {o} (function owner)", pass);
             });
     }
-
-
 
     [Fact]
     public async Task MigratorIntoOwnerHop_Alone_Fails_WithNoAdminPath_AndWithAdminUnset()
@@ -871,11 +832,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
         });
     }
 
-
-
-
-
-
     private const string M57 = "20261110140000_RevokeNonAppDefinerExecute1291";
     private const string Expiry = "2026-11-30";
 
@@ -966,7 +922,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task OptionB_NullExpiry_IsInert_AndFails()
     {
-
         var db = await DatabaseAsync();
         var api = ApiName;
         await WithOptionBAsync(db, [api], "", "", m57: true, async () =>
@@ -983,7 +938,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task OptionB_HardCodedExpiry_Is20261126_InclusiveInArt()
     {
-
         var db = await DatabaseAsync();
         var api = ApiName;
         await WithOptionBAsync(db, [api], "", "", m57: true, async () =>
@@ -1006,9 +960,7 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [InlineData("2026-11-20", false, "option B exception requires M57 in __EFMigrationsHistory (absent); inert, azure_pg_admin lines FAIL")]
     public async Task OptionB_ExpiredOrM57Absent_WithNoAzurePgAdminPath_Passes_WithWarning(string today, bool m57, string warning)
     {
-
         var db = await DatabaseAsync();
-
         await WithRolesAsync(db, [], [],
             m57 ? $"INSERT INTO \"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ('{M57}', '10.0.0'); " : "SELECT 1;",
             m57 ? $"DELETE FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" = '{M57}';" : "SELECT 1;",
@@ -1057,7 +1009,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task OptionB_ApiLoginUnset_TheHardCodedNamesStillApply()
     {
-
         var db = await DatabaseAsync();
         var api = ApiName;
         var dbs = DbsName;
@@ -1074,7 +1025,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task OptionB_WrongName_AnotherAzurePgAdminMember_Fails_EvenWhenNamed()
     {
-
         var db = await DatabaseAsync();
         var other = NewRole("oth");
         await WithOptionBAsync(db, [ApiName, other], "", "", m57: true, async () =>
@@ -1091,10 +1041,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task OptionB_TestOverrides_AreInert_OutsideTestMode()
     {
-
-
-
-
         var db = await DatabaseAsync();
         var runner = NewRole("run");
         var x = NewRole("x");
@@ -1108,7 +1054,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
 
                 var (exit, output) = await RunCheckAsync(db, OptB(), user: runner);
                 Assert.True(exit == 3, output);
-
                 Assert.Contains("c_dayc_expiry 2026-11-26", output);
                 Assert.DoesNotContain($"c_dayc_expiry {Expiry}", output);
                 Assert.DoesNotContain("option B L3", output);
@@ -1120,13 +1065,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task OptionB_RunnerWithoutSelectOnHistory_SeesM57Absent_IsInert()
     {
-
-
-
-
-
-
-
         var db = await DatabaseAsync();
         var runner = NewRole("run");
         await WithOptionBAsync(db, [ApiName, DbsName, runner], $"REVOKE ALL ON TABLE \"__EFMigrationsHistory\" FROM {runner};", "SELECT 1;", m57: true, async () =>
@@ -1147,15 +1085,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task OptionB_RealAzureShape_FromTheClone_IsAccepted_AndRehearsalAdminFails()
     {
-
-
-
-
-
-
-
-
-
         var db = await DatabaseAsync();
         const string mig = "github-actions-arggonstores";
         await WithRolesAsync(db, [mig, ApiName, DbsName, "rehearsaladmin"], ["azure_pg_admin"],
@@ -1182,11 +1111,8 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
                 Assert.DoesNotContain("is executable by azure_pg_admin ", output);
                 Assert.Contains($"SECURITY DEFINER {FnText} is executable by rehearsaladmin via ", output);
                 Assert.DoesNotContain("accepted: rehearsaladmin", output);
-
-
                 Assert.Contains($"R-D2: SECURITY DEFINER helper public.purge_state_transition(uuid, text, text, text, uuid) owner {D(mig)} can LOGIN: accepted only as the -v migrator, temporary until the NOLOGIN owner D3", output);
                 Assert.DoesNotContain("can LOGIN (must be NOLOGIN)", output);
-
 
                 var (exitNoMig, noMig) = await RunCheckAsync(db, $"{OptB()} {Api(ApiName)} {DbScripts(DbsName)}");
                 Assert.True(exitNoMig == 3, noMig);
@@ -1198,7 +1124,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task OptionB_L1_WithASecondPath_Fails()
     {
-
         var db = await DatabaseAsync();
         var api = ApiName;
         await WithOptionBAsync(db, [api], $"GRANT EXECUTE ON FUNCTION {Fn} TO {D(api)};", $"REVOKE EXECUTE ON FUNCTION {Fn} FROM {D(api)};", m57: true, async () =>
@@ -1213,7 +1138,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     [Fact]
     public async Task OptionB_L3_WithAMembershipIntoArggonApp_Fails()
     {
-
         var db = await DatabaseAsync();
         var api = ApiName;
         await WithOptionBAsync(db, [api], "GRANT arggon_app TO azure_pg_admin WITH INHERIT FALSE, SET FALSE;", "REVOKE arggon_app FROM azure_pg_admin;", m57: true, async () =>
@@ -1246,7 +1170,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
         }
         finally
         {
-
             var errors = new List<Exception>();
             foreach (var sql in new[] { cleanup }.Where(c => c.Length > 0).Concat(logins.Concat(groups).Select(r => $"DROP OWNED BY {Q(r)}; DROP ROLE IF EXISTS {Q(r)};")))
             {
@@ -1283,9 +1206,6 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
             await using var context = new PosDbContext(options);
             await context.Database.EnsureDeletedAsync();
             await context.GetService<IMigrator>().MigrateAsync();
-
-
-
             await context.Database.ExecuteSqlRawAsync(
                 $"DELETE FROM \"__EFMigrationsHistory\" WHERE \"MigrationId\" = '{M57}';");
             _db = name;

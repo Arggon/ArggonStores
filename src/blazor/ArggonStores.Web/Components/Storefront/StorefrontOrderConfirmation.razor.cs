@@ -19,11 +19,6 @@ public partial class StorefrontOrderConfirmation : ComponentBase
     private ElementReference _outcomeHeading;
     private bool _focusOutcomePending;
 
-
-
-
-
-
     public bool ShowsPayNow =>
         !PaymentInReview
         && !IsConfirmingPayment
@@ -32,10 +27,6 @@ public partial class StorefrontOrderConfirmation : ComponentBase
                 && OrderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending"))
         && !IsCashOrder
         && (Store?.MercadoPagoEnabled ?? true);
-
-
-
-
 
     public bool IsConfirmingPayment =>
         ReturningFromPayment
@@ -63,17 +54,12 @@ public partial class StorefrontOrderConfirmation : ComponentBase
         && OrderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending"
         && IsCashOrder;
 
-
-
-
     private bool IsRetryableFailedPayment =>
         string.Equals(OrderConfirmation?.PaymentStatus, "Failed", StringComparison.OrdinalIgnoreCase)
         && string.Equals(OrderConfirmation?.Status, "Failed", StringComparison.OrdinalIgnoreCase);
 
     private bool IsCashOrder =>
         string.Equals(OrderConfirmation?.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase);
-
-
 
     public bool PaymentInReview => OrderConfirmation?.PaymentInReview == true && !IsCashOrder;
 
@@ -84,7 +70,6 @@ public partial class StorefrontOrderConfirmation : ComponentBase
         && !ReturningFromPayment
         && OrderConfirmation is not null
         && OrderConfirmation.PaymentStatus?.ToLowerInvariant() == "pending";
-
 
     public string OutcomeRole => IsFailedReturn ? "alert" : "status";
 
@@ -110,7 +95,6 @@ public partial class StorefrontOrderConfirmation : ComponentBase
         }
         catch (Exception)
         {
-
         }
     }
 }

@@ -13,16 +13,12 @@ public class CustomerRepository : Repository<Customer>, ICustomerRepository
 
     public async Task<Customer?> GetByEmailAsync(string email, CancellationToken cancellationToken = default)
     {
-
-
         return await _context.Customers
             .FirstOrDefaultAsync(c => c.Email == email, cancellationToken);
     }
 
     public async Task<Customer?> GetWithAddressesAsync(Guid id, CancellationToken cancellationToken = default)
     {
-
-
         return await _context.Customers
             .Include(c => c.Addresses)
             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
@@ -30,8 +26,6 @@ public class CustomerRepository : Repository<Customer>, ICustomerRepository
 
     public async Task AddAddressAsync(CustomerAddress address, CancellationToken cancellationToken = default)
     {
-
-
         await _context.CustomerAddresses.AddAsync(address, cancellationToken);
     }
 

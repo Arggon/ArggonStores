@@ -3,19 +3,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class CartLiveRegionTest : BunitContext
 {
     private readonly Mock<ICartState> _cartState = new();
@@ -33,9 +20,6 @@ public class CartLiveRegionTest : BunitContext
         Services.AddSingleton(_cartState.Object);
         return Render<Cart>();
     }
-
-
-
 
     private Task TransitionToAsync(IRenderedComponent<Cart> cut, List<CartItem> items, decimal total)
     {
@@ -66,9 +50,6 @@ public class CartLiveRegionTest : BunitContext
     [Fact]
     public void MountedCart_DoesNotAnnounceItself()
     {
-
-
-
         var cut = RenderWith(new List<CartItem> { UnitItem(), UnitItem(id: Guid.NewGuid()) }, total: 7.98m);
 
         Assert.Equal(string.Empty, StatusText(cut));
@@ -129,8 +110,6 @@ public class CartLiveRegionTest : BunitContext
         var priorAnnouncement = StatusText(cut);
         Assert.NotEqual(string.Empty, priorAnnouncement);
 
-
-
         await TransitionToAsync(cut, new List<CartItem> { UnitItem(), UnitItem(id: Guid.NewGuid()) }, total: 7.98m);
 
         Assert.Equal(priorAnnouncement, StatusText(cut));
@@ -139,9 +118,6 @@ public class CartLiveRegionTest : BunitContext
     [Fact]
     public void TypedQuantityAboveStockCap_IsAnnouncedAssertively_AndStillForwardsToTheState()
     {
-
-
-
         var cut = RenderWith(new List<CartItem> { UnitItem(qty: 1) }, total: 3.99m, stockCap: 5m);
 
         var input = cut.Find("input[type='number']");
@@ -170,8 +146,6 @@ public class CartLiveRegionTest : BunitContext
         cut.Find("input[type='number']").Change("99");
         Assert.NotEqual(string.Empty, AlertText(cut));
 
-
-
         await TransitionToAsync(
             cut,
             new List<CartItem> { UnitItem(qty: 5), UnitItem(id: Guid.NewGuid()) },
@@ -187,8 +161,6 @@ public class CartLiveRegionTest : BunitContext
         var cut = RenderWith(new List<CartItem> { UnitItem(qty: 1) }, total: 3.99m, stockCap: 5m);
 
         cut.Find("input[type='number']").Change("not-a-number");
-
-
 
         var inlineError = cut.Find("[data-testid='cart-qty-error']");
         Assert.Equal("alert", inlineError.GetAttribute("role"));

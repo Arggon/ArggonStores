@@ -2,13 +2,7 @@ namespace ArggonStores.Domain.Configuration;
 
 public class PosSettings
 {
-
     public const string DefaultCurrencySymbol = "$";
-
-
-
-
-
 
     public const string DefaultCurrencyCode = "ARS";
 
@@ -19,14 +13,6 @@ public class PosSettings
     public decimal DefaultTaxRate { get; set; } = 0.08m;
     public string TerminalId { get; set; } = "T001";
     public string ApiBaseUrl { get; set; } = "http://localhost:5000";
-
-
-
-
-
-
-
-
 
     public string? StorefrontBaseUrl { get; set; }
 
@@ -40,12 +26,6 @@ public class PosSettings
         public string PublicKey { get; set; } = string.Empty;
         public string WebhookSecret { get; set; } = string.Empty;
         public string Mode { get; set; } = "sandbox";
-
-
-
-
-
-
 
         public bool FallbackEnabled { get; set; }
     }

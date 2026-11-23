@@ -6,9 +6,6 @@ public class InventoryDescriptionModalTest : BunitContext
 {
     public InventoryDescriptionModalTest()
     {
-
-
-
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
@@ -55,7 +52,6 @@ public class InventoryDescriptionModalTest : BunitContext
         Assert.Equal("Updated description", savedText);
     }
 
-
     [Fact]
     public void Textarea_HasMaxLength_AndLiveCounter()
     {
@@ -72,8 +68,6 @@ public class InventoryDescriptionModalTest : BunitContext
         textarea.Input("Hola mundo");
         Assert.Equal("10/1000", cut.Find("[data-testid='inventory-description-modal-counter']").TextContent.Trim());
     }
-
-
 
     [Fact]
     public void LiveRegion_AnnouncesOnlyNearAndAtTheLimit()
@@ -113,9 +107,6 @@ public class InventoryDescriptionModalTest : BunitContext
 
         Assert.True(closed);
     }
-
-
-
 
 
     [Fact]

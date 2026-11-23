@@ -48,8 +48,6 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
 
     public async Task AnonymizeCustomerCartsAsync(Guid customerId, CancellationToken cancellationToken = default)
     {
-
-
         var now = DateTime.UtcNow;
         await _context.EcommerceCarts
             .Where(c => c.CustomerId == customerId)

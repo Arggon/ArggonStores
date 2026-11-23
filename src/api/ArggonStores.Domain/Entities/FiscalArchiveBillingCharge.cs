@@ -1,11 +1,5 @@
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
-
 public sealed class FiscalArchiveBillingCharge
 {
     private FiscalArchiveBillingCharge()
@@ -22,7 +16,6 @@ public sealed class FiscalArchiveBillingCharge
     public string? ProviderPaymentId { get; private set; }
     public string Status { get; private set; } = string.Empty;
     public DateTime SourceCreatedAt { get; private set; }
-
     public string? StoreCuit { get; private set; }
     public string? StoreLegalName { get; private set; }
     public string? StoreBillingAddress { get; private set; }

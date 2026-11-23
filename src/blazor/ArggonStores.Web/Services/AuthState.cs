@@ -9,10 +9,6 @@ namespace ArggonStores.Web.Services;
 
 public class AuthState : IAuthState, IAuthStateTokenMutator
 {
-
-
-
-
     internal const string RefreshTokenStorageKey = "pos_refresh_token";
 
     private readonly LocalStorage _storage;
@@ -32,9 +28,6 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
     public event Action? OnChange;
     public event Action? OnRefreshNeeded;
 
-
-
-
     public AuthState(LocalStorage storage, ITokenManager tokenManager, IBroadcastChannelService broadcastChannel, IQueryCacheService queryCache, ILogger<AuthState> logger)
     {
         _storage = storage;
@@ -44,7 +37,6 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         _logger = logger;
     }
 
-
     void IAuthStateTokenMutator.SetTokens(string? accessToken, string? refreshToken)
     {
         AccessToken = accessToken;
@@ -52,14 +44,6 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
     }
 
     private bool _initialized;
-
-
-
-
-
-
-
-
 
     private int _remoteLogoutHandled;
 
@@ -91,18 +75,9 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
             {
                 try
                 {
-
-
-
-
-
-
                     var refreshResponse = await _tokenManager.RefreshForRestoreAsync();
                     if (Interlocked.Exchange(ref _remoteLogoutHandled, 0) != 0)
                     {
-
-
-
                         return;
                     }
                     if (refreshResponse is not null)
@@ -113,11 +88,6 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
                     }
                     else
                     {
-
-
-
-
-
                         await ClearRefreshTokenAsync();
                         return;
                     }
@@ -142,8 +112,6 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
     {
         _queryCache.ClearAll();
 
-
-
         await PersistRefreshTokenAsync(response.RefreshToken);
         _tokenManager.UpdateTokens(response.AccessToken, response.RefreshToken);
         User = response.User;
@@ -158,13 +126,6 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
 
     public async Task Logout()
     {
-
-
-
-
-
-
-
         await _tokenManager.RevokeCurrentHeadAsync();
 
         _queryCache.ClearAll();
@@ -208,20 +169,15 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         await _storage.SetItemAsync(RefreshTokenStorageKey, refreshToken);
     }
 
-
     public async Task<string?> GetPersistedRefreshTokenAsync()
     {
         try
         {
             var stored = await _storage.GetItemAsStringAsync(RefreshTokenStorageKey);
-
-
             return string.IsNullOrEmpty(stored) ? null : stored;
         }
         catch (Exception ex)
         {
-
-
             _logger.LogWarning(ex, "Could not read the persisted refresh token; using the in-memory value");
             return RefreshToken;
         }
@@ -242,14 +198,6 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         }
     }
 
-
-
-
-
-
-
-
-
     private async Task HandleRemoteLoginAsync()
     {
         if (IsAuthenticated) return;
@@ -261,22 +209,11 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         }
     }
 
-
-
-
-
     private async Task HandleRemoteLogoutAsync()
     {
-
-
-
         Volatile.Write(ref _remoteLogoutHandled, 1);
 
         _queryCache.ClearAll();
-
-
-
-
 
         await _tokenManager.RevokeCurrentHeadAsync();
 
@@ -315,8 +252,6 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         }
         catch (Exception ex)
         {
-
-
             _logger.LogWarning(ex, "Could not compute refresh delay from access token; using default delay");
         }
 
@@ -339,12 +274,7 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         GC.SuppressFinalize(this);
     }
 
-
-
     private void NotifyStateChanged() => GuardedOnChange.Invoke(OnChange, _logger, nameof(AuthState));
-
-
-
 
     private void NotifyRefreshNeeded() => GuardedOnChange.Invoke(OnRefreshNeeded, _logger, nameof(AuthState));
 }

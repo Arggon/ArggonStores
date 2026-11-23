@@ -4,21 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
-
-
-
     public partial class BackfillLegacyReceiverCuitMissingHooks1259 : Migration
     {
-
 
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -107,13 +94,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 """DROP PROCEDURE IF EXISTS public.backfill_legacy_receiver_cuit_missing_hooks_1259(uuid);""");
         }
 
-
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-
-
-
-
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """DROP PROCEDURE IF EXISTS public.backfill_legacy_receiver_cuit_missing_hooks_1259(uuid);""");

@@ -1,14 +1,5 @@
 namespace ArggonStores.Domain.Enums;
 
-
-
-
-
-
-
-
-
-
 public enum StockMovementReason
 {
     Unspecified = 0,

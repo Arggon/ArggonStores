@@ -4,11 +4,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
 public sealed class SubscriptionChargeRefundAttempt : ITenantScoped
 {
     public const int IdempotencyKeyMaxLength = 128;
@@ -34,7 +29,6 @@ public sealed class SubscriptionChargeRefundAttempt : ITenantScoped
     public DateTime UpdatedAt { get; private set; }
     public DateTime? RequestedAt { get; private set; }
     public DateTime? SettledAt { get; private set; }
-
     public int FailureCount { get; private set; }
 
     public static string BuildIdempotencyKey(Guid chargeId) =>
@@ -80,7 +74,6 @@ public sealed class SubscriptionChargeRefundAttempt : ITenantScoped
 
     public void MarkRequested(DateTime utcNow)
     {
-
         if (Status is SubscriptionChargeRefundAttemptStatus.Requested)
             return;
         EnsureTransition(
@@ -148,7 +141,6 @@ public sealed class SubscriptionChargeRefundAttempt : ITenantScoped
         var trimmed = errorCode.Trim();
         if (trimmed.Length > ErrorCodeMaxLength)
             trimmed = trimmed[..ErrorCodeMaxLength];
-
         return trimmed;
     }
 }

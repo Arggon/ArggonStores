@@ -3,12 +3,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing;
 
-
-
-
-
-
-
 public sealed class StoreAccessEvaluator : IStoreAccessEvaluator
 {
     private readonly BillingOptions _options;
@@ -41,7 +35,6 @@ public sealed class StoreAccessEvaluator : IStoreAccessEvaluator
     {
         if (!sub.TryGetKnownAccessMode(out var mode) || mode is null)
         {
-
             return StoreAccessCapabilities.BillingSupportExportOnly();
         }
 
@@ -57,10 +50,8 @@ public sealed class StoreAccessEvaluator : IStoreAccessEvaluator
     {
         var graceStart = sub.GraceStartedAt ?? sub.TrialEndsAt;
         var graceEnd = graceStart.AddDays(_options.GraceDays);
-
         if (now < graceEnd)
             return StoreAccessCapabilities.Full();
-
         if (now >= graceStart.AddDays(_options.SuspendDays))
             return StoreAccessCapabilities.BillingSupportExportOnly();
         return StoreAccessCapabilities.ReadOnlyCaps();
@@ -68,12 +59,8 @@ public sealed class StoreAccessEvaluator : IStoreAccessEvaluator
 
     private StoreAccessCapabilities EvaluatePastDueGrace(StoreSubscriptionView sub, DateTime now)
     {
-
-
         if (sub.GraceStartedAt is not { } start)
             return StoreAccessCapabilities.ReadOnlyCaps();
-
-
 
         if (now >= start.AddDays(_options.PastDueSuspendFromDay))
             return StoreAccessCapabilities.BillingSupportExportOnly();
@@ -85,7 +72,6 @@ public sealed class StoreAccessEvaluator : IStoreAccessEvaluator
 
     private StoreAccessCapabilities EvaluateReadOnly(StoreSubscriptionView sub, DateTime now)
     {
-
         if (sub.GraceStartedAt is { } start && sub.GraceKindRaw is int raw
             && Enum.IsDefined(typeof(SubscriptionGraceKind), raw))
         {

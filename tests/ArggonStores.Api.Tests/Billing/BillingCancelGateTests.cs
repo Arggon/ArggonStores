@@ -9,10 +9,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Billing;
 
-
-
-
-
 public class BillingCancelGateTests
 {
     private static (BillingController Controller, Mock<IRequestSelfServiceCancelHandler> Handler) Create(
@@ -75,7 +71,6 @@ public class BillingCancelGateTests
     [Fact]
     public async Task RequestBaja_FlagOn_WithoutStore_ReturnsForbid()
     {
-
         var (controller, handler) = Create(selfServiceCancelEnabled: true);
         controller.ControllerContext = new ControllerContext
         {

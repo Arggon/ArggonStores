@@ -11,11 +11,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
 public class ProductSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<ProductSearchPostgreSqlTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<ProductSearchPostgreSqlTests> _fixture;
@@ -46,7 +41,6 @@ public class ProductSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixt
             .WithStorefrontCatalog(TestStoreId, TestUserId, "products-test")
             .SaveAsync(_fixture.ConnectionString);
 
-
         var token = GenerateTestToken(TestStoreId, "Test Cashier");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
@@ -55,7 +49,6 @@ public class ProductSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixt
     {
         _client.Dispose();
     }
-
 
 
     [Fact]
@@ -88,7 +81,6 @@ public class ProductSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixt
         var bananas = result.Items.First();
         Assert.Equal("Weight", bananas.UnitType);
     }
-
 
 
     private static string GenerateTestToken(Guid? storeId = null, string? fullName = null)

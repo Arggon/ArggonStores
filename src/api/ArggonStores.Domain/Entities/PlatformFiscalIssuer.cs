@@ -2,10 +2,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
 public sealed class PlatformFiscalIssuer
 {
     private PlatformFiscalIssuer()
@@ -16,16 +12,13 @@ public sealed class PlatformFiscalIssuer
     public string Code { get; private set; } = string.Empty;
     public string Cuit { get; private set; } = string.Empty;
     public string LegalName { get; private set; } = string.Empty;
-
     public string IvaCondition { get; private set; } = string.Empty;
     public string DefaultInvoiceLetter { get; private set; } = "C";
     public int DefaultCbteTipo { get; private set; }
     public int DefaultCreditNoteCbteTipo { get; private set; }
     public int ManualPointOfSale { get; private set; }
     public int AutomatedRecePointOfSale { get; private set; }
-
     public string Environment { get; private set; } = string.Empty;
-
     public string IssuingMode { get; private set; } = string.Empty;
     public string? KeyVaultCertName { get; private set; }
     public string? KeyVaultCertVersion { get; private set; }

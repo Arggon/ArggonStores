@@ -45,7 +45,6 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
     public MultiTenantIsolationTests(PostgreSqlDatabaseFixture<MultiTenantIsolationTests> fixture)
     {
         _fixture = fixture;
-
         _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
@@ -503,8 +502,6 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
         Assert.Equal(HttpStatusCode.OK, storeBResponse.StatusCode);
     }
 
-
-
     [Fact]
     public async Task UpdateProduct_StoreAManager_LinkedButForeignOwnedProduct_Returns403AndUnchanged()
     {
@@ -613,8 +610,6 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
-
-
 
     private async Task<Guid> SeedPlatformProductLinkedToBothStoresAsync()
     {
@@ -906,11 +901,9 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
     }
 
 
-
     [Fact]
     public async Task ResolveAttention_StaleReasonOrRaisedAt_Returns409_MissingBody400_FlagKept()
     {
-
         var flaggedId = await FlagStoreBOrderAsync(OrderAttentionReason.DoubleCharge);
         SetAuthorization(StoreBUserId);
 
@@ -993,11 +986,8 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
         Assert.False(dto!.NeedsAttention);
         Assert.NotNull(dto.AttentionResolvedAt);
 
-
         var second = await PostResolveAsync(flaggedId, "InMediation");
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
-
-
         var secondResolvedAt = (await second.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions))!.AttentionResolvedAt;
         Assert.Equal(dto.AttentionResolvedAt!.Value.Ticks / 10, secondResolvedAt!.Value.Ticks / 10);
         var other = await PostResolveAsync(flaggedId, "DoubleCharge");
@@ -1015,7 +1005,6 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
     [Fact]
     public async Task AttentionHistory_CashierNeverGetsResolvedBy_ManagerDoes_OtherStore404()
     {
-
         var flaggedId = await FlagStoreBOrderAsync(OrderAttentionReason.InMediation);
         await using (var seed = _fixture.CreateContext())
         {

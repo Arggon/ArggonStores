@@ -7,21 +7,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class FeaturesConfigTests
 {
     [Fact]
@@ -46,11 +31,6 @@ public class FeaturesConfigTests
         Assert.True(payload);
     }
 
-
-
-
-
-
     [Fact]
     public async Task GetFeatures_WhenSubscriptionsEnabled_StillReturnsOkAnonymously()
     {
@@ -66,16 +46,12 @@ public class FeaturesConfigTests
 
     private static async Task<bool> GetTaxesEnabledAsync(HttpClient client)
     {
-
-
         var response = await client.GetAsync("/api/config/features");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var payload = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(JsonValueKind.Object, payload.ValueKind);
-
-
         var taxesEnabled = payload.GetProperty("taxesEnabled");
         Assert.True(
             taxesEnabled.ValueKind is JsonValueKind.True or JsonValueKind.False,
@@ -95,8 +71,6 @@ public class FeaturesConfigTests
                 {
                     var testConfig = new Dictionary<string, string?>
                     {
-
-
                         ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Database=unused;Username=unused;Password=unused"
                     };
                     if (taxesEnabled is not null)

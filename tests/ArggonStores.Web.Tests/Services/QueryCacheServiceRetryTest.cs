@@ -5,17 +5,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
 public class QueryCacheServiceRetryTest
 {
     private static QueryCacheService CreateService() =>
         new(new MemoryCache(new MemoryCacheOptions()), NullLogger<QueryCacheService>.Instance);
-
-
 
     private static readonly QueryOptions FastRetry = new()
     {
@@ -111,9 +104,6 @@ public class QueryCacheServiceRetryTest
         Assert.Equal(2, calls);
     }
 
-
-
-
     [Fact]
     public async Task MixedFailures_HttpThenNonHttp_StatusCodeResetsToNull()
     {
@@ -138,7 +128,6 @@ public class QueryCacheServiceRetryTest
         Assert.Equal(3, calls);
     }
 
-
     [Fact]
     public async Task MixedFailures_NonHttpThenHttp_StatusCodeIsLastAttempt()
     {
@@ -162,7 +151,6 @@ public class QueryCacheServiceRetryTest
         Assert.Equal(404, result.StatusCode);
         Assert.Equal(2, calls);
     }
-
 
     [Fact]
     public async Task SuccessAfterNoFailures_StatusCodeIsNull()

@@ -1,16 +1,5 @@
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
-
-
-
-
-
-
 public class ProductImage
 {
     public ProductImage()
@@ -31,17 +20,13 @@ public class ProductImage
 
     public Guid ProductId { get; private set; }
 
-
     public byte[] Data { get; private set; } = [];
 
-
     public string ContentType { get; private set; } = string.Empty;
-
 
     public int SortOrder { get; private set; }
 
     public DateTime CreatedAt { get; private set; }
-
 
     public void SetSortOrder(int sortOrder) => SortOrder = sortOrder;
 }

@@ -4,11 +4,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
 public sealed class StoreSubscription : ITenantScoped
 {
     private StoreSubscription()
@@ -29,11 +24,6 @@ public sealed class StoreSubscription : ITenantScoped
     public string? MpCardIdLast4 { get; private set; }
     public string ExternalReference { get; private set; } = string.Empty;
     public DateTime? GraceStartedAt { get; private set; }
-
-
-
-
-
     public SubscriptionGraceKind? GraceKind { get; private set; }
     public DateTime? ReadOnlySince { get; private set; }
     public DateTime? SuspendedSince { get; private set; }
@@ -49,15 +39,7 @@ public sealed class StoreSubscription : ITenantScoped
     public Guid? PendingPlanId { get; private set; }
     public DateTime? BandNoticeSentAt { get; private set; }
     public DateTime? BandChangeEffectiveAt { get; private set; }
-
-
-
-
-
     public int BandDowngradeStreak { get; private set; }
-
-
-
     public DateTime? BandDowngradeCountedPeriodStart { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
@@ -87,10 +69,6 @@ public sealed class StoreSubscription : ITenantScoped
         };
     }
 
-
-
-
-
     public StoreSubscriptionEvent EnterAwaitingPaymentMethodEndOfTrial(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -111,11 +89,6 @@ public sealed class StoreSubscription : ITenantScoped
             StoreSubscriptionEvent.Reasons.TrialEndedAwaiting,
             nowUtc);
     }
-
-
-
-
-
 
     public StoreSubscriptionEvent EnterPastDue(DateTime graceStartedAt, DateTime nowUtc)
     {
@@ -139,10 +112,6 @@ public sealed class StoreSubscription : ITenantScoped
             nowUtc);
     }
 
-
-
-
-
     public void EnterAwaitingPaymentMethodBillingOnly(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -155,26 +124,17 @@ public sealed class StoreSubscription : ITenantScoped
         Touch(nowUtc);
     }
 
-
-
-
-
     public void TransitionToActiveClearingAccessMode(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
         if (Status != SubscriptionStatus.AwaitingPaymentMethod)
             throw new DomainValidationException("Only AwaitingPaymentMethod can transition to Active in this path.");
 
-
         Status = SubscriptionStatus.Active;
         ClearAccessModeOnLeaveAwaiting();
         GraceKind = null;
         Touch(nowUtc);
     }
-
-
-
-
 
     public StoreSubscriptionEvent EnterReadOnly(DateTime nowUtc)
     {
@@ -192,7 +152,6 @@ public sealed class StoreSubscription : ITenantScoped
         }
 
         var from = Status;
-
         Status = SubscriptionStatus.ReadOnly;
         ClearAccessModeOnLeaveAwaiting();
         ReadOnlySince ??= nowUtc;
@@ -205,10 +164,6 @@ public sealed class StoreSubscription : ITenantScoped
             StoreSubscriptionEvent.Reasons.EnteredReadOnly,
             nowUtc);
     }
-
-
-
-
 
     public StoreSubscriptionEvent EnterSuspended(DateTime nowUtc)
     {
@@ -229,10 +184,6 @@ public sealed class StoreSubscription : ITenantScoped
             nowUtc);
     }
 
-
-
-
-
     public StoreSubscriptionEvent StartRetention(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -252,11 +203,6 @@ public sealed class StoreSubscription : ITenantScoped
             StoreSubscriptionEvent.Reasons.RetentionStarted,
             nowUtc);
     }
-
-
-
-
-
 
     public StoreSubscriptionEvent RecoverToActiveClearingGrace(DateTime nowUtc, DateTime? periodStart, DateTime? periodEnd)
     {
@@ -283,10 +229,6 @@ public sealed class StoreSubscription : ITenantScoped
             nowUtc);
     }
 
-
-
-
-
     public StoreSubscriptionEvent ActivateFromTrialWithPeriod(DateTime nowUtc, DateTime? periodStart, DateTime? periodEnd)
     {
         EnsureUtc(nowUtc);
@@ -308,7 +250,6 @@ public sealed class StoreSubscription : ITenantScoped
             StoreSubscriptionEvent.Reasons.PaymentApplied,
             nowUtc);
     }
-
 
     public void RefreshCurrentPeriod(DateTime nowUtc, DateTime periodStart, DateTime periodEnd)
     {
@@ -341,10 +282,6 @@ public sealed class StoreSubscription : ITenantScoped
             nowUtc);
     }
 
-
-
-
-
     public StoreSubscriptionEvent? CancelFromMercadoPago(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -365,9 +302,6 @@ public sealed class StoreSubscription : ITenantScoped
             StoreSubscriptionEvent.Reasons.MpCancelled,
             nowUtc);
     }
-
-
-
 
 
     public StoreSubscriptionEvent? RecordVolumeSnapshot(
@@ -415,10 +349,6 @@ public sealed class StoreSubscription : ITenantScoped
             payloadDigest: $"volume={volumeArs:F2};gmv90={gmv90Ars:F2};suggested={suggestedPlanId};win={windowStart:yyyy-MM-dd}..{windowEnd:yyyy-MM-dd}");
     }
 
-
-
-
-
     public StoreSubscriptionEvent? NoticeHigherBand(Guid pendingPlanId, DateTime noticeSentAtUtc, DateTime effectiveAtUtc)
     {
         EnsureUtc(noticeSentAtUtc);
@@ -432,7 +362,6 @@ public sealed class StoreSubscription : ITenantScoped
 
         if (PendingPlanId is { } existing)
         {
-
             if (existing == pendingPlanId)
                 return null;
             throw new DomainValidationException(
@@ -455,7 +384,6 @@ public sealed class StoreSubscription : ITenantScoped
             payloadDigest: $"pending={pendingPlanId};effective={effectiveAtUtc:O}");
     }
 
-
     public StoreSubscriptionEvent CancelPendingBand(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -476,10 +404,6 @@ public sealed class StoreSubscription : ITenantScoped
             nowUtc,
             payloadDigest: digest);
     }
-
-
-
-
 
     public StoreSubscriptionEvent ApplyPendingBandPlan(Guid expectedPendingPlanId, DateTime nowUtc)
     {
@@ -507,10 +431,6 @@ public sealed class StoreSubscription : ITenantScoped
             payloadDigest: $"fromPlan={fromPlan};toPlan={expectedPendingPlanId}");
     }
 
-
-
-
-
     public bool ObserveDowngradeCycle(Guid lowerPlanId, int requiredCycles, DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -529,15 +449,12 @@ public sealed class StoreSubscription : ITenantScoped
         if (BandDowngradeStreak < requiredCycles)
             return false;
 
-
-
         PendingPlanId = lowerPlanId;
         BandNoticeSentAt = nowUtc;
         BandChangeEffectiveAt = nowUtc;
         BandDowngradeStreak = 0;
         return true;
     }
-
 
     public void ResetDowngradeStreak(DateTime nowUtc)
     {
@@ -548,10 +465,6 @@ public sealed class StoreSubscription : ITenantScoped
         BandDowngradeCountedPeriodStart = null;
         Touch(nowUtc);
     }
-
-
-
-
 
     public StoreSubscriptionEvent? ClearMpPreapprovalForResubscribe(DateTime nowUtc)
     {
@@ -575,17 +488,8 @@ public sealed class StoreSubscription : ITenantScoped
             payloadDigest: digest);
     }
 
-
-
-
-
-
-
     public StoreSubscriptionEvent? CancelByBaja(DateTime nowUtc) =>
         CancelByMerchantCore(SubscriptionCancelReasons.Baja, StoreSubscriptionEvent.Reasons.MerchantBaja, nowUtc);
-
-
-
 
     public StoreSubscriptionEvent? CancelByArrepentimiento(DateTime nowUtc) =>
         CancelByMerchantCore(
@@ -639,10 +543,6 @@ public sealed class StoreSubscription : ITenantScoped
         }
     }
 
-
-
-
-
     private void ClearAccessModeOnLeaveAwaiting()
     {
         AccessMode = null;
@@ -654,10 +554,6 @@ public sealed class StoreSubscription : ITenantScoped
             throw new DomainValidationException("AccessMode can only be set when Status is AwaitingPaymentMethod.");
         AccessMode = mode;
     }
-
-
-
-
 
     public void LinkMpPreapproval(string preapprovalId, DateTime nowUtc)
     {

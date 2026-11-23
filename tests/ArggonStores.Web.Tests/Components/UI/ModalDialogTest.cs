@@ -1,13 +1,5 @@
 namespace ArggonStores.Web.Tests.Components.UI;
 
-
-
-
-
-
-
-
-
 public class ModalDialogTest : BunitContext
 {
     private int _closeCount;
@@ -68,8 +60,6 @@ public class ModalDialogTest : BunitContext
     [Fact]
     public void WithoutAccessibleName_Throws()
     {
-
-
         var exception = Assert.Throws<InvalidOperationException>(() =>
             Render<ModalDialog>(p => p.AddChildContent("<p>body</p>")));
 
@@ -89,9 +79,6 @@ public class ModalDialogTest : BunitContext
     [Fact]
     public async Task OnEscape_FromDocumentListener_InvokesOnClose()
     {
-
-
-
         var cut = RenderDialog();
 
         await cut.Instance.OnEscape();

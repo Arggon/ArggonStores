@@ -52,7 +52,6 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     }
 
 
-
     [Fact]
     public async Task GetCartById_ExistingCart_ReturnsPublicCartDto()
     {
@@ -83,7 +82,6 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     [Fact]
     public async Task GetCartById_CartLines_IncludeProductUnitType()
     {
-
         await new TestDataBuilder()
             .WithStoreProduct(StoreId, ProductBananasId)
             .WithInventory(StoreId, ProductBananasId, 100m, 10)
@@ -136,14 +134,9 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     }
 
 
-
     [Fact]
     public async Task GetCartById_ProductDelistedFromStore_FallsBackToUnit()
     {
-
-
-
-
         await new TestDataBuilder()
             .WithStoreProduct(StoreId, ProductBananasId)
             .WithInventory(StoreId, ProductBananasId, 100m, 10)
@@ -179,17 +172,14 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
         var restored = await getResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
         Assert.NotNull(restored);
 
-
         var bananas = restored.Items.Single(i => i.ProductId == ProductBananasId);
         Assert.Equal("Unit", bananas.UnitType);
         Assert.Equal(1.5m, bananas.Quantity);
         Assert.Equal(15m, bananas.LineSubTotal);
         Assert.Equal(16.5m, bananas.LineTotal);
 
-
         Assert.Equal("Unit", restored.Items.Single(i => i.ProductId == ProductMilkId).UnitType);
     }
-
 
 
     [Fact]
@@ -221,11 +211,8 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
         Assert.Equal(2m, item.Quantity);
         Assert.Equal(0.10m, item.TaxRate);
 
-
         Assert.Equal(7.98m, item.LineSubTotal);
-
         Assert.Equal(0.80m, item.LineTaxTotal);
-
         Assert.Equal(8.78m, item.LineTotal);
 
         Assert.Equal(7.98m, cart.SubTotal);
@@ -253,13 +240,10 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
         Assert.NotNull(cart);
         Assert.Equal(2, cart.Items.Count);
 
-
-
         Assert.Equal(12.99m, cart.SubTotal);
         Assert.Equal(0.85m, cart.TaxTotal);
         Assert.Equal(13.84m, cart.Total);
     }
-
 
 
     [Fact]
@@ -274,7 +258,6 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
         var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
-
 
 
     [Fact]
@@ -297,8 +280,6 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     [Fact]
     public async Task UpsertCart_OverLineCap_Returns400WithTooManyLinesCode()
     {
-
-
         var request = new CreateOrUpdateCartRequest
         {
             Items = Enumerable.Range(0, CartService.MaxLinesPerUpsert + 1)
@@ -312,7 +293,6 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
 
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = json.RootElement;
-
         Assert.True(root.TryGetProperty(CartErrorCodes.CodeKey, out var code));
         Assert.Equal(CartErrorCodes.TooManyLines, code.GetString());
         Assert.True(root.TryGetProperty(CartSyncErrorMetadata.MaxLines, out var maxLines));
@@ -322,8 +302,6 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     [Fact]
     public async Task UpsertCart_QuantityOverCap_Returns400WithQuantityTooLargeCode()
     {
-
-
         var request = new CreateOrUpdateCartRequest
         {
             Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = CartService.MaxQuantityPerLine + 1 }]
@@ -335,7 +313,6 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
 
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = json.RootElement;
-
         Assert.True(root.TryGetProperty(CartErrorCodes.CodeKey, out var code));
         Assert.Equal(CartErrorCodes.QuantityTooLarge, code.GetString());
         Assert.True(root.TryGetProperty(CartSyncErrorMetadata.MaxQuantity, out var maxQuantity));
@@ -345,7 +322,6 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     [Fact]
     public async Task UpsertCart_UnavailableProduct_Returns400()
     {
-
         var request = new CreateOrUpdateCartRequest
         {
             Items = [new CartLineRequest { ProductId = ProductInactiveId, Quantity = 1m }]
@@ -360,9 +336,6 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     [Fact]
     public async Task UpsertCart_MixedAvailableAndUnavailableProducts_PersistsAvailableLinesOnly()
     {
-
-
-
         var request = new CreateOrUpdateCartRequest
         {
             Items =
@@ -477,7 +450,6 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     }
 
 
-
     [Fact]
     public async Task UpsertCart_InsufficientStock_Returns400ProblemDetailsWithExtensions()
     {
@@ -499,8 +471,6 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
         Assert.Equal("Insufficient stock for Whole Milk 1L.", root.GetProperty("detail").GetString());
         Assert.Equal("insufficient-stock", root.GetProperty("code").GetString());
         Assert.Equal(ProductMilkId, root.GetProperty("productId").GetGuid());
-
-
         Assert.Equal(5m, root.GetProperty("availableQuantity").GetDecimal());
         Assert.Equal(6m, root.GetProperty("requestedQuantity").GetDecimal());
     }
@@ -508,10 +478,6 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     [Fact]
     public async Task UpsertCart_InsufficientStock_ReportsAdjustToQuantityAsMinOfAvailableAndRequested()
     {
-
-
-
-
         var request = new CreateOrUpdateCartRequest
         {
             Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 8m }]
@@ -534,8 +500,6 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     [Fact]
     public async Task UpsertCart_WeightProduct_InsufficientStock_ReportsAdjustToQuantity()
     {
-
-
         await new TestDataBuilder()
             .WithStoreProduct(StoreId, ProductBananasId)
             .WithInventory(StoreId, ProductBananasId, 1.3m, 10)
@@ -566,9 +530,6 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     [InlineData(5)]
     public async Task UpsertCart_QuantityWithinOrAtStock_IsAccepted(decimal quantity)
     {
-
-
-
         var request = new CreateOrUpdateCartRequest
         {
             Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = quantity }]
@@ -635,14 +596,9 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     }
 
 
-
     [Fact]
     public async Task DeleteCart_AfterOrderCreation_Returns404_CartConsumedByOrder()
     {
-
-
-
-
         var createRequest = new CreateOrUpdateCartRequest
         {
             Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 2m }]

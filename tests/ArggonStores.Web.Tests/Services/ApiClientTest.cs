@@ -32,8 +32,6 @@ public class ApiClientTest
             .AddSingleton<IAuthState>(_authState)
             .BuildServiceProvider();
         _navigation = new TestNavigationManager();
-
-
         var tokenManager = new TokenManager(_httpClient, _serviceProvider, _jsonOptions, new FakeCrossTabLock());
         _apiClient = new ApiClient(_httpClient, _jsonOptions, _authState, _navigation, tokenManager);
         _testUser = new UserDto { Id = Guid.NewGuid(), Username = "test", FullName = "Test User", Role = "Admin" };
@@ -56,9 +54,6 @@ public class ApiClientTest
 
         Assert.Equal(statusCode, ex.StatusCode);
     }
-
-
-
 
     [Fact]
     public async Task GetAsync_204NoContent_ReturnsNull_DoesNotThrow()
@@ -190,10 +185,6 @@ public class ApiClientTest
     [Fact]
     public async Task AuthenticatedGetAsync_401_RepairsWithPersistedRefreshTokenHead()
     {
-
-
-
-
         var refreshJson = MakeRefreshJson("new-access", "new-refresh");
 
         _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.Unauthorized));
@@ -266,8 +257,6 @@ public class ApiClientTest
         Assert.Equal("second", second["data"]?.ToString());
         Assert.Equal("new-access", _authState.AccessToken);
 
-
-
         var refreshCalls = _handler.Requests.Count(r =>
             r.RequestUri?.PathAndQuery == "/api/auth/refresh");
         Assert.Equal(1, refreshCalls);
@@ -323,10 +312,6 @@ public class ApiClientTest
     [Fact]
     public async Task ApiException_PlainTextBody_SetsMessageFromBodyNotReasonPhrase()
     {
-
-
-
-
         const string body = "Insufficient stock for product Apple Juice 1L.";
         _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.BadRequest)
         {
@@ -612,7 +597,6 @@ public class ApiClientTest
 
         public List<HttpRequestMessage> Requests { get; } = new();
 
-
         public List<string?> RequestBodies { get; } = new();
 
         public int ResponseCount => _responses.Count;
@@ -642,8 +626,6 @@ public class ApiClientTest
         public bool IsAuthenticated => !string.IsNullOrEmpty(AccessToken);
         public bool IsManager => User?.Role == "Manager";
         public int LogoutCount { get; private set; }
-
-
 
         public string? PersistedRefreshTokenHead { get; set; }
 

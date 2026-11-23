@@ -12,11 +12,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-
-
-
-
-
 public class PlatformInvoiceOpsRepositoryPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<PlatformInvoiceOpsRepositoryPostgreSqlTests>>,
         IAsyncLifetime
@@ -99,7 +94,6 @@ public class PlatformInvoiceOpsRepositoryPostgreSqlTests
 
         await using var context = _fixture.CreateContext();
         var repository = NewRepository(context, out _);
-
         var updated = await repository.TryRequeueWithInvoiceDateAsync(
             hookId,
             StoreId,

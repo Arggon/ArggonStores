@@ -27,16 +27,12 @@ public partial class InventoryPriceModal : ComponentBase
     private ElementReference priceModalInputRef;
     private readonly PendingFocus focusPriceInput = new();
 
-
-
     private readonly string titleId = $"inventory-price-title-{Guid.NewGuid():N}";
 
     protected override void OnParametersSet()
     {
         if (IsOpen && Product != null)
         {
-
-
             priceInput = Formatting.FormatNumberInput(Product.Price);
             priceError = null;
             focusPriceInput.Request();

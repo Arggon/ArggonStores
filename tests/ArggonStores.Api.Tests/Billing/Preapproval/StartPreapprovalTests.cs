@@ -21,7 +21,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Billing.Preapproval;
 
-
 public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<StartPreapprovalTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("97330001-0000-4000-8000-000000000001");
@@ -42,8 +41,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
             .SaveAsync(_fixture.ConnectionString);
 
         await SeedB0PlanAsync();
-
-
         await SeedCompleteReceptorAsync();
         _fakeMp = new FakePlatformMercadoPagoClient();
 
@@ -66,8 +63,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         ["PlatformMercadoPago:WebhookSecret"] = "test-platform-webhook-secret",
         ["Cors:AllowAnyOrigin"] = "false",
         ["Cors:AllowedOrigins:0"] = "https://pos.example",
-
-
         ["Billing:Receptor:ConditionSeed:0:Key"] = ReceptorDocRules.ConsumidorFinal,
         ["Billing:Receptor:ConditionSeed:0:CondicionIvaReceptorId"] = "94",
     };
@@ -75,7 +70,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task T_mp_1_ClientAmount_Rejected_And_ServerPlanAmount_Used()
     {
-
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
 
         using var client = AuthedClient();
@@ -108,7 +102,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task T_mp_2_ReturnsInitPoint_And_PersistsMpPreapprovalId()
     {
-
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
         using var client = AuthedClient();
         var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { returnUrl = "https://pos.example/x" });
@@ -140,39 +133,31 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     }
 
     [Theory]
-
     [InlineData("//evil.com/x")]
     [InlineData("///evil.com")]
     [InlineData("https:evil.com")]
     [InlineData("javascript:alert(1)")]
     [InlineData("data:text/html,<script>alert(1)</script>")]
-
     [InlineData("https://pos.example@evil.com/x")]
     [InlineData("https://allowed@evil.com")]
     [InlineData("https://pos.example:443@evil.com/x")]
     [InlineData("https://evil.com\\@pos.example")]
     [InlineData("https://pos.example\\@evil.com")]
-
     [InlineData("https://pos.example.evil.com/x")]
     [InlineData("https://evil.com/pos.example")]
     [InlineData("https://pos.examp1e.com/x")]
     [InlineData("https://pos.example..evil.com/x")]
-
     [InlineData("https://pos.example./billing")]
     [InlineData("https://POS.EXAMPLE./billing")]
     [InlineData("https://pos.example:8443/billing")]
     [InlineData("http://pos.example/billing")]
-
     [InlineData("https://pos%2Eexample/billing")]
     [InlineData("https://pos.example%2F.evil.com")]
     [InlineData("https://pos.example /billing")]
     [InlineData(" https://pos.example.evil.com")]
-
     [InlineData("not a url")]
     public async Task T_mp_12_Hostile_ReturnUrl_IsRejected(string returnUrl)
     {
-
-
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
         using var client = AuthedClient();
 
@@ -190,7 +175,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [InlineData("   ")]
     public async Task T_mp_14_Missing_ReturnUrl_IsOmitted(string? returnUrl)
     {
-
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
         using var client = AuthedClient();
 
@@ -209,8 +193,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [InlineData("https://pos.example", "https://pos.example/")]
     public async Task T_mp_13_Safe_ReturnUrl_IsNormalized_NotEchoed(string returnUrl, string expectedBackUrl)
     {
-
-
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
         using var client = AuthedClient();
 
@@ -282,9 +264,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task T_mp_9_MidTrial_Start_IsBlocked_WithClearError()
     {
-
-
-
         await SeedSubscriptionAsync(SubscriptionStatus.Trial);
         DateTime trialEnd;
         await using (var db = _fixture.CreateContext())
@@ -304,7 +283,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task T_mp_10_StaleTrial_Status_Start_IsAllowed()
     {
-
         await SeedSubscriptionAsync(
             SubscriptionStatus.Trial, trialEndsAt: DateTime.UtcNow.AddMinutes(-5));
 
@@ -317,8 +295,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task T_mp_11_ResubscribeMidTrial_StartsImmediately()
     {
-
-
         await SeedSubscriptionAsync(
             SubscriptionStatus.Cancelled, trialEndsAt: DateTime.UtcNow.AddDays(30));
 
@@ -331,9 +307,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task Receptor_Missing_Start_Refused_NoMpPreapproval()
     {
-
-
-
         await ClearReceptorProfileAsync();
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
 
@@ -356,8 +329,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task Receptor_SavedConditionNoLongerOffered_Start_Refused_NoMpPreapproval()
     {
-
-
         await SeedNoLongerOfferedConditionAsync();
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
 
@@ -373,9 +344,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task Receptor_CatalogEmpty_FailsClosed_NoMpPreapproval()
     {
-
-
-
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
         await using var factory = new IntegrationTestFactory(
             _fixture.ConnectionString,
@@ -407,8 +375,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task Receptor_Complete_ActiveTrial_StillBlockedByTrialGate()
     {
-
-
         await SeedSubscriptionAsync(SubscriptionStatus.Trial);
 
         using var client = AuthedClient();
@@ -437,10 +403,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         await context.SaveChangesAsync();
     }
 
-
-
-
-
     private async Task SeedCompleteReceptorAsync()
     {
         await using var db = _fixture.CreateContext();
@@ -455,7 +417,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         await db.SaveChangesAsync();
     }
 
-
     private async Task ClearReceptorProfileAsync()
     {
         await using var db = _fixture.CreateContext();
@@ -469,7 +430,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
                 .SetProperty(s => s.ReceptorName, (string?)null)
                 .SetProperty(s => s.ReceptorProfileVersion, 0));
     }
-
 
     private async Task SeedNoLongerOfferedConditionAsync()
     {

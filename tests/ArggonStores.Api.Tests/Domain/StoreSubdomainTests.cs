@@ -2,7 +2,6 @@ using ArggonStores.Shared.Store;
 
 namespace ArggonStores.Tests.Domain;
 
-
 public class StoreSubdomainTests
 {
     private static readonly string Max63 = new string('a', 62) + "b";
@@ -99,8 +98,6 @@ public class StoreSubdomainTests
         Assert.Equal("El subdominio solo puede tener letras minúsculas, números y guiones, sin empezar ni terminar con guion ni tener dos guiones seguidos.", StoreSubdomain.InvalidCharactersMessage);
         Assert.Equal("Ese subdominio está reservado. Elegí otro.", StoreSubdomain.ReservedMessage);
     }
-
-
 
     [Fact]
     public void NoncompliantReport_MatchesReservedList_AndIsReadOnly()

@@ -20,7 +20,6 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
     private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
-
     private const string KnownBarcode = "7891234567890";
     private static readonly Guid TestStoreId = Guid.Parse("aaaaaaaa-0000-0000-0000-aaaaaaaaaaaa");
     private static readonly Guid TestUserId = Guid.Parse("aaaaaaaa-0000-0000-0000-aaaaaaaaaaab");
@@ -55,7 +54,6 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
         await _fixture.ResetDatabaseAsync();
         await SeedTestDataAsync();
 
-
         var token = GenerateTestToken(TestStoreId, "Test Cashier");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
@@ -64,7 +62,6 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
     {
         _client.Dispose();
     }
-
 
 
     [Fact]
@@ -106,7 +103,6 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
     [Fact]
     public async Task GetProducts_Pagination_Returns_CorrectPage()
     {
-
         var response = await _client.GetAsync("/api/products?page=1&pageSize=2");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -131,8 +127,6 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
-
-
 
 
 
@@ -169,7 +163,6 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
         var response = await _client.PostAsJsonAsync("/api/products", request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-
         var message = await response.Content.ReadAsStringAsync();
         Assert.Matches("caracteres|Elegí Unidad o Peso", message);
     }

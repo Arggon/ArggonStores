@@ -3,21 +3,10 @@ using System.Web;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
-
-
-
-
 [Trait("Category", "E2E")]
 public sealed class PosSearchFastTypingTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
     private static float Timeout => (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
-
-
 
     [Fact]
     public async Task FastTypingAtScannerCadence_FullTermReachesField_AndSingleFinalQueryReflectsIt()
@@ -41,9 +30,7 @@ public sealed class PosSearchFastTypingTests(E2EAppHostFixture fixture) : Playwr
         await search.PressSequentiallyAsync("leche entera", new() { Delay = 40 });
         await Page.WaitForTimeoutAsync(1500);
 
-
         await Expect(search).ToHaveValueAsync("leche entera", new() { Timeout = Timeout });
-
 
         Assert.Single(searches);
         Assert.Equal("leche entera", searches[0]);
@@ -52,9 +39,6 @@ public sealed class PosSearchFastTypingTests(E2EAppHostFixture fixture) : Playwr
             .Filter(new() { HasText = "Leche Entera 1L" });
         await Expect(result).ToBeVisibleAsync(new() { Timeout = Timeout });
     }
-
-
-
 
     [Fact]
     public async Task ScanIntoFocusedSearchField_AddsProduct_AndRevertsBurstText()
@@ -65,14 +49,11 @@ public sealed class PosSearchFastTypingTests(E2EAppHostFixture fixture) : Playwr
         var search = Page.Locator("#pos-product-search");
         await search.ClickAsync();
 
-
         await Page.Keyboard.TypeAsync("7891234567890");
         await Page.Keyboard.PressAsync("Enter");
 
         var cartItem = Page.Locator("#pos-cart li").Filter(new() { HasText = "Leche Entera 1L" });
         await Expect(cartItem).ToBeVisibleAsync(new() { Timeout = Timeout });
-
-
 
         await Expect(search).ToHaveValueAsync(string.Empty, new() { Timeout = Timeout });
     }

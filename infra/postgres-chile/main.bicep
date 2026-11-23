@@ -1,10 +1,6 @@
 targetScope = 'resourceGroup'
 
 
-
-
-
-
 @description('Azure region of the server. ADR-0013: production database region is Chile Central.')
 param location string = 'chilecentral'
 
@@ -74,8 +70,6 @@ resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-0
     collation: 'en_US.utf8'
   }
 }
-
-
 
 resource firewallAllowAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = {
   parent: server

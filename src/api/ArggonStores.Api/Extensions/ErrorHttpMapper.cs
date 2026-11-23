@@ -18,9 +18,6 @@ public static class ErrorHttpMapper
     {
         var (statusCode, message) = Map(error);
 
-
-
-
         if (statusCode == StatusCodes.Status400BadRequest
             && !string.IsNullOrEmpty(error.Code)
             && error.Metadata is not null)
@@ -34,7 +31,6 @@ public static class ErrorHttpMapper
             };
 
             problem.Extensions[CartErrorCodes.CodeKey] = error.Code;
-
 
             foreach (var (key, value) in error.Metadata)
             {

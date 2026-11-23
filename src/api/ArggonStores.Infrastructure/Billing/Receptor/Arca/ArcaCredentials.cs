@@ -9,31 +9,16 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Receptor.Arca;
 
-
-
-
-
-
 public static class ArcaTraBuilder
 {
     public const string TraVersion = "1.0";
 
-
     public static readonly TimeSpan GenerationSkew = TimeSpan.FromMinutes(2);
-
 
     public static readonly TimeSpan Validity = TimeSpan.FromMinutes(10);
 
-
-
-
-
-
-
-
     public static string NewUniqueId(TimeProvider _) =>
         RandomNumberGenerator.GetInt32(1, int.MaxValue).ToString(CultureInfo.InvariantCulture);
-
 
     public static string Build(DateTimeOffset now, string serviceName, string uniqueId)
     {
@@ -58,17 +43,6 @@ public static class ArcaTraBuilder
     private static string Escape(string value) => System.Security.SecurityElement.Escape(value) ?? string.Empty;
 }
 
-
-
-
-
-
-
-
-
-
-
-
 public sealed class ArcaCertificateProvider : IDisposable
 {
     private readonly IOptionsMonitor<ArcaReceptorOptions> _options;
@@ -84,10 +58,6 @@ public sealed class ArcaCertificateProvider : IDisposable
         _logger = logger;
     }
 
-
-
-
-
     public X509Certificate2 GetCertificate()
     {
         lock (_gate)
@@ -97,11 +67,6 @@ public sealed class ArcaCertificateProvider : IDisposable
             return _certificate;
         }
     }
-
-
-
-
-
 
     private static void EnsureCuitBinding(X509Certificate2 certificate, ArcaReceptorOptions options)
     {
@@ -191,7 +156,6 @@ public sealed class ArcaCertificateProvider : IDisposable
             throw new ArcaConfigurationException("The ARCA certificate has no usable private key.");
         }
 
-
         _logger.LogInformation(
             "ARCA certificate loaded; the holder CUIT binding is enforced before every login");
         return certificate;
@@ -210,7 +174,6 @@ public sealed class ArcaCertificateProvider : IDisposable
             throw new ArcaConfigurationException("The configured ARCA private key file was not found.");
 
         using var pem = X509Certificate2.CreateFromPemFile(certificatePath, keyPath);
-
         return X509CertificateLoader.LoadPkcs12(
             pem.Export(X509ContentType.Pkcs12),
             null,
@@ -231,12 +194,6 @@ public sealed class ArcaCertificateProvider : IDisposable
     }
 }
 
-
-
-
-
-
-
 internal static partial class ArcaCuit
 {
     [GeneratedRegex(@"(?i)CUIT[^0-9]{0,4}(\d{11})", RegexOptions.CultureInvariant)]
@@ -249,10 +206,6 @@ internal static partial class ArcaCuit
     }
 }
 
-
-
-
-
 public sealed class ArcaCmsSigner
 {
     public const string Sha256Oid = "2.16.840.1.101.3.4.2.1";
@@ -261,7 +214,6 @@ public sealed class ArcaCmsSigner
     private readonly ArcaCertificateProvider _certificates;
 
     public ArcaCmsSigner(ArcaCertificateProvider certificates) => _certificates = certificates;
-
 
     public string Sign(string traXml, string digest) =>
         SignCore(_certificates.GetCertificate(), traXml, digest);

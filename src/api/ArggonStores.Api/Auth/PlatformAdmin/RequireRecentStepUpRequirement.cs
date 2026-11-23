@@ -6,17 +6,9 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
-
-
-
 public sealed class RequireRecentStepUpRequirement : IAuthorizationRequirement
 {
 }
-
-
-
-
-
 
 public sealed class RequireRecentStepUpAuthorizationHandler : AuthorizationHandler<RequireRecentStepUpRequirement>
 {
@@ -51,13 +43,10 @@ public sealed class RequireRecentStepUpAuthorizationHandler : AuthorizationHandl
         var now = DateTime.UtcNow;
         var skew = PlatformAdminOptions.AccessTokenClockSkew;
         var maxAge = PlatformAdminOptions.MaxStepUpAge;
-
         if (authTimeUtc - skew > now)
             return Task.CompletedTask;
-
         if (now - authTimeUtc > maxAge + skew)
             return Task.CompletedTask;
-
 
         var hasMfa = HasMfaAmr(adminIdentity);
         var hasAcr = HasMatchingAcr(adminIdentity, opts.AuthenticationContext);
@@ -122,10 +111,6 @@ public sealed class RequireRecentStepUpAuthorizationHandler : AuthorizationHandl
         return false;
     }
 
-
-
-
-
     private static IEnumerable<string> EnumerateClaimValues(ClaimsIdentity adminIdentity, string claimType)
     {
         foreach (var claim in adminIdentity.FindAll(claimType))
@@ -143,7 +128,6 @@ public sealed class RequireRecentStepUpAuthorizationHandler : AuthorizationHandl
                 }
                 catch (JsonException)
                 {
-
                 }
 
                 if (parsed is not null)

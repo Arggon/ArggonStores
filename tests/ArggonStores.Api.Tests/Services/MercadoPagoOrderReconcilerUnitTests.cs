@@ -268,7 +268,6 @@ public class MercadoPagoOrderReconcilerUnitTests
             .ReturnsAsync(PaidDto());
 
         var reader = new Mock<IMercadoPagoPaymentReader>();
-
         reader.Setup(r => r.SearchByExternalReferenceAsync(StoreId, OrderId, 0, 50, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MercadoPagoPaymentSearchPage
             {
@@ -300,7 +299,6 @@ public class MercadoPagoOrderReconcilerUnitTests
     [Fact]
     public async Task TwoApprovedHits_FirstPays_SecondStillCallsUpdatePaymentStatus_ForDoubleCharge()
     {
-
         const string payA = "111";
         const string payB = "222";
         var orders = new Mock<IOrderRepository>();
@@ -367,7 +365,6 @@ public class MercadoPagoOrderReconcilerUnitTests
     [Fact]
     public async Task TwoApprovedHits_SecondLogsDoubleCharge_NotPaid()
     {
-
         const string payA = "111";
         const string payB = "222";
         var orders = new Mock<IOrderRepository>();
@@ -381,7 +378,6 @@ public class MercadoPagoOrderReconcilerUnitTests
             .ReturnsAsync(() =>
             {
                 getCalls++;
-
                 return getCalls == 1 ? PendingCardOrder() : PaidCardOrder();
             });
         orderService.Setup(s => s.UpdatePaymentStatusAsync(
@@ -422,7 +418,6 @@ public class MercadoPagoOrderReconcilerUnitTests
     [Fact]
     public async Task AlreadyPaidSamePaymentId_LogsNoopAlreadyPaid()
     {
-
         var orders = new Mock<IOrderRepository>();
         orders.Setup(r => r.ListPendingCardOrderIdsForReconcileAsync(
                 StoreId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
@@ -525,7 +520,6 @@ public class MercadoPagoOrderReconcilerUnitTests
             NullLogger<MercadoPagoOrderReconciler>.Instance,
             fake);
 
-
         using var pumpCts = new CancellationTokenSource();
         var pump = Task.Run(async () =>
         {
@@ -551,7 +545,6 @@ public class MercadoPagoOrderReconcilerUnitTests
         Assert.True(result.StoreSkippedAfterFailures);
         Assert.Equal(3, result.MpErrors);
         Assert.Equal(0, result.Paid);
-
         reader.Verify(r => r.SearchByExternalReferenceAsync(
             StoreId, order4, 0, 50, It.IsAny<CancellationToken>()), Times.Never);
     }

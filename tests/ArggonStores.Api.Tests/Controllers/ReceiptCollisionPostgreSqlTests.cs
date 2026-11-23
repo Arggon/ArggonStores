@@ -20,13 +20,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
 public class ReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<ReceiptCollisionPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("cccccccc-0000-0000-0000-000000000201");
@@ -67,13 +60,9 @@ public class ReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
     }
 
 
-
     [Fact]
     public async Task CreateSale_ReceiptNumberAlreadyTaken_RetriesWithBumpedNumberAndSucceeds()
     {
-
-
-
         var collidingReceipt = $"T001-{DateTime.UtcNow:yyyyMMdd}-0001";
         await SeedSaleWithReceiptAsync(collidingReceipt);
 
@@ -93,7 +82,6 @@ public class ReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
             using var scope = _factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
 
-
             var receipts = await db.Sales.Select(s => s.ReceiptNumber).OrderBy(r => r).ToListAsync();
             Assert.Equal(2, receipts.Count);
             Assert.Equal(receipts.Distinct().Count(), receipts.Count);
@@ -108,9 +96,6 @@ public class ReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
     [Fact]
     public async Task CreateSale_ExhaustedReceiptRetries_Returns409Not500()
     {
-
-
-
         var factory = new ConflictSaleServiceTestFactory(_fixture.ConnectionString);
         using var client = factory.CreateClient();
         var token = GenerateTestToken(ManagerUserId, "Manager", StoreId);
@@ -133,7 +118,6 @@ public class ReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
             await factory.DisposeAsync();
         }
     }
-
 
 
     private sealed class ConflictSaleService : ISaleService

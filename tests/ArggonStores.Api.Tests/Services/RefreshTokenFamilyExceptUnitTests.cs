@@ -6,12 +6,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
-
 public class RefreshTokenFamilyExceptUnitTests
 {
     private static RefreshTokenService CreateService(
@@ -37,7 +31,6 @@ public class RefreshTokenFamilyExceptUnitTests
         repository.Verify(
             r => r.RevokeAllForCustomerExceptFamilyAsync(customerId, It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Once);
-
         repository.Verify(
             r => r.RevokeAllForCustomerExceptFamilyAsync(customerId, "raw-keep-token", It.IsAny<CancellationToken>()),
             Times.Never);

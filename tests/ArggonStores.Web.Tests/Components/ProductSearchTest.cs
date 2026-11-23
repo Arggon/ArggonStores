@@ -27,33 +27,16 @@ public class ProductSearchTest : BunitContext
         Services.AddSingleton(_productService.Object);
         Services.AddSingleton(_categoryService.Object);
         Services.AddSingleton(_barcodeScanService.Object);
-
-
-
-
-
-
         Services.AddSingleton<TimeProvider>(_time);
-
-
         _outsidePointer = JSInterop.SetupModule("./js/outsidePointer.js");
         _outsidePointer.SetupVoid("register", _ => true).SetVoidResult();
         _outsidePointer.SetupVoid("unregister", _ => true).SetVoidResult();
     }
 
-
-
     private static Task PointerDownOutsideAsync(IRenderedComponent<ProductSearch> cut)
         => cut.InvokeAsync(() => cut.Instance.OnOutsidePointerDown());
 
-
-
     private Task? _knownSeam;
-
-
-
-
-
 
     private async Task FireDebounceAsync(IRenderedComponent<ProductSearch> cut)
     {
@@ -80,18 +63,6 @@ public class ProductSearchTest : BunitContext
 
         _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
-
-
-
-
-
-
-
-
-
-
-
-
 
     [Fact]
     public void CategoryLoadFailure_ShowsEmptyDropdown()
@@ -133,14 +104,6 @@ public class ProductSearchTest : BunitContext
             () => Assert.Contains("Test Product", cut.Markup));
     }
 
-
-
-
-
-
-
-
-
     [Fact]
     public async Task RapidKeystrokes_SingleQueryReflectsLastTypedValue()
     {
@@ -155,9 +118,6 @@ public class ProductSearchTest : BunitContext
         var cut = Render<ProductSearch>();
         var input = cut.Find("#pos-product-search");
 
-
-
-
         _knownSeam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
             () => input.Input("a"),
             () => cut.Instance.SearchDebounceTaskForTests,
@@ -171,7 +131,6 @@ public class ProductSearchTest : BunitContext
             () => cut.Instance.SearchDebounceTaskForTests,
             known: _knownSeam);
 
-
         _time.Advance(TimeSpan.FromMilliseconds(300));
         await cut.Instance.SearchDebounceTaskForTests.AwaitSeam();
 
@@ -181,13 +140,6 @@ public class ProductSearchTest : BunitContext
             () => Assert.Equal("abc", inputAfterSearch.GetAttribute("value")),
             () => Assert.DoesNotContain("Buscando", cut.Markup));
     }
-
-
-
-
-
-
-
 
     [Fact]
     public async Task SearchLoading_ShowsBuscando()
@@ -407,10 +359,6 @@ public class ProductSearchTest : BunitContext
         Assert.Null(selectedProduct);
     }
 
-
-
-
-
     [Fact]
     public async Task OutOfStockResult_Click_InvokesOnOutOfStock_AndDoesNotSelect()
     {
@@ -463,12 +411,6 @@ public class ProductSearchTest : BunitContext
             () => Assert.Contains("No se encontraron productos", cut.Markup));
     }
 
-
-
-
-
-
-
     [Fact]
     public async Task ScanWhileSearchFocused_ClearsLeakedTermAndResultsDropdown()
     {
@@ -482,7 +424,6 @@ public class ProductSearchTest : BunitContext
 
         var cut = Render<ProductSearch>();
         var input = cut.Find("#pos-product-search");
-
 
         input.Input("60");
         await FireDebounceAsync(cut);
@@ -500,8 +441,6 @@ public class ProductSearchTest : BunitContext
             string.IsNullOrEmpty(cut.Find("#pos-product-search").GetAttribute("value")),
             "the leaked scan prefix must not remain in the search input");
     }
-
-
 
     [Fact]
     public async Task ScanWhileSearchFocused_CancelsDebouncedSearchForLeakedPrefix()
@@ -523,13 +462,6 @@ public class ProductSearchTest : BunitContext
         var cut = Render<ProductSearch>();
         var input = cut.Find("#pos-product-search");
 
-
-
-
-
-
-
-
         _knownSeam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
             () => input.Input("60"),
             () => cut.Instance.SearchDebounceTaskForTests,
@@ -537,42 +469,13 @@ public class ProductSearchTest : BunitContext
 
         _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "6001234567895");
 
-
-
-
-
-
-
-
-
-
-
-
         _time.Advance(TimeSpan.FromMilliseconds(300));
         await cut.Instance.SearchDebounceTaskForTests.AwaitSeam();
-
-
-
 
         cut.WaitForAssertion(() => Assert.DoesNotContain("Buscando", cut.Markup));
         Assert.Equal(0, searches);
         Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     [Fact]
     public async Task KeyboardNavigation_Escape_HidesSuggestions_AndKeepsTerm()
@@ -593,19 +496,11 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")));
 
-
-
-
         Assert.Empty(cut.FindAll("[role='listbox']"));
         Assert.Empty(cut.FindAll("[data-testid='pos-search-dismiss-overlay']"));
         Assert.Equal("false", input.GetAttribute("aria-expanded"));
         Assert.Equal("test", input.GetAttribute("value"));
     }
-
-
-
-
-
 
     [Fact]
     public async Task KeyboardNavigation_Escape_ZeroResults_HidesSuggestions_AndKeepsTerm()
@@ -626,23 +521,13 @@ public class ProductSearchTest : BunitContext
 
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
-
-
-
-
         cut.WaitForAssertion(
             () => Assert.DoesNotContain("No se encontraron productos", cut.Markup));
 
         Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
         Assert.Equal("false", input.GetAttribute("aria-expanded"));
-
         Assert.Equal("zzz-no-match", input.GetAttribute("value"));
     }
-
-
-
-
-
 
     [Fact]
     public async Task KeyboardNavigation_Escape_WhileLoading_HidesSuggestions_AndKeepsTerm()
@@ -663,21 +548,10 @@ public class ProductSearchTest : BunitContext
 
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
 
-
-
-
-
         cut.WaitForAssertion(
             () => Assert.DoesNotContain("Buscando", cut.Markup));
         Assert.Equal("false", input.GetAttribute("aria-expanded"));
-
         Assert.Equal("slow-term", input.GetAttribute("value"));
-
-
-
-
-
-
 
         tcs.SetResult(new QueryResult<PaginatedResponse<ProductDto>>(
             new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct() }.AsReadOnly() },
@@ -690,16 +564,6 @@ public class ProductSearchTest : BunitContext
         Assert.DoesNotContain("Buscando", cut.Markup);
         Assert.Equal("slow-term", input.GetAttribute("value"));
     }
-
-
-
-
-
-
-
-
-
-
 
 
     [Fact]
@@ -715,7 +579,6 @@ public class ProductSearchTest : BunitContext
 
         cut.WaitForAssertion(
             () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
-
         cut.WaitForAssertion(() => Assert.Single(_outsidePointer.Invocations["register"]));
 
         await PointerDownOutsideAsync(cut);
@@ -729,19 +592,15 @@ public class ProductSearchTest : BunitContext
         Assert.Equal("test", input.GetAttribute("value"));
         Assert.Equal("false", input.GetAttribute("aria-expanded"));
 
-
         input.Focus();
 
         cut.WaitForAssertion(
             () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
         Assert.Equal("true", input.GetAttribute("aria-expanded"));
-
         _productService.Verify(
             s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
-
 
     [Fact]
     public async Task Refocus_ReshowsEscDismissedSuggestions_WithoutKeystrokeOrRefetch()
@@ -772,9 +631,6 @@ public class ProductSearchTest : BunitContext
             Times.Once);
     }
 
-
-
-
     [Fact]
     public async Task TypingAfterDismiss_ReopensSuggestions_AndSearchesDebounced()
     {
@@ -793,8 +649,6 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")));
 
-
-
         input.Input("test2");
         cut.WaitForAssertion(
             () => Assert.Equal("true", input.GetAttribute("aria-expanded")));
@@ -804,14 +658,10 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
         Assert.Equal("test2", input.GetAttribute("value"));
-
         _productService.Verify(
             s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Exactly(2));
     }
-
-
-
 
     [Fact]
     public async Task Dismissed_ComboboxReportsCollapsed_WithNonEmptyTerm_AndHighlightResets()
@@ -827,11 +677,9 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
 
-
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
         cut.WaitForAssertion(
             () => Assert.NotNull(input.GetAttribute("aria-activedescendant")));
-
 
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
         cut.WaitForAssertion(
@@ -839,8 +687,6 @@ public class ProductSearchTest : BunitContext
         Assert.False(input.HasAttribute("aria-controls"));
         Assert.False(input.HasAttribute("aria-activedescendant"));
         Assert.Equal("test", input.GetAttribute("value"));
-
-
 
         input.Focus();
         cut.WaitForAssertion(
@@ -855,13 +701,6 @@ public class ProductSearchTest : BunitContext
         Assert.Empty(cut.FindAll("[role='listbox']"));
         Assert.Equal("test", input.GetAttribute("value"));
     }
-
-
-
-
-
-
-
 
     [Fact]
     public async Task Dismissed_ArrowKeysAndEnter_AreInert_NoInvisibleSelection()
@@ -883,11 +722,6 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.Equal("false", input.GetAttribute("aria-expanded")));
 
-
-
-
-
-
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
@@ -896,18 +730,12 @@ public class ProductSearchTest : BunitContext
         Assert.Empty(cut.FindAll("[aria-selected='True'], [aria-selected='true']"));
         Assert.Null(selectedProduct);
 
-
-
-
         input.Focus();
         cut.WaitForAssertion(
             () => Assert.Equal("true", input.GetAttribute("aria-expanded")));
         Assert.Null(selectedProduct);
         Assert.False(input.HasAttribute("aria-activedescendant"));
     }
-
-
-
 
     [Fact]
     public async Task RefocusReShow_CarriesNoStaleHighlight()
@@ -923,7 +751,6 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
 
-
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
         cut.WaitForAssertion(
             () => Assert.NotNull(input.GetAttribute("aria-activedescendant")));
@@ -937,10 +764,6 @@ public class ProductSearchTest : BunitContext
             () => Assert.Equal("true", input.GetAttribute("aria-expanded")));
         Assert.False(input.HasAttribute("aria-activedescendant"));
     }
-
-
-
-
 
     [Fact]
     public async Task CategoryChange_ReopensDismissedSuggestions_WithNewResults()
@@ -963,18 +786,14 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
 
-
         await PointerDownOutsideAsync(cut);
         cut.WaitForAssertion(
             () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")));
-
 
         cut.WaitForAssertion(
             () => Assert.Contains(
                 cut.FindAll("select option"),
                 o => o.TextContent == "Lácteos"));
-
-
 
         cut.Find("select").Change(categoryId.ToString());
         cut.WaitForAssertion(
@@ -985,16 +804,10 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")));
 
-
-
         _productService.Verify(
             s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), categoryId.ToString(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
-
-
-
 
     [Fact]
     public async Task NoDismissOverlay_AndNoStackingRaise_InAnyState()
@@ -1017,9 +830,6 @@ public class ProductSearchTest : BunitContext
         Assert.DoesNotContain("z-50", cut.Find(".glass-search").GetAttribute("class") ?? "");
     }
 
-
-
-
     [Fact]
     public async Task OutsidePointer_RegistersOnOpen_UnregistersOnClose_AndOnDispose()
     {
@@ -1027,7 +837,6 @@ public class ProductSearchTest : BunitContext
 
         var cut = Render<ProductSearch>();
         var input = cut.Find("#pos-product-search");
-
 
         Assert.Empty(_outsidePointer.Invocations["register"]);
 
@@ -1038,7 +847,6 @@ public class ProductSearchTest : BunitContext
 
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
         cut.WaitForAssertion(() => Assert.Single(_outsidePointer.Invocations["unregister"]));
-
 
         await PointerDownOutsideAsync(cut);
         Assert.Equal("false", input.GetAttribute("aria-expanded"));
@@ -1051,16 +859,10 @@ public class ProductSearchTest : BunitContext
         Assert.Equal(2, _outsidePointer.Invocations["unregister"].Count);
     }
 
-
-
-
-
     [Fact]
     public async Task DrawerOpen_SuppressesPopup_EvenWhileTyping_AndDismissesOpenSuggestions()
     {
         SetupSearchResults(MakeProduct());
-
-
 
         void Params(ComponentParameterCollectionBuilder<CascadingValue<bool>> p, bool open) => p
             .Add(c => c.Name, "PosDrawerOpen")
@@ -1076,13 +878,11 @@ public class ProductSearchTest : BunitContext
         host.WaitForAssertion(
             () => Assert.NotEmpty(host.FindAll("[data-testid^='product-result-']")));
 
-
         host.Render(p => Params(p, true));
         host.WaitForAssertion(() => Assert.Empty(host.FindAll("[role='listbox']")));
         Assert.Equal("false", input.GetAttribute("aria-expanded"));
         Assert.Equal("test", input.GetAttribute("value"));
         host.WaitForAssertion(() => Assert.Single(_outsidePointer.Invocations["unregister"]));
-
 
         input.Focus();
         input.Input("test2");
@@ -1091,8 +891,6 @@ public class ProductSearchTest : BunitContext
         Assert.Empty(host.FindAll("[role='listbox']"));
         Assert.Empty(host.FindAll("[data-testid^='product-result-']"));
         Assert.Equal("false", input.GetAttribute("aria-expanded"));
-
-
 
         host.Render(p => Params(p, false));
         host.WaitForAssertion(
@@ -1150,15 +948,6 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotNull(selectedProduct));
     }
 
-
-
-
-
-
-
-
-
-
     [Fact]
     public async Task SearchError_HandlesGracefully()
     {
@@ -1171,11 +960,6 @@ public class ProductSearchTest : BunitContext
 
         input.Input("test");
         await FireDebounceAsync(cut);
-
-
-
-
-
 
         cut.WaitForAssertion(
             () => Assert.NotEmpty(cut.FindAll("[data-testid='pos-search-load-error']")));
@@ -1193,11 +977,6 @@ public class ProductSearchTest : BunitContext
                 new PaginatedResponse<ProductDto> { Items = items.ToList().AsReadOnly() },
                 false, false, null, false));
     }
-
-
-
-
-
 
 
     [Fact]
@@ -1265,8 +1044,6 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.Contains("Buscando", cut.Markup));
 
-
-
         Assert.Equal("true", input.GetAttribute("aria-expanded"));
         Assert.Equal("pos-product-search-listbox", input.GetAttribute("aria-controls"));
         Assert.True(cut.Find("#pos-product-search-listbox").HasAttribute("hidden"));
@@ -1311,11 +1088,6 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.Contains("Apple", cut.Markup));
 
-
-
-
-
-
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
 
         cut.WaitForAssertion(
@@ -1353,12 +1125,6 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.Contains("Apple", cut.Markup));
 
-
-
-
-
-
-
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
@@ -1370,7 +1136,6 @@ public class ProductSearchTest : BunitContext
 
         cut.WaitForAssertion(
             () => Assert.Equal($"pos-product-search-option-{apple.Id}", input.GetAttribute("aria-activedescendant")));
-
 
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
 
@@ -1398,15 +1163,10 @@ public class ProductSearchTest : BunitContext
 
         input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
 
-
-
-
         cut.WaitForAssertion(
             () => Assert.NotNull(input.GetAttribute("aria-activedescendant")));
 
         input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
-
-
 
         cut.WaitForAssertion(
             () => Assert.Equal("false", input.GetAttribute("aria-expanded")));
@@ -1419,20 +1179,11 @@ public class ProductSearchTest : BunitContext
     [Fact]
     public void CategoryFilter_SelectHasAccessibleName()
     {
-
-
-
         var cut = Render<ProductSearch>();
         var select = cut.Find("select");
 
         Assert.Equal("Filtrar por categoría", select.GetAttribute("aria-label"));
     }
-
-
-
-
-
-
 
 
     [Fact]
@@ -1461,7 +1212,6 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup));
         Assert.Empty(cut.FindAll("[data-testid='pos-search-load-error']"));
-
         _productService.Verify(
             s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Once);
@@ -1489,8 +1239,6 @@ public class ProductSearchTest : BunitContext
     [Fact]
     public async Task FailedSearch_AfterSuccessfulOne_ClearsStaleRows_AndShowsError()
     {
-
-
         SetupSearchResults(MakeProduct());
 
         var cut = Render<ProductSearch>();

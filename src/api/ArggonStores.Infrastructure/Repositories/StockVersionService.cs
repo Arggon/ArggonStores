@@ -27,8 +27,6 @@ public class StockVersionService : IStockVersionService
 
     public async Task<string> GetAsync(Guid storeId, CancellationToken cancellationToken = default)
     {
-
-
         try
         {
             return await _cache.GetStringAsync(VersionKeyPrefix + storeId, cancellationToken) ?? "0";
@@ -57,13 +55,6 @@ public class StockVersionService : IStockVersionService
             {
                 if (attempt >= MaxBumpAttempts)
                 {
-
-
-
-
-
-
-
                     _logger.LogError(ex,
                         "Stock version bump failed for store {StoreId} after {Attempts} attempts; the committed mutation remains but clients may serve stale data until the version entry expires (1 hour TTL) or the next successful bump",
                         storeId, attempt);

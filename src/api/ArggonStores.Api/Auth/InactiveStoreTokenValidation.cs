@@ -4,14 +4,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 namespace ArggonStores.Api.Auth;
 
-
-
-
-
-
-
-
-
 public static class InactiveStoreTokenValidation
 {
     public static async Task OnTokenValidated(TokenValidatedContext context)

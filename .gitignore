@@ -1,9 +1,4 @@
-
-
-
-
 .arggon.env
-
 
 bin/
 obj/
@@ -13,45 +8,34 @@ obj/
 .vs/
 *.lscache
 
-
 node_modules/
 dist/
 .env
 
-
 .vscode/
 .DS_Store
-
 
 .playwright-mcp/
 .playwright/cli.config.json
 *.Identifier
 .playwright-cli/
 
-
 .worktrees/
 
-
 .superpowers/
-
 
 .idea/
 *.sln.DotSettings.user
 
-
 *.log
-
 
 TestResults/
 coverage/
 
-
 MigrationBackup/
-
 
 *.p12
 *.pfx
-
 
 .zcode/config.json
 .zcode/harness/.policy-shown

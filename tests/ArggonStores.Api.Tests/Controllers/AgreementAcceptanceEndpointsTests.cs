@@ -15,10 +15,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
 public class AgreementAcceptanceEndpointsTests
     : IClassFixture<PostgreSqlDatabaseFixture<AgreementAcceptanceEndpointsTests>>, IAsyncLifetime
 {

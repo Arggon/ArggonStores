@@ -4,14 +4,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
-
-
-
 public sealed class SubscriptionConstancia : ITenantScoped
 {
     public const int TramiteIdMaxLength = 64;
@@ -24,27 +16,15 @@ public sealed class SubscriptionConstancia : ITenantScoped
     public const int FiscalArchiveRetainYears = 10;
     public static readonly TimeSpan DeliverySla = TimeSpan.FromHours(72);
 
-
     public const string ArtTimeZoneId = "America/Argentina/Buenos_Aires";
-
 
     public const string ChannelPending = "Pendiente";
 
-
     public const string ChannelEmail = "Correo electrónico";
-
-
-
-
 
     public const string ChannelMiSuscripcion = "Mi suscripción";
 
-
-
-
-
     public const string DeliveryStatusPending = "Pending";
-
 
     public const string PlaceholderTemplateKey = ConstanciaTemplateKeys.Placeholder;
 
@@ -56,40 +36,20 @@ public sealed class SubscriptionConstancia : ITenantScoped
     public Guid StoreId { get; private set; }
     public Guid StoreSubscriptionId { get; private set; }
     public Guid CancellationRequestId { get; private set; }
-
     public string Kind { get; private set; } = string.Empty;
     public string TramiteId { get; private set; } = string.Empty;
-
     public int Version { get; private set; } = 1;
     public DateTime RequestedAt { get; private set; }
-
     public DateTime DueByAt { get; private set; }
     public string Channel { get; private set; } = ChannelPending;
-
-
-
-
-
     public string DeliveryStatus { get; private set; } = DeliveryStatusPending;
-
     public string ContentBody { get; private set; } = string.Empty;
     public string TemplateKey { get; private set; } = string.Empty;
     public DateTime CreatedAt { get; private set; }
 
-
-
-
-
-
     public DateTime? DecidedAt { get; private set; }
-
     public DateTime? EffectiveAt { get; private set; }
-
-
-
-
     public DateOnly RetainUntil { get; private set; }
-
 
     public bool LegalHold { get; private set; }
 
@@ -103,10 +63,6 @@ public sealed class SubscriptionConstancia : ITenantScoped
     public static DateOnly ComputeDefaultRetainUntil(DateTime createdAtUtc) =>
         ArtCalendarDate(createdAtUtc).AddYears(DefaultRetainYears);
 
-
-
-
-
     public static void EnsureTemplateRenderedBody(
         string contentBody,
         string templateKey)
@@ -118,7 +74,6 @@ public sealed class SubscriptionConstancia : ITenantScoped
             throw new DomainValidationException($"TemplateKey '{key}' is not an allowlisted constancia template.");
         if (string.IsNullOrWhiteSpace(contentBody) || contentBody.Length > ContentMaxLength)
             throw new DomainValidationException($"ContentBody is required and must be ≤{ContentMaxLength}.");
-
     }
 
     public static SubscriptionConstancia Create(
@@ -149,9 +104,6 @@ public sealed class SubscriptionConstancia : ITenantScoped
 
         var requested = DateTime.SpecifyKind(requestedAtUtc, DateTimeKind.Utc);
         var created = DateTime.SpecifyKind(createdAtUtc, DateTimeKind.Utc);
-
-
-
 
         if (decidedAtUtc is null && effectiveAtUtc is not null)
             throw new DomainValidationException("EffectiveAt requires DecidedAt.");
@@ -192,7 +144,6 @@ public sealed class SubscriptionConstancia : ITenantScoped
         };
     }
 
-
     public void ExtendRetainUntil(DateOnly candidate)
     {
         if (candidate < RetainUntil)
@@ -200,7 +151,6 @@ public sealed class SubscriptionConstancia : ITenantScoped
         if (candidate > RetainUntil)
             RetainUntil = candidate;
     }
-
 
     public void ExtendRetainUntilForFiscalYearEnd(DateOnly fiscalYearEnd)
     {
@@ -213,10 +163,6 @@ public sealed class SubscriptionConstancia : ITenantScoped
     {
         LegalHold = true;
     }
-
-
-
-
 
     public void ClearLegalHold()
     {

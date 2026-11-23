@@ -17,7 +17,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Security;
 
-
 public class InactiveStoreAuthUnitTests
 {
     private static readonly Guid StoreId = Guid.NewGuid();
@@ -28,7 +27,6 @@ public class InactiveStoreAuthUnitTests
         if (!active) store.Deactivate();
         return store;
     }
-
 
 
     [Fact]
@@ -62,7 +60,6 @@ public class InactiveStoreAuthUnitTests
     {
         Assert.InRange(StoreActivityChecker.CacheTtl, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(60));
     }
-
 
 
     private static (AuthService Service, Mock<IRefreshTokenService> Refresh) CreateAuth(User user, bool storeActive)
@@ -119,7 +116,6 @@ public class InactiveStoreAuthUnitTests
 
         Assert.NotNull(await service.LoginAsync(new LoginRequest { Username = "u928", Password = "pw" }));
     }
-
 
 
     private static async Task<TokenValidatedContext> RunHookAsync(IEnumerable<Claim> claims, bool storeActive)

@@ -2,18 +2,6 @@ using Microsoft.JSInterop;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class LocalStorage
 {
     private readonly IJSRuntime _jsRuntime;

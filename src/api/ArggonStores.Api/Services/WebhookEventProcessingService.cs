@@ -85,9 +85,6 @@ public class WebhookEventProcessingService : BackgroundService
     {
         try
         {
-
-
-
             IReadOnlyList<WebhookEvent> claimedEvents;
             using (var claimScope = _scopeFactory.CreateScope())
             {

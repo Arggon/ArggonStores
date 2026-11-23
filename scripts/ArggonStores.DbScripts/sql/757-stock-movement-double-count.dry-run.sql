@@ -1,27 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 \set ON_ERROR_STOP on
 \if :{?store_id}
 \else
@@ -34,14 +10,10 @@
   DO $$ BEGIN RAISE EXCEPTION 'missing required psql variable: cutoff'; END $$;
 \endif
 
-
-
-
 BEGIN TRANSACTION READ ONLY;
 
 \echo '=== option1_rows_to_delete ==='
 WITH reserved AS (
-
   SELECT substring("Notes" FROM '^Order (.+) reserved$') AS token,
          "ProductId", count(*) AS reserved_rows, sum("Quantity") AS reserved_qty
   FROM "StockMovements"
@@ -52,8 +24,6 @@ WITH reserved AS (
   GROUP BY 1, 2
 ),
 released_orders AS (
-
-
   SELECT DISTINCT substring("Notes" FROM '^Order (.+) reservation released') AS token
   FROM "StockMovements"
   WHERE "StoreId" = :'store_id'::uuid
@@ -74,9 +44,6 @@ sale_groups AS (
   FROM sale_rows GROUP BY 1, 2
 ),
 eligible AS (
-
-
-
   SELECT g.token, g."ProductId"
   FROM sale_groups g
   JOIN reserved r ON r.token = g.token AND r."ProductId" = g."ProductId"
@@ -143,9 +110,6 @@ SELECT count(*) AS duplicate_rows,
 FROM dupes;
 
 \echo '=== option1_stock_deltas ==='
-
-
-
 WITH reserved AS (
   SELECT substring("Notes" FROM '^Order (.+) reserved$') AS token,
          "ProductId", count(*) AS reserved_rows, sum("Quantity") AS reserved_qty
@@ -193,8 +157,6 @@ SELECT 0::bigint AS store_inventories_stock_delta,
 FROM dupes;
 
 \echo '=== option1_after_if_applied ==='
-
-
 WITH reserved AS (
   SELECT substring("Notes" FROM '^Order (.+) reserved$') AS token,
          "ProductId", count(*) AS reserved_rows, sum("Quantity") AS reserved_qty
@@ -261,7 +223,6 @@ SELECT s.outbound_rows_before,
 FROM scoped s CROSS JOIN del d;
 
 \echo '=== option1_skipped_mismatch_groups ==='
-
 WITH reserved AS (
   SELECT substring("Notes" FROM '^Order (.+) reserved$') AS token,
          "ProductId", count(*) AS reserved_rows, sum("Quantity") AS reserved_qty
@@ -299,9 +260,6 @@ WHERE (g.sale_rows <> r.reserved_rows OR g.sale_qty <> r.reserved_qty)
   AND NOT EXISTS (SELECT 1 FROM released_orders x WHERE x.token = g.token);
 
 \echo '=== option2_rows_to_delete ==='
-
-
-
 WITH reserved AS (
   SELECT substring("Notes" FROM '^Order (.+) reserved$') AS token,
          "ProductId", count(*) AS reserved_rows, sum("Quantity") AS reserved_qty

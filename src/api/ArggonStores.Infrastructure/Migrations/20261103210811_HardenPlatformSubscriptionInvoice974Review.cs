@@ -4,20 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
-
-
     public partial class HardenPlatformSubscriptionInvoice974Review : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -58,16 +46,12 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "PlatformFiscalIssuers",
                 sql: "\"ManualPointOfSale\" <> \"AutomatedRecePointOfSale\"");
 
-
             migrationBuilder.Sql(
                 """
                 REVOKE ALL ON TABLE public."PlatformFiscalIssuers" FROM PUBLIC;
                 REVOKE ALL ON TABLE public."PlatformSubscriptionInvoices" FROM PUBLIC;
                 REVOKE ALL ON TABLE public."PlatformSubscriptionCreditNotes" FROM PUBLIC;
                 """);
-
-
-
 
             migrationBuilder.Sql(
                 """
@@ -205,9 +189,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     uuid, text, date, date, text, text, text, text, text, text, text) TO arggon_app;
                 """);
 
-
-
-
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public.platform_subscription_invoice_freeze_authorized()
@@ -306,7 +287,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     EXECUTE FUNCTION public.platform_subscription_credit_note_freeze_authorized();
                 """);
 
-
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public.platform_subscription_credit_note_recalc_credited()
@@ -387,7 +367,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -411,7 +390,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 DROP FUNCTION IF EXISTS public.platform_subscription_invoice_mark_authorized(
                     uuid, text, date, date, text, text, text, text, text, text, text);
                 """);
-
 
             migrationBuilder.Sql(
                 """

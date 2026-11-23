@@ -5,10 +5,6 @@ public readonly record struct MonotributoRollingIngresoSnapshot(
     DateOnly? FirstAuthorizedCbteFchArt,
     bool IssuerFound = true);
 
-
-
-
-
 public interface IMonotributoRollingIngresoQuery
 {
     Task<MonotributoRollingIngresoSnapshot> GetSnapshotAsync(

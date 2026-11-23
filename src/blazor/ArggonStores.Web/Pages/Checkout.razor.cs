@@ -8,7 +8,6 @@ using ArggonStores.Shared.Products;
 
 namespace ArggonStores.Web.Pages;
 
-
 public partial class Checkout
 {
     [Inject]
@@ -32,16 +31,11 @@ public partial class Checkout
     [Inject]
     private IShiftActionService ShiftActionService { get; set; } = default!;
 
-
-
     [Inject]
     private IPosQuickAddService QuickAddService { get; set; } = default!;
 
     private string? statusMessage;
     private bool statusIsError;
-
-
-
 
     private ToastType statusType = ToastType.Success;
 
@@ -72,8 +66,6 @@ public partial class Checkout
     private CashMovementModal? cashMovementModal;
     private CheckoutCardPayment? cardPayment;
 
-
-
     private CheckoutPaymentModal.PaymentSubmissionFailure? paymentFailure;
 
     private SaleResponse? receiptPreviewSale;
@@ -81,20 +73,11 @@ public partial class Checkout
 
     private bool cardPaymentEnabled;
 
-
-
-
-
     private void HandleAddItem(ProductDto product)
     {
         selectedProduct = product;
         showAddModal = true;
     }
-
-
-
-
-
 
     private async Task HandleOutOfStockRow(ProductDto product)
         => await CartState.RefreshStockSnapshot(product);
@@ -103,17 +86,9 @@ public partial class Checkout
     {
         if (selectedProduct != null)
         {
-
-
             var isWeightProduct = selectedProduct.UnitType == "Weight";
             try
             {
-
-
-
-
-
-
                 var outcome = await CartState.AddItem(
                     selectedProduct,
                     isWeightProduct ? quantity : null,
@@ -134,13 +109,7 @@ public partial class Checkout
         selectedProduct = null;
     }
 
-
-
-
     private void ShowOutOfStockStatus() => ShowStatus("Producto sin stock", isError: true);
-
-
-
 
     private void OnQuickAddOutOfStockRefused()
     {
@@ -151,11 +120,7 @@ public partial class Checkout
     private async Task ShowPaymentOptions()
     {
         if (CartState.Items.Count == 0) return;
-
-
         paymentFailure = null;
-
-
         if (cardPayment is not null)
         {
             cardPaymentEnabled = await cardPayment.CheckAvailabilityAsync();
@@ -182,7 +147,6 @@ public partial class Checkout
 
     private void HandleCardPaymentSuccess(CheckoutCardPayment.CardPaymentOutcome outcome)
     {
-
         completedSale = outcome.Sale;
         ShowStatus($"Venta #{outcome.ReceiptNumber} completada (Tarjeta)");
         showCardPayment = false;
@@ -210,12 +174,6 @@ public partial class Checkout
         }
         else
         {
-
-
-
-
-
-
             paymentFailure = new CheckoutPaymentModal.PaymentSubmissionFailure(
                 $"Error en venta: {result.ErrorMessage ?? "Error desconocido"}");
         }
@@ -272,20 +230,7 @@ public partial class Checkout
         ShiftActionService.PayInRequested += ShowPayInModal;
         ShiftActionService.PayOutRequested += ShowPayOutModal;
         ShiftActionService.CloseShiftRequested += OnCloseShiftRequested;
-
-
-
-
         QuickAddService.OutOfStockRefused += OnQuickAddOutOfStockRefused;
-
-
-
-
-
-
-
-
-
         if (AuthState.IsAuthenticated)
         {
             await LoadCurrentShift();
@@ -293,12 +238,6 @@ public partial class Checkout
     }
 
     private void OnCartStateChanged() => InvokeAsync(StateHasChanged);
-
-
-
-
-
-
 
     private bool shiftLoadFailed;
 
@@ -312,14 +251,10 @@ public partial class Checkout
             var result = await CheckoutFacade.GetCurrentShiftAsync();
             if (!result.IsError)
             {
-
-
                 currentShift = result.Data;
             }
             else if (result.StatusCode == 404)
             {
-
-
                 currentShift = null;
             }
             else
@@ -380,9 +315,6 @@ public partial class Checkout
     {
         if (_isProcessingScan)
         {
-
-
-
             Logger.LogInformation("Scan ignored while a previous scan is still processing");
             ShowInfoStatus("Escaneo omitido: se está procesando el escaneo anterior");
             await InvokeAsync(StateHasChanged);
@@ -396,20 +328,8 @@ public partial class Checkout
             if (result?.Data != null)
             {
                 var product = result.Data;
-
-
-
-
-
-
-
                 if (!CartState.HasAvailableStock(product))
                 {
-
-
-
-
-
                     await CartState.RefreshStockSnapshot(product);
                     ShowOutOfStockStatus();
                     await InvokeAsync(StateHasChanged);

@@ -2,21 +2,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Tests.Common;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class FakeCrossTabLock : ICrossTabLockService
 {
     public enum Mode

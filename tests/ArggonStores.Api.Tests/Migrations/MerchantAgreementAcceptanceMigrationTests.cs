@@ -6,12 +6,10 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
 [RequiresUnmigratedDatabase]
 public class MerchantAgreementAcceptanceMigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<MerchantAgreementAcceptanceMigrationTests>>
 {
-
     private const string PublishedTermsVersion = "2026-10-28-draft-744";
     private const string PublishedTermsShaEsAr = "4568fbe09bc31f906fbbdad6cf374acf9e4dc29a21895565051610d5ddfc943e";
 
@@ -50,7 +48,6 @@ public class MerchantAgreementAcceptanceMigrationTests
             Assert.True((long)(await cmd.ExecuteScalarAsync())! >= 4);
         }
 
-
         await using (var cmd = new NpgsqlCommand(
             """SELECT COUNT(*) FROM pg_indexes WHERE indexname = 'IX_MerchantAgreementAcceptances_StoreId_DocumentType';""",
             conn))
@@ -64,7 +61,6 @@ public class MerchantAgreementAcceptanceMigrationTests
         {
             Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
         }
-
 
         await using (var cmd = new NpgsqlCommand(
             """

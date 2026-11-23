@@ -2,15 +2,6 @@ using System.Globalization;
 
 namespace ArggonStores.Web.Tests.Common;
 
-
-
-
-
-
-
-
-
-
 internal static class TestCultureScope
 {
     public static void Run(string cultureName, Action body)

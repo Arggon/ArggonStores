@@ -1,33 +1,4 @@
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
@@ -46,10 +17,6 @@ if (!API_URL || !WEB_URL) {
 }
 
 
-
-
-
-
 function resolvePlaywrightCore() {
   const candidates = [];
   if (process.env.PLAYWRIGHT_CORE_PATH) candidates.push(process.env.PLAYWRIGHT_CORE_PATH);
@@ -58,9 +25,6 @@ function resolvePlaywrightCore() {
     for (const hit of globSync(path.join(miseRoot, "*/lib/node_modules/@playwright/cli/node_modules/playwright-core")))
       candidates.push(hit);
   } catch {  }
-
-
-
   try {
     const npmRoot = execSync("npm root -g", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     if (npmRoot) {
@@ -92,7 +56,6 @@ async function launchChromium() {
   try {
     return await chromium.launch({ headless: true });
   } catch (err) {
-
     const cache = path.join(os.homedir(), ".cache/ms-playwright");
     let newest = null;
     try {
@@ -114,11 +77,6 @@ async function launchChromium() {
 }
 
 
-
-
-
-
-
 function formatMoney(value) {
   const [int, dec] = Math.abs(value).toFixed(2).split(".");
   const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
@@ -130,7 +88,6 @@ function parseMoney(text) {
   if (!m) return null;
   return Number(`${m[1].replace(/\./g, "")}.${m[2]}`);
 }
-
 
 
 const isCartUpsertPost = (req) =>
@@ -166,21 +123,12 @@ async function driveJourney() {
     violations: [],
   };
   try {
-
-
-
     await context.route("**/appsettings.Development.json", (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ApiBaseUrl: `${API_URL}/` }) }));
 
     const page = await context.newPage();
     const timeout = 120_000;
-
-
     const optionWait = 15_000;
-
-
-
-
 
     await page.goto(`${WEB_URL}/storefront/${STORE_SUBDOMAIN}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#loading-screen", { state: "detached", timeout });
@@ -199,8 +147,6 @@ async function driveJourney() {
       page.on("response", onResponse);
     });
     await page.getByTestId(`storefront-add-${productId}`).click();
-
-
     await addUpsertSeen;
 
     await page.getByTestId("checkout-open").click();
@@ -208,9 +154,6 @@ async function driveJourney() {
 
     await page.getByTestId("checkout-customer-name").fill(customerName);
     await page.getByTestId("checkout-customer-email").fill(customerEmail);
-
-
-
 
     try {
       await page.getByTestId("checkout-fulfillment").waitFor({ state: "visible", timeout: optionWait });
@@ -262,9 +205,6 @@ async function driveJourney() {
     await page.screenshot({ path: confirmShot, fullPage: true });
     result.screenshots.push(confirmShot);
 
-
-
-
     await page.goto(`${WEB_URL}/pos`, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#loading-screen", { state: "detached", timeout });
     await page.getByTestId("login-username").waitFor({ state: "visible", timeout });
@@ -273,7 +213,6 @@ async function driveJourney() {
     await page.getByTestId("login-submit").click();
     await page.locator("#pos-pending-orders-sidebar").waitFor({ state: "visible", timeout });
     result.signedInAsAdmin = true;
-
 
     const sidebar = page.locator("#pos-pending-orders-sidebar");
     const card = sidebar.locator("button.w-full").filter({ hasText: customerName });
@@ -286,10 +225,6 @@ async function driveJourney() {
     await dialog.waitFor({ state: "visible", timeout });
     await dialog.getByText("Detalle del Pedido").waitFor({ state: "visible", timeout });
     result.detailModalVisible = true;
-
-
-
-
 
     const scrimLocator = page.locator('div.fixed.inset-0.z-50.bg-on-surface\\/40.backdrop-blur-sm');
     const scrimCount = await scrimLocator.count();
@@ -309,14 +244,11 @@ async function driveJourney() {
         webkitBackdropFilter: cs.webkitBackdropFilter ?? "",
       };
     });
-
-
     const scrimFilter = `${scrimStyle.backdropFilter} ${scrimStyle.webkitBackdropFilter}`;
     result.backdrop = { ...scrimStyle, count: scrimCount, effectiveBackdropFilter: scrimFilter.trim() };
     if (!scrimFilter.includes("blur")) {
       result.violations.push(`scrim computed backdrop-filter has no blur: "${scrimFilter.trim()}"`);
     }
-
 
     const panelStyle = await dialog.evaluate((el) => {
       const cs = getComputedStyle(el);
@@ -340,7 +272,6 @@ async function driveJourney() {
     if (!panelFilter.includes("blur(20px)")) {
       result.violations.push(`glass-modal panel computed backdrop-filter is not blur(20px)-based: "${panelFilter.trim()}"`);
     }
-
 
     const dialogText = (await dialog.innerText()).replace(/\s+/g, " ");
     const totalSpans = dialog.locator("span.font-bold");
@@ -379,12 +310,9 @@ async function driveJourney() {
       }
     }
 
-
     const openShot = path.join(EVIDENCE_DIR, "pos-order-detail-modal-open.png");
     await page.screenshot({ path: openShot });
     result.screenshots.push(openShot);
-
-
 
     await scrim.click({ position: { x: 12, y: 12 } });
     await dialog.waitFor({ state: "detached", timeout });
@@ -399,8 +327,6 @@ async function driveJourney() {
 
     result.pass = result.violations.length === 0;
   } catch (err) {
-
-
     try {
       const page = context.pages()[0];
       if (page) {
@@ -418,7 +344,6 @@ async function driveJourney() {
   }
   return result;
 }
-
 
 
 try {

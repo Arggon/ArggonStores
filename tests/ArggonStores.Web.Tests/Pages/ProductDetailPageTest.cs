@@ -8,14 +8,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
-
-
 public class ProductDetailPageTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -68,14 +60,11 @@ public class ProductDetailPageTest : BunitContext
 
         var cut = RenderDetail(product.Id);
 
-
         await cut.WaitForAssertionAsync(() =>
             Assert.Contains("Manzanas Fuji", cut.Find("[data-testid='product-detail-name']").TextContent));
-
         Assert.Contains("$3,93/kg", cut.Find("[data-testid='product-detail-price']").TextContent);
         Assert.Contains("Dulces y crocantes", cut.Find("[data-testid='product-detail-description']").TextContent);
         var stock = cut.Find("[data-testid='product-detail-stock']").TextContent;
-
         Assert.Contains("Quedan 12 kg", stock);
     }
 
@@ -104,11 +93,8 @@ public class ProductDetailPageTest : BunitContext
         await cut.WaitForAssertionAsync(() =>
             Assert.Contains("Manzanas", cut.Find("[data-testid='product-detail-name']").TextContent));
 
-
         cut.Find("button[data-testid='product-detail-add']").Click();
         _cartState.Verify(c => c.AddItem(product, 0.5m), Times.Once);
-
-
 
         cut.Find("button[aria-label='Aumentar cantidad']").Click();
         cut.Find("button[data-testid='product-detail-add']").Click();
@@ -118,8 +104,6 @@ public class ProductDetailPageTest : BunitContext
     [Fact]
     public async Task AddToCart_SameCartStateInstance_AsStorefront()
     {
-
-
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 1.5m, unitType: "Unit", availableStock: 20);
         SetupProduct(product);
 
@@ -145,12 +129,6 @@ public class ProductDetailPageTest : BunitContext
         Assert.Contains("El producto que buscas no existe o ya no está disponible", cut.Markup);
     }
 
-
-
-
-
-
-
     [Fact]
     public async Task NoStoreParam_RendersStoreRequiredState_NotGenericError()
     {
@@ -162,16 +140,12 @@ public class ProductDetailPageTest : BunitContext
         await cut.WaitForAssertionAsync(() =>
             Assert.Contains("Tienda no especificada", cut.Markup));
         Assert.Contains("No se puede mostrar este producto sin la tienda a la que pertenece", cut.Markup);
-
-
         Assert.Contains("href=\"/marketplace/stores\"", cut.Markup);
         Assert.NotNull(cut.Find("[data-testid='product-detail-back-to-stores']"));
-
 
         Assert.DoesNotContain("No se pudo cargar el producto", cut.Markup);
         Assert.DoesNotContain("Producto no encontrado", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='product-detail-name']"));
-
 
         _storefrontService.Verify(
             s => s.GetStorefrontProductAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
@@ -191,18 +165,12 @@ public class ProductDetailPageTest : BunitContext
 
         Assert.Contains("Agotado", cut.Find("[data-testid='product-detail-out-of-stock']").TextContent);
         Assert.Empty(cut.FindAll("button[data-testid='product-detail-add']"));
-
-
         Assert.DoesNotContain("Ya está en tu carrito", cut.Markup);
     }
 
     [Fact]
     public async Task ProductFullyInCart_ShowsHint_AndDisablesAdd()
     {
-
-
-
-
         var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 3m, unitType: "Weight", availableStock: 10);
         SetupProduct(product);
         _trackedCart.Add(StorefrontTestFixtures.MakeItem(id: product.Id, quantity: 10m, unitType: "Weight"));
@@ -213,8 +181,6 @@ public class ProductDetailPageTest : BunitContext
 
         Assert.Contains("Ya está en tu carrito", cut.Find("[data-testid='product-detail-in-cart-hint']").TextContent);
         Assert.True(cut.Find("button[data-testid='product-detail-add']").HasAttribute("disabled"));
-
-
         Assert.True(cut.Find("button[aria-label='Aumentar cantidad']").HasAttribute("disabled"));
         _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
     }
@@ -222,8 +188,6 @@ public class ProductDetailPageTest : BunitContext
     [Fact]
     public async Task ProductPartiallyInCart_NoHint_StepperAllowsRemainder()
     {
-
-
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 1.5m, unitType: "Unit", availableStock: 5);
         SetupProduct(product);
         _trackedCart.Add(StorefrontTestFixtures.MakeItem(id: product.Id, quantity: 2m, unitType: "Unit"));
@@ -236,7 +200,6 @@ public class ProductDetailPageTest : BunitContext
         Assert.False(cut.Find("button[data-testid='product-detail-add']").HasAttribute("disabled"));
         Assert.False(cut.Find("button[aria-label='Aumentar cantidad']").HasAttribute("disabled"));
 
-
         cut.Find("button[aria-label='Aumentar cantidad']").Click();
         cut.Find("button[data-testid='product-detail-add']").Click();
         _cartState.Verify(c => c.AddItem(product, 2m), Times.Once);
@@ -245,12 +208,6 @@ public class ProductDetailPageTest : BunitContext
     [Fact]
     public async Task AddToCart_RefusedByGate_ShowsRefusalNotice_NotSuccess()
     {
-
-
-
-
-
-
         var toastService = new Mock<IToastService>();
         Services.AddSingleton(toastService.Object);
 
@@ -271,13 +228,6 @@ public class ProductDetailPageTest : BunitContext
     }
 
 
-
-
-
-
-
-
-
     [Fact]
     public async Task Load_OutOfStockProduct_ConvergesLineSnapshot()
     {
@@ -291,15 +241,12 @@ public class ProductDetailPageTest : BunitContext
             Assert.Contains("Agotado", cut.Find("[data-testid='product-detail-out-of-stock']").TextContent));
 
         _cartState.Verify(c => c.RefreshStockSnapshot(product), Times.Once);
-
         _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
     }
 
     [Fact]
     public async Task Load_FullyInCart_ConvergesLineSnapshot()
     {
-
-
         var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 3m, unitType: "Weight", availableStock: 10);
         SetupProduct(product);
         _trackedCart.Add(StorefrontTestFixtures.MakeItem(id: product.Id, quantity: 10m, unitType: "Weight"));
@@ -315,8 +262,6 @@ public class ProductDetailPageTest : BunitContext
     [Fact]
     public async Task Load_WithLiveRemainder_DoesNotConverge()
     {
-
-
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 1.5m, unitType: "Unit", availableStock: 5);
         SetupProduct(product);
         _trackedCart.Add(StorefrontTestFixtures.MakeItem(id: product.Id, quantity: 2m, unitType: "Unit"));
@@ -331,7 +276,6 @@ public class ProductDetailPageTest : BunitContext
     [Fact]
     public async Task Load_ProductNotFound_DoesNotConverge()
     {
-
         var id = Guid.NewGuid();
         SetupProductNotFound(id);
 
@@ -340,9 +284,6 @@ public class ProductDetailPageTest : BunitContext
 
         _cartState.Verify(c => c.RefreshStockSnapshot(It.IsAny<StorefrontProductDto>()), Times.Never);
     }
-
-
-
 
 
     [Fact]

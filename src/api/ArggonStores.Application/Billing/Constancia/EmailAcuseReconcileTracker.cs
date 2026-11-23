@@ -8,10 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing.Constancia;
 
-
-
-
-
 public interface IEmailAcuseReconcileTracker
 {
     Task<int> SweepAsync(CancellationToken cancellationToken = default);
@@ -112,7 +108,6 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
             }
         }
 
-
         var stranded = await _sends.ListUnknownWithoutOperationIdAsync(
             EmailConstanciaDelivery.MessageType, notBefore, take: 100, cancellationToken)
             .ConfigureAwait(false);
@@ -126,7 +121,6 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
                 touched++;
             }
         }
-
 
         var staleFloor = notBefore - EmailConstanciaDelivery.RetryWindow;
         var staleUnknown = await _sends.ListStaleUnknownWithOperationIdAsync(
@@ -161,7 +155,6 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
             if (!retriedTramites.Add(tramiteKey))
                 continue;
 
-
             using (_tenant.RunAs(record.StoreId, "email-acuse-24h-retry-store"))
             {
                 var constancia = await FindConstanciaForKeyAsync(record.IdempotencyKey, cancellationToken)
@@ -173,8 +166,6 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
                         SubscriptionConstanciaDelivery.MessageTypeAcuse, cancellationToken)
                         .ConfigureAwait(false))
                     continue;
-
-
 
                 try
                 {

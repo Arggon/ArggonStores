@@ -2,21 +2,9 @@ using System.Text.Json;
 
 namespace ArggonStores.Domain.Webhooks;
 
-
-
-
-
-
-
 public static class WebhookRequeuePolicy
 {
-
     public const int MaxBodyBytes = 64 * 1024;
-
-
-
-
-
 
     public static string DeliveryKey(string rawPayload)
     {
@@ -45,31 +33,19 @@ public static class WebhookRequeuePolicy
     }
 }
 
-
 public enum WebhookRequeueResult
 {
-
     NotEligible,
-
 
     Duplicate,
 
-
     Coalesced,
-
 
     Requeued,
 
-
     Deferred,
 
-
-
-
-
-
     Throttled,
-
 
     Contended,
 }

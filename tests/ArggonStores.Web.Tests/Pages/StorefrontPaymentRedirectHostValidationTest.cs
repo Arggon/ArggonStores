@@ -6,11 +6,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
 public class StorefrontPaymentRedirectHostValidationTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -94,11 +89,8 @@ public class StorefrontPaymentRedirectHostValidationTest : BunitContext
 
         cut.FindAll("button").First(b => b.TextContent.Contains("Pagar ahora")).Click();
 
-
-
         Assert.DoesNotContain(LookalikeInitPoint, Nav.Uri);
         cut.WaitForAssertion(() => Assert.Contains("no es válido", cut.Markup));
-
         Assert.Contains("Pagar ahora", cut.Markup);
     }
 

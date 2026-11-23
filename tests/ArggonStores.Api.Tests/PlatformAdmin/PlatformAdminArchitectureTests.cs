@@ -3,10 +3,6 @@ using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Tests.PlatformAdmin;
 
-
-
-
-
 public class PlatformAdminArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -42,7 +38,6 @@ public class PlatformAdminArchitectureTests
         {
             foreach (var file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
             {
-
                 if (file.EndsWith("PlatformAdminArchitectureTests.cs", StringComparison.Ordinal))
                     continue;
                 var text = File.ReadAllText(file);
@@ -90,7 +85,6 @@ public class PlatformAdminArchitectureTests
     {
         var appsettings = File.ReadAllText(Path.Combine(
             RepoRoot, "src", "api", "ArggonStores.Api", "appsettings.json"));
-
         Assert.Contains("\"Enabled\": false", appsettings, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("\"AdminUserIds\"", appsettings, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("\"GrantPlatformAdmin\"", appsettings, StringComparison.OrdinalIgnoreCase);
@@ -109,8 +103,6 @@ public class PlatformAdminArchitectureTests
     [Fact]
     public void F13_NoAdminRefreshOrOidcInteractiveSession()
     {
-
-
         var ext = File.ReadAllText(Path.Combine(
             RepoRoot, "src", "api", "ArggonStores.Api", "Auth", "PlatformAdmin", "PlatformAdminAuthExtensions.cs"));
         Assert.Contains("F13", ext);
@@ -138,11 +130,6 @@ public class PlatformAdminArchitectureTests
         Assert.DoesNotContain("IsInRole", handler);
     }
 
-
-
-
-
-
     [Fact]
     public void S3_RequireRecentStepUp_AuthorizeOnlyOnPlatformAdminController()
     {
@@ -151,7 +138,6 @@ public class PlatformAdminArchitectureTests
         {
             Path.Combine(apiRoot, "Controllers", "PlatformAdminController.cs"),
         };
-
         var allowedNonAuthorizeRoots = new[]
         {
             Path.Combine(apiRoot, "Auth", "PlatformAdmin"),
@@ -179,8 +165,6 @@ public class PlatformAdminArchitectureTests
             {
                 if (!source.Contains(marker, StringComparison.Ordinal))
                     continue;
-
-
                 violations.Add($"{Path.GetRelativePath(RepoRoot, file)}: {marker}");
             }
         }
@@ -190,11 +174,6 @@ public class PlatformAdminArchitectureTests
             "RequireRecentStepUp [Authorize] must appear only on PlatformAdminController (Architect H1):\n  - " +
             string.Join("\n  - ", violations));
     }
-
-
-
-
-
 
     [Fact]
     public void S3_EveryAdminRoute_HasPlatformAdminAndRequireRecentStepUp()
@@ -254,15 +233,12 @@ public class PlatformAdminArchitectureTests
             "Every admin controller must also carry [Authorize(RequireRecentStepUp)] (Architect H1):\n  - " +
             string.Join("\n  - ", missingStepUp));
 
-
         var controllerPath = Path.Combine(controllersRoot, "PlatformAdminController.cs");
         var controller = File.ReadAllText(controllerPath);
         Assert.Contains("[Route(\"api/platform-admin\")]", controller);
         Assert.Contains("Authorize(Policy = PlatformAdminAuthDefaults.PolicyName)", controller);
         Assert.Contains("Authorize(Policy = PlatformAdminAuthDefaults.RequireRecentStepUpPolicyName)", controller);
         Assert.DoesNotContain("AllowAnonymous", controller);
-
-
 
         var httpActions = 0;
         foreach (var line in controller.Split('\n'))
@@ -274,10 +250,6 @@ public class PlatformAdminArchitectureTests
 
         Assert.True(httpActions >= 2, $"Expected ping + step-up-check (and future admin routes) on PlatformAdminController, found {httpActions} Http* attributes.");
     }
-
-
-
-
 
     [Fact]
     public void S4_PlatformAudit_SourcePins_InsertOnlySameTxnNoTenantBypass()

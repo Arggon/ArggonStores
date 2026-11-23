@@ -9,8 +9,6 @@ namespace ArggonStores.Tests.HealthChecks;
 
 public class PaymentIndexesHealthCheckUnitTests
 {
-
-
     [Fact]
     public async Task InspectionFailure_ReturnsGenericDegraded_AndLogsTheException()
     {

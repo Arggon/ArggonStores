@@ -1,27 +1,4 @@
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
@@ -38,10 +15,6 @@ if (!API_URL || !WEB_URL) {
   console.error("SMOKE_API_URL and SMOKE_WEB_URL are required");
   process.exit(1);
 }
-
-
-
-
 
 
 function resolvePlaywrightCore() {
@@ -76,7 +49,6 @@ async function launchChromium() {
   try {
     return await chromium.launch({ headless: true });
   } catch (err) {
-
     const cache = path.join(os.homedir(), ".cache/ms-playwright");
     let newest = null;
     try {
@@ -98,15 +70,10 @@ async function launchChromium() {
 }
 
 
-
 const isCartUpsertPost = (req) =>
   req.method() === "POST" && req.url().includes("/api/storefront/carts");
 const isOrderPost = (req) =>
   req.method() === "POST" && req.url().includes("/api/storefront/orders");
-
-
-
-
 
 function instrument(page) {
   const upserts = [];
@@ -150,7 +117,6 @@ function instrument(page) {
 }
 
 
-
 async function driveJourney() {
   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
   const browser = await launchChromium();
@@ -169,18 +135,12 @@ async function driveJourney() {
     violations: [],
   };
   try {
-
-
-
     await context.route("**/appsettings.Development.json", (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ApiBaseUrl: `${API_URL}/` }) }));
 
     const page = await context.newPage();
     const net = instrument(page);
     const timeout = 120_000;
-
-
-
 
     await page.goto(`${WEB_URL}/account/register`, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#loading-screen", { state: "detached", timeout });
@@ -192,11 +152,8 @@ async function driveJourney() {
     await page.getByTestId("account-profile-page").waitFor({ state: "visible", timeout });
     result.registered = true;
 
-
-
     await page.goto(`${WEB_URL}/storefront/${STORE_SUBDOMAIN}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#loading-screen", { state: "detached", timeout });
-
 
     const productCard = page.locator('article[data-testid^="storefront-product-"]').first();
     await productCard.waitFor({ state: "visible", timeout });
@@ -212,19 +169,14 @@ async function driveJourney() {
       page.on("response", onResponse);
     });
     await page.getByTestId(`storefront-add-${productId}`).click();
-
-
     await addUpsertSeen;
 
     await page.getByTestId("checkout-open").click();
     await page.getByTestId("checkout-form").waitFor({ state: "visible", timeout });
-
-
     await page.getByTestId("address-selector").waitFor({ state: "visible", timeout });
 
     await page.getByTestId("checkout-customer-name").fill("Smoke Shopper");
     await page.getByTestId("checkout-customer-email").fill(`smoke-cart-sync-${Date.now()}@example.com`);
-
     await page.getByTestId("checkout-fulfillment").selectOption("Pickup");
 
     await page.getByTestId("checkout-confirm").click();
@@ -237,7 +189,6 @@ async function driveJourney() {
     result.upsertCount = net.upserts.length;
     result.upserts = net.upserts;
     result.pendingUpsertsAtOrderPost = net.pendingAtOrderPost;
-
 
     const shot = path.join(EVIDENCE_DIR, "storefront-checkout-confirmation.png");
     await page.screenshot({ path: shot, fullPage: true });
@@ -257,8 +208,6 @@ async function driveJourney() {
 
     result.pass = result.violations.length === 0;
   } catch (err) {
-
-
     try {
       const page = context.pages()[0];
       if (page) {
@@ -276,7 +225,6 @@ async function driveJourney() {
   }
   return result;
 }
-
 
 
 try {

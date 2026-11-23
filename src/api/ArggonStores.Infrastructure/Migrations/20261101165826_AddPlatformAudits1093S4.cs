@@ -5,10 +5,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
     public partial class AddPlatformAudits1093S4 : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -96,7 +92,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 BEFORE TRUNCATE ON "PlatformAudits"
                 FOR EACH STATEMENT EXECUTE FUNCTION public."PlatformAudits_guard"();
                 """);
-
 
             migrationBuilder.Sql(
                 """

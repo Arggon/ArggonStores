@@ -1,22 +1,10 @@
 namespace ArggonStores.Api.Options;
 
-
-
-
-
-
-
-
-
 public static class EmailDeliveryConfigWarning
 {
     public const string ProviderKey = "Email:Provider";
     public const string FromAddressKey = "Email:FromAddress";
     public const string AcsEndpointKey = "Email:Acs:Endpoint";
-
-
-
-
 
     public static EmailDeliveryConfigGap? Find(IConfiguration configuration)
     {
@@ -42,7 +30,6 @@ public static class EmailDeliveryConfigWarning
             && !string.Equals(provider, "Off", StringComparison.OrdinalIgnoreCase);
         if (!providerUsable)
         {
-
             missing.Add(ProviderKey);
         }
 
@@ -60,7 +47,6 @@ public static class EmailDeliveryConfigWarning
         return missing.Count == 0 ? null : new EmailDeliveryConfigGap(flags, missing);
     }
 }
-
 
 public sealed record EmailDeliveryConfigGap(
     IReadOnlyList<string> EnabledFlags,

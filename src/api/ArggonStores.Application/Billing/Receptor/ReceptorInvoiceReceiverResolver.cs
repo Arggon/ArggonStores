@@ -3,13 +3,6 @@ using ArggonStores.Shared.Billing;
 
 namespace ArggonStores.Application.Billing.Receptor;
 
-
-
-
-
-
-
-
 public static class ReceptorInvoiceReceiverResolver
 {
     public static PlatformInvoiceReceiver? Resolve(
@@ -34,7 +27,6 @@ public static class ReceptorInvoiceReceiverResolver
             IvaCondition: option.Key,
             CondicionIvaReceptorId: option.CondicionIvaReceptorId);
     }
-
 
     public static bool IsComplete(
         ReceptorProfileSnapshot? profile,
