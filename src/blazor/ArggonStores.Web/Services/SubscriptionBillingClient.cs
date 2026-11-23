@@ -136,7 +136,7 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
     }
 
-    internal static SubscriptionCancelRequest ClampNote(SubscriptionCancelRequest request)
+    private static SubscriptionCancelRequest ClampNote(SubscriptionCancelRequest request)
     {
         if (request.Note is null)
             return request;

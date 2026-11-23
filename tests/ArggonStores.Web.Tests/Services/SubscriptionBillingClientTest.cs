@@ -171,17 +171,29 @@ public class SubscriptionBillingClientTest
         await Create(api).RequestBajaAsync(Req(note: longNote));
 
         Assert.NotNull(captured);
-        Assert.Equal(SubscriptionBillingClient.NoteMaxLength, captured!.Note!.Length);
+        Assert.Equal(500, captured!.Note!.Length);
         Assert.Equal(new string('x', 500), captured.Note);
     }
 
     [Fact]
-    public void ClampNote_NullOrShort_Unchanged()
+    public async Task PostAction_NullOrShortNote_PostedUnchanged()
     {
-        var nullNote = new SubscriptionCancelRequest { Reason = "Baja", Note = null };
-        Assert.Same(nullNote, SubscriptionBillingClient.ClampNote(nullNote));
+        SubscriptionCancelRequest? captured = null;
+        var api = new Mock<IApiClient>();
+        api.Setup(a => a.PostAsync<SubscriptionActionResultDto>(
+                It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .Callback<string, object, CancellationToken>((_, body, _) => captured = Assert.IsType<SubscriptionCancelRequest>(body))
+            .ReturnsAsync(new SubscriptionActionResultDto { Ok = true, TramiteId = "TR-1", Message = "ok" });
 
-        var shortNote = new SubscriptionCancelRequest { Reason = "Baja", Note = "hola" };
-        Assert.Equal("hola", SubscriptionBillingClient.ClampNote(shortNote).Note);
+        await Create(api).RequestBajaAsync(Req(note: null));
+
+        Assert.NotNull(captured);
+        Assert.Null(captured!.Note);
+
+        captured = null;
+        await Create(api).RequestBajaAsync(Req(note: "hola"));
+
+        Assert.NotNull(captured);
+        Assert.Equal("hola", captured!.Note);
     }
 }
