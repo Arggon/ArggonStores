@@ -9,11 +9,6 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace ArggonStores.Tests.HealthChecks;
 
-/// <summary>
-/// #829 follow-up: QA measured /health/ready at ~24s against a hung DB. The DB-backed checks
-/// must be bounded (~3s) including connection open. Runs without Docker: the "DB" is a local
-/// TCP listener that accepts connections and never answers the Postgres startup.
-/// </summary>
 public sealed class HealthCheckTimeoutTests : IAsyncLifetime
 {
     private readonly TcpListener _hungDb = new(IPAddress.Loopback, 0);
@@ -40,7 +35,6 @@ public sealed class HealthCheckTimeoutTests : IAsyncLifetime
         });
 
         var port = ((IPEndPoint)_hungDb.LocalEndpoint).Port;
-        // Driver timeouts are deliberately long, so only the health-check bound can end the wait.
         _factory = new IntegrationTestFactory(
             $"Host=127.0.0.1;Port={port};Database=hung;Username=u;Password=not-a-secret-829;Timeout=60;Command Timeout=60;Pooling=false");
         return Task.CompletedTask;

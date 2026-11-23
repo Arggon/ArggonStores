@@ -27,8 +27,6 @@ public class InventoryPageTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-        // Inventory (task-replace-remaining-systemtimerstimer-debounces) resolves
-        // the search-debounce clock from DI; every render of the page needs it.
         Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(TimeProvider.System);
 
@@ -41,9 +39,6 @@ public class InventoryPageTest : BunitContext
         _barcodeScanService = new Mock<IBarcodeScanService>();
         _keyboardShortcutService = new Mock<IKeyboardShortcutService>();
 
-        // 973 S2b: the page gates catalog mutate controls on the access state.
-        // Active/full capabilities by default; the S2b tests flip
-        // CanMutateCatalog to false to model ReadOnly / BillingOnly / Suspended.
         _storeAccess = new Mock<IStoreAccessState>();
         _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
 
@@ -78,8 +73,6 @@ public class InventoryPageTest : BunitContext
         Services.AddSingleton(_storeAccess.Object);
     }
 
-    // Adapter: the shared fixture covers construction; this test's locals pin
-    // CategoryId to the instance field and IsActive = true (task-issue-36).
     private ProductDto MakeProduct(Guid? id = null, string name = "Test Product", decimal price = 10m, decimal stock = 50, string? barcode = "123456", decimal? taxRate = null)
         => CatalogTestFixtures.MakeProduct(id, name, price, stock, barcode: barcode, isActive: true, categoryId: _categoryId, taxRate: taxRate);
 
@@ -120,12 +113,6 @@ public class InventoryPageTest : BunitContext
             });
     }
 
-    // OpenSpec add-shared-pagernav-component, task 3.2: multi-page data for the
-    // PagerNav assertions. PaginatedResponse.TotalPages is computed from
-    // TotalCount / PageSize, so `totalPages * 20` products "exist" server-side
-    // while the page only receives its own slice — mirroring the storefront's
-    // SetupPagedProducts pattern (StorefrontPaginationTest) at Inventory's
-    // PageSize of 20.
     private void SetupPagedProducts(int totalPages, params ProductDto[] items)
     {
         _productService
@@ -183,7 +170,6 @@ public class InventoryPageTest : BunitContext
     }
 
 
-    // ---- 973 S2b: catalog mutate controls follow the access capabilities ----
 
     [Fact]
     public void T_ui_s2b_ReadOnly_HidesProductCreateAndEditAffordances()
@@ -194,15 +180,12 @@ public class InventoryPageTest : BunitContext
         var cut = Render<Inventory>();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        // Mutate entry points are gone...
         Assert.DoesNotContain("Agregar producto", cut.Markup);
         Assert.DoesNotContain("Gestionar categorías", cut.Markup);
         Assert.DoesNotContain(">Editar</th>", cut.Markup);
         Assert.Empty(cut.FindAll("button[title=\"Editar producto\"]"));
         Assert.Empty(cut.FindAll("tbody td[tabindex=\"0\"]"));
 
-        // ...while the read view keeps the values visible and the copy stops
-        // telling the manager to edit (S2b follow-up).
         Assert.Contains("$2,50", cut.Markup);
         Assert.Contains("data-testid=\"inventory-price-readonly\"", cut.Markup);
         Assert.Contains("data-testid=\"inventory-stock-readonly\"", cut.Markup);
@@ -221,12 +204,9 @@ public class InventoryPageTest : BunitContext
 
         var cells = cut.FindAll("tbody tr")[0].Children;
 
-        // The values stay readable...
         Assert.Contains("$2,50", cells[2].TextContent);
         Assert.Contains("8", cells[3].TextContent);
 
-        // ...but bUnit's strict dispatcher proves neither cell carries a click
-        // handler anymore (a click with no handler throws), so no editor can open.
         Assert.Throws<MissingEventHandlerException>(() => cells[2].Click());
         Assert.Throws<MissingEventHandlerException>(() => cells[3].Click());
         Assert.DoesNotContain("Editar precio:", cut.Markup);
@@ -248,12 +228,6 @@ public class InventoryPageTest : BunitContext
         Assert.Single(cut.FindAll("tbody td[tabindex=\"0\"]"), td => td.TextContent.Contains("$2,50"));
     }
 
-    // ---- Summary-card hover affordance (bug-manager-kpi-cards-pop-on-hover-inventario-pedidos-ventas)
-    // The "Total de productos" summary card is display-only, so it renders the
-    // plain Card class set (shadow-card + transition) — never the opt-in hover
-    // pop (lift + spring shadow) that signals interactivity. Each card is
-    // pinned by its own deterministic selector: the summary card by its
-    // flex-1 sizing Class, the search card below it by its p-4 spacing Class.
 
     [Fact]
     public void SummaryCard_RendersWithoutHoverPopAffordance()
@@ -263,17 +237,12 @@ public class InventoryPageTest : BunitContext
         var cut = Render<Inventory>();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        // The summary Card root is the page's only div carrying both the
-        // non-hover shadow and the flex-1 sizing Class.
         var summaryCard = cut.Find("div.flex-1.shadow-card");
         Assert.Contains("transition-all duration-200", summaryCard.ClassName);
         Assert.DoesNotContain("card-spring", summaryCard.ClassName);
         Assert.DoesNotContain("hover:-translate-y-0.5", summaryCard.ClassName);
         Assert.DoesNotContain("hover:shadow-card-hover", summaryCard.ClassName);
 
-        // The search Card root is the page's only div with both the non-hover
-        // shadow and the p-4 spacing Class (the summary card uses p-5, the
-        // table container uses shadow-md).
         var searchCard = cut.Find("div.p-4.shadow-card");
         Assert.Contains("transition-all duration-200", searchCard.ClassName);
         Assert.DoesNotContain("card-spring", searchCard.ClassName);
@@ -284,9 +253,6 @@ public class InventoryPageTest : BunitContext
     [Fact]
     public void CategoryFilter_SelectHasAccessibleName()
     {
-        // bug-missing-accessible-names-and-labels: the inventory category <select> renders
-        // without a visible caption, so its accessible name is the aria-label (same
-        // convention as the POS category filter in ProductSearch).
         SetupProducts(MakeProduct(name: "Manzanas"));
 
         var cut = Render<Inventory>();
@@ -307,8 +273,6 @@ public class InventoryPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        // The legacy fraction 10 renders as a 1000% warning chip so the manager can
-        // open the product and correct it (bug-product-form-tax-rate-percent-trap).
         var warning = cut.Find("[data-testid='inventory-tax-rate-warning']");
         Assert.Contains("1000%", warning.TextContent);
         Assert.Single(cut.FindAll("[data-testid='inventory-tax-rate-warning']"));
@@ -317,10 +281,6 @@ public class InventoryPageTest : BunitContext
     [Fact]
     public void OutOfRangeTaxRateChip_RendersDisplayFormattedPercent()
     {
-        // bug-inventory-tax-chip-uses-input-formatter-as-display-text: the chip is a
-        // display label, so it renders the tax-rate display convention ("0.###" of the
-        // stored fraction's percentage) and never the number-input formatter, whose
-        // output keeps the raw stored scale ("1012.3456%").
         SetupProducts(MakeProduct(name: "Manzanas", taxRate: 10.123456m));
 
         var cut = Render<Inventory>();
@@ -418,15 +378,10 @@ public class InventoryPageTest : BunitContext
         Assert.Contains("Producto creado", cut.Markup);
     }
 
-    // 973 S2b follow-up: the restock deep-link (?productId=) must not open the
-    // stock editor in a read-only store — no silent half-opened editor.
-    // 973 S2b follow-up: the invalid-tax chip tooltip must not tell a read-only
-    // manager to open an editor that is gone.
     [Fact]
     public void T_ui_s2b_ReadOnly_TaxWarningTooltipDoesNotInviteEditing()
     {
         _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
-        // Stored percent outside 0..100 -> TaxRateSemantics flags it as invalid.
         SetupProducts(MakeProduct(name: "Manzanas", taxRate: 1000m));
 
         var cut = Render<Inventory>();
@@ -729,10 +684,6 @@ public class InventoryPageTest : BunitContext
         stockInput.Input("");
         stockInput.KeyDown(Key.Enter);
 
-        // Unified invalid-input feedback contract (spec invalid-input-feedback-144):
-        // an empty commit on this save-guarded modal is a parse rejection — the
-        // inline role="alert" explains it, the field keeps the raw (emptied) text
-        // instead of the old silent revert to the current stock, and no save fires.
         Assert.Contains("Editar stock: Manzanas", cut.Markup);
         var rejectedInput = cut.Find(".glass-modal input[type=\"number\"]");
         Assert.Equal("", rejectedInput.GetAttribute("value"));
@@ -760,11 +711,6 @@ public class InventoryPageTest : BunitContext
         Assert.Empty(cut.FindAll("tbody input[type=\"number\"]"));
     }
 
-    // ---- Keyboard path to the editor modals (bug-manager-mouse-only-interactive-elements)
-    // The price/stock cells were mouse-only (click handlers, no tabindex, no key
-    // handling). The whole cell is the click target, so the cell is the keyboard
-    // path too: tabindex="0" on the container td (table semantics kept) and
-    // Enter/Space must open the same editor modal a click opens.
 
     [Theory]
     [InlineData("Enter")]
@@ -779,11 +725,6 @@ public class InventoryPageTest : BunitContext
 
         Assert.Equal("0", cut.FindAll("tbody tr")[0].Children[2].GetAttribute("tabindex"));
 
-        // Find+dispatch on the renderer's sync context (bUnit guidance): a queued
-        // re-render (e.g. the busy-flag update trailing the load) invalidates
-        // handler ids captured before it, so the element must be found at dispatch
-        // time. Same rationale as the existing click tests, which find-then-click
-        // in one statement.
         cut.InvokeAsync(() => cut.FindAll("tbody tr")[0].Children[2].KeyDown(key));
 
         cut.WaitForAssertion(() => Assert.Contains("Editar precio: Manzanas", cut.Markup));
@@ -826,8 +767,6 @@ public class InventoryPageTest : BunitContext
         Assert.DoesNotContain("Editar stock:", cut.Markup);
     }
 
-    // ---- OpenSpec add-shared-pagernav-component, task 3.2: the inventory
-    // table footer is the shared PagerNav (data-testid="inventory-pagination"). ----
 
     [Fact]
     public void Pagination_Rendered_WhenMultiplePages()
@@ -870,9 +809,6 @@ public class InventoryPageTest : BunitContext
         Assert.True(buttons[^1].IsDisabled());
     }
 
-    // ---- task-issue-4: load flag + stale-response guard --------------------
-    // Inventory now reports its loads to PagerNav (IsBusy) and discards
-    // superseded responses (same pattern as StorefrontPaginationTest).
 
     private void SetupDelayedProductsForPage(int page, TaskCompletionSource gate, int totalPages, params ProductDto[] items)
     {
@@ -904,7 +840,6 @@ public class InventoryPageTest : BunitContext
 
         cut.Find("nav[data-testid='inventory-pagination'] button:last-child").Click();
 
-        // Request in flight: nav announces busy, both controls disabled.
         cut.Render();
         var nav = cut.Find("nav[data-testid='inventory-pagination']");
         Assert.Equal("true", nav.GetAttribute("aria-busy"));
@@ -930,10 +865,8 @@ public class InventoryPageTest : BunitContext
         var cut = Render<Inventory>();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        // Page 2 requested; response held in flight by the gate.
         cut.Find("nav[data-testid='inventory-pagination'] button:last-child").Click();
 
-        // A category change supersedes the in-flight page-2 load (back to page 1).
         cut.Find("select").Change(_categoryId.ToString());
         cut.WaitForAssertion(() =>
         {
@@ -941,9 +874,6 @@ public class InventoryPageTest : BunitContext
             Assert.Equal("false", cut.Find("nav[data-testid='inventory-pagination']").GetAttribute("aria-busy"));
         });
 
-        // The superseded page-2 response lands late; it must never reach the
-        // grid, and neither its arrival nor its cancellation may surface as an
-        // error toast.
         gate.SetResult();
         cut.WaitForAssertion(() => cut.Render());
 
@@ -952,10 +882,6 @@ public class InventoryPageTest : BunitContext
         Assert.DoesNotContain("Error al cargar productos", cut.Markup);
     }
 
-    // Task-replace-remaining-systemtimerstimer-debounces: the search debounce is a
-    // Task.Delay through the injected TimeProvider, so a FakeTimeProvider (registered
-    // before render) makes the 500 ms quiet period fully deterministic — the same
-    // pattern as StorefrontPageTest's DebouncedSearch tests.
     [Fact]
     public async Task DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod()
     {
@@ -966,12 +892,6 @@ public class InventoryPageTest : BunitContext
         var cut = Render<Inventory>();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        // Three rapid keystrokes: each must cancel the previous pending delay.
-        // Each keystroke waits for DELIVERY (the seam reference is reassigned
-        // synchronously inside the handler) before touching the fake clock: under
-        // full-suite load bUnit can post the handler, and advancing before it runs
-        // shifts the quiet period past the test's advances (the live-dumped stall in
-        // bug-webtests-full-suite-flakes-under-load).
         var search = cut.Find("input[placeholder='Buscar por nombre o código...']");
         var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
             () => search.Input("m"),
@@ -988,32 +908,16 @@ public class InventoryPageTest : BunitContext
             () => cut.Instance.SearchDebounceTaskForTests,
             known: seam);
 
-        // 300 ms after the last keystroke the quiet period is not yet complete:
-        // no load may have started for the final term.
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
         cut.Render();
         Assert.Equal(0, CountProductCalls("man"));
 
-        // Completing the 500 ms quiet period fires exactly one load for the last
-        // term. The delay continuation is asynchronous, so instead of polling the
-        // mock on a wall clock (which lost the race under full-suite parallel load),
-        // advance the fake clock and await the component's debounce task itself
-        // (task-port-deterministic-debounce-seam-to-inventorypagetest, mirroring the
-        // StorefrontPageTest pattern): RunDebouncedSearchLoadAsync only completes
-        // after InvokeAsync(LoadProducts) has run, and LoadProducts records the
-        // fetch invocation synchronously before its first await.
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
-        // AwaitSeam bounds the await so CPU starvation fails the test instead of
-        // hanging the whole runner (task-bound-debounce-seam-await-under-load).
         await seam.AwaitSeam();
 
         Assert.Equal(1, CountProductCalls("man"));
     }
 
-    // Task-replace-remaining-systemtimerstimer-debounces: disposing mid-debounce
-    // cancels the pending delay (linked to disposeCts), so advancing the clock
-    // afterwards must neither fetch nor throw — the debounce task observes
-    // cancellation and exits silently.
     [Fact]
     public async Task DebouncedSearch_DisposedMidDebounce_NoFetchAfterDispose()
     {
@@ -1024,31 +928,19 @@ public class InventoryPageTest : BunitContext
         var cut = Render<Inventory>();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        // Deliver the keystroke (seam rescheduled) before disposing, so a late
-        // posted handler cannot race the disposal's cancellation
-        // (bug-webtests-full-suite-flakes-under-load).
         var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
             () => cut.Find("input[placeholder='Buscar por nombre o código...']").Input("manzanas"),
             () => cut.Instance.SearchDebounceTaskForTests,
             known: cut.Instance.SearchDebounceTaskForTests);
-        // Dispose before the quiet period completes; the pending delay must cancel.
-        // Disposed directly on the component (cut.Dispose tears down the renderer)
-        // so the page's IDisposable.Dispose is what runs here.
         cut.Instance.Dispose();
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
 
-        // Harden against the async-continuation race (same rationale as the rapid
-        // keystrokes test): await the debounce task to quiescence instead of a bare
-        // Task.Yield. RunDebouncedSearchLoadAsync swallows the expected
-        // OperationCanceledException, so this completes normally whether the delay
-        // was cancelled or (regression) allowed to run.
         var debounceTask = await seam.AwaitSeam();
 
         Assert.True(debounceTask.IsCompleted);
         Assert.Equal(0, CountProductCalls("manzanas"));
     }
 
-    // Number of GetProductsAsync invocations carrying an exact search term.
     private int CountProductCalls(string searchTerm) =>
         _productService.Invocations.Count(i =>
             i.Method.Name == nameof(IProductService.GetProductsAsync)

@@ -18,19 +18,12 @@
 
 @if (isLoading)
 {
-    @* Initial load (or retry) in flight: neutral loading state, never a
-       failure state (bug-misleading-failure-states). An unauthenticated boot
-       stays here until the layout guard redirects to /login
-       (task-dashboard-probe-401). *@
     <div data-testid="dashboard-loading" class="flex items-center justify-center h-64">
         <LoadingSpinner />
     </div>
 }
 else if (statsLoadError != null)
 {
-    @* Exception path (request threw — network down, transport error):
-       recoverable error copy with "Reintentar" re-running LoadStatsAsync,
-       instead of the old silent catch that left the spinner up forever. *@
     <div data-testid="dashboard-load-error">
         <EmptyState Icon="error" Title="Error de carga" Description="@statsLoadError">
             <button type="button" data-testid="dashboard-retry"
@@ -43,11 +36,6 @@ else if (statsLoadError != null)
 }
 else if (statsLoadFailed)
 {
-    @* QueryResult-failure path (bug-misleading-failure-states): a QueryResult
-       failure — e.g. a 500/403 the query cache surfaces after its retries are
-       exhausted — carries no exception, so it also used to leave the spinner
-       up forever. Same shared EmptyState primitive as the Orders recoverable
-       error state names the failure and offers "Reintentar". *@
     <div data-testid="dashboard-load-failed">
         <EmptyState Icon="error" Title="Error de carga" Description="No se pudieron cargar las métricas del panel. Intentá de nuevo más tarde.">
             <button type="button" data-testid="dashboard-retry"
@@ -91,12 +79,6 @@ else if (stats != null)
                         <span class="material-symbols-outlined text-[20px]">sync</span>
                     </div>
                     @{
-                        // One documented rounding rule for value and change alike
-                        // (task-dashboard-hardcoded-metric-badge): invariant, one
-                        // fraction digit. Direction (arrow + color) is read off the
-                        // FORMATTED sign — a change that rounds to zero renders
-                        // unsigned and neutral, so the glyph can never contradict
-                        // the number shown.
                         var changeText = Formatting.FormatTurnoverChange(stats.TurnoverRateChange);
                         var changeTrend = changeText.StartsWith('+') ? "up"
                             : changeText.StartsWith('-') ? "down"
@@ -275,7 +257,6 @@ else if (stats != null)
                 </div>
             }
 
-<!-- Stock by Category -->
             <div class="bg-surface-container-lowest rounded-2xl shadow-md overflow-hidden flex flex-col transition-all duration-300">
                 <div class="p-4 lg:p-8 border-b border-outline-variant/20">
                     <h2 class="text-lg font-bold font-headline text-on-surface flex items-center gap-2">
@@ -288,7 +269,6 @@ else if (stats != null)
                 </div>
             </div>
 
-            <!-- Recent Movements -->
             <div class="bg-surface-container-lowest rounded-2xl shadow-md overflow-hidden flex flex-col transition-all duration-300 lg:col-span-2">
                 <div class="p-4 lg:p-8 border-b border-outline-variant/20">
                     <h2 class="text-lg font-bold font-headline text-on-surface flex items-center gap-2">
@@ -377,20 +357,9 @@ else if (stats != null)
 </div>
 
 @code {
-    // 973 S2b follow-up: the restock deep-link opens the inventory stock editor,
-    // which S2b suppresses in read-only states — hide the affordance instead of
-    // leaving a silent no-op. API StoreAccessGate remains the source of truth.
     private bool CanMutateCatalog => StoreAccess.CanMutateCatalog;
 
     private DashboardStatsResponse? stats;
-    // Load-state channels (bug-misleading-failure-states), same split as Orders:
-    // statsLoadError is the exception path (the request threw), statsLoadFailed
-    // the QueryResult failure path (the query cache surfaces an exhausted fetch
-    // as IsError with no exception). Both gate the spinner off — a failed load
-    // must never spin forever — and both render "Reintentar" re-running
-    // LoadStatsAsync. isLoading starts true so the unauthenticated boot keeps
-    // the neutral loading state until the layout guard redirects (the boot
-    // probe itself is authenticated-only, task-dashboard-probe-401).
     private bool isLoading = true;
     private string? statsLoadError;
     private bool statsLoadFailed;
@@ -407,25 +376,12 @@ else if (stats != null)
     protected override async Task OnInitializedAsync()
     {
         await ResolveDisplayZoneAsync();
-        // Boot probe is authenticated-only (task-dashboard-probe-401, same guard
-        // pattern as bug-unauthenticated-boot-probes-emit-401s-in-the-console /
-        // PR #560): a direct unauthenticated URL mounts this page before the
-        // layout guard redirects to /login, and the authed stats call could only
-        // ever answer 401 — console noise that masked real errors. Program.cs
-        // awaits IAuthState.InitializeAsync before the first render, so the flag
-        // is settled at probe time: an authenticated boot still probes exactly
-        // as before. ResolveDisplayZoneAsync stays unguarded — on a guest boot
-        // StoreSettingsService throws before HTTP (no session), so it makes no
-        // doomed call of its own.
         if (AuthState.IsAuthenticated)
         {
             await LoadStatsAsync();
         }
     }
 
-    // The stats load (initial boot and the failure states' "Reintentar"): both
-    // failure channels are recorded instead of swallowed, so a failed load can
-    // never read as "still loading" (the old silent catch left the spinner up).
     private async Task LoadStatsAsync()
     {
         isLoading = true;
@@ -446,13 +402,9 @@ else if (stats != null)
 
         if (result.IsLoading)
         {
-            // A still-loading envelope keeps the neutral spinner up — that is
-            // genuinely "loading", never failure copy.
             return;
         }
 
-        // A success envelope without stats cannot render a dashboard; classing
-        // it as a failure keeps every branch honest (no dead "else").
         statsLoadFailed = result.IsError || result.Data is null;
         stats = result.Data;
         isLoading = false;
@@ -467,7 +419,6 @@ else if (stats != null)
         }
         catch
         {
-            // Zone resolution failure: Format falls back to the service default (UTC).
         }
     }
 

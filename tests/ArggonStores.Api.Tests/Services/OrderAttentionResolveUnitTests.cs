@@ -11,7 +11,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-// #758: Manager-facing attention flag (resolve, staff mapping, hub event, single-query reload).
 public class OrderAttentionResolveUnitTests
 {
     private static readonly Guid StoreId = Guid.NewGuid();
@@ -112,7 +111,6 @@ public class OrderAttentionResolveUnitTests
         await Assert.ThrowsAsync<OrderNotFoundException>(() => h.Service.ResolveAttentionAsync(order.Id, otherStore, Guid.NewGuid(), order.AttentionReason, order.AttentionRaisedAt!.Value));
 
         Assert.True(order.NeedsAttention);
-        // P3-1: the store predicate is part of the lock; the unscoped lock is never taken.
         h.Orders.Verify(r => r.LockStatusForUpdateInStoreAsync(order.Id, otherStore, It.IsAny<CancellationToken>()), Times.Once);
         h.Orders.Verify(r => r.LockStatusForUpdateAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         h.Orders.Verify(r => r.GetWithItemsAndTransactionsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -144,7 +142,6 @@ public class OrderAttentionResolveUnitTests
         Assert.Equal("DoubleCharge", dto.AttentionReason);
         Assert.Equal(["111", "222"], dto.Payments.Select(p => p.PaymentId));
         Assert.Equal(20000m, dto.Payments[1].Amount);
-        // Single query (#758 AC): loaded with Items and PaymentTransactions together.
         h.Orders.Verify(r => r.GetWithItemsAndTransactionsAsync(order.Id, It.IsAny<CancellationToken>()), Times.Once);
         h.Orders.Verify(r => r.GetWithItemsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -162,7 +159,6 @@ public class OrderAttentionResolveUnitTests
 
         Assert.Equal(OrderAttentionReason.RefundRequired, order.AttentionReason);
         h.Publisher.Verify(p => p.PublishAsync(StoreId, order.Id, "Cancelled", It.IsAny<CancellationToken>()), Times.Once);
-        // Inside the transaction delegate the order is reloaded with exactly one query.
         h.Orders.Verify(r => r.GetWithItemsAndTransactionsAsync(order.Id, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -172,7 +168,6 @@ public class OrderAttentionResolveUnitTests
         var order = BuildOrder(EcommerceOrderStatus.Cancelled, PaymentStatus.Pending);
         order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow.AddMinutes(-5), "pref-1"));
         var h = new Harness(order);
-        // Loaded as Cancelled, but another writer moved it before the FOR UPDATE lock.
         h.Orders.Setup(r => r.LockStatusForUpdateAsync(order.Id, order.StoreId, It.IsAny<CancellationToken>())).ReturnsAsync(EcommerceOrderStatus.PendingPayment);
 
         await Assert.ThrowsAsync<OrderConcurrencyException>(
@@ -203,7 +198,6 @@ public class OrderAttentionResolveUnitTests
     [Fact]
     public async Task Resolve_ReasonEscalatedSinceDisplayed_Throws409_FlagKept()
     {
-        // #790 P2-1: the Manager saw RefundRequired; a DoubleCharge replaced it before the click.
         var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
         var seenAt = DateTime.UtcNow.AddMinutes(-10);
         order.RaiseAttention(OrderAttentionReason.RefundRequired, seenAt);
@@ -223,7 +217,6 @@ public class OrderAttentionResolveUnitTests
     [Fact]
     public async Task Resolve_SameReasonReRaisedSinceDisplayed_Throws409()
     {
-        // Same reason, but a later raise (resolved and raised again) has a newer AttentionRaisedAt.
         var order = BuildOrder(EcommerceOrderStatus.Cancelled, PaymentStatus.Paid);
         var seenAt = DateTime.UtcNow.AddMinutes(-10);
         order.RaiseAttention(OrderAttentionReason.RefundRequired, seenAt);
@@ -241,7 +234,6 @@ public class OrderAttentionResolveUnitTests
     [Fact]
     public async Task Resolve_RaisedAtMatchesAtMicrosecondPrecision_Succeeds()
     {
-        // The client echoes what Postgres stored (microseconds); sub-microsecond ticks must not 409.
         var order = BuildOrder(EcommerceOrderStatus.Cancelled, PaymentStatus.Paid);
         var raised = new DateTime(2026, 10, 23, 15, 0, 0, DateTimeKind.Utc).AddTicks(1234567);
         order.RaiseAttention(OrderAttentionReason.RefundRequired, raised);
@@ -256,7 +248,6 @@ public class OrderAttentionResolveUnitTests
     [Fact]
     public async Task GetOrderByToken_CustomerJson_HasNoPaymentOrAttentionFields()
     {
-        // #790 P3-3: the anonymous order-by-token response never carries staff-only fields.
         var order = BuildOrder(EcommerceOrderStatus.Cancelled, PaymentStatus.Paid);
         AddPaidRow(order, "111");
         AddPaidRow(order, "222");
@@ -275,7 +266,6 @@ public class OrderAttentionResolveUnitTests
     [Fact]
     public void CustomerOrderDto_Json_HasNoPaymentOrAttentionFields()
     {
-        // The signed-in customer's order history uses its own DTO; it must never grow staff fields.
         var names = typeof(ArggonStores.Shared.Account.CustomerOrderDto).GetProperties()
             .Select(p => p.Name)
             .Concat(typeof(ArggonStores.Shared.Account.CustomerOrderDto).GetProperties()
@@ -343,7 +333,6 @@ public class OrderAttentionResolveUnitTests
             Assert.DoesNotContain($"\"{key}\"", json, StringComparison.OrdinalIgnoreCase);
         }
 
-        // Match the payment ids as JSON values only: timestamps can contain "111"/"222" (flaky otherwise).
         foreach (var id in new[] { "111", "222" })
         {
             Assert.DoesNotContain($"\"{id}\"", json);

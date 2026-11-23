@@ -57,8 +57,6 @@ public class WebhookEventProcessingServiceTests
         serviceProvider
             .Setup(p => p.GetService(typeof(IWebhookEventProcessor)))
             .Returns(processor.Object);
-        // Shared TenantContext across mock scopes is fine for unit tests: each RunAs/RunAsPlatform
-        // is disposed before the next (Architect M1 uses one real scope per event in production).
         serviceProvider
             .Setup(p => p.GetService(typeof(ITenantContext)))
             .Returns(new TenantContext(NullLogger<TenantContext>.Instance));
@@ -255,7 +253,6 @@ public class WebhookEventProcessingServiceTests
     [Fact]
     public async Task ProcessPendingBatchAsync_CreatesNewDiScopePerClaimedEvent()
     {
-        // Architect M1: claim scope + one scope per event + purge scope (retentionCheckInterval = 0).
         var repository = new Mock<IWebhookEventRepository>();
         var processor = new Mock<IWebhookEventProcessor>();
         processor
@@ -301,7 +298,6 @@ public class WebhookEventProcessingServiceTests
 
         await service.ProcessPendingBatchAsync(CancellationToken.None);
 
-        // claim + 2 events + purge
         Assert.Equal(4, createCount);
         processor.Verify(p => p.ProcessAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
     }

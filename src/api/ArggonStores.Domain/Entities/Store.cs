@@ -50,8 +50,6 @@ public class Store
     public double? Longitude { get; private set; }
     public string Subdomain { get; private set; } = string.Empty;
 
-    // Fiscal identity printed on the receipt (RG 1415 Anexo II issuer data). All
-    // optional: the POS ticket is non-fiscal and stores fill these in when ready.
     public string? Cuit { get; private set; }
     public string? LegalName { get; private set; }
     public IvaCondition? IvaCondition { get; private set; }
@@ -59,47 +57,30 @@ public class Store
     public DateOnly? ActivityStartDate { get; private set; }
     public bool IsActive { get; private set; }
 
-    /// <summary>
-    /// Source of truth for #1003 purge gate (design-1003 Medium #2). Indexed.
-    /// When true, candidate selection and mid-job gates must skip this store.
-    /// </summary>
     public bool LegalHold { get; private set; }
 
     public LegalHoldReasonCode? LegalHoldReasonCode { get; private set; }
-    /// <summary>Platform subject id / system — no email.</summary>
     public Guid? LegalHoldSetBy { get; private set; }
     public DateTime? LegalHoldSetAt { get; private set; }
 
-    /// <summary>Who cleared the hold (platform subject id). Kept across re-set until next clear.</summary>
     public Guid? LegalHoldClearedBy { get; private set; }
     public DateTime? LegalHoldClearedAt { get; private set; }
-    /// <summary>Reason for clear — no PII; max 128. Null while hold is active.</summary>
     public string? LegalHoldClearReason { get; private set; }
 
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
-    // #974 receptor (task-974-receptor-doc-required): the receptor billing profile for the
-    // platform subscription Factura C. Separate from the ticket fiscal data above (Cuit /
-    // IvaCondition print on the non-fiscal POS receipt) — Designer SPEC D4. Only written through
-    // the receptor profile API (optimistic concurrency on ReceptorProfileVersion).
 
-    /// <summary>Receptor condition key (<c>ReceptorDocRules</c> key), null until saved.</summary>
     public string? ReceptorConditionKey { get; private set; }
 
-    /// <summary>ARCA <c>CondicionIVAReceptorId</c> resolved at save time; the worker re-resolves at issue time.</summary>
     public int? ReceptorCondicionIvaId { get; private set; }
 
-    /// <summary>WSFEv1 DocTipo derived from the condition at save time (80 CUIT / 96 DNI …).</summary>
     public int? ReceptorDocTipo { get; private set; }
 
-    /// <summary>Bare digits (CUIT 11, DNI 7–8 by default).</summary>
     public string? ReceptorDocNro { get; private set; }
 
-    /// <summary>Nombre o razón social as declared in ARCA (1–200 chars).</summary>
     public string? ReceptorName { get; private set; }
 
-    /// <summary>Optimistic concurrency token for the receptor profile PUT (0 = never saved).</summary>
     public int ReceptorProfileVersion { get; private set; }
 
     public DateTime? ReceptorUpdatedAt { get; private set; }
@@ -174,10 +155,6 @@ public class Store
         UpdatedAt = DateTime.UtcNow;
     }
 
-    /// <summary>
-    /// Sets the fiscal identity. Each argument follows the Update convention:
-    /// null leaves the field unchanged, an empty string clears it.
-    /// </summary>
     public void UpdateFiscalData(
         string? cuit,
         string? legalName,
@@ -226,11 +203,6 @@ public class Store
         UpdatedAt = DateTime.UtcNow;
     }
 
-    /// <summary>
-    /// #974 receptor: replaces the receptor billing profile and bumps
-    /// <see cref="ReceptorProfileVersion"/>. Callers validate the condition against the live
-    /// condition source first (the API is authoritative); this guards only shape invariants.
-    /// </summary>
     public void SetReceptorProfile(
         string conditionKey,
         int condicionIvaId,
@@ -267,11 +239,6 @@ public class Store
         UpdatedAt = DateTime.UtcNow;
     }
 
-    /// <summary>
-    /// Places a legal hold that blocks the 90-day operational purge (#1003).
-    /// Overwrites Set* provenance; clears Cleared* so the row reflects an active hold.
-    /// Caller must persist the returned <see cref="StoreLegalHoldEvent"/>.
-    /// </summary>
     public StoreLegalHoldEvent SetLegalHold(LegalHoldReasonCode reasonCode, Guid setBy, DateTime utcNow)
     {
         if (setBy == Guid.Empty)
@@ -287,10 +254,6 @@ public class Store
         return StoreLegalHoldEvent.ForSet(Id, reasonCode, setBy, LegalHoldSetAt.Value);
     }
 
-    /// <summary>
-    /// Clears the legal hold so purge eligibility can resume. Keeps Set* provenance;
-    /// records ClearedBy/At/Reason. Caller must persist the returned event.
-    /// </summary>
     public StoreLegalHoldEvent ClearLegalHold(Guid clearedBy, string reason, DateTime utcNow)
     {
         if (clearedBy == Guid.Empty)
@@ -305,7 +268,6 @@ public class Store
         var priorReason = LegalHoldReasonCode;
         var at = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
         LegalHold = false;
-        // Keep Set* and ReasonCode — last set provenance stays attributable.
         LegalHoldClearedBy = clearedBy;
         LegalHoldClearedAt = at;
         LegalHoldClearReason = reason.Trim();

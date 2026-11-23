@@ -7,22 +7,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// The <c>AddCategorySiblingNameUniqueIndex</c> migration must be applicable to a
-/// database that already carries duplicate sibling rows (the race window this task
-/// closes could have created them): the merge must preserve every product and child
-/// relationship, keep one deterministic keeper per duplicate group, and leave the
-/// index enforcing sibling-name uniqueness afterwards. Runs the migrations in two
-/// stages against a dedicated database — up to the migration <em>before</em> the
-/// index, seeds duplicates, then migrates to latest.
-/// </summary>
 public class CategorySiblingNameUniqueIndexMigrationTests : IAsyncLifetime
 {
     private const string IndexMigrationSuffix = "AddCategorySiblingNameUniqueIndex";
     private const string DatabaseName = "category_sibling_name_migration_tests";
 
-    // Guids chosen so the byte-order minimum of each duplicate group is explicit:
-    // the merge keeper must be the lowest Id (…a < …c, …001 < …002).
     private static readonly Guid _legacyRootAId = Guid.Parse("10000000-0000-0000-0000-00000000000a");
     private static readonly Guid _legacyRootCId = Guid.Parse("10000000-0000-0000-0000-00000000000c");
     private static readonly Guid _oldChildUnderAId = Guid.Parse("20000000-0000-0000-0000-000000000001");
@@ -43,13 +32,10 @@ public class CategorySiblingNameUniqueIndexMigrationTests : IAsyncLifetime
             await using var context = CreateContext();
             await context.Database.EnsureDeletedAsync();
 
-            // Stage 1: everything up to (but excluding) the migration under test.
             await context.Database.MigrateAsync(GetMigrationBeforeIndex(context));
 
             await SeedDuplicateSiblingsAsync();
 
-            // Stage 2: the migration under test — merge pre-existing duplicate siblings,
-            // then create the unique expression index.
             await context.Database.MigrateAsync();
         }
         catch
@@ -79,8 +65,6 @@ public class CategorySiblingNameUniqueIndexMigrationTests : IAsyncLifetime
 
         var categories = await context.Categories.AsNoTracking().ToListAsync();
 
-        // "Legacy"/"legacy" roots collapse into the lowest Id; the untouched sibling
-        // and the surviving "Old" child remain.
         Assert.Equal(3, categories.Count);
 
         var legacy = Assert.Single(categories, c => c.Name.Equals("Legacy", StringComparison.OrdinalIgnoreCase));
@@ -98,16 +82,12 @@ public class CategorySiblingNameUniqueIndexMigrationTests : IAsyncLifetime
             .ToListAsync();
 
         Assert.Equal(2, products.Count);
-        // The deleted duplicate child's product follows the surviving child.
         Assert.All(products, p => Assert.Equal(_oldChildUnderAId, p.CategoryId));
     }
 
     [Fact]
     public async Task Merge_CollapsesChildrenThatBecomeSiblingsAfterTheirParentsMerge()
     {
-        // "Old" existed once under each duplicate "Legacy" root — different parents, so
-        // not duplicates before the merge. Merging the roots makes them siblings, and
-        // the merge loop must resolve that next-generation group too.
         await using var context = CreateContext();
 
         var olds = await context.Categories.AsNoTracking()
@@ -157,9 +137,6 @@ public class CategorySiblingNameUniqueIndexMigrationTests : IAsyncLifetime
 
     private async Task SeedDuplicateSiblingsAsync()
     {
-        // Raw SQL, not the EF model: the schema here is the one *before* the
-        // migration under test, so columns added by later migrations (for
-        // example Products/Categories."OwnerStoreId") do not exist yet.
         await using var context = CreateContext();
 
         var now = DateTime.UtcNow;

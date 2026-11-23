@@ -1,10 +1,6 @@
 # arggon:generated template="gitignore"
-# Worktree runtime environment written by `arggon start --worktree`
-# (spec worktree-env-contract-016): per-worktree identity and state/cache
-# dirs. Machine state — never commit it.
 .arggon.env
 
-# .NET
 bin/
 obj/
 .build-output/
@@ -13,46 +9,35 @@ obj/
 .vs/
 *.lscache
 
-# Node.js
 node_modules/
 dist/
 .env
 
-# IDE / OS
 .vscode/
 .DS_Store
 
-# Playwright
 .playwright-mcp/
 .playwright/cli.config.json
 *.Identifier
 .playwright-cli/
 
-# Git worktrees
 .worktrees/
 
-# SDD scratch workspace
 .superpowers/
 
-# JetBrains Rider
 .idea/
 *.sln.DotSettings.user
 
-# Logs
 *.log
 
-# Test results
 TestResults/
 coverage/
 
-# EF migrations backup
 MigrationBackup/
 
-# ARCA/fiscal client certificates: supplied via Key Vault or mounted files, never committed.
 *.p12
 *.pfx
 
-# ZCode session-local artifacts (harness checkers under .zcode/harness/checks stay tracked)
 .zcode/config.json
 .zcode/harness/.policy-shown
 .zcode/harness/friction.jsonl

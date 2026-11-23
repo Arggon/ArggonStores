@@ -4,14 +4,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <inheritdoc />
     public partial class AddWebhookRequeueGuards : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // #844 convention: WebhookEvents is written by every webhook; never queue behind
-            // a long lock (ADD COLUMN with a constant default is metadata-only on PG 11+).
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
             migrationBuilder.AddColumn<string>(
@@ -36,7 +32,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 defaultValue: false);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropColumn(

@@ -17,12 +17,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// #926: GET /api/stores/subdomain/{subdomain} must not return another tenant's fiscal
-/// fields, and must not reveal whether a subdomain exists / is inactive / is billing-
-/// suspended (uniform 404). Own-store staff still get full <see cref="StoreDto"/>;
-/// anonymous public reads stay on GET /api/public/stores/{subdomain}.
-/// </summary>
 public class StoresControllerSubdomainFiscalTests
     : IClassFixture<PostgreSqlDatabaseFixture<StoresControllerSubdomainFiscalTests>>, IAsyncLifetime
 {
@@ -58,7 +52,6 @@ public class StoresControllerSubdomainFiscalTests
 
     public async Task InitializeAsync()
     {
-        // Billing on so Suspended is a real access state (IsActive can stay true).
         _factory = _fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(
             _fixture.ConnectionString,
             new Dictionary<string, string?>
@@ -151,8 +144,6 @@ public class StoresControllerSubdomainFiscalTests
     [Fact]
     public async Task GetBySubdomain_OwnSuspendedStoreStaff_Returns200_NotStatusOracleForOthers()
     {
-        // Own staff of a billing-Suspended (still IsActive) store may read meta (StoreMetaRead
-        // via CanUseBilling). Cross-tenant probes of the same subdomain stay 404 above.
         using var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", StoreSuspendedId));
@@ -183,10 +174,8 @@ public class StoresControllerSubdomainFiscalTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
-        // Truly private fiscal fields never leak to the anonymous payload.
         Assert.DoesNotContain("grossIncomeNumber", body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("ivaCondition", body, StringComparison.OrdinalIgnoreCase);
-        // No other store's identity may leak on this anonymous payload.
         Assert.DoesNotContain(StoreInactiveCuit, body, StringComparison.Ordinal);
         Assert.DoesNotContain(StoreSuspendedCuit, body, StringComparison.Ordinal);
         Assert.DoesNotContain("Store A Fiscal", body, StringComparison.OrdinalIgnoreCase);
@@ -196,8 +185,6 @@ public class StoresControllerSubdomainFiscalTests
         Assert.Equal(StoreBId, store.Id);
         Assert.Equal(StoreBSubdomain, store.Subdomain);
         Assert.False(string.IsNullOrWhiteSpace(store.Name));
-        // Consumer e-commerce gates (Ley 24.240 art. 4): the SELLER's own legal name and CUIT
-        // are public identity on the anonymous payload (no other store's, ever).
         Assert.Equal(StoreBLegalName, store.LegalName);
         Assert.Equal(StoreBCuit, store.Cuit);
     }
@@ -205,7 +192,6 @@ public class StoresControllerSubdomainFiscalTests
     [Fact]
     public async Task GetBySubdomain_MixedCaseSubdomain_OwnStore_Returns200()
     {
-        // DB stores lowercase; lookup must Normalize so mixed-case is not a false 404.
         var response = await _storeBStaff.GetAsync($"/api/stores/subdomain/{StoreBSubdomain.ToUpperInvariant()}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -244,8 +230,6 @@ public class StoresControllerSubdomainFiscalTests
         Assert.Equal(StoreBSubdomain, b.Subdomain);
 
         var upperBody = await upper.Content.ReadAsStringAsync();
-        // The seller's own CUIT is now public identity on the anonymous payload (Ley 24.240
-        // art. 4); the mixed-case path must return the exact same store payload.
         Assert.Contains(StoreBCuit, upperBody, StringComparison.Ordinal);
         Assert.Contains(StoreBLegalName, upperBody, StringComparison.OrdinalIgnoreCase);
     }
@@ -298,8 +282,6 @@ public class StoresControllerSubdomainFiscalTests
 
         ctx.Stores.AddRange(storeA, storeB, storeInactive, storeSuspended);
 
-        // Active trials for A/B so the gate is Full; Suspended for the suspended store
-        // (IsActive remains true — the status oracle case Architect called out).
         ctx.StoreSubscriptions.Add(StoreSubscription.CreateTrial(StoreAId, now, SubscriptionPlan.SeedIds.B0));
         ctx.StoreSubscriptions.Add(StoreSubscription.CreateTrial(StoreBId, now, SubscriptionPlan.SeedIds.B0));
         var suspendedSub = StoreSubscription.CreateTrial(StoreSuspendedId, now, SubscriptionPlan.SeedIds.B0);

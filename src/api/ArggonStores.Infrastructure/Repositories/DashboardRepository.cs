@@ -15,9 +15,6 @@ public class DashboardRepository : IDashboardRepository
         _context = context;
     }
 
-    // Turnover windows arrive as final UTC instants from the caller
-    // (DashboardService): anchored at store-local midnights when the store has
-    // a configured timezone, otherwise the rolling now−30d/−60d instants.
     public async Task<DashboardStatsQueryResult> GetDashboardStatsAsync(Guid? storeId, DashboardTurnoverPeriodsUtc turnoverPeriods, CancellationToken cancellationToken = default)
     {
         IQueryable<StoreInventory> inventoryQuery = _context.StoreInventories.AsNoTracking();

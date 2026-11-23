@@ -4,21 +4,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #973 Slice 4 / Data: expand-only partial index
-    /// <c>IX_StoreSubscriptions_LifecycleSweep</c> on (<c>Status</c>, <c>TrialEndsAt</c>)
-    /// WHERE Status IN (Trial, Awaiting, PastDue, ReadOnly, Suspended), built
-    /// <c>CONCURRENTLY</c> (non-transactional) with lock_timeout 5s / 0 for CREATE,
-    /// INVALID leftover rename+drop, and post-create validity assert. Reversible Down
-    /// via <c>DROP INDEX CONCURRENTLY</c>. Snapshot/model already declare the index;
-    /// this Up must not use transactional <c>CreateIndex</c>.
-    /// </summary>
     public partial class AddStoreSubscriptionsLifecycleSweepIndex : Migration
     {
         private const string IndexName = "IX_StoreSubscriptions_LifecycleSweep";
         private const long AdvisoryLockKey = 7591080;
 
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
@@ -102,7 +92,6 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql(

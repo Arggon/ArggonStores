@@ -15,10 +15,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// #1064b: Manager can read own store's accepted Merchant Agreement text;
-/// cross-store reads get uniform 404 (#926); anonymous 401; Cashier 403.
-/// </summary>
 public class AgreementAcceptanceEndpointsTests
     : IClassFixture<PostgreSqlDatabaseFixture<AgreementAcceptanceEndpointsTests>>, IAsyncLifetime
 {

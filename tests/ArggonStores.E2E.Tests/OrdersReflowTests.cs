@@ -9,13 +9,6 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-// Regression coverage for #804 (Pedidos at 200% text): at 360 and 412px phone viewports
-// with 200% text, /inventory/orders must reflow without a horizontal page scroll
-// (WCAG 1.4.10), and the "Marcar como Pagado" button and the "Pagada" status pill must
-// pass axe color-contrast (WCAG 1.4.3). 200% text is simulated by doubling the root
-// font size, as in StoreSettingsReflowTests. The seeder creates no storefront orders,
-// so each test seeds its own through the anonymous storefront API (same path as
-// KeyboardEnterActivationTests).
 [Trait("Category", "E2E")]
 public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -41,20 +34,11 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
             "() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
         Assert.True(overflow <= 0, $"Pedidos scrolls sideways by {overflow}px at {width}px with 200% text.");
 
-        // #843: documentElement alone hides overflow that the manager shell contains:
-        // `main` is the scroll container (overflow-auto), so a pill wider than the card
-        // only scrolls `main` sideways. Measure that internal overflow too.
         var mainOverflow = await Page.EvaluateAsync<int>(
             "() => { const main = document.querySelector('main'); return main ? main.scrollWidth - main.clientWidth : 0; }");
         Assert.True(mainOverflow <= 0, $"Pedidos' main scroll container overflows sideways by {mainOverflow}px at {width}px with 200% text.");
     }
 
-    // #843 designer gate: the reflow check above seeds a plain order, so the "Reembolso
-    // pendiente" attention pill (the widest single item in the phone card) never rendered
-    // and its 52px overflow past the card only scrolled `main` internally. Render an
-    // attention order (one shared seed for every case, see SeedAttentionOrderAsync) and
-    // assert the badge really renders, stays inside its card and leaves both scroll
-    // containers clean at 200% text.
     [Theory]
     [InlineData(360)]
     [InlineData(412)]
@@ -93,10 +77,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         Assert.True(overflow[2] <= 0, $"The attention badge paints {overflow[2]}px past its order card at {width}px with 200% text.");
     }
 
-    // #843 designer gate: the desktop table keeps one-line pills, so the Estado column has
-    // to be wide enough for the 124px status pill and the 142px attention badge (w-[10rem]
-    // = 136px of content). At w-[7rem]/88px they painted 42px past the cell border into the
-    // Pago and Total columns. Measure the real rects at lg and xl, with 100% and 200% text.
     [Theory]
     [InlineData(1024, 100)]
     [InlineData(1024, 200)]
@@ -140,8 +120,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         Assert.True(worst <= 0, $"A Pedidos status/attention pill paints {worst}px past its Estado cell at {width}px with {textScalePercent}% text.");
     }
 
-    // #824 QA P2: the order modal's header pushed the close button past the dialog's
-    // right edge at 360px with 200% text, and the dialog scrolled sideways.
     [Theory]
     [InlineData(360)]
     [InlineData(412)]
@@ -172,7 +150,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
             "() => document.documentElement.scrollWidth - document.documentElement.clientWidth");
         Assert.True(pageOverflow <= 0, $"Pedidos scrolls sideways by {pageOverflow}px with the modal open at {width}px.");
 
-        // The close button must sit fully inside the viewport and the dialog, and stay a 44px target.
         var close = dialog.GetByRole(AriaRole.Button, new() { Name = "Cerrar", Exact = true });
         await Expect(close).ToBeVisibleAsync(new() { Timeout = timeout });
         var box = await close.EvaluateAsync<double[]>(
@@ -200,7 +177,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         await Expect(markPaid.First).ToBeVisibleAsync(new() { Timeout = timeout });
 
         await markPaid.First.ClickAsync();
-        // One seeded order is now Paid (Pagada pill); the other still shows the button.
         await Expect(table.GetByText("Pagada", new() { Exact = true }).First)
             .ToBeVisibleAsync(new() { Timeout = timeout });
         await Expect(markPaid.First).ToBeVisibleAsync(new() { Timeout = timeout });
@@ -208,8 +184,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         AssertNoContrastViolations(await table.RunAxe(ContrastOnly), "the orders table");
     }
 
-    // Phone layout: the card actions ("Marcar como Pagado" on a pending order,
-    // "Completar" on a paid one) must pass color-contrast too.
     [Fact]
     public async Task Orders_PhoneMarkPaidAndCompletarButtons_PassColorContrast()
     {
@@ -230,7 +204,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
             .ToBeVisibleAsync(new() { Timeout = timeout });
         await Expect(markPaid.First).ToBeVisibleAsync(new() { Timeout = timeout });
 
-        // Scan the card list (the parent of the order items), not the page shell.
         var list = Page.Locator("[data-testid^='order-item-']").First.Locator("xpath=..");
         AssertNoContrastViolations(await list.RunAxe(ContrastOnly), "the phone order cards");
     }
@@ -250,13 +223,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
                 offenders.SelectMany(v => v.Nodes).Select(n => $"  {n.Html}")));
     }
 
-    // #843 e2e: order creation is rate limited at 10 requests / 60 s per client IP
-    // (RateLimiting:Order in appsettings.Development.json). These seed calls used to send no
-    // X-Forwarded-For, so they shared the suite-wide loopback partition: this class already
-    // creates 8 orders in the tests above and the attention theories added 6 more, so the
-    // 11th+ creation answered 429 and failed the e2e job. Every seed request now carries
-    // this test's own partition (the one the browser route uses), and the order POST retries
-    // per Retry-After in case a partition is ever shared.
     private async Task<Guid> SeedOrderViaApiAsync()
     {
         var accessToken = await LoginForAccessTokenAsync();
@@ -326,13 +292,8 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         }
     }
 
-    // Only the staff list request carries page/pageSize: not /attention-count and not
-    // /orders/{id}, so the regex matches exactly the payload the badge reads.
     private static readonly Regex OrdersListUrl = new(@"/api/storefront/orders\?page=\d+", RegexOptions.Compiled);
 
-    // #843 e2e: one seeded order serves every attention case. The attention state is a
-    // route payload, not per-case DB state, and the six cases of the two attention theories
-    // must not each create an order — that is what exhausted the Order policy budget above.
     private static readonly SemaphoreSlim AttentionSeedLock = new(1, 1);
     private static string? _attentionListPayload;
 
@@ -360,14 +321,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         }));
     }
 
-    // #843 designer gate: the reflow tests need a real attention order on screen, but
-    // attention is only raised by the MercadoPago reversal webhook — no staff/customer API
-    // can seed it. So: seed a normal order, fetch the real staff-list payload from the API,
-    // flag that order RefundRequired, and serve the modified DTO to the WASM app through
-    // the same route-interception seam this suite uses for failure injection
-    // (PlaywrightPageTestBase.ArmRouteAbortAsync). The card renders the real
-    // OrderAttentionDisplay badge from the real DTO shape, so only the state injection is
-    // synthetic — never the markup or the CSS under test.
     private async Task<string> BuildAttentionListPayloadAsync()
     {
         var orderId = await SeedOrderViaApiAsync();
@@ -397,7 +350,6 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
         return root.ToJsonString();
     }
 
-    // Per-call X-Forwarded-For partition plus 429 retry, same as KeyboardEnterActivationTests.
     private async Task<string> LoginForAccessTokenAsync()
     {
         var forwardedFor = $"10.0.0.{Random.Shared.Next(2, 255)}";

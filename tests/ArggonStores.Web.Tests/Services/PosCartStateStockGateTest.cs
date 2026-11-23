@@ -10,17 +10,6 @@ using Microsoft.JSInterop.Infrastructure;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// The stock gate that owns every POS add (bug-pos-quick-add-bypasses-stock-gate,
-/// spec <c>pos-stock-validation-081</c>). Before this change the rule lived only at
-/// the call sites, so <see cref="PosCartState.AddItem"/> — reached by the quick-add
-/// hotkeys, which carry no local check — accepted an out-of-stock add silently. These
-/// tests pin the rule at the level that owns it: the state container.
-/// </summary>
-/// <remarks>
-/// Deterministic: no sleeps or polling. Persistence is debounced, so the storage
-/// assertions advance the fake clock instead of waiting.
-/// </remarks>
 public class PosCartStateStockGateTest
 {
     private readonly FakeLocalStorageModule _localStorage = new();
@@ -44,8 +33,6 @@ public class PosCartStateStockGateTest
     private static ProductDto Weight(decimal stock, Guid? id = null)
         => CatalogTestFixtures.MakeProduct(id, unitType: "Weight", price: 5m, taxRate: 0.21m, stock: stock);
 
-    // Seeds the in-memory cart directly (the same reflection seam CartStateTest uses
-    // for crafted-localStorage lines) to stand in for a cart restored from storage.
     private void SetItems(List<CartItem> items)
     {
         typeof(CartStateBase<CartItem>)
@@ -86,7 +73,6 @@ public class PosCartStateStockGateTest
         var single = Assert.Single(_cartState.Items);
         Assert.Equal(2, single.Quantity);
 
-        // The cart now reserves the whole stock: nothing sellable is left.
         Assert.Equal(CartAddOutcome.OutOfStock, await _cartState.AddItem(product));
         Assert.Equal(2, single.Quantity);
     }
@@ -98,8 +84,6 @@ public class PosCartStateStockGateTest
 
         Assert.Equal(CartAddOutcome.Added, await _cartState.AddItem(product, 0.6m));
 
-        // Spec pos-stock-validation-081: a merge beyond the stock is clamped to it,
-        // not refused — only a fully reserved product has nothing sellable left.
         Assert.Equal(CartAddOutcome.Added, await _cartState.AddItem(product, 0.6m));
         var single = Assert.Single(_cartState.Items);
         Assert.Equal(1m, single.Weight);
@@ -108,9 +92,6 @@ public class PosCartStateStockGateTest
         Assert.Equal(1m, single.Weight);
     }
 
-    // Unchanged spec behaviour (pos-stock-validation-081, "New weight line clamped to
-    // available stock"): a weight add beyond the available stock is still clamped to
-    // it, not refused — the gate only refuses when nothing at all is sellable.
     [Fact]
     public async Task AddItem_WeightAboveStock_IsStillClampedToStock_AndReportedAsAdded()
     {
@@ -123,9 +104,6 @@ public class PosCartStateStockGateTest
         Assert.Equal(0.5m, single.Weight);
     }
 
-    // The line restored from localStorage already reserves more than the store has.
-    // Re-adding the product must not grow it any further — that was the reachable
-    // bypass through the quick-add hotkeys (it used to be silently accepted).
     [Fact]
     public async Task AddItem_RestoredLineAboveStock_CannotKeepGrowing()
     {
@@ -164,8 +142,6 @@ public class PosCartStateStockGateTest
         Assert.Equal(3m, _cartState.Items[0].Weight);
     }
 
-    // A refused add is a no-op, not a silent clamp: no line, no state notification
-    // (nothing for the UI to re-render) and no localStorage write.
     [Fact]
     public async Task AddItem_Refused_MutatesNothing_PersistsNothing_AndRaisesNoChange()
     {
@@ -183,9 +159,6 @@ public class PosCartStateStockGateTest
         Assert.Single(_localStorage.SetItemWrites);
     }
 
-    // The saturating add in the merge path is still reachable: a line below its cap
-    // that is asked for an enormous quantity saturates at int.MaxValue instead of
-    // overflowing (crafted-localStorage class of bug-issue-48).
     [Fact]
     public async Task AddItem_Merge_WithMaxIntQuantity_SaturatesAtIntMaxValue()
     {
@@ -205,15 +178,7 @@ public class PosCartStateStockGateTest
         Assert.Equal(int.MaxValue, _cartState.Items[0].Quantity);
     }
 
-    // ── Refused add corrects a stale snapshot (bug-pos-cart-stepper-cap-above-stock) ──
 
-    // The + stepper's cap is max(line quantity, stock snapshot). A restored line whose
-    // snapshot went stale-high (persisted when the store held more stock) advertised a
-    // cap far above what the server accepts — and since the gate began refusing
-    // fully-reserved adds, the merge path that used to refresh the snapshot can no
-    // longer reach it. The refusal is the one moment fresh stock data exists inside the
-    // cart state, so it records it: quantity untouched (the line stays editable and
-    // removable), but the cap recomputes and the + stepper disables at the quantity.
     [Fact]
     public async Task AddItem_RefusedUnitRestoredLine_RefreshesStaleSnapshot_AndCapsAtQuantity()
     {
@@ -235,8 +200,6 @@ public class PosCartStateStockGateTest
         Assert.Equal(2m, line.Stock);
         Assert.Equal(5m, _cartState.GetStockCap(line));
 
-        // The refreshed cap bounds the stepper and the typed input: no growth past the
-        // line's current quantity, downward edits still work.
         await _cartState.UpdateQuantity(0, 6);
         Assert.Equal(5, line.Quantity);
         await _cartState.UpdateQuantity(0, 3);
@@ -268,10 +231,6 @@ public class PosCartStateStockGateTest
         Assert.Equal(3m, line.Weight);
     }
 
-    // The refresh is itself a bounded mutation: it persists and notifies exactly once
-    // when the snapshot actually moved, and a second refusal with nothing left to
-    // correct is the pinned no-op (no write, no OnChange) — the stale-high snapshot
-    // cannot oscillate or re-notify.
     [Fact]
     public async Task AddItem_Refused_RefreshesSnapshotOnce_ThenIsNoOpAgain()
     {
@@ -303,12 +262,7 @@ public class PosCartStateStockGateTest
         Assert.Single(_localStorage.SetItemWrites);
     }
 
-    // ── Cap semantics for a line above its own snapshot (state level) ──
 
-    // A restored line already above its stock snapshot keeps its CURRENT quantity as
-    // the cap: the + stepper must not increment further, while the line stays editable
-    // downward. (The weight-side twin is GetStockCap_WeightItem_WeightAboveStock_
-    // ReturnsWeight in CartStateTest.)
     [Fact]
     public void GetStockCap_UnitItem_QuantityAboveStockSnapshot_ReturnsQuantity()
     {
@@ -332,14 +286,7 @@ public class PosCartStateStockGateTest
         Assert.Equal(3, _cartState.Items[0].Quantity);
     }
 
-    // ── Public refresh seam for the up-front refusal paths (task-snapshot-refresh-upfront-paths) ──
 
-    // The blocked search row, the scanner's up-front gate and the add-item modal's
-    // availability check refuse BEFORE AddItem, so #539's refusal-refresh could not
-    // reach a line whose snapshot had gone stale — the stale cap survived every
-    // refusal. They hold freshly fetched stock, so they hand it to the public
-    // RefreshStockSnapshot, which applies the same core as the refused add. Same
-    // contract, same pinned semantics, one owner.
 
     [Fact]
     public async Task RefreshStockSnapshot_UnitLine_RefreshesStaleSnapshot_AndCapsAtQuantity()
@@ -358,11 +305,8 @@ public class PosCartStateStockGateTest
 
         var line = _cartState.Items[0];
         Assert.Equal(2m, line.Stock);
-        // Quantity, membership and money are untouched — only the snapshot moves.
         Assert.Equal(5, line.Quantity);
         Assert.Equal(50m, line.LineTotal);
-        // The editing cap recomputes to the line's quantity: no growth past it,
-        // downward edits still work.
         Assert.Equal(5m, _cartState.GetStockCap(line));
         await _cartState.UpdateQuantity(0, 6);
         Assert.Equal(5, line.Quantity);
@@ -394,8 +338,6 @@ public class PosCartStateStockGateTest
         Assert.Equal(3m, line.Weight);
     }
 
-    // Only the addressed product's line converges; a sibling line with its own
-    // (even equally stale) snapshot keeps it until its own product is refreshed.
     [Fact]
     public async Task RefreshStockSnapshot_LeavesOtherProductsLinesUntouched()
     {
@@ -421,7 +363,6 @@ public class PosCartStateStockGateTest
         Assert.Equal(2m, _cartState.Items[1].Stock);
     }
 
-    // No line for the product: the pinned no-op — nothing notifies, nothing persists.
     [Fact]
     public async Task RefreshStockSnapshot_NoLineForProduct_IsNoOp()
     {
@@ -437,8 +378,6 @@ public class PosCartStateStockGateTest
         Assert.Single(_localStorage.SetItemWrites);
     }
 
-    // A snapshot that is already fresh is the pinned no-op: no OnChange, no
-    // localStorage write — repeated up-front refusals cannot oscillate or re-notify.
     [Fact]
     public async Task RefreshStockSnapshot_AlreadyFresh_IsNoOp()
     {
@@ -463,9 +402,6 @@ public class PosCartStateStockGateTest
         Assert.Empty(_localStorage.SetItemWrites);
     }
 
-    // A real correction persists and notifies exactly once, and a second refresh
-    // with nothing left to correct is the pinned no-op — the state-level twin of
-    // AddItem_Refused_RefreshesSnapshotOnce_ThenIsNoOpAgain.
     [Fact]
     public async Task RefreshStockSnapshot_RefreshesOnce_ThenIsNoOp()
     {

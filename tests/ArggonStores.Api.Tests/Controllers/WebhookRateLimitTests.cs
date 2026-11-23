@@ -11,13 +11,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Rate limiting on the anonymous MercadoPago webhook endpoint
-/// (task-decide-rate-limiting-for-mercadopago-webhook-endpoint): one deliberately
-/// generous sliding-window budget per client IP, so legitimate MercadoPago
-/// re-deliveries are never rejected while floods get 429 (the provider re-delivers
-/// later). Signature validation remains the primary defense and is orthogonal.
-/// </summary>
 public class WebhookRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<WebhookRateLimitTests>>, IAsyncLifetime
 {
     private const string TestWebhookSecret = "webhook_rate_limit_secret_key_123";
@@ -28,9 +21,6 @@ public class WebhookRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Web
 
     private static readonly Guid StoreId = Guid.Parse("cccccccc-1111-1111-1111-111111111111");
 
-    // Matches PublicReadRateLimitTests: the permit limit is overridden to 2 so the
-    // third request from the same partition exceeds the threshold (production
-    // default is a generous 100 per 60-second sliding window).
     private const int PermitLimit = 2;
 
     public WebhookRateLimitTests(PostgreSqlDatabaseFixture<WebhookRateLimitTests> fixture)
@@ -67,8 +57,6 @@ public class WebhookRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Web
     [Fact]
     public async Task Webhook_LegitimateRetries_StaysWithinBudget_Returns200()
     {
-        // A burst of legitimate re-deliveries for the same payment stays under the
-        // generous budget: every delivery is accepted (200), none is rate limited.
         for (var i = 0; i < PermitLimit; i++)
         {
             var response = await SendSignedWebhookAsync("203.0.113.50", paymentId: "9001");
@@ -101,7 +89,6 @@ public class WebhookRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Web
     [Fact]
     public async Task Webhook_RateLimit_PartitionsByClientIp()
     {
-        // Exhaust the webhook budget for one client IP.
         for (var i = 0; i <= PermitLimit; i++)
         {
             var response = await SendSignedWebhookAsync("203.0.113.52", paymentId: $"9003-{i}");
@@ -115,12 +102,9 @@ public class WebhookRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Web
             }
         }
 
-        // A different client IP gets its own partition: its legitimate delivery
-        // is still accepted.
         var otherIpResponse = await SendSignedWebhookAsync("203.0.113.53", paymentId: "9004");
         Assert.Equal(HttpStatusCode.OK, otherIpResponse.StatusCode);
 
-        // The exhausted partition is still limited.
         var sameIpResponse = await SendSignedWebhookAsync("203.0.113.52", paymentId: "9005");
         Assert.Equal(HttpStatusCode.TooManyRequests, sameIpResponse.StatusCode);
     }

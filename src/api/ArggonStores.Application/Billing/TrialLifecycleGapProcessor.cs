@@ -7,14 +7,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing;
 
-/// <summary>
-/// Per-store gap policy (#973 Slice 4 + PD1 PastDue clocks). Domain transitions append
-/// <see cref="StoreSubscriptionEvent"/>; this processor persists them and invalidates the
-/// access cache. Never calls Mercado Pago ports. Never flips <c>Store.IsActive</c>.
-/// Retention on both paths is <c>SuspendedSince + RetentionDays</c> (90 after suspension —
-/// Gonzalo policy via Agent Lead, design-972 §7.5 / Legal D5). Path clocks branch on
-/// durable <see cref="StoreSubscription.GraceKind"/> (never timestamp inference).
-/// </summary>
 public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
 {
     private readonly BillingOptions _options;
@@ -51,11 +43,9 @@ public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
 
         var changed = false;
 
-        // Reminder stubs only while still on Trial (before end-of-trial transition).
         if (sub.Status == SubscriptionStatus.Trial)
             changed |= await TryEmitTrialRemindersAsync(sub, nowUtc, cancellationToken);
 
-        // Catch-up: apply every due clock in order within one tick.
         if (sub.Status == SubscriptionStatus.Trial && nowUtc >= sub.TrialEndsAt)
         {
             var evt = sub.EnterAwaitingPaymentMethodEndOfTrial(nowUtc);
@@ -97,8 +87,6 @@ public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
             }
         }
 
-        // Retention: both paths cancel at SuspendedSince + 90 (not GraceStartedAt).
-        // Policy: Gonzalo via Agent Lead; design-972 §7.5 / Legal D5.
         if (sub.Status == SubscriptionStatus.Suspended
             && sub.SuspendedSince is { } suspendedSince
             && sub.GraceKind is { } retentionKind)
@@ -123,7 +111,6 @@ public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
         }
         catch (DbUpdateConcurrencyException ex)
         {
-            // Overlapping webhook / another tick won xmin; next hourly sweep retries.
             _logger.LogWarning(
                 ex,
                 "Trial lifecycle gap concurrency conflict for store {StoreId}; next sweep will retry",
@@ -150,8 +137,6 @@ public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
             if (day <= 0)
                 continue;
 
-            // Inclusive window: fire once when now is within [TrialEndsAt - day, TrialEndsAt)
-            // and at/after the day boundary (now >= TrialEndsAt - day).
             if (nowUtc >= sub.TrialEndsAt)
                 continue;
             if (nowUtc < sub.TrialEndsAt.AddDays(-day))
@@ -165,9 +150,6 @@ public sealed class TrialLifecycleGapProcessor : ITrialLifecycleGapProcessor
                 _ => $"trial-reminder-{day}d",
             };
 
-            // #1005: check-then-insert has no unique on (StoreSubscriptionId, Reason). Fine for
-            // single-instance reminder stubs; add a partial unique (or upsert) before real email
-            // so two sweep instances cannot double-send.
             if (await _subscriptions.HasEventWithReasonAsync(sub.Id, reason, cancellationToken))
                 continue;
 

@@ -16,10 +16,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Billing.Preapproval;
 
-/// <summary>
-/// #1264 / Reviewer M1+M2 — live <see cref="PlatformMercadoPagoClient.GetPreapprovalAsync"/>
-/// mapping through a stub <see cref="HttpMessageHandler"/> (not the sandbox fake).
-/// </summary>
 public class PlatformMercadoPagoClientGetTests
 {
     private const string PreapprovalId = "preapproval-unit-1";
@@ -119,8 +115,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task GetPreapprovalAsync_Http200JsonNull_ReturnsInvalid()
     {
-        // mercadopago-sdk 2.11.0 ParseResponse NREs on a 200 JSON-null body.
-        // Map that to Invalid (mp_unavailable at the cancel endpoint); never finalize.
         var handler = new StubHandler(HttpStatusCode.OK, "null");
         var sut = CreateSut(handler);
 
@@ -235,7 +229,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task CancelPreapprovalAsync_WrappedPutTimeout_ThrowsUpstream()
     {
-        // PUT itself times out (SDK wraps as MercadoPagoException); no GET recovery.
         var handler = new StubHandler((_, _) => throw new TaskCanceledException("HTTP timeout"));
         var sut = CreateSut(handler);
 
@@ -281,8 +274,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task CancelPreapprovalAsync_Http200JsonNull_ThrowsUpstream()
     {
-        // mercadopago-sdk 2.11.0 ParseResponse NREs on a 200 JSON-null body.
-        // Same mapping as GET Invalid: 502 / mp_unavailable; never fake a successful cancel.
         var handler = new StubHandler(HttpStatusCode.OK, "null");
         var sut = CreateSut(handler);
 
@@ -361,7 +352,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task RefundPaymentAsync_ListRefundsHttp400_ReturnsUnknown_WithoutPost()
     {
-        // Any list-refunds status that does not prove "no refunds" fails closed.
         var handler = new RefundStubHandler(
             listRefundsStatus: HttpStatusCode.BadRequest,
             listRefundsBody: """{"message":"bad request","status":400}""");
@@ -470,7 +460,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task RefundPaymentAsync_ListRefundsEmptyBody_ReturnsUnknown_WithoutPost()
     {
-        // SDK 2.11.0 deserializes a 200 empty body to null without throwing.
         var handler = new RefundStubHandler(
             listRefundsStatus: HttpStatusCode.OK,
             listRefundsBody: "");
@@ -487,7 +476,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task RefundPaymentAsync_ListRefundsNullBody_ReturnsUnknown_WithoutPost()
     {
-        // SDK 2.11.0 ParseResponse NREs on a 200 JSON-null body (same quirk as GET).
         var handler = new RefundStubHandler(
             listRefundsStatus: HttpStatusCode.OK,
             listRefundsBody: "null");
@@ -504,7 +492,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task RefundPaymentAsync_ListRefundsItemWithNullAmount_ReturnsUnknown_WithoutPost()
     {
-        // A malformed item must not under-count and proceed to POST.
         var handler = new RefundStubHandler(
             listRefundsStatus: HttpStatusCode.OK,
             listRefundsBody: """[{"id":11,"payment_id":123456789,"amount":40,"status":"approved"},{"id":12,"payment_id":123456789,"status":"approved"}]""");
@@ -521,7 +508,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task RefundPaymentAsync_ListRefundsItemMissingAmount_ReturnsUnknown_WithoutPost()
     {
-        // Security P2 #1281 repro: a 200 approved row with no amount must not POST.
         var handler = new RefundStubHandler(
             listRefundsStatus: HttpStatusCode.OK,
             listRefundsBody: """[{"id":11,"payment_id":123456789,"status":"approved"}]""");
@@ -556,7 +542,6 @@ public class PlatformMercadoPagoClientGetTests
     [Fact]
     public async Task RefundPaymentAsync_ListRefundsRejectedRow_IsExcluded_AndMayPost()
     {
-        // Rejected/cancelled rows are not proof of a refunded amount; only approved/in-flight count.
         var handler = new RefundStubHandler(
             listRefundsStatus: HttpStatusCode.OK,
             listRefundsBody: """[{"id":11,"payment_id":123456789,"amount":100,"status":"rejected"}]""",
@@ -738,7 +723,6 @@ public class PlatformMercadoPagoClientGetTests
         Assert.Equal(PlatformRefundAmountGuard.InFlightUnknownErrorCode, firstResult.ErrorCode);
         Assert.Equal(0, first.RefundPosts);
 
-        // Next attempt: the in-flight row was rejected, so the remainder (the full charge) may POST.
         var second = new RefundStubHandler(
             listRefundsStatus: HttpStatusCode.OK,
             listRefundsBody: """[{"id":11,"payment_id":123456789,"amount":100,"status":"rejected"}]""",
@@ -995,9 +979,6 @@ public class PlatformMercadoPagoClientGetTests
         }
     }
 
-    /// <summary>
-    /// Wraps <see cref="DefaultHttpClient"/> but forces zero retries so 5xx/429 tests stay fast.
-    /// </summary>
     private sealed class NoRetrySdkHttp : IHttpClient
     {
         private readonly DefaultHttpClient _inner;
@@ -1012,10 +993,6 @@ public class PlatformMercadoPagoClientGetTests
             _inner.SendAsync(request, new DefaultRetryStrategy(0), cancellationToken);
     }
 
-    /// <summary>
-    /// Routes authorized-payment GET, list-refunds GET, and refund POST for refund-client tests.
-    /// Authorized-payment GET is 404 so ResolveRefundablePaymentIdAsync falls through to the numeric id.
-    /// </summary>
     private sealed class RefundStubHandler : HttpMessageHandler
     {
         private readonly HttpStatusCode _authorizedStatus;

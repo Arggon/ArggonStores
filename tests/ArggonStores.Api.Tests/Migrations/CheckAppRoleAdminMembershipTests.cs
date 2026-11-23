@@ -9,22 +9,9 @@ using CheckAppRoleCluster = ArggonStores.Tests.Common.IsolatedPostgreSqlCluster<
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>Roles are cluster-wide: these tests change <c>arggon_app</c>'s memberships, so they run alone.</summary>
 [CollectionDefinition(nameof(CheckAppRoleAdminMembershipTests), DisableParallelization = true)]
 public class CheckAppRoleAdminMembershipCollection;
 
-/// <summary>
-/// Release plan R-D1 / G-1 (Security's narrow rule). On PG16+ a non-superuser migrator that runs
-/// AddAppDbRole's <c>CREATE ROLE arggon_app</c> becomes an ADMIN-only member
-/// (admin_option=t, inherit_option=f, set_option=f). <c>scripts/db/check-app-role.sql</c> accepts
-/// exactly one such member and only when it is the role passed as <c>-v migrator=</c>; every other
-/// shape fails (psql exit 3). The membership is reproduced here with
-/// <c>GRANT arggon_app TO … WITH ADMIN TRUE, INHERIT FALSE, SET FALSE</c> (same catalog row), and
-/// the script runs through the real <c>psql</c> in the shared PG16 container.
-/// The script's version gate is <c>server_version_num &gt;= 160000</c> (PG16+), not 15:
-/// <c>inherit_option</c> and <c>set_option</c> exist only on PG16+. On PG &lt; 16 the exemption
-/// block does not run and every member is walked (fail closed).
-/// </summary>
 [Collection(nameof(CheckAppRoleAdminMembershipTests))]
 public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSqlClusterLease<CheckAppRoleClusterKey>>
 {
@@ -143,8 +130,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
     [Fact]
     public async Task ExemptMigrator_IsNotAnAppRole_ButANonAdminMigratorMemberIsStillWalked()
     {
-        // The exemption covers only the ADMIN-only row. A migrator that is a plain (inherit) member
-        // is an app role and is checked as one (here: CREATEROLE is an elevated attribute).
         var db = await DatabaseAsync();
         var mig = NewRole("mig");
         await WithRolesAsync(db, [mig], $"ALTER ROLE {mig} CREATEROLE; GRANT arggon_app TO {mig};", async () =>
@@ -167,10 +152,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
     [InlineData("INHERIT FALSE, SET TRUE")]
     public async Task MigratorAdminOnly_PlusInheritOrSetRowFromAnotherGrantor_VoidsExemption(string options)
     {
-        // check-app-role.sql:127 — PG16 allows one membership row per grantor. An extra inherit/set
-        // row for the same migrator voids the exemption, so the migrator is walked as an app role.
-        // The second grantor is given ADMIN only long enough to make the grant, then reduced to a
-        // plain member so the "exactly one ADMIN member" check does not fire first.
         var db = await DatabaseAsync();
         var mig = NewRole("mig");
         var grantor = NewRole("gr");
@@ -192,7 +173,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
     [Fact]
     public async Task HyphenatedMigratorName_AdminOnly_Passes()
     {
-        // Prod migrator is github-actions-arggonstores. Pin the psql -v path with a hyphenated name.
         var db = await DatabaseAsync();
         var mig = $"car-mig-{Guid.NewGuid():N}"[..20];
         await WithRolesAsync(db, [mig], $"GRANT arggon_app TO {QuoteIdent(mig)} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;", async () =>
@@ -205,7 +185,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
         });
     }
 
-    /// <summary>Same contract as the other psql gates: the script sets ON_ERROR_STOP itself.</summary>
     [Fact]
     public async Task Script_SetsOnErrorStopItself()
     {
@@ -218,13 +197,7 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
         });
     }
 
-    // ---- R-D2 / G-2: temporary SECURITY DEFINER owner exception (Security, release plan §9 b-prime) ----
 
-    /// <summary>
-    /// The exact identity of every SECURITY DEFINER function the migrations create, as
-    /// <c>p.oid::regprocedure</c> text with <c>search_path=pg_catalog</c>. Same list as the script's
-    /// <c>v_rd2_helpers</c>.
-    /// </summary>
     private static readonly string[] RD2Helpers =
     [
         "public.platform_subscription_credit_note_attempts_purge_expired(uuid,date,integer)",
@@ -265,7 +238,7 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
     public async Task RD2_TenHelpersOwnedByLoginMigrator_Pass_WithExemptNotices()
     {
         var db = await DatabaseAsync();
-        var mig = $"car-mig-{Guid.NewGuid():N}"[..20]; // hyphenated like github-actions-arggonstores
+        var mig = $"car-mig-{Guid.NewGuid():N}"[..20];
         await WithRolesAsync(db, [mig], "", () => WithDefinerOwnersAsync(db, mig, null, async () =>
         {
             var (exit, output) = await RunCheckAsync(db, $"-v migrator={mig}");
@@ -327,8 +300,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
     [Fact]
     public async Task RD2_SuperuserOwner_FailsOutsideCi_EvenAsMigrator()
     {
-        // P3 is kept: a superuser DEFINER owner fails outside CI. The check runs as a
-        // non-superuser (as in prod) and without arggon.check_ci.
         var db = await DatabaseAsync();
         var sup = NewRole("sup");
         var checker = NewRole("chk");
@@ -344,7 +315,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
     [Fact]
     public async Task RD2_LoginMigratorOwner_PassesAsNonSuperuserOutsideCi()
     {
-        // The prod shape: non-superuser session, no arggon.check_ci, LOGIN migrator owns the 10.
         var db = await DatabaseAsync();
         var mig = NewRole("mig");
         var checker = NewRole("chk");
@@ -481,11 +451,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
         }));
     }
 
-    /// <summary>
-    /// Reassigns the 10 DEFINER helpers to <paramref name="owner"/> (purge_authorization_mint to
-    /// <paramref name="mintOwner"/> when given), then always back to postgres so the shared DB and
-    /// DROP ROLE are unaffected.
-    /// </summary>
     private static async Task WithDefinerOwnersAsync(string db, string owner, string? mintOwner, Func<Task> body)
     {
         await using var conn = await OpenAsync(db);
@@ -521,23 +486,20 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
 
     internal static string StripPsqlPreamble(string script)
     {
-        const string begin = "-- psql-preamble:begin";
-        const string end = "-- psql-preamble:end";
-        var b = script.IndexOf(begin, StringComparison.Ordinal);
-        var e = script.IndexOf(end, StringComparison.Ordinal);
-        if (b < 0 || e < b)
+        const string body = "DO $$";
+        var i = script.IndexOf(body, StringComparison.Ordinal);
+        if (i < 0)
         {
-            throw new InvalidOperationException("check-app-role.sql psql preamble markers not found");
+            throw new InvalidOperationException("check-app-role.sql DO block not found");
         }
 
-        return script[..b] + script[(e + end.Length)..];
+        return script[i..];
     }
 
     private static string NewRole(string prefix) => $"car_{prefix}_{Guid.NewGuid():N}"[..20];
 
     private static string QuoteIdent(string name) => "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
-    // Matches Postgres quote_ident for the names these tests create (unquoted if [a-z_][a-z0-9_]*).
     private static string PgQuoteIdent(string name) =>
         System.Text.RegularExpressions.Regex.IsMatch(name, "^[a-z_][a-z0-9_]*$") ? name : QuoteIdent(name);
 
@@ -556,10 +518,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
         }
         finally
         {
-            // REVOKE without GRANTED BY only drops the current user's grants. A second grantor
-            // (the :127 case) leaves a row that would block DROP ROLE, so revoke every pair first,
-            // then drop. Drop must be a second pass: dropping inside the revoke loop makes the
-            // next iteration's GRANTED BY <dropped role> fail with 42704 (role does not exist).
             foreach (var member in roles)
             {
                 foreach (var grantor in roles)
@@ -609,9 +567,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
         var container = CheckAppRoleCluster.Container;
         var path = $"/tmp/{Guid.NewGuid():N}-check-app-role.sql";
         await container.CopyAsync(await File.ReadAllBytesAsync(ScriptPath()), path);
-        // No -v ON_ERROR_STOP here: the script must set it itself.
-        // Isolated cluster (#1290): no arggon_app member logins from other test classes, so the strict
-        // DEFINER EXECUTE rule runs with nothing accepted, as on prod before PR-B.
         var cmd = $"psql -U '{user}' -d {db} -X {(ci ? Ci : "")} {vars} -f {path}";
         var result = await container.ExecAsync(["sh", "-c", cmd]);
         return (result.ExitCode ?? -1, new StringBuilder(result.Stdout).Append(result.Stderr).ToString());
@@ -631,7 +586,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
         await cmd.ExecuteNonQueryAsync();
     }
 
-    /// <summary>Cleanup must not throw 42704 (undefined_object / role does not exist) and mask the test result.</summary>
     private static async Task TryExecAsync(NpgsqlConnection conn, string sql)
     {
         try

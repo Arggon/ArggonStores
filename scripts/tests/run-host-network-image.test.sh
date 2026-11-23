@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Behaviour tests for the sibling-image derivation in scripts/ci/run-host-network.sh
-# (task-ci-bake-the-chromium-deps-into-the-e2e-sibling-image). Hermetic: fake docker on
-# PATH, no real containers. Run from anywhere:
-#   scripts/tests/run-host-network-image.test.sh      # optional arg: repo root
+
+
+
+
 set -uo pipefail
 
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
@@ -60,7 +60,7 @@ ok() { pass=$((pass + 1)); echo "ok   $1"; }
 ko() { fail=$((fail + 1)); echo "FAIL $1"; }
 reset() { : >"$DOCKER_LOG"; rm -f "$BUILT_TAG"; }
 
-# 1. No derived image yet -> builds it once, then runs the sibling from the derived tag.
+
 reset; unset IMAGE_EXISTS BUILD_FAILS
 out="$(bash "$script" true 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && ok "runs when the derived image has to be built" || { ko "runs (rc=$rc)"; echo "$out"; }
@@ -68,20 +68,20 @@ grep -q '^build ' "$DOCKER_LOG" && ok "builds the derived image when missing" ||
 grep -q 'host-network-sibling.Dockerfile' "$DOCKER_LOG" && ok "build uses the committed Dockerfile" || ko "build uses the committed Dockerfile"
 grep -q 'run .*ado-agent-arggon:1-e2ev1' "$DOCKER_LOG" && ok "sibling runs from the derived tag" || { ko "sibling runs from the derived tag"; grep '^run ' "$DOCKER_LOG"; }
 
-# 2. Derived image already present -> no build, sibling from the derived tag.
+
 reset; export IMAGE_EXISTS='ado-agent-arggon:1-e2ev1'
 out="$(bash "$script" true 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && ! grep -q '^build ' "$DOCKER_LOG" && grep -q 'run .*ado-agent-arggon:1-e2ev1' "$DOCKER_LOG" \
   && ok "reuses a cached derived image (no rebuild)" || { ko "reuses a cached derived image"; grep '^build \|^run ' "$DOCKER_LOG"; echo "$out"; }
 
-# 3. Build failure -> falls back to the agent image (fail-safe, still runs).
+
 reset; unset IMAGE_EXISTS; export BUILD_FAILS=1
 out="$(bash "$script" true 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && grep -q 'run .*ado-agent-arggon:1 ' "$DOCKER_LOG" && ! grep -q 'run .*e2ev1' "$DOCKER_LOG" \
   && ok "build failure falls back to the agent image" || { ko "build failure falls back to the agent image"; grep '^run ' "$DOCKER_LOG"; echo "$out"; }
 grep -q 'could not build' <<<"$out" && ok "fallback is reported in the log" || ko "fallback is reported in the log"
 
-# 4. The Dockerfile is committed and pins the base image through an ARG.
+
 grep -q '^ARG BASE_IMAGE' "$root/scripts/ci/host-network-sibling.Dockerfile" \
   && grep -q '^FROM ${BASE_IMAGE}' "$root/scripts/ci/host-network-sibling.Dockerfile" \
   && ok "Dockerfile derives from the agent image via ARG BASE_IMAGE" || ko "Dockerfile derives from ARG BASE_IMAGE"

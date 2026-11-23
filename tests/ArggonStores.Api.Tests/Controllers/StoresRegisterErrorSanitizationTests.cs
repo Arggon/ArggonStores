@@ -13,15 +13,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Security regression tests (task-api-endurecer-register-con-errores-tipados):
-/// the anonymous store-registration endpoint must never echo internal exception
-/// messages. Known validation failures surface only the service's curated client-safe
-/// copy as typed result errors; any unexpected exception is contained by the global
-/// exception handler's generic 500 body. Regression for the former
-/// `catch (DomainValidationException) return BadRequest(ex.Message)` pattern, where a
-/// future throw with internal detail would have leaked to anonymous clients.
-/// </summary>
 public class StoresRegisterErrorSanitizationTests
     : IClassFixture<PostgreSqlDatabaseFixture<StoresRegisterErrorSanitizationTests>>
 {
@@ -120,11 +111,6 @@ public class StoresRegisterErrorSanitizationTests
         AcceptDpa = true,
     };
 
-    /// <summary>
-    /// Replaces IStoreService with a stub whose RegisterAsync throws with an
-    /// internal-looking message, simulating a future uncurated throw behind the
-    /// anonymous endpoint.
-    /// </summary>
     private async Task<WebApplicationFactory<Program>> CreateFactoryWithThrowingServiceAsync()
     {
         await _fixture.ResetDatabaseAsync();

@@ -3,10 +3,6 @@ using ArggonStores.Shared.Billing;
 
 namespace ArggonStores.Tests.Build;
 
-/// <summary>
-/// #1276: arrepentimiento refund counters are exported only if ServiceDefaults
-/// registers the shared meter name.
-/// </summary>
 public class ArrepentimientoRefundMeterRegistrationTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(

@@ -8,10 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-/// <summary>
-/// #745 / 976c R3 — drive <see cref="RequestSelfServiceCancelHandler"/> against the
-/// harness fake MP + in-memory request log / ledger (no live MP, #1090 style).
-/// </summary>
 public sealed class BillingSandboxSelfServiceCancel
 {
     private readonly BillingSandboxHarness _harness;
@@ -273,7 +269,6 @@ public sealed class BillingSandboxSelfServiceCancel
             int take,
             CancellationToken cancellationToken = default)
         {
-            // Pending = no Delivered delivery row; sandbox has none, so DueByAt alone.
             var q = Items.Where(c => c.DueByAt <= nowUtc);
             if (afterId is { } after)
                 q = q.Where(c => c.Id > after);
@@ -334,7 +329,6 @@ public sealed class BillingSandboxSelfServiceCancel
 
 public static class BillingSandboxHarnessSelfServiceCancelExtensions
 {
-    /// <summary>#745 / 976c R3: active paid sub + authorized fake preapproval + cancel session.</summary>
     public static async Task<(
             StoreSubscription Sub,
             PlatformPreapprovalSnapshot Preapproval,
@@ -358,7 +352,6 @@ public static class BillingSandboxHarnessSelfServiceCancelExtensions
                 IdempotencyKey: $"preapproval:{draft.ExternalReference}"),
             ct);
         var snap = harness.PlatformMp.AuthorizePreapproval(created.PreapprovalId);
-        // periodStart = harness clock so AdvanceDays(11) closes the arrepentimiento window.
         var sub = BillingSandboxFixtures.ActivePaidWithPreapproval(
             trialStart,
             created.PreapprovalId,

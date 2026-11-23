@@ -21,12 +21,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Security #724: authorize issues a one-time 60 s ticket; the anonymous start endpoint redeems
-/// it once (top-level navigation), sets the per-store <c>__Host-</c> nonce cookie first-party and
-/// redirects to MercadoPago; the anonymous callback only accepts a state it issued, once, in the
-/// browser holding that cookie. The raw store id that dev used as <c>state</c> must be rejected.
-/// </summary>
 public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoOAuthStateTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("7a240000-0000-0000-0000-000000000001");
@@ -37,9 +31,7 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
 
     private const string CallbackPath = "/api/stores/settings/mercadopago/oauth/callback";
     private const string CookiePrefix = "__Host-mp_oauth_nonce_";
-    /// <summary>Manager SPA origin used as Referer on legitimate <c>/oauth/start</c> navigations (#752).</summary>
     private const string PosOrigin = "https://pos.arggon.test";
-    /// <summary>Second allowed origin (public-origin transition: the old SWA host stays allowed).</summary>
     private const string LegacyPosOrigin = "https://legacy-pos.arggon.test";
 
     private readonly PostgreSqlDatabaseFixture<MercadoPagoOAuthStateTests> _fixture;
@@ -63,13 +55,10 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
             .Setup(s => s.HandleAuthorizationCallbackAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result.Success);
 
-        // #752: start requires Origin/Referer in Cors:AllowedOrigins. Tests send Referer: PosOrigin.
         var extra = new Dictionary<string, string?>
         {
             ["Cors:AllowAnyOrigin"] = "false",
             ["Cors:AllowedOrigins:0"] = PosOrigin,
-            // Public-origin transition (docs/runbooks/public-origin.md): AppHost emits the extra
-            // origins as Cors__AllowedOrigins__1..N.
             ["Cors:AllowedOrigins:1"] = LegacyPosOrigin
         };
         _factory = new IntegrationTestFactory(fixture.ConnectionString, extra).WithWebHostBuilder(builder =>
@@ -99,14 +88,12 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         await _factory.DisposeAsync();
     }
 
-    // ── Step 1: authorize issues a one-time ticket ─────────────────────────
 
     [Fact]
     public async Task Authorize_IssuesOpaqueTicketBoundToManagerAndStore_AndSetsNoCookie()
     {
         using var response = await SendAuthorizeAsync(StoreId);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        // Cross-site in prod: authorize must not rely on Set-Cookie.
         Assert.DoesNotContain(SetCookieHeaders(response), h => h.StartsWith(CookiePrefix, StringComparison.Ordinal));
 
         var ticket = TicketFrom(await response.Content.ReadFromJsonAsync<MercadoPagoOAuthAuthorizationUrlDto>());
@@ -126,7 +113,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         _oauthService.Verify(s => s.GetAuthorizationUrlAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // Reviewer Medium: a Manager targeting another store gets 403 and no row is created.
     [Fact]
     public async Task Authorize_ForAnotherStore_Returns403_AndCreatesNoTicket()
     {
@@ -137,7 +123,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         Assert.False(await context.MercadoPagoOAuthStates.AnyAsync());
     }
 
-    // Security P3: rate limit per Manager and store, enforced in the database.
     [Fact]
     public async Task Authorize_OverThePerManagerStoreLimit_Returns429()
     {
@@ -163,7 +148,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         AssertNonceCookieCleared(response, StoreId);
     }
 
-    // ── Step 2: start redeems the ticket, sets the cookie, redirects to MP ───
 
     [Fact]
     public async Task Start_WithValidTicket_SetsFirstPartyHostCookie_AndRedirectsToMercadoPago()
@@ -240,7 +224,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         }
     }
 
-    // Wrong Manager: the ticket's initiator is no longer an active Manager of the store.
     [Fact]
     public async Task Start_WhenInitiatorIsNoLongerActiveManager_ReturnsNull_AndBurnsTicket()
     {
@@ -260,7 +243,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     [InlineData("not-a-ticket")]
     public async Task Start_WithMissingOrForgedTicket_IsRejected(string? ticket)
     {
-        // Allowed Referer so the #752 origin gate does not mask the ticket check.
         using var response = await SendStartAsync(StoreId, ticket, referer: PosOrigin);
 
         AssertRedirect(response, "error");
@@ -287,7 +269,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         Assert.Equal(ManagerId, issued.UserId);
     }
 
-    // ── End to end with a real cookie jar (Reviewer: no hand-injected Cookie header) ──
 
     [Fact]
     public async Task FullFlow_WithBrowserCookieJar_LinksStore_UsingTheCookieTheServerSet()
@@ -304,13 +285,11 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
         var state = StateFromLocation(start);
 
-        // The callback request carries only what the cookie jar stored from the start response.
         using var callback = await browser.GetAsync($"{CallbackPath}?state={Uri.EscapeDataString(state)}&code=code-jar");
         AssertRedirect(callback, "success");
         AssertNonceCookieCleared(callback, StoreId);
         _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(StoreId, "code-jar", It.IsAny<CancellationToken>()), Times.Once);
 
-        // Another browser (empty jar) cannot complete a flow with a leaked state link.
         var ticket2 = await AuthorizeAsync(browser, StoreId);
         using var start2 = await SendStartAsync(StoreId, ticket2, client: browser);
         var state2 = StateFromLocation(start2);
@@ -325,8 +304,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(It.IsAny<Guid>(), "victim-code", It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // Reviewer Low: a flow for a second store in the same browser must not overwrite the
-    // first store's nonce cookie (cookies are named per store).
     [Fact]
     public async Task TwoStoresInOneBrowser_BothFlowsComplete()
     {
@@ -354,10 +331,7 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(OtherStoreId, "code-b", It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // ── Step 3: callback (existing cases) ───────────────────────────────────
 
-    // Reviewer High / Security #724 login CSRF: the state link replayed in a browser that
-    // does not hold the initiator's nonce cookie must not exchange the code.
     [Fact]
     public async Task Callback_WithoutNonceCookie_IsRejectedWithoutCodeExchange_AndStateIsBurned()
     {
@@ -367,13 +341,11 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         AssertRedirect(response, "error");
         AssertNonceCookieCleared(response, StoreId);
 
-        // QA: a valid state with no cookie fails closed and is burned in the database.
         await using (var context = _fixture.CreateContext())
         {
             Assert.NotNull((await context.MercadoPagoOAuthStates.SingleAsync()).ConsumedAt);
         }
 
-        // The state is burned: the right cookie afterwards does not resurrect it.
         var retry = await CallbackAsync(state, "code-1", nonce);
         AssertRedirect(retry, "error");
         _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -392,7 +364,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // A nonce from another flow (the attacker's own browser) does not match this state.
     [Fact]
     public async Task Callback_WithNonceFromAnotherFlow_IsRejected()
     {
@@ -441,7 +412,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(It.IsAny<Guid>(), "attacker-code", It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // The exact #724 repro: state=<victim storeId> with an attacker's code.
     [Fact]
     public async Task Callback_WithRawStoreIdAsState_IsRejectedWithoutCodeExchange()
     {
@@ -493,14 +463,11 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         }
     }
 
-    // Reviewer Low / Security P3-2: expired rows are purged without issuing a new ticket.
     [Fact]
     public async Task PurgeExpired_RemovesOldRows_KeepsLiveOnes()
     {
         using (var scope = _factory.Services.CreateScope())
         {
-            // Live row first: issuing also purges, so issuing the live row after the old one
-            // would purge the old row before the explicit purge below (build 197 failure).
             await NewStore(scope, TimeSpan.Zero).IssueTicketAsync(StoreId, ManagerId);
             await NewStore(scope, TimeSpan.FromDays(-3)).IssueTicketAsync(StoreId, DisabledManagerId);
         }
@@ -536,7 +503,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     }
 
 
-    // ── Security #752: Origin/Referer gate on /oauth/start ───────────────────
 
     [Fact]
     public async Task Start_WithAllowedReferer_RedirectsToMercadoPago()
@@ -626,7 +592,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         return TicketFrom(await response.Content.ReadFromJsonAsync<MercadoPagoOAuthAuthorizationUrlDto>());
     }
 
-    /// <summary>Authorize plus the real start redirect; returns the state and the cookie the server set.</summary>
     private async Task<(string State, string Nonce)> StartFlowAsync()
     {
         var ticket = await AuthorizeAsync();

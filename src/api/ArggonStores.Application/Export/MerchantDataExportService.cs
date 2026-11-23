@@ -95,7 +95,6 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
                 document.CashShifts.Count,
                 document.Staff.Count);
 
-            // Legal Q7 / design-1003 §13: set ExportCompletedAt from the #1023 export hook (#1143 DEFINER).
             await MarkExportCompletedForPurgeAsync(storeId, now, actorOid, cancellationToken).ConfigureAwait(false);
 
             return format switch
@@ -124,7 +123,6 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
 
     private async Task EnsureCanExportAsync(Guid storeId, CancellationToken cancellationToken)
     {
-        // Match design-973 slice-2: when the billing flag is off the gate is a no-op.
         if (!_billing.SubscriptionsEnabled)
             return;
 
@@ -138,20 +136,12 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
     }
 
 
-    /// <summary>
-    /// #1003b / Legal Q7: prefer export API hook over Manager ack. Creates a pending
-    /// purge-state row when the store is Suspended/Cancelled with SuspendedSince.
-    /// Re-arms when <c>SuspendedAt</c> does not match the current episode so a prior
-    /// export cannot unlock purge after reactivate → resuspend (Reviewer M2 on #1140).
-    /// </summary>
     private async Task MarkExportCompletedForPurgeAsync(
         Guid storeId,
         DateTime nowUtc,
         string actorOid,
         CancellationToken cancellationToken)
     {
-        // Episode-scoped: only Suspended/Cancelled with SuspendedSince (design-1003 Q7).
-        // Active/Trial exports must not create a purge-state row or unlock the purge gate.
         var sub = await _subscriptions.GetByStoreIdAsync(storeId, cancellationToken).ConfigureAwait(false);
         if (sub?.SuspendedSince is not { } suspendedSince)
             return;
@@ -170,10 +160,6 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
         var days = Math.Max(1, _retention.Value.OperationalPurgeDaysAfterSuspend);
         var eligibleAt = suspendedSince.AddDays(days);
 
-        // #1143: DEFINER setter (create/re-arm/first-write + PlatformAudits). ActorTid is staff (Manager JWT).
-        // Best-effort (Security / M57 / #1292): a marker failure, including 42501 after the
-        // api login loses EXECUTE, must not fail the export. The purge treats a missing
-        // marker as not exported.
         try
         {
             var result = await _purge.MarkExportCompletedAsync(

@@ -4,17 +4,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1143 Security follow-up to #1140 (+ Reviewer M1 / Security P2): arggon_app has SELECT
-    /// only on StoreOperationalPurgeStates. All writes go through migrator-owned SECURITY DEFINER
-    /// helpers (pinned search_path=pg_catalog, public; app.store_id GUC bind; EXECUTE revoked from
-    /// PUBLIC / granted only to arggon_app):
-    ///   purge_state_mark_export_completed — create/re-arm episode + first ExportCompletedAt + audit
-    ///   purge_state_ensure_pending — create Pending row for current episode (no rebind)
-    ///   purge_state_transition — status / checkpoint / ConsumedAuthorizationId transitions
-    /// INSERT null-guard trigger kept as defense (search_path pinned with pg_catalog first).
-    /// Expand-only; reversible Down restores prior table grants and drops helpers + trigger.
-    /// </summary>
     public partial class HardenExportCompletedAt1143 : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -467,7 +456,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
 
-            // Defense in depth: reject forged ExportCompletedAt on INSERT even if INSERT is re-granted.
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public."StoreOperationalPurgeStates_export_guard"()
@@ -503,7 +491,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 FOR EACH ROW EXECUTE FUNCTION public."StoreOperationalPurgeStates_export_guard"();
                 """);
 
-            // SELECT only — no INSERT/UPDATE for arggon_app (Security P2 / Reviewer M1).
             migrationBuilder.Sql(
                 """
                 DO $$

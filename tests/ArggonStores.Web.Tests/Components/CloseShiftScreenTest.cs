@@ -142,7 +142,6 @@ public class CloseShiftScreenTest : BunitContext
 
         Assert.Equal("Escape", _registeredBinding!.Key);
         Assert.Equal(100, _registeredPriority);
-        // Hidden screen must not steal Escape from other surfaces.
         Assert.False(_canExecute!());
     }
 
@@ -160,15 +159,6 @@ public class CloseShiftScreenTest : BunitContext
         Assert.False(_canExecute());
     }
 
-    // --- Dialog semantics (direct-drive of js/modalDialog.js) ------------------
-    // task-adopt-modal-dialog-in-remaining-overlays: while visible the close-shift
-    // takeover blocks the POS behind it, so it follows the ARIA APG dialog pattern
-    // through the shared js/modalDialog.js activate/deactivate protocol
-    // (ManagerLayout drawer precedent, PR #564). Escape is NOT part of this
-    // protocol: the registry binding pinned above (spec keyboard-navigation-060)
-    // stays the single Escape path — no dotNetRef, no duplicate document-level
-    // key listener. The declared-balance input focus still wins after activation,
-    // like a hosted form's primary input.
 
     [Fact]
     public async Task Shown_RendersDialogSemantics_NamedByTheHeading()
@@ -207,12 +197,6 @@ public class CloseShiftScreenTest : BunitContext
         var cut = await RenderAndShowAsync();
         cut.WaitForAssertion(() => cut.Find("input[type='number']"));
 
-        // "1,5" is not a canonical number-input value; an invariant parse with
-        // NumberStyles.Number would close the shift with a 15 balance. The unified
-        // invalid-input feedback contract (spec invalid-input-feedback-144): the
-        // raw text stays in the field, the inline role="alert" explains the
-        // rejection, the input is flagged and linked via aria-describedby, and the
-        // end-shift POST never fires.
         cut.Find("input[type='number']").Input("1,5");
         cut.FindAll("button").First(b => b.TextContent.Contains("Confirmar cierre")).Click();
 

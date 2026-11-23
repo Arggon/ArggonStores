@@ -4,11 +4,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// One subscription row per store (unique StoreId). Slice 1: Trial factory + AwaitingPaymentMethod
-/// AccessMode transitions. Slice 4: end-of-trial / PastDue gap clocks (ReadOnly / Suspended /
-/// retention). Never flip <see cref="Store.IsActive"/> for billing.
-/// </summary>
 public sealed class StoreSubscription : ITenantScoped
 {
     private StoreSubscription()
@@ -29,11 +24,6 @@ public sealed class StoreSubscription : ITenantScoped
     public string? MpCardIdLast4 { get; private set; }
     public string ExternalReference { get; private set; } = string.Empty;
     public DateTime? GraceStartedAt { get; private set; }
-    /// <summary>
-    /// Durable grace-path discriminant (EndOfTrial vs PastDue). Set when grace starts;
-    /// kept through ReadOnly / Suspended / retention; cleared on Active. Never infer at
-    /// runtime from timestamps — migration backfill is the only historical inference.
-    /// </summary>
     public SubscriptionGraceKind? GraceKind { get; private set; }
     public DateTime? ReadOnlySince { get; private set; }
     public DateTime? SuspendedSince { get; private set; }
@@ -49,15 +39,7 @@ public sealed class StoreSubscription : ITenantScoped
     public Guid? PendingPlanId { get; private set; }
     public DateTime? BandNoticeSentAt { get; private set; }
     public DateTime? BandChangeEffectiveAt { get; private set; }
-    /// <summary>
-    /// Consecutive billing cycles observed at/below a lower band (#973 Slice 5 /
-    /// <c>PARAM_BAND_DOWNGRADE_CYCLES</c>). Reset when volume returns to current/higher.
-    /// Schema add-only — flag Data on the migration.
-    /// </summary>
     public int BandDowngradeStreak { get; private set; }
-    /// <summary>
-    /// <see cref="CurrentPeriodStart"/> already counted toward <see cref="BandDowngradeStreak"/>.
-    /// </summary>
     public DateTime? BandDowngradeCountedPeriodStart { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
@@ -87,10 +69,6 @@ public sealed class StoreSubscription : ITenantScoped
         };
     }
 
-    /// <summary>
-    /// Trial ended without a payment method. Pins <see cref="GraceStartedAt"/> to
-    /// <see cref="TrialEndsAt"/> (Reviewer carry-over), not <paramref name="nowUtc"/>.
-    /// </summary>
     public StoreSubscriptionEvent EnterAwaitingPaymentMethodEndOfTrial(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -112,11 +90,6 @@ public sealed class StoreSubscription : ITenantScoped
             nowUtc);
     }
 
-    /// <summary>
-    /// Paid-cycle first decline / recycling entry (PD2). Pins
-    /// <see cref="GraceStartedAt"/> and sets <see cref="GraceKind"/> to PastDue.
-    /// GraceKind is kept through later ReadOnly / Suspended / retention.
-    /// </summary>
     public StoreSubscriptionEvent EnterPastDue(DateTime graceStartedAt, DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -139,10 +112,6 @@ public sealed class StoreSubscription : ITenantScoped
             nowUtc);
     }
 
-    /// <summary>
-    /// Re-subscribe / Suspended catch-up path: BillingOnly, no GraceDays full-access clock.
-    /// ADR-0011 allowlist: only from Suspended or Cancelled.
-    /// </summary>
     public void EnterAwaitingPaymentMethodBillingOnly(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -155,27 +124,18 @@ public sealed class StoreSubscription : ITenantScoped
         Touch(nowUtc);
     }
 
-    /// <summary>
-    /// Clears AccessMode when leaving AwaitingPaymentMethod (e.g. verified charge → Active).
-    /// Slice 1 exposes the method; paid-cycle apply lands in a later slice.
-    /// </summary>
     public void TransitionToActiveClearingAccessMode(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
         if (Status != SubscriptionStatus.AwaitingPaymentMethod)
             throw new DomainValidationException("Only AwaitingPaymentMethod can transition to Active in this path.");
 
-        // Leave Awaiting first so AccessMode=null never pairs with Status=Awaiting (DB CHECK).
         Status = SubscriptionStatus.Active;
         ClearAccessModeOnLeaveAwaiting();
         GraceKind = null;
         Touch(nowUtc);
     }
 
-    /// <summary>
-    /// Gap clock: EndOfTrialGrace AwaitingPaymentMethod or PastDue → ReadOnly.
-    /// Clears AccessMode (CK_StoreSubscriptions_AccessMode). Sets <see cref="ReadOnlySince"/> once.
-    /// </summary>
     public StoreSubscriptionEvent EnterReadOnly(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -192,7 +152,6 @@ public sealed class StoreSubscription : ITenantScoped
         }
 
         var from = Status;
-        // Leave Awaiting before clearing AccessMode so the in-memory CHECK invariant holds.
         Status = SubscriptionStatus.ReadOnly;
         ClearAccessModeOnLeaveAwaiting();
         ReadOnlySince ??= nowUtc;
@@ -206,10 +165,6 @@ public sealed class StoreSubscription : ITenantScoped
             nowUtc);
     }
 
-    /// <summary>
-    /// Gap clock: ReadOnly → Suspended. Sets <see cref="SuspendedSince"/> once.
-    /// Never flips <see cref="Store.IsActive"/>.
-    /// </summary>
     public StoreSubscriptionEvent EnterSuspended(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -229,10 +184,6 @@ public sealed class StoreSubscription : ITenantScoped
             nowUtc);
     }
 
-    /// <summary>
-    /// Gap clock day-90: Suspended → Cancelled with <see cref="SubscriptionCancelReasons.RetentionElapsed"/>.
-    /// Starts retention / purge eligibility (#1003); does not flip <see cref="Store.IsActive"/>.
-    /// </summary>
     public StoreSubscriptionEvent StartRetention(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -253,11 +204,6 @@ public sealed class StoreSubscription : ITenantScoped
             nowUtc);
     }
 
-    /// <summary>
-    /// Paid-cycle recovery (#973 PD2 / Slice 3b): PastDue / ReadOnly / Suspended → Active.
-    /// Clears AccessMode, grace clocks, and suspended/readonly markers so gap reminders stop.
-    /// <see cref="TransitionToActiveClearingAccessMode"/> remains the Awaiting-only path.
-    /// </summary>
     public StoreSubscriptionEvent RecoverToActiveClearingGrace(DateTime nowUtc, DateTime? periodStart, DateTime? periodEnd)
     {
         EnsureUtc(nowUtc);
@@ -283,10 +229,6 @@ public sealed class StoreSubscription : ITenantScoped
             nowUtc);
     }
 
-    /// <summary>
-    /// Verified first charge from AwaitingPaymentMethod → Active with period bounds (Slice 3b).
-    /// </summary>
-    /// <summary>Verified charge during Trial → Active (design §8).</summary>
     public StoreSubscriptionEvent ActivateFromTrialWithPeriod(DateTime nowUtc, DateTime? periodStart, DateTime? periodEnd)
     {
         EnsureUtc(nowUtc);
@@ -309,7 +251,6 @@ public sealed class StoreSubscription : ITenantScoped
             nowUtc);
     }
 
-    /// <summary>Refresh period bounds while remaining Active (repeat charge).</summary>
     public void RefreshCurrentPeriod(DateTime nowUtc, DateTime periodStart, DateTime periodEnd)
     {
         EnsureUtc(nowUtc);
@@ -341,10 +282,6 @@ public sealed class StoreSubscription : ITenantScoped
             nowUtc);
     }
 
-    /// <summary>
-    /// MP preapproval canceled / auto-cancel policy. Local Cancelled beats delayed success.
-    /// Idempotent when already Cancelled.
-    /// </summary>
     public StoreSubscriptionEvent? CancelFromMercadoPago(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -367,9 +304,6 @@ public sealed class StoreSubscription : ITenantScoped
     }
 
 
-    /// <summary>
-    /// Daily band job: persist server GMV snapshot + SuggestedPlanId (UI only; never drives MP amount).
-    /// </summary>
     public StoreSubscriptionEvent? RecordVolumeSnapshot(
         decimal volumeArs,
         decimal gmv90Ars,
@@ -415,10 +349,6 @@ public sealed class StoreSubscription : ITenantScoped
             payloadDigest: $"volume={volumeArs:F2};gmv90={gmv90Ars:F2};suggested={suggestedPlanId};win={windowStart:yyyy-MM-dd}..{windowEnd:yyyy-MM-dd}");
     }
 
-    /// <summary>
-    /// Lock a higher-band pending plan with notice clocks. Idempotent when the same PendingPlanId
-    /// is already set (Security P3-1: do not clear for a later lower snapshot).
-    /// </summary>
     public StoreSubscriptionEvent? NoticeHigherBand(Guid pendingPlanId, DateTime noticeSentAtUtc, DateTime effectiveAtUtc)
     {
         EnsureUtc(noticeSentAtUtc);
@@ -432,7 +362,6 @@ public sealed class StoreSubscription : ITenantScoped
 
         if (PendingPlanId is { } existing)
         {
-            // Locked: keep the first higher-band notice; Manager cancel is the only unlock.
             if (existing == pendingPlanId)
                 return null;
             throw new DomainValidationException(
@@ -455,7 +384,6 @@ public sealed class StoreSubscription : ITenantScoped
             payloadDigest: $"pending={pendingPlanId};effective={effectiveAtUtc:O}");
     }
 
-    /// <summary>Manager unlock of a pending band notice (audit required).</summary>
     public StoreSubscriptionEvent CancelPendingBand(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -477,10 +405,6 @@ public sealed class StoreSubscription : ITenantScoped
             payloadDigest: digest);
     }
 
-    /// <summary>
-    /// Apply locked pending plan after the notice window. Does not call Mercado Pago —
-    /// the application layer PUTs <c>auto_recurring.transaction_amount</c> in a separate short step (Data D6).
-    /// </summary>
     public StoreSubscriptionEvent ApplyPendingBandPlan(Guid expectedPendingPlanId, DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -507,17 +431,13 @@ public sealed class StoreSubscription : ITenantScoped
             payloadDigest: $"fromPlan={fromPlan};toPlan={expectedPendingPlanId}");
     }
 
-    /// <summary>
-    /// Count one billing cycle toward a lower-band downgrade when volume still maps lower.
-    /// Increments at most once per <see cref="CurrentPeriodStart"/>.
-    /// </summary>
     public bool ObserveDowngradeCycle(Guid lowerPlanId, int requiredCycles, DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
         if (lowerPlanId == Guid.Empty || lowerPlanId == PlanId)
             return false;
         if (PendingPlanId is not null)
-            return false; // upgrade lock wins
+            return false;
         if (CurrentPeriodStart is not { } periodStart)
             return false;
         if (BandDowngradeCountedPeriodStart == periodStart)
@@ -529,8 +449,6 @@ public sealed class StoreSubscription : ITenantScoped
         if (BandDowngradeStreak < requiredCycles)
             return false;
 
-        // Schedule downgrade for the following charge: effective immediately for apply job
-        // (amount PUT lands before next MP charge; no mid-cycle claw-back of past days).
         PendingPlanId = lowerPlanId;
         BandNoticeSentAt = nowUtc;
         BandChangeEffectiveAt = nowUtc;
@@ -538,7 +456,6 @@ public sealed class StoreSubscription : ITenantScoped
         return true;
     }
 
-    /// <summary>Reset downgrade hysteresis when volume is at/above the current band.</summary>
     public void ResetDowngradeStreak(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -549,10 +466,6 @@ public sealed class StoreSubscription : ITenantScoped
         Touch(nowUtc);
     }
 
-    /// <summary>
-    /// Clear a cancelled/stale MpPreapprovalId so re-subscribe can create a new hosted preapproval
-    /// on the same row (#973 PD5 / Slice 5). Allowed from Cancelled or Suspended only.
-    /// </summary>
     public StoreSubscriptionEvent? ClearMpPreapprovalForResubscribe(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -575,18 +488,9 @@ public sealed class StoreSubscription : ITenantScoped
             payloadDigest: digest);
     }
 
-    /// <summary>
-    /// Merchant botón de baja (#745 / Disp. 954/2025). Immediate
-    /// <see cref="SubscriptionStatus.Cancelled"/> with <see cref="SubscriptionCancelReasons.Baja"/>
-    /// (design-972 §4). Returns null when already Cancelled with Baja (idempotent).
-    /// Throws when Cancelled with a different reason (handler maps to 409 not_eligible).
-    /// </summary>
     public StoreSubscriptionEvent? CancelByBaja(DateTime nowUtc) =>
         CancelByMerchantCore(SubscriptionCancelReasons.Baja, StoreSubscriptionEvent.Reasons.MerchantBaja, nowUtc);
 
-    /// <summary>
-    /// Merchant botón de arrepentimiento (#745). Same shape as <see cref="CancelByBaja"/>.
-    /// </summary>
     public StoreSubscriptionEvent? CancelByArrepentimiento(DateTime nowUtc) =>
         CancelByMerchantCore(
             SubscriptionCancelReasons.Arrepentimiento,
@@ -639,10 +543,6 @@ public sealed class StoreSubscription : ITenantScoped
         }
     }
 
-    /// <summary>
-    /// Clears AccessMode after Status has left AwaitingPaymentMethod (in-memory CHECK invariant).
-    /// Private so callers cannot null AccessMode while still Awaiting (Security / DB CHECK).
-    /// </summary>
     private void ClearAccessModeOnLeaveAwaiting()
     {
         AccessMode = null;
@@ -655,10 +555,6 @@ public sealed class StoreSubscription : ITenantScoped
         AccessMode = mode;
     }
 
-    /// <summary>
-    /// Persist the platform MP preapproval id returned from hosted create (#973 Slice 3a).
-    /// Idempotent when the same id is already linked; rejects a different id.
-    /// </summary>
     public void LinkMpPreapproval(string preapprovalId, DateTime nowUtc)
     {
         EnsureUtc(nowUtc);

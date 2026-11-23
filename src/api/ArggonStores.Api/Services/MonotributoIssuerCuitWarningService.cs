@@ -4,11 +4,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Services;
 
-/// <summary>
-/// Logs <see cref="BillingOptionsValidator.IssuerCuitNotConfiguredWarning"/> once at
-/// startup when the tripwire is on and the issuer CUIT is missing or not 11 digits.
-/// Does not fail the host. The message is a constant and contains no CUIT value.
-/// </summary>
 public sealed class MonotributoIssuerCuitWarningService(
     IOptions<BillingOptions> options,
     ILogger<MonotributoIssuerCuitWarningService> logger) : IHostedService

@@ -19,13 +19,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Unit tests for <see cref="MercadoPagoOAuthService"/> (design D2 amendment —
-/// OAuth <c>test_token</c>). When <c>MercadoPagoApplication:UseTestToken</c> is true
-/// (local/dev) the authorization-code exchange goes through the official REST endpoint
-/// <c>POST https://api.mercadopago.com/oauth/token</c> with <c>test_token=true</c> to
-/// obtain sandbox credentials; when false (production) the SDK path is used unchanged.
-/// </summary>
 public class MercadoPagoOAuthServiceUnitTests
 {
     private static readonly Guid StoreId = Guid.Parse("aaaaaaaa-1111-2222-3333-444444444444");
@@ -211,7 +204,6 @@ public class MercadoPagoOAuthServiceUnitTests
         Assert.Equal(ErrorType.Conflict, result.FirstError.Type);
         Assert.Contains("otra tienda", result.FirstError.Description, StringComparison.OrdinalIgnoreCase);
         Assert.Null(added.Value);
-        // Code exchange happened (needed user_id); no SaveChanges-driven add.
         Assert.Contains(restHandler.Requests, r => r.Uri.Contains("/oauth/token", StringComparison.Ordinal));
     }
 
@@ -238,7 +230,6 @@ public class MercadoPagoOAuthServiceUnitTests
         var result = await service.HandleAuthorizationCallbackAsync(StoreId, "auth-code-123");
 
         Assert.True(result.IsSuccess);
-        // Re-link updates the tracked entity in place (no Add).
         Assert.Null(added.Value);
         Assert.Equal("ENC:TEST-ACCESS-TOKEN", existing.MercadoPagoAccessTokenEncrypted);
         Assert.Equal("seller-test@testuser.com", existing.MercadoPagoSellerEmail);
@@ -259,7 +250,6 @@ public class MercadoPagoOAuthServiceUnitTests
         Assert.Equal("seller-test@testuser.com", added.Value.MercadoPagoSellerEmail);
     }
 
-    // ── Fixture helpers ───────────────────────────────────────────────────────
 
     private static MercadoPagoApplicationSettings NewSettings(bool useTestToken) => new()
     {
@@ -321,7 +311,6 @@ public class MercadoPagoOAuthServiceUnitTests
             ? JsonResponse(HttpStatusCode.OK, UsersMeResponse)
             : JsonResponse(HttpStatusCode.OK, SandboxTokenResponse);
 
-    // ── In-memory DbSet mock (EF Core async query provider over a List<T>) ────
 
     private static class DbSetMock
     {
@@ -403,7 +392,6 @@ public class MercadoPagoOAuthServiceUnitTests
         }
     }
 
-    // ── Fake REST HttpClient handler ──────────────────────────────────────────
 
     private sealed class FakeHttpMessageHandler : HttpMessageHandler
     {
@@ -435,7 +423,6 @@ public class MercadoPagoOAuthServiceUnitTests
         public T? Value { get; set; }
     }
 
-    // ── Fake MercadoPago SDK IHttpClient (drives the SDK OAuth path) ──────────
 
     private sealed class CapturingHttpClient(string responseContent) : MercadoPago.Http.IHttpClient
     {

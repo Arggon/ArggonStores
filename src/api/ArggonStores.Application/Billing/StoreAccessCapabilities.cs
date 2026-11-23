@@ -1,6 +1,5 @@
 namespace ArggonStores.Application.Billing;
 
-/// <summary>Capability flags resolved from Status + AccessMode (design-972 §4.1).</summary>
 public sealed record StoreAccessCapabilities(
     bool CanBrowseStorefront,
     bool CanMutateCatalog,

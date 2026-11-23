@@ -5,20 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <inheritdoc />
     public partial class AddCatalogOwnership : Migration
     {
-        /// <summary>
-        /// Backfill for issue #729. There is no creator data (Product has no CreatedBy or
-        /// creating-store column), so ownership falls back to the single-linker rule:
-        /// a product actively linked by exactly one store becomes Store-owned by it
-        /// (inactive StoreProducts links are not linkers, matching the edit check); every other
-        /// product (multi-store or unlinked) stays Platform. It never picks "the first linker".
-        /// A category becomes Store-owned only if all its active products are Store-owned by the
-        /// same store (soft-deleted products are ignored); mixed and empty categories stay Platform. Only rows still at the default
-        /// (Platform with no store) are touched, so the script is safe to re-run.
-        /// Bucket counts are reported with RAISE NOTICE.
-        /// </summary>
         public const string BackfillSql = """
             DO $$
             DECLARE
@@ -92,13 +80,8 @@ namespace ArggonStores.Infrastructure.Migrations
             END $$;
             """;
 
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // M1 (DBA review): this migration holds ACCESS EXCLUSIVE on Products and
-            // Categories until commit (catalog read outage, ~10s at 500k products). Fail
-            // fast instead of queueing behind a long transaction. See
-            // docs/runbooks/catalog-ownership-migration.md (Command Timeout=0 required).
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
             migrationBuilder.AddColumn<Guid>(
@@ -168,7 +151,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 onDelete: ReferentialAction.Restrict);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropForeignKey(

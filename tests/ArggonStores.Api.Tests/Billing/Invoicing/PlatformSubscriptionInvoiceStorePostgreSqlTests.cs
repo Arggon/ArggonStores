@@ -7,10 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-/// <summary>
-/// Data MEDIUM: GetLastAuthorizedCbteFch is per issuer + environment + PtoVta + CbteTipo
-/// (AFIP error 10016), so a later Homologación row or another issuer must be ignored.
-/// </summary>
 public class PlatformSubscriptionInvoiceStorePostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<PlatformSubscriptionInvoiceStorePostgreSqlTests>>, IAsyncLifetime
 {

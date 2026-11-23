@@ -14,9 +14,9 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-/// <summary>
-/// #1256 M1: real store sanitize + DEFINER write of PdfBlobUri / Arca*Xml, and second authorize refuse.
-/// </summary>
+
+
+
 public class PlatformSubscriptionInvoiceStoreAuthorizePostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<PlatformSubscriptionInvoiceStoreAuthorizePostgreSqlTests>>,
         IAsyncLifetime
@@ -155,7 +155,7 @@ public class PlatformSubscriptionInvoiceStoreAuthorizePostgreSqlTests
             }
         }
 
-        // Second authorize must fail (DEFINER P0002 / refuse already-Authorized).
+
         await using (var db = _fixture.CreateContext(tenant))
         {
             var store = new PlatformSubscriptionInvoiceStore(db, receptors: null!, conditions: null!, receptorOptions: null!, timeProvider: new FakeTimeProvider(Now));
@@ -214,7 +214,7 @@ public class PlatformSubscriptionInvoiceStoreAuthorizePostgreSqlTests
             }
         }
 
-        // Residual Token markup in a text node cannot be stripped — store must write null, not throw.
+
         var unsanitizable = "<root><Note>&lt;Token&gt;SECRET&lt;/Token&gt;</Note></root>";
         var logger = new StoreListLogger();
         await using (var db = _fixture.CreateContext(tenant))

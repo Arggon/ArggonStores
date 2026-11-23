@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Hermetic tests for the zero-percent API rollout (docs/runbooks/public-origin.md "Zero-percent API
-# rollout"): scripts/deploy/api-revision-rollout.sh on its own, and the deploy-prod.sh flow around
-# it (current revision read before migrations, label smokes at 0%, traffic shift only on success,
-# DRY_RUN never touches traffic), and the Day C pipeline cutover (API_REVISION_ROLLOUT=cutover). Fake az, dotnet, aspire,
-# curl, npm, swa and sleep on PATH; no network, no Azure. aspire exits 0 here; the fake `dotnet
-# publish` (the SPA publish) exits 43 unless SPA_OK=1, so 43 = every API smoke (and the shift)
-# passed and the SPA publish was reached.
-#   scripts/tests/api-revision-rollout.test.sh [repo-root]
-# No `set -e`: every case runs, failures are listed, exit 1 if any failed. Needs bash and jq.
+
+
+
+
+
+
+
+
+
 set -uo pipefail
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -23,21 +23,21 @@ payload="$(printf '{"oid":"%s","aud":"https://ossrdbms-aad.database.windows.net"
 TOKEN="eyJhbGciOiJSUzI1NiJ9.${payload}.sig"
 mkdir -p "$T/bin" "$T/tmp"
 HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD)"
-# drop-entry (ingress fallback): the app as `az rest` GET returns it after a shift + failed retire.
-# Has a secret VALUE so the tests can prove it never reaches the output or the PATCH body.
+
+
 APP_ID=/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.App/containerApps/api
 APP_JSON0='{"id":"'$APP_ID'","properties":{"provisioningState":"Succeeded","latestRevisionName":"'$NEW'","configuration":{"activeRevisionsMode":"Multiple","secrets":[{"name":"jwt-secret","value":"SEKRET-VALUE-123"}],"registries":[{"server":"x.azurecr.io","identity":"/id/x"}],"ingress":{"external":true,"targetPort":8080,"transport":"Auto","customDomains":[{"name":"api.arggonstores.com","bindingType":"SniEnabled","certificateId":"/certs/c"}],"traffic":[{"revisionName":"'$NEW'","weight":100},{"revisionName":"'$OLD'","weight":0},{"latestRevision":true,"weight":0}]}},"template":{"containers":[{"name":"api","image":"img:1","env":[{"name":"ARGGON_RELEASE_COMMIT","value":"'$HEAD_SHA'"}]}]}}}'
 HOSTS0='[{"name":"api.arggonstores.com","bindingType":"SniEnabled","certificateId":"/certs/c"}]'
 
-# Fake az. Traffic state lives in $STATE (shifted after `ingress traffic set`, labelled after
-# `revision label add`). Knobs: CURRENT (revision list at 100%), ACTIVE (active revisions; default
-# current + new), LATEST (new revision), LATEST_NAME (containerapp show latestRevisionName; default
-# LATEST), PRE_NEW_W/PRE_OLD_W (weights after deploy), POST_NEW_W/POST_OLD_W (after the shift),
-# LABEL_AT (where rel is before any label add: latest = the AppHost's latestRevision entry, name =
-# pinned to the new revision, other = pinned to api--0000043, none), NEW_HEALTH, HELD_COMMIT
-# (ARGGON_RELEASE_COMMIT on a revision; default this checkout's HEAD), SERVING_REV/SERVING_W (one
-# more revision with that weight), DEACT_STDIN (deactivate reads stdin), BOUND_HOSTS,
-# BOUND_AFTER (hostname list once aspire ran), LIST_EXIT, SET_EXIT, DEACT_EXIT.
+
+
+
+
+
+
+
+
+
 cat > "$T/bin/az" <<SH
 #!/usr/bin/env bash
 echo "az \$*" >> "\$LOG"
@@ -93,10 +93,10 @@ case "\$q" in
 esac
 echo "UNEXPECTED az \$q" >> "\$LOG"; exit 9
 SH
-# Fake `az rest` for drop-entry. App state in $STATE/app.json (from APP_JSON, default APP_JSON0).
-# PROV: provisioningState answers in turn (space-separated, the last repeats; default Succeeded).
-# GET_EXIT/PATCH_EXIT: fail that call. PATCH_SIDE: the PATCH also changes something else
-# (domains, template, secret, revision). The PATCH body is kept in $STATE/patch.json.
+
+
+
+
 cat > "$T/bin/az-rest" <<'SH'
 #!/usr/bin/env bash
 m=""; q=""; body=""; p=""
@@ -135,10 +135,10 @@ exit 0
 SH
 printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__(api-previous-revision|api-release-commit|api-custom-domain)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\n: > "$STATE/deployed"\nexit 0\n' > "$T/bin/aspire"
 for t in npm sleep; do printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG"\n' "$t" > "$T/bin/$t"; done
-# Fake swa: logs its argv and whether the deployment token came through the environment.
+
 printf '#!/usr/bin/env bash\necho "swa $* TOKEN_ENV=${SWA_CLI_DEPLOYMENT_TOKEN:+set}" >> "$LOG"\n' > "$T/bin/swa"
-# Fake curl: answers each smoke by URL. LABEL_FAIL=1 makes every request to the label host fail,
-# POST_SHIFT_FAIL=1 makes FQDN health fail once traffic has shifted.
+
+
 cat > "$T/bin/curl" <<'SH'
 #!/usr/bin/env bash
 out=""; dump=""; prev=""; hdr=0; url=""; origin=""; method=GET; wcode=0
@@ -192,7 +192,7 @@ chmod +x "$T/bin/"*
 
 ok() { pass=$((pass+1)); echo "ok   $1"; }
 ko() { fail=$((fail+1)); echo "FAIL $1"; sed 's/^/     /' "$T/out"; }
-check() { # name expected-exit actual-exit [grep-must] [grep-must-not]
+check() {
   local good=1
   [ "$2" = "$3" ] || good=0
   [ -z "${4:-}" ] || grep -qE -- "$4" "$T/out" || good=0
@@ -200,8 +200,8 @@ check() { # name expected-exit actual-exit [grep-must] [grep-must-not]
   [ $good = 1 ] && ok "$1" || ko "$1 (exit $3, want $2)"
 }
 reset() { : > "$T/log"; rm -rf "$T/state"; mkdir -p "$T/state"; }
-# _x: run a command with stdin not a tty, or (PTY=1) under a real pseudo-terminal from util-linux
-# script(1). drop-entry has no tty override (Security P3-D), so the ack tests need a real pty.
+
+
 _x() {
   if [ "${PTY:-0}" = 1 ]; then
     command -v script >/dev/null || { echo "script(1) (util-linux) is required for the PTY=1 tests"; return 99; }
@@ -209,27 +209,27 @@ _x() {
   fi
   "$@" </dev/null
 }
-# A successful acked re-run deletes the kept file (Architect H3); rr/rk put run 1's copy back
-# before each case. Defined before rr/rk so their first calls find it (no-op until kept_of sets KB).
+
+
 kb_back() { [ -z "${KB:-}" ] || [ -e "$KB" ] || [ ! -f "$T/kb.bak" ] || cp -p "$T/kb.bak" "$KB"; }
-# The helper on its own.
+
 rr() { reset; kb_back; (cd "$ROOT" && _x env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" STATE="$T/state" AZURE_RESOURCE_GROUP=rg APP_JSON0="$APP_JSON0" DROP_ENTRY_KEEP_DIR="$T/keep" "${@:2}" \
   bash scripts/deploy/api-revision-rollout.sh $1) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
-# rk: like rr, but keeps $STATE (a re-run against the state the previous run left).
+
 rk() { : > "$T/log"; kb_back; (cd "$ROOT" && _x env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" STATE="$T/state" AZURE_RESOURCE_GROUP=rg APP_JSON0="$APP_JSON0" DROP_ENTRY_KEEP_DIR="$T/keep" "${@:2}" \
   bash scripts/deploy/api-revision-rollout.sh $1) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
-# The whole deploy-prod.sh run (explicit local deploy, migrations acknowledged + verified).
+
 dp() { reset; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" STATE="$T/state" TMPDIR="$T/tmp" \
   LBL_HOST="$LBL" FQDN_HOST="$FQDN" LIST_STDOUT="$LAST" DEPLOY_ENV=local MIGRATIONS_APPLIED=yes SMOKE_POLL_SECONDS=0 \
   AZURE_RESOURCE_GROUP=rg AZURE_SUBSCRIPTION_ID=s AZURE_LOCATION=l MERCADOPAGO_REDIRECT_URI= \
   JWT_SECRET=j MERCADOPAGO_CLIENT_ID=a MERCADOPAGO_CLIENT_SECRET=b MERCADOPAGO_PLATFORM_ACCESS_TOKEN=c MERCADOPAGO_WEBHOOK_SECRET=d ADMIN_USERNAME=e ADMIN_PASSWORD=f ADMIN_ROLE=g \
   "$@" bash scripts/deploy/deploy-prod.sh) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
-# Order checks read the shims' call log only (one line per az/curl/aspire call, in call order).
+
 first() { grep -nE -- "$1" "$T/log" | head -1 | cut -d: -f1; }
 lastl() { grep -nE -- "$1" "$T/log" | tail -1 | cut -d: -f1; }
 SET='^az containerapp ingress traffic set'
 
-# --- api-revision-rollout.sh
+
 rc=$(rr current); check "helper current: the one revision at 100%" 0 "$rc" "^$OLD\$"
 grep -q 'revision list -g rg -n api --query \[?properties.active && properties.trafficWeight==`100`\].name -o tsv' "$T/out" && ok "helper current: read-only revision list" || ko "helper current: revision list query"
 rc=$(rr current "CURRENT=$OLD api--0000040"); check "helper current: two revisions at 100% -> fails" 1 "$rc" 'has 2 active revisions at 100%'
@@ -247,14 +247,14 @@ rc=$(rr "shift $NEW $OLD" LABEL_AT=name); check "helper shift (S1): by revision 
 check "helper shift: printed rollback names the previous revision" 0 "$rc" "rollback: az containerapp ingress traffic set -g rg -n api --revision-weight $OLD=100 $NEW=0"
 rc=$(rr "shift $NEW $OLD" LABEL_AT=name POST_NEW_W=50 POST_OLD_W=50); check "helper shift: weights not 100/0 afterwards -> fails with the rollback command" 1 "$rc" "--revision-weight $OLD=100 $NEW=0"
 rc=$(rr "shift $NEW $OLD" LABEL_AT=name SET_EXIT=1); check "helper shift: az error -> fails with the rollback command" 1 "$rc" 'Traffic shift to .* failed'
-# Security S1: a revision created during a hold (config edit, az containerapp update) must not take traffic.
+
 rc=$(rr "shift $NEW $OLD" LABEL_AT=name LATEST_NAME=api--0000043); check "helper shift (S1): revision created during the hold -> refuses, no traffic set" 1 "$rc" 'latest api revision is now api--0000043, not api--0000042' "$SET"
 rc=$(rr "shift $NEW $OLD"); check "helper shift (S1): rel still on latestRevision (not pinned) -> refuses, no traffic set" 1 "$rc" 'label rel is not pinned to api--0000042 alone \(label on: latest\)' "$SET"
 rc=$(rr "shift $NEW $OLD" LABEL_AT=other); check "helper shift (S1): rel pinned to another revision -> refuses, no traffic set" 1 "$rc" 'label on: api--0000043' "$SET"
 rc=$(rr "shift $NEW $OLD" LABEL_AT=none); check "helper shift (S1): no rel label -> refuses, no traffic set" 1 "$rc" 'label on: nothing' "$SET"
 rc=$(rr "shift $NEW $OLD" LABEL_AT=name NEW_HEALTH=Unhealthy); check "helper shift (S1): new revision not Healthy -> refuses, no traffic set" 1 "$rc" 'not active and Healthy' "$SET"
 rc=$(rr "shift $NEW $OLD" LABEL_AT=name PRE_NEW_W=10 PRE_OLD_W=90); check "helper shift (S1): split changed during the hold -> refuses, no traffic set" 1 "$rc" 'split is not previous=100 / new=0' "$SET"
-# Security S2: after the shift only new + previous stay active.
+
 rc=$(rr "shift $NEW $OLD" LABEL_AT=name "ACTIVE=api--0000039 api--0000040 $OLD $NEW"); check "helper shift (S2): older active revisions deactivated after the shift" 0 "$rc" "revision deactivate -g rg -n api --revision api--0000040 -o none"
 grep -q -- "--revision api--0000039 -o none" "$T/out" && ! grep -qE -- "deactivate .*--revision ($OLD|$NEW) " "$T/out" && [ "$(first 'revision deactivate')" -gt "$(first "$SET")" ] \
   && ok "helper shift (S2): deactivates every other active revision, never new or previous, only after the shift" || ko "helper shift (S2): deactivation set/order"
@@ -277,8 +277,8 @@ rc=$(rr "abort $NEW $OLD" LABEL_AT=name); check "helper abort (S4): hold ended -
 rc=$(rr "abort $NEW $OLD" PRE_NEW_W=100 PRE_OLD_W=0); check "helper abort: new revision has traffic -> refuses" 1 "$rc" 'Not aborting' 'revision deactivate'
 rc=$(rr "shift $NEW $NEW"); check "helper shift: same revision twice -> usage error" 2 "$rc" 'same' 'traffic set'
 rc=$(rr nope); check "helper: unknown command -> usage" 2 "$rc" 'usage'
-# Architect M1: a non-default AZ is a rehearsal-only seam: refused under every CI marker and outside
-# rg-arggon-rehearsal-*, before any az call.
+
+
 for v in TF_BUILD CI GITHUB_ACTIONS AGENT_ID BUILD_BUILDID SYSTEM_TEAMFOUNDATIONCOLLECTIONURI; do
   rc=$(rr current "AZ=$T/bin/az" AZURE_RESOURCE_GROUP=rg-arggon-rehearsal-1280 "$v=True"); check "helper (M1): AZ=<wrapper> with $v set -> exit 2, no az call" 2 "$rc" "AZ is set to something other than az; refused because $v is set" '^az '
 done
@@ -286,9 +286,9 @@ rc=$(rr current "AZ=$T/bin/az" AZURE_RESOURCE_GROUP=ArggonStoresProd); check "he
 rc=$(rr "drop-entry $OLD $NEW" "AZ=$T/bin/az"); check "helper (M1): AZ=<wrapper> on drop-entry with RG rg -> exit 2, no az call" 2 "$rc" 'not a rehearsal resource group' '^az '
 rc=$(rr current "AZ=$T/bin/az" AZURE_RESOURCE_GROUP=rg-arggon-rehearsal-1280); check "helper (M1): AZ=<wrapper> in rg-arggon-rehearsal-* with no CI marker -> allowed" 0 "$rc" "^$OLD\$"
 rc=$(rr current AZ=az TF_BUILD=True); check "helper (M1): AZ=az (the default) is never refused" 0 "$rc" "^$OLD\$"
-# Architect M1 / #1298 follow-up: rehearsal 7d's az-nodeact wrapper, extracted from the runbook,
-# refuses any call outside rg-arggon-rehearsal-1280 and withholds only the deactivate; the RG is
-# checked before the restore. Each guard has a positive and a negative case.
+
+
+
 RHB="$ROOT/docs/runbooks/api-revision-rollout-dev-rehearsal.md"
 tr -d '\r' < "$RHB" | sed -n "/<<'WRAP'\$/,/^WRAP\$/p" | sed '1d;$d' > "$T/az-nodeact"; chmod +x "$T/az-nodeact"
 mkdir -p "$T/bin-real"; printf '#!/usr/bin/env bash\necho "REAL $*" >> "%s/wraplog"\n' "$T" > "$T/bin-real/az"; chmod +x "$T/bin-real/az"

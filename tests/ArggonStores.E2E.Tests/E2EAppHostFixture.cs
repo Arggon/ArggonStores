@@ -17,19 +17,11 @@ public sealed class E2EAppHostFixture : IAsyncLifetime
 
     public HttpClient ApiClient => _apiClient ??= App.CreateHttpClient("api");
 
-    // task-e2e-split-startup-and-assert-timeouts: two budgets instead of one.
-    // StartupTimeout covers environment-bound waits — AppHost build/start, the
-    // pos resource turning healthy, and the WASM runtime boot in the browser —
-    // and stays long in CI (cold containers, cold runtime download).
     public static TimeSpan StartupTimeout =>
         Environment.GetEnvironmentVariable("CI") is not null
             ? TimeSpan.FromMinutes(5)
             : TimeSpan.FromSeconds(30);
 
-    // AssertionTimeout bounds every Playwright Expect / WaitFor and every polling
-    // deadline once the app is up, so a real assertion failure in CI fails in
-    // ~30 s instead of burning the 5 min startup budget. Override with
-    // E2E_ASSERTION_TIMEOUT_SECONDS (positive integer) for slow local boxes.
     public static TimeSpan AssertionTimeout =>
         int.TryParse(Environment.GetEnvironmentVariable("E2E_ASSERTION_TIMEOUT_SECONDS"), out var seconds) && seconds > 0
             ? TimeSpan.FromSeconds(seconds)
@@ -48,24 +40,19 @@ public sealed class E2EAppHostFixture : IAsyncLifetime
                 "Parameters:db-seeddata=true",
                 "Parameters:mercadopago-client-id=e2e-test-client-id",
                 "Parameters:mercadopago-client-secret=e2e-test-client-secret",
-                // The MP OAuth callback is the API route (not the POS host): a dummy value is
-                // enough because the suite never runs a real MercadoPago authorization.
+
+
                 "Parameters:mercadopago-redirect-uri=http://localhost:5000/api/stores/settings/mercadopago/oauth/callback",
                 "Parameters:mercadopago-platform-access-token=e2e-test-platform-token",
                 "Parameters:mercadopago-global-fallback=false",
                 "Parameters:mercadopago-webhook-secret=e2e-test-webhook-secret",
-                // No pos-origin here: under the testing builder the AppHost runs as local
-                // development, where the POS origin derives from Parameters:pos-http-port
-                // (default 8080) instead of the deploy-time SWA origin
-                // (bug-pos-dev-port-8080-collision-silently-unhealthy).
+
+
+
+
             ])
             .WaitAsync(StartupTimeout);
 
-        // The AppHost gives Postgres a named data volume (WithDataVolume) so local
-        // dev keeps its data. Under the test builder that name is stable across
-        // runs on the same agent, so seeded stock (e.g. "Leche Entera 1L") was
-        // consumed run after run until storefront search and checkout tests
-        // failed. Strip volume mounts so every E2E run starts from a fresh seed.
         foreach (var resource in appHost.Resources)
         {
             var volumes = resource.Annotations

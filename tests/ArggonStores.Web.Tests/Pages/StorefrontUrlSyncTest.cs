@@ -10,13 +10,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-// Issue #81 (task-issue-81): bUnit coverage for the storefront ?page= URL sync —
-// ReadPageFromUri deep-link parsing, SyncPageToUrl push-vs-replace semantics and
-// param/fragment preservation, HandleLocationChanged back/forward (with no double
-// load from our own navigations), and the post-load clamp for deep links beyond
-// the last page. Spec: docs/specs spec-storefront-catalog-pagination-119.
-// Determinism: FakeTimeProvider freezes the search debounce; every fetch response
-// is immediate (no TCS gating needed since no scenario overlaps in-flight loads).
 public class StorefrontUrlSyncTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -47,7 +40,6 @@ public class StorefrontUrlSyncTest : BunitContext
         _cartState.Setup(c => c.GetTaxTotal()).Returns(0m);
         _cartState.Setup(c => c.GetTotal()).Returns(0m);
 
-        // Frozen clock: the search debounce (500 ms) never fires unless advanced.
         this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object,
             _cartState.Object, timeProvider: new FakeTimeProvider());
     }
@@ -106,7 +98,6 @@ public class StorefrontUrlSyncTest : BunitContext
         cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
     }
 
-    // ---- ReadPageFromUri: deep-link parsing (pagination task 3.1) ----
 
     [Fact]
     public void DeepLink_Page3_LoadsPage3()
@@ -132,8 +123,6 @@ public class StorefrontUrlSyncTest : BunitContext
     {
         SetupPagedProducts(totalPages: 3, MakeProduct("Manzanas"));
 
-        // Query spelling depends on InlineData: "page=" renders as bare key,
-        // the rest as page=<value>.
         var query = pageValue == "page=" ? "page=" : $"page={pageValue}";
         RenderAt($"/?{query}");
 
@@ -142,10 +131,6 @@ public class StorefrontUrlSyncTest : BunitContext
         VerifyProductsCalledWithPage(It.Is<int>(p => p > 1), Times.Never());
     }
 
-    // Issue #431: pins the two remaining ReadPageFromUri branches. Duplicated `page`
-    // keys are first-match-wins, and the encoded-key spelling of `page` never differs
-    // from the plain one (System.Uri canonicalizes it upstream) — "fixing" either
-    // assumption (last-wins, or a decoding reader) must fail or is a no-op, see below.
 
     [Fact]
     public void DeepLink_DuplicatePageKey_FirstMatchWins()
@@ -170,13 +155,6 @@ public class StorefrontUrlSyncTest : BunitContext
 
         RenderAt("/?%70age=2");
 
-        // System.Uri canonicalizes the unreserved escape (%70 == 'p') while building
-        // the component's query (new Uri(NavigationManager.Uri).Query — harness and
-        // production alike), so %70age=2 is indistinguishable from page=2 by the time
-        // ReadPageFromUri compares keys; a raw-key vs decoded-key reader change is
-        // unobservable here. Pinned: the canonicalized load and the writer round-trip
-        // leaving exactly one page key (ParseQueryString collapses entries; it never
-        // appends a second `page`).
         cut!.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut!.Markup));
         VerifyProductsCalledWithPage(2, Times.Once());
         VerifyProductsCalledWithPage(1, Times.Never());
@@ -184,14 +162,10 @@ public class StorefrontUrlSyncTest : BunitContext
         var (_, siguiente) = PagerButtons();
         siguiente.Click();
         cut.WaitForAssertion(() => Assert.Contains("Cerezas Página 3", cut!.Markup));
-        // The writer rebuilt the query from the canonicalized parse, so the encoded
-        // spelling is gone and exactly one page key remains — never a duplicate.
         Assert.DoesNotContain("%70age", Nav.Uri);
         Assert.EndsWith("?page=3", Nav.Uri);
     }
 
-    // ---- SyncPageToUrl: push for user page changes, replace for programmatic syncs,
-    // preservation of unrelated query params and the fragment ----
 
     [Fact]
     public void UserPageChange_PushesHistoryEntry_WithPageParam()
@@ -207,7 +181,6 @@ public class StorefrontUrlSyncTest : BunitContext
         siguiente.Click();
         cut.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut!.Markup));
 
-        // Push semantics: the user-driven change creates a NEW history entry.
         var entry = TestNav.History.First();
         Assert.Equal(pushesBefore + 1, TestNav.History.Count());
         Assert.Contains("page=2", entry.Uri);
@@ -239,8 +212,6 @@ public class StorefrontUrlSyncTest : BunitContext
         chip.Click();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
 
-        // Replace semantics: the programmatic reset (page back to 1) must not add a
-        // history entry, and ?page= disappears from the address bar (page 1 is clean).
         Assert.Equal(pushesAfterUserChange, TestNav.History.Count());
         var entry = TestNav.History.First();
         Assert.True(entry.Options.ReplaceHistoryEntry);
@@ -265,8 +236,6 @@ public class StorefrontUrlSyncTest : BunitContext
         Assert.Contains("page=2", Nav.Uri);
     }
 
-    // ---- HandleLocationChanged: back/forward restore the page; our own navigations
-    // never trigger a second load ----
 
     [Fact]
     public void LocationChanged_ToDifferentPage_LoadsThatPage_Once()
@@ -278,12 +247,10 @@ public class StorefrontUrlSyncTest : BunitContext
         RenderAt("/");
         cut!.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
 
-        // "Forward" through history: LocationChanged fires with a page that differs.
         Nav.NavigateTo("/?page=3", forceLoad: false);
         cut.WaitForAssertion(() => Assert.Contains("Cerezas Página 3", cut!.Markup));
         VerifyProductsCalledWithPage(3, Times.Once());
 
-        // "Back": page 2 restored from the history entry pushed by the user click.
         Nav.NavigateTo("/?page=2", forceLoad: false);
         cut.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut!.Markup));
         VerifyProductsCalledWithPage(2, Times.Once());
@@ -299,8 +266,6 @@ public class StorefrontUrlSyncTest : BunitContext
         RenderAt("/");
         cut!.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
 
-        // ChangePage does its own SyncPageToUrl (push) + LoadProducts; the resulting
-        // LocationChanged must not start a second fetch for the same page.
         var (_, siguiente) = PagerButtons();
         siguiente.Click();
         cut.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut!.Markup));
@@ -323,8 +288,6 @@ public class StorefrontUrlSyncTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut!.Markup));
         var pushesAfterUserChange = TestNav.History.Count();
 
-        // Search is component state (design D3): only the stale ?page= reset is
-        // synced (replace, param removed); the term itself never enters the URL.
         cut.Find("input[data-testid='storefront-search']").Input("limón");
 
         Assert.Equal(pushesAfterUserChange, TestNav.History.Count());
@@ -333,8 +296,6 @@ public class StorefrontUrlSyncTest : BunitContext
         Assert.DoesNotContain("limón", Nav.Uri);
     }
 
-    // ---- Post-load clamp: deep link beyond the last page reloads the last page,
-    // exactly once (no clamp loop) ----
 
     [Fact]
     public void DeepLink_BeyondLastPage_ClampsToLastPage_WithoutLoop()
@@ -347,12 +308,9 @@ public class StorefrontUrlSyncTest : BunitContext
         cut!.WaitForAssertion(() => Assert.Contains("Peras Última Página", cut!.Markup));
         Assert.Contains("Mostrando página 2 de 2", PaginationNav().TextContent);
 
-        // Exactly two fetches total: the out-of-range request, then the clamped
-        // reload. A clamp loop would show up as further page-2 calls.
         VerifyProductsCalledWithPage(9, Times.Once());
         VerifyProductsCalledWithPage(2, Times.Once());
 
-        // The clamp syncs the URL with replace semantics (no new history entry).
         Assert.Contains("page=2", Nav.Uri);
         var entry = TestNav.History.First();
         Assert.True(entry.Options.ReplaceHistoryEntry);

@@ -35,11 +35,6 @@ public class StoreProductService : IStoreProductService
         _stockVersionService = stockVersionService;
     }
 
-    // Typed result errors (task-migrate-storescontroller-to-typed-result-errors):
-    // known failures are coded Error.Validation entries keeping today's 400 status
-    // and business copy, so the controller maps them via ErrorHttpMapper instead of
-    // echoing exception messages. "Store.NotFound" deliberately stays Validation
-    // (400) — the previous contract for this endpoint — rather than Error.NotFound.
     public async Task<ErrorOr<List<ProductDto>>> GetProductsAsync(Guid storeId, CancellationToken cancellationToken = default)
     {
         var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
@@ -175,8 +170,6 @@ public class StoreProductService : IStoreProductService
 
         await _stockVersionService.BumpAsync(storeId, cancellationToken);
 
-        // The store was just verified above, so GetProductsAsync cannot fail here;
-        // propagate defensively instead of assuming Success.
         var productsResult = await GetProductsAsync(storeId, cancellationToken);
         if (productsResult.IsError)
             return productsResult.Errors;

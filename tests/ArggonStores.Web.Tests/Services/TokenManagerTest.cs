@@ -23,9 +23,6 @@ public class TokenManagerTest
         services.AddSingleton<IAuthState>(authState);
         provider = services.BuildServiceProvider();
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        // Inline (degraded) cross-tab lock: these tests pin the single-tab
-        // single-flight semantics, which must hold identically when the
-        // cross-tab mutex is unavailable.
         return new TokenManager(httpClient, provider, JsonOptions, new FakeCrossTabLock());
     }
 
@@ -54,8 +51,6 @@ public class TokenManagerTest
         await handler.WaitForRequestEnteredAsync();
         var caller2 = manager.RefreshAsync();
 
-        // Let the single in-flight HTTP refresh complete and rotate tokens;
-        // caller2 should then skip the HTTP call via post-lock re-validation.
         handler.ReleaseRequest();
         var results = await Task.WhenAll(caller1, caller2);
 
@@ -81,7 +76,6 @@ public class TokenManagerTest
         handler.ReleaseRequest();
         var results = await Task.WhenAll(caller1, caller2);
 
-        // Only caller1 hit the wire; caller2 observed the rotated token and skipped.
         Assert.Equal(1, handler.Requests.Count(r => r.RequestUri?.PathAndQuery == "/api/auth/refresh"));
         Assert.All(results, r => Assert.True(r));
     }
@@ -96,8 +90,6 @@ public class TokenManagerTest
         var refresh = manager.RefreshAsync();
         await handler.WaitForRequestEnteredAsync();
 
-        // Logout (local or remote) blocks behind the refresh lock: the
-        // in-flight refresh can never apply tokens after the invalidation.
         var invalidate = manager.InvalidateSessionAsync();
         Assert.False(invalidate.IsCompleted);
 
@@ -121,7 +113,6 @@ public class TokenManagerTest
         var refresh = manager.RefreshAsync();
         await handler.WaitForRequestEnteredAsync();
 
-        // Invalidation must block behind the refresh lock instead of racing it.
         var invalidate = manager.InvalidateSessionAsync();
         Assert.False(invalidate.IsCompleted);
 
@@ -129,8 +120,6 @@ public class TokenManagerTest
         await Task.WhenAll(refresh, invalidate);
         var refreshed = await refresh;
 
-        // The refresh applied its result before the generation bump, so a
-        // subsequent logout clears the session with no resurrection window.
         Assert.True(refreshed);
         Assert.Equal("new-access", authState.AccessToken);
     }
@@ -196,10 +185,6 @@ public class TokenManagerTest
     [Fact]
     public async Task RefreshAsync_PersistedTokenRotatedByAnotherTab_UsesPersistedHead()
     {
-        // bug-pos-multitab-token-cascade: tab B's hard load rotated the shared
-        // pos_refresh_token; tab A's in-memory copy is stale. The refresh must
-        // post the persisted head — replaying the stale token would trip server
-        // reuse detection and revoke the whole family.
         var handler = new GatedHttpMessageHandler(RefreshSuccessJson("new-access", "new-refresh"));
         var authState = new TestAuthState { AccessToken = "expired-access", RefreshToken = "stale-refresh" };
         authState.SeedPersistedRefreshToken("rotated-by-other-tab");
@@ -217,8 +202,6 @@ public class TokenManagerTest
     [Fact]
     public async Task RefreshAsync_PersistedTokenClearedExternally_ReturnsFalseWithoutHttpCall()
     {
-        // A logout in another tab clears storage; the stale in-memory copy must
-        // not resurrect the session with another refresh.
         var handler = new GatedHttpMessageHandler(RefreshSuccessJson("new-access", "new-refresh"));
         var authState = new TestAuthState { AccessToken = "expired-access", RefreshToken = "stale-refresh" };
         authState.SeedPersistedRefreshToken(null);
@@ -233,10 +216,6 @@ public class TokenManagerTest
     [Fact]
     public async Task RefreshAsync_PersistedHeadRotatedWhileCallerWaited_RevalidatesBeforePosting()
     {
-        // Caller 1 is in flight when another tab rotates the persisted head and a
-        // second caller queues behind the lock. By the time caller 2 enters, the
-        // in-memory pair already matches the persisted head (caller 1 applied its
-        // result), so caller 2 shares it instead of posting a second refresh.
         var handler = new GatedHttpMessageHandler(RefreshSuccessJson("new-access", "new-refresh"), gateFirstRequest: true);
         var authState = new TestAuthState { AccessToken = "expired-access", RefreshToken = "stale-refresh" };
         var manager = CreateManager(handler, authState, out _);
@@ -244,7 +223,6 @@ public class TokenManagerTest
         var caller1 = manager.RefreshAsync();
         await handler.WaitForRequestEnteredAsync();
 
-        // Simulate another tab rotating storage while caller 1 is in flight.
         authState.SeedPersistedRefreshToken("rotated-by-other-tab");
         var caller2 = manager.RefreshAsync();
 
@@ -260,11 +238,6 @@ public class TokenManagerTest
     [Fact]
     public async Task RevokeCurrentHeadAsync_WhileRefreshInFlight_WaitsAndRevokesRotatedHead()
     {
-        // bug-logout-revokes-a-stale-persisted-refresh-head: /api/auth/logout is
-        // row-scoped — revoking the head the in-flight refresh is rotating away
-        // would be a server-side no-op and the rotated head would survive logout.
-        // The revoke must take the refresh lock: the refresh applies first, and
-        // the logout then presents the rotated head.
         var handler = new GatedHttpMessageHandler(RefreshSuccessJson("new-access", "new-refresh"), gateFirstRequest: true);
         var authState = new TestAuthState { AccessToken = "access", RefreshToken = "old-refresh" };
         var manager = CreateManager(handler, authState, out _);
@@ -299,8 +272,6 @@ public class TokenManagerTest
     [Fact]
     public async Task RevokeCurrentHeadAsync_LogoutEndpointFails_CompletesWithoutThrowing()
     {
-        // Best-effort by contract: a failed server revoke must never break the
-        // caller's local logout.
         var handler = new GatedHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.InternalServerError));
         var authState = new TestAuthState { RefreshToken = "current-head" };
         var manager = CreateManager(handler, authState, out _);
@@ -311,11 +282,6 @@ public class TokenManagerTest
         Assert.Contains("current-head", handler.RequestBodies.Single());
     }
 
-    /// <summary>
-    /// Handler that records requests (and their serialized bodies) and gates the
-    /// first response behind a signal so tests can inject logout/rotation while a
-    /// refresh is in flight.
-    /// </summary>
     private sealed class GatedHttpMessageHandler : HttpMessageHandler
     {
         private readonly HttpResponseMessage _response;
@@ -326,7 +292,6 @@ public class TokenManagerTest
 
         public List<HttpRequestMessage> Requests { get; } = new();
 
-        /// <summary>Serialized request bodies, captured while the handler owns the request.</summary>
         public List<string?> RequestBodies { get; } = new();
 
         public GatedHttpMessageHandler(HttpResponseMessage response, bool gateFirstRequest = false)
@@ -373,11 +338,6 @@ public class TokenManagerTest
         private string? _persistedHead;
         private bool _persistedHeadSeeded;
 
-        /// <summary>
-        /// Simulates the cross-tab source of truth: a value different from
-        /// <see cref="RefreshToken"/> models another tab rotating (or clearing)
-        /// the persisted token without this tab's in-memory copy noticing.
-        /// </summary>
         public void SeedPersistedRefreshToken(string? token)
         {
             _persistedHead = token;

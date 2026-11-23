@@ -12,12 +12,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// #758 real-Postgres ACs: a cancel followed by late approvals racing each other ends
-/// Cancelled + RefundRequired and shows in the "Necesita atención" filter; a status change
-/// committed between the load and the FOR UPDATE lock makes the flag write a 409
-/// (<see cref="OrderConcurrencyException"/>) with no partial write; resolve is store-scoped.
-/// </summary>
 public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderAttentionPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("75800000-0000-0000-0000-000000000001");
@@ -43,8 +37,6 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
         var now = DateTime.UtcNow;
         context.Stores.Add(new Store(StoreId, "Attention Store", "1 Flag St", null, null, null, null, null, null, "attention-758", now));
         context.Stores.Add(new Store(OtherStoreId, "Other Store", "2 Flag St", null, null, null, null, null, null, "attention-758-b", now));
-        // AttentionResolvedBy is an FK to Users (FK_EcommerceOrders_Users_AttentionResolvedBy);
-        // in production it is the staff JWT's UserId claim, i.e. a real Users.Id.
         context.Users.Add(new User
         {
             Id = ManagerUserId,
@@ -154,8 +146,6 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
     [Fact]
     public async Task Resolve_ReasonSwappedAfterDisplay_Returns409_NewFlagStaysActive()
     {
-        // #790 P2-1 on real Postgres: the Manager read InMediation from the list; a webhook then
-        // escalated it to DoubleCharge (committed) before the resolve ran under the lock.
         var orderId = await SeedOrderAsync(StoreId, EcommerceOrderStatus.Paid);
         await RaiseAsync(orderId, OrderAttentionReason.InMediation);
 
@@ -190,7 +180,6 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
     [Fact]
     public async Task Resolve_RoundTripsStoredRaisedAt_Succeeds()
     {
-        // The value the staff DTO exposes (Postgres microseconds) is accepted as-is.
         var orderId = await SeedOrderAsync(StoreId, EcommerceOrderStatus.Paid);
         await RaiseAsync(orderId, OrderAttentionReason.DoubleCharge);
         using var scope = _factory.Services.CreateScope();
@@ -209,7 +198,6 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
     [InlineData(1, 100_000, 1, 100)]
     public async Task Paging_IsClamped_OnEveryOrderList(int page, int pageSize, int expectedPage, int expectedPageSize)
     {
-        // #790 P3-2: no negative LIMIT (500) and no unbounded page, at OrderRepository :98/:119/:177.
         var customerId = await SeedCustomerAsync();
         for (var i = 0; i < 105; i++)
         {
@@ -266,7 +254,6 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
             }
             catch (PaymentAfterCancellationException)
             {
-                // Expected: the order stays Cancelled and is flagged RefundRequired.
                 return;
             }
             catch (OrderConcurrencyException) when (attempt < 3)
@@ -275,10 +262,6 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
         }
     }
 
-    /// <summary>
-    /// Seeds a real shopper row: EcommerceOrders.CustomerId has an FK to Customers (23503 otherwise).
-    /// Customers are global accounts (orders carry the store), as in CustomerCheckoutProfileTests.
-    /// </summary>
     private async Task<Guid> SeedCustomerAsync()
     {
         await using var context = _fixture.CreateContext();
@@ -308,10 +291,6 @@ public class OrderAttentionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFix
         return order.Id;
     }
 
-    /// <summary>
-    /// Commits a status change (Cancelled → Paid) on a separate connection right before the
-    /// first row lock, i.e. after the service loaded the Cancelled order.
-    /// </summary>
     private sealed class StatusChangeBeforeLockOrderRepository(PosDbContext context, string connectionString)
         : OrderRepository(context)
     {

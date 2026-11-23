@@ -142,7 +142,6 @@ public class ArcaXmlSanitizerTests
     [Fact]
     public void TrySanitizeForStore_ResidualSecrets_StillThrows()
     {
-        // Escaped markup survives element strip and must fail closed (not soft-fail).
         Assert.ThrowsAny<XmlException>(() =>
             ArcaXmlSanitizer.TrySanitizeForStore("<root>&lt;Token&gt;x&lt;/Token&gt;</root>", out _));
     }

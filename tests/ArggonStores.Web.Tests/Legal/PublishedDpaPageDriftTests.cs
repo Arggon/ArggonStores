@@ -3,10 +3,6 @@ using ArggonStores.Web.Pages.Public;
 
 namespace ArggonStores.Web.Tests.Legal;
 
-/// <summary>
-/// Reviewer on #1020: /dpa must render the published es-AR annex from the same
-/// public doc path PublishedLegalSnapshotDriftTests (#1009) pin — no copied text.
-/// </summary>
 public class PublishedDpaPageDriftTests
 {
     private const string EmbeddedName = "ArggonStores.Web.Legal.es-AR.anexo-encargado-tratamiento.md";

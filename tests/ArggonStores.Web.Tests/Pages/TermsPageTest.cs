@@ -3,10 +3,6 @@ using ArggonStores.Web.Pages.Public;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// /terms chrome: marketplace SaaS draft uses helper labels (no raw draft id);
-/// links to /acuerdo and /dpa.
-/// </summary>
 public class TermsPageTest : BunitContext
 {
     public TermsPageTest()

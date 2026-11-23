@@ -36,7 +36,6 @@ public class PaginationTests
         Assert.Equal(20, pageSize);
     }
 
-    // bug-issue-82: page must have an upper bound so SKIP offsets cannot overflow.
     [Theory]
     [InlineData(2147483647)]
     [InlineData(999999)]

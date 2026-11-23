@@ -197,8 +197,6 @@ public class CartRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<CartRa
     [Fact]
     public async Task DeleteCart_RateLimit_NormalDeletePasses_ThenReturns429WithRetryAfter()
     {
-        // POST spends 1 of the 2-request CartPolicy budget; the first DELETE
-        // (task-issue-30) spends the second and must still pass normally.
         var createResponse = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", ValidRequest());
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
         var cart = await createResponse.Content.ReadFromJsonAsync<Dictionary<string, JsonElement>>();
@@ -209,7 +207,6 @@ public class CartRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<CartRa
         var deleteResponse = await _client.DeleteAsync($"/api/storefront/carts/{cartId}?subdomain={StoreSubdomain}");
         Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
 
-        // Third request against the same per-IP partition hits the fixed window.
         var throttledResponse = await _client.DeleteAsync($"/api/storefront/carts/{Guid.NewGuid()}?subdomain={StoreSubdomain}");
         Assert.Equal(HttpStatusCode.TooManyRequests, throttledResponse.StatusCode);
         Assert.True(throttledResponse.Headers.Contains("Retry-After"), "429 response must include Retry-After header");
@@ -234,9 +231,6 @@ public class CartRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<CartRa
         Assert.NotNull(cart);
         var cartId = Guid.Parse(cart!["id"].GetString()!);
 
-        // Two DELETEs from 203.0.113.20 exhaust the CartPolicy budget (the POST
-        // came from the test client's default IP, so the partition is separate).
-        // DELETE is idempotent: the second one is a 404 but still spends budget.
         var firstRequest = new HttpRequestMessage(HttpMethod.Delete, $"/api/storefront/carts/{cartId}?subdomain={StoreSubdomain}");
         firstRequest.Headers.Add("X-Forwarded-For", "203.0.113.20");
         var firstResponse = await _client.SendAsync(firstRequest);
@@ -252,7 +246,6 @@ public class CartRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<CartRa
         var throttledResponse = await _client.SendAsync(throttledRequest);
         Assert.Equal(HttpStatusCode.TooManyRequests, throttledResponse.StatusCode);
 
-        // A different IP keeps its own budget and gets a normal (idempotent 404) response.
         var otherIpRequest = new HttpRequestMessage(HttpMethod.Delete, $"/api/storefront/carts/{cartId}?subdomain={StoreSubdomain}");
         otherIpRequest.Headers.Add("X-Forwarded-For", "203.0.113.21");
         var otherIpResponse = await _client.SendAsync(otherIpRequest);

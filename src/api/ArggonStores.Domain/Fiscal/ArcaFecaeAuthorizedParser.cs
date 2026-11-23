@@ -3,12 +3,12 @@ using System.Xml;
 
 namespace ArggonStores.Domain.Fiscal;
 
-/// <summary>
-/// #1256 Security: hardened typed parse of an FECAESolicitar response.
-/// Shape follows ARCA WSFEv1 "Manual para el desarrollador" RG 4291 – Proyecto FE v4.8
-/// (revisión 1 de diciembre de 2026), sección FECAESolicitar — Mensaje de respuesta / Ejemplos.
-/// DTD prohibited (<see cref="ArcaXmlSanitizer.CreateReaderSettings"/>); no regex / lenient fallback.
-/// </summary>
+
+
+
+
+
+
 public static class ArcaFecaeAuthorizedParser
 {
     public sealed record Parsed(
@@ -31,10 +31,10 @@ public static class ArcaFecaeAuthorizedParser
 
     public readonly record struct Outcome(Parsed? Value, FailureKind Failure);
 
-    /// <summary>
-    /// Parse FECAESolicitar response XML. On DOCTYPE/DTD/malformed input returns
-    /// <see cref="FailureKind.UntrustedParse"/> (never throws for those).
-    /// </summary>
+
+
+
+
     public static Outcome TryParse(string? responseXml)
     {
         if (string.IsNullOrWhiteSpace(responseXml))
@@ -61,8 +61,8 @@ public static class ArcaFecaeAuthorizedParser
         if (cab is null || det is null)
             return new Outcome(null, FailureKind.MissingRequired);
 
-        // Resultado, CAE and CAEFchVto come from the detail item — not the first match in the document
-        // (FeCabResp also has Resultado; a header "A" must not authorize a rejected detail).
+
+
         var resultado = ChildLocalText(det, "Resultado");
         var cae = ChildLocalText(det, "CAE");
         var caeVtoRaw = ChildLocalText(det, "CAEFchVto");
@@ -96,10 +96,10 @@ public static class ArcaFecaeAuthorizedParser
             FailureKind.None);
     }
 
-    /// <summary>
-    /// Detail Resultado must be A; PtoVta/CbteTipo come from FeCabResp; CbteDesde == CbteHasta == expected number.
-    /// ImpTotal is not in the FECAESolicitar response and is not checked here.
-    /// </summary>
+
+
+
+
     public static FailureKind ValidateAgainstInvoice(
         Parsed parsed,
         int expectedPtoVta,
@@ -179,7 +179,7 @@ public static class ArcaFecaeAuthorizedParser
 
     private static bool TryParseArcaDate(string raw, out DateOnly date)
     {
-        // Official WSFEv1 dates are yyyyMMdd (CAEFchVto / CbteFch). Also accept yyyy-MM-dd.
+
         if (DateOnly.TryParseExact(raw.Trim(), "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
             return true;
         if (DateOnly.TryParseExact(raw.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))

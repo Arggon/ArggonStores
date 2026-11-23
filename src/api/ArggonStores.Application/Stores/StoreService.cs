@@ -95,9 +95,6 @@ public class StoreService : IStoreService
 
     public async Task<StoreDto?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default)
     {
-        // Subdomains are stored lowercase (StoreSubdomain.Normalize on register/update).
-        // Normalize the lookup key so staff + public GETs share uniform 404/200 for mixed
-        // case (#926 / #1121 QA) — OutputCache must not be the only path that "works".
         if (string.IsNullOrWhiteSpace(subdomain))
             return null;
 
@@ -110,25 +107,8 @@ public class StoreService : IStoreService
         return MapToDto(store);
     }
 
-    // Anonymous self-serve store registration is hardened with typed Result errors
-    // (task-api-endurecer-register-con-errores-tipados): every known failure is a
-    // coded Error whose description is client-safe curated copy, so the controller
-    // can map them through ErrorHttpMapper without ever surfacing an exception
-    // message. Anything unexpected still throws and is contained by the global
-    // exception handler's generic 500.
-    // Duplicate subdomain/username deliberately stay Error.Validation (400), not
-    // Error.Conflict (409): spec rate-limiting-087 pins duplicates to "400 Bad
-    // Request with a descriptive validation message". deploy-prod.sh no longer
-    // POSTs /api/stores/register; the Day C admin step verifies the existing
-    // account with a login smoke test and never depends on public self-signup.
     public async Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, string? clientIpAddress = null, string? clientUserAgent = null, CancellationToken cancellationToken = default)
     {
-        // Release gate (task-release-merchant-agreement-draft-gate, plan O6 / G-7): self-signup
-        // stays closed while MerchantAgreement:Published is off (the default), because the
-        // Terms/DPA are still unreviewed drafts. The acceptance service is the single place that
-        // decides the gate (IsPublished), so every acceptance path shares one source. Checked
-        // first, before any lookup or write, so a closed signup never records an acceptance and
-        // never reveals whether a subdomain or username exists.
         if (!_merchantAgreementAcceptance.IsPublished)
         {
             return Error.Validation(
@@ -185,8 +165,6 @@ public class StoreService : IStoreService
 
         await _storeRepository.AddAsync(store, cancellationToken);
 
-        // Anonymous Register has no middleware tenant. StoreSettings, MerchantAgreementAcceptance,
-        // and StoreSubscription are ITenantScoped — RunAs once the store id is known.
         using (_tenantContext.RunAs(store.Id, "store-register"))
         {
             await _storeSettingsRepository.AddAsync(new StoreSettings(Guid.NewGuid(), store.Id), cancellationToken);
@@ -205,7 +183,6 @@ public class StoreService : IStoreService
                 clientUserAgent,
                 cancellationToken);
 
-            // #973 Slice 1: same registration transaction when Billing:SubscriptionsEnabled.
             await _trialOnRegister.EnsureTrialAsync(store.Id, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -226,8 +203,6 @@ public class StoreService : IStoreService
 
         if (!string.IsNullOrWhiteSpace(request.Subdomain))
         {
-            // #766: only a new or changed subdomain must follow the rule; a store whose
-            // existing subdomain predates it (grandfathered) can still be saved unchanged.
             var normalized = StoreSubdomain.Normalize(request.Subdomain);
             if (string.Equals(normalized, store.Subdomain, StringComparison.OrdinalIgnoreCase))
             {
@@ -245,8 +220,6 @@ public class StoreService : IStoreService
                 return Error.Validation("Store.Subdomain", "A store with this subdomain already exists.");
         }
 
-        // Mirrors Store.Update's footer guard so the known business failure stays a
-        // coded 400 instead of falling through to the global handler's generic 500.
         if (request.FooterMessage is not null && request.FooterMessage.Length > 500)
             return Error.Validation("Store.FooterMessage", "Store footer message must be at most 500 characters long.");
 
@@ -304,8 +277,6 @@ public class StoreService : IStoreService
         store.Deactivate();
 
         _storeRepository.Update(store);
-        // #928: sign the store's staff out everywhere in the same save, and drop the
-        // cached "active" answer so their access tokens stop working right away.
         await _refreshTokenRepository.RevokeAllForStoreUsersAsync(id, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         _storeActivityChecker.Invalidate(id);
@@ -335,8 +306,6 @@ public class StoreService : IStoreService
         UpdatedAt = store.UpdatedAt
     };
 
-    // Single home of the owner-credential validation copy, returned as a coded
-    // Error by RegisterAsync.
     private static Error? ValidateOwnerCredentials(CreateStoreDto request)
     {
         if (string.IsNullOrWhiteSpace(request.OwnerUsername))

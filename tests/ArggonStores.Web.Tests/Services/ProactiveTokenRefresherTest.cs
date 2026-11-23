@@ -5,14 +5,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// bug-proactive-session-renewal-dead-code: <see cref="IAuthState.OnRefreshNeeded"/>
-/// used to have zero subscribers, so the 75%-lifetime refresh timer and the cross-tab
-/// <c>logged-in</c> relay never renewed anything. These tests pin the bridge's half of
-/// the contract: a signal triggers a token-manager refresh, disposal detaches it, and a
-/// failing refresh is isolated (logged) instead of escaping as an unobserved task
-/// exception.
-/// </summary>
 public class ProactiveTokenRefresherTest
 {
     private readonly Mock<IAuthState> _authState = new();
@@ -37,8 +29,6 @@ public class ProactiveTokenRefresherTest
 
         _authState.Raise(a => a.OnRefreshNeeded += null);
 
-        // The event dispatch is synchronous and RefreshAsync is invoked before the
-        // handler's first await, so the call is observable without a wait.
         Assert.Equal(1, refreshCalls);
         _tokenManager.Verify(m => m.RefreshAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -56,8 +46,6 @@ public class ProactiveTokenRefresherTest
         _authState.Raise(a => a.OnRefreshNeeded += null);
         _authState.Raise(a => a.OnRefreshNeeded += null);
 
-        // Coalescing is TokenManager's single-flight job, not the bridge's: every
-        // signal is forwarded and the manager decides whether a POST is needed.
         Assert.Equal(2, refreshCalls);
     }
 
@@ -80,7 +68,6 @@ public class ProactiveTokenRefresherTest
             .ThrowsAsync(new HttpRequestException("network down"));
         using var refresher = new ProactiveTokenRefresher(_authState.Object, _tokenManager.Object, _logger.Object);
 
-        // Must not throw: the reactive 401 path repairs the session.
         await refresher.RefreshSessionAsync();
 
         _logger.Verify(
@@ -101,8 +88,6 @@ public class ProactiveTokenRefresherTest
             .ReturnsAsync(false);
         using var refresher = new ProactiveTokenRefresher(_authState.Object, _tokenManager.Object, _logger.Object);
 
-        // false is the normal outcome when another tab logged out (persisted head
-        // cleared) or the head was rejected; the bridge must stay silent and alive.
         await refresher.RefreshSessionAsync();
     }
 }

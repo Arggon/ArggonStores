@@ -8,11 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-/// <summary>
-/// #1266: the <c>Billing:Receptor:Arca</c> switch is inert by default; the live adapter registers
-/// only when enabled <b>and</b> configured, and the seed source (fail-closed) stays otherwise.
-/// Also covers the strict options validator. No host/network is started.
-/// </summary>
 public class ArcaReceptorRegistrationTests
 {
     private static ServiceProvider NewProvider(params (string Key, string? Value)[] settings)
@@ -102,7 +97,6 @@ public class ArcaReceptorRegistrationTests
         Assert.False(arca.IsConfigured);
         Assert.Equal(ArcaReceptorOptions.ProductionFeParamEndpoint, arca.EffectiveFeParamEndpoint);
 
-        // The parent Billing:Receptor section still binds to the seed options (Arca ignored).
         var receptor = configuration.GetSection(BillingReceptorOptions.SectionName).Get<BillingReceptorOptions>()!;
         Assert.Empty(receptor.ConditionSeed);
     }
@@ -208,7 +202,6 @@ public class ArcaReceptorRegistrationTests
     [Fact]
     public void DefaultMapping_IsTheOfficialFourArcaIds()
     {
-        // Q1 mapping — official ARCA IDs 1/4/5/6, revisited with the contador.
         Assert.Equal(
             [(1, ReceptorDocRules.ResponsableInscripto), (4, ReceptorDocRules.Exento),
              (5, ReceptorDocRules.ConsumidorFinal), (6, ReceptorDocRules.Monotributo)],

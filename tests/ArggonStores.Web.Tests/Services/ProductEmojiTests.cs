@@ -7,7 +7,6 @@ public class ProductEmojiTests
     [Fact]
     public void NameMatch_WinsOverCategory()
     {
-        // "Manzana" rule fires even when the category would map elsewhere.
         var emoji = ProductEmoji.GetEmoji("Manzana Roja", "Limpieza");
 
         Assert.Equal("🍎", emoji);
@@ -16,7 +15,6 @@ public class ProductEmojiTests
     [Fact]
     public void CategoryOnlyMatch_FallsBackToCategoryEmoji()
     {
-        // Name has no rule ("res" absent); only the category table matches.
         var emoji = ProductEmoji.GetEmoji("Mila Especial", "Carnicería");
 
         Assert.Equal("🥩", emoji);
@@ -41,8 +39,6 @@ public class ProductEmojiTests
     [Fact]
     public void CartItem_WithoutNameMatch_UsesCategoryFallback()
     {
-        // Cart line items previously used a name-only mapping; the shared
-        // catalog gives them the category fallback (accepted behavior change).
         var emoji = ProductEmoji.GetEmoji("Yerba Organica Especial", "Almacén");
 
         Assert.Equal("🛒", emoji);
@@ -57,8 +53,8 @@ public class ProductEmojiTests
     }
 
     [Theory]
-    [InlineData("Banana de Ecuador", "Limpieza", "🍌")]   // name synonym wins over category
-    [InlineData("Palta Hass", "Limpieza", "🥑")]          // accentless name synonym
+    [InlineData("Banana de Ecuador", "Limpieza", "🍌")]
+    [InlineData("Palta Hass", "Limpieza", "🥑")]
     [InlineData("Queso Daniela", "Limpieza", "🧀")]
     [InlineData("Filete de Salmón", "Limpieza", "🐟")]
     public void NameSynonyms_WinOverAnyCategory(string productName, string category, string expected)
@@ -69,8 +65,8 @@ public class ProductEmojiTests
     }
 
     [Theory]
-    [InlineData("Mila de Soja", "Panaderia", "🥖")]   // accentless category variant
-    [InlineData("Sopa Instantanea", "LACTEOS", "🥛")] // case-insensitive category
+    [InlineData("Mila de Soja", "Panaderia", "🥖")]
+    [InlineData("Sopa Instantanea", "LACTEOS", "🥛")]
     [InlineData("Gomitas X", "Congelados", "🧊")]
     [InlineData("Jabon Blanco", "Higiene", "🧼")]
     public void CategoryFallback_HandlesVariants(string productName, string category, string expected)
@@ -88,16 +84,15 @@ public class ProductEmojiTests
         Assert.Equal("🛒", emoji);
     }
 
-    // ── Word-boundary matching (task-issue-74) ────────────────────────────────
 
     [Theory]
-    [InlineData("Panceta Ahumada", "Carnicería", "🥩")]  // "pan" no longer matches "panceta"
-    [InlineData("Panela Integral", null, "🛒")]          // nor "panela"
-    [InlineData("Papaya Fermín", null, "🛒")]            // "papa" no longer matches "papaya"
-    [InlineData("Reserva de Cabernet", null, "🛒")]      // "res" no longer matches "reserva"
-    [InlineData("Ajonjolí Tostado", null, "🛒")]         // "ajo" no longer matches "ajonjolí"
-    [InlineData("Lechería Don Juan", null, "🛒")]        // "leche" no longer matches "lechería"
-    [InlineData("Teléfono Satelital", null, "🛒")]       // "té"/"te" no longer matches "teléfono"
+    [InlineData("Panceta Ahumada", "Carnicería", "🥩")]
+    [InlineData("Panela Integral", null, "🛒")]
+    [InlineData("Papaya Fermín", null, "🛒")]
+    [InlineData("Reserva de Cabernet", null, "🛒")]
+    [InlineData("Ajonjolí Tostado", null, "🛒")]
+    [InlineData("Lechería Don Juan", null, "🛒")]
+    [InlineData("Teléfono Satelital", null, "🛒")]
     public void Keywords_DoNotMatchInsideLargerWords(string productName, string? category, string expected)
     {
         var emoji = ProductEmoji.GetEmoji(productName, category);
@@ -106,11 +101,11 @@ public class ProductEmojiTests
     }
 
     [Theory]
-    [InlineData("Pan de Molde", null, "🥖")]             // whole word still matches
-    [InlineData("Solomillo de Res", null, "🥩")]         // short keyword as last word
+    [InlineData("Pan de Molde", null, "🥖")]
+    [InlineData("Solomillo de Res", null, "🥩")]
     [InlineData("Té Verde", null, "🍵")]
-    [InlineData("Te Verde", null, "🍵")]                 // accentless; replaces the old "te " hack
-    [InlineData("Manzanas Rojas", null, "🍎")]           // plural whole word stays matched
+    [InlineData("Te Verde", null, "🍵")]
+    [InlineData("Manzanas Rojas", null, "🍎")]
     [InlineData("Uvas Sin Semillas", null, "🍇")]
     [InlineData("Papas Prebiológicas", null, "🥔")]
     [InlineData("Peras de Agua", null, "🍐")]
@@ -125,25 +120,23 @@ public class ProductEmojiTests
     [Fact]
     public void Category_WithSurroundingWhitespace_IsTrimmedBeforeFallback()
     {
-        // Categories were not trimmed before; " Limpieza " fell through to 🛒.
         var emoji = ProductEmoji.GetEmoji("Desinfectante Multiuso", "  Limpieza  ");
 
         Assert.Equal("🧴", emoji);
     }
 
-    // ── Seeded catalog pins (DataSeeder names; English catalog, Spanish rules) ─
 
     [Theory]
-    [InlineData("Milk Chocolate 100g", "Snacks", "🍫")]     // name rule fires
+    [InlineData("Milk Chocolate 100g", "Snacks", "🍫")]
     [InlineData("Dark Chocolate 100g", "Snacks", "🍫")]
-    [InlineData("Bananas", "Fruits", "🍌")]                 // plural-tolerant boundary keeps 🍌
+    [InlineData("Bananas", "Fruits", "🍌")]
     [InlineData("Croissants 4-pack", "Bakery", "🥐")]
-    [InlineData("Whole Milk 1L", "Milk", "🛒")]             // no Spanish rule → honest default
+    [InlineData("Whole Milk 1L", "Milk", "🛒")]
     [InlineData("Orange Juice 1L", "Juices", "🛒")]
     [InlineData("Baguette", "Bakery", "🛒")]
     [InlineData("Ground Beef", "Meat & Seafood", "🛒")]
     [InlineData("Strawberry Yogurt 150g", "Yogurt", "🛒")]
-    [InlineData("Tortilla Chips 250g", "Snacks", "🍪")]     // English "Snacks" hits the category fallback
+    [InlineData("Tortilla Chips 250g", "Snacks", "🍪")]
     public void SeededCatalogProducts_ResolveDeterministically(string productName, string category, string expected)
     {
         var emoji = ProductEmoji.GetEmoji(productName, category);
@@ -151,7 +144,6 @@ public class ProductEmojiTests
         Assert.Equal(expected, emoji);
     }
 
-    // ── Table-driven coverage: every rule keyword resolves through GetEmoji ────
 
     public static TheoryData<string, string> EveryNameKeyword()
     {
@@ -219,7 +211,6 @@ public class ProductEmojiTests
         Assert.Equal(expected, emoji);
     }
 
-    // ── Table integrity: keep the data safe to extend ──────────────────────────
 
     [Fact]
     public void NameRules_AreWellFormed()

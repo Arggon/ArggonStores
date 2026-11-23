@@ -4,13 +4,6 @@ using System.Text.Json;
 
 namespace ArggonStores.Web.Tests;
 
-/// <summary>
-/// task-arggonstores-com-seo-pwa (PWA installability): every <c>manifest.json</c>
-/// icon must exist under <c>wwwroot</c> and the 512×512 PNG entry must be a real
-/// PNG. The manifest used to declare <c>icon-512.png</c> while the file was
-/// missing, so the SWA navigation fallback served <c>index.html</c> as
-/// <c>text/html</c> and Chrome/Edge refused to install the app.
-/// </summary>
 public class ManifestAssetsTest
 {
     private static string LoadWebRoot()
@@ -35,7 +28,6 @@ public class ManifestAssetsTest
         return doc.RootElement.Clone();
     }
 
-    /// <summary>Resolves a manifest <c>src</c> to its on-disk file; supports relative paths and apex URLs.</summary>
     private static string Resolve(string webRoot, string src)
     {
         if (src.StartsWith("https://arggonstores.com/", StringComparison.Ordinal))
@@ -92,7 +84,6 @@ public class ManifestAssetsTest
                 $"manifest.json declares icon '{src}' but the file is missing at {path} " +
                 "(the SWA fallback would serve index.html as text/html)");
 
-            // Correct MIME type is what makes the install prompt accept the icon.
             var type = icon.GetProperty("type").GetString();
             if (type == "image/png")
             {

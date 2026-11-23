@@ -5,16 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
-/// <summary>
-/// Fail-fast re-validation of <c>Cors:AllowedOrigins</c> at API startup (Security P3 on #1267).
-/// The deploy validates <c>PUBLIC_ORIGIN</c> and the AppHost validates the extra origins, but
-/// the API is the last line: in production-like environments
-/// (<see cref="HostEnvironmentExtensions.IsProductionLike"/>) every entry must be an exact
-/// browser origin <c>https://host[:port]</c> (no path, query, fragment, user info or trailing
-/// slash). A malformed origin aborts startup with a clear message (ValidateOnStart) instead of
-/// silently failing CORS, the MercadoPago OAuth start Origin/Referer gate and the preapproval
-/// return-URL allowlist, which all read this array. Development/Testing are not checked.
-/// </summary>
 public sealed class CorsOriginOptionsValidator : IValidateOptions<CorsOriginOptions>
 {
     private readonly IHostEnvironment _environment;
@@ -47,7 +37,6 @@ public sealed class CorsOriginOptionsValidator : IValidateOptions<CorsOriginOpti
         return failures.Count > 0 ? ValidateOptionsResult.Fail(failures) : ValidateOptionsResult.Success;
     }
 
-    /// <summary>True when <paramref name="value"/> is exactly <c>https://host[:port]</c>.</summary>
     public static bool IsExactHttpsOrigin(string? value) =>
         !string.IsNullOrEmpty(value)
         && Uri.TryCreate(value, UriKind.Absolute, out var uri)
@@ -59,7 +48,6 @@ public sealed class CorsOriginOptionsValidator : IValidateOptions<CorsOriginOpti
 
 public static class CorsOriginOptionsExtensions
 {
-    /// <summary>Registers <see cref="CorsOriginOptionsValidator"/> with ValidateOnStart.</summary>
     public static IServiceCollection AddCorsOriginValidation(this IServiceCollection services)
     {
         services.AddSingleton<IValidateOptions<CorsOriginOptions>, CorsOriginOptionsValidator>();

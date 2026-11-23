@@ -13,8 +13,6 @@
         {
             <a href="/marketplace" class="flex items-center gap-2.5 group min-w-0">
                 <img src="logo.svg" alt="" class="w-7 h-7 text-white shrink-0" />
-                @* 200% text zoom (QA #1299): wrap at the word boundary (Arggon / Stores) instead of
-                   clipping the name with an ellipsis; the header grows (min-h-16) rather than cutting it. *@
                 <span class="text-xl font-extrabold text-white tracking-tight font-headline leading-tight min-w-0 break-words">Arggon<wbr />Stores</span>
             </a>
         }
@@ -29,11 +27,6 @@
             {
                 @if (AuthState.IsAuthenticated)
                 {
-                    @* R3 (spec unified-login-marketplace-header-140): an active POS session
-                       replaces the sign-in link — exactly one identity affordance. Staff
-                       precedence over the customer menu is deliberate: the staff member's
-                       primary destination is the POS; the customer menu stays reachable at
-                       its own routes. *@
                     <a href="/pos" data-testid="header-enter-pos" class="text-sm text-white border border-primary/40 hover:border-primary bg-primary/10 hover:bg-primary/20 rounded-xl px-4 py-2 transition-all">Entrar al POS</a>
                 }
                 else if (CustomerSession.IsAuthenticated)
@@ -50,11 +43,6 @@
             }
         </nav>
 
-        @* Icon-only toggle: the accessible name is static (state comes from
-           aria-expanded, never duplicated in the label) and aria-expanded is
-           rendered as explicit "true"/"false" strings — a bare Blazor bool
-           renders empty (PR #541/#550 precedent). aria-controls points at the
-           menu (bug-manager-mobile-drawer-semantics pattern, PRs #564/#568). *@
         <button @onclick="ToggleMenu" class="md:hidden shrink-0 text-white p-2 active:scale-90 transition-transform" type="button"
                 aria-label="Menú de navegación"
                 aria-controls="public-mobile-nav"
@@ -66,15 +54,6 @@
 
     @if (_menuOpen || _menuClosing)
     {
-        @* Modal drawer semantics (same pattern as ManagerLayout, PR #564, and
-           PosLayout, PR #568): while open the menu overlays the page behind a
-           blocking backdrop, so it follows the ARIA APG dialog pattern.
-           Unlike those drawers this menu unmounts when closed, so the dialog
-           attributes render unconditionally on the panel — they exist exactly
-           while the menu overlays. The decorative click-away surface is out of
-           the accessibility tree. Focus move-in/restore and the Tab/Escape
-           behavior are the shared js/modalDialog.js protocol's job (driven
-           from SyncDrawerSemanticsAsync below). *@
         <div class="fixed inset-0 z-50 md:hidden">
             <div class="absolute inset-0 bg-black/50 @_backdropAnimation" aria-hidden="true" data-testid="public-drawer-backdrop" @onclick="CloseMenu"></div>
             <div @ref="_drawerRef" id="public-mobile-nav" role="dialog" aria-modal="true" aria-label="Menú de navegación" tabindex="-1"
@@ -122,9 +101,6 @@
 
     <footer class="bg-chrome-dark-hover shrink-0">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-16 pb-8">
-            @* task-issue-53: Support + Legal sections are back with real routes (never
-               href="#"); the page routes live in Pages/Public/ and render regardless of
-               the marketplace feature flag, so these links are always valid. *@
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 sm:gap-8">
                 <div>
                     @if (FeatureFlags.IsMarketplaceEnabled)
@@ -201,10 +177,6 @@
     private IJSObjectReference? _jsModule;
     private bool _menuOpen;
     private bool _menuClosing;
-    // task-publiclayout-close-reopen-race: one generation per open-menu era. A
-    // close captures the generation at start; its 280 ms continuation only
-    // clears the state if the generation still matches. A reopen mid-animation
-    // bumps it, so the stale continuation no longer closes the reopened menu.
     private int _menuGeneration;
     private string _drawerAnimation = "animate-drawer-in";
     private string _backdropAnimation = "animate-backdrop-in";
@@ -216,33 +188,12 @@
         _isLoginPage = IsLoginPage(Navigation.Uri);
         _isStoresPage = IsStoresPage(Navigation.Uri);
         Navigation.LocationChanged += OnLocationChanged;
-        // task-bind-publiclayout-header-login-button-to-customersession: CustomerSession
-        // restores asynchronously on boot. During that brief window the header renders
-        // the guest state ("Iniciar sesión") — chosen deliberately so guests see the
-        // expected link immediately; once restoration completes, OnChange fires and the
-        // header flips to the authenticated identity without a manual reload (same
-        // pattern as CustomerAuthGate / bug-issue-59).
         CustomerSession.OnChange += OnSessionChanged;
-        // R3 (spec unified-login-marketplace-header-140): the header must also reflect
-        // the staff (POS) session. AuthState is a singleton, so the state restored here
-        // is shared with the POS layouts; InitializeAsync is side-effect free for
-        // guests (spec-state-containers-do-not-navigate: it never redirects on a stale
-        // token — the POS layouts' own guards handle that), which makes it safe to
-        // bootstrap from public pages.
         AuthState.OnChange += OnSessionChanged;
     }
 
     protected override async Task OnInitializedAsync()
     {
-        // One-shot (guarded) restores of BOTH session containers. Pages that manage
-        // their own sessions (CustomerAuthGate, StorefrontCatalog, the POS layouts)
-        // call the same InitializeAsync first — the guards make this a no-op there —
-        // but header-only public pages (e.g. /marketplace) have no other bootstrapper:
-        // without these restores the header would keep showing the guest state after a
-        // hard reload even with a valid session on file (review gap on PR #479: the
-        // customer side never restored outside gate/catalog pages).
-        // Both are side-effect free for guests (spec-state-containers-do-not-navigate:
-        // neither container redirects on a stale token — the guards own navigation).
         await CustomerSession.InitializeAsync();
         await AuthState.InitializeAsync();
     }
@@ -259,9 +210,6 @@
         }
     }
 
-    // Header and mobile drawer share this handler. LogoutAsync revokes the refresh
-    // family and clears the session cookies; SignOut() only drops the in-memory
-    // access token, so a reload would sign the shopper back in.
     private async Task SignOutAsync()
     {
         await CustomerSession.LogoutAsync();
@@ -289,10 +237,6 @@
         await SyncDrawerSemanticsAsync();
     }
 
-    // Disclosure control of the menu dialog: aria-expanded must actually
-    // toggle (same handler shape as the manager/POS drawers' toggles). A click
-    // while the close animation is still running re-opens the menu — the user
-    // changed their mind — and the protocol re-activates on the open render.
     private async Task ToggleMenu()
     {
         if (_menuOpen && !_menuClosing)
@@ -307,9 +251,6 @@
 
     private async Task OpenMenu()
     {
-        // A reopen mid-close-animation starts a new menu era: any pending close
-        // continuation from the previous one becomes stale and must not clear
-        // this open state (task-publiclayout-close-reopen-race).
         _menuGeneration++;
         _menuClosing = false;
         _menuOpen = true;
@@ -328,42 +269,19 @@
         await Task.Delay(280);
         if (generation != _menuGeneration)
         {
-            // The menu was reopened while this out-animation ran — the user
-            // changed their mind. Leave the reopened menu alone.
             return;
         }
         _menuOpen = false;
         _menuClosing = false;
-        // Render the unmounted state explicitly: the close may be driven from a
-        // path Blazor does not auto-render (JSInvokable Escape from
-        // modalDialog.js), and an explicit render keeps every close path
-        // identical.
         StateHasChanged();
     }
 
-    // Mobile drawer modal semantics (same pattern as PosLayout, PR #568 /
-    // ManagerLayout, PR #564): the shared js/modalDialog.js module is imported
-    // lazily on first open and the activate/deactivate protocol is driven from
-    // OnAfterRenderAsync — activateDialog moves focus into the drawer and
-    // remembers the toggle as the focus-return target, deactivateDialog
-    // releases the trap/scroll lock and returns focus. Unlike those drawers
-    // this menu unmounts when closed, so the release happens at close START
-    // (the drawer is still mounted during the out-animation and the element
-    // reference is live); every close path funnels into CloseMenu, which sets
-    // _menuClosing first, so focus returns to the toggle on all of them.
-    // PublicLayout registers no keyboard-shortcut registry, so Escape arrives
-    // through the protocol's document-level listener (activateDialog's
-    // dotNetRef → OnEscape) — the same seam ModalDialog uses.
     private ElementReference _drawerRef;
     private IJSObjectReference? _drawerInterop;
     private DotNetObjectReference<PublicLayout>? _dotNetRef;
     private bool _drawerActivated;
     private bool _disposed;
 
-    // Keep the modal protocol in step with the menu state. Activation happens
-    // after the open render so activateDialog sees the visible drawer;
-    // idempotent by _drawerActivated, so re-renders while open never re-focus
-    // it. The release runs while the panel still exists — never after unmount.
     private async Task SyncDrawerSemanticsAsync()
     {
         if (_disposed)
@@ -382,7 +300,7 @@
             _drawerInterop ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
             if (_disposed)
             {
-                return; // import resolved after unmount — do not activate
+                return;
             }
             await _drawerInterop.InvokeVoidAsync("activateDialog", _drawerRef, _dotNetRef);
             _drawerActivated = true;
@@ -397,8 +315,6 @@
         }
     }
 
-    // Invoked from modalDialog.js's document-level Escape listener — closes the
-    // menu even when focus rests outside the drawer.
     [JSInvokable]
     public async Task OnEscape()
     {
@@ -418,13 +334,10 @@
         {
             try
             {
-                // Release the trap/scroll lock and return focus to the toggle
-                // before the drawer's element reference goes away.
                 await _drawerInterop.InvokeVoidAsync("deactivateDialog", _drawerRef);
             }
             catch (JSDisconnectedException)
             {
-                // Runtime already gone — nothing to release.
             }
             _drawerActivated = false;
         }
@@ -436,7 +349,6 @@
             }
             catch (JSDisconnectedException)
             {
-                // Runtime already gone — nothing to release.
             }
             _drawerInterop = null;
         }
@@ -448,10 +360,6 @@
                 await JSRuntime.InvokeVoidAsync("window.publicHeaderScroll.detach");
                 await _jsModule.DisposeAsync();
             }
-            // JSDisconnectedException during dispose is expected when the circuit/WASM
-            // runtime tears down mid-call. Official guidance sanctions swallowing it
-            // silently to avoid teardown log noise:
-            // https://learn.microsoft.com/en-us/aspnet/core/blazor/javascript-interoperability/call-javascript-from-dotnet
             catch (JSDisconnectedException) { }
         }
     }

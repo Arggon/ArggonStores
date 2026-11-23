@@ -1,6 +1,5 @@
 namespace ArggonStores.Api.Filters;
 
-/// <summary>Allowlist kinds for <see cref="StoreAccessAllowAttribute"/> (#973 Slice 2).</summary>
 public enum StoreAccessAllowKind
 {
     CatalogRead = 0,

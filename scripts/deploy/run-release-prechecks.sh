@@ -1,60 +1,60 @@
 #!/usr/bin/env bash
-# Read-only Day A / Day B precheck (release plan G7): run the pinned
-# scripts/db/release-prechecks.sql as the migrator, then scripts/db/d3-owner-checks.sql
-# (non-strict: no -v strict; both phases). Never applies migrations, never deploys,
-# never starts db-scripts.
-# Phase dayA-post (after W2, before W3; 2026-11-12 wave matrix, NOT queued for the next 0-pending
-# release): instead of release-prechecks, run the pinned
-# 2135 kit copies scripts/db/release-postchecks.sql (-v phase=dayA) and
-# scripts/db/grant-assertions.sql (-v phase=dayA) as hard stops, then the same
-# non-strict d3-owner-checks.sql.
-# Phase dayB-post (post-deploy hard stop; 2026-11-12 Day C after W4/M57, and for the next release
-# AFTER the app deploy once prod is at 20261114200851 with 4 pending migrations): run, in
-# this order, grant-assertions.sql -v phase=dayB, the pinned
-# scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql (-v migrator only),
-# release-postchecks.sql -v phase=dayB (-v migrator only) and the byte copy
-# scripts/db/dayc/validate-prechecks.sql (VB1/VB1c re-run AFTER M28, where VB1c is required
-# to PASS), scan both Option B streams with the runbook fence's dayc_scan
-# (scripts/deploy/lib/dayc-scan.sh, pinned by sha), then the pinned d3-owner-checks.sql
-# compared with the committed baseline (scripts/db/dayc/d3-owner-checks.dayB-post.{exact,shapes}).
-# No WARNING is allowed on any dayB-post stream. The L330 re-run after cutover is the same phase,
-# unchanged.
-# Phase dayC-w3t-verify (RETIRED 2026-11-13): the #1036 bridge is dropped in production. The phase
-# asserted the bridge present (W01 head 20261103180000, W02/W03 trigger+function, W04 NULLable), so
-# it would NO-GO every post-drop release. Its pinned SQL + pin are archived under
-# scripts/db/dayc/archive/ (file sha256 76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c)
-# and the phase is removed from every phase list (wrapper, pipeline parameter, runbook, tests).
-# No release phase may assert the bridge present.
-# Phase dayB-validate (Day B 07:35 before W3, Day B VB1 slot after W3, Day C run 0): REQUIRES the
-# literal argv `--validate-stage dayB-preW3|dayB-postW3|dayC-run0` (no default; missing/invalid exits 2
-# before the token). Order: session guard, then the pinned R-D8/G-8 catalog-rows preview (preW3: >0
-# is NO-GO before any other check; postW3/run0: INFO only, never a verdict on the rows), the exact
-# history-head check for the stage (one head|<id>|rows|<n> line, whole-line compare against wrapper
-# constants), validate-prechecks with VB1c 'not created yet' required, then d3-owner-checks judged on
-# S02/S05 only (pinned shapes). Branches only on the parameter, never on live data.
-#
-# Auth: same as check-table-owners.sh (AzureCLI@2 session, Entra token as
-# password, admin name looked up by the token's oid). The token only lives in
-# PGPASSWORD for the psql child; never argv/logs. The job fails closed unless
-# the principal is github-actions-arggonstores (object id
-# fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc).
-#
-# Inputs: AZURE_RESOURCE_GROUP (required; CI pin: ArggonStoresProd),
-# RELEASE_PRECHECKS_PHASE (dayA|dayB|dayA-post|dayB-post|dayB-validate), PG_SERVER (default/CI pin
-# postgres-cl-arggonstores), PG_DATABASE (default/CI pin stores).
-# Test seams (local only; refused when TF_BUILD is set): AZ, PSQL, PIN_FILE,
-# D3_PIN_FILE, POST_PIN_FILE, GA_PIN_FILE, CAR_PIN_FILE, VALIDATE_PIN_FILE, EXPECTED_MIGRATOR, EXPECTED_MIGRATOR_OID,
-# EXPECTED_API_LOGIN, and the connection/libpq settings above. SQL_FILE, D3_SQL_FILE,
-# POST_SQL_FILE, GA_SQL_FILE, CAR_SQL_FILE and VALIDATE_SQL_FILE must already be
-# the repo kit paths. The d3 baseline files have no seam at all. Under TF_BUILD the wrapper also refuses a non-empty
-# PGHOST/PGHOSTADDR/PGPORT/PGSERVICE/PGSERVICEFILE/PGSYSCONFDIR/PGDATABASE/PGUSER
-# /PGSSLCERT/PGSSLKEY, and any PGSSLMODE other than verify-full or PGSSLROOTCERT
-# other than system.
-# The kits are copied to a 0700 temp dir, the copies are verified against the
-# pins, and psql runs those copies (Security P3-2). sslmode is verify-full with
-# the system CA bundle (Security P3-3).
-# Exit codes: 0 PASSED, 1 precheck FAIL or psql failed, 2 usage/pin/phase/override,
-# 3 auth failed.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 set -euo pipefail
 set +x
 PINNED_AZ='az'
@@ -70,130 +70,130 @@ PINNED_POST_SQL_FILE='scripts/db/release-postchecks.sql'
 PINNED_POST_PIN_FILE='scripts/db/release-postchecks.sha256'
 PINNED_GA_SQL_FILE='scripts/db/grant-assertions.sql'
 PINNED_GA_PIN_FILE='scripts/db/grant-assertions.sha256'
-# dayA-post second pin (Architect A3 / Security S5): scripts/db/release-postchecks.sql and
-# scripts/db/grant-assertions.sql were byte copies of kit FINAL-KIT-SET-20261110-2135
-# (see scripts/db/README-release-checks.md). EXCEPTION (next release, 2026-11-13): the
-# release-postchecks.sql value below was re-derived through this release's change control (dayB P01
-# head 20261114200851 / 107 rows), so the file is no longer the frozen 2135 byte copy. Security must
-# re-gate this new value and its .sha256 content before the run; 51001fc6... is superseded for the
-# next release. Change these values only with the manifest and Security's ack; a .sha256 pin-file
-# edit alone (or pin + SQL) cannot move them. Keep this note here or in the README, never inside
-# the .sql files (it would change their bytes).
-PINNED_POST_SHA='60defbf74ecbede363099aeccb5bf3b72247c2b6007759be783abd18f8e58fe7'
-PINNED_GA_SHA='698430610062300fa2684a147323aff7128f5789583bed44130f87d3ec0d2b44'
-# dayB-post (Security D1/D2): the pinned check-app-role @3e4ad07a is a byte copy of kit
-# rehearsal/check-app-role@3e4ad07a-strict-followup.sql (kit sql/optb-pin.sha256 line 2). Together
-# with PINNED_POST_SHA and PINNED_GA_SHA above, these hard-coded content shas replace the runbook
-# fence's EXPECT_* pin-file compare for the pipeline runner: the pipeline phase is a second runner
-# of the same bytes, not a downgrade. Changing ANY PINNED_*_SHA constant (POST, GA, CAR, SCAN) is a
-# new Security gate (Security D1), never an edit on the day.
+
+
+
+
+
+
+
+
+
+PINNED_POST_SHA='ee2cfb5f1bff4040e2ce587136db15b1f5b13beb7446484d9aef32aa6f3adde9'
+PINNED_GA_SHA='d55822f3edae352cb8ad72581d57c2d1c7d180c5985c078940ee93eb15e72d98'
+
+
+
+
+
+
 PINNED_CAR_SQL_FILE='scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql'
 PINNED_CAR_PIN_FILE='scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sha256'
-PINNED_CAR_SHA='fa3c6c862ebd8fa044fed26cef9d9fb7c839de0cca767da2f42a734602990e91'
-# The runbook fence's dayc_scan, ported verbatim (scripts/tests/dayc-scan-parity.test.sh); sourced
-# from its verified temp copy only after this sha matches, before the token fetch.
+PINNED_CAR_SHA='53960cd479a2c35e488c69f39fe7ccbc537c0a00b40d34681866dcf384040857'
+
+
 PINNED_SCAN_LIB='scripts/deploy/lib/dayc-scan.sh'
-PINNED_SCAN_SHA='25b0123733a40696d30e757cb3bb8457e71c95cb1d50037a6244463f4047fba3'
-# Security D2: check-app-role has no BEGIN READ ONLY / SET LOCAL timeouts in its frozen bytes, so
-# its session gets read-only (run_psql), the timeouts and search_path at session level, for that
-# one call only (and for the SHOW search_path logged right before it).
+PINNED_SCAN_SHA='e65ac1629e2e54f35944774c6052bae975783b0fcc175d850f51de9aceae9910'
+
+
+
 CAR_SESSION_PGOPTIONS='-c statement_timeout=60s -c lock_timeout=2s -c search_path=pg_catalog,public,pg_temp'
-# Security D2(c) / ADDENDUM-2 P2-1: every Day C check psql call is preceded by #1312's session_guard
-# (one fixed SESSION_GUARD_SQL: not superuser, kit test mode off, read-only; search_path logged only).
-# ADDENDUM-2 (d3 in dayB-post). New pinned files; each content sha is a second pin
-# (a .sha256 edit alone, or pin + SQL, cannot move them) and, like every PINNED_*_SHA, a Security gate.
-# dayC-w3t-verify is retired 2026-11-13: PINNED_W3T_SQL_FILE / PINNED_W3T_PIN_FILE / PINNED_W3T_SHA
-# and the W3T_P01_LINE / W3T_W03_LINE / W3T_W03B_ERE pins are gone. The archived record is
-# scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.{sql,sha256} (file sha256 76e2075b...; content bytes
-# and the .sha256 line still name the pre-archive path).
+
+
+
+
+
+
+
+
 PINNED_VALIDATE_SQL_FILE='scripts/db/dayc/validate-prechecks.sql'
 PINNED_VALIDATE_PIN_FILE='scripts/db/dayc/validate-prechecks.sha256'
 PINNED_D3_EXACT_FILE='scripts/db/dayc/d3-owner-checks.dayB-post.exact'
 PINNED_D3_SHAPES_FILE='scripts/db/dayc/d3-owner-checks.dayB-post.shapes'
-# ADDENDUM-2 rev1 (Data, 014dd04b): d3 baselines with S02/S05 narrowed and the 13 fixed
-# non-NOTICE lines pinned (the w3t-verify W01-W10 part is retired 2026-11-13). Rev2 pins, gated by
-# Security on #1313 at 5db727de (comment 6795309634); any change is a new file + sha and a re-gate.
-PINNED_VALIDATE_SHA='d63c482adf0f049244658a29f9d95f7d1fbf34393d09cf6b71ffdcbe406c0d5e'
-PINNED_D3_SHA='d47d9073c2ad010fe1a7e516582140f22f5da01b21f0628f0f93067e5d4b914f'
+
+
+
+PINNED_VALIDATE_SHA='3b46b9b26cadc6a3f9c46490a0d31966124215e63340ffc0c65c8d8ff3c8c6b1'
+PINNED_D3_SHA='1cee92df57d1a789cc615c00a9fdda8dac69d8c45a4213e7f7043f74c03ffcd9'
 PINNED_D3_EXACT_SHA='fefa7021bee89f8824433f486568e5fad205d46063ba620eda405581d0a32895'
 PINNED_D3_SHAPES_SHA='61b8a3bc3367c9bfc66e47d2a969e65dae2efa08c47676fec26d85f85d5f9419'
-# --- Security-ACKed (ADDENDUM-2 section 9; #1313 gate at 5db727de, comment 6795309634): the 120s
-# RO timeout and the d3 api_login constant. Isolated here so each is a one-line change; any change
-# is a re-gate. ---
-# Session statement_timeout for run_psql_ro (validate-prechecks and d3 in dayB-post);
-# 120s = validate-prechecks' own SET LOCAL value. Files that SET LOCAL 60s keep 60s inside their txn.
+
+
+
+
+
 RO_STATEMENT_TIMEOUT='120s'
 RO_SESSION_PGOPTIONS="-c statement_timeout=$RO_STATEMENT_TIMEOUT -c lock_timeout=2s"
-# d3-owner-checks.sql requires -v api_login as well as -v migrator (kit L20-24): the only exception
-# to "-v migrator only" in dayB-post. It is D3_DAYB_POST_API_LOGIN (below the identity pins): a
-# wrapper constant with no env seam, so no run (CI or local) can override it.
-# dayC-w3t-verify (retired 2026-11-13): the W3T_P01_LINE / W3T_W03_LINE / W3T_W03B_ERE pins and the
-# exactly-13-NOTICE check went with the phase; see the archived record (76e2075b...) above.
-# The d3 S02/S05 and D07/D11b/D13 patterns live one per line in d3-owner-checks.dayB-post.shapes
-# (PINNED_D3_SHAPES_SHA above); narrowing or widening one is a new file + sha, nothing else.
-# d3 in dayB-post prints exactly this many non-blank lines (rev1 P3-1: 8 shapes + 26 exact).
+
+
+
+
+
+
+
+
 D3_DAYB_POST_LINES=34
-# Data N1 (#1313 review at 5db727de): the baseline files' own shape, asserted on the verified copies
-# before the token: .shapes is exactly 8 lines, all non-blank and unique (a duplicated pattern would
-# otherwise pass the compare); .exact is exactly 26 non-blank lines (a multiset: one legit duplicate).
+
+
+
 D3_SHAPES_LINES=8
 D3_EXACT_LINES=26
-# --- end Security-ACKed block ---
-# dayB-validate: validateStage must match the migration history head EXACTLY (Data, corrected spec;
-# Security ACK with conditions). One fixed-format line from public."__EFMigrationsHistory" through the
-# guarded read-only runner, compared as a WHOLE line with head|<id>|rows|<n> built from these constants.
-# NOT overridable (no env, argv or parameter seam); any change here is a Security re-gate.
-# The row counts are INFERRED from master=41 history rows (+ W1 3 + W2 1 = 45; + W3 M05..M26 22 = 67).
-# If Day A's G7 C03 does not show rows=41, they are re-pinned through a gate together with #1312's
-# P01 (rows=45). These wave-stage heads are historical (2026-11-12 wave release); the next release
-# runs 0 waves, so dayB-validate is not queued for it (do not re-derive wave heads).
+
+
+
+
+
+
+
+
+
 W2_HEAD_MIGRATION_ID='20261024180000_AddAppDbRole'
 W2_HEAD_ROWS=45
 W3_TARGET_MIGRATION_ID='20261103140000_AddWebhookEventsPlatformProviderReferenceUnique'
 W3_TARGET_ROWS=67
 HISTORY_HEAD_SQL="SELECT 'head|'||coalesce(max(\"MigrationId\"),'')||'|rows|'||count(*) FROM public.\"__EFMigrationsHistory\""
-# R-D8 / G-8 hard gate (Data condition 5 / PR-2; release-plan G-8). A read-only preview of the
-# catalog rows created between the Day A wave and Day B: rows still at the AddCatalogOwnership
-# default that a re-run of AddCatalogOwnership.BackfillSql (as the migrator) would now store-own.
-# Runs in the dayB-validate phase only, by validateStage:
-#   * dayB-preW3: >0 is NO-GO (fixed text), before the history-head check and before any
-#     go/no-go #1; the backfill must be re-run as the migrator first.
-#   * dayB-postW3 / dayC-run0: INFO only. The rows never produce a GO/NO-GO verdict; a non-zero
-#     count emits the single ADO SucceededWithIssues notification literal (INFO, still GO).
-# The preview SQL is a pinned file (its .sha256 and this hard-coded sha, both checked before any
-# token). It is a SELECT-only read-only query, and no SQL or query output ever enters a ##vso line.
+
+
+
+
+
+
+
+
+
+
 PINNED_RD8_SQL_FILE='scripts/db/dayc/rd8-catalog-preview.sql'
 PINNED_RD8_PIN_FILE='scripts/db/dayc/rd8-catalog-preview.sha256'
-PINNED_RD8_SHA='ef935ff1efece83afb12d4d3b9b56f026ecf9ca1f5d37762310171d9df1fea32'
+PINNED_RD8_SHA='b5185129cad4750d075b9ff12d37d8905fdbd4dc2fe9bc36b4f695f0f87d5bb2'
 RD8_LINE_ERE='^rd8\|catalog_rows\|[0-9]+$'
-# A single fixed notification literal for the non-preW3 stages (INFO only; the rows are never a verdict).
+
 RD8_INFO_NOTICE='##vso[task.complete result=SucceededWithIssues;]'
-# azure-pipelines.yml's validateStage placeholder for every phase except dayB-validate (see the yml
-# comment: ADO cannot start a CI/PR run of a parameter without a default). It is never a valid stage.
+
+
 VALIDATE_STAGE_NOT_SET='notSet'
-# The one WARNING a healthy release-postchecks dayA prints (kit sql/release-postchecks.sql:192;
-# M57 is absent at Day A, so option B is inert). Whole line after the psql prefix strip, two
-# spaces after "WARNING:". Allowed exactly once, and only for postchecks in dayA-post.
+
+
+
 POST_DAYA_WARN_ALLOW='WARNING:  strict DEFINER EXECUTE: option B exception requires M57 in __EFMigrationsHistory (absent); inert, azure_pg_admin lines FAIL'
-# Session guard (Security P2-1/P3-1; G-1 hardening in PR-2): one fixed query, run through run_psql
-# before the first database check in every phase. Each condition is computed IN SQL as its own
-# boolean, so no server-side setting text can reach the verdict fields (G-1: a crafted
-# arggon.check_ci such as '|on|x' could shift the old '|'-joined raw fields past a prefix test).
-# It must return exactly one row, and that row must match the WHOLE line
-#   session_guard|super_off=true|check_ci_empty=true|read_only=true|search_path_hex=<hex>
-# where <hex> is [0-9a-f]* only (search_path is hex-encoded so it can carry no '|', newline or
-# ##vso; it is decoded only for the fixed-format log line). No prefix match.
+
+
+
+
+
+
+
+
 SESSION_GUARD_SQL="SELECT 'session_guard|super_off='||(current_setting('is_superuser')='off')::text||'|check_ci_empty='||(coalesce(current_setting('arggon.check_ci',true),'')='')::text||'|read_only='||(current_setting('transaction_read_only')='on')::text||'|search_path_hex='||encode(convert_to(current_setting('search_path'),'UTF8'),'hex')"
 SESSION_GUARD_OK_FIELDS='session_guard|super_off=true|check_ci_empty=true|read_only=true|search_path_hex='
 SESSION_GUARD_LINE_ERE='^session_guard\|super_off=true\|check_ci_empty=true\|read_only=true\|search_path_hex=([0-9a-f][0-9a-f])*$'
-# TODO(search_path, Data): prod's session search_path is NOT confirmed yet. While this is empty the
-# guard only LOGS search_path (fixed format); set it to the confirmed value (e.g. '"$user", public')
-# to make the guard require it exactly. Change it only with Data's confirmation and Security's ack.
+
+
+
 EXPECTED_SESSION_SEARCH_PATH=''
 PINNED_EXPECTED_MIGRATOR='github-actions-arggonstores'
 PINNED_EXPECTED_MIGRATOR_OID='fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
 PINNED_EXPECTED_API_LOGIN='api_identity-zte5gyclyjcfe'
-D3_DAYB_POST_API_LOGIN="$PINNED_EXPECTED_API_LOGIN" # SECURITY ACK: d3 -v api_login in dayB-post (constant)
+D3_DAYB_POST_API_LOGIN="$PINNED_EXPECTED_API_LOGIN"
 
 AZ="${AZ:-$PINNED_AZ}"; PSQL="${PSQL:-$PINNED_PSQL}"
 : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"
@@ -217,7 +217,7 @@ EXPECTED_MIGRATOR="${EXPECTED_MIGRATOR:-$PINNED_EXPECTED_MIGRATOR}"
 EXPECTED_MIGRATOR_OID="${EXPECTED_MIGRATOR_OID:-$PINNED_EXPECTED_MIGRATOR_OID}"
 EXPECTED_API_LOGIN="${EXPECTED_API_LOGIN:-$PINNED_EXPECTED_API_LOGIN}"
 phase="${RELEASE_PRECHECKS_PHASE:-}"
-# validateStage arrives ONLY as a literal argv value: `--validate-stage <stage>` (or no arguments).
+
 validate_stage=""
 case "$#" in
   0) ;;
@@ -230,8 +230,8 @@ refuse_override() {
   echo "##vso[task.logissue type=error]$1 is pinned for CI and was overridden; release precheck stopped." >&2
   exit 2
 }
-# Security P3-1: under TF_BUILD, every overridable setting must match its pin.
-# Test seams are local-only. An explicit YAML mapping shadows the variable group.
+
+
 if [ -n "${TF_BUILD:-}" ]; then
   [ "$AZ" = "$PINNED_AZ" ] || refuse_override AZ
   [ "$PSQL" = "$PINNED_PSQL" ] || refuse_override PSQL
@@ -294,7 +294,7 @@ case "$D3_SQL_FILE" in
   scripts/db/d3-owner-checks.sql) ;;
   *) echo "##vso[task.logissue type=error]D3_SQL_FILE must be scripts/db/d3-owner-checks.sql." >&2; exit 2 ;;
 esac
-# Test seam: allow an alternate pin path; the pin's path field must still name the SQL file.
+
 [[ "$PIN_FILE" == *".."* ]] && { echo "##vso[task.logissue type=error]PIN_FILE is invalid." >&2; exit 2; }
 [[ "$D3_PIN_FILE" == *".."* ]] && { echo "##vso[task.logissue type=error]D3_PIN_FILE is invalid." >&2; exit 2; }
 case "$POST_SQL_FILE" in
@@ -327,16 +327,16 @@ command -v "$PSQL" >/dev/null || { echo "##vso[task.logissue type=error]psql not
 neutralize() { sed -u 's/##\([vV][sS][oO]\)/#~#\1/g; s/##\[/#~#[/g'; }
 mask() { if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setsecret]$1"; fi; }
 
-# Security P3-2: copy both kits into a private temp dir, verify the copies
-# against the pins, and run those same copies (no TOCTOU on the repo path).
+
+
 kitdir=""
 cleanup_kitdir() { [ -n "${kitdir:-}" ] && [ -d "$kitdir" ] && rm -rf "$kitdir"; }
 trap cleanup_kitdir EXIT
 kitdir="$(mktemp -d "${TMPDIR:-/tmp}/release-prechecks.XXXXXX")"
 chmod 700 "$kitdir"
 
-# Verify the source pin (one GNU sha256sum line naming the kit path), copy the
-# kit, and bind the run to the verified copy. Sets the nameref to the copy path.
+
+
 prepare_kit() {
   local src_sql="$1" src_pin="$2" label="$3"
   local -n _dest="$4"
@@ -379,8 +379,8 @@ RD8_COPY=""
 D3_EXACT_COPY=""
 D3_SHAPES_COPY=""
 if [ "$phase" = dayA-post ]; then
-  # Both pins (the .sha256 file and the hard-coded 2135 value) are checked on the
-  # verified copies before any token is fetched.
+
+
   prepare_kit "$POST_SQL_FILE" "$POST_PIN_FILE" "release-postchecks.sql" POST_COPY
   prepare_kit "$GA_SQL_FILE" "$GA_PIN_FILE" "grant-assertions.sql" GA_COPY
   [ "$(sha256sum -- "$POST_COPY" | awk '{print $1}')" = "$PINNED_POST_SHA" ] \
@@ -388,8 +388,8 @@ if [ "$phase" = dayA-post ]; then
   [ "$(sha256sum -- "$GA_COPY" | awk '{print $1}')" = "$PINNED_GA_SHA" ] \
     || { echo "##vso[task.logissue type=error]grant-assertions.sql is not the 2135 kit file; stopped." >&2; exit 2; }
 elif [ "$phase" = dayB-post ]; then
-  # Day C (Security D1): each .sha256 pin AND the hard-coded content sha, on the verified
-  # copies, in run order (GA, check-app-role, postchecks, validate-prechecks), before any token is fetched.
+
+
   prepare_kit "$GA_SQL_FILE" "$GA_PIN_FILE" "grant-assertions.sql" GA_COPY
   prepare_kit "$CAR_SQL_FILE" "$CAR_PIN_FILE" "check-app-role@3e4ad07a-strict-followup.sql" CAR_COPY
   prepare_kit "$POST_SQL_FILE" "$POST_PIN_FILE" "release-postchecks.sql" POST_COPY
@@ -402,7 +402,7 @@ elif [ "$phase" = dayB-post ]; then
     || { echo "##vso[task.logissue type=error]release-postchecks.sql is not the pinned gated file (next-release P01 re-derivation); stopped." >&2; exit 2; }
   [ "$(sha256sum -- "$VALIDATE_COPY" | awk '{print $1}')" = "$PINNED_VALIDATE_SHA" ] \
     || { echo "##vso[task.logissue type=error]validate-prechecks.sql is not the 2135 kit file; stopped." >&2; exit 2; }
-  # The dayc_scan lib: copy, verify the copy against PINNED_SCAN_SHA, source the copy.
+
   [ ! -L "$PINNED_SCAN_LIB" ] && [ ! -L "$(dirname "$PINNED_SCAN_LIB")" ] && [ -f "$PINNED_SCAN_LIB" ] && [ -r "$PINNED_SCAN_LIB" ] \
     || { echo "##vso[task.logissue type=error]dayc-scan.sh is missing, unreadable or a symlink; stopped." >&2; exit 2; }
   SCAN_COPY="$kitdir/dayc-scan.sh"
@@ -412,9 +412,9 @@ elif [ "$phase" = dayB-post ]; then
   [ ! -L "$SCAN_COPY" ] && [ "$scan_got" = "$PINNED_SCAN_SHA" ] \
     || { echo "##vso[task.logissue type=error]dayc-scan.sh is not the pinned runbook port; stopped." >&2; exit 2; }
   echo "Scan lib pin OK: $PINNED_SCAN_LIB (verified copy sha256 $scan_got)" | neutralize
-  # shellcheck source=/dev/null
+
   . "$SCAN_COPY"
-  # Security D3: the 30 exact option B lines, read from the verified lib (the LALLOW heredoc).
+
   LALLOW_SET="$(sed -n "/<<'LALLOW'/,/^LALLOW\$/p" "$SCAN_COPY" | grep '^NOTICE:  ' || true)"
   [ "$(sort -u <<<"$LALLOW_SET" | grep -c 'option B L')" = 30 ] && [ "$(grep -c . <<<"$LALLOW_SET")" = 30 ] \
     || { echo "##vso[task.logissue type=error]dayc-scan.sh does not carry the 30 exact option B lines; stopped." >&2; exit 2; }

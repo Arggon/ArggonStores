@@ -1,11 +1,3 @@
--- #766 report: existing stores whose subdomain breaks the current StoreSubdomain rule.
--- READ-ONLY: SELECT only. No data changes, no migration. Existing stores are grandfathered;
--- this list is for follow-up (contacting merchants), not for automatic renames.
--- Rule (src/shared/ArggonStores.Shared/Store/StoreSubdomain.cs): after trim + lowercase,
--- 3-63 chars of a-z, 0-9 and single hyphens, no leading/trailing hyphen, not reserved.
--- The reserved list below must match StoreSubdomain.Reserved (a unit test checks it).
--- Run with a read-only role, e.g.:
---   psql "$READONLY_DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/sql/766-noncompliant-subdomains.sql
 BEGIN TRANSACTION READ ONLY;
 
 WITH reserved(name) AS (

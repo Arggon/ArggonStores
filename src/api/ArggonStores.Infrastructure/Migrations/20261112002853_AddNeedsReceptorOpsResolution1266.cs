@@ -5,23 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <inheritdoc />
-    /// <summary>
-    /// #1266 ops resolution (<c>task-1266-needsreceptor-out-of-window-ops</c>):
-    /// <c>SubscriptionInvoiceHooks.InvoiceDateOverride date NULL</c> — the ART business date an
-    /// audited PlatformAdmin re-date chose as the <c>CbteFch</c> basis (null for every worker-owned
-    /// hook; the worker/processor fall back to the <c>CreatedAt</c>-derived ART date) plus the
-    /// partial index on parked rows (<c>Status = 3</c>) used by the ops list/summary and the worker
-    /// gauges. No fiscal-snapshot column is touched and nothing is backfilled.
-    /// Down drops the index and the column. It is refused once a <c>NotInvoiceable</c> hook
-    /// (<c>Status = 4</c>) or an audited override exists, because rolling back would erase the
-    /// audited ops resolution history (55000; keep the migration and roll back only the app).
-    /// lock_timeout 5s on Up and Down (expand/contract: additive, null-default metadata-only).
-    /// Parent: 20261111233117_DropSubscriptionConstanciaInsertFill1195.
-    /// </summary>
     public partial class AddNeedsReceptorOpsResolution1266 : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -32,7 +17,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 type: "date",
                 nullable: true);
 
-            // Ops list/summary + worker parked gauges read only Status=3 rows, oldest CreatedAt first.
             migrationBuilder.CreateIndex(
                 name: "IX_SubscriptionInvoiceHooks_NeedsReceptor",
                 table: "SubscriptionInvoiceHooks",
@@ -40,7 +24,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 filter: "\"Status\" = 3");
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");

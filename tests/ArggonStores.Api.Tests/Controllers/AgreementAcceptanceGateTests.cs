@@ -14,12 +14,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Legal M1 on #1299: <c>POST /api/stores/{id}/agreement-acceptance</c> sits behind the same
-/// default-off <c>MerchantAgreement:Published</c> switch as self-signup. While closed it returns
-/// 400 <c>MerchantAgreement.AcceptanceClosed</c> and writes NO acceptance row (counted in the
-/// real Postgres table, before and after). When opened explicitly it records the acceptances.
-/// </summary>
 public class AgreementAcceptanceGateTests
     : IClassFixture<PostgreSqlDatabaseFixture<AgreementAcceptanceGateTests>>, IAsyncLifetime
 {
@@ -63,7 +57,6 @@ public class AgreementAcceptanceGateTests
     [Fact]
     public async Task Accept_GateOffByDefault_Returns400AcceptanceClosed_AndWritesNoRow()
     {
-        // No MerchantAgreement:Published key at all: the shipped default.
         using var factory = new IntegrationTestFactory(_fixture.ConnectionString);
         using var client = ManagerClient(factory);
         var before = await CountAcceptanceRowsAsync();

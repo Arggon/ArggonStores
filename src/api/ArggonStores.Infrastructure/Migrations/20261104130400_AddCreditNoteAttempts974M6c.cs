@@ -5,13 +5,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>#974 Architect M6c — credit-note attempts audit + release trigger + store-scoped DEFINER purge.</summary>
     public partial class AddCreditNoteAttempts974M6c : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // Reviewer M1 / Architect H9: lock_timeout BEFORE ACCESS EXCLUSIVE on existing CN table.
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
             migrationBuilder.AddUniqueConstraint(
@@ -65,7 +62,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "PlatformSubscriptionCreditNoteAttempts",
                 column: "CreatedAt");
 
-            // H9: drop redundant IX_CreditNoteId — covered by IX_CreditNoteId_StoreId + UQ AttemptKey.
             migrationBuilder.CreateIndex(
                 name: "IX_PlatformSubscriptionCreditNoteAttempts_CreditNoteId_StoreId",
                 table: "PlatformSubscriptionCreditNoteAttempts",
@@ -206,7 +202,6 @@ namespace ArggonStores.Infrastructure.Migrations
 
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");

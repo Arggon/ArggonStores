@@ -3,13 +3,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #1219 (Security P2, money path): <c>SubscriptionChargeRefundAttempts</c> must not allow
-/// post-insert rewrites of money/identity columns. The column-scoped grants cover the API
-/// login; this test proves the BEFORE UPDATE trigger enforces the same rule for the owner
-/// (i.e. a bug or SQL abuse in the migrator/ops path cannot change them either), while a
-/// legal state-machine UPDATE still works.
-/// </summary>
 [RequiresUnmigratedDatabase]
 public class RefundAttemptFreeze1219MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<RefundAttemptFreeze1219MigrationTests>>
@@ -32,9 +25,6 @@ public class RefundAttemptFreeze1219MigrationTests
         var storeId = Guid.NewGuid();
         var chargeId = Guid.NewGuid();
 
-        // Seed a synthetic row without FK interference: replica mode skips FK triggers while
-        // inserting; the trigger under test is UPDATE-only, and we flip the mode back before
-        // asserting the update behaviour.
         await ExecAsync(owner, "SET session_replication_role = replica;");
         try
         {
@@ -52,7 +42,6 @@ public class RefundAttemptFreeze1219MigrationTests
             await ExecAsync(owner, "SET session_replication_role = origin;");
         }
 
-        // Legal state-machine transition (Pending -> Requested) still works.
         await ExecAsync(owner, $"""
             UPDATE "SubscriptionChargeRefundAttempts"
             SET "Status" = 1, "RequestedAt" = now(), "UpdatedAt" = now()
@@ -75,7 +64,6 @@ public class RefundAttemptFreeze1219MigrationTests
             Assert.Contains("immutable after insert", ex.MessageText, StringComparison.Ordinal);
         }
 
-        // Cleanup: the owner keeps DELETE (only arggon_app lost it).
         await ExecAsync(owner, $"""DELETE FROM "SubscriptionChargeRefundAttempts" WHERE "Id" = '{id}'::uuid;""");
     }
 

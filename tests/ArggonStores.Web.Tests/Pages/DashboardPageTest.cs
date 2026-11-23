@@ -82,10 +82,6 @@ public class DashboardPageTest : BunitContext
             Times.Once);
     }
 
-    // task-dashboard-probe-401 (same guard pattern as PR #560): a direct
-    // unauthenticated URL mounts this page before the layout guard redirects to
-    // /login, and the authed stats probe could only ever answer 401. With no
-    // session the boot probe is skipped.
     [Fact]
     public void UnauthenticatedBoot_SkipsStatsProbe_RendersLoadingState()
     {
@@ -103,8 +99,6 @@ public class DashboardPageTest : BunitContext
         Assert.DoesNotContain("Total SKU", cut.Markup);
     }
 
-    // The authenticated boot is unaffected: the stats probe still runs exactly
-    // once and the dashboard renders from its response.
     [Fact]
     public void AuthenticatedBoot_StillProbesStats_ExactlyOnce()
     {
@@ -180,8 +174,6 @@ public class DashboardPageTest : BunitContext
         }
     }
 
-    // 973 S2b follow-up: the "Reabastecer" deep-link now lands on a suppressed
-    // stock editor in read-only states, so the affordance is hidden (alerts stay).
     [Fact]
     public void RestockLinks_Hidden_WhenCatalogMutateDenied()
     {
@@ -214,10 +206,6 @@ public class DashboardPageTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='dashboard-load-failed']"));
     }
 
-    // bug-misleading-failure-states: a thrown service error used to leave the
-    // spinner up forever (the old ServiceError_RendersWithoutError_AndShowsLoadingState
-    // pinned exactly that). It now renders the honest recoverable error with
-    // "Reintentar" re-running the load — never a spinner, never the dashboard.
     [Fact]
     public void StatsLoadThrows_ShowsErrorStateWithRetry_AndRetryRerunsLoadExactlyOnce()
     {
@@ -239,7 +227,6 @@ public class DashboardPageTest : BunitContext
         cut.Find("[data-testid='dashboard-retry']").Click();
 
         cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
-        // Exactly the initial load + one explicit retry through LoadStatsAsync.
         _dashboardService.Verify(
             s => s.GetStatsAsync(It.IsAny<CancellationToken>()),
             Times.Exactly(2));
@@ -346,8 +333,6 @@ public class DashboardPageTest : BunitContext
     [Fact]
     public void SkuCard_DoesNotRenderHardcodedGrowthBadge()
     {
-        // task-dashboard-hardcoded-metric-badge: the stats DTO carries no SKU
-        // period-over-period change, so the card must not pretend one exists.
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
@@ -362,10 +347,6 @@ public class DashboardPageTest : BunitContext
     [Fact]
     public void InventoryValueCard_DoesNotRenderHardcodedStatusBadge()
     {
-        // task-dashboard-stable-badge: the stats DTO carries no prior-period
-        // inventory value (DashboardStatsQueryResult snapshots the current
-        // stock value only), so no period-over-period trend exists to claim —
-        // the card must not render a data-independent status badge.
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
@@ -380,10 +361,6 @@ public class DashboardPageTest : BunitContext
     [Fact]
     public void RotationValueAndChange_ShareOneDecimalPrecision_FromMockedStats()
     {
-        // The QA triage reading was "Rotación 0.0 / +0.04%": value at one
-        // decimal, change at the raw API precision. Both must render at the
-        // same one-decimal rule — and a change that rounds to zero at that
-        // precision shows no direction instead of a decorated fake signal.
         var stats = MakeStats() with { TurnoverRate = 2.34m, TurnoverRateChange = 0.04m };
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
@@ -427,18 +404,12 @@ public class DashboardPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Rotación", cut.Markup));
 
-        // A zero change claims no direction: unsigned text, neutral badge.
         Assert.DoesNotContain("+0,0%", cut.Markup);
         Assert.Contains("trending_flat", cut.Markup);
         Assert.DoesNotContain("arrow_upward", cut.Markup);
         Assert.DoesNotContain("arrow_downward", cut.Markup);
     }
 
-    // ---- Load state model (bug-misleading-failure-states) -------------------
-    // Four states pinned: loading (spinner, never failure copy), failure on BOTH
-    // channels (thrown exception and QueryResult.IsError — error copy +
-    // "Reintentar" re-running the load, Times-exactly), and the loaded dashboard.
-    // The old silent catch left the spinner up forever on any failure.
 
     [Fact]
     public void InitialLoad_InFlight_ShowsLoadingState_NotFailureCopy()
@@ -480,7 +451,6 @@ public class DashboardPageTest : BunitContext
         cut.Find("[data-testid='dashboard-retry']").Click();
 
         cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
-        // Exactly the initial load + one explicit retry through LoadStatsAsync.
         _dashboardService.Verify(
             s => s.GetStatsAsync(It.IsAny<CancellationToken>()),
             Times.Exactly(2));

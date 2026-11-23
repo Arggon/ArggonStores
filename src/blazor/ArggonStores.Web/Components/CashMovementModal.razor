@@ -99,8 +99,6 @@
     private void ResetAmount()
     {
         amount = 0;
-        // Canonical DOM text: a boxed decimal binding would render a fraction as "10,5"
-        // under a comma-decimal locale, which the browser sanitizes to an empty value.
         amountInput = Formatting.FormatNumberInput(0m);
         amountError = null;
         notes = null;
@@ -113,8 +111,6 @@
         amountInput = e.Value?.ToString() ?? "";
         amountError = null;
 
-        // Invariant parse of the number input's DOM value: a culture-sensitive parse reads
-        // "10.5" as 105 under a comma-decimal locale (bug-decimal-culture-bind-trap-money-inputs).
         if (Formatting.TryParseNumberInput(amountInput, out var parsed))
         {
             amount = parsed;
@@ -128,7 +124,6 @@
 
     private void HandleKeyDown(KeyboardEventArgs e)
     {
-        // Escape-to-close is owned by the ModalSheet wrapper; Enter confirms.
         if (e.Key == "Enter" && !isLoading)
         {
             _ = Submit();

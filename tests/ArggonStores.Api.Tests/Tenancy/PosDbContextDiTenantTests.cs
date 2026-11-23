@@ -5,12 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Tenancy;
 
-/// <summary>
-/// Architect Major / Security P3 (#1019): API host DI must resolve
-/// <see cref="PosDbContext"/> via the two-arg constructor so
-/// <see cref="PosDbContext.TenantContext"/> is non-null (S2 fail-closed precondition).
-/// Public ctor rejects a null tenant.
-/// </summary>
 public class PosDbContextDiTenantTests : IClassFixture<PostgreSqlDatabaseFixture<PosDbContextDiTenantTests>>
 {
     private readonly PostgreSqlDatabaseFixture<PosDbContextDiTenantTests> _fixture;

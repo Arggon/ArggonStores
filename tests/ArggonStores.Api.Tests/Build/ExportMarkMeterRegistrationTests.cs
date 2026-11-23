@@ -3,7 +3,6 @@ using ArggonStores.Shared.Retention;
 
 namespace ArggonStores.Tests.Build;
 
-/// <summary>#1292: export-mark failure counters are exported only if ServiceDefaults registers the shared meter name.</summary>
 public class ExportMarkMeterRegistrationTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(

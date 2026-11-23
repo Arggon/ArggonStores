@@ -10,13 +10,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// #783 real-Postgres ACs for the append-only OrderAttentionHistory table: a row for every
-/// raise that sets or overwrites the reason and for every resolve, written in the order's
-/// transaction; UPDATE and DELETE are rejected by the trigger (also for the table owner);
-/// an order with history can't be hard-deleted; StoreId must match the order's store; the
-/// read is store-scoped and only fills ResolvedBy for store admins.
-/// </summary>
 public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderAttentionHistoryPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("78300000-0000-0000-0000-000000000001");
@@ -41,8 +34,6 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
         var now = DateTime.UtcNow;
         context.Stores.Add(new Store(StoreId, "Attention Store", "1 Flag St", null, null, null, null, null, null, "history-783", now));
         context.Stores.Add(new Store(OtherStoreId, "Other Store", "2 Flag St", null, null, null, null, null, null, "history-783-b", now));
-        // AttentionResolvedBy is an FK to Users (FK_EcommerceOrders_Users_AttentionResolvedBy);
-        // in production it is the staff JWT's UserId claim, i.e. a real Users.Id.
         context.Users.Add(new User
         {
             Id = ManagerUserId,
@@ -86,12 +77,10 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
         {
             await scope.ServiceProvider.GetRequiredService<IOrderService>()
                 .ResolveAttentionAsync(orderId, StoreId, ManagerUserId, OrderAttentionReason.RefundRequired, raisedAt);
-            // An idempotent repeat resolve writes nothing.
             await scope.ServiceProvider.GetRequiredService<IOrderService>()
                 .ResolveAttentionAsync(orderId, StoreId, ManagerUserId, OrderAttentionReason.RefundRequired, raisedAt);
         }
 
-        // A later approval re-raises the (resolved) flag: a new Raised row.
         await LateApproveAsync(orderId, "7832");
 
         await using var context = _fixture.CreateContext();
@@ -115,7 +104,6 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
         var service = readScope.ServiceProvider.GetRequiredService<IOrderService>();
         var admin = await service.GetAttentionHistoryAsync(orderId, StoreId, includeAdminFields: true);
         Assert.NotNull(admin);
-        // Newest first.
         Assert.Equal(new[] { "Raised", "Resolved", "Raised" }, admin.Select(e => e.Event));
         Assert.Equal(new[] { "7832", null, "7831" }, admin.Select(e => e.PaymentId));
         Assert.Equal(ManagerUserId, admin[1].ResolvedByUserId);
@@ -134,7 +122,6 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
     [Fact]
     public async Task Read_MoreThanLimitRows_ReturnsLatestLimit_NewestFirst()
     {
-        // #851 (Reviewer note): 205 rows, one second apart; the read returns the newest 200.
         var orderId = await SeedOrderAsync(StoreId);
         var total = OrderService.AttentionHistoryLimit + 5;
         var start = DateTime.UtcNow.AddHours(-1);
@@ -257,7 +244,6 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
             }
             catch (PaymentAfterCancellationException)
             {
-                // Expected: the order stays Cancelled and is flagged RefundRequired.
                 return;
             }
             catch (OrderConcurrencyException) when (attempt < 3)

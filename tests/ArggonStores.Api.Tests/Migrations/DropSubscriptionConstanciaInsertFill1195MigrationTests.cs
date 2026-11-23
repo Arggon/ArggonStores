@@ -9,16 +9,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #1195 follow-up (<c>task-1199-drop-constancia-insert-fill</c>): <c>DropSubscriptionConstanciaInsertFill1195</c>
-/// is the forward-only removal of the temporary INSERT fill kept by #1181 for the rolling deploy.
-/// It must sort after the prior dev tip (<c>20261111220000</c>) and the release head, drop the
-/// trigger and function idempotently, leave the retention contract (guard triggers, NOT NULL,
-/// LegalHold) untouched, fail closed with 23502 on an INSERT without <c>RetainUntil</c>, and its
-/// <b>isolated</b> Down must recreate the RetainUntil-only body from <c>20261106004816</c>
-/// (never the #1181 three-column body) so a probe insert omitting <c>RetainUntil</c> is filled
-/// again and decision dates stay NULL.
-/// </summary>
 public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLifetime
 {
     private const string DatabaseName = "drop_subscription_constancia_insert_fill_1195_tests";
@@ -71,9 +61,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
         }
     }
 
-    // Ordering contract: the drop must sort strictly after the prior dev tip (20261111220000,
-    // #1036 drop) and after the 2026-11-12 release head (20261110140000 / M57). It is NOT pinned
-    // as the assembly's last migration: later releases append migrations after it (#1324 d8f5fd55).
     [Fact]
     public void DropMigration_SortsAfterPriorTipAndReleaseHead()
     {
@@ -90,9 +77,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
         Assert.True(string.CompareOrdinal(ids[drop], ReleaseHeadMigration) > 0);
     }
 
-    // At the migration tip the fill is gone but the retention contract is untouched: the four
-    // guard triggers stay enabled, RetainUntil stays NOT NULL (+ its 5-year CHECK validated),
-    // DecidedAt/EffectiveAt stay nullable by design (#1184), and LegalHold keeps NOT NULL/false.
     [Fact]
     public async Task AtTip_FillIsGone_AndRetentionContractIsUntouched()
     {
@@ -124,8 +108,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
             """));
     }
 
-    // The dev app always supplies RetainUntil; a writer that forgets it now fails closed on the
-    // NOT NULL contract instead of being silently filled by the dropped trigger.
     [Fact]
     public async Task AfterDrop_InsertWithoutRetainUntil_FailsNotNull23502()
     {
@@ -138,16 +120,11 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
         Assert.Equal(PostgresErrorCodes.NotNullViolation, ex.SqlState);
         Assert.Contains("RetainUntil", ex.MessageText);
 
-        // Nothing was silently inserted.
         Assert.Equal(0L, await ScalarAsync<long>(connection, $"""
             SELECT count(*) FROM "SubscriptionConstancias" WHERE "Id" = '{id:D}'
             """));
     }
 
-    // Isolated Down: migrate ONLY to the prior tip (20261111220000) so this migration's own Down
-    // runs — 20261106004816's Down (which would restore the three-column body) does NOT run.
-    // The recreated function must be the RetainUntil-only body; an INSERT that omits RetainUntil
-    // is filled with ART(CreatedAt)+5y while DecidedAt/EffectiveAt stay NULL.
     [Fact]
     public async Task Down_IsIsolated_RestoresRetainUntilOnlyFill()
     {
@@ -161,7 +138,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
 
             var cancellationRequestId = await SeedCancellationRequestAsync();
             var id = Guid.NewGuid();
-            // 2026-11-04 02:30 UTC = 2026-11-03 23:30 ART → ART date 2026-11-03 + 5y.
             var created = DateTime.Parse("2026-11-04T02:30:00Z").ToUniversalTime();
             var expectedRetainUntil = SubscriptionConstancia.ComputeDefaultRetainUntil(created);
 
@@ -174,7 +150,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
             Assert.False(row.LegalHold);
         }
 
-        // Re-applying Up from the restored state removes the fill again (same migration's Up).
         await MigrateToHeadAsync();
         await using (var connection = await OpenAsync())
         {
@@ -189,12 +164,9 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
         }
     }
 
-    // Idempotency: the Up must be clean both when the fill is present (after a Down) and when it
-    // is already gone. A history row re-run must never fail.
     [Fact]
     public async Task Rerun_Up_IsIdempotent_WithAndWithoutTheFillPresent()
     {
-        // Fill present: roll the drop back, then force its Up to run again.
         await MigrateToAsync(PriorTipMigration);
         await using (var connection = await OpenAsync())
         {
@@ -209,7 +181,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
             Assert.False(await FunctionExistsAsync(connection));
             Assert.True(await HistoryHasAsync(connection, DropMigrationId));
 
-            // Fill already absent: forced re-run is a clean no-op.
             await DeleteDropHistoryAsync(connection);
         }
 
@@ -274,7 +245,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
         return request.Id;
     }
 
-    /// <summary>The app's INSERT shape with an explicit <c>RetainUntil</c>; null omits column.</summary>
     private Task InsertAppShapedAsync(
         NpgsqlConnection connection,
         Guid id,
@@ -367,7 +337,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
             SELECT EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '{migrationId}')
             """);
 
-    // BEFORE (2) | ROW (1) | INSERT (4) = 7, enabled, no column list (tgattr empty).
     private static Task<bool> TriggerExistsAsync(NpgsqlConnection connection) =>
         ScalarAsync<bool>(connection, $"""
             SELECT EXISTS (
@@ -385,8 +354,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
     private static Task<bool> FunctionExistsAsync(NpgsqlConnection connection) =>
         ScalarAsync<bool>(connection, $"SELECT to_regprocedure('public.{FunctionName}()') IS NOT NULL");
 
-    // The pre-drop shape is 20261106004816's Up: RetainUntil-only fill, pinned search_path,
-    // SECURITY INVOKER (default ACL). It must NOT carry the #1181 three-column body.
     private static Task<bool> FunctionIsRetainUntilOnlyAsync(NpgsqlConnection connection) =>
         ScalarAsync<bool>(connection, $"""
             SELECT NOT p.prosecdef

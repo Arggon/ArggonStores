@@ -2,24 +2,15 @@ using ArggonStores.Application.Sales;
 
 namespace ArggonStores.Tests.Services;
 
-// Unit pins for the sales-history filter bounds (spec
-// sales-history-date-range-143): with a configured store timezone the picked
-// Desde/Hasta calendar dates are store-local wall clock — Hasta expands to the
-// whole local day, exclusive at the next local midnight — so a late-evening
-// local sale stays under its local calendar day. Stores without a resolvable
-// timezone keep the legacy UTC-day expansion.
 public class SaleServiceSalesHistoryBoundsUnitTests
 {
     private static readonly TimeZoneInfo BuenosAires =
-        TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires"); // fixed UTC-3, no DST
+        TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
 
     [Fact]
     public void ResolveSalesHistoryBounds_UtcMinus3Store_LateEveningLocalSaleStaysUnderItsLocalDay()
     {
-        // 2026-03-06 02:30 UTC is 23:30 of 2026-03-05 store-local. Under the
-        // legacy UTC-day expansion this sale landed on the NEXT UTC day and
-        // vanished when filtering Hasta = its local day — the bug this pins.
-        var fromDate = new DateTime(2026, 2, 3); // Hasta-30, unqualified midnight
+        var fromDate = new DateTime(2026, 2, 3);
         var toDate = new DateTime(2026, 3, 5);
         var saleCreatedAtUtc = new DateTime(2026, 3, 6, 2, 30, 0, DateTimeKind.Utc);
 
@@ -34,9 +25,6 @@ public class SaleServiceSalesHistoryBoundsUnitTests
     [Fact]
     public void ResolveSalesHistoryBounds_UtcMinus3Store_LocalMidnightBoundary_IncludedInItsOwnDayOnly()
     {
-        // A sale at exactly local midnight 2026-03-05 00:00 (= 03:00 UTC) is
-        // the first instant of the local day: included when filtering that day,
-        // excluded when filtering the previous day (exclusive upper bound).
         var saleCreatedAtUtc = new DateTime(2026, 3, 5, 3, 0, 0, DateTimeKind.Utc);
 
         var (dayFrom, dayTo) = SaleService.ResolveSalesHistoryBounds(
@@ -44,10 +32,10 @@ public class SaleServiceSalesHistoryBoundsUnitTests
         var (_, previousTo) = SaleService.ResolveSalesHistoryBounds(
             new DateTime(2026, 2, 3), new DateTime(2026, 3, 4), BuenosAires);
 
-        Assert.True(dayFrom <= saleCreatedAtUtc);           // inclusive lower bound
-        Assert.True(saleCreatedAtUtc < dayTo);              // inside its own local day
-        Assert.False(saleCreatedAtUtc < previousTo);        // outside the previous day
-        Assert.Equal(dayFrom, previousTo);                  // contiguous days, no gap
+        Assert.True(dayFrom <= saleCreatedAtUtc);
+        Assert.True(saleCreatedAtUtc < dayTo);
+        Assert.False(saleCreatedAtUtc < previousTo);
+        Assert.Equal(dayFrom, previousTo);
     }
 
     [Fact]

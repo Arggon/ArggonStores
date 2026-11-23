@@ -17,14 +17,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// The database backstop for sibling-name uniqueness (spec category-manager-142): the
-/// service-level check refuses a duplicate name before the insert, but two concurrent
-/// writes can both pass that check — the unique index
-/// IX_Categories_ParentCategoryId_SiblingName makes exactly one of them commit, and
-/// these tests pin the index's presence, its exact scope, and that the race loser gets
-/// the same friendly 409 the service check produces.
-/// </summary>
 public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabaseFixture<CategorySiblingNameBackstopTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<CategorySiblingNameBackstopTests> _fixture;
@@ -64,7 +56,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
         _managerClient.Dispose();
     }
 
-    // ── The backstop fires for direct database writes ─────────────────────────
 
     [Fact]
     public async Task DuplicateRootSiblingInsert_DirectToDatabase_IsRejectedByUniqueIndex()
@@ -99,8 +90,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
     [Fact]
     public async Task UniqueViolation_IsRecognizedByTheSameInspectorTheServiceUses()
     {
-        // CategoryService translates exactly this exception shape into the friendly
-        // duplicate-name 409 — pin that the index's violation is what it detects.
         var inspector = _factory.Services.GetRequiredService<IDbExceptionInspector>();
 
         await using var scope = await _fixture.BeginScopeAsync();
@@ -119,8 +108,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
     [Fact]
     public async Task SameNameUnderDifferentParents_DirectToDatabase_BothPersist()
     {
-        // The index is sibling-scoped: the same name under a different parent is a
-        // distinct node (spec category-manager-142) and must NOT trip the backstop.
         await using var scope = await _fixture.BeginScopeAsync();
         var context = scope.CreateContext();
 
@@ -134,7 +121,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
         Assert.Equal(2, twins.Select(c => c.ParentCategoryId).Distinct().Count());
     }
 
-    // ── The race: concurrent writes through the API ───────────────────────────
 
     [Fact]
     public async Task PostCategory_ConcurrentSiblingNameCreation_ExactlyOneWins_OthersGetFriendlyConflict()
@@ -144,9 +130,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
         var responses = await Task.WhenAll(Enumerable.Range(0, 5)
             .Select(_ => _managerClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = raceName })));
 
-        // Exactly one create wins; every loser is refused with the friendly
-        // duplicate-name 409 — whether it lost the service check or the database
-        // backstop, the caller never sees a 500.
         Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
         Assert.DoesNotContain(responses, r => r.StatusCode == HttpStatusCode.InternalServerError);
 
@@ -157,7 +140,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
             Assert.Equal(CategoryErrorCodes.DuplicateName, await ReadErrorCodeAsync(loser));
         }
 
-        // And exactly one row with the name exists.
         var names = await ListCategoryNamesAsync();
         Assert.Equal(1, names.Count(n => n == raceName));
     }
@@ -165,9 +147,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
     [Fact]
     public async Task PutCategory_ConcurrentRenamesCollidingOnSiblingName_ExactlyOneWins_OthersGetFriendlyConflict()
     {
-        // The update path races the same way: renaming the child to a root name while
-        // concurrently renaming that root to the same name — both writes can pass the
-        // sibling check (each excludes itself), and the backstop decides the winner.
         var responses = await Task.WhenAll(
             _managerClient.PutAsJsonAsync(
                 $"/api/categories/{_childCategoryId}",
@@ -184,7 +163,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
             Assert.Equal(CategoryErrorCodes.DuplicateName, await ReadErrorCodeAsync(loser));
         }
 
-        // Exactly one category carries the colliding name afterwards.
         var response = await _managerClient.GetAsync("/api/categories");
         response.EnsureSuccessStatusCode();
         var categories = JsonSerializer.Deserialize<List<CategoryListDto>>(

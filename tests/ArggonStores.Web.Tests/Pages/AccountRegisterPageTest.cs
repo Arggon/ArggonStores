@@ -5,12 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Customer registration page (issue #57): /account/register renders for guests outside
-/// CustomerAuthGate, validates like the API (email format, password strength, name,
-/// password confirmation), surfaces the server's typed validation message on failure and
-/// signs the shopper in on success.
-/// </summary>
 public class AccountRegisterPageTest : BunitContext
 {
     private readonly Mock<ICustomerSessionState> _customerSession = new();
@@ -44,7 +38,6 @@ public class AccountRegisterPageTest : BunitContext
     [Fact]
     public void Render_ShowsPrivacyNoticeAndLink_BeforeCollection()
     {
-        // Ley 25.326 art. 6 + Res. AAIP 14/2018: notice visible before data collection.
         var cut = Render<AccountRegister>();
 
         var notice = cut.Find("[data-testid='account-register-privacy-notice']");
@@ -58,7 +51,6 @@ public class AccountRegisterPageTest : BunitContext
     {
         var cut = Render<AccountRegister>();
 
-        // Visible label-wrapper pattern (PR #336): each input is inside a <label>.
         var labels = cut.FindAll("label").ToList();
         Assert.Equal(5, labels.Count);
         foreach (var label in labels)

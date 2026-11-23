@@ -27,19 +27,15 @@ public class MerchantAgreementAcceptanceServiceTests
         var docs = new Mock<IMerchantAgreementDocumentRepository>();
         var uow = new Mock<IUnitOfWork>();
         var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-10-28T18:00:00Z"));
-        // Most cases exercise the open path; the default-off gate is pinned in the Gate* tests below.
         var opts = options ?? new MerchantAgreementOptions { Published = true };
 
         docs.Setup(d => d.GetAsync(MerchantAgreementDocumentType.Terms, opts.TermsVersion, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((MerchantAgreementDocumentType _, string ver, string loc, CancellationToken __) =>
                 MerchantAgreementDocument.Create(MerchantAgreementDocumentType.Terms, ver, loc, "terms-body\n", clock.GetUtcNow().UtcDateTime));
-        // Override sha by recreating with known body that hashes to... easier: setup Callback returning crafted via reflection? 
-        // Domain Create computes sha from body. Use fixed bodies whose hashes we assert are non-empty server-side.
         docs.Setup(d => d.GetAsync(MerchantAgreementDocumentType.Dpa, opts.DpaVersion, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((MerchantAgreementDocumentType _, string ver, string loc, CancellationToken __) =>
                 MerchantAgreementDocument.Create(MerchantAgreementDocumentType.Dpa, ver, loc, "dpa-body\n", clock.GetUtcNow().UtcDateTime));
 
-        // Re-bind Terms with explicit body
         docs.Setup(d => d.GetAsync(MerchantAgreementDocumentType.Terms, opts.TermsVersion, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((MerchantAgreementDocumentType _, string ver, string loc, CancellationToken __) =>
                 MerchantAgreementDocument.Create(MerchantAgreementDocumentType.Terms, ver, loc, "terms-body\n", clock.GetUtcNow().UtcDateTime));
@@ -113,8 +109,6 @@ public class MerchantAgreementAcceptanceServiceTests
     [Fact]
     public async Task GetStatus_OnlyDraft744TermsAcceptance_TermsCurrentFalse()
     {
-        // Security P3: a store that accepted only the superseded Terms draft-744
-        // must not report TermsCurrent while Options point at the current Options Terms version.
         var storeId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var at = DateTime.UtcNow;
@@ -140,8 +134,6 @@ public class MerchantAgreementAcceptanceServiceTests
     [Fact]
     public async Task GetStatus_OnlyDraft744DpaAcceptance_DpaCurrentFalse()
     {
-        // Security P3 twin for #1062 / draft-2: a store that accepted only the superseded DPA draft-744
-        // must not report DpaCurrent while Options point at draft-2.
         var storeId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var at = DateTime.UtcNow;
@@ -330,7 +322,6 @@ public class MerchantAgreementAcceptanceServiceTests
         Assert.Null(await sut.GetAcceptedTermsDocumentAsync(storeId));
     }
 
-    // ── Release gate (Legal M1 on #1299): MerchantAgreement:Published default-off ──
 
     [Theory]
     [InlineData(true, true)]
@@ -349,7 +340,6 @@ public class MerchantAgreementAcceptanceServiceTests
         Assert.True(result.IsError);
         Assert.Equal(ErrorOr.ErrorType.Validation, result.FirstError.Type);
         Assert.Equal(MerchantAgreementErrorCodes.AcceptanceClosed, result.FirstError.Code);
-        // Coded + metadata => the controller emits ProblemDetails with a machine-readable code.
         Assert.NotNull(result.FirstError.Metadata);
         repo.Verify(r => r.GetLatestByStoreAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         repo.Verify(r => r.Add(It.IsAny<MerchantAgreementAcceptance>()), Times.Never);

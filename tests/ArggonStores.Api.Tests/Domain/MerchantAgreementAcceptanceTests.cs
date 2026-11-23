@@ -4,7 +4,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Tests.Domain;
 
-/// <summary>#1004 domain rules for append-only click-wrap rows.</summary>
 public class MerchantAgreementAcceptanceTests
 {
     private const string Sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

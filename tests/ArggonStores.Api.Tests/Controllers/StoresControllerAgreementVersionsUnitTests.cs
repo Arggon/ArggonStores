@@ -23,10 +23,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Security P3 on #1020: GET /api/stores/agreement-versions must return 400 (not 500)
-/// for an unsupported locale. Endpoint originated in #1009; hardening ships here.
-/// </summary>
 public class StoresControllerAgreementVersionsUnitTests
 {
     private static StoresController CreateController(Mock<IMerchantAgreementAcceptanceService> agreements)

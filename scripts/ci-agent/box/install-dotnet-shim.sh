@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Install (or --uninstall) the dotnet heavy shim as ~/.local/bin/dotnet. Idempotent.
-# Box only: never run this inside the ADO agent container.
+
+
 set -euo pipefail
 src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/dotnet-heavy-shim"
 bindir="${DOTNET_SHIM_BINDIR:-$HOME/.local/bin}"

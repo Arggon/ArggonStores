@@ -24,12 +24,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Integration tests for the customer checkout/profile API surface (openspec change
-/// add-customer-checkout-profile, group 1): saved-address CRUD + one-default invariant,
-/// the customer-scoped cross-store order history and CustomerId stamping on checkout
-/// order creation (guest path unchanged).
-/// </summary>
 public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixture<CustomerCheckoutProfileTests>>, IAsyncLifetime
 {
     private const string AntiforgeryHeader = "X-CSRF-TOKEN";
@@ -53,17 +47,11 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     public CustomerCheckoutProfileTests(PostgreSqlDatabaseFixture<CustomerCheckoutProfileTests> fixture)
     {
         _fixture = fixture;
-        // Antiforgery cookies are Always-secure in every real environment; tests over
-        // plain HTTP override the policy (same test-side-only override as the
-        // AccountControllerTests factory).
         _factory = CreateFactory();
     }
 
     private WebApplicationFactory<Program> CreateFactory()
     {
-        // Antiforgery cookies are Always-secure in every real environment; tests over
-        // plain HTTP override the policy (same test-side-only override as the
-        // AccountControllerTests factory).
         return new IntegrationTestFactory(_fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
@@ -106,14 +94,12 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         await _factory.DisposeAsync();
     }
 
-    // ── 1.1 address CRUD + one-default invariant ──
 
     [Fact]
     public async Task AddressCrud_CreateUpdateListDelete_Succeeds()
     {
         var auth = await RegisterAsync($"addr_{Guid.NewGuid():N}@test.com");
 
-        // create
         var create = new HttpRequestMessage(HttpMethod.Post, "/api/account/addresses")
         {
             Content = JsonContent.Create(new CustomerAddressRequest
@@ -130,9 +116,8 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.True(createResponse.StatusCode == HttpStatusCode.Created, $"POST addresses → {createResponse.StatusCode}: {createBody}");
         var created = await createResponse.Content.ReadFromJsonAsync<CustomerAddressDto>(JsonOptions);
         Assert.NotNull(created);
-        Assert.True(created.IsDefault); // first address always becomes default
+        Assert.True(created.IsDefault);
 
-        // update
         var update = new HttpRequestMessage(HttpMethod.Put, $"/api/account/addresses/{created.Id}")
         {
             Content = JsonContent.Create(new CustomerAddressRequest
@@ -154,14 +139,12 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Equal("Piso 2", updated.Line2);
         Assert.Equal("1234", updated.PostalCode);
 
-        // list
         var listResponse = await SendAuthorizedAsync(HttpMethod.Get, "/api/account/addresses", auth.AccessToken);
         listResponse.EnsureSuccessStatusCode();
         var list = await listResponse.Content.ReadFromJsonAsync<List<CustomerAddressDto>>(JsonOptions);
         Assert.Single(list!);
         Assert.Equal(created.Id, list![0].Id);
 
-        // delete
         var delete = new HttpRequestMessage(HttpMethod.Delete, $"/api/account/addresses/{created.Id}");
         Authorize(delete, auth.AccessToken);
         Assert.Equal(HttpStatusCode.OK, (await SendWithFreshAntiforgeryTokenAsync(delete, auth.AccessToken)).StatusCode);
@@ -170,7 +153,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         var empty = await listAfterDelete.Content.ReadFromJsonAsync<List<CustomerAddressDto>>(JsonOptions);
         Assert.Empty(empty!);
 
-        // deleting an unknown address is a 404
         var deleteUnknown = new HttpRequestMessage(HttpMethod.Delete, $"/api/account/addresses/{Guid.NewGuid()}");
         Authorize(deleteUnknown, auth.AccessToken);
         Assert.Equal(HttpStatusCode.NotFound, (await SendWithFreshAntiforgeryTokenAsync(deleteUnknown, auth.AccessToken)).StatusCode);
@@ -184,13 +166,11 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         var first = await CreateAddressAsync(auth.AccessToken, "First", "Line 1", isDefault: true);
         var second = await CreateAddressAsync(auth.AccessToken, "Second", "Line 2", isDefault: true);
 
-        // creating the second as default must have cleared the first
         var list = await ListAddressesAsync(auth.AccessToken);
         Assert.Equal(2, list.Count);
         Assert.False(list.Single(a => a.Id == first.Id).IsDefault);
         Assert.True(list.Single(a => a.Id == second.Id).IsDefault);
 
-        // the explicit set-default endpoint moves the default back to the first
         var setDefault = new HttpRequestMessage(HttpMethod.Put, $"/api/account/addresses/{first.Id}/default");
         Authorize(setDefault, auth.AccessToken);
         var response = await SendWithFreshAntiforgeryTokenAsync(setDefault, auth.AccessToken);
@@ -200,7 +180,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.True(after.Single(a => a.Id == first.Id).IsDefault);
         Assert.False(after.Single(a => a.Id == second.Id).IsDefault);
 
-        // set-default with an unknown address is a 404, never corrupts the invariant
         var unknown = new HttpRequestMessage(HttpMethod.Put, $"/api/account/addresses/{Guid.NewGuid()}/default");
         Authorize(unknown, auth.AccessToken);
         Assert.Equal(HttpStatusCode.NotFound, (await SendWithFreshAntiforgeryTokenAsync(unknown, auth.AccessToken)).StatusCode);
@@ -211,13 +190,11 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     [Fact]
     public async Task AddressEndpoints_RequireCustomerSession()
     {
-        // anonymous → 401
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/account/addresses")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/account/orders")).StatusCode);
 
         var auth = await RegisterAsync($"noauth_{Guid.NewGuid():N}@test.com");
 
-        // no antiforgery token on a mutation → 400
         var noAf = new HttpRequestMessage(HttpMethod.Post, "/api/account/addresses")
         {
             Content = JsonContent.Create(new CustomerAddressRequest { Label = "X", Line1 = "Y", City = "Z", StateOrProvince = "W" })
@@ -225,13 +202,11 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         noAf.Headers.Authorization = new("Bearer", auth.AccessToken);
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.SendAsync(noAf)).StatusCode);
 
-        // a staff token must NOT satisfy the Customer policy → 403
         var staffToken = await LoginStaffAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAuthorizedAsync(HttpMethod.Get, "/api/account/addresses", staffToken)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAuthorizedAsync(HttpMethod.Get, "/api/account/orders", staffToken)).StatusCode);
     }
 
-    // ── 1.2 customer-scoped, paginated order history ──
 
     [Fact]
     public async Task Orders_ReturnsOnlySessionCustomerOrders_WithStoreIdentity()
@@ -239,9 +214,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         var email = $"orders_{Guid.NewGuid():N}@test.com";
         var now = DateTime.UtcNow;
 
-        // Two orders explicitly linked to the session customer across stores, plus one
-        // stranger order that must never leak. (Guest auto-claim at register is disabled
-        // per #1045 — linking is done explicitly here.)
         Guid storeOrderId;
         Guid customerAndStoreOrderId;
         await using (var context = _fixture.CreateContext())
@@ -281,15 +253,12 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Equal(2, page.TotalCount);
         Assert.Equal(2, page.Items.Count);
 
-        // store identity is present and correct per row (cross-store grouping, spec
-        // customer-profile-pages); the stranger's order is not included.
         var storeRows = page.Items.Where(o => o.StoreSubdomain == StoreSubdomain).ToList();
         var otherRows = page.Items.Where(o => o.StoreSubdomain == OtherStoreSubdomain).ToList();
         Assert.Single(storeRows);
         Assert.Single(otherRows);
         Assert.Equal("Checkout Store", storeRows[0].StoreName);
         Assert.Equal("Other Checkout Store", otherRows[0].StoreName);
-        // the stranger's order (total 3.30) is never included
         Assert.All(page.Items, o => Assert.NotEqual(3.3m, o.Total));
         Assert.Contains(storeOrderId, page.Items.Select(o => o.Id));
         Assert.Contains(customerAndStoreOrderId, page.Items.Select(o => o.Id));
@@ -298,7 +267,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     [Fact]
     public async Task Register_DoesNotClaimMatchingUnclaimedGuestOrder()
     {
-        // #1045 hotfix: email match alone must not attach a guest order at register.
         var email = $"noclaim_{Guid.NewGuid():N}@test.com";
         var now = DateTime.UtcNow;
         Guid guestOrderId;
@@ -366,7 +334,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.All(page1.Items, o => Assert.Equal(StoreSubdomain, o.StoreSubdomain));
     }
 
-    // ── 1.3 checkout stamps CustomerId; guest path unchanged ──
 
     [Fact]
     public async Task Checkout_WithCustomerToken_StampsCustomerId_WithRequestSnapshot()
@@ -397,8 +364,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         var response = await _client.SendAsync(orderRequest);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
-        // CustomerId comes from the session (not from the request body), while the
-        // customer data snapshot comes from the (possibly edited) request values.
         await using var verification = _fixture.CreateContext();
         var order = await verification.EcommerceOrders.AsNoTracking()
             .SingleAsync(o => o.CustomerName == "Snapshot Name");
@@ -407,11 +372,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Equal("Saved Line 1", order.ShippingAddressLine1);
     }
 
-    /// <summary>
-    /// bug-storefront-signed-in-orders-saved-as-guest: a checkout submitted with the customer
-    /// bearer must persist CustomerId and show up in the account order history. The client-side
-    /// omission (the storefront POST went out without the bearer) is what left the history empty.
-    /// </summary>
     [Fact]
     public async Task Checkout_WithCustomerToken_AppearsInAccountOrders()
     {
@@ -439,7 +399,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         var created = await response.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
         Assert.NotNull(created);
 
-        // The persisted order is linked to the session customer...
         await using (var verification = _fixture.CreateContext())
         {
             var order = await verification.EcommerceOrders.AsNoTracking()
@@ -447,8 +406,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
             Assert.Equal(auth.Customer.Id, order.CustomerId);
         }
 
-        // ...and therefore listed in the account order history — the user-visible symptom
-        // was "Todavía no tienes pedidos." on /account/orders after a signed-in checkout.
         var ordersResponse = await SendAuthorizedAsync(HttpMethod.Get, "/api/account/orders", auth.AccessToken);
         Assert.Equal(HttpStatusCode.OK, ordersResponse.StatusCode);
         var page = await ordersResponse.Content.ReadFromJsonAsync<PaginatedResponse<CustomerOrderDto>>(JsonOptions);
@@ -486,15 +443,7 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Null(order.CustomerId);
     }
 
-    // ── failed-bearer hardening (task-storefront-bearer-stamp-reject, PR #583 follow-up) ──
 
-    // POST /api/storefront/orders is [AllowAnonymous] with optional customer stamping, so
-    // a presented bearer that FAILS authentication (expired/invalid) would read as guest
-    // and silently create a guest order while the client believes it is signed in —
-    // bug-storefront-signed-in-orders-saved-as-guest's server-side twin. The endpoint must
-    // reject such requests with 401. The legitimate paths stay pinned above: a valid
-    // customer bearer stamps (Checkout_WithCustomerToken_*) and no Authorization header is
-    // the unchanged guest checkout (GuestCheckout_LeavesCustomerIdNull).
 
     [Fact]
     public async Task Checkout_WithInvalidBearer_IsRejectedUnauthorized_NotSilentlyGuest()
@@ -517,16 +466,11 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
                 FulfillmentMethod = "Pickup"
             })
         };
-        // Not parseable as a JWT: the bearer handler fails authentication and leaves the
-        // endpoint's User unauthenticated (the default for any presented-but-failed
-        // bearer: expired, tampered, unparseable).
         request.Headers.Authorization = new("Bearer", "not-a-jwt");
 
         var response = await _client.SendAsync(request);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
 
-        // No order of any kind was created for this checkout — in particular not a
-        // silently-stamped guest one.
         await using var verification = _fixture.CreateContext();
         Assert.Empty(await verification.EcommerceOrders.AsNoTracking()
             .Where(o => o.CustomerEmail == email)
@@ -544,9 +488,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         var cartId = await CreateCartAsync();
         var email = $"expired-bearer_{Guid.NewGuid():N}@test.com";
 
-        // Testing skips lifetime validation (Program.cs), so this factory re-enables it —
-        // the production configuration — to exercise the exact expired-bearer failure
-        // mode: a structurally valid, correctly signed customer token whose exp has passed.
         using var factory = CreateFactory().WithWebHostBuilder(builder =>
             builder.ConfigureServices(services =>
                 services.PostConfigure<JwtBearerOptions>(
@@ -575,7 +516,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
             .ToListAsync());
     }
 
-    // ── 1.4 order detail + pay-now (spec-customer-order-detail-pay-145) ──
 
     [Fact]
     public async Task OrderDetail_ReturnsOwnedOrderWithItems_AndHidesForeignAndUnknownIds()
@@ -632,11 +572,8 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Null(detail.PaidAt);
         Assert.Equal(2, detail.Items.Count);
         Assert.Contains(detail.Items, i => i.ProductName == "Manzanas" && i.UnitPrice == 10m && i.Quantity == 2m);
-        // The anonymous OrderToken is an access credential for the guest flow — it must
-        // never leave the account surface (the session IS the credential here).
         Assert.DoesNotContain("orderToken", payload, StringComparison.OrdinalIgnoreCase);
 
-        // Ownership is proven server-side: foreign and unknown ids are a plain 404.
         Assert.Equal(HttpStatusCode.NotFound,
             (await SendAuthorizedAsync(HttpMethod.Get, $"/api/account/orders/{strangerOrderId}", auth.AccessToken)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,
@@ -646,7 +583,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     [Fact]
     public async Task OrderDetail_RequiresCustomerSession()
     {
-        // anonymous → 401
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await _client.GetAsync($"/api/account/orders/{Guid.NewGuid()}")).StatusCode);
 
@@ -661,8 +597,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         var auth = await RegisterAsync($"paynow_{Guid.NewGuid():N}@test.com");
         var orderId = await SeedPendingCardOrderAsync(auth);
 
-        // Same stub-gateway pattern as CardPaymentControllerTests: the gateway is the
-        // only external dependency; everything else is the real request pipeline.
         using var factory = CreateFactory().WithWebHostBuilder(builder =>
             builder.ConfigureServices(services =>
                 services.AddScoped<IMercadoPagoGateway>(_ => new StubPreferenceGateway())));
@@ -693,7 +627,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
 
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/account/orders/{orderId}/payment-preference");
         request.Headers.Authorization = new("Bearer", auth.AccessToken);
-        // No X-CSRF-TOKEN → the mutation never reaches the payment flow.
         var response = await _client.SendAsync(request);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -737,10 +670,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     [Fact]
     public async Task OrderPaymentPreference_CancelledOrder_Returns400_AndPersistsNoPreference()
     {
-        // Review P1 (task-order-detail-pay-now-from-my-orders): a Cancelled order keeps
-        // PaymentStatus Pending with no paid transaction, so the cash/paid refusals in
-        // IPaymentService never fire — only the PendingPayment gate stops the shopper
-        // from paying an order that can never be fulfilled.
         var auth = await RegisterAsync($"cancelpay_{Guid.NewGuid():N}@test.com");
         var orderId = await SeedPendingCardOrderAsync(auth);
 
@@ -787,7 +716,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Equal(HttpStatusCode.NotFound, (await SendWithFreshAntiforgeryTokenAsync(unknown, auth.AccessToken)).StatusCode);
     }
 
-    /// <summary>Seeds a pending order owned by the session customer; returns its id.</summary>
     private async Task<Guid> SeedPendingCardOrderAsync(CustomerAuthResponse auth, PaymentMethod paymentMethod = PaymentMethod.Card)
     {
         await using var context = _fixture.CreateContext();
@@ -828,11 +756,7 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
             => throw new NotImplementedException("Card payments are not exercised by the account pay-now tests.");
     }
 
-    // ── helpers ──
 
-    // Minted with the same test secret/issuer/audience and the customer claims the API
-    // issues (JwtTokenGenerator.GenerateCustomerAccessToken) — only the exp sits in the
-    // past, so with lifetime validation enabled it fails exactly like an expired bearer.
     private static string MintExpiredCustomerAccessToken()
     {
         const string secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
@@ -861,7 +785,7 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     private static void Authorize(HttpRequestMessage request, string bearerToken)
     {
         request.Headers.Authorization = new("Bearer", bearerToken);
-        request.Headers.Add(AntiforgeryHeader, "pending"); // replaced per-send
+        request.Headers.Add(AntiforgeryHeader, "pending");
     }
 
     private async Task<CustomerAuthResponse> RegisterAsync(string email)
@@ -900,8 +824,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     private async Task<HttpResponseMessage> SendWithFreshAntiforgeryTokenAsync(HttpRequestMessage request, string? bearerToken = null)
         => await SendWithFreshAntiforgeryTokenAsync(_client, request, bearerToken);
 
-    // Client-parameterized variant for per-test factories (stubbed gateway etc.) —
-    // same antiforgery exchange, different HTTP pipeline.
     private async Task<HttpResponseMessage> SendWithFreshAntiforgeryTokenAsync(HttpClient client, HttpRequestMessage request, string? bearerToken = null)
     {
         var token = await GetAntiforgeryTokenAsync(client, bearerToken);
@@ -918,8 +840,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/account/antiforgery/token");
         if (!string.IsNullOrEmpty(bearerToken))
         {
-            // The antiforgery token is bound to the authenticated user, so mutations sent
-            // with a customer bearer token need a token fetched under the same identity.
             request.Headers.Authorization = new("Bearer", bearerToken);
         }
 

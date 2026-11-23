@@ -6,18 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-// task-issue-7 (follow-up of #305 / PR #421 review): the two storefront routes
-// (`/storefront/{subdomain}` and `/marketplace/stores/{subdomain}`) reuse the same
-// component instance across same-template SPA navigations, so per-store state used to
-// leak between stores (and storeNotFound could never reset). The page now detects a
-// changed Subdomain in OnParametersSetAsync and runs a fresh-visit reload.
-//
-// The tests simulate the same-component parameter change directly (bUnit
-// cut.Render with a new Subdomain parameter — the same mechanism
-// MarketplaceRouteGuardTest uses), because no production links navigate between
-// stores today: the invariant is enforced against the component contract, not the
-// router. Mocks key their responses on the subdomain, so "renders B's data" can
-// only come from a reload that actually queried store B.
 public class StorefrontSubdomainChangeTest : BunitContext
 {
     private const string StoreA = "tienda-alfa";
@@ -77,8 +65,6 @@ public class StorefrontSubdomainChangeTest : BunitContext
             PageSize = 24,
         }, false, false, null, false);
 
-    // 404 at the real result contract (QueryCacheService exhausted): IsError + the
-    // last HTTP status, per the uniform unknown-store contract from #305.
     private void SetupStoreANotFound()
     {
         _storefrontService
@@ -94,9 +80,6 @@ public class StorefrontSubdomainChangeTest : BunitContext
     private IRenderedComponent<Storefront> RenderStoreA() =>
         Render<Storefront>(p => p.Add(s => s.Subdomain, StoreA));
 
-    // Acceptance 1: a same-component SPA navigation A → B (instance reuse) must
-    // render store B's branding, categories and products — none of store A's data
-    // may survive — and re-bind the cart to the new tenant.
     [Fact]
     public void SameComponentNavigation_StoreAToStoreB_RendersStoreBData()
     {
@@ -105,35 +88,25 @@ public class StorefrontSubdomainChangeTest : BunitContext
         Assert.Contains("Tienda Alfa", cut.Markup);
         Assert.Contains("Frutas", cut.Markup);
 
-        // Same-template SPA navigation: the router reuses the instance, only the
-        // Subdomain parameter changes.
         cut.Render(p => p.Add(s => s.Subdomain, StoreB));
 
         cut.WaitForAssertion(() => Assert.Contains("Zanahorias", cut.Markup));
 
-        // Store B's branding, categories and products replaced store A's entirely.
         Assert.Contains("Tienda Beta", cut.Markup);
         Assert.DoesNotContain("Tienda Alfa", cut.Markup);
         Assert.DoesNotContain("Manzanas", cut.Markup);
         Assert.Contains("Verduras", cut.Markup);
         Assert.DoesNotContain("Frutas", cut.Markup);
 
-        // The reload queried store B's catalog with the fresh-visit defaults
-        // (page 1, no filters) rather than reusing the previous visit's state.
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(
                 StoreB, It.IsAny<string?>(), 1, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             Times.AtLeastOnce);
 
-        // The cart was re-bound to the new tenant (SetSubdomain + InitializeAsync,
-        // the documented re-initialization contract) — exactly one extra init.
         _cartState.Verify(c => c.SetSubdomain(StoreB), Times.Once);
         _cartState.Verify(c => c.InitializeAsync(), Times.Exactly(2));
     }
 
-    // Acceptance 2: storeNotFound (from #305) is part of the reset — a navigation
-    // from a not-found store to a valid one must render the catalog again, never
-    // the sticky "Tienda no encontrada" state.
     [Fact]
     public void NavigationFromNotFoundStoreToValidStore_DoesNotShowNotFoundState()
     {
@@ -153,8 +126,6 @@ public class StorefrontSubdomainChangeTest : BunitContext
         Assert.Single(cut.FindAll("article"));
     }
 
-    // Per-store filter state (search) is part of the reset: a term typed on store A
-    // must not query store B's catalog, and the search box must come back empty.
     [Fact]
     public void SubdomainChange_ResetsSearchTerm_AndLoadsStoreBWithoutFilters()
     {
@@ -167,8 +138,6 @@ public class StorefrontSubdomainChangeTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Zanahorias", cut.Markup));
 
-        // Store B's load ran with the reset (empty) search, never with A's term,
-        // and the search input no longer carries the previous store's text.
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(
                 StoreB, "", 1, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
@@ -176,10 +145,6 @@ public class StorefrontSubdomainChangeTest : BunitContext
         Assert.Equal(string.Empty, cut.Find("[data-testid='storefront-search']").GetAttribute("value"));
     }
 
-    // Payment-return coexistence (bug-issue-66 / design D3 regression guard): a
-    // same-subdomain SPA navigation carrying a fresh return pair keeps processing
-    // exactly as before — the subdomain-change reload must stay out of the way when
-    // the subdomain did not change.
     [Fact]
     public void SameSubdomainNavigation_WithReturnParams_StillProcessesPaymentReturn()
     {

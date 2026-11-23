@@ -3,10 +3,6 @@
 @inject IProductService ProductService
 @inject IStoreProductClientService StoreService
 
-@* Dialog semantics (role=dialog/aria-modal, accessible name, focus move-in/restore,
-   Tab trap, Escape incl. document-level, scroll lock) compose the UI/ModalDialog
-   primitive (task-adopt-modal-dialog-in-remaining-overlays) instead of being
-   hand-rolled; the backdrop keeps its click-to-close. *@
 
 @if (IsOpen)
 {
@@ -16,7 +12,6 @@
                      LabelledBy="@titleId"
                      Class="glass-modal rounded-3xl shadow-modal animate-modal-in w-full max-w-4xl flex flex-col max-h-[90vh]"
                      OnClose="OnClose">
-            <!-- Header -->
             <div class="flex items-center justify-between px-6 py-4 border-b border-outline-variant/20 shrink-0">
                 <div>
                     <h2 id="@titleId" class="text-xl font-bold text-on-surface font-headline">Catálogo global de productos</h2>
@@ -27,7 +22,6 @@
                 </button>
             </div>
 
-            <!-- Search & Error -->
             <div class="p-6 shrink-0 flex flex-col gap-4 border-b border-outline-variant/20">
                 <div class="relative">
                     <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant">search</span>
@@ -45,7 +39,6 @@
                 }
             </div>
 
-            <!-- Product Grid -->
             <div class="flex-1 overflow-y-auto p-6 bg-surface-container-lowest">
                 @if (isLoading)
                 {
@@ -104,7 +97,6 @@
                 }
             </div>
 
-            <!-- Footer -->
             <div class="p-6 border-t border-outline-variant/20 shrink-0 bg-surface-container-lowest rounded-b-xl flex flex-col sm:flex-row items-center justify-between gap-4">
                 <button type="button"
                         @onclick="HandleAddNew"
@@ -147,8 +139,6 @@
     [Parameter] public EventCallback OnProductsAdded { get; set; }
     [Parameter] public Guid? StoreId { get; set; }
 
-    // Names the dialog: the visible heading is the title of this surface
-    // (same convention as StorefrontWeightModal's titleId).
     private readonly string titleId = $"product-picker-title-{Guid.NewGuid():N}";
 
     private string searchTerm = "";
@@ -181,9 +171,6 @@
         apiError = null;
         try
         {
-            // The catalog endpoint is paginated server-side. The picker keeps its
-            // in-memory search/multi-select behavior by requesting a large page size
-            // and paging through all pages until TotalCount is fully loaded.
             var all = new List<ProductCatalogDto>();
             var page = 1;
             const int pageSize = 100;

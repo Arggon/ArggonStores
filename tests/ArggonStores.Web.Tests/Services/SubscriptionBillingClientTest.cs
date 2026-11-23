@@ -5,10 +5,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// #745 / Legal: 404/501 → unavailable; 400/429/5xx → generic; 409 codes mapped;
-/// note clamp 500; never Contacto / 24 h / raw JSON.
-/// </summary>
 public class SubscriptionBillingClientTest
 {
     private const string ExactUnavailable = SubscriptionBillingClient.UnavailableMessage;
@@ -74,7 +70,6 @@ public class SubscriptionBillingClientTest
     [Fact]
     public async Task PostAction_ProblemDetailsTitleOnly_404Or501_StillReturnsExactUnavailable()
     {
-        // Legal: 404/501 always surface the approved unavailable string (never English title).
         var api = new Mock<IApiClient>();
         const string body = """{"title":"Not Implemented","status":501}""";
         api.Setup(a => a.PostAsync<SubscriptionActionResultDto>(

@@ -2,12 +2,10 @@ using System.Diagnostics.Metrics;
 
 namespace ArggonStores.Application.Email;
 
-/// <summary>#1005b Architect M4: email outcome counters (message_type + bounded error_code tags).</summary>
 public static class EmailMetrics
 {
     public const string MeterName = "ArggonStores.Email";
 
-    /// <summary>Allowlisted error_code tag values — anything else maps to <c>other</c>.</summary>
     public static readonly IReadOnlySet<string> AllowedErrorCodes = new HashSet<string>(StringComparer.Ordinal)
     {
         "",
@@ -78,7 +76,6 @@ public static class EmailMetrics
             new KeyValuePair<string, object?>("outcome", "retried"),
             new KeyValuePair<string, object?>("error_code", BoundErrorCode(errorCode)));
 
-    /// <summary>Reviewer L-n3: Unknown-with-operation-id past the 24h window.</summary>
     public static void RecordStaleUnknown(string messageType) =>
         StaleUnknown.Add(1, new KeyValuePair<string, object?>("message_type", messageType),
             new KeyValuePair<string, object?>("outcome", "stale_unknown"),

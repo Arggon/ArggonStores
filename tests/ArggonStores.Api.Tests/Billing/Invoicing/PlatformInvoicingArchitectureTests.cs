@@ -1,6 +1,5 @@
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-/// <summary>#974: platform invoicing ports must not touch merchant fiscal surface.</summary>
 public class PlatformInvoicingArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -61,8 +60,8 @@ public class PlatformInvoicingArchitectureTests
     [Fact]
     public void Program_WiresInMemoryPdfBlobStore_NotAzureAdapter()
     {
-        // #1256 M2: in-memory blob + stub renderer only inside Development/Testing.
-        // Other environments leave IPlatformInvoicePdfBlobStore unwired → PdfBlobUri null.
+
+
         var program = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", "Program.cs");
         Assert.True(File.Exists(program), $"Missing {program}");
         var text = File.ReadAllText(program);
@@ -70,7 +69,7 @@ public class PlatformInvoicingArchitectureTests
         Assert.Contains("StubPlatformInvoicePdfRenderer", text, StringComparison.Ordinal);
         Assert.Contains("IsDevelopment()", text, StringComparison.Ordinal);
         Assert.Contains("IsEnvironment(\"Testing\")", text, StringComparison.Ordinal);
-        // Registration is gated — the AddSingleton lines must sit inside the Dev/Testing if.
+
         var gatedIdx = text.IndexOf(
             "if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment(\"Testing\"))",
             StringComparison.Ordinal);

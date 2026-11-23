@@ -76,9 +76,6 @@ public class CategoryService : ICategoryService
         await _categoryRepository.AddAsync(category, cancellationToken);
         await SaveOrFailDuplicateAsync(name, cancellationToken);
 
-        // Not a reachable state (the row was just committed), but the previous
-        // null-forgiving dereference turned it into a NullReferenceException the
-        // controller echoed to the user as a 400. Fail as an internal error instead.
         return await GetByIdAsync(category.Id, cancellationToken)
             ?? throw new InvalidOperationException($"Category {category.Id} was not readable right after being saved.");
     }
@@ -89,8 +86,6 @@ public class CategoryService : ICategoryService
         if (category is null)
             return null;
 
-        // Issue #729: deny by default; another store's or a Platform category is a 403.
-        // TODO(#729): allow a future platform-admin role to manage Platform-owned categories.
         if (!category.IsOwnedBy(storeId))
             throw new CatalogOwnershipException(nameof(Category), id);
 
@@ -132,12 +127,6 @@ public class CategoryService : ICategoryService
         return true;
     }
 
-    /// <summary>
-    /// The rules that own a category write, in one place: the name must be present, the
-    /// parent must exist, and the name must be free among the category's siblings.
-    /// Failures travel as a typed <see cref="CategoryOperationException"/> carrying a
-    /// stable <see cref="CategoryErrorCodes"/> identifier, never as free text.
-    /// </summary>
     private async Task EnsureWritableAsync(
         string name,
         Guid? parentCategoryId,
@@ -159,16 +148,6 @@ public class CategoryService : ICategoryService
         }
     }
 
-    /// <summary>
-    /// Commits a category write and translates the database backstop for sibling-name
-    /// uniqueness (the unique index <c>IX_Categories_ParentCategoryId_SiblingName</c>,
-    /// migration <c>AddCategorySiblingNameUniqueIndex</c>) into the same typed
-    /// duplicate-name refusal the sibling check above produces. The check-then-insert
-    /// window lets two concurrent writes both pass the check; the index makes exactly
-    /// one of them commit, and the loser surfaces as the friendly 409 instead of a
-    /// raw <see cref="DbUpdateException"/>. A category write touches no other unique
-    /// key, so any unique violation here is the sibling-name index.
-    /// </summary>
     private async Task SaveOrFailDuplicateAsync(string name, CancellationToken cancellationToken)
     {
         try
@@ -183,11 +162,6 @@ public class CategoryService : ICategoryService
         }
     }
 
-    /// <summary>
-    /// Normalizes the incoming name to its trimmed form and rejects a blank one, so the
-    /// sibling-name rule is decided (and stored) on the same value for every caller:
-    /// "Bakery " cannot slip past the check that refuses "bakery".
-    /// </summary>
     private static string NormalizeName(string? name)
     {
         var trimmed = name?.Trim() ?? string.Empty;

@@ -8,8 +8,6 @@ namespace ArggonStores.Web.Components;
 
 public partial class PendingOrdersSidebar
 {
-    // bug #689: set by PosLayout; when true the detail/receipt overlays render
-    // into the layout-root SectionOutlet instead of inside the drawer.
     [CascadingParameter(Name = "PosOverlayOutlet")]
     public bool UseOverlayOutlet { get; set; }
 
@@ -22,10 +20,6 @@ public partial class PendingOrdersSidebar
     private bool isLoading = true;
     private bool loadError = false;
 
-    // task-pos-surface-silent-failures-to-cashier: per-action failures (status
-    // update, receipt fetch) must be visible to the cashier, not only logged.
-    // Distinct from loadError (whole-list failure): this is a transient,
-    // dismissible banner for a single failed action.
     private string? actionError;
     private ConfirmAction? confirmingAction;
     private bool isUpdating = false;
@@ -37,8 +31,6 @@ public partial class PendingOrdersSidebar
     private EcommerceOrderDto? detailOrder = null;
     private TimeZoneInfo? displayZone;
 
-    // Names the detail dialog: the visible heading is the title of this surface
-    // (same convention as StorefrontWeightModal's titleId).
     private readonly string detailTitleId = $"pending-order-detail-title-{Guid.NewGuid():N}";
 
     private class ConfirmAction
@@ -49,16 +41,10 @@ public partial class PendingOrdersSidebar
 
     protected override async Task OnInitializedAsync()
     {
-        // The hand-rolled order-detail overlay owns its Escape binding: priority
-        // 100, only while it is open (spec keyboard-navigation-060). The receipt
-        // modal is covered by Receipt.razor's own binding.
         _escapeHandle = await KeyboardShortcutService.RegisterAsync(
             new KeyBinding("Escape"),
             _ =>
             {
-                // bug #689 (UX P1-2): this dispatch is the same keystroke
-                // ModalDialog already closed the dialog on — consume the
-                // one-shot flag and do nothing else.
                 if (_escapeHandledByDialog)
                 {
                     _escapeHandledByDialog = false;
@@ -69,11 +55,6 @@ public partial class PendingOrdersSidebar
                 return Task.CompletedTask;
             },
             priority: 100,
-            // bug #689 (UX P1-2): also claim the one Escape that ModalDialog
-            // already handled, so the lower-priority POS drawer binding
-            // (priority 10) doesn't close the mobile drawer on that keystroke.
-            // The flag is cleared by that claim, so the next Escape reaches the
-            // drawer normally (no timing window).
             canExecute: () => showDetailModal || _escapeHandledByDialog);
 
         await ResolveDisplayZoneAsync();
@@ -125,14 +106,6 @@ public partial class PendingOrdersSidebar
         showDetailModal = true;
     }
 
-    // Idempotent on every close path (backdrop, X, Escape, ExecuteAction):
-    // a reopen must always start from the plain detail view.
-    // bug #689: ModalDialog raises OnClose only for Escape (in-panel keydown or
-    // its document listener). keyboard.js listens on window in the bubble phase,
-    // so the registry dispatch for that same keystroke always arrives after it
-    // (document before window; .NET invocations run in dispatch order). The
-    // one-shot flag lets this binding claim exactly that dispatch; it is
-    // consumed there, and reset on reopen so it can never leak.
     private bool _escapeHandledByDialog;
 
     private void CloseDetailFromEscape()
@@ -151,9 +124,6 @@ public partial class PendingOrdersSidebar
         confirmingAction = null;
     }
 
-    // Capture the id + status BEFORE ExecuteAction runs (it can null both
-    // detailOrder and confirmingAction): bug-pending-orders-detail-nre
-    // discipline, now applied to the in-modal confirm button.
     private async Task ConfirmFromDetail()
     {
         if (detailOrder is null || confirmingAction is null)
@@ -177,8 +147,6 @@ public partial class PendingOrdersSidebar
             }
             else
             {
-                // Previously a silent no-op: the cashier clicked "Recibo" and
-                // nothing happened at all.
                 Logger.LogWarning("No sale found for external order id {OrderId}; receipt not shown", orderId);
                 actionError = "No se encontró el recibo del pedido";
             }
@@ -205,10 +173,6 @@ public partial class PendingOrdersSidebar
     private void ConfirmFulfill(Guid id) => SetConfirmAction(id, "Fulfilled");
     private void ConfirmCancel(Guid id) => SetConfirmAction(id, "Cancelled");
 
-    // In-modal confirmation section (task-sidebar-confirm-in-modal): the prompt
-    // carries the order context (total + customer); the wording and the button
-    // follow the action (pago/entrega/cancelación, danger styling for cancel).
-    // Only rendered while the modal is open, so detailOrder is non-null.
     private string ConfirmPrompt => (detailOrder, confirmingAction) is not ({ } order, { } action)
         ? string.Empty
         : action.Status switch
@@ -222,15 +186,10 @@ public partial class PendingOrdersSidebar
     {
         "Fulfilled" => "Confirmar entrega",
         "Cancelled" => "Confirmar cancelación",
-        // task-pickup-cash-payment: collecting a cash pickup order is a counter
-        // collection, not an online payment — the confirm button says so.
         "Paid" when IsCashOrder(detailOrder) => "Cobrar efectivo",
         _ => "Confirmar pago",
     };
 
-    /// <summary>True when the order was placed to pay in cash at pickup
-    /// (task-pickup-cash-payment): the card/modal carry the "Efectivo" chip and
-    /// the Paid confirmation becomes a cash collection.</summary>
     private static bool IsCashOrder(EcommerceOrderDto? order) =>
         string.Equals(order?.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase);
 
@@ -247,7 +206,6 @@ public partial class PendingOrdersSidebar
         }
         catch
         {
-            // Zone resolution failure: Format falls back to the service default (UTC).
         }
     }
 

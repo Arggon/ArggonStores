@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Commit guard for every prod run (Security P3-1; was labeled/cutover only, Architect H4 / Security N2).
-# Prints this run's commit on stdout when the checkout HEAD is exactly the commit the run says it
-# builds; otherwise exits 1 before anything changes. Read-only: git and the environment only, no az.
-#   - Azure Pipelines (TF_BUILD set): BUILD_SOURCEVERSION is required (empty fails closed, no
-#     fallback to HEAD) and must be a full 40-character sha.
-#   - Elsewhere: BUILD_SOURCEVERSION if set, else the checkout HEAD.
-#   - The checkout HEAD (git rev-parse HEAD) must be readable and equal to it. An empty or failing
-#     rev-parse fails closed.
-# Called by the pipeline's first deploy step (runCommit, every prod run including migrateOnly) and
-# by deploy-prod.sh (prod runs and every labeled/cutover run).
+
+
+
+
+
+
+
+
+
+
 set -euo pipefail
 set +x
 fail() { echo "##vso[task.logissue type=error]$* Nothing changed." >&2; exit 1; }

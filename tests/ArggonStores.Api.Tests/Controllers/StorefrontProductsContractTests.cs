@@ -6,13 +6,6 @@ using ArggonStores.Tests.Common;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Integration tests for the uniform unknown-store contract on the anonymous
-/// storefront product endpoints (spec storefront-unknown-store-contract): an
-/// unknown or inactive store must 404 instead of an empty catalog page, and a
-/// missing subdomain must be a client error (400). A valid active store keeps
-/// the empty-page 200 behavior.
-/// </summary>
 public class StorefrontProductsContractTests : IClassFixture<PostgreSqlDatabaseFixture<StorefrontProductsContractTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<StorefrontProductsContractTests> _fixture;
@@ -42,9 +35,6 @@ public class StorefrontProductsContractTests : IClassFixture<PostgreSqlDatabaseF
 
         await _fixture.ResetDatabaseAsync();
 
-        // An active store with no linked products (empty catalog) and an
-        // inactive store, for the uniform unknown-store contract on the
-        // anonymous storefront product endpoints.
         await new TestDataBuilder()
             .WithStore(EmptyCatalogStoreId, "Empty Catalog Store", "1 Empty Shelf St", EmptyCatalogStoreSubdomain)
             .WithInactiveStore(InactiveStoreId, "Closed Store", "2 Closed Blvd", InactiveStoreSubdomain)

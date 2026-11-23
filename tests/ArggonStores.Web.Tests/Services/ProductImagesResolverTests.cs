@@ -6,13 +6,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// API-relative product-image URL resolution (spec-product-images-147 / ADR-0014):
-/// product DTOs carry <c>/api/product-images/{id}</c>, and the Blazor service layer
-/// resolves every image URL against the API origin before handing the DTO to the
-/// components (which never inject <see cref="IApiClient"/>). Covers every product
-/// read path plus the create/update responses and all storefront reads.
-/// </summary>
 public class ProductImagesResolverTests
 {
     private const string ApiOrigin = "https://api.arggon.test";
@@ -144,9 +137,6 @@ public class ProductImagesResolverTests
     [Fact]
     public async Task ProductsWithoutImages_DoNotResolveAnything()
     {
-        // Image-less products (the overwhelming majority of the catalog and every
-        // existing test double) stay on the zero-copy path: ResolveApiUrl is never
-        // called for them.
         var api = ApiClient();
         api.Setup(a => a.GetAsync<PaginatedResponse<ProductDto>>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PaginatedResponse<ProductDto>

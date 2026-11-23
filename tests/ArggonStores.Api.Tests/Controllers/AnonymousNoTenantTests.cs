@@ -21,11 +21,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Architect #1038 re-check: anonymous / no-middleware entry points must RunAs once the
-/// store is known before any ITenantScoped query. Uses production
-/// <see cref="TenantContext"/> (not <see cref="TestingDefaultPlatformTenantContext"/>).
-/// </summary>
 public class AnonymousNoTenantTests
     : IClassFixture<PostgreSqlDatabaseFixture<AnonymousNoTenantTests>>, IAsyncLifetime
 {
@@ -105,7 +100,6 @@ public class AnonymousNoTenantTests
             NullLogger<MercadoPagoOAuthService>.Instance,
             http);
 
-        // Tenant starts unset — without RunAs inside the service this throws fail-closed.
         Assert.False(tenant.HasStore);
         var result = await service.HandleAuthorizationCallbackAsync(OAuthStoreId, "auth-code-123");
 
@@ -158,30 +152,24 @@ public class AnonymousNoTenantTests
     [Fact]
     public async Task AnonymousHappyPaths_WithProductionTenant_DoNotReturn500()
     {
-        // Config (no DB tenant work)
         var features = await _client.GetAsync("/api/config/features");
         Assert.Equal(HttpStatusCode.OK, features.StatusCode);
 
-        // Published agreement versions (documents are global, not ITenantScoped)
         var versions = await _client.GetAsync("/api/stores/agreement-versions");
         Assert.Equal(HttpStatusCode.OK, versions.StatusCode);
 
-        // Public store by subdomain — RunAs(store) before StoreSettings
         var pub = await _client.GetAsync("/api/public/stores/anon-public");
         Assert.Equal(HttpStatusCode.OK, pub.StatusCode);
 
-        // Auth login with bad password — Users/RefreshToken are not ITenantScoped
         var login = await _client.PostAsJsonAsync("/api/auth/login", new { username = "nobody", password = "wrong" });
         Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
 
-        // Marketplace search — RunAsPlatform inside service
         var market = await _client.GetAsync("/api/marketplace/search?q=test");
         Assert.True(
             (int)market.StatusCode is >= 200 and < 500,
             $"marketplace unexpected {(int)market.StatusCode}");
         Assert.NotEqual(HttpStatusCode.InternalServerError, market.StatusCode);
 
-        // Register still works with subscriptions on (covered deeply above; smoke 201)
         var subdomain = $"nt-smk-{Guid.NewGuid():N}"[..20];
         var register = await _client.PostAsJsonAsync("/api/stores/register", new CreateStoreDto
         {

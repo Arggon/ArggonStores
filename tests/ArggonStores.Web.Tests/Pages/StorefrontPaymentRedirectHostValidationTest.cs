@@ -6,11 +6,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Task-issue-42 (defense in depth): when the payment preference's <c>init_point</c>
-/// points at a host outside the MercadoPago allowlist (e.g. a lookalike domain), the
-/// page must NOT navigate — it has to surface the recoverable payment-error state.
-/// </summary>
 public class StorefrontPaymentRedirectHostValidationTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -94,11 +89,8 @@ public class StorefrontPaymentRedirectHostValidationTest : BunitContext
 
         cut.FindAll("button").First(b => b.TextContent.Contains("Pagar ahora")).Click();
 
-        // No navigation happened: the URI stays on the Blazor app, and the
-        // recoverable payment-error state is shown instead.
         Assert.DoesNotContain(LookalikeInitPoint, Nav.Uri);
         cut.WaitForAssertion(() => Assert.Contains("no es válido", cut.Markup));
-        // The recoverable state keeps the pay-now action available for a retry.
         Assert.Contains("Pagar ahora", cut.Markup);
     }
 

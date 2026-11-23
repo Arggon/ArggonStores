@@ -1,13 +1,5 @@
 namespace ArggonStores.Web.Tests.Components.UI;
 
-/// <summary>
-/// bUnit tests for the ModalDialog primitive — the dialog-semantics half of the
-/// ModalSheet pattern (ARIA APG): role=dialog, aria-modal, an accessible name,
-/// Esc to close, focus trap, focus move-in/restore and background scroll lock,
-/// all delegated to js/modalDialog.js. Custom-presentation dialogs (POS item
-/// modals, POS payment, product form) compose this primitive; ModalSheet renders
-/// its sheet/centered presentation on top of it.
-/// </summary>
 public class ModalDialogTest : BunitContext
 {
     private int _closeCount;
@@ -68,8 +60,6 @@ public class ModalDialogTest : BunitContext
     [Fact]
     public void WithoutAccessibleName_Throws()
     {
-        // A nameless dialog is a defect, not a style choice: the primitive fails
-        // fast so a new dialog cannot silently drop the ARIA contract.
         var exception = Assert.Throws<InvalidOperationException>(() =>
             Render<ModalDialog>(p => p.AddChildContent("<p>body</p>")));
 
@@ -89,9 +79,6 @@ public class ModalDialogTest : BunitContext
     [Fact]
     public async Task OnEscape_FromDocumentListener_InvokesOnClose()
     {
-        // Regression (bug-storefront-crash-on-weight-entry-and-checkout): the
-        // document-level Escape listener in modalDialog.js calls back into
-        // OnEscape, so Esc closes the dialog even when focus rests on the body.
         var cut = RenderDialog();
 
         await cut.Instance.OnEscape();

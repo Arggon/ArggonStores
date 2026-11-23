@@ -5,16 +5,6 @@ using ArggonStores.Web.Services;
 
 namespace ArggonStores.Web.Tests.Components.UI;
 
-/// <summary>
-/// ARIA role mapping of the UI <see cref="Toast"/> (OpenSpec change
-/// update-toast-a11y-and-cleanup, typed parameter per task-issue-14): the
-/// visible toast is the single live-channel announcer, so success and
-/// informational toasts carry polite status semantics (<c>role="status"</c>),
-/// while assertive <c>role="alert"</c> is reserved for error and warning
-/// toasts. The <c>Type</c> parameter is the <see cref="ToastType"/> enum, so an
-/// unknown or misspelled severity no longer compiles into a silent
-/// degradation to <c>role="status"</c>.
-/// </summary>
 public class ToastTest : BunitContext
 {
     private readonly FakeTimeProvider _time = new();
@@ -33,8 +23,6 @@ public class ToastTest : BunitContext
         {
             p.Add(x => x.Message, "Producto agregado al carrito.");
             p.Add(x => x.Type, type);
-            // Duration="0" leaves auto-dismiss to the centralized toast service
-            // and keeps the component's own dismiss timer unarmed in tests.
             p.Add(x => x.Duration, 0);
         });
     }
@@ -79,13 +67,6 @@ public class ToastTest : BunitContext
         Assert.Empty(cut.FindAll("div[role='alert']"));
     }
 
-    // bug-toast-missing-token: the warning toast's text token is part of the
-    // fix — `text-on-secondary-container` used to have no --color-
-    // on-secondary-container definition, so the utility silently generated
-    // nothing and the message inherited an arbitrary color. Pinning the class
-    // usage here (the contrast math for the pair itself is pinned by
-    // DesignTokenContrastTest) keeps the markup on the token pair that the
-    // theme actually defines.
     [Fact]
     public void WarningToast_UsesSecondaryContainerTokenPair()
     {
@@ -96,10 +77,6 @@ public class ToastTest : BunitContext
         Assert.Contains("text-on-secondary-container", toast.GetAttribute("class"));
     }
 
-    // task-untranslated-aria-names: the dismiss control's accessible name is part
-    // of the Spanish UI vocabulary ("Cerrar", like every other close button), so
-    // screen readers never announce an English word mid-Spanish. The sr-only text
-    // is pinned too — it is the visible-name fallback inside the button.
     [Fact]
     public void CloseButton_CarriesSpanishAccessibleName()
     {
@@ -110,7 +87,6 @@ public class ToastTest : BunitContext
         Assert.Contains("Cerrar", close.QuerySelector(".sr-only")!.TextContent);
     }
 
-    // task-toast-responsive-placement: Designer spec.
     [Theory]
     [InlineData(ToastType.Success, "polite")]
     [InlineData(ToastType.Info, "polite")]
@@ -133,9 +109,6 @@ public class ToastTest : BunitContext
         Assert.Contains("break-words", toast.QuerySelector("div")!.GetAttribute("class"));
     }
 
-    // #825: a long toast at 200% text grew taller than the viewport. The container
-    // scrolls inside itself (CSS on .toast-placement); the close button stays pinned,
-    // keeps a 44px target, and the text breaks only between letters as a last resort.
     [Fact]
     public void LongToast_CloseButtonIsStickyAndTappable_AndTextBreaksWords()
     {
@@ -225,7 +198,7 @@ public class ToastTest : BunitContext
         Assert.Contains("animate-toast-in", cut.Find(".toast-placement").GetAttribute("class"));
 
         cut.Find(".toast-placement").MouseLeave();
-        Advance(2999); // resumes with the remaining 3 s
+        Advance(2999);
         Assert.Contains("animate-toast-in", cut.Find(".toast-placement").GetAttribute("class"));
         Advance(1);
         cut.WaitForAssertion(() => Assert.Contains("animate-toast-out", cut.Find(".toast-placement").GetAttribute("class")));
@@ -246,7 +219,7 @@ public class ToastTest : BunitContext
         Assert.False(closed);
 
         cut.Find(".toast-placement").FocusOut();
-        Advance(999); // remaining 200 ms is floored to 1 s
+        Advance(999);
         Assert.Contains("animate-toast-in", cut.Find(".toast-placement").GetAttribute("class"));
         Advance(1);
         cut.WaitForAssertion(() => Assert.Contains("animate-toast-out", cut.Find(".toast-placement").GetAttribute("class")));
@@ -297,7 +270,7 @@ public class ToastTest : BunitContext
         var toast = cut.Find(".toast-placement");
         toast.MouseEnter();
         cut.Find(".toast-placement").FocusIn();
-        cut.Find(".toast-placement").MouseLeave(); // still focused: stays paused
+        cut.Find(".toast-placement").MouseLeave();
         cut.Find(".toast-placement").FocusOut();
 
         Assert.Equal(new[] { true, false }, events);
@@ -312,8 +285,6 @@ public class ToastTest : BunitContext
 
         RenderToast(ToastType.Error);
 
-        // The JS check runs on mount (catching focus that was already on a control),
-        // again on the next frame, on animationend and on scroll; see js/toast.js.
         Assert.Single(module.Invocations["avoidFocused"]);
     }
 
@@ -339,7 +310,6 @@ public class ToastTest : BunitContext
         var cut = RenderStartPaused(() => closed = true);
 
         Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
-        // A real hover confirms the hold, so the 10 s fallback no longer applies.
         cut.Find(".toast-placement").MouseEnter();
         Advance(60_000);
         Assert.False(closed);
@@ -418,8 +388,6 @@ public class ToastTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Strict;
         var module = JSInterop.SetupModule("./js/toast.js");
-        // Strict mode with avoidFocused unplanned: the module call throws
-        // (bUnit cannot plan an exception for an IJSObjectReference-returning call).
         _ = module;
         var events = new List<bool>();
         var closed = false;
@@ -446,7 +414,6 @@ public class ToastTest : BunitContext
     [Fact]
     public void StartPaused_FocusThenBlur_ReleasesHold_WhenPointerNotOver()
     {
-        // QA on #713 at 52162c02: pointer on a replacement toast, focus Cerrar, move focus away.
         var module = SetupUnconfirmedHoldModule(() => false);
         var events = new List<bool>();
         var closed = false;
@@ -454,7 +421,7 @@ public class ToastTest : BunitContext
         cut.WaitForAssertion(() => Assert.Single(module.Invocations["watchHold"]));
 
         cut.Find("button").FocusIn();
-        Advance(Toast.StartPausedFallbackMs * 3); // focus holds; fallback is suspended
+        Advance(Toast.StartPausedFallbackMs * 3);
         Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
 
         cut.Find("button").FocusOut();
@@ -476,7 +443,6 @@ public class ToastTest : BunitContext
         cut.WaitForAssertion(() => Assert.Equal(2, module.Invocations["watchHold"].Count));
         Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
 
-        // Pointer left without any event reaching us: the re-armed fallback releases.
         over = false;
         Advance(Toast.StartPausedFallbackMs);
         AssertReleasedAndAutoDismisses(cut, events, () => closed);
@@ -485,7 +451,6 @@ public class ToastTest : BunitContext
     [Fact]
     public void StartPaused_Fallback_KeepsHold_WhilePointerReallyOver()
     {
-        // Designer P3 on #713: Firefox/Safari may not fire mouseenter for a toast under the pointer.
         var over = true;
         var module = SetupUnconfirmedHoldModule(() => over);
         var events = new List<bool>();
@@ -561,20 +526,19 @@ public class ToastTest : BunitContext
     [Fact]
     public async Task UnconfirmedHold_AfterBlur_FallbackAndFocusOut_NeverReHold()
     {
-        // QA on #713 at 2811e0ab: after blur/leave the re-check trusted a stale :hover/hit-test.
         var module = SetupUnconfirmedHoldModule(() => true);
         var events = new List<bool>();
         var closed = false;
         var cut = RenderStartPausedTimed(events.Add, () => closed = true);
         cut.WaitForAssertion(() => Assert.Single(module.Invocations["watchHold"]));
 
-        cut.Find("button").FocusIn();                 // focus holds by itself
+        cut.Find("button").FocusIn();
         await cut.InvokeAsync(() => cut.Instance.PointerLeftWindow());
         Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
-        cut.Find("button").FocusOut();               // pointer re-check says "over", must be ignored
+        cut.Find("button").FocusOut();
         AssertReleasedAndAutoDismisses(cut, events, () => closed);
-        Assert.Empty(module.Invocations["isPointerOver"]);   // no stale re-check
-        Assert.Single(module.Invocations["watchHold"]);      // no re-armed watch
+        Assert.Empty(module.Invocations["isPointerOver"]);
+        Assert.Single(module.Invocations["watchHold"]);
     }
 
     [Fact]
@@ -589,7 +553,7 @@ public class ToastTest : BunitContext
         await cut.InvokeAsync(() => cut.Instance.PointerLeftWindow());
         cut.WaitForAssertion(() => Assert.Equal("false", cut.Find(".toast-placement").GetAttribute("data-paused")));
         cut.Find(".toast-placement").MouseEnter();
-        Advance(60_000);                              // holds indefinitely while really hovered
+        Advance(60_000);
         Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
         Assert.False(closed);
     }
@@ -597,7 +561,6 @@ public class ToastTest : BunitContext
     [Fact]
     public async Task Dispose_CleansUpLeaveWatch()
     {
-        // Reviewer nit on #713 round 5: the lifetime blur/leave watcher is detached on dispose.
         JSInterop.Mode = JSRuntimeMode.Strict;
         var module = JSInterop.SetupModule("./js/toast.js");
         module.SetupModule("avoidFocused", _ => true);
@@ -614,7 +577,6 @@ public class ToastTest : BunitContext
 
         await cut.InvokeAsync(async () => await cut.Instance.DisposeAsync());
 
-        // One dispose for the placement handle, one for the leave watch.
         cut.WaitForAssertion(() => Assert.Equal(2, module.Invocations["dispose"].Count));
     }
 
@@ -642,7 +604,6 @@ public class ToastTest : BunitContext
     public void StartPaused_FailsOpen_WhenModuleImportThrows()
     {
         JSInterop.Mode = JSRuntimeMode.Strict;
-        // Strict mode with no module planned: the import throws.
         var events = new List<bool>();
         var closed = false;
 
@@ -671,7 +632,6 @@ public class ToastTest : BunitContext
     public void ServiceHost_Resumes_WhenToastJsThrows()
     {
         JSInterop.Mode = JSRuntimeMode.Strict;
-        // Strict mode with no module planned: the import throws.
         var service = new ToastService(_time);
         Services.AddSingleton<IToastService>(service);
         service.Show("Primero", durationMs: 5000);
@@ -685,8 +645,6 @@ public class ToastTest : BunitContext
         Assert.Null(service.Current);
     }
 
-    // QA on #713: in the browser mouseenter/mouseleave may arrive as plain
-    // EventArgs; hover then leave must still resume and dismiss.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -713,8 +671,6 @@ public class ToastTest : BunitContext
         Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref closed), TimeSpan.FromSeconds(2)));
     }
 
-    // #874: Esc closes the toast (focused inside it; the document-level toast.js
-    // watch calls CloseFromEscape when focus is elsewhere).
     [Fact]
     public void Escape_ClosesToast_OtherKeysDoNot()
     {
@@ -743,8 +699,6 @@ public class ToastTest : BunitContext
         Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref closed), TimeSpan.FromSeconds(2)));
     }
 
-    // #874: the close button is a real, labelled, focusable button that names its
-    // Esc shortcut, and is sized in px (44x44) so 200% text doesn't double it.
     [Theory]
     [InlineData(ToastType.Error)]
     [InlineData(ToastType.Success)]

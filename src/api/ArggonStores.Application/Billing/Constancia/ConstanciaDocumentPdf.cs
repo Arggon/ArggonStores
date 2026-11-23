@@ -6,10 +6,6 @@ using QuestPDF.Infrastructure;
 
 namespace ArggonStores.Application.Billing.Constancia;
 
-/// <summary>
-/// Renders a frozen constancia ContentBody as a readable PDF (QuestPDF Community).
-/// Adds an explicit emission stamp in ART so downloads always show issue date/time (#1207 Legal).
-/// </summary>
 public static class ConstanciaDocumentPdf
 {
     static ConstanciaDocumentPdf()
@@ -74,7 +70,6 @@ public static class ConstanciaDocumentPdf
         }).GeneratePdf();
     }
 
-    /// <summary>Format UTC instant as dd/MM/yyyy HH:mm in America/Argentina/Buenos_Aires.</summary>
     public static string FormatIssuedAtArt(DateTime createdAtUtc) =>
         LegalConstanciaTemplateRenderer.FormatArt(createdAtUtc);
 

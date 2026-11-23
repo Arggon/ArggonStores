@@ -1,8 +1,3 @@
-// #748c — MercadoPago order reconcile alerts. Do not deploy until Reconcile:Enabled
-// is approved. Parameterized so non-prod and prod can share the same template.
-// #1089 P3: heartbeat / DoubleCharge windows derive from periodMinutes; dedicated
-// DoubleCharge alert. Still IaC-only — no pipeline applies this.
-// DevOps #1106: KQL queries use format() so periodMinutes interpolates (''' ${} does not).
 
 @description('Application Insights component name in the target resource group.')
 param appInsightsName string
@@ -30,12 +25,10 @@ param enableDoubleChargeAlert bool = true
 ])
 param periodMinutes int = 15
 
-// Map to Azure Monitor scheduledQueryRules ISO durations (PT60M is not accepted — use PT1H).
 var evaluationFrequencyIso = periodMinutes == 60 ? 'PT1H' : 'PT${periodMinutes}M'
 var heartbeatWindowIso = periodMinutes == 15 ? 'PT30M' : (periodMinutes == 30 ? 'PT1H' : 'PT2H')
 var driftWindowIso = periodMinutes == 15 ? 'PT1H' : (periodMinutes == 30 ? 'PT2H' : 'PT4H')
 
-// Multiline ''' strings do not interpolate ${periodMinutes}; build KQL with format().
 var sweepFailureQuery = format('''
 AppTraces
 | where Message has "MP reconcile sweep" and Message has "failed"

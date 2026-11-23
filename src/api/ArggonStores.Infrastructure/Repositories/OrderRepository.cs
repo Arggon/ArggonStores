@@ -56,11 +56,8 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
         return affected == 1;
     }
 
-    // Virtual so the real-Postgres race test can commit a cancel just before the lock.
     public virtual async Task<EcommerceOrderStatus?> LockStatusForUpdateAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default)
     {
-        // Tenant predicate inside the FOR UPDATE (#1035 / #790 P3-1): another store's row
-        // is never locked. Raw SqlQuery ignores EF HasQueryFilter, so StoreId must be here.
         var statuses = await _context.Database
             .SqlQuery<int>($"SELECT \"Status\" AS \"Value\" FROM \"EcommerceOrders\" WHERE \"Id\" = {orderId} AND \"StoreId\" = {storeId} FOR UPDATE")
             .ToListAsync(cancellationToken);
@@ -98,8 +95,6 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
             return Array.Empty<Guid>();
         }
 
-        // Status=PendingPayment (1), PaymentMethod Card — matches IX_EcommerceOrders_StoreId_CreatedAt_PendingCard.
-        // OrderBy(CreatedAt)+Take(budget): never load all eligible then stop after N MP calls (#748 AC).
         return await _context.EcommerceOrders
             .AsNoTracking()
             .Where(o => o.StoreId == storeId)
@@ -112,12 +107,6 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
             .ToListAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// Full-row token read under the current tenant filter. Callers that need a
-    /// cross-store resolve must use <see cref="FindStoreIdByOrderTokenAsync"/> under
-    /// <c>RunAsPlatform</c>, then <c>RunAs(storeId)</c> before this method - do not add new
-    /// platform callers of <c>GetByTokenAsync</c> (#1038 Reviewer L5).
-    /// </summary>
     public async Task<EcommerceOrder?> GetByTokenAsync(string token, CancellationToken cancellationToken = default)
     {
         return await _context.EcommerceOrders
@@ -169,9 +158,6 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
     public async Task<(List<EcommerceOrder> Items, int TotalCount)> GetByCustomerPaginatedAsync(
         Guid customerId, int page, int pageSize, CancellationToken cancellationToken = default)
     {
-        // Filtered, ordered and paged in the database (server-side pagination spec).
-        // Store identity is resolved separately via IStoreRepository (no Store navigation
-        // exists on EcommerceOrder, keeping the mapped model unchanged).
         var query = _context.EcommerceOrders
             .AsNoTracking()
             .Where(o => o.CustomerId == customerId);
@@ -201,8 +187,6 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
     public async Task<EcommerceOrder?> GetByIdForWithdrawalAsync(
         Guid orderId, CancellationToken cancellationToken = default)
     {
-        // Anonymous buyer flow: the caller runs this lookup inside a RunAsPlatform scope
-        // (no store is known yet) and proves ownership with the buyer email.
         return await _context.EcommerceOrders
             .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
     }
@@ -210,19 +194,11 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
     public async Task<List<EcommerceOrder>> GetByCustomerForAnonymizationAsync(
         Guid customerId, CancellationToken cancellationToken = default)
     {
-        // Tracked on purpose: the account-deletion path mutates each order and relies on
-        // the caller's unit of work to persist the anonymization.
         return await _context.EcommerceOrders
             .Where(o => o.CustomerId == customerId)
             .ToListAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// Single customer-scoped order fetch with its items (order detail +
-    /// pay-now, spec-customer-order-detail-pay-145): the customer filter runs in
-    /// the query so an id that belongs to anyone else is indistinguishable from
-    /// an unknown id (no existence leak).
-    /// </summary>
     public async Task<EcommerceOrder?> GetByCustomerAndIdAsync(
         Guid customerId, Guid orderId, CancellationToken cancellationToken = default)
     {
@@ -247,8 +223,6 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
 
     public async Task<EcommerceOrder?> GetWithItemsAndTransactionsAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        // Single SQL statement (AsSingleQuery): #758 AC, the order is reloaded with one
-        // query inside the transaction delegate.
         return await _context.EcommerceOrders
             .Include(o => o.Items)
             .Include(o => o.PaymentTransactions)

@@ -21,7 +21,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Billing.Preapproval;
 
-/// <summary>#973 Slice 3a T-mp-1/2/5 + Security/Reviewer follow-ups — hosted preapproval start against FakePlatformMercadoPagoClient.</summary>
 public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<StartPreapprovalTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("97330001-0000-4000-8000-000000000001");
@@ -42,8 +41,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
             .SaveAsync(_fixture.ConnectionString);
 
         await SeedB0PlanAsync();
-        // #1269: every startable path now requires a complete receptor (same rules as the invoice
-        // worker). Tests that exercise the refusal clear or corrupt it explicitly.
         await SeedCompleteReceptorAsync();
         _fakeMp = new FakePlatformMercadoPagoClient();
 
@@ -66,8 +63,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         ["PlatformMercadoPago:WebhookSecret"] = "test-platform-webhook-secret",
         ["Cors:AllowAnyOrigin"] = "false",
         ["Cors:AllowedOrigins:0"] = "https://pos.example",
-        // #1269: without a condition table nothing can be complete; the fixture seed stands in for
-        // the contador-signed CondicionIVAReceptorId table (only ConfigSeed values, never ARCA IDs).
         ["Billing:Receptor:ConditionSeed:0:Key"] = ReceptorDocRules.ConsumidorFinal,
         ["Billing:Receptor:ConditionSeed:0:CondicionIvaReceptorId"] = "94",
     };
@@ -75,7 +70,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task T_mp_1_ClientAmount_Rejected_And_ServerPlanAmount_Used()
     {
-        // #1103: mid-trial start is blocked; this test targets the client-field/amount gate only.
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
 
         using var client = AuthedClient();
@@ -108,7 +102,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task T_mp_2_ReturnsInitPoint_And_PersistsMpPreapprovalId()
     {
-        // #1103: mid-trial start is blocked; use a billing-capable non-trial status.
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
         using var client = AuthedClient();
         var response = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { returnUrl = "https://pos.example/x" });
@@ -140,39 +133,31 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     }
 
     [Theory]
-    // Protocol-relative / scheme tricks.
     [InlineData("//evil.com/x")]
     [InlineData("///evil.com")]
     [InlineData("https:evil.com")]
     [InlineData("javascript:alert(1)")]
     [InlineData("data:text/html,<script>alert(1)</script>")]
-    // Userinfo / authority confusion.
     [InlineData("https://pos.example@evil.com/x")]
     [InlineData("https://allowed@evil.com")]
     [InlineData("https://pos.example:443@evil.com/x")]
     [InlineData("https://evil.com\\@pos.example")]
     [InlineData("https://pos.example\\@evil.com")]
-    // Lookalike / suffix / prefix hosts.
     [InlineData("https://pos.example.evil.com/x")]
     [InlineData("https://evil.com/pos.example")]
     [InlineData("https://pos.examp1e.com/x")]
     [InlineData("https://pos.example..evil.com/x")]
-    // Trailing dot / mixed case trailing dot / non-default port / http.
     [InlineData("https://pos.example./billing")]
     [InlineData("https://POS.EXAMPLE./billing")]
     [InlineData("https://pos.example:8443/billing")]
     [InlineData("http://pos.example/billing")]
-    // Encoded characters / whitespace.
     [InlineData("https://pos%2Eexample/billing")]
     [InlineData("https://pos.example%2F.evil.com")]
     [InlineData("https://pos.example /billing")]
     [InlineData(" https://pos.example.evil.com")]
-    // Unparsable.
     [InlineData("not a url")]
     public async Task T_mp_12_Hostile_ReturnUrl_IsRejected(string returnUrl)
     {
-        // #1104 Reviewer L1: hostile returnUrl inputs must be rejected with `return_url_forbidden`
-        // before any MP call (the redirect target is an external boundary; never trust client Host).
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
         using var client = AuthedClient();
 
@@ -190,7 +175,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [InlineData("   ")]
     public async Task T_mp_14_Missing_ReturnUrl_IsOmitted(string? returnUrl)
     {
-        // No redirect target requested → no BackUrl sent to MP (not an error).
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
         using var client = AuthedClient();
 
@@ -209,8 +193,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [InlineData("https://pos.example", "https://pos.example/")]
     public async Task T_mp_13_Safe_ReturnUrl_IsNormalized_NotEchoed(string returnUrl, string expectedBackUrl)
     {
-        // Accepted inputs are canonicalized (scheme/host case, default port, trimmed, no fragment)
-        // before being sent to MP as BackUrl; the raw client string is never echoed.
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
         using var client = AuthedClient();
 
@@ -282,9 +264,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task T_mp_9_MidTrial_Start_IsBlocked_WithClearError()
     {
-        // #1103 Finance N1 (option B): a seller inside the free trial cannot start the hosted
-        // preapproval; MP's auto_recurring.start_date is only honoured with end_date, so sending it
-        // without end_date could charge immediately on authorization. The start is blocked instead.
         await SeedSubscriptionAsync(SubscriptionStatus.Trial);
         DateTime trialEnd;
         await using (var db = _fixture.CreateContext())
@@ -304,7 +283,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task T_mp_10_StaleTrial_Status_Start_IsAllowed()
     {
-        // Status still Trial but the trial end is in the past (sweeper lag): starting is allowed.
         await SeedSubscriptionAsync(
             SubscriptionStatus.Trial, trialEndsAt: DateTime.UtcNow.AddMinutes(-5));
 
@@ -317,8 +295,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task T_mp_11_ResubscribeMidTrial_StartsImmediately()
     {
-        // Finance C3 rule: only an ACTIVE trial blocks the start. A cancelled seller who resubscribes
-        // mid-trial is not deferred to the former trial end (billing-only access must not last 3 months).
         await SeedSubscriptionAsync(
             SubscriptionStatus.Cancelled, trialEndsAt: DateTime.UtcNow.AddDays(30));
 
@@ -331,9 +307,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task Receptor_Missing_Start_Refused_NoMpPreapproval()
     {
-        // #1269 flag-on blocker: the UI lock is not a substitute for the server check. A Manager who
-        // POSTs directly without a saved receptor must be refused (409, stable code) with no MP
-        // create — otherwise the platform could charge for a subscription the worker cannot invoice.
         await ClearReceptorProfileAsync();
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
 
@@ -356,8 +329,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task Receptor_SavedConditionNoLongerOffered_Start_Refused_NoMpPreapproval()
     {
-        // #1269 / AC-22: a saved profile is re-resolved against the current catalog at issue time.
-        // A condition key the catalog no longer offers is incomplete → refuse before any MP call.
         await SeedNoLongerOfferedConditionAsync();
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
 
@@ -373,9 +344,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task Receptor_CatalogEmpty_FailsClosed_NoMpPreapproval()
     {
-        // #1269 + #1266-condition-seed-or-feparam: with the shipped empty ConditionSeed (no
-        // contador-signed table yet) nothing resolves as complete, so flag-on still refuses every
-        // start and never calls Mercado Pago. This is the default production shape.
         await SeedSubscriptionAsync(SubscriptionStatus.ReadOnly);
         await using var factory = new IntegrationTestFactory(
             _fixture.ConnectionString,
@@ -407,8 +375,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
     [Fact]
     public async Task Receptor_Complete_ActiveTrial_StillBlockedByTrialGate()
     {
-        // #1269: a complete receptor is not a start license — the existing #1103 trial gate still
-        // wins for an active trial (409 trial_active, no MP call).
         await SeedSubscriptionAsync(SubscriptionStatus.Trial);
 
         using var client = AuthedClient();
@@ -437,10 +403,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         await context.SaveChangesAsync();
     }
 
-    /// <summary>
-    /// #1269: the profile a Manager saves through <c>PUT /api/billing/receptor</c> with the fixture
-    /// seed (Consumidor final → DNI 96, CondicionIVAReceptorId 94). Complete under the worker rules.
-    /// </summary>
     private async Task SeedCompleteReceptorAsync()
     {
         await using var db = _fixture.CreateContext();
@@ -455,7 +417,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
         await db.SaveChangesAsync();
     }
 
-    /// <summary>#1269: no saved receptor profile at all (columns null, version 0).</summary>
     private async Task ClearReceptorProfileAsync()
     {
         await using var db = _fixture.CreateContext();
@@ -470,7 +431,6 @@ public class StartPreapprovalTests : IClassFixture<PostgreSqlDatabaseFixture<Sta
                 .SetProperty(s => s.ReceptorProfileVersion, 0));
     }
 
-    /// <summary>#1269 / AC-22: saved key that the current catalog no longer offers.</summary>
     private async Task SeedNoLongerOfferedConditionAsync()
     {
         await using var db = _fixture.CreateContext();

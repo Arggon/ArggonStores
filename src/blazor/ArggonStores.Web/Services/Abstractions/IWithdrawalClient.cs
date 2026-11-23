@@ -2,11 +2,6 @@ using ArggonStores.Shared.Store;
 
 namespace ArggonStores.Web.Services.Abstractions;
 
-/// <summary>
-/// Buyer withdrawal (arrepentimiento) MVP client (#749). Public methods are anonymous
-/// (order id + buyer email); merchant methods use the staff session and the signed-in
-/// store scope.
-/// </summary>
 public interface IWithdrawalClient
 {
     Task<WithdrawalRequestCreatedDto> CreateAsync(WithdrawalRequestCreateRequest request, CancellationToken ct = default);

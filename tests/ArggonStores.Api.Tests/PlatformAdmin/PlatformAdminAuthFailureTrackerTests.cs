@@ -9,7 +9,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.PlatformAdmin;
 
-/// <summary>Architect H3/H4 + Security H3 — idle prune, fail-closed cap, never evict active lockouts.</summary>
 public class PlatformAdminAuthFailureTrackerTests
 {
     private static PlatformAdminOptions Options(int windowMinutes = 1, int lockoutMinutes = 1) => new()
@@ -30,7 +29,6 @@ public class PlatformAdminAuthFailureTrackerTests
         tracker.RecordFailure("ip:1.1.1.1", options);
         Assert.Single(tracker.Entries);
 
-        // Idle beyond 2× max(window, lockout) minutes.
         clock.Advance(TimeSpan.FromMinutes(3));
         tracker.PruneIdleEntries(options, nowMilliseconds: 10_000);
 
@@ -119,10 +117,8 @@ public class PlatformAdminAuthFailureTrackerTests
         Assert.True(tracker.IsLockedOut("ip:locked-a", options));
         Assert.True(tracker.IsLockedOut("ip:locked-b", options));
 
-        // Unknown IP under active-full cap: fail closed (Security H3 / Architect H3).
         Assert.True(tracker.IsLockedOut("ip:new-attacker", options));
 
-        // Recording a failure must not shed existing lockouts or invent a silent no-op admit.
         tracker.RecordFailure("ip:new-attacker", options);
         Assert.Equal(2, tracker.Entries.Count);
         Assert.False(tracker.Entries.ContainsKey("ip:new-attacker"));
@@ -178,7 +174,6 @@ public class PlatformAdminAuthFailureTrackerTests
 
         Assert.True(nextCalled);
         Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
-        // Active lockouts untouched; valid token never consulted IsLockedOut for blocking.
         Assert.Equal(2, tracker.Entries.Count);
         Assert.True(tracker.Entries.ContainsKey("ip:locked-a"));
         Assert.True(tracker.Entries.ContainsKey("ip:locked-b"));

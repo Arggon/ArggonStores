@@ -11,16 +11,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Billing.Preapproval;
 
-/// <summary>
-/// Unit coverage for <see cref="PlatformMercadoPagoClient.TryMapTransport"/> plus
-/// call-site wiring through the create seam. mercadopago-sdk 2.11.0 wraps HTTP-layer
-/// errors as <see cref="MercadoPagoException"/> with an inner
-/// <see cref="HttpRequestException"/> or <see cref="TaskCanceledException"/>.
-/// Those wrapped forms (and raw belt-and-braces throws) must surface as
-/// <see cref="PlatformMercadoPagoUpstreamException"/> so band reconcile retries.
-/// Caller cancellation must propagate, never be wrapped, and keep the original
-/// exception as <see cref="Exception.InnerException"/>.
-/// </summary>
 public class PlatformMercadoPagoClientTransportTests
 {
     private static PlatformMercadoPagoClient CreateSut(

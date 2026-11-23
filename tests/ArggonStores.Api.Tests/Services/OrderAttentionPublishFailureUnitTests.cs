@@ -11,9 +11,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-// #792: a throwing order-changed hub publish must not replace the paid-after-cancellation
-// exception at any of the three call sites (load-time flag, race on first payment, race
-// on an already-paid order).
 public class OrderAttentionPublishFailureUnitTests
 {
     private static readonly Guid StoreId = Guid.NewGuid();

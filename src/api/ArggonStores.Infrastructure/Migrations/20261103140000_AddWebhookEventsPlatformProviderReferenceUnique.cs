@@ -4,22 +4,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #973 PD2 / Data: partial unique
-    /// <c>UQ_WebhookEvents_Provider_ProviderReference_PlatformNullStore</c>
-    /// on (<c>Provider</c>, <c>ProviderReference</c>) WHERE <c>StoreId</c> IS NULL.
-    /// Built <c>CONCURRENTLY</c> (non-transactional) with lock_timeout 5s, read-only
-    /// duplicate pre-check (no automatic deletes), INVALID leftover rename+drop, and
-    /// post-create validity assert. Does not change the existing
-    /// (Provider, StoreId, ProviderReference) unique. Reversible Down via
-    /// <c>DROP INDEX CONCURRENTLY</c>.
-    /// </summary>
     public partial class AddWebhookEventsPlatformProviderReferenceUnique : Migration
     {
         private const string IndexName = "UQ_WebhookEvents_Provider_ProviderReference_PlatformNullStore";
         private const long AdvisoryLockKey = 7590973;
 
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
@@ -52,7 +41,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """,
                 suppressTransaction: true);
 
-            // Read-only duplicate pre-check — fail with a clear message; never auto-delete.
             migrationBuilder.Sql(
                 $"""
                 DO $$
@@ -146,7 +134,6 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql(

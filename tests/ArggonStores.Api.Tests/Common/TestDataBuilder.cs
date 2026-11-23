@@ -5,34 +5,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Common;
 
-/// <summary>
-/// Fluent, idempotent builder for the duplicated integration-test seed data. It
-/// consolidates the "storefront/cart catalog" and "milk/bananas catalog" seed blocks
-/// (Store / Category / Product / StoreProduct / StoreInventory / StoreProductPrice /
-/// cashier User) that were previously copy-pasted across ~23-27 test files.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Every <c>With*</c> method registers an idempotent seed action guarded by
-/// <see cref="AnyAsync"/> / <see cref="SingleOrDefaultAsync"/> checks against the
-/// entity's primary key or its unique natural key (e.g. <c>Product.Barcode</c>,
-/// <c>StoreProduct(StoreId, ProductId)</c>, <c>User.Username</c>). Calling
-/// <see cref="SaveAsync(PosDbContext)"/> runs each action once and saves the result, so
-/// the same builder can be run repeatedly against the same database without
-/// duplicate-primary-key or unique-violation failures.
-/// </para>
-/// <para>
-/// The canonical static Guids and subdomain (<see cref="ProductMilkId"/>,
-/// <see cref="StoreSubdomain"/>, …) match the values the existing test classes already
-/// use, so migrated classes produce identical entities. Where the original seeds vary
-/// (store/cashier identity, subdomain, or product/category identity for the
-/// milk/bananas catalog), the corresponding methods accept those as parameters with
-/// canonical defaults.
-/// </para>
-/// </remarks>
 public sealed class TestDataBuilder
 {
-    // ── Canonical static Guids / subdomain (storefront/cart catalog) ──────────
     public static readonly Guid ProductMilkId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     public static readonly Guid ProductBananasId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     public static readonly Guid ProductBreadId = Guid.Parse("33333333-3333-3333-3333-333333333333");
@@ -48,9 +22,6 @@ public sealed class TestDataBuilder
 
     private readonly List<Func<PosDbContext, DateTime, Task>> _seedActions = new();
 
-    /// <summary>
-    /// Registers a <see cref="Store"/> with the given identity and subdomain.
-    /// </summary>
     public TestDataBuilder WithStore(Guid id, string name, string address, string subdomain)
     {
         _seedActions.Add(async (context, now) =>
@@ -61,11 +32,6 @@ public sealed class TestDataBuilder
         return this;
     }
 
-    /// <summary>
-    /// Registers a <see cref="Store"/> with the given identity and subdomain,
-    /// seeded inactive (<c>IsActive = false</c>) — storefront endpoints must treat
-    /// it like an unknown store.
-    /// </summary>
     public TestDataBuilder WithInactiveStore(Guid id, string name, string address, string subdomain)
     {
         _seedActions.Add(async (context, now) =>
@@ -78,9 +44,6 @@ public sealed class TestDataBuilder
         return this;
     }
 
-    /// <summary>
-    /// Registers a <see cref="Category"/>, optionally nested under a parent.
-    /// </summary>
     public TestDataBuilder WithCategory(Guid id, string name, Guid? parentCategoryId = null, Guid? ownerStoreId = null)
     {
         _seedActions.Add(async (context, _) =>
@@ -91,9 +54,6 @@ public sealed class TestDataBuilder
         return this;
     }
 
-    /// <summary>
-    /// Registers a <see cref="Product"/> under the given category.
-    /// </summary>
     public TestDataBuilder WithProduct(Guid id, string barcode, string name, UnitType unitType, decimal taxRate, Guid categoryId, bool isActive = true, Guid? ownerStoreId = null)
     {
         _seedActions.Add(async (context, now) =>
@@ -107,10 +67,6 @@ public sealed class TestDataBuilder
         return this;
     }
 
-    /// <summary>
-    /// Registers a <see cref="StoreProduct"/> link, guarded by the unique
-    /// <c>(StoreId, ProductId)</c> index.
-    /// </summary>
     public TestDataBuilder WithStoreProduct(Guid storeId, Guid productId, bool isActive = true)
     {
         _seedActions.Add(async (context, now) =>
@@ -121,10 +77,6 @@ public sealed class TestDataBuilder
         return this;
     }
 
-    /// <summary>
-    /// Registers a <see cref="StoreInventory"/> row, guarded by the unique
-    /// <c>(StoreId, ProductId)</c> index.
-    /// </summary>
     public TestDataBuilder WithInventory(Guid storeId, Guid productId, decimal stock, int minStock = 10)
     {
         _seedActions.Add(async (context, now) =>
@@ -135,10 +87,6 @@ public sealed class TestDataBuilder
         return this;
     }
 
-    /// <summary>
-    /// Registers a <see cref="StoreProductPrice"/> row, guarded by the unique
-    /// <c>(StoreId, ProductId)</c> index.
-    /// </summary>
     public TestDataBuilder WithPrice(Guid storeId, Guid productId, decimal price)
     {
         _seedActions.Add(async (context, now) =>
@@ -149,9 +97,6 @@ public sealed class TestDataBuilder
         return this;
     }
 
-    /// <summary>
-    /// Registers a <see cref="User"/> with an arbitrary role, guarded by Id/Username.
-    /// </summary>
     public TestDataBuilder WithUser(Guid id, string username, string password, string fullName, UserRole role, Guid? storeId, bool isActive = true)
     {
         _seedActions.Add(async (context, now) =>
@@ -172,10 +117,6 @@ public sealed class TestDataBuilder
         return this;
     }
 
-    /// <summary>
-    /// Registers a <see cref="ProductImage"/> row, guarded by the image id. The bytes are
-    /// stored as given (the API validates uploads before persisting; seeds bypass the form).
-    /// </summary>
     public TestDataBuilder WithProductImage(
         Guid id,
         Guid productId,
@@ -191,21 +132,10 @@ public sealed class TestDataBuilder
         return this;
     }
 
-    /// <summary>
-    /// Registers a cashier <see cref="User"/> (username <c>cashier1</c>, password
-    /// <c>Test123!</c>), the identity used by the duplicated seeds.
-    /// </summary>
     public TestDataBuilder WithCashier(Guid userId, Guid storeId, string username = "cashier1", string password = "Test123!", string fullName = "Cashier One")
         => WithUser(userId, username, password, fullName, UserRole.Cashier, storeId);
 
-    // ── Catalog shapes ─────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// Seeds the "storefront catalog" shape: 3 root categories (Dairy/Produce/Bakery),
-    /// a store, 5 products (3 active/in-stock, 1 inactive, 1 out-of-stock), a cashier,
-    /// and the store links / inventories / prices. Matches
-    /// <c>StorefrontProductServiceTests</c>.
-    /// </summary>
     public TestDataBuilder WithStorefrontCatalog(
         Guid? storeId = null,
         Guid? cashierUserId = null,
@@ -245,12 +175,6 @@ public sealed class TestDataBuilder
         return this;
     }
 
-    /// <summary>
-    /// Seeds the "cart catalog" shape: the same 3 categories and 5 products as
-    /// <see cref="WithStorefrontCatalog"/>, but only milk/bread are linked to the store
-    /// with their own inventories and prices, and no cashier is seeded. Matches
-    /// <c>CartServiceTests</c>.
-    /// </summary>
     public TestDataBuilder WithCartCatalog(
         Guid? storeId = null,
         string subdomain = StoreSubdomain)
@@ -281,11 +205,6 @@ public sealed class TestDataBuilder
         return this;
     }
 
-    /// <summary>
-    /// Seeds the "milk/bananas catalog" shape: Dairy/Produce root categories with
-    /// Milk/Fruit sub-categories, Whole Milk + Bananas products, store links,
-    /// inventories and prices, plus a cashier. Matches <c>SalesControllerTests</c>.
-    /// </summary>
     public TestDataBuilder WithMilkBananasCatalog(
         Guid storeId,
         Guid cashierUserId,
@@ -325,13 +244,7 @@ public sealed class TestDataBuilder
         return this;
     }
 
-    // ── Save ───────────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// Runs every registered seed action against <paramref name="context"/> using a
-    /// single <see cref="DateTime.UtcNow"/> timestamp, then saves. Idempotent: existing
-    /// entities are skipped, so re-running is safe.
-    /// </summary>
     public async Task SaveAsync(PosDbContext context)
     {
         var now = DateTime.UtcNow;
@@ -343,10 +256,6 @@ public sealed class TestDataBuilder
         await context.SaveChangesAsync();
     }
 
-    /// <summary>
-    /// Runs every registered seed action against a <see cref="PosDbContext"/> created
-    /// from <paramref name="connectionString"/> (Npgsql), then saves.
-    /// </summary>
     public async Task SaveAsync(string connectionString)
     {
         var options = new DbContextOptionsBuilder<PosDbContext>()

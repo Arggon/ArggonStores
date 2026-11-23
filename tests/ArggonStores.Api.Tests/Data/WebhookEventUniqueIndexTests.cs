@@ -4,12 +4,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Data;
 
-/// <summary>
-/// PostgreSQL-backed tests for the WebhookEvents unique dedup index
-/// <c>IX_WebhookEvents_Provider_StoreId_ProviderReference</c> (design D4). EF InMemory
-/// does not enforce relational unique indexes, so insert-first deduplication must be
-/// proven against a real PostgreSQL instance (shared per-class fixture).
-/// </summary>
 public class WebhookEventUniqueIndexTests : IClassFixture<PostgreSqlDatabaseFixture<WebhookEventUniqueIndexTests>>
 {
     private readonly PostgreSqlDatabaseFixture<WebhookEventUniqueIndexTests> _fixture;
@@ -88,7 +82,6 @@ public class WebhookEventUniqueIndexTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Equal(2, stored.Count);
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
     private static WebhookEvent NewWebhookEvent(string providerReference, Guid? storeId = null) =>
         new(Guid.NewGuid(), "MercadoPago", providerReference, "{\"id\":\"" + providerReference + "\"}", DateTime.UtcNow, storeId);

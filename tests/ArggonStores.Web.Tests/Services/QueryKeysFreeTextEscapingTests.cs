@@ -1,10 +1,5 @@
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// bug-issue-83: free-text segments interpolated into cache keys (search terms,
-/// subdomains, barcodes, queries) must be escaped so a ':' inside the text can
-/// never make one key collide with the structured form of another key.
-/// </summary>
 public class QueryKeysFreeTextEscapingTests
 {
     [Fact]
@@ -14,7 +9,6 @@ public class QueryKeysFreeTextEscapingTests
         var b = QueryKeys.StorefrontProducts("tienda:a", "p2", 1, null);
 
         Assert.NotEqual(a, b);
-        // the escaped search cannot appear raw in the key
         Assert.DoesNotContain("a:p2", a);
     }
 
@@ -25,7 +19,7 @@ public class QueryKeysFreeTextEscapingTests
         var b = QueryKeys.StorefrontProducts("sub", "x", 1, null);
 
         Assert.NotEqual(a, b);
-        Assert.NotEqual(a, b.Replace(":", ":%3A")); // sanity: not equal by chance
+        Assert.NotEqual(a, b.Replace(":", ":%3A"));
     }
 
     [Theory]
@@ -48,7 +42,7 @@ public class QueryKeysFreeTextEscapingTests
     {
         var a = QueryKeys.MarketplaceSearch("leche:p1:size20", 1, 20);
         var b = QueryKeys.MarketplaceSearch("leche", 1, 20);
-        var c = QueryKeys.MarketplaceSearch("leche", 1, 20); // stability
+        var c = QueryKeys.MarketplaceSearch("leche", 1, 20);
 
         Assert.NotEqual(a, b);
         Assert.Equal(b, c);
@@ -58,9 +52,6 @@ public class QueryKeysFreeTextEscapingTests
     [Fact]
     public void StoreBySubdomain_SubdomainContainingColon_CollidesWithPublicStoreNoMore()
     {
-        // before the fix, "store:subdomain:x:public" (subdomain "x:public")
-        // differed from PublicStore("x") only by luck of prefix naming; ensure
-        // colon-bearing subdomains stay unique and stable
         var a = QueryKeys.StoreBySubdomain("x:y");
         var b = QueryKeys.StoreBySubdomain("x:y");
         Assert.Equal(a, b);

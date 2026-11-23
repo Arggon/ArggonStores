@@ -12,13 +12,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// bug-storefront-signed-in-orders-saved-as-guest: order creation must carry the customer
-/// bearer when the shopper has a session, so POST /api/storefront/orders resolves
-/// StorefrontController.TryGetCustomerId() and persists the order linked to the customer
-/// (visible in GET /api/account/orders). Guest checkout keeps calling the anonymous
-/// overload exactly as before.
-/// </summary>
 public class StorefrontServiceOrderCustomerTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -57,7 +50,6 @@ public class StorefrontServiceOrderCustomerTests
             It.Is<Dictionary<string, string>>(headers =>
                 headers.Count == 1 && headers["Authorization"] == "Bearer customer-token"),
             It.IsAny<CancellationToken>()), Times.Once);
-        // The anonymous overload must never be the one carrying the signed-in session.
         api.Verify(a => a.PublicPostAsync<EcommerceOrderDto>(
             It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -109,13 +101,9 @@ public class StorefrontServiceOrderCustomerTests
         Assert.Null(sent.Headers.Authorization);
     }
 
-    // Real ApiClient + StorefrontService over a recording handler: proves the bearer
-    // actually leaves the client, not only that the service calls the right overload.
     private static StorefrontService CreateServiceWithRealApiClient(RecordingHandler handler)
     {
         var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        // Guest staff state: the staff bearer is absent, so any Authorization header on
-        // the wire can only come from the customer token under test.
         var authState = Mock.Of<IAuthState>();
         var provider = new ServiceCollection().AddSingleton(authState).BuildServiceProvider();
         var tokenManager = new TokenManager(http, provider, JsonOptions, new FakeCrossTabLock());

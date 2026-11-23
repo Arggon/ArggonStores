@@ -15,9 +15,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Retention;
 
-/// <summary>
-/// #1003b-auth / F20 — PlatformAdmin mint + consume semantics (atomic, StoreId-bound).
-/// </summary>
 public class OperationalPurgeAuthorizationMintTests
     : IClassFixture<PostgreSqlDatabaseFixture<OperationalPurgeAuthorizationMintTests>>, IAsyncLifetime
 {
@@ -367,7 +364,6 @@ public class OperationalPurgeAuthorizationMintTests
     [Fact]
     public async Task AppRole_RawInsert_Denied_AfterHarden()
     {
-        // Open as a login that is only in arggon_app (same pattern as AppDbRoleMigrationTests).
         var login = "app_mint_" + Guid.NewGuid().ToString("N")[..8];
         const string password = "app-mint-harden";
         await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
@@ -449,7 +445,6 @@ public class OperationalPurgeAuthorizationMintTests
         cmd.Parameters.AddWithValue("approvedBy", Guid.Parse(ActorOid));
         cmd.Parameters.AddWithValue("reason", new string('x', 129));
         var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
-        // varchar(128) rejects first (22001); CHECK is belt if the column is widened later.
         Assert.True(
             ex.SqlState is PostgresErrorCodes.CheckViolation or PostgresErrorCodes.StringDataRightTruncation,
             $"Expected CHECK or truncation rejection, got {ex.SqlState}");
@@ -485,7 +480,6 @@ public class OperationalPurgeAuthorizationMintTests
             await using var app = new NpgsqlConnection(builder.ConnectionString);
             await app.OpenAsync();
 
-            // H1: missing app.store_id GUC rejected.
             await using (var missing = new NpgsqlCommand(
                 """
                 SELECT * FROM public.purge_authorization_mint(
@@ -501,7 +495,6 @@ public class OperationalPurgeAuthorizationMintTests
                 Assert.Contains("Store context", missingEx.MessageText, StringComparison.OrdinalIgnoreCase);
             }
 
-            // H1: mismatched GUC rejected (own short transaction; expected error aborts it).
             await using (var mismatchTx = await app.BeginTransactionAsync())
             {
                 await using (var mismatchSet = new NpgsqlCommand(
@@ -549,7 +542,6 @@ public class OperationalPurgeAuthorizationMintTests
                 Assert.Equal("22023", ex.SqlState);
             }
 
-            // Expected 22023 aborted the transaction — open a fresh one for the happy path.
             await tx.RollbackAsync();
 
             await using var okTx = await app.BeginTransactionAsync();
@@ -625,7 +617,6 @@ public class OperationalPurgeAuthorizationMintTests
 
     private async Task<Guid> SeedAuthorizationAsync(Guid storeId, DateTime approvedAtUtc, string reason)
     {
-        // Owner connection — bypasses app-role path for fixture setup of edge cases.
         var auth = OperationalPurgeAuthorization.Create(
             storeId,
             Guid.Parse(ActorOid),

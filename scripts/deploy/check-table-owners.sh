@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Read-only pre-deploy gate (prod deploy strategy runbook): every table in the public schema of
-# the prod database must be owned by the migrator (the deploy service principal's Entra admin
-# role, the one apply-migrations.sh signs in as) or by a role it is a member of. Otherwise
-# migrations that ALTER those tables fail halfway ("must be owner") and #910's GRANTs and
-# default privileges would be silently partial (docs/runbooks/migrate-before-deploy.md).
-# Runs in the deploy stage before the migrations bundle; never writes (SELECT in a READ ONLY
-# transaction). A mismatch prints owner + table names (no data) and exits 4.
-#
-# Auth: same as apply-migrations.sh (AzureCLI@2 session, Entra token as password, admin name looked
-# up by the token's oid). The token only lives in PGPASSWORD for the psql child; never argv/logs.
-# Inputs: AZURE_RESOURCE_GROUP (required), PG_SERVER (default postgres-cl-arggonstores),
-# PG_DATABASE (default stores). Test seams (scripts/tests/check-table-owners.test.sh): AZ, PSQL.
-# Exit codes: 0 all owned by the migrator, 1 query failed, 2 usage, 3 auth failed, 4 owner mismatch.
+
+
+
+
+
+
+
+
+
+
+
+
+
 set -euo pipefail
 set +x
 AZ="${AZ:-az}"; PSQL="${PSQL:-psql}"
@@ -37,7 +37,7 @@ if [ -z "$user" ] || [ "$user" = "None" ]; then
 fi
 echo "== Table-owner check on $PG_SERVER/$PG_DATABASE as $user (read-only)" | neutralize
 
-# One row per table NOT owned by the migrator (or a role it belongs to): owner|table.
+
 sql="BEGIN TRANSACTION READ ONLY;
 SELECT tableowner || '|' || tablename FROM pg_catalog.pg_tables
  WHERE schemaname = 'public' AND tableowner <> current_user
@@ -45,14 +45,14 @@ SELECT tableowner || '|' || tablename FROM pg_catalog.pg_tables
  ORDER BY tableowner, tablename;
 COMMIT;"
 set +e
-# Prefix assignments keep the token off argv. Drop SSL_CERT_FILE / SSL_CERT_DIR so
-# OpenSSL cannot redirect the trust store under sslrootcert=system (same as run_psql).
+
+
 out="$(PGPASSWORD="$token" PGSSLMODE=verify-full PGSSLROOTCERT=system PGCONNECT_TIMEOUT=20 PGOPTIONS="-c statement_timeout=30000" \
   env -u SSL_CERT_FILE -u SSL_CERT_DIR \
   "$PSQL" -X -q -A -t -v ON_ERROR_STOP=1 -h "$PG_SERVER.postgres.database.azure.com" -p 5432 -U "$user" -d "$PG_DATABASE" -c "$sql" 2>&1)"
 rc=$?
 set -e
-# psql never prints the password; BEGIN/COMMIT tags and blank lines are dropped.
+
 out="$(grep -v -e '^BEGIN$' -e '^COMMIT$' -e '^$' <<<"$out" || true)"
 if [ "$rc" -ne 0 ]; then
   printf '%s\n' "$out" | neutralize >&2

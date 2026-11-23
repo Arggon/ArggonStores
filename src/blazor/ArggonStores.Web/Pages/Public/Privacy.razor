@@ -3,22 +3,6 @@
 
 <PageTitle>Política de privacidad - ArggonStores</PageTitle>
 
-@* Legal draft for #743 (D2). Maps to d2-payments-requirements.md D2-11 and
-   provisional-comments/04-743-terms-privacy.md + 02-azure-region-transfer.md.
-   CUIT-holder / domicile / DB registration no. are BLOCKED on #739 / #741.
-   Cookie inventory + durations (code-verified 2026-10-28, Legal #987):
-     - arggonstores.customer.refresh — AccountController BuildCookieOptions MaxAge =
-       Jwt:RefreshTokenExpiryDays (default 7) / until logout
-     - arggonstores.session — AccountCookies.SessionHint; same MaxAge via BuildCookieOptions
-     - arggonstores.antiforgery — Program.cs AddAntiforgery Cookie.Name only; NO MaxAge/
-       Expiration set → browser session cookie (cleared on browser close). Legal copy locked.
-     - __Host-mp_oauth_nonce_{storeId} — StoresController MaxAge =
-       IMercadoPagoOAuthStateStore.Lifetime (10 minutes)
-   Cart: localStorage key storefront_cart_* (StorefrontCartState) until cleared — not a cookie.
-   No .AspNetCore.Culture cookie found in code.
-   DPA merchant page: public draft at /dpa (Anexo A draft-4). draft-2 syncs Chile Central
-   (ADR-0013 PostgreSQL) + Cloudflare Email Routing (sub-processor).
-   Not legal advice. Requires Legal review + Gonzalo approval before production. *@
 <section class="relative overflow-hidden bg-chrome-dark">
     <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient"></div>
 
@@ -48,7 +32,6 @@
                 Versión de borrador: <span class="font-medium text-on-surface">2026-11-14-draft-2</span>.
                 Última actualización del borrador: <span class="font-medium text-on-surface">14/11/2026</span>
                 (America/Buenos_Aires).
-                @* TODO(legal): fijar fecha de vigencia al publicar. *@
             </p>
         </div>
     </div>
@@ -63,18 +46,15 @@
             </p>
             <ul class="flex flex-col gap-2 text-base text-on-surface-variant leading-relaxed">
                 <li>
-                    @* BLOCKED(#739/#741): fill razón social, CUIT, domicilio and AAIP inscription number before publish. *@
                     Los datos de identificación del responsable (nombre, CUIT, domicilio) y el n.º de inscripción AAIP
                     se publicarán en esta página tan pronto como estén disponibles.
                 </li>
                 <li>
                     <strong class="text-on-surface">Canal para ejercer derechos (ARCO):</strong>
                     <a href="/contact" class="text-primary font-medium hover:underline">/contact</a>
-                    @* TODO(business): correo dedicado de privacidad cuando exista. *@
                 </li>
             </ul>
             <p class="text-base text-on-surface-variant leading-relaxed mt-4 break-words">
-                @* Merchant DPA #744 / PR #998 — drafts under docs/es-AR/legal/; no public page yet. *@
                 Respecto de los datos de clientes finales que la tienda carga o genera en POS/storefront,
                 ArggonStores actúa en principio como <strong class="text-on-surface">encargado de tratamiento</strong>
                 y la tienda como responsable; el marco está en el
@@ -111,14 +91,12 @@
                 <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span class="min-w-0 break-words">Datos de tienda / suscripción: identificación del comercio, plan y estado de facturación SaaS
-                    @* BLOCKED(#739): CUIT del comercio cuando exista alta ARCA. *@
                     (detalle fiscal del comercio pendiente del alta correspondiente).</span>
                 </li>
             </ul>
             <p class="text-base text-on-surface-variant leading-relaxed mt-4 break-words">
                 Algunos datos son necesarios para prestar el servicio (cuenta, pedido, pago). Si no los brindás,
                 no podremos completar el pedido o el alta. Otros pueden ser opcionales
-                @* TODO(legal): marcar campo a campo. *@
                 (pendiente de detallar campo a campo).
             </p>
         </article>
@@ -150,12 +128,6 @@
                 <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span class="min-w-0 break-words">
-                        @* Azure Brazil South — provisional-comments/02-azure-region-transfer.md; DPA #744.
-                           BLOCKED(lawyer / art. 12): execute Disp. 60-E/2016 Anexo II and/or Res. AAIP 198/2023
-                           + Microsoft DPA review before production; if the contract differs from the approved
-                           models, present to AAIP within 30 días corridos (Disp. 60 art. 2). Do not ship to
-                           prod until this gate clears (see PR body). Infra detail (RG/hostnames) stays in the
-                           inventory draft, not on the public page. *@
                         <strong class="text-on-surface">Microsoft Azure (hosting):</strong> infraestructura en
                         <strong class="text-on-surface">Brazil South</strong> (aplicación y contenedores) y
                         <strong class="text-on-surface">Chile Central</strong> (base PostgreSQL de producción;
@@ -200,8 +172,6 @@
                 <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span class="min-w-0 break-words">
-                        @* #1071 / #1023: merchant CSV/JSON export is live. Purge remains off by default
-                           (OperationalPurgeEnabled=false). Transactional email notice (#1005) still pending. *@
                         <strong class="text-on-surface">Datos operativos de la tienda</strong>
                         (catálogo, pedidos, configuración, cuenta) tras una
                         <strong class="text-on-surface">suspensión</strong> por fin de prueba sin medio de pago:
@@ -219,7 +189,6 @@
                 <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span class="min-w-0 break-words">
-                        @* Fiscal archive (PR #987). Purge off by default; email notice still pending (#1005). *@
                         Al vencer el plazo de conservación operativa, la política prevé eliminar catálogo, pedidos, configuración y demás datos operativos del Comercio, luego del aviso de ≥7 días por correo e in-app (el correo transaccional aún no está habilitado; el borrado operativo no está habilitado por defecto en producción). Se conservan en un <strong class="text-on-surface">archivo fiscal separado</strong>, de acceso restringido: Facturas C y NC emitidas por ArggonStores (CAE/QR/XML), cobros y montos por banda, eventos de facturación (cambios de banda, avisos, bajas) y registros de pago/reembolso de Mercado Pago necesarios, durante <strong class="text-on-surface">diez (10) años</strong> desde el cierre del ejercicio al que correspondan, más los datos sujetos a retención legal hasta su liberación. Solo se conservan los datos de identificación del Comercio indispensables para esos registros.
                     </span>
                 </li>
@@ -233,7 +202,6 @@
                 <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span class="min-w-0 break-words">
-                        @* Legal must-fix #1011 / #1009 / #1072: TODO (abogado): confirmar el plazo de cinco años y la base jurídica de Acceptances. IP = length cap only (not octet anonymization). *@
                         Con motivo de la prueba de aceptación de Términos y del Anexo de tratamiento, ArggonStores conserva la dirección IP de quien acepta (es un dato personal; se guarda completa, solo recortada a un largo máximo, y no se anonimiza) y el User-Agent, junto con la versión y huella del texto aceptado, durante <strong class="text-on-surface">cinco (5) años</strong> contados desde la finalización de la relación con El Comercio o con el titular de la cuenta, según corresponda. Estos registros no se eliminan con el borrado operativo a los 90 días.
                     </span>
                 </li>
@@ -261,7 +229,6 @@
         <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10 min-w-0 break-words wrap-anywhere">
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">6. Cookies</h2>
             <p class="text-base text-on-surface-variant leading-relaxed mb-4 break-words">
-                @* Legal #987 (comment 6459656110) + code-verified durations (see file header). *@
                 Usamos únicamente cookies <strong class="text-on-surface">estrictamente necesarias</strong> para prestar el servicio
                 (no de analítica ni publicidad):
             </p>
@@ -271,7 +238,6 @@
                     <span class="min-w-0 break-words">
                         <code class="text-on-surface break-all wrap-anywhere">arggonstores.customer.refresh</code>:
                         sesión del comprador (token de actualización HttpOnly);
-                        @* Duration verified: AccountController MaxAge = Jwt:RefreshTokenExpiryDays (default 7). *@
                         <strong class="text-on-surface">duración:</strong> la del refresh token configurado
                         (7 días por defecto) / hasta cerrar sesión.
                     </span>
@@ -281,7 +247,6 @@
                     <span class="min-w-0 break-words">
                         <code class="text-on-surface break-all wrap-anywhere">arggonstores.session</code>:
                         marcador no secreto de sesión activa;
-                        @* Same BuildCookieOptions MaxAge as refresh cookie. *@
                         <strong class="text-on-surface">duración:</strong> alineada a la sesión del comprador
                         (mismos 7 días / hasta cerrar sesión).
                     </span>
@@ -289,8 +254,6 @@
                 <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span class="min-w-0 break-words">
-                        @* Program.cs AddAntiforgery: no MaxAge/Expiration → browser session cookie.
-                           Legal #987 comment 6459839409 wording. *@
                         <code class="text-on-surface break-all wrap-anywhere">arggonstores.antiforgery</code>:
                         protección CSRF;
                         <strong class="text-on-surface">duración:</strong> cookie de sesión (se elimina al cerrar el navegador), mientras el código no fije un plazo.

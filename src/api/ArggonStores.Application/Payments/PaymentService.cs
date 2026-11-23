@@ -62,42 +62,27 @@ public class PaymentService : IPaymentService
         Guid? accountReturnOrderId,
         CancellationToken cancellationToken)
     {
-        // Order StoreId is required (orders are store-scoped at creation).
         var storeId = order.StoreId;
 
-        // task-pickup-cash-payment: cash orders are collected at the store counter
-        // through the POS — they are created with NO MercadoPago transaction, so no
-        // preference can exist for them. Refuse before any gateway call.
         if (order.PaymentMethod == PaymentMethod.Cash)
         {
             throw new DomainValidationException("Esta orden se paga en efectivo al retirar.");
         }
 
-        // #885: the order status is the double-charge guard. Only an order still
-        // awaiting payment, or one whose MercadoPago payment was rejected/cancelled
-        // (order Failed, reservation already released) inside the retry window, opens
-        // a preference. A later approval of a Failed order deducts stock atomically
-        // (OrderService.DeductUnlessReservedAsync), so the stock rules still hold.
         EnsureRetryable(order);
 
         var rows = await _paymentTransactionRepository.ListByOrderIdAsync(orderId, storeId, cancellationToken);
 
         if (rows.Any(t => t.Status == PaymentStatus.Paid))
         {
-            // User-facing: this message travels to shoppers through the account
-            // pay-now endpoint, so it stays in Spanish like the cash copy above.
             throw new DomainValidationException("Este pedido ya fue pagado.");
         }
 
-        // #885 (QA): MP is still deciding a payment (pending / in_process review). A new
-        // preference now could be paid as well, so the shopper waits for the outcome.
         if (rows.Any(IsInReview))
         {
             throw new DomainValidationException(PaymentRetryPolicy.InReviewMessage);
         }
 
-        // Security P2 (#907): reuse an open unbound preference while still inside the
-        // CreatedAt retry window instead of minting another live init_point (double-charge).
         var unboundExisting = rows.FirstOrDefault(IsUnbound);
         if (unboundExisting is not null
             && !string.IsNullOrWhiteSpace(unboundExisting.ProviderReference)
@@ -113,9 +98,6 @@ public class PaymentService : IPaymentService
 
         var items = order.Items.Select(item =>
         {
-            // MercadoPago only accepts integer quantities >= 1. Fractional (weight-based)
-            // lines are sent as quantity 1 with the line total as unit price so the
-            // charged amount matches the order total.
             var isFractional = item.Quantity != Math.Floor(item.Quantity);
             return new MercadoPagoPreferenceItem
             {
@@ -133,18 +115,9 @@ public class PaymentService : IPaymentService
             Items = items,
             StorefrontReturn = storefrontReturn,
             AccountReturnOrderId = accountReturnOrderId,
-            // Security P2 (#907): MP stops accepting payments on this preference at the
-            // same CreatedAt-based deadline EnsureRetryable enforces, so a retry never
-            // extends it and a saved init_point cannot be paid late.
             ExpiresAt = _retryPolicy.DeadlineFor(order.CreatedAt)
         }, cancellationToken);
 
-        // #885 (QA): the preference lives on the order's single unbound row (no MP payment
-        // id yet). A retry updates that row's reference, so the approval webhook binds it
-        // (OrderService.RecordProviderPayment) instead of inserting a row with no
-        // reference. Rows already bound to a payment keep their own preference id (#759).
-        // Only when every row is bound (the earlier payment was rejected) does the retry
-        // open one new unbound row for its preference.
         var unbound = rows.FirstOrDefault(IsUnbound);
         if (unbound is not null)
         {
@@ -174,18 +147,11 @@ public class PaymentService : IPaymentService
         return rows.Any(IsInReview);
     }
 
-    // A card payment MP is reviewing (in_process). An offline ticket (Rapipago / Pago
-    // Fácil) also stays "pending", but for days; it must not stop the shopper from paying
-    // another way inside the window (#924 handles ticket expiry).
-    // Known gap (#924): two simultaneous retries on an order whose rows are all bound can
-    // each add an unbound row. Harmless (the approval binds by payment id); not locked.
     private static bool IsInReview(PaymentTransaction t) =>
         t.ProviderPaymentId is not null
         && t.Status == PaymentStatus.Pending
         && string.Equals(t.ProviderStatus, "in_process", StringComparison.OrdinalIgnoreCase);
 
-    // Same rule as OrderService.RecordProviderPayment's unbound row: no payment id, and
-    // not a pre-#759 row carrying a numeric payment id in ProviderReference.
     private static bool IsUnbound(PaymentTransaction t) =>
         t.ProviderPaymentId is null && !long.TryParse(t.ProviderReference, out _);
 

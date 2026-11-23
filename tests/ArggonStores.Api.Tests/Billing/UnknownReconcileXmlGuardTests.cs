@@ -70,7 +70,6 @@ public class UnknownReconcileXmlGuardTests
         Assert.Null(typeof(UnknownReconcileXmlGuard).GetMethod("SanitizeOrRecordFailure"));
     }
 
-    // ---- Worker path (#1186): RecordConsult reads the entity's current XML as "previous". ----
 
     private static PlatformSubscriptionInvoice UnknownInvoice(DateTime now)
     {

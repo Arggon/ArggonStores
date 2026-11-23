@@ -6,10 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// task-974-receptor-doc-required on Mi suscripción: trial → paid 2-step lock (AC-3, AC-15, AC-20,
-/// AC-22), fail-closed callout (AC-12) and the API-driven copy switch (AC-24).
-/// </summary>
 public class SubscriptionReceptorStepTest : BunitContext
 {
     private readonly Mock<ISubscriptionBillingClient> _billing = new();
@@ -68,7 +64,6 @@ public class SubscriptionReceptorStepTest : BunitContext
         Assert.Equal(ReceptorCopy.StepLocked, cut.Find("#" + cta.GetAttribute("aria-describedby")).TextContent.Trim());
         Assert.Contains(ReceptorCopy.Step1, cut.Find("[data-testid=receptor-stepper]").TextContent);
         Assert.Contains(ReceptorCopy.Step2, cut.Find("[data-testid=receptor-stepper]").TextContent);
-        // SPEC §2 A: incomplete → section above "Estado de la suscripción".
         Assert.True(cut.Markup.IndexOf("receptor-billing-h", StringComparison.Ordinal) < cut.Markup.IndexOf("sub-status", StringComparison.Ordinal));
 
         FillDni(cut);
@@ -149,7 +144,6 @@ public class SubscriptionReceptorStepTest : BunitContext
     [Fact]
     public void AC24_FieldMissing_TreatedAsFalse()
     {
-        // ReceptorRequeueEnabled absent in JSON deserializes to false → -alt copy.
         _api.Profile = () => ReceptorLoad<ReceptorProfileDto>.Ok(FakeReceptorBillingClient.EmptyProfile(failure: true));
         var cut = RenderPage();
         Assert.Contains(ReceptorCopy.FailedBodyAlt, cut.Find("[data-testid=receptor-failed-closed]").TextContent);
@@ -194,8 +188,6 @@ public class SubscriptionReceptorStepTest : BunitContext
     [Fact]
     public void AC12_CompleteSave_OutOfWindowInvoice_NoFailClosedCallout()
     {
-        // Designer N1: after a complete save, only OUTSIDE_CBTEFCH_WINDOW hooks remain
-        // and HasPendingReceptorFailure is false, so the fail-closed callout must not show.
         SetStatus("Active");
         _api.Profile = () => ReceptorLoad<ReceptorProfileDto>.Ok(
             FakeReceptorBillingClient.CompleteProfile(failure: false, requeue: true));
@@ -275,7 +267,6 @@ public class SubscriptionReceptorStepTest : BunitContext
         Assert.Equal(ReceptorCopy.ReadOnlyNote, cut.Find("[data-testid=receptor-readonly-note]").TextContent.Trim());
     }
 
-    /// <summary>Text a reader hears: aria-hidden icon ligatures are excluded.</summary>
     private static string VisibleText(AngleSharp.Dom.IElement element)
     {
         var clone = (AngleSharp.Dom.IElement)element.Clone(deep: true);
@@ -297,7 +288,6 @@ public class SubscriptionReceptorStepTest : BunitContext
     }
 }
 
-/// <summary>AC-16 copy hygiene + AC-2 / AC-24 source grep (task-974-receptor-doc-required).</summary>
 public class ReceptorCopyHygieneTest
 {
     private static readonly string[] KnownConditionKeys = ["Monotributo", "ResponsableInscripto", "Exento", "ConsumidorFinal"];

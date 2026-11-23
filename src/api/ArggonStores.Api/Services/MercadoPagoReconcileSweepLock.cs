@@ -6,27 +6,14 @@ using Npgsql;
 
 namespace ArggonStores.Api.Services;
 
-/// <summary>
-/// #1089 P3: cross-replica lease for <see cref="MercadoPagoOrderReconcileService"/> sweeps.
-/// Session <c>pg_try_advisory_lock</c> on a dedicated <c>Pooling=false</c> connection held for the
-/// sweep duration (work spans many scopes/transactions — transaction advisory locks do not fit).
-/// </summary>
 public interface IMercadoPagoReconcileSweepLock
 {
-    /// <summary>
-    /// Try to acquire the sweep lease. Returns a handle that releases the lock on dispose,
-    /// or <c>null</c> when another replica already holds it.
-    /// </summary>
     Task<IAsyncDisposable?> TryAcquireAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>Postgres session advisory lock for MP order reconcile sweeps (#1089 P3).</summary>
 public sealed class PostgresMercadoPagoReconcileSweepLock(IServiceScopeFactory scopeFactory)
     : IMercadoPagoReconcileSweepLock
 {
-    /// <summary>
-    /// Stable key distinct from migration locks (759xxxx). 748 = reconcile job, 1089 = Security P3.
-    /// </summary>
     public const long AdvisoryLockKey = 748_1089L;
 
     public async Task<IAsyncDisposable?> TryAcquireAsync(CancellationToken cancellationToken)
@@ -36,8 +23,6 @@ public sealed class PostgresMercadoPagoReconcileSweepLock(IServiceScopeFactory s
         var baseConnectionString = db.Database.GetConnectionString()
             ?? throw new InvalidOperationException("PosDbContext has no connection string for reconcile sweep lock.");
 
-        // Dedicated non-pooled connection: session locks must not return to the app pool if
-        // unlock fails (Reviewer M1 / Architect H1). Multiplexing=false keeps one backend session.
         var csb = new NpgsqlConnectionStringBuilder(baseConnectionString)
         {
             Pooling = false,
@@ -66,8 +51,6 @@ public sealed class PostgresMercadoPagoReconcileSweepLock(IServiceScopeFactory s
         }
         catch
         {
-            // Architect H3: acquired then threw before Lease returned — unlock if possible, then
-            // dispose. Pooling=false means dispose ends the backend and drops the session lock.
             if (!transferredToLease)
             {
                 if (acquired && connection.State == ConnectionState.Open)
@@ -81,7 +64,6 @@ public sealed class PostgresMercadoPagoReconcileSweepLock(IServiceScopeFactory s
                     }
                     catch
                     {
-                        // Dispose below still ends the backend and releases the session lock.
                     }
                 }
 
@@ -116,8 +98,6 @@ public sealed class PostgresMercadoPagoReconcileSweepLock(IServiceScopeFactory s
             }
             finally
             {
-                // Pooling=false: closing the connection ends the backend → session lock gone
-                // even if unlock above failed.
                 await conn.DisposeAsync();
             }
         }

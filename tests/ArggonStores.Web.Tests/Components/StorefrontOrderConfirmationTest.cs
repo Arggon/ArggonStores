@@ -144,7 +144,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
         Assert.True(createAnotherFired);
     }
 
-    // ── Pay-now gating (spec store-commerce-capabilities-140) ──
 
     private static PublicStoreDto MakeStore(bool mercadoPagoEnabled) => new()
     {
@@ -199,7 +198,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
         Assert.Contains("a través de Mercado Pago", cut.Markup);
     }
 
-    // ── Cash pickup orders (task-pickup-cash-payment) ──
 
     [Fact]
     public void CashOrder_ShowsEfectivoCopy_AndHidesPayNow()
@@ -212,9 +210,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
         Assert.Contains("Pedido confirmado", cut.Markup);
         Assert.DoesNotContain("¡Pedido confirmado!", cut.Markup);
         Assert.Contains("Pagás en efectivo al retirar", cut.Markup);
-        // Cash orders have no MercadoPago transaction: Pagar ahora must stay
-        // hidden even with MercadoPago enabled, and the coordinated-payment
-        // copy does not apply either.
         Assert.DoesNotContain("Pagar ahora", cut.Markup);
         Assert.DoesNotContain("coordinar el pago", cut.Markup);
         Assert.DoesNotContain("a través de Mercado Pago", cut.Markup);
@@ -223,8 +218,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
     [Fact]
     public void CashOrder_Paid_HidesPayNow()
     {
-        // Once collected (POS marked it paid), the cash order must never offer
-        // the online payment either.
         var order = MakeOrder(paymentStatus: "Paid") with { PaymentMethod = "Cash" };
         var cut = Render<StorefrontOrderConfirmation>(p => p
             .Add(c => c.Store, MakeStore(mercadoPagoEnabled: true))
@@ -234,7 +227,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
     }
 
 
-    // #885: a rejected or cancelled MP payment (order and payment Failed) offers a retry.
     [Fact]
     public void ShowsPayNow_WhenPaymentFailed()
     {
@@ -251,8 +243,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
         Assert.Contains("role=\"alert\"", cut.Markup);
     }
 
-    // #885: a failed payment on an order that is no longer payable (cancelled, paid)
-    // never offers the retry.
     [Theory]
     [InlineData("Cancelled", "Failed")]
     [InlineData("Paid", "Paid")]
@@ -266,7 +256,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
         Assert.DoesNotContain("Pagar ahora", cut.Markup);
     }
 
-    // #885 (QA): while MP reviews a payment the retry is hidden and the copy explains why.
     [Fact]
     public void HidesPayNow_AndShowsReviewCopy_WhenPaymentInReview()
     {
@@ -279,7 +268,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
         Assert.Contains("Todavía no hace falta hacer nada", cut.Markup);
     }
 
-    // ── Designer #887 / #907: payment-return outcomes ──
 
     [Fact]
     public void ReturningFromPayment_Pending_ShowsConfirmingCopy_HidesPayNow_ShowsRefresh()

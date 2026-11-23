@@ -49,23 +49,12 @@ public class WebhookEvent
     public DateTime? UpdatedAt { get; private set; }
     public DateTime? ProcessedAt { get; private set; }
 
-    /// <summary>
-    /// #845: requeues accepted from new deliveries since the last MP payment state change;
-    /// past WebhookRequeueOptions.MaxRequeuesPerEvent the event is throttled.
-    /// </summary>
     public int RequeueCount { get; private set; }
 
-    /// <summary>
-    /// #845: fingerprint of the MP payment truth fetched by the last processing (status,
-    /// status_detail, refunded amount, date_last_updated). Comes from the MP API, never
-    /// from the unsigned body, so a varied body cannot reset the requeue cap.
-    /// </summary>
     public string? LastProviderState { get; private set; }
 
-    /// <summary>Not persisted: the processing that just ran saw a new <see cref="LastProviderState"/>.</summary>
     public bool ProviderStateChanged { get; private set; }
 
-    /// <summary>Records the fetched MP payment state; a change resets the requeue cap on save.</summary>
     public void RecordProviderState(string state)
     {
         if (!string.Equals(state, LastProviderState, StringComparison.Ordinal))
@@ -75,31 +64,15 @@ public class WebhookEvent
         }
     }
 
-    /// <summary>
-    /// #845: a new delivery arrived while the event was Processing. The in-flight lease is
-    /// not taken over; when that worker saves a Processed outcome the event goes back to Pending.
-    /// </summary>
     public bool RequeueRequested { get; private set; }
 
-    /// <summary>
-    /// Not persisted. The lease this worker claimed the event with (Security P3, #759):
-    /// SaveOutcomeAsync only writes the outcome while the row is still Processing with
-    /// this exact LockedUntil, so a worker whose lease expired and was reclaimed by
-    /// another worker cannot overwrite the newer outcome.
-    /// </summary>
     public DateTime? ClaimedLeaseUntil { get; private set; }
 
-    /// <summary>Remembers the claimed lease (see <see cref="ClaimedLeaseUntil"/>).</summary>
     public void RecordClaim(DateTime lockedUntil)
     {
         ClaimedLeaseUntil = TruncateToMicroseconds(lockedUntil);
     }
 
-    /// <summary>
-    /// PostgreSQL timestamptz keeps microseconds; .NET ticks are 100 ns. The lease is
-    /// truncated so the stored value equals the in-memory one for the conditional
-    /// SaveOutcomeAsync comparison.
-    /// </summary>
     public static DateTime TruncateToMicroseconds(DateTime value) =>
         new(value.Ticks - (value.Ticks % 10), value.Kind);
 
@@ -190,8 +163,6 @@ public class WebhookEvent
         RetryCount = 0;
         NextRetryAt = null;
         LockedUntil = null;
-        // LastError is kept (#730) so the failure evidence survives a requeue;
-        // it is overwritten by the next failure or cleared when processing succeeds.
         UpdatedAt = DateTime.UtcNow;
     }
 }

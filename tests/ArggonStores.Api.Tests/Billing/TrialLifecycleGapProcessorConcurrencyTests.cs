@@ -18,7 +18,6 @@ public class TrialLifecycleGapProcessorConcurrencyTests
     {
         var trialStart = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var sub = StoreSubscription.CreateTrial(StoreId, trialStart, SubscriptionPlan.SeedIds.B0);
-        // Force end-of-trial so SaveChanges is attempted.
         sub.EnterAwaitingPaymentMethodEndOfTrial(sub.TrialEndsAt);
 
         var repo = new Mock<IStoreSubscriptionRepository>();
@@ -41,7 +40,6 @@ public class TrialLifecycleGapProcessorConcurrencyTests
             cache.Object,
             NullLogger<TrialLifecycleGapProcessor>.Instance);
 
-        // Day 7 → would EnterReadOnly; SaveChanges throws concurrency.
         await processor.ProcessStoreAsync(StoreId, sub.TrialEndsAt.AddDays(7));
 
         cache.Verify(c => c.Invalidate(It.IsAny<Guid>()), Times.Never);

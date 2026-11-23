@@ -4,7 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>story-pos-customer-picker: default Consumidor Final, debounced search, keyboard selection.</summary>
 public class PosCustomerPickerTest : BunitContext
 {
     private readonly Mock<IStoreCustomerService> _service = new();

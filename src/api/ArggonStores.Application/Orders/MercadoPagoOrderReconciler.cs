@@ -7,11 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Application.Orders;
 
-/// <summary>
-/// #748b: per-store MP reconcile. Exactly-once via <c>UpdatePaymentStatusAsync</c>
-/// (<c>LockStatusForUpdateAsync</c> + <c>IX_Sales_OrderId</c> + already-Paid as success).
-/// Runs only under store-scoped tenancy (no platform elevation, no filter bypass).
-/// </summary>
 public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
 {
     public const string PlatformCandidateReason = "mp-order-reconcile-candidate-sweep";
@@ -149,7 +144,6 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // Per-order isolation: continue other orders. Never kill the host.
                 _logger.LogError(
                     ex,
                     "MP reconcile {CorrelationId} store {StoreId} order {OrderId}: unexpected failure",
@@ -185,7 +179,7 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
                     : OrderOutcome.SkippedBudget;
             }
 
-            budget.Remaining--; // search page counts toward HTTP budget
+            budget.Remaining--;
             var page = await _paymentReader.SearchByExternalReferenceAsync(
                 storeId, orderId, offset, pageSize, cancellationToken);
 
@@ -207,8 +201,6 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
                     continue;
                 }
 
-                // Reversals of an already-paid order stay on the webhook path (#749).
-                // For PendingPayment, a refunded/charged_back search hit is not payable here.
                 sawApproved = true;
 
                 if (budget.Remaining <= 0)
@@ -223,7 +215,7 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
                     continue;
                 }
 
-                budget.Remaining--; // GET re-fetch counts toward the same per-store HTTP budget (#748 AC)
+                budget.Remaining--;
                 var payment = await _paymentReader.GetPaymentAsync(storeId, hit.Id, cancellationToken);
                 if (payment is null
                     || !_paymentVerifier.TryMapPaymentStatus(payment.Status, out var mapped)
@@ -275,7 +267,6 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
                     continue;
                 }
 
-                // Shared classifier: if this GET looks like a reversal, leave it to webhooks.
                 if (_paymentVerifier.ClassifyReversal(payment, order) is not null)
                 {
                     _logger.LogInformation(
@@ -295,10 +286,6 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
 
                 try
                 {
-                    // Design §5.3 / #759: every approved id must reach UpdatePaymentStatusAsync.
-                    // First pays; later ids record DoubleCharge attention (do not return early).
-                    // #1086 L3: log paid only on Pending→Paid; DoubleCharge / already-Paid no-ops
-                    // get accurate outcomes (MapStaffOrder exposes AttentionReason on that path).
                     var wasAlreadyPaid = order.Status is EcommerceOrderStatus.Paid
                         or EcommerceOrderStatus.Fulfilled;
                     var dto = await _orderService.UpdatePaymentStatusAsync(

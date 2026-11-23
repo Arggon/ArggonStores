@@ -9,10 +9,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// #1089 / #1106 Reviewer M2 + Architect H2/H3: real Postgres mutual exclusion for the
-/// reconcile sweep lease (Pooling=false session advisory lock).
-/// </summary>
 public class MercadoPagoReconcileSweepLockPostgresTests
     : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoReconcileSweepLockPostgresTests>>
 {
@@ -58,7 +54,6 @@ public class MercadoPagoReconcileSweepLockPostgresTests
 
         await winners[0]!.DisposeAsync();
 
-        // After release, a third acquire must succeed.
         await using var third = await sweepLock.TryAcquireAsync(CancellationToken.None);
         Assert.NotNull(third);
     }
@@ -68,8 +63,6 @@ public class MercadoPagoReconcileSweepLockPostgresTests
     {
         var sweepLock = CreateLock();
 
-        // Mirror SweepAsync: await using / finally must release even when mid-sweep throws
-        // (Architect H3).
         IAsyncDisposable? lease = null;
         try
         {
@@ -92,7 +85,6 @@ public class MercadoPagoReconcileSweepLockPostgresTests
         await using var next = await sweepLock.TryAcquireAsync(CancellationToken.None);
         Assert.NotNull(next);
 
-        // While next holds the lease, a concurrent acquire must lose.
         var blocked = await sweepLock.TryAcquireAsync(CancellationToken.None);
         Assert.Null(blocked);
     }
@@ -100,7 +92,6 @@ public class MercadoPagoReconcileSweepLockPostgresTests
     [Fact]
     public async Task TryAcquireAsync_LeaseConnection_UsesPoolingFalse()
     {
-        // Source pin: Pooling=false + Multiplexing=false stay on the lease builder.
         var path = Path.GetFullPath(Path.Combine(
             AppContext.BaseDirectory, "..", "..", "..", "..", "..",
             "src", "api", "ArggonStores.Api", "Services", "MercadoPagoReconcileSweepLock.cs"));

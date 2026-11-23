@@ -12,16 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// PostgreSQL-backed tests for the marketplace search path that exercises
-/// <c>EF.Functions.ILike</c> against the pg_trgm GIN index. EF InMemory cannot
-/// translate ILIKE, so this is the only place the production query shape is
-/// exercised end-to-end. Uses the shared per-class PostgreSQL fixture + factory.
-/// </summary>
 public class MarketplaceSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<MarketplaceSearchPostgreSqlTests>>, IAsyncLifetime
 {
-    // Quoted in the migration so PostgreSQL preserves the case (migration
-    // AddPgTrgmExtension). Looked up case-insensitively in the WHERE clause.
     private const string PgTrgmIndexName = "IX_Products_Name_Trgm";
 
     private readonly PostgreSqlDatabaseFixture<MarketplaceSearchPostgreSqlTests> _fixture;
@@ -58,13 +50,7 @@ public class MarketplaceSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         _client.Dispose();
     }
 
-    // ── Tests ────────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// Exercises the production ILIKE path on PostgreSQL. A product whose name
-    /// matches but has zero stock (or no price) must be excluded by the
-    /// qualifying-products join, even though it is name-matching.
-    /// </summary>
     [Fact]
     public async Task Search_QueryMilk_ReturnsOnlyQualifyingMilkProductsWithStoreInfo()
     {
@@ -79,7 +65,6 @@ public class MarketplaceSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         Assert.Equal(2, result.Items.Count);
         Assert.All(result.Items, i => Assert.Contains("milk", i.ProductName, StringComparison.OrdinalIgnoreCase));
 
-        // Each returned product must carry its qualifying store(s).
         Assert.All(result.Items, i =>
         {
             Assert.NotEmpty(i.Stores);
@@ -88,12 +73,6 @@ public class MarketplaceSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         });
     }
 
-    /// <summary>
-    /// Guards the scalability premise of the PR: the pg_trgm GIN index that the
-    /// ILIKE query relies on must actually exist in the schema. The index is
-    /// looked up case-insensitively because the migration creates it with an
-    /// unquoted name, which PostgreSQL folds to lowercase.
-    /// </summary>
     [Fact]
     public async Task PgTrgmIndex_OnProductsName_Exists()
     {
@@ -112,7 +91,6 @@ public class MarketplaceSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         Assert.Contains("gin_trgm_ops", row.IndexDef, StringComparison.OrdinalIgnoreCase);
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
     private sealed class IndexRow
     {
@@ -143,9 +121,7 @@ public class MarketplaceSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         {
             new Product(Guid.NewGuid(), "7891000000001", "Whole Milk 1L", null, UnitType.Unit, 0.10m, dairy.Id, now, true),
             new Product(Guid.NewGuid(), "7891000000002", "Fresh Milk 500ml", null, UnitType.Unit, 0.10m, dairy.Id, now, true),
-            // Name matches but has zero stock → must NOT qualify.
             new Product(Guid.NewGuid(), "7891000000003", "Skimmed Milk 1L", null, UnitType.Unit, 0.10m, dairy.Id, now, true),
-            // Name does not match → must be filtered out regardless of stock.
             new Product(Guid.NewGuid(), "2001000000001", "Bananas", null, UnitType.Weight, 0.10m, dairy.Id, now, true)
         };
         await context.Products.AddRangeAsync(products);
@@ -164,8 +140,6 @@ public class MarketplaceSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabase
                 AddedAt = now
             }));
 
-        // Only the two name-matching products have stock > 0; the zero-stock one
-        // is linked but out of stock so it must be excluded.
         await context.StoreInventories.AddAsync(
             new StoreInventory(Guid.NewGuid(), TestStoreId, qualifying[0].Id, 10m, 5, now));
         await context.StoreInventories.AddAsync(

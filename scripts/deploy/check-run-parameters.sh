@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
-# Validates the manual prod deploy's release-prep runtime parameters (azure-pipelines.yml,
-# docs/runbooks/migrate-before-deploy.md#release-prep-parameters) before any DB or Azure action.
-# The pipeline inserts this step only when one of them is not at its default, so a default run
-# is unchanged (except a releasePrechecksOnly run, which always validates). Values arrive ONLY
-# through env (never interpolated into a script) and are never echoed: a newline in one could
-# start an ADO ##vso logging command.
-#   MIGRATE_ONLY             True|False (the migrateOnly boolean)
-#   MIGRATION_DRY_RUN        True|False (migrationDryRun)
-#   MIGRATIONS_APPLIED_ACK   True|False (migrationsApplied)
-#   MIGRATION_TARGET         latest | a migration ID of this commit (only with migrateOnly)
-#   MIGRATION_COMMAND_TIMEOUT_OVERRIDE  default | whole seconds (0 = no command timeout, migrateOnly only)
-#   RELEASE_PRECHECKS_ONLY   True|False (releasePrechecksOnly)
-#   RELEASE_PRECHECKS_PHASE  dayA|dayB|dayA-post|dayB-post|dayB-validate (only with releasePrechecksOnly;
-#                            dayC-w3t-verify was retired 2026-11-13 — the #1036 bridge is dropped in prod)
-#   VALIDATE_STAGE           dayB-preW3|dayB-postW3|dayC-run0, required with dayB-validate (no default); notSet
-#                            (the yml placeholder) for every other phase and for deploy / migrateOnly runs
-#   BUILD_SOURCEBRANCH       refs/heads/master required when releasePrechecksOnly
-#   API_REVISION_ROLLOUT, API_TRAFFIC_SHIFT, API_PREV_BAKE_MINUTES, API_SECURITY_FIX
-# Exit 0 ok, 2 invalid.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 set -euo pipefail
 set +x
 err() { echo "##vso[task.logissue type=error]$1" >&2; exit 2; }
@@ -70,8 +70,8 @@ if [ "$target" != "latest" ]; then
 fi
 if [ "$timeout" != "default" ]; then
   [[ "$timeout" =~ ^[0-9]+$ ]] || err "migrationCommandTimeout is invalid: use whole seconds (0 = no command timeout), or default."
-  # Security P3 (#1278): no command timeout only on a migrate-only wave (release plan: Day A W1;
-  # a later wave only if the rehearsal needs it), never on a full deploy.
+
+
   if [[ "$timeout" =~ ^0+$ ]]; then
     is_true "${MIGRATE_ONLY:-}" || err "migrationCommandTimeout=0 (no command timeout) is only allowed with migrateOnly."
   fi

@@ -6,9 +6,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// DB coverage for #745 B2 retention: ART DELETE, ClearHold same-txn, DEFINER audit, app-role (Architect M3/M5).
-/// </summary>
 [RequiresUnmigratedDatabase]
 public class SubscriptionConstanciaRetention745B2MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<SubscriptionConstanciaRetention745B2MigrationTests>>
@@ -125,8 +122,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.Contains("""NEW."CreatedXactId" := pg_current_xact_id()""", def, StringComparison.Ordinal);
         }
 
-        // #1196: DEFINER owners match purge_authorization_mint (no table-owner fallback);
-        // NOLOGIN unless bootstrap superuser (check-app-role). Same pin for attempts purge.
         await using (var cmd = new NpgsqlCommand(
             """
             SELECT bool_and(
@@ -154,7 +149,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.True((bool)(await cmd.ExecuteScalarAsync())!);
         }
 
-        // #1195: post-rollout contract dropped the insert-fill trigger + function.
         await using (var cmd = new NpgsqlCommand(
             """
             SELECT COUNT(*) FROM pg_trigger
@@ -177,7 +171,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
         }
 
-        // Architect H10: PUBLIC lacks CREATE; migrator (current_user) still has CREATE.
         await using (var cmd = new NpgsqlCommand(
             """
             SELECT NOT EXISTS (
@@ -216,10 +209,8 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.True((bool)(await cmd.ExecuteScalarAsync())!);
         }
 
-        // Future RetainUntil → DELETE blocked.
         await AssertDeleteBlockedAsync(conn, liveId);
 
-        // Boundary: RetainUntil == ART today → blocked (strict <).
         await using (var cmd = new NpgsqlCommand(
             """
             UPDATE "SubscriptionConstancias"
@@ -241,7 +232,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
 
         await AssertFiveYearCheckAsync(conn, liveId);
 
-        // Set hold (owner) audits with non-null Reason/Actor.
         await using (var cmd = new NpgsqlCommand(
             """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = @id;""", conn))
         {
@@ -263,9 +253,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.False(r.IsDBNull(1));
         }
 
-        // Regression probe (Reviewer L-5): retired GUC is NOT a live release mechanism — clear must
-        // still fail (same-txn ClearHold audit required). Dedicated app-role coverage:
-        // AppRole_QaLegalHoldGucBypass_IsRejected_NoClearHoldEvent.
         await using (var cmd = new NpgsqlCommand(
             """
             SET LOCAL app.constancia_allow_legal_hold_release = '1';
@@ -324,7 +311,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
 
         await using var app = await OpenAsAppLoginAsync();
 
-        // M5: SetHold as app succeeds and writes audit via DEFINER trigger.
         await using (var cmd = new NpgsqlCommand(
             """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = @id;""", app))
         {
@@ -343,7 +329,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
         }
 
-        // Extend RetainUntil as app.
         await using (var cmd = new NpgsqlCommand(
             """
             UPDATE "SubscriptionConstancias"
@@ -367,8 +352,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.Equal(1L, (long)(await cmd.ExecuteScalarAsync())!);
         }
 
-        // M3 / QA High (legalhold-guc-bypass.txt): app SET LOCAL GUC + direct clear must fail;
-        // hold stays true and no ClearHold audit row is written.
         await using (var cmd = new NpgsqlCommand(
             """
             SET LOCAL app.constancia_allow_legal_hold_release = '1';
@@ -417,7 +400,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, ex.SqlState);
         }
 
-        // H7: frozen columns denied.
         foreach (var col in new[]
                  {
                      "StoreId", "TramiteId", "Kind", "ContentBody", "DecidedAt", "EffectiveAt", "TemplateKey", "CreatedAt"
@@ -430,10 +412,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         }
     }
 
-    /// <summary>
-    /// Regression for QA #1181 r2 High / evidence/legalhold-guc-bypass.txt (Architect M3):
-    /// <c>arggon_app</c> SET LOCAL GUC + UPDATE LegalHold=FALSE must raise; no ClearHold event.
-    /// </summary>
     [Fact]
     public async Task AppRole_QaLegalHoldGucBypass_IsRejected_NoClearHoldEvent()
     {
@@ -442,7 +420,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         var (_, liveId, _, _) = await SeedConstanciasAsync();
         await EnsureAppLoginAsync();
 
-        // Owner sets the hold so the row is held before the app probe.
         await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
         {
             await owner.OpenAsync();
@@ -456,7 +433,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         await using var app = await OpenAsAppLoginAsync();
         await using (var tx = await app.BeginTransactionAsync())
         {
-            // Exact QA probe shape: SET LOCAL GUC then direct clear as arggon_app login.
             await using (var guc = new NpgsqlCommand(
                 """SET LOCAL app.constancia_allow_legal_hold_release = '1';""",
                 app))
@@ -502,10 +478,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         }
     }
 
-    /// <summary>
-    /// QA #1181 r3 Medium / Architect H8 / Reviewer L-1: release inside SAVEPOINT must succeed
-    /// because CreatedXactId stores the top-level xid (xmin would be the subxact xid).
-    /// </summary>
     [Fact]
     public async Task ReleaseLegalHold_InsideSavepoint_Succeeds()
     {
@@ -549,9 +521,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         await tx.CommitAsync();
     }
 
-    /// <summary>
-    /// Same CreatedXactId fix: plpgsql EXCEPTION subtransaction must not break ClearHold matching.
-    /// </summary>
     [Fact]
     public async Task ReleaseLegalHold_InsidePlpgsqlExceptionBlock_Succeeds()
     {
@@ -571,7 +540,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             Assert.Equal(1, await hold.ExecuteNonQueryAsync());
         }
 
-        // Guids interpolated into dollar-quoted DO (DO cannot take bind params).
         await using (var cmd = new NpgsqlCommand(
             $"""
             DO $do$
@@ -600,9 +568,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         }
     }
 
-    /// <summary>
-    /// EF BeginTransaction + SaveChanges (nested savepoints) + DEFINER release in the same txn.
-    /// </summary>
     [Fact]
     public async Task ReleaseLegalHold_InsideEfTransaction_WithSaveChanges_Succeeds()
     {
@@ -617,7 +582,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         await ctx.Database.ExecuteSqlRawAsync(
             """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = {0};""",
             liveId);
-        // Touch the row through EF so SaveChanges runs inside the ambient transaction (savepoints).
         var row = await ctx.SubscriptionConstancias.SingleAsync(c => c.Id == liveId);
         Assert.True(row.LegalHold);
         row.ExtendRetainUntil(row.RetainUntil.AddDays(1));
@@ -634,10 +598,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
         await tx.CommitAsync();
     }
 
-    /// <summary>
-    /// Security P3: a ClearHold event committed in an earlier transaction must not satisfy the
-    /// freeze guard in a later transaction — app direct clear is rejected.
-    /// </summary>
     [Fact]
     public async Task AppRole_StaleCommittedClearHold_CannotClearInLaterTransaction()
     {
@@ -659,7 +619,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
                 Assert.Equal(1, await hold.ExecuteNonQueryAsync());
             }
 
-            // Committed ClearHold in txn 1 (via DEFINER release).
             await using (var rel = new NpgsqlCommand(
                 """SELECT public.subscription_constancia_release_legal_hold(@id, 'Litigation', @actor);""",
                 owner))
@@ -669,7 +628,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
                 await rel.ExecuteNonQueryAsync();
             }
 
-            // Re-hold so a later clear attempt is meaningful.
             await using (var rehold = new NpgsqlCommand(
                 """UPDATE "SubscriptionConstancias" SET "LegalHold" = TRUE WHERE "Id" = @id;""",
                 owner))
@@ -690,7 +648,6 @@ public class SubscriptionConstanciaRetention745B2MigrationTests
             }
         }
 
-        // New transaction as arggon_app: stale ClearHold must not unlock the freeze guard.
         await using var app = await OpenAsAppLoginAsync();
         await using (var clear = new NpgsqlCommand(
             """UPDATE "SubscriptionConstancias" SET "LegalHold" = FALSE WHERE "Id" = @id;""",

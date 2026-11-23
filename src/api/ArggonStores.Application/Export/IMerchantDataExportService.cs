@@ -15,7 +15,6 @@ public sealed class MerchantDataExportDeniedException : Exception
     }
 }
 
-/// <summary>Process-wide export concurrency gate is full.</summary>
 public sealed class MerchantDataExportBusyException : Exception
 {
     public int RetryAfterSeconds { get; }
@@ -37,11 +36,6 @@ public sealed class MerchantDataExportResult
 
 public interface IMerchantDataExportService
 {
-    /// <summary>
-    /// Builds an export for <paramref name="storeId"/> only. Callers MUST pass the
-    /// JWT tenant StoreId (never a client-supplied id). Throws
-    /// <see cref="MerchantDataExportDeniedException"/> when CanExport is false.
-    /// </summary>
     Task<MerchantDataExportResult> ExportAsync(
         Guid storeId,
         MerchantDataExportFormat format,

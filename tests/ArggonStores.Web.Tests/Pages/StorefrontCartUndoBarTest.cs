@@ -6,13 +6,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Storefront inline undo bar (OpenSpec add-storefront-cart-line-remove-undo,
-/// tasks 2.1-2.3 minimal verification; dedicated component tests come in task
-/// group 3): the bar renders when a pending-undo snapshot exists, "Deshacer"
-/// restores through UndoRemoveAsync, the dismiss control clears the offer, and
-/// the offer is announced politely through the cart live region.
-/// </summary>
 public class StorefrontCartUndoBarTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";

@@ -5,10 +5,6 @@ using ArggonStores.Tests.Common;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-/// <summary>
-/// #1266: WSAA <c>loginCms</c> SOAP client — envelope shape, escaped-ticket parsing,
-/// namespace-tolerance, error mapping and failure modes. Hermetic via a fake HTTP handler.
-/// </summary>
 public class ArcaWsaaClientTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 12, 15, 0, 0, TimeSpan.Zero);

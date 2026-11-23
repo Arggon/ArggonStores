@@ -9,11 +9,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Customer-session behavior on the storefront (openspec add-customer-checkout-profile,
-/// tasks 2.1/2.2/2.4): session detection, profile pre-fill, accounts-host links, and the
-/// post-login cart re-sync.
-/// </summary>
 public class StorefrontCustomerSessionTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -137,7 +132,6 @@ public class StorefrontCustomerSessionTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='customer-session']"));
 
         OpenCheckout(cut);
-        // Guest checkout: no saved data offered, no address selector.
         Assert.Equal(string.Empty, cut.Find("[data-testid='checkout-customer-name']").GetAttribute("value"));
         Assert.Empty(cut.FindAll("[data-testid='address-selector']"));
     }
@@ -167,8 +161,6 @@ public class StorefrontCustomerSessionTest : BunitContext
     [Fact]
     public void Authenticated_RaisesSessionChange_SyncsCartWithCustomerContext()
     {
-        // Simulates a login happening while the storefront is open (design D3): the cart
-        // sync must re-run so the server cart gets stamped with the customer id.
         SetupGuest();
         var cut = RenderStorefront();
 

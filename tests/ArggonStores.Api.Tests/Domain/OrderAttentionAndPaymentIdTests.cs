@@ -4,7 +4,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Tests.Domain;
 
-// #759: attention-reason precedence and payment-id binding on PaymentTransaction.
 public class OrderAttentionAndPaymentIdTests
 {
     private static EcommerceOrder NewOrder() => new(
@@ -92,7 +91,6 @@ public class OrderAttentionAndPaymentIdTests
         Assert.Equal("1", row.ProviderPaymentId);
     }
 
-    // #749: Paid -> Refunded, idempotent, never from another status or via TransitionTo.
     [Fact]
     public void MarkRefunded_FromPaid_SetsRefunded_ThenIsIdempotent()
     {

@@ -1,22 +1,11 @@
 namespace ArggonStores.Infrastructure.Emailing;
 
-/// <summary>
-/// Thin ACS transport seam so <see cref="AcsEmailSender"/> can be unit-tested without
-/// Azure SDK types crossing into Application. Infrastructure-only.
-/// </summary>
 public interface IAcsEmailTransport
 {
-    /// <summary>
-    /// Starts a send and polls the long-running operation at most once.
-    /// Maps ACS outcomes to a transport result; never re-sends.
-    /// </summary>
     Task<AcsTransportResult> SendOnceAsync(
         AcsTransportRequest request,
         CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Re-polls a prior operation id without starting a new send (Reviewer M1 reconcile).
-    /// </summary>
     Task<AcsTransportResult> GetOperationStatusAsync(
         string operationId,
         CancellationToken cancellationToken);

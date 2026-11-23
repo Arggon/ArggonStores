@@ -5,14 +5,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.Services;
 
-/// <summary>
-/// Background hosted service that rotates per-store MercadoPago OAuth tokens
-/// before they expire (design D2, task 7.4). Access tokens live ~180 days and
-/// the refresh token is rotated on every refresh, so the service refreshes each
-/// OAuth-configured store whose last successful rotation (<c>MercadoPagoUpdatedAt</c>)
-/// is older than the configured threshold. Each store is refreshed single-flight
-/// (the service acquires a row lock on the store settings row).
-/// </summary>
 public class MercadoPagoOAuthTokenRefreshService : BackgroundService
 {
     private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromMinutes(1);
@@ -68,8 +60,6 @@ public class MercadoPagoOAuthTokenRefreshService : BackgroundService
     {
         try
         {
-            // Architect M1 / ADR-0008: platform sweep lists store ids, then each store gets
-            // its own DI scope (new PosDbContext + ITenantContext + RunAs).
             List<Guid> dueStores;
             using (var sweepScope = _scopeFactory.CreateScope())
             {
@@ -114,10 +104,6 @@ public class MercadoPagoOAuthTokenRefreshService : BackgroundService
         }
     }
 
-    /// <summary>
-    /// Sweeps expired or consumed OAuth link states (Security #724, P3-2) so the table stays
-    /// small even when nobody starts a new flow.
-    /// </summary>
     private async Task PurgeExpiredOAuthStatesAsync(CancellationToken stoppingToken)
     {
         try

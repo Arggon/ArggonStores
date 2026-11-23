@@ -6,13 +6,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// bUnit tests for the shift modals migrated to the ModalSheet primitive
-/// (task-pos-shift-modals-decide-mobile-sheet-vs-centered-dialog): each renders
-/// ARIA dialog semantics, closes on Escape handled by the wrapper, and keeps
-/// its own title/logic intact. Presentation only — the wrapper owns the
-/// sheet-on-mobile / centered-dialog-on-md+ presentation.
-/// </summary>
 public class ShiftModalsModalSheetTest : BunitContext
 {
     private static readonly TimeZoneInfo BuenosAires =

@@ -11,16 +11,8 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// GET /api/stores (StoresController.GetAll) is gated to the Manager role
-/// (task-gate-get-api-stores-for-cashiers) and returns only the caller's own store
-/// (Security #913): it used to list every tenant, inactive ones included. A caller
-/// without a store claim gets 403. The public marketplace listing remains anonymous
-/// via /api/public/stores; single-store reads stay on GET /api/stores/{id}.
-/// </summary>
 public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDatabaseFixture<StoresControllerAuthorizationTests>>, IAsyncLifetime
 {
-    // Known IDs seeded via TestDataBuilder
     private static readonly Guid _activeStoreId = Guid.Parse("91111111-1111-1111-1111-111111111111");
     private static readonly Guid _inactiveStoreId = Guid.Parse("92222222-2222-2222-2222-222222222222");
 
@@ -53,8 +45,6 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
         await _fixture.ResetDatabaseAsync();
         await SeedTestDataAsync();
 
-        // The StoreId claim passes the controller-level RequireStore filter, so a
-        // cashier 403 here is attributable to the role gate alone.
         _cashierClient.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken("Cashier", _activeStoreId));
         _managerClient.DefaultRequestHeaders.Authorization =
@@ -95,12 +85,9 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
         Assert.NotNull(stores);
         var store = Assert.Single(stores);
         Assert.Equal(_activeStoreId, store.Id);
-        // Another tenant (here the inactive one) must not leak (Security #913).
         Assert.DoesNotContain(stores, s => s.Id == _inactiveStoreId);
     }
 
-    // Store B is inactive. Staff of a deactivated store are rejected at token validation
-    // (#928), so the request never reaches the action and store B's data is not returned.
     [Fact]
     public async Task GetAll_WithManagerOfInactiveStoreB_Returns401()
     {
@@ -124,9 +111,6 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
 
         var response = await client.GetAsync("/api/stores");
 
-        // End to end, a claim-less token is stopped by the controller-level [RequireStore]
-        // filter before the action runs; the action's own Forbid() is pinned directly in
-        // StoresControllerGetAllUnitTests.
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
@@ -140,10 +124,6 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
 
         var response = await client.GetAsync("/api/stores");
 
-        // A valid claim for a deleted or missing store is refused, not answered with an
-        // empty list (Security P3 on #948). The token hook (#928) treats a missing store as
-        // inactive and rejects with 401 before the action runs; the action's own NotFound
-        // is pinned directly in StoresControllerGetAllUnitTests.
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 

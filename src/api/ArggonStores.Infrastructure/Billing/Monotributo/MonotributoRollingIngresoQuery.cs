@@ -8,15 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Monotributo;
 
-/// <summary>
-/// Platform-scope sum of authorized Factura C − NC C by <c>CbteFch</c> (Finance #974).
-/// Production environment + monotributo issuer CUIT (active or not); CbteTipo 11/13 required (null excluded).
-/// Issuer CUIT is compared as digits only:
-/// <c>regexp_replace("Cuit", '[^0-9]', '', 'g')</c> equals the normalized config CUIT.
-/// Empty, malformed, or unmatched CUIT fail-closes with <c>IssuerFound = false</c>
-/// (no all-issuer sum, no silent zero).
-/// Caller must <c>RunAsPlatform</c> so ADR-0008 tenant filters are bypassed.
-/// </summary>
 public sealed class MonotributoRollingIngresoQuery : IMonotributoRollingIngresoQuery
 {
     private const string ProductionEnvironment = "Production";
@@ -90,11 +81,6 @@ public sealed class MonotributoRollingIngresoQuery : IMonotributoRollingIngresoQ
             IssuerFound: true);
     }
 
-    /// <summary>
-    /// Production issuers whose stored CUIT digits match <paramref name="cuitDigits"/>.
-    /// Composed into the rolling invoice/NC queries so both the lookup and the sums
-    /// use <c>regexp_replace("Cuit", '[^0-9]', '', 'g') = @cuit</c>.
-    /// </summary>
     private IQueryable<Guid> MatchingProductionIssuerIds(string cuitDigits) =>
         _db.Database.SqlQuery<Guid>($"""
             SELECT "Id" AS "Value"

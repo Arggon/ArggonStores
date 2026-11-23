@@ -4,19 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #745 B2 retention contract: SET DecidedAt/EffectiveAt/RetainUntil NOT NULL.
-    /// Keeps the temporary INSERT fill trigger for the rolling deploy window (Architect M4 reopen):
-    /// migrate-before-deploy leaves the old API revision serving until the new revision is active,
-    /// so dropping the fill here would let old-build inserts omit DecidedAt/EffectiveAt/RetainUntil
-    /// and fail NOT NULL. Drop the fill in a later post-rollout contract (follow-up / #1184 cleanup;
-    /// this PR does not edit #1184). Sorts after #1180 (20261104145407). Applied in the same
-    /// <c>database update</c> as Expand (143632) — SET NOT NULL hardens the catalog while the fill
-    /// still covers old-build inserts.
-    /// </summary>
     public partial class SubscriptionConstanciaRetentionContract745B2 : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -44,7 +33,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -56,7 +44,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     ALTER COLUMN "RetainUntil" DROP NOT NULL;
                 """);
 
-            // Fill trigger was never dropped in Up (Architect M4); leave it in place.
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """
@@ -78,7 +65,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     CHECK ("RetainUntil" IS NOT NULL) NOT VALID;
                 """);
 
-            // VALIDATE in a later transaction (SHARE UPDATE EXCLUSIVE only; Reviewer N1).
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """

@@ -5,12 +5,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Data;
 
-/// <summary>
-/// PostgreSQL-backed tests for the unique index on <see cref="EcommerceOrder.OrderToken"/>
-/// (<c>IX_EcommerceOrders_OrderToken</c>). OrderToken is the anonymous lookup key for
-/// payment-preference requests; the index must exist, be unique, and tolerate multiple
-/// NULLs for legacy orders without a token.
-/// </summary>
 public class EcommerceOrderTokenIndexTests : IClassFixture<PostgreSqlDatabaseFixture<EcommerceOrderTokenIndexTests>>
 {
     private readonly PostgreSqlDatabaseFixture<EcommerceOrderTokenIndexTests> _fixture;
@@ -81,7 +75,6 @@ public class EcommerceOrderTokenIndexTests : IClassFixture<PostgreSqlDatabaseFix
         Assert.Equal(2, stored.Count);
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
     private static EcommerceOrder NewOrder(string? orderToken) =>
         new(

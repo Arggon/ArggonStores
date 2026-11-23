@@ -57,7 +57,6 @@ public sealed class WithdrawalService : IWithdrawalService
         if (order is null || email.Length == 0
             || !string.Equals(order.CustomerEmail.Trim(), email, StringComparison.OrdinalIgnoreCase))
         {
-            // Same answer for unknown order and email mismatch (no enumeration).
             return Error.NotFound("Withdrawal.OrderNotFound", "No encontramos un pedido con esos datos.");
         }
 
@@ -78,8 +77,6 @@ public sealed class WithdrawalService : IWithdrawalService
             return Error.Validation("Withdrawal.OutOfWindow",
                 $"El plazo de {windowDays} días para arrepentirte de esta compra ya venció.");
 
-        // Anonymous buyer path: platform scope bypasses the tenant filter; the order id
-        // was already resolved and every repository query carries the explicit StoreId.
         using (_tenantContext.RunAsPlatform("withdrawal-public-create"))
         {
             var existing = await _withdrawalRepository.GetOpenByOrderAsync(order.StoreId, order.Id, cancellationToken);

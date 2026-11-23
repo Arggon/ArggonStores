@@ -14,10 +14,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Billing.Monotributo;
 
-/// <summary>
-/// Isolated fixture so the stored-dashes CUIT case can widen "Cuit" without
-/// ALTER-ing the shared <see cref="MonotributoTripwirePostgresTests"/> database.
-/// </summary>
 public sealed class MonotributoDashedStoredCuitPostgresTests
     : IClassFixture<PostgreSqlDatabaseFixture<MonotributoDashedStoredCuitPostgresTests>>
 {
@@ -32,7 +28,6 @@ public sealed class MonotributoDashedStoredCuitPostgresTests
     [Fact]
     public async Task RollingQuery_IssuerStoredWithDashes_StillMatches()
     {
-        // ALTER Cuit only on this class's isolated database, never on the shared tripwire fixture.
         await ResetAsync();
         var now = DateTime.UtcNow;
         var tenant = NewTenant();

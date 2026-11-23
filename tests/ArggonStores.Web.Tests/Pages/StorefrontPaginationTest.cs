@@ -8,9 +8,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-// OpenSpec add-storefront-catalog-pagination, task groups 5.1/5.2: pagination UI
-// behavior plus request staleness/cancellation semantics of the Storefront page.
-// All async gating uses TaskCompletionSource — no real timing races.
 public class StorefrontPaginationTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -50,8 +47,6 @@ public class StorefrontPaginationTest : BunitContext
                 Subdomain, It.IsAny<string>(), page, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             times);
 
-    // Task 4.3: LocationChanged is driven through the test NavigationManager,
-    // exactly as StorefrontPaymentReturnTest drives its SPA navigations.
     private NavigationManager Nav => Services.GetRequiredService<NavigationManager>();
 
     private IElement PaginationNav() => cut!.Find("nav[data-testid='storefront-pagination']");
@@ -64,7 +59,6 @@ public class StorefrontPaginationTest : BunitContext
         return (buttons[0], buttons[^1]);
     }
 
-    // ---- Task 5.1: pagination rendering, navigation, bounds, loading state ----
 
     [Fact]
     public void Pagination_Hidden_WhenSinglePage()
@@ -147,8 +141,6 @@ public class StorefrontPaginationTest : BunitContext
         siguiente.Click();
         cut.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut!.Markup));
 
-        // On the last page Siguiente is disabled (a real browser never dispatches a
-        // click on it, so no request beyond the last page can be triggered).
         var (anterior, lastSiguiente) = PagerButtons();
         Assert.False(anterior.IsDisabled());
         Assert.True(lastSiguiente.IsDisabled());
@@ -167,7 +159,6 @@ public class StorefrontPaginationTest : BunitContext
         var (_, siguiente) = PagerButtons();
         siguiente.Click();
 
-        // Request is now in flight: pager buttons disabled, nav announces busy.
         cut.Render();
         var (anterior, loadingSiguiente) = PagerButtons();
         Assert.True(anterior.IsDisabled());
@@ -176,8 +167,6 @@ public class StorefrontPaginationTest : BunitContext
 
         gate.SetResult();
 
-        // The late completion updates state via the dispatcher queue; re-render on
-        // each poll until the page-2 data shows up.
         cut.WaitForAssertion(() =>
         {
             cut.Render();
@@ -185,15 +174,10 @@ public class StorefrontPaginationTest : BunitContext
         });
         var (doneAnterior, doneSiguiente) = PagerButtons();
         Assert.False(doneAnterior.IsDisabled());
-        // Page 2 of 2: Siguiente is disabled again, now by the page bound.
         Assert.True(doneSiguiente.IsDisabled());
         Assert.Equal("false", PaginationNav().GetAttribute("aria-busy"));
     }
 
-    // ---- Task 5.2: stale responses discarded; cancellation not surfaced as error ----
-    // Spec scenario "rapid page changes": the shopper pages forward twice in quick
-    // succession — the first (page-2) response is still in flight when page 3 is
-    // requested, so it must be discarded when it eventually lands.
 
     [Fact]
     public void StalePageResponse_Discarded_GridShowsNewestPageOnly()
@@ -207,12 +191,11 @@ public class StorefrontPaginationTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
 
         var (_, siguiente) = PagerButtons();
-        siguiente.Click(); // page 2 — in flight
-        siguiente.Click(); // page 3 — supersedes it
+        siguiente.Click();
+        siguiente.Click();
 
         cut.WaitForAssertion(() => Assert.Contains("Nuevo Producto Página 3", cut!.Markup));
 
-        // The superseded page-2 response lands late; it must never reach the grid.
         page2Gate.SetResult();
         cut.WaitForQuiescence();
 
@@ -233,8 +216,8 @@ public class StorefrontPaginationTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
 
         var (_, siguiente) = PagerButtons();
-        siguiente.Click(); // page 2 — in flight, later observes cancellation
-        siguiente.Click(); // page 3 — supersedes and cancels page 2
+        siguiente.Click();
+        siguiente.Click();
 
         cut.WaitForAssertion(() => Assert.Contains("Producto Página 3", cut!.Markup));
 
@@ -245,10 +228,6 @@ public class StorefrontPaginationTest : BunitContext
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
     }
 
-    // OpenSpec update-storefront-init-parallelism-and-filter-feedback, task 4.3
-    // (design D6): the back/forward entry point — LocationChanged with a URL whose
-    // parsed page differs from the current one — must also discard a superseded
-    // in-flight response; the sequence guard is entry-point independent.
     [Fact]
     public void StalePageResponse_Discarded_WhenLocationChangedSupersedesRequest()
     {
@@ -260,21 +239,14 @@ public class StorefrontPaginationTest : BunitContext
         cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
 
-        // "Forward": page 2 requested, response held in flight by the gate. The
-        // history push from SyncPageToUrl also raises LocationChanged, but the parsed
-        // page equals the current one, so it must not trigger a second load.
         var (_, siguiente) = PagerButtons();
         siguiente.Click();
         VerifyProductsCalledWithPage(2, Times.Once());
 
-        // "Back/forward" via the test NavigationManager (the only LocationChanged
-        // that reloads): a URL whose page differs from the current one.
         Nav.NavigateTo("/?page=3", forceLoad: false);
         cut.WaitForAssertion(() => Assert.Contains("Nuevo Producto Página 3", cut!.Markup));
         VerifyProductsCalledWithPage(3, Times.Once());
 
-        // The superseded page-2 response lands late; it must never reach the grid,
-        // and neither its arrival nor its cancellation may surface as an error.
         page2Gate.SetResult();
         cut.WaitForQuiescence();
 
@@ -284,12 +256,6 @@ public class StorefrontPaginationTest : BunitContext
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
     }
 
-    // bug-flaky-storefront-pagination-back-forward: product cards are keyed by
-    // product id, so a page swap replaces the cards instead of retargeting the
-    // old page's instances by position. Positional reuse made the swap
-    // observable as a mixed grid (first cards on the new page, trailing cards
-    // still from the old one), which the E2E back/forward test captured as the
-    // "page 3" product set on CI builds 168/187/188/217.
     [Fact]
     public void PageSwap_ReplacesProductCards_ByIdentity_NotByPosition()
     {

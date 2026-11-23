@@ -4,13 +4,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Append-only click-wrap acceptance of the Merchant Agreement (Terms) or DPA annex (#1004).
-/// Rows are never updated or deleted. Version, SHA-256, locale and checkbox label version are
-/// assigned by the server from published snapshots — never from the client. Excluded from the
-/// 90-day operational purge (#1003) and from store-delete cascades (FK Restrict); retain 5 years
-/// after the commercial relationship ends (lawyer to confirm; CCyC art. 2560 provisional).
-/// </summary>
 public sealed class MerchantAgreementAcceptance : ITenantScoped
 {
     public const int DocumentVersionMaxLength = 64;
@@ -29,18 +22,10 @@ public sealed class MerchantAgreementAcceptance : ITenantScoped
     public Guid UserId { get; private set; }
     public MerchantAgreementDocumentType DocumentType { get; private set; }
     public string DocumentVersion { get; private set; } = string.Empty;
-    /// <summary>SHA-256 (hex) of the exact published UTF-8 text accepted; server-resolved.</summary>
     public string DocumentSha256 { get; private set; } = string.Empty;
-    /// <summary>Locale of the text shown (es-AR authoritative, or en).</summary>
     public string Locale { get; private set; } = string.Empty;
-    /// <summary>Role of the accepting user at the time of acceptance (<see cref="UserRole"/>).</summary>
     public UserRole AcceptedByRole { get; private set; }
-    /// <summary>Server-owned checkbox wording version id.</summary>
     public string CheckboxLabelVersion { get; private set; } = string.Empty;
-    /// <summary>
-    /// Product contract: checkbox must start unticked in the UI. Always recorded as true by the
-    /// server (never trusted from the client).
-    /// </summary>
     public bool CheckboxStartedUnticked { get; private set; }
     public DateTime AcceptedAtUtc { get; private set; }
     public string? IpAddress { get; private set; }

@@ -1,12 +1,5 @@
 @namespace ArggonStores.Web.Components.Storefront
 
-@* Neutral state for a payment return the page could not resolve
-   (bug-storefront-payment-return-fake-success): the return params were processed
-   and stripped, but no order came back (invalid/unknown orderId, no saved token,
-   or a failed/empty status lookup). Without an authoritative order the page must
-   not claim a payment outcome nor render an empty confirmation card, so it guides
-   the shopper back to the storefront or their orders — no error styling
-   (spec-storefront-payment-return-123, "Unresolvable payment return"). *@
 <div id="page-storefront" class="min-h-screen bg-surface px-6 md:px-8 py-10 text-on-surface">
     <div class="mx-auto max-w-3xl rounded-[2rem] border border-outline-variant/30 bg-surface-container-lowest p-8 shadow-xl">
         <EmptyState Icon="receipt_long"

@@ -15,9 +15,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Architect L1 / Security P3 (#1006 S1): action subdomain must match middleware-resolved key; mismatch → 400, no second DB lookup.
-/// </summary>
 public class StorefrontTenantMismatchTests
 {
     [Fact]
@@ -25,7 +22,6 @@ public class StorefrontTenantMismatchTests
     {
         var middlewareStore = Guid.NewGuid();
         var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
-        // Simulate middleware having registered the request tenant (not disposed for the request lifetime).
         var _ = tenant.RunAs(middlewareStore, "storefront-request");
 
         var storeService = new Mock<IStoreService>(MockBehavior.Strict);

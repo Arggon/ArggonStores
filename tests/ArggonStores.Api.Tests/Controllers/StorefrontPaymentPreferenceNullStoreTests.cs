@@ -19,11 +19,6 @@ using ArggonStores.Infrastructure.Tenancy;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// #884 / PR #887: when the order's store cannot be loaded, CreatePaymentPreference
-/// still builds a preference (gateway omits storefront back_urls) but must warn —
-/// OrderId/StoreId only, no PII — so missing back_urls are diagnosable.
-/// </summary>
 public class StorefrontPaymentPreferenceNullStoreTests
 {
     [Fact]

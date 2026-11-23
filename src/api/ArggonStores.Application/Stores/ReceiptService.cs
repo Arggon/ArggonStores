@@ -228,10 +228,6 @@ public class ReceiptService : IReceiptService
 
         var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId, cancellationToken);
 
-        // Tax kill-switch (task-flag-disable-taxes): the preview recomputes the tax
-        // base from the LIVE product rate, so the same flag that zeroes new sales
-        // gates it here. The final PDF (GenerateReceiptPdfAsync) keeps printing the
-        // sale's stored TaxTotal and is deliberately untouched.
         var taxesEnabled = _taxPolicy.TaxesEnabled;
 
         var saleItems = new List<SaleItem>();

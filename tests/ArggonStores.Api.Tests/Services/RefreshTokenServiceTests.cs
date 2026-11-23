@@ -186,12 +186,6 @@ public class RefreshTokenServiceTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task test_revoke_async_with_rotated_stale_token_leaves_successor_usable()
     {
-        // Row-scoped revocation contract (spec-refresh-tokens-089): logout with a
-        // stale (already rotated) head revokes only that row and must NOT wipe the
-        // family — the successor head stays usable. That is exactly why the client
-        // has to resolve the CURRENT head under its refresh lock at logout
-        // (bug-logout-revokes-a-stale-persisted-refresh-head): a stale revoke here
-        // is a server-side no-op and the live head would survive logout.
         using var scope = _factory.Services.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<IRefreshTokenService>();
 

@@ -2,11 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Tests.PlatformAdmin;
 
-/// <summary>
-/// #1093 H2 / Architect — Entra admin-app template pins F5 step-up optionalClaims
-/// (<c>auth_time</c>, <c>amr</c>, <c>acrs</c>) beside <c>groups</c>. Source pins only;
-/// no Azure apply.
-/// </summary>
 public class PlatformAdminEntraTemplateTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -27,13 +22,11 @@ public class PlatformAdminEntraTemplateTests
         Assert.Contains("optionalClaims:", text, StringComparison.Ordinal);
         Assert.Contains("accessToken:", text, StringComparison.Ordinal);
 
-        // Claim names must appear as optionalClaims entries (not only in comments).
         Assert.Matches(new Regex(@"name:\s*'groups'", RegexOptions.CultureInvariant), text);
         Assert.Matches(new Regex(@"name:\s*'auth_time'", RegexOptions.CultureInvariant), text);
         Assert.Matches(new Regex(@"name:\s*'amr'", RegexOptions.CultureInvariant), text);
         Assert.Matches(new Regex(@"name:\s*'acrs'", RegexOptions.CultureInvariant), text);
 
-        // Access-token block must include all four (order may vary; count essential pins).
         var accessStart = text.IndexOf("accessToken:", StringComparison.Ordinal);
         var idStart = text.IndexOf("idToken:", StringComparison.Ordinal);
         Assert.True(accessStart >= 0 && idStart > accessStart, "accessToken block before idToken");
@@ -70,9 +63,7 @@ public class PlatformAdminEntraTemplateTests
         Assert.Contains("claims challenge", text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("PlatformAdmin:AuthenticationContext", text, StringComparison.Ordinal);
         Assert.Contains("Do **not** run `az deployment`", text, StringComparison.Ordinal);
-        // Approval gate without pinning a personal name (Reviewer low on #1110).
         Assert.Contains("explicit owner approval", text, StringComparison.OrdinalIgnoreCase);
-        // Security P3-1/P3-2 — Graph ACR id shape + xms_cc/cp1 client note.
         Assert.Contains("Graph", text, StringComparison.Ordinal);
         Assert.Contains("xms_cc", text, StringComparison.Ordinal);
         Assert.Contains("cp1", text, StringComparison.Ordinal);
@@ -82,7 +73,6 @@ public class PlatformAdminEntraTemplateTests
     public void H2_AdminApp_F5OptionalClaims_UseEssentialFalse()
     {
         var text = File.ReadAllText(AdminAppBicep).Replace("\r\n", "\n");
-        // groups remains essential:true; F5 claims follow MS samples (essential:false).
         Assert.Matches(
             new Regex(@"name:\s*'groups'\s*\n\s*essential:\s*true", RegexOptions.CultureInvariant),
             text);
@@ -101,7 +91,6 @@ public class PlatformAdminEntraTemplateTests
         Assert.Contains("groupMembershipClaims: 'ApplicationGroup'", text, StringComparison.Ordinal);
         Assert.Contains("F13-no-refresh-token", text, StringComparison.Ordinal);
         Assert.Contains("F5-step-up-optional-claims", text, StringComparison.Ordinal);
-        // F13: requiredResourceAccess stays empty — do not grant offline_access as a scope.
         Assert.Contains("requiredResourceAccess: []", text, StringComparison.Ordinal);
         Assert.DoesNotContain("value: 'offline_access'", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("\"offline_access\"", text, StringComparison.OrdinalIgnoreCase);

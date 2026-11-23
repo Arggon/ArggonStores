@@ -4,12 +4,6 @@ using Microsoft.JSInterop;
 
 namespace ArggonStores.Web.Services;
 
-/// <summary>
-/// Default <see cref="IDateTimeZoneService"/>: resolves the display timezone via
-/// store setting → browser-detected → UTC, caching the resolved zone per store
-/// with a 5-minute TTL (aligned with the settings cache staleness budget) and
-/// detecting the browser zone once via JS interop.
-/// </summary>
 public sealed class DateTimeZoneService : IDateTimeZoneService
 {
     private static readonly TimeSpan ZoneCacheTtl = TimeSpan.FromMinutes(5);
@@ -31,7 +25,6 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
         _timeProvider = timeProvider;
     }
 
-    /// <inheritdoc />
     public async Task<TimeZoneInfo> GetTargetZoneAsync(Guid storeId, CancellationToken ct = default)
     {
         var now = _timeProvider.GetUtcNow();
@@ -50,11 +43,9 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
         return zone;
     }
 
-    /// <inheritdoc />
     public DateTimeOffset Convert(DateTimeOffset utc, TimeZoneInfo? zone = null)
         => TimeZoneInfo.ConvertTime(utc, zone ?? _lastResolvedZone);
 
-    /// <inheritdoc />
     public string Format(DateTimeOffset utc, string? format = null, TimeZoneInfo? zone = null)
         => Convert(utc, zone).ToString(format ?? DateTimeFormats.ListDateTime, CultureInfo.InvariantCulture);
 
@@ -68,7 +59,6 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
         }
         catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TaskCanceledException)
         {
-            // Settings unavailable (no store session, API error): fall silently to the next link.
             return null;
         }
     }
@@ -104,7 +94,6 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException)
         {
-            // Old browsers or prerendered contexts without Intl support: fall back to UTC.
             return null;
         }
     }
@@ -113,7 +102,6 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
     {
         try
         {
-            // WASM runs ICU: only IANA identifiers resolve here (design D3).
             return TimeZoneInfo.FindSystemTimeZoneById(ianaId);
         }
         catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)

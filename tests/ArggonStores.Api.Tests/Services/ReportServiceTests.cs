@@ -29,7 +29,6 @@ public class ReportServiceTests
     [Fact]
     public async Task DefaultRange_IsLastSevenStoreLocalDays_WithFallbackArgentinaZone()
     {
-        // 2026-10-15 01:00 UTC is still 2026-10-14 22:00 in Buenos Aires.
         var svc = Create(new DateTime(2026, 10, 15, 1, 0, 0, DateTimeKind.Utc));
         var r = await svc.GetAsync(StoreId, null, null);
         Assert.Equal(new DateOnly(2026, 10, 14), r.To);
@@ -43,7 +42,7 @@ public class ReportServiceTests
     {
         var svc = Create(new DateTime(2026, 10, 15, 15, 0, 0, DateTimeKind.Utc),
         [
-            new(new DateTime(2026, 10, 15, 2, 30, 0, DateTimeKind.Utc), 100m, PaymentMethod.Cash), // 14/10 23:30 local
+            new(new DateTime(2026, 10, 15, 2, 30, 0, DateTimeKind.Utc), 100m, PaymentMethod.Cash),
             new(new DateTime(2026, 10, 15, 12, 0, 0, DateTimeKind.Utc), 250m, PaymentMethod.Card),
             new(new DateTime(2026, 10, 15, 13, 0, 0, DateTimeKind.Utc), 50m, PaymentMethod.Cash),
         ]);

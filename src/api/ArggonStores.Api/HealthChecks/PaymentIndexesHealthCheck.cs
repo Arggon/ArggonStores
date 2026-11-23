@@ -7,16 +7,8 @@ using Npgsql;
 
 namespace ArggonStores.Api.HealthChecks;
 
-/// <summary>
-/// #759: reports Degraded when any #759 index (global payment-id unique index, attention
-/// filter, stock-restore backstop) is missing or INVALID (pg_index.indisvalid). Degraded,
-/// not Unhealthy: the app keeps working (same-order duplicates are guarded by the row
-/// lock), but the backfill-payment-ids job must be run. See docs/runbooks/backfill-payment-ids.md.
-/// </summary>
 public class PaymentIndexesHealthCheck : IHealthCheck
 {
-    // Security R2-P3-2 / Data L9: /health is anonymous, so descriptions stay generic and
-    // the index names, states and exceptions go to the log only.
     internal const string HealthyDescription = "Payment indexes OK";
     internal const string DegradedDescription = "Payment indexes need attention; see the API logs";
 
@@ -51,7 +43,6 @@ public class PaymentIndexesHealthCheck : IHealthCheck
         }
     }
 
-    /// <summary>"name: Missing|Invalid" for each index that is not valid.</summary>
     public static async Task<IReadOnlyList<string>> FindProblemsAsync(IServiceScopeFactory scopeFactory, CancellationToken cancellationToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -76,7 +67,6 @@ public class PaymentIndexesHealthCheck : IHealthCheck
     }
 }
 
-/// <summary>Logs a startup warning when the #759 payment indexes are missing or INVALID.</summary>
 public sealed class PaymentIndexesStartupCheck : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;
@@ -92,7 +82,6 @@ public sealed class PaymentIndexesStartupCheck : BackgroundService
     {
         try
         {
-            // Let startup auto-migrate (#734) finish first.
             await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
             var problems = await PaymentIndexesHealthCheck.FindProblemsAsync(_scopeFactory, stoppingToken);
             if (problems.Count > 0)

@@ -11,12 +11,6 @@ using static ArggonStores.Web.Tests.Common.CatalogTestFixtures;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// Tax kill-switch on the POS cart state (task-flag-disable-taxes): with
-/// <c>Features:Taxes:Enabled</c> off, <see cref="PosCartState.GetTaxTotal"/>
-/// returns 0 and the total collapses onto the subtotal — matching what the API
-/// charges for NEW sales. The default-on regime keeps computing IVA.
-/// </summary>
 public class PosCartStateDisabledTaxesTest
 {
     private static (PosCartState Cart, FakeLocalStorageModule Storage) CreateCart(bool taxesEnabled)
@@ -73,7 +67,6 @@ public class PosCartStateDisabledTaxesTest
 
         await cart.AddItem(TaxedProduct(), quantity: 2);
 
-        // Default-on regression: 20.00 subtotal + 21% IVA.
         Assert.Equal(4.20m, cart.GetTaxTotal());
         Assert.Equal(24.20m, cart.GetTotal());
     }

@@ -6,13 +6,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Retention;
 
-/// <summary>
-/// #1003b operational purge (design-1003 §§6–8). Gates every run; archive-verify before
-/// deletes; dry-run default. Real purge needs an unexpired, unconsumed
-/// <see cref="OperationalPurgeAuthorization"/> (Security P2-1) — config never arms deletes.
-/// Never touches fiscal archive rows, MerchantAgreement*, or Stores hard-delete.
-/// Call under RunAs(storeId).
-/// </summary>
 public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
 {
     public const string ActorJobId = "system:operational-purge";
@@ -41,7 +34,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
 
         var correlationId = Guid.NewGuid();
         var dryRun = _options.OperationalPurgeDryRun;
-        // Real deletes only when Enabled + !DryRun + authorization (consumed below). Config never arms.
         var wantDestructive = _options.OperationalPurgeEnabled && !_options.OperationalPurgeDryRun;
 
         var state = await _repo.GetPurgeStateAsync(storeId, cancellationToken);
@@ -60,14 +52,12 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
         var retentionDays = Math.Max(1, _options.OperationalPurgeDaysAfterSuspend);
         var eligibleAt = suspendedSince?.AddDays(retentionDays);
 
-        // Ensure purge state row exists (DEFINER create) — skip on dry-run (no state transitions).
         if (state is null && suspendedSince is { } sus && !dryRun)
         {
             await _repo.EnsurePendingAsync(storeId, sus, sus.AddDays(retentionDays), cancellationToken);
             state = await _repo.GetPurgeStateAsync(storeId, cancellationToken);
         }
 
-        // ── Gates (re-check every batch / every run) ─────────────────────────
 
         string? gateFail = null;
         if (store.LegalHold)
@@ -75,7 +65,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
         else if (state?.ExportCompletedAt is null)
             gateFail = OperationalPurgeStepAudit.ErrorCodes.ExportMissing;
         else if (suspendedSince is null || !state.IsSameEpisode(suspendedSince.Value))
-            // Fail closed: prior-episode export must not unlock a new suspension.
             gateFail = OperationalPurgeStepAudit.ErrorCodes.ExportMissing;
         else if (subStatus != SubscriptionStatus.Suspended && subStatus != SubscriptionStatus.Cancelled)
             gateFail = OperationalPurgeStepAudit.ErrorCodes.NotSuspended;
@@ -103,7 +92,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
 
         if (gateFail is not null)
         {
-            // Dry-run: audit only — no MarkFailed (Security P3: no state transitions).
             if (!dryRun && state is not null && state.Status != OperationalPurgeStatus.Failed && state.Status != OperationalPurgeStatus.Purged)
             {
                 await TransitionAsync(
@@ -114,7 +102,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
             return;
         }
 
-        // ── Dry-run: write nothing (no FiscalArchive, no MarkArchived, no deletes) ──
         if (dryRun)
         {
             await AuditAsync(
@@ -134,7 +121,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
             return;
         }
 
-        // state must exist past dry-run for real path
         if (state is null)
         {
             await AuditAsync(storeId, OperationalPurgeStepAudit.Steps.GateCheck, null, nowUtc, correlationId, false,
@@ -143,7 +129,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
             return;
         }
 
-        // ── Authorization (Security P2-1) ─────────────────────────────────────
         if (wantDestructive && state.ConsumedAuthorizationId is null)
         {
             var auth = await _repo.FindAvailableAuthorizationAsync(storeId, nowUtc, cancellationToken);
@@ -214,7 +199,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
             return;
         }
 
-        // ── M2 crash-resume: Status branch ────────────────────────────────────
         switch (state.Status)
         {
             case OperationalPurgeStatus.Pending:
@@ -408,10 +392,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
     }
 
 
-    /// <summary>
-    /// Persist via DEFINER then keep the in-memory snapshot in sync for control flow.
-    /// Domain methods validate locally; SQL re-validates under the migrator role.
-    /// </summary>
     private async Task TransitionAsync(
         Guid storeId,
         StoreOperationalPurgeState state,
@@ -422,7 +402,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
         DateTime nowUtc,
         CancellationToken cancellationToken)
     {
-        // Local validate first (same rules as SQL) so tests get DomainValidationException shapes.
         switch (action)
         {
             case "begin_archiving":
@@ -456,7 +435,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
 
     private static DateOnly ResolveFiscalYearEnd(DateTime nowUtc)
     {
-        // Argentina calendar year-end provisional until contador confirms (Q1).
         var year = nowUtc.Year;
         return new DateOnly(year, 12, 31);
     }

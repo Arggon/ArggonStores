@@ -5,18 +5,8 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing.Constancia;
 
-/// <summary>
-/// Marks art. 10 ter constancias as Delivered via the Mi suscripción durable view (#1207).
-/// Does not send email and does not touch <see cref="BillingOptions.ConstanciaEmailDeliveryEnabled"/>.
-/// Idempotent: unique Delivered row per (constancia, store, MessageType=Constancia).
-/// </summary>
 public interface IConstanciaViewDelivery
 {
-    /// <summary>
-    /// When <see cref="BillingOptions.ConstanciaViewEnabled"/> is on, append a Delivered
-    /// delivery row with Channel=<c>Mi suscripción</c> so the 72h sweep clears.
-    /// No-op when the flag is off or a Delivered Constancia row already exists.
-    /// </summary>
     Task MarkAvailableAsync(SubscriptionConstancia constancia, CancellationToken cancellationToken = default);
 }
 

@@ -1,9 +1,9 @@
 #!/bin/bash
-# Shared helpers for the arggon-box agent scripts. Sourced, not run. Never prints AZP_TOKEN:
-# the credential reaches curl as a config on stdin (curl -K -), never in argv or logs.
+
+
 ADO_ORG="${ADO_ORG:-https://dev.azure.com/ArggonStores}"
-ADO_CURL="${ADO_CURL:-curl}"   # overridable for hermetic tests
-# ado_get PATH_AND_QUERY -> JSON on stdout; on any failure a clear error on stderr, rc 1.
+ADO_CURL="${ADO_CURL:-curl}"
+
 ado_get() {
   [ -n "${AZP_TOKEN:-}" ] || { echo "ERROR: AZP_TOKEN not set (load .env first)" >&2; return 1; }
   local out

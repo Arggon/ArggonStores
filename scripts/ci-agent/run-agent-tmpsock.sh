@@ -1,16 +1,16 @@
 #!/bin/bash
-# (Re)create the arggon-box agent container. Refuses while arggon-box has an assigned job
-# (or when that can't be checked) unless --force. Never prints AZP_TOKEN.
-# Env: SOCK (host daemon socket, default /tmp/docker.sock), ENV_FILE (default: .env next to
-# this script), IMAGE (default ado-agent-arggon:1), MSBUILD_MAXCPU (default 2: MSBuild node cap,
-# read by the pipeline as ARGGON_MSBUILD_MAXCPU; 1-99 or empty = no cap), OOM_SCORE_ADJ (default -500,
-# -1000..1000), AGENT_MEMORY / AGENT_MEMORY_SWAP (hard cgroup limit, default 8g each; docker sizes).
-# Every value is validated before the running container is touched.
+
+
+
+
+
+
+
 set -euo pipefail
 D="$(cd "$(dirname "$0")" && pwd)"
 . "$D/ado-lib.sh"
-SHM_SIZE="${SHM_SIZE:-1g}"   # Chromium needs more than docker's 64m /dev/shm
-MSBUILD_MAXCPU="${MSBUILD_MAXCPU-2}"   # box-only memory cap; other agents never set ARGGON_MSBUILD_MAXCPU
+SHM_SIZE="${SHM_SIZE:-1g}"
+MSBUILD_MAXCPU="${MSBUILD_MAXCPU-2}"
 OOM_SCORE_ADJ="${OOM_SCORE_ADJ:--500}"
 AGENT_MEMORY="${AGENT_MEMORY:-8g}"; AGENT_MEMORY_SWAP="${AGENT_MEMORY_SWAP:-8g}"
 bad() { echo "ERROR: $1" >&2; exit 2; }

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Hermetic tests for scripts/deploy/post-deploy-smoke.sh (prod deploy smoke gaps). Fake az, curl
-# and sleep through the AZ/CURL/SLEEP seams; no network, no Azure. Needs bash and jq.
-#   scripts/tests/post-deploy-smoke.test.sh [repo-root]
-# No `set -e`: every case runs, failures are listed, exit 1 if any failed.
+
+
+
+
 set -uo pipefail
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fail=0; pass=0
 MARK="JWTxSECRETxMARK"
 mkdir -p "$T/bin"
-# Fake az: job execution status sequence (EXEC_STATUSES, space separated, one per call),
-# revision names (LATEST/READY) and revision state (ACTIVE/HEALTH/PROV/RUNNING).
+
+
 cat > "$T/bin/az" <<'SH'
 #!/usr/bin/env bash
 echo "az $*" >> "$LOG"
@@ -29,7 +29,7 @@ case "$*" in
 esac
 exit 1
 SH
-# Fake curl: logs argv and stdin (the header file), writes BODY to -o, optional -D headers, prints CODE.
+
 cat > "$T/bin/curl" <<'SH'
 #!/usr/bin/env bash
 echo "curl $*" >> "$LOG"
@@ -65,14 +65,14 @@ run() { : > "$T/log"; : > "$T/hdr"; rm -f "$T/state"; local input="$1"; shift
   (cd "$ROOT" && printf '%s' "$input" | env -i PATH="/usr/bin:/bin" LOG="$T/log" T_STATE="$T/state" T_HDR="$T/hdr" \
     AZ="$T/bin/az" CURL="$T/bin/curl" SLEEP="$T/bin/sleep" AZURE_RESOURCE_GROUP=rg "$@" scripts/deploy/post-deploy-smoke.sh $ARGS) >"$T/stdout" 2>&1
   local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
-check() { # name want-exit [grep-must] [grep-must-not]
+check() {
   local name="$1" want="$2"; shift 2; local rc; rc="$(run "${IN:-}" "$@")"; local good=1
   [ "$rc" = "$want" ] || good=0
   [ -z "${MUST:-}" ] || grep -qE -- "$MUST" "$T/out" || good=0
   [ -z "${MUSTNOT:-}" ] || ! grep -qE -- "$MUSTNOT" "$T/out" || good=0
   [ $good = 1 ] && ok "$name" || ko "$name (exit $rc, want $want)"; MUST=""; MUSTNOT=""; IN=""; }
 
-# db-scripts job result
+
 ARGS="db-scripts db-scripts-abc12" MUST='Succeeded' check "db-scripts: Succeeded passes" 0
 ARGS="db-scripts db-scripts-abc12" MUST='Running \(waited 0s\).*|Succeeded' check "db-scripts: polls Running until Succeeded" 0 "EXEC_STATUSES=Running Running Succeeded"
 [ "$(grep -c 'job execution show' "$T/log")" = 3 ] && ok "db-scripts: polled 3 times" || ko "db-scripts: poll count"
@@ -84,7 +84,7 @@ ARGS='db-scripts x;rm' MUST='missing or invalid' MUSTNOT='execution show' check 
 ARGS="db-scripts e1" MUST='DB_SCRIPTS_TIMEOUT is invalid' check "db-scripts: invalid timeout exits 2" 2 DB_SCRIPTS_TIMEOUT=15m
 ARGS="db-scripts e1" MUST='still .vsotask.setvariable.' MUSTNOT='##vso\[task.setvariable' check "db-scripts: Azure text is sanitized (no ##vso injection)" 1 'EXEC_STATUSES=##vso[task.setvariable' DB_SCRIPTS_TIMEOUT=0
 
-# revision health
+
 ARGS="revision" MUST='api revision check passed' check "revision: active, Healthy, Provisioned, Running passes" 0
 ARGS="revision" MUST='not the latest ready revision.*after 6 attempts.*section 8' check "revision: latest != ready fails after retries, with rollback hint" 1 LATEST=api--0000021 READY=api--0000020
 [ "$(grep -c '^sleep' "$T/log")" = 5 ] && ok "revision: 5 sleeps between 6 attempts" || ko "revision: retry count"
@@ -97,7 +97,7 @@ ARGS="revision" MUST="running state is 'Stopped'" check "revision: Stopped fails
 ARGS="revision" MUST='passed' check "revision: RunningAtMaxScale passes" 0 RUNNING=RunningAtMaxScale
 ARGS="revision" MUST='Could not read' check "revision: no revision name fails" 1 LATEST= READY=
 
-# logged-in read
+
 ARGS="auth-read api.example.io" IN="$MARK" MUST='Logged-in read passed' check "auth-read: 200 + Items passes" 0 'BODY={"items":[],"page":1,"pageSize":1,"totalCount":0}'
 grep -q "STDIN_HDR=Authorization: Bearer $MARK" "$T/hdr" && ok "auth-read: token sent as header on stdin" || ko "auth-read: header on stdin"
 grep -q "$MARK" "$T/log" "$T/stdout" && ko "auth-read: token in argv or output" || ok "auth-read: token not in argv or output"
@@ -108,12 +108,12 @@ ARGS="auth-read api.example.io" IN="$MARK" MUST='Items array' MUSTNOT='secret-te
 ARGS="auth-read api.example.io" IN="" MUST='token on stdin' MUSTNOT='^curl' check "auth-read: no token exits 2" 2
 ARGS='auth-read evil.io/x?' IN="$MARK" MUST='FQDN is invalid' MUSTNOT='^curl' check "auth-read: invalid FQDN exits 2" 2
 
-# unauthenticated API read (replaces the webhook GET check: the SPA fallback answers GETs with 200)
+
 ARGS="anon-api api.example.io" MUST='-> 401' check "anon-api: 401 passes" 0 CODE=401
 grep -q -- '-X GET https://api.example.io/api/products?page=1&pageSize=1' "$T/log" && ok "anon-api: GET /api/products" || ko "anon-api: url"
 grep -qE -- 'Authorization| -d | --data|-H @-' "$T/log" && ko "anon-api: sends credentials or a body" || ok "anon-api: no credentials, no body"
-# Zero-percent rollout (deploy-prod.sh API_REVISION_ROLLOUT=labeled): before the shift a failure must
-# not claim the new version is live.
+
+
 ARGS="anon-api api.example.io" MUST='previous revision keeps 100% of traffic, nothing to roll back' MUSTNOT='already live' check "rollout at 0%: failure hint says the previous revision keeps 100%" 1 CODE=200 SMOKE_REVISION_AT_ZERO=1
 ARGS="anon-api api.example.io" MUST='already live' check "default: failure hint says the new version is live" 1 CODE=200
 ARGS="anon-api api.example.io" MUST='SPA fallback.*section 8' check "anon-api: 200 (fallback or auth off) fails with rollback hint" 1 CODE=200
@@ -121,7 +121,7 @@ ARGS="anon-api api.example.io" MUST='HTTP 502' check "anon-api: 5xx fails" 1 COD
 ARGS="anon-api api.example.io" MUST='HTTP 000' check "anon-api: no answer fails" 1 CODE=000
 ARGS='anon-api evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "anon-api: invalid FQDN exits 2" 2
 
-# payment readiness (/health/ready includes mercado_pago)
+
 ARGS="ready-mp api.example.io" MUST='mercado_pago=Healthy' check "ready-mp: 200 + mercado_pago Healthy passes" 0 'BODY={"status":"Healthy","entries":{"PostgreSQL":{"status":"Healthy"},"mercado_pago":{"status":"Healthy"}}}'
 grep -q 'https://api.example.io/health/ready' "$T/log" && ok "ready-mp: GET /health/ready" || ko "ready-mp: url"
 ARGS="ready-mp api.example.io" MUST='returned HTTP 503' check "ready-mp: non-200 fails" 1 'CODE=503 BODY={"status":"Unhealthy","entries":{}}'
@@ -130,7 +130,7 @@ ARGS="ready-mp api.example.io" MUST='type=warning' MUSTNOT='type=error' check "r
 ARGS="ready-mp api.example.io" MUST="mercado_pago status is 'Unhealthy'" check "ready-mp: Unhealthy fails" 1 'BODY={"status":"Unhealthy","entries":{"mercado_pago":{"status":"Unhealthy"}}}'
 ARGS='ready-mp evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "ready-mp: invalid FQDN exits 2" 2
 
-# OAuth callback without code/state -> 302 error redirect
+
 ARGS="oauth-callback api.example.io" MUST='oauth/callback -> 302' check "oauth-callback: 302 to store-settings?oauth=error passes" 0 CODE=302
 grep -q 'https://api.example.io/api/stores/settings/mercadopago/oauth/callback' "$T/log" && ok "oauth-callback: callback URL" || ko "oauth-callback: url"
 grep -qE -- '-L |--location' "$T/log" && ko "oauth-callback: followed redirects" || ok "oauth-callback: no follow redirects"
@@ -139,7 +139,7 @@ ARGS="oauth-callback api.example.io" MUST='does not point at /inventory/store-se
 ARGS="oauth-callback api.example.io" MUST='missing oauth=error' check "oauth-callback: success Location without a code fails" 1 CODE=302 LOCATION='https://pos.example/inventory/store-settings?oauth=success'
 ARGS='oauth-callback evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "oauth-callback: invalid FQDN exits 2" 2
 
-# unsigned webhook reject
+
 ARGS="webhook-reject api.example.io" MUST='-> 403' check "webhook-reject: 403 passes" 0 CODE=403
 grep -q -- '-X POST' "$T/log" && grep -q 'https://api.example.io/api/webhooks/mercadopago' "$T/log" && ok "webhook-reject: POST webhook" || ko "webhook-reject: url"
 grep -qE -- 'x-signature|Authorization' "$T/log" && ko "webhook-reject: sent a signature" || ok "webhook-reject: no signature header"
@@ -149,14 +149,14 @@ ARGS="webhook-reject api.example.io" MUST='want 403' check "webhook-reject: SMOK
 ARGS="webhook-reject api.example.io" MUST='must be a GUID' check "webhook-reject: bad cliente exits 2" 2 SMOKE_WEBHOOK_CLIENTE=not-a-guid
 ARGS='webhook-reject evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "webhook-reject: invalid FQDN exits 2" 2
 
-# fallback flag off (az read-only)
+
 ARGS="fallback-off" MUST='fallback is off' check "fallback-off: absent passes" 0
 ARGS="fallback-off" MUST='fallback is off' check "fallback-off: false passes" 0 FALLBACK_VALUE=false
 ARGS="fallback-off" MUST="want false/absent" check "fallback-off: true fails" 1 FALLBACK_VALUE=true
 ARGS="fallback-off" MUST='secretRef' check "fallback-off: secretRef fails closed" 1 FALLBACK_SECRET_REF=mp-fallback-secret
 ARGS="fallback-off" MUST='az containerapp show failed' check "fallback-off: az failure fails closed" 1 AZ_FAIL=1
 
-# HSTS (#982)
+
 ARGS="hsts api.example.io" MUST='HSTS ok' check "hsts: max-age 31536000 passes" 0 'STS_HEADER=max-age=31536000; includeSubDomains'
 grep -q 'https://api.example.io/health' "$T/log" && ok "hsts: default path /health" || ko "hsts: url"
 ARGS="hsts api.example.io /api/products" MUST='HSTS ok' check "hsts: custom path passes" 0 'STS_HEADER=max-age=31536000'
@@ -168,7 +168,7 @@ ARGS='hsts evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "hsts: inval
 
 ARGS="bogus" check "usage error exits 2" 2
 
-# deploy-prod.sh wires every check (static: the harness for the deploy script stops at aspire).
+
 for s in 'apply-migrations.sh verify' 'post-deploy-smoke.sh revision' 'post-deploy-smoke.sh auth-read' 'post-deploy-smoke.sh anon-api' 'post-deploy-smoke.sh hsts' 'post-deploy-smoke.sh ready-mp' 'post-deploy-smoke.sh oauth-callback' 'post-deploy-smoke.sh webhook-reject' 'post-deploy-smoke.sh fallback-off' 'post-deploy-smoke.sh db-scripts "\$db_exec"'; do
   grep -qF -- "${s//\\/}" "$ROOT/scripts/deploy/deploy-prod.sh" && ok "deploy-prod.sh calls $s" || { fail=$((fail+1)); echo "FAIL deploy-prod.sh does not call $s"; }
 done

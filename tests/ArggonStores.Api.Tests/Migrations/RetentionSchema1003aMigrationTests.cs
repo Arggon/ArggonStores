@@ -9,7 +9,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>#1003a: retention schema Up/Down smoke on Testcontainers.</summary>
 [RequiresUnmigratedDatabase]
 public class RetentionSchema1003aMigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<RetentionSchema1003aMigrationTests>>
@@ -128,7 +127,6 @@ public class RetentionSchema1003aMigrationTests
             Assert.Equal(OperationalPurgeStatus.Pending, loaded.Status);
             Assert.Null(loaded.ExportCompletedAt);
 
-            // #1143: ExportCompletedAt is DEFINER-only for app; owner SQL seed for schema smoke.
             await storeCtx.Database.ExecuteSqlInterpolatedAsync(
                 $"""UPDATE "StoreOperationalPurgeStates" SET "ExportCompletedAt" = {now}, "UpdatedAt" = {now} WHERE "StoreId" = {storeId};""");
             storeCtx.ChangeTracker.Clear();
@@ -166,7 +164,7 @@ public class RetentionSchema1003aMigrationTests
         await context.SaveChangesAsync();
         reloaded = await context.Stores.AsNoTracking().SingleAsync(s => s.Id == storeId);
         Assert.False(reloaded.LegalHold);
-        Assert.Equal(LegalHoldReasonCode.Litigation, reloaded.LegalHoldReasonCode); // Set* kept
+        Assert.Equal(LegalHoldReasonCode.Litigation, reloaded.LegalHoldReasonCode);
         Assert.Equal(setBy1, reloaded.LegalHoldSetBy);
         Assert.Equal(clearedBy, reloaded.LegalHoldClearedBy);
         Assert.Equal("dispute-resolved", reloaded.LegalHoldClearReason);
@@ -201,8 +199,6 @@ public class RetentionSchema1003aMigrationTests
     [Fact]
     public async Task Owner_Truncate_AppendOnlyAndFiscalArchive_IsBlockedByTrigger()
     {
-        // #1003b: BEFORE TRUNCATE fires for the table owner too (unless session_replication_role
-        // = replica). Test reset uses replica; this proves the guard still exists for origin.
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
         foreach (var table in new[]

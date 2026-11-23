@@ -9,11 +9,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Rate limiting on the remaining anonymous surfaces (task-issue-9):
-/// the antiforgery token GET, staff refresh/logout, the customer
-/// refresh/logout and the anonymous MercadoPago OAuth callback.
-/// </summary>
 public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<AnonymousSurfaceRateLimitTests>>, IAsyncLifetime
 {
     private const string AntiforgeryHeader = "X-CSRF-TOKEN";
@@ -22,15 +17,9 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     private readonly WebApplicationFactory<Program> _factory;
     private HttpClient _client = null!;
 
-    // The shared LoginPolicy budget is overridden to 2 so the third request
-    // from the same partition is limited.
     private const int LoginPermitLimit = 2;
-    // Antiforgery is tightened here (the production default is 60/60s); 6 leaves room
-    // for the multi-request scenarios while the limit test still trips cheaply.
     private const int AntiforgeryPermitLimit = 6;
 
-    // Session bootstrap (refresh) has its own budget since
-    // bug-storefront-session-budgets-lockout: page loads must not spend the Login one.
     private const int SessionRefreshPermitLimit = 2;
 
     public AnonymousSurfaceRateLimitTests(PostgreSqlDatabaseFixture<AnonymousSurfaceRateLimitTests> fixture)
@@ -49,14 +38,10 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
                         ["RateLimiting:SessionRefresh:WindowSeconds"] = "60",
                         ["RateLimiting:Antiforgery:PermitLimit"] = AntiforgeryPermitLimit.ToString(),
                         ["RateLimiting:Antiforgery:WindowSeconds"] = "60",
-                        // OAuth callback rides PublicReadPolicy; tighten it too so
-                        // the test does not need 100 calls to trip the limiter.
                         ["RateLimiting:PublicRead:PermitLimit"] = AntiforgeryPermitLimit.ToString(),
                         ["RateLimiting:PublicRead:WindowSeconds"] = "60",
-                        // OAuth callback redirects need targets in Testing
                         ["MercadoPagoApplication:OAuthFailureRedirectUri"] = "http://localhost:8080/oauth/failure",
                         ["MercadoPagoApplication:OAuthSuccessRedirectUri"] = "http://localhost:8080/oauth/success",
-                        // tests run over plain HTTP; see AccountControllerTests
                         ["Antiforgery:CookieSecurePolicy"] = "SameAsRequest"
                     });
                 });
@@ -65,7 +50,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
 
     public async Task InitializeAsync()
     {
-        // The OAuth callback redirects; don't follow into SPA fallback 404s.
         _client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await _fixture.ResetDatabaseAsync();
     }
@@ -101,9 +85,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task AntiforgeryToken_NormalUsage_StaysWellUnderLimit_AndNoStoreHeader()
     {
-        // A normal WASM hard load fetches exactly one token (plus one per mutation);
-        // the production budget is 60 per minute per IP since
-        // bug-storefront-session-budgets-lockout.
         for (var i = 0; i < 3; i++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, "/api/account/antiforgery/token");
@@ -119,7 +100,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task AuthRefresh_RateLimit_Returns429()
     {
-        // The staff session bootstrap rides SessionRefreshPolicy, not LoginPolicy.
         HttpResponseMessage? limited = null;
 
         for (var i = 0; i <= SessionRefreshPermitLimit; i++)
@@ -146,8 +126,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task CustomerRefresh_RateLimit_Returns429()
     {
-        // Session bootstrap has its own budget (bug-storefront-session-budgets-lockout):
-        // exhausting it must not touch the Login credential window.
         HttpResponseMessage? limited = null;
 
         for (var i = 0; i <= SessionRefreshPermitLimit; i++)
@@ -163,9 +141,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task CustomerRefresh_NormalUsage_PassesWellUnderLimit()
     {
-        // The silent-refresh flow issues at most one refresh per access-token
-        // lifetime per session (2h default); a few invalid-token attempts from
-        // one IP must all be answered (401) instead of 429.
         for (var i = 0; i < SessionRefreshPermitLimit; i++)
         {
             var response = await SendWithAntiforgeryAsync("/api/account/refresh", new CustomerRefreshRequest { RefreshToken = $"invalid-{i}" }, "203.0.113.115");
@@ -177,10 +152,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task LoginAfterRefreshBudgetExhausted_IsStillProcessed()
     {
-        // Regression for bug-storefront-session-budgets-lockout: browsing (each hard
-        // load is one refresh) used to drain the Login window and lock the shopper out
-        // of signing in. Exhaust the refresh budget, then the login endpoint must still
-        // process the request (401 invalid credentials, not 429).
         const string ip = "203.0.113.116";
         for (var i = 0; i <= SessionRefreshPermitLimit; i++)
         {
@@ -200,8 +171,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task RefreshAfterLoginBudgetExhausted_IsStillProcessed()
     {
-        // The reverse direction: exhausting the credential window (2 attempts here)
-        // must not break the session bootstrap of an already signed-in shopper.
         const string ip = "203.0.113.117";
         for (var i = 0; i <= LoginPermitLimit; i++)
         {
@@ -225,7 +194,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
 
         for (var i = 0; i <= AntiforgeryPermitLimit; i++)
         {
-            // PublicReadPolicy override (3 permits) keeps the test cheap.
             var response = await _client.GetAsync("/api/stores/settings/mercadopago/oauth/callback?state=not-a-guid");
             if (i < AntiforgeryPermitLimit)
                 Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
@@ -248,8 +216,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
         return await _client.SendAsync(request);
     }
 
-    // Each rate-limit counting test uses its own client IP: refresh and logout
-    // have their own policies, so a shared IP would couple the tests.
     private async Task<HttpResponseMessage> SendWithAntiforgeryAsync(string url, object payload, string clientIp)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
@@ -264,7 +230,6 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     private async Task<string> GetAntiforgeryTokenAsync(string? clientIp = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/account/antiforgery/token");
-        // Same partition as the mutation: a browser sends every request from one IP.
         if (clientIp != null)
             request.Headers.Add("X-Forwarded-For", clientIp);
         var response = await _client.SendAsync(request);

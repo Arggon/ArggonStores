@@ -2,7 +2,6 @@ using ArggonStores.Shared.Billing;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>B1: the scoped WASM cache must not keep store A's CUIT/DNI after logout or a store switch.</summary>
 public class ReceptorBillingStateTest
 {
     [Fact]

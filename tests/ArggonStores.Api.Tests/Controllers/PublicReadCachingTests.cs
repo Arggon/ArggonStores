@@ -10,17 +10,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Integration tests for the anonymous public read cache (spec
-/// storefront-public-read-hardening): [ResponseCache] headers on 200s,
-/// a server-side OutputCache that only stores 200 responses, and
-/// per-subdomain cache keys so no store receives another store's data.
-///
-/// The "served without querying again" scenarios count calls to
-/// <c>IStoreService</c> / <c>IStorefrontProductService</c>: on an OutputCache
-/// hit the request never reaches the controller, so both counters must stay
-/// flat; on any miss (including 404s) the store lookup re-executes.
-/// </summary>
 public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<PublicReadCachingTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<PublicReadCachingTests> _fixture;
@@ -57,8 +46,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        // These tests assert caching behavior, not 429s: raise
-                        // the shared public read budget above any burst here.
                         ["RateLimiting:PublicRead:PermitLimit"] = "1000",
                         ["RateLimiting:PublicRead:WindowSeconds"] = "60"
                     });
@@ -66,11 +53,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
 
                 builder.ConfigureServices(services =>
                 {
-                    // Counters live on the test instance; services are scoped
-                    // (one decorator instance per request) but share them.
-                    // The last IStoreService/IStorefrontProductService
-                    // registration wins, mirroring the repository
-                    // re-registration in IntegrationTestFactory.
                     services.AddScoped<StoreService>();
                     services.AddScoped<IStoreService>(sp =>
                         new CountingStoreService(sp.GetRequiredService<StoreService>(), _storeQueryCounter));
@@ -110,10 +92,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
         Assert.All(responses, response =>
         {
             Assert.True(response.Headers.Contains("Cache-Control"), "200 must carry Cache-Control");
-            // [ResponseCache(Duration=60)] with Location.Any (default) emits
-            // "public, max-age=60" — RFC 9111 allows optional whitespace after
-            // the directive comma, so compare whitespace-insensitively against
-            // the canonical directive list.
             var cacheControl = string.Join(", ", response.Headers.GetValues("Cache-Control"));
             Assert.Equal(ExpectedCacheControl, cacheControl.Replace(" ", string.Empty));
         });
@@ -137,8 +115,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
         Assert.NotNull(categories);
         Assert.Equal(new[] { "Cache Dairy" }, categories!.Select(c => c.Name).ToArray());
 
-        // The second response came from the cache: neither the store
-        // resolution nor the catalog query ran again.
         Assert.Equal(storeCallsAfterFirst, _storeQueryCounter.Calls);
         Assert.Equal(catalogCallsAfterFirst, _catalogQueryCounter.Calls);
     }
@@ -212,8 +188,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
         Assert.Equal(HttpStatusCode.NotFound, first.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, second.StatusCode);
 
-        // Both 404s executed the store lookup again — an error response was
-        // never stored in the cache (spec: error responses are not cached).
         Assert.Equal(2, _storeQueryCounter.Calls);
 
         var valid = await _client.GetAsync($"/api/storefront/products?subdomain={StoreASubdomain}");
@@ -233,8 +207,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
         Assert.Equal(HttpStatusCode.BadRequest, first.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, second.StatusCode);
 
-        // The malformed request short-circuits before any store/catalog
-        // query — nothing was cached on the 400 path.
         Assert.Equal(0, _storeQueryCounter.Calls);
         Assert.Equal(0, _catalogQueryCounter.Calls);
 
@@ -266,7 +238,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
 
         var secondCategoriesA = await secondA.Content.ReadFromJsonAsync<List<StorefrontCategoryDto>>(JsonOptions);
 
-        // Cache hit for store A must replay A's payload, never B's.
         Assert.Equal(new[] { "Cache Dairy" }, secondCategoriesA!.Select(c => c.Name).ToArray());
         Assert.Equal(2, _storeQueryCounter.Calls);
         Assert.Equal(2, _catalogQueryCounter.Calls);
@@ -292,7 +263,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
 
         var secondStoreA = await secondA.Content.ReadFromJsonAsync<PublicStoreDto>(JsonOptions);
 
-        // Cache hit for store A must replay A's payload, never B's.
         Assert.Equal(StoreAName, secondStoreA!.Name);
         Assert.Equal(2, _storeQueryCounter.Calls);
     }
@@ -300,10 +270,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
     [Fact]
     public async Task GetProducts_ErrorResponses_DoNotCarryCacheableCacheControl()
     {
-        // The ResponseCache profile stamps headers in an action filter, before
-        // the status exists; CacheSuccessfulResponsesOnly must rewrite them so
-        // shared caches never pin an error response (spec: only 200 responses
-        // carry cache headers).
         var notFound = await _client.GetAsync("/api/storefront/products?subdomain=does-not-exist");
         Assert.Equal(HttpStatusCode.NotFound, notFound.StatusCode);
         Assert.Equal("no-store", string.Join(", ", notFound.Headers.GetValues("Cache-Control")).Replace(" ", ""));
@@ -315,7 +281,6 @@ public class PublicReadCachingTests : IClassFixture<PostgreSqlDatabaseFixture<Pu
 
     private async Task SeedTestDataAsync()
     {
-        // Two stores with deliberately disjoint, distinguishable payloads.
         var builder = new TestDataBuilder()
             .WithStore(StoreAId, StoreAName, "1 Cache Ave", StoreASubdomain)
             .WithCategory(StoreACategoryId, "Cache Dairy")

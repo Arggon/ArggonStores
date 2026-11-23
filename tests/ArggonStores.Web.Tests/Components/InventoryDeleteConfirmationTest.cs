@@ -6,8 +6,6 @@ public class InventoryDeleteConfirmationTest : BunitContext
 {
     public InventoryDeleteConfirmationTest()
     {
-        // ModalDialog imports ./js/modalDialog.js on open (trap/scroll-lock/
-        // focus protocol); Loose mode lets the dynamic import no-op under bUnit.
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
@@ -65,11 +63,6 @@ public class InventoryDeleteConfirmationTest : BunitContext
         Assert.True(closed);
     }
 
-    // --- Dialog semantics (composition of UI/ModalDialog) ---------------------
-    // The full ARIA APG contract (trap, focus move-in/restore, scroll lock,
-    // document-level Escape) lives in ModalDialogTest; these pin the composition.
-    // The surface has no title element, so its accessible name comes from
-    // ModalDialog's Label.
 
     [Fact]
     public void Shown_RendersDialogSemantics_NamedByLabel()

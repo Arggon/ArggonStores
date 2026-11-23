@@ -9,17 +9,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Repositories;
 
-/// <summary>
-/// Unit tests for the rotation-chain walk in
-/// <see cref="RefreshTokenRepository.RevokeAllForCustomerExceptFamilyAsync"/>
-/// (openspec add-customer-checkout-profile, change-password family-except
-/// revocation). A family is the chain linked by <c>ReplacedByTokenHash</c>:
-/// the kept token's descendants are found walking forward, its ancestors
-/// backward. Sibling chains of the same customer must be revoked, other
-/// customers untouched, and corrupt chain data (cycles) must not hang.
-/// The repository is exercised over an in-memory async query provider so the
-/// LINQ-to-objects walk runs without a database.
-/// </summary>
 public class RefreshTokenRepositoryFamilyTests
 {
     private const string KeepRaw = "keep-token";
@@ -55,14 +44,12 @@ public class RefreshTokenRepositoryFamilyTests
     [Fact]
     public async Task MultiGenerationChain_Survives_AndSiblingChainIsRevoked()
     {
-        // Kept chain: grandparent → parent → keep → child (two generations each way).
         var grandparent = Token("gp-hash", CustomerId, replacedBy: "parent-hash");
         var parent = Token("parent-hash", CustomerId, replacedBy: HashOf(KeepRaw));
         var keep = Token(HashOf(KeepRaw), CustomerId, replacedBy: "child-hash");
         var child = Token("child-hash", CustomerId, replacedBy: "grandchild-hash");
         var grandchild = Token("grandchild-hash", CustomerId);
 
-        // Sibling chain for the same customer: another logged-in device/session.
         var siblingRoot = Token("sib-hash", CustomerId, replacedBy: "sib2-hash");
         var siblingChild = Token("sib2-hash", CustomerId);
 
@@ -72,9 +59,7 @@ public class RefreshTokenRepositoryFamilyTests
 
         await repository.RevokeAllForCustomerExceptFamilyAsync(CustomerId, HashOf(KeepRaw));
 
-        // The whole kept chain — ancestors and descendants — stays alive.
         Assert.All(new[] { grandparent, parent, keep, child, grandchild }, t => Assert.Null(t.RevokedAt));
-        // The sibling family is fully revoked.
         Assert.All(new[] { siblingRoot, siblingChild }, t => Assert.NotNull(t.RevokedAt));
         Assert.Equal(5, backing.Count(t => t.RevokedAt is null));
     }
@@ -82,9 +67,6 @@ public class RefreshTokenRepositoryFamilyTests
     [Fact]
     public async Task DisjointFamily_WithNoBackLink_IsRevoked()
     {
-        // A rotated-then-abandoned chain that never re-links into the kept chain
-        // (e.g. the browser lost its cookie mid-rotation) must be revoked even
-        // though it shares the customer.
         var keep = Token(HashOf(KeepRaw), CustomerId, replacedBy: "keep-child-hash");
         var keepChild = Token("keep-child-hash", CustomerId);
         var orphanRoot = Token("orphan-hash", CustomerId, replacedBy: "orphan2-hash");
@@ -131,10 +113,6 @@ public class RefreshTokenRepositoryFamilyTests
     [Fact]
     public async Task CycleInChain_DoesNotLoopForever()
     {
-        // Corrupt data: the kept token's rotation points back to itself through a
-        // two-node cycle. The forward walk's visited-set and the backward fixpoint
-        // loop must both terminate, keeping the cycle members alive (they are part
-        // of the kept family) and not throwing.
         var keep = Token(HashOf(KeepRaw), CustomerId, replacedBy: "cycle-a-hash");
         var cycleA = Token("cycle-a-hash", CustomerId, replacedBy: "cycle-b-hash");
         var cycleB = Token("cycle-b-hash", CustomerId, replacedBy: HashOf(KeepRaw));
@@ -151,8 +129,6 @@ public class RefreshTokenRepositoryFamilyTests
     [Fact]
     public async Task UnknownKeepHash_RevokesEverything_ForThatCustomer()
     {
-        // Defensive: a keep hash that matches nothing revokes the customer's
-        // active tokens instead of silently keeping them all.
         var keep = Token(HashOf(KeepRaw), CustomerId);
         var other = Token("other-hash", CustomerId);
 
@@ -166,8 +142,6 @@ public class RefreshTokenRepositoryFamilyTests
     [Fact]
     public async Task AncestorsAreKept_EvenWhenChainIsInterleavedInStorage()
     {
-        // The backward walk must resolve ancestors regardless of the order rows
-        // come back from the database (they arrive newest-first here).
         var parent = Token("parent-hash", CustomerId, replacedBy: HashOf(KeepRaw));
         var keep = Token(HashOf(KeepRaw), CustomerId, replacedBy: "child-hash");
         var child = Token("child-hash", CustomerId);
@@ -179,7 +153,6 @@ public class RefreshTokenRepositoryFamilyTests
         Assert.All(new[] { parent, keep, child }, t => Assert.Null(t.RevokedAt));
     }
 
-    // ── In-memory DbSet mock (EF Core async query provider over a List<T>) ────
 
     private static class DbSetMock
     {

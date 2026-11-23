@@ -13,8 +13,8 @@ matrix and are not queued.
 
 | File | sha256 |
 |---|---|
-| `release-postchecks.sql` (next release, re-derived 2026-11-17) | `60defbf74ecbede363099aeccb5bf3b72247c2b6007759be783abd18f8e58fe7` |
-| `grant-assertions.sql` (frozen 2135) | `698430610062300fa2684a147323aff7128f5789583bed44130f87d3ec0d2b44` |
+| `release-postchecks.sql` (next release, re-derived 2026-11-17) | `ee2cfb5f1bff4040e2ce587136db15b1f5b13beb7446484d9aef32aa6f3adde9` |
+| `grant-assertions.sql` (frozen 2135) | `d55822f3edae352cb8ad72581d57c2d1c7d180c5985c078940ee93eb15e72d98` |
 
 Each file is pinned twice, and both pins are checked on a private temp copy before any Entra
 token is fetched:

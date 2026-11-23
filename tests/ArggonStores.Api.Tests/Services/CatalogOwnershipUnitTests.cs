@@ -11,12 +11,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Issue #729: only the store that owns a catalog product or category may edit or
-/// delete it. An existing row owned by another store, by the Platform or with an
-/// unknown owner type throws <see cref="CatalogOwnershipException"/> (403); a missing
-/// id still returns null/false (404).
-/// </summary>
 public class CatalogOwnershipUnitTests
 {
     private static readonly Guid StoreA = Guid.NewGuid();
@@ -118,7 +112,6 @@ public class CatalogOwnershipUnitTests
     [Fact]
     public async Task UpdateAndDeleteProduct_ExistingWithoutStoreId_ThrowsOwnership()
     {
-        // Existing product + no caller store is a 403, not a 404.
         var product = NewProduct(owner: StoreA);
         var (service, _, unitOfWork) = CreateProductService(product, StoreA);
 
@@ -163,7 +156,6 @@ public class CatalogOwnershipUnitTests
     [Fact]
     public async Task UpdateAndDeleteProduct_OwnerWithOnlyInactiveLink_ThrowsOwnership()
     {
-        // Inactive StoreProducts links are not linkers (same rule as the backfill).
         var product = NewProduct(owner: StoreA);
         var (service, _, unitOfWork) = CreateProductService(product, linkedStores: [], inactiveLinks: [StoreA]);
 
@@ -233,7 +225,6 @@ public class CatalogOwnershipUnitTests
             new Mock<IStoreProductPriceResolver>().Object,
             new Mock<IStockVersionService>().Object);
 
-        // The read-back after save is not mocked; ownership is decided before it.
         await Record.ExceptionAsync(() => service.CreateAsync(new CreateProductRequest
         {
             Barcode = "7790000000002",

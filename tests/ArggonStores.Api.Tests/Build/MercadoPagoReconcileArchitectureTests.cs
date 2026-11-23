@@ -1,6 +1,5 @@
 namespace ArggonStores.Tests.Build;
 
-/// <summary>#748 / ADR-0008: reconcile pay path must not elevate or bypass tenant filters.</summary>
 public class MercadoPagoReconcileArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -22,9 +21,8 @@ public class MercadoPagoReconcileArchitectureTests
         var path = Path.Combine(RepoRoot, "src/api/ArggonStores.Api/Services/MercadoPagoOrderReconcileService.cs");
         Assert.True(File.Exists(path), path);
         var text = File.ReadAllText(path);
-        Assert.Contains("mp-order-reconcile-candidate-sweep", text, StringComparison.Ordinal);
+        Assert.Contains("CandidatesFound", text, StringComparison.Ordinal);
         Assert.DoesNotContain("IgnoreQueryFilters", text, StringComparison.Ordinal);
-        // Pay path is in the reconciler; hosted service must not call UpdatePaymentStatusAsync.
         Assert.DoesNotContain("UpdatePaymentStatusAsync", text, StringComparison.Ordinal);
     }
 
