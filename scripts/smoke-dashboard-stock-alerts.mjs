@@ -70,7 +70,7 @@ async function launchChromium() {
     return chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH });
   }
   try {
-    return await chromium.launch({ headless: true }); 
+    return await chromium.launch({ headless: true });
   } catch (err) {
 
     const cache = path.join(os.homedir(), ".cache/ms-playwright");
@@ -118,7 +118,7 @@ async function seedAndVerify() {
 
 
   const shift = await api.get("/api/cash/current-shift", { headers: auth });
-  if (shift.status() === 204 || shift.status() === 404) { 
+  if (shift.status() === 204 || shift.status() === 404) {
     await expectOk(
       await api.post("/api/cash/start-shift", { headers: auth, data: { openingBalance: 0 } }),
       "POST /api/cash/start-shift",

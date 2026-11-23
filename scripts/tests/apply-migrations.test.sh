@@ -26,7 +26,7 @@ ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fail=0; pass=0
 OID="11111111-2222-3333-4444-555555555555"
-MARK="TOKxSECRETxMARK"   
+MARK="TOKxSECRETxMARK"
 payload="$(printf '{"oid":"%s","aud":"https://ossrdbms-aad.database.windows.net"}' "$OID" | base64 | tr -d '=\n' | tr '/+' '_-')"
 TOKEN="eyJhbGciOiJSUzI1NiJ9.${payload}.${MARK}"
 
@@ -104,12 +104,12 @@ fi
 exit 0
 SH
 
-printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__(db_(automigrate|seeddata)|pos_origin|cors-additional-origins|api-custom-domain|api-custom-domain-certificate|api-public-host|mercadopago_redirect_uri|billing_public_app_base_url)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"   
+printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__(db_(automigrate|seeddata)|pos_origin|cors-additional-origins|api-custom-domain|api-custom-domain-certificate|api-public-host|mercadopago_redirect_uri|billing_public_app_base_url)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"
 chmod +x "$T/bin/"*
 
 ok() { pass=$((pass+1)); echo "ok   $1"; }
 ko() { fail=$((fail+1)); echo "FAIL $1"; sed "s/$MARK/<TOKEN>/g; s/^/     /" "$T/out"; }
-check() { 
+check() {
   local good=1
   [ "$2" = "$3" ] || good=0
   [ -z "${4:-}" ] || grep -qE -- "$4" "$T/out" || good=0
@@ -255,7 +255,7 @@ $LAST (Applied)"
 
 
 
-SWAH=lively-rock-0b3899b0f.7.azurestaticapps.net   
+SWAH=lively-rock-0b3899b0f.7.azurestaticapps.net
 
 
 

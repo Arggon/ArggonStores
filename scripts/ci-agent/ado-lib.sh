@@ -2,7 +2,7 @@
 
 
 ADO_ORG="${ADO_ORG:-https://dev.azure.com/ArggonStores}"
-ADO_CURL="${ADO_CURL:-curl}"   
+ADO_CURL="${ADO_CURL:-curl}"
 
 ado_get() {
   [ -n "${AZP_TOKEN:-}" ] || { echo "ERROR: AZP_TOKEN not set (load .env first)" >&2; return 1; }

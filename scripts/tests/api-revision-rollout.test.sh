@@ -192,7 +192,7 @@ chmod +x "$T/bin/"*
 
 ok() { pass=$((pass+1)); echo "ok   $1"; }
 ko() { fail=$((fail+1)); echo "FAIL $1"; sed 's/^/     /' "$T/out"; }
-check() { 
+check() {
   local good=1
   [ "$2" = "$3" ] || good=0
   [ -z "${4:-}" ] || grep -qE -- "$4" "$T/out" || good=0
@@ -293,11 +293,11 @@ RHB="$ROOT/docs/runbooks/api-revision-rollout-dev-rehearsal.md"
 tr -d '\r' < "$RHB" | sed -n "/<<'WRAP'\$/,/^WRAP\$/p" | sed '1d;$d' > "$T/az-nodeact"; chmod +x "$T/az-nodeact"
 mkdir -p "$T/bin-real"; printf '#!/usr/bin/env bash\necho "REAL $*" >> "%s/wraplog"\n' "$T" > "$T/bin-real/az"; chmod +x "$T/bin-real/az"
 wr() { : > "$T/wraplog"; PATH="$T/bin-real:/usr/bin:/bin" bash "$T/az-nodeact" "$@" 2>"$T/wraperr"; echo $?; }
-wrefuses() { 
+wrefuses() {
   local desc="$1"; shift
   [ -s "$T/az-nodeact" ] && [ "$(wr "$@")" = 97 ] && [ ! -s "$T/wraplog" ] && ok "rehearsal 7d wrapper refuses: $desc" || ko "rehearsal 7d wrapper refuses: $desc"
 }
-wallows() { 
+wallows() {
   local desc="$1"; shift
   [ "$(wr "$@")" = 0 ] && [ -s "$T/wraplog" ] && ok "rehearsal 7d wrapper allows: $desc" || ko "rehearsal 7d wrapper allows: $desc"
 }
@@ -485,7 +485,7 @@ wrefuses "Login with rehearsal -g (case-insensitive cmd)" Login -g "$RR"
 wrefuses "REST --url prod (case-insensitive rest token)" REST --method get --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api"
 wallows "REST --url rehearsal RG (mixed-case allowed read)" REST --method get --url "$GOOD"
 wallows "Containerapp show mixed-case allowed read" Containerapp show -g "$RR" -n api --query id -o tsv
-wdeact() { 
+wdeact() {
   local desc="$1"; shift
   [ "$(wr "$@")" = 1 ] && [ ! -s "$T/wraplog" ] && grep -q 'deactivate withheld' "$T/wraperr" \
     && ok "rehearsal 7d wrapper withholds deactivate: $desc" || ko "rehearsal 7d wrapper withholds deactivate: $desc"

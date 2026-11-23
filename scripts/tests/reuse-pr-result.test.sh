@@ -27,8 +27,8 @@ repo="$tmp/repo"; mkdir -p "$repo" "$tmp/bin"
 ) >/dev/null 2>&1
 G() { git -C "$repo" "$@"; }
 PRHEAD="$(G rev-parse pr)"
-TESTED="$(G commit-tree "$(G rev-parse 'HEAD^{tree}')" -p HEAD^1 -p "$PRHEAD" -m tested)"   
-OTHER="$(G commit-tree "$(G rev-parse 'HEAD^1^{tree}')" -p HEAD^1 -m other)"               
+TESTED="$(G commit-tree "$(G rev-parse 'HEAD^{tree}')" -p HEAD^1 -p "$PRHEAD" -m tested)"
+OTHER="$(G commit-tree "$(G rev-parse 'HEAD^1^{tree}')" -p HEAD^1 -m other)"
 G update-ref refs/keep/tested "$TESTED"; G update-ref refs/keep/other "$OTHER"
 SQUASH="$(G commit-tree "$(G rev-parse 'HEAD^{tree}')" -p HEAD^1 -m squash)"
 G update-ref refs/keep/squash "$SQUASH"
@@ -52,7 +52,7 @@ export SYSTEM_ACCESSTOKEN="$TOKEN" SYSTEM_COLLECTIONURI=https://dev.azure.com/o/
 : >"$CURL_LOG"
 
 TREE="$(G rev-parse 'HEAD^{tree}')"; OTREE="$(G rev-parse 'HEAD^1^{tree}')"
-b() { 
+b() {
   printf '{"id":%s,"result":"%s","sourceVersion":"%s","tags":%s,"triggerInfo":{"pr.sourceSha":"%s","pr.isFork":"%s"},"parameters":"{\\"system.pullRequest.targetBranch\\":\\"%s\\"}"}' "$1" "$2" "$3" "${TAGS:-[\"tested-tree-$TREE\"]}" "$4" "${FORK:-False}" "$5"; }
 list() { local IFS=,; printf '{"value":[%s]}' "$*"; }
 step() { printf '{"type":"Task","name":"%s","result":"%s"}' "$1" "$2"; }

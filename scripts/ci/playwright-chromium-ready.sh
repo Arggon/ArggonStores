@@ -16,7 +16,7 @@
 
 
 set -uo pipefail
-LDD="${PW_READY_LDD:-ldd}"   
+LDD="${PW_READY_LDD:-ldd}"
 usage() { echo "usage: $0 [--verify-libs] BROWSERS_JSON BROWSERS_PATH" >&2; exit 2; }
 VERIFY=0; pos=()
 for a in "$@"; do

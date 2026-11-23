@@ -319,7 +319,7 @@
             _drawerInterop ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
             if (_disposed)
             {
-                return; 
+                return;
             }
             await _drawerInterop.InvokeVoidAsync("activateDialog", _drawerRef);
             _drawerActivated = true;

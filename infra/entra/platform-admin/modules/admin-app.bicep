@@ -44,10 +44,10 @@ resource adminApp 'Microsoft.Graph/applications@v1.0' = {
   uniqueName: appUniqueName
   displayName: appDisplayName
   description: 'Dedicated single-tenant PlatformAdmin audience (#1093 S2 / ADR-0010 F1 F12). Authz = groups claim (F3). F13: no admin refresh token.'
-  signInAudience: 'AzureADMyOrg' 
+  signInAudience: 'AzureADMyOrg'
   isFallbackPublicClient: false
 
-  groupMembershipClaims: 'ApplicationGroup' 
+  groupMembershipClaims: 'ApplicationGroup'
   identifierUris: [
     identifierUri
   ]

@@ -150,7 +150,7 @@ DECLARE
     v_ci text := coalesce(pg_catalog.current_setting('arggon.check_ci', true), '');
     v_migrator text := coalesce(pg_catalog.current_setting('arggon.check_migrator', true), '');
     v_app_oid oid;
-    v_exempt oid;  
+    v_exempt oid;
     v_app_member text := coalesce(pg_catalog.current_setting('arggon.check_app_member_execute', true), '');
     v_admin text := coalesce(pg_catalog.current_setting('arggon.check_admin_set_role', true), '');
     v_admin_matched text[];
@@ -1345,9 +1345,9 @@ BEGIN
             WHERE tg.tgrelid = format('public.%I', t.tbl)::regclass
               AND NOT tg.tgisinternal
               AND tg.tgenabled IN ('O', 'A')
-              AND (tg.tgtype & 2) = 2    
-              AND (tg.tgtype & 16) = 16  
-              AND (tg.tgtype & 1) = 1    
+              AND (tg.tgtype & 2) = 2
+              AND (tg.tgtype & 16) = 16
+              AND (tg.tgtype & 1) = 1
               AND p.pronamespace = 'public'::regnamespace
               AND p.proname = 'platform_subscription_attempt_block_update'
         )
@@ -1368,8 +1368,8 @@ BEGIN
             WHERE tg.tgrelid = format('public.%I', t.tbl)::regclass
               AND NOT tg.tgisinternal
               AND tg.tgenabled IN ('O', 'A')
-              AND (tg.tgtype & 2) = 2    
-              AND (tg.tgtype & 32) = 32 
+              AND (tg.tgtype & 2) = 2
+              AND (tg.tgtype & 32) = 32
               AND p.pronamespace = 'public'::regnamespace
               AND p.proname = 'platform_subscription_attempt_block_truncate'
         )
@@ -1396,9 +1396,9 @@ BEGIN
             WHERE tg.tgrelid = format('public.%I', t.tbl)::regclass
               AND NOT tg.tgisinternal
               AND tg.tgenabled IN ('O', 'A')
-              AND (tg.tgtype & 2) = 2   
-              AND (tg.tgtype & 4) = 4   
-              AND (tg.tgtype & 1) = 1   
+              AND (tg.tgtype & 2) = 2
+              AND (tg.tgtype & 4) = 4
+              AND (tg.tgtype & 1) = 1
               AND p.pronamespace = 'public'::regnamespace
               AND p.proname = 'platform_subscription_attempt_force_created_xact_id'
         )
@@ -1422,9 +1422,9 @@ BEGIN
             WHERE tg.tgrelid = format('public.%I', t.tbl)::regclass
               AND NOT tg.tgisinternal
               AND tg.tgenabled IN ('O', 'A')
-              AND (tg.tgtype & 2) = 2   
-              AND (tg.tgtype & 4) = 4   
-              AND (tg.tgtype & 1) = 1   
+              AND (tg.tgtype & 2) = 2
+              AND (tg.tgtype & 4) = 4
+              AND (tg.tgtype & 1) = 1
               AND p.pronamespace = 'public'::regnamespace
               AND p.proname = 'SubscriptionConstanciaRetentionEvents_guard'
         )
@@ -1437,10 +1437,10 @@ BEGIN
            WHERE tg.tgrelid = 'public."SubscriptionConstanciaRetentionEvents"'::regclass
              AND NOT tg.tgisinternal
              AND tg.tgenabled IN ('O', 'A')
-             AND (tg.tgtype & 2) = 2    
-             AND (tg.tgtype & 8) = 8    
-             AND (tg.tgtype & 16) = 16  
-             AND (tg.tgtype & 1) = 1    
+             AND (tg.tgtype & 2) = 2
+             AND (tg.tgtype & 8) = 8
+             AND (tg.tgtype & 16) = 16
+             AND (tg.tgtype & 1) = 1
              AND p.pronamespace = 'public'::regnamespace
              AND p.proname = 'SubscriptionConstanciaRetentionEvents_guard'
        ) THEN

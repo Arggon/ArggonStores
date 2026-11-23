@@ -7,7 +7,7 @@ set -euo pipefail
 D="$(cd "$(dirname "$0")" && pwd)"
 . "$D/ado-lib.sh"
 ENV_FILE="${ENV_FILE:-$D/.env}"
-IMAGE="${IMAGE:-ado-agent-arggon:1}"   
+IMAGE="${IMAGE:-ado-agent-arggon:1}"
 
 SOCK="${SOCK:-/tmp/docker.sock}"
 [ ! -S "$SOCK" ] && [ -S /var/run/docker.sock ] && SOCK=/var/run/docker.sock

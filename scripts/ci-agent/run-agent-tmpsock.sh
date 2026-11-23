@@ -9,8 +9,8 @@
 set -euo pipefail
 D="$(cd "$(dirname "$0")" && pwd)"
 . "$D/ado-lib.sh"
-SHM_SIZE="${SHM_SIZE:-1g}"   
-MSBUILD_MAXCPU="${MSBUILD_MAXCPU-2}"   
+SHM_SIZE="${SHM_SIZE:-1g}"
+MSBUILD_MAXCPU="${MSBUILD_MAXCPU-2}"
 OOM_SCORE_ADJ="${OOM_SCORE_ADJ:--500}"
 AGENT_MEMORY="${AGENT_MEMORY:-8g}"; AGENT_MEMORY_SWAP="${AGENT_MEMORY_SWAP:-8g}"
 bad() { echo "ERROR: $1" >&2; exit 2; }

@@ -25,8 +25,8 @@ DECLARE
   c_head CONSTANT text := '20261103180000_AddPaymentTransactionStoreIdFillTrigger1036';
   c_trg  CONSTANT name := 'trg_payment_transactions_fill_store_id_1036';
   c_fn   CONSTANT name := 'payment_transactions_fill_store_id_1036';
-  c_body_md5_lf   CONSTANT text := 'fc04e2883ad2b37b6723cfa91a2ee77d';  
-  c_body_md5_crlf CONSTANT text := '0ddf983da9e77b987039e03ca5111c80';  
+  c_body_md5_lf   CONSTANT text := 'fc04e2883ad2b37b6723cfa91a2ee77d';
+  c_body_md5_crlf CONSTANT text := '0ddf983da9e77b987039e03ca5111c80';
   n bigint;
   mig text := pg_catalog.current_setting('w3t.migrator');
   v_tbl regclass; v_fn regprocedure; v_head text; v_rows bigint; r record;

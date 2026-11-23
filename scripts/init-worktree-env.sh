@@ -13,7 +13,7 @@ ENV_FILE="$PROJECT_ROOT/.env"
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
-NC='\033[0m' 
+NC='\033[0m'
 
 echo "Detecting worktree..."
 
@@ -41,9 +41,9 @@ WEB_PORT=$((18080 + HASH_MOD))
 check_port() {
     local port=$1
     if ss -tuln 2>/dev/null | grep -q ":$port "; then
-        return 1  
+        return 1
     fi
-    return 0  
+    return 0
 }
 
 

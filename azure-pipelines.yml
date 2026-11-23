@@ -570,7 +570,7 @@ stages:
             trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"
             dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --logger "trx;LogFileName=$trx/api.trx"
             dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --logger "trx;LogFileName=$trx/web.trx"
-          displayName: Test  
+          displayName: Test
           retryCountOnTaskFailure: 1
 
 
@@ -730,7 +730,7 @@ stages:
         - bash: |
             set -euo pipefail
             find tests -type d -name TestResults -prune -exec rm -rf {} +
-            trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"   
+            trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"
 
 
 
@@ -746,7 +746,7 @@ stages:
               scripts/ci/playwright-chromium-ready.sh --verify-libs "$1/.playwright/package/browsers.json" "$PLAYWRIGHT_BROWSERS_PATH" >/dev/null 2>&1 \
                 || pwsh "$1/playwright.ps1" install-deps chromium
               exec dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$2/e2e.trx"' _ "$pw" "$trx"
-          displayName: Run E2E tests  
+          displayName: Run E2E tests
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))

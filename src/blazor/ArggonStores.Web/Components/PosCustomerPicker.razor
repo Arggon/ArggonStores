@@ -152,7 +152,7 @@
     private void OnKeyDown(KeyboardEventArgs e)
     {
         preventKey = e.Key is "ArrowDown" or "ArrowUp" or "Enter";
-        var max = results.Count; 
+        var max = results.Count;
         switch (e.Key)
         {
             case "ArrowDown": highlighted = Math.Min(highlighted + 1, max); break;

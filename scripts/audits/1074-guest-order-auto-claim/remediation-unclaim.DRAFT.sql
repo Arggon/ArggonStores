@@ -19,19 +19,3 @@
 DO $$ BEGIN
   RAISE EXCEPTION 'remediation-unclaim.DRAFT.sql blocked: no Gonzalo approval guard cleared';
 END $$;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

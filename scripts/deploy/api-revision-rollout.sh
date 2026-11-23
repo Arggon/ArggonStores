@@ -100,7 +100,7 @@ warn() { echo "##vso[task.logissue type=warning]$*" >&2; }
 
 rev_ok() { [ "${#1}" -le 64 ] && [[ "$1" =~ ^api--[a-z0-9]+(-[a-z0-9]+)*$ ]]; }
 need_rev() { rev_ok "${1:-}" || { echo "##vso[task.logissue type=error]$2 is missing or not an api revision name (api--<suffix>)." >&2; exit 2; }; }
-weight_of() { 
+weight_of() {
   local w
   w="$("$AZ" containerapp revision show -g "$RG" -n "$APP" --revision "$1" --query properties.trafficWeight -o tsv 2>/dev/null || true)"
   w="$(tr -cd '0-9' <<<"$w")"; printf '%s' "${w:-unknown}"
@@ -110,12 +110,12 @@ traffic_json() { "$AZ" containerapp ingress traffic show -g "$RG" -n "$APP" -o j
 
 
 label_targets() { jq -r --arg l "$LABEL" '[.[]? | select(.label == $l) | (.revisionName // (if .latestRevision == true then "latest" else "none" end))] | join(" ")' <<<"$1" 2>/dev/null || echo "unreadable"; }
-pinned_to() { 
+pinned_to() {
   [ "$(label_targets "$1")" = "$2" ]
 }
 active_revisions() { "$AZ" containerapp revision list -g "$RG" -n "$APP" --query "[?properties.active].name" -o tsv 2>/dev/null; }
 rollback_cmd() { echo "az containerapp ingress traffic set -g $RG -n $APP --revision-weight $1=100 $2=0"; }
-wait_succeeded() { 
+wait_succeeded() {
   local i=0 st
   while :; do
     st="$("$AZ" rest --method get --url "$1" --query properties.provisioningState -o tsv 2>/dev/null | tr -cd 'A-Za-z' || true)"
@@ -290,13 +290,13 @@ case "$cmd" in
 
     tmp="$(mktemp -d)"; chmod 700 "$tmp"; trap 'rm -rf "$tmp"' EXIT
     names_only='.properties.configuration.secrets |= (if type == "array" then map({name: .name}) else . end)'
-    get_app() { 
+    get_app() {
       "$AZ" rest --method get --url "$url" -o json 2>/dev/null \
         | jq -S "$names_only" > "$tmp/$1" 2>/dev/null \
         && jq -e '.properties.configuration.ingress | type == "object"' "$tmp/$1" >/dev/null 2>&1 \
         || err "Could not read Container App $APP with az rest at api-version $ACA_API_VERSION (no ingress object). $nodeact"
     }
-    snap() { 
+    snap() {
       get_app "$1.app.json"
       active_revisions | sort > "$tmp/$1.active" || err "Could not list the active revisions of $APP. $nodeact"
       "$AZ" containerapp hostname list -g "$RG" -n "$APP" -o json 2>/dev/null \
@@ -307,7 +307,7 @@ case "$cmd" in
     rest_of() { jq -S '{configuration: (.properties.configuration | del(.ingress.traffic) | .secrets |= (if type == "array" then map({name: .name}) else . end)), template: .properties.template, latestRevisionName: .properties.latestRevisionName}' "$tmp/$1"; }
     traffic_minus() { jq -S --arg p "$prev" '[.properties.configuration.ingress.traffic[]? | select(.revisionName != $p)]' "$tmp/$1"; }
     entries_of() { jq --arg p "$prev" '[.properties.configuration.ingress.traffic[]? | select(.revisionName == $p)] | length' "$tmp/$1"; }
-    crosscheck() { 
+    crosscheck() {
       "$AZ" containerapp show -g "$RG" -n "$APP" -o json 2>/dev/null | jq -S "$names_only" > "$tmp/show.json" 2>/dev/null && jq -e '.properties.configuration.ingress | type == "object"' "$tmp/show.json" >/dev/null 2>&1 \
         || err "Could not read Container App $APP with az containerapp show for the api-version check. $2"
       missing="$(jq -r --slurpfile g "$tmp/$1" '($g[0].properties.configuration.ingress) as $p | .properties.configuration.ingress | to_entries
@@ -326,7 +326,7 @@ case "$cmd" in
 
 
 
-    hash_leaves() { 
+    hash_leaves() {
       local line h
       jq -r 'paths(scalars) as $p | ($p | tojson) + "\t" + (getpath($p) | tojson)' "$1" > "$1.leaves" || return 1
       while IFS= read -r line; do
@@ -334,7 +334,7 @@ case "$cmd" in
       done < "$1.leaves" > "$1.hashed" || return 1
       jq -S -n -R --slurpfile d "$1" 'reduce (inputs | split("\t")) as [$p, $h] ($d[0]; setpath($p | fromjson; "sha256:" + $h))' < "$1.hashed" > "$2"
     }
-    state_of() { 
+    state_of() {
 
       if [ "$2" = minus ]; then traffic_minus "$1.app.json" > "$tmp/st.traffic"; else jq -S '[.properties.configuration.ingress.traffic[]?]' "$tmp/$1.app.json" > "$tmp/st.traffic"; fi \
         && rest_of "$1.app.json" > "$tmp/st.rest" && jq -R . "$tmp/$1.active" | jq -s . > "$tmp/st.active" && printf '%s' "$salt" > "$tmp/st.salt" \
@@ -345,13 +345,13 @@ case "$cmd" in
           '{schema: 2, prev: $p, new: $n, apiVersion: $v, subscription: $s, resourceGroup: $g, appId: $i, salt: $salt} + .' "$tmp/state.hashed" > "$3" \
         && rm -f "$tmp/state.plain" "$tmp/state.plain.leaves" "$tmp/state.plain.hashed" "$tmp/state.hashed" "$tmp"/st.*
     }
-    diff_paths() { 
+    diff_paths() {
       jq -n -r --slurpfile a "$1" --slurpfile b "$2" '$a[0] as $x | $b[0] as $y
         | ([$x, $y] | map([paths((type != "object" and type != "array") or length == 0)]) | add | unique)
         | map(. as $q | select(($x | try getpath($q) catch "<absent>") != ($y | try getpath($q) catch "<absent>")))
         | map(map(tostring) | join(".")) | .[]' | tr -cd 'A-Za-z0-9._\n-'
     }
-    first40() { 
+    first40() {
       local all="$1" c
       [ -n "$all" ] || return 0
       c="$(grep -c '' <<<"$all")"

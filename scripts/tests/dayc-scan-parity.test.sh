@@ -30,7 +30,7 @@ T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fail=0; pass=0
 ok() { pass=$((pass+1)); echo "ok   $1"; }
 ko() { fail=$((fail+1)); echo "FAIL $1"; }
-extract() { 
+extract() {
   tr -d '\r' < "$1" | awk '/^dayc_scan\(\) \{$/ {f=1} f {print} f && /^}$/ {exit}'
 }
 n_rb="$(tr -d '\r' < "$RB" | grep -c '^dayc_scan() {$' || true)"

@@ -73,7 +73,7 @@ DECLARE
   res text[] := '{}'; i int; fails text; v_cnt bigint; v_txt text; v_txt2 text; v_bool bool; schema_owner text; db_owner text;
   is_strict bool := current_setting('d3.strict') = '1';
   sev text := CASE WHEN current_setting('d3.strict') = '1' THEN 'FAIL' ELSE 'INFO' END;
-  owner_sev text := sev; 
+  owner_sev text := sev;
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=mig) THEN
     RAISE EXCEPTION 'migrator role % does not exist', mig;
