@@ -5,22 +5,9 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
-
-
-
     public partial class AddPlatformSubscriptionInvoiceUnknown974 : Migration
     {
         private const int XmlMaxOctets = 1_048_576;
-
 
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -49,7 +36,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "PlatformSubscriptionCreditNotes",
                 type: "timestamp with time zone",
                 nullable: true);
-
 
             migrationBuilder.Sql(
                 $"""
@@ -101,8 +87,6 @@ namespace ArggonStores.Infrastructure.Migrations
                   'ARCA response body. MUST be sanitized before store: strip WSAA Token/Sign; parse with DTD off (XXE-safe); never log full XML; never expose to tenant APIs.';
                 """);
 
-
-
             migrationBuilder.Sql(
                 """
                 REVOKE UPDATE ON TABLE public."PlatformSubscriptionInvoices" FROM arggon_app;
@@ -124,7 +108,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     "Status", "UpdatedAt", "LegalHold", "FiscalYearEnd", "RetainUntil"
                 ) ON TABLE public."PlatformSubscriptionCreditNotes" TO arggon_app;
                 """);
-
 
             migrationBuilder.Sql(
                 """
@@ -191,7 +174,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END
                 $fn$;
                 """);
-
 
             migrationBuilder.Sql(
                 """
@@ -445,7 +427,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 $fn$;
                 """);
 
-
             migrationBuilder.Sql(
                 """
                 -- UQ_PlatformSub*_OneUnknownPerPos built CONCURRENTLY in BuildUnknownPerPosIndexesConcurrently974 (H1).
@@ -521,7 +502,6 @@ namespace ArggonStores.Infrastructure.Migrations
 
         }
 
-
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -535,7 +515,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 DROP FUNCTION IF EXISTS public.platform_subscription_invoice_block_issue_while_unknown();
                 DROP FUNCTION IF EXISTS public.platform_subscription_credit_note_block_issue_while_unknown();
                 """);
-
 
             migrationBuilder.Sql(
                 """
@@ -697,7 +676,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 ALTER TABLE public."PlatformSubscriptionCreditNotes" DROP CONSTRAINT IF EXISTS "CK_PlatformSubCN_NumberedRequireCbteNro";
                 ALTER TABLE public."PlatformSubscriptionCreditNotes" DROP CONSTRAINT IF EXISTS "CK_PlatformSubCN_UnknownRequiresCbteNro";
                 """);
-
 
             migrationBuilder.Sql(
                 """

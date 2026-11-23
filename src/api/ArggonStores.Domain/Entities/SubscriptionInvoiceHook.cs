@@ -4,22 +4,9 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class SubscriptionInvoiceHook : ITenantScoped
 {
     public const int LastErrorCodeMaxLength = 64;
-
 
     public static DateTime TruncateToMicroseconds(DateTime value)
     {
@@ -35,31 +22,14 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
     public Guid StoreId { get; private set; }
     public Guid StoreSubscriptionId { get; private set; }
     public string AuthorizedPaymentId { get; private set; } = string.Empty;
-
     public decimal AmountArs { get; private set; }
     public SubscriptionInvoiceHookStatus Status { get; private set; }
     public Guid? FiscalDocumentId { get; private set; }
     public DateTime CreatedAt { get; private set; }
-
     public DateTime UpdatedAt { get; private set; }
     public string? LastErrorCode { get; private set; }
 
-
-
-
-
-
-
-
     public DateTime? ReceptorRequeuedAt { get; private set; }
-
-
-
-
-
-
-
-
 
     public DateOnly? InvoiceDateOverride { get; private set; }
 
@@ -89,11 +59,6 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         };
     }
 
-
-
-
-
-
     public void MarkClaimed(DateTime utcNow, TimeSpan leaseDuration)
     {
         if (Status != SubscriptionInvoiceHookStatus.Pending)
@@ -104,11 +69,6 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
         UpdatedAt = TruncateToMicroseconds(now + leaseDuration);
     }
-
-
-
-
-
 
     public void MarkIssued(Guid fiscalDocumentId, DateTime utcNow)
     {
@@ -123,10 +83,6 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-
-
-
-
     public void RenewLease(DateTime utcNow, TimeSpan leaseDuration)
     {
         if (Status != SubscriptionInvoiceHookStatus.Pending)
@@ -136,11 +92,9 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
 
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
         var candidate = TruncateToMicroseconds(now + leaseDuration);
-
         if (candidate > UpdatedAt)
             UpdatedAt = candidate;
     }
-
 
     public void MarkFailed(string errorCode, DateTime utcNow)
     {
@@ -158,10 +112,6 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-
-
-
-
     public void MarkNeedsReceptor(string errorCode, DateTime utcNow)
     {
         if (Status != SubscriptionInvoiceHookStatus.Pending)
@@ -178,11 +128,6 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-
-
-
-
-
     public void PromoteFromNeedsReceptor(DateTime utcNow)
     {
         if (Status != SubscriptionInvoiceHookStatus.NeedsReceptor)
@@ -194,9 +139,6 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         ReceptorRequeuedAt = now;
         UpdatedAt = now;
     }
-
-
-
 
     public void FlagManualReview(string manualReviewCode, DateTime utcNow)
     {
@@ -215,13 +157,6 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         UpdatedAt = now;
     }
 
-
-
-
-
-
-
-
     public void RequeueWithInvoiceDate(DateOnly invoiceDate, DateTime utcNow)
     {
         if (Status != SubscriptionInvoiceHookStatus.NeedsReceptor)
@@ -238,14 +173,6 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         UpdatedAt = now;
     }
 
-
-
-
-
-
-
-
-
     public void CloseAsNotInvoiceable(DateTime utcNow)
     {
         if (Status != SubscriptionInvoiceHookStatus.NeedsReceptor)
@@ -255,23 +182,5 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         Status = SubscriptionInvoiceHookStatus.NotInvoiceable;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 }

@@ -46,8 +46,6 @@ public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : Playwright
         var completeButton = Page.GetByRole(AriaRole.Button, new() { Name = "Completar venta" });
         await Expect(completeButton).ToBeEnabledAsync();
 
-
-
         var saleResponseTask = Page.WaitForResponseAsync(
             response => response.Request.Method == "POST" && response.Url.Contains("/api/sales"));
 
@@ -61,8 +59,6 @@ public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : Playwright
         Assert.NotNull(createdBody);
         var saleId = createdBody.Value.GetProperty("id").GetGuid();
         Assert.Equal(total, createdBody.Value.GetProperty("total").GetDecimal());
-
-
 
         var accessToken = await LoginForAccessTokenAsync();
         using var persistedRequest = new HttpRequestMessage(HttpMethod.Get, $"/api/sales/{saleId}");
@@ -81,8 +77,6 @@ public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : Playwright
     [Fact]
     public async Task CashCheckout_WithCustomerPickedByKeyboard_LinksSaleToCustomer()
     {
-
-
         var accessToken = await LoginForAccessTokenAsync();
         var dni = $"30{Random.Shared.Next(100000, 999999)}";
         using var createCustomer = new HttpRequestMessage(HttpMethod.Post, "/api/customers")
@@ -125,21 +119,13 @@ public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : Playwright
 
     private async Task ScanBarcodeAsync(string barcode)
     {
-
-
         await Page.EvaluateAsync("document.activeElement?.blur()");
 
-
-
         await Page.WaitForTimeoutAsync(500);
-
 
         await Page.Keyboard.TypeAsync(barcode);
         await Page.Keyboard.PressAsync("Enter");
     }
-
-
-
 
     private async Task<string> LoginForAccessTokenAsync()
     {

@@ -5,12 +5,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
     public partial class AddOperationalPurgeAuthorizations1003b : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -108,8 +102,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 BEFORE TRUNCATE ON "OperationalPurgeAuthorizations"
                 FOR EACH STATEMENT EXECUTE FUNCTION public."OperationalPurgeAuthorizations_guard"();
                 """);
-
-
 
             migrationBuilder.Sql(
                 """

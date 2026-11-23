@@ -23,11 +23,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-
-
-
-
-
 public class BillingReceptorApiPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<BillingReceptorApiPostgreSqlTests>>, IAsyncLifetime
 {
@@ -62,7 +57,6 @@ public class BillingReceptorApiPostgreSqlTests
     [Fact]
     public async Task Cashier_Put_403_And_Get_403()
     {
-
         using var client = Client(NewFactory(seed: true), CashierId, "Cashier");
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/billing/receptor", DniBody())).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/billing/receptor")).StatusCode);
@@ -71,8 +65,6 @@ public class BillingReceptorApiPostgreSqlTests
     [Fact]
     public async Task ManagerWithoutCanUseBilling_Put_403()
     {
-
-
         using var client = Client(NewFactory(seed: true, configureTestServices: services =>
         {
             services.RemoveAll<IStoreAccessEvaluator>();
@@ -84,8 +76,6 @@ public class BillingReceptorApiPostgreSqlTests
     [Fact]
     public async Task ManagerOfOtherStore_DoesNotSeeOrMutateThisStoreProfile()
     {
-
-
         using var clientA = Client(NewFactory(seed: true));
         Assert.Equal(HttpStatusCode.OK, (await clientA.PutAsJsonAsync("/api/billing/receptor", DniBody())).StatusCode);
 
@@ -132,7 +122,6 @@ public class BillingReceptorApiPostgreSqlTests
     [Fact]
     public async Task DefaultConfig_EmptySeed_EmptyOptions_SaveRejected_FailClosed()
     {
-
         using var client = Client(NewFactory(seed: false));
 
         var options = await client.GetFromJsonAsync<ReceptorConditionOptionsDto>("/api/billing/receptor/condition-options");
@@ -152,7 +141,6 @@ public class BillingReceptorApiPostgreSqlTests
     [Fact]
     public async Task ReadOnlyStore_ManagerCanSave_CanUseBillingNotCatalog()
     {
-
         using var client = Client(NewFactory(seed: true));
         var put = await client.PutAsJsonAsync("/api/billing/receptor", DniBody());
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
@@ -161,7 +149,6 @@ public class BillingReceptorApiPostgreSqlTests
         Assert.Equal("12345678", saved.DocNro);
         Assert.Equal("DNI", saved.DocTipoLabel);
         Assert.Equal(1, saved.Version);
-
 
         var stale = await client.PutAsJsonAsync("/api/billing/receptor", DniBody(version: 0));
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
@@ -173,7 +160,6 @@ public class BillingReceptorApiPostgreSqlTests
         Assert.Equal(96, store.ReceptorDocTipo);
         Assert.Equal("Ana Pérez", store.ReceptorName);
         Assert.Equal(1, store.ReceptorProfileVersion);
-
         Assert.Null(store.Cuit);
     }
 
@@ -195,7 +181,6 @@ public class BillingReceptorApiPostgreSqlTests
     [Fact]
     public async Task Json_NeverContainsConditionIds()
     {
-
         using var client = Client(NewFactory(seed: true));
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/billing/receptor", DniBody())).StatusCode);
         var optionsJson = await client.GetStringAsync("/api/billing/receptor/condition-options");
@@ -222,8 +207,6 @@ public class BillingReceptorApiPostgreSqlTests
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
         var saved = await put.Content.ReadFromJsonAsync<ReceptorProfileDto>();
         Assert.True(saved!.ReceptorRequeueEnabled);
-
-
         Assert.False(saved.HasPendingReceptorFailure);
 
         var promoted = await LoadHookAsync(inside);
@@ -237,7 +220,6 @@ public class BillingReceptorApiPostgreSqlTests
         Assert.Equal(ReceptorProfileService.ManualReviewErrorCode, flagged.LastErrorCode);
         Assert.Equal(PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, flagged.LastErrorCode);
         Assert.NotNull(flagged.ReceptorRequeuedAt);
-
 
         await using (var db = _fixture.CreateContext())
         {

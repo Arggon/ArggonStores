@@ -62,10 +62,6 @@ public class AuthController : ControllerBase
         }
     }
 
-
-
-
-
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.SessionRefresh)]
     [HttpPost("refresh")]
@@ -75,22 +71,17 @@ public class AuthController : ControllerBase
         if (result == null)
             return Unauthorized(new { error = "Invalid refresh token" });
 
-
-
         var user = result.Token.UserId is { } userId
             ? await _userRepository.GetByIdAsync(userId)
             : null;
         if (user == null || !user.IsActive)
             return Unauthorized();
 
-
-
         if (user.StoreId is { } storeId && !await _storeActivityChecker.IsActiveAsync(storeId, HttpContext.RequestAborted))
         {
             await _refreshTokenService.RevokeFamilyAsync(result.RawToken, HttpContext.RequestAborted);
             return Unauthorized();
         }
-
 
         if (user.Role == Domain.Enums.UserRole.Cashier && user.StoreId is { } cashierStoreId)
         {

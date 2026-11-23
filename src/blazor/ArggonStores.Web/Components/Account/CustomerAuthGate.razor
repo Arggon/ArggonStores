@@ -16,9 +16,6 @@ else
 {
     @if (CustomerSession.RestoreStatus == CustomerSessionRestoreStatus.Failed)
     {
-
-
-
         <div data-testid="account-restore-failed" class="mx-auto mb-4 max-w-md rounded-2xl border border-error/30 bg-error/10 p-6 shadow-md">
             <h2 class="font-headline text-lg font-bold text-on-surface">No pudimos restaurar tu sesión</h2>
             <p class="mt-1 text-sm text-on-surface-variant">@(CustomerSession.RestoreError ?? "Volvé a intentarlo en unos segundos.")</p>
@@ -64,7 +61,6 @@ else
 }
 
 @code {
-
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
@@ -77,18 +73,11 @@ else
 
     protected override void OnInitialized()
     {
-
-
-
-
         CustomerSession.OnChange += OnSessionChanged;
     }
 
     protected override async Task OnInitializedAsync()
     {
-
-
-
         await CustomerSession.InitializeAsync();
         bootstrapped = true;
     }
@@ -96,11 +85,6 @@ else
     public void Dispose() => CustomerSession.OnChange -= OnSessionChanged;
 
     private void OnSessionChanged() => _ = InvokeAsync(StateHasChanged);
-
-
-
-
-
 
     private async Task RetryRestoreAsync()
     {
@@ -114,7 +98,6 @@ else
         }
         catch (Exception)
         {
-
         }
         finally
         {

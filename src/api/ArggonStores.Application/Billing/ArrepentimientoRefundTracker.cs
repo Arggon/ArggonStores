@@ -10,11 +10,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing;
 
-
-
-
-
-
 public interface IArrepentimientoRefundTracker
 {
     Task<int> SweepAsync(CancellationToken cancellationToken = default);
@@ -134,7 +129,6 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
                 charge.AmountArs,
                 now,
                 cancellationRequestId: pendingConstancia?.CancellationRequestId);
-
             attempt = await _attempts.AddOrGetByIdempotencyKeyAsync(attempt, cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -167,7 +161,6 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
             or SubscriptionChargeRefundAttemptStatus.Unknown
             or SubscriptionChargeRefundAttemptStatus.Requested)
         {
-
             if (attempt.Status != SubscriptionChargeRefundAttemptStatus.Requested)
                 attempt.MarkRequested(now);
             await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -257,7 +250,6 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
             .ConfigureAwait(false);
         if (prior is null)
         {
-
             _logger.LogWarning(
                 "Arrepentimiento refund succeeded but no prior constancia for subscription {SubscriptionId}",
                 charge.StoreSubscriptionId);
@@ -268,7 +260,6 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
         var maxVersion = await _constancias
             .GetMaxVersionForCancellationRequestAsync(prior.CancellationRequestId, cancellationToken)
             .ConfigureAwait(false);
-
         if (maxVersion >= 2
             && prior.Version >= 2
             && prior.ContentBody.Contains("quedó asentada el", StringComparison.Ordinal))
@@ -328,10 +319,6 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
         _billing.ArrepentimientoRefundInFlightUnknownHours <= 0
             ? 168
             : _billing.ArrepentimientoRefundInFlightUnknownHours;
-
-
-
-
 
     private bool IsPastInFlightUnknownLimit(SubscriptionChargeRefundAttempt attempt, DateTime now)
     {

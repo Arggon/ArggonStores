@@ -4,49 +4,14 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     public partial class AddPaymentTransactionStoreIdFillTrigger1036 : Migration
     {
         internal const string FunctionName = "payment_transactions_fill_store_id_1036";
         internal const string TriggerName = "trg_payment_transactions_fill_store_id_1036";
 
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-
-
 
             migrationBuilder.Sql(
                 """ALTER TABLE public."PaymentTransactions" ADD COLUMN IF NOT EXISTS "StoreId" uuid NULL;""");
@@ -91,11 +56,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 REVOKE ALL ON FUNCTION public.{{FunctionName}}() FROM PUBLIC;
                 """);
 
-
-
-
-
-
             migrationBuilder.Sql(
                 $$"""
                 DO $acl$
@@ -127,9 +87,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 $acl$;
                 """);
 
-
-
-
             migrationBuilder.Sql(
                 $"""
                 DROP TRIGGER IF EXISTS {TriggerName} ON public."PaymentTransactions";
@@ -140,11 +97,9 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-
 
             migrationBuilder.Sql(
                 $"""

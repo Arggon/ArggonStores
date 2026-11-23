@@ -1,18 +1,6 @@
 
-
-
-
-
-
-
-
-
-
-
 @if (Count == 0)
 {
-
-
     <div class="flex items-center justify-center @Class" data-testid="product-carousel">
         @Fallback
     </div>
@@ -30,8 +18,6 @@ else
 
         @if (HasMultiple)
         {
-
-
             <button type="button"
                     class="absolute top-1/2 flex -translate-y-1/2 items-center justify-center rounded-full bg-surface-container-lowest/90 text-on-surface transition-colors hover:bg-surface-container-lowest disabled:cursor-not-allowed disabled:opacity-40 @PreviousButtonPosition"
                     data-testid="product-carousel-prev"
@@ -48,7 +34,6 @@ else
                     @onclick="NextImage">
                 <span class="material-symbols-outlined text-xl">chevron_right</span>
             </button>
-
 
             <span class="absolute rounded-full bg-on-surface/70 px-2 py-0.5 text-xs font-semibold text-surface-container-lowest @CounterPosition"
                   data-testid="product-carousel-counter"
@@ -73,45 +58,27 @@ else
 }
 
 @code {
-
     [Parameter]
     public IReadOnlyList<ProductImageDto> Images { get; set; } = [];
-
 
     [Parameter]
     public string Alt { get; set; } = string.Empty;
 
-
     [Parameter]
     public string Class { get; set; } = string.Empty;
-
-
-
-
 
     [Parameter]
     public string ImageFit { get; set; } = "cover";
 
-
-
-
-
-
     [Parameter]
     public bool Compact { get; set; }
-
 
     [Parameter]
     public RenderFragment? Fallback { get; set; }
 
     private int index;
 
-
-
-
     private string imagesSignature = string.Empty;
-
-
 
     private IReadOnlyList<ProductImageDto> CurrentImages => Images ?? [];
 
@@ -130,9 +97,6 @@ else
     private string NextButtonPosition => Compact ? "right-1 h-7 w-7" : "right-2 h-9 w-9";
 
     private string CounterPosition => Compact ? "top-1 right-1" : "bottom-2 right-2";
-
-
-
 
     private string ThumbnailStripClass => Compact
         ? "absolute bottom-1 left-1 right-1 flex gap-1 overflow-x-auto"
@@ -153,8 +117,6 @@ else
             index = 0;
         }
     }
-
-
 
     private int PrimaryIndex()
     {

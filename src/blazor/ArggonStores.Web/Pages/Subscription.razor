@@ -154,12 +154,10 @@
     private bool _actionSucceeded;
     private ElementReference _successHeading;
     private readonly PendingFocus _successFocus = new();
-
     private bool _receptorEnabled;
     private bool _receptorAbove = true;
     private bool _receptorStepUnlocked;
     private ReceptorBillingSection? _receptorSection;
-
     private const string AriaCurrentStep = "st" + "ep";
 
     protected override async Task OnInitializedAsync()
@@ -167,17 +165,13 @@
         ParseView();
         try
         {
-
-
             StoreAccess.Invalidate();
             await StoreAccess.EnsureLoadedAsync();
             if (!StoreAccess.SubscriptionsEnabled)
             {
-
                 _sub = null;
                 return;
             }
-
 
             try
             {
@@ -201,8 +195,6 @@
                 Receptor.Changed += OnReceptorChanged;
                 await Receptor.EnsureProfileAsync();
                 _receptorEnabled = Receptor.ProfileStatus != ReceptorLoadStatus.Unavailable;
-
-
                 _receptorAbove = !Receptor.IsComplete || Receptor.HasPendingFailure;
             }
 
@@ -243,7 +235,6 @@
 
     private void FocusReceptorForm() => _receptorSection?.FocusFirstEmptyField();
 
-
     private RenderFragment RenderReceptorFailure() => __builder =>
     {
         if (!_receptorEnabled)
@@ -282,7 +273,6 @@
         var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
         var q = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
         var raw = q.TryGetValue("view", out var v) ? v.ToString() : "status";
-
         if (raw is "baja-ok" or "arrep-ok")
         {
             if (_actionSucceeded && !string.IsNullOrEmpty(_tramiteId))
@@ -490,14 +480,11 @@
     private RenderFragment RenderStateActions() => __builder =>
     {
         var s = _sub!.Status;
-
-
         if (s is "Trial" or "AwaitingPaymentMethod")
         {
             var paymentLocked = _receptorEnabled && StoreAccess.CanUseBilling && !Receptor.IsComplete;
             if (paymentLocked || _receptorStepUnlocked)
             {
-
                 <ol class="flex flex-wrap gap-2 text-sm min-w-0" data-testid="receptor-stepper">
                     <li class="inline-flex items-center gap-1 rounded-full px-3 py-1 [overflow-wrap:anywhere] @(paymentLocked ? "bg-primary-fixed text-on-primary-fixed font-semibold" : "bg-surface-container-high text-on-surface-variant")"
                         aria-current="@(paymentLocked ? AriaCurrentStep : null)">
@@ -524,7 +511,6 @@
             <div class="flex flex-col sm:flex-row flex-wrap gap-2 min-w-0">
                 @if (paymentLocked)
                 {
-
                     <a role="link" tabindex="0" aria-disabled="true" aria-describedby="receptor-step-help"
                        data-testid="subscription-payment-cta"
                        class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium opacity-60 cursor-not-allowed [overflow-wrap:anywhere]">
@@ -696,7 +682,6 @@
             var result = await request();
             if (result.Ok && !string.IsNullOrWhiteSpace(result.TramiteId))
             {
-
                 _tramiteId = result.TramiteId;
                 _actionSucceeded = true;
                 _view = successView;
@@ -705,7 +690,6 @@
             }
             else if (result.Ok)
             {
-
                 _actionError = string.IsNullOrWhiteSpace(result.Message)
                     ? missingCodigoMessage
                     : result.Message;
@@ -718,7 +702,6 @@
             }
             else
             {
-
                 _actionError = string.IsNullOrWhiteSpace(result.Message)
                     ? SubscriptionBillingClient.GenericFailureMessage
                     : result.Message;
@@ -733,7 +716,6 @@
     private static string FormatDate(DateTime? utc)
     {
         if (utc is null) return "—";
-
         var d = DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc);
         return d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
     }

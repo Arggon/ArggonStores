@@ -2,11 +2,9 @@ using System.Diagnostics.Metrics;
 
 namespace ArggonStores.Application.Email;
 
-
 public static class EmailMetrics
 {
     public const string MeterName = "ArggonStores.Email";
-
 
     public static readonly IReadOnlySet<string> AllowedErrorCodes = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -77,7 +75,6 @@ public static class EmailMetrics
         Retries.Add(1, new KeyValuePair<string, object?>("message_type", messageType),
             new KeyValuePair<string, object?>("outcome", "retried"),
             new KeyValuePair<string, object?>("error_code", BoundErrorCode(errorCode)));
-
 
     public static void RecordStaleUnknown(string messageType) =>
         StaleUnknown.Add(1, new KeyValuePair<string, object?>("message_type", messageType),

@@ -57,8 +57,6 @@ public class StorefrontPageTest : BunitContext
             })
             .Returns((StorefrontProductDto p) => Task.FromResult(
                 p.InStock ? CartAddOutcome.Added : CartAddOutcome.OutOfStock));
-
-
         _cartState.Setup(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()))
             .Callback<StorefrontProductDto, decimal>((p, quantity) =>
             {
@@ -78,8 +76,6 @@ public class StorefrontPageTest : BunitContext
                     });
                 _cartState.Raise(c => c.OnChange += null);
             })
-
-
             .Returns((StorefrontProductDto p, decimal _) => Task.FromResult(
                 p.InStock ? CartAddOutcome.Added : CartAddOutcome.OutOfStock));
         _cartState.Setup(c => c.ClearCart())
@@ -92,9 +88,6 @@ public class StorefrontPageTest : BunitContext
 
         this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object, _cartState.Object);
     }
-
-
-
 
     private readonly List<StorefrontCategoryDto> _categories = new();
 
@@ -119,9 +112,6 @@ public class StorefrontPageTest : BunitContext
                 Subdomain, It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), categoryId, It.IsAny<CancellationToken>()),
             Times.Never);
 
-
-
-
     [Fact]
     public void ProductCards_LinkToDetailRouteWithStoreQuery()
     {
@@ -138,8 +128,6 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void ProductPriceLabels_CompositeMoneyAndUnitFormat()
     {
-
-
         var weight = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 15.5m, unitType: "Weight", taxRate: 0.21m);
         var volume = StorefrontTestFixtures.MakeProduct(name: "Agua", price: 8m, unitType: "Volume", taxRate: 0.21m);
         var unit = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 4.9m, taxRate: 0.21m);
@@ -164,7 +152,6 @@ public class StorefrontPageTest : BunitContext
 
         Assert.Contains("Plátanos", cut.Markup);
         Assert.Contains("Mi Tienda", cut.Markup);
-
         Assert.Contains("$2,83", cut.Markup);
         Assert.Equal(2, cut.FindAll("article").Count);
     }
@@ -230,21 +217,17 @@ public class StorefrontPageTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-
         var addButtons = () => cut.FindAll("button").Where(b => b.TextContent.Contains("Agregar")).ToList();
         addButtons().First().Click();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Find("aside").TextContent));
         Assert.Single(_trackedItems);
 
-
         addButtons().Last().Click();
         cut.WaitForAssertion(() => Assert.Equal(2, _trackedItems.Count));
-
 
         var expectedSubtotal = p1.Price + p2.Price;
         Assert.Equal(expectedSubtotal, _cartState.Object.GetSubTotal());
     }
-
 
     [Fact]
     public void CategoryChips_RenderOnePerApiCategory_PlusTodas()
@@ -286,10 +269,7 @@ public class StorefrontPageTest : BunitContext
 
         var liveRegion = cut.Find("[data-testid='product-list-live-region']");
         Assert.Equal("polite", liveRegion.GetAttribute("aria-live"));
-
         Assert.Equal("true", liveRegion.GetAttribute("aria-atomic"));
-
-
 
         cut.WaitForAssertion(() =>
             Assert.Equal(
@@ -318,17 +298,11 @@ public class StorefrontPageTest : BunitContext
         var pressed = cut.FindAll("button[aria-pressed='true']").Select(b => b.GetAttribute("data-testid")).ToList();
         Assert.Equal(new[] { "category-chip-all" }, pressed);
 
-
-
         cut.WaitForAssertion(() =>
             Assert.Equal(
                 "Mostrando todos los productos (1).",
                 cut.Find("[data-testid='product-list-live-region']").TextContent.Trim()));
     }
-
-
-
-
 
     [Fact]
     public void CategorySwitch_SameProductCount_AnnouncementsDifferByName()
@@ -336,8 +310,6 @@ public class StorefrontPageTest : BunitContext
         var frutas = StorefrontTestFixtures.MakeCategory(name: "Frutas");
         var lacteos = StorefrontTestFixtures.MakeCategory(name: "Lácteos");
         SetupCategories(frutas, lacteos);
-
-
         _storefrontService.SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
@@ -357,14 +329,9 @@ public class StorefrontPageTest : BunitContext
         cut.WaitForAssertion(() =>
         {
             lacteosAnnouncement = cut.Find("[data-testid='product-list-live-region']").TextContent.Trim();
-
-
-
             Assert.Equal("1 producto en la categoría Lácteos.", lacteosAnnouncement);
         });
     }
-
-
 
     [Fact]
     public void CategoriesRequestFails_RendersNoChips_ButProductsStillLoad()
@@ -397,10 +364,6 @@ public class StorefrontPageTest : BunitContext
         Assert.Single(cut.FindAll("article"));
     }
 
-
-
-
-
     [Fact]
     public void CartSummary_MixedTaxRates_ShowsPerRateIvaBreakdown()
     {
@@ -417,7 +380,6 @@ public class StorefrontPageTest : BunitContext
         addButtons().Last().Click();
         cut.WaitForAssertion(() => Assert.Equal(2, _trackedItems.Count));
 
-
         var summary = cut.Find("aside").TextContent;
         Assert.Contains("IVA 13%", summary);
         Assert.Contains("IVA 21%", summary);
@@ -429,8 +391,6 @@ public class StorefrontPageTest : BunitContext
         Assert.Contains("IVA 13%", rateRows[0].TextContent);
         Assert.Contains("IVA 21%", rateRows[1].TextContent);
     }
-
-
 
     [Fact]
     public void WeightProductAdd_OpensModal_DoesNotAddDirectly()
@@ -462,9 +422,6 @@ public class StorefrontPageTest : BunitContext
         StorefrontTestFixtures.EnterWeight(cut, "1.5");
         cut.Find("[data-testid='storefront-weight-modal-confirm']").Click();
 
-
-
-
         cut.WaitForAssertion(() =>
             _cartState.Verify(
                 c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id), 1.5m),
@@ -493,8 +450,6 @@ public class StorefrontPageTest : BunitContext
         _cartState.Verify(c => c.UpdateQuantity(It.IsAny<Guid>(), It.IsAny<decimal>()), Times.Never);
     }
 
-
-
     [Fact]
     public void WeightProductModal_ShowsStockMinusInCartWeight()
     {
@@ -519,15 +474,10 @@ public class StorefrontPageTest : BunitContext
         Assert.Contains("Disponible: 3 kg", cut.Markup);
     }
 
-
-
     private void SetupStore(PublicStoreDto store) =>
         _marketplaceService
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(store, false, false, null, false));
-
-
-
 
     [Fact]
     public void Footer_ShowsMerchantLegalIdentification_WhenStoreHasIt()
@@ -566,7 +516,6 @@ public class StorefrontPageTest : BunitContext
 
         var footer = cut.Find("[data-testid='storefront-merchant-legal']");
         Assert.Contains("Mi Tienda", footer.TextContent);
-
         Assert.DoesNotContain("CUIT", footer.TextContent);
     }
 
@@ -590,7 +539,6 @@ public class StorefrontPageTest : BunitContext
     }
 
     [Fact]
-
     public void Hero_ShowsNoTagline_WhenFooterMessageMissing()
     {
         SetupStore(new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain });
@@ -603,7 +551,6 @@ public class StorefrontPageTest : BunitContext
         Assert.DoesNotContain("Directo del campo a tu mesa", cut.Markup);
         Assert.DoesNotContain("la mejor calidad", cut.Markup);
     }
-
 
     [Fact]
     public void Hero_ShowsHours_WhenStoreHasHours()
@@ -636,7 +583,6 @@ public class StorefrontPageTest : BunitContext
         Assert.DoesNotContain(cut.FindAll(".material-symbols-outlined"), e => e.TextContent.Trim() == "schedule");
     }
 
-
     [Fact]
     public void UnitProductAdd_CallsAddItemOnce_NeverOpensModal()
     {
@@ -653,21 +599,15 @@ public class StorefrontPageTest : BunitContext
         Assert.DoesNotContain("Seleccionar cantidad", cut.Markup);
     }
 
-
-
-
-
     [Fact]
     public void StoreFetchedExactlyOnce_AcrossSearchCategoryAndPageChanges()
     {
         var frutas = StorefrontTestFixtures.MakeCategory(name: "Frutas");
         SetupCategories(frutas);
-
         _storefrontService.SetupProducts(totalPages: 10, StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
-
 
         cut.Find("[data-testid='storefront-search']").Input("manzanas");
         cut.WaitForAssertion(() =>
@@ -675,11 +615,9 @@ public class StorefrontPageTest : BunitContext
                 s => s.GetStorefrontProductsAsync(Subdomain, "manzanas", It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
                 Times.Once));
 
-
         _marketplaceService.Verify(
             s => s.GetPublicStoreAsync(Subdomain, It.IsAny<CancellationToken>()),
             Times.Once);
-
 
         cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
         cut.WaitForAssertion(() =>
@@ -687,21 +625,16 @@ public class StorefrontPageTest : BunitContext
                 s => s.GetStorefrontProductsAsync(Subdomain, "manzanas", It.IsAny<int>(), It.IsAny<int>(), frutas.Id, It.IsAny<CancellationToken>()),
                 Times.Once));
 
-
         cut.Find("[data-testid='storefront-pagination'] button:last-child").Click();
         cut.WaitForAssertion(() =>
             _storefrontService.Verify(
                 s => s.GetStorefrontProductsAsync(Subdomain, "manzanas", 2, It.IsAny<int>(), frutas.Id, It.IsAny<CancellationToken>()),
                 Times.Once));
 
-
         _marketplaceService.Verify(
             s => s.GetPublicStoreAsync(Subdomain, It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
-
-
 
     [Fact]
     public void DeepLinkWithPageParam_RendersBranding_AndFetchesStoreOnce()
@@ -722,13 +655,6 @@ public class StorefrontPageTest : BunitContext
             s => s.GetPublicStoreAsync(Subdomain, It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
-
-
-
-
-
-
 
     [Fact]
     public void InitialFetches_RunConcurrently_ProductsWaitForStore()
@@ -770,16 +696,10 @@ public class StorefrontPageTest : BunitContext
 
         _storefrontService
             .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
-
-
-
             .Callback(() => productsStarted++)
             .ReturnsAsync(StorefrontGatingFixtures.MakeProductPage(StorefrontTestFixtures.MakeProduct(name: "Manzanas")));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
-
-
-
 
         cut.WaitForAssertion(() => Assert.Equal(1, cartStarted));
         cut.WaitForAssertion(() => Assert.Equal(1, categoriesStarted));
@@ -790,19 +710,9 @@ public class StorefrontPageTest : BunitContext
         storeGate.SetResult();
         cartGate.SetResult();
 
-
-
         cut.WaitForAssertion(() => Assert.Equal(1, productsStarted));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
     }
-
-
-
-
-
-
-
-
 
     [Fact]
     public void StaleCategoryResponse_Discarded_GridAndAnnouncementShowNewestCategory()
@@ -820,16 +730,12 @@ public class StorefrontPageTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-
         cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
         cut.WaitForAssertion(() => VerifyProductsCalledOnce(frutas.Id));
-
 
         cut.Find($"button[data-testid='category-chip-{lacteos.Id}']").Click();
         cut.WaitForAssertion(() => VerifyProductsCalledOnce(lacteos.Id));
         cut.WaitForAssertion(() => Assert.Contains("Yogur", cut.Markup));
-
-
 
         staleGate.SetResult();
         cut.WaitForQuiescence();
@@ -844,9 +750,6 @@ public class StorefrontPageTest : BunitContext
         Assert.Equal(new[] { $"category-chip-{lacteos.Id}" }, pressed);
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
     }
-
-
-
 
     [Fact]
     public void StaleResponse_Discarded_WhenFilterCleared_GridAndAnnouncementShowAllProducts()
@@ -863,19 +766,13 @@ public class StorefrontPageTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-
         cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
         cut.WaitForAssertion(() => VerifyProductsCalledOnce(frutas.Id));
-
-
-
 
         _storefrontService.Invocations.Clear();
         cut.Find("button[data-testid='category-chip-all']").Click();
         cut.WaitForAssertion(() => VerifyProductsCalledOnce(null));
         cut.WaitForAssertion(() => Assert.Contains("Arroz", cut.Markup));
-
-
 
         staleGate.SetResult();
         cut.WaitForQuiescence();
@@ -891,14 +788,6 @@ public class StorefrontPageTest : BunitContext
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
     }
 
-
-
-
-
-
-
-
-
     [Fact]
     public async Task StaleSearchResponse_Discarded_GridAndAnnouncementReflectNewestSearch()
     {
@@ -912,13 +801,10 @@ public class StorefrontPageTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-
         cut.Find("[data-testid='storefront-search']").Input("vieja");
         await WaitUntil.WaitUntilAsync(
             () => CountProductCalls("vieja") >= 1,
             description: "debounced request for the stale search term started");
-
-
 
         cut.Find("[data-testid='storefront-search']").Input("nueva");
         await WaitUntil.WaitUntilAsync(
@@ -926,23 +812,17 @@ public class StorefrontPageTest : BunitContext
             description: "debounced request for the newest search term started");
         cut.WaitForAssertion(() => Assert.Contains("Pan Integral", cut.Markup));
 
-
-
         staleGate.SetResult();
         cut.WaitForQuiescence();
 
         Assert.Contains("Pan Integral", cut.Markup);
         Assert.Contains("Tostadas", cut.Markup);
         Assert.DoesNotContain("Producto Viejo de Búsqueda", cut.Markup);
-
         Assert.Equal(
             "Mostrando resultados para 'nueva' (2).",
             cut.Find("[data-testid='product-list-live-region']").TextContent.Trim());
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
     }
-
-
-
 
     [Fact]
     public async Task DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod()
@@ -953,12 +833,6 @@ public class StorefrontPageTest : BunitContext
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
-
-
-
-
-
-
 
         var search = cut.Find("[data-testid='storefront-search']");
         var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
@@ -976,29 +850,15 @@ public class StorefrontPageTest : BunitContext
             () => Catalog(cut).SearchDebounceTaskForTests,
             known: seam);
 
-
-
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
         cut.Render();
         Assert.Equal(0, CountProductCalls("man"));
-
-
-
-
-
-
-
-
-
 
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
         await seam.AwaitSeam();
 
         Assert.Equal(1, CountProductCalls("man"));
     }
-
-
-
 
     [Fact]
     public async Task DebouncedSearch_DisposedMidDebounce_NoFetchAfterDispose()
@@ -1010,35 +870,18 @@ public class StorefrontPageTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-
-
-
         var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
             () => cut.Find("[data-testid='storefront-search']").Input("manzanas"),
             () => Catalog(cut).SearchDebounceTaskForTests,
             known: Catalog(cut).SearchDebounceTaskForTests);
-
-
-
-
         Catalog(cut).Dispose();
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
-
-
-
-
-
 
         var debounceTask = await seam.AwaitSeam();
 
         Assert.True(debounceTask.IsCompleted);
         Assert.Equal(0, CountProductCalls("manzanas"));
     }
-
-
-
-
-
 
     [Fact]
     public async Task ActiveSearch_AnnouncesResultsForTerm_ClearingRestoresAllProductsCopy()
@@ -1051,10 +894,7 @@ public class StorefrontPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
         var liveRegion = () => cut.Find("[data-testid='product-list-live-region']").TextContent.Trim();
 
-
         Assert.Equal("Mostrando todos los productos (1).", liveRegion());
-
-
 
         var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
             () => cut.Find("[data-testid='storefront-search']").Input("man"),
@@ -1064,7 +904,6 @@ public class StorefrontPageTest : BunitContext
         await seam.AwaitSeam();
         cut.WaitForAssertion(() => Assert.Equal(
             "Mostrando resultados para 'man' (1).", liveRegion()));
-
 
         seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
             () => cut.Find("[data-testid='storefront-search']").Input(""),
@@ -1076,18 +915,11 @@ public class StorefrontPageTest : BunitContext
             "Mostrando todos los productos (1).", liveRegion()));
     }
 
-
-
-
-
-
-
     [Fact]
     public async Task ZeroResultSearch_RendersEmptyState_ClearAffordanceRestoresDefaultCatalog()
     {
         var fakeTime = new FakeTimeProvider();
         Services.AddSingleton<TimeProvider>(fakeTime);
-
         _storefrontService.SetupProducts(StorefrontProductRequest.ForSearch(string.Empty), StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
         _storefrontService.SetupProducts(StorefrontProductRequest.ForSearch("zzzqqq"));
 
@@ -1101,15 +933,10 @@ public class StorefrontPageTest : BunitContext
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
         await seam.AwaitSeam();
 
-
-
         cut.WaitForAssertion(() => Assert.Contains("No se encontraron productos", cut.Markup));
         Assert.Contains("No hay resultados para 'zzzqqq'", cut.Markup);
         Assert.Contains("search_off", cut.Markup);
         Assert.DoesNotContain("Manzanas", cut.Markup);
-
-
-
 
         var clear = cut.Find("[data-testid='storefront-clear-search']");
         Assert.Equal("Limpiar búsqueda", clear.TextContent.Trim());
@@ -1120,13 +947,8 @@ public class StorefrontPageTest : BunitContext
             "Mostrando todos los productos (1).",
             cut.Find("[data-testid='product-list-live-region']").TextContent.Trim());
         Assert.DoesNotContain("No se encontraron productos", cut.Markup);
-
-
         Assert.Equal(2, CountProductCalls(string.Empty));
     }
-
-
-
 
     [Fact]
     public void ZeroResultCategory_RendersEmptyState_AllProductsAffordanceRestoresCatalog()
@@ -1155,9 +977,6 @@ public class StorefrontPageTest : BunitContext
         Assert.DoesNotContain("No se encontraron productos", cut.Markup);
     }
 
-
-
-
     [Fact]
     public void EmptyStore_NoFilters_RendersEmptyStateWithoutClearAffordance()
     {
@@ -1173,10 +992,6 @@ public class StorefrontPageTest : BunitContext
             cut.Find("[data-testid='product-list-live-region']").TextContent.Trim());
     }
 
-
-
-
-
     private static readonly int SearchParameterIndex = Array.FindIndex(
         typeof(IStorefrontService)
             .GetMethod(nameof(IStorefrontService.GetStorefrontProductsAsync))!
@@ -1187,8 +1002,6 @@ public class StorefrontPageTest : BunitContext
         _storefrontService.Invocations.Count(i =>
             i.Method.Name == nameof(IStorefrontService.GetStorefrontProductsAsync)
             && Equals(i.Arguments[SearchParameterIndex], searchTerm));
-
-
 
     private static StorefrontCatalog Catalog(IRenderedComponent<Storefront> cut) =>
         cut.FindComponent<StorefrontCatalog>().Instance;

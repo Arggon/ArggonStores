@@ -7,14 +7,6 @@ using Testcontainers.PostgreSql;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
-
-
-
 public static class IsolatedPostgreSqlCluster<TKey>
 {
     private static readonly object Gate = new();
@@ -105,7 +97,6 @@ public static class IsolatedPostgreSqlCluster<TKey>
     }
 }
 
-
 public sealed class IsolatedPostgreSqlClusterLease<TKey> : IAsyncLifetime
 {
     public Task InitializeAsync()
@@ -116,10 +107,6 @@ public sealed class IsolatedPostgreSqlClusterLease<TKey> : IAsyncLifetime
 
     public Task DisposeAsync() => IsolatedPostgreSqlCluster<TKey>.ReleaseAsync();
 }
-
-
-
-
 
 public sealed class IsolatedPostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
 {
@@ -160,6 +147,5 @@ public sealed class IsolatedPostgreSqlDatabaseFixture<TTestClass> : IAsyncLifeti
     public PosDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<PosDbContext>().UseNpgsql(_connectionString).Options);
 }
-
 
 public sealed class CheckAppRoleClusterKey;

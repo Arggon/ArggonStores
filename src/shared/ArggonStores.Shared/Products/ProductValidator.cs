@@ -1,6 +1,5 @@
 namespace ArggonStores.Shared.Products;
 
-
 public enum ProductField
 {
     Name,
@@ -9,7 +8,6 @@ public enum ProductField
     UnitType,
     TaxRate,
 }
-
 
 public enum ProductValidationCode
 {
@@ -22,30 +20,17 @@ public enum ProductValidationCode
 
 public sealed record ProductValidationError(ProductField Field, ProductValidationCode Code, string Message);
 
-
-
-
-
-
-
-
 public static class ProductValidator
 {
     public const int NameMaxLength = 200;
     public const int DescriptionMaxLength = 1000;
     public const int BarcodeMaxLength = 50;
 
-
     public static readonly IReadOnlyList<string> UnitTypes = ["Unit", "Weight"];
-
-
-
-
 
     public static bool IsDefinedUnitType(string? unitType) =>
         !string.IsNullOrWhiteSpace(unitType)
         && UnitTypes.Contains(unitType.Trim(), StringComparer.OrdinalIgnoreCase);
-
 
     public static string NormalizeUnitType(string unitType) =>
         UnitTypes.First(u => string.Equals(u, unitType.Trim(), StringComparison.OrdinalIgnoreCase));

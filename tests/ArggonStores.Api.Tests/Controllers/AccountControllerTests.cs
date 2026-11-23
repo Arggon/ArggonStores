@@ -19,11 +19,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
 public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AccountControllerTests>>, IAsyncLifetime
 {
     private const string CookieName = "arggonstores.customer.refresh";
@@ -82,14 +77,9 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
                 {
                     var overrides = new Dictionary<string, string?>
                     {
-
                         ["RateLimiting:Login:PermitLimit"] = "100",
                         ["RateLimiting:Register:PermitLimit"] = "100",
-
-
                         ["Antiforgery:CookieSecurePolicy"] = "SameAsRequest",
-
-
                         ["Authentication:CustomerCookie:Secure"] = secureCookie ? "true" : "false"
                     };
 
@@ -102,7 +92,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
     }
 
 
-
     [Fact]
     public async Task Register_Login_Me_FullFlow_Succeeds()
     {
@@ -112,7 +101,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         Assert.NotEmpty(auth.AccessToken);
         Assert.Equal(email, auth.Customer.Email);
 
-
         using var me = new HttpRequestMessage(HttpMethod.Get, "/api/account/me");
         me.Headers.Authorization = new("Bearer", auth.AccessToken);
         var meResponse = await _client.SendAsync(me);
@@ -120,10 +108,8 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         var meBody = await meResponse.Content.ReadFromJsonAsync<CustomerDto>();
         Assert.Equal(email, meBody!.Email);
 
-
         var anonResponse = await _client.GetAsync("/api/account/me");
         Assert.Equal(HttpStatusCode.Unauthorized, anonResponse.StatusCode);
-
 
         using var login = new HttpRequestMessage(HttpMethod.Post, "/api/account/login")
         {
@@ -172,7 +158,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         var updated = await response.Content.ReadFromJsonAsync<CustomerDto>();
         Assert.Equal("Updated Name", updated!.FullName);
 
-
         var staffToken = await LoginStaffAsync();
         using var staffRequest = new HttpRequestMessage(HttpMethod.Put, "/api/account/profile")
         {
@@ -186,11 +171,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
     [Fact]
     public async Task PasswordResetRoutes_AreRetired_NoPostHandler()
     {
-
-
-
-
-
         var requestResponse = await _client.PostAsJsonAsync(
             "/api/account/password-reset/request",
             new { email = $"retired_{Guid.NewGuid():N}@test.com" });
@@ -201,7 +181,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         Assert.Equal(HttpStatusCode.MethodNotAllowed, requestResponse.StatusCode);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, confirmResponse.StatusCode);
     }
-
 
 
     [Fact]
@@ -228,9 +207,7 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
     [Fact]
     public async Task ChangePassword_Succeeds_RotatesPassword_AndRevokesOtherSessions()
     {
-
         using var factory = CreateAccountFactory(secureCookie: false);
-
 
         var clientA = factory.CreateClient();
         var email = $"chgsessions_{Guid.NewGuid():N}@test.com";
@@ -239,13 +216,11 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         var familyAToken = ExtractCookieValue(registerResponse, CookieName);
         Assert.NotNull(familyAToken);
 
-
         var clientB = factory.CreateClient();
         var loginResponse = await SendLoginAsync(email, clientB);
         Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
         var authB = await loginResponse.Content.ReadFromJsonAsync<CustomerAuthResponse>();
         Assert.NotNull(authB);
-
 
         using var change = new HttpRequestMessage(HttpMethod.Post, "/api/account/change-password")
         {
@@ -260,7 +235,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         var changeResponse = await clientB.SendAsync(change);
         Assert.Equal(HttpStatusCode.OK, changeResponse.StatusCode);
 
-
         var refreshClient = factory.CreateClient();
         using var refreshA = new HttpRequestMessage(HttpMethod.Post, "/api/account/refresh")
         {
@@ -269,14 +243,12 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         refreshA.Headers.Add(AntiforgeryHeader, await GetAntiforgeryTokenAsync(refreshClient));
         Assert.Equal(HttpStatusCode.Unauthorized, (await refreshClient.SendAsync(refreshA)).StatusCode);
 
-
         using var refreshB = new HttpRequestMessage(HttpMethod.Post, "/api/account/refresh")
         {
             Content = JsonContent.Create(new CustomerRefreshRequest())
         };
         refreshB.Headers.Add(AntiforgeryHeader, await GetAntiforgeryTokenAsync(clientB));
         Assert.Equal(HttpStatusCode.OK, (await clientB.SendAsync(refreshB)).StatusCode);
-
 
         var oldLogin = await SendLoginAsync(email, factory.CreateClient());
         Assert.Equal(HttpStatusCode.Unauthorized, oldLogin.StatusCode);
@@ -288,7 +260,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         newLoginRequest.Headers.Add(AntiforgeryHeader, await GetAntiforgeryTokenAsync(clientB));
         Assert.Equal(HttpStatusCode.OK, (await clientB.SendAsync(newLoginRequest)).StatusCode);
     }
-
 
 
     [Fact]
@@ -307,7 +278,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         Assert.Contains("httponly", lower);
         Assert.Contains("secure", lower);
         Assert.Contains("samesite=lax", lower);
-
         Assert.Contains("path=/api/account", lower);
         Assert.Contains("max-age=", lower);
     }
@@ -315,9 +285,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
     [Fact]
     public async Task Login_SetsScriptReadableSessionHint_AlongsideTheHttpOnlySessionCookie()
     {
-
-
-
         var email = $"hint_{Guid.NewGuid():N}@test.com";
         await RegisterAsync(email);
 
@@ -333,7 +300,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         Assert.Contains("samesite=lax", lower);
         Assert.Contains("secure", lower);
         Assert.Contains("max-age=", lower);
-
 
         var session = ExtractSetCookieHeader(response, CookieName);
         Assert.NotNull(session);
@@ -385,8 +351,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
     [Fact]
     public async Task Refresh_RotatesToken_WithCookieTransport()
     {
-
-
         using var factory = CreateAccountFactory(secureCookie: false);
         var client = factory.CreateClient();
 
@@ -396,7 +360,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
 
         var oldToken = ExtractCookieValue(registerResponse, CookieName);
         Assert.NotNull(oldToken);
-
 
         var refresh = new HttpRequestMessage(HttpMethod.Post, "/api/account/refresh")
         {
@@ -415,9 +378,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         Assert.NotNull(newToken);
         Assert.NotEqual(oldToken, newToken);
 
-
-
-
         var reuseClient = factory.CreateClient();
         var reuse = new HttpRequestMessage(HttpMethod.Post, "/api/account/refresh")
         {
@@ -426,7 +386,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         reuse.Headers.Add(AntiforgeryHeader, await GetAntiforgeryTokenAsync(reuseClient));
         Assert.Equal(HttpStatusCode.Unauthorized, (await reuseClient.SendAsync(reuse)).StatusCode);
     }
-
 
 
     [Fact]
@@ -440,7 +399,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
-
 
 
     [Fact]
@@ -464,7 +422,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         me.Headers.Authorization = new("Bearer", staffToken);
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.SendAsync(me)).StatusCode);
 
-
         var staffRefreshToken = await LoginStaffAndGetRefreshTokenAsync();
         using var refresh = new HttpRequestMessage(HttpMethod.Post, "/api/account/refresh")
         {
@@ -475,12 +432,9 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
     }
 
 
-
     [Fact]
     public async Task Logout_RevokesFamily_DeletesCookie_AndBlocksSubsequentRefresh()
     {
-
-
         using var factory = CreateAccountFactory(secureCookie: false);
         var client = factory.CreateClient();
 
@@ -498,24 +452,19 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
 
         Assert.Equal(HttpStatusCode.OK, logoutResponse.StatusCode);
 
-
         var deletedCookie = ExtractSetCookieHeader(logoutResponse, CookieName);
         Assert.NotNull(deletedCookie);
         Assert.StartsWith($"{CookieName}=", deletedCookie, StringComparison.Ordinal);
         var deletedValue = deletedCookie.Split(';', 2)[0][(CookieName.Length + 1)..];
         Assert.Equal(string.Empty, deletedValue);
         Assert.Contains("expires=", deletedCookie, StringComparison.OrdinalIgnoreCase);
-
         Assert.Contains("path=/api/account", deletedCookie.ToLowerInvariant());
-
-
 
         var deletedHint = ExtractSetCookieHeader(logoutResponse, AccountCookies.SessionHint);
         Assert.NotNull(deletedHint);
         Assert.StartsWith($"{AccountCookies.SessionHint}=", deletedHint);
         Assert.Contains("expires=", deletedHint, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("path=/", deletedHint.ToLowerInvariant());
-
 
         var refreshClient = factory.CreateClient();
         using var refresh = new HttpRequestMessage(HttpMethod.Post, "/api/account/refresh")
@@ -536,7 +485,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
 
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.SendAsync(logout)).StatusCode);
     }
-
 
 
     [Fact]
@@ -575,17 +523,10 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
     }
 
 
-
     [Fact]
     public async Task Login_WithParentDomainConfigured_SetsCookieDomainAttribute()
     {
-
-
         using var factory = CreateAccountFactory(secureCookie: false, parentDomain: "testdomain");
-
-
-
-
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
 
         var email = $"domain_{Guid.NewGuid():N}@test.com";
@@ -620,11 +561,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         Assert.Contains("domain=.testdomain", setCookie.ToLowerInvariant());
     }
 
-
-
-
-
-
     private async Task<HttpResponseMessage> SendWithManualAntiforgeryCookieAsync(
         HttpClient client, Func<Task<HttpRequestMessage>> requestFactory)
     {
@@ -649,11 +585,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
     [Fact]
     public async Task Refresh_WithExpiredAccessToken_AndAnonymousAntiforgeryToken_Succeeds()
     {
-
-
-
-
-
         using var factory = CreateAccountFactory(secureCookie: false)
             .WithWebHostBuilder(builder =>
             {
@@ -676,7 +607,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         {
             Content = JsonContent.Create(new CustomerRefreshRequest { RefreshToken = refreshToken })
         };
-
         refresh.Headers.Authorization = new("Bearer", GenerateExpiredCustomerToken());
         refresh.Headers.Add(AntiforgeryHeader, await GetAntiforgeryTokenAsync(client));
 
@@ -693,12 +623,9 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
     }
 
 
-
     private async Task<string> GetAntiforgeryTokenAsync(HttpClient client, string? bearerToken = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/account/antiforgery/token");
-
-
         if (bearerToken != null)
             request.Headers.Authorization = new("Bearer", bearerToken);
 
@@ -739,7 +666,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
 
     private async Task<HttpResponseMessage> SendWithFreshAntiforgeryTokenAsync(HttpClient client, HttpRequestMessage request)
     {
-
         request.Headers.Remove(AntiforgeryHeader);
         request.Headers.Add(AntiforgeryHeader, await GetAntiforgeryTokenAsync(client));
         return await client.SendAsync(request);
@@ -780,11 +706,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         Assert.NotNull(body);
         return body.RefreshToken;
     }
-
-
-
-
-
 
     private static string GenerateExpiredCustomerToken()
     {

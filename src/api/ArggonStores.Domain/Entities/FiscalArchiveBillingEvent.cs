@@ -2,11 +2,6 @@ using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
 public sealed class FiscalArchiveBillingEvent
 {
     private FiscalArchiveBillingEvent()

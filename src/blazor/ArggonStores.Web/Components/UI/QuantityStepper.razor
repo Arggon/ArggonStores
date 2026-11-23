@@ -5,31 +5,6 @@
 @using Microsoft.Extensions.Logging
 
 <div class="@GetDivClasses()" @attributes="GetSplatAttributes()">
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     <button type="button"
             @onclick="Decrement"
             disabled="@(_value <= Min)"
@@ -69,39 +44,13 @@
 @code {
     [Parameter] public decimal Value { get; set; }
     [Parameter] public EventCallback<decimal> ValueChanged { get; set; }
-
-
     [Parameter] public decimal Step { get; set; } = CartItem.MinWeightQuantity;
-
-
-
-
-
-
-
-
-
     [Parameter] public decimal? ButtonStep { get; set; }
     [Parameter] public decimal Min { get; set; } = 0m;
     [Parameter] public decimal Max { get; set; } = decimal.MaxValue;
     [Parameter] public string? Unit { get; set; }
     [Parameter] public string? InputId { get; set; }
-
-
-
-
-
-
-
     [Parameter] public EventCallback OnEnter { get; set; }
-
-
-
-
-
-
-
-
 
     [Parameter] public string? UnitType { get; set; }
 
@@ -110,62 +59,37 @@
 
     private Dictionary<string, object> GetSplatAttributes()
     {
-
-
-
         return SplatGuard.Filter(AdditionalAttributes, "QuantityStepper", Logger);
     }
 
     private string GetDivClasses()
     {
-
-
         var splattedClass = SplatGuard.FindClass(AdditionalAttributes) ?? "";
 
         return $"@container flex flex-wrap items-center justify-center gap-y-1 bg-surface-container rounded-xl p-1 w-full max-w-[240px] mx-auto {splattedClass}".Trim();
     }
 
-
-
-
-
-
-
     private decimal _value;
-
     private string _displayText = "";
     private bool _isEditing;
 
     protected override void OnParametersSet()
     {
         _value = Value;
-
-
         if (!_isEditing)
         {
             _displayText = Format(Value);
         }
     }
 
-
-
-
-
-
     private string Format(decimal value) => IsDecimalDisplay
         ? value.ToString("0.0##", CultureInfo.InvariantCulture)
         : Math.Round(value, 0, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture);
-
-
 
     private bool IsDecimalDisplay => UnitType is null || UnitType == CartItem.UnitTypeWeight;
 
     private decimal Clamp(decimal value) =>
         Math.Clamp(Math.Round(value, 2, MidpointRounding.ToZero), Min, Max);
-
-
-
-
 
     private decimal Snap(decimal value) =>
         Math.Round(value / Step, MidpointRounding.AwayFromZero) * Step;
@@ -188,7 +112,6 @@
 
         if (newValue == _value)
         {
-
             _displayText = Format(_value);
             return;
         }
@@ -202,7 +125,6 @@
     {
         _isEditing = true;
         _displayText = e.Value?.ToString() ?? "";
-
     }
 
     private async Task HandleChange(ChangeEventArgs e)
@@ -219,8 +141,6 @@
     {
         if (e.Key == "Enter")
         {
-
-
             await CommitText(_displayText);
             await OnEnter.InvokeAsync();
         }
@@ -230,14 +150,8 @@
     {
         _isEditing = false;
 
-
-
-
-
-
         if (!TryParseQuantityInput(text, out var parsed))
         {
-
             _displayText = Format(_value);
             return;
         }

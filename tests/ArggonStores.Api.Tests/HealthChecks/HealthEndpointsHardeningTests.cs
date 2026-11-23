@@ -9,14 +9,8 @@ using Moq;
 
 namespace ArggonStores.Tests.HealthChecks;
 
-
-
-
-
-
 public class HealthEndpointsHardeningTests : IDisposable
 {
-
     private const string DeadDatabase = "Host=127.0.0.1;Port=1;Database=health_791;Username=u;Password=not-a-secret-791;Timeout=2";
     private const string MpErrorText = "MP upstream error: invalid_token APP_USR-791-leak";
 

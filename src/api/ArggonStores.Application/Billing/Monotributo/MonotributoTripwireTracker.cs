@@ -7,10 +7,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing.Monotributo;
 
-
-
-
-
 public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
 {
     public const string PlatformSweepReason = "monotributo-tripwire-sweep";
@@ -52,7 +48,6 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
 
         if (!MonotributoIssuerCuit.TryNormalize(_billing.MonotributoIssuerCuit, out _))
         {
-
             _logger.LogError("monotributo tripwire skipped: issuer CUIT not configured");
             SkippedCounter.Add(
                 1,
@@ -84,7 +79,6 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
             written += await TryRecordAsync(evaluation, evaluationArt, now, cancellationToken)
                 .ConfigureAwait(false);
         }
-
 
         if (snapshot.FirstAuthorizedCbteFchArt is { } firstArt)
         {
@@ -205,8 +199,6 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
         CancellationToken cancellationToken)
     {
         var levelKey = MonotributoTripwireEvaluator.ToLevelKey(evaluation.Level);
-
-
         var latest = await _audits
             .GetLatestForTrackAsync(evaluation.Track, cancellationToken)
             .ConfigureAwait(false);

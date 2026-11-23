@@ -8,33 +8,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Components.Storefront;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class StorefrontCatalogDataPlane : IDisposable
 {
     private readonly IMarketplaceClientService _storeService;
@@ -72,14 +45,6 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
     }
 
 
-
-
-
-
-
-
-
-
     private int storeRequestId;
 
     public PublicStoreDto? Store { get; private set; }
@@ -89,27 +54,7 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
 
     public string? ProductsLoadError { get; private set; }
 
-
-
-
-
-
-
-
-
-
-
     public bool ProductsLoadFailed { get; private set; }
-
-
-
-
-
-
-
-
-
-
 
     public bool StoreNotFound { get; private set; }
 
@@ -120,28 +65,12 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
     public int CurrentPage { get; private set; } = 1;
     public int TotalPages { get; private set; } = 1;
 
-
-
     public string ProductListAnnouncement { get; private set; } = string.Empty;
-
-
-
-
-
 
     internal Task? SearchDebounceTaskForTests => searchDebounce.PendingLoad;
 
 
-
-
-
-
     public void SeedPageFromUrl() => CurrentPage = ReadPageFromUri();
-
-
-
-
-
 
     public async Task LoadReferenceData()
     {
@@ -151,10 +80,8 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
         }
         catch (OperationCanceledException)
         {
-
         }
     }
-
 
 
     private async Task LoadStore()
@@ -171,33 +98,17 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
             {
                 Store = storeResult.Data;
 
-
-
-
-
-
                 await _storeLoaded(Store);
             }
         }
         catch (OperationCanceledException)
         {
-
         }
         catch (Exception ex)
         {
-
-
-
             _logger.LogError(ex, "Error loading store for storefront {Subdomain}", _subdomain());
         }
     }
-
-
-
-
-
-
-
 
     private int categoriesRequestId;
 
@@ -211,11 +122,6 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
             {
                 return;
             }
-
-
-
-
-
             if (categoriesResult.IsError && categoriesResult.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
             {
                 StoreNotFound = true;
@@ -231,28 +137,15 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
         }
     }
 
-
-
-
-
     private int productsRequestId;
     private CancellationTokenSource? productsCts;
 
-
-
-
     private readonly CancellationTokenSource disposeCts = new();
-
-
-
-
-
 
     private readonly SearchDebounceScheduler searchDebounce;
 
     public async Task LoadProducts()
     {
-
         productsCts?.Cancel();
         productsCts?.Dispose();
         productsCts = CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token);
@@ -266,29 +159,15 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
             var productResponse = await _storefrontService.GetStorefrontProductsAsync(_subdomain(), SearchTerm, CurrentPage, pageSize, SelectedCategoryId, productsCts.Token);
             if (requestId != productsRequestId)
             {
-
-
                 return;
             }
-
-
-
-
-
             if (productResponse.IsError && productResponse.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
             {
                 StoreNotFound = true;
             }
-
-
-
             ProductsLoadFailed = productResponse.IsError;
             if (productResponse.Data != null)
             {
-
-
-
-
                 if (CurrentPage > productResponse.Data.TotalPages && productResponse.Data.TotalPages >= 1)
                 {
                     CurrentPage = productResponse.Data.TotalPages;
@@ -300,22 +179,15 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
                 Products = productResponse.Data.Items.ToList();
                 TotalPages = productResponse.Data.TotalPages;
             }
-
-
-
-
-
             ProductListAnnouncement = ArggonStores.Web.Helpers.ProductListAnnouncement.BuildProductListAnnouncement(
                 Products.Count, SearchTerm, SelectedCategoryId, Categories);
         }
         catch (OperationCanceledException)
         {
-
             return;
         }
         catch (Exception ex)
         {
-
             _logger.LogError(ex, "Error loading products for storefront {Subdomain}", _subdomain());
             ProductsLoadError = "No se pudieron cargar los productos. Intentá de nuevo más tarde.";
         }
@@ -324,10 +196,6 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
             if (requestId == productsRequestId)
             {
                 IsLoadingProducts = false;
-
-
-
-
                 try
                 {
                     _stateChanged();
@@ -340,17 +208,6 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
     }
 
     private const int pageSize = 24;
-
-
-
-
-
-
-
-
-
-
-
 
 
     public void ResetForFreshVisit()
@@ -371,16 +228,6 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
         TotalPages = 1;
     }
 
-
-
-
-
-
-
-
-
-
-
     public async Task ReloadCatalogForSubdomain(string targetSubdomain)
     {
         await LoadReferenceData();
@@ -392,7 +239,6 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
 
         await LoadProducts();
     }
-
 
 
     public Task SelectCategory(Guid categoryId)
@@ -412,24 +258,13 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
     }
 
 
-
     public void HandleSearchInput(ChangeEventArgs e)
     {
         SearchTerm = e.Value?.ToString() ?? "";
         CurrentPage = 1;
-
-
-
         SyncPageToUrl();
         searchDebounce.Schedule(_timeProvider);
     }
-
-
-
-
-
-
-
 
     public Task ClearSearch()
     {
@@ -440,12 +275,6 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
         SyncPageToUrl();
         return LoadProducts();
     }
-
-
-
-
-
-
 
 
     private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
@@ -471,7 +300,6 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
                 continue;
             }
 
-
             return int.TryParse(pair[(separator + 1)..], out var page) && page >= 1 ? page : 1;
         }
 
@@ -495,19 +323,11 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
         var target = uri.GetLeftPart(UriPartial.Path)
             + (string.IsNullOrEmpty(newQuery) ? string.Empty : "?" + newQuery)
             + uri.Fragment;
-
-
-
         _navigationManager.NavigateTo(target, forceLoad: false, replace: replace);
     }
 
-
-
-
     public async Task ChangePage(int page)
     {
-
-
         var clamped = Math.Clamp(page, 1, Math.Max(1, TotalPages));
         if (clamped == CurrentPage)
         {
@@ -522,8 +342,6 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
     public void Dispose()
     {
         _navigationManager.LocationChanged -= HandleLocationChanged;
-
-
         searchDebounce.Dispose();
         disposeCts.Cancel();
         disposeCts.Dispose();

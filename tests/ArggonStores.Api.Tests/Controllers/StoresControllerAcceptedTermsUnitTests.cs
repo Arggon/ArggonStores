@@ -18,7 +18,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Controllers;
 
-
 public class StoresControllerAcceptedTermsUnitTests
 {
     private static StoresController CreateController(Mock<IMerchantAgreementAcceptanceService> agreements)

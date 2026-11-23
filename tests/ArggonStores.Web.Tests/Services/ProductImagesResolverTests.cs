@@ -6,13 +6,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
 public class ProductImagesResolverTests
 {
     private const string ApiOrigin = "https://api.arggon.test";
@@ -144,9 +137,6 @@ public class ProductImagesResolverTests
     [Fact]
     public async Task ProductsWithoutImages_DoNotResolveAnything()
     {
-
-
-
         var api = ApiClient();
         api.Setup(a => a.GetAsync<PaginatedResponse<ProductDto>>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PaginatedResponse<ProductDto>

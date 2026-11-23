@@ -4,16 +4,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Helpers;
 
-
-
-
-
-
-
-
-
-
-
 [Collection(nameof(CultureSensitiveCollection))]
 public class FormattingNumberInputTest
 {
@@ -78,10 +68,8 @@ public class FormattingNumberInputTest
     {
         TestCultureScope.Run(cultureName, () =>
         {
-
             Assert.True(Formatting.TryParseNumberInput("10.5", out var parsed));
             Assert.Equal(10.5m, parsed);
-
 
             Assert.Equal("10.5", Formatting.FormatNumberInput(10.5m));
             Assert.Equal("0.01", Formatting.FormatNumberInput(0.01m));

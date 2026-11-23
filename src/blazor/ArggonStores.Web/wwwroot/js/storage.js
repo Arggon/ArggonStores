@@ -2,14 +2,6 @@ export function getItem(key) { return localStorage.getItem(key); }
 export function setItem(key, value) { localStorage.setItem(key, value); }
 export function removeItem(key) { localStorage.removeItem(key); }
 
-
-
-
-
-
-
-
-
 export function sweepStaleOrderTokens(maxAgeMs) {
   const now = Date.now();
   const removed = [];
@@ -27,7 +19,6 @@ export function sweepStaleOrderTokens(maxAgeMs) {
         }
       }
     } catch {
-
     }
     if (stale) {
       localStorage.removeItem(key);

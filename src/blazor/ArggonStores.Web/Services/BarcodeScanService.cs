@@ -6,17 +6,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
-
-
-
 public class BarcodeScanService : IBarcodeScanService
 {
     private readonly IJSRuntime _js;
@@ -50,8 +39,6 @@ public class BarcodeScanService : IBarcodeScanService
         }
         catch (Exception ex)
         {
-
-
             _logger.LogWarning(ex, "Failed to start barcode scanner listener");
         }
     }
@@ -70,10 +57,6 @@ public class BarcodeScanService : IBarcodeScanService
             _logger.LogWarning(ex, "Failed to stop barcode scanner listener");
         }
     }
-
-
-
-
 
     [JSInvokable]
     public void OnBarcodeScanned(string barcode)
@@ -96,15 +79,11 @@ public class BarcodeScanService : IBarcodeScanService
             }
             catch
             {
-
-
             }
         }
 
         if (_module != null)
         {
-
-
             try { await _module.DisposeAsync(); } catch { }
         }
     }

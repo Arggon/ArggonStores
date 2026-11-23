@@ -2,37 +2,8 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Components.UI;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public static class SplatGuard
 {
-
-
-
-
-
-
     public static Dictionary<string, object> Filter(
         Dictionary<string, object>? additionalAttributes,
         string componentName,
@@ -64,11 +35,6 @@ public static class SplatGuard
         return attributes;
     }
 
-
-
-
-
-
     public static string? FindClass(Dictionary<string, object>? additionalAttributes)
     {
         if (additionalAttributes is not { Count: > 0 })
@@ -90,13 +56,10 @@ public static class SplatGuard
     private static void ReportBlockedAttribute(ILogger logger, string componentName, string attributeKey)
     {
 #if DEBUG
-
-
         throw new InvalidOperationException(
             $"{componentName}: the splatted attribute '{attributeKey}' starts with 'on' and is not allowed. " +
             "Inline event handlers must not reach the rendered element; use a declared event parameter instead.");
 #else
-
         logger.LogWarning(
             "{ComponentName}: the splatted attribute '{AttributeKey}' starts with 'on' and was removed from the rendered element; use a declared event parameter instead.",
             componentName,

@@ -4,10 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddUniqueReceiptNumberIndex : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateIndex(
@@ -16,7 +14,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 columns: new[] { "StoreId", "ReceiptNumber" },
                 unique: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

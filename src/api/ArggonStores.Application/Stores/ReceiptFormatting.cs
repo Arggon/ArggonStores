@@ -4,10 +4,6 @@ using ArggonStores.Shared.Formatting;
 
 namespace ArggonStores.Application.Stores;
 
-
-
-
-
 public static class ReceiptFormatting
 {
     public static string FormatMoney(decimal amount, string currencySymbol)

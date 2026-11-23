@@ -3,10 +3,6 @@
 @inject IStoreCustomerService CustomerService
 @implements IDisposable
 
-
-
-
-
 <div class="mb-2 lg:mb-4" data-testid="pos-customer-picker">
     @if (!isEditing)
     {
@@ -79,7 +75,6 @@
 
 @code {
     public const string ConsumidorFinal = "Consumidor Final";
-
 
     [Parameter] public int DebounceMs { get; set; } = 250;
 

@@ -6,10 +6,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
 [RequiresUnmigratedDatabase]
 public class SubscriptionBillingSlice1MigrationTests : IClassFixture<PostgreSqlDatabaseFixture<SubscriptionBillingSlice1MigrationTests>>
 {

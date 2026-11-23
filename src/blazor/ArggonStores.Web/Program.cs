@@ -12,12 +12,6 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
-
-
-
-
-
-
 var bootstrapHttpClient = new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) };
 await LoadConfigurationFileAsync(builder, bootstrapHttpClient, "appsettings.json");
 await LoadConfigurationFileAsync(builder, bootstrapHttpClient, $"appsettings.{builder.HostEnvironment.Environment}.json");
@@ -32,26 +26,15 @@ static async Task LoadConfigurationFileAsync(WebAssemblyHostBuilder builder, Htt
     }
     catch (HttpRequestException)
     {
-
     }
     catch (JsonException)
     {
-
-
     }
 }
 
 var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl")
     ?? Environment.GetEnvironmentVariable("services__api__http__0")
     ?? builder.HostEnvironment.BaseAddress;
-
-
-
-
-
-
-
-
 
 try
 {
@@ -77,51 +60,28 @@ try
 }
 catch (HttpRequestException)
 {
-
 }
 catch (JsonException)
 {
-
-
 }
-
 
 var ordersHubUrl = $"{apiBaseUrl.TrimEnd('/')}/hubs/orders";
 
 var jsonOptions = ClientJsonSerializerOptions.Default;
 builder.Services.AddSingleton(jsonOptions);
 
-
-
-
 builder.Services.AddSingleton(_ => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
-
-
-
-
 builder.Services.AddSingleton<ICrossTabLockService, WebLocksService>();
 builder.Services.AddSingleton<ITokenManager, TokenManager>();
-
-
 builder.Services.AddSingleton<IBroadcastChannelService, BroadcastChannelService>();
-
-
-
-
 builder.Services.AddSingleton<LocalStorage>();
-
-
 builder.Services.AddSingleton<ISessionHint, SessionHint>();
 builder.Services.AddSingleton<IAuthState, AuthState>();
-
-
-
 builder.Services.AddSingleton<ProactiveTokenRefresher>();
 builder.Services.AddScoped<IApiClient, ApiClient>();
 builder.Services.AddScoped<IStoreAccessState, StoreAccessState>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IFeatureFlags, FeatureFlags>();
-
 builder.Services.AddSingleton<IQueryCacheService, QueryCacheService>();
 builder.Services.AddScoped<IStockVersionService, StockVersionService>();
 builder.Services.AddScoped<StoreCacheService>();
@@ -142,16 +102,8 @@ builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IStorefrontService, StorefrontService>();
 builder.Services.AddScoped<ArggonStores.Web.Services.Abstractions.IWithdrawalClient, ArggonStores.Web.Services.WithdrawalClient>();
 builder.Services.AddScoped<IStorefrontCartState, StorefrontCartState>();
-
-
-
-
-
 builder.Services.AddScoped<ICustomerSessionState, CustomerSessionState>();
 builder.Services.AddScoped<IAddressService, AddressService>();
-
-
-
 builder.Services.AddScoped<ICustomerAccountClient, CustomerAccountClient>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IReportService, ReportService>();
@@ -168,8 +120,6 @@ builder.Services.AddScoped<IShiftActionService, ShiftActionService>();
 builder.Services.AddScoped<IStoreSettingsService, StoreSettingsService>();
 builder.Services.AddScoped<IDateTimeZoneService, DateTimeZoneService>();
 builder.Services.AddScoped<IReceiptPrintService, ReceiptPrintService>();
-
-
 builder.Services.AddSingleton<IToastService, ToastService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IOrdersHubClient, OrdersHubClient>();
@@ -182,9 +132,6 @@ builder.Services.AddScoped<IPendingOrdersPoller>(sp =>
         sp.GetRequiredService<ILogger<PendingOrdersHubAdapter>>()));
 
 var host = builder.Build();
-
-
-
 
 host.Services.GetRequiredService<ProactiveTokenRefresher>();
 

@@ -13,15 +13,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
-
 public class StoresRegisterErrorSanitizationTests
     : IClassFixture<PostgreSqlDatabaseFixture<StoresRegisterErrorSanitizationTests>>
 {
@@ -119,11 +110,6 @@ public class StoresRegisterErrorSanitizationTests
         AcceptTerms = true,
         AcceptDpa = true,
     };
-
-
-
-
-
 
     private async Task<WebApplicationFactory<Program>> CreateFactoryWithThrowingServiceAsync()
     {

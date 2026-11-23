@@ -6,10 +6,5 @@ public interface IStoreSettingsRepository : IRepository<StoreSettings>
 {
     Task<StoreSettings?> GetByStoreIdAsync(Guid storeId, CancellationToken cancellationToken = default);
 
-
-
-
-
-
     Task<Guid?> FindStoreIdByMercadoPagoUserAsync(string? userIdentifier, CancellationToken cancellationToken = default);
 }

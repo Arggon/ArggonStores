@@ -1,9 +1,5 @@
 namespace ArggonStores.Shared.Store;
 
-
-
-
-
 public static class CuitRules
 {
     private static readonly int[] Weights = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
@@ -24,7 +20,6 @@ public static class CuitRules
         return check == digits[10] - '0';
     }
 }
-
 
 public static class IvaConditions
 {

@@ -11,12 +11,6 @@ using static ArggonStores.Web.Tests.Common.CatalogTestFixtures;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
 public class PosCartStateDisabledTaxesTest
 {
     private static (PosCartState Cart, FakeLocalStorageModule Storage) CreateCart(bool taxesEnabled)
@@ -72,7 +66,6 @@ public class PosCartStateDisabledTaxesTest
         var (cart, _) = CreateCart(taxesEnabled: true);
 
         await cart.AddItem(TaxedProduct(), quantity: 2);
-
 
         Assert.Equal(4.20m, cart.GetTaxTotal());
         Assert.Equal(24.20m, cart.GetTotal());

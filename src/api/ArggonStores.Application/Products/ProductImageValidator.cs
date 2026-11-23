@@ -3,19 +3,7 @@ using ArggonStores.Shared.Products;
 
 namespace ArggonStores.Application.Products;
 
-
-
-
-
-
 internal sealed record PlannedProductImageEntry(Guid? ExistingImageId, string ContentType, byte[] Data);
-
-
-
-
-
-
-
 
 internal static class ProductImageValidator
 {
@@ -23,11 +11,6 @@ internal static class ProductImageValidator
         "The image content type must be image/jpeg, image/png or image/webp.";
     private const string UnsupportedBytesMessage =
         "The image data is not a supported image. Only JPEG, PNG and WebP are allowed.";
-
-
-
-
-
 
     public static List<PlannedProductImageEntry> ValidateCreateImages(List<ProductImageInputDto>? images)
     {
@@ -47,13 +30,6 @@ internal static class ProductImageValidator
 
         return entries;
     }
-
-
-
-
-
-
-
 
     public static List<PlannedProductImageEntry> ValidateUpdateImages(List<ProductImageInputDto> images)
     {
@@ -117,8 +93,6 @@ internal static class ProductImageValidator
         var detectedContentType = ProductImageRules.DetectContentType(data);
         if (detectedContentType is null)
             throw new DomainValidationException(UnsupportedBytesMessage);
-
-
 
         if (!string.Equals(detectedContentType, image.ContentType!.Trim(), StringComparison.OrdinalIgnoreCase))
             throw new DomainValidationException("The image data does not match its declared content type.");

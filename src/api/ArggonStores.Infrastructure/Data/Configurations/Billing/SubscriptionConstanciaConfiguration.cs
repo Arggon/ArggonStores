@@ -15,14 +15,12 @@ public sealed class SubscriptionConstanciaConfiguration
             t.HasCheckConstraint(
                 "CK_SubscriptionConstancias_Kind",
                 $"\"Kind\" IN ('{SubscriptionCancelReasons.Baja}','{SubscriptionCancelReasons.Arrepentimiento}')");
-
             t.HasCheckConstraint(
                 "CK_SubscriptionConstancias_Channel",
                 $"\"Channel\" IN ('{SubscriptionConstancia.ChannelPending}')");
             t.HasCheckConstraint(
                 "CK_SubscriptionConstancias_DeliveryStatus",
                 $"\"DeliveryStatus\" IN ('{SubscriptionConstancia.DeliveryStatusPending}')");
-
             t.HasCheckConstraint(
                 "CK_SubscriptionConstancias_RetainUntil_GeCreatedArt",
                 """
@@ -30,7 +28,6 @@ public sealed class SubscriptionConstanciaConfiguration
                 """);
         });
         entity.HasKey(e => e.Id);
-
         entity.HasAlternateKey(e => new { e.Id, e.StoreId })
             .HasName("AK_SubscriptionConstancias_Id_StoreId");
 
@@ -44,12 +41,10 @@ public sealed class SubscriptionConstanciaConfiguration
         entity.Property(e => e.RequestedAt).IsRequired();
         entity.Property(e => e.DueByAt).IsRequired();
         entity.Property(e => e.CreatedAt).IsRequired();
-
         entity.Property(e => e.DecidedAt).IsRequired(false);
         entity.Property(e => e.EffectiveAt).IsRequired(false);
         entity.Property(e => e.RetainUntil).IsRequired();
         entity.Property(e => e.LegalHold).IsRequired();
-
 
         entity.HasIndex(e => new { e.CancellationRequestId, e.Version })
             .IsUnique()
@@ -61,8 +56,6 @@ public sealed class SubscriptionConstanciaConfiguration
 
         entity.HasIndex(e => e.TramiteId)
             .HasDatabaseName("IX_SubscriptionConstancias_TramiteId");
-
-
 
         entity.HasIndex(e => new { e.DueByAt, e.Id })
             .HasDatabaseName("IX_SubscriptionConstancias_OverdueSweep")

@@ -98,7 +98,6 @@ public class ConstanciaOverdueTrackerTests
         Assert.Equal(SubscriptionStatus.Cancelled, events[0].FromStatus);
         Assert.Equal(SubscriptionStatus.Cancelled, events[0].ToStatus);
 
-
         var second = await tracker.SweepAsync();
         Assert.Equal(0, second);
         Assert.Single(events);
@@ -126,7 +125,6 @@ public class ConstanciaOverdueTrackerTests
     [Fact]
     public async Task Sweep_SkipsDelivered_EvenWhenPastDue()
     {
-
         var now = DateTime.Parse("2026-11-06T12:00:00Z").ToUniversalTime();
         var constancias = new Mock<ISubscriptionConstanciaRepository>(MockBehavior.Strict);
         constancias

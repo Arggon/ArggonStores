@@ -4,12 +4,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-
-
-
-
-
-
 public sealed class BillingSandboxHarness
 {
     public FakePlatformMercadoPagoClient PlatformMp { get; } = new();
@@ -55,7 +49,6 @@ public sealed class BillingSandboxHarness
         return (sub, snap);
     }
 
-
     public async Task<(StoreSubscription Sub, PlatformPaymentSnapshot Decline)>
         DeclineActiveRenewalAsync(StoreSubscription active, CancellationToken ct = default)
     {
@@ -96,9 +89,6 @@ public sealed class BillingSandboxHarness
     public IReadOnlyList<StoreSubscriptionEvent> TickGapClocks(StoreSubscription sub) =>
         BillingSandboxFixtures.DriveGapClocks(sub, UtcNow, Options);
 
-
-
-
     public StoreSubscriptionEvent? NoticeBandUpgrade(
         StoreSubscription sub,
         Guid higherPlanId,
@@ -107,9 +97,6 @@ public sealed class BillingSandboxHarness
         var days = noticeDays ?? Math.Max(15, Options.BandUpgradeNoticeDays);
         return sub.NoticeHigherBand(higherPlanId, UtcNow, UtcNow.AddDays(days));
     }
-
-
-
 
     public async Task<(StoreSubscriptionEvent Applied, PlatformPreapprovalSnapshot Updated)>
         ApplyDueBandUpgradeAsync(
@@ -128,13 +115,8 @@ public sealed class BillingSandboxHarness
         return (applied, updated);
     }
 
-
     public bool ObserveDowngradeCycle(StoreSubscription sub, Guid lowerPlanId)
         => sub.ObserveDowngradeCycle(lowerPlanId, Options.BandDowngradeCycles, UtcNow);
-
-
-
-
 
     public async Task<bool> ReconcilePreapprovalAmountIfNeededAsync(
         StoreSubscription sub,

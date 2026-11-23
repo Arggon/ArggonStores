@@ -28,9 +28,6 @@ public sealed class StoreSubscriptionAccessCache : IStoreSubscriptionAccessCache
         if (_cache.TryGetValue(key, out StoreSubscriptionView? cached))
             return cached;
 
-
-
-
         StoreSubscriptionView? view;
         using (_tenant.RunAs(storeId, "store-subscription-access-cache"))
         {

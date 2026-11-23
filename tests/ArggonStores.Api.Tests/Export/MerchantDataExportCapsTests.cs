@@ -20,7 +20,6 @@ public class MerchantDataExportCapsTests
     {
         var p1 = Guid.Parse("10020000-0000-4000-8000-000000000001");
         var p2 = Guid.Parse("10020000-0000-4000-8000-000000000002");
-
         var raw = new List<Row>
         {
             new(p1, 1), new(p1, 2), new(p2, 1), new(p2, 2),

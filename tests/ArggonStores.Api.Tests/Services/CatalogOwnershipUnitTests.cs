@@ -11,12 +11,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
-
 public class CatalogOwnershipUnitTests
 {
     private static readonly Guid StoreA = Guid.NewGuid();
@@ -118,7 +112,6 @@ public class CatalogOwnershipUnitTests
     [Fact]
     public async Task UpdateAndDeleteProduct_ExistingWithoutStoreId_ThrowsOwnership()
     {
-
         var product = NewProduct(owner: StoreA);
         var (service, _, unitOfWork) = CreateProductService(product, StoreA);
 
@@ -163,7 +156,6 @@ public class CatalogOwnershipUnitTests
     [Fact]
     public async Task UpdateAndDeleteProduct_OwnerWithOnlyInactiveLink_ThrowsOwnership()
     {
-
         var product = NewProduct(owner: StoreA);
         var (service, _, unitOfWork) = CreateProductService(product, linkedStores: [], inactiveLinks: [StoreA]);
 
@@ -232,7 +224,6 @@ public class CatalogOwnershipUnitTests
             new Mock<IUnitOfWork>().Object,
             new Mock<IStoreProductPriceResolver>().Object,
             new Mock<IStockVersionService>().Object);
-
 
         await Record.ExceptionAsync(() => service.CreateAsync(new CreateProductRequest
         {

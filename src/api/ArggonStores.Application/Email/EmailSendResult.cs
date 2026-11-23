@@ -1,13 +1,8 @@
 namespace ArggonStores.Application.Email;
 
-
 public sealed class EmailSendResult
 {
     public bool Succeeded { get; init; }
-
-
-
-
 
     public bool Ambiguous { get; init; }
 

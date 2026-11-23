@@ -5,10 +5,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
 public class SubscriptionBillingClientTest
 {
     private const string ExactUnavailable = SubscriptionBillingClient.UnavailableMessage;
@@ -74,7 +70,6 @@ public class SubscriptionBillingClientTest
     [Fact]
     public async Task PostAction_ProblemDetailsTitleOnly_404Or501_StillReturnsExactUnavailable()
     {
-
         var api = new Mock<IApiClient>();
         const string body = """{"title":"Not Implemented","status":501}""";
         api.Setup(a => a.PostAsync<SubscriptionActionResultDto>(

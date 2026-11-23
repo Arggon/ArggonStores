@@ -2,7 +2,6 @@ using ArggonStores.Application.Billing.Invoicing;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-
 public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInvoiceOutbox
 {
     private readonly object _gate = new();
@@ -74,11 +73,9 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
         lock (_gate)
         {
             var row = _hooks.Single(h => h.Claim.HookId == hookId);
-
             if (row.Status != "Pending" || row.LeaseUntilUtc != heldLeaseUntilUtc)
                 return Task.FromResult<DateTime?>(null);
             row.RenewCount++;
-
             return Task.FromResult<DateTime?>(row.LeaseUntilUtc);
         }
     }
@@ -129,8 +126,6 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
         lock (_gate)
         {
             var row = _hooks.Single(h => h.Claim.HookId == hookId);
-
-
             if (row.Status != "Pending"
                 || row.Claim.StoreId != storeId
                 || row.LeaseUntilUtc != renewedLeaseUntilUtc)
@@ -148,7 +143,6 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-
         return Task.FromResult<IReadOnlyList<PlatformSubscriptionInvoiceSlaBreach>>([]);
     }
 }

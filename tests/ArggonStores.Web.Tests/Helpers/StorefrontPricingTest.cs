@@ -2,8 +2,6 @@ using ArggonStores.Web.Helpers;
 
 namespace ArggonStores.Web.Tests.Helpers;
 
-
-
 public class StorefrontPricingTest
 {
     [Theory]
@@ -24,7 +22,6 @@ public class StorefrontPricingTest
     [InlineData(399.99, 0.105)]
     public void FinalPrice_ForOneUnit_MatchesServerChargedLineTotal(decimal net, decimal rate)
     {
-
         static decimal R(decimal v) => Math.Round(v, 2, MidpointRounding.AwayFromZero);
         var serverLineTotal = R(R(net) + R(R(net) * rate));
 

@@ -8,11 +8,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
 public class AccountPagesTest : BunitContext
 {
     private static readonly Guid AddressId = Guid.NewGuid();
@@ -80,8 +75,6 @@ public class AccountPagesTest : BunitContext
     [Fact]
     public void Profile_ShowsDataRightsControls_WhenAuthenticated()
     {
-
-
         SetupAuthenticated();
         var cut = Render<MyProfile>();
 
@@ -95,7 +88,6 @@ public class AccountPagesTest : BunitContext
             Assert.NotNull(cut.Find("[data-testid='delete-account']"));
         });
     }
-
 
 
     [Fact]
@@ -161,8 +153,6 @@ public class AccountPagesTest : BunitContext
     [Fact]
     public void Profile_RestoreFailed_ShowsExplicitNoticeWithRetry_InsteadOfSilentGuestGate()
     {
-
-
         _customerSession.SetupGet(s => s.IsAuthenticated).Returns(false);
         _customerSession.SetupGet(s => s.RestoreStatus).Returns(CustomerSessionRestoreStatus.Failed);
         _customerSession.SetupGet(s => s.RestoreError).Returns("Demasiados intentos. Intentá nuevamente en 60 segundos");
@@ -175,7 +165,6 @@ public class AccountPagesTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-restore-failed']")));
         Assert.Contains("Demasiados intentos. Intentá nuevamente en 60 segundos", cut.Markup);
-
         Assert.NotNull(cut.Find("[data-testid='account-auth-gate']"));
 
         cut.Find("[data-testid='account-restore-retry']").Click();
@@ -208,9 +197,6 @@ public class AccountPagesTest : BunitContext
     [Fact]
     public void Orders_DirectPageLoad_SessionRestoresAfterRender_LoadsOrdersOnce()
     {
-
-
-
         var isAuthenticated = false;
         _customerSession.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
 
@@ -227,11 +213,9 @@ public class AccountPagesTest : BunitContext
 
         var cut = Render<MyOrders>();
 
-
         _accountClient.Verify(
             c => c.GetOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
             Times.Never);
-
 
         isAuthenticated = true;
         _customerSession.Raise(s => s.OnChange += null);
@@ -245,12 +229,6 @@ public class AccountPagesTest : BunitContext
     [Fact]
     public async Task Orders_HardLoad_SessionRestoresLate_RendersWithoutTestDrivenRerender()
     {
-
-
-
-
-
-
         var isAuthenticated = false;
         _customerSession.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
 
@@ -262,20 +240,10 @@ public class AccountPagesTest : BunitContext
 
         var cut = Render<MyOrders>();
 
-
         Assert.Empty(cut.FindAll("[data-testid='account-orders-page']"));
 
         isAuthenticated = true;
         _customerSession.Raise(s => s.OnChange += null);
-
-
-
-
-
-
-
-
-
 
         await Common.WaitUntil.WaitUntilAsync(
             () => cut.Markup.Contains("Cargando pedidos"),
@@ -290,17 +258,9 @@ public class AccountPagesTest : BunitContext
         });
         await fetchTcs.Task;
 
-
-
-
-
-
-
-
         await Common.WaitUntil.WaitUntilAsync(
             () => cut.Markup.Contains($"order-row-{order.Id}"),
             description: "order row rendered after the fetch completed without a test-driven re-render");
-
 
         Assert.DoesNotContain("orders-loading", cut.Markup);
     }
@@ -323,8 +283,6 @@ public class AccountPagesTest : BunitContext
     [Fact]
     public void Orders_SessionChange_AfterFirstLoad_DoesNotReload()
     {
-
-
         SetupAuthenticated();
         var order = SampleOrder(Guid.NewGuid(), "Mi Tienda", "mi-tienda");
         _accountClient
@@ -349,15 +307,9 @@ public class AccountPagesTest : BunitContext
     }
 
 
-
-
     [Fact]
     public void Profile_DirectPageLoad_SessionRestoresAfterRender_LoadsProfileDataOnce()
     {
-
-
-
-
         var isAuthenticated = false;
         _customerSession.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
         _customerSession.SetupGet(s => s.Customer).Returns(new CustomerDto
@@ -374,9 +326,7 @@ public class AccountPagesTest : BunitContext
 
         var cut = Render<MyProfile>();
 
-
         _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Never);
-
 
         isAuthenticated = true;
         _customerSession.Raise(s => s.OnChange += null);
@@ -389,11 +339,6 @@ public class AccountPagesTest : BunitContext
     [Fact]
     public async Task Profile_HardLoad_SessionRestoresLate_RendersWithoutTestDrivenRerender()
     {
-
-
-
-
-
         var isAuthenticated = false;
         _customerSession.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
         _customerSession.SetupGet(s => s.Customer).Returns(new CustomerDto
@@ -411,18 +356,11 @@ public class AccountPagesTest : BunitContext
 
         var cut = Render<MyProfile>();
 
-
         Assert.Empty(cut.FindAll("[data-testid='account-profile-page']"));
         _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Never);
 
         isAuthenticated = true;
         _customerSession.Raise(s => s.OnChange += null);
-
-
-
-
-
-
 
         await Common.WaitUntil.WaitUntilAsync(
             () => cut.Markup.Contains("Cargando direcciones"),
@@ -431,15 +369,9 @@ public class AccountPagesTest : BunitContext
         addressesTcs.SetResult(new List<CustomerAddressDto> { SampleAddress(AddressId) }.AsReadOnly());
         await addressesTcs.Task;
 
-
-
-
-
-
         await Common.WaitUntil.WaitUntilAsync(
             () => cut.Markup.Contains($"address-row-{AddressId}") && !cut.Markup.Contains("Cargando direcciones"),
             description: "address row rendered after the fetch completed without a test-driven re-render");
-
 
         Assert.DoesNotContain("Cargando direcciones", cut.Markup);
         Assert.Contains("Jane Doe", cut.Markup);
@@ -448,13 +380,6 @@ public class AccountPagesTest : BunitContext
     [Fact]
     public async Task Profile_HardLoad_GateDrivenRestoration_OnNetworkContinuation_LoadsOnceWithoutTestDrivenRender()
     {
-
-
-
-
-
-
-
         var isAuthenticated = false;
         _customerSession.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
         _customerSession.SetupGet(s => s.Customer).Returns(new CustomerDto
@@ -474,11 +399,8 @@ public class AccountPagesTest : BunitContext
 
         var cut = Render<MyProfile>();
 
-
         Assert.Empty(cut.FindAll("[data-testid='account-profile-page']"));
         _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Never);
-
-
 
         isAuthenticated = true;
         await Task.Run(() =>
@@ -486,8 +408,6 @@ public class AccountPagesTest : BunitContext
             _customerSession.Raise(s => s.OnChange += null);
             restoreTcs.SetResult();
         });
-
-
 
         await Common.WaitUntil.WaitUntilAsync(
             () => cut.Markup.Contains($"address-row-{AddressId}") && !cut.Markup.Contains("Cargando direcciones"),
@@ -500,12 +420,6 @@ public class AccountPagesTest : BunitContext
     [Fact]
     public void Profile_RestorationCompletingDuringGateBootstrap_StillLoadsExactlyOnce()
     {
-
-
-
-
-
-
         var isAuthenticated = false;
         _customerSession.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
         _customerSession.SetupGet(s => s.Customer).Returns(new CustomerDto
@@ -524,7 +438,6 @@ public class AccountPagesTest : BunitContext
             .Returns(Task.CompletedTask)
             .Callback(() =>
             {
-
                 isAuthenticated = true;
                 _customerSession.Raise(s => s.OnChange += null);
             });
@@ -539,13 +452,6 @@ public class AccountPagesTest : BunitContext
     [Fact]
     public void Profile_InlineSignIn_AfterPageInitialized_LoadsProfileDataExactlyOnce()
     {
-
-
-
-
-
-
-
         SetupGuest();
 
         _addressService
@@ -554,7 +460,6 @@ public class AccountPagesTest : BunitContext
 
         var cut = Render<MyProfile>();
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-auth-gate']")));
-
 
         _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Never);
 
@@ -574,8 +479,6 @@ public class AccountPagesTest : BunitContext
             .ReturnsAsync(auth)
             .Callback(() =>
             {
-
-
                 SetupAuthenticated();
                 _customerSession.Raise(s => s.OnChange += null);
             });
@@ -589,8 +492,6 @@ public class AccountPagesTest : BunitContext
         Assert.Equal("Jane Doe", cut.Find("[data-testid='profile-name']").GetAttribute("value"));
         Assert.Equal("+51 999 888 777", cut.Find("[data-testid='profile-phone']").GetAttribute("value"));
         Assert.DoesNotContain("Cargando direcciones", cut.Markup);
-
-
 
         _customerSession.Raise(s => s.OnChange += null);
         cut.Render();
@@ -615,8 +516,6 @@ public class AccountPagesTest : BunitContext
     [Fact]
     public void Profile_SessionChange_AfterFirstLoad_DoesNotReload()
     {
-
-
         SetupAuthenticated();
         _addressService
             .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
@@ -630,7 +529,6 @@ public class AccountPagesTest : BunitContext
 
         _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
-
 
 
     [Fact]
@@ -712,11 +610,6 @@ public class AccountPagesTest : BunitContext
     }
 
 
-
-
-
-
-
     [Fact]
     public void Profile_AddressForm_EveryInputHasVisibleLabel()
     {
@@ -738,7 +631,6 @@ public class AccountPagesTest : BunitContext
             var input = cut.Find($"[data-testid='{testId}']");
             var wrappingLabel = input.Closest("label");
             Assert.NotNull(wrappingLabel);
-
 
             var labelText = wrappingLabel.TextContent.Trim();
             Assert.False(string.IsNullOrWhiteSpace(labelText),
@@ -763,7 +655,6 @@ public class AccountPagesTest : BunitContext
 
         Assert.NotNull(cut.Find($"[data-testid='address-row-{AddressId2}']"));
         Assert.Contains("Predeterminada", cut.Markup);
-
         Assert.Empty(cut.FindAll($"[data-testid='address-set-default-{AddressId}']"));
         Assert.NotNull(cut.Find($"[data-testid='address-set-default-{AddressId2}']"));
     }
@@ -793,7 +684,6 @@ public class AccountPagesTest : BunitContext
         Assert.Equal("Av Peru 456", captured.Line1);
         Assert.True(captured.IsDefault);
         _addressService.Verify(s => s.CreateAsync(It.IsAny<CustomerAddressRequest>(), It.IsAny<CancellationToken>()), Times.Once);
-
         _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
         await Task.CompletedTask;
     }
@@ -801,9 +691,6 @@ public class AccountPagesTest : BunitContext
     [Fact]
     public async Task Profile_AddressSave_CsrfUnavailable_ShowsRetryHint_NotGenericMessage()
     {
-
-
-
         SetupAuthenticated();
         var cut = Render<MyProfile>();
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-addresses']")));
@@ -874,7 +761,6 @@ public class AccountPagesTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.NotNull(captured));
         Assert.Equal("Av Nueva 999", captured!.Line1);
-
         Assert.False(captured.IsDefault);
         _addressService.Verify(s => s.UpdateAsync(AddressId, It.IsAny<CustomerAddressRequest>(), It.IsAny<CancellationToken>()), Times.Once);
         await Task.CompletedTask;
@@ -923,7 +809,6 @@ public class AccountPagesTest : BunitContext
     }
 
 
-
     [Fact]
     public void Orders_RendersRows_WithStoreLabels()
     {
@@ -947,7 +832,6 @@ public class AccountPagesTest : BunitContext
         Assert.Contains("(mi-tienda)", cut.Markup);
         Assert.Contains("Otra Tienda", cut.Markup);
         Assert.Contains("Pagada", cut.Find($"[data-testid='order-status-{order2.Id}']").TextContent);
-
         Assert.Empty(cut.FindAll("[data-testid='orders-load-more']"));
     }
 
@@ -989,7 +873,6 @@ public class AccountPagesTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='orders-empty']")));
         Assert.Empty(cut.FindAll("[data-testid^='order-row-']"));
     }
-
 
 
     private static readonly Guid DetailOrderId = Guid.NewGuid();
@@ -1072,7 +955,6 @@ public class AccountPagesTest : BunitContext
         Assert.Equal("Pendiente de pago", cut.Find("[data-testid='order-detail-status']").TextContent.Trim());
         Assert.Contains("Retiro en tienda", cut.Markup);
         Assert.Contains("Tarjeta (Mercado Pago)", cut.Markup);
-
         Assert.NotNull(cut.Find("[data-testid='order-pay-now']"));
     }
 
@@ -1097,8 +979,6 @@ public class AccountPagesTest : BunitContext
     [Fact]
     public async Task OrderDetail_PendingCard_PayNowRejectsForeignInitPoint_ShowsError_NoNavigation()
     {
-
-
         SetupDetail(SampleDetail());
         _accountClient
             .Setup(c => c.CreateOrderPaymentPreferenceAsync(DetailOrderId, It.IsAny<CancellationToken>()))
@@ -1117,8 +997,6 @@ public class AccountPagesTest : BunitContext
     [Fact]
     public async Task OrderDetail_CashOrder_ShowsCashCopy_NoPayButton()
     {
-
-
         SetupDetail(SampleDetail(paymentMethod: "Cash"));
 
         var cut = Render<MyOrderDetail>(p => p.Add(x => x.OrderId, DetailOrderId));
@@ -1126,7 +1004,6 @@ public class AccountPagesTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-total']")));
         Assert.Empty(cut.FindAll("[data-testid='order-pay-now']"));
         Assert.NotNull(cut.Find("[data-testid='order-detail-cash-copy']"));
-
         _accountClient.Verify(c => c.CreateOrderPaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         await Task.CompletedTask;
     }
@@ -1134,8 +1011,6 @@ public class AccountPagesTest : BunitContext
     [Fact]
     public async Task OrderDetail_PayNow_ServerRejection_ShowsServerMessage_NoNavigation()
     {
-
-
         SetupDetail(SampleDetail());
         _accountClient
             .Setup(c => c.CreateOrderPaymentPreferenceAsync(DetailOrderId, It.IsAny<CancellationToken>()))
@@ -1149,8 +1024,6 @@ public class AccountPagesTest : BunitContext
         cut.WaitForAssertion(() => Assert.Equal(
             "Este pedido ya no se puede pagar en línea.",
             cut.Find("[data-testid='order-pay-error']").TextContent.Trim()));
-
-
         Assert.Null(cut.Find("[data-testid='order-pay-now']").GetAttribute("disabled"));
         Assert.DoesNotContain("mercadopago", Nav.Uri, StringComparison.OrdinalIgnoreCase);
         await Task.CompletedTask;
@@ -1200,9 +1073,6 @@ public class AccountPagesTest : BunitContext
     [Fact]
     public void OrderDetail_DirectPageLoad_SessionRestoresAfterRender_LoadsOnce()
     {
-
-
-
         var isAuthenticated = false;
         _customerSession.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
 
@@ -1239,8 +1109,6 @@ public class AccountPagesTest : BunitContext
     }
 
 
-
-
     [Fact]
     public async Task OrderDetail_FailedCardPayment_ShowsPayNow_AndRetries()
     {
@@ -1259,7 +1127,6 @@ public class AccountPagesTest : BunitContext
         await Task.CompletedTask;
     }
 
-
     [Fact]
     public void OrderDetail_CancelledOrderFailedPayment_NoPayNow()
     {
@@ -1270,7 +1137,6 @@ public class AccountPagesTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='order-detail-total']")));
         Assert.Empty(cut.FindAll("[data-testid='order-pay-now']"));
     }
-
 
     [Fact]
     public void OrderDetail_PaymentInReview_NoPayNow_ShowsReviewCopy()
@@ -1283,9 +1149,6 @@ public class AccountPagesTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='order-pay-now']"));
         _accountClient.Verify(c => c.CreateOrderPaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
-
-
-
 
     [Fact]
     public void MyOrderDetail_StripsMercadoPagoReturnParams_KeepingUnrelated()

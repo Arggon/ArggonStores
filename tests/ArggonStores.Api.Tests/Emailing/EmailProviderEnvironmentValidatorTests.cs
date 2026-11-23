@@ -46,7 +46,6 @@ public class EmailProviderEnvironmentValidatorTests
     [Fact]
     public void Validate_OffInProduction_Succeeds()
     {
-
         var validator = new EmailProviderEnvironmentValidator(new StubHostEnvironment("Production"));
         var result = validator.Validate(Options.DefaultName, new EmailOptions { Provider = EmailProvider.Off });
 

@@ -6,13 +6,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
-
-
-
-
-
-
-
 public sealed class PlatformMercadoPagoStartupValidator : IHostedService
 {
     private readonly IHostEnvironment _environment;
@@ -46,7 +39,6 @@ public sealed class PlatformMercadoPagoStartupValidator : IHostedService
         if (missingWebhook)
             problems.Add("WebhookSecret");
 
-
         if (_environment.IsProduction() && !missingToken)
         {
             var token = _platformMp.AccessToken.Trim();
@@ -77,14 +69,10 @@ public sealed class PlatformMercadoPagoStartupValidator : IHostedService
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-
-
-
     internal static bool LooksLikeSandboxOrTestToken(string token)
     {
         if (string.IsNullOrWhiteSpace(token))
             return false;
-
         return token.StartsWith("TEST-", StringComparison.OrdinalIgnoreCase)
             || token.StartsWith("TEST_", StringComparison.OrdinalIgnoreCase)
             || token.StartsWith("SANDBOX-", StringComparison.OrdinalIgnoreCase)

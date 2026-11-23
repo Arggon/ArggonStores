@@ -7,28 +7,6 @@ public interface IWebhookEventRepository
 {
     Task<bool> AddAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     Task<WebhookRequeueResult> RequeueOnNewDeliveryAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<WebhookEvent>> ClaimPendingAsync(
@@ -39,16 +17,6 @@ public interface IWebhookEventRepository
 
     Task SaveAsync(CancellationToken cancellationToken = default);
 
-
-
-
-
-
-
-
-
-
-
     Task<bool> SaveOutcomeAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<WebhookEvent>> ListFailedAsync(Guid storeId, int take, CancellationToken cancellationToken = default);
@@ -56,12 +24,6 @@ public interface IWebhookEventRepository
     Task<WebhookEvent?> GetByIdForStoreAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default);
 
     Task<int> DeleteProcessedOlderThanAsync(DateTime cutoff, CancellationToken cancellationToken = default);
-
-
-
-
-
-
 
     Task<bool> TryInsertPlatformSubscriptionInboxAsync(
         string providerReference,

@@ -37,10 +37,8 @@ public class BandEvaluationProcessorTests
     {
         var now = new DateTime(2026, 3, 1, 12, 0, 0, DateTimeKind.Utc);
         var sub = ActiveWithPreapproval(now, "pre-1");
-
         var effective = BandEvaluationProcessor.ResolveUpgradeEffectiveAt(sub, now, noticeDays: 15);
         Assert.Equal(now.AddDays(25), effective);
-
 
         sub.RefreshCurrentPeriod(now, now.AddDays(-20), now.AddDays(10));
         effective = BandEvaluationProcessor.ResolveUpgradeEffectiveAt(sub, now, noticeDays: 15);
@@ -113,7 +111,6 @@ public class BandEvaluationProcessorTests
 
         await fx.Processor.ProcessStoreAsync(StoreId, fx.Now);
 
-
         Assert.Equal(1, fx.Mp.UpdateCalls);
         var exhausted = Assert.Single(fx.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.MpAmountReconcileExhausted);
         Assert.Contains("cause=unclassified", exhausted.PayloadDigest, StringComparison.Ordinal);
@@ -159,7 +156,6 @@ public class BandEvaluationProcessorTests
     public async Task Apply_BindMismatch_NoPut_NoAmountAudit()
     {
         var fx = CreateFixture(mpExternalReference: "store:OTHER", daysCovered: 90);
-
         NoticeDuePending(fx.Sub, SubscriptionPlan.SeedIds.B1, fx.Now.AddDays(-1));
 
         await fx.Processor.ProcessStoreAsync(StoreId, fx.Now);
@@ -205,7 +201,6 @@ public class BandEvaluationProcessorTests
         fx.Mp.SetAmount(fx.PreId, 1m);
         fx.Mp.OnGet = () =>
         {
-
             SetProp(fx.Sub, nameof(StoreSubscription.PlanId), SubscriptionPlan.SeedIds.B1);
         };
 
@@ -269,8 +264,6 @@ public class BandEvaluationProcessorTests
     public async Task B4Clamp_EmitsOnlyOnEntry_NotWhenArtWindowRollsWhileStillB4()
     {
         var fx = CreateFixture(daysCovered: 90);
-
-
         fx.Processor.SetTestVolumeOverrideArs(50_000_000m);
 
         await fx.Processor.ProcessStoreAsync(StoreId, fx.Now);
@@ -298,7 +291,6 @@ public class BandEvaluationProcessorTests
         Assert.Equal(1, fx.Events.Count(e => e.Reason == StoreSubscriptionEvent.Reasons.BandEnterpriseThreshold));
 
         fx.Events.Clear();
-
         fx.Processor.SetTestVolumeOverrideArs(20_000_000m);
         await fx.Processor.ProcessStoreAsync(StoreId, fx.Now.AddDays(1));
         Assert.Equal(SubscriptionPlan.SeedIds.B3, fx.Sub.SuggestedPlanId);
@@ -333,8 +325,6 @@ public class BandEvaluationProcessorTests
         var fx = CreateFixture(maxAttempts: 3);
         fx.Mp.SetAmount(fx.PreId, 1m);
         using var cts = new CancellationTokenSource();
-
-
         fx.Mp.OnUpdate = () => cts.Cancel();
         fx.Mp.NextFault = new InvalidOperationException("db-after-put");
 
@@ -411,7 +401,6 @@ public class BandEvaluationProcessorTests
     }
 
 
-
     private sealed class ImmediateDelayTimeProvider : TimeProvider
     {
         private readonly DateTimeOffset _utcNow;
@@ -429,7 +418,6 @@ public class BandEvaluationProcessorTests
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
     }
-
 
     private sealed class RecordingTimeProvider : TimeProvider
     {

@@ -1,23 +1,12 @@
 namespace ArggonStores.Domain.Webhooks;
 
-
-
-
-
 public sealed class WebhookRequeueOptions
 {
     public const string SectionName = "WebhookRequeue";
 
-
-
-
-
-
     public int MaxRequeuesPerEvent { get; set; } = 20;
 
-
     public TimeSpan Cooldown { get; set; } = TimeSpan.FromSeconds(30);
-
 
     public TimeSpan CappedInterval { get; set; } = TimeSpan.FromMinutes(15);
 

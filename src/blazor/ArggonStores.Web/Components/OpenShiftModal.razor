@@ -81,8 +81,6 @@
     {
         isVisible = true;
         openingBalance = 0;
-
-
         openingBalanceInput = "";
         openingBalanceError = null;
         notes = null;
@@ -97,8 +95,6 @@
         openingBalanceInput = e.Value?.ToString() ?? "";
         openingBalanceError = null;
 
-
-
         if (Formatting.TryParseNumberInput(openingBalanceInput, out var parsed))
         {
             openingBalance = parsed;
@@ -112,7 +108,6 @@
 
     private void HandleKeyDown(KeyboardEventArgs e)
     {
-
         if (e.Key == "Enter" && !isLoading)
         {
             _ = Submit();

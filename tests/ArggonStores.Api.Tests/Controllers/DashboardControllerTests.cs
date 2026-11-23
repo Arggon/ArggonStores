@@ -107,12 +107,6 @@ public class DashboardControllerTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task GetStats_WithStoreTimezone_TurnoverWindowStartsAtStoreLocalMidnight()
     {
-
-
-
-
-
-
         _serviceBehavior.Throw = false;
 
         var timezone = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
@@ -152,8 +146,6 @@ public class DashboardControllerTests : IClassFixture<PostgreSqlDatabaseFixture<
         var result = JsonSerializer.Deserialize<DashboardStatsResponse>(content, JsonOptions);
 
         Assert.NotNull(result);
-
-
         Assert.Equal(0.2m, result.TurnoverRate);
     }
 

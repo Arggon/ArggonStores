@@ -3,13 +3,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Emailing;
 
-
-
-
-
-
-
-
 public sealed class EmailProviderEnvironmentValidator(IHostEnvironment environment) : IValidateOptions<EmailOptions>
 {
     public ValidateOptionsResult Validate(string? name, EmailOptions options)

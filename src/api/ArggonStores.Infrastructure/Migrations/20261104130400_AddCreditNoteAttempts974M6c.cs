@@ -5,13 +5,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddCreditNoteAttempts974M6c : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
             migrationBuilder.AddUniqueConstraint(
@@ -64,7 +61,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 name: "IX_PlatformSubscriptionCreditNoteAttempts_CreatedAt",
                 table: "PlatformSubscriptionCreditNoteAttempts",
                 column: "CreatedAt");
-
 
             migrationBuilder.CreateIndex(
                 name: "IX_PlatformSubscriptionCreditNoteAttempts_CreditNoteId_StoreId",
@@ -205,7 +201,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
 
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

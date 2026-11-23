@@ -6,21 +6,11 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace ArggonStores.Api.Controllers;
 
-
-
-
-
-
 [ApiController]
 [Route("api/product-images")]
 [AllowAnonymous]
 public class ProductImagesController : ControllerBase
 {
-
-
-
-
-
     private const int ImmutableImageCacheSeconds = 31_536_000;
 
     private readonly IProductImageRepository _productImageRepository;
@@ -29,10 +19,6 @@ public class ProductImagesController : ControllerBase
     {
         _productImageRepository = productImageRepository;
     }
-
-
-
-
 
     [HttpGet("{imageId:guid}")]
     [AllowAnonymous]
@@ -43,9 +29,6 @@ public class ProductImagesController : ControllerBase
         var image = await _productImageRepository.GetContentAsync(imageId, HttpContext.RequestAborted);
         if (image is null)
             return NotFound();
-
-
-
 
         Response.Headers["X-Content-Type-Options"] = "nosniff";
 

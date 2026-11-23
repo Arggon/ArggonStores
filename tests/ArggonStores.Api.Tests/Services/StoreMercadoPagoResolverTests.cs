@@ -11,14 +11,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
-
-
-
 public class StoreMercadoPagoResolverTests
 {
     private static readonly Guid StoreA = Guid.Parse("aaaa0001-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
@@ -252,7 +244,6 @@ public class StoreMercadoPagoResolverTests
 
         Assert.Null(credentials);
     }
-
 
 
     private static class DbSetMock

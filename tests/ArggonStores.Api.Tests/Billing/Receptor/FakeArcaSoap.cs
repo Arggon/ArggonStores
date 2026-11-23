@@ -10,10 +10,7 @@ using Microsoft.Extensions.Options;
 namespace ArggonStores.Tests.Billing.Receptor;
 
 
-
-
 internal sealed record FakeArcaRequest(Uri Endpoint, string? SoapAction, string Body);
-
 
 internal sealed class FakeArcaHttpHandler : HttpMessageHandler
 {
@@ -52,7 +49,6 @@ internal sealed class FakeArcaHttpHandler : HttpMessageHandler
         return _respond(record);
     }
 }
-
 
 internal static class FakeArcaSoap
 {
@@ -98,7 +94,6 @@ internal static class FakeArcaSoap
             "loginCmsResponse></soapenv:Body></soapenv:Envelope>");
     }
 
-
     public static string SoapFault(string faultString, string? faultCode = "soap:Server") =>
         string.Concat(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?><soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\"><soapenv:Body><soapenv:Fault><faultcode>",
@@ -115,12 +110,10 @@ internal static class FakeArcaSoap
             SecurityElement.Escape(message),
             "</Msg></Err></Errors></loginCmsResponse></soapenv:Body></soapenv:Envelope>");
 
-
     public static string FeParamResponse(IReadOnlyList<(int Id, string Description)> rows, bool prefixed = false) =>
         FeParamResponseWithClass(
             rows.Select(row => (row.Id, row.Description, (string?)"C")).ToList(),
             prefixed);
-
 
     public static string FeParamResponseWithClass(
         IReadOnlyList<(int Id, string Description, string? CmpClase)> rows,
@@ -191,14 +184,12 @@ internal static class FakeArcaSoap
             SecurityElement.Escape(message),
             "</Msg></Err></Errors></FEParamGetCondicionIvaReceptorResponse></soapenv:Body></soapenv:Envelope>");
 
-
     public const string XxeProbe =
         "<?xml version=\"1.0\"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>"
         + "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\"><soapenv:Body><probe>&xxe;</probe></soapenv:Body></soapenv:Envelope>";
 
     public const string Malformed = "<soapenv:Envelope><soapenv:Body><unclosed>";
 }
-
 
 internal static class ArcaTestOptions
 {
@@ -223,7 +214,6 @@ internal static class ArcaTestOptions
     }
 }
 
-
 internal sealed class TestOptionsMonitor<T>(T value) : IOptionsMonitor<T>
 {
     public T CurrentValue { get; set; } = value;
@@ -232,7 +222,6 @@ internal sealed class TestOptionsMonitor<T>(T value) : IOptionsMonitor<T>
 
     public IDisposable? OnChange(Action<T, string?> listener) => null;
 }
-
 
 internal sealed class FakeArcaTicketProvider : IArcaTicketProvider
 {
@@ -248,7 +237,6 @@ internal sealed class FakeArcaTicketProvider : IArcaTicketProvider
     }
 }
 
-
 internal static class ArcaTestCertificate
 {
     public const string Cuit = "20111111112";
@@ -256,7 +244,6 @@ internal static class ArcaTestCertificate
     public const string Password = "test-only-p12-password";
 
     private static readonly Lazy<string> Pkcs12Base64Lazy = new(() => Convert.ToBase64String(CreatePkcs12()));
-
 
     public static string Pkcs12Base64 => Pkcs12Base64Lazy.Value;
 

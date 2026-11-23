@@ -4,11 +4,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
-
-
-
-
-
 public sealed class BillingReceptorOptionsValidator : IValidateOptions<BillingReceptorOptions>
 {
     public ValidateOptionsResult Validate(string? name, BillingReceptorOptions options)
@@ -20,7 +15,6 @@ public sealed class BillingReceptorOptionsValidator : IValidateOptions<BillingRe
         {
             failures.Add("Billing:Receptor:Dni requires 1 <= MinDigits <= MaxDigits <= 11.");
         }
-
 
         if (options.ExentoDocTipo != ReceptorDocRules.DocTipoCuit)
             failures.Add("Billing:Receptor:ExentoDocTipo must be 80 (CUIT) until the contador answers Q3/Q4.");

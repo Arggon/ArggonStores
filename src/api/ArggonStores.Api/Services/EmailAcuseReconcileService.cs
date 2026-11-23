@@ -5,10 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Services;
 
-
-
-
-
 public sealed class EmailAcuseReconcileService : BackgroundService
 {
     private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromMinutes(5);

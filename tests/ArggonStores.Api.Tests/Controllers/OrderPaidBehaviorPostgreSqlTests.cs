@@ -18,13 +18,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
 public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderPaidBehaviorPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("dddddddd-0000-0000-0000-000000000001");
@@ -68,12 +61,9 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
     }
 
 
-
     [Fact]
     public async Task UpdateOrderStatus_ToPaid_Returns200_AndDecrementsStock()
     {
-
-
         decimal stockBeforeOrder;
         using (var scopeInitial = _factory.Services.CreateScope())
         {
@@ -236,7 +226,6 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         var db = verifyScope.ServiceProvider.GetRequiredService<PosDbContext>();
         Assert.Equal(0, await db.Sales.CountAsync());
         Assert.Equal(0, await db.SaleItems.CountAsync());
-
         Assert.Equal(0, await db.StockMovements.CountAsync(sm => sm.Notes == null || !sm.Notes.EndsWith(" reserved")));
         var storedOrder = await db.EcommerceOrders.SingleAsync(o => o.Id == order.Id);
         Assert.Equal(EcommerceOrderStatus.PendingPayment, storedOrder.Status);
@@ -257,8 +246,6 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         Assert.Equal("Paid", updatedOrder.Status);
         Assert.Equal("Paid", updatedOrder.PaymentStatus);
 
-
-
         using var verifyScope = _factory.Services.CreateScope();
         var db = verifyScope.ServiceProvider.GetRequiredService<PosDbContext>();
         var stored = await db.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
@@ -270,8 +257,6 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
     [Fact]
     public async Task UpdateOrderStatus_ToPaid_ReservedOrder_WritesExactlyOneNetOutboundMovementPerItem()
     {
-
-
         decimal stockBeforeOrder;
         using (var scopeInitial = _factory.Services.CreateScope())
         {
@@ -307,7 +292,6 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         {
             var forItem = movements.Where(m => m.ProductId == item.ProductId).ToList();
             var outboundRow = Assert.Single(forItem, m => m.Type == MovementType.Outbound);
-
             Assert.Equal(ManagerUserId, outboundRow.UserId);
             var net = forItem.Sum(m => m.Type == MovementType.Outbound ? m.Quantity : -m.Quantity);
             Assert.Equal(item.Quantity, net);
@@ -320,7 +304,6 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
     [Fact]
     public async Task UpdateOrderStatus_ToPaid_UnreservedLegacyOrder_StillWritesOneOutboundMovement()
     {
-
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
         var order = CreateOrder(StoreId, ProductMilkId);
@@ -341,8 +324,6 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
     [Fact]
     public async Task UpdatePaymentStatus_WebhookPaid_ReservedOrder_WritesExactlyOneOutboundMovementPerItem()
     {
-
-
         Guid orderId;
         string? token;
         using (var seedScope = _factory.Services.CreateScope())
@@ -401,7 +382,6 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         var stockAfter = (await db.StoreInventories.AsNoTracking().FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId)).Stock;
         Assert.Equal(stockBefore, stockAfter);
     }
-
 
 
     private async Task<string> GetStockVersionAsync()

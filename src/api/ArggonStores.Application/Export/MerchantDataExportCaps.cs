@@ -1,6 +1,5 @@
 namespace ArggonStores.Application.Export;
 
-
 public static class MerchantDataExportCaps
 {
     public static (List<T> Rows, bool Truncated) TakeSection<T>(IReadOnlyList<T> rowsIncludingOverflow, int max)
@@ -10,12 +9,6 @@ public static class MerchantDataExportCaps
             return (rowsIncludingOverflow.ToList(), false);
         return (rowsIncludingOverflow.Take(max).ToList(), true);
     }
-
-
-
-
-
-
 
     public static (List<T> Rows, bool Truncated) CapChildrenAtParentBoundary<T, TKey>(
         IReadOnlyList<T> rowsIncludingOverflow,

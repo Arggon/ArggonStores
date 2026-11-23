@@ -9,21 +9,8 @@ using CheckAppRoleCluster = ArggonStores.Tests.Common.IsolatedPostgreSqlCluster<
 
 namespace ArggonStores.Tests.Migrations;
 
-
 [CollectionDefinition(nameof(CheckAppRoleAdminMembershipTests), DisableParallelization = true)]
 public class CheckAppRoleAdminMembershipCollection;
-
-
-
-
-
-
-
-
-
-
-
-
 
 [Collection(nameof(CheckAppRoleAdminMembershipTests))]
 public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSqlClusterLease<CheckAppRoleClusterKey>>
@@ -143,8 +130,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
     [Fact]
     public async Task ExemptMigrator_IsNotAnAppRole_ButANonAdminMigratorMemberIsStillWalked()
     {
-
-
         var db = await DatabaseAsync();
         var mig = NewRole("mig");
         await WithRolesAsync(db, [mig], $"ALTER ROLE {mig} CREATEROLE; GRANT arggon_app TO {mig};", async () =>
@@ -167,10 +152,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
     [InlineData("INHERIT FALSE, SET TRUE")]
     public async Task MigratorAdminOnly_PlusInheritOrSetRowFromAnotherGrantor_VoidsExemption(string options)
     {
-
-
-
-
         var db = await DatabaseAsync();
         var mig = NewRole("mig");
         var grantor = NewRole("gr");
@@ -192,7 +173,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
     [Fact]
     public async Task HyphenatedMigratorName_AdminOnly_Passes()
     {
-
         var db = await DatabaseAsync();
         var mig = $"car-mig-{Guid.NewGuid():N}"[..20];
         await WithRolesAsync(db, [mig], $"GRANT arggon_app TO {QuoteIdent(mig)} WITH ADMIN TRUE, INHERIT FALSE, SET FALSE;", async () =>
@@ -205,7 +185,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
         });
     }
 
-
     [Fact]
     public async Task Script_SetsOnErrorStopItself()
     {
@@ -217,12 +196,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
             Assert.Equal(3, exit);
         });
     }
-
-
-
-
-
-
 
 
     private static readonly string[] RD2Helpers =
@@ -327,8 +300,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
     [Fact]
     public async Task RD2_SuperuserOwner_FailsOutsideCi_EvenAsMigrator()
     {
-
-
         var db = await DatabaseAsync();
         var sup = NewRole("sup");
         var checker = NewRole("chk");
@@ -344,7 +315,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
     [Fact]
     public async Task RD2_LoginMigratorOwner_PassesAsNonSuperuserOutsideCi()
     {
-
         var db = await DatabaseAsync();
         var mig = NewRole("mig");
         var checker = NewRole("chk");
@@ -481,11 +451,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
         }));
     }
 
-
-
-
-
-
     private static async Task WithDefinerOwnersAsync(string db, string owner, string? mintOwner, Func<Task> body)
     {
         await using var conn = await OpenAsync(db);
@@ -537,7 +502,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
 
     private static string QuoteIdent(string name) => "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
 
-
     private static string PgQuoteIdent(string name) =>
         System.Text.RegularExpressions.Regex.IsMatch(name, "^[a-z_][a-z0-9_]*$") ? name : QuoteIdent(name);
 
@@ -556,10 +520,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
         }
         finally
         {
-
-
-
-
             foreach (var member in roles)
             {
                 foreach (var grantor in roles)
@@ -609,9 +569,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
         var container = CheckAppRoleCluster.Container;
         var path = $"/tmp/{Guid.NewGuid():N}-check-app-role.sql";
         await container.CopyAsync(await File.ReadAllBytesAsync(ScriptPath()), path);
-
-
-
         var cmd = $"psql -U '{user}' -d {db} -X {(ci ? Ci : "")} {vars} -f {path}";
         var result = await container.ExecAsync(["sh", "-c", cmd]);
         return (result.ExitCode ?? -1, new StringBuilder(result.Stdout).Append(result.Stderr).ToString());
@@ -630,7 +587,6 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
         await using var cmd = new NpgsqlCommand(sql, conn);
         await cmd.ExecuteNonQueryAsync();
     }
-
 
     private static async Task TryExecAsync(NpgsqlConnection conn, string sql)
     {

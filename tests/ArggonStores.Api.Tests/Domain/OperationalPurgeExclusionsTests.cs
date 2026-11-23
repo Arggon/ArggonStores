@@ -2,7 +2,6 @@ using ArggonStores.Domain.Legal;
 
 namespace ArggonStores.Tests.Domain;
 
-
 public class OperationalPurgeExclusionsTests
 {
     [Fact]
@@ -24,7 +23,6 @@ public class OperationalPurgeExclusionsTests
         Assert.True(OperationalPurgeExclusions.IsExcluded("SubscriptionConstancias"));
         Assert.True(OperationalPurgeExclusions.IsExcluded("SubscriptionCancellationRequests"));
         Assert.True(OperationalPurgeExclusions.IsExcluded("SubscriptionConstanciaRetentionEvents"));
-
         Assert.DoesNotContain(
             OperationalPurgeExclusions.LegalEvidenceTables,
             t => t.Contains("FiscalArchive", StringComparison.Ordinal));

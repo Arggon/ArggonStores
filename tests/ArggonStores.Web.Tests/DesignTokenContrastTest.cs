@@ -2,26 +2,11 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Web.Tests;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class DesignTokenContrastTest
 {
     private static readonly Regex ColorTokenRegex = new(
         @"--color-(?<name>[a-z0-9-]+):\s*(?<hex>#[0-9a-fA-F]{6});",
         RegexOptions.Compiled);
-
 
     private static double LinearChannel(int channel)
     {
@@ -45,7 +30,6 @@ public class DesignTokenContrastTest
         return (light + 0.05) / (dark + 0.05);
     }
 
-
     private static string Blend(string foreground, double alpha, string background)
     {
         static int Channel(string hex, int index) =>
@@ -58,8 +42,6 @@ public class DesignTokenContrastTest
 
     private static Dictionary<string, string> LoadColorTokens()
     {
-
-
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ArggonStores.slnx")))
         {
@@ -91,18 +73,14 @@ public class DesignTokenContrastTest
     [Fact]
     public void OnPrimary_OnPrimaryAndItsContainer_MeetsAA()
     {
-
         var tokens = LoadColorTokens();
         AssertMeetsAA("on-primary/primary", ContrastRatio(Token(tokens, "on-primary"), Token(tokens, "primary")));
-
         AssertMeetsAA("on-primary/primary-container", ContrastRatio(Token(tokens, "on-primary"), Token(tokens, "primary-container")));
     }
 
     [Fact]
     public void Primary_AsTextOnWhite_MeetsAA()
     {
-
-
         var tokens = LoadColorTokens();
         AssertMeetsAA("primary/surface-container-lowest", ContrastRatio(Token(tokens, "primary"), Token(tokens, "surface-container-lowest")));
     }
@@ -110,13 +88,8 @@ public class DesignTokenContrastTest
     [Fact]
     public void SecondaryOnDark_OnInverseSurface_MeetsAA()
     {
-
-
-
-
         var tokens = LoadColorTokens();
         AssertMeetsAA("secondary-on-dark/inverse-surface", ContrastRatio(Token(tokens, "secondary-on-dark"), Token(tokens, "inverse-surface")));
-
         var hoverSurface = Blend(Token(tokens, "secondary"), 0.10, Token(tokens, "inverse-surface"));
         AssertMeetsAA("secondary-on-dark/inverse-surface+secondary/10", ContrastRatio(Token(tokens, "secondary-on-dark"), hoverSurface));
     }
@@ -124,10 +97,6 @@ public class DesignTokenContrastTest
     [Fact]
     public void PrimaryFixed_OnDarkChromeActiveStates_MeetsAA()
     {
-
-
-
-
         var tokens = LoadColorTokens();
         var activePill = Blend(Token(tokens, "primary"), 0.15, Token(tokens, "chrome-dark"));
         AssertMeetsAA("primary-fixed/chrome-dark+primary/15", ContrastRatio(Token(tokens, "primary-fixed"), activePill));
@@ -138,24 +107,9 @@ public class DesignTokenContrastTest
     [Fact]
     public void OnPrimaryFixed_OnPrimaryFixedSurfaces_MeetsAA()
     {
-
-
-
-
-
-
-
-
-
         var tokens = LoadColorTokens();
         AssertMeetsAA("on-primary-fixed/primary-fixed", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed")));
         AssertMeetsAA("on-primary-fixed/primary-fixed-dim", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed-dim")));
-
-
-
-
-
-
         var panel = Blend("#F7F9FB", 0.85, Token(tokens, "chrome-dark"));
         AssertMeetsAA("on-primary-fixed/panel+primary/10", ContrastRatio(Token(tokens, "on-primary-fixed"), Blend(Token(tokens, "primary"), 0.10, panel)));
         AssertMeetsAA("on-primary-fixed/panel+primary/20", ContrastRatio(Token(tokens, "on-primary-fixed"), Blend(Token(tokens, "primary"), 0.20, panel)));
@@ -164,29 +118,9 @@ public class DesignTokenContrastTest
     [Fact]
     public void OnPrimaryFixed_FixedSurfaceSweep_MeetsAA()
     {
-
-
-
-
-
-
-
-
-
-
-
-
         var tokens = LoadColorTokens();
         AssertMeetsAA("on-primary-fixed/primary-fixed", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed")));
         AssertMeetsAA("on-primary-fixed/primary-fixed-dim", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed-dim")));
-
-
-
-
-
-
-
-
 
         AssertMeetsAA("on-primary-fixed/gradient-near+primary-fixed-dim", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed-dim")));
         AssertMeetsAA("on-primary-fixed/gradient-far+primary-fixed", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed")));
@@ -195,12 +129,6 @@ public class DesignTokenContrastTest
     [Fact]
     public void OnPrimaryFixed_IconSurfaces_MeetNonTextAA()
     {
-
-
-
-
-
-
         var tokens = LoadColorTokens();
         AssertMeetsNonTextAA("on-primary-fixed/primary-fixed-dim", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed-dim")));
     }
@@ -208,27 +136,14 @@ public class DesignTokenContrastTest
     [Fact]
     public void OnSecondaryContainer_OnWarningToastSurfaces_MeetsAA()
     {
-
-
-
-
-
         var tokens = LoadColorTokens();
         AssertMeetsAA("on-secondary-container/secondary-container", ContrastRatio(Token(tokens, "on-secondary-container"), Token(tokens, "secondary-container")));
-
-
         AssertMeetsAA("on-secondary-container/secondary", ContrastRatio(Token(tokens, "on-secondary-container"), Token(tokens, "secondary")));
     }
 
     [Fact]
     public void OnSuccess_PositiveAmountSurfaces_MeetsAA()
     {
-
-
-
-
-
-
         var tokens = LoadColorTokens();
         AssertMeetsAA("on-success/success", ContrastRatio(Token(tokens, "on-success"), Token(tokens, "success")));
         AssertMeetsAA("on-success/surface-container", ContrastRatio(Token(tokens, "on-success"), Token(tokens, "surface-container")));
@@ -238,10 +153,8 @@ public class DesignTokenContrastTest
     [Fact]
     public void DocumentedExistingPairs_StayAA()
     {
-
         var tokens = LoadColorTokens();
         AssertMeetsAA("on-secondary/secondary", ContrastRatio(Token(tokens, "on-secondary"), Token(tokens, "secondary")));
-
         AssertMeetsAA("on-secondary/secondary-container", ContrastRatio(Token(tokens, "on-secondary"), Token(tokens, "secondary-container")));
         AssertMeetsAA("on-dark-muted/chrome-dark", ContrastRatio(Token(tokens, "on-dark-muted"), Token(tokens, "chrome-dark")));
         AssertMeetsAA("on-dark-muted/chrome-dark-hover", ContrastRatio(Token(tokens, "on-dark-muted"), Token(tokens, "chrome-dark-hover")));

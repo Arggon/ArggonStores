@@ -1,38 +1,5 @@
 #!/usr/bin/env bash
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 set -uo pipefail
 
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
@@ -48,14 +15,9 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/merge-pr-test.XXXXXX")"
-
 trap 'rm -rf -- "$TMPROOT"' EXIT
 SHIM_DIR="$TMPROOT/bin"
 mkdir -p "$SHIM_DIR"
-
-
-
-
 
 cat >"$SHIM_DIR/gh" <<'SHIM'
 #!/usr/bin/env bash
@@ -109,7 +71,6 @@ run() {
   [ -s "$merge_log" ] && merged="$(cat "$merge_log")"
 
   [ "$rc" != "$expect" ] && problems="exit $rc != expected $expect"
-
   if [ "$expect" != "0" ] && [ "$merged" != "no" ]; then
     problems="$problems; MERGED WHILE BLOCKED ($merged)"
   fi
@@ -154,7 +115,6 @@ pr_open_script() {
   printf '{"number":904,"title":"gate change","url":"u","state":"OPEN","isDraft":false,"baseRefName":"dev","headRefName":"feat/g","headRefOid":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","files":[{"path":"scripts/merge-pr.sh"}]}'
 }
 
-
 mk_case red-css-on-web "$(pr_open_web)" "$CSS_FAIL" 0 ""
 mk_case pending-css-on-web "$(pr_open_web)" "$CSS_PENDING" 0 ""
 mk_case css-never-ran-on-web "$(pr_open_web)" "$NO_CSS" 0 ""
@@ -170,7 +130,6 @@ run red-tracker-only 2 --check-only
 run release-with-skips 0 --check-only
 run draft 2 --check-only
 
-
 mk_case azp-green-web "$(pr_open_web)" "$AZP_PASS_WEB" 0 ""
 mk_case azp-red-css-staged "$(pr_open_web)" "$AZP_FAIL_WEB" 0 ""
 mk_case azp-skipped-harness-on-script "$(pr_open_script)" "$AZP_SKIP_HARNESS" 0 ""
@@ -180,15 +139,12 @@ run azp-red-css-staged 2 --check-only
 run azp-skipped-harness-on-script 2 --check-only
 run azp-green-harness-on-script 0 --check-only
 
-
 mk_case no-checks-tracker "$(pr_open_tracker)" "" 1 "no checks reported on the 'chore/y' branch"
 mk_case no-checks-web "$(pr_open_web)" "" 1 "no checks reported on the 'feat/x' branch"
 mk_case no-checks-script "$(pr_open_script)" "" 1 "no checks reported on the 'feat/g' branch"
 run no-checks-tracker 0 --check-only
 run no-checks-web 2 --check-only
 run no-checks-script 2 --check-only
-
-
 
 mk_case harness-never-ran-on-script "$(pr_open_script)" "$NO_CSS" 0 ""
 mk_case red-harness-on-script "$(pr_open_script)" "$HARNESS_FAIL" 0 ""
@@ -200,7 +156,6 @@ run red-harness-on-script 2 --check-only
 run pending-harness-on-script 2 --check-only
 run green-script-change 0 --check-only
 run script-unchanged-no-harness 0 --check-only
-
 
 mk_case read-500-tracker "$(pr_open_tracker)" "" 1 "HTTP 500: Internal Server Error (https://api.github.com/graphql)"
 mk_case read-401-tracker "$(pr_open_tracker)" "" 1 "HTTP 401: Bad credentials (https://api.github.com/graphql)
@@ -214,13 +169,9 @@ run read-empty-web 3 --check-only
 run read-500-tracker 3
 run read-401-tracker 3
 
-
 run green-web 0
 run green-web 0 --method squash --delete-branch
 run green-script-change 0
-
-
-
 
 TOTAL=$((TOTAL + 1))
 if grep -q 'checks 2/12/13/14/15 still apply' "$GATE" \

@@ -11,6 +11,5 @@ public interface IStoreProductRepository : IRepository<StoreProduct>
     Task RemoveProductFromStoreAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default);
     Task<bool> ExistsAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default);
 
-
     Task<bool> ExistsActiveAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default);
 }

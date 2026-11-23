@@ -42,7 +42,6 @@ public sealed class MonotributoTripwireTrackerTests
             && a.Level == MonotributoTripwireAudit.Levels.Watch
             && a.CapLabel == MonotributoDefaults.RecategorizationCapLabel);
 
-
         var nextDay = now.AddDays(1);
         var sut2 = CreateSut(rolling.Object, repo.Object, mrr.Object, flagOn: true, projection: true, nextDay);
         rolling.Setup(r => r.GetSnapshotAsync(new DateOnly(2025, 11, 11), new DateOnly(2026, 11, 10), It.IsAny<CancellationToken>()))
@@ -103,9 +102,7 @@ public sealed class MonotributoTripwireTrackerTests
         var first = DateOnly.Parse(firstInvoice);
         var months = MonotributoRollingIngresoMath.CountMonthsOfHistory(first, new DateOnly(2026, 11, 9));
         Assert.True(months < 12m);
-
         var rollingAmt = decimal.Round(8_406_587.32m * months / 12m, 2, MidpointRounding.AwayFromZero) + 1.00m;
-
         Assert.True(rollingAmt < 8_406_587.32m);
 
         var rolling = new Mock<IMonotributoRollingIngresoQuery>(MockBehavior.Strict);
@@ -165,7 +162,6 @@ public sealed class MonotributoTripwireTrackerTests
     [Fact]
     public async Task Sweep_UtcToArt_After21Art_UsesPreviousArtDay()
     {
-
         var now = DateTime.Parse("2026-11-10T00:30:00Z").ToUniversalTime();
         Assert.Equal(new DateOnly(2026, 11, 9), MonotributoArtCalendar.TodayArt(now));
 

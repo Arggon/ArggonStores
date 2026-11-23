@@ -55,9 +55,6 @@ public class RefreshTokenService : IRefreshTokenService
 
         if (storedToken.RevokedAt is not null)
         {
-
-
-
             if (storedToken.ReplacedByTokenHash is not null)
             {
                 await RevokeFamilyForSubjectAsync(storedToken, cancellationToken);
@@ -123,8 +120,6 @@ public class RefreshTokenService : IRefreshTokenService
     {
         if (string.IsNullOrEmpty(rawKeepToken))
         {
-
-
             await RevokeAllForCustomerAsync(customerId, cancellationToken);
             return;
         }
@@ -169,10 +164,6 @@ public class RefreshTokenService : IRefreshTokenService
             await _refreshTokenRepository.RevokeAllForUserAsync(token.UserId.Value, cancellationToken);
         }
     }
-
-
-
-
 
     private static string GenerateRawToken()
     {

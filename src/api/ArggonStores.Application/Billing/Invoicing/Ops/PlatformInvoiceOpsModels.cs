@@ -1,10 +1,5 @@
 namespace ArggonStores.Application.Billing.Invoicing.Ops;
 
-
-
-
-
-
 public sealed record ParkedInvoiceHookRow(
     Guid HookId,
     Guid StoreId,
@@ -17,15 +12,12 @@ public sealed record ParkedInvoiceHookRow(
     DateOnly? InvoiceDateOverride,
     bool HasInvoiceRow);
 
-
 public sealed record ParkedInvoiceCodeCount(string? ErrorCode, int Count);
-
 
 public sealed record ParkedInvoiceSummary(
     IReadOnlyList<ParkedInvoiceCodeCount> CountsByCode,
     int TotalParked,
     DateTime? OldestCreatedAtUtc);
-
 
 public sealed record ParkedInvoiceHookState(
     Guid HookId,
@@ -36,23 +28,17 @@ public sealed record ParkedInvoiceHookState(
     DateOnly? InvoiceDateOverride,
     bool HasInvoiceRow);
 
-
 public sealed class RequeueParkedInvoiceHookRequest
 {
-
     public DateOnly? InvoiceDate { get; init; }
-
 
     public string Reason { get; init; } = string.Empty;
 }
-
 
 public sealed class CloseParkedInvoiceHookRequest
 {
-
     public string Reason { get; init; } = string.Empty;
 }
-
 
 public sealed record ParkedInvoiceHookResolutionDto(
     Guid HookId,
@@ -60,10 +46,6 @@ public sealed record ParkedInvoiceHookResolutionDto(
     string Status,
     DateOnly? InvoiceDateOverride,
     Guid AuditId);
-
-
-
-
 
 public sealed class PlatformInvoiceHookConflictException : Exception
 {

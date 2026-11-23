@@ -79,7 +79,6 @@ public class ConstanciaArt10TerEmailGateTests
     [Fact]
     public void IsReady_WhenRefundNotDecided_IsFalse_RegardlessOfStoredDates()
     {
-
         var now = DateTime.Parse("2026-11-04T12:00:00Z").ToUniversalTime();
         var row = NewRow(SubscriptionCancelReasons.Arrepentimiento, now, decided: now, effective: now);
         Assert.False(ConstanciaArt10TerEmailGate.IsReady(row, isRefundDecided: false, out var reason));
@@ -98,8 +97,6 @@ public class ConstanciaArt10TerEmailGateTests
     [Fact]
     public void IsReady_UndecidedRow_BlocksWithMissingTimestamps()
     {
-
-
         var now = DateTime.Parse("2026-11-04T12:00:00Z").ToUniversalTime();
         var row = NewRow(SubscriptionCancelReasons.Arrepentimiento, now, decided: null);
         Assert.False(ConstanciaArt10TerEmailGate.IsReady(row, isRefundDecided: true, out var reason));

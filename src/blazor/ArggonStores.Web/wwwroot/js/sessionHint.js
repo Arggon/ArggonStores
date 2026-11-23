@@ -1,10 +1,3 @@
-
-
-
-
-
-
-
 export function hasCookie(name) {
   return document.cookie
     .split(';')

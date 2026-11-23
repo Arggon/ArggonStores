@@ -6,10 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
 public class SubscriptionReceptorStepTest : BunitContext
 {
     private readonly Mock<ISubscriptionBillingClient> _billing = new();
@@ -68,7 +64,6 @@ public class SubscriptionReceptorStepTest : BunitContext
         Assert.Equal(ReceptorCopy.StepLocked, cut.Find("#" + cta.GetAttribute("aria-describedby")).TextContent.Trim());
         Assert.Contains(ReceptorCopy.Step1, cut.Find("[data-testid=receptor-stepper]").TextContent);
         Assert.Contains(ReceptorCopy.Step2, cut.Find("[data-testid=receptor-stepper]").TextContent);
-
         Assert.True(cut.Markup.IndexOf("receptor-billing-h", StringComparison.Ordinal) < cut.Markup.IndexOf("sub-status", StringComparison.Ordinal));
 
         FillDni(cut);
@@ -149,7 +144,6 @@ public class SubscriptionReceptorStepTest : BunitContext
     [Fact]
     public void AC24_FieldMissing_TreatedAsFalse()
     {
-
         _api.Profile = () => ReceptorLoad<ReceptorProfileDto>.Ok(FakeReceptorBillingClient.EmptyProfile(failure: true));
         var cut = RenderPage();
         Assert.Contains(ReceptorCopy.FailedBodyAlt, cut.Find("[data-testid=receptor-failed-closed]").TextContent);
@@ -194,8 +188,6 @@ public class SubscriptionReceptorStepTest : BunitContext
     [Fact]
     public void AC12_CompleteSave_OutOfWindowInvoice_NoFailClosedCallout()
     {
-
-
         SetStatus("Active");
         _api.Profile = () => ReceptorLoad<ReceptorProfileDto>.Ok(
             FakeReceptorBillingClient.CompleteProfile(failure: false, requeue: true));
@@ -275,7 +267,6 @@ public class SubscriptionReceptorStepTest : BunitContext
         Assert.Equal(ReceptorCopy.ReadOnlyNote, cut.Find("[data-testid=receptor-readonly-note]").TextContent.Trim());
     }
 
-
     private static string VisibleText(AngleSharp.Dom.IElement element)
     {
         var clone = (AngleSharp.Dom.IElement)element.Clone(deep: true);
@@ -296,7 +287,6 @@ public class SubscriptionReceptorStepTest : BunitContext
         Assert.DoesNotMatch(@"\d{1,2}/\d{1,2}", text);
     }
 }
-
 
 public class ReceptorCopyHygieneTest
 {

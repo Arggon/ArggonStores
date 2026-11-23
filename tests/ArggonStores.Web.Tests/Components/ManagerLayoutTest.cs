@@ -17,17 +17,11 @@ public class ManagerLayoutTest : BunitContext
     private Func<bool>? _escapeCanExecute;
     private Func<KeyboardEventArgs, Task>? _escapeHandler;
 
-
-
-
     private Mock<IAuthState> _auth = null!;
     private bool _authIsAuthenticated = true;
 
     public ManagerLayoutTest()
     {
-
-
-
         JSInterop.Mode = JSRuntimeMode.Loose;
         Receptor = Services.AddReceptorBillingFakes();
     }
@@ -192,9 +186,6 @@ public class ManagerLayoutTest : BunitContext
         Assert.Empty(Services.GetRequiredService<BunitNavigationManager>().History);
     }
 
-
-
-
     private Mock<IStoreCrudService> ThrowingStoreMock()
     {
         var store = new Mock<IStoreCrudService>();
@@ -215,7 +206,6 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
-
 
         Assert.NotEmpty(cut.FindAll("#layout-manager"));
         Assert.Empty(cut.FindAll("a[href*=\"/marketplace\"]"));
@@ -249,16 +239,11 @@ public class ManagerLayoutTest : BunitContext
 
         cut.Find("[data-testid='store-subdomain-retry']").Click();
 
-
         Assert.Empty(cut.FindAll("[data-testid='store-subdomain-retry']"));
         var link = Assert.Single(cut.FindAll($"a[href=\"/marketplace/stores/{Subdomain}\"]"));
         Assert.Contains("Ver tienda online", link.TextContent);
         store.Verify(s => s.GetStoreAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
-
-
-
-
 
     private void RegisterServices(Mock<IKeyboardShortcutService> keyboard)
     {
@@ -294,8 +279,6 @@ public class ManagerLayoutTest : BunitContext
         keyboard.Verify(k => k.StopListeningAsync(KeyboardScope.EscapeOnly), Times.Once);
     }
 
-
-
     [Fact]
     public async Task MobileSidebar_EscapeBinding_ClosesSidebar()
     {
@@ -319,17 +302,7 @@ public class ManagerLayoutTest : BunitContext
             Assert.Contains("-translate-x-full", cut.Find("aside").ClassName));
     }
 
-
-
-
-
-
-
-
     private const string DrawerToggle = "[data-testid='manager-drawer-toggle']";
-
-
-
 
     [Fact]
     public void Sidebar_StaticSwitch_IsContainerQuery_NotViewportMediaQuery()
@@ -349,8 +322,6 @@ public class ManagerLayoutTest : BunitContext
         Assert.Contains("@3xl:hidden", toggle);
         Assert.DoesNotContain("md:hidden", toggle);
     }
-
-
 
     [Fact]
     public void Drawer_Width_IsCappedToViewport()
@@ -402,8 +373,6 @@ public class ManagerLayoutTest : BunitContext
         var backdrop = cut.Find("[data-testid='manager-drawer-backdrop']");
         Assert.Equal("true", backdrop.GetAttribute("aria-hidden"));
 
-
-
         module.VerifyInvoke("activateDialog", 1);
         JSInterop.VerifyNotInvoke("deactivateDialog");
     }
@@ -423,7 +392,6 @@ public class ManagerLayoutTest : BunitContext
         Assert.Null(aside.GetAttribute("role"));
         Assert.Null(aside.GetAttribute("aria-modal"));
         Assert.Empty(cut.FindAll("[data-testid='manager-drawer-backdrop']"));
-
 
         module.VerifyInvoke("activateDialog", 1);
         module.VerifyInvoke("deactivateDialog", 1);
@@ -462,8 +430,6 @@ public class ManagerLayoutTest : BunitContext
             Assert.Equal("false", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
             Assert.Null(cut.Find("#manager-mobile-nav").GetAttribute("role"));
         });
-
-
         module.VerifyInvoke("deactivateDialog", 1);
     }
 
@@ -482,13 +448,6 @@ public class ManagerLayoutTest : BunitContext
         module.VerifyInvoke("deactivateDialog", 1);
     }
 
-
-
-
-
-
-
-
     [Fact]
     public async Task RemoteLogout_ClearsAuthedShell_AndNavigatesReceivingTabToLoginOnce()
     {
@@ -504,13 +463,8 @@ public class ManagerLayoutTest : BunitContext
 
         var navigation = Assert.Single(nav.History);
         Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, navigation.Uri);
-
-
         Assert.DoesNotContain("Gerente Test", cut.Markup);
     }
-
-
-
 
     [Fact]
     public async Task LocalLogout_FiresOnChangeAndDefensiveRedirect_NavigatesToLoginExactlyOnce()
@@ -527,9 +481,6 @@ public class ManagerLayoutTest : BunitContext
         Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, navigation.Uri);
         _auth.Verify(a => a.Logout(), Times.Once);
     }
-
-
-
 
     [Fact]
     public async Task AuthStateChanged_WhileAuthenticated_DoesNotNavigate()
@@ -554,7 +505,6 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(StoreAccessMock().Object);
 
         var cut = Render<ManagerLayout>();
-
 
         Assert.Equal(2, cut.FindAll("p").Count(p => p.TextContent.Trim() == "Gerente Test"));
         Assert.DoesNotContain(cut.FindAll("p"), p => p.TextContent.Trim() == "gerente");
@@ -591,10 +541,8 @@ public class ManagerLayoutTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Inventario"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Caja"));
-
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
         Assert.DoesNotContain(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Mi suscripción"));
-
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Exportar datos"));
         Assert.DoesNotContain(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Exportar datos"));
     }
@@ -623,11 +571,6 @@ public class ManagerLayoutTest : BunitContext
         Assert.Contains("bg-warning-container", banner.ClassName!);
         Assert.Single(cut.FindAll("[data-testid='manager-pos-link']"));
     }
-
-
-
-
-
 
 
     [Fact]
@@ -660,13 +603,10 @@ public class ManagerLayoutTest : BunitContext
         Assert.Equal("/inventory/subscription", cta.GetAttribute("href"));
         Assert.Contains("Ir a Facturación", cta.TextContent);
 
-
         Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
-
 
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Inventario"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Caja"));
-
 
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Exportar datos"));
@@ -701,12 +641,10 @@ public class ManagerLayoutTest : BunitContext
         Assert.Equal("warning", cut.Find("[data-testid='store-access-banner-icon']").TextContent.Trim());
         Assert.Equal("/inventory/subscription", cut.Find("[data-testid='store-access-banner-cta']").GetAttribute("href"));
 
-
         Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Inventario"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Pedidos"));
         Assert.DoesNotContain(cut.FindAll("nav a"), el => el.TextContent.Contains("Inventario"));
-
 
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Exportar datos"));
@@ -763,7 +701,6 @@ public class ManagerLayoutTest : BunitContext
         var cut = Render<ManagerLayout>();
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
     }
-
     [Fact]
     public void ReceptorFailure_NoAccessBanner_ShowsReceptorBanner()
     {
@@ -822,8 +759,6 @@ public class ManagerLayoutTest : BunitContext
     [Fact]
     public void ReceptorComplete_OutOfWindowInvoice_NoReceptorBanner()
     {
-
-
         Receptor.Profile = () => ReceptorLoad<ArggonStores.Shared.Billing.ReceptorProfileDto>.Ok(
             FakeReceptorBillingClient.CompleteProfile(failure: false, requeue: true));
         Services.AddSingleton(AuthMock().Object);

@@ -4,15 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
-
-
-
-
 internal sealed class TestingDefaultPlatformTenantContext : ITenantContext, IDisposable
 {
     private readonly TenantContext _inner;

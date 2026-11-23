@@ -7,12 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class PublicReadCachingDurationTests : IClassFixture<PostgreSqlDatabaseFixture<PublicReadCachingDurationTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<PublicReadCachingDurationTests> _fixture;
@@ -32,8 +26,6 @@ public class PublicReadCachingDurationTests : IClassFixture<PostgreSqlDatabaseFi
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-
-
                         ["Caching:PublicReadSeconds"] = "120",
                         ["RateLimiting:PublicRead:PermitLimit"] = "1000",
                         ["RateLimiting:PublicRead:WindowSeconds"] = "60"
@@ -66,9 +58,6 @@ public class PublicReadCachingDurationTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task PublicReads_ConfiguredDuration_ReflectedInCacheControlHeader()
     {
-
-
-
         var response = await _client.GetAsync("/api/public/stores");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

@@ -1,10 +1,5 @@
 namespace ArggonStores.Domain.Abstractions;
 
-
-
-
-
-
 public interface IDashboardRepository
 {
     Task<DashboardStatsQueryResult> GetDashboardStatsAsync(Guid? storeId, DashboardTurnoverPeriodsUtc turnoverPeriods, CancellationToken cancellationToken = default);

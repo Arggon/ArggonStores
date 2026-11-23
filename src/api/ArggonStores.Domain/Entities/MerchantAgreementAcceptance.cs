@@ -4,13 +4,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
-
-
 public sealed class MerchantAgreementAcceptance : ITenantScoped
 {
     public const int DocumentVersionMaxLength = 64;
@@ -29,18 +22,10 @@ public sealed class MerchantAgreementAcceptance : ITenantScoped
     public Guid UserId { get; private set; }
     public MerchantAgreementDocumentType DocumentType { get; private set; }
     public string DocumentVersion { get; private set; } = string.Empty;
-
     public string DocumentSha256 { get; private set; } = string.Empty;
-
     public string Locale { get; private set; } = string.Empty;
-
     public UserRole AcceptedByRole { get; private set; }
-
     public string CheckboxLabelVersion { get; private set; } = string.Empty;
-
-
-
-
     public bool CheckboxStartedUnticked { get; private set; }
     public DateTime AcceptedAtUtc { get; private set; }
     public string? IpAddress { get; private set; }

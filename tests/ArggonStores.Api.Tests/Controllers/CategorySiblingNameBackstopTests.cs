@@ -17,14 +17,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
 public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabaseFixture<CategorySiblingNameBackstopTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<CategorySiblingNameBackstopTests> _fixture;
@@ -65,7 +57,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
     }
 
 
-
     [Fact]
     public async Task DuplicateRootSiblingInsert_DirectToDatabase_IsRejectedByUniqueIndex()
     {
@@ -99,8 +90,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
     [Fact]
     public async Task UniqueViolation_IsRecognizedByTheSameInspectorTheServiceUses()
     {
-
-
         var inspector = _factory.Services.GetRequiredService<IDbExceptionInspector>();
 
         await using var scope = await _fixture.BeginScopeAsync();
@@ -119,8 +108,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
     [Fact]
     public async Task SameNameUnderDifferentParents_DirectToDatabase_BothPersist()
     {
-
-
         await using var scope = await _fixture.BeginScopeAsync();
         var context = scope.CreateContext();
 
@@ -135,7 +122,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
     }
 
 
-
     [Fact]
     public async Task PostCategory_ConcurrentSiblingNameCreation_ExactlyOneWins_OthersGetFriendlyConflict()
     {
@@ -143,9 +129,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 5)
             .Select(_ => _managerClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = raceName })));
-
-
-
 
         Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
         Assert.DoesNotContain(responses, r => r.StatusCode == HttpStatusCode.InternalServerError);
@@ -157,7 +140,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
             Assert.Equal(CategoryErrorCodes.DuplicateName, await ReadErrorCodeAsync(loser));
         }
 
-
         var names = await ListCategoryNamesAsync();
         Assert.Equal(1, names.Count(n => n == raceName));
     }
@@ -165,9 +147,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
     [Fact]
     public async Task PutCategory_ConcurrentRenamesCollidingOnSiblingName_ExactlyOneWins_OthersGetFriendlyConflict()
     {
-
-
-
         var responses = await Task.WhenAll(
             _managerClient.PutAsJsonAsync(
                 $"/api/categories/{_childCategoryId}",
@@ -183,7 +162,6 @@ public class CategorySiblingNameBackstopTests : IClassFixture<PostgreSqlDatabase
         {
             Assert.Equal(CategoryErrorCodes.DuplicateName, await ReadErrorCodeAsync(loser));
         }
-
 
         var response = await _managerClient.GetAsync("/api/categories");
         response.EnsureSuccessStatusCode();

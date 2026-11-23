@@ -3,7 +3,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Application.Billing;
 
-
 public static class StoreSubscriptionFactory
 {
     public static (StoreSubscription Subscription, StoreSubscriptionEvent StartedEvent) CreateTrialWithEvent(

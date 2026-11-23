@@ -95,24 +95,12 @@ public sealed class EmailSendRecordRepository : IEmailSendRecordRepository
         int take,
         CancellationToken cancellationToken = default)
     {
-
-
-
-
-
-
-
-
-
-
-
         var since = DateTime.SpecifyKind(notBeforeUtc, DateTimeKind.Utc);
         if (take <= 0)
             return Array.Empty<EmailSendRecord>();
 
         const string noEmail = "no-email";
         const string retriesExhausted = "retries-exhausted";
-
         return await _db.EmailSendRecords
             .FromSqlInterpolated($"""
                 SELECT e."Id", e."StoreId", e."IdempotencyKey", e."MessageType", e."MaskedTo",

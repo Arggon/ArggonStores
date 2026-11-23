@@ -6,12 +6,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Infrastructure.Billing.Receptor;
 
-
-
-
-
-
-
 public sealed class ReceptorProfileRepository : IReceptorProfileRepository
 {
     private readonly PosDbContext _db;
@@ -80,8 +74,6 @@ public sealed class ReceptorProfileRepository : IReceptorProfileRepository
             .AnyAsync(
                 h => h.StoreId == storeId
                      && h.Status == SubscriptionInvoiceHookStatus.NeedsReceptor
-
-
                      && h.LastErrorCode == PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing,
                 cancellationToken);
 
@@ -106,8 +98,6 @@ public sealed class ReceptorProfileRepository : IReceptorProfileRepository
         var windowDays = PlatformCbteFchWindow.ServiceWindowDays;
         var pending = (int)SubscriptionInvoiceHookStatus.Pending;
         var needsReceptor = (int)SubscriptionInvoiceHookStatus.NeedsReceptor;
-
-
         var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
             $"""
             UPDATE "SubscriptionInvoiceHooks"

@@ -30,7 +30,6 @@ public class WebhookEventsAdminController : ControllerBase
     [HttpGet("failed")]
     public async Task<IActionResult> ListFailed([FromQuery] int take = DefaultTake)
     {
-
         if (User.GetStoreId() is not Guid storeId)
         {
             return Forbid();
@@ -62,12 +61,10 @@ public class WebhookEventsAdminController : ControllerBase
     [StoreAccessAllow(StoreAccessAllowKind.Support)]
     public async Task<IActionResult> Requeue(Guid id)
     {
-
         if (User.GetStoreId() is not Guid storeId)
         {
             return Forbid();
         }
-
 
         var webhookEvent = await _webhookEventRepository.GetByIdForStoreAsync(id, storeId);
         if (webhookEvent is null)

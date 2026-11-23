@@ -14,8 +14,6 @@ public class StorePricingClientService : IStorePricingClientService
         _cache = cache;
     }
 
-
-
     private static readonly QueryOptions PriceHistoryOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(30),

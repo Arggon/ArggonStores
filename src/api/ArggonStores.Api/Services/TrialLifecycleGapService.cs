@@ -5,12 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Services;
 
-
-
-
-
-
-
 public sealed class TrialLifecycleGapService : BackgroundService
 {
     public const string PlatformSweepReason = "trial-lifecycle-gap-sweep";
@@ -62,7 +56,6 @@ public sealed class TrialLifecycleGapService : BackgroundService
             _logger.LogDebug(ex, "Trial lifecycle gap service stopped");
         }
     }
-
 
     internal async Task SweepAsync(CancellationToken stoppingToken)
     {

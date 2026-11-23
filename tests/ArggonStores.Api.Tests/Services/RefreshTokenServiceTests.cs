@@ -186,12 +186,6 @@ public class RefreshTokenServiceTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task test_revoke_async_with_rotated_stale_token_leaves_successor_usable()
     {
-
-
-
-
-
-
         using var scope = _factory.Services.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<IRefreshTokenService>();
 

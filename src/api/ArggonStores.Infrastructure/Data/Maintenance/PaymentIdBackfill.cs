@@ -4,30 +4,22 @@ using Npgsql;
 
 namespace ArggonStores.Infrastructure.Data.Maintenance;
 
-
 public sealed record PaymentIdBackfillOptions
 {
-
     public bool DryRun { get; init; }
-
 
     public int BatchSize { get; init; } = 5000;
 
-
     public string LockTimeout { get; init; } = "5s";
-
 
     public bool CreateUniqueIndex { get; init; } = true;
 
-
     public bool RepairMigrationIndexes { get; init; } = true;
-
 
     public int LockedRowRetries { get; init; } = 5;
 
     public TimeSpan LockedRowRetryDelay { get; init; } = TimeSpan.FromSeconds(2);
 }
-
 
 public sealed record PaymentIdDuplicate(string Provider, string ProviderPaymentId, IReadOnlyList<Guid> TransactionIds);
 
@@ -37,7 +29,6 @@ public sealed record PaymentIdBackfillResult(
     int Batches,
     IReadOnlyList<PaymentIdDuplicate> Duplicates,
     bool IndexCreated);
-
 
 public sealed class PaymentIdDuplicatesFoundException : Exception
 {
@@ -50,21 +41,6 @@ public sealed class PaymentIdDuplicatesFoundException : Exception
 
     public IReadOnlyList<PaymentIdDuplicate> Duplicates { get; }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 public static class PaymentIdBackfill
 {
@@ -115,7 +91,6 @@ public static class PaymentIdBackfill
 
         if (options.DryRun)
         {
-
             foreach (var (id, reference) in await SampleCandidatesAsync(connection, 10, cancellationToken))
             {
                 await log.WriteLineAsync($"  SAMPLE {id}: ProviderReference={reference}");
@@ -143,8 +118,6 @@ public static class PaymentIdBackfill
             batches++;
             await log.WriteLineAsync($"Batch {batches}: {affected} rows (total {updated}).");
         }
-
-
 
         for (var attempt = 1; ; attempt++)
         {
@@ -174,7 +147,6 @@ public static class PaymentIdBackfill
         var indexCreated = false;
         if (options.CreateUniqueIndex)
         {
-
             duplicates = await FindDuplicatesAsync(connection, cancellationToken);
             if (duplicates.Count > 0)
             {
@@ -188,8 +160,6 @@ public static class PaymentIdBackfill
 
         if (options.RepairMigrationIndexes)
         {
-
-
             foreach (var index in PaymentIdIndexes.MigrationIndexes)
             {
                 await PaymentIdIndexes.EnsureAsync(connection, index, SanitizeTimeout(options.LockTimeout), cancellationToken);

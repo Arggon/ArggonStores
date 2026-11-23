@@ -68,7 +68,6 @@ public static class ServiceCollectionExtensions
             });
         }
 
-
         services.AddTenantContext();
 
         services.AddDistributedMemoryCache();
@@ -76,18 +75,10 @@ public static class ServiceCollectionExtensions
         services.AddSecurityServices(configuration);
         services.AddEmailSender(configuration);
 
-
-
-
         services.AddSingleton<ITaxPolicy, ConfiguredTaxPolicy>();
 
         return services;
     }
-
-
-
-
-
 
     public static IServiceCollection AddTenantContext(this IServiceCollection services)
     {
@@ -108,11 +99,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICustomerAccountService, CustomerAccountService>();
         services.AddScoped<ArggonStores.Application.Orders.IWithdrawalService, ArggonStores.Application.Orders.WithdrawalService>();
 
-
-
-
-
-
         var dataProtection = services.AddDataProtection();
         var dataProtectionSection = configuration.GetSection("DataProtection");
 
@@ -128,13 +114,9 @@ public static class ServiceCollectionExtensions
             dataProtection.ProtectKeysWithAzureKeyVault(new Uri(dataProtectionKeyIdentifier), new DefaultAzureCredential());
         }
 
-
         services.AddSingleton<IStoreCredentialProtector, DataProtectionCredentialProtector>();
 
-
         services.AddScoped<IStoreMercadoPagoResolver, StoreMercadoPagoResolver>();
-
-
 
         services.AddSingleton(_ => new OAuthClient());
         services.AddScoped<IMercadoPagoOAuthService, MercadoPagoOAuthService>();
@@ -152,11 +134,9 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddRepositories(
         this IServiceCollection services)
     {
-
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IProductImageRepository, ProductImageRepository>();
         services.AddScoped<IPlatformAuditRepository, PlatformAuditRepository>();
-
         services.AddScoped<ArggonStores.Application.Billing.Invoicing.Ops.IPlatformInvoiceOpsRepository,
             ArggonStores.Infrastructure.Billing.Invoicing.PlatformInvoiceOpsRepository>();
         services.AddScoped<IMonotributoTripwireAuditRepository, MonotributoTripwireAuditRepository>();
@@ -195,15 +175,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IEmailSendRecordRepository, EmailSendRecordRepository>();
         services.AddScoped<ArggonStores.Application.Export.IMerchantDataExportRepository, MerchantDataExportRepository>();
 
-
         services.AddScoped<IUnitOfWork, UnitOfWork>();
-
 
         services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
 
-
         services.AddScoped<IStockVersionService, StockVersionService>();
-
 
         services.AddScoped<IDbExceptionInspector, NpgsqlDbExceptionInspector>();
 

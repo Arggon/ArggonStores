@@ -21,15 +21,11 @@ public class MarketplaceClientService : IMarketplaceClientService
         RetryCount = 2,
     };
 
-
-
     private static readonly QueryOptions MarketplaceOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(5),
         RetryCount = 2,
     };
-
-
 
     public Task<QueryResult<List<StoreSummaryDto>>> GetPublicStoresAsync(CancellationToken ct = default)
     {

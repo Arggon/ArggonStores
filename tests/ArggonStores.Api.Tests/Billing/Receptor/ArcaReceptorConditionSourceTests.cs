@@ -9,12 +9,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-
-
-
-
-
-
 public class ArcaReceptorConditionSourceTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 12, 15, 0, 0, TimeSpan.Zero);
@@ -188,7 +182,6 @@ public class ArcaReceptorConditionSourceTests
     public async Task StaleBeyondRetention_ReturnsUnavailable()
     {
         var calls = 0;
-
         var (source, _, time, _) = NewSource(_ =>
         {
             calls++;
@@ -228,10 +221,8 @@ public class ArcaReceptorConditionSourceTests
         Assert.False((await source.GetConditionsAsync()).Available);
         Assert.Equal(1, handler.Calls);
 
-
         Assert.False((await source.GetConditionsAsync()).Available);
         Assert.Equal(1, handler.Calls);
-
 
         time.Advance(TimeSpan.FromSeconds(31));
         Assert.False((await source.GetConditionsAsync()).Available);

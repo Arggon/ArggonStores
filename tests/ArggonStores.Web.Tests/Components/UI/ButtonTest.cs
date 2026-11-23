@@ -4,22 +4,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Components.UI;
 
-
-
-
-
-
-
-
-
-
-
 public class ButtonTest : BunitContext
 {
     public ButtonTest()
     {
-
-
         Services.AddSingleton<ILogger<Button>>(NullLogger<Button>.Instance);
     }
 
@@ -40,12 +28,6 @@ public class ButtonTest : BunitContext
     [Fact]
     public void Render_WithOnAttribute_SplatsAllowedAttributesOnly()
     {
-
-
-
-
-
-
         var cut = RenderButton(new Dictionary<string, object>
         {
             ["data-testid"] = "storefront-add-1",
@@ -55,18 +37,13 @@ public class ButtonTest : BunitContext
         var button = cut.Find("button");
         Assert.Equal("storefront-add-1", button.GetAttribute("data-testid"));
         Assert.Equal("Add to cart", button.GetAttribute("aria-label"));
-
-
         Assert.False(button.HasAttribute("onclick"));
     }
 
     [Fact]
     public void Render_WithMixedCasingOnAttribute_StillBlocked()
     {
-
-
 #if DEBUG
-
         var upper = Assert.Throws<InvalidOperationException>(() => RenderButton(
             new Dictionary<string, object> { ["ONCLICK"] = "evil()" }));
         Assert.Contains("ONCLICK", upper.Message);
@@ -75,7 +52,6 @@ public class ButtonTest : BunitContext
             new Dictionary<string, object> { ["OnMouseOver"] = "evil()" }));
         Assert.Contains("OnMouseOver", pascal.Message);
 #else
-
         var cut = RenderButton(new Dictionary<string, object>
         {
             ["ONCLICK"] = "evil()",
@@ -94,9 +70,6 @@ public class ButtonTest : BunitContext
     [Fact]
     public void Render_WithOnAttribute_ThrowsInDebug()
     {
-
-
-
         var exception = Assert.Throws<InvalidOperationException>(() => RenderButton(
             new Dictionary<string, object> { ["onclick"] = "evil()" }));
 
@@ -132,13 +105,9 @@ public class ButtonTest : BunitContext
         var button = cut.Find("button");
         var classAttribute = button.GetAttribute("class");
 
-
         Assert.NotNull(classAttribute);
         Assert.Contains("btn-spring", classAttribute);
-
         Assert.Contains("w-full", classAttribute);
-
-
 
         Assert.Equal(1, classAttribute.Split(' ').Count(token => token == "w-full"));
     }
@@ -158,23 +127,17 @@ public class ButtonTest : BunitContext
     [Fact]
     public void Render_Enabled_HasCursorPointer()
     {
-
-
         var cut = RenderButton();
 
         var classAttribute = cut.Find("button").GetAttribute("class");
         Assert.NotNull(classAttribute);
         Assert.Contains("cursor-pointer", classAttribute);
-
-
         Assert.DoesNotContain("disabled:cursor-not-allowed", classAttribute);
     }
 
     [Fact]
     public void Render_Disabled_KeepsCursorNotAllowedOverPointer()
     {
-
-
         var cut = Render<Button>(p =>
         {
             p.Add(x => x.Disabled, true);
@@ -190,11 +153,6 @@ public class ButtonTest : BunitContext
     [Fact]
     public void Click_WithOnClickParameter_InvokesCallback()
     {
-
-
-
-
-
         var clicked = 0;
 
         var cut = Render<Button>(p =>

@@ -1,20 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 namespace ArggonStores.Web.Tests.Common;
 
 internal static class TestSuiteTiming

@@ -4,19 +4,9 @@ using ArggonStores.Api.RateLimiting;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
-
-
-
-
-
-
-
-
 public sealed class PlatformAdminWriteRateLimiter : IPlatformAdminWriteRateLimiter
 {
-
     internal const int PruneMinIntervalMilliseconds = 1_000;
-
 
     internal const int MaxPartitions = 1_024;
 
@@ -33,7 +23,6 @@ public sealed class PlatformAdminWriteRateLimiter : IPlatformAdminWriteRateLimit
         _gateStartTimestamp = clock.GetTimestamp();
     }
 
-
     internal ConcurrentDictionary<string, RateLimiter> Limiters { get; } = new(StringComparer.Ordinal);
 
     public ValueTask<RateLimitLease> AcquireAsync(
@@ -46,13 +35,10 @@ public sealed class PlatformAdminWriteRateLimiter : IPlatformAdminWriteRateLimit
         if (window <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(window));
 
-
         PruneIdleLimiters(window, GateMilliseconds());
 
         if (Limiters.TryGetValue(partitionKey, out var existing))
             return existing.AcquireAsync(1, cancellationToken);
-
-
 
         if (Limiters.Count >= _maxPartitions)
             return ValueTask.FromResult<RateLimitLease>(new CapRejectedLease(window));
@@ -68,11 +54,9 @@ public sealed class PlatformAdminWriteRateLimiter : IPlatformAdminWriteRateLimit
 
         if (!Limiters.TryAdd(partitionKey, created))
         {
-
             created.Dispose();
             if (Limiters.TryGetValue(partitionKey, out var winner))
                 return winner.AcquireAsync(1, cancellationToken);
-
             return ValueTask.FromResult<RateLimitLease>(new CapRejectedLease(window));
         }
 
@@ -81,12 +65,6 @@ public sealed class PlatformAdminWriteRateLimiter : IPlatformAdminWriteRateLimit
 
     private long GateMilliseconds() =>
         (long)_clock.GetElapsedTime(_gateStartTimestamp).TotalMilliseconds;
-
-
-
-
-
-
 
     internal void PruneIdleLimiters(TimeSpan window, long nowMilliseconds)
     {
@@ -103,17 +81,10 @@ public sealed class PlatformAdminWriteRateLimiter : IPlatformAdminWriteRateLimit
         EnforceCap(window);
     }
 
-
-
-
-
-
-
     internal void EnforceCap(TimeSpan window)
     {
         if (Limiters.Count <= _maxPartitions)
             return;
-
 
         var idleThreshold = window * 2;
         foreach (var (key, limiter) in Limiters)
@@ -124,7 +95,6 @@ public sealed class PlatformAdminWriteRateLimiter : IPlatformAdminWriteRateLimit
                 Limiters.TryRemove(KeyValuePair.Create(key, limiter));
         }
 
-
         foreach (var (key, limiter) in Limiters)
         {
             if (Limiters.Count <= _maxPartitions)
@@ -132,7 +102,6 @@ public sealed class PlatformAdminWriteRateLimiter : IPlatformAdminWriteRateLimit
             if (limiter.IdleDuration is not null)
                 Limiters.TryRemove(KeyValuePair.Create(key, limiter));
         }
-
     }
 
     private void RemoveIdleBeyondThreshold(TimeSpan idleThreshold)
@@ -143,7 +112,6 @@ public sealed class PlatformAdminWriteRateLimiter : IPlatformAdminWriteRateLimit
                 Limiters.TryRemove(KeyValuePair.Create(key, limiter));
         }
     }
-
 
     private sealed class CapRejectedLease(TimeSpan retryAfter) : RateLimitLease
     {

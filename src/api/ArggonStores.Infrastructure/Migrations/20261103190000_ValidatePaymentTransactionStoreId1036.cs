@@ -4,19 +4,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
     public partial class ValidatePaymentTransactionStoreId1036 : Migration
     {
         private const string StoresFk = "FK_PaymentTransactions_Stores_StoreId";
         private const string OrderStoreFk = "FK_PaymentTransactions_EcommerceOrders_Id_StoreId";
         private const string StoreIdNotNullCheck = "CK_PaymentTransactions_StoreId_NotNull";
-
 
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -31,7 +23,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 $"""ALTER TABLE "PaymentTransactions" VALIDATE CONSTRAINT "{StoreIdNotNullCheck}";""",
                 suppressTransaction: true);
 
-
             migrationBuilder.Sql(
                 """ALTER TABLE "PaymentTransactions" ALTER COLUMN "StoreId" SET NOT NULL;""",
                 suppressTransaction: true);
@@ -40,7 +31,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 suppressTransaction: true);
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

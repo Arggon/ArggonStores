@@ -4,20 +4,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     public partial class AddAttentionAndRestoreIndexes : Migration
     {
         private static readonly string[] IndexNames =
@@ -27,16 +13,9 @@ namespace ArggonStores.Infrastructure.Migrations
             "IX_StockMovements_EcommerceOrderId_ProductId_Reason",
         ];
 
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-
-
-
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
-
-
-
 
             migrationBuilder.Sql(
                 """
@@ -59,10 +38,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """,
                 suppressTransaction: true);
-
-
-
-
 
             migrationBuilder.Sql(
                 """
@@ -109,7 +84,6 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql("SELECT pg_advisory_unlock(7590001);", suppressTransaction: true);
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

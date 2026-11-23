@@ -14,8 +14,6 @@ public class StoreProductClientService : IStoreProductClientService
         _cache = cache;
     }
 
-
-
     private static readonly QueryOptions StoreProductsOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(2),

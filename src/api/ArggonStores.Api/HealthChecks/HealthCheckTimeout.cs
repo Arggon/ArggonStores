@@ -1,11 +1,5 @@
 namespace ArggonStores.Api.HealthChecks;
 
-
-
-
-
-
-
 internal static class HealthCheckTimeout
 {
     public static readonly TimeSpan Database = TimeSpan.FromSeconds(3);

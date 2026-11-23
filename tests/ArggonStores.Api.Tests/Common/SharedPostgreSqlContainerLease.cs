@@ -1,11 +1,5 @@
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
-
 public sealed class SharedPostgreSqlContainerLease : IAsyncLifetime
 {
     public Task InitializeAsync()

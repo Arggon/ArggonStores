@@ -7,28 +7,13 @@ using Microsoft.Extensions.Hosting;
 
 namespace ArggonStores.DbScripts;
 
-
-
-
-
-
-
-
-
-
 internal sealed record DbScriptCommand(
     Func<PosDbContext, string[], TextWriter, TextWriter, Task<int>> Run,
     string? PlatformReason);
 
-
-
-
-
 internal static class DbScriptsHost
 {
-
     internal const string CheckMissingStorePricesPlatformReason = "dbscripts-check-missing-store-prices";
-
 
     internal const string MissingConnectionStringMessage =
         "ConnectionStrings:DefaultConnection is not configured.";
@@ -36,21 +21,11 @@ internal static class DbScriptsHost
     internal static readonly IReadOnlyDictionary<string, DbScriptCommand> Commands =
         new Dictionary<string, DbScriptCommand>(StringComparer.Ordinal)
         {
-
-
             ["check-missing-store-prices"] = new(
                 (db, _, output, _) => CheckMissingStorePrices.RunAsync(db, output),
                 CheckMissingStorePricesPlatformReason),
-
-
-
             ["backfill-payment-ids"] = new(BackfillPaymentIds.RunAsync, PlatformReason: null)
         };
-
-
-
-
-
 
     internal static Task<int> RunAsync(
         string[] args,
@@ -76,13 +51,6 @@ internal static class DbScriptsHost
 
         return RunCommandAsync(name, command, args.Skip(1).ToArray(), output, error, configure);
     }
-
-
-
-
-
-
-
 
     internal static async Task<int> RunCommandAsync(
         string name,
@@ -133,8 +101,6 @@ internal static class DbScriptsHost
             .AddEnvironmentVariables();
         configure?.Invoke(builder.Configuration);
 
-
-
         builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions
         {
             ValidateOnBuild = true,
@@ -147,18 +113,10 @@ internal static class DbScriptsHost
 
         builder.Services.AddNpgsql<PosDbContext>(connectionString);
         builder.EnrichAzureNpgsqlDbContext<PosDbContext>();
-
-
         builder.Services.AddTenantContext();
-
         configureServices?.Invoke(builder.Services);
         return builder.Build();
     }
-
-
-
-
-
 
     internal static IDisposable? EnterTenantScope(IServiceProvider services, DbScriptCommand command)
     {

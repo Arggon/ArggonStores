@@ -3,10 +3,6 @@ using ArggonStores.Shared.Billing;
 
 namespace ArggonStores.Tests.Build;
 
-
-
-
-
 public class ArrepentimientoRefundMeterRegistrationTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(

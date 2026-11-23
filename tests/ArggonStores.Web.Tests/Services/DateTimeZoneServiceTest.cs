@@ -182,7 +182,6 @@ public class DateTimeZoneServiceTest
     [Fact]
     public async Task Convert_StoreZoneUtcMinusThree_ShiftsFixedInstantByOffset()
     {
-
         var service = CreateService(storeTimezone: "America/Argentina/Buenos_Aires");
         var zone = await service.GetTargetZoneAsync(StoreId);
 
@@ -229,7 +228,6 @@ public class DateTimeZoneServiceTest
     [Fact]
     public async Task Format_BrowserZoneFallback_ConvertsToBrowserOffset()
     {
-
         SetupBrowserTimeZone("Europe/Madrid");
         var service = CreateService(storeTimezone: null);
         await service.GetTargetZoneAsync(StoreId);

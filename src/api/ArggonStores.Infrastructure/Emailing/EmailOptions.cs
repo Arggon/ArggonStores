@@ -1,23 +1,12 @@
 namespace ArggonStores.Infrastructure.Emailing;
 
-
-
-
-
-
-
-
-
 public sealed class EmailOptions
 {
     public const string SectionName = "Email";
 
-
     public EmailProvider Provider { get; set; } = EmailProvider.Off;
 
-
     public string FromAddress { get; set; } = string.Empty;
-
 
     public string? FromDisplayName { get; set; }
 
@@ -65,12 +54,10 @@ public sealed class EmailOptions
             var hasUsername = !string.IsNullOrWhiteSpace(Smtp.Username);
             var hasPassword = !string.IsNullOrWhiteSpace(Smtp.Password);
 
-
             if (hasUsername && !Smtp.UseStartTls)
             {
                 failures.Add($"{SectionName}:Smtp:UseStartTls must be true when Smtp:Username is set (credentials must not be sent in plaintext).");
             }
-
 
             if (hasUsername != hasPassword)
             {
@@ -94,15 +81,11 @@ public sealed class EmailOptions
 
 public enum EmailProvider
 {
-
     Off = 0,
-
 
     Smtp = 1,
 
-
     Log = 2,
-
 
     Acs = 3,
 }
@@ -114,24 +97,12 @@ public sealed class SmtpEmailOptions
     public bool UseStartTls { get; set; } = true;
     public string? Username { get; set; }
 
-
-
-
-
     public string? Password { get; set; }
-
-
-
-
 
     public int TimeoutSeconds { get; set; } = 30;
 }
 
 public sealed class AcsEmailOptions
 {
-
-
-
-
     public string Endpoint { get; set; } = string.Empty;
 }

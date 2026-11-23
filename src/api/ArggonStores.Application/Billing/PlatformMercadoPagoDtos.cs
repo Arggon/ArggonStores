@@ -1,6 +1,5 @@
 namespace ArggonStores.Application.Billing;
 
-
 public sealed record PlatformPreapprovalCreateRequest(
     string ExternalReference,
     decimal AmountArs,
@@ -8,7 +7,6 @@ public sealed record PlatformPreapprovalCreateRequest(
     string Reason,
     string? PayerEmail,
     string? BackUrl,
-
     string IdempotencyKey);
 
 public sealed record PlatformPreapprovalCreateResult(
@@ -27,26 +25,19 @@ public sealed class PlatformPreapprovalSnapshot
     public string? InitPoint { get; init; }
 }
 
-
-
-
-
 public abstract record PlatformPreapprovalGetResult
 {
     private PlatformPreapprovalGetResult() { }
-
 
     public sealed record NotFound : PlatformPreapprovalGetResult
     {
         public static NotFound Instance { get; } = new();
     }
 
-
     public sealed record Invalid : PlatformPreapprovalGetResult
     {
         public static Invalid Instance { get; } = new();
     }
-
 
     public sealed record Found(PlatformPreapprovalSnapshot Snapshot) : PlatformPreapprovalGetResult;
 
@@ -54,28 +45,18 @@ public abstract record PlatformPreapprovalGetResult
         this is Found found ? found.Snapshot : null;
 }
 
-
-
-
-
-
-
 public sealed class PlatformPaymentSnapshot
 {
     public required string Id { get; init; }
-
     public required string Status { get; init; }
-
     public required string InvoiceStatus { get; init; }
     public required string PreapprovalId { get; init; }
     public required string ExternalReference { get; init; }
     public decimal TransactionAmount { get; init; }
     public string CurrencyId { get; init; } = "ARS";
     public string? StatusDetail { get; init; }
-
     public string? NestedPaymentId { get; init; }
 }
-
 
 public static class PlatformSubscriptionWebhookMatrix
 {
@@ -86,7 +67,6 @@ public static class PlatformSubscriptionWebhookMatrix
         "subscription_preapproval",
         "subscription_authorized_payment",
     };
-
 
     public static readonly HashSet<string> InvoiceStatuses = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -108,7 +88,6 @@ public static class PlatformSubscriptionWebhookMatrix
         || string.Equals(preapprovalStatus, "canceled", StringComparison.OrdinalIgnoreCase);
 }
 
-
 public enum PlatformRefundOutcome
 {
     Succeeded = 0,
@@ -120,42 +99,20 @@ public enum PlatformRefundOutcome
 public sealed class PlatformRefundResult
 {
     public required PlatformRefundOutcome Outcome { get; init; }
-
     public string? RefundId { get; init; }
-
     public string? ErrorCode { get; init; }
-
     public string? PaymentId { get; init; }
-
     public decimal? RefundedTotalArs { get; init; }
-
     public decimal? RequestedAmountArs { get; init; }
 }
-
 
 public static class PlatformRefundAmountGuard
 {
     public const decimal AmountToleranceArs = 0.01m;
 
-
-
-
-
     public const string InFlightUnknownErrorCode = "mp-refund-in-flight";
 
-
-
-
-
-
     public const string NonPositiveRemainingErrorCode = "mp-refund-remaining-unknown";
-
-
-
-
-
-
-
 
     public static PlatformRefundOutcome? ClassifyExistingRefundTotal(
         decimal chargeAmountArs,
@@ -184,9 +141,6 @@ public static class PlatformRefundAmountGuard
             return PlatformRefundOutcome.Unknown;
         return null;
     }
-
-
-
 
     public static PlatformRefundOutcome ClassifyNonPositiveRemaining() =>
         PlatformRefundOutcome.Unknown;

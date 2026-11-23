@@ -1,10 +1,5 @@
 namespace ArggonStores.Web.Tests.Components.UI;
 
-
-
-
-
-
 public class StoreNotFoundEmptyStateTest : BunitContext
 {
     [Fact]

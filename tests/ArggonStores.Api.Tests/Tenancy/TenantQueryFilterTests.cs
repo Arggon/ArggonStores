@@ -10,9 +10,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Tenancy;
 
-
-
-
 public class TenantQueryFilterTests : IClassFixture<PostgreSqlDatabaseFixture<TenantQueryFilterTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<TenantQueryFilterTests> _fixture;
@@ -123,7 +120,6 @@ public class TenantQueryFilterTests : IClassFixture<PostgreSqlDatabaseFixture<Te
     [Fact]
     public async Task GetStockForProductIdsAsync_AsStoreA_DoesNotReturnStoreB_Rows()
     {
-
         var tenant = NewTenant();
         await using var ctx = _fixture.CreateContext(tenant);
         var repo = new StoreInventoryRepository(ctx);
@@ -189,7 +185,6 @@ public class TenantQueryFilterTests : IClassFixture<PostgreSqlDatabaseFixture<Te
     [Fact]
     public async Task EmailSendRecords_AsStoreA_HideStoreB()
     {
-
         var tenant = NewTenant();
         await using var ctx = _fixture.CreateContext(tenant);
         var now = DateTime.UtcNow;

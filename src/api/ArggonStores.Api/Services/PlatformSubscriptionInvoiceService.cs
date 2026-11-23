@@ -9,43 +9,10 @@ using System.Diagnostics.Metrics;
 
 namespace ArggonStores.Api.Services;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class PlatformSubscriptionInvoiceService : BackgroundService
 {
     public const string PlatformClaimReason = "platform-invoice-outbox-claim";
     public const string StoreIssueReason = "platform-invoice-outbox-store";
-
 
     public const string PlatformParkedHooksReadReason = "platform-invoice-outbox-parked-hooks-read";
 
@@ -64,7 +31,6 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
     private readonly TimeSpan _period;
     private readonly TimeProvider _timeProvider;
     private readonly HashSet<Guid> _loggedSlaBreachHookIds = new();
-
     private int? _lastWarnedNonDataParkedCount;
 
     public PlatformSubscriptionInvoiceService(
@@ -99,7 +65,6 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
             _logger.LogDebug(ex, "Platform subscription invoice service stopped");
         }
     }
-
 
     internal async Task SweepAsync(CancellationToken stoppingToken)
     {
@@ -141,8 +106,6 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
             {
                 _logger.LogInformation("Platform invoice outbox claimed {Count} Pending hook(s)", claims.Count);
             }
-
-
 
             try
             {
@@ -190,9 +153,6 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
             {
                 _logger.LogError(ex, "Platform invoice outbox SLA sweep failed");
             }
-
-
-
 
             try
             {
@@ -255,8 +215,6 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                         var outbox = storeScope.ServiceProvider
                             .GetRequiredService<IPlatformSubscriptionInvoiceOutbox>();
 
-
-
                         var renewedLeaseUntil = await outbox.RenewLeaseAsync(
                             claim.HookId, claim.LeaseUntilUtc, stoppingToken);
                         if (renewedLeaseUntil is null)
@@ -270,12 +228,6 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                         var owned = claim with { LeaseUntilUtc = renewedLeaseUntil.Value };
                         var store = storeScope.ServiceProvider
                             .GetRequiredService<IPlatformSubscriptionInvoiceStore>();
-
-
-
-
-
-
 
                         var existing = await store.FindByHookIdAsync(owned.HookId, stoppingToken);
                         if (existing is null)
@@ -318,7 +270,6 @@ public sealed class PlatformSubscriptionInvoiceService : BackgroundService
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
                 {
-
                     _logger.LogError(ex, "Platform invoice outbox failed for hook {HookId}", claim.HookId);
                 }
             }

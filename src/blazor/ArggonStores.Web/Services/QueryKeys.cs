@@ -1,9 +1,5 @@
 namespace ArggonStores.Web.Services;
 
-
-
-
-
 public static class QueryKeys
 {
     public static string Products(object? parameters = null, string? version = null)
@@ -93,19 +89,10 @@ public static class QueryKeys
     public static string StorefrontProduct(Guid id, string? subdomain = null)
         => subdomain != null ? $"storefront:product:{Esc(subdomain)}:{id}" : $"storefront:product:{id}";
 
-
-
-
     public static string Cart(Guid cartId, string? subdomain = null)
         => string.IsNullOrEmpty(subdomain) ? $"cart:{cartId}" : $"cart:{Esc(subdomain)}:{cartId}";
 
     public static string StorefrontOrder(Guid id) => $"storefront:order:{id}";
-
-
-
-
-
-
 
     private static string Esc(string? value)
         => Uri.EscapeDataString(value ?? "");

@@ -10,23 +10,11 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
 public class StorefrontCheckoutTest : BunitContext
 {
     private readonly Mock<IStorefrontService> _storefrontService = new();
     private readonly Mock<IStorefrontCartState> _cartState = new();
     private readonly Mock<IMarketplaceClientService> _marketplaceClient = new();
-
-
-
-
 
     private readonly FakeCustomerSession _customerSession = new(initialToken: "customer-token");
 
@@ -52,15 +40,12 @@ public class StorefrontCheckoutTest : BunitContext
             .Setup(s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PaymentPreferenceResponse { InitPoint = "https://pay.test/init" });
 
-
-
         SetupStoreCapabilities(deliveryEnabled: true, mercadoPagoEnabled: true);
 
         Services.AddSingleton(_storefrontService.Object);
         Services.AddSingleton(_cartState.Object);
         Services.AddSingleton(_marketplaceClient.Object);
         Services.AddSingleton<ICustomerSessionState>(_customerSession);
-
         Services.AddSingleton(Mock.Of<IAddressService>());
     }
 
@@ -93,7 +78,6 @@ public class StorefrontCheckoutTest : BunitContext
     [Fact]
     public void Render_ShowsPrivacyNoticeAndLink()
     {
-
         var cut = RenderCheckout();
 
         var notice = cut.Find("[data-testid='checkout-privacy-notice']");
@@ -112,11 +96,6 @@ public class StorefrontCheckoutTest : BunitContext
     [Fact]
     public void Reveal_InvokesScrollIntoViewInterop_WithFormContainerReference()
     {
-
-
-
-
-
         RenderCheckout();
 
         var scroll = JSInterop.VerifyInvoke("window.scrollReveal.intoView");
@@ -131,7 +110,6 @@ public class StorefrontCheckoutTest : BunitContext
 
         Assert.Equal("Jane Doe", cut.Find("[data-testid='checkout-customer-name']").GetAttribute("value"));
         Assert.Equal("jane@test.com", cut.Find("[data-testid='checkout-customer-email']").GetAttribute("value"));
-
         Assert.Empty(cut.FindAll("[data-testid='address-selector']"));
     }
 
@@ -202,11 +180,8 @@ public class StorefrontCheckoutTest : BunitContext
         Assert.Equal("https://pay.test/init", raised!.InitPoint);
         Assert.Null(raised.PreferenceError);
         _cartState.Verify(c => c.SyncCartWithServer(), Times.Once);
-
-
         _cartState.Verify(c => c.ClearCartAfterOrder(), Times.Once);
         _cartState.Verify(c => c.ClearCart(), Times.Never);
-
         _storefrontService.Verify(
             s => s.CreateOrderAsync(
                 It.Is<CreateOrderRequest>(r =>
@@ -236,11 +211,6 @@ public class StorefrontCheckoutTest : BunitContext
         cut.Find("[data-testid='checkout-confirm']").Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(raised));
-
-
-
-
-
         Assert.Equal(1, _customerSession.RefreshCalls);
         _storefrontService.Verify(
             s => s.CreateOrderAsCustomerAsync(
@@ -268,8 +238,6 @@ public class StorefrontCheckoutTest : BunitContext
         cut.Find("[data-testid='checkout-confirm']").Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(raised));
-
-
         Assert.Equal(0, _customerSession.RefreshCalls);
         _storefrontService.Verify(
             s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), "mi-tienda", It.IsAny<CancellationToken>()),
@@ -311,8 +279,6 @@ public class StorefrontCheckoutTest : BunitContext
         var cut = RenderCheckout(prefillName: "Jane", isAuthenticated: true);
 
         cut.Find("[data-testid='checkout-customer-name']").Input("Jane Editada");
-
-
         cut.Render();
 
         Assert.Equal("Jane Editada", cut.Find("[data-testid='checkout-customer-name']").GetAttribute("value"));
@@ -329,7 +295,6 @@ public class StorefrontCheckoutTest : BunitContext
 
         Assert.True(cancelled);
     }
-
 
 
     [Fact]
@@ -379,9 +344,6 @@ public class StorefrontCheckoutTest : BunitContext
     [Fact]
     public void FulfillmentSelect_HasVisibleLabelAsAccessibleName()
     {
-
-
-
         SetupStoreCapabilities(deliveryEnabled: true, mercadoPagoEnabled: true);
 
         var cut = RenderCheckout();
@@ -410,7 +372,6 @@ public class StorefrontCheckoutTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.NotNull(raised));
         Assert.Null(raised!.InitPoint);
-
         Assert.Null(raised.PreferenceError);
         _storefrontService.Verify(
             s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
@@ -427,8 +388,6 @@ public class StorefrontCheckoutTest : BunitContext
 
         var cut = RenderCheckout(prefillName: "Ana", prefillEmail: "ana@test.com");
 
-
-
         Assert.NotNull(cut.Find("[data-testid='checkout-fulfillment']"));
         cut.Find("[data-testid='checkout-fulfillment']").Change("Pickup");
         cut.Find("[data-testid='checkout-confirm']").Click();
@@ -437,7 +396,6 @@ public class StorefrontCheckoutTest : BunitContext
                 s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
                 Times.Once));
     }
-
 
 
     [Fact]
@@ -451,8 +409,6 @@ public class StorefrontCheckoutTest : BunitContext
         var cash = cut.Find("[data-testid='checkout-payment-cash']");
         Assert.Contains("Pagar online (Mercado Pago)", online.TextContent);
         Assert.Contains("Efectivo al retirar", cash.TextContent);
-
-
         Assert.Contains("from-primary", online.GetAttribute("class"));
         Assert.DoesNotContain("from-primary", cash.GetAttribute("class"));
     }
@@ -461,7 +417,6 @@ public class StorefrontCheckoutTest : BunitContext
     public void Delivery_HidesPaymentSelector()
     {
         var cut = RenderCheckout();
-
 
         Assert.Empty(cut.FindAll("[data-testid='checkout-payment-online']"));
         Assert.Empty(cut.FindAll("[data-testid='checkout-payment-cash']"));
@@ -514,8 +469,6 @@ public class StorefrontCheckoutTest : BunitContext
                 It.Is<CreateOrderRequest>(r => r.PaymentMethod == "Cash" && r.FulfillmentMethod == "Pickup"),
                 It.IsAny<string?>()),
             Times.Once);
-
-
         _storefrontService.Verify(
             s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Never);
@@ -558,8 +511,6 @@ public class StorefrontCheckoutTest : BunitContext
         cut.Find("[data-testid='checkout-fulfillment']").Change("Pickup");
         cut.Find("[data-testid='checkout-payment-cash']").Click();
         cut.Find("[data-testid='checkout-fulfillment']").Change("Delivery");
-
-
 
         Assert.Empty(cut.FindAll("[data-testid='checkout-payment-cash']"));
 

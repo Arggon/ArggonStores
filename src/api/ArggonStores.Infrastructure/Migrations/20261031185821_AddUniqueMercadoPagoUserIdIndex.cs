@@ -4,22 +4,12 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
     public partial class AddUniqueMercadoPagoUserIdIndex : Migration
     {
         private const string IndexName = "UX_StoreSettings_MercadoPagoUserId";
 
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-
-
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
 
             migrationBuilder.Sql(
@@ -37,8 +27,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """,
                 suppressTransaction: true);
-
-
 
             migrationBuilder.Sql(
                 """
@@ -77,7 +65,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """,
                 suppressTransaction: true);
-
 
             migrationBuilder.Sql(
                 """
@@ -130,7 +117,6 @@ namespace ArggonStores.Infrastructure.Migrations
 
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

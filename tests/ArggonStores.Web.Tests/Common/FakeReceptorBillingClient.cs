@@ -6,23 +6,15 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Common;
 
-
-
-
-
-
 public sealed class FakeReceptorBillingClient : IReceptorBillingClient
 {
     public Func<ReceptorLoad<ReceptorProfileDto>> Profile { get; set; } = () => ReceptorLoad<ReceptorProfileDto>.Ok(CompleteProfile());
     public Func<ReceptorLoad<ReceptorConditionOptionsDto>> Options { get; set; } = () => ReceptorLoad<ReceptorConditionOptionsDto>.Ok(FourOptions());
     public Func<UpdateReceptorProfileRequest, ReceptorSaveOutcome>? Save { get; set; }
 
-
     public TaskCompletionSource? ProfileGate { get; set; }
 
-
     public TaskCompletionSource? OptionsGate { get; set; }
-
 
     public TaskCompletionSource? SaveGate { get; set; }
 
@@ -33,7 +25,6 @@ public sealed class FakeReceptorBillingClient : IReceptorBillingClient
     public async Task<ReceptorLoad<ReceptorProfileDto>> GetProfileAsync(CancellationToken ct = default)
     {
         ProfileCalls++;
-
         var snapshot = Profile();
         if (ProfileGate is { } gate)
             await gate.Task.WaitAsync(ct);
@@ -126,7 +117,6 @@ public static class ReceptorTestServices
 }
 
 
-
 public sealed class FakeAuthState : IAuthState
 {
     public UserDto? User { get; set; }
@@ -145,7 +135,6 @@ public sealed class FakeAuthState : IAuthState
         IsAuthenticated = authenticated;
         OnChange?.Invoke();
     }
-
 
     public void RaiseChange() => OnChange?.Invoke();
 

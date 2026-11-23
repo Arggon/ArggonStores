@@ -95,7 +95,6 @@ public class QuantityStepperTest : BunitContext
 
         Input(cut).Input("15");
 
-
         Assert.Contains("value=\"15\"", cut.Markup);
         Assert.Null(raised);
 
@@ -116,8 +115,6 @@ public class QuantityStepperTest : BunitContext
 
         Assert.Equal(2.5m, raised);
     }
-
-
 
     [Fact]
     public void Enter_RaisesOnEnter_AfterCommit()
@@ -140,9 +137,6 @@ public class QuantityStepperTest : BunitContext
         var onEnterCount = 0;
         var cut = RenderStepper(value: 1m, onValueChanged: d => raised = d, onEnter: () => onEnterCount++);
 
-
-
-
         Input(cut).Input("");
         Input(cut).KeyDown("Enter");
 
@@ -161,13 +155,8 @@ public class QuantityStepperTest : BunitContext
         Input(cut).Blur();
 
         Assert.Null(raised);
-
         Assert.Contains("value=\"1.0\"", cut.Markup);
     }
-
-
-
-
 
     [Fact]
     public void Focus_WithSelectOnFocus_InvokesSelectInterop()
@@ -197,14 +186,12 @@ public class QuantityStepperTest : BunitContext
         var previousCulture = CultureInfo.CurrentCulture;
         try
         {
-
             var culture = (CultureInfo)CultureInfo.GetCultureInfo("es-AR").Clone();
             CultureInfo.CurrentCulture = culture;
             CultureInfo.DefaultThreadCurrentCulture = culture;
 
             decimal? raised = null;
             var cut = RenderStepper(value: 0m, onValueChanged: d => raised = d);
-
 
             Input(cut).Input("1.5");
             Input(cut).Blur();
@@ -224,9 +211,6 @@ public class QuantityStepperTest : BunitContext
         decimal? raised = null;
         var cut = RenderStepper(value: 2m, onValueChanged: d => raised = d);
 
-
-
-
         Input(cut).Input("1,5");
         Input(cut).Blur();
 
@@ -243,8 +227,6 @@ public class QuantityStepperTest : BunitContext
     }
 
 
-
-
     [Fact]
     public void UnitType_Unit_RendersWholeNumbers_NeverForcedDecimal()
     {
@@ -255,7 +237,6 @@ public class QuantityStepperTest : BunitContext
             unit: "und",
             unitType: CartItem.UnitTypeUnit,
             onValueChanged: d => raised = d);
-
 
         Assert.Equal("2", Input(cut).GetAttribute("value"));
 
@@ -290,7 +271,6 @@ public class QuantityStepperTest : BunitContext
             unit: "kg",
             unitType: CartItem.UnitTypeWeight);
 
-
         Assert.Equal("1.37", Input(cut).GetAttribute("value"));
     }
 
@@ -300,7 +280,6 @@ public class QuantityStepperTest : BunitContext
         var cut = RenderStepper(
             value: 1m,
             unitType: CartItem.UnitTypeWeight);
-
 
         Assert.Equal("1.0", Input(cut).GetAttribute("value"));
     }
@@ -327,7 +306,6 @@ public class QuantityStepperTest : BunitContext
         Input(cut).Input("1.75");
         Input(cut).Blur();
 
-
         Assert.Equal(1.75m, raised);
         Assert.Contains("value=\"1.75\"", cut.Markup);
     }
@@ -341,7 +319,6 @@ public class QuantityStepperTest : BunitContext
         Input(cut).Input("1.555");
         Input(cut).Blur();
 
-
         Assert.Equal(1.56m, raised);
         Assert.Contains("value=\"1.56\"", cut.Markup);
     }
@@ -354,7 +331,6 @@ public class QuantityStepperTest : BunitContext
 
         Input(cut).Input("2.5");
         Input(cut).KeyDown("Enter");
-
 
         Assert.Equal(3m, raised);
     }
@@ -374,7 +350,6 @@ public class QuantityStepperTest : BunitContext
 
         Assert.Equal(0.01m, raised);
     }
-
 
 
     [Fact]

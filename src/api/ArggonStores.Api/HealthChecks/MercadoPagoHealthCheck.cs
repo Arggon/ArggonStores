@@ -6,14 +6,6 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace ArggonStores.Api.HealthChecks;
 
-
-
-
-
-
-
-
-
 public class MercadoPagoHealthCheck : IHealthCheck
 {
     private readonly IServiceScopeFactory _scopeFactory;
@@ -34,7 +26,6 @@ public class MercadoPagoHealthCheck : IHealthCheck
                 .RunAsPlatform("health-mercadopago");
             var dbContext = scope.ServiceProvider.GetRequiredService<PosDbContext>();
             var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
-
 
             var enabledStores = await HealthCheckTimeout.RunAsync(ct => dbContext.StoreSettings
                 .Where(settings => settings.MercadoPagoEnabled == true)
@@ -89,8 +80,6 @@ public class MercadoPagoHealthCheck : IHealthCheck
         }
         catch (Exception ex)
         {
-
-
             return HealthCheckResult.Unhealthy("MercadoPago health check failed", ex);
         }
     }

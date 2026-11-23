@@ -1,11 +1,5 @@
 namespace ArggonStores.Application.Stores;
 
-
-
-
-
-
-
 public static class ReceiptCustomerLines
 {
     public static IReadOnlyList<(string Label, string Value)> Build(string? customerName, string? customerDocument)

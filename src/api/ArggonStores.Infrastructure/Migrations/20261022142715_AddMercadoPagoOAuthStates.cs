@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddMercadoPagoOAuthStates : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -70,7 +68,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "MercadoPagoOAuthStates",
                 column: "UserId");
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

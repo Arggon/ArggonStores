@@ -3,19 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 [Collection(nameof(CultureSensitiveCollection))]
 public class ProductFormModalCultureTest : BunitContext
 {
@@ -80,10 +67,6 @@ public class ProductFormModalCultureTest : BunitContext
             cut.Find("#pfm-name").Input("Manzanas");
             cut.Find("#pfm-category").Change(_categoryId.ToString());
             cut.Find("#pfm-price").Input("10.5");
-
-
-
-
             cut.Find("#pfm-tax-rate").Input("10.5");
             Submit(cut);
 
@@ -96,10 +79,6 @@ public class ProductFormModalCultureTest : BunitContext
     [Fact]
     public void TaxPercent_SubPercentEntry_CreatesWithExactFraction()
     {
-
-
-
-
         CreateProductRequest? captured = null;
         _productService
             .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
@@ -120,10 +99,6 @@ public class ProductFormModalCultureTest : BunitContext
     [Fact]
     public void TaxPercent_FinerThanSupportedPrecision_IsRejectedVisibly()
     {
-
-
-
-
         var cut = RenderAddForm();
         cut.Find("#pfm-name").Input("Manzanas");
         cut.Find("#pfm-category").Change(_categoryId.ToString());
@@ -149,9 +124,6 @@ public class ProductFormModalCultureTest : BunitContext
             cut.Find("#pfm-name").Input("Manzanas");
             cut.Find("#pfm-category").Change(_categoryId.ToString());
             cut.Find("#pfm-price").Input("5");
-
-
-
             cut.Find("#pfm-tax-rate").Input("105");
             Submit(cut);
 
@@ -201,8 +173,6 @@ public class ProductFormModalCultureTest : BunitContext
             var cut = RenderAddForm();
             cut.Find("#pfm-name").Input("Manzanas");
             cut.Find("#pfm-category").Change(_categoryId.ToString());
-
-
 
             cut.Find("#pfm-price").Input("1,5");
             Submit(cut);

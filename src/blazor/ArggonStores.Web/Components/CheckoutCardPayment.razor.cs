@@ -6,7 +6,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Components;
 
-
 public partial class CheckoutCardPayment
 {
     [Inject]
@@ -24,30 +23,23 @@ public partial class CheckoutCardPayment
     [Inject]
     private ILogger<CheckoutCardPayment> Logger { get; set; } = default!;
 
-
     [Parameter]
     public bool Show { get; set; }
-
 
     [Parameter, EditorRequired]
     public decimal Amount { get; set; }
 
-
     [Parameter]
     public EventCallback<CardPaymentOutcome> OnSuccess { get; set; }
-
 
     [Parameter]
     public EventCallback<string> OnFailure { get; set; }
 
-
     [Parameter]
     public EventCallback<string> OnBrickError { get; set; }
 
-
     [Parameter]
     public EventCallback OnBack { get; set; }
-
 
     [Parameter]
     public EventCallback OnCancel { get; set; }
@@ -55,11 +47,6 @@ public partial class CheckoutCardPayment
     private bool isProcessing;
     private bool wasShowing;
     private IAsyncDisposable? _shortcutHandle;
-
-
-
-
-
 
     public async Task<bool> CheckAvailabilityAsync()
     {
@@ -70,7 +57,6 @@ public partial class CheckoutCardPayment
         }
         catch (Exception ex)
         {
-
             Logger.LogWarning(ex, "Error checking MercadoPago config availability");
             return false;
         }
@@ -135,9 +121,6 @@ public partial class CheckoutCardPayment
             }
             else
             {
-
-
-
                 await OnFailure.InvokeAsync(cardResult.ErrorMessage ?? "Error desconocido");
                 await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", false);
             }
@@ -146,10 +129,6 @@ public partial class CheckoutCardPayment
         {
             Logger.LogError(ex, "Error processing card payment");
             await OnFailure.InvokeAsync(ex.Message);
-
-
-
-
             try { await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", false); } catch { }
         }
         finally
@@ -164,7 +143,6 @@ public partial class CheckoutCardPayment
             await _shortcutHandle.DisposeAsync();
     }
 
-
     public record CardPaymentOutcome
     {
         public CardPaymentOutcome(SaleResponse sale, string? receiptNumber)
@@ -173,9 +151,7 @@ public partial class CheckoutCardPayment
             ReceiptNumber = receiptNumber;
         }
 
-
         public SaleResponse Sale { get; init; }
-
         public string? ReceiptNumber { get; init; }
     }
 }

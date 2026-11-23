@@ -5,13 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
 public class PendingOrdersHubAdapter : IPendingOrdersPoller
 {
     private const string OrdersEndpoint =
@@ -73,9 +66,6 @@ public class PendingOrdersHubAdapter : IPendingOrdersPoller
             if (_subscribers > 0) _subscribers--;
             if (_subscribers == 0)
             {
-
-
-
                 _connected = false;
                 _ = _hubClient.StopAsync();
             }
@@ -136,8 +126,6 @@ public class PendingOrdersHubAdapter : IPendingOrdersPoller
         }
         catch
         {
-
-
         }
 
         if (_hubClient is IAsyncDisposable asyncDisposable)
@@ -199,9 +187,6 @@ public class PendingOrdersHubAdapter : IPendingOrdersPoller
         }
         catch (Exception ex)
         {
-
-
-
             _logger.LogWarning(ex, "Failed to connect to pending orders hub at {HubUrl}", _hubUrl);
             lock (_gate)
             {

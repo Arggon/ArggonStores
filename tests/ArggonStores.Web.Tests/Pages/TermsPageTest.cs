@@ -3,10 +3,6 @@ using ArggonStores.Web.Pages.Public;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
 public class TermsPageTest : BunitContext
 {
     public TermsPageTest()

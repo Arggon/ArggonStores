@@ -49,7 +49,6 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
     public OrderServiceTests(PostgreSqlDatabaseFixture<OrderServiceTests> fixture)
     {
         _fixture = fixture;
-
         _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
@@ -120,14 +119,9 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
         Assert.Single(storedOrder.Items);
     }
 
-
-
-
-
     [Fact]
     public async Task CreateOrder_WithoutAuthentication_CreatesOrderWithoutCustomer()
     {
-
         using var guestClient = _factory.CreateClient();
         guestClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         var request = new CreateOrderRequest
@@ -199,11 +193,9 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
     }
 
 
-
     [Fact]
     public async Task CreateOrder_DeliveryEnabled_CreatesDeliveryOrder()
     {
-
         var request = new CreateOrderRequest
         {
             CartId = CartWithItemsId,

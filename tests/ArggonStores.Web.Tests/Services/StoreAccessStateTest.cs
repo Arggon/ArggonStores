@@ -52,7 +52,6 @@ public class StoreAccessStateTest
         Assert.Equal(role, state.BannerRole);
         Assert.Equal(icon, state.BannerIcon);
         Assert.Contains(snippet, state.BannerText, StringComparison.OrdinalIgnoreCase);
-
         Assert.DoesNotMatch(@"\bexport\b", state.BannerText);
     }
 
@@ -107,14 +106,12 @@ public class StoreAccessStateTest
             holdFirstAccessUntil: gate.Task);
         var state = new StoreAccessState(api, MockAuth(true));
 
-
         Set(state, "CanCreatePosSale", true);
         Set(state, "Status", "Active");
 
         var t1 = state.RefreshAfterAccessDeniedAsync();
         var t2 = state.RefreshAfterAccessDeniedAsync();
         var t3 = state.RefreshAfterAccessDeniedAsync();
-
 
         await Task.Delay(50);
         Assert.Equal(1, api.AccessCalls);
@@ -162,7 +159,6 @@ public class StoreAccessStateTest
                 return Json(HttpStatusCode.OK, body);
             }
 
-
             return Json(HttpStatusCode.Forbidden, """
                 {"type":"about:blank","title":"store_access_denied","status":403,"code":"store_access_denied","deniedCapability":"MutateCatalog"}
                 """);
@@ -173,8 +169,6 @@ public class StoreAccessStateTest
         var auth = new Mock<IAuthState>();
         auth.SetupGet(a => a.IsAuthenticated).Returns(true);
         auth.SetupGet(a => a.AccessToken).Returns("tok");
-
-
 
         var services = new ServiceCollection();
         services.AddSingleton(json);
@@ -236,7 +230,6 @@ public class StoreAccessStateTest
 
         await state.EnsureLoadedAsync();
         Assert.False(state.Loaded);
-
         Assert.Equal(1, handler.AccessGets);
     }
 

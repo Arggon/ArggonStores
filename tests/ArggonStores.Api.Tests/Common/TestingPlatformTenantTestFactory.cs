@@ -4,12 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
-
 public class TestingPlatformTenantTestFactory : IntegrationTestFactory
 {
     private readonly Action<IServiceCollection>? _configureServices;

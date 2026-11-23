@@ -2,12 +2,6 @@ using System.Globalization;
 
 namespace ArggonStores.Web.Tests.Helpers;
 
-
-
-
-
-
-
 public class FormattingQuantityInputTest
 {
     [Theory]

@@ -21,8 +21,6 @@ public class KeyboardShortcutServiceTest
         _module
             .Setup(m => m.InvokeAsync<IJSVoidResult>(It.IsAny<string>(), It.IsAny<object?[]?>()))
             .Returns(defaultResult);
-
-
         _module
             .Setup(m => m.InvokeAsync<IJSVoidResult>("startListening", It.IsAny<object?[]?>()))
             .Callback<string, object?[]?>((_, args) =>
@@ -94,9 +92,6 @@ public class KeyboardShortcutServiceTest
         Assert.Empty(_startListeningArgs);
     }
 
-
-
-
     [Fact]
     public async Task StartListeningAsync_DifferentScope_ReconfiguresListener()
     {
@@ -120,8 +115,6 @@ public class KeyboardShortcutServiceTest
 
         Assert.Single(_startListeningArgs);
     }
-
-
 
     [Fact]
     public async Task StopListeningAsync_ScopeNoLongerOwner_DoesNotStop()

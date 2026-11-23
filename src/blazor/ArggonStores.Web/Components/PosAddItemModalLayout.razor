@@ -1,30 +1,14 @@
 @if (Show && Product != null)
 {
-
-
-
-
-
-
     var product = Product;
-
-
     var initialLetter = string.IsNullOrEmpty(product.Name) ? "?" : product.Name.Substring(0, 1);
     <div id="@ModalId" class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
          data-testid="pos-item-modal-backdrop"
          @onclick="OnCancel">
-
-
-
-
-
-
-
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
                      Class="relative glass-modal rounded-3xl shadow-modal animate-modal-in w-full max-w-2xl flex flex-col md:flex-row max-h-[90vh] max-h-[90dvh] overflow-y-auto overscroll-contain"
                      OnClose="OnCancel">
-
             <div class="md:hidden flex flex-col items-start gap-4 p-4">
                 <div class="relative shrink-0 mx-auto">
                     <ProductImageCarousel Images="@product.Images" Alt="@product.Name" Class="w-64 h-32 rounded-lg" Compact="true">
@@ -60,7 +44,6 @@
                 </div>
             </div>
 
-
             <div class="hidden md:block relative md:w-1/2 aspect-square shrink-0 bg-surface-container">
                 <ProductImageCarousel Images="@product.Images" Alt="@product.Name" Class="w-full h-full">
                     <Fallback>
@@ -85,10 +68,8 @@
                 </div>
             </div>
 
-
             <div class="w-full md:w-1/2 p-5 md:p-8 flex flex-col">
                 <div class="mb-auto">
-
                     <div class="hidden md:block">
                         <span class="text-primary font-headline text-xs font-bold uppercase tracking-widest">
                             @(product.Category?.Name ?? "")
@@ -113,7 +94,6 @@
                         </div>
                     </div>
 
-
                     <div class="flex flex-col gap-3 mb-8">
                         <div class="flex items-center justify-between">
                             <label for="@InputId" class="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">
@@ -128,7 +108,6 @@
                         }
                     </div>
                 </div>
-
 
                 <div class="flex flex-col gap-3">
                     <div class="flex justify-between items-center px-1 mb-2">
@@ -175,8 +154,6 @@
     [Parameter] public EventCallback OnCancel { get; set; }
     [Parameter] public EventCallback OnConfirm { get; set; }
     [Parameter] public RenderFragment? StepperBody { get; set; }
-
-
 
     private readonly string titleId = $"pos-add-item-title-{Guid.NewGuid():N}";
 }

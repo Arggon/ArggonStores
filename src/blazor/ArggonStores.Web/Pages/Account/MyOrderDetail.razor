@@ -25,8 +25,6 @@
         }
         else if (order is null)
         {
-
-
             if (loadError is null)
             {
                 <div data-testid="order-detail-notfound" class="rounded-2xl bg-surface-container-low px-4 py-6">
@@ -146,9 +144,6 @@
 </CustomerAuthGate>
 
 @code {
-
-
-
     private static readonly HashSet<string> PendingPaymentStates = new(StringComparer.OrdinalIgnoreCase) { "pending", "pendingpayment" };
 
     [Parameter] public Guid OrderId { get; set; }
@@ -163,9 +158,6 @@
     private bool IsPendingPayment =>
         order is not null && PendingPaymentStates.Contains(order.PaymentStatus)
         && PendingPaymentStates.Contains(order.Status);
-
-
-
 
     private bool IsFailedPayment =>
         order is not null
@@ -213,20 +205,12 @@
 
     protected override void OnInitialized()
     {
-
-
-
         CustomerSession.OnChange += OnSessionChanged;
     }
 
     protected override async Task OnInitializedAsync()
     {
-
-
-
-
         PaymentReturnUrl.StripFromNavigation(Navigation);
-
 
         if (!CustomerSession.IsAuthenticated)
             return;
@@ -256,7 +240,6 @@
         }
         catch (CustomerApiException ex) when (ex.StatusCode == 404)
         {
-
             order = null;
         }
         catch (Exception)
@@ -266,8 +249,6 @@
         finally
         {
             isLoading = false;
-
-
             StateHasChanged();
         }
     }
@@ -283,12 +264,9 @@
         {
             var response = await AccountClient.CreateOrderPaymentPreferenceAsync(OrderId);
 
-
-
             if (!PaymentRedirectValidator.IsAllowedInitPoint(response.InitPoint))
             {
                 payError = "El link de pago recibido no es válido. Intentá nuevamente.";
-
                 Logger.LogWarning("Rejected payment redirect to non-allowlisted host for order {OrderId}", OrderId);
                 isRedirecting = false;
                 return;

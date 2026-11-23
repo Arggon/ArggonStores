@@ -29,7 +29,6 @@ public class ReportServiceTests
     [Fact]
     public async Task DefaultRange_IsLastSevenStoreLocalDays_WithFallbackArgentinaZone()
     {
-
         var svc = Create(new DateTime(2026, 10, 15, 1, 0, 0, DateTimeKind.Utc));
         var r = await svc.GetAsync(StoreId, null, null);
         Assert.Equal(new DateOnly(2026, 10, 14), r.To);

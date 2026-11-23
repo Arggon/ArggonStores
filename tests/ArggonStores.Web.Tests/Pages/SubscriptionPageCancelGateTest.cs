@@ -7,10 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
 public class SubscriptionPageCancelGateTest : BunitContext
 {
     private readonly Mock<ISubscriptionBillingClient> _billing = new();
@@ -121,7 +117,6 @@ public class SubscriptionPageCancelGateTest : BunitContext
     [Fact]
     public void Baja_EmptyNote_SubmitsSuccessfully_AndShowsTramiteId()
     {
-
         Setup(selfServiceCancelEnabled: true, sub: ActiveSub());
         SubscriptionCancelRequest? captured = null;
         _billing.Setup(b => b.RequestBajaAsync(It.IsAny<SubscriptionCancelRequest>(), It.IsAny<CancellationToken>()))

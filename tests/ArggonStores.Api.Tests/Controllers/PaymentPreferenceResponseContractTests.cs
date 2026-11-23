@@ -11,27 +11,9 @@ using Xunit;
 
 namespace ArggonStores.Api.Tests.Controllers;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class PaymentPreferenceResponseContractTests
 {
     private static readonly JsonSerializerOptions ApiOptions = ResolveRealApiJsonOptions();
-
-
-
-
-
 
     private static JsonSerializerOptions ResolveRealApiJsonOptions()
     {
@@ -41,8 +23,6 @@ public class PaymentPreferenceResponseContractTests
                 builder.UseEnvironment("Testing");
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
-
-
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
                         ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Database=unused;Username=unused;Password=unused"
@@ -80,8 +60,6 @@ public class PaymentPreferenceResponseContractTests
         var response = new PaymentPreferenceResponse { InitPoint = "https://mp.example/p", PreferenceId = "p1", PublicKey = "k1" };
         var json = JsonSerializer.Serialize(response, ApiOptions);
 
-
-
         var lenientClientOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web)
         {
             PropertyNameCaseInsensitive = true
@@ -94,8 +72,6 @@ public class PaymentPreferenceResponseContractTests
     [Fact]
     public void RealApiOptions_UseCamelCaseNamingPolicy_AndStringEnums()
     {
-
-
         Assert.Equal(JsonNamingPolicy.CamelCase, ApiOptions.PropertyNamingPolicy);
         Assert.Contains(ApiOptions.Converters, c => c is JsonStringEnumConverter);
     }

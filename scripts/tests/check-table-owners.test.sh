@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-
-
-
 set -uo pipefail
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -20,7 +17,6 @@ case "\$*" in
 esac
 exit 1
 SH
-
 cat > "$T/bin/psql" <<'SH'
 #!/usr/bin/env bash
 echo "psql $*" >> "$LOG"
@@ -64,7 +60,6 @@ MUST='^  #~#vso\[task.setvariable' MUSTNOT='^  ##vso' check "owner names can't i
 MUST='Tables not owned by' check "under ADO the token is masked" 4 TF_BUILD=True 'PSQL_OUT=o|t'
 grep -q "task.setsecret\]$TOKEN" "$T/stdout" && ok "setsecret for the token" || ko "setsecret"
 grep -q 'PGSSLMODE=verify-full' "$ROOT/scripts/deploy/check-table-owners.sh"   && grep -q 'PGSSLROOTCERT=system' "$ROOT/scripts/deploy/check-table-owners.sh"   && ok "check-table-owners.sh pins verify-full with the system CA" || ko "script sslmode pin"
-
 mkdir -p "$T/envbin"
 cat > "$T/envbin/env" <<'SH'
 #!/bin/bash

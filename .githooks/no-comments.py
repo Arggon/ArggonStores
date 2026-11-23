@@ -3,7 +3,6 @@ import os
 import re
 import subprocess
 import sys
-
 HELPERS = {
     "slash": dict(line=("//",), block=(("/*", "*/"),), strings=('"', "'", "`"), regex=True),
     "hash": dict(line=("#",), block=(), strings=('"', "'"), hash_rule=True),
@@ -19,7 +18,6 @@ HELPERS = {
     "hash_xml": dict(line=("#",), block=(("<!--", "-->"),), strings=('"', "'"), hash_rule=True),
     "csharp": dict(line=("//",), block=(("/*", "*/"),), strings=('"', "'"), csharp=True),
 }
-
 BY_EXT = {
     ".js": "slash", ".mjs": "slash", ".ts": "slash", ".tsx": "slash",
     ".razor": "razor", ".css": "css", ".bicep": "bicep", ".jsonc": "jsonc",
@@ -28,11 +26,8 @@ BY_EXT = {
     ".csproj": "xml", ".runsettings": "xml", ".html": "xml", ".props": "xml",
     ".targets": "xml", ".slnx": "xml", ".xml": "xml", ".lock": "hash", ".cs": "csharp",
 }
-
 KNOWN_NOEXT = {".editorconfig", ".gitattributes", ".gitignore", ".zcodeignore",
                ".dockerignore", ".prettierignore", "CODEOWNERS", "Dockerfile"}
-
-
 def config_for(path):
     if "/wwwroot/lib/" in path:
         return None
@@ -48,8 +43,6 @@ def config_for(path):
         return None
     key = BY_EXT.get(ext)
     return HELPERS[key] if key else None
-
-
 def strip_text(text, cfg):
     line_toks = cfg.get("line", ())
     block_toks = cfg.get("block", ())
@@ -66,13 +59,11 @@ def strip_text(text, cfg):
     heredoc_indent = False
     pending_heredoc = None
     removed = 0
-
     def prev_nonspace():
         j = i - 1
         while j >= 0 and text[j] in " \t\r\n":
             j -= 1
         return text[j] if j >= 0 else None
-
     while i < n:
         if heredoc:
             j = text.find("\n", i)
@@ -223,8 +214,6 @@ def strip_text(text, cfg):
             pending_heredoc = None
         i += 1
     return "".join(out), removed
-
-
 def main():
     raw = subprocess.check_output(["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"])
     paths = [p for p in raw.decode("utf-8", "replace").split("\0") if p]
@@ -246,7 +235,5 @@ def main():
             print(f"  ... and {len(bad) - 20} more", file=sys.stderr)
         return 1
     return 0
-
-
 if __name__ == "__main__":
     sys.exit(main())

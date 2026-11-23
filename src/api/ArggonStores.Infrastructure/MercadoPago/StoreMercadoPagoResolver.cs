@@ -6,14 +6,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.MercadoPago;
 
-
-
-
-
-
-
-
-
 public sealed class StoreMercadoPagoResolver : IStoreMercadoPagoResolver
 {
     private const string DefaultMode = "sandbox";
@@ -44,12 +36,6 @@ public sealed class StoreMercadoPagoResolver : IStoreMercadoPagoResolver
         {
             var accessToken = await _protector.DecryptAsync(settings.MercadoPagoAccessTokenEncrypted, cancellationToken);
 
-
-
-
-
-
-
 #pragma warning disable CS0618
             var webhookSecret = _posSettings.MercadoPago.WebhookSecret ?? string.Empty;
 #pragma warning restore CS0618
@@ -69,11 +55,6 @@ public sealed class StoreMercadoPagoResolver : IStoreMercadoPagoResolver
                 UserId = settings.MercadoPagoUserId
             };
         }
-
-
-
-
-
 
 #pragma warning disable CS0618
         if (_posSettings.MercadoPago.FallbackEnabled

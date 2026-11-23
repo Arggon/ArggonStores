@@ -197,10 +197,6 @@ public class PaymentMethodTrackingTests : IClassFixture<PostgreSqlDatabaseFixtur
         await using var context = _fixture.CreateContext();
 
         var now = DateTime.UtcNow;
-
-
-
-
         var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
         var saleTime = now.AddMinutes(-5) >= monthStart
             ? now.AddMinutes(-5)

@@ -71,7 +71,6 @@ public class UnknownReconcileXmlGuardTests
     }
 
 
-
     private static PlatformSubscriptionInvoice UnknownInvoice(DateTime now)
     {
         var fyEnd = new DateOnly(now.Year, 12, 31);

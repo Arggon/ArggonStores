@@ -13,14 +13,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
 public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSettingsEndpointsTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<StoreSettingsEndpointsTests> _fixture;
@@ -218,7 +210,6 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
     }
 
 
-
     [Fact]
     public async Task UpdateSettings_DisablingDelivery_PersistsAndReadsBack()
     {
@@ -271,7 +262,6 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
             DeliveryEnabled = false
         });
         Assert.Equal(HttpStatusCode.OK, disableResponse.StatusCode);
-
 
         var unrelatedResponse = await client.PutAsJsonAsync($"/api/stores/{StoreA}/settings", new UpdateStoreSettingsRequest
         {

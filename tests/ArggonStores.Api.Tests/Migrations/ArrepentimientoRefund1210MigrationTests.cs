@@ -7,10 +7,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
 [RequiresUnmigratedDatabase]
 public sealed class ArrepentimientoRefund1210MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<ArrepentimientoRefund1210MigrationTests>>
@@ -31,7 +27,6 @@ public sealed class ArrepentimientoRefund1210MigrationTests
         await using var context = _fixture.CreateContext();
         var migrator = context.GetService<IMigrator>();
 
-
         NpgsqlConnection.ClearAllPools();
         await context.Database.EnsureDeletedAsync();
         await context.Database.MigrateAsync();
@@ -41,17 +36,13 @@ public sealed class ArrepentimientoRefund1210MigrationTests
         Assert.True(await ColumnExistsAsync("SubscriptionCharges", "NcPending"));
         Assert.True(await IndexExistsAsync("IX_SubscriptionCharges_RefundPendingApproved"));
 
-
         await migrator.MigrateAsync(Before1210);
         var freezeAfterDown = await GetFreezeFunctionDefAsync();
         Assert.DoesNotContain("NEW.\"Version\"", freezeAfterDown, StringComparison.Ordinal);
         Assert.False(await TableExistsAsync("SubscriptionChargeRefundAttempts"));
         Assert.False(await ColumnExistsAsync("SubscriptionConstancias", "Version"));
 
-
-
         Assert.Contains("subscription_constancia_retention_freeze", freezeAfterDown, StringComparison.Ordinal);
-
 
         await context.Database.MigrateAsync();
         Assert.Contains("NEW.\"Version\"", await GetFreezeFunctionDefAsync(), StringComparison.Ordinal);
@@ -59,7 +50,6 @@ public sealed class ArrepentimientoRefund1210MigrationTests
         Assert.True(await ColumnExistsAsync("SubscriptionConstancias", "Version"));
         Assert.True(await IndexExistsAsync("UQ_SubChargeRefundAtt_Charge_Succeeded"));
         Assert.True(await IndexExistsAsync("IX_SubscriptionCharges_RefundPendingApproved"));
-
 
         var applied = await context.Database.GetAppliedMigrationsAsync();
         Assert.Contains(LegalFixes, applied);

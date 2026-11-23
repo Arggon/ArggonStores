@@ -15,7 +15,6 @@ public sealed class MerchantDataExportDeniedException : Exception
     }
 }
 
-
 public sealed class MerchantDataExportBusyException : Exception
 {
     public int RetryAfterSeconds { get; }
@@ -37,11 +36,6 @@ public sealed class MerchantDataExportResult
 
 public interface IMerchantDataExportService
 {
-
-
-
-
-
     Task<MerchantDataExportResult> ExportAsync(
         Guid storeId,
         MerchantDataExportFormat format,

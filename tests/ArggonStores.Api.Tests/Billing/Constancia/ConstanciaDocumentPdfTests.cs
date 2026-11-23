@@ -7,7 +7,6 @@ public class ConstanciaDocumentPdfTests
     [Fact]
     public void FormatIssuedAtArt_ConvertsUtcToBuenosAires()
     {
-
         var art = ConstanciaDocumentPdf.FormatIssuedAtArt(
             DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime());
         Assert.Equal("03/11/2026 15:30", art);

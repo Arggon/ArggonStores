@@ -8,12 +8,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Repositories;
 
-
-
-
-
-
-
 public class StoreInventoryStockScopePostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<StoreInventoryStockScopePostgreSqlTests>>
 {
@@ -51,10 +45,6 @@ public class StoreInventoryStockScopePostgreSqlTests
         await using var ctx = _fixture.CreateContext(tenant);
         var repo = new StoreInventoryRepository(ctx);
 
-
-
-
-
         List<StoreInventory> underPlatform;
         using (tenant.RunAsPlatform("test-1034-stock-scope-red-proof"))
         {
@@ -65,14 +55,12 @@ public class StoreInventoryStockScopePostgreSqlTests
         Assert.Equal(StoreA, underPlatform[0].StoreId);
         Assert.Equal(10m, underPlatform[0].Stock);
 
-
         using (tenant.RunAs(StoreA, "test-1034-stock-scope-store-a"))
         {
             var underStore = await repo.GetStockForProductIdsAsync(StoreA, [ProductId]);
             Assert.Single(underStore);
             Assert.Equal(10m, underStore[0].Stock);
         }
-
 
         using (tenant.RunAsPlatform("test-1034-stock-scope-store-b"))
         {

@@ -2,13 +2,6 @@ using ArggonStores.Web.Helpers;
 
 namespace ArggonStores.Web.Tests.Helpers;
 
-
-
-
-
-
-
-
 public class PaymentRedirectValidatorTests
 {
     [Theory]

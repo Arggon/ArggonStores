@@ -63,8 +63,6 @@ public class ReceiptPrintService : IReceiptPrintService
                 date = FormatReceiptDate(sale.CreatedAt, displayZone),
                 cashierName = sale.CashierName,
                 paymentMethod = sale.PaymentMethod,
-
-
                 paymentMethodLabel = PaymentMethodHelper.GetSpanishLabel(sale.PaymentMethod),
                 cashTendered = sale.CashTendered,
                 changeGiven = sale.ChangeGiven,
@@ -99,8 +97,6 @@ public class ReceiptPrintService : IReceiptPrintService
                 try { await _module.DisposeAsync(); }
                 catch
                 {
-
-
                 }
             }
         }
@@ -114,8 +110,6 @@ public class ReceiptPrintService : IReceiptPrintService
         }
         catch
         {
-
-
             return TimeZoneInfo.Utc;
         }
     }

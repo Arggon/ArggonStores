@@ -16,12 +16,6 @@ namespace ArggonStores.Api.Controllers;
 [RequireStore]
 public class ProductsController : ControllerBase
 {
-
-
-
-
-
-
     private const long ProductWriteRequestSizeLimitBytes = 28L * 1024 * 1024;
 
     private readonly IProductService _productService;

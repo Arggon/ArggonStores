@@ -132,9 +132,6 @@ public class CashController : ControllerBase
         }
     }
 
-
-
-
     [HttpGet("current-shift")]
     [Authorize(Roles = "Cashier,Manager")]
     [ProducesResponseType(typeof(CashShiftResponse), StatusCodes.Status200OK)]

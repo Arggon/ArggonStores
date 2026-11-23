@@ -6,13 +6,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
-
 public class StorefrontPaymentRedirectTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -65,9 +58,6 @@ public class StorefrontPaymentRedirectTest : BunitContext
                 PaymentStatus = "pending",
             });
 
-
-
-
         _storefrontService
             .Setup(s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PaymentPreferenceResponse
@@ -86,7 +76,6 @@ public class StorefrontPaymentRedirectTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-
         ClickCheckoutButton(cut);
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='checkout-customer-name']")));
         cut.Find("[data-testid='checkout-customer-name']").Input("Ana Pérez");
@@ -95,11 +84,8 @@ public class StorefrontPaymentRedirectTest : BunitContext
         cut.Find("[data-testid='checkout-shipping-city']").Input("Quito");
         cut.Find("[data-testid='checkout-shipping-state']").Input("Pichincha");
 
-
         cut.Find("[data-testid='checkout-confirm']").Click();
         cut.WaitForAssertion(() => Assert.Contains("Pagar ahora", cut.Markup));
-
-
 
         cut.FindAll("button").First(b => b.TextContent.Contains("Pagar ahora")).Click();
 

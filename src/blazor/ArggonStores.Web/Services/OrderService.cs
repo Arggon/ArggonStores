@@ -23,8 +23,6 @@ public class OrderService : IOrderService
         RetryCount = 3,
     };
 
-
-
     private static readonly QueryOptions OrderDetailOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(1),
@@ -66,14 +64,12 @@ public class OrderService : IOrderService
 
     public async Task<int> GetAttentionCountAsync(CancellationToken ct = default)
     {
-
         var result = await _apiClient.GetAsync<OrderAttentionCountDto>("/api/storefront/orders/attention-count", ct);
         return result?.Count ?? 0;
     }
 
     public async Task<List<OrderAttentionHistoryDto>> GetAttentionHistoryAsync(Guid id, CancellationToken ct = default)
     {
-
         return await _apiClient.GetAsync<List<OrderAttentionHistoryDto>>($"/api/storefront/orders/{id}/attention-history", ct) ?? [];
     }
 

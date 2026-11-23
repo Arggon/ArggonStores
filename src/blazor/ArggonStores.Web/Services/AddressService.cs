@@ -7,12 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
 public class AddressService(
     HttpClient httpClient,
     ICustomerSessionState customerSession,
@@ -25,17 +19,11 @@ public class AddressService(
     protected override Task<string?> ResolveCsrfTokenAsync(CancellationToken ct)
         => customerSession.GetAntiforgeryTokenAsync(ct);
 
-
-
     protected override Task<bool> RefreshOnUnauthorizedAsync(CancellationToken ct)
         => customerSession.TrySilentRefreshAsync(ct);
 
     protected override Task HandleSessionExpiredAsync(CancellationToken ct)
     {
-
-
-
-
         if (!customerSession.IsRefreshFailureRecoverable)
             customerSession.SignOut();
         return Task.CompletedTask;

@@ -6,11 +6,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
 [RequiresUnmigratedDatabase]
 public sealed class EmailSendRecordsRetryWindowIndex745MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<EmailSendRecordsRetryWindowIndex745MigrationTests>>
@@ -48,14 +43,11 @@ public sealed class EmailSendRecordsRetryWindowIndex745MigrationTests
     [Fact]
     public async Task Up_RebuildsAnInvalidLeftoverIndex()
     {
-
-
         await using var context = _fixture.CreateContext();
         var migrator = context.GetService<IMigrator>();
 
         await context.Database.EnsureDeletedAsync();
         await migrator.MigrateAsync(Before745);
-
 
         await using (var conn = new NpgsqlConnection(_fixture.ConnectionString))
         {

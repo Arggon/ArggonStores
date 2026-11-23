@@ -5,12 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
 public class AccountRegisterPageTest : BunitContext
 {
     private readonly Mock<ICustomerSessionState> _customerSession = new();
@@ -44,7 +38,6 @@ public class AccountRegisterPageTest : BunitContext
     [Fact]
     public void Render_ShowsPrivacyNoticeAndLink_BeforeCollection()
     {
-
         var cut = Render<AccountRegister>();
 
         var notice = cut.Find("[data-testid='account-register-privacy-notice']");
@@ -57,7 +50,6 @@ public class AccountRegisterPageTest : BunitContext
     public void Render_ShowsVisibleLabels_ForEveryField()
     {
         var cut = Render<AccountRegister>();
-
 
         var labels = cut.FindAll("label").ToList();
         Assert.Equal(5, labels.Count);

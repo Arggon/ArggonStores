@@ -11,22 +11,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class PublicReadCachingExpiryTests : IClassFixture<PostgreSqlDatabaseFixture<PublicReadCachingExpiryTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<PublicReadCachingExpiryTests> _fixture;
@@ -55,8 +39,6 @@ public class PublicReadCachingExpiryTests : IClassFixture<PostgreSqlDatabaseFixt
 
                 builder.ConfigureServices(services =>
                 {
-
-
                     services.RemoveAll<IOutputCacheStore>();
                     services.AddSingleton<IOutputCacheStore>(new FakeClockOutputCacheStore(_clock));
 
@@ -84,10 +66,6 @@ public class PublicReadCachingExpiryTests : IClassFixture<PostgreSqlDatabaseFixt
     [Fact]
     public async Task PublicReads_CachedEntry_ExpiresAfterConfiguredDuration()
     {
-
-
-
-
         var first = await _client.GetAsync("/api/public/stores");
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(1, _storeQueryCounter.Calls);
@@ -109,13 +87,6 @@ public class PublicReadCachingExpiryTests : IClassFixture<PostgreSqlDatabaseFixt
             .WithStore(Guid.Parse("88888888-4444-4444-4444-444444444444"), "Cache Expiry Store", "5 Expiry Ln", StoreSubdomain)
             .SaveAsync(_fixture.ConnectionString);
     }
-
-
-
-
-
-
-
 
     internal sealed class FakeClockOutputCacheStore(FakeTimeProvider clock) : IOutputCacheStore
     {

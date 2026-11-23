@@ -2,8 +2,6 @@
 @inject IReceptorBillingState Receptor
 @inject IToastService Toast
 
-
-
 <section id="receptor-billing" aria-labelledby="receptor-billing-h" data-testid="receptor-billing" data-state="@DataState"
          aria-busy="@(_saving ? "true" : "false")"
          class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-4 min-w-0">
@@ -41,9 +39,7 @@
     private const string PrimaryButton = "inline-flex items-center justify-center gap-2 min-h-12 px-5 rounded-xl bg-primary text-on-primary font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 aria-disabled:opacity-60 aria-disabled:cursor-not-allowed";
     private const string SecondaryButton = "inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
 
-
     [Parameter] public bool CanEdit { get; set; } = true;
-
 
     [Parameter] public EventCallback OnSaved { get; set; }
 
@@ -118,10 +114,8 @@
         }
         catch (Exception ex) when (ex is JSException or InvalidOperationException)
         {
-
         }
     }
-
 
     public void FocusFirstEmptyField()
     {
@@ -203,8 +197,6 @@
 
         if (profile.Condition is null && !_touched && Receptor.OptionsStatus == ReceptorLoadStatus.Ok)
         {
-
-
             var prefill = profile.Prefill;
             if (prefill?.Condition is { } pc && IsOffered(pc) && !string.IsNullOrEmpty(prefill.DocNro))
             {
@@ -223,7 +215,6 @@
 
         if (!_staleChecked && SavedConditionNotOffered && CanEdit)
         {
-
             _staleChecked = true;
             _errors[FieldCondition] = ReceptorCopy.ConditionNoLongerOffered;
             _condition = null;
@@ -467,7 +458,6 @@
         var after = SelectedDocLabel;
         if (before is not null && after is not null && !string.Equals(before, after, StringComparison.Ordinal))
         {
-
             _docNro = "";
             _errors.Remove(FieldDocNro);
             _liveDocType = ReceptorCopy.DocTypeSwitched(after);

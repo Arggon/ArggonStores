@@ -7,29 +7,12 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
-
-
-
-
-
-
 [Trait("Category", "E2E")]
 public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
-
-
     private const string StoreSubdomain = "principal";
 
-
     private const string SeededProductName = "Leche Entera 1L";
-
-
-
 
     private const string RedPngBase64 =
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mO4I2LzHwAFKAIsz1ZnywAAAABJRU5ErkJggg==";
@@ -54,7 +37,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         Page.SetDefaultTimeout(Timeout);
         await HardLoadAuthenticatedPageAsync("/inventory/products");
 
-
         var addProductButton = Page.GetByRole(AriaRole.Button, new() { Name = "Agregar producto" });
         await Expect(addProductButton).ToBeVisibleAsync(new() { Timeout = Timeout });
         await addProductButton.ClickAsync();
@@ -72,7 +54,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         await Page.Locator("#pfm-price").FillAsync("12.50");
         await Page.Locator("#pfm-category").SelectOptionAsync(new SelectOptionValue { Index = 1 });
 
-
         await Expect(Page.Locator("label[for='pfm-images']")).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Expect(Page.GetByTestId("pfm-images-input")).ToHaveCountAsync(1);
 
@@ -81,7 +62,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
             new() { Name = "roja.png", MimeType = "image/png", Buffer = redPng },
             new() { Name = "azul.png", MimeType = "image/png", Buffer = bluePng },
         });
-
 
         await Expect(Page.GetByTestId("pfm-image-0")).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Expect(Page.GetByTestId("pfm-image-1")).ToBeVisibleAsync(new() { Timeout = Timeout });
@@ -96,7 +76,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         Assert.Equal(
             $"data:image/png;base64,{BluePngBase64}",
             await Page.Locator("[data-testid='pfm-image-1'] img").GetAttributeAsync("src"));
-
 
         var createResponseTask = Page.WaitForResponseAsync(
             response => response.Request.Method == "POST"
@@ -113,7 +92,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         Assert.NotEqual(createdImages[0].Id, createdImages[1].Id);
         Assert.Contains("/api/product-images/", createdImages[0].Url);
 
-
         var createRequest = TryReadRequestJson(createResponse.Request);
         Assert.NotNull(createRequest);
         var requestImages = createRequest.Value.GetProperty("images");
@@ -124,8 +102,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         Assert.Equal(BluePngBase64, requestImages[1].GetProperty("dataBase64").GetString());
 
         await Expect(form).ToBeHiddenAsync(new() { Timeout = Timeout });
-
-
 
         var inventorySearch = Page.GetByPlaceholder("Buscar por nombre o código...");
         await inventorySearch.FillAsync(barcode);
@@ -139,7 +115,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         await Expect(Page.GetByTestId("pfm-image-1")).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Expect(Page.GetByTestId("pfm-image-primary-badge")).ToBeVisibleAsync(new() { Timeout = Timeout });
 
-
         var apiBase = Fixture.ApiClient.BaseAddress!;
         Assert.Equal(
             ResolveApiUrl(apiBase, createdImages[0].Url),
@@ -147,8 +122,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         Assert.Equal(
             ResolveApiUrl(apiBase, createdImages[1].Url),
             await Page.Locator("[data-testid='pfm-image-1'] img").GetAttributeAsync("src"));
-
-
 
         await Page.Locator("#pfm-images").SetInputFilesAsync(new FilePayload[]
         {
@@ -171,8 +144,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         var updated = await ReadJsonAsync(updateResponse);
         var updatedImages = ReadImages(updated);
         Assert.Equal(3, updatedImages.Count);
-
-
         Assert.Equal(createdImages[0].Id, updatedImages[1].Id);
         Assert.Equal(createdImages[1].Id, updatedImages[2].Id);
         Assert.DoesNotContain(updatedImages[0].Id, new[] { createdImages[0].Id, createdImages[1].Id });
@@ -187,23 +158,13 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
 
         await Expect(form).ToBeHiddenAsync(new() { Timeout = Timeout });
 
-
-
-
-
-
         await SetStoreInventoryStockAsync(productId, 10m);
-
-
-
-
 
         await WaitForStorefrontProductAsync(productId, productName);
 
         var primaryImageUrl = ResolveApiUrl(apiBase, updatedImages[0].Url);
         var secondImageUrl = ResolveApiUrl(apiBase, updatedImages[1].Url);
         var thirdImageUrl = ResolveApiUrl(apiBase, updatedImages[2].Url);
-
 
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + $"/storefront/{StoreSubdomain}");
         await WaitForBlazorInteractiveAsync();
@@ -232,8 +193,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
             await listingImage.EvaluateAsync<int>("img => img.naturalWidth") > 0,
             "The storefront listing image never decoded in the browser.");
 
-
-
         await AssertAnonymousImageAsync(primaryImageUrl, greenPng);
         await AssertAnonymousImageAsync(secondImageUrl, redPng);
         await AssertAnonymousImageAsync(thirdImageUrl, bluePng);
@@ -242,7 +201,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         {
             Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         }
-
 
         await Page.Locator($"a[data-testid='storefront-product-link-{productId}']").ClickAsync();
         await Page.WaitForURLAsync($"**/product/{productId}**", new() { Timeout = Timeout });
@@ -278,7 +236,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         await Expect(carouselImage).ToHaveAttributeAsync("src", primaryImageUrl, new() { Timeout = Timeout });
         await Expect(carouselCounter).ToHaveTextAsync("1 / 3", new() { Timeout = Timeout });
 
-
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + "/pos");
         await WaitForBlazorInteractiveAsync();
         await Expect(Page.Locator("#pos-cart")).ToBeVisibleAsync(new() { Timeout = Timeout });
@@ -300,8 +257,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         var posModal = Page.GetByTestId("pos-item-modal-backdrop");
         await Expect(posModal).ToBeVisibleAsync(new() { Timeout = Timeout });
 
-
-
         var posCarouselImage = Page.Locator(
             "[data-testid='pos-item-modal-backdrop'] [data-testid='product-carousel-image']:visible");
         var posCarouselCounter = Page.Locator(
@@ -319,15 +274,11 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         await posCarouselNext.ClickAsync();
         await Expect(posCarouselImage).ToHaveAttributeAsync("src", secondImageUrl, new() { Timeout = Timeout });
         await Expect(posCarouselCounter).ToHaveTextAsync("2 / 3", new() { Timeout = Timeout });
-
         await Expect(quantityInput).ToHaveValueAsync("1", new() { Timeout = Timeout });
 
         await Page.GetByTestId("pos-item-modal-cancel").ClickAsync();
         await Expect(posModal).ToBeHiddenAsync(new() { Timeout = Timeout });
     }
-
-
-
 
     [Fact]
     public async Task ProductsWithoutImages_KeepTheirPlaceholdersOnEverySurface()
@@ -335,7 +286,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         await ConfigureApiBaseUrlAsync();
         Page.SetDefaultTimeout(Timeout);
         await SignInViaApiAsync();
-
 
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + $"/storefront/{StoreSubdomain}");
         await WaitForBlazorInteractiveAsync();
@@ -365,7 +315,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
             string.IsNullOrWhiteSpace((await mediaBlock.InnerTextAsync()).Trim()),
             "The image-less storefront card did not render its emoji placeholder.");
 
-
         await Page.Locator($"a[data-testid='storefront-product-link-{productId}']").ClickAsync();
         await Page.WaitForURLAsync($"**/product/{productId}**", new() { Timeout = Timeout });
         await Expect(Page.GetByTestId("product-detail-name"))
@@ -382,7 +331,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         Assert.False(
             string.IsNullOrWhiteSpace((await fallbackCarousel.InnerTextAsync()).Trim()),
             "The image-less product detail did not render its emoji fallback.");
-
 
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + "/pos");
         await WaitForBlazorInteractiveAsync();
@@ -409,10 +357,8 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         var posFallback = Page.Locator(
             "[data-testid='pos-item-modal-backdrop'] [data-testid='product-carousel']:visible");
         await Expect(posFallback).ToHaveCountAsync(1, new() { Timeout = Timeout });
-
         await Expect(posFallback).ToContainTextAsync("L", new() { Timeout = Timeout });
     }
-
 
 
     private sealed record ImageRef(Guid Id, string Url);
@@ -431,15 +377,12 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         return result;
     }
 
-
     private static async Task<JsonElement> ReadJsonAsync(IResponse response)
     {
         var json = await response.JsonAsync();
         Assert.NotNull(json);
         return json!.Value;
     }
-
-
 
     private static JsonElement? TryReadRequestJson(IRequest request)
     {
@@ -470,7 +413,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
     private static string ResolveApiUrl(Uri apiBase, string apiRelativeUrl) =>
         new Uri(apiBase, apiRelativeUrl).ToString();
 
-
     private async Task AssertAnonymousImageAsync(string absoluteImageUrl, byte[] expectedBytes)
     {
         using var response = await Fixture.ApiClient.GetAsync(new Uri(absoluteImageUrl));
@@ -486,9 +428,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
             $"Expected long-lived image cacheability, got {response.Headers.CacheControl}.");
         Assert.Equal(expectedBytes, await response.Content.ReadAsByteArrayAsync());
     }
-
-
-
 
     private async Task SetStoreInventoryStockAsync(Guid productId, decimal stock)
     {
@@ -542,7 +481,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         }
     }
 
-
     private static Guid StoreIdFromAccessToken(string accessToken)
     {
         var parts = accessToken.Split('.');
@@ -565,11 +503,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
     }
 
     private sealed record LoginResponseDto(string AccessToken, string RefreshToken);
-
-
-
-
-
 
     private async Task WaitForStorefrontProductAsync(Guid productId, string productName)
     {
@@ -608,8 +541,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
     private static string Truncate(string? value) =>
         value is null ? "<null>" : value.Length <= 800 ? value : value[..800] + "...";
 
-
-
     private async Task WaitForImageLoadedAsync(string cssSelector)
     {
         await Page.WaitForFunctionAsync(
@@ -622,8 +553,6 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
             cssSelector,
             new() { Timeout = Timeout });
     }
-
-
 
     private async Task WaitForVisibleCarouselImageLoadedAsync(string scopeSelector)
     {

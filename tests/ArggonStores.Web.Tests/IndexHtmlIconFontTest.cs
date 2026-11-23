@@ -1,12 +1,5 @@
 namespace ArggonStores.Web.Tests;
 
-
-
-
-
-
-
-
 public class IndexHtmlIconFontTest
 {
     private static string WebRoot()
@@ -56,8 +49,6 @@ public class IndexHtmlIconFontTest
     [Fact]
     public void CompiledCss_RevealsIconsWithoutJs_AfterAFewSeconds()
     {
-
-
         var css = File.ReadAllText(Path.Combine(WebRoot(), "css", "app.css"));
         Assert.Contains("@keyframes icons-reveal", css);
         Assert.Contains("visibility:visible", css);

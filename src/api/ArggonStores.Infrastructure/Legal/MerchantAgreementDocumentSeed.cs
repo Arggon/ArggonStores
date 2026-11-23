@@ -5,12 +5,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Legal;
 
-
-
-
-
-
-
 internal static class MerchantAgreementDocumentSeed
 {
     private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] Draft744 =
@@ -42,7 +36,6 @@ internal static class MerchantAgreementDocumentSeed
                     $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
             }
 
-
             var body = Encoding.UTF8.GetString(bytes);
 
             migrationBuilder.InsertData(
@@ -59,9 +52,6 @@ internal static class MerchantAgreementDocumentSeed
     ];
 
     private static readonly DateTime PublishedAtUtc1017 = new(2026, 10, 29, 12, 0, 0, DateTimeKind.Utc);
-
-
-
 
     public static void InsertDraft1017Terms(MigrationBuilder migrationBuilder)
     {
@@ -99,9 +89,6 @@ internal static class MerchantAgreementDocumentSeed
 
     private static readonly DateTime PublishedAtUtcDraft2 = new(2026, 10, 31, 15, 0, 0, DateTimeKind.Utc);
 
-
-
-
     public static void InsertDraft2Dpa(MigrationBuilder migrationBuilder)
     {
         var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
@@ -137,10 +124,6 @@ internal static class MerchantAgreementDocumentSeed
     ];
 
     private static readonly DateTime PublishedAtUtcDpaDraft3 = new(2026, 11, 12, 15, 0, 0, DateTimeKind.Utc);
-
-
-
-
 
     public static void InsertDpaDraft3(MigrationBuilder migrationBuilder)
     {
@@ -178,12 +161,6 @@ internal static class MerchantAgreementDocumentSeed
 
     private static readonly DateTime PublishedAtUtcDpaDraft4 = new(2026, 11, 13, 15, 0, 0, DateTimeKind.Utc);
 
-
-
-
-
-
-
     public static void InsertDpaDraft4(MigrationBuilder migrationBuilder)
     {
         var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
@@ -220,11 +197,6 @@ internal static class MerchantAgreementDocumentSeed
 
     private static readonly DateTime PublishedAtUtcTermsDraft4 = new(2026, 11, 14, 12, 0, 0, DateTimeKind.Utc);
 
-
-
-
-
-
     public static void InsertTermsDraft4(MigrationBuilder migrationBuilder)
     {
         var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
@@ -260,9 +232,6 @@ internal static class MerchantAgreementDocumentSeed
     ];
 
     private static readonly DateTime PublishedAtUtcDraft3 = new(2026, 11, 2, 15, 0, 0, DateTimeKind.Utc);
-
-
-
 
     public static void InsertDraft3Terms(MigrationBuilder migrationBuilder)
     {

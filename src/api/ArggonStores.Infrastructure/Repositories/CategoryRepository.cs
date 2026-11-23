@@ -35,18 +35,11 @@ public class CategoryRepository : Repository<Category>, ICategoryRepository
         Guid? excludeCategoryId = null,
         CancellationToken cancellationToken = default)
     {
-
-
-
-
         var normalized = name.Trim().ToLowerInvariant();
 
         var query = _context.Categories
             .AsNoTracking()
             .Where(c => c.Name.ToLower() == normalized);
-
-
-
 
         query = parentCategoryId is { } parentId
             ? query.Where(c => c.ParentCategoryId == parentId)

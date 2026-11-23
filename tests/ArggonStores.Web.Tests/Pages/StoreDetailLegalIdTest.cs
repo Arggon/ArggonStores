@@ -7,11 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
 public class StoreDetailLegalIdTest : BunitContext
 {
     private readonly Mock<IMarketplaceClientService> _marketplaceService = new();

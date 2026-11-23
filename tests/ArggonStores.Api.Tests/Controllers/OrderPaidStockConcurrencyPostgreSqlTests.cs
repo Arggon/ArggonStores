@@ -16,15 +16,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
-
 public class OrderPaidStockConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderPaidStockConcurrencyPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("cccccccc-0000-0000-0000-000000000001");
@@ -61,7 +52,6 @@ public class OrderPaidStockConcurrencyPostgreSqlTests : IClassFixture<PostgreSql
     {
         _client.Dispose();
     }
-
 
 
     [Fact]
@@ -160,7 +150,6 @@ public class OrderPaidStockConcurrencyPostgreSqlTests : IClassFixture<PostgreSql
             responseB.Dispose();
         }
     }
-
 
 
     private void SetAuthorization(Guid userId)

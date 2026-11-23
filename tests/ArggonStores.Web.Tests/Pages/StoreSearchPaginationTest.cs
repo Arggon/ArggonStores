@@ -6,16 +6,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
-
-
-
-
 public class StoreSearchPaginationTest : BunitContext
 {
     private const string SearchUri = "http://localhost/marketplace/stores?search=arroz";
@@ -63,8 +53,6 @@ public class StoreSearchPaginationTest : BunitContext
             .Setup(s => s.SearchMarketplaceAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Paged(totalPages, items));
 
-
-
     private void SetupPagedSearchForPage(int page, int totalPages, params SearchResult[] items) =>
         _marketplaceService
             .Setup(s => s.SearchMarketplaceAsync(It.IsAny<string>(), It.Is<int>(p => p == page), It.IsAny<int>(), It.IsAny<CancellationToken>()))
@@ -85,8 +73,6 @@ public class StoreSearchPaginationTest : BunitContext
             s => s.SearchMarketplaceAsync(It.IsAny<string>(), page, It.IsAny<int>(), It.IsAny<CancellationToken>()),
             times);
 
-
-
     private IRenderedComponent<StoreSearch> RenderSearchPage()
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo(SearchUri);
@@ -95,7 +81,6 @@ public class StoreSearchPaginationTest : BunitContext
 
     private IElement PaginationNav(IRenderedComponent<StoreSearch> cut) =>
         cut.Find("nav[data-testid='store-search-pagination']");
-
 
 
     [Fact]
@@ -136,16 +121,11 @@ public class StoreSearchPaginationTest : BunitContext
         var siguiente = PaginationNav(cut).QuerySelectorAll("button").Last();
         siguiente.Click();
 
-
-
-
         cut.Render();
         Assert.NotEmpty(cut.FindAll(".animate-shimmer"));
         Assert.Empty(cut.FindAll("nav[data-testid='store-search-pagination']"));
 
         gate.SetResult();
-
-
 
         cut.WaitForAssertion(() =>
         {

@@ -23,8 +23,6 @@ public class StorefrontProductServiceUnitTests
         priceResolver = new Mock<IStoreProductPriceResolver>();
         inventoryRepository = new Mock<IStoreInventoryRepository>();
 
-
-
         var productImageRepository = new Mock<IProductImageRepository>();
         productImageRepository
             .Setup(r => r.GetReferencesByProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
@@ -64,7 +62,6 @@ public class StorefrontProductServiceUnitTests
     }
 
 
-
     [Fact]
     public async Task GetProducts_StoreScoped_DoesNotFilterAfterPaging_RepositoryOwnsPriceFilter()
     {
@@ -72,10 +69,6 @@ public class StorefrontProductServiceUnitTests
 
         var inStock = BuildProduct(ProductId, "Milk", "123456");
         var priced = BuildProduct(OtherProductId, "Bread", "654321");
-
-
-
-
 
         SetupServerSide(storefrontRepository, [inStock, priced], 2);
 
@@ -107,9 +100,6 @@ public class StorefrontProductServiceUnitTests
     [Fact]
     public async Task GetProducts_TotalCountMatchesItemPages_WhenRepositoryFiltersPriceables()
     {
-
-
-
         var service = CreateService(out var storefrontRepository, out var priceResolver, out var inventoryRepository);
 
         var alpha = BuildProduct(Guid.NewGuid(), "Alpha", "100");
@@ -132,7 +122,6 @@ public class StorefrontProductServiceUnitTests
     [Fact]
     public async Task GetProducts_WithoutStore_DoesNotLoadStock()
     {
-
         var service = CreateService(out var storefrontRepository, out var priceResolver, out var inventoryRepository);
 
         var product = BuildProduct(ProductId, "Milk", "123456");
@@ -156,7 +145,6 @@ public class StorefrontProductServiceUnitTests
     {
         var service = CreateService(out var storefrontRepository, out var priceResolver, out var inventoryRepository);
 
-
         SetupServerSide(storefrontRepository, new List<Product>(), 0);
         inventoryRepository
             .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
@@ -170,7 +158,6 @@ public class StorefrontProductServiceUnitTests
         Assert.Empty(result.Items);
         Assert.Equal(0, result.TotalCount);
     }
-
 
 
     [Fact]
@@ -190,7 +177,6 @@ public class StorefrontProductServiceUnitTests
         priceResolver
             .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 10m, [OtherProductId] = 5m });
-
 
         SetupServerSide(storefrontRepository, [milk], 1);
         var byName = await service.GetProductsAsync("mil", 1, 10, null, StoreId);
@@ -216,7 +202,6 @@ public class StorefrontProductServiceUnitTests
             .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 10m });
 
-
         SetupServerSide(storefrontRepository, [milk], 1);
         var result = await service.GetProductsAsync(null, 1, 10, CategoryId, StoreId);
 
@@ -240,7 +225,6 @@ public class StorefrontProductServiceUnitTests
             .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<Guid, decimal> { [alpha.Id] = 5m, [bravo.Id] = 5m, [charlie.Id] = 5m });
 
-
         SetupServerSide(storefrontRepository, [alpha, bravo], 3);
         var firstPage = await service.GetProductsAsync(null, 1, 2, null, StoreId);
         Assert.Equal(2, firstPage.Items.Count);
@@ -252,7 +236,6 @@ public class StorefrontProductServiceUnitTests
         Assert.Single(secondPage.Items);
         Assert.Equal("Charlie", secondPage.Items[0].Name);
     }
-
 
 
     private static void SetupInventoryForProduct(Mock<IStoreInventoryRepository> inventoryRepository, List<StoreInventory> inventories)
@@ -333,7 +316,6 @@ public class StorefrontProductServiceUnitTests
     [Fact]
     public async Task GetProductById_WithoutStore_DoesNotLoadStock()
     {
-
         var service = CreateService(out var storefrontRepository, out var priceResolver, out var inventoryRepository);
 
         var product = BuildProduct(ProductId, "Milk", "123456");

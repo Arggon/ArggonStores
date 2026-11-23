@@ -1,4 +1,3 @@
-
 using System;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +14,6 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261104130100_AddPlatformSubscriptionInvoiceAttempts974M1")]
     partial class AddPlatformSubscriptionInvoiceAttempts974M1
     {
-
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

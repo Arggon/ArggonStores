@@ -7,38 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
 {
     private string? _connectionString;
@@ -46,35 +14,19 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
     private readonly object _factoryGate = new();
     private readonly Dictionary<string, IAsyncDisposable> _factories = new(StringComparer.Ordinal);
 
-
-
-
-
     public string ConnectionString =>
         _connectionString ?? throw new InvalidOperationException($"{nameof(PostgreSqlDatabaseFixture<TTestClass>)} has not been initialized.");
-
-
-
 
     public string DatabaseName =>
         _databaseName ?? throw new InvalidOperationException($"{nameof(PostgreSqlDatabaseFixture<TTestClass>)} has not been initialized.");
 
     public async Task InitializeAsync()
     {
-
-
         SharedPostgreSqlContainer.Retain();
         try
         {
             _databaseName = SanitizeDatabaseName(typeof(TTestClass).Name);
             _connectionString = SharedPostgreSqlContainer.GetConnectionString(_databaseName);
-
-
-
-
-
-
-
 
             var template = await MigratedTemplateDatabase.TryEnsureAsync();
             if (!RequiresUnmigratedDatabase()
@@ -98,8 +50,6 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
     {
         try
         {
-
-
             foreach (var factory in _factories.Values)
             {
                 try
@@ -125,15 +75,6 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
         }
     }
 
-
-
-
-
-
-
-
-
-
     public TFactory GetOrCreateFactory<TFactory>(string key, Func<TFactory> create)
         where TFactory : class, IAsyncDisposable
     {
@@ -152,9 +93,6 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
         }
     }
 
-
-
-
     public PosDbContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<PosDbContext>()
@@ -163,10 +101,6 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
 
         return new PosDbContext(options);
     }
-
-
-
-
 
     public PosDbContext CreateContext(ArggonStores.Domain.Tenancy.ITenantContext tenant)
     {
@@ -178,48 +112,16 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
         return new PosDbContext(options, tenant);
     }
 
-
-
-
-
-
     public Task<PostgreSqlTestScope> BeginScopeAsync() =>
         PostgreSqlTestScope.BeginAsync(ConnectionString);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     public async Task ResetDatabaseAsync()
     {
         await using var context = CreateContext();
-
         var keepTables = new HashSet<string>(StringComparer.Ordinal)
         {
             "MerchantAgreementDocuments",
         };
-
-
-
-
-
-
         var truncateGuardedTables = new HashSet<string>(StringComparer.Ordinal)
         {
             "FiscalArchiveBillingCharges",
@@ -249,10 +151,6 @@ public sealed class PostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
         }
 
         var truncateSql = $"TRUNCATE TABLE {string.Join(", ", tableNames)} RESTART IDENTITY CASCADE;";
-
-
-
-
         var deleteSql = string.Join(
             " ",
             truncateGuardedTables.Select(t => $"DELETE FROM \"{t}\";"));

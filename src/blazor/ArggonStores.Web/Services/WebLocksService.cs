@@ -4,28 +4,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class WebLocksService : ICrossTabLockService, IAsyncDisposable
 {
     private const string ModulePath = "./js/webLocks.js";
@@ -80,13 +58,9 @@ public sealed class WebLocksService : ICrossTabLockService, IAsyncDisposable
 
             if (pending.HasStarted)
             {
-
-
                 await pending.Completion.Task;
                 return result;
             }
-
-
 
             _logger.LogWarning(ex, "Cross-tab lock request failed; renewal runs without the cross-tab mutex");
             return await work();
@@ -94,7 +68,6 @@ public sealed class WebLocksService : ICrossTabLockService, IAsyncDisposable
 
         if (!lockCycleCompleted)
         {
-
             lock (_pendingGate)
             {
                 _pending.Remove(operationId);
@@ -105,8 +78,6 @@ public sealed class WebLocksService : ICrossTabLockService, IAsyncDisposable
 
         try
         {
-
-
             await pending.Completion.Task;
             return result;
         }
@@ -119,12 +90,6 @@ public sealed class WebLocksService : ICrossTabLockService, IAsyncDisposable
         }
     }
 
-
-
-
-
-
-
     [JSInvokable]
     public async Task RunLockedAsync(int operationId)
     {
@@ -136,8 +101,6 @@ public sealed class WebLocksService : ICrossTabLockService, IAsyncDisposable
 
         if (pending is null)
         {
-
-
             return;
         }
 
@@ -181,12 +144,6 @@ public sealed class WebLocksService : ICrossTabLockService, IAsyncDisposable
 
     private DotNetObjectReference<WebLocksService> GetDotNetRef() =>
         _dotNetRef ??= DotNetObjectReference.Create(this);
-
-
-
-
-
-
 
     private sealed class PendingOperation
     {

@@ -6,27 +6,14 @@ using Npgsql;
 
 namespace ArggonStores.Api.Services;
 
-
-
-
-
-
 public interface IMercadoPagoReconcileSweepLock
 {
-
-
-
-
     Task<IAsyncDisposable?> TryAcquireAsync(CancellationToken cancellationToken);
 }
-
 
 public sealed class PostgresMercadoPagoReconcileSweepLock(IServiceScopeFactory scopeFactory)
     : IMercadoPagoReconcileSweepLock
 {
-
-
-
     public const long AdvisoryLockKey = 748_1089L;
 
     public async Task<IAsyncDisposable?> TryAcquireAsync(CancellationToken cancellationToken)
@@ -35,8 +22,6 @@ public sealed class PostgresMercadoPagoReconcileSweepLock(IServiceScopeFactory s
         var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
         var baseConnectionString = db.Database.GetConnectionString()
             ?? throw new InvalidOperationException("PosDbContext has no connection string for reconcile sweep lock.");
-
-
 
         var csb = new NpgsqlConnectionStringBuilder(baseConnectionString)
         {
@@ -66,8 +51,6 @@ public sealed class PostgresMercadoPagoReconcileSweepLock(IServiceScopeFactory s
         }
         catch
         {
-
-
             if (!transferredToLease)
             {
                 if (acquired && connection.State == ConnectionState.Open)
@@ -81,7 +64,6 @@ public sealed class PostgresMercadoPagoReconcileSweepLock(IServiceScopeFactory s
                     }
                     catch
                     {
-
                     }
                 }
 
@@ -116,8 +98,6 @@ public sealed class PostgresMercadoPagoReconcileSweepLock(IServiceScopeFactory s
             }
             finally
             {
-
-
                 await conn.DisposeAsync();
             }
         }

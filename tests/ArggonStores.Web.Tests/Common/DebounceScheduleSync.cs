@@ -1,25 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 using System.Diagnostics;
 
 namespace ArggonStores.Web.Tests.Common;
@@ -27,12 +5,6 @@ namespace ArggonStores.Web.Tests.Common;
 public static class DebounceScheduleSync
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(15);
-
-
-
-
-
-
 
     public static async Task<Task> ScheduleWithDeliveryAsync(
         Action keystroke,

@@ -10,18 +10,15 @@ public sealed class StoreSubscriptionConfiguration : IEntityTypeConfiguration<St
     {
         entity.ToTable("StoreSubscriptions", t =>
         {
-
             t.HasCheckConstraint(
                 "CK_StoreSubscriptions_Status",
                 "\"Status\" IN (0, 1, 2, 3, 4, 5, 6)");
-
             t.HasCheckConstraint(
                 "CK_StoreSubscriptions_AccessMode",
                 "(\"Status\" <> 2 AND \"AccessMode\" IS NULL) OR (\"Status\" = 2 AND \"AccessMode\" IN (0, 1))");
         });
 
         entity.HasKey(s => s.Id);
-
         entity.HasAlternateKey(s => new { s.Id, s.StoreId })
             .HasName("AK_StoreSubscriptions_Id_StoreId");
         entity.Property<uint>("xmin").IsRowVersion();
@@ -47,14 +44,9 @@ public sealed class StoreSubscriptionConfiguration : IEntityTypeConfiguration<St
             .IsUnique()
             .HasFilter("\"MpPreapprovalId\" IS NOT NULL")
             .HasDatabaseName("IX_StoreSubscriptions_MpPreapprovalId");
-
-
-
         entity.HasIndex(s => s.SuspendedSince)
             .HasFilter("\"Status\" = 5")
             .HasDatabaseName("IX_StoreSubscriptions_PurgeEligibility");
-
-
 
 
         entity.HasIndex(s => new { s.Status, s.TrialEndsAt })

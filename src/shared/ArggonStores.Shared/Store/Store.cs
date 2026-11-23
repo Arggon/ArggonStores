@@ -52,15 +52,8 @@ public record PublicStoreDto
     public string CurrencySymbol { get; init; } = string.Empty;
     public string CurrencyCode { get; init; } = string.Empty;
 
-
-
-
     public string? LegalName { get; init; }
     public string? Cuit { get; init; }
-
-
-
-
 
     public bool DeliveryEnabled { get; init; } = true;
     public bool MercadoPagoEnabled { get; init; } = true;
@@ -91,20 +84,9 @@ public record CreateStoreDto
     [RegularExpression(@".*\S.*")]
     public string? OwnerPassword { get; set; }
 
-
-
-
-
     public bool AcceptTerms { get; set; }
 
-
-
-
-
     public bool AcceptDpa { get; set; }
-
-
-
 
     public string? Locale { get; set; }
 }
@@ -122,7 +104,6 @@ public record UpdateStoreDto
     public double? Longitude { get; set; }
     public string? Subdomain { get; set; }
     public bool? IsActive { get; set; }
-
 
     public string? Cuit { get; set; }
     public string? LegalName { get; set; }
@@ -158,56 +139,33 @@ public record StoreProductResult
     public double? Distance { get; init; }
 }
 
-
 public record MerchantAgreementCurrentVersionsDto
 {
     public string TermsVersion { get; init; } = string.Empty;
     public string DpaVersion { get; init; } = string.Empty;
     public string Locale { get; init; } = "es-AR";
-
     public string TermsSha256 { get; init; } = string.Empty;
-
     public string DpaSha256 { get; init; } = string.Empty;
-
     public string CheckboxLabelVersion { get; init; } = string.Empty;
-
     public string TermsDocumentPath { get; init; } = "docs/es-AR/legal/acuerdo-con-el-comercio.md";
-
     public string DpaDocumentPath { get; init; } = "docs/es-AR/legal/anexo-encargado-tratamiento.md";
-
-
-
-
     public bool SelfSignupOpen { get; init; }
 }
 
-
 public static class MerchantAgreementErrorCodes
 {
-
     public const string SelfSignupClosed = "MerchantAgreement.SelfSignupClosed";
-
-
-
-
 
     public const string AcceptanceClosed = "MerchantAgreement.AcceptanceClosed";
 
-
-
-
-
     public const string DetailEnKey = "detailEn";
-
 
     public const string SelfSignupClosedDetailEn =
         "Store signup is closed for now: the Merchant Agreement and its Annex A (DPA) are still drafts and not in force.";
 
-
     public const string AcceptanceClosedDetailEn =
         "Acceptance of the Merchant Agreement and its Annex A (DPA) is closed: they are drafts and not in force.";
 }
-
 
 public record MerchantAgreementAcceptanceStatusDto
 {
@@ -226,10 +184,6 @@ public record MerchantAgreementAcceptanceStatusDto
     public bool AllCurrent { get; init; }
 }
 
-
-
-
-
 public record MerchantAgreementAcceptedDocumentDto
 {
     public string Version { get; init; } = string.Empty;
@@ -239,14 +193,9 @@ public record MerchantAgreementAcceptedDocumentDto
     public string BodyText { get; init; } = string.Empty;
 }
 
-
-
-
-
 public record AcceptMerchantAgreementDto
 {
     public bool AcceptTerms { get; set; }
     public bool AcceptDpa { get; set; }
-
     public string? Locale { get; set; }
 }

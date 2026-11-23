@@ -11,13 +11,6 @@ public sealed class SignalRJourneyTests(E2EAppHostFixture fixture) : PlaywrightP
     private const string MilkBarcode = "7891234567890";
     private const string MilkName = "Leche Entera 1L";
 
-
-
-
-
-
-
-
     [Fact]
     public async Task NewStorefrontOrder_AppearsInPendingOrdersSidebar_OverHubPush()
     {
@@ -28,14 +21,9 @@ public sealed class SignalRJourneyTests(E2EAppHostFixture fixture) : PlaywrightP
         await Expect(sidebar).ToBeVisibleAsync();
         await Expect(sidebar.GetByText("Cargando...")).ToHaveCountAsync(0);
 
-
-
-
-
         var liveChip = Page.GetByRole(AriaRole.Status, new() { Name = "Actualizaciones de pedidos en vivo activas" });
         await Expect(liveChip).ToBeVisibleAsync(new() { Timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds });
         await WaitForStableSidebarAsync(sidebar, "The pending-orders list did not settle after the hub connected.");
-
 
         await Page.EvaluateAsync("window.__e2eSidebarNoReload = true;");
         var orderIdsBefore = await ReadSidebarOrderIdsAsync(sidebar);

@@ -6,16 +6,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
-
 public class CustomerSilentRefreshTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -56,16 +46,8 @@ public class CustomerSilentRefreshTests
         var handler = new StubHandler();
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://api.test/") };
         var logger = Mock.Of<Microsoft.Extensions.Logging.ILogger<CustomerSessionState>>();
-
-
-
         return (new CustomerSessionState(httpClient, JsonOptions, logger, new FakeSessionHint(hasHint: true), new FakeCrossTabLock()), handler);
     }
-
-
-
-
-
 
     private static (AddressService Service, StubHandler Handler, CustomerSessionState State) CreateAddressServiceWithRealState()
     {
@@ -102,7 +84,6 @@ public class CustomerSilentRefreshTests
     public async Task Authenticated401_RefreshesOnce_RetriesOriginalRequest_WithNewToken()
     {
         var (service, handler, session) = CreateAddressService("stale-token");
-
         handler.On(HttpMethod.Get, "api/account/addresses", () =>
             handler.AddressCalls == 1 ? Empty(HttpStatusCode.Unauthorized) : Empty(HttpStatusCode.OK));
 
@@ -201,8 +182,6 @@ public class CustomerSilentRefreshTests
     }
 
 
-
-
     [Fact]
     public async Task MidSessionRefresh_CsrfFetchFailsOnce_RefetchesAndRecovers_WithoutSignOut()
     {
@@ -232,8 +211,6 @@ public class CustomerSilentRefreshTests
         var (state, handler) = CreateSessionState();
         handler.On(HttpMethod.Get, "api/account/antiforgery/token", () =>
             Json(HttpStatusCode.OK, new AntiforgeryTokenResponse { Token = "csrf", HeaderName = "X-CSRF-TOKEN" }));
-
-
         handler.On(HttpMethod.Post, "api/account/refresh", () =>
             handler.RefreshPosts == 1
                 ? Json(HttpStatusCode.BadRequest, new { error = "Missing or invalid antiforgery token." })
@@ -264,7 +241,6 @@ public class CustomerSilentRefreshTests
         var refreshed = await state.TrySilentRefreshAsync(CancellationToken.None);
 
         Assert.False(refreshed);
-
         Assert.True(state.IsAuthenticated);
         Assert.Equal("stale-token", state.AccessToken);
         Assert.NotNull(state.Customer);
@@ -319,7 +295,6 @@ public class CustomerSilentRefreshTests
         Assert.Equal("Demasiados intentos. Intentá nuevamente en 45 segundos", state.RestoreError);
         Assert.Equal(1, handler.RefreshPosts);
     }
-
 
 
     [Fact]

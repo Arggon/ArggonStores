@@ -2,15 +2,8 @@ using ArggonStores.Web.Pages.Public;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
 public class PublicSupportPagesTest : BunitContext
 {
-
 
     [Fact]
     public void Privacy_RendersTitleKeySectionsAndFrameworkNotice()
@@ -20,7 +13,6 @@ public class PublicSupportPagesTest : BunitContext
         Assert.Equal("Política de privacidad", cut.Find("h1").TextContent.Trim());
         Assert.Contains("Datos que recopilamos", cut.Markup);
         Assert.Contains("Conservación y derechos", cut.Markup);
-
         Assert.Contains("sujeto a revisión legal", cut.Markup);
     }
 
@@ -32,7 +24,6 @@ public class PublicSupportPagesTest : BunitContext
         Assert.NotEmpty(cut.FindAll("a[href=\"/terms\"]"));
         Assert.NotEmpty(cut.FindAll("a[href=\"/contact\"]"));
     }
-
 
 
     [Fact]
@@ -56,7 +47,6 @@ public class PublicSupportPagesTest : BunitContext
     }
 
 
-
     [Fact]
     public void Help_RendersTitleAndAllSupportTopics()
     {
@@ -64,19 +54,15 @@ public class PublicSupportPagesTest : BunitContext
 
         Assert.Equal("Centro de ayuda", cut.Find("h1").TextContent.Trim());
 
-
         Assert.Contains("Pedidos", cut.Markup);
         Assert.Contains("Pagos", cut.Markup);
         Assert.Contains("Envíos y retiros", cut.Markup);
         Assert.Contains("Devoluciones", cut.Markup);
 
-
         Assert.Contains("¿Cómo hago un pedido?", cut.Markup);
         Assert.Contains("¿Qué medios de pago aceptan?", cut.Markup);
         Assert.Contains("¿Qué opciones de entrega hay?", cut.Markup);
         Assert.Contains("¿Puedo devolver un producto?", cut.Markup);
-
-
 
         Assert.Contains("¿Me arrepentí de una compra online, qué puedo hacer?", cut.Markup);
         Assert.Contains("10 días corridos", cut.Markup);
@@ -89,14 +75,10 @@ public class PublicSupportPagesTest : BunitContext
     {
         var cut = Render<HelpCenter>();
 
-
-
         Assert.Contains("Retiro en tienda", cut.Markup);
         Assert.Contains("Mercado Pago", cut.Markup);
-
         Assert.NotEmpty(cut.FindAll("a[href=\"/contact\"]"));
     }
-
 
 
     [Fact]
@@ -115,8 +97,6 @@ public class PublicSupportPagesTest : BunitContext
     [Fact]
     public void Contact_PublishesRealChannelHoursAndResponsibleArea()
     {
-
-
         var cut = Render<Contact>();
         var markup = cut.Markup;
 

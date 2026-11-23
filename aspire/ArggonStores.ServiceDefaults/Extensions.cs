@@ -33,12 +33,6 @@ public static class Extensions
         builder.Services.AddOpenTelemetry()
             .WithMetrics(metrics =>
             {
-
-
-
-
-
-
                 metrics.AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddMeter("ArggonStores.MercadoPago.Reconcile")

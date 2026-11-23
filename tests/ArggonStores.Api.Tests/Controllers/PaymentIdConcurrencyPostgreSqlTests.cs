@@ -13,14 +13,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
 public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<PaymentIdConcurrencyPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("75910000-0000-0000-0000-000000000001");
@@ -43,7 +35,6 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
         await using (var connection = new NpgsqlConnection(_fixture.ConnectionString))
         {
             await connection.OpenAsync();
-
             await PaymentIdBackfill.RunAsync(connection, new PaymentIdBackfillOptions());
         }
 
@@ -58,7 +49,6 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
-
 
 
     [Fact]
@@ -160,7 +150,6 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
     }
 
 
-
     [Fact]
     public async Task ConcurrentInsertOfSamePaymentId_ExactlyOneWins_LoserIsUniqueViolationOnIndex()
     {
@@ -228,7 +217,6 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
         var repoA = new WebhookEventRepository(workerA);
         var claimedA = Assert.Single(await repoA.ClaimPendingAsync(10, now, TimeSpan.FromMinutes(1)));
 
-
         await using var workerB = _fixture.CreateContext();
         var repoB = new WebhookEventRepository(workerB);
         var claimedB = Assert.Single(await repoB.ClaimPendingAsync(10, now.AddMinutes(2), TimeSpan.FromMinutes(5)));
@@ -244,8 +232,6 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
         Assert.Equal(claimedB.Status, stored.Status);
         Assert.Equal("boom", stored.LastError);
     }
-
-
 
 
     private async Task ApproveAsync(Guid orderId, string paymentId)

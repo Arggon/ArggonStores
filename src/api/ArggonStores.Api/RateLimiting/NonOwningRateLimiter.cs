@@ -2,10 +2,6 @@ using System.Threading.RateLimiting;
 
 namespace ArggonStores.Api.RateLimiting;
 
-
-
-
-
 public sealed class NonOwningRateLimiter(RateLimiter inner) : RateLimiter
 {
     public override TimeSpan? IdleDuration => inner.IdleDuration;

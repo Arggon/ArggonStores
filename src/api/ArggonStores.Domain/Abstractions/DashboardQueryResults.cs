@@ -1,20 +1,11 @@
 namespace ArggonStores.Domain.Abstractions;
 
-
-
-
-
-
-
-
-
 public record DashboardTurnoverPeriodsUtc
 {
     public DateTime NowUtc { get; init; }
     public DateTime CurrentFromUtc { get; init; }
     public DateTime PreviousFromUtc { get; init; }
 }
-
 
 public record DashboardStatsQueryResult
 {
@@ -28,13 +19,11 @@ public record DashboardStatsQueryResult
     public List<CategoryStockQueryItem> StockByCategory { get; init; } = [];
 }
 
-
 public record CategoryStockQueryItem
 {
     public string CategoryName { get; init; } = string.Empty;
     public decimal TotalStock { get; init; }
 }
-
 
 public record CriticalStockQueryItem
 {
@@ -45,7 +34,6 @@ public record CriticalStockQueryItem
     public int MinStock { get; init; }
     public string CategoryName { get; init; } = string.Empty;
 }
-
 
 public record RecentMovementQueryItem
 {

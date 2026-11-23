@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
-
-
-
 set -uo pipefail
-
-
-
-
-
 if [ -z "${ADO_SAFE_HARNESS_CHILD:-}" ]; then
   _ado_f=(); [[ $- == *e* ]] && _ado_f+=(-e); [ -o pipefail ] && _ado_f+=(-o pipefail)
   _ado_cap="$(mktemp)"
@@ -22,7 +14,6 @@ if [ -z "${ADO_SAFE_HARNESS_CHILD:-}" ]; then
 fi
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
-
 gl() { printf 'session_guard|super_off=%s|check_ci_empty=%s|read_only=%s|search_path_hex=%s' "$1" "$2" "$3" "$(printf '%s' "$4" | od -An -tx1 -v | tr -d ' \n')"; }
 GL_OK="$(gl true true true '"$user", public')"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -34,8 +25,6 @@ TOKEN="eyJhbGciOiJSUzI1NiJ9.${payload}.${MARK}"
 PASS_OUT=$'NOTICE:  PASS C02 running as migrator\nNOTICE:  PASS C14 no duplicate (Provider,ProviderPaymentId)\nNOTICE:  INFO C14b PaymentTransactions with NULL ProviderPaymentId=0 (M05 gate: payment-id backfill must have run; Gonzalo sign-off)\nNOTICE:  INFO C14c UX_PaymentTransactions_Provider_ProviderPaymentId present=false\nNOTICE:  RELEASE PRECHECK dayB PASSED'
 DAYA_OUT=$'NOTICE:  PASS C02 running as migrator\nNOTICE:  RELEASE PRECHECK dayA PASSED'
 D3_PASS=$'d3-owner-checks: strict 0\nNOTICE:  D01 tables | PASS | 0 non-migrator owners\nNOTICE:  D3 owner checks: ALL PASS (migrator github-actions-arggonstores, strict 0)'
-
-
 PP='psql:/tmp/release-prechecks.Ab12Cd/release-postchecks.sql:562: '
 WARN_LINE='WARNING:  strict DEFINER EXECUTE: option B exception requires M57 in __EFMigrationsHistory (absent); inert, azure_pg_admin lines FAIL'
 SP_TABLE=$'BEGIN\nSET\nSET\nSET\n         search_path         \n-----------------------------\n pg_catalog, public, pg_temp\n(1 row)\n'
@@ -180,13 +169,10 @@ check_ci() {
   [ $good = 1 ] && ok "$name" || ko "$name (exit $rc, want $want)"
   MUST=""; MUSTNOT=""
 }
-
 fflag() { awk '{for(i=1;i<=NF;i++) if($i=="-f") print $(i+1)}' "$T/log"; }
 seq_of() { grep '^psql ' "$T/log" | sed -E 's/.*-f [^ ]*\/([A-Za-z0-9@._-]+\.sql).*/\1/; s/.*-c SHOW search_path.*/SHOW/; s/.*-c SELECT .session_guard.*/GUARD/; s/.*-c SELECT .head\|.*/HEAD/' | tr '\n' ' '; }
 head_for() { case "$1" in dayB-preW3) echo "$W2H";; *) echo "$W3H";; esac; }
 calls_for() { local ph="$1"; shift; run RELEASE_PRECHECKS_PHASE="$ph" "$@" >/dev/null; echo "$ph=$(grep -c '^psql ' "$T/log"): $(seq_of)"; }
-
-
 
 FX="$ROOT/scripts/tests/fixtures/dayb-post"
 GA_B="$(cat "$FX/ga_dayb.txt")"; CAR_H="$(cat "$FX/car_healthy.txt")"
@@ -200,7 +186,6 @@ DAP=(RELEASE_PRECHECKS_PHASE=dayA-post)
 DBP=(RELEASE_PRECHECKS_PHASE=dayB-post "GA_OUT=$GA_B" "CAR_OUT=$CAR_H" "POST_OUT=$P07_ACC" "D3_OUT=$D3_H" "VAL_OUT=$VAL_C")
 DBV=(RELEASE_PRECHECKS_PHASE=dayB-validate "VAL_OUT=$VAL_B" "D3_OUT=$D3_H")
 D3_REORD="$( { grep 'NOTICE:' <<<"$D3_H"; grep -v 'NOTICE:' <<<"$D3_H"; } )"
-
 
 
 prelude() {
@@ -220,18 +205,15 @@ else
 fi
 
 grep -q "Kit pin OK: scripts/db/release-prechecks.sql" "$T/out" && grep -q "Kit pin OK: scripts/db/d3-owner-checks.sql" "$T/out" && ok "pin check passes before psql" || ko "pin OK log"
-
 grep -q -- "-v migrator=github-actions-arggonstores" "$T/log" && grep -q -- "-v api_login=api_identity-zte5gyclyjcfe" "$T/log" && grep -q -- "-f $d3_f" "$T/log" && ok "d3 runs after release-prechecks with migrator and api_login" || ko "d3 argv"
 if awk '{for(i=1;i<=NF;i++) if($i=="-f" && $(i+1) ~ /d3-owner-checks\.sql$/) p=1} p' "$T/log" | grep -q -- '-v strict'; then ko "d3 must be non-strict (no -v strict)"; else ok "d3 is non-strict (no -v strict)"; fi
 n_pgopt="$(grep -c 'ENV_PGOPTIONS=-c default_transaction_read_only=on' "$T/log" || true)"
 [ "$n_pgopt" = 4 ] && ok "PGOPTIONS=-c default_transaction_read_only=on on all psql runs (guard, kit, SHOW, d3)" || ko "PGOPTIONS ($n_pgopt, want 4)"
 grep -q 'd3-owner-checks passed (non-strict)' "$T/out" && ok "d3 success is logged on dayB" || ko "d3 success log"
 
-
 echo "0000000000000000000000000000000000000000000000000000000000000000  scripts/db/release-prechecks.sql" > "$T/bad.sha256"
 MUST='does not match its sha256 pin' MUSTNOT='get-access-token' check "sha mismatch refuses before any token" 2 "PIN_FILE=$T/bad.sha256"
 MUSTNOT="$MARK" check "sha mismatch prints no token" 2 "PIN_FILE=$T/bad.sha256"
-
 MUST='missing, unreadable or empty' MUSTNOT='get-access-token' check "empty pin refuses before any token" 2 "PIN_FILE=$T/missing.sha256"
 echo "0000000000000000000000000000000000000000000000000000000000000000  scripts/db/d3-owner-checks.sql" > "$T/bad-d3.sha256"
 MUST='d3-owner-checks.sql copy does not match its sha256 pin' MUSTNOT='get-access-token' check "d3 sha mismatch refuses before any token" 2 "D3_PIN_FILE=$T/bad-d3.sha256"
@@ -247,12 +229,10 @@ MUST='not a Microsoft Entra admin' MUSTNOT='^psql ' check "not an Entra admin ex
 
 FAIL_OUT=$'NOTICE:  PASS C02 running as migrator\nNOTICE:  FAIL C14 1 duplicate (Provider,ProviderPaymentId) groups (M05 would fail)\nERROR:  RELEASE PRECHECK dayB FAILED: C14 dup ProviderPaymentId'
 MUST='reported FAIL|psql exited' check "FAIL in the kit output fails the job" 1 "PSQL_OUT=$FAIL_OUT"
-
 MUST='reported FAIL' check "FAIL text with psql exit 0 still fails" 1 PSQL_EXIT=0 "PSQL_OUT=$FAIL_OUT"
 MUST='psql exited 7' check "non-zero psql exit fails the job" 1 PSQL_EXIT=7 "PSQL_OUT=NOTICE:  PASS C02 running as migrator"
 MUST='did not print PASS C02' check "missing PASS C02 fails closed" 1 PSQL_EXIT=0 $'PSQL_OUT=NOTICE:  RELEASE PRECHECK dayB PASSED'
 MUST='did not print RELEASE PRECHECK dayB PASSED' check "missing PASSED banner fails closed" 1 PSQL_EXIT=0 $'PSQL_OUT=NOTICE:  PASS C02 running as migrator'
-
 ABSENT=$'NOTICE:  PASS C02 running as migrator\nNOTICE:  INFO C14 PaymentTransactions.ProviderPaymentId column absent\nNOTICE:  RELEASE PRECHECK dayB PASSED'
 MUST='did not print PASS C14 no duplicate' MUSTNOT='-f .*/d3-owner-checks\.sql' check "dayB missing PASS C14 fails closed" 1 "PSQL_OUT=$ABSENT"
 NO_B=$'NOTICE:  PASS C02 running as migrator\nNOTICE:  PASS C14 no duplicate (Provider,ProviderPaymentId)\nNOTICE:  INFO C14c UX_PaymentTransactions_Provider_ProviderPaymentId present=false\nNOTICE:  RELEASE PRECHECK dayB PASSED'
@@ -265,16 +245,11 @@ grep -q -- "-v phase=dayA" "$T/log" && grep -q -- "d3-owner-checks.sql" "$T/log"
 MUST='PG_SERVER is invalid' MUSTNOT='get-access-token' check "invalid PG_SERVER exits 2 before any token" 2 'PG_SERVER=x;y'
 MUST='PG_DATABASE is invalid' MUSTNOT='get-access-token' check "invalid PG_DATABASE exits 2" 2 'PG_DATABASE=a b'
 MUST='psql not found' check "missing psql exits 1" 1 PSQL=/nonexistent/psql
-
 rc="$(run_ci)"
 [ "$rc" = 0 ] && grep -q 'Release precheck dayB passed' "$T/out" && ok "under ADO the token is masked" || ko "under ADO the token is masked (exit $rc)"
 grep -q "task.setsecret]$TOKEN" "$T/stdout" && ok "setsecret for the token" || ko "setsecret"
 no_leak "ado mask"
-
 if grep -q 'ENV_PGHOSTADDR=<unset>' "$T/log"; then ok "PGHOSTADDR is unset in the psql child"; else ko "PGHOSTADDR reached psql"; fi
-
-
-
 
 rc="$(run "PATH=$T/envbin:/usr/bin:/bin" SSL_CERT_FILE=/tmp/p36-evil-ca.pem SSL_CERT_DIR=/tmp/p36-evil-certs)"
 if [ "$rc" != 0 ]; then
@@ -299,8 +274,6 @@ else
   ko "SSL_CERT_FILE/SSL_CERT_DIR reached psql (n=$n_ssl, want 4 unset)"
 fi
 
-
-
 MUST='PG_SERVER is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: PG_SERVER override is refused" 2 PG_SERVER=postgres-other-srv
 MUST='PG_DATABASE is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: PG_DATABASE override is refused" 2 PG_DATABASE=postgres
 MUST='AZ is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: AZ override is refused" 2 "AZ=$T/bin/az"
@@ -312,15 +285,10 @@ MUST='PGHOSTADDR is pinned for CI and was overridden' MUSTNOT='get-access-token'
 MUST='PGSSLMODE is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: PGSSLMODE override is refused" 2 PGSSLMODE=require
 MUST='AZURE_RESOURCE_GROUP is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: AZURE_RESOURCE_GROUP override is refused" 2 AZURE_RESOURCE_GROUP=rg
 
-
 MUST='release-prechecks.sql copy does not match its sha256 pin' MUSTNOT='get-access-token'   check "tampered copy is refused before any token" 2 "PATH=$T/cpbin:/usr/bin:/bin"
 }
 
-
 daya_post() {
-
-
-
 MUST='Release postchecks dayA passed' check "dayA-post: healthy postchecks + grant-assertions + d3 pass (rc 0)" 0 "${DAP[@]}"
 no_leak "dayA-post pass"
 grep -q 'Grant assertions dayA passed' "$T/out" && grep -q 'd3-owner-checks passed (non-strict)' "$T/out" \
@@ -346,7 +314,6 @@ if awk '{for(i=1;i<=NF;i++) if($i=="-f" && $(i+1) ~ /d3-owner-checks\.sql$/) p=1
 n_pgopt="$(grep -c 'ENV_PGOPTIONS=-c default_transaction_read_only=on' "$T/log" || true)"
 [ "$n_pgopt" = 5 ] && ok "dayA-post: PGOPTIONS read-only on all five psql runs (guard, postchecks, GA, SHOW, d3)" || ko "dayA-post PGOPTIONS ($n_pgopt, want 5)"
 
-
 for ph in dayA dayB; do
   out_for=$([ "$ph" = dayA ] && printf '%s' "$DAYA_OUT" || printf '%s' "$PASS_OUT")
   rc="$(run RELEASE_PRECHECKS_PHASE=$ph "PSQL_OUT=$out_for")"
@@ -356,22 +323,18 @@ for ph in dayA dayB; do
   else ko "$ph runs postchecks/grant-assertions (exit $rc)"; fi
 done
 
-
 MUST='did not appear exactly once' MUSTNOT='-f .*/grant-assertions\.sql' check "dayA-post: allowed WARNING absent (0) is NO-GO" 1 "${DAP[@]}" "POST_OUT=$(post_fixture '')"
 MUST='did not appear exactly once' MUSTNOT='-f .*/grant-assertions\.sql' check "dayA-post: allowed WARNING twice (2) is NO-GO" 1 "${DAP[@]}" "POST_OUT=$(post_fixture "${PP}${WARN_LINE}"$'\n'"${PP}${WARN_LINE}")"
 MUST='unexpected WARNING in release-postchecks dayA' check "dayA-post: any other WARNING is NO-GO" 1 "${DAP[@]}" "POST_OUT=$(post_fixture "${PP}${WARN_LINE}"$'\n'"${PP}WARNING:  something else")"
 MUST='did not appear exactly once' check "dayA-post: one-space near-miss of the allowed WARNING is NO-GO" 1 "${DAP[@]}" "POST_OUT=$(post_fixture "${PP}WARNING: ${WARN_LINE#WARNING:  }")"
 MUST='unexpected WARNING' check "dayA-post: allowed WARNING with trailing text on another line form is NO-GO" 1 "${DAP[@]}" "POST_OUT=$(post_fixture "${PP}${WARN_LINE}"$'\n'"${PP}${WARN_LINE} (x)")"
-
 MUST='grant-assertions dayA printed WARNING' check "dayA-post: the allowed WARNING in grant-assertions output is NO-GO" 1 "${DAP[@]}" "GA_OUT=$GA_PASS"$'\n'"${PP}${WARN_LINE}"
 MUST='Release precheck printed a WARNING' check "dayA precheck: the allowed WARNING is still NO-GO" 1 RELEASE_PRECHECKS_PHASE=dayA "PSQL_OUT=$DAYA_OUT"$'\n'"${PP}${WARN_LINE}"
 MUST='Release precheck printed a WARNING' check "dayB precheck: the allowed WARNING is still NO-GO" 1 "PSQL_OUT=$PASS_OUT"$'\n'"${PP}${WARN_LINE}"
-
 kit_warn="$(grep -n "RAISE WARNING 'strict DEFINER EXECUTE: option B exception requires M57" "$ROOT/scripts/db/release-postchecks.sql" | sed -E "s/^([0-9]+):.*RAISE WARNING '([^']*)';.*/\1|\2/")"
 const_warn="$(sed -n "s/^POST_DAYA_WARN_ALLOW='\(.*\)'$/\1/p" "$ROOT/scripts/deploy/run-release-prechecks.sh")"
 [ "${kit_warn%%|*}" = 195 ] && [ "WARNING:  ${kit_warn#*|}" = "$const_warn" ] && [ "$const_warn" = "$WARN_LINE" ] \
   && ok "POST_DAYA_WARN_ALLOW is 'WARNING:  ' + the kit's RAISE WARNING text at release-postchecks.sql:195 (line moved by the next-release dayB P01 re-derivation)" || ko "POST_DAYA_WARN_ALLOW vs kit ($kit_warn)"
-
 
 P01_FAIL=$'BEGIN\n'"${PP}NOTICE:  FAIL P01 head=20261024123007_AddWebhookRequeueGuards rows=44 expected=20261024180000_AddAppDbRole"$'\n'"${PP}ERROR:  RELEASE POSTCHECK dayA FAILED: P01 head"
 MUST='release-postchecks dayA psql exited non-zero; NO-GO' MUSTNOT='-f .*/(grant-assertions|d3-owner-checks)\.sql' check "dayA-post: postchecks psql rc 3 (P01 not W2) is NO-GO, nothing else runs" 1 "${DAP[@]}" POST_EXIT=3 "POST_OUT=$P01_FAIL"
@@ -387,7 +350,6 @@ MUST='did not print RELEASE POSTCHECK dayA PASSED' check "dayA-post: missing REL
 MUST='release-postchecks dayA did not log the pinned search_path' check "dayA-post: postchecks without the pinned search_path line is NO-GO" 1 "${DAP[@]}" "POST_OUT=${POST_PASS/ pg_catalog, public, pg_temp/ public, pg_catalog}"
 MUST='did not appear exactly once' check "dayA-post: empty postchecks output (psql \\quit, rc 0) is NO-GO" 1 "${DAP[@]}" 'POST_OUT=set -v phase=dayA or -v phase=dayB'
 
-
 GA_MISSING=$'BEGIN\nSET\nSET\nSET\n         search_path         \n-----------------------------\n pg_catalog, public, pg_temp\n(1 row)\n  what   | kind  |    obj     | col |  priv  \n---------+-------+------------+-----+--------\n MISSING | table | CashShifts |     | DELETE\n(1 row)\nGRANT ASSERTIONS FAILED:  1  differing entries (listed above)\npsql:/tmp/x/grant-assertions.sql:769: ERROR:  GRANT ASSERTIONS FAILED (see MISSING/EXTRA rows above)'
 GA_EXTRA="${GA_MISSING/ MISSING | table | CashShifts |     | DELETE/ EXTRA   | table | Products   |     | TRUNCATE}"
 MUST='grant-assertions dayA psql exited non-zero; NO-GO' MUSTNOT='-f .*/d3-owner-checks\.sql' check "dayA-post: grant-assertions rc 3 (MISSING) is NO-GO, d3 does not run" 1 "${DAP[@]}" GA_EXIT=3 "GA_OUT=$GA_MISSING"
@@ -400,7 +362,6 @@ MUST='did not print \(0 rows\) and GRANT ASSERTIONS PASSED' check "dayA-post: gr
 MUST='grant-assertions dayA did not (log the pinned search_path|print \(0 rows\))' MUSTNOT='-f .*/d3-owner-checks\.sql' check "dayA-post: empty grant-assertions output (psql \\quit, rc 0) is NO-GO" 1 "${DAP[@]}" 'GA_OUT=set -v phase=dayA or -v phase=dayB'
 MUST='grant-assertions dayA did not log the pinned search_path' check "dayA-post: grant-assertions without the pinned search_path line is NO-GO" 1 "${DAP[@]}" "GA_OUT=${GA_PASS/ pg_catalog, public, pg_temp/}"
 MUST='d3-owner-checks psql exited 3' check "dayA-post: d3 non-zero exit is NO-GO" 1 "${DAP[@]}" PSQL_EXIT2=3 $'PSQL_OUT2=NOTICE:  D01 tables | FAIL | 1\nERROR:  D3 owner checks FAILED'
-
 
 INJ='##vso[task.setvariable variable=GO]true'
 rc="$(run "${DAP[@]}" "POST_OUT=$POST_PASS"$'\n'"${PP}NOTICE:  INFO P10 $INJ")"
@@ -416,7 +377,6 @@ if [ "$rc" = 1 ] && ! grep -qF "$INJ" "$T/stdout" && ! grep 'task.logissue' "$T/
    && grep -qF '##vso[task.logissue type=error]unexpected WARNING in release-postchecks dayA; NO-GO before W3.' "$T/stdout"; then
   ok "dayA-post (S4): NO-GO message is fixed text (no psql output interpolated), injected <hash><hash>vso neutralized"
 else ko "dayA-post S4 fixed message (exit $rc)"; fi
-
 
 echo "0000000000000000000000000000000000000000000000000000000000000000  scripts/db/release-postchecks.sql" > "$T/bad-post.sha256"
 echo "0000000000000000000000000000000000000000000000000000000000000000  scripts/db/grant-assertions.sql" > "$T/bad-ga.sha256"
@@ -438,8 +398,6 @@ chmod +x "$T/cpbin/cp"
 MUST='release-postchecks.sql copy does not match its sha256 pin' MUSTNOT='get-access-token' check "dayA-post: one changed byte in the postchecks copy exits 2 before any token" 2 "${DAP[@]}" "PATH=$T/cpbin:/usr/bin:/bin" TAMPER=release-postchecks.sql
 MUST='grant-assertions.sql copy does not match its sha256 pin' MUSTNOT='get-access-token' check "dayA-post: one changed byte in the grant-assertions copy exits 2 before any token" 2 "${DAP[@]}" "PATH=$T/cpbin:/usr/bin:/bin" TAMPER=grant-assertions.sql
 
-
-
 for which in release-postchecks grant-assertions; do
   R="$T/repo-$which"; rm -rf "$R"; mkdir -p "$R/scripts/deploy" "$R/scripts/db"
   cp "$ROOT/scripts/deploy/run-release-prechecks.sh" "$R/scripts/deploy/"
@@ -459,7 +417,6 @@ for which in release-postchecks grant-assertions; do
   else ko "dayA-post S5 $which (exit $rc)"; fi
 done
 
-
 MUST='POST_SQL_FILE must be scripts/db/release-postchecks.sql' MUSTNOT='get-access-token' check "POST_SQL_FILE other path exits 2" 2 "${DAP[@]}" POST_SQL_FILE=./scripts/db/release-postchecks.sql
 MUST='GA_SQL_FILE must be scripts/db/grant-assertions.sql' MUSTNOT='get-access-token' check "GA_SQL_FILE other path exits 2" 2 "${DAP[@]}" GA_SQL_FILE=scripts/db/../db/grant-assertions.sql
 MUST='POST_PIN_FILE is invalid' MUSTNOT='get-access-token' check "POST_PIN_FILE with .. exits 2" 2 "${DAP[@]}" POST_PIN_FILE=scripts/db/../db/release-postchecks.sha256
@@ -473,8 +430,6 @@ MUST='GA_SQL_FILE is pinned for CI and was overridden' MUSTNOT='get-access-token
 MUST='GA_PIN_FILE is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: GA_PIN_FILE override is refused" 2 RELEASE_PRECHECKS_PHASE=dayA-post "GA_PIN_FILE=$T/bad-ga.sha256"
 MUST='GA_PIN_FILE is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: a new-pin override is refused in dayB too" 2 "GA_PIN_FILE=$T/bad-ga.sha256"
 
-
-
 rc="$(run "${DAP[@]}" "PATH=$T/envbin:/usr/bin:/bin")"
 n_env="$(grep -c '^ENV argv:' "$T/log" || true)"
 n_tok="$(grep -cF "ENV_PGPASSWORD=$TOKEN ENV_PGSSLMODE=verify-full ENV_PGSSLROOTCERT=system" "$T/log" || true)"
@@ -487,7 +442,6 @@ else
   ko "dayA-post S3 (exit $rc, env argv $n_env, token env $n_tok, post $envpost, ga $envga)"
 fi
 
-
 pin_post_const="$(sed -n "s/^PINNED_POST_SHA='\([0-9a-f]\{64\}\)'$/\1/p" "$ROOT/scripts/deploy/run-release-prechecks.sh")"
 pin_ga_const="$(sed -n "s/^PINNED_GA_SHA='\([0-9a-f]\{64\}\)'$/\1/p" "$ROOT/scripts/deploy/run-release-prechecks.sh")"
 got_post="$(sha256sum "$ROOT/scripts/db/release-postchecks.sql" | awk '{print $1}')"
@@ -499,7 +453,6 @@ got_ga="$(sha256sum "$ROOT/scripts/db/grant-assertions.sql" | awk '{print $1}')"
   && [ "$(cat "$ROOT/scripts/db/grant-assertions.sha256")" = "$pin_ga_const  scripts/db/grant-assertions.sql" ] \
   && ok "A3: sha256(scripts/db/grant-assertions.sql) == PINNED_GA_SHA == .sha256 pin (2135)" || ko "A3 grant-assertions sha ($got_ga vs $pin_ga_const)"
 
-
 MUST='did not appear exactly once' check "dayA-post (T-S2-NEAR): the allowed text with trailing text only is NO-GO" 1 "${DAP[@]}" "POST_OUT=$(post_fixture "${PP}${WARN_LINE} x")"
 MUST='P01 is not the W2 head' check "dayA-post (T-P01): P01 rows=44 is NO-GO (rows pinned at 45)" 1 "${DAP[@]}" "POST_OUT=${POST_PASS/rows=45 (expected/rows=44 (expected}"
 MUST='search_path exactly once' check "dayA-post (T-SP): postchecks search_path line twice is NO-GO" 1 "${DAP[@]}" "POST_OUT=$POST_PASS"$'\n pg_catalog, public, pg_temp'
@@ -509,7 +462,6 @@ MUST='diff header is missing or repeated' check "dayA-post (T-GA-HDR): diff head
 MUST='diff block is not the empty block' check "dayA-post (T-GA-HDR): header/separator/(0 rows) not consecutive is NO-GO" 1 "${DAP[@]}" "GA_OUT=${GA_PASS/------+------+-----+-----+------/------+------+-----+-----+------$'\n'x}"
 MUST='NO-GO before W3' check "dayA-post (T-VSO): <hash><hash>vso[task.complete] on a FAIL line is NO-GO" 1 "${DAP[@]}" "POST_OUT=$POST_PASS"$'\n'"${PP}NOTICE:  FAIL P02 ##vso[task.complete result=Succeeded]"
 grep -qF '##vso[task.complete' "$T/stdout" && ko "T-VSO: raw <hash><hash>vso[task.complete reached the log" || ok "dayA-post (T-VSO): <hash><hash>vso[task.complete is neutralized in the log"
-
 nogo_calls="$(grep -oE 'nogo "[^"]*"' "$ROOT/scripts/deploy/run-release-prechecks.sh")"
 [ "$(grep -c . <<<"$nogo_calls")" -ge 15 ] && ! grep -q '\$' <<<"$nogo_calls" && ! grep -qE 'nogo [^"]' "$ROOT/scripts/deploy/run-release-prechecks.sh" \
   && ok "S4 (T-FIXEDTEXT): every nogo message is a fixed literal" || ko "S4: a nogo message is not a fixed literal"

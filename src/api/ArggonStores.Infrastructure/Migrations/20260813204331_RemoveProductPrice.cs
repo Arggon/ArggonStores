@@ -4,17 +4,14 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class RemoveProductPrice : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropColumn(
                 name: "Price",
                 table: "Products");
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

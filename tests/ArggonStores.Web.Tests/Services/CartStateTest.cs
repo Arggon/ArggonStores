@@ -10,14 +10,9 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
 public class CartStateTest
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
-
-
     private readonly FakeLocalStorageModule _localStorage = new();
     private readonly LocalStorage _storage;
     private readonly FakeTimeProvider _fakeTime = new();
@@ -30,20 +25,13 @@ public class CartStateTest
             .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
             .ReturnsAsync(_localStorage.Object);
 
-
-
         _storage = new LocalStorage(_jsRuntime.Object);
 
         _cartState = new PosCartState(_storage, Mock.Of<ILogger<PosCartState>>(), new TestFeatureFlags(), _fakeTime);
     }
 
-
-
     private static ProductDto MakeProduct(Guid? id = null, string unitType = "Unit", decimal price = 10m, decimal taxRate = 0.21m, decimal stock = 100m)
         => CatalogTestFixtures.MakeProduct(id, unitType: unitType, price: price, taxRate: taxRate, stock: stock);
-
-
-
 
     private void SetItems(List<CartItem> items)
     {
@@ -69,10 +57,6 @@ public class CartStateTest
         field?.SetValue(_cartState, new List<CartItem>());
 
         await _cartState.InitializeAsync();
-
-
-
-
 
         await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
         Assert.Single(_cartState.Items);
@@ -212,7 +196,6 @@ public class CartStateTest
         var productId = Guid.NewGuid();
         var product = MakeProduct(id: productId, unitType: "Weight", price: 5m, stock: 5m);
         await _cartState.AddItem(product, weight: 3m);
-
         var outOfStock = MakeProduct(id: productId, unitType: "Weight", price: 5m, stock: 0m);
 
         await _cartState.AddItem(outOfStock, weight: 0.5m);
@@ -247,10 +230,6 @@ public class CartStateTest
         Assert.Equal(2m, _cartState.Items[0].Weight);
         Assert.Equal(8m, _cartState.Items[0].Stock);
     }
-
-
-
-
 
     [Theory]
     [InlineData(1, true)]
@@ -404,13 +383,6 @@ public class CartStateTest
     }
 
 
-
-
-
-
-
-
-
     [Fact]
     public async Task UpdateQuantity_WeightItem_OffGridTypedValue_Snaps()
     {
@@ -422,16 +394,12 @@ public class CartStateTest
         Assert.Equal(1.56m, _cartState.Items[0].Weight);
         Assert.Equal(15.6m, _cartState.Items[0].LineTotal);
 
-
-
         await _cartState.UpdateQuantity(0, 1.5m);
         Assert.Equal(1.5m, _cartState.Items[0].Weight);
 
         await _cartState.UpdateQuantity(0, 1.55m);
         Assert.Equal(1.55m, _cartState.Items[0].Weight);
     }
-
-
 
     [Fact]
     public async Task UpdateQuantity_WeightItem_SubGridValue_RemovesLine()
@@ -443,9 +411,6 @@ public class CartStateTest
 
         Assert.Empty(_cartState.Items);
     }
-
-
-
 
     [Fact]
     public async Task InitializeAsync_OffGridStoredWeight_SnapsToCanonicalGrid()
@@ -467,9 +432,6 @@ public class CartStateTest
         Assert.Equal(1.56m, _cartState.Items[0].Weight);
         Assert.Equal(2, _cartState.Items[1].Quantity);
     }
-
-
-
 
     [Fact]
     public async Task InitializeAsync_SubGridStoredWeight_DropsLine()
@@ -493,13 +455,6 @@ public class CartStateTest
     }
 
 
-
-
-
-
-
-
-
     [Fact]
     public async Task InitializeAsync_NegativeStoredWeight_DropsLine()
     {
@@ -521,8 +476,6 @@ public class CartStateTest
         Assert.Equal(1.5m, _cartState.Items[0].Weight);
     }
 
-
-
     [Fact]
     public async Task InitializeAsync_ZeroOrNullStoredWeight_DropsLines()
     {
@@ -542,8 +495,6 @@ public class CartStateTest
         await TestWait.UntilAsync(() => _cartState.Items.Count == 0);
         Assert.Empty(_cartState.Items);
     }
-
-
 
     [Fact]
     public async Task InitializeAsync_NegativeStoredQuantity_DropsLine()
@@ -566,7 +517,6 @@ public class CartStateTest
         Assert.Equal(3, _cartState.Items[0].Quantity);
     }
 
-
     [Fact]
     public async Task InitializeAsync_ZeroStoredQuantity_DropsLine()
     {
@@ -587,8 +537,6 @@ public class CartStateTest
         Assert.Equal("Valid", _cartState.Items[0].ProductName);
     }
 
-
-
     [Fact]
     public async Task InitializeAsync_NegativeStoredUnitPrice_DropsLine()
     {
@@ -608,9 +556,6 @@ public class CartStateTest
         await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
         Assert.Equal("Valid", _cartState.Items[0].ProductName);
     }
-
-
-
 
     [Fact]
     public async Task InitializeAsync_TwoDecimalStoredWeight_KeptAsIs()
@@ -633,18 +578,6 @@ public class CartStateTest
     }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
     [Fact]
     public async Task InitializeAsync_NearMaxValueStoredWeight_ClampsLineAndKeepsSiblings()
     {
@@ -662,7 +595,6 @@ public class CartStateTest
 
         await _cartState.InitializeAsync();
 
-
         await TestWait.UntilAsync(() => _cartState.Items.Count == 3);
         Assert.Equal("Crafted", _cartState.Items[0].ProductName);
         Assert.Equal(CartLimits.MaxQuantityPerLine, _cartState.Items[0].Weight);
@@ -671,9 +603,6 @@ public class CartStateTest
         Assert.Equal("ValidUnit", _cartState.Items[2].ProductName);
         Assert.Equal(3, _cartState.Items[2].Quantity);
     }
-
-
-
 
     [Fact]
     public async Task InitializeAsync_AboveCapStoredWeight_ClampsToCap()
@@ -693,8 +622,6 @@ public class CartStateTest
         await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
         Assert.Equal(CartLimits.MaxQuantityPerLine, _cartState.Items[0].Weight);
     }
-
-
 
     [Fact]
     public async Task InitializeAsync_NegativeHugeStoredWeight_DropsLine()
@@ -716,8 +643,6 @@ public class CartStateTest
         Assert.Equal("Valid", _cartState.Items[0].ProductName);
         Assert.Equal(2m, _cartState.Items[0].Weight);
     }
-
-
 
     [Fact]
     public async Task InitializeAsync_CraftedMaxValueStoredQuantity_ClampsLine()
@@ -741,8 +666,6 @@ public class CartStateTest
         Assert.Equal("Valid", _cartState.Items[1].ProductName);
         Assert.Equal(2, _cartState.Items[1].Quantity);
     }
-
-
 
     [Fact]
     public async Task InitializeAsync_LegitCartAtAndBelowCap_KeptByteIdentical()
@@ -999,9 +922,6 @@ public class CartStateTest
     }
 
 
-
-
-
     [Fact]
     public void GetSubTotal_CraftedLineTotalsNearMaxValue_SaturatesInsteadOfThrowing()
     {
@@ -1041,7 +961,6 @@ public class CartStateTest
         SetItems(items);
 
         var result = _cartState.GetTotal();
-
 
         Assert.Equal(decimal.MaxValue, result);
     }
@@ -1135,10 +1054,6 @@ public class CartStateTest
     }
 
 
-
-
-
-
     [Fact]
     public void GetStockCap_UnitItem_CraftedStockNearMaxValue_SaturatesAtIntMax()
     {
@@ -1162,8 +1077,6 @@ public class CartStateTest
     [Fact]
     public void GetStockCap_UnitItem_NegativeStock_KeepsExistingQuantityCap()
     {
-
-
         var item = new CartItem { ProductName = "A", UnitType = "Unit", Quantity = 3, Stock = -10m };
 
         var cap = _cartState.GetStockCap(item);
@@ -1181,8 +1094,6 @@ public class CartStateTest
         Assert.Equal(0m, cap);
     }
 
-
-
     [Fact]
     public async Task InitializeAsync_CraftedStockNearMaxValue_GetStockCapStaysSane()
     {
@@ -1199,13 +1110,6 @@ public class CartStateTest
         Assert.Single(_cartState.Items);
         Assert.Equal(int.MaxValue, _cartState.GetStockCap(_cartState.Items[0]));
     }
-
-
-
-
-
-
-
 
     [Fact]
     public async Task AddItem_ExistingUnitProduct_CraftedQuantityNearMaxValue_RefusedWithoutThrowing()
@@ -1237,8 +1141,6 @@ public class CartStateTest
         Assert.Equal(decimal.MaxValue, _cartState.Items[0].Weight);
     }
 
-
-
     [Fact]
     public async Task UpdateQuantity_UnitItem_CraftedHugeQuantity_ClampsToStockCap()
     {
@@ -1263,13 +1165,6 @@ public class CartStateTest
     }
 
 
-
-
-
-
-
-
-
     [Fact]
     public async Task AddItem_Concurrent_SecondWaitsForFirst_GatesOnSetItem()
     {
@@ -1280,12 +1175,10 @@ public class CartStateTest
         var second = _cartState.AddItem(product);
         await Task.WhenAll(first, second);
 
-
         Assert.Single(_cartState.Items);
         Assert.Equal(product.Id, _cartState.Items[0].ProductId);
         Assert.Equal(2, _cartState.Items[0].Quantity);
         Assert.Equal(20m, _cartState.GetSubTotal());
-
 
         Assert.Empty(_localStorage.SetItemWrites);
         var flush = _cartState.FlushPendingPersistAsync();
@@ -1294,18 +1187,12 @@ public class CartStateTest
         _localStorage.CompleteSetItemGate();
         await flush;
 
-
         Assert.Single(_localStorage.SetItemWrites);
         var lastWrite = JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload);
         Assert.Single(lastWrite!);
         Assert.Equal(product.Id, lastWrite![0].ProductId);
         Assert.Equal(2, lastWrite[0].Quantity);
     }
-
-
-
-
-
 
     [Fact]
     public async Task AddItem_RapidConcurrentAdds_MergeIntoSingleLine()
@@ -1322,24 +1209,12 @@ public class CartStateTest
         Assert.Equal(3, _cartState.Items[0].Quantity);
         Assert.Equal(30m, _cartState.GetSubTotal());
 
-
-
-
         _fakeTime.Advance(TimeSpan.FromMilliseconds(CartStateBase<CartItem>.DebounceDelayMilliseconds));
-
-
-
-
-
         Assert.NotEmpty(_localStorage.SetItemWriteSignals);
         await _localStorage.SetItemWriteSignals[^1];
         Assert.Single(_localStorage.SetItemWrites);
         Assert.Equal(3, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
-
-
-
-
 
     [Fact]
     public async Task AddItem_RapidConcurrentAdds_ClampQuantityToStock()
@@ -1360,10 +1235,6 @@ public class CartStateTest
         Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
 
-
-
-
-
     [Fact]
     public async Task AddItem_RapidConcurrentWeightAdds_MergeIntoSingleLine()
     {
@@ -1383,10 +1254,6 @@ public class CartStateTest
         Assert.Equal(0.8m, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Weight);
     }
 
-
-
-
-
     [Fact]
     public async Task AddItem_RapidConcurrentWeightAdds_ClampToStock()
     {
@@ -1405,10 +1272,6 @@ public class CartStateTest
         Assert.Equal(0.7m, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Weight);
     }
 
-
-
-
-
     [Fact]
     public async Task Debounce_NoWriteBeforeDelay_ExactlyOneMergedWriteAfter()
     {
@@ -1422,18 +1285,12 @@ public class CartStateTest
         Assert.Empty(_localStorage.SetItemWrites);
 
         _fakeTime.Advance(TimeSpan.FromMilliseconds(1));
-
-
-
-
         Assert.NotEmpty(_localStorage.SetItemWriteSignals);
         await _localStorage.SetItemWriteSignals[^1];
 
         Assert.Single(_localStorage.SetItemWrites);
         Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
-
-
 
     [Fact]
     public async Task DisposeAsync_FlushesPendingDebouncedSave()
@@ -1451,9 +1308,6 @@ public class CartStateTest
         Assert.Single(_localStorage.SetItemWrites);
         Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
-
-
-
 
     [Fact]
     public async Task FlushPendingPersistAsync_WriteFailure_LogsWarningThrowsOnExplicitFlushAndKeepsCartUsable()
@@ -1474,8 +1328,6 @@ public class CartStateTest
 
         await cart.AddItem(product);
 
-
-
         await Assert.ThrowsAnyAsync<Exception>(() => cart.FlushPendingPersistAsync());
 
         logger.Verify(
@@ -1486,7 +1338,6 @@ public class CartStateTest
                 It.IsAny<Exception?>(),
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Once);
-
 
         await cart.AddItem(product);
         await ((IAsyncDisposable)cart).DisposeAsync();

@@ -10,17 +10,6 @@ using Microsoft.JSInterop.Infrastructure;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
-
-
 public class PosCartStateStockGateTest
 {
     private readonly FakeLocalStorageModule _localStorage = new();
@@ -43,8 +32,6 @@ public class PosCartStateStockGateTest
 
     private static ProductDto Weight(decimal stock, Guid? id = null)
         => CatalogTestFixtures.MakeProduct(id, unitType: "Weight", price: 5m, taxRate: 0.21m, stock: stock);
-
-
 
     private void SetItems(List<CartItem> items)
     {
@@ -86,7 +73,6 @@ public class PosCartStateStockGateTest
         var single = Assert.Single(_cartState.Items);
         Assert.Equal(2, single.Quantity);
 
-
         Assert.Equal(CartAddOutcome.OutOfStock, await _cartState.AddItem(product));
         Assert.Equal(2, single.Quantity);
     }
@@ -98,8 +84,6 @@ public class PosCartStateStockGateTest
 
         Assert.Equal(CartAddOutcome.Added, await _cartState.AddItem(product, 0.6m));
 
-
-
         Assert.Equal(CartAddOutcome.Added, await _cartState.AddItem(product, 0.6m));
         var single = Assert.Single(_cartState.Items);
         Assert.Equal(1m, single.Weight);
@@ -107,9 +91,6 @@ public class PosCartStateStockGateTest
         Assert.Equal(CartAddOutcome.OutOfStock, await _cartState.AddItem(product, 1m));
         Assert.Equal(1m, single.Weight);
     }
-
-
-
 
     [Fact]
     public async Task AddItem_WeightAboveStock_IsStillClampedToStock_AndReportedAsAdded()
@@ -122,9 +103,6 @@ public class PosCartStateStockGateTest
         var single = Assert.Single(_cartState.Items);
         Assert.Equal(0.5m, single.Weight);
     }
-
-
-
 
     [Fact]
     public async Task AddItem_RestoredLineAboveStock_CannotKeepGrowing()
@@ -164,8 +142,6 @@ public class PosCartStateStockGateTest
         Assert.Equal(3m, _cartState.Items[0].Weight);
     }
 
-
-
     [Fact]
     public async Task AddItem_Refused_MutatesNothing_PersistsNothing_AndRaisesNoChange()
     {
@@ -182,9 +158,6 @@ public class PosCartStateStockGateTest
         _fakeTime.Advance(TimeSpan.FromSeconds(5));
         Assert.Single(_localStorage.SetItemWrites);
     }
-
-
-
 
     [Fact]
     public async Task AddItem_Merge_WithMaxIntQuantity_SaturatesAtIntMaxValue()
@@ -204,14 +177,6 @@ public class PosCartStateStockGateTest
         Assert.Equal(CartAddOutcome.Added, outcome);
         Assert.Equal(int.MaxValue, _cartState.Items[0].Quantity);
     }
-
-
-
-
-
-
-
-
 
 
     [Fact]
@@ -234,8 +199,6 @@ public class PosCartStateStockGateTest
         Assert.Equal(5, line.Quantity);
         Assert.Equal(2m, line.Stock);
         Assert.Equal(5m, _cartState.GetStockCap(line));
-
-
 
         await _cartState.UpdateQuantity(0, 6);
         Assert.Equal(5, line.Quantity);
@@ -267,10 +230,6 @@ public class PosCartStateStockGateTest
         await _cartState.UpdateQuantity(0, 5);
         Assert.Equal(3m, line.Weight);
     }
-
-
-
-
 
     [Fact]
     public async Task AddItem_Refused_RefreshesSnapshotOnce_ThenIsNoOpAgain()
@@ -304,11 +263,6 @@ public class PosCartStateStockGateTest
     }
 
 
-
-
-
-
-
     [Fact]
     public void GetStockCap_UnitItem_QuantityAboveStockSnapshot_ReturnsQuantity()
     {
@@ -334,13 +288,6 @@ public class PosCartStateStockGateTest
 
 
 
-
-
-
-
-
-
-
     [Fact]
     public async Task RefreshStockSnapshot_UnitLine_RefreshesStaleSnapshot_AndCapsAtQuantity()
     {
@@ -358,11 +305,8 @@ public class PosCartStateStockGateTest
 
         var line = _cartState.Items[0];
         Assert.Equal(2m, line.Stock);
-
         Assert.Equal(5, line.Quantity);
         Assert.Equal(50m, line.LineTotal);
-
-
         Assert.Equal(5m, _cartState.GetStockCap(line));
         await _cartState.UpdateQuantity(0, 6);
         Assert.Equal(5, line.Quantity);
@@ -394,8 +338,6 @@ public class PosCartStateStockGateTest
         Assert.Equal(3m, line.Weight);
     }
 
-
-
     [Fact]
     public async Task RefreshStockSnapshot_LeavesOtherProductsLinesUntouched()
     {
@@ -421,7 +363,6 @@ public class PosCartStateStockGateTest
         Assert.Equal(2m, _cartState.Items[1].Stock);
     }
 
-
     [Fact]
     public async Task RefreshStockSnapshot_NoLineForProduct_IsNoOp()
     {
@@ -436,8 +377,6 @@ public class PosCartStateStockGateTest
         _fakeTime.Advance(TimeSpan.FromSeconds(5));
         Assert.Single(_localStorage.SetItemWrites);
     }
-
-
 
     [Fact]
     public async Task RefreshStockSnapshot_AlreadyFresh_IsNoOp()
@@ -462,9 +401,6 @@ public class PosCartStateStockGateTest
         _fakeTime.Advance(TimeSpan.FromSeconds(5));
         Assert.Empty(_localStorage.SetItemWrites);
     }
-
-
-
 
     [Fact]
     public async Task RefreshStockSnapshot_RefreshesOnce_ThenIsNoOp()

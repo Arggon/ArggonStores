@@ -7,26 +7,12 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
 public class PosLayoutTest : BunitContext
 {
     private readonly Guid _storeId = Guid.NewGuid();
 
-
-
-
     private Mock<IAuthState> _auth = null!;
     private bool _authIsAuthenticated = true;
-
-
-
 
     private KeyBinding? _drawerEscapeBinding;
     private int _drawerEscapePriority;
@@ -35,17 +21,10 @@ public class PosLayoutTest : BunitContext
 
     public PosLayoutTest()
     {
-
-
-
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
-
     private List<EcommerceOrderDto> _pendingOrders = new();
-
-
-
 
     private readonly List<(int Priority, Func<bool> CanExecute, Func<KeyboardEventArgs, Task> Handler)> _escapeBindings = new();
 
@@ -111,14 +90,9 @@ public class PosLayoutTest : BunitContext
         Services.AddSingleton(new Mock<IOrderService>().Object);
         Services.AddSingleton(new Mock<ISaleService>().Object);
 
-
-
-
         var hub = new Mock<IOrdersHubClient>();
         hub.SetupGet(h => h.State).Returns(HubConnectionState.Disconnected);
         Services.AddSingleton(hub.Object);
-
-
 
         var poller = new Mock<IPendingOrdersPoller>();
         poller.Setup(p => p.RefreshAsync()).ReturnsAsync(true);
@@ -130,8 +104,6 @@ public class PosLayoutTest : BunitContext
             .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(TimeZoneInfo.Utc);
         Services.AddSingleton(dateTimeZone.Object);
-
-
 
         var checkout = new Mock<ICheckoutFacade>();
         checkout
@@ -203,12 +175,6 @@ public class PosLayoutTest : BunitContext
             Assert.Contains("-translate-x-full", cut.Find("aside").ClassName));
     }
 
-
-
-
-
-
-
     [Fact]
     public void Aside_Desktop_CarriesNoTranslate_FixedDescendantsNotTrapped()
     {
@@ -219,7 +185,6 @@ public class PosLayoutTest : BunitContext
         var className = cut.Find("#pos-mobile-nav").ClassName;
         Assert.Contains("md:translate-none", className);
         Assert.DoesNotContain("md:translate-x-0", className);
-
         Assert.Contains("-translate-x-full", className);
     }
 
@@ -264,8 +229,6 @@ public class PosLayoutTest : BunitContext
         var backdrop = cut.Find(DrawerBackdrop);
         Assert.Equal("true", backdrop.GetAttribute("aria-hidden"));
 
-
-
         module.VerifyInvoke("activateDialog", 1);
         JSInterop.VerifyNotInvoke("deactivateDialog");
     }
@@ -285,7 +248,6 @@ public class PosLayoutTest : BunitContext
         Assert.Null(aside.GetAttribute("role"));
         Assert.Null(aside.GetAttribute("aria-modal"));
         Assert.Empty(cut.FindAll(DrawerBackdrop));
-
 
         module.VerifyInvoke("activateDialog", 1);
         module.VerifyInvoke("deactivateDialog", 1);
@@ -324,8 +286,6 @@ public class PosLayoutTest : BunitContext
             Assert.Equal("false", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
             Assert.Null(cut.Find("#pos-mobile-nav").GetAttribute("role"));
         });
-
-
         module.VerifyInvoke("deactivateDialog", 1);
     }
 
@@ -344,11 +304,6 @@ public class PosLayoutTest : BunitContext
         module.VerifyInvoke("deactivateDialog", 1);
     }
 
-
-
-
-
-
     [Fact]
     public async Task RemoteLogout_ClearsAuthedShell_AndNavigatesReceivingTabToLoginOnce()
     {
@@ -364,13 +319,8 @@ public class PosLayoutTest : BunitContext
 
         var navigation = Assert.Single(nav.History);
         Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, navigation.Uri);
-
-
         Assert.Empty(cut.FindAll("#pos-pending-orders-sidebar"));
     }
-
-
-
 
     [Fact]
     public async Task LocalLogout_FiresOnChangeAndDefensiveRedirect_NavigatesToLoginExactlyOnce()
@@ -388,9 +338,6 @@ public class PosLayoutTest : BunitContext
         _auth.Verify(a => a.Logout(), Times.Once);
     }
 
-
-
-
     [Fact]
     public async Task AuthStateChanged_WhileAuthenticated_DoesNotNavigate()
     {
@@ -402,10 +349,6 @@ public class PosLayoutTest : BunitContext
         Assert.Empty(Services.GetRequiredService<BunitNavigationManager>().History);
         Assert.NotEmpty(cut.FindAll("#pos-pending-orders-sidebar"));
     }
-
-
-
-
 
     [Fact]
     public void OrderDetail_OpenedFromMobileDrawer_RendersOutsideTheDrawer()
@@ -434,11 +377,8 @@ public class PosLayoutTest : BunitContext
         var dialog = cut.Find("[role='dialog'][aria-labelledby]");
         Assert.Null(dialog.Closest("#pos-mobile-nav"));
         Assert.NotNull(dialog.Closest("#layout-pos"));
-
-
         var backdrop = dialog.Closest(".fixed.inset-0")!;
         Assert.Equal("layout-pos", backdrop.ParentElement!.Id);
-
         Assert.Contains("translate-x-0", cut.Find("#pos-mobile-nav").ClassName);
         Assert.Contains("un.correo.bastante.largo@ejemplo.com.ar", dialog.TextContent);
     }
@@ -464,9 +404,6 @@ public class PosLayoutTest : BunitContext
         Assert.Empty(cut.FindAll("#layout-pos > .fixed.inset-0"));
     }
 
-
-
-
     [Fact]
     public void OrderDetail_Escape_UnderPosLayout_Closes_ThenReopensAndClosesAgain()
     {
@@ -491,11 +428,6 @@ public class PosLayoutTest : BunitContext
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[role='dialog'][aria-labelledby]")));
     }
 
-
-
-
-
-
     [Fact]
     public async Task OrderDetail_EscapeInOpenDrawer_KeepsDrawerOpen_ThenNextEscapeClosesDrawer()
     {
@@ -513,14 +445,12 @@ public class PosLayoutTest : BunitContext
         cut.Find("#pos-pending-orders-sidebar button.w-full").Click();
         cut.WaitForElement("[role='dialog'][aria-labelledby]");
 
-
         cut.Find("[role='dialog'][aria-labelledby]").KeyDown(new KeyboardEventArgs { Key = "Escape" });
         await cut.InvokeAsync(DispatchRegistryEscape);
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[role='dialog'][aria-labelledby]")));
         Assert.Contains("translate-x-0", cut.Find("aside").ClassName);
         Assert.DoesNotContain("-translate-x-full", cut.Find("aside").ClassName);
-
 
         await cut.InvokeAsync(DispatchRegistryEscape);
         cut.WaitForAssertion(() =>
@@ -530,8 +460,6 @@ public class PosLayoutTest : BunitContext
     [Fact]
     public void T_ui_s2a_pos_denied_RedirectsToBillingHome()
     {
-
-
         RegisterServices(allowPosSale: false);
         var nav = Services.GetRequiredService<BunitNavigationManager>();
         nav.NavigateTo(AppRoutes.Home);
@@ -562,10 +490,7 @@ public class PosLayoutTest : BunitContext
     [Fact]
     public void T_ui_s2a_non_pos_host_denied_DoesNotRedirect()
     {
-
-
         RegisterServices(allowPosSale: false);
-
 
         var cut = Render<PosLayout>(p => p.Add(c => c.Body, (RenderFragment)(b =>
         {
@@ -584,7 +509,6 @@ public class PosLayoutTest : BunitContext
     [Fact]
     public async Task T_ui_s2a_dispose_during_access_load_DoesNotLeaveLocationChangedHandler()
     {
-
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         RegisterServices(allowPosSale: false, accessLoadGate: gate);
         var nav = Services.GetRequiredService<BunitNavigationManager>();
@@ -595,7 +519,6 @@ public class PosLayoutTest : BunitContext
 
         await cut.Instance.DisposeAsync();
         gate.SetResult();
-
         await Task.Yield();
         await cut.InvokeAsync(() => { });
 
@@ -607,10 +530,8 @@ public class PosLayoutTest : BunitContext
     [Fact]
     public void T_ui_s2a_layout_reuse_root_to_pos_denied_Redirects()
     {
-
         RegisterServices(allowPosSale: false);
         var nav = Services.GetRequiredService<BunitNavigationManager>();
-
         var cut = Render<PosLayout>();
         Assert.DoesNotContain(nav.History, h => h.Uri == "inventory/subscription");
         Assert.True(LocationChangedHandlerCount(nav) >= 1);

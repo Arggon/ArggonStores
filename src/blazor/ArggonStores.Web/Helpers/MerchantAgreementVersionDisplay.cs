@@ -3,13 +3,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Web.Helpers;
 
-
-
-
-
-
-
-
 public static class MerchantAgreementVersionDisplay
 {
     private static readonly Regex LeadingDate = new(
@@ -19,9 +12,6 @@ public static class MerchantAgreementVersionDisplay
     public static bool IsDraftVersion(string? versionId) =>
         !string.IsNullOrWhiteSpace(versionId)
         && versionId.Contains("draft", StringComparison.OrdinalIgnoreCase);
-
-
-
 
     public static bool TryFormatVersionDate(string? versionId, out string ddMMyyyy)
     {
@@ -45,10 +35,6 @@ public static class MerchantAgreementVersionDisplay
             return false;
         }
     }
-
-
-
-
 
     public static string? FormatUserFacingLabel(string? versionId)
     {

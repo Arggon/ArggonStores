@@ -35,11 +35,6 @@ public class ProductRepository : Repository<Product>, IProductRepository
         _logger = logger ?? NullLogger<ProductRepository>.Instance;
     }
 
-
-
-
-
-
     private async Task<string?> TryGetStringAsync(string key, CancellationToken cancellationToken)
     {
         try
@@ -52,14 +47,6 @@ public class ProductRepository : Repository<Product>, IProductRepository
             return null;
         }
     }
-
-
-
-
-
-
-
-
 
     private async Task TrySetAsync(string key, string value, CancellationToken cancellationToken)
     {
@@ -88,14 +75,6 @@ public class ProductRepository : Repository<Product>, IProductRepository
             }
         }
     }
-
-
-
-
-
-
-
-
 
     private async Task TryRemoveAsync(string key, CancellationToken cancellationToken)
     {
@@ -129,7 +108,6 @@ public class ProductRepository : Repository<Product>, IProductRepository
     {
         var today = DateTime.UtcNow.Date;
 
-
         var topProductIds = await _context.SaleItems
             .Where(si => si.Sale.CreatedAt >= today && si.Sale.StoreId == storeId)
             .GroupBy(si => si.ProductId)
@@ -152,7 +130,6 @@ public class ProductRepository : Repository<Product>, IProductRepository
                 .Select(id => topProducts.FirstOrDefault(p => p.Id == id))
                 .Where(p => p != null)!);
         }
-
 
         if (result.Count < count)
         {
@@ -192,13 +169,6 @@ public class ProductRepository : Repository<Product>, IProductRepository
             .Where(p => ids.Contains(p.Id))
             .ToListAsync(cancellationToken);
     }
-
-
-
-
-
-
-
 
     public async Task<List<ProductUnitType>> GetUnitTypesByProductIdsAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default)
     {
@@ -252,10 +222,6 @@ public class ProductRepository : Repository<Product>, IProductRepository
 
     public async Task<(List<Product> Items, int TotalCount)> GetCatalogPaginatedAsync(int page, int pageSize, CancellationToken cancellationToken = default)
     {
-
-
-
-
         var catalog = await GetCatalogAsync(cancellationToken);
         var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
 

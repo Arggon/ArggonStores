@@ -1,9 +1,6 @@
 @if (Show)
 {
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
-
-
-
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
                      Class="w-full max-w-lg min-w-0 max-h-full overflow-y-auto p-4 sm:p-8 glass-modal rounded-3xl shadow-modal animate-modal-in"
@@ -49,9 +46,6 @@
             {
                 @if (!string.IsNullOrEmpty(errorMsg))
                 {
-
-
-
                     <Toast Message="@errorMsg" Type="ToastType.Error" Duration="0" OnClose="() => errorMsg = null" />
                 }
 
@@ -112,11 +106,6 @@
     [Parameter]
     public bool CardPaymentEnabled { get; set; }
 
-
-
-
-
-
     [Parameter]
     public PaymentSubmissionFailure? SubmissionFailure { get; set; }
 
@@ -126,14 +115,10 @@
     [Parameter]
     public EventCallback OnCancel { get; set; }
 
-
     [Parameter]
     public EventCallback OnSelectCard { get; set; }
 
     [Inject] private IKeyboardShortcutService KeyboardShortcutService { get; set; } = default!;
-
-
-
 
     private Dictionary<string, object> CashInputAttributes
     {
@@ -163,8 +148,6 @@
     private bool wasShowing;
     private PaymentSubmissionFailure? _appliedSubmissionFailure;
 
-
-
     private readonly string titleId = $"checkout-payment-title-{Guid.NewGuid():N}";
     private string dialogTitle => Step == CheckoutModalStep.Cash
         ? "Pago en efectivo"
@@ -173,15 +156,7 @@
     private CheckoutModalStep Step { get; set; } = CheckoutModalStep.Method;
     private string cashInput = "";
 
-
-
-
-
-
-
     private decimal CashTendered => Formatting.TryParseMoneyInput(cashInput, out var val) ? val : 0;
-
-
 
     private bool cashInputInvalid => !string.IsNullOrWhiteSpace(cashInput) && !Formatting.TryParseMoneyInput(cashInput, out _);
     private string? cashInputError => cashInputInvalid ? "Ingresá un monto válido (ej. 10,5 o 10.5)" : null;
@@ -198,8 +173,6 @@
             cashInput = "";
             errorMsg = null;
             isSubmitting = false;
-
-
             _appliedSubmissionFailure = SubmissionFailure;
         }
         else if (!ReferenceEquals(SubmissionFailure, _appliedSubmissionFailure))
@@ -208,8 +181,6 @@
             if (SubmissionFailure is not null)
             {
                 errorMsg = SubmissionFailure.Message;
-
-
                 Step = CheckoutModalStep.Cash;
             }
         }
@@ -218,8 +189,6 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-
-
         await focusCashInput.RunAsync(() => cashInputRef?.FocusAsync() ?? Task.CompletedTask);
     }
 
@@ -294,7 +263,6 @@
         if (_shortcutHandle != null)
             await _shortcutHandle.DisposeAsync();
     }
-
 
     public record PaymentSubmissionFailure(string Message);
 }

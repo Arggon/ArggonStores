@@ -38,8 +38,6 @@ public class SignalROrderChangedPublisher : IOrderChangedPublisher
             return;
         }
 
-
-
         if (_options.SubscriptionsEnabled && !await StoreMayReceiveOpsEventsAsync(storeId.Value, ct))
         {
             _logger.LogInformation(

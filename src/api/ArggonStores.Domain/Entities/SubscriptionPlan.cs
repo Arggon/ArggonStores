@@ -3,10 +3,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
 public sealed class SubscriptionPlan
 {
     private SubscriptionPlan()
@@ -27,7 +23,6 @@ public sealed class SubscriptionPlan
     public bool IsSelfServe { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
-
 
     public static class SeedIds
     {
@@ -79,9 +74,6 @@ public sealed class SubscriptionPlan
 
     public bool MatchesVolume(decimal volumeArs) =>
         volumeArs >= VolumeMinArs && (VolumeMaxArs is null || volumeArs < VolumeMaxArs.Value);
-
-
-
 
     public static void AssertPublishedContiguousNonOverlapping(IReadOnlyList<SubscriptionPlan> published)
     {

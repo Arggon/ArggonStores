@@ -1,15 +1,6 @@
 @namespace ArggonStores.Web.Components.Storefront
 
 
-
-
-
-
-
-
-
-
-
 @if (Show && Product != null)
 {
     var unitLabel = GetUnitLabel(Product.UnitType);
@@ -19,9 +10,6 @@
                      LabelledBy="@titleId"
                      Class="glass-modal rounded-3xl shadow-modal animate-modal-in w-full max-w-md p-6 max-h-[90vh] overflow-y-auto"
                      OnClose="HandleCancel">
-
-
-
             <div data-testid="storefront-weight-modal">
                 <div class="mb-4 flex items-start justify-between gap-3">
                     <div>
@@ -37,11 +25,6 @@
                 </div>
 
                 <p class="mb-2 text-sm text-on-surface-variant">Seleccionar cantidad (@unitLabel)</p>
-
-
-
-
-
                 <QuantityStepper Value="@_quantity"
                                  ValueChanged="HandleQuantityChanged"
                                  Step="@CartItem.MinWeightQuantity"
@@ -54,12 +37,6 @@
                 <p class="mt-2 text-center text-sm text-on-surface-variant">
                     Disponible: @FormatQuantity(MaxWeight, Product.UnitType)
                 </p>
-
-
-
-
-
-
 
                 <div data-testid="storefront-weight-modal-subtotal-row" class="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl bg-surface px-4 py-3">
                     <span class="min-w-0 text-sm text-on-surface-variant">Subtotal estimado</span>
@@ -96,9 +73,7 @@
 
     [Parameter] public StorefrontProductDto? Product { get; set; }
 
-
     [Parameter] public decimal MaxWeight { get; set; }
-
 
     [Parameter] public string? CurrencySymbol { get; set; }
 
@@ -106,18 +81,11 @@
 
     [Parameter] public EventCallback<decimal> OnConfirm { get; set; }
 
-
-
-
     private decimal _quantity;
     private bool _wasShowing;
     private Guid? _lastProductId;
 
-
-
     private readonly string titleId = $"storefront-weight-title-{Guid.NewGuid():N}";
-
-
 
     [Parameter] public bool TaxesEnabled { get; set; }
 
@@ -127,12 +95,7 @@
 
     private bool CanConfirm => Product is not null && _quantity >= CartItem.MinWeightQuantity && _quantity <= MaxWeight;
 
-
-
-
     private decimal StepperMax => Math.Max(MaxWeight, CartItem.MinWeightQuantity);
-
-
 
     private string? ValidationMessage => _quantity > MaxWeight
         ? $"Stock insuficiente. Disponible: {FormatQuantity(MaxWeight, Product?.UnitType ?? "Weight")}"

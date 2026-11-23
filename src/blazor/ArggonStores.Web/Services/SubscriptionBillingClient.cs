@@ -10,7 +10,6 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
 {
     internal const string UnavailableMessage = "Esta acción todavía no está disponible.";
     internal const string GenericFailureMessage = "No se pudo completar el trámite. Probá de nuevo en unos minutos.";
-
     internal const string MissingCodigoBajaMessage =
         "No pudimos mostrarte el código de trámite. No des por hecha la baja: probá de nuevo en unos minutos.";
     internal const string MissingCodigoArrepentimientoMessage =
@@ -27,7 +26,6 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
         catch
         {
-
         }
 
         return new PublicBillingCatalogDto
@@ -65,7 +63,6 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
         catch (ApiException ex) when (ex.StatusCode is 501 or 404)
         {
-
             return new SubscriptionActionResultDto { Ok = false, Message = UnavailableMessage };
         }
         catch (ApiException ex) when (ex.StatusCode == 409)
@@ -100,10 +97,8 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
         catch (ApiException ex) when (ex.StatusCode is 404 or 403)
         {
-
             return Array.Empty<SubscriptionConstanciaSummaryDto>();
         }
-
     }
 
     public async Task<SubscriptionConstanciaDetailDto?> GetConstanciaAsync(Guid id, CancellationToken ct = default)
@@ -141,7 +136,6 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
     }
 
-
     internal static SubscriptionCancelRequest ClampNote(SubscriptionCancelRequest request)
     {
         if (request.Note is null)
@@ -165,7 +159,6 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
         catch
         {
-
         }
 
         try
@@ -184,7 +177,6 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
         catch
         {
-
         }
 
         return null;
@@ -202,7 +194,6 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
             if (root.ValueKind != JsonValueKind.Object)
                 return null;
 
-
             if (TryJsonString(root, "code", out var code))
                 return code;
 
@@ -215,7 +206,6 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
         catch
         {
-
         }
 
         return null;

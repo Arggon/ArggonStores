@@ -57,8 +57,6 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
 
         while (!cancellationToken.IsCancellationRequested)
         {
-
-
             IReadOnlyList<SubscriptionConstancia> page =
                 await _constancias.ListOverduePendingAsync(now, afterId, batchSize, cancellationToken);
 
@@ -75,7 +73,6 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
                     {
                         using (_tenant.RunAs(row.StoreId, "constancia-overdue-72h-store"))
                         {
-
                             var current = await _constancias.FindByTramiteIdAsync(row.TramiteId, ct);
                             if (current is null
                                 || current.DueByAt > now
@@ -90,13 +87,11 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
                             if (already)
                                 return false;
 
-
                             var derivedStatus = await _deliveries.GetDerivedDeliveryStatusAsync(
                                 current.Id,
                                 current.StoreId,
                                 ct,
                                 SubscriptionConstanciaDelivery.MessageTypeConstancia);
-
 
                             var sub = await _subscriptions.GetByStoreIdAsync(current.StoreId, ct);
                             var status = sub?.Status ?? Domain.Enums.SubscriptionStatus.Cancelled;

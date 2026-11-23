@@ -7,11 +7,6 @@ using Microsoft.Extensions.Logging.Testing;
 
 namespace ArggonStores.Web.Tests.Components.UI;
 
-
-
-
-
-
 public class SplatGuardTest
 {
     private static readonly Dictionary<string, object> Sample = new()
@@ -97,11 +92,6 @@ public class SplatGuardTest
     }
 
 #if !DEBUG
-
-
-
-
-
     [Fact]
     public void Filter_InRelease_LogsWarningScrubbed_AndDropsAttribute()
     {

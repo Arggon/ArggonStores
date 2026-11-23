@@ -3,46 +3,11 @@ using Microsoft.JSInterop;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
-
-
-
 public static class OrderTokenStorage
 {
-
-
-
-
-
     public const int RetentionDays = 7;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     public static async Task SweepStaleOrderTokensAsync(IJSRuntime jsRuntime, ILogger logger)
     {
@@ -54,9 +19,6 @@ public static class OrderTokenStorage
                 return;
             }
 
-
-
-
             await module.InvokeAsync<string[]>(
                 "sweepStaleOrderTokens",
                 TimeSpan.FromDays(RetentionDays).TotalMilliseconds);
@@ -67,11 +29,9 @@ public static class OrderTokenStorage
         }
         catch (JSDisconnectedException)
         {
-
         }
         catch (ObjectDisposedException)
         {
-
         }
     }
 
@@ -80,11 +40,6 @@ public static class OrderTokenStorage
 
     public static string ToStorageValue(string token, DateTimeOffset createdAt) =>
         JsonSerializer.Serialize(new OrderTokenEnvelope(token, createdAt), JsonOptions);
-
-
-
-
-
 
     public static string? ExtractToken(string? stored)
     {
@@ -95,8 +50,6 @@ public static class OrderTokenStorage
 
         if (stored[0] != '{')
         {
-
-
             return stored;
         }
 

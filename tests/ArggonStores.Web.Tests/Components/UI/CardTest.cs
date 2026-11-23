@@ -1,17 +1,7 @@
 namespace ArggonStores.Web.Tests.Components.UI;
 
-
-
-
-
-
-
-
-
-
 public class CardTest : BunitContext
 {
-
 
     [Fact]
     public void DefaultUsage_RendersPlainShadowClassesWithoutHoverPop()

@@ -13,35 +13,9 @@ namespace ArggonStores.Application.Cart;
 
 public class CartService : ICartService
 {
-
-
-
-
     private const int WeightQuantityMaxDecimalPlaces = CartItem.MaxWeightDecimalPlaces;
 
-
-
-
-
-
-
     public const int MaxLinesPerUpsert = 100;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     public const decimal MaxQuantityPerLine = CartLimits.MaxQuantityPerLine;
 
@@ -110,8 +84,6 @@ public class CartService : ICartService
         if (request.Items.Count == 0)
             return Error.Validation(description: "At least one item is required.");
 
-
-
         if (request.Items.Count > MaxLinesPerUpsert)
             return Error.Validation(
                 code: CartErrorCodes.TooManyLines,
@@ -146,12 +118,6 @@ public class CartService : ICartService
         var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
         var products = await GetProductAvailabilityAsync(productIds, storeId, cancellationToken);
 
-
-
-
-
-
-
         var purchasableItems = request.Items
             .Where(i => products.TryGetValue(i.ProductId, out var product) && product.Price > 0m)
             .ToList();
@@ -171,8 +137,6 @@ public class CartService : ICartService
         {
             if (requestItem.Quantity <= 0)
                 return Error.Validation(description: "Quantity must be greater than zero.");
-
-
 
             if (requestItem.Quantity > MaxQuantityPerLine)
                 return Error.Validation(
@@ -196,14 +160,6 @@ public class CartService : ICartService
                     {
                         [CartSyncErrorMetadata.ProductId] = product.ProductId,
 
-
-
-
-
-
-
-
-
                         [CartSyncErrorMetadata.AvailableQuantity] = Math.Min(product.AvailableStock, requestItem.Quantity),
                         [CartSyncErrorMetadata.RequestedQuantity] = requestItem.Quantity
                     });
@@ -217,11 +173,6 @@ public class CartService : ICartService
             if (unitType == CartItem.UnitTypeWeight &&
                 decimal.Round(requestItem.Quantity, WeightQuantityMaxDecimalPlaces, MidpointRounding.ToEven) != requestItem.Quantity)
                 return Error.Validation(description: $"Invalid quantity for {product.Name}: at most {WeightQuantityMaxDecimalPlaces} decimal places for weight products.");
-
-
-
-
-
 
             var effectiveTaxRate = _taxPolicy.TaxesEnabled ? product.TaxRate : 0m;
 
@@ -244,9 +195,6 @@ public class CartService : ICartService
                 lineTaxTotal,
                 lineTotal));
         }
-
-
-
 
         if (!created)
             _cartRepository.RemoveItems(cart.Items);
@@ -271,9 +219,6 @@ public class CartService : ICartService
                 customerEmail,
                 now);
 
-
-
-
             await _upsertBarrier.WaitAsync(cancellationToken);
 
             try
@@ -288,8 +233,6 @@ public class CartService : ICartService
 
             return new UpsertCartResult(MapCart(cart, !_taxPolicy.TaxesEnabled, unitTypesByProductId), created, true);
         }
-
-
 
         await _upsertBarrier.WaitAsync(cancellationToken);
 
@@ -328,15 +271,6 @@ public class CartService : ICartService
         return new UpsertCartResult(MapCart(cart, !_taxPolicy.TaxesEnabled, unitTypesByProductId), created, true);
     }
 
-
-
-
-
-
-
-
-
-
     private async Task<Dictionary<Guid, string>> GetUnitTypesByProductIdAsync(EcommerceCart cart, CancellationToken cancellationToken)
     {
         var productIds = cart.Items.Select(i => i.ProductId).Distinct().ToList();
@@ -346,11 +280,6 @@ public class CartService : ICartService
             p => p.ProductId,
             p => MapUnitType(p.UnitType));
     }
-
-
-
-
-
 
     private static string MapUnitType(Domain.Enums.UnitType unitType) =>
         unitType == Domain.Enums.UnitType.Weight ? CartItem.UnitTypeWeight : CartItem.UnitTypeUnit;
@@ -388,9 +317,6 @@ public class CartService : ICartService
 
     private static EcommerceCartDto MapCart(EcommerceCart cart, bool taxesOff, IReadOnlyDictionary<Guid, string> unitTypesByProductId)
     {
-
-
-
         return new EcommerceCartDto
         {
             Id = cart.Id,

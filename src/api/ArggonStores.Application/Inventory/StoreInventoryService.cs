@@ -51,9 +51,6 @@ public class StoreInventoryService : IStoreInventoryService
         return inventories.Select(i => new InventoryDto
         {
             ProductId = i.ProductId,
-
-
-
             ProductName = productNames.GetValueOrDefault(i.ProductId) ?? string.Empty,
             Stock = i.Stock,
             MinStock = i.MinStock,
@@ -83,11 +80,6 @@ public class StoreInventoryService : IStoreInventoryService
             UpdatedAt = inventory.UpdatedAt
         };
     }
-
-
-
-
-
 
     public async Task<ErrorOr<InventoryDto>> UpdateInventoryAsync(Guid storeId, Guid productId, UpdateInventoryDto dto, CancellationToken cancellationToken = default)
     {

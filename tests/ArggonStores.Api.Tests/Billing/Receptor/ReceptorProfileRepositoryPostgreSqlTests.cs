@@ -12,10 +12,6 @@ namespace ArggonStores.Tests.Billing.Receptor;
 [CollectionDefinition(nameof(ReceptorProfileRepositoryPostgreSqlTests), DisableParallelization = true)]
 public sealed class ReceptorProfileRepositoryPostgreSqlTestsCollection;
 
-
-
-
-
 [Collection(nameof(ReceptorProfileRepositoryPostgreSqlTests))]
 public class ReceptorProfileRepositoryPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<ReceptorProfileRepositoryPostgreSqlTests>>, IAsyncLifetime

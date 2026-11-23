@@ -6,13 +6,6 @@
 
 <PageTitle>Tienda - ArggonStores</PageTitle>
 
-
-
-
-
-
-
-
 @if (orderConfirmation != null)
 {
     <StorefrontOrderConfirmation
@@ -28,14 +21,8 @@
 }
 else if (returningFromPayment)
 {
-
-
-
-
     <StorefrontOrderNotFound Subdomain="@Subdomain" />
 }
-
-
 
 <StorefrontCatalog CatalogActive="@(orderConfirmation is null && string.IsNullOrEmpty(paymentReturnOrderId))"
                    Subdomain="@Subdomain"

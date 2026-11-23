@@ -24,12 +24,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixture<CustomerCheckoutProfileTests>>, IAsyncLifetime
 {
     private const string AntiforgeryHeader = "X-CSRF-TOKEN";
@@ -53,17 +47,11 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     public CustomerCheckoutProfileTests(PostgreSqlDatabaseFixture<CustomerCheckoutProfileTests> fixture)
     {
         _fixture = fixture;
-
-
-
         _factory = CreateFactory();
     }
 
     private WebApplicationFactory<Program> CreateFactory()
     {
-
-
-
         return new IntegrationTestFactory(_fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
@@ -107,12 +95,10 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     }
 
 
-
     [Fact]
     public async Task AddressCrud_CreateUpdateListDelete_Succeeds()
     {
         var auth = await RegisterAsync($"addr_{Guid.NewGuid():N}@test.com");
-
 
         var create = new HttpRequestMessage(HttpMethod.Post, "/api/account/addresses")
         {
@@ -131,7 +117,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         var created = await createResponse.Content.ReadFromJsonAsync<CustomerAddressDto>(JsonOptions);
         Assert.NotNull(created);
         Assert.True(created.IsDefault);
-
 
         var update = new HttpRequestMessage(HttpMethod.Put, $"/api/account/addresses/{created.Id}")
         {
@@ -154,13 +139,11 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Equal("Piso 2", updated.Line2);
         Assert.Equal("1234", updated.PostalCode);
 
-
         var listResponse = await SendAuthorizedAsync(HttpMethod.Get, "/api/account/addresses", auth.AccessToken);
         listResponse.EnsureSuccessStatusCode();
         var list = await listResponse.Content.ReadFromJsonAsync<List<CustomerAddressDto>>(JsonOptions);
         Assert.Single(list!);
         Assert.Equal(created.Id, list![0].Id);
-
 
         var delete = new HttpRequestMessage(HttpMethod.Delete, $"/api/account/addresses/{created.Id}");
         Authorize(delete, auth.AccessToken);
@@ -169,7 +152,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         var listAfterDelete = await SendAuthorizedAsync(HttpMethod.Get, "/api/account/addresses", auth.AccessToken);
         var empty = await listAfterDelete.Content.ReadFromJsonAsync<List<CustomerAddressDto>>(JsonOptions);
         Assert.Empty(empty!);
-
 
         var deleteUnknown = new HttpRequestMessage(HttpMethod.Delete, $"/api/account/addresses/{Guid.NewGuid()}");
         Authorize(deleteUnknown, auth.AccessToken);
@@ -184,12 +166,10 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         var first = await CreateAddressAsync(auth.AccessToken, "First", "Line 1", isDefault: true);
         var second = await CreateAddressAsync(auth.AccessToken, "Second", "Line 2", isDefault: true);
 
-
         var list = await ListAddressesAsync(auth.AccessToken);
         Assert.Equal(2, list.Count);
         Assert.False(list.Single(a => a.Id == first.Id).IsDefault);
         Assert.True(list.Single(a => a.Id == second.Id).IsDefault);
-
 
         var setDefault = new HttpRequestMessage(HttpMethod.Put, $"/api/account/addresses/{first.Id}/default");
         Authorize(setDefault, auth.AccessToken);
@@ -199,7 +179,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         var after = await ListAddressesAsync(auth.AccessToken);
         Assert.True(after.Single(a => a.Id == first.Id).IsDefault);
         Assert.False(after.Single(a => a.Id == second.Id).IsDefault);
-
 
         var unknown = new HttpRequestMessage(HttpMethod.Put, $"/api/account/addresses/{Guid.NewGuid()}/default");
         Authorize(unknown, auth.AccessToken);
@@ -211,12 +190,10 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     [Fact]
     public async Task AddressEndpoints_RequireCustomerSession()
     {
-
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/account/addresses")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/account/orders")).StatusCode);
 
         var auth = await RegisterAsync($"noauth_{Guid.NewGuid():N}@test.com");
-
 
         var noAf = new HttpRequestMessage(HttpMethod.Post, "/api/account/addresses")
         {
@@ -225,12 +202,10 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         noAf.Headers.Authorization = new("Bearer", auth.AccessToken);
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.SendAsync(noAf)).StatusCode);
 
-
         var staffToken = await LoginStaffAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAuthorizedAsync(HttpMethod.Get, "/api/account/addresses", staffToken)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAuthorizedAsync(HttpMethod.Get, "/api/account/orders", staffToken)).StatusCode);
     }
-
 
 
     [Fact]
@@ -238,9 +213,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     {
         var email = $"orders_{Guid.NewGuid():N}@test.com";
         var now = DateTime.UtcNow;
-
-
-
 
         Guid storeOrderId;
         Guid customerAndStoreOrderId;
@@ -281,15 +253,12 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Equal(2, page.TotalCount);
         Assert.Equal(2, page.Items.Count);
 
-
-
         var storeRows = page.Items.Where(o => o.StoreSubdomain == StoreSubdomain).ToList();
         var otherRows = page.Items.Where(o => o.StoreSubdomain == OtherStoreSubdomain).ToList();
         Assert.Single(storeRows);
         Assert.Single(otherRows);
         Assert.Equal("Checkout Store", storeRows[0].StoreName);
         Assert.Equal("Other Checkout Store", otherRows[0].StoreName);
-
         Assert.All(page.Items, o => Assert.NotEqual(3.3m, o.Total));
         Assert.Contains(storeOrderId, page.Items.Select(o => o.Id));
         Assert.Contains(customerAndStoreOrderId, page.Items.Select(o => o.Id));
@@ -298,7 +267,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     [Fact]
     public async Task Register_DoesNotClaimMatchingUnclaimedGuestOrder()
     {
-
         var email = $"noclaim_{Guid.NewGuid():N}@test.com";
         var now = DateTime.UtcNow;
         Guid guestOrderId;
@@ -367,7 +335,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     }
 
 
-
     [Fact]
     public async Task Checkout_WithCustomerToken_StampsCustomerId_WithRequestSnapshot()
     {
@@ -397,8 +364,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         var response = await _client.SendAsync(orderRequest);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
-
-
         await using var verification = _fixture.CreateContext();
         var order = await verification.EcommerceOrders.AsNoTracking()
             .SingleAsync(o => o.CustomerName == "Snapshot Name");
@@ -406,11 +371,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Equal("snapshot@test.com", order.CustomerEmail);
         Assert.Equal("Saved Line 1", order.ShippingAddressLine1);
     }
-
-
-
-
-
 
     [Fact]
     public async Task Checkout_WithCustomerToken_AppearsInAccountOrders()
@@ -439,15 +399,12 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         var created = await response.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
         Assert.NotNull(created);
 
-
         await using (var verification = _fixture.CreateContext())
         {
             var order = await verification.EcommerceOrders.AsNoTracking()
                 .SingleAsync(o => o.Id == created!.Id);
             Assert.Equal(auth.Customer.Id, order.CustomerId);
         }
-
-
 
         var ordersResponse = await SendAuthorizedAsync(HttpMethod.Get, "/api/account/orders", auth.AccessToken);
         Assert.Equal(HttpStatusCode.OK, ordersResponse.StatusCode);
@@ -488,14 +445,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
 
 
 
-
-
-
-
-
-
-
-
     [Fact]
     public async Task Checkout_WithInvalidBearer_IsRejectedUnauthorized_NotSilentlyGuest()
     {
@@ -517,15 +466,10 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
                 FulfillmentMethod = "Pickup"
             })
         };
-
-
-
         request.Headers.Authorization = new("Bearer", "not-a-jwt");
 
         var response = await _client.SendAsync(request);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-
-
 
         await using var verification = _fixture.CreateContext();
         Assert.Empty(await verification.EcommerceOrders.AsNoTracking()
@@ -543,9 +487,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
 
         var cartId = await CreateCartAsync();
         var email = $"expired-bearer_{Guid.NewGuid():N}@test.com";
-
-
-
 
         using var factory = CreateFactory().WithWebHostBuilder(builder =>
             builder.ConfigureServices(services =>
@@ -574,7 +515,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
             .Where(o => o.CustomerEmail == email)
             .ToListAsync());
     }
-
 
 
     [Fact]
@@ -632,10 +572,7 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Null(detail.PaidAt);
         Assert.Equal(2, detail.Items.Count);
         Assert.Contains(detail.Items, i => i.ProductName == "Manzanas" && i.UnitPrice == 10m && i.Quantity == 2m);
-
-
         Assert.DoesNotContain("orderToken", payload, StringComparison.OrdinalIgnoreCase);
-
 
         Assert.Equal(HttpStatusCode.NotFound,
             (await SendAuthorizedAsync(HttpMethod.Get, $"/api/account/orders/{strangerOrderId}", auth.AccessToken)).StatusCode);
@@ -646,7 +583,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     [Fact]
     public async Task OrderDetail_RequiresCustomerSession()
     {
-
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await _client.GetAsync($"/api/account/orders/{Guid.NewGuid()}")).StatusCode);
 
@@ -660,8 +596,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     {
         var auth = await RegisterAsync($"paynow_{Guid.NewGuid():N}@test.com");
         var orderId = await SeedPendingCardOrderAsync(auth);
-
-
 
         using var factory = CreateFactory().WithWebHostBuilder(builder =>
             builder.ConfigureServices(services =>
@@ -693,7 +627,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
 
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/account/orders/{orderId}/payment-preference");
         request.Headers.Authorization = new("Bearer", auth.AccessToken);
-
         var response = await _client.SendAsync(request);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -737,10 +670,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     [Fact]
     public async Task OrderPaymentPreference_CancelledOrder_Returns400_AndPersistsNoPreference()
     {
-
-
-
-
         var auth = await RegisterAsync($"cancelpay_{Guid.NewGuid():N}@test.com");
         var orderId = await SeedPendingCardOrderAsync(auth);
 
@@ -787,7 +716,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Equal(HttpStatusCode.NotFound, (await SendWithFreshAntiforgeryTokenAsync(unknown, auth.AccessToken)).StatusCode);
     }
 
-
     private async Task<Guid> SeedPendingCardOrderAsync(CustomerAuthResponse auth, PaymentMethod paymentMethod = PaymentMethod.Card)
     {
         await using var context = _fixture.CreateContext();
@@ -827,10 +755,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(Guid storeId, MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
             => throw new NotImplementedException("Card payments are not exercised by the account pay-now tests.");
     }
-
-
-
-
 
 
     private static string MintExpiredCustomerAccessToken()
@@ -900,8 +824,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
     private async Task<HttpResponseMessage> SendWithFreshAntiforgeryTokenAsync(HttpRequestMessage request, string? bearerToken = null)
         => await SendWithFreshAntiforgeryTokenAsync(_client, request, bearerToken);
 
-
-
     private async Task<HttpResponseMessage> SendWithFreshAntiforgeryTokenAsync(HttpClient client, HttpRequestMessage request, string? bearerToken = null)
     {
         var token = await GetAntiforgeryTokenAsync(client, bearerToken);
@@ -918,8 +840,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/account/antiforgery/token");
         if (!string.IsNullOrEmpty(bearerToken))
         {
-
-
             request.Headers.Authorization = new("Bearer", bearerToken);
         }
 

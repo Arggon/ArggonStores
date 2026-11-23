@@ -1,4 +1,3 @@
-
 using System;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +14,6 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20260825002333_MakeStoreSettingsVersionXmin")]
     partial class MakeStoreSettingsVersionXmin
     {
-
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

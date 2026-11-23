@@ -6,12 +6,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
 public class CommandRegistryTest
 {
     private readonly Mock<ILogger> _logger = new();

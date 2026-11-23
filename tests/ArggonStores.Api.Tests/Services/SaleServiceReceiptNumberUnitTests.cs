@@ -33,8 +33,6 @@ public class SaleServiceReceiptNumberUnitTests
     [Fact]
     public void BuildReceiptNumber_WithUtcNegativeStoreTimezone_UsesPreviousDayStoreLocalDate()
     {
-
-
         var utcNow = new DateTime(2026, 3, 3, 1, 30, 0, DateTimeKind.Utc);
         var timeZone = SaleService.TryResolveTimeZone("America/Argentina/Buenos_Aires");
 
@@ -161,8 +159,6 @@ public class SaleServiceReceiptNumberUnitTests
     [Fact]
     public async Task CreateSaleAsync_WeightProductBeyondTwoDecimals_ThrowsDomainValidation()
     {
-
-
         var saleRepository = new Mock<ISaleRepository>();
         var storeInventoryRepository = new Mock<IStoreInventoryRepository>();
         var priceResolver = new Mock<IStoreProductPriceResolver>();
@@ -213,8 +209,6 @@ public class SaleServiceReceiptNumberUnitTests
     [Fact]
     public async Task CreateSaleAsync_WeightProductWithinTwoDecimals_Succeeds()
     {
-
-
         var saleRepository = new Mock<ISaleRepository>();
         var storeInventoryRepository = new Mock<IStoreInventoryRepository>();
         var unitOfWork = new Mock<IUnitOfWork>();
@@ -287,9 +281,6 @@ public class SaleServiceReceiptNumberUnitTests
     [Fact]
     public void GetReceiptDayBounds_WithSydneyTimezone_MorningAfterUtcMidnight_CoversStoreLocalDay()
     {
-
-
-
         var utcNow = new DateTime(2026, 3, 2, 21, 0, 0, DateTimeKind.Utc);
         var timeZone = SaleService.TryResolveTimeZone("Australia/Sydney");
 
@@ -318,12 +309,6 @@ public class SaleServiceReceiptNumberUnitTests
     public async Task CreateSaleAsync_SydneyMorningAfterUtcMidnight_SequenceBucketsOnStoreLocalDayWithoutCollision(
         int year, int month, int day, int utcHour)
     {
-
-
-
-
-
-
         var fixedUtc = new DateTime(year, month, day, utcHour, 0, 0, DateTimeKind.Utc);
         var clock = new FakeTimeProvider(new DateTimeOffset(fixedUtc));
 
@@ -441,20 +426,11 @@ public class SaleServiceReceiptNumberUnitTests
         {
             var (fromUtc, toUtcExclusive) = capturedBounds[i];
             Assert.Equal(DateTimeKind.Utc, fromUtc.Kind);
-
-
             Assert.Equal(expectedBounds.FromUtc, fromUtc);
             Assert.Equal(expectedBounds.ToUtcExclusive, toUtcExclusive);
-
-
             Assert.True(fromUtc <= fixedUtc && fixedUtc < toUtcExclusive);
         }
     }
-
-
-
-
-
 
     private static (DateTime FromUtc, DateTime ToUtcExclusive) ExpectedSydneyReceiptDayBounds(
         DateTime utcNow, TimeZoneInfo timeZone)
@@ -565,7 +541,6 @@ public class SaleServiceReceiptNumberUnitTests
     }
 
 
-
     private static (SaleService Service, Mock<ISaleRepository> SaleRepository, Mock<IUnitOfWork> UnitOfWork, Mock<IDbExceptionInspector> Inspector)
         MakeSaleService(Mock<IDbExceptionInspector>? inspector = null, DbUpdateException? saveFailure = null)
     {
@@ -670,7 +645,6 @@ public class SaleServiceReceiptNumberUnitTests
         Assert.Matches(@"^T001-\d{8}-0001$", result.Sale.ReceiptNumber);
         inspectorMock.Verify(i => i.IsUniqueViolation(collision), Times.AtLeastOnce);
         unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Once);
-
         saleRepository.Verify(
             r => r.GetDailyReceiptCountAsync(StoreId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()),
             Times.Exactly(2));
@@ -690,7 +664,6 @@ public class SaleServiceReceiptNumberUnitTests
             () => service.CreateSaleAsync(StoreId, NewSaleRequest(), cashierId: Guid.NewGuid()));
 
         Assert.NotNull(exception.InnerException);
-
         unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Exactly(2));
     }
 

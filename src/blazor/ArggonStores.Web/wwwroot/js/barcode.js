@@ -1,32 +1,22 @@
 
-
-
-
 let buffer = '';
 let lastKeyTime = 0;
 let resetTimer = null;
 let dotNetRef = null;
 
-
 let KEY_GAP_MS = 50;
-
 
 let BUFFER_TIMEOUT_MS = 150;
 
-
 const MIN_LENGTH = 3;
 
-
 let leakedChars = 0;
-
 
 let lastBarcode = null;
 let lastAcceptedAt = 0;
 
-
 const DEFAULT_DUP_COOLDOWN_MS = 1500;
 let DUP_COOLDOWN_MS = DEFAULT_DUP_COOLDOWN_MS;
-
 
 function playBeep() {
   try {
@@ -42,10 +32,8 @@ function playBeep() {
     osc.stop(ctx.currentTime + 0.12);
     setTimeout(() => ctx.close(), 150);
   } catch (_) {
-
   }
 }
-
 
 export function startListening(dotNetObjectRef, keyGapMs = 50, bufferTimeoutMs = 150, dupCooldownMs = DEFAULT_DUP_COOLDOWN_MS) {
   dotNetRef = dotNetObjectRef;
@@ -56,7 +44,6 @@ export function startListening(dotNetObjectRef, keyGapMs = 50, bufferTimeoutMs =
     window.addEventListener('keydown', handleKeyDown, { capture: true });
   }
 }
-
 
 export function stopListening() {
   window.removeEventListener('keydown', handleKeyDown, { capture: true });
@@ -71,16 +58,13 @@ function handleKeyDown(e) {
     e.target.tagName === 'TEXTAREA' ||
     e.target.isContentEditable;
 
-
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-
 
   if (e.repeat) return;
 
   if (e.key.length !== 1 && e.key !== 'Enter') return;
 
   const now = Date.now();
-
 
   if (now - lastKeyTime > KEY_GAP_MS) {
     buffer = '';
@@ -96,13 +80,6 @@ function handleKeyDown(e) {
   lastKeyTime = now;
 
   if (e.key === 'Enter') {
-
-
-
-
-
-
-
     if (buffer.length >= MIN_LENGTH) {
       e.preventDefault();
       tryDispatch(buffer, now);
@@ -113,23 +90,11 @@ function handleKeyDown(e) {
     return;
   } else if (e.key.length === 1) {
     if (isEditable) {
-
-
-
-
-
-
-
-
-
-
-
       leakedChars++;
     }
     buffer += e.key;
   }
 }
-
 
 function tryDispatch(barcode, now) {
   if (barcode === lastBarcode && now - lastAcceptedAt < DUP_COOLDOWN_MS) return;
@@ -141,7 +106,6 @@ function tryDispatch(barcode, now) {
   }
 }
 
-
 function revertLeakedChars(e) {
   const target = e.target;
   if (!target || leakedChars <= 0) return;
@@ -151,12 +115,6 @@ function revertLeakedChars(e) {
   ) {
     const before = target.value;
     target.value = before.slice(0, Math.max(0, before.length - leakedChars));
-
-
-
-
-
-
     if (target.value !== before) {
       target.dispatchEvent(new Event('input', { bubbles: true }));
     }

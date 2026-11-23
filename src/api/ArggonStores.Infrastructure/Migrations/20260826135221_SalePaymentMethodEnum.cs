@@ -4,10 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class SalePaymentMethodEnum : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("""
@@ -35,7 +33,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 oldMaxLength: 50,
                 oldNullable: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

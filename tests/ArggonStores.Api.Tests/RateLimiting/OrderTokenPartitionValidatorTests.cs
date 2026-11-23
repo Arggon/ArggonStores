@@ -16,22 +16,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.RateLimiting;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class OrderTokenPartitionValidatorTests : IClassFixture<PostgreSqlDatabaseFixture<OrderTokenPartitionValidatorTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("AAAA2006-0000-4000-8000-000000000001");
@@ -80,16 +64,11 @@ public class OrderTokenPartitionValidatorTests : IClassFixture<PostgreSqlDatabas
         }
 
         var services = new ServiceCollection();
-
-
-
         var dbOptions = new DbContextOptionsBuilder<PosDbContext>()
             .UseNpgsql(_fixture.ConnectionString)
             .AddInterceptors(_interceptor)
             .Options;
         services.AddSingleton(dbOptions);
-
-
         services.AddScoped<ITenantContext>(_ => new TenantContext(NullLogger<TenantContext>.Instance));
         services.AddScoped(_ => new PosDbContext(dbOptions));
         _services = services.BuildServiceProvider();
@@ -120,10 +99,6 @@ public class OrderTokenPartitionValidatorTests : IClassFixture<PostgreSqlDatabas
 
         Assert.Null(validator.TryGetValidatedOrderToken(context, "expiring-garbage-token"));
         Assert.Equal(1, _interceptor.QueryCount);
-
-
-
-
 
         _clock.Advance(OrderTokenPartitionValidator.NegativeCacheDuration + TimeSpan.FromMilliseconds(300));
 

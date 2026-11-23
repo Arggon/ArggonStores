@@ -3,12 +3,6 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace ArggonStores.Web.Helpers;
 
-
-
-
-
-
-
 public static class PaymentReturnUrl
 {
     public static readonly HashSet<string> QueryKeys = new(StringComparer.OrdinalIgnoreCase)
@@ -27,10 +21,6 @@ public static class PaymentReturnUrl
         "processing_mode",
         "merchant_account_id",
     };
-
-
-
-
 
     public static void StripFromNavigation(NavigationManager navigation)
     {

@@ -36,14 +36,9 @@ public sealed class PlatformSubscriptionInvoiceAttemptConfiguration
         entity.Property(a => a.ConsultResponseXml).HasColumnType("text");
         entity.Property(a => a.LegalHold).IsRequired().HasDefaultValue(false);
 
-
-
         entity.HasIndex(a => new { a.InvoiceId, a.AttemptKey })
             .IsUnique()
             .HasDatabaseName("UQ_PlatformSubInvAtt_Invoice_AttemptKey");
-
-
-
 
         entity.HasIndex(a => a.StoreId)
             .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_StoreId");
@@ -53,7 +48,6 @@ public sealed class PlatformSubscriptionInvoiceAttemptConfiguration
             .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_StoreId_RetainUntil");
         entity.HasIndex(a => a.LegalHold)
             .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_LegalHold");
-
 
         entity.HasOne<PlatformSubscriptionInvoice>()
             .WithMany()

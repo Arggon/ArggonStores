@@ -3,15 +3,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
 public class MarketplaceClientServiceTests
 {
     private static QueryCacheService NewCache() =>
@@ -47,7 +38,6 @@ public class MarketplaceClientServiceTests
         Assert.Equal("Centro", centro.Name);
         Assert.Equal("Gracias por su compra", centro.FooterMessage);
         Assert.True(centro.IsActive);
-
         Assert.IsType<StoreSummaryDto>(result.Data![0]);
         api.Verify(a => a.PublicGetAsync<List<StoreSummaryDto>>("/api/public/stores", It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -87,7 +77,6 @@ public class MarketplaceClientServiceTests
         Assert.False(result.IsError);
         Assert.NotNull(result.Data);
         Assert.Equal("ARS", result.Data!.CurrencyCode);
-
         Assert.IsType<PublicStoreDto>(result.Data);
         api.Verify(a => a.PublicGetAsync<PublicStoreDto>($"/api/public/stores/{subdomain}", It.IsAny<CancellationToken>()), Times.Once);
     }

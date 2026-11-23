@@ -6,10 +6,6 @@ using ArggonStores.Domain.Billing;
 
 namespace ArggonStores.Application.Billing.Constancia;
 
-
-
-
-
 public static class AcuseEmailComposer
 {
     private static readonly TimeZoneInfo Art =
@@ -34,7 +30,6 @@ public static class AcuseEmailComposer
             .Replace("{{StoreName}}", safeName, StringComparison.Ordinal)
             .Replace("{{RequestedAt}}", requested, StringComparison.Ordinal)
             .Replace("{{MiSuscripcionUrl}}", miSuscripcionUrl, StringComparison.Ordinal);
-
 
         var html = MarkdownLiteToHtml(body);
         return new Rendered(
@@ -65,8 +60,6 @@ public static class AcuseEmailComposer
         return StripFrontMatter(reader.ReadToEnd());
     }
 
-
-
     public static string MarkdownLiteToHtml(string md)
     {
         var lines = md.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
@@ -88,7 +81,6 @@ public static class AcuseEmailComposer
 
             if (line.StartsWith("|", StringComparison.Ordinal) && line.EndsWith("|", StringComparison.Ordinal))
             {
-
                 var cells = line.Trim('|').Split('|');
                 if (cells.All(c => c.Trim().All(ch => ch == '-' || ch == ':' || ch == ' ')))
                     continue;
@@ -149,27 +141,19 @@ public static class AcuseEmailComposer
 
     private static string Inline(string text)
     {
-
-
         var encoded = WebUtility.HtmlEncode(text);
         encoded = Link.Replace(encoded, m =>
         {
             var label = m.Groups[1].Value;
             var hrefEncoded = m.Groups[2].Value;
-
             var href = WebUtility.HtmlDecode(hrefEncoded);
             if (!IsSafeHttpOrHttpsHref(href))
                 return label;
             return $"<a href=\"{WebUtility.HtmlEncode(href.Trim())}\">{label}</a>";
         });
-
         encoded = Bold.Replace(encoded, m => $"<strong>{m.Groups[1].Value}</strong>");
         return encoded;
     }
-
-
-
-
 
     internal static bool IsSafeHttpOrHttpsHref(string? href)
     {

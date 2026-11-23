@@ -68,7 +68,6 @@ public class MarketplaceSearchRepositoryTests : IClassFixture<PostgreSqlDatabase
 
         var repo = new MarketplaceSearchRepository(context);
 
-
         var bread = await repo.SearchAsync("bread", 1, 10);
         Assert.Equal(0, bread.TotalCount);
 

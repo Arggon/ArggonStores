@@ -20,14 +20,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
-
 public class OrderReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderReceiptCollisionPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("eeeeeeee-0000-0000-0000-000000000001");
@@ -69,13 +61,9 @@ public class OrderReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlData
     }
 
 
-
     [Fact]
     public async Task UpdateOrderStatus_ToPaid_ReceiptNumberAlreadyTaken_RetriesWithBumpedNumberAndSucceeds()
     {
-
-
-
         var collidingReceipt = $"T001-{DateTime.UtcNow:yyyyMMdd}-0001";
         await SeedSaleWithReceiptAsync(collidingReceipt);
 
@@ -97,8 +85,6 @@ public class OrderReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlData
             using var scope = _factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
 
-
-
             var receipts = await db.Sales.Select(s => s.ReceiptNumber).OrderBy(r => r).ToListAsync();
             Assert.Equal(2, receipts.Count);
             Assert.Equal(receipts.Distinct().Count(), receipts.Count);
@@ -107,7 +93,6 @@ public class OrderReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlData
 
             var sale = await db.Sales.SingleAsync(s => s.ExternalId == orderId);
             Assert.NotEqual(collidingReceipt, sale.ReceiptNumber);
-
 
             var inventory = await db.StoreInventories.SingleAsync(si => si.StoreId == StoreId && si.ProductId == ProductId);
             Assert.Equal(9m, inventory.Stock);
@@ -121,10 +106,6 @@ public class OrderReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlData
     [Fact]
     public async Task UpdateOrderStatus_ExhaustedReceiptRetries_Returns409Not500()
     {
-
-
-
-
         var factory = new ConflictOrderServiceTestFactory(_fixture.ConnectionString);
         using var client = factory.CreateClient();
         var token = GenerateTestToken(ManagerUserId, "Manager", StoreId);
@@ -144,7 +125,6 @@ public class OrderReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlData
             await factory.DisposeAsync();
         }
     }
-
 
 
     private sealed class ConflictOrderServiceTestFactory : IntegrationTestFactory

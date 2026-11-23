@@ -3,12 +3,6 @@ using Microsoft.AspNetCore.DataProtection;
 
 namespace ArggonStores.Infrastructure.Security;
 
-
-
-
-
-
-
 public sealed class DataProtectionCredentialProtector : IStoreCredentialProtector
 {
     private const string Purpose = "ArggonStores.StoreCredentialProtector.v1";

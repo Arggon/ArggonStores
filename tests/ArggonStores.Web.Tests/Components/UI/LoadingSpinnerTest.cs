@@ -4,12 +4,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Components.UI;
 
-
-
-
-
-
-
 public class LoadingSpinnerTest : BunitContext
 {
     public LoadingSpinnerTest()

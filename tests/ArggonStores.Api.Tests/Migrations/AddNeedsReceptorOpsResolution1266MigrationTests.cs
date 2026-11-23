@@ -7,13 +7,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
-
-
 [RequiresUnmigratedDatabase]
 public sealed class AddNeedsReceptorOpsResolution1266MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<AddNeedsReceptorOpsResolution1266MigrationTests>>
@@ -38,7 +31,6 @@ public sealed class AddNeedsReceptorOpsResolution1266MigrationTests
 
         var ex = await Assert.ThrowsAnyAsync<Exception>(() => MigrateAsync(Parent));
         Assert.Equal("55000", FindPostgresException(ex)!.SqlState);
-
         Assert.True(await ColumnExistsAsync("SubscriptionInvoiceHooks", "InvoiceDateOverride"));
         Assert.True(await IndexExistsAsync(Index));
         Assert.Equal(1, await ScalarAsync<int>(
@@ -159,8 +151,6 @@ public sealed class AddNeedsReceptorOpsResolution1266MigrationTests
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(sql, conn);
-
-
         for (var i = 0; i < args.Length; i++)
             cmd.Parameters.AddWithValue(args[i] ?? DBNull.Value);
         return (T)(await cmd.ExecuteScalarAsync())!;

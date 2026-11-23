@@ -5,16 +5,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
-
-
-
-
-
 public sealed class PlatformSubscriptionInvoiceAttempt : ITenantScoped
 {
     public const int AttemptKeyMaxLength = 128;
@@ -26,7 +16,6 @@ public sealed class PlatformSubscriptionInvoiceAttempt : ITenantScoped
     public Guid Id { get; private set; }
     public Guid StoreId { get; private set; }
     public Guid InvoiceId { get; private set; }
-
     public string AttemptKey { get; private set; } = string.Empty;
     public long AttemptedCbteNro { get; private set; }
     public PlatformSubscriptionInvoiceAttemptOutcome Outcome { get; private set; }
@@ -91,10 +80,6 @@ public sealed class PlatformSubscriptionInvoiceAttempt : ITenantScoped
         };
     }
 
-
-
-
-
     public static string BuildAttemptKey(long attemptedCbteNro, string kind, int seq)
     {
         if (attemptedCbteNro <= 0)
@@ -108,9 +93,6 @@ public sealed class PlatformSubscriptionInvoiceAttempt : ITenantScoped
             throw new DomainValidationException("kind must be 'issue' or 'consult'.");
         return $"{attemptedCbteNro}:{normalized}:{seq}";
     }
-
-
-
 
     private static string? SanitizeXmlOrNull(string? xml) =>
         ArcaXmlSanitizer.TrySanitizeForStore(xml, out var sanitized)

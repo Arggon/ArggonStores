@@ -7,16 +7,8 @@ using Npgsql;
 
 namespace ArggonStores.Api.HealthChecks;
 
-
-
-
-
-
-
 public class PaymentIndexesHealthCheck : IHealthCheck
 {
-
-
     internal const string HealthyDescription = "Payment indexes OK";
     internal const string DegradedDescription = "Payment indexes need attention; see the API logs";
 
@@ -51,7 +43,6 @@ public class PaymentIndexesHealthCheck : IHealthCheck
         }
     }
 
-
     public static async Task<IReadOnlyList<string>> FindProblemsAsync(IServiceScopeFactory scopeFactory, CancellationToken cancellationToken)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -76,7 +67,6 @@ public class PaymentIndexesHealthCheck : IHealthCheck
     }
 }
 
-
 public sealed class PaymentIndexesStartupCheck : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;
@@ -92,7 +82,6 @@ public sealed class PaymentIndexesStartupCheck : BackgroundService
     {
         try
         {
-
             await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
             var problems = await PaymentIndexesHealthCheck.FindProblemsAsync(_scopeFactory, stoppingToken);
             if (problems.Count > 0)

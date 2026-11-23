@@ -7,11 +7,6 @@ using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Application.Billing.Constancia;
 
-
-
-
-
-
 public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRenderer
 {
     public const string EmbeddedResourceName = "ArggonStores.Application.Billing.Constancia.constancia-art10ter.es-AR.md";
@@ -40,11 +35,9 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
         {
             ["KindIsBaja"] = kindIsBaja,
             ["KindIsArrepentimiento"] = kindIsArrepentimiento,
-
             ["KindIsArrepentimientoRefundDecided"] = kindIsArrepentimiento && model.IsRefundDecided,
             ["KindIsArrepentimientoRefundPending"] = kindIsArrepentimiento && !model.IsRefundDecided,
             ["HasDeliveryChannel"] = model.HasDeliveryChannel,
-
             ["IsRefundDecided"] = model.IsRefundDecided,
             ["IsRefundPending"] = !model.IsRefundDecided,
         };
@@ -58,15 +51,12 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
 
         var requested = FormatArt(model.RequestedAtUtc);
         var issued = FormatArt(model.IssuedAtUtc);
-
-
         var decided = model.IsRefundDecided && model.DecidedAtUtc is { } decidedUtc
             ? FormatArt(decidedUtc)
             : string.Empty;
         var effective = model.IsRefundDecided && model.EffectiveAtUtc is { } effectiveUtc
             ? FormatArt(effectiveUtc)
             : string.Empty;
-
 
         var tokens = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -83,7 +73,6 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
         foreach (var (token, value) in tokens)
             body = body.Replace(token, value, StringComparison.Ordinal);
 
-
         return body;
     }
 
@@ -91,7 +80,6 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
     {
         if (string.IsNullOrEmpty(raw))
             return string.Empty;
-
 
         if (!raw.StartsWith("---", StringComparison.Ordinal))
             return raw;
@@ -101,7 +89,6 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
             return raw;
 
         var after = end + "\n---".Length;
-
         if (after < raw.Length && raw[after] == '\r')
             after++;
         if (after < raw.Length && raw[after] == '\n')

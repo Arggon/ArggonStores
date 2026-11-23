@@ -2,13 +2,6 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
-
-
 [Trait("Category", "E2E")]
 public sealed class PosSearchOutsideClickTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -23,21 +16,17 @@ public sealed class PosSearchOutsideClickTests(E2EAppHostFixture fixture) : Play
         var search = Page.Locator("#pos-product-search");
         await search.ClickAsync();
 
-
         await Page.Keyboard.TypeAsync("7891234567890");
         await Page.Keyboard.PressAsync("Enter");
         var cartItem = Page.Locator("#pos-cart li").Filter(new() { HasText = "Leche Entera 1L" });
         await Expect(cartItem).ToBeVisibleAsync(new() { Timeout = Timeout });
-
 
         await search.PressSequentiallyAsync("leche", new() { Delay = 120 });
         var result = Page.Locator("button[data-testid^='product-result-']").First;
         await Expect(result).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Expect(search).ToHaveAttributeAsync("aria-expanded", "true");
 
-
         await Expect(Page.Locator("[data-testid='pos-search-dismiss-overlay']")).ToHaveCountAsync(0);
-
 
         await Page.Locator("#pos-clear-cart").ClickAsync();
 

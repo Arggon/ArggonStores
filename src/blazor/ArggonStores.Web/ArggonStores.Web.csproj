@@ -5,9 +5,6 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <StaticWebAssetFingerprintingEnabled>false</StaticWebAssetFingerprintingEnabled>
-
-
-
     <WarningsAsErrors>$(WarningsAsErrors);CS8509</WarningsAsErrors>
   </PropertyGroup>
 
@@ -27,9 +24,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\shared\ArggonStores.Shared\ArggonStores.Shared.csproj" />
   </ItemGroup>
-
-
-
   <ItemGroup>
     <EmbeddedResource Include="..\..\..\docs\es-AR\legal\anexo-encargado-tratamiento.md"
                       LogicalName="ArggonStores.Web.Legal.es-AR.anexo-encargado-tratamiento.md" />

@@ -3,20 +3,10 @@ using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Application.Billing.Constancia;
 
-
-
-
-
-
-
 public static class ConstanciaArt10TerEmailGate
 {
     public const string BlockReasonMissingDecisionTimestamps = "missing-decided-or-effective-at";
     public const string BlockReasonArrepentimientoDecisionPending = "arrepentimiento-decision-pending";
-
-
-
-
 
     public static bool IsRefundDecided(string kind, IReadOnlyList<SubscriptionCharge> approvedCharges)
     {
@@ -32,15 +22,6 @@ public static class ConstanciaArt10TerEmailGate
         return true;
     }
 
-
-
-
-
-
-
-
-
-
     public static bool IsReady(
         SubscriptionConstancia constancia,
         IReadOnlyList<SubscriptionCharge> approvedCharges,
@@ -55,9 +36,6 @@ public static class ConstanciaArt10TerEmailGate
             blockReason = BlockReasonArrepentimientoDecisionPending;
             return false;
         }
-
-
-
 
         var decidedAt = constancia.DecidedAt;
         var effectiveAt = constancia.EffectiveAt;

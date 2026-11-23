@@ -7,18 +7,6 @@ using ArggonStores.Infrastructure.Data;
 
 namespace ArggonStores.Tests.Legal;
 
-
-
-
-
-
-
-
-
-
-
-
-
 public class PublishedLegalSnapshotDriftTests
 {
     private static string FindRepoRoot()
@@ -95,7 +83,6 @@ public class PublishedLegalSnapshotDriftTests
             var embeddedPath = Path.Combine(publishedDir, file);
             Assert.True(File.Exists(embeddedPath), $"missing embedded snapshot {file}");
 
-
             var diskBytes = File.ReadAllBytes(embeddedPath);
             var resourceBytes = ReadEmbeddedResourceBytes(file);
 
@@ -115,7 +102,6 @@ public class PublishedLegalSnapshotDriftTests
 
             if (superseded)
             {
-
                 Assert.NotEqual(ExpectedOptionsVersion(name), version);
                 supersededCount++;
             }

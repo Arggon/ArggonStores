@@ -4,10 +4,8 @@ using Npgsql;
 
 namespace ArggonStores.Infrastructure.Data.Maintenance;
 
-
 public sealed record ConcurrentIndexDefinition(string Name, string Table, string CreateSql)
 {
-
     public string DropConcurrentlySql => $"""DROP INDEX CONCURRENTLY IF EXISTS "{Name}";""";
 }
 
@@ -17,11 +15,6 @@ public enum IndexState
     Invalid,
     Valid,
 }
-
-
-
-
-
 
 public static class PaymentIdIndexes
 {
@@ -40,20 +33,16 @@ public static class PaymentIdIndexes
         "StockMovements",
         $"""CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "{StockMovement.OrderStockRestoreUniqueIndexName}" ON "StockMovements" ("EcommerceOrderId", "ProductId", "Reason") WHERE "Reason" = 1;""");
 
-
     public static readonly ConcurrentIndexDefinition ProviderPaymentIdUnique = new(
         PaymentTransaction.ProviderPaymentIdUniqueIndexName,
         "PaymentTransactions",
         $"""CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "{PaymentTransaction.ProviderPaymentIdUniqueIndexName}" ON "PaymentTransactions" ("Provider", "ProviderPaymentId") WHERE "ProviderPaymentId" IS NOT NULL;""");
 
-
     public static IReadOnlyList<ConcurrentIndexDefinition> MigrationIndexes { get; } =
         [AttentionFilter, AttentionResolvedBy, StockRestoreBackstop];
 
-
     public static IReadOnlyList<ConcurrentIndexDefinition> ProviderPaymentIdMigrationIndexes { get; } =
         [ProviderPaymentIdUnique];
-
 
     public static IReadOnlyList<ConcurrentIndexDefinition> All { get; } =
         [AttentionFilter, AttentionResolvedBy, StockRestoreBackstop, ProviderPaymentIdUnique];
@@ -75,18 +64,7 @@ public static class PaymentIdIndexes
         return states;
     }
 
-
-
-
-
-
     public const long AdvisoryLockKey = 7590001;
-
-
-
-
-
-
 
     public static async Task EnsureAsync(
         NpgsqlConnection connection, ConcurrentIndexDefinition index, string lockTimeout, CancellationToken cancellationToken = default, ILogger? logger = null)
@@ -107,8 +85,6 @@ public static class PaymentIdIndexes
                 await ExecAsync(connection, index.DropConcurrentlySql, cancellationToken);
             }
 
-
-
             await ExecAsync(connection, "SET lock_timeout = 0", cancellationToken);
             await ExecAsync(connection, index.CreateSql, cancellationToken);
             if ((await GetStatesAsync(connection, cancellationToken))[index.Name] != IndexState.Valid)
@@ -118,7 +94,6 @@ public static class PaymentIdIndexes
         }
         finally
         {
-
             await TryCleanupAsync(connection, $"SELECT pg_advisory_unlock({AdvisoryLockKey})", logger);
             await TryCleanupAsync(connection, "RESET lock_timeout", logger);
         }
@@ -140,9 +115,6 @@ public static class PaymentIdIndexes
 
     private static async Task<bool> IsIndexBuildInProgressAsync(NpgsqlConnection connection, string table, CancellationToken ct)
     {
-
-
-
         await using var cmd = new NpgsqlCommand(
             """
             SELECT EXISTS (

@@ -8,13 +8,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
 public class ShiftBadgePopoverTest : BunitContext
 {
     private readonly Mock<IKeyboardShortcutService> _shortcuts = new();
@@ -53,9 +46,6 @@ public class ShiftBadgePopoverTest : BunitContext
         Services.AddSingleton(new Mock<IShiftActionService>().Object);
         Services.AddSingleton(new Mock<ILogger<ShiftBadgePopover>>().Object);
 
-
-
-
         var authState = new Mock<IAuthState>();
         authState.SetupGet(a => a.IsAuthenticated).Returns(true);
         Services.AddSingleton(authState.Object);
@@ -73,10 +63,6 @@ public class ShiftBadgePopoverTest : BunitContext
         Assert.Equal(100, _registeredPriority);
     }
 
-
-
-
-
     [Fact]
     public void UnauthenticatedBoot_SkipsShiftProbe()
     {
@@ -90,8 +76,6 @@ public class ShiftBadgePopoverTest : BunitContext
             f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()),
             Times.Never);
     }
-
-
 
     [Fact]
     public void AuthenticatedBoot_StillProbesCurrentShift_ExactlyOnce()
@@ -130,9 +114,6 @@ public class ShiftBadgePopoverTest : BunitContext
     [Fact]
     public void AriaExpanded_RendersExplicitTrueFalse_Strings()
     {
-
-
-
         var cut = RenderPopover();
         var button = cut.Find("button");
         Assert.Equal("false", button.GetAttribute("aria-expanded"));

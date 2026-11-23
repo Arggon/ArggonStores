@@ -5,7 +5,6 @@
 @inject ICustomerAccountClient AccountClient
 @inject ICustomerSessionState CustomerSession
 @inject NavigationManager Navigation
-
 <div class="mx-auto max-w-md p-6">
     <h1 data-testid="account-register-page" class="mb-4 font-headline text-3xl font-bold tracking-tight text-on-surface">Crear cuenta</h1>
 
@@ -15,8 +14,6 @@
     }
 
     <form class="flex flex-col gap-3 rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-md">
-
-
         <label class="flex flex-col gap-1 text-sm text-on-surface">
             <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Nombre completo</span>
             <input data-testid="account-register-name" type="text" value="@fullName"
@@ -86,9 +83,6 @@
     private string? successNotice;
 
 
-
-
-
     private async Task RegisterAsync()
     {
         if (isRegistering)
@@ -96,7 +90,6 @@
 
         error = null;
         successNotice = null;
-
 
         if (string.IsNullOrWhiteSpace(fullName))
         {
@@ -145,8 +138,6 @@
             isRegistering = false;
         }
     }
-
-
 
     private static bool IsPasswordStrongEnough(string candidate)
         => candidate.Length >= 8

@@ -10,14 +10,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
-
-
-
 public class SaleServiceTaxRateHardFailUnitTests
 {
     private static readonly Guid StoreId = Guid.NewGuid();
@@ -43,12 +35,8 @@ public class SaleServiceTaxRateHardFailUnitTests
                 },
                 cashierId: Guid.NewGuid()));
 
-
-
         Assert.Contains(product.Name, exception.Message);
         Assert.Contains("Inventory", exception.Message);
-
-
 
         saleRepository.Verify(r => r.AddAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()), Times.Never);
         unitOfWork.Verify(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -75,7 +63,6 @@ public class SaleServiceTaxRateHardFailUnitTests
         Assert.True(result!.Created);
         var line = Assert.Single(result.Sale.Items);
         Assert.Equal(boundaryRate, line.TaxRate);
-
         Assert.Equal(10m * boundaryRate, result.Sale.TaxTotal);
         Assert.Equal(10m + 10m * boundaryRate, result.Sale.Total);
         saleRepository.Verify(r => r.AddAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()), Times.Once);
@@ -90,19 +77,11 @@ public class SaleServiceTaxRateHardFailUnitTests
         var (service, saleRepository, unitOfWork, product) = MakeSaleService();
         var order = MakeOrder(legacyRate);
 
-
-
-
-
         var exception = await Assert.ThrowsAsync<DomainValidationException>(() =>
             service.CreateSaleFromOrderAsync(order, processedByUserId: null, stockMovementAlreadyRecorded: false));
 
-
         Assert.Contains(product.Name, exception.Message);
         Assert.Contains("Inventory", exception.Message);
-
-
-
 
         saleRepository.Verify(r => r.AddAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()), Times.Never);
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
@@ -124,10 +103,6 @@ public class SaleServiceTaxRateHardFailUnitTests
         Assert.Equal(10m + 10m * boundaryRate, response.Total);
         saleRepository.Verify(r => r.AddAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()), Times.Once);
     }
-
-
-
-
 
     private static EcommerceOrder MakeOrder(decimal taxRate) =>
         new(
@@ -226,9 +201,6 @@ public class SaleServiceTaxRateHardFailUnitTests
 
         return (service, saleRepository, unitOfWork, product);
     }
-
-
-
 
     private static void SetLegacyTaxRate(Product product, decimal rate) =>
         typeof(Product).GetProperty(nameof(Product.TaxRate))!.SetValue(product, rate);

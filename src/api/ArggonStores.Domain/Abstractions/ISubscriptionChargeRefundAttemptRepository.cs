@@ -6,10 +6,6 @@ public interface ISubscriptionChargeRefundAttemptRepository
 {
     Task AddAsync(SubscriptionChargeRefundAttempt attempt, CancellationToken cancellationToken = default);
 
-
-
-
-
     Task<SubscriptionChargeRefundAttempt> AddOrGetByIdempotencyKeyAsync(
         SubscriptionChargeRefundAttempt attempt, CancellationToken cancellationToken = default);
 
@@ -21,28 +17,16 @@ public interface ISubscriptionChargeRefundAttemptRepository
         string idempotencyKey,
         CancellationToken cancellationToken = default);
 
-
-
-
-
     Task<IReadOnlyList<SubscriptionCharge>> ListRefundPendingChargesAsync(
         Guid? afterChargeId,
         int take,
         CancellationToken cancellationToken = default);
-
-
-
-
 
     Task<IReadOnlyList<SubscriptionChargeRefundAttempt>> ListOverdueAsync(
         DateTime deadlineUtc,
         Guid? afterId,
         int take,
         CancellationToken cancellationToken = default);
-
-
-
-
 
     Task<bool> HasOtherRefundPendingAsync(
         Guid storeSubscriptionId,

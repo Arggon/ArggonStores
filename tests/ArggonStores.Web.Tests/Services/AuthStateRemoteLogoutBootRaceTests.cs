@@ -7,16 +7,6 @@ using Microsoft.JSInterop.Infrastructure;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
-
 public class AuthStateRemoteLogoutBootRaceTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -24,11 +14,6 @@ public class AuthStateRemoteLogoutBootRaceTests
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Skip
     };
-
-
-
-
-
 
     [Fact]
     public async Task RemoteLogout_DuringBootRestore_RestoreDoesNotResurrectSession()
@@ -48,8 +33,6 @@ public class AuthStateRemoteLogoutBootRaceTests
             .Setup(m => m.UpdateTokens(It.IsAny<string?>(), It.IsAny<string?>()))
             .Callback((string? accessToken, string? refreshToken) =>
                 ((IAuthStateTokenMutator)authStateHolder!).SetTokens(accessToken, refreshToken));
-
-
 
         var restoreGate = new TaskCompletionSource<RefreshResponse?>(TaskCreationOptions.RunContinuationsAsynchronously);
         tokenManager
@@ -84,7 +67,6 @@ public class AuthStateRemoteLogoutBootRaceTests
             Assert.Null(authState.AccessToken);
             Assert.Null(authState.RefreshToken);
             Assert.False(authState.IsAuthenticated);
-
             Assert.Null(await authState.GetPersistedRefreshTokenAsync());
 
             tokenManager.Verify(m => m.RevokeCurrentHeadAsync(), Times.Once);
@@ -94,13 +76,6 @@ public class AuthStateRemoteLogoutBootRaceTests
             await authState.DisposeAsync();
         }
     }
-
-
-
-
-
-
-
 
     [Fact]
     public async Task RemoteLogout_DuringBootRestore_RealTokenManager_RevokesRotatedHead_AndDoesNotResurrect()
@@ -119,8 +94,6 @@ public class AuthStateRemoteLogoutBootRaceTests
             new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") },
             provider,
             JsonOptions,
-
-
             new FakeCrossTabLock());
         authStateHolder = new AuthState(
             storage,
@@ -135,14 +108,10 @@ public class AuthStateRemoteLogoutBootRaceTests
             var initTask = authState.InitializeAsync();
             await handler.WaitForRequestEnteredAsync();
 
-
-
             broadcast.Raise(c => c.OnMessage += null, "logged-out");
 
             handler.ReleaseRequest();
             await initTask;
-
-
 
             await WaitUntil.WaitUntilAsync(
                 () => handler.Snapshot().Any(r => r.RequestUri?.PathAndQuery == "/api/auth/logout"),
@@ -152,8 +121,6 @@ public class AuthStateRemoteLogoutBootRaceTests
                 r => r.RequestUri?.PathAndQuery == "/api/auth/logout");
             Assert.Contains("new-refresh", logoutRequest.Body);
             Assert.DoesNotContain("old-head", logoutRequest.Body);
-
-
 
             await WaitUntil.WaitUntilAsync(
                 () => authState.AccessToken is null && authState.RefreshToken is null,
@@ -173,9 +140,6 @@ public class AuthStateRemoteLogoutBootRaceTests
     private static async Task<LocalStorage> CreateStorageWithPersistedHeadAsync(string persistedHead)
     {
         var localStorage = new FakeLocalStorageModule();
-
-
-
         localStorage.Mock
             .Setup(m => m.InvokeAsync<IJSVoidResult>("removeItem", It.IsAny<object?[]?>()))
             .Returns((string _, object?[]? args) =>
@@ -202,11 +166,6 @@ public class AuthStateRemoteLogoutBootRaceTests
         broadcast.Setup(c => c.PostMessageAsync(It.IsAny<string>())).Returns(Task.CompletedTask);
         return broadcast;
     }
-
-
-
-
-
 
     private sealed class GatedHandler : HttpMessageHandler
     {

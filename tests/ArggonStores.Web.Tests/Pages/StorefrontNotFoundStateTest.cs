@@ -8,20 +8,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class StorefrontNotFoundStateTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -77,16 +63,11 @@ public class StorefrontNotFoundStateTest : BunitContext
                 categories.ToList(), false, false, null, false));
     }
 
-
-
     private void SetupProductsError(int statusCode) =>
         _storefrontService
             .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
                 null, false, true, "Store not found.", false, 0, statusCode));
-
-
-
 
     [Fact]
     public void ProductsResult404_RendersNotFoundEmptyState_WithoutGridChipsPagerOrError()
@@ -96,22 +77,16 @@ public class StorefrontNotFoundStateTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Tienda no encontrada", cut!.Markup));
 
-
         Assert.Contains("Tienda no encontrada", cut.Markup);
         Assert.Contains("La tienda que buscás no existe o no está disponible.", cut.Markup);
-
 
         Assert.Empty(cut.FindAll("article"));
         Assert.DoesNotContain("Mostrando todos los productos", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid^='category-chip-']"));
         Assert.Empty(cut.FindAll("nav[data-testid='storefront-pagination']"));
 
-
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
     }
-
-
-
 
     [Fact]
     public void CategoriesResult404_RendersNotFoundEmptyState_EvenWhenProductsReturnData()
@@ -132,8 +107,6 @@ public class StorefrontNotFoundStateTest : BunitContext
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
     }
 
-
-
     [Fact]
     public void ValidStore_RendersChipsAndGrid_AsToday()
     {
@@ -150,11 +123,6 @@ public class StorefrontNotFoundStateTest : BunitContext
         Assert.DoesNotContain("Tienda no encontrada", cut.Markup);
     }
 
-
-
-
-
-
     [Fact]
     public void ProductsResult500_RendersRecoverableErrorState_NotNotFoundOrEmptyState()
     {
@@ -164,25 +132,15 @@ public class StorefrontNotFoundStateTest : BunitContext
         cut.WaitForAssertion(() =>
             Assert.NotNull(cut!.Find("[data-testid='storefront-retry-products']")));
 
-
         Assert.Contains("No se pudieron cargar los productos", cut.Markup);
         Assert.Contains("Reintentar", cut.Markup);
 
-
         Assert.DoesNotContain("Tienda no encontrada", cut.Markup);
         Assert.DoesNotContain("Tienda no encontrada", cut.Markup);
-
-
-
-
         Assert.DoesNotContain("No hay productos disponibles", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='storefront-clear-search']"));
-
         Assert.NotNull(cut.Find("button[data-testid='category-chip-all']"));
     }
-
-
-
 
     [Fact]
     public void ProductsErrorState_RetryButton_ReloadsProductsAndRestoresGrid()
@@ -193,8 +151,6 @@ public class StorefrontNotFoundStateTest : BunitContext
         cut.WaitForAssertion(() =>
             Assert.NotNull(cut!.Find("[data-testid='storefront-retry-products']")));
 
-
-
         SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
         cut.Find("[data-testid='storefront-retry-products']").Click();
 
@@ -202,19 +158,10 @@ public class StorefrontNotFoundStateTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='storefront-retry-products']"));
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
 
-
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             Times.Exactly(2));
     }
-
-
-
-
-
-
-
-
 
     [Fact]
     public void Products404_ThroughRealQueryCachePipeline_RendersNotFoundEmptyState()
@@ -232,7 +179,6 @@ public class StorefrontNotFoundStateTest : BunitContext
             new QueryCacheService(new MemoryCache(new MemoryCacheOptions()), NullLogger<QueryCacheService>.Instance)));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
-
         cut.WaitForAssertion(() => Assert.Contains("Tienda no encontrada", cut!.Markup), TimeSpan.FromSeconds(5));
 
         Assert.Contains("Tienda no encontrada", cut.Markup);
@@ -241,15 +187,10 @@ public class StorefrontNotFoundStateTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid^='category-chip-']"));
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
 
-
-
         apiClient.Verify(
             c => c.PublicGetAsync<PaginatedResponse<StorefrontProductDto>>(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
-
-
 
     [Fact]
     public void ProductsAndCategoriesBoth404_RendersNotFoundEmptyState_WithSingleAttemptEach()
@@ -272,7 +213,6 @@ public class StorefrontNotFoundStateTest : BunitContext
         Assert.Contains("Tienda no encontrada", cut.Markup);
         Assert.Empty(cut.FindAll("article"));
         Assert.Empty(cut.FindAll("[data-testid^='category-chip-']"));
-
 
         apiClient.Verify(
             c => c.PublicGetAsync<PaginatedResponse<StorefrontProductDto>>(It.IsAny<string>(), It.IsAny<CancellationToken>()),

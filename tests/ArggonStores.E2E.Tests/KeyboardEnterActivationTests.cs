@@ -6,14 +6,6 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
-
-
-
 [Trait("Category", "E2E")]
 public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -21,12 +13,6 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
     private const string MilkName = "Leche Entera 1L";
     private const string SkimmedMilkBarcode = "4001234567890";
     private const string SkimmedMilkName = "Leche Descremada 1L";
-
-
-
-
-
-
 
     private const int BurstAttempts = 3;
     private const float BurstAttemptTimeoutMs = 5_000;
@@ -88,10 +74,6 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
             .ToBeVisibleAsync(new() { Timeout = Timeout });
     }
 
-
-
-
-
     [Fact]
     public async Task ScanBurst_WithButtonFocused_CommitsScanWithoutActivatingTheButton()
     {
@@ -109,21 +91,12 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
 
         await ScanBurstForProductAsync(SkimmedMilkBarcode, SkimmedMilkName);
 
-
         await Expect(Page.Locator("#pos-cart li").Filter(new() { HasText = SkimmedMilkName }))
             .ToBeVisibleAsync(new() { Timeout = Timeout });
-
 
         await Expect(milkQuantity)
             .ToHaveValueAsync(milkQuantityBefore.ToString(), new() { Timeout = Timeout });
     }
-
-
-
-
-
-
-
 
 
     [Fact]
@@ -136,10 +109,6 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
         await HardLoadAuthenticatedPageAsync("/inventory/sales-history");
 
         var row = Page.Locator("table tbody tr").First;
-
-
-
-
         await ExpectVisibleOrFailFastOnErrorStateAsync(
             row, "sales-history-load-error", "sales-history-load-failed");
         await row.FocusAsync();
@@ -158,13 +127,10 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
         await SignInViaApiAsync();
         await EnsureAtLeastOneSaleViaApiAsync();
 
-
-
         await Page.SetViewportSizeAsync(390, 844);
         await HardLoadAuthenticatedPageAsync("/inventory/sales-history");
 
         var card = Page.Locator("[role='button']").First;
-
         await ExpectVisibleOrFailFastOnErrorStateAsync(
             card, "sales-history-load-error", "sales-history-load-failed");
         await card.FocusAsync();
@@ -211,14 +177,6 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
     }
 
 
-
-
-
-
-
-
-
-
     [Fact]
     public async Task EnterOnFocusedOrdersRow_OpensOrderDetailModal()
     {
@@ -229,8 +187,6 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
         await HardLoadAuthenticatedPageAsync("/inventory/orders");
 
         var row = Page.Locator("table[data-testid='orders-table-desktop'] tbody tr").First;
-
-
         await ExpectVisibleOrFailFastOnErrorStateAsync(
             row, "orders-load-error", "orders-load-failed");
         await row.FocusAsync();
@@ -249,14 +205,10 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
         await SignInViaApiAsync();
         await EnsureAtLeastOneOrderViaApiAsync();
 
-
-
         await Page.SetViewportSizeAsync(390, 844);
         await HardLoadAuthenticatedPageAsync("/inventory/orders");
 
         var card = Page.Locator("[data-testid^='order-card-']").First;
-
-
         await ExpectVisibleOrFailFastOnErrorStateAsync(
             card, "orders-load-error", "orders-load-failed");
         await card.FocusAsync();
@@ -267,10 +219,6 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
         await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Detalles del pedido" }))
             .ToBeVisibleAsync(new() { Timeout = Timeout });
     }
-
-
-
-
 
     private async Task EnsureAtLeastOneOrderViaApiAsync()
     {
@@ -331,9 +279,6 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
         }
     }
 
-
-
-
     private async Task EnsureAtLeastOneSaleViaApiAsync()
     {
         var accessToken = await LoginForAccessTokenAsync();
@@ -371,9 +316,6 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
                 $"POST /api/sales failed with {(int)saleResponse.StatusCode}: {body}");
         }
     }
-
-
-
 
     private async Task<string> LoginForAccessTokenAsync()
     {
@@ -419,9 +361,6 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
 
     private sealed record LoginResponseDto(string AccessToken, string RefreshToken);
 
-
-
-
     private async Task ScanBurstForProductAsync(string barcode, string productName)
     {
         var cartItem = Page.Locator("#pos-cart li").Filter(new() { HasText = productName });
@@ -440,7 +379,6 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
             }
             catch (PlaywrightException) when (attempt < BurstAttempts)
             {
-
             }
         }
     }

@@ -1,9 +1,5 @@
 namespace ArggonStores.Domain.Exceptions;
 
-
-
-
-
 public sealed class PlatformCatalogConflictException : Exception
 {
     public const string UniqueViolationSqlState = "23505";

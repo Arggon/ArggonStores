@@ -4,11 +4,6 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
 [Trait("Category", "E2E")]
 public sealed class AccessibleNameTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -47,7 +42,6 @@ public sealed class AccessibleNameTests(E2EAppHostFixture fixture) : PlaywrightP
     public async Task InventoryCategoryFilter_HasAccessibleName()
     {
         await ConfigureApiBaseUrlAsync();
-
         await HardLoadAuthenticatedPageAsync("/inventory/products");
 
         var select = Page.Locator("select[aria-label='Filtrar por categoría']");

@@ -302,14 +302,6 @@ public class CashShiftService : ICashShiftService
         var page = Math.Max(query.Page, 1);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
 
-
-
-
-
-
-
-
-
         var settings = await _storeSettingsService.GetAsync(storeId, cancellationToken);
         var storeTimeZone = SaleService.TryResolveTimeZone(settings?.Timezone);
         var (fromUtc, toUtcExclusive) = SaleService.ResolveSalesHistoryBounds(query.From, query.To, storeTimeZone);

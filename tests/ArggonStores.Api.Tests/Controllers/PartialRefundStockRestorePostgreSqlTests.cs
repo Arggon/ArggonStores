@@ -11,11 +11,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
 public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<PartialRefundStockRestorePostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("74920000-0000-0000-0000-000000000001");
@@ -215,13 +210,10 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
         Assert.Equal(1m, await QuantityRestoredAsync(itemA));
         Assert.Equal(0m, await QuantityRestoredAsync(itemB));
 
-
         DateTimeOffset raisedAt2;
         using (var scope = _factory.Services.CreateScope())
         {
             var orders = scope.ServiceProvider.GetRequiredService<IOrderService>();
-
-
             await ReverseAsync(orderId, "8404", PaymentReversal.PartialRefund, "approved", 40m);
             var flagged = await LoadOrderAsync(orderId);
             Assert.True(flagged.NeedsAttention);
@@ -247,7 +239,6 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
         Assert.NotNull(order.StockRestoredAt);
         Assert.Equal(3m, await QuantityRestoredAsync(itemA));
         Assert.Equal(2m, await QuantityRestoredAsync(itemB));
-
         Assert.Equal(stockABeforeFull + 1m, await StockAsync(ProductA));
         Assert.Equal(stockBBeforeFull + 1m, await StockAsync(ProductB));
         var full = await FullRestoreMovementsAsync(orderId);
@@ -266,7 +257,6 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
         var stockAfter = await StockAsync(ProductA);
         var restoredAfter = await QuantityRestoredAsync(itemA);
         var movementsAfter = (await PartialMovementsAsync(orderId)).Count;
-
 
         await ResolveAsync(orderId, raisedAt, [
             new PartialRefundStockRestoreLine { OrderItemId = itemA, Quantity = 2m },
@@ -296,7 +286,6 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
             [new PartialRefundStockRestoreLine { OrderItemId = itemId, Quantity = 1m }],
             expectedReason: OrderAttentionReason.InMediation));
     }
-
 
 
     private async Task<(Guid OrderId, DateTimeOffset RaisedAt, Guid ItemA, Guid ItemB)> SeedPartialRefundOrderAsync(string paymentId)

@@ -4,15 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
     public partial class ForceAttemptCreatedXactId1187 : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -51,7 +44,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     EXECUTE FUNCTION public.platform_subscription_attempt_force_created_xact_id();
                 """);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

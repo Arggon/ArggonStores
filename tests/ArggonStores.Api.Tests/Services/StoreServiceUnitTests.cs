@@ -79,16 +79,11 @@ public class StoreServiceUnitTests
     }
 
 
-
     [Fact]
     public void MerchantAgreementOptions_Published_DefaultsOff()
     {
         Assert.False(new MerchantAgreementOptions().Published);
     }
-
-
-
-
 
     [Theory]
     [InlineData(false)]
@@ -144,7 +139,6 @@ public class StoreServiceUnitTests
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
         Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosed, result.FirstError.Code);
-
         Assert.NotNull(result.FirstError.Metadata);
         Assert.Contains("borradores no vigentes", result.FirstError.Description);
         storeRepository.Verify(r => r.GetBySubdomainAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -154,7 +148,6 @@ public class StoreServiceUnitTests
         settingsRepository.Verify(r => r.AddAsync(It.IsAny<StoreSettings>(), It.IsAny<CancellationToken>()), Times.Never);
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
-
 
 
     [Theory]
@@ -292,9 +285,6 @@ public class StoreServiceUnitTests
         Assert.Equal(description, result.FirstError.Description);
     }
 
-
-
-
     [Fact]
     public async Task Register_DuplicateSubdomain_ReturnsValidationErrorWithCuratedCopy()
     {
@@ -330,7 +320,6 @@ public class StoreServiceUnitTests
     }
 
 
-
     [Fact]
     public async Task Register_Success_NormalizesSubdomainAndCreatesStoreAndOwner()
     {
@@ -363,8 +352,6 @@ public class StoreServiceUnitTests
         passwordHasher.Verify(h => h.Hash("secret123"), Times.Once);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
-
-
 
 
 
@@ -448,7 +435,6 @@ public class StoreServiceUnitTests
     }
 
 
-
     [Fact]
     public async Task Update_WithFooterMessage_ReturnsDtoWithFooterMessage()
     {
@@ -486,10 +472,6 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Update_WithEmptyAddress_Succeeds_AndKeepsExistingAddress()
     {
-
-
-
-
         var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
         var store = new Store(Guid.NewGuid(), "My Store", string.Empty, null, null, null, null, null, null, "mystore", DateTime.UtcNow);
@@ -612,7 +594,6 @@ public class StoreServiceUnitTests
         Assert.False(store.IsActive);
         storeRepository.Verify(r => r.Update(store), Times.Once);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-
         _lastRefreshTokens.Verify(r => r.RevokeAllForStoreUsersAsync(store.Id, It.IsAny<CancellationToken>()), Times.Once);
         _lastActivityChecker.Verify(c => c.Invalidate(store.Id), Times.Once);
     }
@@ -636,7 +617,6 @@ public class StoreServiceUnitTests
         Assert.Equal(2, result.Count);
         Assert.Equal(["Alpha", "Bravo"], result.Select(s => s.Name));
     }
-
 
 
     [Fact]

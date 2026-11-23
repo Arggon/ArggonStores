@@ -3,13 +3,6 @@ using ArggonStores.Web.Helpers;
 
 namespace ArggonStores.Web.Tests.Helpers;
 
-
-
-
-
-
-
-
 public class ProductListAnnouncementTests
 {
     private static readonly Guid FrutasId = Guid.NewGuid();
@@ -31,8 +24,6 @@ public class ProductListAnnouncementTests
             count, term, FrutasId, Categories()));
     }
 
-
-
     [Fact]
     public void ActiveSearch_TakesPrecedenceOverCategoryWording()
     {
@@ -41,8 +32,6 @@ public class ProductListAnnouncementTests
             ProductListAnnouncement.BuildProductListAnnouncement(
                 1, "man", FrutasId, Categories()));
     }
-
-
 
     [Theory]
     [InlineData("  man  ", "Mostrando resultados para 'man' (3).")]
@@ -82,8 +71,6 @@ public class ProductListAnnouncementTests
                 5, "", LacteosId, Categories()));
     }
 
-
-
     [Theory]
     [InlineData(3, "Productos filtrados por categoría (3).")]
     [InlineData(0, "Productos filtrados por categoría (0).")]
@@ -92,11 +79,6 @@ public class ProductListAnnouncementTests
         Assert.Equal(expected, ProductListAnnouncement.BuildProductListAnnouncement(
             count, "", Guid.NewGuid(), Categories()));
     }
-
-
-
-
-
 
     [Fact]
     public void SameNameDistinctIdCategories_ProduceIdenticalText_AcceptedBehavior()

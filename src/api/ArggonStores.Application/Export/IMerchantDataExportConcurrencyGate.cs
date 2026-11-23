@@ -1,9 +1,7 @@
 namespace ArggonStores.Application.Export;
 
-
 public interface IMerchantDataExportConcurrencyGate
 {
-
     bool TryEnter(out IDisposable? lease);
 }
 
@@ -16,7 +14,6 @@ public sealed class MerchantDataExportConcurrencyGate : IMerchantDataExportConcu
         var n = Math.Max(1, options.Value.MaxConcurrentExports);
         _semaphore = new SemaphoreSlim(n, n);
     }
-
 
     internal MerchantDataExportConcurrencyGate(int maxConcurrent)
     {

@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-
-
-
 set -euo pipefail
 BICEP_VERSION="v0.48.1"
-
 BICEP_SHA256="b09ec25a9d376c1f8e33ede6ed22b587f915ad68488d5db77a6f9541748c7f6e"
 files=(infra/email/acs-email.bicep)
 

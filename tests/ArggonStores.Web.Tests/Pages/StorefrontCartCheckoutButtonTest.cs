@@ -5,12 +5,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
 public class StorefrontCartCheckoutButtonTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";

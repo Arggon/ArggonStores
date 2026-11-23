@@ -62,16 +62,12 @@ public class OrderServiceUnitTests
         stockVersionService = new Mock<IStockVersionService>();
         var orderChangedPublisher = new Mock<IOrderChangedPublisher>();
 
-
-
-
         unitOfWork
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
             .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>((operation, ct) => operation(ct));
         inventoryRepository
             .Setup(r => r.TryDeductStockAtomicallyAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<decimal>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
-
         orderRepository
             .Setup(r => r.LockStatusForUpdateAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.PendingPayment);
@@ -144,13 +140,10 @@ public class OrderServiceUnitTests
         orderRepository
             .Setup(r => r.GetWithItemsAndTransactionsAsync(order.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
-
-
         orderRepository
             .Setup(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => order.Status);
     }
-
 
 
     [Fact]
@@ -290,7 +283,6 @@ public class OrderServiceUnitTests
 
         orderChangedPublisher.Verify(p => p.PublishAsync(It.IsAny<Guid?>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
-
 
 
     [Fact]
@@ -440,17 +432,6 @@ public class OrderServiceUnitTests
     }
 
 
-
-
-
-
-
-
-
-
-
-
-
     private static CreateOrderRequest BuildValidOrderRequest() => new()
     {
         CartId = CartId,
@@ -491,8 +472,6 @@ public class OrderServiceUnitTests
         Assert.Equal("PendingPayment", result.Status);
         Assert.Equal(CartId, result.SourceCartId);
 
-
-
         cartRepository.Verify(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()), Times.Exactly(2));
         unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Once);
         orderRepository.Verify(r => r.AddAsync(It.IsAny<EcommerceOrder>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
@@ -519,10 +498,6 @@ public class OrderServiceUnitTests
             .SetupSequence(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new DbUpdateConcurrencyException("The database operation expected to affect 1 row(s), but actually affected 0 row(s)."));
 
-
-
-
-
         await Assert.ThrowsAsync<CartNotFoundException>(() =>
             service.CreateOrderAsync(BuildValidOrderRequest(), StoreId));
 
@@ -533,8 +508,6 @@ public class OrderServiceUnitTests
     public async Task CreateOrder_CartConflictPersistsAfterRetry_ThrowsTypedConflict()
     {
         var service = CreateService(out _, out _, out var inventoryRepository, out _, out var unitOfWork, out var cartRepository, out _, out _);
-
-
 
         cartRepository
             .Setup(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()))
@@ -547,16 +520,12 @@ public class OrderServiceUnitTests
             .ThrowsAsync(new DbUpdateConcurrencyException("The database operation expected to affect 1 row(s), but actually affected 0 row(s)."))
             .ThrowsAsync(new DbUpdateConcurrencyException("The database operation expected to affect 1 row(s), but actually affected 0 row(s)."));
 
-
-
-
         await Assert.ThrowsAsync<CartConcurrencyException>(() =>
             service.CreateOrderAsync(BuildValidOrderRequest(), StoreId));
 
         cartRepository.Verify(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()), Times.Exactly(2));
         unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Once);
     }
-
 
 
     [Fact]
@@ -610,7 +579,6 @@ public class OrderServiceUnitTests
         Assert.Equal("Invalid status transition from Draft to Fulfilled", ex.Message);
         Assert.Equal(EcommerceOrderStatus.Draft, order.Status);
     }
-
 
 
     [Fact]
@@ -718,8 +686,6 @@ public class OrderServiceUnitTests
         var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
         SetupOrder(orderRepository, order);
 
-
-
         orderRepository
             .Setup(r => r.TryClaimStockRestoreAsync(order.Id, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
@@ -790,7 +756,6 @@ public class OrderServiceUnitTests
     }
 
 
-
     [Fact]
     public async Task UpdatePaymentStatus_Paid_BumpsStockVersion()
     {
@@ -822,7 +787,6 @@ public class OrderServiceUnitTests
     }
 
 
-
     [Fact]
     public async Task GetOrderById_OrderFromAnotherStore_ReturnsNull()
     {
@@ -852,7 +816,6 @@ public class OrderServiceUnitTests
         var item = Assert.Single(result.Items);
         Assert.Equal("Milk", item.ProductName);
     }
-
 
 
     private static CreateOrderRequest PickupRequest() => new()
@@ -895,8 +858,6 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task CreateOrder_LastUnitTakenConcurrently_FailsWithoutCreatingOrder()
     {
-
-
         var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out _, out var cartRepository, out _, out _);
         SetupCartWithStock(cartRepository, inventoryRepository, 2m);
         inventoryRepository
@@ -922,7 +883,6 @@ public class OrderServiceUnitTests
 
         Assert.Equal("Paid", result.Status);
         inventoryRepository.Verify(r => r.TryDeductStockAtomicallyAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<decimal>(), It.IsAny<CancellationToken>()), Times.Never);
-
         inventoryRepository.Verify(r => r.GetByStoreProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()), Times.Never);
         saleService.Verify(s => s.CreateSaleFromOrderAsync(order, null, true), Times.Once);
     }
@@ -978,7 +938,6 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task UpdateOrderStatus_CancelLegacyPendingOrder_NoReservation_DoesNotTouchStock()
     {
-
         var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out _, out _, out _, out _);
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         SetupOrder(orderRepository, order);
@@ -1040,11 +999,9 @@ public class OrderServiceUnitTests
         Assert.Equal(0, cancelled);
     }
 
-
     private async Task<(EcommerceOrderDto Result, EcommerceOrder? Saved)> PlaceOrderFromTaxedCartAsync(ITaxPolicy? taxPolicy, string paymentMethod = "Card")
     {
         var (service, _) = CreateServiceWithPublisher(out var orderRepository, out _, out var inventoryRepository, out _, out _, out var cartRepository, out _, out _, taxPolicy);
-
 
         var cart = new EcommerceCart(CartId, StoreId, DateTime.UtcNow, "jane@example.com", 9700m, 2037m, 11737m);
         cart.Items =

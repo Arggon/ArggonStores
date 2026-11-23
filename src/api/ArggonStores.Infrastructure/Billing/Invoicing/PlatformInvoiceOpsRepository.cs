@@ -7,18 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Infrastructure.Billing.Invoicing;
 
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class PlatformInvoiceOpsRepository : IPlatformInvoiceOpsRepository
 {
     private readonly PosDbContext _db;
@@ -148,8 +136,6 @@ public sealed class PlatformInvoiceOpsRepository : IPlatformInvoiceOpsRepository
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedErrorCode);
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
 
-
-
         var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
             $"""
             UPDATE "SubscriptionInvoiceHooks"
@@ -176,8 +162,6 @@ public sealed class PlatformInvoiceOpsRepository : IPlatformInvoiceOpsRepository
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedErrorCode);
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-
-
 
         var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
             $"""

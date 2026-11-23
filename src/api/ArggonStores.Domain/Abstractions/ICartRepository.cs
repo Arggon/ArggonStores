@@ -9,10 +9,6 @@ public interface ICartRepository : IRepository<EcommerceCart>
     Task<List<EcommerceCart>> GetByStoreIdAsync(Guid storeId, CancellationToken cancellationToken = default);
     void RemoveItems(IEnumerable<EcommerceCartItem> items);
     Task AddItemsAsync(IEnumerable<EcommerceCartItem> items, CancellationToken cancellationToken = default);
-
-
-
-
     Task AnonymizeCustomerCartsAsync(Guid customerId, CancellationToken cancellationToken = default);
 
     Task<bool> TryUpdateWithVersionAsync(

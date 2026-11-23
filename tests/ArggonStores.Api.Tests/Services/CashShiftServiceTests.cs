@@ -64,7 +64,6 @@ public class CashShiftServiceTests
     }
 
 
-
     [Fact]
     public async Task StartShift_NegativeOpeningBalance_ReturnsValidationError()
     {
@@ -148,7 +147,6 @@ public class CashShiftServiceTests
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
         Assert.Equal("Ya tenés un turno abierto", result.FirstError.Description);
     }
-
 
 
     [Fact]
@@ -323,7 +321,6 @@ public class CashShiftServiceTests
     }
 
 
-
     [Fact]
     public async Task PayIn_WithNoOpenShift_ThrowsInvalidOperationException()
     {
@@ -399,7 +396,6 @@ public class CashShiftServiceTests
 
         Assert.Equal("El turno fue cerrado o modificado por otra operación", ex.Message);
     }
-
 
 
     [Fact]
@@ -479,7 +475,6 @@ public class CashShiftServiceTests
     }
 
 
-
     [Fact]
     public async Task RecordSale_WithNoOpenShift_ThrowsDomainValidationException()
     {
@@ -494,7 +489,6 @@ public class CashShiftServiceTests
 
         Assert.Equal("No hay turno de caja abierto", ex.Message);
     }
-
 
 
     [Fact]
@@ -585,7 +579,6 @@ public class CashShiftServiceTests
 
         Assert.Equal("No hay turno de caja abierto", ex.Message);
     }
-
 
 
     private static CashShift BuildClosedPendingShift(Guid cashierId, decimal openingBalance = 100m)
@@ -774,7 +767,6 @@ public class CashShiftServiceTests
 
         Assert.Equal("Turno no encontrado", ex.Message);
     }
-
 
 
     [Fact]
@@ -992,7 +984,6 @@ public class CashShiftServiceTests
     }
 
 
-
     [Fact]
     public async Task GetShifts_WithPageZero_ClampsToPageOne()
     {
@@ -1063,11 +1054,6 @@ public class CashShiftServiceTests
         Assert.Equal("Ana", result.Items[0].CashierName);
     }
 
-
-
-
-
-
     [Fact]
     public async Task GetShifts_WithStoreTimezone_PassesStoreLocalDayInstantsToRepository()
     {
@@ -1084,8 +1070,6 @@ public class CashShiftServiceTests
         cashShiftRepository
             .Setup(r => r.GetShiftsByStoreAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
-
-
 
         await service.GetShiftsAsync(storeId, new ShiftQueryParameters
         {
@@ -1136,7 +1120,6 @@ public class CashShiftServiceTests
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
 
 
     [Fact]

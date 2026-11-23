@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddCustomerPasswordReset : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<DateTime>(
@@ -24,7 +22,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 maxLength: 64,
                 nullable: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

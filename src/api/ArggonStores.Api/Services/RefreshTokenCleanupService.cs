@@ -25,12 +25,6 @@ public class RefreshTokenCleanupService : BackgroundService
         _logger = logger;
         _initialDelay = initialDelay ?? DefaultInitialDelay;
         _period = period ?? DefaultPeriod;
-
-
-
-
-
-
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 

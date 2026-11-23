@@ -1,10 +1,5 @@
 namespace ArggonStores.Application.Billing;
 
-
-
-
-
-
 public interface IStoreVolumeSnapshotSource
 {
     Task<StoreVolumeSnapshot> GetTrailingGmvAsync(
@@ -13,13 +8,6 @@ public interface IStoreVolumeSnapshotSource
         int windowDays,
         CancellationToken cancellationToken = default);
 }
-
-
-
-
-
-
-
 
 public sealed record StoreVolumeSnapshot(
     decimal Gmv90Ars,

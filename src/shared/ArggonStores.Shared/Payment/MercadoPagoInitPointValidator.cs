@@ -1,10 +1,5 @@
 namespace ArggonStores.Shared.Payment;
 
-
-
-
-
-
 public static class MercadoPagoInitPointValidator
 {
     private static readonly string[] AllowedHostSuffixes =

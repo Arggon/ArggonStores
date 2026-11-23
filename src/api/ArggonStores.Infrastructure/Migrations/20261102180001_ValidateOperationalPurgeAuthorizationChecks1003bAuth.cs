@@ -4,11 +4,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
     public partial class ValidateOperationalPurgeAuthorizationChecks1003bAuth : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -25,7 +20,6 @@ namespace ArggonStores.Infrastructure.Migrations
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-
         }
     }
 }

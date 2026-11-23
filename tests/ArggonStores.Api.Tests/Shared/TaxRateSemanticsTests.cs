@@ -2,21 +2,8 @@ using ArggonStores.Shared.Products;
 
 namespace ArggonStores.Tests.Shared;
 
-
-
-
-
-
-
-
-
-
 public class TaxRateSemanticsTests
 {
-
-
-
-
     [Fact]
     public void Scale_Constants_MatchThePersistenceAndInputContract()
     {
@@ -78,8 +65,6 @@ public class TaxRateSemanticsTests
 
     [Fact]
     public void IsAtSupportedFractionPrecision_FinerThanTheStoredScale_Rejects() =>
-
-
         Assert.False(TaxRateSemantics.IsAtSupportedFractionPrecision(0.00005m));
 
     [Theory]

@@ -17,12 +17,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class StoresControllerSubdomainFiscalTests
     : IClassFixture<PostgreSqlDatabaseFixture<StoresControllerSubdomainFiscalTests>>, IAsyncLifetime
 {
@@ -58,7 +52,6 @@ public class StoresControllerSubdomainFiscalTests
 
     public async Task InitializeAsync()
     {
-
         _factory = _fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(
             _fixture.ConnectionString,
             new Dictionary<string, string?>
@@ -151,8 +144,6 @@ public class StoresControllerSubdomainFiscalTests
     [Fact]
     public async Task GetBySubdomain_OwnSuspendedStoreStaff_Returns200_NotStatusOracleForOthers()
     {
-
-
         using var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", StoreSuspendedId));
@@ -183,10 +174,8 @@ public class StoresControllerSubdomainFiscalTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
-
         Assert.DoesNotContain("grossIncomeNumber", body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("ivaCondition", body, StringComparison.OrdinalIgnoreCase);
-
         Assert.DoesNotContain(StoreInactiveCuit, body, StringComparison.Ordinal);
         Assert.DoesNotContain(StoreSuspendedCuit, body, StringComparison.Ordinal);
         Assert.DoesNotContain("Store A Fiscal", body, StringComparison.OrdinalIgnoreCase);
@@ -196,8 +185,6 @@ public class StoresControllerSubdomainFiscalTests
         Assert.Equal(StoreBId, store.Id);
         Assert.Equal(StoreBSubdomain, store.Subdomain);
         Assert.False(string.IsNullOrWhiteSpace(store.Name));
-
-
         Assert.Equal(StoreBLegalName, store.LegalName);
         Assert.Equal(StoreBCuit, store.Cuit);
     }
@@ -205,7 +192,6 @@ public class StoresControllerSubdomainFiscalTests
     [Fact]
     public async Task GetBySubdomain_MixedCaseSubdomain_OwnStore_Returns200()
     {
-
         var response = await _storeBStaff.GetAsync($"/api/stores/subdomain/{StoreBSubdomain.ToUpperInvariant()}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -244,8 +230,6 @@ public class StoresControllerSubdomainFiscalTests
         Assert.Equal(StoreBSubdomain, b.Subdomain);
 
         var upperBody = await upper.Content.ReadAsStringAsync();
-
-
         Assert.Contains(StoreBCuit, upperBody, StringComparison.Ordinal);
         Assert.Contains(StoreBLegalName, upperBody, StringComparison.OrdinalIgnoreCase);
     }
@@ -297,8 +281,6 @@ public class StoresControllerSubdomainFiscalTests
         storeSuspended.UpdateFiscalData(StoreSuspendedCuit, "Suspended Fiscal SA", IvaCondition.Monotributo, "IIBB-S", new DateOnly(2018, 6, 1));
 
         ctx.Stores.AddRange(storeA, storeB, storeInactive, storeSuspended);
-
-
 
         ctx.StoreSubscriptions.Add(StoreSubscription.CreateTrial(StoreAId, now, SubscriptionPlan.SeedIds.B0));
         ctx.StoreSubscriptions.Add(StoreSubscription.CreateTrial(StoreBId, now, SubscriptionPlan.SeedIds.B0));

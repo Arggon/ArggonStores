@@ -8,10 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-
-
-
-
 public sealed class BillingSandboxSelfServiceCancel
 {
     private readonly BillingSandboxHarness _harness;
@@ -273,7 +269,6 @@ public sealed class BillingSandboxSelfServiceCancel
             int take,
             CancellationToken cancellationToken = default)
         {
-
             var q = Items.Where(c => c.DueByAt <= nowUtc);
             if (afterId is { } after)
                 q = q.Where(c => c.Id > after);
@@ -334,7 +329,6 @@ public sealed class BillingSandboxSelfServiceCancel
 
 public static class BillingSandboxHarnessSelfServiceCancelExtensions
 {
-
     public static async Task<(
             StoreSubscription Sub,
             PlatformPreapprovalSnapshot Preapproval,
@@ -358,7 +352,6 @@ public static class BillingSandboxHarnessSelfServiceCancelExtensions
                 IdempotencyKey: $"preapproval:{draft.ExternalReference}"),
             ct);
         var snap = harness.PlatformMp.AuthorizePreapproval(created.PreapprovalId);
-
         var sub = BillingSandboxFixtures.ActivePaidWithPreapproval(
             trialStart,
             created.PreapprovalId,

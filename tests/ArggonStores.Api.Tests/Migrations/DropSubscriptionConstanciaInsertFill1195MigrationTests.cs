@@ -9,16 +9,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
-
-
-
-
-
 public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLifetime
 {
     private const string DatabaseName = "drop_subscription_constancia_insert_fill_1195_tests";
@@ -71,9 +61,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
         }
     }
 
-
-
-
     [Fact]
     public void DropMigration_SortsAfterPriorTipAndReleaseHead()
     {
@@ -89,9 +76,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
         Assert.True(string.CompareOrdinal(ids[drop], PriorTipMigration) > 0);
         Assert.True(string.CompareOrdinal(ids[drop], ReleaseHeadMigration) > 0);
     }
-
-
-
 
     [Fact]
     public async Task AtTip_FillIsGone_AndRetentionContractIsUntouched()
@@ -124,8 +108,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
             """));
     }
 
-
-
     [Fact]
     public async Task AfterDrop_InsertWithoutRetainUntil_FailsNotNull23502()
     {
@@ -138,15 +120,10 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
         Assert.Equal(PostgresErrorCodes.NotNullViolation, ex.SqlState);
         Assert.Contains("RetainUntil", ex.MessageText);
 
-
         Assert.Equal(0L, await ScalarAsync<long>(connection, $"""
             SELECT count(*) FROM "SubscriptionConstancias" WHERE "Id" = '{id:D}'
             """));
     }
-
-
-
-
 
     [Fact]
     public async Task Down_IsIsolated_RestoresRetainUntilOnlyFill()
@@ -161,7 +138,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
 
             var cancellationRequestId = await SeedCancellationRequestAsync();
             var id = Guid.NewGuid();
-
             var created = DateTime.Parse("2026-11-04T02:30:00Z").ToUniversalTime();
             var expectedRetainUntil = SubscriptionConstancia.ComputeDefaultRetainUntil(created);
 
@@ -173,7 +149,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
             Assert.True(row.EffectiveAtIsNull);
             Assert.False(row.LegalHold);
         }
-
 
         await MigrateToHeadAsync();
         await using (var connection = await OpenAsync())
@@ -189,12 +164,9 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
         }
     }
 
-
-
     [Fact]
     public async Task Rerun_Up_IsIdempotent_WithAndWithoutTheFillPresent()
     {
-
         await MigrateToAsync(PriorTipMigration);
         await using (var connection = await OpenAsync())
         {
@@ -208,7 +180,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
             Assert.False(await TriggerExistsAsync(connection));
             Assert.False(await FunctionExistsAsync(connection));
             Assert.True(await HistoryHasAsync(connection, DropMigrationId));
-
 
             await DeleteDropHistoryAsync(connection);
         }
@@ -273,7 +244,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
         await context.SaveChangesAsync();
         return request.Id;
     }
-
 
     private Task InsertAppShapedAsync(
         NpgsqlConnection connection,
@@ -367,7 +337,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
             SELECT EXISTS (SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '{migrationId}')
             """);
 
-
     private static Task<bool> TriggerExistsAsync(NpgsqlConnection connection) =>
         ScalarAsync<bool>(connection, $"""
             SELECT EXISTS (
@@ -384,8 +353,6 @@ public class DropSubscriptionConstanciaInsertFill1195MigrationTests : IAsyncLife
 
     private static Task<bool> FunctionExistsAsync(NpgsqlConnection connection) =>
         ScalarAsync<bool>(connection, $"SELECT to_regprocedure('public.{FunctionName}()') IS NOT NULL");
-
-
 
     private static Task<bool> FunctionIsRetainUntilOnlyAsync(NpgsqlConnection connection) =>
         ScalarAsync<bool>(connection, $"""

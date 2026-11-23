@@ -1,6 +1,5 @@
 namespace ArggonStores.Tests.Build;
 
-
 public class MercadoPagoReconcileArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -24,7 +23,6 @@ public class MercadoPagoReconcileArchitectureTests
         var text = File.ReadAllText(path);
         Assert.Contains("mp-order-reconcile-candidate-sweep", text, StringComparison.Ordinal);
         Assert.DoesNotContain("IgnoreQueryFilters", text, StringComparison.Ordinal);
-
         Assert.DoesNotContain("UpdatePaymentStatusAsync", text, StringComparison.Ordinal);
     }
 

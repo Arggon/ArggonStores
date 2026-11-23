@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-
-
-
-
-
 set -u
 cmd="${1:?start|stop}"; dir="${2:?output dir}"
 mkdir -p "$dir"

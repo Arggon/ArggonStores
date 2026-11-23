@@ -7,13 +7,6 @@ public interface ICategoryRepository : IRepository<Category>
     Task<List<Category>> GetWithChildrenAsync(CancellationToken cancellationToken = default);
     Task<List<Category>> GetAllWithParentNameAsync(CancellationToken cancellationToken = default);
 
-
-
-
-
-
-
-
     Task<bool> ExistsWithNameAsync(
         string name,
         Guid? parentCategoryId,

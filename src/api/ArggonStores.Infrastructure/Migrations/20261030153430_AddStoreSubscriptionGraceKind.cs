@@ -4,16 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
     public partial class AddStoreSubscriptionGraceKind : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -24,7 +16,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 type: "integer",
                 nullable: true);
 
-
             migrationBuilder.Sql(
                 """
                 UPDATE "StoreSubscriptions"
@@ -33,7 +24,6 @@ namespace ArggonStores.Infrastructure.Migrations
                   AND "GraceStartedAt" = "TrialEndsAt"
                   AND "GraceKind" IS NULL;
                 """);
-
 
             migrationBuilder.Sql(
                 """
@@ -45,7 +35,6 @@ namespace ArggonStores.Infrastructure.Migrations
                   AND "GraceKind" IS NULL;
                 """);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

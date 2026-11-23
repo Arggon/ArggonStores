@@ -2,10 +2,6 @@ using ArggonStores.Shared.Customers;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
 public interface IPosCustomerState
 {
     StoreCustomerLookupDto? Selected { get; }

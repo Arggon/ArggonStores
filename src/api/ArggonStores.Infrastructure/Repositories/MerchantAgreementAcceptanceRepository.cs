@@ -22,8 +22,6 @@ public sealed class MerchantAgreementAcceptanceRepository : IMerchantAgreementAc
         Guid storeId,
         CancellationToken cancellationToken = default)
     {
-
-
         var rows = await _context.MerchantAgreementAcceptances.AsNoTracking()
             .Where(a => a.StoreId == storeId)
             .OrderByDescending(a => a.AcceptedAtUtc)

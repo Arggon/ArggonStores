@@ -6,9 +6,6 @@ namespace ArggonStores.Application.Dashboard;
 
 public class DashboardService : IDashboardService
 {
-
-
-
     private const int TurnoverWindowDays = 30;
 
     private readonly IDashboardRepository _dashboardRepository;
@@ -67,18 +64,8 @@ public class DashboardService : IDashboardService
         };
     }
 
-
-
-
-
-
-
-
-
     internal Task<DashboardTurnoverPeriodsUtc> ComputeTurnoverPeriodsAsync(Guid? storeId, CancellationToken cancellationToken)
         => ComputeTurnoverPeriodsAsync(storeId, DateTime.UtcNow, cancellationToken);
-
-
 
     internal async Task<DashboardTurnoverPeriodsUtc> ComputeTurnoverPeriodsAsync(Guid? storeId, DateTime nowUtc, CancellationToken cancellationToken)
     {
@@ -111,8 +98,6 @@ public class DashboardService : IDashboardService
     private static DateTime ConvertLocalMidnightToUtc(DateTime localDate, TimeZoneInfo storeTimeZone)
     {
         var unspecified = DateTime.SpecifyKind(localDate, DateTimeKind.Unspecified);
-
-
         return storeTimeZone.IsInvalidTime(unspecified)
             ? unspecified - storeTimeZone.GetUtcOffset(unspecified)
             : TimeZoneInfo.ConvertTimeToUtc(unspecified, storeTimeZone);

@@ -3,16 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
 [Collection(nameof(CultureSensitiveCollection))]
 public class CloseShiftScreenCultureTest : BunitContext
 {
@@ -108,8 +98,6 @@ public class CloseShiftScreenCultureTest : BunitContext
         await TestCultureScope.RunAsync("es-AR", async () =>
         {
             var cut = await RenderAndShowAsync();
-
-
 
             cut.Find("input[type='number']").Input("1,5");
             Submit(cut);

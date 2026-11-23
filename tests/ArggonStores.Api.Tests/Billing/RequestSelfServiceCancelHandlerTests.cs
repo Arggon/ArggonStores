@@ -469,7 +469,6 @@ public class RequestSelfServiceCancelHandlerTests
 
         var fakeMp = new ArggonStores.Tests.Billing.Sandbox.FakePlatformMercadoPagoClient();
 
-
         SubscriptionCancellationRequest? saved = null;
         var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
         cancelRepo
@@ -524,7 +523,6 @@ public class RequestSelfServiceCancelHandlerTests
     [Fact]
     public async Task Handle_MpGetInvalidNullSnapshot_KeepsPending_NoFinalize()
     {
-
         var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
         var time = new FakeTime(now);
         var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
@@ -706,7 +704,6 @@ public class RequestSelfServiceCancelHandlerTests
     [Fact]
     public async Task Handle_MpAlreadyCancelledIdMismatch_DoesNotFinalize()
     {
-
         var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
         var time = new FakeTime(now);
         var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
@@ -838,7 +835,6 @@ public class RequestSelfServiceCancelHandlerTests
                 calls++;
                 if (calls >= 2)
                 {
-
                     SetSubscriptionProp(sub, nameof(StoreSubscription.Status), SubscriptionStatus.Cancelled);
                     SetSubscriptionProp(sub, nameof(StoreSubscription.CancelReason), SubscriptionCancelReasons.Arrepentimiento);
                     SetSubscriptionProp(sub, nameof(StoreSubscription.CancelledAt), now);
@@ -996,7 +992,6 @@ public class RequestSelfServiceCancelHandlerTests
             "La decisión sobre el reintegro",
             savedConstancia.ContentBody,
             StringComparison.Ordinal);
-
         Assert.Contains("03/11/2026 15:45", savedConstancia.ContentBody, StringComparison.Ordinal);
         Assert.Contains("| Trámite efectivizado | 03/11/2026 15:45 (hora Argentina) |", savedConstancia.ContentBody, StringComparison.Ordinal);
         Assert.DoesNotContain("Pendiente de resolución", savedConstancia.ContentBody, StringComparison.Ordinal);

@@ -144,7 +144,6 @@ public class StoreAccessEvaluatorTests
     [Fact]
     public void T_eval_8_PastDue_InsideReadOnlyFromDay_Full()
     {
-
         var start = Utc(2026, 1, 1);
         var view = StoreSubscriptionView.FromRaw(
             SubscriptionStatus.PastDue,
@@ -174,7 +173,6 @@ public class StoreAccessEvaluatorTests
     [Fact]
     public void T_eval_10_PastDue_AtOrAfterSuspendFromDay_BillingSupportExportOnly()
     {
-
         var start = Utc(2026, 1, 1);
         var view = StoreSubscriptionView.FromRaw(
             SubscriptionStatus.PastDue,

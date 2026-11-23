@@ -3,16 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
 [Collection(nameof(CultureSensitiveCollection))]
 public class CashMovementModalCultureTest : BunitContext
 {
@@ -105,8 +95,6 @@ public class CashMovementModalCultureTest : BunitContext
         {
             var cut = RenderAndShow("payin");
 
-
-
             cut.Find("input[type='number']").Input("1,5");
             Submit(cut, "payin");
 
@@ -116,8 +104,6 @@ public class CashMovementModalCultureTest : BunitContext
             var input = cut.Find("input[type='number']");
             Assert.Equal("true", input.GetAttribute("aria-invalid"));
             Assert.Contains("monto válido", cut.Find("[data-testid='cash-movement-amount-error']").TextContent);
-
-
             var error = cut.Find("[data-testid='cash-movement-amount-error']");
             Assert.Equal("alert", error.GetAttribute("role"));
             Assert.Equal(input.GetAttribute("aria-describedby"), error.GetAttribute("id"));

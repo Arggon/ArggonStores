@@ -11,16 +11,8 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
 public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDatabaseFixture<StoresControllerAuthorizationTests>>, IAsyncLifetime
 {
-
     private static readonly Guid _activeStoreId = Guid.Parse("91111111-1111-1111-1111-111111111111");
     private static readonly Guid _inactiveStoreId = Guid.Parse("92222222-2222-2222-2222-222222222222");
 
@@ -52,8 +44,6 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
 
         await _fixture.ResetDatabaseAsync();
         await SeedTestDataAsync();
-
-
 
         _cashierClient.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken("Cashier", _activeStoreId));
@@ -95,11 +85,8 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
         Assert.NotNull(stores);
         var store = Assert.Single(stores);
         Assert.Equal(_activeStoreId, store.Id);
-
         Assert.DoesNotContain(stores, s => s.Id == _inactiveStoreId);
     }
-
-
 
     [Fact]
     public async Task GetAll_WithManagerOfInactiveStoreB_Returns401()
@@ -124,9 +111,6 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
 
         var response = await client.GetAsync("/api/stores");
 
-
-
-
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
@@ -139,10 +123,6 @@ public class StoresControllerAuthorizationTests : IClassFixture<PostgreSqlDataba
             new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", Guid.NewGuid()));
 
         var response = await client.GetAsync("/api/stores");
-
-
-
-
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }

@@ -2,12 +2,6 @@ using ArggonStores.Application.Sales;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
-
 public class SaleServiceSalesHistoryBoundsUnitTests
 {
     private static readonly TimeZoneInfo BuenosAires =
@@ -16,9 +10,6 @@ public class SaleServiceSalesHistoryBoundsUnitTests
     [Fact]
     public void ResolveSalesHistoryBounds_UtcMinus3Store_LateEveningLocalSaleStaysUnderItsLocalDay()
     {
-
-
-
         var fromDate = new DateTime(2026, 2, 3);
         var toDate = new DateTime(2026, 3, 5);
         var saleCreatedAtUtc = new DateTime(2026, 3, 6, 2, 30, 0, DateTimeKind.Utc);
@@ -34,9 +25,6 @@ public class SaleServiceSalesHistoryBoundsUnitTests
     [Fact]
     public void ResolveSalesHistoryBounds_UtcMinus3Store_LocalMidnightBoundary_IncludedInItsOwnDayOnly()
     {
-
-
-
         var saleCreatedAtUtc = new DateTime(2026, 3, 5, 3, 0, 0, DateTimeKind.Utc);
 
         var (dayFrom, dayTo) = SaleService.ResolveSalesHistoryBounds(

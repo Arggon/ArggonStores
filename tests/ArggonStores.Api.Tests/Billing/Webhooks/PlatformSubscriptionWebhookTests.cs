@@ -15,12 +15,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ArggonStores.Tests.Billing.Webhooks;
 
-
-
-
-
-
-
 public class PlatformSubscriptionWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<PlatformSubscriptionWebhookTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("9733b001-0000-4000-8000-000000000001");
@@ -126,7 +120,6 @@ public class PlatformSubscriptionWebhookTests : IClassFixture<PostgreSqlDatabase
     public async Task T_wh_4_ExternalReference_PreapprovalMismatch_NoCrossTenantActivate()
     {
         var pre = await SeedActiveWithPreapprovalAsync();
-
         var foreign = await _fakeMp.CreatePreapprovalAsync(new PlatformPreapprovalCreateRequest(
             $"store:{Guid.NewGuid()}", 19999m, "ARS", "x", null, null, "idem-x"));
         var pay = _fakeMp.SeedApprovedPayment(foreign.PreapprovalId);
@@ -180,7 +173,6 @@ public class PlatformSubscriptionWebhookTests : IClassFixture<PostgreSqlDatabase
             Assert.Equal(0, await db.SubscriptionInvoiceHooks.CountAsync());
         }
 
-
         DateTime? firstGrace;
         await using (var db = _fixture.CreateContext())
             firstGrace = (await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId)).GraceStartedAt;
@@ -223,9 +215,6 @@ public class PlatformSubscriptionWebhookTests : IClassFixture<PostgreSqlDatabase
         using var client = _factory.CreateClient();
         Assert.Equal(HttpStatusCode.OK,
             (await PostWebhookAsync(client, "subscription_authorized_payment", pay.Id, PlatformSecret)).StatusCode);
-
-
-
 
         Assert.Equal(HttpStatusCode.OK,
             (await PostWebhookAsync(client, "subscription_authorized_payment", pay.Id, PlatformSecret)).StatusCode);
@@ -292,7 +281,6 @@ public class PlatformSubscriptionWebhookTests : IClassFixture<PostgreSqlDatabase
     public async Task T_wh_11_CurrencyNotArs_Or_NotApproved_NoStatusChange()
     {
         var pre = await SeedActiveWithPreapprovalAsync();
-
         var scheduled = _fakeMp.SeedScheduledPayment(pre);
 
         using var client = _factory.CreateClient();

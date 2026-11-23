@@ -7,12 +7,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
-
 [RequiresUnmigratedDatabase]
 public sealed class ConstanciaDecidedNullable745MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<ConstanciaDecidedNullable745MigrationTests>>
@@ -31,7 +25,6 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
         await using var context = _fixture.CreateContext();
         var migrator = context.GetService<IMigrator>();
 
-
         await context.Database.EnsureDeletedAsync();
         await migrator.MigrateAsync(Before745);
 
@@ -45,9 +38,6 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
         var bajaWithPendingId = Guid.NewGuid();
         var decidedV2Id = Guid.NewGuid();
 
-
-
-
         await using (var conn = new NpgsqlConnection(_fixture.ConnectionString))
         {
             await conn.OpenAsync();
@@ -59,8 +49,6 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
                 await InsertConstanciaAsync(conn, pendingId, subPending, "Arrepentimiento", "TRAMITE-PENDING", requested);
                 await InsertConstanciaAsync(conn, immediateId, subDecided, "Arrepentimiento", "TRAMITE-DECIDED", requested);
                 await InsertConstanciaAsync(conn, bajaId, subBaja, "Baja", "TRAMITE-BAJA", requested);
-
-
                 await InsertConstanciaAsync(conn, bajaWithPendingId, subPending, "Baja", "TRAMITE-BAJA-PENDING", requested);
                 await InsertConstanciaAsync(conn, decidedV2Id, subPending, "Arrepentimiento", "TRAMITE-V2", requested, version: 2);
             }
@@ -70,22 +58,14 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
             }
         }
 
-
         await context.Database.MigrateAsync();
 
         Assert.True(await IsNullableAsync("DecidedAt"));
         Assert.True(await IsNullableAsync("EffectiveAt"));
 
-
-
-
-
-
-
         var fillArtifacts = await FillArtifactCountAsync();
         Assert.Equal(0L, fillArtifacts.Trigger);
         Assert.Equal(0L, fillArtifacts.Function);
-
 
         Assert.Equal("O", await TriggerEnabledAsync("trg_subscription_constancia_retention_freeze"));
 
@@ -109,15 +89,12 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
         Assert.Equal(requested, decidedV2.DecidedAt);
         Assert.Equal(requested, decidedV2.EffectiveAt);
 
-
         await migrator.MigrateAsync(Before745);
         Assert.False(await IsNullableAsync("DecidedAt"));
         Assert.False(await IsNullableAsync("EffectiveAt"));
         var restored = await GetDecisionAsync(pendingId);
         Assert.Equal(requested, restored.DecidedAt);
         Assert.Equal(requested, restored.EffectiveAt);
-
-
 
         var afterDown = await ProbeInsertFillAsync(expectedLeap: false);
         Assert.Equal(requested, afterDown.DecidedAt);

@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddCashShiftReconciliation : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<DateTime>(
@@ -49,7 +47,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 nullable: false,
                 defaultValue: 0);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

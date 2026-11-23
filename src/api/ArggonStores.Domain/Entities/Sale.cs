@@ -49,18 +49,12 @@ public class Sale
         PaymentMethod = paymentMethod ?? PaymentMethod.Cash;
     }
 
-
     public const string OrderIdUniqueIndexName = "IX_Sales_OrderId";
-
 
     public const string ExternalIdUniqueIndexName = "IX_Sales_ExternalId";
 
     public Guid Id { get; private set; }
     public Guid? StoreId { get; private set; }
-
-
-
-
 
     public Guid? OrderId { get; private set; }
     public Guid ExternalId { get; private set; }
@@ -76,11 +70,6 @@ public class Sale
     public DateTime CreatedAt { get; private set; }
     public string? Source { get; private set; }
     public PaymentMethod PaymentMethod { get; private set; }
-
-
-
-
-
     public Guid? CustomerId { get; private set; }
     public string? CustomerName { get; private set; }
     public string? CustomerDocument { get; private set; }

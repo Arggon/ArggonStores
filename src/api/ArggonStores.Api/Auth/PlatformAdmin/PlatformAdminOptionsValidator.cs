@@ -3,12 +3,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
-
-
-
-
-
-
 public sealed class PlatformAdminOptionsValidator : IValidateOptions<PlatformAdminOptions>
 {
     public static readonly string[] ForbiddenAuthoritySegments =
@@ -40,7 +34,6 @@ public sealed class PlatformAdminOptionsValidator : IValidateOptions<PlatformAdm
 
         if (!string.IsNullOrWhiteSpace(options.Authority) && IsMultiTenantAuthority(options.Authority))
         {
-
             if (failures.Count == 0)
             {
                 failures.Add(
@@ -67,7 +60,6 @@ public sealed class PlatformAdminOptionsValidator : IValidateOptions<PlatformAdm
 
             if (string.IsNullOrWhiteSpace(authority))
                 failures.Add("PlatformAdmin:Authority could not be resolved when PlatformAdmin:Enabled is true (F12).");
-
 
             if (!IsDevOrTestEnvironment() && string.IsNullOrWhiteSpace(options.AuthenticationContext))
             {

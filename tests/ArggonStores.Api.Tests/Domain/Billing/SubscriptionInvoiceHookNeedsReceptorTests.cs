@@ -6,7 +6,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Tests.Domain.Billing;
 
-
 public class SubscriptionInvoiceHookNeedsReceptorTests
 {
     private static readonly Guid StoreId = Guid.Parse("974d0001-0000-4000-8000-000000000001");
@@ -76,8 +75,6 @@ public class SubscriptionInvoiceHookNeedsReceptorTests
     [Fact]
     public void ReceptorMissing_IsNotAFailedTerminalCodeOnThisPath()
     {
-
-
         var hook = Pending();
         hook.MarkNeedsReceptor(PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing, Now);
         Assert.NotEqual(SubscriptionInvoiceHookStatus.Failed, hook.Status);

@@ -8,16 +8,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
 public class StorefrontWeightModalTest : BunitContext
 {
     public StorefrontWeightModalTest()
@@ -55,8 +45,6 @@ public class StorefrontWeightModalTest : BunitContext
     [Fact]
     public void WithTaxesEnabled_PriceAndSubtotal_IncludeIva()
     {
-
-
         var cut = RenderModal(maxWeight: 5m, price: 10m, taxesEnabled: true, taxRate: 0.21m);
 
         Assert.Contains("$12,10/kg", cut.Markup);
@@ -92,12 +80,6 @@ public class StorefrontWeightModalTest : BunitContext
         Assert.Equal(1.5m, confirmed);
     }
 
-
-
-
-
-
-
     [Fact]
     public void OverStockConfirm_ShowsValidation_AndDoesNotAdd()
     {
@@ -129,7 +111,6 @@ public class StorefrontWeightModalTest : BunitContext
     }
 
 
-
     [Fact]
     public void Shown_RendersDialogSemantics_WithProductNameAsTitle()
     {
@@ -157,12 +138,6 @@ public class StorefrontWeightModalTest : BunitContext
         module.VerifyInvoke("deactivateDialog");
     }
 
-
-
-
-
-
-
     [Fact]
     public async Task Escape_FromDocumentListener_Cancels_WithoutConfirming()
     {
@@ -187,12 +162,6 @@ public class StorefrontWeightModalTest : BunitContext
 
         Assert.True(cancelled);
     }
-
-
-
-
-
-
 
     [Fact]
     public void PanelClick_DoesNotCancel()
@@ -239,10 +208,6 @@ public class StorefrontWeightModalTest : BunitContext
     [Fact]
     public void Footer_WrapsInsteadOfFixedColumns_AndKeepsTabOrder()
     {
-
-
-
-
         var cut = RenderModal();
 
         var row = cut.Find("[data-testid='storefront-weight-modal-subtotal-row']");

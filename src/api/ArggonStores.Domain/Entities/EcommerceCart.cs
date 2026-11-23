@@ -31,8 +31,6 @@ public class EcommerceCart : ITenantScoped
 
     public Guid Id { get; private set; }
 
-
-
     public Guid StoreId { get; private set; }
     public string? CustomerEmail { get; private set; }
     public decimal SubTotal { get; private set; }

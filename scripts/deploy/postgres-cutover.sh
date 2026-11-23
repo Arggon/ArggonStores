@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-
-
-
-
-
-
-
-
-
 set -euo pipefail
 
 : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"

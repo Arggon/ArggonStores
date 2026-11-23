@@ -1,45 +1,28 @@
 
-
-
-
 const KNOWN_VENDOR_IDS = [0x0416, 0x0483, 0x04b8, 0x067b, 0x0fe6, 0x1504, 0x1fc9];
-
 
 const ESC = 0x1B;
 const GS = 0x1D;
 
 let cachedDevice = null;
 
-
-
-
-
-
-
-
-
 export const CODE_PAGE_PC858 = 19;
-
 
 const PC858_HIGH =
   'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈ€ÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´\u00AD±‗¾¶§÷¸°¨·¹³²■\u00A0';
 
 const PC858_ENCODE = new Map(Array.from(PC858_HIGH, (ch, i) => [ch, 0x80 + i]));
 
-
 const ASCII_FALLBACKS = new Map([
   ['\u2018', "'"], ['\u2019', "'"], ['\u201C', '"'], ['\u201D', '"'],
   ['\u2013', '-'], ['\u2014', '-'], ['\u2026', '...'],
 ]);
-
 
 function mapChar(ch) {
   const cp = ch.codePointAt(0);
   if (cp < 0x80 || PC858_ENCODE.has(ch)) return ch;
   const mapped = ASCII_FALLBACKS.get(ch);
   if (mapped !== undefined) return mapped;
-
-
   const base = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (base && base !== ch) return Array.from(base, mapChar).join('');
   return '?';
@@ -48,11 +31,6 @@ function mapChar(ch) {
 const graphemeSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
   ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
   : null;
-
-
-
-
-
 
 function graphemes(text) {
   if (graphemeSegmenter) return Array.from(graphemeSegmenter.segment(text), (s) => s.segment);
@@ -69,31 +47,17 @@ function graphemes(text) {
   return out;
 }
 
-
-
-
-
-
-
-
 export function toPrintable(text) {
   let out = '';
   for (const g of graphemes(String(text).normalize('NFC'))) {
     if (/^[\x00-\x7F]+$/.test(g)) { out += g; continue; }
     const cps = Array.from(g);
     if (cps.length === 1) { out += mapChar(g); continue; }
-
     const base = Array.from(g.normalize('NFD').replace(/\p{M}/gu, ''));
     out += base.length === 1 && !/\p{Extended_Pictographic}/u.test(base[0]) ? mapChar(base[0]) : '?';
   }
   return out;
 }
-
-
-
-
-
-
 
 export function encodeCp858(text) {
   return Uint8Array.from(toPrintable(text), (ch) => {
@@ -147,7 +111,6 @@ function buildCashDrawer() {
 }
 
 function buildBarcode(code) {
-
   const data = textEncoder().encode(code);
   const buf = new Uint8Array(4 + data.length);
   buf[0] = GS;
@@ -157,7 +120,6 @@ function buildBarcode(code) {
   buf.set(data, 4);
   return buf;
 }
-
 
 function formatLine(left, right, width = 48) {
   const r = toPrintable(String(right).trim());
@@ -179,7 +141,6 @@ function formatItemLine(name, qty, total, width = 48) {
   if ((left + right).length <= width - 2) {
     return left + ' '.repeat(width - left.length - right.length) + right;
   }
-
   const avail = width - right.length - qty.toString().length - 3;
   const truncated = name.length > avail ? name.substring(0, avail) + '..' : name;
   const line = `${qty} ${truncated}` + ' '.repeat(Math.max(0, width - `${qty} ${truncated}`.length - right.length)) + right;
@@ -191,18 +152,12 @@ function formatQty(value) {
   return s.includes('.') ? s.replace(/\.?0+$/, '') : s;
 }
 
-
-
-
-
-
 export function buildReceiptCommands(data) {
   const chunks = [];
 
   chunks.push(buildInit());
   chunks.push(buildCodePage());
   chunks.push(buildCashDrawer());
-
 
   chunks.push(buildCenter());
   chunks.push(buildDoubleHeight(true));
@@ -214,18 +169,15 @@ export function buildReceiptCommands(data) {
   if (data.nonFiscalLegend) chunks.push(buildText(data.nonFiscalLegend));
   chunks.push(buildSeparator('='));
 
-
   chunks.push(buildLeft());
   chunks.push(buildText(`Recibo: ${data.receiptNumber || ''}`));
   chunks.push(buildText(`Fecha: ${data.date || ''}`));
   chunks.push(buildText(`Cajero: ${data.cashierName || ''}`));
   chunks.push(buildSeparator('-'));
 
-
   chunks.push(buildBold(true));
   chunks.push(buildText('  Cant  Producto                 Total'));
   chunks.push(buildBold(false));
-
 
   if (data.items) {
     for (const item of data.items) {
@@ -242,7 +194,6 @@ export function buildReceiptCommands(data) {
   chunks.push(buildBold(false));
   chunks.push(buildSeparator('-'));
 
-
   chunks.push(buildText(`Metodo: ${data.paymentMethodLabel || data.paymentMethod || ''}`));
   if (!data.paymentMethod || data.paymentMethod.toLowerCase() === 'cash') {
     chunks.push(buildText(formatLine('Efectivo:', `$${data.cashTendered || '0.00'}`)));
@@ -251,19 +202,15 @@ export function buildReceiptCommands(data) {
 
   chunks.push(buildSeparator('='));
 
-
   if (data.receiptNumber) {
     chunks.push(buildBarcode(data.receiptNumber));
     chunks.push(buildText(' '));
   }
 
-
   chunks.push(buildCenter());
   chunks.push(buildText(data.footerMessage || '¡Gracias por tu compra!'));
 
-
   chunks.push(buildCut());
-
 
   const totalLen = chunks.reduce((sum, c) => sum + c.length, 0);
   const result = new Uint8Array(totalLen);
@@ -274,10 +221,6 @@ export function buildReceiptCommands(data) {
   }
   return result;
 }
-
-
-
-
 
 export async function discoverPrinter() {
   if (!navigator.usb) {
@@ -298,11 +241,6 @@ export async function discoverPrinter() {
   }
 }
 
-
-
-
-
-
 export async function printReceipt(device, receiptData) {
   if (!device) throw new Error('No hay impresora conectada');
 
@@ -317,7 +255,6 @@ export async function printReceipt(device, receiptData) {
 
     const endpoint = getWriteEndpoint(device);
     if (!endpoint) throw new Error('No se encontró endpoint de escritura');
-
 
     const maxPacket = 64;
     for (let i = 0; i < commands.length; i += maxPacket) {
@@ -340,10 +277,6 @@ function getWriteEndpoint(device) {
   }
   return null;
 }
-
-
-
-
 
 export function isWebUsbSupported() {
   return !!navigator.usb;

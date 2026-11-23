@@ -4,16 +4,6 @@ using Microsoft.JSInterop;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
-
-
 public sealed class SessionHint : ISessionHint
 {
     private readonly IJSRuntime _jsRuntime;
@@ -36,7 +26,6 @@ public sealed class SessionHint : ISessionHint
         }
         catch (Exception ex)
         {
-
             _logger.LogWarning(ex, "Could not read the customer session hint; attempting the refresh exchange.");
             return true;
         }

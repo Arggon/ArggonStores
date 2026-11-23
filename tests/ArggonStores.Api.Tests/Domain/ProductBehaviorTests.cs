@@ -43,7 +43,6 @@ public class ProductBehaviorTests
     }
 
 
-
     [Theory]
     [InlineData(-0.1)]
     [InlineData(1.01)]

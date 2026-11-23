@@ -13,15 +13,8 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing;
 
-
-
-
-
-
 public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
 {
-
-
     private static readonly TimeSpan ExpectedSdkHttpTimeout = TimeSpan.FromSeconds(30);
 
     private readonly PlatformMercadoPagoOptions _options;
@@ -46,10 +39,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             createPreapproval: null)
     {
     }
-
-
-
-
 
     internal PlatformMercadoPagoClient(
         IOptions<PlatformMercadoPagoOptions> options,
@@ -94,7 +83,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             Reason = request.Reason,
             PayerEmail = string.IsNullOrWhiteSpace(request.PayerEmail) ? null : request.PayerEmail.Trim(),
             BackUrl = string.IsNullOrWhiteSpace(request.BackUrl) ? null : request.BackUrl.Trim(),
-
             Status = "pending",
             AutoRecurring = new PreApprovalAutoRecurringCreateRequest
             {
@@ -104,7 +92,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 FrequencyType = "months",
             },
         };
-
 
         var requestOptions = BuildCreateRequestOptions(token, request.IdempotencyKey);
 
@@ -132,7 +119,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
         catch (MercadoPagoApiException ex)
         {
-
             LogCreateFailure(ex, request, includeException: false);
             throw new PlatformMercadoPagoRequestException(
                 "Mercado Pago rejected the preapproval create.",
@@ -151,10 +137,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             throw fault;
         }
     }
-
-
-
-
 
     internal static RequestOptions BuildCreateRequestOptions(string accessToken, string idempotencyKey)
     {
@@ -183,8 +165,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             }
             catch (NullReferenceException)
             {
-
-
                 snap = null;
             }
             catch (Exception ex)
@@ -196,7 +176,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                     preapprovalId.Trim().Length);
                 throw fault!;
             }
-
 
             if (snap is null || string.IsNullOrEmpty(snap.Id))
             {
@@ -265,8 +244,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
 
         var id = preapprovalId.Trim();
         var token = RequireAccessToken();
-
-
         var update = new PreapprovalUpdateRequest
         {
             AutoRecurring = new PreApprovalAutoRecurringUpdateRequest
@@ -274,7 +251,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 TransactionAmount = amountArs,
             },
         };
-
         var opts = BuildCreateRequestOptions(token, idempotencyKey);
 
         try
@@ -351,8 +327,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             }
             catch (NullReferenceException)
             {
-
-
                 updated = null;
             }
 
@@ -396,11 +370,9 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
         catch (MercadoPagoApiException ex)
         {
-
             if (StatusOf(ex) is 400 or 404)
             {
                 var existing = await GetPreapprovalAsync(id, cancellationToken);
-
                 if (existing is PlatformPreapprovalGetResult.NotFound)
                 {
                     return new PlatformPreapprovalSnapshot
@@ -461,8 +433,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             if (snap is null || snap.Id is null)
                 return null;
 
-
-
             return new PlatformPaymentSnapshot
             {
                 Id = snap.Id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -507,7 +477,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             throw new ArgumentException("Idempotency key is required for refunds.", nameof(idempotencyKey));
         if (amountArs is <= 0)
             throw new ArgumentException("Refund amount must be positive when provided.", nameof(amountArs));
-
 
         if (!_options.UseSandbox && !_options.AllowLiveArrepentimientoRefunds)
         {
@@ -556,7 +525,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             };
         }
 
-
         if (existing.IsUnknown)
         {
             return new PlatformRefundResult
@@ -596,12 +564,9 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             };
         }
 
-
         var remaining = PlatformRefundAmountGuard.RemainingRefundableArs(chargeAmount, existing.ApprovedTotalArs);
         if (remaining <= 0m)
         {
-
-
             return new PlatformRefundResult
             {
                 Outcome = PlatformRefundAmountGuard.ClassifyNonPositiveRemaining(),
@@ -620,8 +585,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
 
             var status = refund.Status ?? "";
             var refundId = refund.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-
             if (status.Trim().Equals("approved", StringComparison.OrdinalIgnoreCase))
             {
                 return new PlatformRefundResult
@@ -633,7 +596,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                     RequestedAmountArs = remaining,
                 };
             }
-
 
             return new PlatformRefundResult
             {
@@ -661,7 +623,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         catch (MercadoPagoApiException ex)
         {
             var code = StatusOf(ex);
-
             if (code is 400 or 409)
             {
                 ExistingRefundSum afterConflict;
@@ -672,8 +633,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 }
                 catch (PlatformMercadoPagoUpstreamException transport)
                 {
-
-
                     var timedOut = transport.InnerException is OperationCanceledException;
                     _logger.LogWarning(
                         timedOut
@@ -770,7 +729,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         string providerPaymentId,
         CancellationToken cancellationToken)
     {
-
         if (long.TryParse(providerPaymentId, out var authorizedId))
         {
             try
@@ -784,8 +742,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             }
             catch (MercadoPagoApiException ex)
             {
-
-
                 if (StatusOf(ex) != 404)
                 {
                     if (IsRateLimited(ex))
@@ -843,14 +799,11 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             }
             catch (NullReferenceException)
             {
-
-
                 _logger.LogWarning(
                     "Platform MP list-refunds returned a malformed null body (paymentIdLen={Len})",
                     paymentId.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
                 return ExistingRefundSum.Unknown("mp-list-refunds-malformed");
             }
-
 
             if (list is null)
             {
@@ -870,7 +823,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             {
                 if (r.Amount is not { } amt || amt <= 0m)
                 {
-
                     _logger.LogWarning(
                         "Platform MP list-refunds item missing or non-positive amount (paymentIdLen={Len})",
                         paymentId.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
@@ -911,8 +863,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
         catch (MercadoPagoApiException ex)
         {
-
-
             var errorCode = ListRefundsUnknownErrorCode(ex);
             _logger.LogWarning(
                 "Platform MP list-refunds failed closed (status {StatusCode}, paymentIdLen={Len})",
@@ -939,7 +889,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         PlatformPreapprovalCreateRequest request,
         bool includeException)
     {
-
         if (includeException)
         {
             _logger.LogError(
@@ -985,13 +934,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         InFlight,
         Excluded,
     }
-
-
-
-
-
-
-
 
     private static bool TryClassifyRefundStatus(string? status, out RefundStatusClass kind)
     {
@@ -1049,7 +991,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             return;
         }
 
-
         if (latestDate is not null)
             return;
         if (refund.Id is long numeric && (latestNumericId is null || numeric > latestNumericId))
@@ -1099,28 +1040,8 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
     private static PlatformMercadoPagoUpstreamException ToServerError(MercadoPagoApiException ex) =>
         new("MercadoPago returned a server error.", StatusOf(ex), rateLimited: false);
 
-
-
-
-
     private static PlatformMercadoPagoUpstreamException ToTransportFault(Exception ex) =>
         new("Mercado Pago transport or timeout failure.", statusCode: null, rateLimited: false, inner: ex);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     internal static bool TryMapTransport(
         Exception ex,
@@ -1150,20 +1071,10 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         return false;
     }
 
-
-
-
-
-
-
     private static bool IsHttpClientTimeout(OperationCanceledException ex, CancellationToken cancellationToken)
     {
-
         if (cancellationToken.IsCancellationRequested)
             return false;
-
-
-
 
         var tiedToCaller = cancellationToken.CanBeCanceled
             && ex.CancellationToken == cancellationToken;

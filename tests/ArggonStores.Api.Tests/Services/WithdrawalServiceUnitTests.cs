@@ -10,11 +10,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
 public class WithdrawalServiceUnitTests
 {
     private readonly Mock<IOrderRepository> _orders = new();

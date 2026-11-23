@@ -5,10 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Services;
 
-
-
-
-
 public sealed class BandEvaluationService : BackgroundService
 {
     public const string PlatformSweepReason = "band-evaluation-sweep";

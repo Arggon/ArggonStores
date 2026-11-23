@@ -6,16 +6,12 @@
 
 <PageTitle>Acuerdo con el Comercio - ArggonStores</PageTitle>
 
-
 @if (RobotsMetaContent is { } robotsContent)
 {
     <HeadContent>
         <meta name="robots" content="@robotsContent" />
     </HeadContent>
 }
-
-
-
 
 <section class="relative overflow-hidden bg-chrome-dark">
     <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient"></div>
@@ -93,15 +89,10 @@
     private MerchantAgreementCurrentVersionsDto? _versions;
     private bool _versionsFailed;
 
-
-
-
-
     internal bool ShouldNoIndex =>
         _versionsFailed
         || _versions is null
         || MerchantAgreementVersionDisplay.IsDraftVersion(_versions.TermsVersion);
-
 
     internal string? RobotsMetaContent => ShouldNoIndex ? "noindex, nofollow" : null;
 
@@ -122,7 +113,6 @@
             _versionsFailed = true;
         }
     }
-
 
     internal static string? ReadEmbeddedAgreement()
     {

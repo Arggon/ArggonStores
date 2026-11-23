@@ -7,16 +7,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Services;
 
-
-
-
-
-
-
-
-
-
-
 public sealed class MercadoPagoOrderReconcileService : BackgroundService
 {
     public const string MeterName = "ArggonStores.MercadoPago.Reconcile";
@@ -63,7 +53,6 @@ public sealed class MercadoPagoOrderReconcileService : BackgroundService
                 var opts = _options.CurrentValue;
                 if (opts.Enabled)
                 {
-
                     var jitterMs = Random.Shared.Next(0, 3_000);
                     if (jitterMs > 0)
                     {
@@ -105,7 +94,6 @@ public sealed class MercadoPagoOrderReconcileService : BackgroundService
                 using (tenant.RunAsPlatform(MercadoPagoOrderReconciler.PlatformCandidateReason))
                 {
                     var db = listScope.ServiceProvider.GetRequiredService<PosDbContext>();
-
                     storeIds = await db.StoreSettings
                         .AsNoTracking()
                         .Where(s => s.MercadoPagoEnabled == true
@@ -131,7 +119,6 @@ public sealed class MercadoPagoOrderReconcileService : BackgroundService
                     var result = await reconciler.ReconcileStoreAsync(storeId, opts, correlationId, stoppingToken);
                     candidates += result.OrdersScanned;
                     reconciled += result.Paid;
-
                     failed += result.VerificationRejected + result.MpErrors;
                     if (result.StoreSkippedAfterFailures)
                     {

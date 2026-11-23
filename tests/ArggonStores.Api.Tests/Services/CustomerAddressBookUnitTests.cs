@@ -9,13 +9,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
-
-
 public class CustomerAddressBookUnitTests
 {
     private static readonly Guid CustomerId = Guid.NewGuid();
@@ -25,8 +18,6 @@ public class CustomerAddressBookUnitTests
 
     private CustomerAccountService CreateService()
     {
-
-
         SetupTransactionPassthrough<CustomerAddress>();
         SetupTransactionPassthrough<Success>();
 

@@ -28,9 +28,6 @@ namespace ArggonStores.Api.Controllers;
 [Route("api/storefront")]
 public class StorefrontController : ControllerBase
 {
-
-
-
     private const string AnonymousCartError = "The cart could not be processed.";
     private const string AnonymousOrderError = "The order could not be created. Please review your cart and try again.";
     private const string AnonymousPaymentPreferenceError = "The payment preference could not be created. Please try again later.";
@@ -158,10 +155,6 @@ public class StorefrontController : ControllerBase
     [HttpPost("carts")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.Cart)]
-
-
-
-
     public async Task<ActionResult<PublicCartDto>> UpsertCart(
             [FromBody] CreateOrUpdateCartRequest request,
             [FromQuery] string subdomain)
@@ -226,12 +219,6 @@ public class StorefrontController : ControllerBase
         }
     }
 
-
-
-
-
-
-
     private Guid? TryGetCustomerId()
     {
         if (User.FindFirst(CustomClaims.SubjectType)?.Value != CustomClaims.CustomerSubjectType)
@@ -243,17 +230,6 @@ public class StorefrontController : ControllerBase
             ? customerId
             : null;
     }
-
-
-
-
-
-
-
-
-
-
-
 
     private bool IsFailedBearerAuthentication()
     {
@@ -281,8 +257,6 @@ public class StorefrontController : ControllerBase
 
         var normalizedSubdomain = subdomain.Trim().ToLower();
 
-
-
         if (_tenantContext.HasStore)
         {
             var fromMiddleware = HttpContext.Items[TenantContextMiddleware.NormalizedSubdomainItemKey] as string;
@@ -295,16 +269,12 @@ public class StorefrontController : ControllerBase
             return (_tenantContext.StoreId, fromMiddleware ?? normalizedSubdomain, null);
         }
 
-
-
         var lookedUp = HttpContext.Items[TenantContextMiddleware.StorefrontLookupSubdomainItemKey] as string;
         if (lookedUp is not null
             && string.Equals(lookedUp, normalizedSubdomain, StringComparison.Ordinal))
         {
             return (null, null, NotFound("Store not found."));
         }
-
-
 
         var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
 
@@ -323,8 +293,6 @@ public class StorefrontController : ControllerBase
     {
         try
         {
-
-
             if (IsFailedBearerAuthentication())
             {
                 _logger.LogInformation(
@@ -338,10 +306,6 @@ public class StorefrontController : ControllerBase
             {
                 return error;
             }
-
-
-
-
 
             if (string.Equals(request.FulfillmentMethod, FulfillmentMethod.Delivery.ToString(), StringComparison.OrdinalIgnoreCase))
             {
@@ -381,10 +345,6 @@ public class StorefrontController : ControllerBase
         }
         catch (CartConcurrencyException ex)
         {
-
-
-
-
             _logger.LogWarning(ex, "Cart changed concurrently while creating order for subdomain {Subdomain}", subdomain);
             return Conflict(AnonymousOrderError);
         }
@@ -417,8 +377,6 @@ public class StorefrontController : ControllerBase
             return BadRequest("X-Order-Token header is required.");
         }
 
-
-
         var orderEntity = await _orderService.GetOrderEntityByTokenAsync(token, HttpContext.RequestAborted);
         if (orderEntity is null)
         {
@@ -430,8 +388,6 @@ public class StorefrontController : ControllerBase
         {
             return NotFound();
         }
-
-
 
         bool paymentInReview;
         using (_tenantContext.RunAs(orderEntity.StoreId, "storefront-order-status-payment-review"))
@@ -466,8 +422,6 @@ public class StorefrontController : ControllerBase
             return BadRequest("Valid X-Order-Token header is required.");
         }
 
-
-
         var storeId = await _orderService.ResolveStoreIdByOrderTokenAsync(token, HttpContext.RequestAborted);
         if (storeId is null)
         {
@@ -493,15 +447,11 @@ public class StorefrontController : ControllerBase
                 var storeDto = await _storeService.GetByIdAsync(order.StoreId, HttpContext.RequestAborted);
                 if (storeDto is null)
                 {
-
-
                     _logger.LogWarning(
                         "Payment preference for order {OrderId}: store {StoreId} not found; preference will omit storefront back_urls",
                         orderId,
                         order.StoreId);
                 }
-
-
 
                 var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order, storeDto?.Subdomain, HttpContext.RequestAborted);
 
@@ -519,9 +469,6 @@ public class StorefrontController : ControllerBase
                     PublicKey = storePublicKey
                 });
             }
-
-
-
             catch (Exception ex) when (ex is DomainValidationException or InvalidOperationException)
             {
                 _logger.LogWarning(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
@@ -546,14 +493,12 @@ public class StorefrontController : ControllerBase
 
         if (needsAttention)
         {
-
             return Ok(await _orderService.GetNeedsAttentionOrdersAsync(page, pageSize, storeId, HttpContext.RequestAborted));
         }
 
         var result = await _orderService.GetOrdersAsync(status, page, pageSize, storeId, ParseFulfillmentMethod(fulfillmentMethod), HttpContext.RequestAborted);
         return Ok(result);
     }
-
 
     [HttpGet("orders/attention-count")]
     [Authorize(Roles = "Manager,Cashier")]
@@ -567,11 +512,6 @@ public class StorefrontController : ControllerBase
         return Ok(new OrderAttentionCountDto { Count = count });
     }
 
-
-
-
-
-
     [HttpGet("orders/{id:guid}/attention-history")]
     [Authorize(Roles = "Manager,Cashier")]
     public async Task<ActionResult<List<OrderAttentionHistoryDto>>> GetAttentionHistory(Guid id)
@@ -583,7 +523,6 @@ public class StorefrontController : ControllerBase
         var history = await _orderService.GetAttentionHistoryAsync(id, storeId.Value, User.IsInRole("Manager"), HttpContext.RequestAborted);
         return history is null ? NotFound() : Ok(history);
     }
-
 
     [HttpPost("orders/{id:guid}/attention/resolve")]
     [Authorize(Roles = "Manager")]
@@ -657,9 +596,6 @@ public class StorefrontController : ControllerBase
         }
         catch (ReceiptNumberConflictException ex)
         {
-
-
-
             _logger.LogWarning(ex, "Receipt number conflict converting order {OrderId} to sale", id);
             return Conflict(ex.Message);
         }

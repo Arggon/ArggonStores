@@ -2,17 +2,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Helpers;
 
-
-
-
-
-
-
-
-
-
-
-
 [Collection(nameof(CultureSensitiveCollection))]
 public class FormattingTurnoverTest
 {
@@ -44,8 +33,6 @@ public class FormattingTurnoverTest
     {
         TestCultureScope.Run(cultureName, () =>
         {
-
-
             Assert.Equal("3,5", Formatting.FormatTurnoverRate(3.5m));
             Assert.Equal("+2,5", Formatting.FormatTurnoverChange(2.5m));
         });

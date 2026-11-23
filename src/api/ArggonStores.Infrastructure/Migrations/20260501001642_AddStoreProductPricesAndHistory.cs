@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddStoreProductPricesAndHistory : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AlterColumn<Guid>(
@@ -112,8 +110,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 columns: new[] { "StoreId", "ProductId" },
                 unique: true);
 
-
-
             migrationBuilder.Sql(@"
                 INSERT INTO ""StoreProductPrices"" (""Id"", ""StoreId"", ""ProductId"", ""Price"", ""UpdatedAt"")
                 SELECT gen_random_uuid(), sp.""StoreId"", sp.""ProductId"", p.""Price"", NOW()
@@ -123,7 +119,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 ON CONFLICT (""StoreId"", ""ProductId"") DO NOTHING;
             ");
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

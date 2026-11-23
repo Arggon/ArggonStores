@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
 public class WithdrawalRequestsPageTest : BunitContext
 {
     private readonly Mock<IWithdrawalClient> _client = new();

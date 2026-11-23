@@ -11,10 +11,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
 public class StorefrontOrderTokenSweepTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -68,8 +64,6 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         return Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
     }
 
-
-
     private Task InvokeHandleOrderCreatedAsync(IRenderedComponent<Storefront> cut, StorefrontCheckoutOrderCreated created)
     {
         var method = typeof(Storefront).GetMethod(
@@ -80,7 +74,6 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         return (Task)method!.Invoke(cut.Instance, new object?[] { created })!;
     }
 
-
     [Fact]
     public void StorefrontBoot_InvokesSweepWithRetentionWindow()
     {
@@ -89,7 +82,6 @@ public class StorefrontOrderTokenSweepTest : BunitContext
 
         var cut = RenderStorefront();
 
-
         cut.WaitForAssertion(() =>
         {
             var invocations = JSInterop.Invocations["sweepStaleOrderTokens"].ToList();
@@ -97,8 +89,6 @@ public class StorefrontOrderTokenSweepTest : BunitContext
             Assert.Equal(SevenDaysMs, invocations[0].Arguments[0]);
         });
     }
-
-
 
     [Fact]
     public async Task HandleOrderCreated_WritesEnvelopeWithTokenAndCreatedAt()
@@ -120,12 +110,8 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         var createdAt = envelope.GetProperty("createdAt").GetDateTimeOffset();
         Assert.InRange(createdAt, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(1));
 
-
         Assert.Equal("tok-new", OrderTokenStorage.ExtractToken(stored));
     }
-
-
-
 
     [Fact]
     public async Task PaymentReturnWithEnvelopeEntry_UsesInnerToken_AndRemovesOnFailedStatus()
@@ -176,8 +162,6 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "localStorage.removeItem");
     }
 
-
-
     [Fact]
     public void PaymentReturnWithLegacyPlainToken_StillConsumable()
     {
@@ -198,10 +182,6 @@ public class StorefrontOrderTokenSweepTest : BunitContext
             s => s.GetOrderStatusAsync("tok-legacy", It.IsAny<CancellationToken>()), Times.Once);
     }
 
-
-
-
-
     [Fact]
     public void PaymentReturnWithCorruptEnvelope_SkipsStatusLookup()
     {
@@ -216,7 +196,6 @@ public class StorefrontOrderTokenSweepTest : BunitContext
             s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "localStorage.removeItem");
     }
-
 
     [Fact]
     public void ExtractToken_HandlesBothStorageShapes()

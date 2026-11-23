@@ -1,12 +1,7 @@
 namespace ArggonStores.Application.Billing.Constancia;
 
-
-
-
-
 public static class AcuseEmailTemplates
 {
-
     public const string MessageType = "acuse";
 
     public const string TemplateKey = "acuse.pedido.v1";
@@ -14,26 +9,16 @@ public static class AcuseEmailTemplates
     public const string EmbeddedResourceName =
         "ArggonStores.Application.Billing.Constancia.acuse-pedido.es-AR.md";
 
-
-
-
-
     public const string DefaultMiSuscripcionPath = "/inventory/subscription";
-
 
     public static string IdempotencyKeyFor(string tramiteId, string kind) =>
         IdempotencyKeyFor(tramiteId, kind, retryAttempt: 0);
-
-
-
-
 
     public static string IdempotencyKeyFor(string tramiteId, string kind, int retryAttempt)
     {
         var bas = $"{MessageType}:{tramiteId.Trim()}:{kind.Trim()}";
         return retryAttempt <= 0 ? bas : $"{bas}:retry-{retryAttempt}";
     }
-
 
     public static bool TryParseTramiteId(string idempotencyKey, out string tramiteId)
     {
@@ -46,14 +31,12 @@ public static class AcuseEmailTemplates
     }
 
 
-
     public static string BaseKey(string idempotencyKey)
     {
         var marker = ":retry-";
         var idx = idempotencyKey.LastIndexOf(marker, StringComparison.Ordinal);
         return idx < 0 ? idempotencyKey : idempotencyKey[..idx];
     }
-
 
     public static int ParseRetryAttempt(string idempotencyKey)
     {

@@ -3,10 +3,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
 public sealed class StoreLegalHoldEvent
 {
     private StoreLegalHoldEvent()
@@ -17,7 +13,6 @@ public sealed class StoreLegalHoldEvent
     public Guid StoreId { get; private set; }
     public LegalHoldAction Action { get; private set; }
     public LegalHoldReasonCode? ReasonCode { get; private set; }
-
     public string? ClearReason { get; private set; }
     public Guid Actor { get; private set; }
     public DateTime At { get; private set; }

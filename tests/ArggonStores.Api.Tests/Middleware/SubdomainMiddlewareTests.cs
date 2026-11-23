@@ -3,11 +3,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace ArggonStores.Tests.Middleware;
 
-
-
-
-
-
 public class SubdomainMiddlewareTests
 {
     [Theory]

@@ -4,21 +4,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
     public partial class HardenOperationalPurgeAuthorizationMint1003bAuth : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-
 
             migrationBuilder.Sql(
                 """
@@ -216,7 +206,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
 
-
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public."OperationalPurgeAuthorizations_guard"()
@@ -299,7 +288,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     uuid, text, text, text, bigint, text, text, uuid
                 );
                 """);
-
 
             migrationBuilder.Sql(
                 """

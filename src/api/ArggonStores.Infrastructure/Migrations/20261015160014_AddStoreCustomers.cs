@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddStoreCustomers : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -48,7 +46,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "StoreCustomers",
                 columns: new[] { "StoreId", "FullName" });
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

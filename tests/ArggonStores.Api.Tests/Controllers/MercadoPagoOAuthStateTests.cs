@@ -21,12 +21,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoOAuthStateTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("7a240000-0000-0000-0000-000000000001");
@@ -37,9 +31,7 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
 
     private const string CallbackPath = "/api/stores/settings/mercadopago/oauth/callback";
     private const string CookiePrefix = "__Host-mp_oauth_nonce_";
-
     private const string PosOrigin = "https://pos.arggon.test";
-
     private const string LegacyPosOrigin = "https://legacy-pos.arggon.test";
 
     private readonly PostgreSqlDatabaseFixture<MercadoPagoOAuthStateTests> _fixture;
@@ -63,13 +55,10 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
             .Setup(s => s.HandleAuthorizationCallbackAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result.Success);
 
-
         var extra = new Dictionary<string, string?>
         {
             ["Cors:AllowAnyOrigin"] = "false",
             ["Cors:AllowedOrigins:0"] = PosOrigin,
-
-
             ["Cors:AllowedOrigins:1"] = LegacyPosOrigin
         };
         _factory = new IntegrationTestFactory(fixture.ConnectionString, extra).WithWebHostBuilder(builder =>
@@ -100,13 +89,11 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     }
 
 
-
     [Fact]
     public async Task Authorize_IssuesOpaqueTicketBoundToManagerAndStore_AndSetsNoCookie()
     {
         using var response = await SendAuthorizeAsync(StoreId);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-
         Assert.DoesNotContain(SetCookieHeaders(response), h => h.StartsWith(CookiePrefix, StringComparison.Ordinal));
 
         var ticket = TicketFrom(await response.Content.ReadFromJsonAsync<MercadoPagoOAuthAuthorizationUrlDto>());
@@ -126,7 +113,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         _oauthService.Verify(s => s.GetAuthorizationUrlAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-
     [Fact]
     public async Task Authorize_ForAnotherStore_Returns403_AndCreatesNoTicket()
     {
@@ -136,7 +122,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         await using var context = _fixture.CreateContext();
         Assert.False(await context.MercadoPagoOAuthStates.AnyAsync());
     }
-
 
     [Fact]
     public async Task Authorize_OverThePerManagerStoreLimit_Returns429()
@@ -162,7 +147,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         AssertRedirect(response, "error");
         AssertNonceCookieCleared(response, StoreId);
     }
-
 
 
     [Fact]
@@ -240,7 +224,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         }
     }
 
-
     [Fact]
     public async Task Start_WhenInitiatorIsNoLongerActiveManager_ReturnsNull_AndBurnsTicket()
     {
@@ -260,7 +243,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     [InlineData("not-a-ticket")]
     public async Task Start_WithMissingOrForgedTicket_IsRejected(string? ticket)
     {
-
         using var response = await SendStartAsync(StoreId, ticket, referer: PosOrigin);
 
         AssertRedirect(response, "error");
@@ -288,7 +270,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     }
 
 
-
     [Fact]
     public async Task FullFlow_WithBrowserCookieJar_LinksStore_UsingTheCookieTheServerSet()
     {
@@ -304,12 +285,10 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         Assert.Equal(HttpStatusCode.Redirect, start.StatusCode);
         var state = StateFromLocation(start);
 
-
         using var callback = await browser.GetAsync($"{CallbackPath}?state={Uri.EscapeDataString(state)}&code=code-jar");
         AssertRedirect(callback, "success");
         AssertNonceCookieCleared(callback, StoreId);
         _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(StoreId, "code-jar", It.IsAny<CancellationToken>()), Times.Once);
-
 
         var ticket2 = await AuthorizeAsync(browser, StoreId);
         using var start2 = await SendStartAsync(StoreId, ticket2, client: browser);
@@ -324,8 +303,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         AssertRedirect(victimCallback, "error");
         _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(It.IsAny<Guid>(), "victim-code", It.IsAny<CancellationToken>()), Times.Never);
     }
-
-
 
     [Fact]
     public async Task TwoStoresInOneBrowser_BothFlowsComplete()
@@ -355,9 +332,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
     }
 
 
-
-
-
     [Fact]
     public async Task Callback_WithoutNonceCookie_IsRejectedWithoutCodeExchange_AndStateIsBurned()
     {
@@ -367,12 +341,10 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         AssertRedirect(response, "error");
         AssertNonceCookieCleared(response, StoreId);
 
-
         await using (var context = _fixture.CreateContext())
         {
             Assert.NotNull((await context.MercadoPagoOAuthStates.SingleAsync()).ConsumedAt);
         }
-
 
         var retry = await CallbackAsync(state, "code-1", nonce);
         AssertRedirect(retry, "error");
@@ -391,7 +363,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         AssertNonceCookieCleared(response, StoreId);
         _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
-
 
     [Fact]
     public async Task Callback_WithNonceFromAnotherFlow_IsRejected()
@@ -440,7 +411,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         AssertRedirect(replay, "error");
         _oauthService.Verify(s => s.HandleAuthorizationCallbackAsync(It.IsAny<Guid>(), "attacker-code", It.IsAny<CancellationToken>()), Times.Never);
     }
-
 
     [Fact]
     public async Task Callback_WithRawStoreIdAsState_IsRejectedWithoutCodeExchange()
@@ -493,14 +463,11 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         }
     }
 
-
     [Fact]
     public async Task PurgeExpired_RemovesOldRows_KeepsLiveOnes()
     {
         using (var scope = _factory.Services.CreateScope())
         {
-
-
             await NewStore(scope, TimeSpan.Zero).IssueTicketAsync(StoreId, ManagerId);
             await NewStore(scope, TimeSpan.FromDays(-3)).IssueTicketAsync(StoreId, DisabledManagerId);
         }
@@ -534,7 +501,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         var grant = Assert.Single(results, r => r is not null);
         Assert.Equal(new MercadoPagoOAuthStateGrant(StoreId, ManagerId), grant);
     }
-
 
 
 
@@ -625,7 +591,6 @@ public class MercadoPagoOAuthStateTests : IClassFixture<PostgreSqlDatabaseFixtur
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return TicketFrom(await response.Content.ReadFromJsonAsync<MercadoPagoOAuthAuthorizationUrlDto>());
     }
-
 
     private async Task<(string State, string Nonce)> StartFlowAsync()
     {

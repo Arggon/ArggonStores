@@ -145,7 +145,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
     }
 
 
-
     private static PublicStoreDto MakeStore(bool mercadoPagoEnabled) => new()
     {
         Id = Guid.NewGuid(),
@@ -200,7 +199,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
     }
 
 
-
     [Fact]
     public void CashOrder_ShowsEfectivoCopy_AndHidesPayNow()
     {
@@ -212,9 +210,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
         Assert.Contains("Pedido confirmado", cut.Markup);
         Assert.DoesNotContain("¡Pedido confirmado!", cut.Markup);
         Assert.Contains("Pagás en efectivo al retirar", cut.Markup);
-
-
-
         Assert.DoesNotContain("Pagar ahora", cut.Markup);
         Assert.DoesNotContain("coordinar el pago", cut.Markup);
         Assert.DoesNotContain("a través de Mercado Pago", cut.Markup);
@@ -223,8 +218,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
     [Fact]
     public void CashOrder_Paid_HidesPayNow()
     {
-
-
         var order = MakeOrder(paymentStatus: "Paid") with { PaymentMethod = "Cash" };
         var cut = Render<StorefrontOrderConfirmation>(p => p
             .Add(c => c.Store, MakeStore(mercadoPagoEnabled: true))
@@ -232,7 +225,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
 
         Assert.DoesNotContain("Pagar ahora", cut.Markup);
     }
-
 
 
     [Fact]
@@ -251,8 +243,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
         Assert.Contains("role=\"alert\"", cut.Markup);
     }
 
-
-
     [Theory]
     [InlineData("Cancelled", "Failed")]
     [InlineData("Paid", "Paid")]
@@ -266,7 +256,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
         Assert.DoesNotContain("Pagar ahora", cut.Markup);
     }
 
-
     [Fact]
     public void HidesPayNow_AndShowsReviewCopy_WhenPaymentInReview()
     {
@@ -278,7 +267,6 @@ public class StorefrontOrderConfirmationTest : BunitContext
         Assert.Contains("Mercado Pago está revisando tu pago", cut.Markup);
         Assert.Contains("Todavía no hace falta hacer nada", cut.Markup);
     }
-
 
 
     [Fact]

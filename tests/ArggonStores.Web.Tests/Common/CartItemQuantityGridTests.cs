@@ -1,9 +1,5 @@
 namespace ArggonStores.Web.Tests.Common;
 
-
-
-
-
 public class CartItemQuantityGridTests
 {
     [Theory]

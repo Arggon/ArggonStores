@@ -1,13 +1,5 @@
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
 public sealed record StorefrontRemovedLineSnapshot(
     Guid ProductId,
     string ProductName,

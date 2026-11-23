@@ -19,8 +19,6 @@ public class ApiClient(
     IServiceProvider? services = null
 ) : IApiClient
 {
-
-
     private int _accessDeniedRefreshDepth;
 
     public async Task<T> GetAsync<T>(string endpoint, CancellationToken ct = default)
@@ -133,9 +131,6 @@ public class ApiClient(
 
     private async Task<bool> TryRefreshAsync()
     {
-
-
-
         return await tokenManager.RefreshAsync();
     }
 
@@ -195,11 +190,6 @@ public class ApiClient(
         };
     }
 
-
-
-
-
-
     private async Task TryRefreshAccessCapsAfterDeniedAsync(ApiException ex, string endpoint)
     {
         if (services is null || _accessDeniedRefreshDepth > 0)
@@ -222,7 +212,6 @@ public class ApiClient(
         }
         catch
         {
-
         }
         finally
         {

@@ -4,14 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
     public partial class AddOrderItemQuantityRestored : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -22,7 +16,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 type: "numeric(18,3)",
                 nullable: false,
                 defaultValue: 0m);
-
 
             migrationBuilder.Sql(
                 """
@@ -38,7 +31,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "EcommerceOrderItems",
                 sql: "\"QuantityRestored\" >= 0 AND \"QuantityRestored\" <= \"Quantity\"");
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

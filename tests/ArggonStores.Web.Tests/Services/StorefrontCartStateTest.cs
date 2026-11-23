@@ -10,34 +10,20 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
 public class StorefrontCartStateTest : IDisposable
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
     private readonly Mock<IJSObjectReference> _module;
     private readonly Mock<IStorefrontService> _mockStorefrontService;
     private readonly Mock<ILogger<StorefrontCartState>> _logger;
-
-
     private readonly FakeTimeProvider _fakeTime = new();
     private readonly StorefrontCartState _cart;
-
-
-
-
-
-
 
     private TaskCompletionSource? _syncGate;
     private bool _syncGateConsumed;
 
-
-
     private readonly TaskCompletionSource _syncStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly PublicCartDto _serverCart;
-
 
     private readonly List<object?[]?> _setItemWrites = new();
     private readonly List<CreateOrUpdateCartRequest> _syncRequests = new();
@@ -71,10 +57,6 @@ public class StorefrontCartStateTest : IDisposable
             .Returns((CreateOrUpdateCartRequest request, string? subdomain, CancellationToken ct) =>
                 HandleCreateOrUpdateCartAsync(request));
 
-
-
-
-
         _mockStorefrontService
             .Setup(s => s.CreateOrUpdateCartAsCustomerAsync(
                 It.IsAny<CreateOrUpdateCartRequest>(),
@@ -83,8 +65,6 @@ public class StorefrontCartStateTest : IDisposable
                 It.IsAny<CancellationToken>()))
             .Returns((CreateOrUpdateCartRequest request, string accessToken, string? subdomain, CancellationToken ct) =>
                 HandleCreateOrUpdateCartAsync(request));
-
-
 
         _mockStorefrontService
             .Setup(s => s.GetStorefrontProductAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
@@ -99,9 +79,6 @@ public class StorefrontCartStateTest : IDisposable
     {
         _cart.Dispose();
     }
-
-
-
 
     private void ArmSyncGate()
     {
@@ -133,8 +110,6 @@ public class StorefrontCartStateTest : IDisposable
 
     private static string PayloadOf(object?[]? setItemArgs) => setItemArgs![1]!.ToString()!;
 
-
-
     private static string StoredPayload(params (Guid Id, string Name, decimal Quantity, string UnitType)[] lines)
     {
         var data = new
@@ -156,9 +131,6 @@ public class StorefrontCartStateTest : IDisposable
     private static string StoredPayload(params (Guid Id, string Name, decimal Quantity)[] lines) =>
         StoredPayload(lines.Select(l => (l.Id, l.Name, l.Quantity, "Unit")).ToArray());
 
-
-
-
     private ValueTask<string?> HandleGetItem(object?[]? args)
     {
         var key = args?.Length > 0 ? args[0] as string : null;
@@ -173,16 +145,12 @@ public class StorefrontCartStateTest : IDisposable
         return new ValueTask<string?>((string?)null);
     }
 
-
-
-
     private void SetItems(List<CartItem> items)
     {
         var field = typeof(CartStateBase<CartItem>).GetField("_items",
             BindingFlags.Instance | BindingFlags.NonPublic);
         field?.SetValue(_cart, items);
     }
-
 
 
     [Fact]
@@ -218,8 +186,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(2, _cart.Items[0].Quantity);
     }
 
-
-
     [Fact]
     public async Task InitializeAsync_WithStoredFractionalQuantity_RestoresExactValue()
     {
@@ -233,8 +199,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Single(_cart.Items);
         Assert.Equal(0.5m, _cart.Items[0].Quantity);
     }
-
-
 
     [Fact]
     public async Task InitializeAsync_WithInvalidStoredQuantity_DropsLineAndKeepsValidOne()
@@ -256,11 +220,6 @@ public class StorefrontCartStateTest : IDisposable
     }
 
 
-
-
-
-
-
     [Fact]
     public async Task InitializeAsync_CraftedUnitQuantityBeyondServerCap_ClampsToServerCap()
     {
@@ -275,8 +234,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(CartLimits.MaxQuantityPerLine, line.Quantity);
     }
 
-
-
     [Fact]
     public async Task InitializeAsync_QuantityAtServerCap_HydratesUnchanged()
     {
@@ -290,9 +247,6 @@ public class StorefrontCartStateTest : IDisposable
         var line = Assert.Single(_cart.Items);
         Assert.Equal(CartLimits.MaxQuantityPerLine, line.Quantity);
     }
-
-
-
 
     [Fact]
     public async Task InitializeAsync_CraftedNearMaxValueQuantity_ClampsWithoutAbortingCartLoad()
@@ -336,10 +290,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(2m, _cart.Items.Single(i => i.ProductId == validId).Quantity);
     }
 
-
-
-
-
     [Fact]
     public async Task InitializeAsync_CraftedWeightQuantityBeyondCap_ClampsToServerCap()
     {
@@ -354,9 +304,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(CartLimits.MaxQuantityPerLine, line.Quantity);
         Assert.Equal(CartItem.UnitTypeWeight, line.UnitType);
     }
-
-
-
 
     [Fact]
     public async Task InitializeAsync_CraftedStockSnapshot_ClampsIntoIntRange()
@@ -402,10 +349,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(0m, _cart.Items.Single(i => i.ProductId == negativeStockId).Stock);
     }
 
-
-
-
-
     [Fact]
     public async Task InitializeAsync_LegitLine_KeepsQuantityGridAndStock()
     {
@@ -450,10 +393,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Empty(_cart.Items);
     }
 
-
-
-
-
     [Fact]
     public async Task InitializeAsync_Twice_LinesNotDuplicated()
     {
@@ -482,19 +421,12 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal("Item2", lineB.ProductName);
         Assert.Equal(3, lineB.Quantity);
 
-
-
         _module.Verify(
             m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }),
             Times.Once);
 
-
         Assert.Equal(1, notifications);
     }
-
-
-
-
 
     [Fact]
     public async Task InitializeAsync_AfterSubdomainChange_ReReadsStorage()
@@ -524,16 +456,10 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(3, _cart.Items[0].Quantity);
     }
 
-
-
-
-
-
     [Fact]
     public async Task InitializeAsync_WhileMutationInProgress_WaitsAndMatchesStorage()
     {
         var product = MakeStorefrontProduct();
-
 
         _module
             .Setup(m => m.InvokeAsync<string?>("getItem", It.IsAny<object?[]?>()))
@@ -541,11 +467,8 @@ public class StorefrontCartStateTest : IDisposable
 
         ArmSyncGate();
 
-
         var mutation = _cart.AddItem(product);
         await _syncStarted.Task;
-
-
 
         var init = _cart.InitializeAsync();
         Assert.False(init.IsCompleted);
@@ -553,15 +476,12 @@ public class StorefrontCartStateTest : IDisposable
         _syncGate!.SetResult();
         await Task.WhenAll(mutation, init);
 
-
         Assert.Single(_cart.Items);
         Assert.Equal(product.Id, _cart.Items[0].ProductId);
         Assert.Equal(product.Name, _cart.Items[0].ProductName);
         Assert.Equal(1, _cart.Items[0].Quantity);
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
     }
-
-
 
     [Fact]
     public async Task InitializeAsync_CorruptedStoredValue_EmptyCartAndLogsWarning()
@@ -583,8 +503,6 @@ public class StorefrontCartStateTest : IDisposable
             Times.Once);
     }
 
-
-
     [Fact]
     public async Task InitializeAsync_MissingStoredValue_EmptyCartAndNoWarning()
     {
@@ -604,7 +522,6 @@ public class StorefrontCartStateTest : IDisposable
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Never);
     }
-
 
 
     [Fact]
@@ -645,8 +562,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(CartItem.MinWeightQuantity, _cart.Items[0].Quantity);
     }
 
-
-
     [Fact]
     public async Task AddItem_WeightProduct_RepeatedAddsStepByGridUnit()
     {
@@ -661,8 +576,6 @@ public class StorefrontCartStateTest : IDisposable
         await _cart.AddItem(product);
         Assert.Equal(0.03m, _cart.Items[0].Quantity);
     }
-
-
 
     [Fact]
     public async Task AddItem_WeightProduct_SyncPayloadCarriesExactFraction()
@@ -680,10 +593,6 @@ public class StorefrontCartStateTest : IDisposable
     }
 
 
-
-
-
-
     [Fact]
     public async Task AddItem_Quantity_NewWeightLine_ExactQuantity_SingleMutation()
     {
@@ -691,19 +600,16 @@ public class StorefrontCartStateTest : IDisposable
 
         await _cart.AddItem(product, 1.5m);
 
-
         Assert.Single(_cart.Items);
         Assert.Equal(product.Id, _cart.Items[0].ProductId);
         Assert.Equal(CartItem.UnitTypeWeight, _cart.Items[0].UnitType);
         Assert.Equal(1.5m, _cart.Items[0].Quantity);
-
 
         Assert.Single(_syncRequests);
         Assert.Null(_syncRequests[0].CartId);
         Assert.Single(_syncRequests[0].Items);
         Assert.Equal(product.Id, _syncRequests[0].Items[0].ProductId);
         Assert.Equal(1.5m, _syncRequests[0].Items[0].Quantity);
-
 
         Assert.Empty(_setItemWrites);
         await _cart.FlushPendingPersistAsync();
@@ -725,7 +631,6 @@ public class StorefrontCartStateTest : IDisposable
         var product = MakeStorefrontProduct(id: productId, unitType: "Weight");
         await _cart.AddItem(product, 1.5m);
 
-
         Assert.Single(_cart.Items);
         Assert.Equal(2.0m, _cart.Items[0].Quantity);
         Assert.Single(_syncRequests);
@@ -738,9 +643,6 @@ public class StorefrontCartStateTest : IDisposable
         var line = stored.RootElement.GetProperty("Items").EnumerateArray().Single();
         Assert.Equal(2.0m, line.GetProperty("Quantity").GetDecimal());
     }
-
-
-
 
     [Fact]
     public async Task AddItem_Quantity_NewLine_ConflictRetryCarriesConfirmedDelta()
@@ -775,8 +677,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(retryCart.Id, _cart.CurrentCartId);
     }
 
-
-
     [Fact]
     public async Task AddItem_Quantity_ExistingLine_ConflictRetryReappliesConfirmedDeltaOnce()
     {
@@ -791,7 +691,6 @@ public class StorefrontCartStateTest : IDisposable
             Items =
             [
                 new EcommerceCartItemDto { ProductId = existingProduct.Id, ProductName = existingProduct.Name, Quantity = 1 },
-
                 new EcommerceCartItemDto { ProductId = weightProduct.Id, ProductName = weightProduct.Name, Quantity = 0.5m }
             ]
         };
@@ -811,8 +710,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(retryCart.Id, _cart.CurrentCartId);
     }
 
-
-
     [Fact]
     public async Task AddItem_Quantity_SingleCall_TriggersExactlyOnePersistAndOneSync()
     {
@@ -831,8 +728,6 @@ public class StorefrontCartStateTest : IDisposable
         await _cart.FlushPendingPersistAsync();
         Assert.Single(_setItemWrites);
     }
-
-
 
     [Fact]
     public async Task AddItem_DefaultStepWeight_SingleMutationSingleSyncSinglePersist()
@@ -855,19 +750,11 @@ public class StorefrontCartStateTest : IDisposable
     {
         var product = MakeStorefrontProduct(inStock: false);
 
-
-
-
         var outcome = await _cart.AddItem(product);
 
         Assert.Equal(CartAddOutcome.OutOfStock, outcome);
         Assert.Empty(_cart.Items);
     }
-
-
-
-
-
 
     [Fact]
     public async Task AddItem_Concurrent_SecondWaitsForServerSync()
@@ -876,19 +763,14 @@ public class StorefrontCartStateTest : IDisposable
 
         ArmSyncGate();
 
-
         var first = _cart.AddItem(product);
         await _syncStarted.Task;
-
-
 
         var second = _cart.AddItem(product);
         Assert.False(second.IsCompleted);
 
         _syncGate!.SetResult();
         await Task.WhenAll(first, second);
-
-
 
         Assert.Equal(2, _syncRequests.Count);
         Assert.Null(_syncRequests[0].CartId);
@@ -899,13 +781,10 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Single(_syncRequests[1].Items);
         Assert.Equal(2m, _syncRequests[1].Items[0].Quantity);
 
-
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
 
         Assert.Single(_cart.Items);
         Assert.Equal(2, _cart.Items[0].Quantity);
-
-
 
         await _cart.FlushPendingPersistAsync();
         Assert.Single(_setItemWrites);
@@ -913,11 +792,6 @@ public class StorefrontCartStateTest : IDisposable
         var line = stored.RootElement.GetProperty("Items").EnumerateArray().Single();
         Assert.Equal(2m, line.GetProperty("Quantity").GetDecimal());
     }
-
-
-
-
-
 
 
     [Fact]
@@ -933,7 +807,6 @@ public class StorefrontCartStateTest : IDisposable
 
         await Assert.ThrowsAnyAsync<Exception>(() => _cart.FlushPendingPersistAsync());
 
-
         _logger.Verify(
             l => l.Log(
                 LogLevel.Warning,
@@ -942,8 +815,6 @@ public class StorefrontCartStateTest : IDisposable
                 It.IsAny<Exception?>(),
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Once);
-
-
 
         Assert.Single(_cart.Items);
         await _cart.FlushPendingPersistAsync();
@@ -975,7 +846,6 @@ public class StorefrontCartStateTest : IDisposable
     }
 
 
-
     [Fact]
     public async Task UpdateQuantity_ValidProduct_UpdatesQuantity()
     {
@@ -1001,15 +871,6 @@ public class StorefrontCartStateTest : IDisposable
     }
 
 
-
-
-
-
-
-
-
-
-
     [Fact]
     public async Task SyncCore_OffGridPersistedWeightLine_UpsertsSnappedQuantity()
     {
@@ -1019,7 +880,6 @@ public class StorefrontCartStateTest : IDisposable
             .ReturnsAsync(StoredPayload((productId, "Queso", 1.555m, "Weight")));
 
         await _cart.InitializeAsync();
-
         Assert.Single(_cart.Items);
         Assert.Equal(1.555m, _cart.Items[0].Quantity);
 
@@ -1030,11 +890,8 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(productId, request.Items[0].ProductId);
         Assert.Equal(1.56m, request.Items[0].Quantity);
         Assert.Equal(1.56m, _cart.Items[0].Quantity);
-
         Assert.Empty(_cart.LineErrors);
     }
-
-
 
     [Fact]
     public async Task SyncCore_TwoDecimalPersistedWeightLine_SyncsUnchanged()
@@ -1054,8 +911,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Empty(_cart.LineErrors);
     }
 
-
-
     [Fact]
     public async Task SyncCore_OnStepPersistedWeightLine_IsSyncedUnchanged()
     {
@@ -1072,9 +927,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(0.5m, request.Items[0].Quantity);
         Assert.Equal(0.5m, _cart.Items[0].Quantity);
     }
-
-
-
 
     [Fact]
     public async Task SyncCore_SubGridPersistedLine_IsDroppedWithoutServerUpsert()
@@ -1094,8 +946,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Empty(_cart.LineErrors);
     }
 
-
-
     [Fact]
     public async Task SyncCore_OffGridPersistedWeightLine_PersistsSnappedValue()
     {
@@ -1114,7 +964,6 @@ public class StorefrontCartStateTest : IDisposable
     }
 
 
-
     [Fact]
     public async Task ClearCart_EmptiesItems()
     {
@@ -1126,9 +975,6 @@ public class StorefrontCartStateTest : IDisposable
 
         Assert.Empty(_cart.Items);
     }
-
-
-
 
     [Fact]
     public async Task ClearCartAfterOrder_EmptiesItems_ReleasesIdentity_AndNeverCallsDelete()
@@ -1144,7 +990,6 @@ public class StorefrontCartStateTest : IDisposable
             s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Never);
 
-
         PublicCartDto? revived = null;
         _mockStorefrontService
             .Setup(s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
@@ -1153,7 +998,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.NotNull(revived);
         Assert.Equal(revived!.Id, _cart.CurrentCartId);
     }
-
 
 
     [Fact]
@@ -1187,7 +1031,6 @@ public class StorefrontCartStateTest : IDisposable
 
         var result = _cart.GetTaxTotal();
 
-
         Assert.Equal(5.70m, result);
     }
 
@@ -1204,13 +1047,8 @@ public class StorefrontCartStateTest : IDisposable
 
         var result = _cart.GetTotal();
 
-
         Assert.Equal(24.20m, result);
     }
-
-
-
-
 
 
     [Fact]
@@ -1251,7 +1089,6 @@ public class StorefrontCartStateTest : IDisposable
         };
         SetItems(items);
 
-
         Assert.Equal(decimal.MaxValue, _cart.GetTotal());
     }
 
@@ -1265,12 +1102,8 @@ public class StorefrontCartStateTest : IDisposable
         SetItems(items);
 
         Assert.Equal(0m, _cart.GetTaxTotal());
-
         Assert.Equal(20m, _cart.GetSubTotal());
     }
-
-
-
 
     [Fact]
     public async Task AddItem_ExistingLine_CraftedQuantityNearMaxValue_SaturatesWithoutThrowing()
@@ -1287,7 +1120,6 @@ public class StorefrontCartStateTest : IDisposable
     }
 
 
-
     [Fact]
     public async Task OnChange_FiresOnMutation()
     {
@@ -1298,7 +1130,6 @@ public class StorefrontCartStateTest : IDisposable
 
         Assert.True(changed);
     }
-
 
 
     [Fact]
@@ -1323,7 +1154,6 @@ public class StorefrontCartStateTest : IDisposable
         var product = MakeStorefrontProduct(id: productId);
         await _cart.AddItem(product);
 
-
         _mockStorefrontService.Reset();
         _mockStorefrontService
             .Setup(s => s.CreateOrUpdateCartAsync(
@@ -1331,9 +1161,6 @@ public class StorefrontCartStateTest : IDisposable
                 It.IsAny<string?>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PublicCartDto { Id = Guid.NewGuid() });
-
-
-
 
         await _cart.AddItem(MakeStorefrontProduct(id: Guid.NewGuid()));
         _mockStorefrontService.Verify(
@@ -1344,14 +1171,12 @@ public class StorefrontCartStateTest : IDisposable
             Times.Once);
         Assert.NotNull(_cart.CurrentCartId);
 
-
         await _cart.ClearCart();
 
         _mockStorefrontService.Verify(
             s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>()),
             Times.AtLeastOnce);
     }
-
 
 
     private static ApiException ConflictError() => new(
@@ -1371,10 +1196,6 @@ public class StorefrontCartStateTest : IDisposable
     private void EnqueueUpsertConflict() => _upsertOutcomes.Enqueue(Task.FromException<PublicCartDto>(ConflictError()));
 
     private void EnqueueUpsertNotFound() => _upsertOutcomes.Enqueue(Task.FromException<PublicCartDto>(NotFoundError()));
-
-
-
-
 
     private void InstallQueuedUpsertHandler()
     {
@@ -1401,8 +1222,6 @@ public class StorefrontCartStateTest : IDisposable
             });
     }
 
-
-
     private void SetupServerCartReads(params PublicCartDto[] carts)
     {
         var remaining = new Queue<PublicCartDto>(carts);
@@ -1411,11 +1230,6 @@ public class StorefrontCartStateTest : IDisposable
             .ReturnsAsync((Guid cartId, string? subdomain, CancellationToken ct) => new QueryResult<PublicCartDto>(
                 remaining.Dequeue(), false, false, null, false));
     }
-
-
-
-
-
 
     [Fact]
     public async Task SyncCartWithServer_ConflictThenSuccess_KeepsVisitorLineOnce()
@@ -1443,16 +1257,12 @@ public class StorefrontCartStateTest : IDisposable
         var visitorProduct = MakeStorefrontProduct(id: Guid.NewGuid());
         await _cart.AddItem(visitorProduct);
 
-
-
         Assert.Equal(3, _cart.Items.Count);
         Assert.Single(_cart.Items, i => i.ProductId == serverOnlyProduct);
         Assert.Single(_cart.Items, i => i.ProductId == existingProduct.Id);
         var visitorLine = _cart.Items.Single(i => i.ProductId == visitorProduct.Id);
         Assert.Equal(1, visitorLine.Quantity);
         Assert.Equal(retryCart.Id, _cart.CurrentCartId);
-
-
 
         var retryRequest = _syncRequests[^1];
         Assert.Equal(_serverCart.Id, retryRequest.CartId);
@@ -1461,16 +1271,10 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Single(retryRequest.Items, l => l.ProductId == existingProduct.Id);
         Assert.Single(retryRequest.Items, l => l.ProductId == visitorProduct.Id);
 
-
         _mockStorefrontService.Verify(
             s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
-
-
-
-
 
     [Fact]
     public async Task SyncCartWithServer_ConflictPersists_AdoptsServerState()
@@ -1507,18 +1311,14 @@ public class StorefrontCartStateTest : IDisposable
         var visitorProduct = MakeStorefrontProduct(id: Guid.NewGuid());
         await _cart.AddItem(visitorProduct);
 
-
-
         Assert.Equal(2, _cart.Items.Count);
         Assert.Equal(5, _cart.Items.Single(i => i.ProductId == serverProduct).Quantity);
         Assert.Equal(1, _cart.Items.Single(i => i.ProductId == adoptedProduct).Quantity);
         Assert.DoesNotContain(_cart.Items, i => i.ProductId == visitorProduct.Id);
 
-
         Assert.Equal(adoptedCart.Id, _cart.CurrentCartId);
 
         await _cart.FlushPendingPersistAsync();
-
 
         using var stored = System.Text.Json.JsonDocument.Parse(PayloadOf(_setItemWrites[^1]));
         var storedLines = stored.RootElement.GetProperty("Items").EnumerateArray().ToList();
@@ -1527,15 +1327,10 @@ public class StorefrontCartStateTest : IDisposable
             .GetProperty("Quantity").GetDecimal());
         Assert.Single(storedLines, l => l.GetProperty("ProductId").GetString() == adoptedProduct.ToString());
 
-
         _mockStorefrontService.Verify(
             s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Exactly(2));
     }
-
-
-
-
 
     [Fact]
     public async Task SyncCartWithServer_CartDeletedElsewhere_RecreatesCart()
@@ -1558,15 +1353,9 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Single(_cart.Items, i => i.ProductId == productId);
         Assert.Single(_cart.Items, i => i.ProductId == extraProduct.Id);
 
-
         Assert.Equal(_serverCart.Id, _syncRequests[^2].CartId);
         Assert.Null(_syncRequests[^1].CartId);
     }
-
-
-
-
-
 
     [Fact]
     public async Task SyncCartWithServer_ConflictDuringUpdateQuantity_RetryCarriesIntendedQuantityOnce()
@@ -1575,7 +1364,6 @@ public class StorefrontCartStateTest : IDisposable
         var product = MakeStorefrontProduct(id: productId);
         await _cart.AddItem(product);
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
-
 
         var refreshedCart = new PublicCartDto
         {
@@ -1594,27 +1382,20 @@ public class StorefrontCartStateTest : IDisposable
 
         await _cart.UpdateQuantity(productId, 5);
 
-
         var retryRequest = _syncRequests[^1];
         Assert.Equal(_serverCart.Id, retryRequest.CartId);
         Assert.Single(retryRequest.Items);
         Assert.Equal(productId, retryRequest.Items[0].ProductId);
         Assert.Equal(5m, retryRequest.Items[0].Quantity);
 
-
         Assert.Single(_cart.Items);
         Assert.Equal(5, _cart.Items[0].Quantity);
         Assert.Equal(retryCart.Id, _cart.CurrentCartId);
-
 
         _mockStorefrontService.Verify(
             s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
-
-
-
 
     [Fact]
     public async Task SyncCartWithServer_ConflictDuringRemoveItem_RetryDoesNotResurrectRemovedLine()
@@ -1624,7 +1405,6 @@ public class StorefrontCartStateTest : IDisposable
         await _cart.AddItem(MakeStorefrontProduct(id: removedProductId));
         await _cart.AddItem(MakeStorefrontProduct(id: keptProductId));
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
-
 
         var refreshedCart = new PublicCartDto
         {
@@ -1644,22 +1424,16 @@ public class StorefrontCartStateTest : IDisposable
 
         await _cart.RemoveItem(removedProductId);
 
-
         var retryRequest = _syncRequests[^1];
         Assert.Equal(_serverCart.Id, retryRequest.CartId);
         Assert.Single(retryRequest.Items);
         Assert.Equal(keptProductId, retryRequest.Items[0].ProductId);
         Assert.DoesNotContain(retryRequest.Items, l => l.ProductId == removedProductId);
 
-
         Assert.Single(_cart.Items);
         Assert.Equal(keptProductId, _cart.Items[0].ProductId);
         Assert.Equal(retryCart.Id, _cart.CurrentCartId);
     }
-
-
-
-
 
     [Fact]
     public async Task SyncCartWithServer_ConflictDuringAdd_ConcurrentServerAddOfSameProduct_MergesDeltaOnce()
@@ -1674,7 +1448,6 @@ public class StorefrontCartStateTest : IDisposable
             Id = _serverCart.Id,
             Items =
             [
-
                 new EcommerceCartItemDto { ProductId = visitorProduct.Id, ProductName = visitorProduct.Name, Quantity = 1 },
                 new EcommerceCartItemDto { ProductId = serverOnlyProduct, ProductName = "ServerLine", Quantity = 2 }
             ]
@@ -1686,10 +1459,7 @@ public class StorefrontCartStateTest : IDisposable
         SetupServerCartReads(refreshedCart);
         InstallQueuedUpsertHandler();
 
-
         await _cart.AddItem(visitorProduct);
-
-
 
         var retryRequest = _syncRequests[^1];
         Assert.Equal(_serverCart.Id, retryRequest.CartId);
@@ -1697,15 +1467,11 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(2m, retryRequest.Items.Single(l => l.ProductId == visitorProduct.Id).Quantity);
         Assert.Equal(2m, retryRequest.Items.Single(l => l.ProductId == serverOnlyProduct).Quantity);
 
-
-
         Assert.Equal(2, _cart.Items.Count);
         Assert.Equal(2, _cart.Items.Single(i => i.ProductId == visitorProduct.Id).Quantity);
         Assert.Single(_cart.Items, i => i.ProductId == serverOnlyProduct);
         Assert.Equal(retryCart.Id, _cart.CurrentCartId);
     }
-
-
 
     [Fact]
     public async Task SyncCartWithServer_ConflictDuringAdd_ServerLacksProduct_AppendsOnce()
@@ -1742,9 +1508,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(retryCart.Id, _cart.CurrentCartId);
     }
 
-
-
-
     [Fact]
     public async Task SyncCartWithServer_SecondConflictDuringUpdate_AdoptsServerState()
     {
@@ -1779,32 +1542,19 @@ public class StorefrontCartStateTest : IDisposable
 
         await _cart.UpdateQuantity(productId, 5);
 
-
-
         Assert.Equal(2, _cart.Items.Count);
         Assert.Equal(7, _cart.Items.Single(i => i.ProductId == serverProduct).Quantity);
         Assert.Equal(4, _cart.Items.Single(i => i.ProductId == productId).Quantity);
-
-
-
 
         Assert.Equal(adoptedCart.Id, _cart.CurrentCartId);
         Assert.Equal(3, _syncRequests.Count);
         Assert.Equal(_serverCart.Id, _syncRequests[1].CartId);
         Assert.Equal(_serverCart.Id, _syncRequests[2].CartId);
 
-
         _mockStorefrontService.Verify(
             s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Exactly(2));
     }
-
-
-
-
-
-
-
 
     [Fact]
     public async Task SyncCartWithServer_ConflictDuringBareSync_AdoptsLocalStateVerbatim()
@@ -1812,7 +1562,6 @@ public class StorefrontCartStateTest : IDisposable
         var localProduct = MakeStorefrontProduct(id: Guid.NewGuid());
         await _cart.AddItem(localProduct);
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
-
 
         var serverOnlyProduct = Guid.NewGuid();
         var refreshedCart = new PublicCartDto
@@ -1830,16 +1579,8 @@ public class StorefrontCartStateTest : IDisposable
         SetupServerCartReads(refreshedCart);
         InstallQueuedUpsertHandler();
 
-
-
-
-
-
-
         _cart.SetCustomerToken("customer-token");
         await _cart.SyncCartWithServer();
-
-
 
         var retryRequest = _syncRequests[^1];
         Assert.Equal(_serverCart.Id, retryRequest.CartId);
@@ -1848,17 +1589,11 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(1m, retryRequest.Items[0].Quantity);
         Assert.DoesNotContain(retryRequest.Items, l => l.ProductId == serverOnlyProduct);
 
-
         Assert.Single(_cart.Items);
         Assert.Equal(localProduct.Id, _cart.Items[0].ProductId);
         Assert.Equal(1, _cart.Items[0].Quantity);
         Assert.Equal(retryCart.Id, _cart.CurrentCartId);
     }
-
-
-
-
-
 
     [Fact]
     public async Task SyncCartWithServer_ConflictDuringAdd_PreExistingModifiedLine_KeepsServerQuantity()
@@ -1866,9 +1601,6 @@ public class StorefrontCartStateTest : IDisposable
         var productId = Guid.NewGuid();
         var product = MakeStorefrontProduct(id: productId);
         await _cart.AddItem(product);
-
-
-
         await _cart.UpdateQuantity(productId, 3);
         Assert.Equal(3, _cart.Items.Single(i => i.ProductId == productId).Quantity);
 
@@ -1877,7 +1609,6 @@ public class StorefrontCartStateTest : IDisposable
             Id = _serverCart.Id,
             Items =
             [
-
                 new EcommerceCartItemDto { ProductId = productId, ProductName = product.Name, Quantity = 5 }
             ]
         };
@@ -1891,23 +1622,17 @@ public class StorefrontCartStateTest : IDisposable
         var newProduct = MakeStorefrontProduct(id: Guid.NewGuid());
         await _cart.AddItem(newProduct);
 
-
-
         var retryRequest = _syncRequests[^1];
         Assert.Equal(_serverCart.Id, retryRequest.CartId);
         Assert.Equal(2, retryRequest.Items.Count);
         Assert.Equal(5m, retryRequest.Items.Single(l => l.ProductId == productId).Quantity);
         Assert.Equal(1m, retryRequest.Items.Single(l => l.ProductId == newProduct.Id).Quantity);
 
-
         Assert.Equal(2, _cart.Items.Count);
         Assert.Equal(5, _cart.Items.Single(i => i.ProductId == productId).Quantity);
         Assert.Equal(1, _cart.Items.Single(i => i.ProductId == newProduct.Id).Quantity);
         Assert.Equal(retryCart.Id, _cart.CurrentCartId);
     }
-
-
-
 
     [Fact]
     public async Task SyncCartWithServer_ConflictDuringAdd_WeightProduct_MergesFractionalDelta()
@@ -1916,7 +1641,6 @@ public class StorefrontCartStateTest : IDisposable
         var product = MakeStorefrontProduct(id: productId, unitType: "Weight");
         await _cart.AddItem(product);
         Assert.Equal(0.01m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
-
 
         var refreshedCart = new PublicCartDto
         {
@@ -1935,16 +1659,12 @@ public class StorefrontCartStateTest : IDisposable
 
         await _cart.AddItem(product);
 
-
         var retryRequest = _syncRequests[^1];
         Assert.Single(retryRequest.Items);
         Assert.Equal(1.01m, retryRequest.Items.Single(l => l.ProductId == productId).Quantity);
         Assert.Equal(1.01m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
         Assert.Equal(retryCart.Id, _cart.CurrentCartId);
     }
-
-
-
 
 
     private readonly Queue<Func<Guid, Task>> _deleteOutcomes = new();
@@ -1964,9 +1684,6 @@ public class StorefrontCartStateTest : IDisposable
     private void EnqueueDeleteFailure(Exception ex) =>
         _deleteOutcomes.Enqueue(_ => Task.FromException(ex));
 
-
-
-
     private async Task ClearCartWithFailedDelete(Exception exception)
     {
         InstallQueuedDeleteHandler();
@@ -1979,9 +1696,6 @@ public class StorefrontCartStateTest : IDisposable
         string.Empty,
         "DELETE /api/storefront/carts failed");
 
-
-
-
     [Fact]
     public async Task ClearCart_FailingDelete_DoesNotThrowAndRetainsIdentity()
     {
@@ -1990,17 +1704,12 @@ public class StorefrontCartStateTest : IDisposable
 
         await ClearCartWithFailedDelete(new HttpRequestException("network down"));
 
-
         var exception = await Record.ExceptionAsync(() => _cart.ClearCart());
         Assert.Null(exception);
-
 
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
         Assert.Empty(_cart.Items);
     }
-
-
-
 
     [Fact]
     public async Task EmptyCartSync_AfterFailedDelete_RetriesSameIdAndClearsIdentityOnSuccess()
@@ -2013,12 +1722,10 @@ public class StorefrontCartStateTest : IDisposable
 
         await _cart.ClearCart();
 
-
         _mockStorefrontService.Verify(
             s => s.DeleteCartAsync(_serverCart.Id, "test-store", It.IsAny<CancellationToken>()),
             Times.Exactly(2));
         Assert.Null(_cart.CurrentCartId);
-
 
         _logger.Verify(
             l => l.Log(
@@ -2029,9 +1736,6 @@ public class StorefrontCartStateTest : IDisposable
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Once);
     }
-
-
-
 
     [Fact]
     public async Task DeleteResponding404_ClearsIdentityAndStopsRetrying()
@@ -2048,17 +1752,12 @@ public class StorefrontCartStateTest : IDisposable
 
         Assert.Null(_cart.CurrentCartId);
 
-
         await _cart.ClearCart();
 
         _mockStorefrontService.Verify(
             s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Exactly(2));
     }
-
-
-
-
 
     [Fact]
     public async Task AddItem_AfterFailedDelete_UpsertsSameServerCartAndNoSpuriousDelete()
@@ -2070,20 +1769,13 @@ public class StorefrontCartStateTest : IDisposable
         var syncRequestsBefore = _syncRequests.Count;
         await _cart.AddItem(MakeStorefrontProduct(id: Guid.NewGuid()));
 
-
         var upsertRequest = _syncRequests[syncRequestsBefore];
         Assert.Equal(_serverCart.Id, upsertRequest.CartId);
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
         Assert.Single(_cart.Items);
 
-
-
-
-
         var syncRequestsBeforeBareSync = _syncRequests.Count;
         await _cart.SyncCartWithServer();
-
-
 
         Assert.Equal(syncRequestsBeforeBareSync, _syncRequests.Count);
         Assert.All(_syncRequests.Skip(syncRequestsBefore), r => Assert.Equal(_serverCart.Id, r.CartId));
@@ -2093,10 +1785,6 @@ public class StorefrontCartStateTest : IDisposable
                 It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
-
-
-
 
 
     private void ArrangeConflictServingServerCart(PublicCartDto refreshedCart)
@@ -2109,17 +1797,10 @@ public class StorefrontCartStateTest : IDisposable
         InstallQueuedUpsertHandler();
     }
 
-
-
-
-
-
     [Fact]
     public async Task ConflictResolution_ServerWeightLine_UsesDtoUnitType_KeepsWeightUnitType()
     {
         var weightProductId = Guid.NewGuid();
-
-
 
         await _cart.AddItem(MakeStorefrontProduct(id: Guid.NewGuid()));
 
@@ -2149,8 +1830,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal("1.5 kg", Formatting.FormatQuantity(weightLine.Quantity, weightLine.UnitType));
         Assert.Equal(0.01m, CartItem.QuantityGridFor(weightLine.UnitType));
     }
-
-
 
     [Fact]
     public async Task ConflictResolution_ServerUnitLine_UsesDtoUnitType_RendersTimesN()
@@ -2183,7 +1862,6 @@ public class StorefrontCartStateTest : IDisposable
     }
 
 
-
     [Fact]
     public async Task StorageKey_IncludesSubdomain()
     {
@@ -2199,7 +1877,6 @@ public class StorefrontCartStateTest : IDisposable
     }
 
 
-
     private void EnqueueUpsertFailure(Exception ex) =>
         _upsertOutcomes.Enqueue(Task.FromException<PublicCartDto>(ex));
 
@@ -2207,8 +1884,6 @@ public class StorefrontCartStateTest : IDisposable
         (int)System.Net.HttpStatusCode.BadRequest,
         """{"title":"Bad Request","status":400,"code":"insufficient-stock","availableQuantity":2}""",
         "Bad Request");
-
-
 
     private static ApiException StockRejectionProblemDetailsError(decimal availableQuantity) => new(
         (int)System.Net.HttpStatusCode.BadRequest,
@@ -2232,9 +1907,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(2, error.ServerQuantity);
         Assert.Contains("2", error.DisplayMessage);
     }
-
-
-
 
     [Fact]
     public async Task SyncFailure_StructuredCodeWithoutServerQuantity_ClassifiesWithoutLocalQuantity()
@@ -2279,9 +1951,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.DoesNotContain("5", error.DisplayMessage);
     }
 
-
-
-
     private static ApiException CodedRejectionForProduct(
         string code,
         Guid productId,
@@ -2307,11 +1976,6 @@ public class StorefrontCartStateTest : IDisposable
             "Bad Request");
     }
 
-
-
-
-
-
     [Fact]
     public async Task SyncFailure_RejectionNamesDifferentProduct_AttachesToRejectedLine()
     {
@@ -2332,7 +1996,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal("insufficient-stock", error.Code);
         Assert.Equal(1, error.ServerQuantity);
     }
-
 
     [Fact]
     public async Task SyncFailure_QuantityTooLargeNamesDifferentProduct_AttachesToRejectedLine()
@@ -2355,8 +2018,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Null(error.ServerQuantity);
     }
 
-
-
     [Fact]
     public async Task SyncFailure_InsufficientStockMessage_IncludesRequestedQuantity()
     {
@@ -2375,7 +2036,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Contains("quedan 2", error.DisplayMessage);
     }
 
-
     [Fact]
     public async Task SyncFailure_InsufficientStockWithoutRequestedQuantity_KeepsBareRemainingCopy()
     {
@@ -2392,9 +2052,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.DoesNotContain("pediste", error.DisplayMessage);
     }
 
-
-
-
     [Fact]
     public async Task SyncFailure_RejectionNamesUnknownProduct_FallsBackToPendingLine()
     {
@@ -2410,8 +2067,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Single(_cart.LineErrors, e => e.Key == productId);
         Assert.Equal("insufficient-stock", _cart.LineErrors[productId].Code);
     }
-
-
 
     [Fact]
     public async Task SyncFailure_RejectionWithMalformedProductId_FallsBackToPendingLine()
@@ -2431,12 +2086,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal("insufficient-stock", _cart.LineErrors[productId].Code);
         Assert.Equal(2, _cart.LineErrors[productId].ServerQuantity);
     }
-
-
-
-
-
-
 
     [Fact]
     public async Task SyncFailure_UncodedStockTextInMessage_ClassifiesAsGeneric()
@@ -2459,10 +2108,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Contains("No se pudo guardar el carrito", error.DisplayMessage);
     }
 
-
-
-
-
     [Fact]
     public async Task SyncFailure_UncodedProblemDetailsWithDetail_ShowsServerDetail()
     {
@@ -2484,8 +2129,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Contains("multiples of 0.5 only", error.DisplayMessage);
     }
 
-
-
     [Fact]
     public async Task SyncFailure_UncodedProblemDetailsWithEmptyDetail_ShowsGenericMessage()
     {
@@ -2505,8 +2148,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal("cart-sync-failed", error.Code);
         Assert.Equal("No se pudo guardar el carrito. Volvé a intentarlo.", error.DisplayMessage);
     }
-
-
 
     [Fact]
     public async Task SyncFailure_CodedError_KeepsDedicatedMessage_IgnoringServerDetail()
@@ -2529,9 +2170,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Contains("suficiente stock", error.DisplayMessage);
     }
 
-
-
-
     [Fact]
     public async Task SyncFailure_Non409_PopulatesLineErrorForAffectedLine()
     {
@@ -2550,7 +2188,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal("insufficient-stock", error.Code);
         Assert.False(string.IsNullOrWhiteSpace(error.DisplayMessage));
 
-
         _logger.Verify(
             l => l.Log(
                 LogLevel.Warning,
@@ -2560,8 +2197,6 @@ public class StorefrontCartStateTest : IDisposable
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Once);
     }
-
-
 
     [Fact]
     public async Task SyncFailure_SuccessfulSyncAfterwards_ClearsLineError()
@@ -2581,9 +2216,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Empty(_cart.LineErrors);
     }
 
-
-
-
     [Fact]
     public async Task ApplyServerQuantity_AppliesKnownQuantityAndClearsError()
     {
@@ -2602,12 +2234,9 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Empty(_cart.LineErrors);
         Assert.Equal(2m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
 
-
         var retryRequest = _syncRequests[^1];
         Assert.Equal(2m, retryRequest.Items.Single(l => l.ProductId == productId).Quantity);
     }
-
-
 
     [Fact]
     public async Task RemoveItem_WithLineError_ClearsErrorEntry()
@@ -2628,8 +2257,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.DoesNotContain(_cart.Items, i => i.ProductId == productId);
     }
 
-
-
     [Fact]
     public async Task SyncFailure_WithoutApplicableProduct_SetsCartLevelError()
     {
@@ -2639,10 +2266,6 @@ public class StorefrontCartStateTest : IDisposable
 
         InstallQueuedUpsertHandler();
         EnqueueUpsertFailure(StockRejectionError());
-
-
-
-
 
         _cart.SetCustomerToken("customer-token");
 
@@ -2654,7 +2277,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal("No pudimos guardar tu carrito. Intentalo de nuevo.", _cart.CartError.DisplayMessage);
     }
 
-
     [Fact]
     public async Task SyncFailure_SuccessfulRetry_ClearsCartLevelError()
     {
@@ -2663,8 +2285,6 @@ public class StorefrontCartStateTest : IDisposable
 
         InstallQueuedUpsertHandler();
         EnqueueUpsertFailure(StockRejectionError());
-
-
         _cart.SetCustomerToken("customer-token");
         await _cart.SyncCartWithServer();
         Assert.NotNull(_cart.CartError);
@@ -2674,8 +2294,6 @@ public class StorefrontCartStateTest : IDisposable
 
         Assert.Null(_cart.CartError);
     }
-
-
 
     [Fact]
     public async Task EmptyCartDeleteFailure_SetsCartLevelError_SuccessfulRetryClears()
@@ -2697,7 +2315,6 @@ public class StorefrontCartStateTest : IDisposable
     }
 
 
-
     private static ApiException RateLimitError(string? retryAfter) => new(
         (int)System.Net.HttpStatusCode.TooManyRequests,
         """{"title":"Too Many Requests","status":429}""",
@@ -2705,9 +2322,6 @@ public class StorefrontCartStateTest : IDisposable
     {
         RetryAfter = retryAfter
     };
-
-
-
 
     [Fact]
     public async Task SyncFailure_429WithRetryAfter_ShowsPacedMessageAndSuppressesSyncUntilWindowPasses()
@@ -2726,7 +2340,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.DoesNotContain("No se pudo guardar el carrito", _cart.CartError.DisplayMessage);
         Assert.Equal(_fakeTime.GetUtcNow() + TimeSpan.FromSeconds(60), _cart.RateLimitedUntil);
 
-
         _mockStorefrontService.Invocations.Clear();
         await _cart.UpdateQuantity(productId, 4);
         _mockStorefrontService.Verify(
@@ -2734,7 +2347,6 @@ public class StorefrontCartStateTest : IDisposable
             Times.Never);
         Assert.Equal(4m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
         Assert.NotNull(_cart.CartError);
-
 
         _fakeTime.Advance(TimeSpan.FromSeconds(60));
         EnqueueUpsertSuccess(new PublicCartDto { Id = Guid.NewGuid() });
@@ -2745,8 +2357,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Null(_cart.CartError);
         Assert.Null(_cart.RateLimitedUntil);
     }
-
-
 
     [Fact]
     public async Task EmptyCartDelete_429WithRetryAfter_SuppressesDeleteRetryUntilWindowPasses()
@@ -2764,13 +2374,11 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Contains("30", _cart.CartError.DisplayMessage);
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
 
-
         _mockStorefrontService.Invocations.Clear();
         await _cart.SyncCartWithServer();
         _mockStorefrontService.Verify(
             s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Never);
-
 
         _fakeTime.Advance(TimeSpan.FromSeconds(30));
         _mockStorefrontService
@@ -2784,16 +2392,11 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Null(_cart.CartError);
     }
 
-
-
-
-
     [Fact]
     public async Task EmptyCartDelete_429WithHttpDateRetryAfter_ArmsWindowAndSuppressesDeleteRetryUntilDate()
     {
         var productId = Guid.NewGuid();
         await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
-
 
         var retryAt = _fakeTime.GetUtcNow().AddSeconds(90);
         retryAt = retryAt.AddTicks(-(retryAt.Ticks % TimeSpan.TicksPerSecond));
@@ -2809,13 +2412,11 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(retryAt, _cart.RateLimitedUntil);
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
 
-
         _mockStorefrontService.Invocations.Clear();
         await _cart.SyncCartWithServer();
         _mockStorefrontService.Verify(
             s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Never);
-
 
         _fakeTime.Advance(TimeSpan.FromSeconds(90));
         _mockStorefrontService
@@ -2829,10 +2430,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Null(_cart.CartError);
         Assert.Null(_cart.RateLimitedUntil);
     }
-
-
-
-
 
     [Fact]
     public async Task EmptyCartDelete_429WithoutRetryAfter_KeepsGenericPendingDeletePath()
@@ -2850,7 +2447,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Null(_cart.RateLimitedUntil);
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
 
-
         _mockStorefrontService.Invocations.Clear();
         _mockStorefrontService
             .Setup(s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
@@ -2862,11 +2458,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Null(_cart.CurrentCartId);
         Assert.Null(_cart.CartError);
     }
-
-
-
-
-
 
     [Fact]
     public async Task ConflictRetry_429WithRetryAfter_ArmsWindowAndRetainsMergedPayload()
@@ -2893,8 +2484,6 @@ public class StorefrontCartStateTest : IDisposable
         var visitorProduct = MakeStorefrontProduct(id: Guid.NewGuid());
         await _cart.AddItem(visitorProduct);
 
-
-
         Assert.Equal(3, _cart.Items.Count);
         Assert.Single(_cart.Items, i => i.ProductId == serverOnlyProduct);
         Assert.Single(_cart.Items, i => i.ProductId == visitorProduct.Id);
@@ -2902,9 +2491,7 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal("cart-rate-limited", _cart.CartError!.Code);
         Assert.Contains("45", _cart.CartError.DisplayMessage);
         Assert.Equal(_fakeTime.GetUtcNow() + TimeSpan.FromSeconds(45), _cart.RateLimitedUntil);
-
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
-
 
         _mockStorefrontService.Invocations.Clear();
         await _cart.AddItem(MakeStorefrontProduct(id: Guid.NewGuid()));
@@ -2913,7 +2500,6 @@ public class StorefrontCartStateTest : IDisposable
             Times.Never);
         Assert.Equal(4, _cart.Items.Count);
         Assert.NotNull(_cart.CartError);
-
 
         _fakeTime.Advance(TimeSpan.FromSeconds(45));
         EnqueueUpsertSuccess(new PublicCartDto { Id = Guid.NewGuid() });
@@ -2928,8 +2514,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Null(_cart.CartError);
         Assert.Null(_cart.RateLimitedUntil);
     }
-
-
 
     [Fact]
     public async Task SyncFailure_429WithoutRetryAfter_KeepsExistingGenericPath()
@@ -2946,7 +2530,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Null(_cart.RateLimitedUntil);
         Assert.Null(_cart.CartError);
 
-
         EnqueueUpsertSuccess(new PublicCartDto { Id = Guid.NewGuid() });
         await _cart.UpdateQuantity(productId, 2);
         _mockStorefrontService.Verify(
@@ -2954,10 +2537,6 @@ public class StorefrontCartStateTest : IDisposable
             Times.AtLeastOnce);
         Assert.Empty(_cart.LineErrors);
     }
-
-
-
-
 
 
     [Fact]
@@ -2983,8 +2562,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(1, notifications);
     }
 
-
-
     [Fact]
     public async Task UpdateQuantity_Zero_CapturesUndoSnapshot()
     {
@@ -3001,8 +2578,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(3, snapshot.Quantity);
     }
 
-
-
     [Fact]
     public async Task RemoveItem_SecondRemoval_ReplacesSnapshotWithNewestLine()
     {
@@ -3018,10 +2593,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.NotNull(snapshot);
         Assert.Equal(secondId, snapshot!.ProductId);
     }
-
-
-
-
 
     [Fact]
     public async Task DismissPendingUndo_GatedOverload_ClearsOnlyTheExpectedOffer()
@@ -3040,17 +2611,12 @@ public class StorefrontCartStateTest : IDisposable
         Assert.NotNull(currentOffer);
         Assert.NotSame(staleOffer, currentOffer);
 
-
         _cart.DismissPendingUndo(staleOffer);
         Assert.Same(currentOffer, _cart.PendingUndo);
-
 
         _cart.DismissPendingUndo(currentOffer);
         Assert.Null(_cart.PendingUndo);
     }
-
-
-
 
     [Fact]
     public async Task UndoRemoveAsync_RestoresPreviousQuantityAndUnit_AndClearsOffer()
@@ -3068,18 +2634,12 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(CartItem.UnitTypeWeight, line.UnitType);
         Assert.Null(_cart.PendingUndo);
 
-
         var lastRequest = _syncRequests[^1];
         Assert.Single(lastRequest.Items);
         Assert.Equal(productId, lastRequest.Items[0].ProductId);
         Assert.Equal(1.5m, lastRequest.Items[0].Quantity);
 
-
-
     }
-
-
-
 
     [Fact]
     public async Task UndoRemoveAsync_CatalogResolvesProduct_RestoresWithFreshPriceAndStock()
@@ -3088,7 +2648,6 @@ public class StorefrontCartStateTest : IDisposable
         var removed = MakeStorefrontProduct(id: productId, price: 10m, taxRate: 0.21m, stock: 100);
         await _cart.AddItem(removed, 2);
         await _cart.RemoveItem(productId);
-
 
         _mockStorefrontService
             .Setup(s => s.GetStorefrontProductAsync(productId, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
@@ -3103,16 +2662,10 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(0.10m, line.TaxRate);
         Assert.Equal(50, line.Stock);
 
-
-
-
         _mockStorefrontService.Verify(
             s => s.GetStorefrontProductAsync(productId, "test-store", It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
-
-
 
     [Fact]
     public async Task UndoRemoveAsync_RestoresLineImmediately_BeforeRepriceLookupCompletes()
@@ -3131,7 +2684,6 @@ public class StorefrontCartStateTest : IDisposable
 
         var undoTask = _cart.UndoRemoveAsync();
 
-
         var line = _cart.Items.Single(i => i.ProductId == productId);
         Assert.Equal(2, line.Quantity);
         Assert.Equal(10m, line.UnitPrice);
@@ -3144,9 +2696,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(14m, line.UnitPrice);
         Assert.Equal(40, line.Stock);
     }
-
-
-
 
     [Fact]
     public async Task RemoveItem_RemovesLineImmediately_BeforeServerSyncCompletes()
@@ -3161,7 +2710,6 @@ public class StorefrontCartStateTest : IDisposable
 
         var removeTask = _cart.RemoveItem(productId);
 
-
         await _syncStarted.Task;
         Assert.DoesNotContain(_cart.Items, i => i.ProductId == productId);
         Assert.NotNull(_cart.PendingUndo);
@@ -3171,8 +2719,6 @@ public class StorefrontCartStateTest : IDisposable
         await removeTask;
         _cart.OnChange -= onCartChange;
     }
-
-
 
     [Fact]
     public async Task UndoRemoveAsync_RepriceUnchanged_DoesNotNotifyAgain()
@@ -3193,12 +2739,7 @@ public class StorefrontCartStateTest : IDisposable
 
         var undoTask = _cart.UndoRemoveAsync();
 
-
-
         await WaitUntilAsync(() => _cart.PendingUndo is null);
-
-
-
 
         var notifications = 0;
         Action onCartChange = () => notifications++;
@@ -3219,11 +2760,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.True(condition(), "Condition not met within the wait window.");
     }
 
-
-
-
-
-
     [Fact]
     public async Task UndoRemoveAsync_ServerRejectsStock_SurfacesLineErrorWithAvailableQuantity()
     {
@@ -3237,16 +2773,12 @@ public class StorefrontCartStateTest : IDisposable
 
         await _cart.UndoRemoveAsync();
 
-
-
         var line = _cart.Items.Single(i => i.ProductId == productId);
         Assert.Equal(4, line.Quantity);
         Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
         Assert.Equal("insufficient-stock", error.Code);
         Assert.Equal(2, error.ServerQuantity);
     }
-
-
 
     [Fact]
     public async Task AddItem_AfterRemoval_ClearsPendingUndo()
@@ -3260,7 +2792,6 @@ public class StorefrontCartStateTest : IDisposable
 
         Assert.Null(_cart.PendingUndo);
     }
-
 
     [Fact]
     public async Task UpdateQuantity_AfterRemoval_ClearsPendingUndo()
@@ -3277,8 +2808,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Null(_cart.PendingUndo);
     }
 
-
-
     [Fact]
     public async Task ClearCart_ClearsPendingUndo()
     {
@@ -3292,7 +2821,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Null(_cart.PendingUndo);
     }
 
-
     [Fact]
     public async Task UndoRemoveAsync_Twice_SecondCallIsNoOp()
     {
@@ -3304,12 +2832,9 @@ public class StorefrontCartStateTest : IDisposable
         await _cart.UndoRemoveAsync();
         await _cart.UndoRemoveAsync();
 
-
         Assert.Single(_cart.Items);
         Assert.Equal(1, _cart.Items.Single(i => i.ProductId == productId).Quantity);
     }
-
-
 
     [Fact]
     public async Task DismissPendingUndo_ClearsOfferAndKeepsLineRemoved()
@@ -3326,11 +2851,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.DoesNotContain(_cart.Items, i => i.ProductId == productId);
     }
 
-
-
-
-
-
     [Fact]
     public async Task UndoRemoveAsync_ProductAlreadyBackInCart_MergesQuantity()
     {
@@ -3339,8 +2859,6 @@ public class StorefrontCartStateTest : IDisposable
         await _cart.AddItem(MakeStorefrontProduct(id: productId), 2);
         await _cart.AddItem(MakeStorefrontProduct(id: otherId));
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
-
-
 
         var adoptedCart = new PublicCartDto
         {
@@ -3367,9 +2885,6 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Null(_cart.PendingUndo);
     }
 
-
-
-
     [Fact]
     public async Task UndoRemoveAsync_WhileSyncInFlight_WaitsForMutationGate()
     {
@@ -3381,20 +2896,15 @@ public class StorefrontCartStateTest : IDisposable
 
         ArmSyncGate();
 
-
         var removal = _cart.RemoveItem(productId);
         await _syncStarted.Task;
         Assert.False(removal.IsCompleted);
-
-
 
         var undo = _cart.UndoRemoveAsync();
         Assert.False(undo.IsCompleted);
 
         _syncGate!.SetResult();
         await Task.WhenAll(removal, undo);
-
-
 
         var line = _cart.Items.Single(i => i.ProductId == productId);
         Assert.Equal(1, line.Quantity);

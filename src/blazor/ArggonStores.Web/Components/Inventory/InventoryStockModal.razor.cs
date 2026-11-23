@@ -27,8 +27,6 @@ public partial class InventoryStockModal : ComponentBase
     private ElementReference stockModalInputRef;
     private readonly PendingFocus focusStockInput = new();
 
-
-
     private readonly string titleId = $"inventory-stock-title-{Guid.NewGuid():N}";
 
     protected override void OnParametersSet()
@@ -62,10 +60,6 @@ public partial class InventoryStockModal : ComponentBase
     {
         if (Product == null) return;
 
-
-
-
-
         if (!Formatting.TryParseQuantityInput(modalStockInput, out var parsedStock))
         {
             stockError = "Ingresá un stock válido (usá el punto decimal, ej. 10.5)";
@@ -74,8 +68,6 @@ public partial class InventoryStockModal : ComponentBase
 
         if (parsedStock < 0)
         {
-
-
             stockError = "El stock no puede ser negativo";
             return;
         }

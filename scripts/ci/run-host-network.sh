@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-
-
-
-
-
-
-
-
-
-
-
 set -euo pipefail
 
 mode=""
@@ -21,7 +10,6 @@ if [ -z "$mode" ] || [ "$mode" = host ]; then
 fi
 
 work="${AGENT_WORKFOLDER:?AGENT_WORKFOLDER not set}"
-
 mount_src() {
   docker inspect "$HOSTNAME" | jq -er --arg d "$1" \
     '.[0].Mounts[] | select(.Destination == $d) | if .Type == "volume" then .Name else .Source end'
@@ -29,11 +17,6 @@ mount_src() {
 work_src="$(mount_src "$work")" || { echo "run-host-network: $work is not a mount of $HOSTNAME" >&2; exit 1; }
 sock_src="$(mount_src /var/run/docker.sock)" || { echo "run-host-network: docker socket is not a mount of $HOSTNAME" >&2; exit 1; }
 image="$(docker inspect -f '{{.Config.Image}}' "$HOSTNAME")"
-
-
-
-
-
 SIBLING_IMAGE_REV=v1
 sibling_image="${image}-e2e${SIBLING_IMAGE_REV}"
 if ! docker image inspect "$sibling_image" >/dev/null 2>&1; then
@@ -46,7 +29,6 @@ if ! docker image inspect "$sibling_image" >/dev/null 2>&1; then
     sibling_image="$image"
   fi
 fi
-
 
 names='^(PATH|HOME|CI|TF_BUILD|LANG|LC_ALL|DOTNET_ROOT|PLAYWRIGHT_BROWSERS_PATH|ASPNETCORE_ENVIRONMENT|AGENT_WORKFOLDER|AGENT_TEMPDIRECTORY|AGENT_TOOLSDIRECTORY|BUILD_SOURCESDIRECTORY|BUILD_ARTIFACTSTAGINGDIRECTORY|PIPELINE_WORKSPACE)$'
 prefixes='^(DOTNET_|NUGET_|TESTCONTAINERS_|ASPIRE_|E2E_)'

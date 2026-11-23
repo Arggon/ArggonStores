@@ -6,21 +6,11 @@ using ErrorOr;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
-
 public sealed class QueryCounter
 {
     public int Calls;
     public void Increment() => Interlocked.Increment(ref Calls);
 }
-
-
-
-
 
 public sealed class CountingStoreService(IStoreService inner, QueryCounter counter) : IStoreService
 {
@@ -66,10 +56,6 @@ public sealed class CountingStoreService(IStoreService inner, QueryCounter count
         return inner.DeleteAsync(id, cancellationToken);
     }
 }
-
-
-
-
 
 public sealed class CountingStorefrontProductService(IStorefrontProductService inner, QueryCounter counter) : IStorefrontProductService
 {

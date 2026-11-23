@@ -36,9 +36,6 @@ public class QueryCacheServiceRefreshTest
 
         fetchGate.SetResult("fresh");
 
-
-
-
         await Task.Delay(TimeSpan.FromSeconds(1.1));
 
         Assert.False(cache.IsCached(key));
@@ -69,7 +66,6 @@ public class QueryCacheServiceRefreshTest
         cts.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fetchTask);
-
 
         Assert.False(cache.IsCached(key));
         Assert.Equal(1, attempts);

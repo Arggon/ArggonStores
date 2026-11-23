@@ -2,12 +2,6 @@ using ArggonStores.Web.Components;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
 public class ProductImageCarouselTest : BunitContext
 {
     private const string ProductName = "Manzanas";
@@ -34,7 +28,6 @@ public class ProductImageCarouselTest : BunitContext
         Assert.NotNull(cut.Find("[data-testid='product-carousel-prev']"));
         Assert.NotNull(cut.Find("[data-testid='product-carousel-next']"));
         Assert.Equal(3, cut.FindAll("button[data-testid^='product-carousel-thumb-']").Count);
-
         Assert.True(cut.Find("[data-testid='product-carousel-prev']").HasAttribute("disabled"));
         Assert.False(cut.Find("[data-testid='product-carousel-next']").HasAttribute("disabled"));
     }
@@ -120,8 +113,6 @@ public class ProductImageCarouselTest : BunitContext
     [Fact]
     public void PrimaryFlaggedImage_IsDisplayedInitially()
     {
-
-
         var first = ProductImageTestFixtures.MakeImage(0);
         var primary = ProductImageTestFixtures.MakeImage(1, isPrimary: true);
         var third = ProductImageTestFixtures.MakeImage(2);
@@ -166,10 +157,6 @@ public class ProductImageCarouselTest : BunitContext
     [Fact]
     public void CompactLayout_KeepsControlsUsable_InSmallBoxes()
     {
-
-
-
-
         var images = ProductImageTestFixtures.MakeImages(ProductImageRules.MaxImagesPerProduct);
 
         var cut = Render<ProductImageCarousel>(p => p
@@ -186,7 +173,6 @@ public class ProductImageCarouselTest : BunitContext
         Assert.Contains("overflow-x-auto", thumbStrip.ClassName);
         Assert.Equal(ProductImageRules.MaxImagesPerProduct, thumbStrip.QuerySelectorAll("button").Length);
         Assert.Contains("h-7", cut.Find("[data-testid='product-carousel-thumb-0']").ClassName);
-
 
         cut.Find("[data-testid='product-carousel-next']").Click();
         Assert.Equal(images[1].Url, ImageSource(cut));

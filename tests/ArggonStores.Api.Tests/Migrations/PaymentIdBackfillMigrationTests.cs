@@ -9,13 +9,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
-
-
 public class PaymentIdBackfillMigrationTests : IAsyncLifetime
 {
     private const string SchemaMigrationSuffix = "AddPaymentIdsAndOrderAttention";
@@ -59,7 +52,6 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
             await SharedPostgreSqlContainer.ReleaseAsync();
         }
     }
-
 
 
     [Fact]
@@ -110,7 +102,6 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         Assert.Equal(1, result.Candidates);
         Assert.Equal(0, result.Updated);
         Assert.False(result.IndexCreated);
-
         Assert.True(await IndexIsValidAsync(connection));
         await using var context = CreateContext();
         Assert.Null((await context.PaymentTransactions.AsNoTracking().SingleAsync(t => t.Id == row)).ProviderPaymentId);
@@ -131,7 +122,6 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         Assert.Equal("2000", duplicate.ProviderPaymentId);
         Assert.Equal(new[] { a, b }.OrderBy(x => x), duplicate.TransactionIds.OrderBy(x => x));
         Assert.Contains(a.ToString(), ex.Message);
-
         Assert.True(await IndexIsValidAsync(connection));
         await using var context = CreateContext();
         Assert.Null((await context.PaymentTransactions.AsNoTracking().SingleAsync(t => t.Id == other)).ProviderPaymentId);
@@ -142,7 +132,6 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
     {
         await using var connection = await OpenAsync();
         var index = PaymentIdIndexes.StockRestoreBackstop;
-
         await using (var cmd = new NpgsqlCommand(
             $"UPDATE pg_index SET indisvalid = false WHERE indexrelid = '\"{index.Name}\"'::regclass", connection))
         {
@@ -172,7 +161,6 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         });
         Assert.Equal(3L, (long)(await cmd.ExecuteScalarAsync())!);
     }
-
 
 
     private const string IndexMigrationSuffix = "AddAttentionAndRestoreIndexes";
@@ -255,7 +243,6 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
     }
 
 
-
     private const string ProviderPaymentIdIndexMigrationSuffix = "AddProviderPaymentIdUniqueIndex";
 
     [Fact]
@@ -330,7 +317,6 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
             await context.Database.MigrateAsync(GetMigrationBefore(context, ProviderPaymentIdIndexMigrationSuffix));
         }
 
-
         var a = await SeedOrderWithRowAsync("782001", PaymentStatus.Paid, withItems: false);
         var b = await SeedOrderWithRowAsync("782002", PaymentStatus.Paid, withItems: false);
         await using (var connection = await OpenAsync())
@@ -351,13 +337,11 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         await using (var connection = await OpenAsync())
         {
             Assert.False(await IndexExistsAsync(connection));
-
             await using var cmd = new NpgsqlCommand(
                 """SELECT count(*) FROM "__EFMigrationsHistory" WHERE "MigrationId" LIKE '%AddProviderPaymentIdUniqueIndex'""",
                 connection);
             Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
         }
-
 
         await using (var connection = await OpenAsync())
         {
@@ -398,7 +382,6 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
             Assert.Equal(validOid, await OidAsync(connection, index.Name));
         }
 
-
         await using (var context = CreateContext())
         {
             await context.Database.MigrateAsync(GetMigrationBefore(context, ProviderPaymentIdIndexMigrationSuffix));
@@ -427,7 +410,6 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
             Assert.Equal(0L, (long)(await leftovers.ExecuteScalarAsync())!);
         }
     }
-
 
 
     [Fact]
@@ -494,7 +476,6 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
     }
 
 
-
     private async Task SeedBaseAsync()
     {
         await using var context = CreateContext();
@@ -506,8 +487,6 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         await context.SaveChangesAsync();
     }
 
-
-
     private async Task<Guid> SeedOrderWithRowAsync(string? providerReference, PaymentStatus status, bool withItems = true)
     {
         await using var context = CreateContext();
@@ -515,9 +494,6 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         var rowId = Guid.NewGuid();
         var orderId = Guid.NewGuid();
         var paid = status == PaymentStatus.Paid;
-
-
-
 
         await using (var probe = await OpenAsync())
         {

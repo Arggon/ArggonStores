@@ -13,8 +13,6 @@
         {
             <a href="/marketplace" class="flex items-center gap-2.5 group min-w-0">
                 <img src="logo.svg" alt="" class="w-7 h-7 text-white shrink-0" />
-
-
                 <span class="text-xl font-extrabold text-white tracking-tight font-headline leading-tight min-w-0 break-words">Arggon<wbr />Stores</span>
             </a>
         }
@@ -29,11 +27,6 @@
             {
                 @if (AuthState.IsAuthenticated)
                 {
-
-
-
-
-
                     <a href="/pos" data-testid="header-enter-pos" class="text-sm text-white border border-primary/40 hover:border-primary bg-primary/10 hover:bg-primary/20 rounded-xl px-4 py-2 transition-all">Entrar al POS</a>
                 }
                 else if (CustomerSession.IsAuthenticated)
@@ -50,11 +43,6 @@
             }
         </nav>
 
-
-
-
-
-
         <button @onclick="ToggleMenu" class="md:hidden shrink-0 text-white p-2 active:scale-90 transition-transform" type="button"
                 aria-label="Menú de navegación"
                 aria-controls="public-mobile-nav"
@@ -66,15 +54,6 @@
 
     @if (_menuOpen || _menuClosing)
     {
-
-
-
-
-
-
-
-
-
         <div class="fixed inset-0 z-50 md:hidden">
             <div class="absolute inset-0 bg-black/50 @_backdropAnimation" aria-hidden="true" data-testid="public-drawer-backdrop" @onclick="CloseMenu"></div>
             <div @ref="_drawerRef" id="public-mobile-nav" role="dialog" aria-modal="true" aria-label="Menú de navegación" tabindex="-1"
@@ -122,9 +101,6 @@
 
     <footer class="bg-chrome-dark-hover shrink-0">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-16 pb-8">
-
-
-
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 sm:gap-8">
                 <div>
                     @if (FeatureFlags.IsMarketplaceEnabled)
@@ -201,10 +177,6 @@
     private IJSObjectReference? _jsModule;
     private bool _menuOpen;
     private bool _menuClosing;
-
-
-
-
     private int _menuGeneration;
     private string _drawerAnimation = "animate-drawer-in";
     private string _backdropAnimation = "animate-backdrop-in";
@@ -216,33 +188,12 @@
         _isLoginPage = IsLoginPage(Navigation.Uri);
         _isStoresPage = IsStoresPage(Navigation.Uri);
         Navigation.LocationChanged += OnLocationChanged;
-
-
-
-
-
-
         CustomerSession.OnChange += OnSessionChanged;
-
-
-
-
-
-
         AuthState.OnChange += OnSessionChanged;
     }
 
     protected override async Task OnInitializedAsync()
     {
-
-
-
-
-
-
-
-
-
         await CustomerSession.InitializeAsync();
         await AuthState.InitializeAsync();
     }
@@ -258,9 +209,6 @@
             return string.IsNullOrWhiteSpace(customer.FullName) ? customer.Email : customer.FullName;
         }
     }
-
-
-
 
     private async Task SignOutAsync()
     {
@@ -289,10 +237,6 @@
         await SyncDrawerSemanticsAsync();
     }
 
-
-
-
-
     private async Task ToggleMenu()
     {
         if (_menuOpen && !_menuClosing)
@@ -307,9 +251,6 @@
 
     private async Task OpenMenu()
     {
-
-
-
         _menuGeneration++;
         _menuClosing = false;
         _menuOpen = true;
@@ -328,41 +269,18 @@
         await Task.Delay(280);
         if (generation != _menuGeneration)
         {
-
-
             return;
         }
         _menuOpen = false;
         _menuClosing = false;
-
-
-
-
         StateHasChanged();
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     private ElementReference _drawerRef;
     private IJSObjectReference? _drawerInterop;
     private DotNetObjectReference<PublicLayout>? _dotNetRef;
     private bool _drawerActivated;
     private bool _disposed;
-
-
-
-
 
     private async Task SyncDrawerSemanticsAsync()
     {
@@ -397,8 +315,6 @@
         }
     }
 
-
-
     [JSInvokable]
     public async Task OnEscape()
     {
@@ -418,13 +334,10 @@
         {
             try
             {
-
-
                 await _drawerInterop.InvokeVoidAsync("deactivateDialog", _drawerRef);
             }
             catch (JSDisconnectedException)
             {
-
             }
             _drawerActivated = false;
         }
@@ -436,7 +349,6 @@
             }
             catch (JSDisconnectedException)
             {
-
             }
             _drawerInterop = null;
         }
@@ -448,10 +360,6 @@
                 await JSRuntime.InvokeVoidAsync("window.publicHeaderScroll.detach");
                 await _jsModule.DisposeAsync();
             }
-
-
-
-
             catch (JSDisconnectedException) { }
         }
     }

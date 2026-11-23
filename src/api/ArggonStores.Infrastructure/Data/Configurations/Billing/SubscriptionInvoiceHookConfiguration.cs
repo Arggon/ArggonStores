@@ -23,7 +23,6 @@ public sealed class SubscriptionInvoiceHookConfiguration : IEntityTypeConfigurat
         entity.HasIndex(h => h.UpdatedAt)
             .HasFilter("\"Status\" = 0")
             .HasDatabaseName("IX_SubscriptionInvoiceHooks_Pending");
-
         entity.HasIndex(h => h.CreatedAt)
             .HasFilter("\"Status\" = 3")
             .HasDatabaseName("IX_SubscriptionInvoiceHooks_NeedsReceptor");

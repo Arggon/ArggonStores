@@ -42,10 +42,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         }
         catch (PaymentAfterCancellationException ex)
         {
-
-
-
-
             _logger.LogWarning(
                 "MercadoPago payment {ProviderReference} was approved after order {OrderId} was cancelled or expired; the order stays cancelled and is flagged {AttentionReason}.",
                 webhookEvent.ProviderReference,
@@ -57,8 +53,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         }
         catch (DuplicateProviderPaymentException ex)
         {
-
-
             var error = $"Rejected: {ex.Message}";
             _logger.LogWarning(
                 "Rejected MercadoPago payment {ProviderReference}: it is already recorded on another payment transaction.",
@@ -113,7 +107,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             return WebhookEventProcessingResult.PermanentFailure(reason);
         }
 
-
         webhookEvent.RecordProviderState(ProviderStateFingerprint(payment));
 
         _logger.LogInformation(
@@ -131,9 +124,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             return WebhookEventProcessingResult.PermanentFailure(reason);
         }
 
-
-
-
         var storeFailure = await _paymentVerifier.VerifyAgainstStoreAsync(
             storeId, payment, webhookEvent.ProviderReference, cancellationToken);
         if (storeFailure is not null)
@@ -150,15 +140,11 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             return WebhookEventProcessingResult.PermanentFailure(reason);
         }
 
-
-
         var verificationFailure = _paymentVerifier.VerifyAgainstOrder(storeId, payment, order);
         if (verificationFailure is not null)
         {
             return await RejectAsync(webhookEvent, orderId, storeId, verificationFailure, cancellationToken);
         }
-
-
 
         if (_paymentVerifier.ClassifyReversal(payment, order) is { } reversal)
         {
@@ -175,10 +161,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             await SaveOutcomeAsync(webhookEvent, cancellationToken);
             return WebhookEventProcessingResult.Processed;
         }
-
-
-
-
 
         _logger.LogInformation(
             "Updating order {OrderId} to payment status {DomainStatus} for {ProviderReference}.",
@@ -217,7 +199,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
 
 
 
-
     internal static decimal RoundMoney(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
     private async Task MarkFailedPermanentlyAsync(WebhookEvent webhookEvent, string reason, CancellationToken cancellationToken)
@@ -231,8 +212,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         await SaveOutcomeAsync(webhookEvent, cancellationToken);
     }
 
-
-
     private static bool IsTransient(Exception ex)
     {
         return ex is HttpRequestException
@@ -241,18 +220,10 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             or DbUpdateException
             or System.Data.Common.DbException
             or InsufficientStockException
-
-
             or OrderConcurrencyException
-
             or MercadoPagoRateLimitedException
-
             or MercadoPagoServerException;
     }
-
-
-
-
 
     private static string ProviderStateFingerprint(MercadoPagoPaymentDetails payment)
     {

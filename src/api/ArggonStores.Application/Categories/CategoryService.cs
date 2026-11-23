@@ -76,9 +76,6 @@ public class CategoryService : ICategoryService
         await _categoryRepository.AddAsync(category, cancellationToken);
         await SaveOrFailDuplicateAsync(name, cancellationToken);
 
-
-
-
         return await GetByIdAsync(category.Id, cancellationToken)
             ?? throw new InvalidOperationException($"Category {category.Id} was not readable right after being saved.");
     }
@@ -88,8 +85,6 @@ public class CategoryService : ICategoryService
         var category = await _categoryRepository.GetByIdAsync(id, cancellationToken);
         if (category is null)
             return null;
-
-
 
         if (!category.IsOwnedBy(storeId))
             throw new CatalogOwnershipException(nameof(Category), id);
@@ -132,12 +127,6 @@ public class CategoryService : ICategoryService
         return true;
     }
 
-
-
-
-
-
-
     private async Task EnsureWritableAsync(
         string name,
         Guid? parentCategoryId,
@@ -159,16 +148,6 @@ public class CategoryService : ICategoryService
         }
     }
 
-
-
-
-
-
-
-
-
-
-
     private async Task SaveOrFailDuplicateAsync(string name, CancellationToken cancellationToken)
     {
         try
@@ -182,11 +161,6 @@ public class CategoryService : ICategoryService
                 $"A category named '{name}' already exists under the same parent.");
         }
     }
-
-
-
-
-
 
     private static string NormalizeName(string? name)
     {

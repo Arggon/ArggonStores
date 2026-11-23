@@ -2,12 +2,6 @@ using Microsoft.Extensions.Caching.Distributed;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
-
 public sealed class FailingDistributedCache : IDistributedCache
 {
     public int ReadAttempts { get; private set; }

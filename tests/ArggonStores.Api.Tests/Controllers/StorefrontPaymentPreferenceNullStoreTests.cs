@@ -19,11 +19,6 @@ using ArggonStores.Infrastructure.Tenancy;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
 public class StorefrontPaymentPreferenceNullStoreTests
 {
     [Fact]

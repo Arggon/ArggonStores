@@ -8,19 +8,9 @@ public class Category
     public string Name { get; set; } = string.Empty;
     public Guid? ParentCategoryId { get; set; }
 
-
-
-
-
-
     public OwnerType OwnerType { get; set; } = OwnerType.Platform;
 
-
     public Guid? OwnerStoreId { get; set; }
-
-
-
-
 
     public bool IsOwnedBy(Guid storeId) => OwnerType == OwnerType.Store && OwnerStoreId == storeId;
     public Category? ParentCategory { get; set; }

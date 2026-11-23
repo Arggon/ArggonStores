@@ -1,10 +1,5 @@
 namespace ArggonStores.Domain.Enums;
 
-
-
-
-
-
 public enum OrderAttentionReason
 {
     None = 0,
@@ -18,11 +13,6 @@ public enum OrderAttentionReason
 
 public static class OrderAttentionReasonExtensions
 {
-
-
-
-
-
     public static int Severity(this OrderAttentionReason reason) => reason switch
     {
         OrderAttentionReason.ChargedBack => 6,

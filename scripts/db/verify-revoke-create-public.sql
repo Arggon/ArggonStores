@@ -1,9 +1,3 @@
-
-
-
-
-
-
 \set ON_ERROR_STOP on
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '30s';
@@ -27,7 +21,6 @@ BEGIN
         RAISE EXCEPTION 'verify-revoke-create-public FAILED: PUBLIC still has CREATE on schema public'
             USING ERRCODE = 'P0001';
     END IF;
-
 
     migrator_has_create := has_schema_privilege(current_user, 'public', 'CREATE');
     IF NOT migrator_has_create THEN

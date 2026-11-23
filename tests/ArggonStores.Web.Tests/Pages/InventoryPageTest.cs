@@ -27,8 +27,6 @@ public class InventoryPageTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-
-
         Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(TimeProvider.System);
 
@@ -40,9 +38,6 @@ public class InventoryPageTest : BunitContext
         _categoryService = new Mock<ICategoryService>();
         _barcodeScanService = new Mock<IBarcodeScanService>();
         _keyboardShortcutService = new Mock<IKeyboardShortcutService>();
-
-
-
 
         _storeAccess = new Mock<IStoreAccessState>();
         _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
@@ -77,8 +72,6 @@ public class InventoryPageTest : BunitContext
         Services.AddSingleton(_keyboardShortcutService.Object);
         Services.AddSingleton(_storeAccess.Object);
     }
-
-
 
     private ProductDto MakeProduct(Guid? id = null, string name = "Test Product", decimal price = 10m, decimal stock = 50, string? barcode = "123456", decimal? taxRate = null)
         => CatalogTestFixtures.MakeProduct(id, name, price, stock, barcode: barcode, isActive: true, categoryId: _categoryId, taxRate: taxRate);
@@ -119,12 +112,6 @@ public class InventoryPageTest : BunitContext
                     isLoading: false, isError: false, error: null, isStale: false);
             });
     }
-
-
-
-
-
-
 
     private void SetupPagedProducts(int totalPages, params ProductDto[] items)
     {
@@ -184,7 +171,6 @@ public class InventoryPageTest : BunitContext
 
 
 
-
     [Fact]
     public void T_ui_s2b_ReadOnly_HidesProductCreateAndEditAffordances()
     {
@@ -194,14 +180,11 @@ public class InventoryPageTest : BunitContext
         var cut = Render<Inventory>();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-
         Assert.DoesNotContain("Agregar producto", cut.Markup);
         Assert.DoesNotContain("Gestionar categorías", cut.Markup);
         Assert.DoesNotContain(">Editar</th>", cut.Markup);
         Assert.Empty(cut.FindAll("button[title=\"Editar producto\"]"));
         Assert.Empty(cut.FindAll("tbody td[tabindex=\"0\"]"));
-
-
 
         Assert.Contains("$2,50", cut.Markup);
         Assert.Contains("data-testid=\"inventory-price-readonly\"", cut.Markup);
@@ -221,11 +204,8 @@ public class InventoryPageTest : BunitContext
 
         var cells = cut.FindAll("tbody tr")[0].Children;
 
-
         Assert.Contains("$2,50", cells[2].TextContent);
         Assert.Contains("8", cells[3].TextContent);
-
-
 
         Assert.Throws<MissingEventHandlerException>(() => cells[2].Click());
         Assert.Throws<MissingEventHandlerException>(() => cells[3].Click());
@@ -249,12 +229,6 @@ public class InventoryPageTest : BunitContext
     }
 
 
-
-
-
-
-
-
     [Fact]
     public void SummaryCard_RendersWithoutHoverPopAffordance()
     {
@@ -263,16 +237,11 @@ public class InventoryPageTest : BunitContext
         var cut = Render<Inventory>();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-
-
         var summaryCard = cut.Find("div.flex-1.shadow-card");
         Assert.Contains("transition-all duration-200", summaryCard.ClassName);
         Assert.DoesNotContain("card-spring", summaryCard.ClassName);
         Assert.DoesNotContain("hover:-translate-y-0.5", summaryCard.ClassName);
         Assert.DoesNotContain("hover:shadow-card-hover", summaryCard.ClassName);
-
-
-
 
         var searchCard = cut.Find("div.p-4.shadow-card");
         Assert.Contains("transition-all duration-200", searchCard.ClassName);
@@ -284,9 +253,6 @@ public class InventoryPageTest : BunitContext
     [Fact]
     public void CategoryFilter_SelectHasAccessibleName()
     {
-
-
-
         SetupProducts(MakeProduct(name: "Manzanas"));
 
         var cut = Render<Inventory>();
@@ -307,8 +273,6 @@ public class InventoryPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-
-
         var warning = cut.Find("[data-testid='inventory-tax-rate-warning']");
         Assert.Contains("1000%", warning.TextContent);
         Assert.Single(cut.FindAll("[data-testid='inventory-tax-rate-warning']"));
@@ -317,10 +281,6 @@ public class InventoryPageTest : BunitContext
     [Fact]
     public void OutOfRangeTaxRateChip_RendersDisplayFormattedPercent()
     {
-
-
-
-
         SetupProducts(MakeProduct(name: "Manzanas", taxRate: 10.123456m));
 
         var cut = Render<Inventory>();
@@ -418,15 +378,10 @@ public class InventoryPageTest : BunitContext
         Assert.Contains("Producto creado", cut.Markup);
     }
 
-
-
-
-
     [Fact]
     public void T_ui_s2b_ReadOnly_TaxWarningTooltipDoesNotInviteEditing()
     {
         _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(false);
-
         SetupProducts(MakeProduct(name: "Manzanas", taxRate: 1000m));
 
         var cut = Render<Inventory>();
@@ -729,10 +684,6 @@ public class InventoryPageTest : BunitContext
         stockInput.Input("");
         stockInput.KeyDown(Key.Enter);
 
-
-
-
-
         Assert.Contains("Editar stock: Manzanas", cut.Markup);
         var rejectedInput = cut.Find(".glass-modal input[type=\"number\"]");
         Assert.Equal("", rejectedInput.GetAttribute("value"));
@@ -761,11 +712,6 @@ public class InventoryPageTest : BunitContext
     }
 
 
-
-
-
-
-
     [Theory]
     [InlineData("Enter")]
     [InlineData(" ")]
@@ -778,11 +724,6 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         Assert.Equal("0", cut.FindAll("tbody tr")[0].Children[2].GetAttribute("tabindex"));
-
-
-
-
-
 
         cut.InvokeAsync(() => cut.FindAll("tbody tr")[0].Children[2].KeyDown(key));
 
@@ -827,8 +768,6 @@ public class InventoryPageTest : BunitContext
     }
 
 
-
-
     [Fact]
     public void Pagination_Rendered_WhenMultiplePages()
     {
@@ -871,9 +810,6 @@ public class InventoryPageTest : BunitContext
     }
 
 
-
-
-
     private void SetupDelayedProductsForPage(int page, TaskCompletionSource gate, int totalPages, params ProductDto[] items)
     {
         _productService
@@ -904,7 +840,6 @@ public class InventoryPageTest : BunitContext
 
         cut.Find("nav[data-testid='inventory-pagination'] button:last-child").Click();
 
-
         cut.Render();
         var nav = cut.Find("nav[data-testid='inventory-pagination']");
         Assert.Equal("true", nav.GetAttribute("aria-busy"));
@@ -930,9 +865,7 @@ public class InventoryPageTest : BunitContext
         var cut = Render<Inventory>();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-
         cut.Find("nav[data-testid='inventory-pagination'] button:last-child").Click();
-
 
         cut.Find("select").Change(_categoryId.ToString());
         cut.WaitForAssertion(() =>
@@ -941,9 +874,6 @@ public class InventoryPageTest : BunitContext
             Assert.Equal("false", cut.Find("nav[data-testid='inventory-pagination']").GetAttribute("aria-busy"));
         });
 
-
-
-
         gate.SetResult();
         cut.WaitForAssertion(() => cut.Render());
 
@@ -951,10 +881,6 @@ public class InventoryPageTest : BunitContext
         Assert.DoesNotContain("Viejo Producto Página 2", cut.Markup);
         Assert.DoesNotContain("Error al cargar productos", cut.Markup);
     }
-
-
-
-
 
     [Fact]
     public async Task DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod()
@@ -965,12 +891,6 @@ public class InventoryPageTest : BunitContext
 
         var cut = Render<Inventory>();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
-
-
-
-
-
-
 
         var search = cut.Find("input[placeholder='Buscar por nombre o código...']");
         var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
@@ -988,31 +908,15 @@ public class InventoryPageTest : BunitContext
             () => cut.Instance.SearchDebounceTaskForTests,
             known: seam);
 
-
-
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
         cut.Render();
         Assert.Equal(0, CountProductCalls("man"));
 
-
-
-
-
-
-
-
-
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
-
-
         await seam.AwaitSeam();
 
         Assert.Equal(1, CountProductCalls("man"));
     }
-
-
-
-
 
     [Fact]
     public async Task DebouncedSearch_DisposedMidDebounce_NoFetchAfterDispose()
@@ -1024,30 +928,18 @@ public class InventoryPageTest : BunitContext
         var cut = Render<Inventory>();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-
-
-
         var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
             () => cut.Find("input[placeholder='Buscar por nombre o código...']").Input("manzanas"),
             () => cut.Instance.SearchDebounceTaskForTests,
             known: cut.Instance.SearchDebounceTaskForTests);
-
-
-
         cut.Instance.Dispose();
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
-
-
-
-
-
 
         var debounceTask = await seam.AwaitSeam();
 
         Assert.True(debounceTask.IsCompleted);
         Assert.Equal(0, CountProductCalls("manzanas"));
     }
-
 
     private int CountProductCalls(string searchTerm) =>
         _productService.Invocations.Count(i =>

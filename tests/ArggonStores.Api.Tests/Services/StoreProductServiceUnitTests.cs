@@ -84,7 +84,6 @@ public class StoreProductServiceUnitTests
     }
 
 
-
     [Fact]
     public async Task SelectProducts_StoreNotFound_ReturnsValidationError()
     {
@@ -138,7 +137,6 @@ public class StoreProductServiceUnitTests
         Assert.Equal("Store.ProductIds", result.FirstError.Code);
         Assert.Equal($"Products not found: {OtherProductId}", result.FirstError.Description);
     }
-
 
 
     [Fact]
@@ -266,7 +264,6 @@ public class StoreProductServiceUnitTests
     }
 
 
-
     [Fact]
     public async Task GetProducts_StoreNotFound_ReturnsValidationError()
     {
@@ -309,7 +306,6 @@ public class StoreProductServiceUnitTests
         Assert.Equal(7.50m, item.Price);
         Assert.Equal("Unit", item.UnitType);
     }
-
 
 
     [Fact]

@@ -58,13 +58,11 @@ public class DashboardServiceTests
         Assert.Equal("Inbound", movement.Type);
         Assert.Equal(5m, movement.Quantity);
 
-
         Assert.Equal(4, result.StockByCategory.Count);
         Assert.Equal("Dairy", result.StockByCategory[0].CategoryName);
         Assert.Equal(50, result.StockByCategory[0].TotalStock);
         Assert.Equal("Other", result.StockByCategory[3].CategoryName);
         Assert.Equal(5, result.StockByCategory[3].TotalStock);
-
 
         Assert.Equal(0.2m, result.TurnoverRate);
         Assert.Equal(0.1m, result.TurnoverRateChange);
@@ -97,8 +95,6 @@ public class DashboardServiceTests
         Assert.Empty(result.RecentMovements);
         Assert.Empty(result.StockByCategory);
     }
-
-
 
 
     private static IStoreSettingsRepository SettingsWithTimezone(string? timezone)
@@ -134,12 +130,9 @@ public class DashboardServiceTests
     public async Task ComputeTurnoverPeriods_UtcMinus3Store_AnchorsAtLocalMidnights()
     {
         var service = new DashboardService(new Mock<IDashboardRepository>().Object, SettingsWithTimezone("America/Argentina/Buenos_Aires"));
-
         var nowUtc = new DateTime(2026, 3, 5, 10, 15, 0, DateTimeKind.Utc);
 
         var periods = await service.ComputeTurnoverPeriodsAsync(Guid.NewGuid(), nowUtc, CancellationToken.None);
-
-
 
         Assert.Equal(new DateTime(2026, 2, 3, 3, 0, 0, DateTimeKind.Utc), periods.CurrentFromUtc);
         Assert.Equal(new DateTime(2026, 1, 4, 3, 0, 0, DateTimeKind.Utc), periods.PreviousFromUtc);
@@ -151,12 +144,9 @@ public class DashboardServiceTests
     public async Task ComputeTurnoverPeriods_UtcPlus11Store_AnchorsAtLocalMidnights()
     {
         var service = new DashboardService(new Mock<IDashboardRepository>().Object, SettingsWithTimezone("Australia/Sydney"));
-
-
         var nowUtc = new DateTime(2026, 3, 2, 21, 0, 0, DateTimeKind.Utc);
 
         var periods = await service.ComputeTurnoverPeriodsAsync(Guid.NewGuid(), nowUtc, CancellationToken.None);
-
 
         Assert.Equal(new DateTime(2026, 1, 31, 13, 0, 0, DateTimeKind.Utc), periods.CurrentFromUtc);
         Assert.Equal(new DateTime(2026, 1, 1, 13, 0, 0, DateTimeKind.Utc), periods.PreviousFromUtc);

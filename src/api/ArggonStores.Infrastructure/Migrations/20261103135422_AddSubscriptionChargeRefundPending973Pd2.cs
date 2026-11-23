@@ -4,14 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
     public partial class AddSubscriptionChargeRefundPending973Pd2 : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<bool>(
@@ -21,7 +15,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 nullable: false,
                 defaultValue: false);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

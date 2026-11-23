@@ -1,9 +1,5 @@
 namespace ArggonStores.Api.Filters;
 
-
-
-
-
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true, Inherited = true)]
 public sealed class StoreAccessAllowAttribute : Attribute
 {

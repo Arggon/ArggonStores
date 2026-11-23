@@ -4,10 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddSaleStoreCreatedAtIndex : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateIndex(
@@ -15,7 +13,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "Sales",
                 columns: new[] { "StoreId", "CreatedAt" });
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

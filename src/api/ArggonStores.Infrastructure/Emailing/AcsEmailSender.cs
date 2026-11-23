@@ -4,11 +4,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Emailing;
 
-
-
-
-
-
 public sealed class AcsEmailSender : IEmailSender, IEmailOperationStatusProbe
 {
     private const int MaxAttempts = 3;

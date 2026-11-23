@@ -8,13 +8,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
 public class CheckoutCardPaymentTest : BunitContext
 {
     private readonly Mock<ICheckoutFacade> _facade = new();
@@ -99,8 +92,6 @@ public class CheckoutCardPaymentTest : BunitContext
 
         Assert.Equal("declined", Assert.Single(_failures));
         Assert.Empty(_successes);
-
-
         var invocation = JSInterop.VerifyInvoke("MercadoPagoInterop.resolveSubmit");
         Assert.False((bool)invocation.Arguments[0]!);
     }
@@ -147,11 +138,6 @@ public class CheckoutCardPaymentTest : BunitContext
             .ThrowsAsync(new HttpRequestException("offline"));
         Assert.False(await cut.Instance.CheckAvailabilityAsync());
     }
-
-
-
-
-
 
 
     [Fact]

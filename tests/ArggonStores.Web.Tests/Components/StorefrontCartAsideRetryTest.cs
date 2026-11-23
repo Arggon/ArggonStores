@@ -4,19 +4,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class StorefrontCartAsideRetryTest : BunitContext
 {
     private static readonly TimeSpan RetrySyncCooldown = TimeSpan.FromSeconds(1.5);
@@ -55,7 +42,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
     private void SetIsSyncing(bool isSyncing) =>
         _cartState.SetupGet(c => c.IsSyncing).Returns(isSyncing);
 
-
     [Fact]
     public void RetryButton_DisabledWhileSyncing()
     {
@@ -68,7 +54,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
         Assert.NotNull(button.GetAttribute("disabled"));
     }
 
-
     [Fact]
     public void RetryButton_EnabledWhenNotSyncing()
     {
@@ -80,8 +65,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
         var button = cut.Find("[data-testid='cart-retry-sync']");
         Assert.Null(button.GetAttribute("disabled"));
     }
-
-
 
     [Fact]
     public async Task RetryClick_WhileSyncing_DoesNotCallSyncCartWithServer()
@@ -97,10 +80,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
         _cartState.Verify(c => c.SyncCartWithServer(), Times.Never);
     }
 
-
-
-
-
     [Fact]
     public void RetryClick_SecondClickWithinCooldown_IsIgnored()
     {
@@ -113,8 +92,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
 
         _cartState.Verify(c => c.SyncCartWithServer(), Times.Once);
     }
-
-
 
     [Fact]
     public void RetryClick_AfterCooldown_CallsSyncCartWithServer()
@@ -130,9 +107,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
         _cartState.Verify(c => c.SyncCartWithServer(), Times.Exactly(2));
     }
 
-
-
-
     [Fact]
     public void RetryClick_ExactlyAtCooldownBoundary_IsAccepted()
     {
@@ -146,8 +120,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
 
         _cartState.Verify(c => c.SyncCartWithServer(), Times.Exactly(2));
     }
-
-
 
     [Fact]
     public void RetryClick_FirstClick_PassesCooldownAndCallsSync()

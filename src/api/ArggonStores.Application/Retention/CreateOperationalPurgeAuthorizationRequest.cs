@@ -2,13 +2,10 @@ using ArggonStores.Application.PlatformAdmin;
 
 namespace ArggonStores.Application.Retention;
 
-
 public sealed class CreateOperationalPurgeAuthorizationRequest
 {
-
     public string Reason { get; init; } = string.Empty;
 }
-
 
 public sealed class OperationalPurgeAuthorizationDto
 {
@@ -22,11 +19,6 @@ public sealed class OperationalPurgeAuthorizationDto
 
 public interface IOperationalPurgeAuthorizationService
 {
-
-
-
-
-
     Task<OperationalPurgeAuthorizationDto?> CreateAsync(
         Guid storeId,
         CreateOperationalPurgeAuthorizationRequest request,

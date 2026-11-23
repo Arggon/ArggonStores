@@ -24,8 +24,6 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 
     public override async Task InitializeAsync()
     {
-
-
         await FlushPendingPersistAndSwallowAsync();
 
         await RunGatedAsync(async () =>
@@ -39,72 +37,15 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                     if (items != null)
                     {
                         MutableItems.Clear();
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
                         foreach (var item in items)
                         {
-
-
                             if (item.UnitPrice < 0)
                                 continue;
 
-
-
-
-
-
-
-
-
-
-
-
                             if (item.UnitType == CartItem.UnitTypeWeight)
                             {
-
-
-
-
                                 if (item.Weight is not > 0)
                                     continue;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
                                 var clampedWeight = Math.Min(item.Weight.Value, CartLimits.MaxQuantityPerLine);
                                 var snappedWeight = CartItem.SnapToGrid(clampedWeight, item.UnitType);
@@ -114,11 +55,6 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                             }
                             else
                             {
-
-
-
-
-
                                 var clampedQuantity = Math.Min(item.Quantity, CartLimits.MaxQuantityPerLine);
                                 var snappedQuantity = CartItem.SnapToGrid(clampedQuantity, item.UnitType);
                                 if (snappedQuantity <= 0)
@@ -141,19 +77,6 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 
     public async Task<CartAddOutcome> AddItem(ProductDto product, decimal? weight = null, int quantity = 1)
     {
-
-
-
-
-
-
-
-
-
-
-
-
-
         var outcome = CartAddOutcome.Added;
 
         await RunGatedAsync(async () =>
@@ -161,14 +84,6 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
             if (!HasAvailableStock(product))
             {
                 outcome = CartAddOutcome.OutOfStock;
-
-
-
-
-
-
-
-
                 RefreshStockSnapshotOnRefusal(product);
                 return;
             }
@@ -182,9 +97,6 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                 {
                     var item = MutableItems[existingIndex];
                     item.Stock = product.Stock;
-
-
-
                     var maxQuantity = (int)GetStockCap(item);
                     var newQuantity = Math.Min(SaturatingMath.Add(item.Quantity, quantity), maxQuantity);
                     item.Quantity = newQuantity;
@@ -201,10 +113,6 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                 {
                     var item = MutableItems[existingIndex];
                     item.Stock = product.Stock;
-
-
-
-
                     var newWeight = Math.Min(SaturatingMath.Add(item.Weight ?? 0m, weight ?? 0m), GetStockCap(item));
                     item.Weight = newWeight;
                     item.LineTotal = CalculateLineTotal(item.UnitPrice, newWeight);
@@ -276,7 +184,6 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
     public async Task RemoveItem(int index)
         => await RunGatedAsync(() => RemoveItemCoreAsync(index));
 
-
     private async Task RemoveItemCoreAsync(int index)
     {
         if (index >= 0 && index < MutableItems.Count)
@@ -292,8 +199,6 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
     public async Task UpdateQuantity(int index, decimal qty)
         => await RunGatedAsync(() => UpdateQuantityCoreAsync(index, qty));
 
-
-
     private async Task UpdateQuantityCoreAsync(int index, decimal qty)
     {
         if (index < 0 || index >= MutableItems.Count) return;
@@ -308,15 +213,6 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
         if (item.UnitType == "Weight")
         {
             var maxWeight = GetStockCap(item);
-
-
-
-
-
-
-
-
-
             var newWeight = Math.Min(CartItem.SnapToGrid(qty, item.UnitType), maxWeight);
             if (newWeight <= 0)
             {
@@ -329,8 +225,6 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
         else
         {
             var maxQuantity = (int)GetStockCap(item);
-
-
             var newQuantity = Math.Min((int)Math.Clamp(qty, 0m, int.MaxValue), maxQuantity);
             if (newQuantity <= 0)
             {
@@ -356,17 +250,9 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
         });
     }
 
-
-
-
-
     public decimal GetSubTotal() => RoundMoney(SaturatingMath.Sum(MutableItems.Select(i => i.LineTotal)));
 
-
-
     public bool AreTaxesEnabled => _featureFlags.AreTaxesEnabled;
-
-
 
     public decimal GetTaxTotal() =>
         AreTaxesEnabled
@@ -375,43 +261,12 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 
     public decimal GetTotal() => RoundMoney(SaturatingMath.Add(GetSubTotal(), GetTaxTotal()));
 
-
-
-
-
-
-
-
-
-
-
     public bool HasAvailableStock(ProductDto product)
         => product.UnitType == CartItem.UnitTypeWeight
             ? Math.Max(0m, product.Stock - CartQuantityMath.ReservedWeightFor(MutableItems, product.Id, CartItem.UnitTypeWeight)) > 0
             : Math.Max(0m, Math.Floor(product.Stock) - Math.Floor(CartQuantityMath.ReservedQuantityFor(MutableItems, product.Id, CartItem.UnitTypeUnit))) >= 1;
 
-
-
-
-
-
-
-
-
-
-
-
     private void RefreshStockSnapshotOnRefusal(ProductDto product) => RefreshStockSnapshotCore(product);
-
-
-
-
-
-
-
-
-
-
 
     public Task RefreshStockSnapshot(ProductDto product)
         => RunGatedAsync(() =>
@@ -419,8 +274,6 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
             RefreshStockSnapshotCore(product);
             return Task.CompletedTask;
         });
-
-
 
     private void RefreshStockSnapshotCore(ProductDto product)
     {
@@ -441,28 +294,12 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
         NotifyStateChanged();
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     public decimal GetStockCap(CartItem item) =>
         item.UnitType == "Weight"
             ? Math.Max(0m, Math.Max(item.Weight ?? 0m, item.Stock))
             : Math.Min(
                 Math.Max(item.Quantity, (int)Math.Floor(Math.Clamp(item.Stock, 0m, int.MaxValue))),
                 int.MaxValue);
-
-
 
     private static decimal CalculateLineTotal(decimal unitPrice, decimal quantity)
         => RoundMoney(SaturatingMath.Multiply(unitPrice, quantity));

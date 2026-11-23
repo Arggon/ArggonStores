@@ -36,10 +36,6 @@ public class MercadoPagoGateway : IMercadoPagoGateway
         _logger = logger;
     }
 
-
-
-
-
 #pragma warning disable CS0618
     public string GetPublicKey() => _posSettings.MercadoPago.PublicKey ?? string.Empty;
 #pragma warning restore CS0618
@@ -81,8 +77,6 @@ public class MercadoPagoGateway : IMercadoPagoGateway
         ApplyBackUrls(paymentRequest, request);
         if (request.ExpiresAt is { } expiresAt)
         {
-
-
             paymentRequest.Expires = true;
             paymentRequest.ExpirationDateTo = expiresAt.UtcDateTime;
         }
@@ -243,11 +237,6 @@ public class MercadoPagoGateway : IMercadoPagoGateway
             : _posSettings.CurrencyCode.Trim().ToUpperInvariant();
     }
 
-
-
-
-
-
     private static string ResolvePayerEmail(string? payerEmail, StoreMercadoPagoCredentials credentials)
     {
         var isSandboxMode = string.Equals(credentials.Mode, "sandbox", StringComparison.OrdinalIgnoreCase);
@@ -267,14 +256,6 @@ public class MercadoPagoGateway : IMercadoPagoGateway
     {
         return $"{ResolveApiBaseUrl()}/api/webhooks/mercadopago?cliente={storeId}";
     }
-
-
-
-
-
-
-
-
 
     private void ApplyBackUrls(PreferenceRequest preference, MercadoPagoPreferenceRequest request)
     {
@@ -312,7 +293,6 @@ public class MercadoPagoGateway : IMercadoPagoGateway
             Pending = returnPage + "pending",
             Failure = returnPage + "failure"
         };
-
 
         if (baseUri.Scheme == Uri.UriSchemeHttps)
         {

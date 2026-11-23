@@ -1,15 +1,5 @@
 namespace ArggonStores.Domain.Exceptions;
 
-
-
-
-
-
-
-
-
-
-
 public class CartConcurrencyException : Exception
 {
     public CartConcurrencyException()

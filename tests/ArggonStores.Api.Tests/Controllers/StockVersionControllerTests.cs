@@ -43,7 +43,6 @@ public class StockVersionControllerTests : IClassFixture<PostgreSqlDatabaseFixtu
         _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
-
         await new TestDataBuilder().WithStore(StoreId, "Stock Version Store", "Addr", "stock-version-store").SaveAsync(_fixture.ConnectionString);
         SetAuthorization(ManagerUserId);
     }

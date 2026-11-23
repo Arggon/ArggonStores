@@ -34,11 +34,7 @@ public class PendingOrdersSidebarTest : BunitContext
         Services.AddSingleton(new Mock<ISaleService>().Object);
         Services.AddSingleton(_poller.Object);
         Services.AddSingleton(_dateTimeZoneService.Object);
-
-
-
         Services.AddSingleton(new Mock<IOrdersHubClient>().Object);
-
 
         _shortcuts
             .Setup(s => s.RegisterAsync(
@@ -133,8 +129,6 @@ public class PendingOrdersSidebarTest : BunitContext
     [Fact]
     public void SecondaryText_UsesAaMutedToken_NotLowOpacityWhite()
     {
-
-
         var cut = Render<PendingOrdersSidebar>();
 
         cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
@@ -143,12 +137,6 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.DoesNotContain("text-white/30", cut.Markup);
         Assert.DoesNotContain("text-white/40", cut.Markup);
     }
-
-
-
-
-
-
 
     [Fact]
     public async Task ExecuteAction_Failure_ShowsErrorBanner()
@@ -177,11 +165,6 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.Contains("alert", banner.GetAttribute("role"));
     }
 
-
-
-
-
-
     [Fact]
     public async Task PrintReceipt_FetchFailure_ShowsErrorBanner()
     {
@@ -201,9 +184,6 @@ public class PendingOrdersSidebarTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("No se pudo cargar el recibo del pedido", cut.Markup));
     }
-
-
-
 
     [Fact]
     public void OrderDetail_EscapeBinding_RegisteredAtPriority100_OnlyWhileOpen()
@@ -235,15 +215,6 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
         Assert.False(_escapeCanExecute!());
     }
-
-
-
-
-
-
-
-
-
 
 
     [Fact]
@@ -278,9 +249,6 @@ public class PendingOrdersSidebarTest : BunitContext
 
         cut.WaitForAssertion(() => module.VerifyInvoke("deactivateDialog", 1));
     }
-
-
-
 
     [Fact]
     public async Task OrderDetail_Escape_FromDocumentListener_Closes()
@@ -317,11 +285,6 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
     }
 
-
-
-
-
-
     [Fact]
     public void OrderDetail_UsesStandardModalRecipe()
     {
@@ -345,11 +308,6 @@ public class PendingOrdersSidebarTest : BunitContext
     }
 
 
-
-
-
-
-
     [Fact]
     public void Card_RendersNoActionFooter_OnlyHeaderOpensModal()
     {
@@ -358,14 +316,11 @@ public class PendingOrdersSidebarTest : BunitContext
         var cut = Render<PendingOrdersSidebar>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Pagado", cut.Markup));
 
-
         var actionButtons = cut.FindAll("button")
             .Where(b => b.TextContent.Trim() is "Pagar" or "Entregar" or "Recibo")
             .ToList();
         Assert.Empty(actionButtons);
         Assert.DoesNotContain("Cancelar Pedido", cut.Markup);
-
-
 
         Assert.Equal(2, cut.FindAll("button.w-full").Count);
         Assert.Equal(2, cut.FindAll("button.w-full")
@@ -385,8 +340,6 @@ public class PendingOrdersSidebarTest : BunitContext
         OpenDetailFor(cut, "Cliente Pendiente");
 
         cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
-
-
         Assert.DoesNotContain("¿Confirmar", cut.Markup);
         Assert.Single(
             cut.Find("[role='dialog']").QuerySelectorAll("button"),
@@ -395,13 +348,6 @@ public class PendingOrdersSidebarTest : BunitContext
             s => s.UpdateOrderStatusAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
-
-
-
-
-
-
-
 
 
     private (EcommerceOrderDto Pending, EcommerceOrderDto Paid) SetupPendingAndPaidOrders()
@@ -434,8 +380,6 @@ public class PendingOrdersSidebarTest : BunitContext
             .Returns(Task.CompletedTask);
         return orderService;
     }
-
-
 
     [Fact]
     public async Task Modal_Volver_ReturnsToDetail_AndPagarReshowsConfirm()
@@ -473,9 +417,6 @@ public class PendingOrdersSidebarTest : BunitContext
             s => s.UpdateOrderStatusAsync(pending.Id, "Paid", It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
-
-
 
     [Fact]
     public async Task CloseDetail_BackdropClick_ResetsConfirmState()
@@ -520,8 +461,6 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
         ClickDetailButton(cut, "Pagar");
-
-
 
         Assert.Contains("Detalle del pedido", cut.Markup);
         Assert.Contains("¿Confirmar pago de $100,00 — Cliente Pendiente?", cut.Markup);
@@ -590,7 +529,6 @@ public class PendingOrdersSidebarTest : BunitContext
     public async Task DetailModal_ImprimirRecibo_CapturesIdBeforeClose_OpensReceiptModal()
     {
         var (_, paid) = SetupPendingAndPaidOrders();
-
         Services.AddSingleton(new Mock<IReceiptPrintService>().Object);
         Services.AddSingleton(new Mock<IStoreCrudService>().Object);
         Services.AddSingleton(new Mock<IApiClient>().Object);
@@ -617,8 +555,6 @@ public class PendingOrdersSidebarTest : BunitContext
             Times.Once);
     }
 
-
-
     [Fact]
     public async Task DetailModal_ImprimirRecibo_MissingSale_ShowsErrorBanner()
     {
@@ -641,9 +577,6 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.DoesNotContain("Detalle del pedido", cut.Markup);
         Assert.Empty(cut.FindComponents<Receipt>());
     }
-
-
-
 
     [Theory]
     [InlineData("Pending", "Pendiente")]
@@ -669,7 +602,6 @@ public class PendingOrdersSidebarTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains(expectedLabel, cut.Markup));
     }
-
 
 
     private EcommerceOrderDto SetupPendingCashOrder()
@@ -723,14 +655,11 @@ public class PendingOrdersSidebarTest : BunitContext
         OpenDetailFor(cut, "Cliente Efectivo");
         cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
-
-
         Assert.Equal(2, cut.FindAll("[data-testid='order-cash-badge']").Count);
         Assert.Single(cut.Find("[role='dialog']").QuerySelectorAll("[data-testid='order-cash-badge']"));
 
         ClickDetailButton(cut, "Pagar");
         cut.WaitForAssertion(() => Assert.Contains("¿Confirmar pago de $100,00 — Cliente Efectivo?", cut.Markup));
-
 
         Assert.Contains("Cobrar efectivo", cut.Markup);
         ClickDetailButton(cut, "Cobrar efectivo");
@@ -740,10 +669,6 @@ public class PendingOrdersSidebarTest : BunitContext
             s => s.UpdateOrderStatusAsync(cash.Id, "Paid", It.IsAny<CancellationToken>()),
             Times.Once);
     }
-
-
-
-
 
 
     [Fact]
@@ -756,7 +681,6 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.NotEmpty(rows);
         foreach (var row in rows)
         {
-
             Assert.Contains("flex-col", row.ClassList);
             Assert.Contains("sm:flex-row", row.ClassList);
             Assert.Contains("sm:gap-4", row.ClassList);
@@ -769,7 +693,6 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.Contains("break-words", cut.Find("[data-testid='order-detail-customer']").ClassList);
     }
 
-
     [Fact]
     public void OrderDetail_Standalone_RendersInline()
     {
@@ -778,10 +701,6 @@ public class PendingOrdersSidebarTest : BunitContext
 
         Assert.Single(cut.FindAll("[role='dialog']"));
     }
-
-
-
-
 
     [Fact]
     public void OrderDetail_Escape_InsideDialog_UnderOverlayOutlet_ClosesWithoutError()
@@ -811,15 +730,11 @@ public class PendingOrdersSidebarTest : BunitContext
 
         Assert.Null(ex);
         host.WaitForAssertion(() => Assert.Empty(host.FindAll("[role='dialog']")));
-
         host.Find("button.w-full").Click();
         Assert.Single(host.FindAll("[role='dialog']"));
         host.Find("[role='dialog'] button[aria-label='Cerrar']").Click();
         Assert.Empty(host.FindAll("[role='dialog']"));
     }
-
-
-
 
     [Fact]
     public async Task OrderDetail_EscapeFromDialog_ClaimsThatKeystrokeOnce_SoDrawerStaysOpen()
@@ -832,14 +747,10 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.DoesNotContain("Detalle del pedido", cut.Markup);
         Assert.True(_escapeCanExecute!());
 
-
-
-
         await cut.InvokeAsync(() => _escapeHandler!(new KeyboardEventArgs { Key = "Escape" }));
         Assert.False(_escapeCanExecute!());
         Assert.DoesNotContain("Detalle del pedido", cut.Markup);
     }
-
 
     [Fact]
     public void OrderDetail_CloseAndActions_Have44pxTargets_AndCloseIsNamed()
@@ -857,8 +768,6 @@ public class PendingOrdersSidebarTest : BunitContext
         }
     }
 
-
-
     [Theory]
     [InlineData("Pagar", "Confirmar pago")]
     [InlineData("Cancelar", "Confirmar cancelación")]
@@ -869,7 +778,6 @@ public class PendingOrdersSidebarTest : BunitContext
 
         var cut = Render<PendingOrdersSidebar>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Pendiente", cut.Markup));
-
 
         var customer = actionLabel == "Cancelar" ? "Cliente Pagado" : "Cliente Pendiente";
         OpenDetailFor(cut, customer);
@@ -884,20 +792,13 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.Contains("min-h-[44px]", confirm.ClassList);
     }
 
-
-
     private static void OpenDetail(IRenderedComponent<PendingOrdersSidebar> cut)
         => cut.Find("button.w-full").Click();
-
-
 
     private static void OpenDetailFor(IRenderedComponent<PendingOrdersSidebar> cut, string customerName)
         => cut.FindAll("button.w-full")
             .Single(b => b.TextContent.Contains(customerName))
             .Click();
-
-
-
 
     private static void ClickDetailButton(IRenderedComponent<PendingOrdersSidebar> cut, string text)
     {

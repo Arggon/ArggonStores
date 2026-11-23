@@ -4,7 +4,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Tests.Domain;
 
-
 public class OrderAttentionAndPaymentIdTests
 {
     private static EcommerceOrder NewOrder() => new(
@@ -91,7 +90,6 @@ public class OrderAttentionAndPaymentIdTests
         Assert.Throws<DomainValidationException>(() => row.RecordProviderPayment("2", PaymentStatus.Paid, "approved", DateTime.UtcNow));
         Assert.Equal("1", row.ProviderPaymentId);
     }
-
 
     [Fact]
     public void MarkRefunded_FromPaid_SetsRefunded_ThenIsIdempotent()

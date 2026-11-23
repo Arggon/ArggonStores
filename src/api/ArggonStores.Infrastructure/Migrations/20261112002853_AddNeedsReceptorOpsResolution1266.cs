@@ -5,23 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     public partial class AddNeedsReceptorOpsResolution1266 : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -32,14 +17,12 @@ namespace ArggonStores.Infrastructure.Migrations
                 type: "date",
                 nullable: true);
 
-
             migrationBuilder.CreateIndex(
                 name: "IX_SubscriptionInvoiceHooks_NeedsReceptor",
                 table: "SubscriptionInvoiceHooks",
                 column: "CreatedAt",
                 filter: "\"Status\" = 3");
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

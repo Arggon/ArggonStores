@@ -4,19 +4,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 [Collection(nameof(CultureSensitiveCollection))]
 public class DonutChartTest : BunitContext
 {
@@ -74,8 +61,6 @@ public class DonutChartTest : BunitContext
         foreach (var circle in segmentCircles)
         {
             var dashArray = circle.GetAttribute("stroke-dasharray");
-
-
             Assert.DoesNotContain(",", dashArray);
             Assert.Equal(2, dashArray.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
             Assert.DoesNotContain(",", circle.GetAttribute("stroke-dashoffset"));
@@ -90,12 +75,9 @@ public class DonutChartTest : BunitContext
             var cut = Render<DonutChart>(parameters => parameters
                 .Add(p => p.Data, MakeData()));
 
-
             Assert.Contains("60,0%", cut.Markup);
             Assert.DoesNotContain("60.0%", cut.Markup);
             Assert.Equal("80", cut.Find(".text-2xl").TextContent.Trim());
-
-
 
             foreach (var circle in cut.FindAll("circle[stroke-dasharray]"))
             {

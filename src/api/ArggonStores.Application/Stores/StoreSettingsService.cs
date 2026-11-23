@@ -13,10 +13,6 @@ public class StoreSettingsService : IStoreSettingsService
 {
     private const string MaskPrefix = "••••";
 
-
-
-
-
     private static readonly TimeSpan OAuthRefreshTokenLifetime = TimeSpan.FromDays(180);
 
     private readonly IStoreSettingsRepository _storeSettingsRepository;
@@ -38,14 +34,6 @@ public class StoreSettingsService : IStoreSettingsService
         _credentialProtector = credentialProtector;
         _logger = logger;
     }
-
-
-
-
-
-
-
-
 
     public async Task<StoreSettingsDto?> GetAsync(Guid storeId, CancellationToken cancellationToken = default)
     {
@@ -124,20 +112,15 @@ public class StoreSettingsService : IStoreSettingsService
         return ToDto(settings);
     }
 
-
     private ErrorOr<Updated> ApplyTimezone(StoreSettings settings, UpdateStoreSettingsRequest request)
     {
         var requestedTimezone = request.Timezone;
-
 
         if (string.IsNullOrWhiteSpace(requestedTimezone))
         {
             settings.UpdateTimezone(null);
             return Result.Updated;
         }
-
-
-
 
         var lookupId = requestedTimezone;
         if (!requestedTimezone.Contains('/')
@@ -157,7 +140,6 @@ public class StoreSettingsService : IStoreSettingsService
             return Error.Validation(description: $"La zona horaria \"{requestedTimezone}\" no es válida.");
         }
 
-
         settings.UpdateTimezone(timeZone.Id);
         return Result.Updated;
     }
@@ -174,12 +156,6 @@ public class StoreSettingsService : IStoreSettingsService
         {
             return Result.Updated;
         }
-
-
-
-
-
-
 
         var turningOn = request.MercadoPagoEnabled == true && settings.MercadoPagoEnabled != true;
         if (turningOn)

@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.Tenancy;
 
-
 public class TenantContextTests
 {
     private static readonly Guid StoreA = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
@@ -72,7 +71,6 @@ public class TenantContextTests
                 Assert.Throws<InvalidOperationException>(() => _ = tenant.StoreId);
             }
 
-
             Assert.True(tenant.HasStore);
             Assert.False(tenant.IsPlatform);
             Assert.Equal(StoreA, tenant.StoreId);
@@ -118,7 +116,6 @@ public class TenantContextTests
             {
                 Assert.Equal(StoreA, tenant.StoreId);
             }
-
 
             Assert.False(tenant.HasStore);
             Assert.True(tenant.IsPlatform);

@@ -7,12 +7,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Monotributo;
 
-
-
-
-
-
-
 public sealed class MonotributoPayingMrrQuery : IMonotributoPayingMrrQuery
 {
     private readonly PosDbContext _db;

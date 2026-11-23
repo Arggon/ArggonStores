@@ -13,13 +13,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
 public class OrderStockReservationConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderStockReservationConcurrencyPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("eeeeeeee-0000-0000-0000-000000000001");
@@ -129,7 +122,6 @@ public class OrderStockReservationConcurrencyPostgreSqlTests : IClassFixture<Pos
         Assert.Equal(1m, await GetStockAsync());
         Assert.False(await IsReservedAsync(order.Id));
 
-
         Assert.True(await Attempt(PosSaleAsync));
         Assert.Equal(0m, await GetStockAsync());
     }
@@ -173,7 +165,6 @@ public class OrderStockReservationConcurrencyPostgreSqlTests : IClassFixture<Pos
 
         Assert.Equal(1m, await GetStockAsync());
     }
-
 
 
     private static async Task<bool> Attempt(Func<Task> action)

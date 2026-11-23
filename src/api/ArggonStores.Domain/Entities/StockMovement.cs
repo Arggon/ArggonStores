@@ -13,11 +13,9 @@ public class StockMovement
     public Guid? UserId { get; set; }
     public string? Notes { get; set; }
 
-
     public Guid? EcommerceOrderId { get; set; }
 
     public StockMovementReason Reason { get; set; } = StockMovementReason.Unspecified;
-
 
     public const string OrderStockRestoreUniqueIndexName = "IX_StockMovements_EcommerceOrderId_ProductId_Reason";
 

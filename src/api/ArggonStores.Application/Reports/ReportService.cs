@@ -18,7 +18,6 @@ public class ReportService : IReportService
     public const int DefaultRangeDays = 7;
     public const int TopProducts = 20;
     public const int LowStockRows = 50;
-
     public const string FallbackTimeZoneId = "America/Argentina/Buenos_Aires";
 
     private readonly IReportsRepository _reports;

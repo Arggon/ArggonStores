@@ -5,12 +5,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
     public partial class AddOperationalPurgeStepAudit1003b : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -53,7 +47,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "OperationalPurgeStepAudits",
                 columns: new[] { "StoreId", "At" });
 
-
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public."OperationalPurgeStepAudits_guard"()
@@ -87,7 +80,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 FOR EACH STATEMENT EXECUTE FUNCTION public."OperationalPurgeStepAudits_guard"();
                 """);
 
-
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public."StoreLegalHoldEvents_guard"()
@@ -115,7 +107,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 BEFORE TRUNCATE ON "StoreLegalHoldEvents"
                 FOR EACH STATEMENT EXECUTE FUNCTION public."StoreLegalHoldEvents_guard"();
                 """);
-
 
 
             migrationBuilder.Sql(
@@ -149,7 +140,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 FOR EACH STATEMENT EXECUTE FUNCTION public."FiscalArchive_no_truncate_guard"();
                 """);
 
-
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -179,7 +169,6 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql("""DROP TRIGGER IF EXISTS "trg_OperationalPurgeStepAudits_no_truncate" ON "OperationalPurgeStepAudits";""");
             migrationBuilder.Sql("""DROP TRIGGER IF EXISTS "trg_OperationalPurgeStepAudits_append_only" ON "OperationalPurgeStepAudits";""");
             migrationBuilder.Sql("""DROP FUNCTION IF EXISTS public."OperationalPurgeStepAudits_guard"();""");
-
 
             migrationBuilder.Sql(
                 """

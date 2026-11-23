@@ -82,10 +82,6 @@ public class DashboardPageTest : BunitContext
             Times.Once);
     }
 
-
-
-
-
     [Fact]
     public void UnauthenticatedBoot_SkipsStatsProbe_RendersLoadingState()
     {
@@ -102,8 +98,6 @@ public class DashboardPageTest : BunitContext
         Assert.Contains("animate-spin", cut.Markup);
         Assert.DoesNotContain("Total SKU", cut.Markup);
     }
-
-
 
     [Fact]
     public void AuthenticatedBoot_StillProbesStats_ExactlyOnce()
@@ -180,8 +174,6 @@ public class DashboardPageTest : BunitContext
         }
     }
 
-
-
     [Fact]
     public void RestockLinks_Hidden_WhenCatalogMutateDenied()
     {
@@ -214,10 +206,6 @@ public class DashboardPageTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='dashboard-load-failed']"));
     }
 
-
-
-
-
     [Fact]
     public void StatsLoadThrows_ShowsErrorStateWithRetry_AndRetryRerunsLoadExactlyOnce()
     {
@@ -239,7 +227,6 @@ public class DashboardPageTest : BunitContext
         cut.Find("[data-testid='dashboard-retry']").Click();
 
         cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
-
         _dashboardService.Verify(
             s => s.GetStatsAsync(It.IsAny<CancellationToken>()),
             Times.Exactly(2));
@@ -346,8 +333,6 @@ public class DashboardPageTest : BunitContext
     [Fact]
     public void SkuCard_DoesNotRenderHardcodedGrowthBadge()
     {
-
-
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
@@ -362,10 +347,6 @@ public class DashboardPageTest : BunitContext
     [Fact]
     public void InventoryValueCard_DoesNotRenderHardcodedStatusBadge()
     {
-
-
-
-
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
@@ -380,10 +361,6 @@ public class DashboardPageTest : BunitContext
     [Fact]
     public void RotationValueAndChange_ShareOneDecimalPrecision_FromMockedStats()
     {
-
-
-
-
         var stats = MakeStats() with { TurnoverRate = 2.34m, TurnoverRateChange = 0.04m };
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
@@ -427,17 +404,11 @@ public class DashboardPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Rotación", cut.Markup));
 
-
         Assert.DoesNotContain("+0,0%", cut.Markup);
         Assert.Contains("trending_flat", cut.Markup);
         Assert.DoesNotContain("arrow_upward", cut.Markup);
         Assert.DoesNotContain("arrow_downward", cut.Markup);
     }
-
-
-
-
-
 
 
     [Fact]
@@ -480,7 +451,6 @@ public class DashboardPageTest : BunitContext
         cut.Find("[data-testid='dashboard-retry']").Click();
 
         cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
-
         _dashboardService.Verify(
             s => s.GetStatsAsync(It.IsAny<CancellationToken>()),
             Times.Exactly(2));

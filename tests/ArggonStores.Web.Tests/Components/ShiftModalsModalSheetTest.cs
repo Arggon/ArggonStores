@@ -6,13 +6,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
 public class ShiftModalsModalSheetTest : BunitContext
 {
     private static readonly TimeZoneInfo BuenosAires =

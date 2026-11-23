@@ -5,13 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
     public partial class AddSubscriptionChargeRefundAttempts1210 : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -110,8 +105,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 column: "IdempotencyKey",
                 unique: true);
 
-
-
             migrationBuilder.Sql(
                 """
                 CREATE UNIQUE INDEX IF NOT EXISTS "UQ_SubChargeRefundAtt_Charge_Succeeded"
@@ -190,12 +183,9 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-
-
 
             migrationBuilder.Sql(
                 """

@@ -1,19 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 WITH single_linker AS (
     SELECT "ProductId", MIN("StoreId"::text)::uuid AS "StoreId"
     FROM public."StoreProducts"

@@ -27,18 +27,14 @@ public class MerchantAgreementAcceptanceServiceTests
         var docs = new Mock<IMerchantAgreementDocumentRepository>();
         var uow = new Mock<IUnitOfWork>();
         var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-10-28T18:00:00Z"));
-
         var opts = options ?? new MerchantAgreementOptions { Published = true };
 
         docs.Setup(d => d.GetAsync(MerchantAgreementDocumentType.Terms, opts.TermsVersion, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((MerchantAgreementDocumentType _, string ver, string loc, CancellationToken __) =>
                 MerchantAgreementDocument.Create(MerchantAgreementDocumentType.Terms, ver, loc, "terms-body\n", clock.GetUtcNow().UtcDateTime));
-
-
         docs.Setup(d => d.GetAsync(MerchantAgreementDocumentType.Dpa, opts.DpaVersion, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((MerchantAgreementDocumentType _, string ver, string loc, CancellationToken __) =>
                 MerchantAgreementDocument.Create(MerchantAgreementDocumentType.Dpa, ver, loc, "dpa-body\n", clock.GetUtcNow().UtcDateTime));
-
 
         docs.Setup(d => d.GetAsync(MerchantAgreementDocumentType.Terms, opts.TermsVersion, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((MerchantAgreementDocumentType _, string ver, string loc, CancellationToken __) =>
@@ -113,8 +109,6 @@ public class MerchantAgreementAcceptanceServiceTests
     [Fact]
     public async Task GetStatus_OnlyDraft744TermsAcceptance_TermsCurrentFalse()
     {
-
-
         var storeId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var at = DateTime.UtcNow;
@@ -140,8 +134,6 @@ public class MerchantAgreementAcceptanceServiceTests
     [Fact]
     public async Task GetStatus_OnlyDraft744DpaAcceptance_DpaCurrentFalse()
     {
-
-
         var storeId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var at = DateTime.UtcNow;
@@ -331,7 +323,6 @@ public class MerchantAgreementAcceptanceServiceTests
     }
 
 
-
     [Theory]
     [InlineData(true, true)]
     [InlineData(true, false)]
@@ -349,7 +340,6 @@ public class MerchantAgreementAcceptanceServiceTests
         Assert.True(result.IsError);
         Assert.Equal(ErrorOr.ErrorType.Validation, result.FirstError.Type);
         Assert.Equal(MerchantAgreementErrorCodes.AcceptanceClosed, result.FirstError.Code);
-
         Assert.NotNull(result.FirstError.Metadata);
         repo.Verify(r => r.GetLatestByStoreAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         repo.Verify(r => r.Add(It.IsAny<MerchantAgreementAcceptance>()), Times.Never);

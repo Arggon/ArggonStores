@@ -1,6 +1,5 @@
 namespace ArggonStores.Api.Filters;
 
-
 public enum StoreAccessAllowKind
 {
     CatalogRead = 0,

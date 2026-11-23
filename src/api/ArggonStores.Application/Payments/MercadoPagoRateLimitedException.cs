@@ -1,6 +1,5 @@
 namespace ArggonStores.Application.Payments;
 
-
 public sealed class MercadoPagoRateLimitedException : Exception
 {
     public MercadoPagoRateLimitedException(string message, TimeSpan? retryAfter = null, int? statusCode = null)

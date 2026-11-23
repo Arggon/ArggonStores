@@ -3,12 +3,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
-
-
-
-
-
-
 public sealed class PlatformAdminAuthLockoutMiddleware
 {
     private readonly RequestDelegate _next;
@@ -38,7 +32,6 @@ public sealed class PlatformAdminAuthLockoutMiddleware
 
         var key = "ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
 
-
         var auth = await context.AuthenticateAsync(PlatformAdminAuthDefaults.AuthenticationScheme);
         if (auth.Succeeded)
         {
@@ -56,7 +49,6 @@ public sealed class PlatformAdminAuthLockoutMiddleware
         }
 
         await _next(context);
-
 
         if (context.Response.StatusCode == StatusCodes.Status401Unauthorized)
         {

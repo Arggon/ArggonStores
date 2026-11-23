@@ -6,13 +6,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
-
 public class StorefrontCartUndoBarTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";

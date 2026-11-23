@@ -1,6 +1,5 @@
 namespace ArggonStores.Domain.Enums;
 
-
 public static class SubscriptionCancelReasons
 {
     public const string Baja = "Baja";

@@ -21,11 +21,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
 public class TokenAndCustomerNoTenantTests
     : IClassFixture<PostgreSqlDatabaseFixture<TokenAndCustomerNoTenantTests>>, IAsyncLifetime
 {
@@ -119,7 +114,6 @@ public class TokenAndCustomerNoTenantTests
     [Fact]
     public async Task StorefrontToken_ForStoreB_CannotReachStoreA_Data()
     {
-
         var status = new HttpRequestMessage(HttpMethod.Get, "/api/storefront/orders/status");
         status.Headers.Add("X-Order-Token", TokenB);
         var statusResponse = await _client.SendAsync(status);
@@ -129,7 +123,6 @@ public class TokenAndCustomerNoTenantTests
         Assert.Equal(OrderBId, statusBody.Id);
         Assert.NotEqual(OrderAId, statusBody.Id);
 
-
         var mismatch = new HttpRequestMessage(HttpMethod.Post, $"/api/storefront/orders/{OrderAId}/payment-preference");
         mismatch.Headers.Add("X-Order-Token", TokenB);
         mismatch.Content = new StringContent(string.Empty, Encoding.UTF8, "application/json");
@@ -137,7 +130,6 @@ public class TokenAndCustomerNoTenantTests
         Assert.Equal(HttpStatusCode.BadRequest, mismatchResponse.StatusCode);
         var mismatchBody = await mismatchResponse.Content.ReadAsStringAsync();
         Assert.DoesNotContain(StoreAPublicKey, mismatchBody, StringComparison.Ordinal);
-
 
         var okB = new HttpRequestMessage(HttpMethod.Post, $"/api/storefront/orders/{OrderBId}/payment-preference");
         okB.Headers.Add("X-Order-Token", TokenB);

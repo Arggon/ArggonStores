@@ -4,14 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
 public class ReceiptComponentTest : BunitContext
 {
     private static readonly byte[] PdfBytes = [0x25, 0x50, 0x44, 0x46];
@@ -38,16 +30,10 @@ public class ReceiptComponentTest : BunitContext
         Services.AddSingleton(_store.Object);
         Services.AddSingleton(_api.Object);
 
-
-
-
-
         JSInterop
             .SetupModule("./js/receipt-pdf.js")
             .Setup<string>("createPdfBlobUrl", PdfBytes)
             .SetResult("blob:mock-receipt");
-
-
 
         _api
             .Setup(a => a.GetRawAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -70,7 +56,6 @@ public class ReceiptComponentTest : BunitContext
             .Add(c => c.Sale, sale)
             .Add(c => c.OnNewSale, EventCallback.Factory.Create(this, () => { })));
 
-
         cut.WaitForState(() => !cut
             .Find("[data-testid='receipt-pdf-view']")
             .GetAttribute("class")!
@@ -90,7 +75,6 @@ public class ReceiptComponentTest : BunitContext
         => cut.WaitForAssertion(() =>
         {
             Assert.Equal(expectedPrintCalls, _print.Invocations.Count(i => i.Method.Name == nameof(IReceiptPrintService.PrintThermalAsync)));
-
             Assert.True(cut.Find("[data-testid='receipt-thermal-print']").HasAttribute("disabled") is false);
         });
 
@@ -134,7 +118,6 @@ public class ReceiptComponentTest : BunitContext
             .Add(c => c.OnNewSale, EventCallback.Factory.Create(this, () => { })));
 
         cut.WaitForAssertion(() => Assert.Contains("Tarjeta", cut.Markup));
-
         Assert.Contains("bg-secondary/10 text-secondary", cut.Markup);
     }
 
@@ -151,9 +134,7 @@ public class ReceiptComponentTest : BunitContext
             var banner = cut.Find("[data-testid='receipt-print-error']");
             Assert.Contains("Impresora no disponible", banner.TextContent);
         });
-
         Assert.Empty(cut.FindAll("[data-testid='receipt-pdf-error']"));
-
         Assert.DoesNotContain(
             "hidden",
             cut.Find("[data-testid='receipt-pdf-view']").GetAttribute("class")!);
@@ -170,7 +151,6 @@ public class ReceiptComponentTest : BunitContext
         cut.Find("[data-testid='receipt-print-retry']").Click();
 
         WaitForPrintHandled(cut, 2);
-
         Assert.Equal(2, _print.Invocations.Count(i => i.Method.Name == nameof(IReceiptPrintService.PrintThermalAsync)));
         Assert.Equal(1, _api.Invocations.Count(i => i.Method.Name == nameof(IApiClient.GetRawAsync)));
     }
@@ -196,7 +176,6 @@ public class ReceiptComponentTest : BunitContext
     [Fact]
     public void PdfRetry_StillReloadsThePdf_NotThePrint()
     {
-
         _api
             .Setup(a => a.GetRawAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<byte>());
@@ -220,15 +199,6 @@ public class ReceiptComponentTest : BunitContext
     }
 
 
-
-
-
-
-
-
-
-
-
     [Fact]
     public void Shown_RendersDialogSemantics_NamedByLabel()
     {
@@ -250,8 +220,6 @@ public class ReceiptComponentTest : BunitContext
 
         cut.WaitForAssertion(() => module.VerifyInvoke("activateDialog", 1));
         JSInterop.VerifyNotInvoke("deactivateDialog");
-
-
 
         cut.Render(p => p.Add(c => c.Sale, (SaleResponse?)null));
 

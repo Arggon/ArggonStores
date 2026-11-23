@@ -10,17 +10,8 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
-
-
-
-
 public static class PlatformAdminTokenValidation
 {
-
-
-
-
-
     public static bool ValidateLifetime(
         DateTime? notBefore,
         DateTime? expires,
@@ -40,17 +31,14 @@ public static class PlatformAdminTokenValidation
         if (notBefore.HasValue && notBefore.Value.ToUniversalTime() - skew > now)
             return false;
 
-
         var issued = TryReadIssuedAt(securityToken);
         if (!issued.HasValue)
             return false;
 
         var issuedUtc = issued.Value.ToUniversalTime();
 
-
         if (issuedUtc - skew > now)
             return false;
-
 
         if (notBefore.HasValue && notBefore.Value.ToUniversalTime() > issuedUtc)
             return false;
@@ -62,7 +50,6 @@ public static class PlatformAdminTokenValidation
 
         if (expiresUtc - issuedUtc > max + skew)
             return false;
-
 
         if (notBefore.HasValue && expiresUtc - notBefore.Value.ToUniversalTime() > max + skew)
             return false;
@@ -154,8 +141,6 @@ public static class PlatformAdminTokenValidation
             return Task.CompletedTask;
         }
 
-
-
         var groupId = options.GroupId?.Trim();
         var groupClaims = principal.FindAll(PlatformAdminAuthDefaults.GroupsClaimType).ToList();
         var inGroup = !string.IsNullOrEmpty(groupId) &&
@@ -198,7 +183,6 @@ public static class PlatformAdminTokenValidation
     {
         if (securityToken is JwtSecurityToken jwtSec)
         {
-
             if (jwtSec.Payload.IssuedAt != default)
                 return DateTime.SpecifyKind(jwtSec.Payload.IssuedAt, DateTimeKind.Utc);
             if (jwtSec.Payload.TryGetValue(JwtClaims.Iat, out var raw))

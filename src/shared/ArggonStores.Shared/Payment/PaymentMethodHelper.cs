@@ -1,11 +1,5 @@
 namespace ArggonStores.Shared.Payment;
 
-
-
-
-
-
-
 public static class PaymentMethodHelper
 {
     public static string GetSpanishLabel(string? paymentMethod) =>

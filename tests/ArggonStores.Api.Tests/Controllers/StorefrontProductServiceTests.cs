@@ -46,7 +46,6 @@ public class StorefrontProductServiceTests : IClassFixture<PostgreSqlDatabaseFix
     }
 
 
-
     [Fact]
     public async Task GetProducts_ReturnsOnlyActiveInStockProducts()
     {
@@ -169,8 +168,6 @@ public class StorefrontProductServiceTests : IClassFixture<PostgreSqlDatabaseFix
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-
-
     [Fact]
     public async Task GetProducts_IntMaxPage_ClampedInsteadOfServerError()
     {
@@ -192,7 +189,6 @@ public class StorefrontProductServiceTests : IClassFixture<PostgreSqlDatabaseFix
         Assert.Equal(Pagination.MaxPage, result.GetProperty("page").GetInt32());
         Assert.Equal(0, result.GetProperty("items").GetArrayLength());
     }
-
 
 
     [Fact]

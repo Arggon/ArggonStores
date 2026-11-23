@@ -1,10 +1,5 @@
 namespace ArggonStores.Application.Orders;
 
-
-
-
-
-
 public enum PaymentReversal
 {
     Refunded,

@@ -8,12 +8,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
 public class CustomerAccountClient(
     HttpClient httpClient,
     ICustomerSessionState customerSession,
@@ -26,17 +20,11 @@ public class CustomerAccountClient(
     protected override Task<string?> ResolveCsrfTokenAsync(CancellationToken ct)
         => customerSession.GetAntiforgeryTokenAsync(ct);
 
-
-
     protected override Task<bool> RefreshOnUnauthorizedAsync(CancellationToken ct)
         => customerSession.TrySilentRefreshAsync(ct);
 
     protected override Task HandleSessionExpiredAsync(CancellationToken ct)
     {
-
-
-
-
         if (!customerSession.IsRefreshFailureRecoverable)
             customerSession.SignOut();
         return Task.CompletedTask;
@@ -55,15 +43,11 @@ public class CustomerAccountClient(
     public Task<CustomerAuthResponse> LoginAsync(CustomerLoginRequest request, CancellationToken ct = default)
         => SendAndReadOkAsync<CustomerAuthResponse>(HttpMethod.Post, "api/account/login", JsonContent.Create(request, options: JsonOptions), "Email o contraseña incorrectos.", ct);
 
-
-
     public Task<CustomerAuthResponse> RegisterAsync(CustomerRegisterRequest request, CancellationToken ct = default)
         => SendAndReadOkAsync<CustomerAuthResponse>(HttpMethod.Post, "api/account/register", JsonContent.Create(request, options: JsonOptions), "No se pudo crear la cuenta.", ct);
 
     public Task<PaginatedResponse<CustomerOrderDto>> GetOrdersAsync(int page, int pageSize = 10, CancellationToken ct = default)
         => SendAndReadOkAsync<PaginatedResponse<CustomerOrderDto>>(HttpMethod.Get, $"api/account/orders?page={page}&pageSize={pageSize}", content: null, "No se pudo cargar el historial de pedidos.", ct);
-
-
 
     public Task<CustomerOrderDetailDto> GetOrderDetailAsync(Guid orderId, CancellationToken ct = default)
         => SendAndReadOkAsync<CustomerOrderDetailDto>(HttpMethod.Get, $"api/account/orders/{orderId}", content: null, "No se pudo cargar el pedido.", ct);

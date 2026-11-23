@@ -22,8 +22,6 @@ public class InventoryStockModalTest : BunitContext
         Services.AddSingleton(_authState.Object);
     }
 
-
-
     private static ProductDto MakeProduct(decimal stock = 10m, string unitType = "Unit")
         => CatalogTestFixtures.MakeProduct(name: "Manzanas", price: 5m, stock: stock, unitType: unitType);
 
@@ -95,13 +93,6 @@ public class InventoryStockModalTest : BunitContext
             .Add(c => c.IsOpen, true)
             .Add(c => c.Product, product));
 
-
-
-
-
-
-
-
         cut.Find("input[type='number']").Input("1,5");
         cut.FindAll("button").First(b => b.TextContent.Contains("Guardar")).Click();
 
@@ -126,9 +117,6 @@ public class InventoryStockModalTest : BunitContext
             .Add(c => c.IsOpen, true)
             .Add(c => c.Product, product));
 
-
-
-
         cut.Find("input[type='number']").Input("");
         cut.FindAll("button").First(b => b.TextContent.Contains("Guardar")).Click();
 
@@ -148,11 +136,6 @@ public class InventoryStockModalTest : BunitContext
             .Add(c => c.IsOpen, true)
             .Add(c => c.Product, product));
 
-
-
-
-
-
         cut.Find("input[type='number']").Input("-5");
         cut.FindAll("button").First(b => b.TextContent.Contains("Guardar")).Click();
 
@@ -164,9 +147,6 @@ public class InventoryStockModalTest : BunitContext
         Assert.Equal("true", input.GetAttribute("aria-invalid"));
         Assert.Contains("no puede ser negativo", cut.Find("[data-testid='stock-modal-error']").TextContent);
     }
-
-
-
 
 
     [Fact]

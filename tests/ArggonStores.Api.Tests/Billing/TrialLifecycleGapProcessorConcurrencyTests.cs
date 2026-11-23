@@ -18,7 +18,6 @@ public class TrialLifecycleGapProcessorConcurrencyTests
     {
         var trialStart = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var sub = StoreSubscription.CreateTrial(StoreId, trialStart, SubscriptionPlan.SeedIds.B0);
-
         sub.EnterAwaitingPaymentMethodEndOfTrial(sub.TrialEndsAt);
 
         var repo = new Mock<IStoreSubscriptionRepository>();
@@ -40,7 +39,6 @@ public class TrialLifecycleGapProcessorConcurrencyTests
             uow.Object,
             cache.Object,
             NullLogger<TrialLifecycleGapProcessor>.Instance);
-
 
         await processor.ProcessStoreAsync(StoreId, sub.TrialEndsAt.AddDays(7));
 

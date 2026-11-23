@@ -4,17 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
     public partial class FreezeSubscriptionChargeRefundAttempts1219 : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -71,7 +62,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     EXECUTE FUNCTION public.platform_subscription_charge_refund_attempt_freeze_columns();
                 """);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

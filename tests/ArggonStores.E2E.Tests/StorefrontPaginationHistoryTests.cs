@@ -3,34 +3,16 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
-
-
-
-
-
 [Trait("Category", "E2E")]
 public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
     private const string StoreSubdomain = "principal";
 
-
-
     private const int FullPageProductCount = 24;
 
     private const int SeededTotalPages = 3;
 
-
-
-
     private const string SearchTerm = "Leche Entera 1L";
-
-
-
 
     private static readonly TimeSpan NoReloadSettleWindow = TimeSpan.FromMilliseconds(800);
 
@@ -39,12 +21,6 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
     private ILocator Pager => Page.GetByTestId("storefront-pagination");
 
     private ILocator ProductCards => Page.Locator("article[data-testid^=\"storefront-product-\"]");
-
-
-
-
-
-
 
     [Fact]
     public async Task PageNavigation_BackForwardRestoresGrid_SingleLoadPerTraversal()
@@ -55,8 +31,6 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
 
         await Page.GotoAsync(StoreUrl);
         await WaitForBlazorInteractiveAsync();
-
-
 
         var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
         await Expect(Pager).ToBeVisibleAsync(new() { Timeout = timeout });
@@ -72,13 +46,9 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
         var page3Products = await WaitForProductSetChangedFromAsync(page2Products);
         await Expect(Pager).ToContainTextAsync($"Mostrando página 3 de {SeededTotalPages}", new() { Timeout = timeout });
 
-
         Assert.Equal(1, ProductRequestCount(productPageRequests, 1));
         Assert.Equal(1, ProductRequestCount(productPageRequests, 2));
         Assert.Equal(1, ProductRequestCount(productPageRequests, 3));
-
-
-
 
         await Page.GoBackAsync();
         await Page.WaitForURLAsync(url => url.Contains("page=2"), new() { Timeout = timeout });
@@ -86,23 +56,14 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
         await WaitForProductSetAsync(page2Products);
         Assert.Equal(1, ProductRequestCount(productPageRequests, 2));
 
-
         await Page.GoForwardAsync();
         await Page.WaitForURLAsync(url => url.Contains("page=3"), new() { Timeout = timeout });
         await Expect(Pager).ToContainTextAsync($"Mostrando página 3 de {SeededTotalPages}", new() { Timeout = timeout });
         await WaitForProductSetAsync(page3Products);
         Assert.Equal(1, ProductRequestCount(productPageRequests, 3));
 
-
-
         Assert.Equal(1, ProductRequestCount(productPageRequests, 1));
     }
-
-
-
-
-
-
 
     [Fact]
     public async Task SearchReset_ReplaceSemantics_BackSkipsPreResetPage()
@@ -123,8 +84,6 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
         await Page.WaitForURLAsync(url => url.Contains("page=2"), new() { Timeout = timeout });
         var preResetProducts = await WaitForProductSetChangedFromAsync(page1Products);
 
-
-
         var resetUrlTask = Page.WaitForURLAsync(url => !url.Contains("page="), new() { Timeout = timeout });
         var searchResponseTask = Page.WaitForResponseAsync(
             r => r.Url.Contains("/api/storefront/products") && r.Url.Contains("search="),
@@ -138,14 +97,8 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
             () => Assert.True(searchProducts.Count < FullPageProductCount, "search should filter the grid"),
             () => Assert.DoesNotContain("page=", Page.Url));
 
-
-
-
-
         await Page.GoBackAsync();
         Assert.DoesNotContain("page=", Page.Url);
-
-
 
         await Page.WaitForTimeoutAsync((float)NoReloadSettleWindow.TotalMilliseconds);
 
@@ -155,14 +108,9 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
             .ToHaveValueAsync(SearchTerm, new() { Timeout = timeout });
         await WaitForProductSetAsync(searchProducts);
 
-
-
         Assert.Equal(1, ProductRequestCount(productPageRequests, 2));
         Assert.Single(searchRequests);
     }
-
-
-
 
     [Fact]
     public async Task DeepLink_OutOfRange_ClampedInAddressBar()
@@ -184,14 +132,9 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
             () => Assert.True(lastPageProducts.Count < FullPageProductCount, "last page is the remainder of the seed"),
             () => Assert.EndsWith($"page={SeededTotalPages}", Page.Url));
 
-
-
         Assert.Equal(1, ProductRequestCount(productPageRequests, 999));
         Assert.Equal(1, ProductRequestCount(productPageRequests, SeededTotalPages));
     }
-
-
-
 
     private Dictionary<int, int> TrackStorefrontProductPageRequests()
     {
@@ -235,10 +178,6 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
         await ProductCards.EvaluateAllAsync<string[]>(
             "elements => elements.map(e => e.getAttribute('data-testid'))");
 
-
-
-
-
     private async Task<IReadOnlyList<string>> WaitForProductSetChangedFromAsync(
         IReadOnlyList<string> previous)
     {
@@ -259,7 +198,6 @@ public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) 
             $"{E2EAppHostFixture.AssertionTimeout}; current: {string.Join(",", await CaptureProductIdsAsync())}");
         return [];
     }
-
 
     private async Task WaitForProductSetAsync(IReadOnlyList<string> expected)
     {

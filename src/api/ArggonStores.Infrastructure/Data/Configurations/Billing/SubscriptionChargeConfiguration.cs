@@ -25,7 +25,6 @@ public sealed class SubscriptionChargeConfiguration : IEntityTypeConfiguration<S
             .HasFilter("\"ProviderPaymentId\" IS NOT NULL")
             .HasDatabaseName("UQ_SubscriptionCharges_ProviderPaymentId");
 
-
         entity.HasIndex(c => c.Id)
             .HasDatabaseName("IX_SubscriptionCharges_RefundPendingApproved")
             .HasFilter("\"RefundPending\" = TRUE AND \"Status\" = 'Approved'");

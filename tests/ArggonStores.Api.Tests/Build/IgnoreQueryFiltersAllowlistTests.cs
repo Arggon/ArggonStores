@@ -2,14 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Tests.Build;
 
-
-
-
-
-
 public class IgnoreQueryFiltersAllowlistTests
 {
-
     private static readonly string[] AllowedRelativePaths = [];
 
     private static readonly Regex CallSite = new(

@@ -94,7 +94,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
         var (customers, customersTruncated) = MerchantDataExportCaps.TakeSection(customersRaw, max);
         sections.Add(Info("customers", customers.Count, customersTruncated));
 
-
         var ordersRaw = await _db.EcommerceOrders.AsNoTracking()
             .Where(o => o.StoreId == storeId)
             .OrderByDescending(o => o.CreatedAt)
@@ -125,7 +124,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
             .ConfigureAwait(false);
         var (orders, ordersTruncated) = MerchantDataExportCaps.TakeSection(ordersRaw, max);
         sections.Add(Info("orders", orders.Count, ordersTruncated));
-
 
         List<MerchantOrderItemExportRow> orderItems = [];
         var orderItemsTruncated = false;
@@ -183,7 +181,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
         var (sales, salesTruncated) = MerchantDataExportCaps.TakeSection(salesRaw, max);
         sections.Add(Info("sales", sales.Count, salesTruncated));
 
-
         List<MerchantSaleItemExportRow> saleItems = [];
         var saleItemsTruncated = false;
         if (sales.Count > 0)
@@ -214,7 +211,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
                 saleItemsRaw, i => i.SaleId, max);
         }
         sections.Add(Info("saleItems", saleItems.Count, saleItemsTruncated));
-
 
         List<MerchantPaymentTransactionExportRow> paymentTransactions = [];
         var paymentTxTruncated = false;
@@ -249,7 +245,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
         }
         sections.Add(Info("paymentTransactions", paymentTransactions.Count, paymentTxTruncated));
 
-
         var staffRaw = await _db.Users.AsNoTracking()
             .Where(u => u.StoreId == storeId)
             .OrderBy(u => u.Username)
@@ -267,7 +262,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
             .ConfigureAwait(false);
         var (staff, staffTruncated) = MerchantDataExportCaps.TakeSection(staffRaw, max);
         sections.Add(Info("staff", staff.Count, staffTruncated));
-
 
         var stockRaw = await _db.StockMovements.AsNoTracking()
             .Where(m => m.StoreId == storeId)
@@ -317,7 +311,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
             .ConfigureAwait(false);
         var (cashShifts, cashShiftsTruncated) = MerchantDataExportCaps.TakeSection(cashShiftsRaw, max);
         sections.Add(Info("cashShifts", cashShifts.Count, cashShiftsTruncated));
-
 
         List<MerchantCashTransactionExportRow> cashTxFlat = [];
         var cashTxTruncated = false;
@@ -428,7 +421,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
                     DeliveryEnabled = settings.DeliveryEnabled,
                     Timezone = settings.Timezone,
                     MercadoPagoEnabled = settings.MercadoPagoEnabled,
-
                     MercadoPagoConfigured = !string.IsNullOrWhiteSpace(settings.MercadoPagoAccessTokenEncrypted)
                         || !string.IsNullOrWhiteSpace(settings.MercadoPagoRefreshTokenEncrypted),
                     MercadoPagoMode = settings.MercadoPagoMode,

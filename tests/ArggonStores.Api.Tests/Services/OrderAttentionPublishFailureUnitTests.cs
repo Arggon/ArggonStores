@@ -11,9 +11,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
 public class OrderAttentionPublishFailureUnitTests
 {
     private static readonly Guid StoreId = Guid.NewGuid();

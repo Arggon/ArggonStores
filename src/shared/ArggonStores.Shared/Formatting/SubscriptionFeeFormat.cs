@@ -1,9 +1,7 @@
 namespace ArggonStores.Shared.Formatting;
 
-
 public static class SubscriptionFeeFormat
 {
-
     public static string FormatWhole(decimal amountArs, bool desdePrefix = false)
     {
         var whole = decimal.Truncate(amountArs);

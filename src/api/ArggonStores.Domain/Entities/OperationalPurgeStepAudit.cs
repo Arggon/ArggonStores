@@ -2,10 +2,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
 public sealed class OperationalPurgeStepAudit
 {
     private OperationalPurgeStepAudit()
@@ -15,14 +11,11 @@ public sealed class OperationalPurgeStepAudit
     public Guid Id { get; private set; }
     public Guid StoreId { get; private set; }
     public string Step { get; private set; } = string.Empty;
-
     public string? CountsJson { get; private set; }
     public DateTime At { get; private set; }
-
     public string ActorOrJobId { get; private set; } = string.Empty;
     public Guid CorrelationId { get; private set; }
     public bool Success { get; private set; }
-
     public string? ErrorCode { get; private set; }
     public bool DryRun { get; private set; }
 

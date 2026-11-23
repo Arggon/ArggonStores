@@ -135,7 +135,6 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
         var sale = await response.Content.ReadFromJsonAsync<SaleResponse>();
         Assert.NotNull(sale);
 
-
         Assert.Equal("Cashier One", sale.CashierName);
     }
 
@@ -163,7 +162,6 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
         var sale = await response.Content.ReadFromJsonAsync<SaleResponse>();
         Assert.NotNull(sale);
 
-
         Assert.NotEqual("Unknown", sale.CashierName);
         Assert.False(string.IsNullOrWhiteSpace(sale.CashierName));
     }
@@ -171,7 +169,6 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
     [Fact]
     public async Task GetSales_ReturnsCashierName_InSaleList()
     {
-
         var createRequest = new CreateSaleRequest
         {
             ExternalId = Guid.NewGuid(),
@@ -192,7 +189,6 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
         var createdSale = await createResponse.Content.ReadFromJsonAsync<SaleResponse>();
         Assert.NotNull(createdSale);
 
-
         var token = await GetManagerToken();
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
@@ -202,12 +198,10 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
         var result = await getResponse.Content.ReadFromJsonAsync<JsonElement>();
         var items = result.GetProperty("items");
 
-
         var foundSale = items.EnumerateArray()
             .FirstOrDefault(s => s.GetProperty("receiptNumber").GetString() == createdSale.ReceiptNumber);
 
         Assert.True(foundSale.ValueKind == JsonValueKind.Object, "Sale should be found in list");
-
 
         var cashierName = foundSale.GetProperty("cashierName").GetString();
         Assert.Equal("Cashier One", cashierName);
@@ -586,9 +580,6 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
             var body = await response.Content.ReadAsStringAsync();
             Assert.Contains("Insufficient stock", body, StringComparison.OrdinalIgnoreCase);
-
-
-
             var insufficientName = await beforeContext.Products
                 .Where(p => p.Id == insufficientProductId)
                 .Select(p => p.Name)
@@ -704,9 +695,6 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
     [Fact]
     public async Task PostSales_WithWeighableProduct_RoundsLineTotalHalfUp()
     {
-
-
-
         var response = await _client.PostAsJsonAsync("/api/sales", new CreateSaleRequest
         {
             ExternalId = Guid.NewGuid(),
@@ -1062,7 +1050,6 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
     [Fact]
     public async Task GetSales_WithCashierToken_Returns403()
     {
-
         var response = await _client.GetAsync("/api/sales");
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -1413,7 +1400,6 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
     [Fact]
     public async Task GetStats_WithCashierToken_Returns200()
     {
-
         var response = await _client.GetAsync("/api/sales/stats");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -1424,12 +1410,9 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
         var token = await GetManagerToken();
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-
-
         var response = await _client.GetAsync("/api/sales/stats");
         var result = await response.Content.ReadFromJsonAsync<JsonElement>();
         var totalRevenue = result.GetProperty("totalRevenue").GetDecimal();
-
         Assert.True(totalRevenue < 17m, $"Expected totalRevenue < 17 (voided/pending excluded), got {totalRevenue}");
         Assert.True(totalRevenue <= 8.78m, $"Expected totalRevenue ≤ 8.78 (only Completed), got {totalRevenue}");
 
@@ -1481,12 +1464,6 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
     [Fact]
     public async Task GetSales_WithToDateBeforeSaleDay_ExcludesSaleCreatedAfter()
     {
-
-
-
-
-
-
         var createRequest = new CreateSaleRequest
         {
             ExternalId = Guid.NewGuid(),
@@ -1527,9 +1504,6 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
     }
 
 
-
-
-
     private async Task SeedStoreTimezoneAndSaleAsync(string timezone, string receiptNumber, DateTime createdAtUtc)
     {
         await using var context = _fixture.CreateContext();
@@ -1549,8 +1523,6 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
 
     private async Task<HashSet<string>> QueryReceiptsInRangeAsync(string managerToken, string fromDate, string toDate)
     {
-
-
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", managerToken);
 
         var response = await _client.GetAsync($"/api/sales?fromDate={fromDate}&toDate={toDate}");
@@ -1565,11 +1537,6 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
     [Fact]
     public async Task GetSales_WithStoreTimezone_LateEveningLocalSaleAppearsUnderItsStoreLocalDay()
     {
-
-
-
-
-
         await SeedStoreTimezoneAndSaleAsync(
             "America/Argentina/Buenos_Aires", "T001-20260305-0001",
             new DateTime(2026, 3, 6, 2, 30, 0, DateTimeKind.Utc));
@@ -1589,11 +1556,6 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
     [Fact]
     public async Task GetSales_WithStoreTimezone_LocalMidnightBoundary_IncludesSaleAtLocalMidnightOnlyInItsOwnDay()
     {
-
-
-
-
-
         await SeedStoreTimezoneAndSaleAsync(
             "America/Argentina/Buenos_Aires", "T001-20260305-0002",
             new DateTime(2026, 3, 5, 3, 0, 0, DateTimeKind.Utc));
@@ -1607,28 +1569,15 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
         Assert.DoesNotContain("T001-20260305-0002", previousDay);
     }
 
-
-
-
-
     [Fact]
     public async Task GetSalesStats_WithStoreTimezone_MonthEndLocalSaleStaysOutOfNextLocalMonthBucket()
     {
-
-
-
-
-
-
         var buenosAires = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
         var nowUtc = DateTime.UtcNow;
         var localToday = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, buenosAires).Date;
         var localMonthStart = new DateTime(localToday.Year, localToday.Month, 1);
         var monthStartUtc = TimeZoneInfo.ConvertTimeToUtc(
             DateTime.SpecifyKind(localMonthStart, DateTimeKind.Unspecified), buenosAires);
-
-
-
 
         await using (var context = _fixture.CreateContext())
         {
@@ -1642,17 +1591,11 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
 
         var baseline = await GetStatsTotalRevenueAsync(managerToken);
 
-
         await using (var context = _fixture.CreateContext())
         {
             var cashier = await context.Users.FirstAsync(u => u.Role == UserRole.Cashier);
             context.Sales.Add(BuildCompletedSale(
                 "T001-0001", monthStartUtc.AddMinutes(-1), cashier.Id));
-
-
-
-
-
 
             if (nowUtc >= monthStartUtc.AddMinutes(10))
             {
@@ -1672,8 +1615,6 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
 
     private async Task<decimal> GetStatsTotalRevenueAsync(string managerToken)
     {
-
-
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", managerToken);
 
         var response = await _client.GetAsync("/api/sales/stats");

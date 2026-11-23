@@ -2,11 +2,6 @@ using ArggonStores.Web.Components.Billing;
 
 namespace ArggonStores.Web.Tests.Components.Billing;
 
-
-
-
-
-
 public class ConsumerRightsStripHrefTests
 {
     private const string DefaultBaja = "/inventory/subscription?view=baja";

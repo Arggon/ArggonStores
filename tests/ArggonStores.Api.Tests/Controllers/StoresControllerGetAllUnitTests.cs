@@ -18,12 +18,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class StoresControllerGetAllUnitTests
 {
     private static StoresController CreateController(Mock<IStoreService> storeService, ClaimsPrincipal user)

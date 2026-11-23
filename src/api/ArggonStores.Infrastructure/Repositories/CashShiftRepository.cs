@@ -18,12 +18,6 @@ public class CashShiftRepository : Repository<CashShift>, ICashShiftRepository
             .FirstOrDefaultAsync(cs => cs.CashierId == cashierId && cs.Status == CashShiftStatus.Open, cancellationToken);
     }
 
-
-
-
-
-
-
     public async Task<List<CashShift>> GetShiftsByStoreAsync(Guid storeId, int page, int pageSize, Guid? cashierId = null, DateTime? fromUtc = null, DateTime? toUtcExclusive = null, CancellationToken cancellationToken = default)
     {
         return await _context.CashShifts

@@ -3,10 +3,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
 public class StoreCustomer : ITenantScoped
 {
     public const int FullNameMaxLength = 120;

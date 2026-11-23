@@ -1,60 +1,4 @@
 #!/usr/bin/env bash
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 set -euo pipefail
 set +x
 PINNED_AZ='az'
@@ -70,125 +14,42 @@ PINNED_POST_SQL_FILE='scripts/db/release-postchecks.sql'
 PINNED_POST_PIN_FILE='scripts/db/release-postchecks.sha256'
 PINNED_GA_SQL_FILE='scripts/db/grant-assertions.sql'
 PINNED_GA_PIN_FILE='scripts/db/grant-assertions.sha256'
-
-
-
-
-
-
-
-
-
 PINNED_POST_SHA='60defbf74ecbede363099aeccb5bf3b72247c2b6007759be783abd18f8e58fe7'
 PINNED_GA_SHA='698430610062300fa2684a147323aff7128f5789583bed44130f87d3ec0d2b44'
-
-
-
-
-
-
 PINNED_CAR_SQL_FILE='scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql'
 PINNED_CAR_PIN_FILE='scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sha256'
 PINNED_CAR_SHA='fa3c6c862ebd8fa044fed26cef9d9fb7c839de0cca767da2f42a734602990e91'
-
-
 PINNED_SCAN_LIB='scripts/deploy/lib/dayc-scan.sh'
 PINNED_SCAN_SHA='25b0123733a40696d30e757cb3bb8457e71c95cb1d50037a6244463f4047fba3'
-
-
-
 CAR_SESSION_PGOPTIONS='-c statement_timeout=60s -c lock_timeout=2s -c search_path=pg_catalog,public,pg_temp'
-
-
-
-
-
-
-
-
 PINNED_VALIDATE_SQL_FILE='scripts/db/dayc/validate-prechecks.sql'
 PINNED_VALIDATE_PIN_FILE='scripts/db/dayc/validate-prechecks.sha256'
 PINNED_D3_EXACT_FILE='scripts/db/dayc/d3-owner-checks.dayB-post.exact'
 PINNED_D3_SHAPES_FILE='scripts/db/dayc/d3-owner-checks.dayB-post.shapes'
-
-
-
 PINNED_VALIDATE_SHA='d63c482adf0f049244658a29f9d95f7d1fbf34393d09cf6b71ffdcbe406c0d5e'
 PINNED_D3_SHA='d47d9073c2ad010fe1a7e516582140f22f5da01b21f0628f0f93067e5d4b914f'
 PINNED_D3_EXACT_SHA='fefa7021bee89f8824433f486568e5fad205d46063ba620eda405581d0a32895'
 PINNED_D3_SHAPES_SHA='61b8a3bc3367c9bfc66e47d2a969e65dae2efa08c47676fec26d85f85d5f9419'
-
-
-
-
-
 RO_STATEMENT_TIMEOUT='120s'
 RO_SESSION_PGOPTIONS="-c statement_timeout=$RO_STATEMENT_TIMEOUT -c lock_timeout=2s"
-
-
-
-
-
-
-
-
 D3_DAYB_POST_LINES=34
-
-
-
 D3_SHAPES_LINES=8
 D3_EXACT_LINES=26
-
-
-
-
-
-
-
-
-
 W2_HEAD_MIGRATION_ID='20261024180000_AddAppDbRole'
 W2_HEAD_ROWS=45
 W3_TARGET_MIGRATION_ID='20261103140000_AddWebhookEventsPlatformProviderReferenceUnique'
 W3_TARGET_ROWS=67
 HISTORY_HEAD_SQL="SELECT 'head|'||coalesce(max(\"MigrationId\"),'')||'|rows|'||count(*) FROM public.\"__EFMigrationsHistory\""
-
-
-
-
-
-
-
-
-
-
 PINNED_RD8_SQL_FILE='scripts/db/dayc/rd8-catalog-preview.sql'
 PINNED_RD8_PIN_FILE='scripts/db/dayc/rd8-catalog-preview.sha256'
 PINNED_RD8_SHA='ef935ff1efece83afb12d4d3b9b56f026ecf9ca1f5d37762310171d9df1fea32'
 RD8_LINE_ERE='^rd8\|catalog_rows\|[0-9]+$'
-
 RD8_INFO_NOTICE='##vso[task.complete result=SucceededWithIssues;]'
-
-
 VALIDATE_STAGE_NOT_SET='notSet'
-
-
-
 POST_DAYA_WARN_ALLOW='WARNING:  strict DEFINER EXECUTE: option B exception requires M57 in __EFMigrationsHistory (absent); inert, azure_pg_admin lines FAIL'
-
-
-
-
-
-
-
-
 SESSION_GUARD_SQL="SELECT 'session_guard|super_off='||(current_setting('is_superuser')='off')::text||'|check_ci_empty='||(coalesce(current_setting('arggon.check_ci',true),'')='')::text||'|read_only='||(current_setting('transaction_read_only')='on')::text||'|search_path_hex='||encode(convert_to(current_setting('search_path'),'UTF8'),'hex')"
 SESSION_GUARD_OK_FIELDS='session_guard|super_off=true|check_ci_empty=true|read_only=true|search_path_hex='
 SESSION_GUARD_LINE_ERE='^session_guard\|super_off=true\|check_ci_empty=true\|read_only=true\|search_path_hex=([0-9a-f][0-9a-f])*$'
-
-
-
 EXPECTED_SESSION_SEARCH_PATH=''
 PINNED_EXPECTED_MIGRATOR='github-actions-arggonstores'
 PINNED_EXPECTED_MIGRATOR_OID='fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
@@ -217,7 +78,6 @@ EXPECTED_MIGRATOR="${EXPECTED_MIGRATOR:-$PINNED_EXPECTED_MIGRATOR}"
 EXPECTED_MIGRATOR_OID="${EXPECTED_MIGRATOR_OID:-$PINNED_EXPECTED_MIGRATOR_OID}"
 EXPECTED_API_LOGIN="${EXPECTED_API_LOGIN:-$PINNED_EXPECTED_API_LOGIN}"
 phase="${RELEASE_PRECHECKS_PHASE:-}"
-
 validate_stage=""
 case "$#" in
   0) ;;
@@ -230,8 +90,6 @@ refuse_override() {
   echo "##vso[task.logissue type=error]$1 is pinned for CI and was overridden; release precheck stopped." >&2
   exit 2
 }
-
-
 if [ -n "${TF_BUILD:-}" ]; then
   [ "$AZ" = "$PINNED_AZ" ] || refuse_override AZ
   [ "$PSQL" = "$PINNED_PSQL" ] || refuse_override PSQL
@@ -294,7 +152,6 @@ case "$D3_SQL_FILE" in
   scripts/db/d3-owner-checks.sql) ;;
   *) echo "##vso[task.logissue type=error]D3_SQL_FILE must be scripts/db/d3-owner-checks.sql." >&2; exit 2 ;;
 esac
-
 [[ "$PIN_FILE" == *".."* ]] && { echo "##vso[task.logissue type=error]PIN_FILE is invalid." >&2; exit 2; }
 [[ "$D3_PIN_FILE" == *".."* ]] && { echo "##vso[task.logissue type=error]D3_PIN_FILE is invalid." >&2; exit 2; }
 case "$POST_SQL_FILE" in
@@ -327,15 +184,11 @@ command -v "$PSQL" >/dev/null || { echo "##vso[task.logissue type=error]psql not
 neutralize() { sed -u 's/##\([vV][sS][oO]\)/#~#\1/g; s/##\[/#~#[/g'; }
 mask() { if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setsecret]$1"; fi; }
 
-
-
 kitdir=""
 cleanup_kitdir() { [ -n "${kitdir:-}" ] && [ -d "$kitdir" ] && rm -rf "$kitdir"; }
 trap cleanup_kitdir EXIT
 kitdir="$(mktemp -d "${TMPDIR:-/tmp}/release-prechecks.XXXXXX")"
 chmod 700 "$kitdir"
-
-
 
 prepare_kit() {
   local src_sql="$1" src_pin="$2" label="$3"
@@ -379,8 +232,6 @@ RD8_COPY=""
 D3_EXACT_COPY=""
 D3_SHAPES_COPY=""
 if [ "$phase" = dayA-post ]; then
-
-
   prepare_kit "$POST_SQL_FILE" "$POST_PIN_FILE" "release-postchecks.sql" POST_COPY
   prepare_kit "$GA_SQL_FILE" "$GA_PIN_FILE" "grant-assertions.sql" GA_COPY
   [ "$(sha256sum -- "$POST_COPY" | awk '{print $1}')" = "$PINNED_POST_SHA" ] \
@@ -388,8 +239,6 @@ if [ "$phase" = dayA-post ]; then
   [ "$(sha256sum -- "$GA_COPY" | awk '{print $1}')" = "$PINNED_GA_SHA" ] \
     || { echo "##vso[task.logissue type=error]grant-assertions.sql is not the 2135 kit file; stopped." >&2; exit 2; }
 elif [ "$phase" = dayB-post ]; then
-
-
   prepare_kit "$GA_SQL_FILE" "$GA_PIN_FILE" "grant-assertions.sql" GA_COPY
   prepare_kit "$CAR_SQL_FILE" "$CAR_PIN_FILE" "check-app-role@3e4ad07a-strict-followup.sql" CAR_COPY
   prepare_kit "$POST_SQL_FILE" "$POST_PIN_FILE" "release-postchecks.sql" POST_COPY
@@ -402,7 +251,6 @@ elif [ "$phase" = dayB-post ]; then
     || { echo "##vso[task.logissue type=error]release-postchecks.sql is not the pinned gated file (next-release P01 re-derivation); stopped." >&2; exit 2; }
   [ "$(sha256sum -- "$VALIDATE_COPY" | awk '{print $1}')" = "$PINNED_VALIDATE_SHA" ] \
     || { echo "##vso[task.logissue type=error]validate-prechecks.sql is not the 2135 kit file; stopped." >&2; exit 2; }
-
   [ ! -L "$PINNED_SCAN_LIB" ] && [ ! -L "$(dirname "$PINNED_SCAN_LIB")" ] && [ -f "$PINNED_SCAN_LIB" ] && [ -r "$PINNED_SCAN_LIB" ] \
     || { echo "##vso[task.logissue type=error]dayc-scan.sh is missing, unreadable or a symlink; stopped." >&2; exit 2; }
   SCAN_COPY="$kitdir/dayc-scan.sh"
@@ -412,9 +260,7 @@ elif [ "$phase" = dayB-post ]; then
   [ ! -L "$SCAN_COPY" ] && [ "$scan_got" = "$PINNED_SCAN_SHA" ] \
     || { echo "##vso[task.logissue type=error]dayc-scan.sh is not the pinned runbook port; stopped." >&2; exit 2; }
   echo "Scan lib pin OK: $PINNED_SCAN_LIB (verified copy sha256 $scan_got)" | neutralize
-
   . "$SCAN_COPY"
-
   LALLOW_SET="$(sed -n "/<<'LALLOW'/,/^LALLOW\$/p" "$SCAN_COPY" | grep '^NOTICE:  ' || true)"
   [ "$(sort -u <<<"$LALLOW_SET" | grep -c 'option B L')" = 30 ] && [ "$(grep -c . <<<"$LALLOW_SET")" = 30 ] \
     || { echo "##vso[task.logissue type=error]dayc-scan.sh does not carry the 30 exact option B lines; stopped." >&2; exit 2; }

@@ -30,10 +30,8 @@ public class BandGmvMathTests
     [Fact]
     public void ResolveArtHistoryDays_StoreOlderThanWindow_CountsThroughYesterdayArt()
     {
-
         var asOf = new DateTime(2026, 6, 1, 15, 0, 0, DateTimeKind.Utc);
         var created = new DateTime(2026, 3, 3, 15, 0, 0, DateTimeKind.Utc);
-
         Assert.Equal(90, BandGmvMath.ResolveArtHistoryDays(created, asOf));
     }
 
@@ -42,7 +40,6 @@ public class BandGmvMathTests
     {
         var asOf = new DateTime(2026, 6, 1, 15, 0, 0, DateTimeKind.Utc);
         var created = new DateTime(2026, 5, 17, 15, 0, 0, DateTimeKind.Utc);
-
         Assert.Equal(15, BandGmvMath.ResolveArtHistoryDays(created, asOf));
     }
 
@@ -56,7 +53,6 @@ public class BandGmvMathTests
     [Fact]
     public void ResolveArtWindow_ExcludesToday_AndCovers90FullArtDays()
     {
-
         var asOf = new DateTime(2026, 6, 15, 15, 0, 0, DateTimeKind.Utc);
         var w = BandGmvMath.ResolveArtWindow(asOf, 90);
         Assert.Equal(new DateOnly(2026, 3, 17), w.WindowStart);
@@ -71,15 +67,11 @@ public class BandGmvMathTests
     [InlineData(2, 59, 1)]
     public void ResolveArtWindow_BucketsNearArtMidnight(int utcHour, int utcMin, int utcDayOffsetFrom14)
     {
-
         var asOf = new DateTime(2026, 6, 15, 15, 0, 0, DateTimeKind.Utc);
         var w = BandGmvMath.ResolveArtWindow(asOf, 90);
 
         var saleUtc = new DateTime(2026, 6, 14 + utcDayOffsetFrom14, utcHour, utcMin, 0, DateTimeKind.Utc);
         var inWindow = saleUtc >= w.StartUtc && saleUtc < w.EndUtc;
-
-
-
         Assert.True(inWindow);
     }
 
@@ -88,7 +80,6 @@ public class BandGmvMathTests
     {
         var asOf = new DateTime(2026, 6, 15, 15, 0, 0, DateTimeKind.Utc);
         var w = BandGmvMath.ResolveArtWindow(asOf, 90);
-
         var todaySale = new DateTime(2026, 6, 15, 3, 30, 0, DateTimeKind.Utc);
         Assert.False(todaySale >= w.StartUtc && todaySale < w.EndUtc);
         Assert.True(todaySale >= w.EndUtc);

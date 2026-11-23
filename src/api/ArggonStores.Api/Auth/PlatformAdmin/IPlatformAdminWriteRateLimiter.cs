@@ -2,7 +2,6 @@ using System.Threading.RateLimiting;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
-
 public interface IPlatformAdminWriteRateLimiter
 {
     ValueTask<RateLimitLease> AcquireAsync(

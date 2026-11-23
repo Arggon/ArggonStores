@@ -34,8 +34,6 @@ public class StorefrontService : IStorefrontService
         RetryCount = 3,
     };
 
-
-
     private static readonly QueryOptions CatalogOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(5),
@@ -69,9 +67,6 @@ public class StorefrontService : IStorefrontService
 
     public Task<QueryResult<StorefrontProductDto>> GetStorefrontProductAsync(Guid id, string? subdomain = null, CancellationToken ct = default)
     {
-
-
-
         var query = subdomain != null ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
         var key = QueryKeys.StorefrontProduct(id, subdomain);
         return _cache.GetOrFetchAsync(key,
@@ -82,10 +77,6 @@ public class StorefrontService : IStorefrontService
 
     public Task<QueryResult<PublicCartDto>> GetCartAsync(Guid cartId, string? subdomain = null, CancellationToken ct = default)
     {
-
-
-
-
         var query = !string.IsNullOrEmpty(subdomain) ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
         var key = QueryKeys.Cart(cartId, subdomain);
         return _cache.GetOrFetchAsync(key,

@@ -15,12 +15,8 @@ public class PublicLayoutTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-
-
         _customerSession.Setup(s => s.InitializeAsync()).Returns(Task.CompletedTask);
         Services.AddSingleton(_customerSession.Object);
-
-
 
         _authState.Setup(s => s.InitializeAsync()).Returns(Task.CompletedTask);
         Services.AddSingleton(_authState.Object);
@@ -30,8 +26,6 @@ public class PublicLayoutTest : BunitContext
     {
         _authState.SetupGet(s => s.IsAuthenticated).Returns(true);
     }
-
-
 
     private void SetupModalModule() => JSInterop.SetupModule("./js/modalDialog.js");
 
@@ -67,10 +61,6 @@ public class PublicLayoutTest : BunitContext
         Assert.NotEmpty(cut.FindAll("a[href=\"/marketplace\"]"));
         Assert.NotEmpty(cut.FindAll("a[href=\"/marketplace/stores\"]"));
     }
-
-
-
-
 
     [Fact]
     public void Brand_WrapsAtWordBoundary_InsteadOfClipping()
@@ -149,13 +139,8 @@ public class PublicLayoutTest : BunitContext
 
         cut.Find("[data-testid=\"header-sign-out\"]").Click();
 
-
-
-
         _customerSession.Verify(s => s.LogoutAsync(It.IsAny<CancellationToken>()), Times.Once);
         _customerSession.Verify(s => s.SignOut(), Times.Never);
-
-
 
         _customerSession.SetupGet(s => s.IsAuthenticated).Returns(false);
         _customerSession.SetupGet(s => s.Customer).Returns((CustomerDto?)null);
@@ -170,10 +155,8 @@ public class PublicLayoutTest : BunitContext
     {
         Services.AddSingleton(FlagMock(enabled: true).Object);
 
-
         var cut = Render<PublicLayout>();
         Assert.NotEmpty(cut.FindAll("a[href=\"/login\"]"));
-
 
         SetupAuthenticated();
         _customerSession.Raise(s => s.OnChange += null);
@@ -232,8 +215,6 @@ public class PublicLayoutTest : BunitContext
     [Fact]
     public void DarkFooter_SecondaryText_UsesAaMutedToken()
     {
-
-
         Services.AddSingleton(FlagMock(enabled: true).Object);
 
         var cut = Render<PublicLayout>();
@@ -263,9 +244,6 @@ public class PublicLayoutTest : BunitContext
     [Fact]
     public void Footer_LinksAllSupportAndLegalPages()
     {
-
-
-
         Services.AddSingleton(FlagMock(enabled: false).Object);
 
         var cut = Render<PublicLayout>();
@@ -281,8 +259,6 @@ public class PublicLayoutTest : BunitContext
     [Fact]
     public void Footer_HasNoDeadAnchors()
     {
-
-
         Services.AddSingleton(FlagMock(enabled: true).Object);
 
         var cut = Render<PublicLayout>();
@@ -298,8 +274,6 @@ public class PublicLayoutTest : BunitContext
     [Fact]
     public void Footer_UsesResponsiveFourColumnGrid()
     {
-
-
         Services.AddSingleton(FlagMock(enabled: true).Object);
 
         var cut = Render<PublicLayout>();
@@ -309,15 +283,9 @@ public class PublicLayoutTest : BunitContext
     }
 
 
-
     [Fact]
     public void Boot_RestoresBothSessionContainers_ExactlyOnce()
     {
-
-
-
-
-
         Services.AddSingleton(FlagMock(enabled: true).Object);
 
         Render<PublicLayout>();
@@ -329,16 +297,11 @@ public class PublicLayoutTest : BunitContext
     [Fact]
     public void CustomerSessionRestoredDuringBoot_FlipsHeaderToAccountMenu()
     {
-
-
-
         Services.AddSingleton(FlagMock(enabled: true).Object);
         _customerSession
             .Setup(s => s.InitializeAsync())
             .Callback(() =>
             {
-
-
                 _customerSession.SetupGet(s => s.IsAuthenticated).Returns(true);
                 _customerSession.SetupGet(s => s.Customer).Returns(new CustomerDto
                 {
@@ -372,7 +335,6 @@ public class PublicLayoutTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid=\"header-customer-name\"]"));
         Assert.Empty(cut.FindAll("[data-testid=\"header-sign-out\"]"));
 
-
         Assert.NotEmpty(cut.FindAll("[data-testid=\"footer-enter-pos\"]"));
         Assert.Empty(cut.FindAll("footer a[href=\"/login\"]"));
     }
@@ -393,18 +355,6 @@ public class PublicLayoutTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid=\"drawer-customer-name\"]"));
         Assert.Empty(cut.FindAll("[data-testid=\"drawer-sign-out\"]"));
     }
-
-
-
-
-
-
-
-
-
-
-
-
 
 
     [Fact]
@@ -444,8 +394,6 @@ public class PublicLayoutTest : BunitContext
         var backdrop = cut.Find(DrawerBackdrop);
         Assert.Equal("true", backdrop.GetAttribute("aria-hidden"));
 
-
-
         module.VerifyInvoke("activateDialog", 1);
         JSInterop.VerifyNotInvoke("deactivateDialog");
     }
@@ -460,15 +408,12 @@ public class PublicLayoutTest : BunitContext
         cut.Find(DrawerToggle).Click();
         cut.Find(DrawerToggle).Click();
 
-
-
         cut.WaitForAssertion(() =>
         {
             Assert.Equal("false", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
             Assert.Empty(cut.FindAll(DrawerPanel));
             Assert.Empty(cut.FindAll(DrawerBackdrop));
         });
-
 
         module.VerifyInvoke("activateDialog", 1);
         module.VerifyInvoke("deactivateDialog", 1);
@@ -477,11 +422,6 @@ public class PublicLayoutTest : BunitContext
     [Fact]
     public async Task Drawer_CloseThenReopenMidAnimation_StaysOpenAfterStaleContinuationFires()
     {
-
-
-
-
-
         var module = JSInterop.SetupModule("./js/modalDialog.js");
         Services.AddSingleton(FlagMock(enabled: true).Object);
 
@@ -490,20 +430,14 @@ public class PublicLayoutTest : BunitContext
         cut.Find(DrawerToggle).Click();
         cut.Find(DrawerToggle).Click();
 
-
         Assert.Equal("true", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
         Assert.NotEmpty(cut.FindAll(DrawerPanel));
         Assert.NotEmpty(cut.FindAll(DrawerBackdrop));
-
-
 
         await Task.Delay(500);
         Assert.Equal("true", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
         Assert.NotEmpty(cut.FindAll(DrawerPanel));
         Assert.NotEmpty(cut.FindAll(DrawerBackdrop));
-
-
-
 
         module.VerifyInvoke("activateDialog", 2);
         module.VerifyInvoke("deactivateDialog", 1);
@@ -543,8 +477,6 @@ public class PublicLayoutTest : BunitContext
             Assert.Equal("false", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
             Assert.Empty(cut.FindAll(DrawerPanel));
         });
-
-
         module.VerifyInvoke("deactivateDialog", 1);
     }
 
@@ -557,8 +489,6 @@ public class PublicLayoutTest : BunitContext
         var cut = Render<PublicLayout>();
         cut.Find(DrawerToggle).Click();
         module.VerifyInvoke("activateDialog", 1);
-
-
 
         await cut.InvokeAsync(() => cut.Instance.OnEscape());
 
@@ -603,9 +533,6 @@ public class PublicLayoutTest : BunitContext
     [Fact]
     public void StaffSession_TakesPrecedenceOverCustomerSession()
     {
-
-
-
         Services.AddSingleton(FlagMock(enabled: true).Object);
         SetupStaffAuthenticated();
         SetupAuthenticated();
@@ -620,8 +547,6 @@ public class PublicLayoutTest : BunitContext
     [Fact]
     public void LateStaffSessionRestoration_FlipsHeaderWithoutReload()
     {
-
-
         Services.AddSingleton(FlagMock(enabled: true).Object);
 
         var cut = Render<PublicLayout>();
@@ -638,8 +563,6 @@ public class PublicLayoutTest : BunitContext
     [Fact]
     public void CustomerSignOut_WithOnlyCustomerSession_ReturnsToLoginLink()
     {
-
-
         Services.AddSingleton(FlagMock(enabled: true).Object);
         SetupAuthenticated();
 

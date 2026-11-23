@@ -9,26 +9,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Invoicing;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInvoiceOutbox
 {
     private readonly PosDbContext _db;
@@ -47,10 +27,6 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         _timeProvider = timeProvider ?? TimeProvider.System;
         _tenant = tenantContext;
     }
-
-
-
-
 
     public static int ComputeLeaseSeconds(BillingOptions options, int batchSize)
     {
@@ -73,8 +49,6 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         if (maxCount <= 0)
             return Array.Empty<PlatformSubscriptionInvoiceHookClaim>();
 
-
-
         if (_tenant is null || !_tenant.IsPlatform)
             throw new InvalidOperationException(
                 "PlatformSubscriptionInvoiceOutbox.ClaimPendingAsync requires RunAsPlatform (cross-tenant claim).");
@@ -84,9 +58,6 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         return await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
-
-
-
 
             var ids = await _db.Database
                 .SqlQuery<Guid>(
@@ -130,7 +101,6 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
                     h.AmountArs,
                     h.CreatedAt,
                     h.UpdatedAt,
-
                     h.InvoiceDateOverride))
                 .ToList();
 
@@ -147,17 +117,12 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var held = SubscriptionInvoiceHook.TruncateToMicroseconds(heldLeaseUntilUtc);
 
-
-
         var configured = _options.PlatformInvoicingLeaseSeconds <= 0
             ? 300
             : _options.PlatformInvoicingLeaseSeconds;
         var lease = TimeSpan.FromSeconds(Math.Clamp(configured, 1, 3600));
         var candidate = SubscriptionInvoiceHook.TruncateToMicroseconds(now + lease);
         var leaseUntil = candidate > held ? candidate : held;
-
-
-
 
         var affected = await _db.SubscriptionInvoiceHooks
             .Where(h => h.Id == hookId
@@ -177,7 +142,6 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         CancellationToken cancellationToken = default)
     {
         var hook = await LoadHookAsync(hookId, cancellationToken);
-
         if (hook.Status == SubscriptionInvoiceHookStatus.Issued)
             return;
         if (hook.Status is not (SubscriptionInvoiceHookStatus.Pending or SubscriptionInvoiceHookStatus.Failed))
@@ -219,8 +183,6 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var held = SubscriptionInvoiceHook.TruncateToMicroseconds(renewedLeaseUntilUtc);
 
-
-
         var affected = await _db.SubscriptionInvoiceHooks
             .Where(h => h.Id == hookId
                 && h.StoreId == storeId
@@ -243,7 +205,6 @@ public sealed class PlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInv
     {
         if (sla <= TimeSpan.Zero)
             return [];
-
 
         if (_tenant is null || !_tenant.IsPlatform)
             throw new InvalidOperationException(

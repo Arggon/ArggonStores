@@ -63,8 +63,6 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
         if (take <= 0)
             return Array.Empty<SubscriptionConstancia>();
 
-
-
         var overdueReason = StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h;
         var delivered = SubscriptionConstanciaDelivery.OutcomeDelivered;
         var constanciaMsg = SubscriptionConstanciaDelivery.MessageTypeConstancia;

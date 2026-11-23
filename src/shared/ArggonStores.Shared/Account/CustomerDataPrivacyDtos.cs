@@ -1,11 +1,5 @@
 namespace ArggonStores.Shared.Account;
 
-
-
-
-
-
-
 public sealed class CustomerDataExportDto
 {
     public string SchemaVersion { get; set; } = "arggonstores.customer-data-export.v1";
@@ -64,11 +58,6 @@ public sealed class CustomerDataExportOrderItemDto
     public decimal UnitPrice { get; set; }
     public decimal LineTotal { get; set; }
 }
-
-
-
-
-
 
 public sealed class CustomerDeleteAccountRequest
 {

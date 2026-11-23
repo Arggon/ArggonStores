@@ -1,12 +1,4 @@
 
-
-
-
-
-
-
-
-
 @description('Log Analytics workspace resource id that receives Entra logs.')
 param logAnalyticsWorkspaceId string
 

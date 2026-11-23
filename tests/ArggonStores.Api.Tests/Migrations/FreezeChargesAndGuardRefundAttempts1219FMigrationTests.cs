@@ -8,12 +8,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
-
 [RequiresUnmigratedDatabase]
 public sealed class FreezeChargesAndGuardRefundAttempts1219FMigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<FreezeChargesAndGuardRefundAttempts1219FMigrationTests>>
@@ -51,7 +45,6 @@ public sealed class FreezeChargesAndGuardRefundAttempts1219FMigrationTests
             Assert.Contains("immutable after insert", ex.MessageText, StringComparison.Ordinal);
         }
 
-
         await ExecAsync(owner, $"""
             UPDATE "SubscriptionCharges"
             SET "RefundPending" = "RefundPending", "NcPending" = "NcPending", "UpdatedAt" = now()
@@ -70,17 +63,12 @@ public sealed class FreezeChargesAndGuardRefundAttempts1219FMigrationTests
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
 
-
         await ExecAsync(owner, AttemptInsertSql(
             Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 1000m));
-
 
         var missingCharge = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner,
             AttemptInsertSql(Guid.NewGuid(), storeId, Guid.NewGuid(), providerPaymentId, idempotencyKey, 1000m)));
         Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, missingCharge.SqlState);
-
-
-
 
         foreach (var sql in new[]
                  {
@@ -92,7 +80,6 @@ public sealed class FreezeChargesAndGuardRefundAttempts1219FMigrationTests
                          "arrep-refund:" + notPendingChargeId.ToString("N"), 500m),
                      AttemptInsertSql(Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 0m),
                      AttemptInsertSql(Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 999m),
-
                      AttemptInsertSql(Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 1000m,
                          status: 2, mpRefundId: "fake-refund"),
                      AttemptInsertSql(Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 1000m,

@@ -33,8 +33,6 @@ public class SalesHistoryPageTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-
-
         Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(TimeProvider.System);
 
@@ -44,11 +42,8 @@ public class SalesHistoryPageTest : BunitContext
 
         Services.AddSingleton(_receiptPrintService.Object);
         Services.AddSingleton(_dateTimeZoneService.Object);
-
         _storeAccess.SetupGet(a => a.CanCreatePosSale).Returns(true);
         Services.AddSingleton(_storeAccess.Object);
-
-
         Services.AddSingleton(new Mock<IStoreCrudService>().Object);
         Services.AddSingleton(new Mock<IApiClient>().Object);
         _shortcuts
@@ -105,7 +100,6 @@ public class SalesHistoryPageTest : BunitContext
         Services.AddSingleton(_saleService.Object);
     }
 
-
     [Fact]
     public void PosDenied_HidesVoidActions_KeepsReprint()
     {
@@ -116,7 +110,6 @@ public class SalesHistoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
         Assert.DoesNotContain("Anular", cut.Markup);
         Assert.NotEmpty(cut.FindAll("[data-testid='sale-reprint-button']"));
-
 
         cut.Find("tbody tr").Click();
         cut.WaitForAssertion(() => Assert.Contains("Cambio", cut.Markup));
@@ -146,9 +139,6 @@ public class SalesHistoryPageTest : BunitContext
     [Fact]
     public void DateFilters_AssociatedVisibleLabels()
     {
-
-
-
         var cut = Render<SalesHistory>();
 
         cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
@@ -160,15 +150,6 @@ public class SalesHistoryPageTest : BunitContext
     }
 
 
-
-
-
-
-
-
-
-
-
     [Fact]
     public void DateRange_Defaults_Desde30DaysAgoHastaToday_AndInitialLoadSendsExactBounds()
     {
@@ -176,13 +157,10 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
 
-
         Assert.Equal(DateTime.Today.ToString("yyyy-MM-dd"),
             cut.Find("#sales-history-to").GetAttribute("value"));
         Assert.Equal(DateTime.Today.AddDays(-30).ToString("yyyy-MM-dd"),
             cut.Find("#sales-history-from").GetAttribute("value"));
-
-
 
         _saleService.Verify(s => s.GetSalesAsync(
                 It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
@@ -194,22 +172,16 @@ public class SalesHistoryPageTest : BunitContext
     [Fact]
     public void DateRange_PickedHasta_SendsPickedMidnightExactly_NeverPreAddedDay()
     {
-
-
-
         var cut = RenderWithSale();
         _saleService.Invocations.Clear();
 
         cut.Find("#sales-history-to").Change("2026-08-15");
-
 
         cut.WaitForAssertion(() => _saleService.Verify(s => s.GetSalesAsync(
                 It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
                 It.IsAny<DateTime?>(), new DateTime(2026, 8, 15, 0, 0, 0),
                 It.IsAny<CancellationToken>()),
             Times.Once()));
-
-
 
         _saleService.Verify(s => s.GetSalesAsync(
                 It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
@@ -264,7 +236,6 @@ public class SalesHistoryPageTest : BunitContext
     [InlineData("Card", "Tarjeta")]
     public void ListRow_RendersPaymentMethodBadge(string paymentMethod, string expectedLabel)
     {
-
         _saleService
             .Setup(s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
                 It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
@@ -288,17 +259,11 @@ public class SalesHistoryPageTest : BunitContext
                     TotalCount = 1,
                 }, false, false, null, false));
 
-
         var cut = Render<SalesHistory>();
-
 
         cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
         Assert.Contains(expectedLabel, cut.Markup);
     }
-
-
-
-
 
     [Fact]
     public async Task DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod()
@@ -308,12 +273,6 @@ public class SalesHistoryPageTest : BunitContext
 
         var cut = Render<SalesHistory>();
         cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
-
-
-
-
-
-
 
         var search = cut.Find("input[placeholder='Buscar por recibo o cajero...']");
         var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
@@ -331,32 +290,15 @@ public class SalesHistoryPageTest : BunitContext
             () => cut.Instance.SearchDebounceTaskForTests,
             known: seam);
 
-
-
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
         cut.Render();
         Assert.Equal(0, CountSalesCalls("rec"));
 
-
-
-
-
-
-
-
-
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
-
-
-
         await seam.AwaitSeam();
 
         Assert.Equal(1, CountSalesCalls("rec"));
     }
-
-
-
-
 
     [Fact]
     public async Task DebouncedSearch_DisposedMidDebounce_NoFetchAfterDispose()
@@ -367,33 +309,18 @@ public class SalesHistoryPageTest : BunitContext
         var cut = Render<SalesHistory>();
         cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
 
-
-
-
         var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
             () => cut.Find("input[placeholder='Buscar por recibo o cajero...']").Input("rec"),
             () => cut.Instance.SearchDebounceTaskForTests,
             known: cut.Instance.SearchDebounceTaskForTests);
-
-
-
         await cut.Instance.DisposeAsync();
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
-
-
-
-
-
 
         var debounceTask = await seam.AwaitSeam();
 
         Assert.True(debounceTask.IsCompleted);
         Assert.Equal(0, CountSalesCalls("rec"));
     }
-
-
-
-
 
 
     private static void AssertNoHoverPop(IElement card)
@@ -408,8 +335,6 @@ public class SalesHistoryPageTest : BunitContext
     [Fact]
     public void StatCards_RenderWithoutHoverPopAffordance()
     {
-
-
         var cut = Render<SalesHistory>();
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("div.grid.xl\\:grid-cols-3")));
 
@@ -420,13 +345,6 @@ public class SalesHistoryPageTest : BunitContext
             AssertNoHoverPop(card);
         }
     }
-
-
-
-
-
-
-
 
 
     private IRenderedComponent<SalesHistory> RenderWithSale()
@@ -444,14 +362,11 @@ public class SalesHistoryPageTest : BunitContext
     {
         var cut = RenderWithSale();
 
-
         Assert.Contains("hidden lg:block", cut.Markup);
         Assert.Contains("<table", cut.Markup);
 
-
         var cards = MobileCardList(cut).QuerySelectorAll(".cursor-pointer");
         Assert.NotEmpty(cards);
-
 
         Assert.Equal(2, cut.FindAll(".cursor-pointer").Count(e => e.TextContent.Contains("REC-001")));
     }
@@ -509,8 +424,6 @@ public class SalesHistoryPageTest : BunitContext
         var cut = RenderWithSale();
         var card = MobileCardList(cut).QuerySelector(".cursor-pointer")!;
 
-
-
         card.QuerySelector("button[title='Reimprimir recibo']")!.Click();
 
         Assert.DoesNotContain("Detalle de venta", cut.Markup);
@@ -552,13 +465,6 @@ public class SalesHistoryPageTest : BunitContext
     }
 
 
-
-
-
-
-
-
-
     [Theory]
     [InlineData("Enter")]
     [InlineData(" ")]
@@ -567,9 +473,6 @@ public class SalesHistoryPageTest : BunitContext
         var cut = RenderWithSale();
 
         Assert.Equal("0", DesktopListRow(cut).GetAttribute("tabindex"));
-
-
-
 
         cut.InvokeAsync(() => DesktopListRow(cut).KeyDown(key));
 
@@ -591,10 +494,6 @@ public class SalesHistoryPageTest : BunitContext
     {
         var cut = RenderWithSale();
 
-
-
-
-
         cut.InvokeAsync(() => DesktopListRow(cut).QuerySelectorAll("td").Last().KeyDown("Enter"));
 
         Assert.DoesNotContain("Detalle de venta", cut.Markup);
@@ -610,8 +509,6 @@ public class SalesHistoryPageTest : BunitContext
         var card = MobileCardList(cut).QuerySelector(".cursor-pointer")!;
         Assert.Equal("0", card.GetAttribute("tabindex"));
         Assert.Equal("button", card.GetAttribute("role"));
-
-
 
         cut.InvokeAsync(() => MobileCardList(cut).QuerySelector(".cursor-pointer")!.KeyDown(key));
 
@@ -633,20 +530,11 @@ public class SalesHistoryPageTest : BunitContext
     {
         var cut = RenderWithSale();
 
-
-
-
-
         cut.InvokeAsync(() => MobileCardList(cut).QuerySelector(".cursor-pointer")!
             .QuerySelector(".items-center.gap-2")!.KeyDown("Enter"));
 
         Assert.DoesNotContain("Detalle de venta", cut.Markup);
     }
-
-
-
-
-
 
 
     private static SaleResponse MakeListRowSale(Guid id) => new()
@@ -715,8 +603,6 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("[data-testid='sale-detail-item']").Count));
 
-
-
         _saleService.Verify(s => s.GetSaleAsync(saleId, It.IsAny<CancellationToken>()), Times.Once);
 
         var quantities = cut.FindAll("[data-testid='sale-detail-item-quantity']")
@@ -750,8 +636,6 @@ public class SalesHistoryPageTest : BunitContext
 
         DesktopListRow(cut).Click();
 
-
-
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='sale-detail-loading']")));
         Assert.Empty(cut.FindAll("[data-testid='sale-detail-item']"));
 
@@ -777,15 +661,11 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='sale-detail-error']")));
 
-
         Assert.Contains("Detalle de venta", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='sale-detail-item']"));
         Assert.Contains("No se pudieron cargar los productos",
             cut.Find("[data-testid='sale-detail-error']").TextContent);
     }
-
-
-
 
     [Fact]
     public void SaleDetail_EscapeBinding_RegisteredAtPriority100_OnlyWhileOpen()
@@ -838,8 +718,6 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.FindAll("[data-testid='sale-reprint-button']")[0].Click();
 
-
-
         cut.WaitForAssertion(() =>
         {
             var receipt = cut.FindComponents<Receipt>().Single();
@@ -869,22 +747,15 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.FindAll("[data-testid='sale-reprint-button']")[0].Click();
 
-
-
         cut.WaitForAssertion(() =>
             Assert.NotEmpty(cut.FindAll("[data-testid='sales-history-reprint-error']")));
         Assert.Empty(cut.FindComponents<Receipt>());
     }
 
-
     private int CountSalesCalls(string searchTerm) =>
         _saleService.Invocations.Count(i =>
             i.Method.Name == nameof(ISaleService.GetSalesAsync)
             && Equals(i.Arguments[2], searchTerm));
-
-
-
-
 
 
     private static SaleResponse MakeSale(int page) => new()
@@ -1006,9 +877,6 @@ public class SalesHistoryPageTest : BunitContext
         var siguiente = cut.Find("nav[data-testid='sales-history-pagination-mobile'] button:last-child");
         siguiente.Click();
 
-
-
-
         cut.Render();
         var nav = cut.Find("nav[data-testid='sales-history-pagination-mobile']");
         Assert.Equal("true", nav.GetAttribute("aria-busy"));
@@ -1026,11 +894,6 @@ public class SalesHistoryPageTest : BunitContext
         cut.Render();
         Assert.Equal("false", cut.Find("nav[data-testid='sales-history-pagination-mobile']").GetAttribute("aria-busy"));
     }
-
-
-
-
-
 
 
     [Fact]
@@ -1064,7 +927,6 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.Find("[data-testid='sales-history-retry']").Click();
 
-
         _saleService.Verify(
             s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
                 It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()),
@@ -1087,7 +949,6 @@ public class SalesHistoryPageTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='sales-history-loading']"));
 
         cut.Find("[data-testid='sales-history-retry']").Click();
-
 
         _saleService.Verify(
             s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
@@ -1116,13 +977,6 @@ public class SalesHistoryPageTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='sales-history-load-error']"));
         Assert.Empty(cut.FindAll("[data-testid='sales-history-load-failed']"));
     }
-
-
-
-
-
-
-
 
 
     private IRenderedComponent<SalesHistory> RenderWithOpenSaleDetail()

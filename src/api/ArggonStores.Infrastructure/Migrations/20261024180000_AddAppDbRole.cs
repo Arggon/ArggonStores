@@ -4,28 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     public partial class AddAppDbRole : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -53,7 +33,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO arggon_app;
                 """);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

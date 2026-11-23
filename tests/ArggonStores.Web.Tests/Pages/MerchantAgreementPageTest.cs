@@ -7,11 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
 public class MerchantAgreementPageTest : BunitContext
 {
     private readonly Mock<IStoreCrudService> _stores = new();
@@ -110,8 +105,6 @@ public class MerchantAgreementPageTest : BunitContext
         Services.AddSingleton(logger.Object);
         _stores.Setup(s => s.GetAgreementVersionsAsync("es-AR", It.IsAny<CancellationToken>()))
             .ThrowsAsync(new OperationCanceledException());
-
-
 
         var ex = Record.Exception(() => Render<MerchantAgreement>());
         if (ex is not null)

@@ -7,11 +7,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
 [RequiresUnmigratedDatabase]
 public sealed class AddStoreReceptorProfile974MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<AddStoreReceptorProfile974MigrationTests>>
@@ -96,7 +91,6 @@ public sealed class AddStoreReceptorProfile974MigrationTests
             "CK_PlatformSubscriptionInvoices_CondicionIvaReceptorId_Positive",
             "PlatformSubscriptionInvoices"));
 
-
         await ExecAsync(
             """
             UPDATE "Stores"
@@ -151,7 +145,6 @@ public sealed class AddStoreReceptorProfile974MigrationTests
             WHERE "Id" = $1
             """,
             storeId);
-
 
         await migrator.MigrateAsync(Parent);
         Assert.False(await ColumnExistsAsync("Stores", "ReceptorDocNro"));

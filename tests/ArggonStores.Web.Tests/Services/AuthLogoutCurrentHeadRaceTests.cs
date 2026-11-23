@@ -8,15 +8,6 @@ using Microsoft.JSInterop.Infrastructure;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
 public class AuthLogoutCurrentHeadRaceTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -45,8 +36,6 @@ public class AuthLogoutCurrentHeadRaceTests
         broadcast.Setup(c => c.PostMessageAsync(It.IsAny<string>())).Returns(Task.CompletedTask);
         var queryCache = new Mock<IQueryCacheService>();
 
-
-
         AuthState? authStateHolder = null;
         var services = new ServiceCollection();
         services.AddSingleton<IAuthState>(_ => authStateHolder!);
@@ -56,9 +45,6 @@ public class AuthLogoutCurrentHeadRaceTests
             new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") },
             provider,
             JsonOptions,
-
-
-
             new FakeCrossTabLock());
         authStateHolder = new AuthState(
             storage,
@@ -70,15 +56,11 @@ public class AuthLogoutCurrentHeadRaceTests
 
         try
         {
-
-
             var refresh = tokenManager.RefreshAsync();
             await handler.WaitForRequestEnteredAsync();
 
             var logout = authState.Logout();
             Assert.False(logout.IsCompleted);
-
-
 
             handler.ReleaseRequest();
             var refreshed = await refresh;
@@ -90,7 +72,6 @@ public class AuthLogoutCurrentHeadRaceTests
             Assert.Contains("new-refresh", logoutBody);
             Assert.DoesNotContain("old-head", logoutBody);
 
-
             Assert.Null(authState.AccessToken);
             Assert.Null(authState.RefreshToken);
             Assert.False(authState.IsAuthenticated);
@@ -100,10 +81,6 @@ public class AuthLogoutCurrentHeadRaceTests
             await authState.DisposeAsync();
         }
     }
-
-
-
-
 
     private sealed class GatedHandler : HttpMessageHandler
     {

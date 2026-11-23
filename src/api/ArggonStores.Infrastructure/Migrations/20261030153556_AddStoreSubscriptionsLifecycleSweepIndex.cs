@@ -4,20 +4,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
     public partial class AddStoreSubscriptionsLifecycleSweepIndex : Migration
     {
         private const string IndexName = "IX_StoreSubscriptions_LifecycleSweep";
         private const long AdvisoryLockKey = 7591080;
-
 
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -101,7 +91,6 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql($"SELECT pg_advisory_unlock({AdvisoryLockKey});", suppressTransaction: true);
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

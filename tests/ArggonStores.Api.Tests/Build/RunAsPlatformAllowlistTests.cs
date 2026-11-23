@@ -2,51 +2,34 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Tests.Build;
 
-
-
-
-
 public class RunAsPlatformAllowlistTests
 {
-
     private static readonly string[] AllowedRelativePaths =
     [
         "src/api/ArggonStores.Api/Controllers/MercadoPagoWebhookController.cs",
-
-
         "src/api/ArggonStores.Api/Controllers/PlatformMercadoPagoSubscriptionWebhookController.cs",
         "src/api/ArggonStores.Api/HealthChecks/MercadoPagoHealthCheck.cs",
         "src/api/ArggonStores.Api/HealthChecks/PaymentIndexesHealthCheck.cs",
         "src/api/ArggonStores.Api/RateLimiting/RateLimiterPolicyExtensions.cs",
         "src/api/ArggonStores.Api/Services/ConstanciaOverdueService.cs",
-
         "src/api/ArggonStores.Api/Services/ArrepentimientoRefundService.cs",
         "src/api/ArggonStores.Api/Services/EmailAcuseReconcileService.cs",
-
         "src/api/ArggonStores.Api/Services/BandEvaluationService.cs",
         "src/api/ArggonStores.Api/Services/MercadoPagoOAuthTokenRefreshService.cs",
         "src/api/ArggonStores.Api/Services/MercadoPagoOrderReconcileService.cs",
-
         "src/api/ArggonStores.Api/Services/MonotributoTripwireService.cs",
         "src/api/ArggonStores.Api/Services/OperationalPurgeService.cs",
         "src/api/ArggonStores.Api/Services/OrderReservationExpiryService.cs",
-
         "src/api/ArggonStores.Api/Services/PlatformSubscriptionInvoiceService.cs",
         "src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs",
         "src/api/ArggonStores.Api/Services/TrialLifecycleGapService.cs",
         "src/api/ArggonStores.Api/Services/WebhookEventProcessingService.cs",
         "src/api/ArggonStores.Application/Auth/CustomerAccountService.cs",
-
-
         "src/api/ArggonStores.Application/Billing/Invoicing/Ops/PlatformInvoiceOpsService.cs",
-
-
         "src/api/ArggonStores.Application/Orders/WithdrawalService.cs",
         "src/api/ArggonStores.Application/Marketplace/MarketplaceSearchService.cs",
         "src/api/ArggonStores.Application/Orders/OrderService.cs",
         "src/api/ArggonStores.Infrastructure/MercadoPago/MercadoPagoOAuthService.cs",
-
-
         "scripts/ArggonStores.DbScripts/DbScriptsHost.cs",
     ];
 
@@ -55,7 +38,6 @@ public class RunAsPlatformAllowlistTests
     private static readonly Regex CallSite = new(
         @"\.RunAsPlatform\s*\(",
         RegexOptions.Compiled);
-
 
     private static readonly string RepoRoot = Path.GetFullPath(
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));

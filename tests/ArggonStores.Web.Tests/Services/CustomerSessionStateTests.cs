@@ -4,15 +4,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
 public class CustomerSessionStateTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -20,7 +11,6 @@ public class CustomerSessionStateTests
     private sealed class StubHandler : HttpMessageHandler
     {
         private readonly Dictionary<(HttpMethod Method, string Endpoint), Func<HttpResponseMessage>> _routes = new();
-
 
         public List<(HttpMethod Method, string Endpoint)> Requests { get; } = [];
 
@@ -47,8 +37,6 @@ public class CustomerSessionStateTests
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://api.test/") };
         var logger = Mock.Of<Microsoft.Extensions.Logging.ILogger<CustomerSessionState>>();
         var hint = new FakeSessionHint(hasHint);
-
-
         return (new CustomerSessionState(httpClient, JsonOptions, logger, hint, new FakeCrossTabLock()), handler, hint);
     }
 
@@ -63,7 +51,6 @@ public class CustomerSessionStateTests
     };
 
     private static HttpResponseMessage Empty(HttpStatusCode status) => new(status) { Content = new StringContent(string.Empty) };
-
 
     private static HttpResponseMessage RateLimited(int retryAfterSeconds = 60) =>
         RawJson(HttpStatusCode.TooManyRequests,
@@ -85,14 +72,12 @@ public class CustomerSessionStateTests
     }
 
 
-
     [Fact]
     public async Task Bootstrap_NoSessionHint_SkipsExchange_AndStaysGuest()
     {
         var (state, handler, hint) = CreateState(hasHint: false);
 
         await state.InitializeAsync();
-
 
         Assert.Empty(handler.Requests);
         Assert.Equal(1, hint.Reads);
@@ -114,7 +99,6 @@ public class CustomerSessionStateTests
 
         Assert.Equal(1, changes);
     }
-
 
 
     [Fact]
@@ -184,7 +168,6 @@ public class CustomerSessionStateTests
     }
 
 
-
     [Fact]
     public async Task Bootstrap_AntiforgeryRateLimited_ReportsRetryableFailure_WithServerRetryHint()
     {
@@ -196,7 +179,6 @@ public class CustomerSessionStateTests
         Assert.Equal(CustomerSessionRestoreStatus.Failed, state.RestoreStatus);
         Assert.Equal("Demasiados intentos. Intentá nuevamente en 60 segundos", state.RestoreError);
         Assert.False(state.IsAuthenticated);
-
         Assert.DoesNotContain(handler.Requests, r => r.Endpoint == "api/account/refresh");
     }
 
@@ -278,7 +260,6 @@ public class CustomerSessionStateTests
     }
 
 
-
     [Fact]
     public async Task GetAntiforgeryTokenAsync_WhenBudgetExhausted_ThrowsCsrfUnavailable_WithRetryHint()
     {
@@ -289,7 +270,6 @@ public class CustomerSessionStateTests
             () => state.GetAntiforgeryTokenAsync());
 
         Assert.Equal("Demasiados intentos. Intentá nuevamente en 60 segundos", ex.Message);
-
         Assert.IsAssignableFrom<CustomerApiException>(ex);
     }
 
@@ -305,7 +285,6 @@ public class CustomerSessionStateTests
 
         Assert.Equal(CustomerHttpService.CsrfUnavailableMessage, ex.Message);
     }
-
 
 
     [Fact]
@@ -339,10 +318,6 @@ public class CustomerSessionStateTests
         Assert.Null(state.RestoreError);
         Assert.False(state.IsAuthenticated);
     }
-
-
-
-
 
 
     [Fact]

@@ -4,10 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddPaymentMethodToSales : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropIndex(
@@ -27,7 +25,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 column: "SourceCartId",
                 unique: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

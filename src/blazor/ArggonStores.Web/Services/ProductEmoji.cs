@@ -1,27 +1,11 @@
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
 public static class ProductEmoji
 {
     private const string DefaultEmoji = "🛒";
 
-
-
-
-
-
-
-
     internal static readonly (string[] Keywords, string[] CategoryKeywords, string Emoji)[] NameRules =
     [
-
         (["manzana"], ["fruta"], "🍎"),
         (["naranja"], [], "🍊"),
         (["plátano", "banana"], [], "🍌"),
@@ -46,7 +30,6 @@ public static class ProductEmoji
         (["ajo"], [], "🧄"),
         (["pimiento", "ají"], [], "🫑"),
         (["pepino"], [], "🥒"),
-
         (["pan"], ["panadería", "panaderia"], "🥖"),
         (["croissant"], [], "🥐"),
         (["leche"], ["lácteo", "lacteo"], "🥛"),
@@ -57,7 +40,6 @@ public static class ProductEmoji
         (["cerdo"], [], "🥓"),
         (["pescado", "salmón"], [], "🐟"),
         (["camarón", "langostino"], [], "🦐"),
-
         (["arroz"], [], "🍚"),
         (["pasta", "fideo"], [], "🍝"),
         (["café", "coffee"], [], "☕"),
@@ -71,11 +53,6 @@ public static class ProductEmoji
         (["galleta"], [], "🍪"),
         (["miel"], [], "🍯"),
     ];
-
-
-
-
-
 
     internal static readonly Dictionary<string, string> CategoryEmoji = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -114,12 +91,6 @@ public static class ProductEmoji
             ? categoryEmoji
             : DefaultEmoji;
     }
-
-
-
-
-
-
 
     private static bool ContainsWord(string haystack, string keyword)
     {

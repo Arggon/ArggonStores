@@ -1,33 +1,4 @@
-
-
-
-
-
-
-
-
-
-
 dayc_scan() {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   local log=$1 rc=${2-0} label=${3:-Day C log} line found bare ok
   local psql_pre='(psql:[^[:space:]]+:[0-9]+: )?'
   local re_p00="${psql_pre}NOTICE:  INFO P00 phase=dayB user=github-actions-arggonstores now_utc=[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}Z"

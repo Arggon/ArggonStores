@@ -1,11 +1,5 @@
 namespace ArggonStores.Api.RateLimiting;
 
-
-
-
-
-
-
 internal static class RateLimitPolicies
 {
     public const string Login = "LoginPolicy";
@@ -22,15 +16,8 @@ internal static class RateLimitPolicies
     public const string DataExport = "DataExportPolicy";
     public const string BillingPreapproval = "BillingPreapprovalPolicy";
 
-
     public const string Default = Login;
 }
-
-
-
-
-
-
 
 internal static class CachePolicies
 {

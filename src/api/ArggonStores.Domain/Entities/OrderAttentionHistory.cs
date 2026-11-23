@@ -4,12 +4,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
-
 public sealed class OrderAttentionHistory : ITenantScoped
 {
     private OrderAttentionHistory()
@@ -18,20 +12,15 @@ public sealed class OrderAttentionHistory : ITenantScoped
 
     public Guid Id { get; private set; }
 
-
     public Guid StoreId { get; private set; }
     public Guid OrderId { get; private set; }
     public OrderAttentionEvent Event { get; private set; }
 
-
     public OrderAttentionReason Reason { get; private set; }
-
 
     public string? ProviderPaymentId { get; private set; }
 
-
     public DateTime CreatedAt { get; private set; }
-
 
     public Guid? ResolvedBy { get; private set; }
 

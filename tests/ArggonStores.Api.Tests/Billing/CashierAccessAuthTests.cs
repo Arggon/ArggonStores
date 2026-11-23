@@ -9,7 +9,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Billing;
 
-
 public class CashierAccessAuthTests
 {
     private static readonly Guid StoreId = Guid.Parse("9732a001-0000-4000-8000-000000000001");

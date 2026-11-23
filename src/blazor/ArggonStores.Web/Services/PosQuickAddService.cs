@@ -3,36 +3,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class PosQuickAddService : IPosQuickAddService
 {
     private const int MaxQuickAddIndex = 9;
@@ -45,21 +15,10 @@ public class PosQuickAddService : IPosQuickAddService
     private readonly ILogger<PosQuickAddService> _logger;
     private List<ProductDto>? _topSellingProducts;
 
-
-
-
     private string? _topSellingVersion;
-
-
-
-
-
 
     private Task<List<ProductDto>?>? _topSellingFetch;
     private string? _topSellingFetchVersion;
-
-
-
 
     public event Action? OutOfStockRefused;
 
@@ -91,11 +50,6 @@ public class PosQuickAddService : IPosQuickAddService
         CartAddOutcome outcome;
         try
         {
-
-
-
-
-
             outcome = product.UnitType == WeightUnitType
                 ? await _cartState.AddItem(product, 1m)
                 : await _cartState.AddItem(product, null, 1);
@@ -113,8 +67,6 @@ public class PosQuickAddService : IPosQuickAddService
             LoggerSafe(() => OutOfStockRefused?.Invoke());
         }
     }
-
-
 
     private void LoggerSafe(Action action)
     {
@@ -142,12 +94,6 @@ public class PosQuickAddService : IPosQuickAddService
             return _topSellingProducts;
         }
 
-
-
-
-
-
-
         if (_topSellingFetch is { IsCompleted: false } inFlight && _topSellingFetchVersion == version)
         {
             return await inFlight;
@@ -167,11 +113,6 @@ public class PosQuickAddService : IPosQuickAddService
         }
         catch (Exception ex)
         {
-
-
-
-
-
             _logger.LogWarning(ex, "Failed to read the stock version for POS quick add");
             return _topSellingVersion ?? "0";
         }
@@ -184,13 +125,6 @@ public class PosQuickAddService : IPosQuickAddService
         try
         {
             var result = await _productService.GetTopSellingAsync();
-
-
-
-
-
-
-
             if (result is null || result.IsError)
             {
                 _logger.LogWarning("Failed to load top-selling products for POS quick add: {Error}",

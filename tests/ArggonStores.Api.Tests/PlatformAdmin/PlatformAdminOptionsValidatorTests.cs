@@ -5,7 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.PlatformAdmin;
 
-
 public class PlatformAdminOptionsValidatorTests
 {
     private static PlatformAdminOptionsValidator ValidatorFor(string environmentName) =>

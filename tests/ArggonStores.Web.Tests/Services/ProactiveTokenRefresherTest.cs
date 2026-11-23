@@ -5,14 +5,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
 public class ProactiveTokenRefresherTest
 {
     private readonly Mock<IAuthState> _authState = new();
@@ -37,8 +29,6 @@ public class ProactiveTokenRefresherTest
 
         _authState.Raise(a => a.OnRefreshNeeded += null);
 
-
-
         Assert.Equal(1, refreshCalls);
         _tokenManager.Verify(m => m.RefreshAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -55,8 +45,6 @@ public class ProactiveTokenRefresherTest
 
         _authState.Raise(a => a.OnRefreshNeeded += null);
         _authState.Raise(a => a.OnRefreshNeeded += null);
-
-
 
         Assert.Equal(2, refreshCalls);
     }
@@ -80,7 +68,6 @@ public class ProactiveTokenRefresherTest
             .ThrowsAsync(new HttpRequestException("network down"));
         using var refresher = new ProactiveTokenRefresher(_authState.Object, _tokenManager.Object, _logger.Object);
 
-
         await refresher.RefreshSessionAsync();
 
         _logger.Verify(
@@ -100,8 +87,6 @@ public class ProactiveTokenRefresherTest
             .Setup(m => m.RefreshAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
         using var refresher = new ProactiveTokenRefresher(_authState.Object, _tokenManager.Object, _logger.Object);
-
-
 
         await refresher.RefreshSessionAsync();
     }

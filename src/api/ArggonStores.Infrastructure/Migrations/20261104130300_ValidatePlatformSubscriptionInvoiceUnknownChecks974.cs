@@ -4,10 +4,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
     public partial class ValidatePlatformSubscriptionInvoiceUnknownChecks974 : Migration
     {
         private static readonly string[] InvoiceChecks =
@@ -27,7 +23,6 @@ namespace ArggonStores.Infrastructure.Migrations
             "CK_PlatformSubCN_ArcaRequestXmlMax",
             "CK_PlatformSubCN_ArcaResponseXmlMax",
         ];
-
 
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -49,10 +44,8 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
 
-
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
             migrationBuilder.Sql(
                 """

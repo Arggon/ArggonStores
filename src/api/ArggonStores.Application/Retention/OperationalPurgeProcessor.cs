@@ -6,13 +6,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Retention;
 
-
-
-
-
-
-
-
 public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
 {
     public const string ActorJobId = "system:operational-purge";
@@ -41,7 +34,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
 
         var correlationId = Guid.NewGuid();
         var dryRun = _options.OperationalPurgeDryRun;
-
         var wantDestructive = _options.OperationalPurgeEnabled && !_options.OperationalPurgeDryRun;
 
         var state = await _repo.GetPurgeStateAsync(storeId, cancellationToken);
@@ -60,13 +52,11 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
         var retentionDays = Math.Max(1, _options.OperationalPurgeDaysAfterSuspend);
         var eligibleAt = suspendedSince?.AddDays(retentionDays);
 
-
         if (state is null && suspendedSince is { } sus && !dryRun)
         {
             await _repo.EnsurePendingAsync(storeId, sus, sus.AddDays(retentionDays), cancellationToken);
             state = await _repo.GetPurgeStateAsync(storeId, cancellationToken);
         }
-
 
 
         string? gateFail = null;
@@ -75,7 +65,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
         else if (state?.ExportCompletedAt is null)
             gateFail = OperationalPurgeStepAudit.ErrorCodes.ExportMissing;
         else if (suspendedSince is null || !state.IsSameEpisode(suspendedSince.Value))
-
             gateFail = OperationalPurgeStepAudit.ErrorCodes.ExportMissing;
         else if (subStatus != SubscriptionStatus.Suspended && subStatus != SubscriptionStatus.Cancelled)
             gateFail = OperationalPurgeStepAudit.ErrorCodes.NotSuspended;
@@ -103,7 +92,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
 
         if (gateFail is not null)
         {
-
             if (!dryRun && state is not null && state.Status != OperationalPurgeStatus.Failed && state.Status != OperationalPurgeStatus.Purged)
             {
                 await TransitionAsync(
@@ -113,7 +101,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
             await _repo.SaveChangesAsync(cancellationToken);
             return;
         }
-
 
         if (dryRun)
         {
@@ -134,7 +121,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
             return;
         }
 
-
         if (state is null)
         {
             await AuditAsync(storeId, OperationalPurgeStepAudit.Steps.GateCheck, null, nowUtc, correlationId, false,
@@ -142,7 +128,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
             await _repo.SaveChangesAsync(cancellationToken);
             return;
         }
-
 
         if (wantDestructive && state.ConsumedAuthorizationId is null)
         {
@@ -213,7 +198,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
             await _repo.SaveChangesAsync(cancellationToken);
             return;
         }
-
 
         switch (state.Status)
         {
@@ -408,10 +392,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
     }
 
 
-
-
-
-
     private async Task TransitionAsync(
         Guid storeId,
         StoreOperationalPurgeState state,
@@ -422,7 +402,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
         DateTime nowUtc,
         CancellationToken cancellationToken)
     {
-
         switch (action)
         {
             case "begin_archiving":
@@ -456,7 +435,6 @@ public sealed class OperationalPurgeProcessor : IOperationalPurgeProcessor
 
     private static DateOnly ResolveFiscalYearEnd(DateTime nowUtc)
     {
-
         var year = nowUtc.Year;
         return new DateOnly(year, 12, 31);
     }

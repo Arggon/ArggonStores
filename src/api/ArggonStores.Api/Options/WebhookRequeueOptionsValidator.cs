@@ -3,7 +3,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
-
 public sealed class WebhookRequeueOptionsValidator : IValidateOptions<WebhookRequeueOptions>
 {
     public ValidateOptionsResult Validate(string? name, WebhookRequeueOptions options)

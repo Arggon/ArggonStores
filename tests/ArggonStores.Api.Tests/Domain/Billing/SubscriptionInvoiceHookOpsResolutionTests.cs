@@ -6,10 +6,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Tests.Domain.Billing;
 
-
-
-
-
 public class SubscriptionInvoiceHookOpsResolutionTests
 {
     private static readonly Guid StoreId = Guid.Parse("974e0001-0000-4000-8000-000000000001");
@@ -35,7 +31,6 @@ public class SubscriptionInvoiceHookOpsResolutionTests
         Assert.Null(hook.LastErrorCode);
         Assert.Equal(Now.AddMinutes(1), hook.ReceptorRequeuedAt);
         Assert.Equal(Now.AddMinutes(1), hook.UpdatedAt);
-
         hook.MarkClaimed(Now.AddMinutes(2), TimeSpan.FromMinutes(5));
         Assert.Equal(Now.AddMinutes(7), hook.UpdatedAt);
     }
@@ -69,7 +64,6 @@ public class SubscriptionInvoiceHookOpsResolutionTests
         Assert.Equal(PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, hook.LastErrorCode);
         Assert.Equal(Now.AddMinutes(1), hook.UpdatedAt);
         Assert.Null(hook.InvoiceDateOverride);
-
 
         Assert.Throws<DomainValidationException>(() => hook.MarkClaimed(Now.AddMinutes(2), TimeSpan.FromMinutes(5)));
         Assert.Throws<DomainValidationException>(() => hook.MarkIssued(Guid.NewGuid(), Now.AddMinutes(2)));

@@ -14,13 +14,6 @@ namespace ArggonStores.Api.Auth.PlatformAdmin;
 
 public static class PlatformAdminAuthExtensions
 {
-
-
-
-
-
-
-
     public static AuthenticationBuilder AddPlatformAdminAuth(
         this AuthenticationBuilder authentication,
         IServiceCollection services,
@@ -45,7 +38,6 @@ public static class PlatformAdminAuthExtensions
             var authority = snapshot.ResolveAuthority();
             var audience = string.IsNullOrWhiteSpace(snapshot.Audience) ? null : snapshot.Audience.Trim();
 
-
             TokenValidationParameters BuildBase() => new()
             {
                 ValidateIssuer = true,
@@ -60,8 +52,6 @@ public static class PlatformAdminAuthExtensions
 
             if (environment.IsEnvironment("Testing"))
             {
-
-
                 var tvp = BuildBase();
                 tvp.IssuerSigningKey = new SymmetricSecurityKey(
                     Encoding.UTF8.GetBytes(PlatformAdminAuthDefaults.TestingHmacKey));
@@ -72,15 +62,12 @@ public static class PlatformAdminAuthExtensions
             {
                 var tvp = BuildBase();
                 options.Authority = string.IsNullOrWhiteSpace(authority) ? null : authority;
-
-
                 tvp.IssuerSigningKeys = string.IsNullOrWhiteSpace(authority)
                     ? Array.Empty<SecurityKey>()
                     : null;
                 options.TokenValidationParameters = tvp;
                 options.RequireHttpsMetadata = !environment.IsDevelopment();
             }
-
 
             options.MapInboundClaims = false;
 
@@ -89,7 +76,6 @@ public static class PlatformAdminAuthExtensions
                 OnTokenValidated = PlatformAdminTokenValidation.OnTokenValidated,
                 OnMessageReceived = context =>
                 {
-
                     return Task.CompletedTask;
                 },
             };
@@ -104,7 +90,6 @@ public static class PlatformAdminAuthExtensions
                 policy.Requirements.Add(new PlatformAdminRequirement());
             });
 
-
             options.AddPolicy(PlatformAdminAuthDefaults.RequireRecentStepUpPolicyName, policy =>
             {
                 policy.AddAuthenticationSchemes(PlatformAdminAuthDefaults.AuthenticationScheme);
@@ -115,10 +100,6 @@ public static class PlatformAdminAuthExtensions
 
         return authentication;
     }
-
-
-
-
 
     public static IApplicationBuilder UsePlatformAdminGate(this IApplicationBuilder app)
     {
@@ -155,13 +136,8 @@ public static class PlatformAdminAuthExtensions
         });
     }
 
-
     public static IApplicationBuilder UsePlatformAdminAuthLockout(this IApplicationBuilder app) =>
         app.UseMiddleware<PlatformAdminAuthLockoutMiddleware>();
-
-
-
-
 
     public static IApplicationBuilder UsePlatformAdminWriteRateLimit(this IApplicationBuilder app) =>
         app.UseMiddleware<PlatformAdminWriteRateLimitMiddleware>();

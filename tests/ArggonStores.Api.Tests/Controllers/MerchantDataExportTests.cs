@@ -99,7 +99,6 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         ctx.StoreSettings.Add(settingsA);
         ctx.StoreSettings.Add(settingsB);
 
-
         var settings = settingsA;
         settings.UpdateMercadoPagoCredentials(
             enabled: true,
@@ -112,7 +111,6 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
             refreshTokenEncrypted: "ENCRYPTED_MP_REFRESH_SECRET",
             authorizedAt: DateTime.UtcNow,
             sellerEmail: "seller-a@example.com");
-
 
         var planNow = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         ctx.SubscriptionPlans.Add(SubscriptionPlan.Create(
@@ -429,7 +427,6 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
     [Fact]
     public async Task Export_WithSubscriptionsEnabled_Succeeds_On_BillingOnly()
     {
-
         await using (var ctx = _fixture.CreateContext())
         {
             var sub = await ctx.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreA);
@@ -550,7 +547,6 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
     [Fact]
     public async Task Export_WhenActive_DoesNotCreatePurgeStateOrUnlockGate()
     {
-
         using var client = _billingFactory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
@@ -574,12 +570,9 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.NotNull(afterFirst!.ExportCompletedAt);
         Assert.Equal(TruncateUtc(episode1), TruncateUtc(afterFirst.SuspendedAt));
 
-
-
         await ReactivateClearingSuspendedSinceAsync(StoreA);
         Assert.NotNull((await LoadPurgeStateAsync(StoreA))!.ExportCompletedAt);
         await ResuspendFromActiveViaPastDueAsync(StoreA, episode2);
-
 
         var stale = await LoadPurgeStateAsync(StoreA);
         Assert.NotNull(stale!.ExportCompletedAt);
@@ -717,7 +710,6 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
     private static DateTime TruncateUtc(DateTime value)
     {
         var utc = DateTime.SpecifyKind(value, DateTimeKind.Utc);
-
         return new DateTime(utc.Ticks - (utc.Ticks % TimeSpan.TicksPerMicrosecond), DateTimeKind.Utc);
     }
 
@@ -765,8 +757,6 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
     {
         await using var ctx = _fixture.CreateContext();
         var sub = await ctx.StoreSubscriptions.SingleAsync(s => s.StoreId == storeId);
-
-
         typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.Status), BindingFlags.Instance | BindingFlags.Public)!
             .SetValue(sub, SubscriptionStatus.Active);
         typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.SuspendedSince), BindingFlags.Instance | BindingFlags.Public)!

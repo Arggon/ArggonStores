@@ -2,12 +2,6 @@ using ArggonStores.Web.Helpers;
 
 namespace ArggonStores.Web.Tests.Helpers;
 
-
-
-
-
-
-
 public class PendingFocusTest
 {
     [Fact]
@@ -44,8 +38,6 @@ public class PendingFocusTest
         await pendingFocus.RunAsync(() =>
         {
             invocations++;
-
-
             return pendingFocus.RunAsync(() => { invocations++; return Task.CompletedTask; });
         });
 

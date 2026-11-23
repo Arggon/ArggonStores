@@ -1,9 +1,5 @@
 namespace ArggonStores.Application.Billing.Invoicing;
 
-
-
-
-
 public interface IPlatformSubscriptionInvoicingGateway
 {
     Task<long> GetLastAuthorizedNumberAsync(

@@ -5,7 +5,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Components;
 
-
 public partial class MercadoPagoPaymentBrick
 {
     [Inject]
@@ -99,9 +98,7 @@ public partial class MercadoPagoPaymentBrick
             IsLoading = true;
             StateHasChanged();
 
-
             await RegisterEventListenersAsync();
-
 
             var result = await JSRuntime.InvokeAsync<MercadoPagoInitResult>(
                 "MercadoPagoInterop.init",
@@ -118,7 +115,6 @@ public partial class MercadoPagoPaymentBrick
                 ErrorMessage = result.Error ?? "Error al inicializar el formulario de pago";
                 IsLoading = false;
             }
-
 
         }
         catch (Exception ex)
@@ -137,7 +133,6 @@ public partial class MercadoPagoPaymentBrick
 
     private async Task RegisterEventListenersAsync()
     {
-
         await JSRuntime.InvokeVoidAsync(
             "MercadoPagoInterop.setCallbacks",
             _dotNetRef,
@@ -222,7 +217,6 @@ public partial class MercadoPagoPaymentBrick
         }
         catch (JSDisconnectedException)
         {
-
         }
         catch (Exception ex)
         {

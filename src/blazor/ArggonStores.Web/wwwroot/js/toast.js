@@ -1,29 +1,14 @@
-
-
-
-
-
-
-
-
 function intersects(a, b) {
     return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 }
 
 function layoutRect(el) {
-
-
-
     const rect = el.getBoundingClientRect();
     const t = getComputedStyle(el).transform;
     if (!t || t === 'none') return rect;
     const m = new DOMMatrixReadOnly(t);
     return new DOMRect(rect.left - m.m41, rect.top - m.m42, rect.width, rect.height);
 }
-
-
-
-
 
 function promote(el) {
     if (typeof el.showPopover !== 'function') return;
@@ -33,16 +18,10 @@ function promote(el) {
     } catch {  }
 }
 
-
-
-
-
 let lastPressed = null;
 const remember = (e) => {
     const t = e.target;
     if (t instanceof Element && !t.closest('.toast-placement')) {
-
-
         const focusable = t.closest('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"]), [role="switch"]');
         if (focusable) lastPressed = focusable;
     }
@@ -60,19 +39,11 @@ export function focusTarget(el) {
     return lastPressed && lastPressed.isConnected ? lastPressed : null;
 }
 
-
-
 export function isTooTallToAvoid(rect, viewportHeight) {
     return rect.height > viewportHeight / 2;
 }
 
-
-
 let lastPointer = null;
-
-
-
-
 let pointerGone = false;
 const pointerSeen = (e) => {
     if (e.pointerType === 'touch') return;
@@ -88,7 +59,6 @@ window.addEventListener('blur', pointerLost);
 
 export function setLastPointer(x, y) { lastPointer = { x, y }; pointerGone = false; }
 
-
 export function isHeld(el) {
     if (!el || !el.isConnected) return false;
     if (el.contains(document.activeElement)) return true;
@@ -101,10 +71,6 @@ export function isHeld(el) {
     return lastPointer.x >= r.left && lastPointer.x <= r.right && lastPointer.y >= r.top && lastPointer.y <= r.bottom;
 }
 
-
-
-
-
 function pointerOverNow(el) {
     if (!el || !el.isConnected || pointerGone) return false;
     if (el.matches(':hover')) return true;
@@ -113,29 +79,15 @@ function pointerOverNow(el) {
     return !!(hit && el.contains(hit));
 }
 
-
-
-
-
-
-
 export function isPointerOver(el) {
     return document.hasFocus() && pointerOverNow(el);
 }
 
 const nextFrame = () => new Promise(res => requestAnimationFrame(() => res()));
 
-
-
-
-
-
 export async function isHeldAfterEntrance(el) {
     if (isHeld(el)) return true;
     if (!el || !el.isConnected) return false;
-
-
-
     const animating = () => typeof el.getAnimations === 'function'
         && el.getAnimations().some(a => a.pending || a.playState === 'running');
     if (!animating()) {
@@ -151,12 +103,6 @@ export async function isHeldAfterEntrance(el) {
     }
     return isHeld(el);
 }
-
-
-
-
-
-
 
 export function watchLeave(el, dotnetRef) {
     if (!el || !dotnetRef) return null;
@@ -174,10 +120,6 @@ export function watchLeave(el, dotnetRef) {
     };
 }
 
-
-
-
-
 export function watchHold(el, dotnetRef) {
     if (!el || !dotnetRef) return null;
     let done = false;
@@ -190,10 +132,6 @@ export function watchHold(el, dotnetRef) {
     const onMove = (e) => {
         if (e.pointerType === 'touch') return;
         lastPointer = { x: e.clientX, y: e.clientY };
-
-
-
-
         if (!isHeld(el)) release();
     };
     const onOut = (e) => { if (!e.relatedTarget) { pointerLost(); release(); } };
@@ -208,14 +146,9 @@ export function watchHold(el, dotnetRef) {
     document.addEventListener('pointerleave', release);
     document.documentElement.addEventListener('mouseout', onOut);
     window.addEventListener('blur', release);
-
-
     if (!document.hasFocus()) { pointerLost(); release(); }
     return { dispose: stop };
 }
-
-
-
 
 export function otherEscOwner(el, focused) {
     const isOther = n => n !== el && !n.closest('.toast-placement') && !n.contains(el) && n.getClientRects().length > 0;
@@ -235,8 +168,6 @@ function openModal() {
         .filter(d => d.isConnected && d.getClientRects().length > 0);
     return dialogs.length ? dialogs[dialogs.length - 1] : null;
 }
-
-
 
 export function restoreFocus() {
     const focused = document.activeElement;
@@ -259,12 +190,6 @@ export function avoidFocused(el) {
         if (!el.isConnected) return;
         const focused = focusTarget(el);
         if (!focused || el.contains(focused)) return;
-
-
-
-
-
-
         if (pointerOverNow(el)) return;
         el.removeAttribute('data-toast-flip');
         const target = focused.getBoundingClientRect();
@@ -282,10 +207,6 @@ export function avoidFocused(el) {
     window.addEventListener('resize', schedule);
     window.addEventListener('scroll', schedule, scrollOpts);
     el.addEventListener('animationend', check);
-
-
-
-
     const onDocOut = (e) => { if (!e.relatedTarget) schedule(); };
     el.addEventListener('mouseleave', schedule);
     el.addEventListener('pointerleave', schedule);
@@ -293,7 +214,6 @@ export function avoidFocused(el) {
     document.documentElement.addEventListener('mouseout', onDocOut);
     window.addEventListener('blur', schedule);
     promote(el);
-
     check();
     schedule();
     return {
@@ -312,16 +232,6 @@ export function avoidFocused(el) {
         }
     };
 }
-
-
-
-
-
-
-
-
-
-
 
 const keyStack = [];
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -342,10 +252,6 @@ export function watchKeys(el, dotnetRef, urgent) {
         const focused = document.activeElement;
         const inToast = el.contains(focused);
         if (e.key === 'Escape') {
-
-
-
-
             if (!inToast && otherEscOwner(el, focused)) return;
             e.preventDefault();
             e.stopPropagation();

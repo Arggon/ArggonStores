@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Shared;
 
-
 public class ProductValidatorTests
 {
     private static IReadOnlyList<ProductValidationError> Valid(
@@ -17,8 +16,6 @@ public class ProductValidatorTests
     [Fact]
     public void UnitTypes_MatchTheDomainEnum() =>
         Assert.Equal(Enum.GetNames<UnitType>(), ProductValidator.UnitTypes);
-
-
 
     [Fact]
     public void Limits_MatchTheEfModelColumns()

@@ -1,6 +1,5 @@
 namespace ArggonStores.Shared.Billing;
 
-
 public sealed record SubscriptionPlanDto
 {
     public Guid Id { get; init; }
@@ -12,10 +11,6 @@ public sealed record SubscriptionPlanDto
     public decimal? VolumeMaxArs { get; init; }
     public bool IsSelfServe { get; init; }
 }
-
-
-
-
 
 public sealed record StoreSubscriptionDto
 {
@@ -43,7 +38,6 @@ public sealed record StoreSubscriptionDto
     public bool HasPaymentMethod { get; init; }
 }
 
-
 public sealed record SubscriptionCancelRequest
 {
     public string Reason { get; init; } = "";
@@ -55,21 +49,16 @@ public sealed record SubscriptionActionResultDto
     public bool Ok { get; init; }
     public string Message { get; init; } = "";
     public string? TramiteId { get; init; }
-
     public string? Code { get; init; }
 }
-
 
 public sealed record PublicBillingCatalogDto
 {
     public bool SubscriptionsEnabled { get; init; }
-
     public bool SelfServiceCancelEnabled { get; init; }
-
     public bool ConstanciaViewEnabled { get; init; }
     public IReadOnlyList<SubscriptionPlanDto> Plans { get; init; } = Array.Empty<SubscriptionPlanDto>();
 }
-
 
 public sealed record SubscriptionConstanciaSummaryDto
 {
@@ -78,10 +67,8 @@ public sealed record SubscriptionConstanciaSummaryDto
     public string TramiteId { get; init; } = "";
     public DateTime RequestedAt { get; init; }
     public DateTime CreatedAt { get; init; }
-
     public string IssuedAtArt { get; init; } = "";
 }
-
 
 public sealed record SubscriptionConstanciaDetailDto
 {
@@ -90,17 +77,11 @@ public sealed record SubscriptionConstanciaDetailDto
     public string TramiteId { get; init; } = "";
     public DateTime RequestedAt { get; init; }
     public DateTime CreatedAt { get; init; }
-
     public string IssuedAtArt { get; init; } = "";
     public string ContentBody { get; init; } = "";
-
     public string ContentHtml { get; init; } = "";
     public string TemplateKey { get; init; } = "";
 }
-
-
-
-
 
 public sealed record StartPreapprovalResponseDto
 {

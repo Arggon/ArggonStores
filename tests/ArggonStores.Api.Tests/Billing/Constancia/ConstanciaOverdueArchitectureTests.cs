@@ -1,9 +1,5 @@
 namespace ArggonStores.Tests.Billing.Constancia;
 
-
-
-
-
 public class ConstanciaOverdueArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -37,7 +33,6 @@ public class ConstanciaOverdueArchitectureTests
                 continue;
 
             var relative = Path.GetRelativePath(RepoRoot, file).Replace('\\', '/');
-
             if (relative is
                 "src/api/ArggonStores.Application/Billing/Constancia/ConstanciaOverdueTracker.cs"
                 or "src/api/ArggonStores.Api/Services/ConstanciaOverdueService.cs")

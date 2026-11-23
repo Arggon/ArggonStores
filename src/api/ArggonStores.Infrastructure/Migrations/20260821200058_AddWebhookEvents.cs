@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddWebhookEvents : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.CreateTable(
@@ -45,7 +43,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 columns: new[] { "Provider", "ProviderReference" },
                 unique: true);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

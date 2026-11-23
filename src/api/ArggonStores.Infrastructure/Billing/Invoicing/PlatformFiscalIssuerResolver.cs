@@ -6,12 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Infrastructure.Billing.Invoicing;
 
-
-
-
-
-
-
 public sealed class PlatformFiscalIssuerResolver : IPlatformFiscalIssuerResolver
 {
     private readonly PosDbContext _db;

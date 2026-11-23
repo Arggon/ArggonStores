@@ -5,13 +5,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
-
-
 public class MigrationTimeoutTests : IAsyncLifetime
 {
     public Task InitializeAsync()

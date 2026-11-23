@@ -4,12 +4,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
-
 public sealed class SubscriptionCancellationRequest : ITenantScoped
 {
     public const int NoteMaxLength = 500;
@@ -24,22 +18,13 @@ public sealed class SubscriptionCancellationRequest : ITenantScoped
     public Guid Id { get; private set; }
     public Guid StoreId { get; private set; }
     public Guid StoreSubscriptionId { get; private set; }
-
     public string Kind { get; private set; } = string.Empty;
-
     public string TramiteId { get; private set; } = string.Empty;
     public Guid? RequestedByUserId { get; private set; }
     public DateTime RequestedAt { get; private set; }
-
     public DateTime HandledAt { get; private set; }
-
     public DateTime HandlingDeadlineAt { get; private set; }
-
-
-
-
     public string? Note { get; private set; }
-
     public string? MpPreapprovalId { get; private set; }
 
     public static SubscriptionCancellationRequest Create(

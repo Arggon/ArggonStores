@@ -3,34 +3,8 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Components.UI;
 
-
 public partial class Button
 {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     [Parameter(CaptureUnmatchedValues = true)]
     public Dictionary<string, object>? AdditionalAttributes { get; set; }
 

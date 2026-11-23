@@ -1,11 +1,5 @@
 namespace ArggonStores.Domain.Exceptions;
 
-
-
-
-
-
-
 public class PaymentAfterCancellationException : Exception
 {
     public const string RefundRequiredMarker = "RefundRequired";

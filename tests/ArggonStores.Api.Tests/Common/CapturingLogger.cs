@@ -2,11 +2,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.Common;
 
-
-
-
-
-
 public sealed class CapturingLogger<T> : ILogger<T>
 {
     public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];

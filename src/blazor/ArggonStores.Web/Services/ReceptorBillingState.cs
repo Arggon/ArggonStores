@@ -3,10 +3,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
 public sealed class ReceptorBillingState : IReceptorBillingState, IDisposable
 {
     private readonly IReceptorBillingClient _client;
@@ -74,7 +70,6 @@ public sealed class ReceptorBillingState : IReceptorBillingState, IDisposable
         }
         finally
         {
-
             if (gen == _generation)
             {
                 OptionsLoading = false;

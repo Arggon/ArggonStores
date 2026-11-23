@@ -18,7 +18,6 @@ public class StoreCustomerRepository : Repository<StoreCustomer>, IStoreCustomer
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = $"%{search.Trim().ToLower()}%";
-
             var digits = new string(search.Where(char.IsDigit).ToArray());
             var digitTerm = digits.Length >= 3 ? $"%{digits}%" : null;
             query = query.Where(c =>

@@ -2,11 +2,6 @@ using ArggonStores.Shared.Store;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
 public static class ReceiptFiscalLines
 {
     public const string NonFiscalLegend = "DOCUMENTO NO VÁLIDO COMO FACTURA";

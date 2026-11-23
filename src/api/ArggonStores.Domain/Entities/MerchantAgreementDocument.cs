@@ -5,11 +5,6 @@ using System.Text;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
 public sealed class MerchantAgreementDocument
 {
     public const int VersionMaxLength = 64;
@@ -26,7 +21,6 @@ public sealed class MerchantAgreementDocument
     public MerchantAgreementDocumentType DocumentType { get; private set; }
     public string Version { get; private set; } = string.Empty;
     public string Locale { get; private set; } = string.Empty;
-
     public string Sha256 { get; private set; } = string.Empty;
     public string BodyText { get; private set; } = string.Empty;
     public DateTime PublishedAtUtc { get; private set; }
@@ -81,7 +75,6 @@ public sealed class MerchantAgreementDocument
         ArgumentNullException.ThrowIfNull(bodyText);
         return ComputeSha256Hex(Encoding.UTF8.GetBytes(bodyText));
     }
-
 
     public static string ComputeSha256Hex(ReadOnlySpan<byte> utf8Body)
     {

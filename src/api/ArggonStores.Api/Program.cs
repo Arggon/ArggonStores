@@ -45,10 +45,6 @@ using Microsoft.OpenApi;
 using OpenTelemetry.Trace;
 QuestPDF.Settings.License = LicenseType.Community;
 
-
-
-
-
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
@@ -60,22 +56,15 @@ builder.Services.AddOpenTelemetry().WithTracing(tracing =>
 
 builder.WebHost.ConfigureKestrel(options =>
 {
-
     if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
     {
         options.ListenAnyIP(5000);
     }
 });
 
-
-
-
-
-
 builder.Services.AddScoped<ArggonStores.Api.Filters.StoreAccessGateFilter>();
 builder.Services.AddControllers(options =>
     {
-
         options.Filters.AddService<ArggonStores.Api.Filters.StoreAccessGateFilter>();
     })
     .AddJsonOptions(options =>
@@ -91,20 +80,14 @@ builder.Services.AddOptions<MvcOptions>().Configure<IConfiguration>((options, co
     options.CacheProfiles[CachePolicies.PublicRead] = new CacheProfile
     {
         Duration = config.GetValue("Caching:PublicReadSeconds", 60),
-
-
-
         VaryByHeader = "Origin"
     };
 });
 
 builder.Services.AddSignalR();
 
-
 builder.Services.Configure<CustomerSessionCookieOptions>(
     builder.Configuration.GetSection(CustomerSessionCookieOptions.SectionName));
-
-
 
 builder.Services.AddAntiforgery(options =>
 {
@@ -112,14 +95,8 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.Name = "arggonstores.antiforgery";
     options.Cookie.HttpOnly = true;
     options.Cookie.SameSite = SameSiteMode.Lax;
-
-
     options.Cookie.SecurePolicy = builder.Configuration.GetValue("Antiforgery:CookieSecurePolicy", CookieSecurePolicy.Always);
 });
-
-
-
-
 
 
 builder.Services.AddHttpLogging(_ => { });
@@ -130,10 +107,6 @@ builder.Services.AddCors(options =>
     {
         var corsSection = builder.Configuration.GetSection("Cors");
         var allowAnyOrigin = corsSection.GetValue<bool>("AllowAnyOrigin");
-
-
-
-
 
         if (allowAnyOrigin && (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")))
         {
@@ -160,33 +133,15 @@ builder.Services.AddCors(options =>
     });
 });
 
-
-
-
 builder.Services.AddAppRateLimiting();
-
-
-
-
-
-
-
-
 
 
 builder.Services.AddOutputCache(options =>
 {
-
-
-
     options.AddPolicy(CachePolicies.PublicRead, cachePolicy => cachePolicy
         .Expire(TimeSpan.FromSeconds(builder.Configuration.GetValue("Caching:PublicReadSeconds", 60)))
-
-
-
         .SetVaryByHeader("Origin"));
 });
-
 
 var posHealthUrl = builder.Configuration["PosSettings:PosBaseUrl"]
     ?? builder.Configuration["services__pos__http__0"]
@@ -198,7 +153,6 @@ if (!builder.Environment.IsEnvironment("Testing"))
 }
 
 builder.Services.AddHealthChecks()
-
     .AddCheck<PostgreSqlHealthCheck>("PostgreSQL", timeout: TimeSpan.FromSeconds(4))
     .AddCheck<MercadoPagoHealthCheck>("mercado_pago", timeout: TimeSpan.FromSeconds(4))
     .AddCheck<PaymentIndexesHealthCheck>("payment_indexes", failureStatus: HealthStatus.Degraded)
@@ -277,25 +231,16 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.Monotributo.IMonotri
 builder.Services.AddScoped<ArggonStores.Application.Billing.Monotributo.IMonotributoPayingMrrQuery, ArggonStores.Infrastructure.Billing.Monotributo.MonotributoPayingMrrQuery>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IApplySubscriptionPayment, ArggonStores.Application.Billing.ApplySubscriptionPayment>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionBillingLedger, ArggonStores.Infrastructure.Billing.SubscriptionBillingLedger>();
-
-
 builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformSubscriptionInvoiceOutbox,
     ArggonStores.Infrastructure.Billing.Invoicing.PlatformSubscriptionInvoiceOutbox>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformSubscriptionInvoiceStore,
     ArggonStores.Infrastructure.Billing.Invoicing.PlatformSubscriptionInvoiceStore>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformSubscriptionInvoiceProcessor,
     ArggonStores.Application.Billing.Invoicing.PlatformSubscriptionInvoiceProcessor>();
-
-
-
-
 builder.Services.AddOptions<ArggonStores.Application.Billing.Receptor.BillingReceptorOptions>()
     .Bind(builder.Configuration.GetSection(ArggonStores.Application.Billing.Receptor.BillingReceptorOptions.SectionName))
     .ValidateOnStart();
 builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<ArggonStores.Application.Billing.Receptor.BillingReceptorOptions>, ArggonStores.Api.Options.BillingReceptorOptionsValidator>();
-
-
-
 builder.Services.AddReceptorConditionSource(builder.Configuration);
 builder.Services.AddScoped<ArggonStores.Application.Billing.Receptor.IReceptorConditionCatalog,
     ArggonStores.Application.Billing.Receptor.ReceptorConditionCatalog>();
@@ -303,14 +248,12 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.Receptor.IReceptorPr
     ArggonStores.Infrastructure.Billing.Receptor.ReceptorProfileRepository>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Receptor.IReceptorProfileService,
     ArggonStores.Application.Billing.Receptor.ReceptorProfileService>();
-
-
 builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.Ops.IPlatformInvoiceOpsService,
     ArggonStores.Application.Billing.Invoicing.Ops.PlatformInvoiceOpsService>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.Invoicing.IPlatformFiscalIssuerResolver,
     ArggonStores.Infrastructure.Billing.Invoicing.PlatformFiscalIssuerResolver>();
-// #974 PDF/QR persistence: stub renderer + in-memory blob only in Development/Testing.
-// Other environments leave PdfBlobUri null until a durable adapter is registered (#1256 M2).
+
+
 if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddSingleton<ArggonStores.Application.Billing.Invoicing.IPlatformInvoicePdfRenderer,
@@ -320,23 +263,15 @@ if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Te
 }
 builder.Services.Configure<ArggonStores.Application.Billing.CorsOriginOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Billing.CorsOriginOptions.SectionName));
-
 builder.Services.AddCorsOriginValidation();
 builder.Services.Configure<ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions>(
     builder.Configuration.GetSection(ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions.SectionName));
-
 {
     var platformMp = builder.Configuration.GetSection(ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions.SectionName);
-
-
-
-
     var envToken = Environment.GetEnvironmentVariable("MERCADOPAGO_PLATFORM_ACCESS_TOKEN")
         ?? Environment.GetEnvironmentVariable("PlatformMercadoPago__AccessToken");
     var envWebhook = Environment.GetEnvironmentVariable("MERCADOPAGO_WEBHOOK_SECRET")
         ?? Environment.GetEnvironmentVariable("PlatformMercadoPago__WebhookSecret");
-
-
     if (string.IsNullOrWhiteSpace(envWebhook))
         envWebhook = builder.Configuration["PosSettings:MercadoPago:WebhookSecret"];
     builder.Services.PostConfigure<ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions>(opts =>
@@ -361,10 +296,6 @@ builder.Services.AddScoped<ArggonStores.Application.Billing.IPlatformMercadoPago
 builder.Services.AddHostedService<ArggonStores.Api.Options.PlatformMercadoPagoStartupValidator>();
 builder.Services.AddScoped<ArggonStores.Application.Retention.IOperationalPurgeProcessor, ArggonStores.Application.Retention.OperationalPurgeProcessor>();
 builder.Services.AddScoped<ArggonStores.Application.Retention.IOperationalPurgeRepository, ArggonStores.Infrastructure.Retention.OperationalPurgeRepository>();
-
-
-
-
 builder.Services.AddPosSettingsValidation();
 builder.Services.Configure<ArggonStores.Domain.Webhooks.WebhookRequeueOptions>(builder.Configuration.GetSection(ArggonStores.Domain.Webhooks.WebhookRequeueOptions.SectionName));
 builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<ArggonStores.Domain.Webhooks.WebhookRequeueOptions>, ArggonStores.Api.Options.WebhookRequeueOptionsValidator>();
@@ -377,18 +308,12 @@ builder.Services.AddSingleton(sp =>
 {
     var posSettings = sp.GetRequiredService<IOptions<PosSettings>>().Value;
 
-
-
-
     if (mercadopagoFallbackEnabled)
     {
         var envAccessToken = Environment.GetEnvironmentVariable("MERCADOPAGO_ACCESS_TOKEN")
             ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__AccessToken");
         var envPublicKey = Environment.GetEnvironmentVariable("MERCADOPAGO_PUBLIC_KEY")
             ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__PublicKey");
-
-
-
 #pragma warning disable CS0618
         if (!string.IsNullOrWhiteSpace(envAccessToken))
             posSettings.MercadoPago.AccessToken = envAccessToken;
@@ -397,13 +322,8 @@ builder.Services.AddSingleton(sp =>
 #pragma warning restore CS0618
     }
 
-
-
-
     var envWebhookSecret = Environment.GetEnvironmentVariable("MERCADOPAGO_WEBHOOK_SECRET")
         ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__WebhookSecret");
-
-
 #pragma warning disable CS0618
     if (!string.IsNullOrWhiteSpace(envWebhookSecret))
         posSettings.MercadoPago.WebhookSecret = envWebhookSecret;
@@ -421,12 +341,8 @@ builder.Services.AddInfrastructure(
 
 if (!builder.Environment.IsEnvironment("Testing"))
 {
-
-
-
     builder.EnrichAzureNpgsqlDbContext<PosDbContext>();
 }
-
 
 var jwtSecret = builder.Configuration["Jwt:Secret"];
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "ArggonStores";
@@ -504,23 +420,13 @@ authBuilder.AddPlatformAdminAuth(builder.Services, builder.Configuration, builde
 builder.Services.AddMemoryCache();
 builder.Services.AddAuthorization(options =>
 {
-
-
-
     options.AddPolicy("Customer", policy => policy.RequireClaim(CustomClaims.SubjectType, CustomClaims.CustomerSubjectType));
-
-
-
-
 
     options.DefaultPolicy = new AuthorizationPolicyBuilder(JwtBearerDefaults.AuthenticationScheme)
         .RequireAuthenticatedUser()
         .RequireAssertion(ctx => ctx.User.FindFirst(CustomClaims.SubjectType)?.Value != CustomClaims.CustomerSubjectType)
         .Build();
 });
-
-
-
 
 builder.Services.AddHostedService(sp => new RefreshTokenCleanupService(
     sp.GetRequiredService<IServiceScopeFactory>(),
@@ -535,11 +441,7 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MercadoPag
     period: TimeSpan.FromSeconds(oauthRefreshSection.GetValue("RefreshIntervalSeconds", 3600)),
     refreshBeforeDays: oauthRefreshSection.GetValue("RefreshBeforeDays", 150)));
 
-
-
 var reservationSection = builder.Configuration.GetSection("Orders:Reservation");
-
-
 var paymentRetryPolicy = new PaymentRetryPolicy(
     TimeSpan.FromMinutes(reservationSection.GetValue("CardTtlMinutes", PaymentRetryPolicy.DefaultCardTtlMinutes)));
 if (reservationSection.GetValue("ExpiryEnabled", true))
@@ -566,7 +468,6 @@ builder.Services.AddHostedService(sp => new WebhookEventProcessingService(
     maxAttempts: webhookWorkerSection.GetValue("MaxAttempts", 10),
     retentionDays: webhookWorkerSection.GetValue("RetentionDays", 30)));
 
-
 var gapJobSection = builder.Configuration.GetSection("Billing:GapJob");
 builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.BandEvaluationService(
     sp.GetRequiredService<IServiceScopeFactory>(),
@@ -578,7 +479,6 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.TrialLifec
     initialDelay: TimeSpan.FromSeconds(gapJobSection.GetValue("InitialDelaySeconds", 120)),
     period: TimeSpan.FromSeconds(gapJobSection.GetValue("PeriodSeconds", 3600)),
     timeProvider: sp.GetRequiredService<TimeProvider>()));
-
 
 var constanciaJobSection = builder.Configuration.GetSection("Billing:ConstanciaJob");
 builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.ConstanciaOverdueService(
@@ -604,7 +504,6 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.Operationa
     sp.GetRequiredService<ILogger<ArggonStores.Api.Services.OperationalPurgeService>>(),
     timeProvider: sp.GetRequiredService<TimeProvider>()));
 
-
 var invoicingJobSection = builder.Configuration.GetSection("Billing:InvoicingJob");
 builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.PlatformSubscriptionInvoiceService(
     sp.GetRequiredService<IServiceScopeFactory>(),
@@ -613,12 +512,9 @@ builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.PlatformSu
     period: TimeSpan.FromSeconds(invoicingJobSection.GetValue("PeriodSeconds", 60)),
     timeProvider: sp.GetRequiredService<TimeProvider>()));
 
-
-
 builder.Services.AddSingleton<ArggonStores.Api.Services.IMercadoPagoReconcileSweepLock,
     ArggonStores.Api.Services.PostgresMercadoPagoReconcileSweepLock>();
 builder.Services.AddHostedService<ArggonStores.Api.Services.MercadoPagoOrderReconcileService>();
-
 
 builder.Services.AddScoped<IStoreActivityChecker, StoreActivityChecker>();
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -644,7 +540,6 @@ builder.Services.AddSingleton<ArggonStores.Application.Export.IMerchantDataExpor
 builder.Services.AddScoped<ArggonStores.Application.Export.IMerchantDataExportService, ArggonStores.Application.Export.MerchantDataExportService>();
 builder.Services.AddScoped<ArggonStores.Application.Customers.IStoreCustomerService, ArggonStores.Application.Customers.StoreCustomerService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
-
 builder.Services.AddMerchantAgreementOptions(builder.Configuration);
 builder.Services.AddScoped<ArggonStores.Application.Legal.IMerchantAgreementAcceptanceService, ArggonStores.Application.Legal.MerchantAgreementAcceptanceService>();
 builder.Services.AddScoped<IStoreService, StoreService>();
@@ -670,11 +565,6 @@ var configWebhookSecret = mercadoPagoSettings["WebhookSecret"];
 var mercadoPagoAccessToken = !string.IsNullOrWhiteSpace(envAccessToken) ? envAccessToken : configAccessToken;
 var mercadoPagoPublicKey = !string.IsNullOrWhiteSpace(envPublicKey) ? envPublicKey : configPublicKey;
 var mercadoPagoWebhookSecret = !string.IsNullOrWhiteSpace(envWebhookSecret) ? envWebhookSecret : configWebhookSecret;
-
-
-
-
-
 
 var isProduction = builder.Environment.IsProductionLike();
 var isMercadoPagoEnabled = mercadopagoFallbackEnabled
@@ -759,17 +649,12 @@ if (isMercadoPagoEnabled)
     }
 }
 
-
-
 builder.Services.AddHsts(options =>
 {
     options.MaxAge = TimeSpan.FromSeconds(31_536_000);
     options.IncludeSubDomains = true;
     options.Preload = false;
 });
-
-
-
 
 
 if (builder.Environment.IsEnvironment("Testing")
@@ -791,9 +676,6 @@ if (ArcaReceptorRegistration.IsEnabledButUnconfigured(builder.Configuration))
         "keeping ConfigSeedReceptorConditionSource (fail-closed). Wire the Key Vault references first.");
 }
 
-
-
-
 if (EmailDeliveryConfigWarning.Find(builder.Configuration) is { } emailDeliveryGap)
 {
     app.Logger.LogWarning(
@@ -808,7 +690,6 @@ app.UseAppForwardedHeaders();
 
 if (app.Environment.IsProductionLike())
 {
-
     app.UseHsts();
 }
 
@@ -846,13 +727,10 @@ app.UseOutputCache();
 app.UseMiddleware<SubdomainMiddleware>();
 
 app.UseAuthentication();
-
 app.UsePlatformAdminGate();
 app.UsePlatformAdminAuthLockout();
 app.UseAuthorization();
 app.UsePlatformAdminWriteRateLimit();
-
-
 app.UseMiddleware<ArggonStores.Api.Middleware.TenantContextMiddleware>();
 
 if (app.Environment.IsDevelopment())
@@ -860,13 +738,6 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI();
 }
-
-
-
-
-
-
-
 
 app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
@@ -903,7 +774,6 @@ app.MapControllers();
 app.MapHub<OrdersHub>("/hubs/orders");
 app.MapFallbackToFile("index.html");
 
-
 if (!app.Environment.IsEnvironment("Testing"))
 {
     var autoMigrate = app.Configuration.GetValue<bool>("Database:AutoMigrate");
@@ -930,11 +800,6 @@ app.Run();
 
 public partial class Program
 {
-
-
-
-
-
     internal static async Task WriteSanitizedResponse(HttpContext context, HealthReport report)
     {
         context.Response.ContentType = "application/json; charset=utf-8";
@@ -944,8 +809,6 @@ public partial class Program
         {
             if (entry.Status != HealthStatus.Healthy)
             {
-
-
                 logger.LogWarning(entry.Exception, "Health check {Check} is {Status}: {Description}", name, entry.Status, entry.Description);
             }
         }

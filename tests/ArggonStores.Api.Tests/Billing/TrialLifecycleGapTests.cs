@@ -23,7 +23,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Billing;
 
-
 public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<TrialLifecycleGapTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("97340001-0000-4000-8000-000000000001");
@@ -74,7 +73,6 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
     {
         var trialStart = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var sub = await SeedTrialAsync(trialStart);
-
         await using (var scope = _factory.Services.CreateAsyncScope())
         {
             var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
@@ -144,7 +142,6 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
                 await db.SaveChangesAsync();
             }
         }
-
 
         var now = suspendedAt.AddDays(daysAfterSuspend);
         await ProcessAsync(now);
@@ -373,7 +370,6 @@ public class TrialLifecycleGapTests : IClassFixture<PostgreSqlDatabaseFixture<Tr
             if (existing is not null)
                 db.StoreSubscriptions.Remove(existing);
             await db.SaveChangesAsync();
-
 
             var trialStart = graceStartedAt.AddMonths(-6);
             var sub = StoreSubscription.CreateTrial(StoreId, trialStart, SubscriptionPlan.SeedIds.B0);

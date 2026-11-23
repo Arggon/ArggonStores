@@ -7,52 +7,9 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
-
-
 {
-
-
-
-
-
-
     private const string CrossTabRefreshLockName = "arggonstores:auth:customer-refresh";
-
-
-
-
 
     public const string DefaultRestoreErrorMessage =
         "No pudimos restaurar tu sesión. Revisá tu conexión e intentalo de nuevo.";
@@ -91,8 +48,6 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
 
     private bool _initialized;
 
-
-
     private readonly SemaphoreSlim _restoreLock = new(1, 1);
 
     public async Task InitializeAsync()
@@ -105,17 +60,12 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
 
     public async Task RetryRestoreAsync()
     {
-
-
-
-
         if (RestoreStatus != CustomerSessionRestoreStatus.Failed)
             return;
 
         await _restoreLock.WaitAsync();
         try
         {
-
             if (RestoreStatus != CustomerSessionRestoreStatus.Failed)
                 return;
 
@@ -127,18 +77,8 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         }
     }
 
-
-
-
-
-
-
     private async Task RestoreSessionAsync()
     {
-
-
-
-
         if (!await _sessionHint.HasSessionHintAsync())
         {
             SetRestoreOutcome(CustomerSessionRestoreStatus.Guest, error: null);
@@ -147,19 +87,7 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
 
         try
         {
-
-
             AntiforgeryFetch csrf = default;
-
-
-
-
-
-
-
-
-
-
             var response = await _crossTabLock.ExecuteWithLockAsync(
                 CrossTabRefreshLockName,
                 async () =>
@@ -177,17 +105,12 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
 
             if (response is null)
             {
-
-
-
                 Logger.LogWarning("Customer session restore paused: {Reason}", csrf.FailureMessage ?? "no antiforgery token");
                 SetRestoreOutcome(CustomerSessionRestoreStatus.Failed, csrf.FailureMessage ?? DefaultRestoreErrorMessage);
                 return;
             }
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
-
-
                 SetRestoreOutcome(CustomerSessionRestoreStatus.Guest, error: null);
                 return;
             }
@@ -208,16 +131,12 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
                 return;
             }
 
-
-
             _refreshFailureRecoverable = false;
             AccessToken = refresh.AccessToken;
             Customer = refresh.Customer;
 
             try
             {
-
-
                 var me = await GetMeAsync();
                 Customer = me ?? Customer;
             }
@@ -243,12 +162,6 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         NotifyStateChanged();
     }
 
-
-
-
-
-
-
     private async Task<string> ResolveRequiredCsrfTokenAsync(bool authenticated, CancellationToken ct)
     {
         var csrf = await FetchAntiforgeryTokenAsync(authenticated, ct);
@@ -265,8 +178,6 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         AccessToken = accessToken;
         Customer = customer;
         IsAuthenticated = true;
-
-
         _refreshFailureRecoverable = false;
         RestoreStatus = CustomerSessionRestoreStatus.Authenticated;
         RestoreError = null;
@@ -279,25 +190,11 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         NotifyStateChanged();
     }
 
-
-
-
-
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
-
-
-
-
-
-
-
 
     private volatile bool _refreshFailureRecoverable;
 
-
     public bool IsRefreshFailureRecoverable => _refreshFailureRecoverable;
-
-
 
     Task<bool> ICustomerSessionState.TrySilentRefreshAsync(CancellationToken ct)
         => TrySilentRefreshAsync(ct);
@@ -311,39 +208,22 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         if (string.IsNullOrEmpty(observedToken))
             return false;
 
-
-
-
-
-
-
         return await _crossTabLock.ExecuteWithLockAsync(
             CrossTabRefreshLockName,
             () => TrySilentRefreshUnderMutexAsync(observedToken, ct));
     }
-
-
-
-
 
     private async Task<bool> TrySilentRefreshUnderMutexAsync(string observedToken, CancellationToken ct)
     {
         await _refreshLock.WaitAsync(ct);
         try
         {
-
             if (!string.Equals(AccessToken, observedToken, StringComparison.Ordinal))
                 return true;
-
-
 
             _refreshFailureRecoverable = false;
 
             var response = await ExchangeRefreshAsync(ct);
-
-
-
-
 
             if (IsCsrfShapedFailure(response))
                 response = await ExchangeRefreshAsync(ct);
@@ -352,16 +232,9 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
             {
                 if (response?.StatusCode == HttpStatusCode.Unauthorized)
                 {
-
-
-
                     SignOut();
                     return false;
                 }
-
-
-
-
 
                 await ReportRecoverableRefreshFailureAsync(response, ct);
                 return false;
@@ -370,8 +243,6 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
             var refresh = await ReadAsync<CustomerRefreshResponse>(response);
             if (refresh?.AccessToken is null or "")
             {
-
-
                 await ReportRecoverableRefreshFailureAsync(response, ct);
                 return false;
             }
@@ -389,9 +260,6 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         }
         catch (Exception ex)
         {
-
-
-
             _refreshFailureRecoverable = true;
             Logger.LogWarning(ex, "Mid-session customer refresh could not reach the API; keeping the session with a recoverable notice.");
             RestoreStatus = CustomerSessionRestoreStatus.Failed;
@@ -404,11 +272,6 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
             _refreshLock.Release();
         }
     }
-
-
-
-
-
 
     private async Task<HttpResponseMessage?> ExchangeRefreshAsync(CancellationToken ct)
     {
@@ -423,22 +286,8 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
             csrfToken: csrf.Token);
     }
 
-
-
-
-
-
-
     private static bool IsCsrfShapedFailure(HttpResponseMessage? response) =>
         response is null || response.StatusCode == HttpStatusCode.BadRequest;
-
-
-
-
-
-
-
-
 
     private async Task ReportRecoverableRefreshFailureAsync(HttpResponseMessage? response, CancellationToken ct)
     {
@@ -454,17 +303,11 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
     {
         try
         {
-
-
-
-
             if (IsAuthenticated && !string.IsNullOrEmpty(AccessToken))
                 await RevokeServerSessionAsync(ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-
-
             Logger.LogWarning(ex, "Customer logout could not reach the API; continuing local sign-out");
         }
         finally
@@ -472,12 +315,6 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
             SignOut();
         }
     }
-
-
-
-
-
-
 
     private async Task RevokeServerSessionAsync(CancellationToken ct)
     {
@@ -493,8 +330,6 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
     public void SignOut()
     {
         var alreadyGuest = !IsAuthenticated && AccessToken is null && Customer is null;
-
-
         if (alreadyGuest && RestoreStatus != CustomerSessionRestoreStatus.Failed)
             return;
 
@@ -506,12 +341,6 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         NotifyStateChanged();
     }
 
-
-
-
-
-
-
     protected override Task HandleSessionExpiredAsync(CancellationToken ct)
     {
         if (!_refreshFailureRecoverable)
@@ -519,19 +348,10 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         return Task.CompletedTask;
     }
 
-
-
     private void NotifyStateChanged() => GuardedOnChange.Invoke(OnChange, Logger, nameof(CustomerSessionState));
-
-
-
-
-
 
     private async Task<AntiforgeryFetch> FetchAntiforgeryTokenAsync(bool authenticated, CancellationToken ct = default)
     {
-
-
         var response = await SendAsync(HttpMethod.Get, "api/account/antiforgery/token", content: null, ct: ct, accessToken: authenticated ? AccessToken : null, csrfToken: "");
         if (!response.IsSuccessStatusCode)
         {
@@ -547,7 +367,6 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
             : new AntiforgeryFetch(token, FailureMessage: null);
     }
 
-
     private readonly record struct AntiforgeryFetch(string? Token, string? FailureMessage);
 
     private async Task<CustomerDto?> GetMeAsync()
@@ -558,10 +377,6 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         return await ReadAsync<CustomerDto>(response);
     }
 }
-
-
-
-
 
 public static class AccountHeaderNames
 {

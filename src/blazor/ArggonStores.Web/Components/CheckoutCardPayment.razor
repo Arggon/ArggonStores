@@ -1,13 +1,5 @@
 @if (Show)
 {
-
-
-
-
-
-
-
-
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
@@ -45,8 +37,6 @@
 @implements IAsyncDisposable
 
 @code {
-
-
     private readonly string titleId = $"checkout-card-title-{Guid.NewGuid():N}";
 
     private async Task OnCancelInternal() => await OnCancel.InvokeAsync();

@@ -317,7 +317,6 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
     [Fact]
     public async Task GetCurrentShift_NoOpenShift_Returns204WithEmptyBody()
     {
-
         await ResetAndSeedAsync();
         SetAuthorization(CashierA2UserId, "Cashier", StoreAId);
 
@@ -366,11 +365,6 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
         Assert.Contains(result.Items, item => item.Id == HistoryShiftA2Id);
         Assert.DoesNotContain(result.Items, item => item.Id == OpenShiftAId);
     }
-
-
-
-
-
 
     [Theory]
     [InlineData("2026-01-05", "2026-01-10")]
@@ -427,19 +421,11 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
     }
 
 
-
-
-
-
     private static readonly Guid LateEveningShiftAId = Guid.Parse("11111111-0000-0000-0000-111111111111");
 
     [Fact]
     public async Task GetShifts_WithStoreTimezone_LateEveningShiftStaysUnderItsLocalDay()
     {
-
-
-
-
         await ResetAndSeedAsync();
         await using var context = _fixture.CreateContext();
 
@@ -469,8 +455,6 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
         var ownDayResult = await ownDay.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummary>>(JsonOptions);
         Assert.NotNull(ownDayResult);
         Assert.Contains(ownDayResult!.Items, item => item.Id == LateEveningShiftAId);
-
-
 
         var previousDay = await _client.GetAsync("/api/cash/shifts?page=1&pageSize=20&from=2026-03-04&to=2026-03-04");
         Assert.Equal(HttpStatusCode.OK, previousDay.StatusCode);

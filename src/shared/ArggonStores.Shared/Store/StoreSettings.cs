@@ -8,7 +8,6 @@ public record StoreSettingsDto
     public DateTime CreatedAt { get; init; }
     public DateTime UpdatedAt { get; init; }
 
-
     public bool DeliveryEnabled { get; init; }
 
     public bool? MercadoPagoEnabled { get; init; }
@@ -25,7 +24,6 @@ public record UpdateStoreSettingsRequest
 {
     public bool RequireIndependentApprover { get; set; }
     public string? Timezone { get; set; }
-
 
     public bool? DeliveryEnabled { get; set; }
 

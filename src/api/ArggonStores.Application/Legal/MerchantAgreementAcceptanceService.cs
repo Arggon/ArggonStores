@@ -31,7 +31,6 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-
     public bool IsPublished => _options.Published;
 
     public async Task<MerchantAgreementCurrentVersionsDto> GetCurrentVersionsAsync(
@@ -49,9 +48,6 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
             TermsSha256 = terms.Sha256,
             DpaSha256 = dpa.Sha256,
             CheckboxLabelVersion = _options.CheckboxLabelVersion,
-
-
-
             SelfSignupOpen = IsPublished,
             TermsDocumentPath = loc == MerchantAgreementDocument.LocaleEn
                 ? "docs/en/legal/merchant-agreement.md"
@@ -86,7 +82,6 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         if (doc is null)
             return null;
 
-
         if (!string.Equals(doc.Sha256, acceptance.DocumentSha256, StringComparison.Ordinal))
             return null;
 
@@ -115,9 +110,6 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         string? userAgent,
         CancellationToken cancellationToken = default)
     {
-
-
-
         if (!IsPublished)
         {
             return Error.Validation(
@@ -144,7 +136,6 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         }
 
         var latest = await _repository.GetLatestByStoreAsync(storeId, cancellationToken);
-
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var inserted = 0;
 
@@ -182,8 +173,6 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         string? userAgent,
         CancellationToken cancellationToken = default)
     {
-
-
         if (!IsPublished)
         {
             throw new InvalidOperationException(

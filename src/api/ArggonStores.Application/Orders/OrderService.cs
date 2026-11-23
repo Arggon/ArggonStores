@@ -17,11 +17,7 @@ public class OrderService : IOrderService
 {
     private const int MaxReceiptNumberingAttempts = 3;
 
-
     public const int AttentionHistoryLimit = OrderAttentionHistoryDto.Limit;
-
-
-
 
     private const int MaxCartSaveAttempts = 2;
 
@@ -84,16 +80,6 @@ public class OrderService : IOrderService
             throw new DomainValidationException("Customer email is required.");
         }
 
-
-
-
-
-
-
-
-
-
-
         for (var attempt = 1; ; attempt++)
         {
             try
@@ -102,9 +88,6 @@ public class OrderService : IOrderService
             }
             catch (DbUpdateConcurrencyException) when (attempt < MaxCartSaveAttempts)
             {
-
-
-
                 _unitOfWork.ClearChangeTracker();
             }
             catch (DbUpdateConcurrencyException ex)
@@ -143,10 +126,6 @@ public class OrderService : IOrderService
 
         var now = DateTime.UtcNow;
 
-
-
-
-
         if (!Enum.TryParse<PaymentMethod>(request.PaymentMethod, ignoreCase: true, out var paymentMethod))
         {
             throw new DomainValidationException($"Unsupported payment method: {request.PaymentMethod}");
@@ -161,11 +140,6 @@ public class OrderService : IOrderService
         {
             throw new DomainValidationException("El pago en efectivo solo está disponible para retiro en tienda.");
         }
-
-
-
-
-
 
         var taxesOff = _taxPolicy is { TaxesEnabled: false };
         var orderTaxTotal = taxesOff ? 0m : cart.TaxTotal;
@@ -192,9 +166,6 @@ public class OrderService : IOrderService
             now,
             paymentMethod: paymentMethod);
 
-
-
-
         if (customerId.HasValue)
         {
             order.SetCustomer(customerId.Value);
@@ -211,10 +182,6 @@ public class OrderService : IOrderService
             item.LineSubTotal,
             taxesOff ? 0m : item.LineTaxTotal,
             taxesOff ? item.LineSubTotal : item.LineTotal)).ToList();
-
-
-
-
         if (paymentMethod == PaymentMethod.Card)
         {
             order.PaymentTransactions =
@@ -229,14 +196,6 @@ public class OrderService : IOrderService
                     now)
             ];
         }
-
-
-
-
-
-
-
-
 
         order.MarkStockReserved();
 
@@ -301,7 +260,6 @@ public class OrderService : IOrderService
             return null;
         }
 
-
         return MapStaffOrder(order);
     }
 
@@ -323,8 +281,6 @@ public class OrderService : IOrderService
         {
             return null;
         }
-
-
 
         var storeId = await ResolveStoreIdByOrderTokenAsync(token, cancellationToken);
         if (storeId is null)
@@ -371,10 +327,6 @@ public class OrderService : IOrderService
             return order;
         }
     }
-
-
-
-
 
     public async Task<Guid?> ResolveStoreIdByOrderTokenAsync(string token, CancellationToken cancellationToken = default)
     {
@@ -429,7 +381,6 @@ public class OrderService : IOrderService
         };
     }
 
-
     private static bool SameInstant(DateTime? stored, DateTimeOffset expected)
     {
         if (stored is null)
@@ -451,9 +402,6 @@ public class OrderService : IOrderService
         }
 
         var rows = await _orderRepository.GetAttentionHistoryAsync(orderId, storeId, AttentionHistoryLimit, cancellationToken);
-
-
-
 
         return rows.Select(r => new OrderAttentionHistoryDto
         {
@@ -489,10 +437,6 @@ public class OrderService : IOrderService
             _unitOfWork.ClearChangeTracker();
             stockMutated = false;
 
-
-
-
-
             var committed = await _orderRepository.LockStatusForUpdateInStoreAsync(orderId, storeId, ct);
             if (committed is null)
             {
@@ -502,17 +446,12 @@ public class OrderService : IOrderService
             order = await ReloadWithItemsAndTransactionsAsync(orderId, ct);
             if (order.StoreId != storeId)
             {
-
-
-
                 throw new OrderNotFoundException("Order not found.");
             }
 
             var sameFlag = order.AttentionReason == expectedReason && SameInstant(order.AttentionRaisedAt, expectedRaisedAt);
             if (!order.NeedsAttention && sameFlag && order.AttentionResolvedAt is not null)
             {
-
-
                 alreadyResolved = true;
                 return true;
             }
@@ -521,8 +460,6 @@ public class OrderService : IOrderService
             {
                 throw new OrderConcurrencyException("El pedido no tiene una alerta activa.");
             }
-
-
 
             if (!sameFlag)
             {
@@ -536,7 +473,6 @@ public class OrderService : IOrderService
             }
 
             _orderRepository.AddAttentionHistory(OrderAttentionHistory.Resolved(order, resolvedReason, resolvedBy, now));
-
 
             stockMutated = await ApplyPartialRefundStockRestoresAsync(
                 order, storeId, resolvedBy, resolvedReason, stockRestores, now, ct);
@@ -593,8 +529,6 @@ public class OrderService : IOrderService
 
         Dictionary<Guid, StoreInventory>? inventoryByProduct = null;
 
-
-
         if (newStatus == EcommerceOrderStatus.Paid && oldStatus != EcommerceOrderStatus.Paid && !order.StockReserved)
         {
             var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
@@ -617,25 +551,13 @@ public class OrderService : IOrderService
             var deductionStoreId = orderStoreId;
             try
             {
-
-
-
-
-
-
-
-
                 for (var attempt = 1; ; attempt++)
                 {
                     try
                     {
                         await _unitOfWork.ExecuteInTransactionAsync(async ct =>
                         {
-
-
                             _unitOfWork.ClearChangeTracker();
-
-
 
                             await EnsureStatusUnchangedUnderLockAsync(id, deductionStoreId, oldStatus, ct);
 
@@ -646,8 +568,6 @@ public class OrderService : IOrderService
                             order.SetProcessedBy(processedByUserId);
 
                             var reservationConsumed = await DeductUnlessReservedAsync(order, deductionStoreId, ct);
-
-
 
                             if (reservationConsumed && parsedProcessedByUserId.HasValue)
                             {
@@ -663,35 +583,22 @@ public class OrderService : IOrderService
                     }
                     catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex) && !IsDuplicateOrderSale(ex) && attempt < MaxReceiptNumberingAttempts)
                     {
-
-
-
                         _unitOfWork.ClearChangeTracker();
                     }
                 }
             }
             catch (Exception ex) when (IsConcurrentOrderWrite(ex))
             {
-
-
-
                 return await ResolveConcurrentPaidTransitionAsync(order.Id, ex, cancellationToken);
             }
             catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex))
             {
-
-
-
                 throw new ReceiptNumberConflictException(
                     "No se pudo asignar un número de recibo único después de varios intentos. Reintentá la operación.", ex);
             }
         }
         else
         {
-
-
-
-
             stockMutated = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
                 _unitOfWork.ClearChangeTracker();
@@ -711,10 +618,6 @@ public class OrderService : IOrderService
                     && (oldStatus == EcommerceOrderStatus.Paid || oldStatus == EcommerceOrderStatus.Fulfilled))
                 {
                     mutated = true;
-
-
-
-
 
                     await RestoreOrderStockOnceAsync(order, orderStoreId, parsedProcessedByUserId, now, $"Order {order.Id} cancelled", ct);
 
@@ -789,16 +692,12 @@ public class OrderService : IOrderService
 
         if (mappedPaymentStatus == PaymentStatus.Paid && expectedStatus == EcommerceOrderStatus.Cancelled)
         {
-
             await FlagPaidAfterCancellationAsync(orderId, paymentId, providerStatus, now, cancellationToken);
         }
 
         if (mappedPaymentStatus == PaymentStatus.Paid
             && expectedStatus is EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled)
         {
-
-
-
             return await RecordPaymentOnPaidOrderAsync(orderId, paymentId, providerStatus, now, cancellationToken);
         }
 
@@ -811,29 +710,18 @@ public class OrderService : IOrderService
 
             try
             {
-
-
-
-
-
                 for (var attempt = 1; ; attempt++)
                 {
                     try
                     {
                         await _unitOfWork.ExecuteInTransactionAsync(async ct =>
                         {
-
-
                             _unitOfWork.ClearChangeTracker();
                             audit.Clear();
-
-
 
                             var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, deductionStoreId, ct);
                             if (committed == EcommerceOrderStatus.Cancelled)
                             {
-
-
                                 order = await RecordPaidAfterCancellationUnderLockAsync(orderId, paymentId, providerStatus, now, audit, ct);
                                 outcome = PaidOutcome.PaidAfterCancellation;
                                 return true;
@@ -841,8 +729,6 @@ public class OrderService : IOrderService
 
                             if (committed is EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled)
                             {
-
-
                                 order = await RecordAdditionalPaidPaymentUnderLockAsync(orderId, paymentId, providerStatus, now, audit, ct);
                                 outcome = PaidOutcome.AlreadyPaid;
                                 return true;
@@ -868,16 +754,12 @@ public class OrderService : IOrderService
                     }
                     catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex) && !IsDuplicateOrderSale(ex) && !IsDuplicateProviderPayment(ex) && attempt < MaxReceiptNumberingAttempts)
                     {
-
-
                         _unitOfWork.ClearChangeTracker();
                     }
                 }
             }
             catch (Exception ex) when (IsConcurrentOrderWrite(ex))
             {
-
-
                 return await ResolveConcurrentPaidTransitionAsync(order.Id, ex, cancellationToken);
             }
             catch (DbUpdateException ex) when (IsDuplicateProviderPayment(ex))
@@ -886,8 +768,6 @@ public class OrderService : IOrderService
             }
             catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex))
             {
-
-
                 throw new ReceiptNumberConflictException(
                     "No se pudo asignar un número de recibo único después de varios intentos. Reintentá la operación.", ex);
             }
@@ -907,8 +787,6 @@ public class OrderService : IOrderService
         }
         else
         {
-
-
             try
             {
                 stockMutated = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
@@ -923,9 +801,6 @@ public class OrderService : IOrderService
                     order.ApplyPaymentStatus(mappedPaymentStatus, now);
 
                     RecordProviderPayment(order, paymentId, mappedPaymentStatus, providerStatus, now);
-
-
-
 
                     var released = mappedPaymentStatus == PaymentStatus.Failed && order.StockReserved
                         && await ReleaseReservationAsync(order, null, now, "payment failed", ct);
@@ -971,7 +846,6 @@ public class OrderService : IOrderService
         var refunded = false;
         var autoResolved = false;
 
-
         var existing = await _orderRepository.GetWithItemsAsync(orderId, cancellationToken)
             ?? throw new OrderNotFoundException("Order not found.");
         var storeId = existing.StoreId;
@@ -980,7 +854,6 @@ public class OrderService : IOrderService
         {
             await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
-
                 _unitOfWork.ClearChangeTracker();
                 audit.Clear();
                 ignored = null;
@@ -995,8 +868,6 @@ public class OrderService : IOrderService
 
                 if (refunded)
                 {
-
-
                     var label = reversal == PaymentReversal.ChargedBack ? "chargeback" : "refund";
                     await RestoreOrderStockOnceAsync(order, order.StoreId, null, now, $"Order {order.Id} {label} (MercadoPago payment {paymentId})", ct);
 
@@ -1014,8 +885,6 @@ public class OrderService : IOrderService
         }
         catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolationOn(ex, StockMovement.OrderStockRestoreUniqueIndexName))
         {
-
-
             throw new OrderConcurrencyException("El stock del pedido ya fue repuesto por otra operación. Reintentá.");
         }
 
@@ -1063,11 +932,6 @@ public class OrderService : IOrderService
         return MapOrder(order!);
     }
 
-
-
-
-
-
     private string? ApplyPaymentReversalUnderLock(
         EcommerceOrder order,
         EcommerceOrderStatus committed,
@@ -1084,10 +948,6 @@ public class OrderService : IOrderService
         autoResolved = false;
 
         var isFullReversal = reversal is PaymentReversal.Refunded or PaymentReversal.ChargedBack;
-
-
-
-
 
         var cancelledRefund = isFullReversal && committed == EcommerceOrderStatus.Cancelled;
 
@@ -1136,15 +996,8 @@ public class OrderService : IOrderService
             return null;
         }
 
-
-
         if (isFullReversal && committed == EcommerceOrderStatus.Paid)
         {
-
-
-
-
-
             var stillPaidByOther = order.PaymentTransactions.Any(t =>
                 !ReferenceEquals(t, row) && t.Status == PaymentStatus.Paid && HasProviderPaymentId(t));
             if (!stillPaidByOther)
@@ -1171,11 +1024,6 @@ public class OrderService : IOrderService
         ThrowIfStatusChanged(committed, expected);
     }
 
-
-
-
-
-
     private static void ThrowIfStatusChanged(EcommerceOrderStatus? committed, EcommerceOrderStatus expected)
     {
         if (committed is EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled)
@@ -1189,10 +1037,6 @@ public class OrderService : IOrderService
         }
     }
 
-
-
-
-
     private static void ThrowIfStatusMoved(EcommerceOrderStatus? committed, EcommerceOrderStatus expected)
     {
         if (committed is null || committed.Value != expected)
@@ -1203,7 +1047,6 @@ public class OrderService : IOrderService
 
     private async Task<EcommerceOrder> ReloadWithItemsAndTransactionsAsync(Guid orderId, CancellationToken ct)
     {
-
         return await _orderRepository.GetWithItemsAndTransactionsAsync(orderId, ct)
             ?? throw new OrderConcurrencyException("El pedido fue modificado por otra operación. Reintentá.");
     }
@@ -1227,15 +1070,10 @@ public class OrderService : IOrderService
     private bool IsDuplicateProviderPayment(DbUpdateException ex) =>
         _dbExceptionInspector.IsUniqueViolationOn(ex, PaymentTransaction.ProviderPaymentIdUniqueIndexName);
 
-
-
-
-
     private async Task<EcommerceOrderDto> RecordPaymentOnPaidOrderAsync(Guid orderId, string? paymentId, string? providerStatus, DateTime now, CancellationToken cancellationToken)
     {
         var audit = new List<AttentionAuditEntry>();
         EcommerceOrder? order = null;
-
         var outcome = PaidOutcome.AlreadyPaid;
 
         var existing = await _orderRepository.GetWithItemsAsync(orderId, cancellationToken)
@@ -1285,10 +1123,8 @@ public class OrderService : IOrderService
             await _orderChangedPublisher.PublishAsync(order!.StoreId, order.Id, order.Status.ToString(), cancellationToken);
         }
 
-
         return MapStaffOrder(order!);
     }
-
 
     private async Task<EcommerceOrder> RecordAdditionalPaidPaymentUnderLockAsync(
         Guid orderId,
@@ -1302,12 +1138,8 @@ public class OrderService : IOrderService
 
         if (paymentId is null)
         {
-
             return order;
         }
-
-
-
 
         var alreadyPaidByOther = order.PaymentTransactions.Any(t =>
             t.Status == PaymentStatus.Paid && HasProviderPaymentId(t) && !IsSamePayment(t, paymentId));
@@ -1322,11 +1154,6 @@ public class OrderService : IOrderService
         await _unitOfWork.SaveChangesAsync(ct);
         return order;
     }
-
-
-
-
-
 
     private async Task<EcommerceOrder> RecordPaidAfterCancellationUnderLockAsync(
         Guid orderId,
@@ -1362,8 +1189,6 @@ public class OrderService : IOrderService
                 audit.Clear();
                 var committed = await _orderRepository.LockStatusForUpdateAsync(orderId, storeId, ct);
 
-
-
                 ThrowIfStatusMoved(committed, EcommerceOrderStatus.Cancelled);
 
                 await RecordPaidAfterCancellationUnderLockAsync(orderId, paymentId, providerStatus, now, audit, ct);
@@ -1381,14 +1206,8 @@ public class OrderService : IOrderService
         throw PaidAfterCancellation(orderId, paymentId);
     }
 
-
-
-
-
     private async Task PublishAttentionRaisedAsync(IReadOnlyList<AttentionAuditEntry> audit, EcommerceOrderStatus status, CancellationToken cancellationToken)
     {
-
-
         foreach (var entry in audit.DistinctBy(e => e.OrderId))
         {
             try
@@ -1397,16 +1216,10 @@ public class OrderService : IOrderService
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-
                 _logger.LogWarning(ex, "Order-changed hub publish failed for order {OrderId}", entry.OrderId);
             }
         }
     }
-
-
-
-
-
 
     private bool RecordProviderPayment(EcommerceOrder order, string? paymentId, PaymentStatus status, string? providerStatus, DateTime now)
     {
@@ -1414,8 +1227,6 @@ public class OrderService : IOrderService
 
         if (paymentId is null)
         {
-
-
             rows[0].UpdatePaymentStatus(status, null, now);
             return false;
         }
@@ -1427,9 +1238,6 @@ public class OrderService : IOrderService
             return false;
         }
 
-
-
-
         var unbound = rows.FirstOrDefault(t => t.ProviderPaymentId is null && !IsNumericPaymentId(t.ProviderReference));
         if (unbound is not null)
         {
@@ -1438,9 +1246,6 @@ public class OrderService : IOrderService
         }
 
         var provider = rows[0].Provider;
-
-
-
         var row = new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, provider, order.Total, status, now);
         row.RecordProviderPayment(paymentId, status, providerStatus, now);
         _orderRepository.AddPaymentTransaction(row);
@@ -1458,27 +1263,16 @@ public class OrderService : IOrderService
     private static bool IsNumericPaymentId(string? value) =>
         !string.IsNullOrEmpty(value) && value.All(char.IsAsciiDigit);
 
-
-
-
-
     private void RaiseAttention(EcommerceOrder order, OrderAttentionReason reason, string? paymentId, DateTime now, List<AttentionAuditEntry> audit)
     {
         var previous = order.AttentionResolvedAt is null ? order.AttentionReason : OrderAttentionReason.None;
         if (order.RaiseAttention(reason, now))
         {
-
-
-
             _orderRepository.AddAttentionHistory(OrderAttentionHistory.Raised(order, reason, paymentId, now));
         }
 
         audit.Add(new AttentionAuditEntry(order.Id, order.StoreId, reason, previous, order.AttentionReason, paymentId, now));
     }
-
-
-
-
 
     private void WriteAttentionAudit(IReadOnlyList<AttentionAuditEntry> audit)
     {
@@ -1496,20 +1290,12 @@ public class OrderService : IOrderService
         }
     }
 
-
-
-
-
-
-
     private async Task RestoreOrderStockOnceAsync(EcommerceOrder order, Guid storeId, Guid? userId, DateTime now, string notes, CancellationToken ct)
     {
         if (!await _orderRepository.TryClaimStockRestoreAsync(order.Id, now, ct))
         {
             return;
         }
-
-
 
         var lines = order.Items
             .GroupBy(i => i.ProductId)
@@ -1529,7 +1315,6 @@ public class OrderService : IOrderService
         {
             if (!await _storeInventoryRepository.TryRestoreStockAtomicallyAsync(storeId, productId, quantity, ct))
             {
-
                 continue;
             }
 
@@ -1548,10 +1333,6 @@ public class OrderService : IOrderService
             }, ct);
         }
     }
-
-
-
-
 
     private async Task<bool> ApplyPartialRefundStockRestoresAsync(
         EcommerceOrder order,
@@ -1623,7 +1404,6 @@ public class OrderService : IOrderService
             if (!await _storeInventoryRepository.TryRestoreStockAtomicallyAsync(
                     storeId, entry.ProductId, entry.Quantity, ct))
             {
-
                 _logger.LogWarning(
                     "Partial stock restore rejected for order {OrderId} line {OrderItemId} product {ProductId}: no inventory row in store {StoreId}",
                     order.Id, entry.OrderItemId, entry.ProductId, storeId);
@@ -1667,19 +1447,12 @@ public class OrderService : IOrderService
         return stockMutated;
     }
 
-
     private static PaymentAfterCancellationException PaidAfterCancellation(Guid orderId, string? providerReference) =>
         new(orderId, providerReference);
-
 
     private sealed class ConcurrentPaidTransitionException : Exception
     {
     }
-
-
-
-
-
 
     private async Task<EcommerceOrderDto> ResolveConcurrentPaidTransitionAsync(Guid orderId, Exception ex, CancellationToken cancellationToken)
     {
@@ -1697,7 +1470,6 @@ public class OrderService : IOrderService
     public async Task<int> ExpireStaleReservationsAsync(TimeSpan cardTtl, TimeSpan cashTtl, int batchSize = 100, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
-
         var expired = await _orderRepository.GetExpiredStockReservationsAsync(now - cardTtl, now - cashTtl, batchSize, cancellationToken);
         var cancelled = 0;
 
@@ -1706,8 +1478,6 @@ public class OrderService : IOrderService
             try
             {
                 _unitOfWork.ClearChangeTracker();
-
-
                 using (_tenantContext.RunAs(storeId, "order-reservation-expiry-order"))
                 {
                     await UpdateOrderStatusAsync(orderId, nameof(EcommerceOrderStatus.Cancelled), null, storeId, cancellationToken);
@@ -1717,20 +1487,11 @@ public class OrderService : IOrderService
             }
             catch (Exception ex) when (ex is InvalidStatusException or DomainValidationException or OrderNotFoundException or OrderConcurrencyException or DbUpdateException)
             {
-
-
-
             }
         }
 
         return cancelled;
     }
-
-
-
-
-
-
 
     private async Task<bool> DeductUnlessReservedAsync(EcommerceOrder order, Guid storeId, CancellationToken ct)
     {
@@ -1750,10 +1511,6 @@ public class OrderService : IOrderService
 
         return false;
     }
-
-
-
-
 
     private async Task<bool> ReleaseReservationAsync(EcommerceOrder order, Guid? userId, DateTime now, string reason, CancellationToken ct)
     {
@@ -1780,10 +1537,6 @@ public class OrderService : IOrderService
 
         return true;
     }
-
-
-
-
 
     private static EcommerceOrderDto MapStaffOrder(EcommerceOrder order)
     {

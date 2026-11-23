@@ -36,15 +36,11 @@ public class ProductService : IProductService
         RetryCount = 2,
     };
 
-
-
     private static readonly QueryOptions ProductOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(2),
         RetryCount = 2,
     };
-
-
 
     private static readonly QueryOptions TopSellingOptions = new()
     {

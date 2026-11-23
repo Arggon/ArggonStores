@@ -9,7 +9,6 @@ namespace ArggonStores.Application.Billing.Receptor;
 
 public interface IReceptorProfileService
 {
-
     Task<ReceptorConditionOptionsDto?> GetOptionsAsync(CancellationToken cancellationToken = default);
 
     Task<ReceptorProfileDto> GetProfileAsync(Guid storeId, CancellationToken cancellationToken = default);
@@ -29,16 +28,8 @@ public abstract record ReceptorSaveResult
     public sealed record StoreNotFound : ReceptorSaveResult;
 }
 
-
-
-
-
 public sealed class ReceptorProfileService : IReceptorProfileService
 {
-
-
-
-
     public const string ManualReviewErrorCode = PlatformCbteFchWindow.ErrorOutsideCbteFchWindow;
 
     internal const string ConditionMissingMessage = "Elegí tu condición frente al IVA.";
@@ -203,17 +194,7 @@ public sealed class ReceptorProfileService : IReceptorProfileService
         return new ReceptorSaveResult.Ok(await GetProfileAsync(storeId, cancellationToken));
     }
 
-
-
-
-
     public const bool RequeueShipped = true;
-
-
-
-
-
-
 
     private async Task PromoteNeedsReceptorHooksAsync(Guid storeId, DateTime now, CancellationToken cancellationToken)
     {
@@ -264,10 +245,6 @@ public sealed class ReceptorProfileService : IReceptorProfileService
 
     private static string? DefaultIfOffered(ReceptorConditionCatalogResult catalog, BillingReceptorOptions options) =>
         catalog.Find(options.DefaultCondition)?.Key;
-
-
-
-
 
     private static ReceptorPrefillDto? BuildPrefill(ReceptorProfileSnapshot? profile, ReceptorConditionCatalogResult catalog)
     {

@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-
-
-
-
-
-
 export MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0 UseSharedCompilation=false
 
 real="${DOTNET_SHIM_REAL:-/workspace/.dotnet/dotnet}"
@@ -12,7 +6,6 @@ heavy="${DOTNET_SHIM_HEAVY:-$HOME/.local/bin/heavy}"
 lock="${DOTNET_SHIM_LOCK:-/tmp/heavy-build.lock}"
 
 if [ ! -x "$real" ]; then
-
   self="$(readlink -f "${BASH_SOURCE[0]}")"; real=""
   IFS=: read -ra dirs <<<"$PATH"
   for d in "${dirs[@]}"; do
@@ -35,8 +28,6 @@ case "$sub" in
   build|test|format|publish|pack|run|msbuild|restore|clean|vstest|watch|build-server) is_heavy=1 ;;
   *) is_heavy=0 ;;
 esac
-
-
 
 if [ -n "${HEAVY_LOCK_HELD:-}" ]; then
   if [ "$is_heavy" = 1 ] && [ -e "$lock" ] && command -v flock >/dev/null \

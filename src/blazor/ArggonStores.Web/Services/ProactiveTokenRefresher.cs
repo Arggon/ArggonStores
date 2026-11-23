@@ -2,29 +2,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed class ProactiveTokenRefresher : IDisposable
 {
     private readonly IAuthState _authState;
@@ -40,17 +17,11 @@ public sealed class ProactiveTokenRefresher : IDisposable
         _authState.OnRefreshNeeded += OnRefreshNeeded;
     }
 
-
-
-
-
-
     private void OnRefreshNeeded()
     {
         if (_disposed) return;
         _ = RefreshSessionAsync();
     }
-
 
     internal async Task RefreshSessionAsync()
     {
@@ -58,9 +29,6 @@ public sealed class ProactiveTokenRefresher : IDisposable
         {
             if (!await _tokenManager.RefreshAsync())
             {
-
-
-
                 _logger.LogDebug("Proactive refresh skipped: no renewable session");
             }
         }

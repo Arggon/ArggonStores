@@ -117,8 +117,6 @@
 
         isVisible = true;
         newClosingBalance = Shift.ClosingBalance ?? 0;
-
-
         newClosingBalanceInput = Formatting.FormatNumberInput(newClosingBalance);
         note = null;
         validationError = null;
@@ -131,8 +129,6 @@
     {
         newClosingBalanceInput = e.Value?.ToString() ?? "";
         validationError = null;
-
-
 
         if (Formatting.TryParseNumberInput(newClosingBalanceInput, out var parsed))
         {

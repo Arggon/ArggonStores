@@ -3,12 +3,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
-
 public sealed class SubscriptionConstanciaDelivery : ITenantScoped
 {
     public const int ChannelMaxLength = 32;
@@ -17,16 +11,13 @@ public sealed class SubscriptionConstanciaDelivery : ITenantScoped
 
     public const string ChannelEmail = SubscriptionConstancia.ChannelEmail;
 
-
     public const string ChannelMiSuscripcion = SubscriptionConstancia.ChannelMiSuscripcion;
 
     public const string OutcomeDelivered = "Delivered";
     public const string OutcomeUnknown = "Unknown";
     public const string OutcomeFailed = "Failed";
 
-
     public const string MessageTypeAcuse = "Acuse";
-
 
     public const string MessageTypeConstancia = "Constancia";
 

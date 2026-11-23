@@ -4,16 +4,8 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
-
-
-
-
 public sealed class BillingOptionsValidator : IValidateOptions<BillingOptions>
 {
-
-
-
-
     public const string IssuerCuitNotConfiguredWarning =
         "Billing:MonotributoIssuerCuit must be an 11-digit CUIT when MonotributoTripwireEnabled=true; "
         + "the tripwire skips the total until it is set. Warning only — startup does not fail.";
@@ -84,18 +76,10 @@ public sealed class BillingOptionsValidator : IValidateOptions<BillingOptions>
                     "Billing:MonotributoUnitPriceMaxArs must be > 0.");
             }
 
-
-
-
         }
 
         return ValidateOptionsResult.Success;
     }
-
-
-
-
-
 
     public static string? GetMonotributoIssuerCuitWarning(BillingOptions options)
     {

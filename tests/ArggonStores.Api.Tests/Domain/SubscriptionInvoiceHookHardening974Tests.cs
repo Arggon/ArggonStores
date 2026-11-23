@@ -4,7 +4,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Tests.Domain;
 
-
 public class SubscriptionInvoiceHookHardening974Tests
 {
     private static readonly Guid StoreId = Guid.Parse("974e0001-0000-4000-8000-000000000001");

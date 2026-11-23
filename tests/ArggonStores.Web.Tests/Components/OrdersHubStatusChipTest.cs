@@ -3,10 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
 public class OrdersHubStatusChipTest : BunitContext
 {
     private readonly Mock<IOrdersHubClient> _hub = new();
@@ -67,10 +63,6 @@ public class OrdersHubStatusChipTest : BunitContext
 
         _hub.VerifyRemove(h => h.StateChanged -= It.IsAny<Action>(), Times.Once);
     }
-
-
-
-
 
     [Fact]
     public async Task AfterDispose_DoesNotReact_OnStateChanged()

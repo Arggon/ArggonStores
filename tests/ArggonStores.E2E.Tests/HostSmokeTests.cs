@@ -24,13 +24,6 @@ public sealed class HostSmokeTests : PlaywrightPageTestBase
     [Fact]
     public async Task PosHomeRendersInHeadlessChromium()
     {
-
-
-
-
-
-
-
         await ConfigureApiBaseUrlAsync();
 
         var response = await Page.GotoAsync(PosBaseUrl, new()

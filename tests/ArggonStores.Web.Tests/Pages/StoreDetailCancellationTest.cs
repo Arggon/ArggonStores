@@ -6,10 +6,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
 public class StoreDetailCancellationTest : BunitContext
 {
     private readonly Mock<IMarketplaceClientService> _marketplaceService;
@@ -52,12 +48,9 @@ public class StoreDetailCancellationTest : BunitContext
 
         await fetchStarted.Task;
 
-
         cut.Instance.Dispose();
 
         releaseFetch.TrySetResult();
-
-
 
         Assert.DoesNotContain("Error de carga", cut.Markup);
     }
@@ -71,8 +64,6 @@ public class StoreDetailCancellationTest : BunitContext
 
         var cut = Render<StoreDetail>(parameters => parameters
             .Add(p => p.Subdomain, "mi-tienda"));
-
-
 
         await Task.Yield();
         cut.Render();

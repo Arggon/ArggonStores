@@ -134,12 +134,6 @@ public class Customer
         return FixedTimeHexEquals(PasswordResetTokenHash, tokenHash);
     }
 
-
-
-
-
-
-
     private static bool FixedTimeHexEquals(string left, string right)
     {
         if (left.Length != right.Length)
@@ -168,11 +162,6 @@ public class Customer
         Phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
     }
 
-
-
-
-
-
     public void Anonymize()
     {
         Email = $"deleted-{Id:N}@deleted.arggonstores.invalid";
@@ -185,10 +174,5 @@ public class Customer
         PasswordResetTokenHash = null;
         PasswordResetTokenExpiresAt = null;
     }
-
-
-
-
-
 
 }

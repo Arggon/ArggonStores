@@ -129,7 +129,6 @@ public class ProductRepositoryCatalogTests : IClassFixture<PostgreSqlDatabaseFix
         var repo = new ProductRepository(context, cache);
 
         var first = await repo.GetCatalogAsync();
-
         var eggs = context.Products.Single(p => p.Barcode == "333");
         eggs.Update("333", "Eggs Renamed", null, eggs.UnitType, eggs.TaxRate, eggs.CategoryId);
         context.SaveChanges();
@@ -139,7 +138,6 @@ public class ProductRepositoryCatalogTests : IClassFixture<PostgreSqlDatabaseFix
         Assert.Equal(first.Select(p => p.Id), second.Select(p => p.Id));
         Assert.All(second, p => Assert.Equal("Eggs", p.Name));
     }
-
 
 
     [Fact]
@@ -158,7 +156,6 @@ public class ProductRepositoryCatalogTests : IClassFixture<PostgreSqlDatabaseFix
         var logger = new CapturingLogger<ProductRepository>();
         var repo = new ProductRepository(context, failingCache, logger);
 
-
         var products = await repo.GetCatalogAsync();
 
         Assert.Single(products);
@@ -176,8 +173,6 @@ public class ProductRepositoryCatalogTests : IClassFixture<PostgreSqlDatabaseFix
         var failingCache = new WriteFailingDistributedCache();
         var logger = new CapturingLogger<ProductRepository>();
         var repo = new ProductRepository(context, failingCache, logger);
-
-
 
         await repo.InvalidateProductCacheAsync();
 

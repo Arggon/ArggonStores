@@ -4,13 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
-
-
 public sealed class AppHostPublishApiZeroPercentRolloutTests : IDisposable
 {
     private const string PreviousRevision = "api--0000042";
@@ -45,7 +38,6 @@ public sealed class AppHostPublishApiZeroPercentRolloutTests : IDisposable
         Assert.DoesNotContain("activeRevisionsMode: 'Single'", flat);
         Assert.Contains("param api_previous_revision string", flat);
         Assert.Contains("traffic: [ { revisionName: api_previous_revision weight: 100 } { weight: 0 latestRevision: true label: 'rel' } ]", flat);
-
         Assert.Contains("external: true", flat);
         Assert.DoesNotContain("customDomains", flat);
     }
@@ -53,7 +45,6 @@ public sealed class AppHostPublishApiZeroPercentRolloutTests : IDisposable
     [Fact]
     public async Task Publish_WithReleaseCommit_RecordsItOnTheRevisionAsEnv()
     {
-
         var flat = await PublishApiBicepAsync(
             $"Parameters:api-previous-revision={PreviousRevision}",
             $"Parameters:api-release-commit={ReleaseCommit}");
@@ -91,7 +82,6 @@ public sealed class AppHostPublishApiZeroPercentRolloutTests : IDisposable
 
         Assert.Contains("activeRevisionsMode: 'Multiple'", flat);
         Assert.Contains("{ weight: 0 latestRevision: true label: 'rel' }", flat);
-
         Assert.Contains("customDomains: [ { name: api_custom_domain", flat);
         Assert.Contains("/managedCertificates/${api_custom_domain_certificate}", flat);
         Assert.Contains("name: 'ARGGONSTORES_API_BASE_URL' value: 'https://api.arggonstores.com'", flat);
@@ -136,9 +126,6 @@ public sealed class AppHostPublishApiZeroPercentRolloutTests : IDisposable
     [Fact]
     public async Task Publish_ContainerAppApiVersion_EqualsTheRolloutHelpersPinnedAcaApiVersion()
     {
-
-
-
         var flat = await PublishApiBicepAsync($"Parameters:api-previous-revision={PreviousRevision}");
         var generated = Regex.Matches(flat, @"'Microsoft\.App/containerApps@([0-9a-z-]+)'")
             .Select(m => m.Groups[1].Value).Distinct().ToList();

@@ -15,15 +15,11 @@ public class CashShiftService : ICashShiftService
         _cache = cache;
     }
 
-
-
     private static readonly QueryOptions CurrentShiftOptions = new()
     {
         StaleTime = TimeSpan.FromSeconds(10),
         RetryCount = 2,
     };
-
-
 
     private static readonly QueryOptions ShiftsListOptions = new()
     {
@@ -31,15 +27,11 @@ public class CashShiftService : ICashShiftService
         RetryCount = 2,
     };
 
-
-
     private static readonly QueryOptions ShiftReportOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(5),
         RetryCount = 2,
     };
-
-
 
     private static readonly QueryOptions PendingReconciliationOptions = new()
     {

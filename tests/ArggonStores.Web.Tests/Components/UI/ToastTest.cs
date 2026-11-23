@@ -5,16 +5,6 @@ using ArggonStores.Web.Services;
 
 namespace ArggonStores.Web.Tests.Components.UI;
 
-
-
-
-
-
-
-
-
-
-
 public class ToastTest : BunitContext
 {
     private readonly FakeTimeProvider _time = new();
@@ -33,8 +23,6 @@ public class ToastTest : BunitContext
         {
             p.Add(x => x.Message, "Producto agregado al carrito.");
             p.Add(x => x.Type, type);
-
-
             p.Add(x => x.Duration, 0);
         });
     }
@@ -79,13 +67,6 @@ public class ToastTest : BunitContext
         Assert.Empty(cut.FindAll("div[role='alert']"));
     }
 
-
-
-
-
-
-
-
     [Fact]
     public void WarningToast_UsesSecondaryContainerTokenPair()
     {
@@ -96,10 +77,6 @@ public class ToastTest : BunitContext
         Assert.Contains("text-on-secondary-container", toast.GetAttribute("class"));
     }
 
-
-
-
-
     [Fact]
     public void CloseButton_CarriesSpanishAccessibleName()
     {
@@ -109,7 +86,6 @@ public class ToastTest : BunitContext
         Assert.Equal("Cerrar", close.GetAttribute("aria-label"));
         Assert.Contains("Cerrar", close.QuerySelector(".sr-only")!.TextContent);
     }
-
 
     [Theory]
     [InlineData(ToastType.Success, "polite")]
@@ -132,9 +108,6 @@ public class ToastTest : BunitContext
         Assert.DoesNotContain("top-4", toast.GetAttribute("class"));
         Assert.Contains("break-words", toast.QuerySelector("div")!.GetAttribute("class"));
     }
-
-
-
 
     [Fact]
     public void LongToast_CloseButtonIsStickyAndTappable_AndTextBreaksWords()
@@ -312,8 +285,6 @@ public class ToastTest : BunitContext
 
         RenderToast(ToastType.Error);
 
-
-
         Assert.Single(module.Invocations["avoidFocused"]);
     }
 
@@ -339,7 +310,6 @@ public class ToastTest : BunitContext
         var cut = RenderStartPaused(() => closed = true);
 
         Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
-
         cut.Find(".toast-placement").MouseEnter();
         Advance(60_000);
         Assert.False(closed);
@@ -418,8 +388,6 @@ public class ToastTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Strict;
         var module = JSInterop.SetupModule("./js/toast.js");
-
-
         _ = module;
         var events = new List<bool>();
         var closed = false;
@@ -446,7 +414,6 @@ public class ToastTest : BunitContext
     [Fact]
     public void StartPaused_FocusThenBlur_ReleasesHold_WhenPointerNotOver()
     {
-
         var module = SetupUnconfirmedHoldModule(() => false);
         var events = new List<bool>();
         var closed = false;
@@ -476,7 +443,6 @@ public class ToastTest : BunitContext
         cut.WaitForAssertion(() => Assert.Equal(2, module.Invocations["watchHold"].Count));
         Assert.Equal("true", cut.Find(".toast-placement").GetAttribute("data-paused"));
 
-
         over = false;
         Advance(Toast.StartPausedFallbackMs);
         AssertReleasedAndAutoDismisses(cut, events, () => closed);
@@ -485,7 +451,6 @@ public class ToastTest : BunitContext
     [Fact]
     public void StartPaused_Fallback_KeepsHold_WhilePointerReallyOver()
     {
-
         var over = true;
         var module = SetupUnconfirmedHoldModule(() => over);
         var events = new List<bool>();
@@ -561,7 +526,6 @@ public class ToastTest : BunitContext
     [Fact]
     public async Task UnconfirmedHold_AfterBlur_FallbackAndFocusOut_NeverReHold()
     {
-
         var module = SetupUnconfirmedHoldModule(() => true);
         var events = new List<bool>();
         var closed = false;
@@ -597,7 +561,6 @@ public class ToastTest : BunitContext
     [Fact]
     public async Task Dispose_CleansUpLeaveWatch()
     {
-
         JSInterop.Mode = JSRuntimeMode.Strict;
         var module = JSInterop.SetupModule("./js/toast.js");
         module.SetupModule("avoidFocused", _ => true);
@@ -613,7 +576,6 @@ public class ToastTest : BunitContext
         Assert.Empty(module.Invocations["dispose"]);
 
         await cut.InvokeAsync(async () => await cut.Instance.DisposeAsync());
-
 
         cut.WaitForAssertion(() => Assert.Equal(2, module.Invocations["dispose"].Count));
     }
@@ -642,7 +604,6 @@ public class ToastTest : BunitContext
     public void StartPaused_FailsOpen_WhenModuleImportThrows()
     {
         JSInterop.Mode = JSRuntimeMode.Strict;
-
         var events = new List<bool>();
         var closed = false;
 
@@ -671,7 +632,6 @@ public class ToastTest : BunitContext
     public void ServiceHost_Resumes_WhenToastJsThrows()
     {
         JSInterop.Mode = JSRuntimeMode.Strict;
-
         var service = new ToastService(_time);
         Services.AddSingleton<IToastService>(service);
         service.Show("Primero", durationMs: 5000);
@@ -684,8 +644,6 @@ public class ToastTest : BunitContext
         _time.Advance(TimeSpan.FromMilliseconds(5000));
         Assert.Null(service.Current);
     }
-
-
 
     [Theory]
     [InlineData(false)]
@@ -712,8 +670,6 @@ public class ToastTest : BunitContext
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".toast-placement")));
         Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref closed), TimeSpan.FromSeconds(2)));
     }
-
-
 
     [Fact]
     public void Escape_ClosesToast_OtherKeysDoNot()
@@ -742,8 +698,6 @@ public class ToastTest : BunitContext
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(".toast-placement")));
         Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref closed), TimeSpan.FromSeconds(2)));
     }
-
-
 
     [Theory]
     [InlineData(ToastType.Error)]

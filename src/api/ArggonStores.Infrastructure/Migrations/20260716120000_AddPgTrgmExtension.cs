@@ -4,18 +4,13 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddPgTrgmExtension : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("CREATE EXTENSION IF NOT EXISTS pg_trgm;");
-
-
             migrationBuilder.Sql("CREATE INDEX \"IX_Products_Name_Trgm\" ON \"Products\" USING GIN (\"Name\" gin_trgm_ops);");
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

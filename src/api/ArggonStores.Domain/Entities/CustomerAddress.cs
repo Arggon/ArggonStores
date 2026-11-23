@@ -62,11 +62,6 @@ public class CustomerAddress
 
     public Customer Customer { get; set; } = null!;
 
-
-
-
-
-
     public void Update(string label, string line1, string? line2, string city, string stateOrProvince, string? postalCode)
     {
         if (string.IsNullOrWhiteSpace(label))
@@ -96,8 +91,6 @@ public class CustomerAddress
         StateOrProvince = stateOrProvince;
         PostalCode = postalCode;
     }
-
-
 
     public void SetDefault(bool isDefault)
     {

@@ -2,11 +2,6 @@ using ArggonStores.Web.Services;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
 public class CartLiveRegionAnnouncerTest
 {
     private static CartLineError InsufficientStock(decimal? serverQuantity = null) =>
@@ -26,8 +21,6 @@ public class CartLiveRegionAnnouncerTest
 
         Assert.Equal(InsufficientStock().DisplayMessage, alert);
         Assert.Equal(ProductId, alertProductId);
-
-
         Assert.Equal(string.Empty, status);
     }
 
@@ -64,7 +57,6 @@ public class CartLiveRegionAnnouncerTest
 
         Assert.Equal(CartLiveRegionAnnouncer.QuantityUpdatedMessage, status);
         Assert.Equal(string.Empty, alert);
-
         Assert.Null(alertProductId);
     }
 
@@ -79,9 +71,6 @@ public class CartLiveRegionAnnouncerTest
         Assert.Equal(ProductId, alertProductId);
         Assert.Equal(string.Empty, status);
     }
-
-
-
 
     [Fact]
     public void CountIncreaseWithNewError_AnnouncesBothChannels()

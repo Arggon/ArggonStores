@@ -5,16 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
     public partial class AddSubscriptionConstancias745B2 : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -115,7 +107,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

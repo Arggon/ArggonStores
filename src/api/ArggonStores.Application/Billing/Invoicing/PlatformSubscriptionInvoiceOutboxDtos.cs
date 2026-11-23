@@ -1,17 +1,5 @@
 namespace ArggonStores.Application.Billing.Invoicing;
 
-
-
-
-
-
-
-
-
-
-
-
-
 public sealed record PlatformSubscriptionInvoiceHookClaim(
     Guid HookId,
     Guid StoreId,
@@ -21,10 +9,6 @@ public sealed record PlatformSubscriptionInvoiceHookClaim(
     DateTime CreatedAtUtc,
     DateTime LeaseUntilUtc,
     DateOnly? InvoiceDateOverride = null);
-
-
-
-
 
 public sealed record PlatformSubscriptionInvoiceSlaBreach(
     Guid HookId,

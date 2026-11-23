@@ -9,21 +9,6 @@ using Microsoft.JSInterop.Infrastructure;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class StorefrontCartStateStockGateTest
 {
     private readonly FakeLocalStorageModule _localStorage = new();
@@ -63,16 +48,12 @@ public class StorefrontCartStateStockGateTest
     private static StorefrontProductDto Weight(decimal stock, Guid? id = null, bool inStock = true)
         => StorefrontTestFixtures.MakeStorefrontProduct(id, unitType: CartItem.UnitTypeWeight, stock: stock, inStock: inStock);
 
-
-
-
     private void SetItems(List<CartItem> items)
     {
         typeof(CartStateBase<CartItem>)
             .GetField("_items", BindingFlags.Instance | BindingFlags.NonPublic)!
             .SetValue(_cartState, items);
     }
-
 
 
     [Fact]
@@ -95,8 +76,6 @@ public class StorefrontCartStateStockGateTest
         Assert.Empty(_syncRequests);
     }
 
-
-
     [Fact]
     public async Task AddItem_InStockFalse_IsRefused_AsOutOfStock()
     {
@@ -117,8 +96,6 @@ public class StorefrontCartStateStockGateTest
         var single = Assert.Single(_cartState.Items);
         Assert.Equal(2, single.Quantity);
 
-
-
         Assert.Equal(CartAddOutcome.OutOfStock, await _cartState.AddItem(product));
         Assert.Equal(2, single.Quantity);
         Assert.Equal(2, _syncRequests.Count);
@@ -129,7 +106,6 @@ public class StorefrontCartStateStockGateTest
     {
         var product = Unit(stock: 3m);
 
-
         Assert.Equal(CartAddOutcome.Added, await _cartState.AddItem(product, 3m));
         var single = Assert.Single(_cartState.Items);
         Assert.Equal(3, single.Quantity);
@@ -137,9 +113,6 @@ public class StorefrontCartStateStockGateTest
         Assert.Equal(CartAddOutcome.OutOfStock, await _cartState.AddItem(product, 1m));
         Assert.Equal(3, single.Quantity);
     }
-
-
-
 
     [Fact]
     public async Task AddItem_WeightProduct_RespectsWeightSemantics_AtTheExactBoundary()
@@ -149,17 +122,12 @@ public class StorefrontCartStateStockGateTest
         Assert.Equal(CartAddOutcome.Added, await _cartState.AddItem(product, 1m));
         Assert.Equal(CartAddOutcome.OutOfStock, await _cartState.AddItem(product, 0.6m));
 
-
         var single = Assert.Single(_cartState.Items);
         Assert.Equal(1m, single.Quantity);
-
 
         Assert.Equal(CartAddOutcome.Added, await _cartState.AddItem(product, 0.5m));
         Assert.Equal(1.5m, single.Quantity);
     }
-
-
-
 
     [Fact]
     public async Task AddItem_WeightAboveStock_IsRefused_NotClamped()
@@ -169,9 +137,6 @@ public class StorefrontCartStateStockGateTest
         Assert.Equal(CartAddOutcome.OutOfStock, outcome);
         Assert.Empty(_cartState.Items);
     }
-
-
-
 
     [Fact]
     public async Task AddItem_RestoredLineAtOrAboveStock_CannotKeepGrowing()
@@ -193,9 +158,6 @@ public class StorefrontCartStateStockGateTest
         Assert.Empty(_syncRequests);
     }
 
-
-
-
     [Fact]
     public async Task AddItem_Refused_MutatesNothing_PersistsNothing_KeepsPendingUndo()
     {
@@ -214,8 +176,6 @@ public class StorefrontCartStateStockGateTest
         var changes = 0;
         _cartState.OnChange += () => changes++;
 
-
-
         Assert.Equal(CartAddOutcome.OutOfStock, await _cartState.AddItem(Unit(stock: 0m)));
 
         Assert.NotNull(_cartState.PendingUndo);
@@ -224,11 +184,6 @@ public class StorefrontCartStateStockGateTest
         Assert.Equal(writesAfterAdd, _localStorage.SetItemWrites.Count);
         Assert.Empty(_cartState.Items);
     }
-
-
-
-
-
 
 
     [Fact]
@@ -261,25 +216,11 @@ public class StorefrontCartStateStockGateTest
         Assert.Equal(2m, persisted.GetProperty("Stock").GetDecimal());
         Assert.Equal(5m, persisted.GetProperty("Quantity").GetDecimal());
 
-
-
         Assert.Equal(CartAddOutcome.OutOfStock, await _cartState.AddItem(product));
         Assert.Equal(1, changes);
         _fakeTime.Advance(TimeSpan.FromSeconds(5));
         Assert.Single(_localStorage.SetItemWrites);
     }
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -300,19 +241,10 @@ public class StorefrontCartStateStockGateTest
 
         var line = _cartState.Items[0];
         Assert.Equal(2m, line.Stock);
-
         Assert.Equal(5, line.Quantity);
         Assert.Equal(50m, line.LineTotal);
-
-
-
-
-
         Assert.Single(_cartState.Items);
     }
-
-
-
 
     [Fact]
     public async Task RefreshStockSnapshot_WeightLine_RefreshesStaleSnapshot_QuantityUntouched()
@@ -334,8 +266,6 @@ public class StorefrontCartStateStockGateTest
         Assert.Equal(5, line.Quantity);
         Assert.Equal(CartItem.UnitTypeWeight, line.UnitType);
     }
-
-
 
     [Fact]
     public async Task RefreshStockSnapshot_LeavesOtherProductsLinesUntouched()
@@ -362,10 +292,6 @@ public class StorefrontCartStateStockGateTest
         Assert.Equal(2m, _cartState.Items[1].Stock);
     }
 
-
-
-
-
     [Fact]
     public async Task RefreshStockSnapshot_NoLineForProduct_IsNoOp()
     {
@@ -381,8 +307,6 @@ public class StorefrontCartStateStockGateTest
         _fakeTime.Advance(TimeSpan.FromSeconds(5));
         Assert.Single(_localStorage.SetItemWrites);
     }
-
-
 
     [Fact]
     public async Task RefreshStockSnapshot_AlreadyFresh_IsNoOp()
@@ -407,9 +331,6 @@ public class StorefrontCartStateStockGateTest
         _fakeTime.Advance(TimeSpan.FromSeconds(5));
         Assert.Empty(_localStorage.SetItemWrites);
     }
-
-
-
 
     [Fact]
     public async Task RefreshStockSnapshot_RefreshesOnce_ThenIsNoOp()

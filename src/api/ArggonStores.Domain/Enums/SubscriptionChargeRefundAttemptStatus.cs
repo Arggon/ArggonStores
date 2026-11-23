@@ -1,6 +1,5 @@
 namespace ArggonStores.Domain.Enums;
 
-
 public enum SubscriptionChargeRefundAttemptStatus
 {
     Pending = 0,

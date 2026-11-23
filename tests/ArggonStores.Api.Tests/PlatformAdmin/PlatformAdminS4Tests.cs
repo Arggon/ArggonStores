@@ -17,9 +17,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.PlatformAdmin;
 
-
-
-
 public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<PlatformAdminS4Tests>>, IAsyncLifetime
 {
     private const string TenantId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
@@ -134,7 +131,6 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
             Assert.False(reader.IsDBNull(8));
             Assert.False(reader.IsDBNull(9));
         }
-
 
         var updateEx = await Assert.ThrowsAsync<PostgresException>(async () =>
         {
@@ -262,12 +258,10 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
             Assert.Equal(HttpStatusCode.Unauthorized, failed.StatusCode);
         }
 
-
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(oid: ActorOid));
         var ok = await client.GetAsync("/api/platform-admin/ping");
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
-
 
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", "still-not-a-valid-jwt");
@@ -294,7 +288,6 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
             var failed = await client.GetAsync("/api/platform-admin/ping");
             Assert.Equal(HttpStatusCode.Unauthorized, failed.StatusCode);
         }
-
 
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", "still-not-a-valid-jwt");
@@ -334,7 +327,6 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
             CategoryId = CategoryId,
             Reason = "force unique barcode conflict for atomicity",
         };
-
 
         await using (var scope = _factory.Services.CreateAsyncScope())
         {

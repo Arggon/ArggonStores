@@ -1,10 +1,5 @@
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
 public static class TimezoneCatalog
 {
     public sealed record Option(string Id, string Label);

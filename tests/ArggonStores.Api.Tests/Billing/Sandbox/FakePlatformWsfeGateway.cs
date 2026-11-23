@@ -4,10 +4,6 @@ using ArggonStores.Tests.Fiscal;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-
-
-
-
 public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGateway
 {
     private readonly object _gate = new();
@@ -38,9 +34,6 @@ public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGate
             _lastAuthorized[(NormalizeCuit(issuerCuit), ptoVta, cbteTipo)] = lastNro;
         }
     }
-
-
-
 
     public void ScriptTimeoutThenConsultAdopts(string cae = "12345678901234", DateOnly? caeVto = null)
     {
@@ -86,8 +79,6 @@ public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGate
             RequestCaeCalls++;
             if (request.CondicionIvaReceptorId is not > 0)
             {
-
-
                 return Task.FromResult(new PlatformCaeRequestResult(
                     PlatformCaeOutcome.Rejected,
                     Cae: null,
@@ -111,13 +102,11 @@ public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGate
 
             var outcome = _nextOutcome;
             var observations = _nextObservations;
-
             _nextOutcome = PlatformCaeOutcome.Authorized;
             _nextObservations = null;
 
             if (outcome == PlatformCaeOutcome.Rejected)
             {
-
                 return Task.FromResult(new PlatformCaeRequestResult(
                     PlatformCaeOutcome.Rejected,
                     Cae: null,
@@ -187,7 +176,6 @@ public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGate
     private string NextCae()
     {
         _caeSeq++;
-
         return (_caeSeq + 10000000000000L).ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 

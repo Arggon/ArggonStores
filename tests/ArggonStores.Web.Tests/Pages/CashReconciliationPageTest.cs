@@ -128,9 +128,6 @@ public class CashReconciliationPageTest : BunitContext
     }
 
 
-
-
-
     private static CashShiftSummary MakeShift(int page) => new()
     {
         Id = Guid.NewGuid(),
@@ -253,7 +250,6 @@ public class CashReconciliationPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cierre Página 1", cut.Markup));
 
         cut.Find("nav[data-testid='cash-reconciliation-pagination-mobile'] button:last-child").Click();
-
 
         cut.Render();
         var nav = cut.Find("nav[data-testid='cash-reconciliation-pagination-mobile']");

@@ -49,11 +49,8 @@ public class AuthService : IAuthService
         if (!_passwordHasher.Verify(request.Password, user.PasswordHash))
             return null;
 
-
-
         if (user.StoreId is { } storeId && !await _storeActivityChecker.IsActiveAsync(storeId, cancellationToken))
             return null;
-
 
         if (_billing.SubscriptionsEnabled
             && user.Role == UserRole.Cashier

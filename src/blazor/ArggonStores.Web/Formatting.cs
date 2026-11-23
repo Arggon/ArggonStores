@@ -24,59 +24,11 @@ public static class Formatting
             ? value.ToString("0.###", CultureInfo.InvariantCulture)
             : value.ToString("0", CultureInfo.InvariantCulture);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     public static bool TryParseNumberInput(string? text, out decimal value)
         => decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
 
-
-
-
-
     public static bool TryParseQuantityInput(string? text, out decimal value)
         => TryParseNumberInput(text, out value);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     public static bool TryParseMoneyInput(string? text, out decimal value)
     {
@@ -102,7 +54,6 @@ public static class Formatting
             }
             else if (c is '.' or ',')
             {
-
                 if (separatorSeen)
                 {
                     return false;
@@ -129,47 +80,16 @@ public static class Formatting
             out value);
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
     public static string FormatNumberInput(decimal value)
         => value.ToString("0.############################", CultureInfo.InvariantCulture);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
     public static string FormatTaxRatePercent(decimal fraction)
         => TaxRateSemantics.PercentFromFraction(fraction).ToString("0.###", CultureInfo.InvariantCulture);
-
 
     public const string DefaultCurrencySymbol = "$";
 
     public static string FormatMoney(decimal value)
         => FormatMoney(value, null);
-
-
-
-
-
 
     public static readonly NumberFormatInfo DisplayNumberFormat = CreateDisplayNumberFormat();
 
@@ -181,52 +101,14 @@ public static class Formatting
         return NumberFormatInfo.ReadOnly(nfi);
     }
 
-
-
-
-
-
-
-
     public static string FormatTurnoverRate(decimal value)
         => value.ToString("0.0", DisplayNumberFormat);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     public static string FormatTurnoverChange(decimal change)
         => change.ToString("+0.0;-0.0;0.0", DisplayNumberFormat);
 
-
-
-
-
-
-
-
-
     public static string FormatSharePercent(decimal share)
         => share.ToString("0.0", DisplayNumberFormat);
-
-
-
-
-
-
-
-
 
     public static string FormatCompactUnits(decimal value)
     {
@@ -235,26 +117,8 @@ public static class Formatting
         return value.ToString("0.#", DisplayNumberFormat);
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     public static string FormatSvgNumber(double value)
         => value.ToString(CultureInfo.InvariantCulture);
-
-
-
 
     public static string FormatMoney(decimal value, string? symbol)
         => ArggonStores.Shared.Formatting.MoneyFormat.Format(value, symbol);

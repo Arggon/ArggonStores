@@ -1,61 +1,14 @@
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 lockBehavior: sequential
 parameters:
   - name: migrationsApplied
     displayName: 'Prod migrations already applied by hand (MIGRATIONS_APPLIED=yes)'
     type: boolean
     default: false
-
-
-
-
   - name: migrationDryRun
     displayName: 'Dry run only: list pending prod migrations and run the gates, deploy nothing'
     type: boolean
     default: false
-
-
-
-
-
-
-
-
   - name: apiRevisionRollout
     displayName: 'API rollout: off (new revision gets 100%), labeled (new revision at 0%, label rel, hold) or cutover (shift a held revision of this commit, then the SPA)'
     type: string
@@ -68,10 +21,6 @@ parameters:
     displayName: 'API rollout (labeled only): shift 100% to the new revision after its label smokes pass'
     type: boolean
     default: false
-
-
-
-
   - name: apiPrevBakeMinutes
     displayName: 'API rollout: minutes before the previous revision is deactivated after a shift'
     type: string
@@ -85,37 +34,22 @@ parameters:
     displayName: 'API rollout: security fix, deactivate the previous revision right after the shift'
     type: boolean
     default: false
-
-
-
-
-
   - name: migrateOnly
     displayName: 'Migrate only: gates, apply migrations (to migrationTarget) and verify; no aspire deploy'
     type: boolean
     default: false
-
-
   - name: migrationTarget
     displayName: 'Migration target (migrateOnly only): migration ID, or latest'
     type: string
     default: latest
-
-
   - name: migrationCommandTimeout
     displayName: 'Migration command timeout override (seconds, 0 = none), or default'
     type: string
     default: default
-
-
   - name: releasePrechecksOnly
     displayName: 'Release prechecks only: run release-prechecks.sql as the migrator, then stop (no migrate, no deploy)'
     type: boolean
     default: false
-
-
-
-
   - name: postgresCutover
     displayName: 'ADR-0013 cutover (window only): freeze API + dump/restore prod DB to Chile Central'
     type: boolean
@@ -130,12 +64,6 @@ parameters:
       - 'dayA-post'
       - 'dayB-post'
       - 'dayB-validate'
-
-
-
-
-
-
   - name: validateStage
     displayName: 'Validate stage (dayB-validate only, required there): dayB-preW3 (before W3), dayB-postW3 (after W3, VB1 slot) or dayC-run0 (Day C, before the W3T slot). Wave-release tooling: not queued for the next (0-pending) release.'
     type: string
@@ -147,8 +75,6 @@ parameters:
       - 'dayC-run0'
 
 trigger:
-
-
   batch: true
   branches:
     include: [master, dev]
@@ -159,32 +85,14 @@ pr:
   drafts: false
   autoCancel: true
 
-
-
-
-
-
-
-
-
 pool:
   name: Default
   demands:
   - Agent.Name -equals arggon-pc-2
 
 variables:
-
-
-
-
   CI: "true"
-
-
-
   E2E_TRACE: "0"
-
-
-
   NUGET_PACKAGES: $(Pipeline.Workspace)/.nuget/packages
   PLAYWRIGHT_BROWSERS_PATH: $(Pipeline.Workspace)/ms-playwright
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
@@ -195,14 +103,8 @@ stages:
   - stage: ci
     displayName: CI
     jobs:
-
-
-
     - job: css_bundle
       displayName: css-bundle
-
-
-
       dependsOn: ci
       condition: and(not(canceled()), in(dependencies.ci.result, 'Succeeded', 'SucceededWithIssues', 'Failed'), ne(dependencies.ci.outputs['diff.web'], 'false'))
       timeoutInMinutes: 10
@@ -246,102 +148,46 @@ stages:
       steps:
         - checkout: self
           fetchDepth: 1
-
-
-
-
-
         - bash: scripts/ci/run-merge-harnesses.sh
           displayName: Run the merge harness battery (hermetic; parallel, 4 jobs)
           timeoutInMinutes: 4
 
     - job: pr_result
       displayName: pr-result
-
       condition: and(succeeded(), in(variables['Build.SourceBranch'], 'refs/heads/master', 'refs/heads/dev'), in(variables['Build.Reason'], 'IndividualCI', 'BatchedCI'))
       timeoutInMinutes: 5
       steps:
         - checkout: self
           fetchDepth: 2
-
-
         - bash: ./scripts/ci/reuse-pr-result.sh
           name: match
           displayName: Was this exact tree already tested by a PR build?
           env:
             SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-
-
-
             REUSE_TARGET_BRANCH: $(Build.SourceBranch)
 
     - job: ci
       displayName: ci
-
-
-
-
-
       pool:
         name: Default
         demands:
           - ARGGON_HEAVY -equals true
-
-
           - Agent.Name -equals arggon-pc-2
-
-
-
-
-
-
-
-
-
       dependsOn: pr_result
       condition: and(not(canceled()), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
-
-
-
       timeoutInMinutes: 55
       steps:
-
-
-
-
-
         - checkout: self
           fetchDepth: 0
         - bash: |
             set -euo pipefail
-
-
-
-
-
-
-
-
-
-
-
-
             echo "##vso[task.setvariable variable=web;isOutput=true]true"
             echo "##vso[task.setvariable variable=gate;isOutput=true]true"
             echo "##vso[task.setvariable variable=tests;isOutput=true]true"
             echo "##vso[task.setvariable variable=format;isOutput=true]true"
             trap 'rc=$?; echo "##vso[task.logissue type=error]Path detection failed (rc=$rc): running every step and job; ci will fail at the end."; echo "##vso[task.setvariable variable=DIFF_FAILED]true"; exit 0' ERR
-
-
-
-
-
-
-
             all_paths="$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)"
             printf '%s\n' "$all_paths"
-
-
             head_parents="$(git rev-list --parents -n 1 HEAD | cut -s -d' ' -f2-)"
             verdict="$(./scripts/ci/classify-changes.sh "$(Build.Reason)" "${PR_SOURCE_SHA:-}" "$head_parents" <<<"$all_paths")"
             printf '%s\n' "$verdict"
@@ -349,7 +195,6 @@ stages:
             gate="$(sed -n 's/^gate=//p' <<<"$verdict")"
             tests="$(sed -n 's/^tests=//p' <<<"$verdict")"
             format="$(sed -n 's/^format=//p' <<<"$verdict")"
-
             [ "$web" = false ] || web=true
             [ "$gate" = false ] || gate=true
             [ "$tests" = false ] || tests=true
@@ -361,8 +206,6 @@ stages:
             echo "##vso[task.setvariable variable=gate;isOutput=true]$gate"
             echo "##vso[task.setvariable variable=tests;isOutput=true]$tests"
             echo "##vso[task.setvariable variable=format;isOutput=true]$format"
-
-
             if [ "$(Build.Reason)" = PullRequest ]; then
               echo "##vso[build.addbuildtag]tested-tree-$(git rev-parse 'HEAD^{tree}')"
             fi
@@ -371,32 +214,18 @@ stages:
           env:
             PR_SOURCE_SHA: $(System.PullRequest.SourceCommitId)
         - bash: |
-
-
             if git config --local --get-regexp 'extraheader' >/dev/null; then
               echo "##vso[task.logissue type=error]A credential (extraheader) persisted in .git/config"
               exit 1
             fi
             echo "No extraheader in .git/config after checkout."
           displayName: No credential persisted after checkout
-
-
         - task: NodeTool@0
           inputs:
             versionSpec: 22.x
         - bash: npm install -g "arggon-manager@$ARGGON_VERSION"
           displayName: Install the headless arggon bin (no model, no MCP)
         - bash: |
-
-
-
-
-
-
-
-
-
-
             if [ -f cli/src/cli.ts ] && grep -q '"name":[[:space:]]*"arggon-manager"' package.json; then
               npm ci --ignore-scripts --no-audit --no-fund
               npm run build
@@ -406,24 +235,10 @@ stages:
             fi
           displayName: Bootstrap the tracker (idempotent; never overwrites adopter files)
         - bash: |
-
-
-
-
-
-
             if ! git grep -q --fixed-strings "arggon:generated" -- . 2>/dev/null; then
               echo "no committed arggon seam yet — run 'arggon init' locally and commit the generated docs"
               exit 0
             fi
-
-
-
-
-
-
-
-
             state=""
             for candidate in ArggonManager/.convention.yml tasks/.convention.yml; do
               if git cat-file -e "HEAD:$candidate" 2>/dev/null; then
@@ -436,8 +251,6 @@ stages:
                 | grep -oE 'arggonVersion: "[0-9]+\.[0-9]+\.[0-9]+"' \
                 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' \
                 | sort -V | tail -1)
-
-
               if [ -n "$newest" ] \
                 && [ "$(printf '%s\n%s\n' "$newest" "$ARGGON_VERSION" | sort -V | tail -1)" != "$ARGGON_VERSION" ]; then
                 echo "ARGGON_VERSION ($ARGGON_VERSION) lags the committed arggon seam ($newest):"
@@ -447,9 +260,6 @@ stages:
                 exit 1
               fi
             fi
-
-
-
             if [ -f cli/src/cli.ts ] && grep -q '"name":[[:space:]]*"arggon-manager"' package.json; then
               if [ ! -f dist/cli.js ]; then
                 echo "dist/cli.js is missing: run 'npm ci && npm run build' (the bootstrap step does this)"
@@ -463,13 +273,6 @@ stages:
               generator="arggon-manager@$ARGGON_VERSION"
               remedy="re-run 'arggon init' with arggon-manager@$ARGGON_VERSION and commit the result"
             fi
-
-
-
-
-
-
-
             dirty=$(git status --porcelain -- . ':(exclude)ArggonManager/.convention.yml' ':(exclude)tasks/.convention.yml' ':(exclude).github/workflows/arggon.yml')
             if [ -n "$dirty" ]; then
               echo "the committed arggon seam does not match what $generator generates — $remedy:"
@@ -493,10 +296,6 @@ stages:
             packageType: sdk
             useGlobalJson: true
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
-
-
-
-
         - task: Cache@2
           displayName: Cache NuGet packages (hosted agents only)
           continueOnError: true
@@ -507,7 +306,6 @@ stages:
             path: $(NUGET_PACKAGES)
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
           timeoutInMinutes: 5
-
         - bash: dotnet build ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
           displayName: Build
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
@@ -517,10 +315,6 @@ stages:
             swa_pid=$!
             trap 'kill "$swa_pid" 2>/dev/null || true' EXIT
             ready=0
-
-
-
-
             for _ in $(seq 1 120); do
               if curl -sf -o /dev/null http://localhost:4280/; then ready=1; break; fi
               sleep 1
@@ -549,44 +343,26 @@ stages:
             echo "SWA served headers OK (CSP on /, immutable Cache-Control on /fonts/*)"
           displayName: Assert SWA served headers (CSP, fonts immutable)
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
-
-
-
         - bash: scripts/ci/wait-for-load.sh
           displayName: Wait for host load (self-hosted load guard)
           timeoutInMinutes: 12
           continueOnError: true
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), eq(variables['Agent.IsSelfHosted'], '1'))
-
-
-
         - bash: |
             set -euo pipefail
-
-
             find tests -type d -name TestResults -prune -exec rm -rf {} +
-
-
             trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"
             dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --logger "trx;LogFileName=$trx/api.trx"
             dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --logger "trx;LogFileName=$trx/web.trx"
           displayName: Test
           retryCountOnTaskFailure: 1
-
-
-
           timeoutInMinutes: 20
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
-
-
-
-
         - bash: scripts/ci/cleanup-testcontainers.sh
           displayName: Remove Api.Tests Testcontainers (labeled)
           condition: always()
           env:
             BUILD_BUILDID: $(Build.BuildId)
-
         - task: PublishTestResults@2
           displayName: Publish Api + Web test results (TRX)
           condition: and(succeededOrFailed(), ne(variables['diff.tests'], 'false'))
@@ -606,7 +382,6 @@ stages:
             import sys
             import xml.etree.ElementTree as ET
 
-
             ASSEMBLIES = {
                 "ArggonStores.Domain": 0.70,
                 "ArggonStores.Application": 0.50,
@@ -619,11 +394,6 @@ stages:
             if not reports:
                 print("ERROR: no coverage.cobertura.xml reports found", file=sys.stderr)
                 sys.exit(1)
-
-
-
-
-
 
             totals = {assembly: {"covered": 0, "valid": 0} for assembly in ASSEMBLIES}
             for report in reports:
@@ -658,22 +428,14 @@ stages:
             PY
           displayName: Coverage gate
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
-
-
-
         - bash: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
           displayName: Format
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), eq(variables['diff.format'], 'true'))
-
-
         - bash: |
             echo "##vso[task.logissue type=error]The Changed paths step failed; see its log. Everything ran as a fail-safe, but this build is red until detection works."
             exit 1
           displayName: Path detection failed (fail the job)
           condition: and(not(canceled()), eq(variables['DIFF_FAILED'], 'true'))
-
-
-
         - task: Cache@2
           displayName: Cache Playwright browsers (hosted agents only)
           continueOnError: true
@@ -682,65 +444,40 @@ stages:
             path: $(PLAYWRIGHT_BROWSERS_PATH)
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
           timeoutInMinutes: 5
-
-
-
-
-
-
-
-
         - bash: |
             set -euo pipefail
             verdict="$(./scripts/ci/playwright-chromium-ready.sh tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package/browsers.json "$(PLAYWRIGHT_BROWSERS_PATH)")"
             echo "$verdict"
             if [ "$verdict" = "ready=true" ]; then echo "##vso[task.setvariable variable=PW_HAVE]true"; fi
           displayName: Playwright chromium (exact revision) installed?
-
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), eq(variables['Agent.IsSelfHosted'], '1'))
         - pwsh: tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
           displayName: Install Playwright browsers
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['PW_HAVE'], 'true'))
-
-
         - bash: ./scripts/ci/playwright-chromium-ready.sh --verify-libs tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package/browsers.json "$(PLAYWRIGHT_BROWSERS_PATH)"
           displayName: Chromium shared libraries resolve?
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         - bash: docker pull postgres:18.3
           displayName: Pre-pull Postgres image
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
-
         - bash: scripts/ci/e2e-infra-monitor.sh start "$(Build.ArtifactStagingDirectory)/e2e-traces/infra"
           displayName: Start e2e infra monitor
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
           continueOnError: true
-
-
-
         - bash: scripts/ci/wait-for-load.sh
           displayName: Wait for host load (self-hosted load guard)
-
-
           env:
             LOAD_GUARD_TIMEOUT_SEC: '300'
           timeoutInMinutes: 7
           continueOnError: true
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), eq(variables['Agent.IsSelfHosted'], '1'))
-
         - bash: |
             set -euo pipefail
             find tests -type d -name TestResults -prune -exec rm -rf {} +
             trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"
-
-
-
             trace="$(scripts/ci/e2e-trace-mode.sh "$(Agent.TempDirectory)/e2e-trace-on-retry-$(Build.BuildId)")"
             export E2E_TRACE="$trace"
             echo "E2E tracing: $([ "$trace" = 1 ] && echo 'enabled (retry or E2E_TRACE=1)' || echo 'disabled (first attempt)')"
-
-
-
-
             pw=tests/ArggonStores.E2E.Tests/bin/Debug/net10.0
             RUN_HOST_NETWORK_NAME="e2e-$(Build.BuildId)-$(System.JobAttempt)" scripts/ci/run-host-network.sh bash -c '
               scripts/ci/playwright-chromium-ready.sh --verify-libs "$1/.playwright/package/browsers.json" "$PLAYWRIGHT_BROWSERS_PATH" >/dev/null 2>&1 \
@@ -752,11 +489,9 @@ stages:
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
           env:
             E2E_TRACE_REQUESTED: $(E2E_TRACE)
-
         - bash: docker rm -f "e2e-$(Build.BuildId)-$(System.JobAttempt)" >/dev/null 2>&1 || true
           displayName: Remove e2e host-network sibling
           condition: always()
-
         - task: PublishTestResults@2
           displayName: Publish E2E test results (TRX)
           condition: and(succeededOrFailed(), ne(variables['diff.tests'], 'false'))
@@ -790,37 +525,16 @@ stages:
             artifact: e2e-traces
 
 
-
-
-
-
-
-
-
-
   - stage: deploy
     displayName: Deploy production
     dependsOn: ci
-
-
-
-
-
-
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), eq(variables['Build.Reason'], 'Manual'))
     variables:
       - group: arggonstores-prod
       - name: DEPLOY_DRY_RUN
         value: '0'
-
       - name: ASPIRE_CLI_VERSION
         value: '13.5.0'
-
-
-
-
-
-
       - name: DEPLOY_MIGRATION_COMMAND_TIMEOUT
         value: $[ coalesce(variables['MIGRATION_COMMAND_TIMEOUT'], '900') ]
     jobs:
@@ -828,8 +542,6 @@ stages:
         - deployment: releasePrechecks
           displayName: Release prechecks (read-only)
           environment: production
-
-
           pool:
             vmImage: ubuntu-24.04
           timeoutInMinutes: 20
@@ -870,9 +582,6 @@ stages:
                         command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
                         scripts/deploy/run-release-prechecks.sh --validate-stage '${{ parameters.validateStage }}'
                     env:
-
-
-
                       AZURE_RESOURCE_GROUP: 'ArggonStoresProd'
                       RELEASE_PRECHECKS_PHASE: '${{ parameters.releasePrechecksPhase }}'
                       PG_SERVER: 'postgres-cl-arggonstores'
@@ -910,32 +619,18 @@ stages:
         - deployment: deploy
           displayName: deploy
           environment: production
-
-
-
-
-
           pool:
             vmImage: ubuntu-24.04
           timeoutInMinutes: 55
-
-
-
-
-
           strategy:
             runOnce:
               deploy:
                 steps:
                   - checkout: self
                     fetchDepth: 1
-
-
-
                   - bash: scripts/deploy/check-run-commit.sh
                     name: runCommit
                     displayName: 'Gate: checkout is BUILD_SOURCEVERSION (every prod run)'
-
                   - task: UseDotNet@2
                     inputs:
                       packageType: sdk
@@ -945,8 +640,6 @@ stages:
                       versionSpec: 22.x
                   - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
                     displayName: Install Aspire CLI
-
-
                   - ${{ if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'), ne(parameters.validateStage, 'notSet')) }}:
                     - bash: scripts/deploy/check-run-parameters.sh
                       name: runParameters
@@ -958,20 +651,10 @@ stages:
                         MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
                         MIGRATION_COMMAND_TIMEOUT_OVERRIDE: '${{ parameters.migrationCommandTimeout }}'
                         VALIDATE_STAGE: '${{ parameters.validateStage }}'
-
-
                   - ${{ if and(eq(parameters.migrateOnly, true), or(ne(parameters.apiRevisionRollout, 'off'), eq(parameters.apiTrafficShift, true), ne(parameters.apiPrevBakeMinutes, '10'), eq(parameters.apiSecurityFix, true))) }}:
                     - bash: echo "##vso[task.logissue type=warning]migrateOnly=true ignores apiRevisionRollout, apiTrafficShift, apiPrevBakeMinutes and apiSecurityFix (no aspire deploy, no API revision or traffic change in this run)."
                       name: migrateOnlyRolloutWarning
                       displayName: 'Warn: migrateOnly ignores the API rollout parameters'
-
-
-
-
-
-
-
-
                   - ${{ if eq(parameters.postgresCutover, true) }}:
                     - task: AzureCLI@2
                       name: postgresCutover
@@ -998,17 +681,9 @@ stages:
                       arguments: list
                     env:
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
-
-
                       PG_SERVER: $[variables['PG_SERVER']]
-
-
-
-
                       EXPECTED_PENDING: $(EXPECTED_PENDING)
                       EXPECTED_LAST_APPLIED: $(EXPECTED_LAST_APPLIED)
-
-
                       MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
                   - task: AzureCLI@2
                     name: tableOwners
@@ -1023,8 +698,6 @@ stages:
                     env:
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
                       PG_SERVER: $[variables['PG_SERVER']]
-
-
                   - ${{ if eq(parameters.migrateOnly, true) }}:
                     - task: AzureCLI@2
                       name: migrateOnlyApply
@@ -1048,7 +721,6 @@ stages:
                   - task: AzureCLI@2
                     name: deployProd
                     displayName: Deploy, smoke-test and publish the POS
-
                     ${{ if eq(parameters.migrateOnly, true) }}:
                       condition: false
                     inputs:
@@ -1060,8 +732,6 @@ stages:
                       AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
                       AZURE_LOCATION: $(AZURE_LOCATION)
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
-
-
                       PG_SERVER: $[variables['PG_SERVER']]
                       POSTGRES_EXISTING_SERVER: $[variables['POSTGRES_EXISTING_SERVER']]
                       ADMIN_ROLE: $(ADMIN_ROLE)
@@ -1078,41 +748,22 @@ stages:
                       ${{ else }}:
                         DRY_RUN: $(DEPLOY_DRY_RUN)
                       ASPIRE_CLI_VERSION: $(ASPIRE_CLI_VERSION)
-
-
                       ${{ if eq(parameters.migrationCommandTimeout, 'default') }}:
                         MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)
                       ${{ else }}:
                         MIGRATION_COMMAND_TIMEOUT: '${{ parameters.migrationCommandTimeout }}'
-
-
-
-
                       TAXES_ENABLED: $(TAXES_ENABLED)
-
-
-
-
-
-
                       EMAIL_PROVIDER: $(EMAIL_PROVIDER)
                       EMAIL_ACS_ENDPOINT: $(EMAIL_ACS_ENDPOINT)
                       EMAIL_FROM_ADDRESS: $(EMAIL_FROM_ADDRESS)
                       EMAIL_FROM_DISPLAY_NAME: $(EMAIL_FROM_DISPLAY_NAME)
-
-
                       EMAIL_AZURE_CLIENT_ID: $(AZURE_CLIENT_ID)
                       BILLING_ACUSE_EMAIL_DELIVERY_ENABLED: $(BILLING_ACUSE_EMAIL_DELIVERY_ENABLED)
                       BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED: $(BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED)
-
-
                       API_REVISION_ROLLOUT: '${{ parameters.apiRevisionRollout }}'
                       API_TRAFFIC_SHIFT: '${{ parameters.apiTrafficShift }}'
                       API_PREV_BAKE_MINUTES: '${{ parameters.apiPrevBakeMinutes }}'
                       API_SECURITY_FIX: '${{ parameters.apiSecurityFix }}'
-
-
-
                       ${{ if eq(parameters.migrationsApplied, true) }}:
                         MIGRATIONS_APPLIED: 'yes'
                       ${{ else }}:

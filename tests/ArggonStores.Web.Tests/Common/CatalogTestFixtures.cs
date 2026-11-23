@@ -1,25 +1,7 @@
 namespace ArggonStores.Web.Tests.Common;
 
-
-
-
-
-
-
-
-
 public static class CatalogTestFixtures
 {
-
-
-
-
-
-
-
-
-
-
     public static ProductDto MakeProduct(
         Guid? id = null,
         string name = "Test Product",

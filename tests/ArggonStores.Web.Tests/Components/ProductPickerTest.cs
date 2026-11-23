@@ -5,14 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
 public class ProductPickerTest : BunitContext
 {
     private readonly Mock<IProductService> _productService = new();
@@ -83,9 +75,6 @@ public class ProductPickerTest : BunitContext
     }
 
 
-
-
-
     [Fact]
     public void Shown_RendersDialogSemantics_NamedByTheHeading()
     {
@@ -135,9 +124,6 @@ public class ProductPickerTest : BunitContext
 
         Assert.True(closed);
     }
-
-
-
 
     [Fact]
     public void PanelInteraction_DoesNotClose()

@@ -17,18 +17,10 @@ public sealed class E2EAppHostFixture : IAsyncLifetime
 
     public HttpClient ApiClient => _apiClient ??= App.CreateHttpClient("api");
 
-
-
-
-
     public static TimeSpan StartupTimeout =>
         Environment.GetEnvironmentVariable("CI") is not null
             ? TimeSpan.FromMinutes(5)
             : TimeSpan.FromSeconds(30);
-
-
-
-
 
     public static TimeSpan AssertionTimeout =>
         int.TryParse(Environment.GetEnvironmentVariable("E2E_ASSERTION_TIMEOUT_SECONDS"), out var seconds) && seconds > 0
@@ -48,23 +40,18 @@ public sealed class E2EAppHostFixture : IAsyncLifetime
                 "Parameters:db-seeddata=true",
                 "Parameters:mercadopago-client-id=e2e-test-client-id",
                 "Parameters:mercadopago-client-secret=e2e-test-client-secret",
-                // The MP OAuth callback is the API route (not the POS host): a dummy value is
-                // enough because the suite never runs a real MercadoPago authorization.
+
+
                 "Parameters:mercadopago-redirect-uri=http://localhost:5000/api/stores/settings/mercadopago/oauth/callback",
                 "Parameters:mercadopago-platform-access-token=e2e-test-platform-token",
                 "Parameters:mercadopago-global-fallback=false",
                 "Parameters:mercadopago-webhook-secret=e2e-test-webhook-secret",
-                // No pos-origin here: under the testing builder the AppHost runs as local
-                // development, where the POS origin derives from Parameters:pos-http-port
-                // (default 8080) instead of the deploy-time SWA origin
-                // (bug-pos-dev-port-8080-collision-silently-unhealthy).
+
+
+
+
             ])
             .WaitAsync(StartupTimeout);
-
-
-
-
-
 
         foreach (var resource in appHost.Resources)
         {

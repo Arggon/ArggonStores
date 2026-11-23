@@ -12,13 +12,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
 public class StorefrontServiceOrderCustomerTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -57,7 +50,6 @@ public class StorefrontServiceOrderCustomerTests
             It.Is<Dictionary<string, string>>(headers =>
                 headers.Count == 1 && headers["Authorization"] == "Bearer customer-token"),
             It.IsAny<CancellationToken>()), Times.Once);
-
         api.Verify(a => a.PublicPostAsync<EcommerceOrderDto>(
             It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -109,13 +101,9 @@ public class StorefrontServiceOrderCustomerTests
         Assert.Null(sent.Headers.Authorization);
     }
 
-
-
     private static StorefrontService CreateServiceWithRealApiClient(RecordingHandler handler)
     {
         var http = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-
-
         var authState = Mock.Of<IAuthState>();
         var provider = new ServiceCollection().AddSingleton(authState).BuildServiceProvider();
         var tokenManager = new TokenManager(http, provider, JsonOptions, new FakeCrossTabLock());

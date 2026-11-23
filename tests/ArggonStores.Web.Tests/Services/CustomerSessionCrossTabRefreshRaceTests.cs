@@ -7,31 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class CustomerSessionCrossTabRefreshRaceTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -41,10 +16,6 @@ public class CustomerSessionCrossTabRefreshRaceTests
     [Fact]
     public async Task SimultaneousBootstraps_WithoutCrossTabMutex_SecondTabReplaysTheRotatedCookie()
     {
-
-
-
-
         var handler = new RotatingAccountHandler(parkPosts: true);
         var tabs = CreateTabs(2, handler, FakeCrossTabLock.Mode.Inline, hasHint: true);
 
@@ -69,9 +40,6 @@ public class CustomerSessionCrossTabRefreshRaceTests
     [Fact]
     public async Task SimultaneousBootstraps_WithCrossTabMutex_BothTabsAuthenticateAndTheFamilySurvives()
     {
-
-
-
         var handler = new RotatingAccountHandler(parkPosts: false);
         var tabs = CreateTabs(2, handler, FakeCrossTabLock.Mode.Serializing, hasHint: true);
 
@@ -88,8 +56,6 @@ public class CustomerSessionCrossTabRefreshRaceTests
     [Fact]
     public async Task SimultaneousMidSessionRefreshes_WithoutCrossTabMutex_FamilyRevoked()
     {
-
-
         var handler = new RotatingAccountHandler(parkPosts: true);
         var tabs = CreateTabs(2, handler, FakeCrossTabLock.Mode.Inline, hasHint: true);
         foreach (var tab in tabs)
@@ -118,9 +84,6 @@ public class CustomerSessionCrossTabRefreshRaceTests
     [Fact]
     public async Task SimultaneousMidSessionRefreshes_WithCrossTabMutex_EveryExchangePresentsTheCurrentHead()
     {
-
-
-
         var handler = new RotatingAccountHandler(parkPosts: false);
         var tabs = CreateTabs(2, handler, FakeCrossTabLock.Mode.Serializing, hasHint: true);
         foreach (var tab in tabs)
@@ -136,13 +99,6 @@ public class CustomerSessionCrossTabRefreshRaceTests
         Assert.All(tabs, t => Assert.True(t.IsAuthenticated));
         Assert.Equal(["access-1", "access-2"], tabs.Select(t => t.AccessToken).ToArray());
     }
-
-
-
-
-
-
-
 
     private static List<CustomerSessionState> CreateTabs(
         int tabCount, RotatingAccountHandler handler, FakeCrossTabLock.Mode lockMode, bool hasHint)
@@ -166,18 +122,6 @@ public class CustomerSessionCrossTabRefreshRaceTests
 
     private static CustomerDto AnyCustomer() => new() { Id = Guid.NewGuid(), Email = "jane@test.com", FullName = "Jane" };
 
-
-
-
-
-
-
-
-
-
-
-
-
     private sealed class RotatingAccountHandler : HttpMessageHandler
     {
         private readonly bool _parkPosts;
@@ -189,9 +133,7 @@ public class CustomerSessionCrossTabRefreshRaceTests
 
         public RotatingAccountHandler(bool parkPosts) => _parkPosts = parkPosts;
 
-
         public string? JarSessionCookie { get; private set; } = "head-0";
-
 
         public IReadOnlyList<string?> PresentedCookies
         {
@@ -211,12 +153,6 @@ public class CustomerSessionCrossTabRefreshRaceTests
                 return signal.Task;
             }
         }
-
-
-
-
-
-
 
         public void ProcessArrivedPosts()
         {
@@ -259,8 +195,6 @@ public class CustomerSessionCrossTabRefreshRaceTests
                 TaskCompletionSource[] completed;
                 lock (_gate)
                 {
-
-
                     presented = JarSessionCookie;
                     _presented.Add(presented);
                     reply = new(TaskCreationOptions.RunContinuationsAsynchronously);

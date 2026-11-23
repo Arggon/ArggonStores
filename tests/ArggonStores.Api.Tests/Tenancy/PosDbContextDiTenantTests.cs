@@ -5,12 +5,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Tenancy;
 
-
-
-
-
-
-
 public class PosDbContextDiTenantTests : IClassFixture<PostgreSqlDatabaseFixture<PosDbContextDiTenantTests>>
 {
     private readonly PostgreSqlDatabaseFixture<PosDbContextDiTenantTests> _fixture;

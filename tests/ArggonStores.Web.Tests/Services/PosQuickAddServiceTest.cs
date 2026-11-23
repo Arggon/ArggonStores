@@ -15,9 +15,6 @@ public class PosQuickAddServiceTest
     private readonly Mock<IStockVersionService> _stockVersionService;
     private readonly PosQuickAddService _service;
 
-
-
-
     private string _stockVersion = "v1";
 
     public PosQuickAddServiceTest()
@@ -36,8 +33,6 @@ public class PosQuickAddServiceTest
             _stockVersionService.Object,
             NullLogger<PosQuickAddService>.Instance);
     }
-
-
 
     private static ProductDto MakeProduct(string unitType = "Unit")
         => CatalogTestFixtures.MakeProduct(unitType: unitType, taxRate: 0.21m, stock: 100m);
@@ -128,10 +123,6 @@ public class PosQuickAddServiceTest
         _cartState.Verify(c => c.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()), Times.Never);
     }
 
-
-
-
-
     [Fact]
     public async Task AddByIndexAsync_CartRefusesOutOfStock_RaisesOutOfStockRefused()
     {
@@ -147,12 +138,6 @@ public class PosQuickAddServiceTest
 
         Assert.Equal(1, raised);
     }
-
-
-
-
-
-
 
     [Fact]
     public async Task AddByIndexAsync_RefusedThroughRealCart_RefreshesStaleSnapshot()
@@ -205,8 +190,6 @@ public class PosQuickAddServiceTest
         Assert.Equal(0, raised);
     }
 
-
-
     [Theory]
     [InlineData(0)]
     [InlineData(10)]
@@ -220,8 +203,6 @@ public class PosQuickAddServiceTest
 
         Assert.Equal(0, raised);
     }
-
-
 
     [Fact]
     public async Task AddByIndexAsync_ThrowingListener_DoesNotEscape()
@@ -253,9 +234,6 @@ public class PosQuickAddServiceTest
         _cartState.Verify(c => c.AddItem(second, null, 1), Times.Once);
     }
 
-
-
-
     [Fact]
     public async Task AddByIndexAsync_StockVersionChangedAfterSale_RefetchesTopSelling()
     {
@@ -273,10 +251,6 @@ public class PosQuickAddServiceTest
         _productService.Verify(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
         _cartState.Verify(c => c.AddItem(refetchedList[0], null, 1), Times.Once);
     }
-
-
-
-
 
     [Fact]
     public async Task AddByIndexAsync_RefetchedList_ReplacesStaleCachedDto()
@@ -299,9 +273,6 @@ public class PosQuickAddServiceTest
         _cartState.Verify(c => c.AddItem(replenished, null, 1), Times.Once);
     }
 
-
-
-
     [Fact]
     public async Task AddByIndexAsync_VersionReadFailsAfterFetch_KeepsCachedListAndDoesNotThrow()
     {
@@ -319,9 +290,6 @@ public class PosQuickAddServiceTest
         _productService.Verify(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
-
-
-
     [Fact]
     public async Task AddByIndexAsync_VersionReadFailsBeforeAnyFetch_StillFetchesList()
     {
@@ -337,11 +305,6 @@ public class PosQuickAddServiceTest
         _productService.Verify(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()), Times.Once);
         _cartState.Verify(c => c.AddItem(product, null, 1), Times.Once);
     }
-
-
-
-
-
 
     [Fact]
     public async Task AddByIndexAsync_FetchFailure_NextActivationRetries()
@@ -360,12 +323,6 @@ public class PosQuickAddServiceTest
         _productService.Verify(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
         _cartState.Verify(c => c.AddItem(product, null, 1), Times.Once);
     }
-
-
-
-
-
-
 
     [Fact]
     public async Task AddByIndexAsync_ErrorResultNotCachedAsEmpty_NextActivationRetries()

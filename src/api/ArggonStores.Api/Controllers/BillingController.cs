@@ -11,11 +11,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
-
-
-
-
-
 [ApiController]
 [Route("api/billing")]
 [Authorize(Roles = "Manager")]
@@ -47,7 +42,6 @@ public sealed class BillingController : ControllerBase
         _options = options.Value;
         _time = time;
     }
-
 
     [HttpGet("access")]
     [StoreAccessAllow(StoreAccessAllowKind.StoreMetaRead)]
@@ -103,10 +97,6 @@ public sealed class BillingController : ControllerBase
         return Ok(sub);
     }
 
-
-
-
-
     [HttpPost("resubscribe-stub")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
     public IActionResult ResubscribeStub()
@@ -117,7 +107,6 @@ public sealed class BillingController : ControllerBase
             return Forbid();
         return Ok(new { accepted = true, stub = true });
     }
-
 
     [HttpPost("subscription/baja")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
@@ -135,7 +124,6 @@ public sealed class BillingController : ControllerBase
             Domain.Enums.SubscriptionCancelReasons.Baja,
             body,
             cancellationToken);
-
 
     [HttpPost("subscription/arrepentimiento")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
@@ -161,7 +149,6 @@ public sealed class BillingController : ControllerBase
     {
         if (!_options.SubscriptionsEnabled)
             return NotFound();
-
         if (!_options.SelfServiceCancelEnabled)
             return NotFound();
 
@@ -190,11 +177,6 @@ public sealed class BillingController : ControllerBase
             _ => StatusCode(StatusCodes.Status500InternalServerError),
         };
     }
-
-
-
-
-
     [HttpPost("preapproval/start")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
     [EnableRateLimiting(RateLimitPolicies.BillingPreapproval)]

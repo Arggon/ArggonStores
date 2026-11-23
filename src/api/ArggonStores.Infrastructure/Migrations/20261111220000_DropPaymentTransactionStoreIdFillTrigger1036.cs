@@ -4,46 +4,14 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     public partial class DropPaymentTransactionStoreIdFillTrigger1036 : Migration
     {
-
-
         internal const string FunctionName = AddPaymentTransactionStoreIdFillTrigger1036.FunctionName;
         internal const string TriggerName = AddPaymentTransactionStoreIdFillTrigger1036.TriggerName;
-
 
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-
-
 
             migrationBuilder.Sql(
                 $"""
@@ -52,12 +20,9 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-
-
 
             migrationBuilder.Sql(
                 $$"""
@@ -99,9 +64,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 REVOKE ALL ON FUNCTION public.{{FunctionName}}() FROM PUBLIC;
                 """);
 
-
-
-
             migrationBuilder.Sql(
                 $$"""
                 DO $acl$
@@ -132,9 +94,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END
                 $acl$;
                 """);
-
-
-
 
             migrationBuilder.Sql(
                 $"""

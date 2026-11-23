@@ -5,15 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
-
 public class CommandRegistry
 {
     private readonly ConcurrentDictionary<string, List<IKeyboardCommand>> _bindings = new();
@@ -55,10 +46,6 @@ public class CommandRegistry
     {
         if (!_bindings.TryGetValue(KeyBinding.FromEventArgs(args).ToString(), out var list))
             return false;
-
-
-
-
 
         List<IKeyboardCommand> candidates;
         lock (list)
@@ -102,9 +89,6 @@ public class CommandRegistry
         }
         catch (Exception ex)
         {
-
-
-
             _logger.LogWarning(
                 ex,
                 "Keyboard command {CommandId} ({KeyBinding}) handler failed",

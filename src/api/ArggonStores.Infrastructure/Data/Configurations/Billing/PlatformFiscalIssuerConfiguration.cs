@@ -31,7 +31,6 @@ public sealed class PlatformFiscalIssuerConfiguration : IEntityTypeConfiguration
             .IsUnique()
             .HasDatabaseName("UQ_PlatformFiscalIssuers_Code");
 
-
         entity.HasIndex(i => i.Environment)
             .IsUnique()
             .HasFilter("\"IsActive\" = TRUE")

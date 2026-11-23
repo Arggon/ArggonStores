@@ -3,15 +3,6 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-
-
-
-
-
-
-
-
-
 [Trait("Category", "E2E")]
 public sealed class ManagerNavigationFocusTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -29,9 +20,6 @@ public sealed class ManagerNavigationFocusTests(E2EAppHostFixture fixture) : Pla
     [Fact]
     public async Task HardLoad_ManagerPage_AtMobileViewport_FocusesHeadingWithoutVisibleRing()
     {
-
-
-
         await Page.SetViewportSizeAsync(390, 844);
 
         await HardLoadManagerPageAsync(OrdersPath);
@@ -44,10 +32,6 @@ public sealed class ManagerNavigationFocusTests(E2EAppHostFixture fixture) : Pla
     {
         await ConfigureApiBaseUrlAsync();
         await SignInViaApiAsync();
-
-
-
-
 
         await HardLoadAuthenticatedPageAsync(OrdersPath);
 
@@ -63,9 +47,6 @@ public sealed class ManagerNavigationFocusTests(E2EAppHostFixture fixture) : Pla
         await ConfigureApiBaseUrlAsync();
         await SignInViaApiAsync();
 
-
-
-
         await Page.GetByLabel("Gestión de inventario").ClickAsync();
         await AssertFocusedHeadingAsync("Panel de inventario");
 
@@ -77,22 +58,13 @@ public sealed class ManagerNavigationFocusTests(E2EAppHostFixture fixture) : Pla
     public async Task ClientSideNavigation_ManagerPage_AtMobileViewport_FocusesHeadingWithoutVisibleRing()
     {
         await ConfigureApiBaseUrlAsync();
-
-
         await SignInViaApiAsync();
         await Page.SetViewportSizeAsync(390, 844);
-
-
-
 
         await Page.GetByLabel("Gestión de inventario").ClickAsync();
 
         await AssertFocusedHeadingAsync("Panel de inventario");
     }
-
-
-
-
 
     private async Task HardLoadManagerPageAsync(string path)
     {
@@ -103,8 +75,6 @@ public sealed class ManagerNavigationFocusTests(E2EAppHostFixture fixture) : Pla
     private async Task AssertFocusedHeadingAsync(string expectedHeading)
     {
         var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
-
-
 
         await Page.WaitForFunctionAsync(
             """
@@ -136,8 +106,6 @@ public sealed class ManagerNavigationFocusTests(E2EAppHostFixture fixture) : Pla
         Assert.Equal("H1", state.GetProperty("tagName").GetString());
         Assert.Equal("-1", state.GetProperty("tabindex").GetString());
         Assert.Equal(expectedHeading, state.GetProperty("text").GetString());
-
-
         Assert.Equal("none", state.GetProperty("outlineStyle").GetString());
     }
 }

@@ -12,8 +12,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
-
 public class OrderServicePaymentIdUnitTests
 {
     private static readonly Guid StoreId = Guid.NewGuid();
@@ -101,7 +99,6 @@ public class OrderServicePaymentIdUnitTests
     [Fact]
     public async Task ManualMarkPaid_ThenMpApproval_BindsPreferenceRow_NoDoubleCharge()
     {
-
         var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
         var preference = new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow.AddMinutes(-5), "pref-1", null, DateTime.UtcNow.AddMinutes(-5));
         order.PaymentTransactions.Add(preference);
@@ -118,7 +115,6 @@ public class OrderServicePaymentIdUnitTests
     [Fact]
     public async Task LegacyNumericReferencePaid_ThenNewPaymentId_IsDoubleCharge()
     {
-
         var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
         order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow.AddMinutes(-5), "1000", null, DateTime.UtcNow.AddMinutes(-5)));
         var h = new Harness(order);
@@ -194,7 +190,6 @@ public class OrderServicePaymentIdUnitTests
     }
 
 
-
     private static ArggonStores.Application.Payments.PaymentService RetryPaymentService(EcommerceOrder order, out Mock<IPaymentTransactionRepository> rows)
     {
         rows = new Mock<IPaymentTransactionRepository>();
@@ -252,7 +247,6 @@ public class OrderServicePaymentIdUnitTests
         Assert.Equal("pref-2", approved.ProviderReference);
         Assert.Equal(EcommerceOrderStatus.Paid, order.Status);
         Assert.Equal(OrderAttentionReason.None, order.AttentionReason);
-
         h.Orders.Verify(r => r.AddPaymentTransaction(It.IsAny<PaymentTransaction>()), Times.Never);
     }
 
@@ -271,8 +265,6 @@ public class OrderServicePaymentIdUnitTests
         Assert.Equal(ArggonStores.Application.Payments.PaymentRetryPolicy.InReviewMessage, ex.Message);
         Assert.Equal("pref-1", row.ProviderReference);
     }
-
-
 
     [Fact]
     public async Task Retry_WithPendingOfflineTicket_IsAllowed()
@@ -308,12 +300,9 @@ public class OrderServicePaymentIdUnitTests
     [Fact]
     public async Task WebhookAndReconcile_SamePaymentId_Race_CreatesExactlyOneSale()
     {
-
-
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-1"));
         var h = new Harness(order);
-
 
         var txnLock = new object();
         h.UnitOfWork
@@ -340,7 +329,6 @@ public class OrderServicePaymentIdUnitTests
     [Fact]
     public async Task TwoApprovedPaymentIds_FirstPays_SecondRaisesDoubleCharge_OneSale()
     {
-
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-1"));
         var h = new Harness(order);

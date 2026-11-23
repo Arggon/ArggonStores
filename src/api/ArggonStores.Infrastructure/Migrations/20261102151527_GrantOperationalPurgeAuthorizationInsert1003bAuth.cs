@@ -4,11 +4,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
     public partial class GrantOperationalPurgeAuthorizationInsert1003bAuth : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)

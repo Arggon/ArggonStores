@@ -107,9 +107,6 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
     [Fact]
     public async Task RegisterStore_SelfSignupGateOff_WritesNothing()
     {
-
-
-
         await _fixture.ResetDatabaseAsync();
         using var context = _fixture.CreateContext();
         var stores = await context.Stores.IgnoreQueryFilters().CountAsync();
@@ -279,7 +276,6 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         Assert.Equal("Store.OwnerUsername", result.FirstError.Code);
         Assert.Equal("A user with this username already exists.", result.FirstError.Description);
     }
-
 
 
     [Fact]

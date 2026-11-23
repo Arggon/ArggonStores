@@ -7,18 +7,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
-
-
-
 public class StorefrontCartSyncCoalescingTest : IDisposable
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
@@ -29,16 +17,11 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
     private readonly StorefrontCartState _cart;
     private readonly PublicCartDto _serverCart = new() { Id = Guid.NewGuid() };
 
-
-
     private TaskCompletionSource? _syncGate;
     private bool _syncGateConsumed;
     private readonly TaskCompletionSource _syncStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-
-
     private readonly List<CreateOrUpdateCartRequest> _syncRequests = new();
-
 
     private readonly Dictionary<string, string> _storedPayloads = new();
 
@@ -65,9 +48,6 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
             .ReturnsAsync(_module.Object);
 
         _storefrontService = new Mock<IStorefrontService>();
-
-
-
         _storefrontService
             .Setup(s => s.CreateOrUpdateCartAsync(
                 It.IsAny<CreateOrUpdateCartRequest>(),
@@ -111,8 +91,6 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
 
     private int UpsertCount => _syncRequests.Count;
 
-
-
     [Fact]
     public async Task BareSync_AfterSuccessfulAdd_SkipsRedundantUpsert()
     {
@@ -126,18 +104,6 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
     [Fact]
     public async Task BareSync_WaitsForInFlightMutationSync_ThenSkips()
     {
@@ -146,22 +112,16 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
         await _syncStarted.Task;
         Assert.True(_cart.IsSyncing);
 
-
-
         var submit = _cart.SyncCartWithServer();
 
         _syncGate!.SetResult();
         await add;
         await submit;
 
-
-
         Assert.Equal(1, UpsertCount);
         Assert.False(_cart.SyncPendingForTests);
         Assert.False(_cart.IsSyncing);
     }
-
-
 
     [Fact]
     public async Task FailedSync_KeepsCartUnsynced_BareSyncRetriesRealUpsert()
@@ -193,9 +153,6 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
         Assert.Empty(_cart.LineErrors);
     }
 
-
-
-
     [Fact]
     public async Task StockRejection_SurvivesBareSyncRetry_RejectedAgain()
     {
@@ -220,17 +177,11 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
         Assert.True(_cart.SyncPendingForTests);
     }
 
-
-
-
-
     [Fact]
     public async Task TokenTransitions_LoginArmsOneSync_RenewalArmsNone_LogoutArmsAgain()
     {
-
         await _cart.AddItem(MakeStorefrontProduct());
         Assert.Equal(1, UpsertCount);
-
 
         _cart.SetCustomerToken("customer-token");
         Assert.True(_cart.SyncPendingForTests);
@@ -238,12 +189,10 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
         Assert.Equal(2, UpsertCount);
         Assert.False(_cart.SyncPendingForTests);
 
-
         _cart.SetCustomerToken("renewed-token");
         Assert.False(_cart.SyncPendingForTests);
         await _cart.SyncCartWithServer();
         Assert.Equal(2, UpsertCount);
-
 
         _cart.SetCustomerToken(null);
         Assert.True(_cart.SyncPendingForTests);
@@ -251,10 +200,6 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
         Assert.Equal(3, UpsertCount);
         Assert.False(_cart.SyncPendingForTests);
     }
-
-
-
-
 
     [Theory]
     [InlineData(true)]
@@ -298,9 +243,6 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
         }
     }
 
-
-
-
     [Fact]
     public async Task ClearCartAfterOrder_BareSyncMakesNoServerCall()
     {
@@ -317,8 +259,6 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
             Times.Never);
     }
 
-
-
     [Fact]
     public async Task UpdateQuantity_SyncsOnce_ThenBareSyncSkips()
     {
@@ -334,16 +274,12 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
         Assert.Equal(3m, _syncRequests[^1].Items.Single(i => i.ProductId == product.Id).Quantity);
     }
 
-
-
     [Fact]
     public async Task SecondConflictAdoption_DisarmsTheSync()
     {
         var localProduct = MakeStorefrontProduct(id: Guid.NewGuid());
         await _cart.AddItem(localProduct);
         Assert.Equal(1, UpsertCount);
-
-
 
         _cart.SetCustomerToken("customer-token");
         _storefrontService
@@ -366,7 +302,6 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
 
         await _cart.SyncCartWithServer();
 
-
         var adoptedLine = _cart.Items.Single();
         Assert.Equal("ServerLine", adoptedLine.ProductName);
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
@@ -374,7 +309,6 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
 
         await _cart.SyncCartWithServer();
         Assert.False(_cart.SyncPendingForTests);
-
         _storefrontService.Verify(
             s => s.CreateOrUpdateCartAsCustomerAsync(
                 It.IsAny<CreateOrUpdateCartRequest>(),

@@ -1,12 +1,5 @@
 namespace ArggonStores.Application.Stores;
 
-
-
-
-
-
-
-
 public class ShiftQueryParameters
 {
     public int Page { get; set; } = 1;

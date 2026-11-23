@@ -2,22 +2,8 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Services;
 
-
-
-
-
-
-
-
-
 internal static class GuardedOnChange
 {
-
-
-
-
-
-
     internal static void Invoke(Action? onChange, ILogger logger, string source)
     {
         if (onChange is null)
@@ -31,7 +17,6 @@ internal static class GuardedOnChange
             }
             catch (Exception ex)
             {
-
                 logger.LogDebug(ex, "{Source} OnChange subscriber threw", source);
             }
         }

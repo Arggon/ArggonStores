@@ -2,11 +2,6 @@ using System.Globalization;
 
 namespace ArggonStores.Web.Helpers;
 
-
-
-
-
-
 public static class StorefrontStockLabel
 {
     public static string For(decimal available, string? unitType)

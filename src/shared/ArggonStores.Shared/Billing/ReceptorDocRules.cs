@@ -2,23 +2,6 @@ using ArggonStores.Shared.Store;
 
 namespace ArggonStores.Shared.Billing;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public static class ReceptorDocRules
 {
     public const string Monotributo = "Monotributo";
@@ -31,15 +14,12 @@ public static class ReceptorDocRules
     public const int DocTipoCdi = 87;
     public const int DocTipoDni = 96;
 
-
     public const int DefaultDniMinDigits = 7;
     public const int DefaultDniMaxDigits = 8;
-
 
     public const int MaxDocNroDigits = 11;
 
     public const int NameMaxLength = 200;
-
 
     public static readonly IReadOnlyList<string> KnownKeys =
     [
@@ -52,7 +32,6 @@ public static class ReceptorDocRules
     public static bool IsKnownKey(string? key) =>
         key is not null && KnownKeys.Contains(key, StringComparer.Ordinal);
 
-
     public static string? LabelFor(string? key) => key switch
     {
         Monotributo => "Responsable Monotributo",
@@ -62,10 +41,6 @@ public static class ReceptorDocRules
         _ => null,
     };
 
-
-
-
-
     public static int? DocTipoFor(string? key, int exentoDocTipo) => key switch
     {
         Monotributo or ResponsableInscripto => DocTipoCuit,
@@ -73,7 +48,6 @@ public static class ReceptorDocRules
         ConsumidorFinal => DocTipoDni,
         _ => null,
     };
-
 
     public static string? DocTipoLabel(int? docTipo) => docTipo switch
     {
@@ -87,12 +61,10 @@ public static class ReceptorDocRules
     public static bool IsSupportedDocTipo(int docTipo) =>
         docTipo is DocTipoCuit or DocTipoCuil or DocTipoCdi or DocTipoDni;
 
-
     public static string NormalizeDocNro(string? value) =>
         value is null
             ? string.Empty
             : new string(value.Where(c => c is not ('.' or '-' or ' ')).ToArray());
-
 
     public static bool IsValidDni(string? value, int minDigits, int maxDigits)
     {
@@ -101,10 +73,6 @@ public static class ReceptorDocRules
         if (!digits.All(char.IsAsciiDigit)) return false;
         return digits.Any(c => c != '0');
     }
-
-
-
-
 
     public static bool IsValidDocNro(int docTipo, string? value, int dniMinDigits, int dniMaxDigits) => docTipo switch
     {
@@ -115,11 +83,9 @@ public static class ReceptorDocRules
         _ => false,
     };
 
-
     public static bool IsValidName(string? value) =>
         value is not null && value.Trim().Length is > 0 and <= NameMaxLength;
 }
-
 
 public static class ReceptorProfileErrorFields
 {
@@ -127,7 +93,6 @@ public static class ReceptorProfileErrorFields
     public const string DocNro = "receptor.docNro";
     public const string Name = "receptor.name";
 }
-
 
 public static class ReceptorProfileErrorCodes
 {

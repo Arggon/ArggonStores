@@ -2,7 +2,6 @@ using System.Text.Json;
 
 namespace ArggonStores.Tests.Build;
 
-
 public class MercadoPagoReconcileScheduleTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -65,7 +64,6 @@ public class MercadoPagoReconcileScheduleTests
     [Fact]
     public void MonitoringIaC_DerivesWindowsFromPeriodMinutes_AndHasDoubleChargeAlert()
     {
-
         var text = File.ReadAllText(Path.Combine(RepoRoot, "infra/monitoring/mp-reconcile-alerts.bicep"));
         Assert.Contains("param periodMinutes int = 15", text, StringComparison.Ordinal);
         Assert.Contains("var evaluationFrequencyIso", text, StringComparison.Ordinal);
@@ -73,7 +71,6 @@ public class MercadoPagoReconcileScheduleTests
         Assert.Contains("mp-reconcile-double-charge", text, StringComparison.Ordinal);
         Assert.Contains("raised DoubleCharge", text, StringComparison.Ordinal);
         Assert.Contains("enableDoubleChargeAlert", text, StringComparison.Ordinal);
-
         Assert.Contains("evaluationFrequency: evaluationFrequencyIso", text, StringComparison.Ordinal);
         Assert.Contains("windowSize: heartbeatWindowIso", text, StringComparison.Ordinal);
         Assert.DoesNotContain("evaluationFrequency: 'PT15M'", text, StringComparison.Ordinal);

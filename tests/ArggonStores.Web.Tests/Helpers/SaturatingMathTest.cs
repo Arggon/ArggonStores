@@ -2,14 +2,8 @@ using ArggonStores.Shared.Cart;
 
 namespace ArggonStores.Web.Tests.Helpers;
 
-
-
-
-
-
 public class SaturatingMathTest
 {
-
 
     [Fact]
     public void Add_PositiveValues_Sums()
@@ -43,7 +37,6 @@ public class SaturatingMathTest
     }
 
 
-
     [Fact]
     public void Multiply_PositiveValues_Products()
     {
@@ -68,11 +61,9 @@ public class SaturatingMathTest
     public void Multiply_OppositeSignOverflow_SaturatesAtMinValue()
     {
         Assert.Equal(decimal.MinValue, SaturatingMath.Multiply(decimal.MaxValue, -2m));
-
         Assert.Equal(decimal.MinValue, SaturatingMath.Multiply(decimal.MinValue, 2m));
         Assert.Equal(decimal.MinValue, SaturatingMath.Multiply(decimal.MinValue, decimal.MaxValue));
     }
-
 
 
     [Fact]
@@ -84,7 +75,6 @@ public class SaturatingMathTest
     [Fact]
     public void Sum_MixedSigns_SumsBeforeClamp()
     {
-
         Assert.Equal(5m, SaturatingMath.Sum([-5m, 10m]));
     }
 
@@ -103,15 +93,12 @@ public class SaturatingMathTest
     [Fact]
     public void Sum_TwoMinValues_SaturatesDownwardAndFloorsAtZero()
     {
-
         Assert.Equal(0m, SaturatingMath.Sum([decimal.MinValue, decimal.MinValue]));
     }
 
     [Fact]
     public void Sum_MinValueSaturatedThenPositive_DoesNotLatch()
     {
-
-
         Assert.Equal(0m, SaturatingMath.Sum([decimal.MinValue, decimal.MinValue, 10m]));
     }
 

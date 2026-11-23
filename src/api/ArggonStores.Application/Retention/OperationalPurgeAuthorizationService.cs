@@ -6,11 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Application.Retention;
 
-
-
-
-
-
 public sealed class OperationalPurgeAuthorizationService : IOperationalPurgeAuthorizationService
 {
     private readonly ITenantContext _tenant;
@@ -46,7 +41,6 @@ public sealed class OperationalPurgeAuthorizationService : IOperationalPurgeAuth
         if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 128)
             throw new DomainValidationException("Reason is required and must be ≤128 chars.");
 
-
         using (_tenant.RunAs(storeId, "operational-purge-authorization-mint"))
         {
             return await _unitOfWork.ExecuteInTransactionAsync(async ct =>
@@ -54,8 +48,6 @@ public sealed class OperationalPurgeAuthorizationService : IOperationalPurgeAuth
                 var store = await _purgeRepository.GetStoreAsync(storeId, ct);
                 if (store is null)
                     return null;
-
-
 
                 var minted = await _purgeRepository.MintAuthorizationAsync(
                     storeId,
@@ -67,7 +59,6 @@ public sealed class OperationalPurgeAuthorizationService : IOperationalPurgeAuth
                     actor.AcrsSummary,
                     actor.CorrelationId,
                     ct);
-
 
                 _logger.LogInformation(
                     "Minted operational purge authorization {AuthorizationId} for store {StoreId} audit {AuditId}",

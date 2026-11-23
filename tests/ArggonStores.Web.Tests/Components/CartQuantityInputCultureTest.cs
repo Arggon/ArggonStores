@@ -8,18 +8,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
-
-
 [Collection(nameof(CultureSensitiveCollection))]
 public class CartQuantityInputCultureTest : BunitContext
 {
@@ -40,8 +28,6 @@ public class CartQuantityInputCultureTest : BunitContext
 
     private static void WithCulture(string cultureName, Action body)
         => TestCultureScope.Run(cultureName, body);
-
-
 
 
     [Fact]
@@ -90,7 +76,6 @@ public class CartQuantityInputCultureTest : BunitContext
     }
 
 
-
     [Theory]
     [InlineData("es-AR")]
     [InlineData("en-US")]
@@ -127,7 +112,6 @@ public class CartQuantityInputCultureTest : BunitContext
     public void QuantityInput_OverflowingValue_IsRejectedVisibly()
     {
         var (cut, state) = RenderCart(MakePosItem(qty: 1, stock: 100m));
-
 
         cut.Find("input[type='number']").Change("1e40");
 
@@ -179,8 +163,6 @@ public class CartQuantityInputCultureTest : BunitContext
         cut.Find("input[type='number']").Change("1,5");
         Assert.Single(cut.FindAll("[data-testid='cart-qty-error']"));
 
-
-
         await cut.InvokeAsync(() =>
         {
             tracked.Clear();
@@ -198,13 +180,10 @@ public class CartQuantityInputCultureTest : BunitContext
         cut.Find("input[type='number']").Change("1,5");
         Assert.Single(cut.FindAll("[data-testid='cart-qty-error']"));
 
-
         cut.FindAll("button").First(b => b.TextContent.Trim() == "+").Click();
 
         Assert.Empty(cut.FindAll("[data-testid='cart-qty-error']"));
     }
-
-
 
 
     [Theory]
@@ -235,9 +214,6 @@ public class CartQuantityInputCultureTest : BunitContext
             Assert.Equal("3", cut.Find("input[type='number']").GetAttribute("value"));
         });
     }
-
-
-
 
 
     [Fact]

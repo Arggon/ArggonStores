@@ -1,14 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
 namespace ArggonStores.Web.Tests.Common;
 
 public static class WaitUntil

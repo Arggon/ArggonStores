@@ -86,9 +86,6 @@ public class InventoryCategoryModalTest : BunitContext
     }
 
 
-
-
-
     private static ApiException CodedFailure(HttpStatusCode status, string code, string detail) =>
         new((int)status,
             JsonSerializer.Serialize(new Dictionary<string, object?>
@@ -124,7 +121,6 @@ public class InventoryCategoryModalTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='category-modal-error']")));
         Assert.Contains("Ya existe una categoría con ese nombre", ModalError(cut));
         Assert.DoesNotContain("already exists", cut.Markup, StringComparison.OrdinalIgnoreCase);
-
         Assert.Equal("Frutas", (cut.Find("[data-testid='category-modal-name']") as IElement)!.GetAttribute("value"));
         Assert.False(successFired);
     }
@@ -169,7 +165,6 @@ public class InventoryCategoryModalTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='category-modal-error']")));
         Assert.Contains("productos asignados", ModalError(cut));
         Assert.DoesNotContain("Cannot delete category", cut.Markup, StringComparison.Ordinal);
-
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll($"[data-testid='category-modal-row-{target.Id}']")));
     }
 
@@ -252,12 +247,8 @@ public class InventoryCategoryModalTest : BunitContext
         cut.Find("[data-testid='category-modal-add']").Click();
 
         cut.WaitForAssertion(() => Assert.True(successFired));
-
         Assert.Empty(cut.FindAll("[data-testid='category-modal-error']"));
     }
-
-
-
 
 
     [Fact]

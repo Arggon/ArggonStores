@@ -3,7 +3,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing.Receptor;
 
-
 public sealed record ReceptorConditionOption(
     string Key,
     string Label,
@@ -18,11 +17,6 @@ public sealed record ReceptorConditionCatalogResult(
     public ReceptorConditionOption? Find(string? key) =>
         key is null ? null : Options.FirstOrDefault(o => string.Equals(o.Key, key, StringComparison.Ordinal));
 }
-
-
-
-
-
 
 public interface IReceptorConditionCatalog
 {
@@ -60,7 +54,6 @@ public sealed class ReceptorConditionCatalog : IReceptorConditionCatalog
         {
             if (!ReceptorDocRules.IsKnownKey(key))
                 continue;
-
             var entry = entries.FirstOrDefault(e => string.Equals(e.Key, key, StringComparison.Ordinal));
             if (entry is null || entry.CondicionIvaReceptorId <= 0)
                 continue;

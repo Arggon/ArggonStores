@@ -4,11 +4,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Services;
 
-
-
-
-
-
 public sealed class OperationalPurgeService : BackgroundService
 {
     public const string PlatformSweepReason = "operational-purge-candidate-sweep";

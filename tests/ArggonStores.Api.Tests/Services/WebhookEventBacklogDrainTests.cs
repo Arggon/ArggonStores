@@ -15,15 +15,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
-
-
-
-
 public class WebhookEventBacklogDrainTests : IClassFixture<PostgreSqlDatabaseFixture<WebhookEventBacklogDrainTests>>
 {
     private readonly PostgreSqlDatabaseFixture<WebhookEventBacklogDrainTests> _fixture;
@@ -43,14 +34,11 @@ public class WebhookEventBacklogDrainTests : IClassFixture<PostgreSqlDatabaseFix
             "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"drain-1\"}}",
             DateTime.UtcNow);
 
-
         await using (var seedContext = _fixture.CreateContext())
         {
             seedContext.WebhookEvents.Add(backlogEvent);
             await seedContext.SaveChangesAsync();
         }
-
-
 
         var processor = new PermanentFailureProcessor();
 
@@ -74,12 +62,9 @@ public class WebhookEventBacklogDrainTests : IClassFixture<PostgreSqlDatabaseFix
 
         await service.ProcessPendingBatchAsync(CancellationToken.None);
 
-
         Assert.NotNull(processor.Observed);
         Assert.Equal("drain-1", processor.Observed!.ProviderReference);
         Assert.Equal(WebhookEventStatus.Failed, processor.Observed.Status);
-
-
 
         await using var verificationContext = _fixture.CreateContext();
         var stored = await verificationContext.WebhookEvents

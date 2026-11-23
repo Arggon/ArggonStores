@@ -1,8 +1,5 @@
 namespace ArggonStores.Domain.Enums;
 
-
-
-
 public enum OperationalPurgeStatus
 {
     Pending = 0,

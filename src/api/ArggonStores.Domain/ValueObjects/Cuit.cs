@@ -1,11 +1,5 @@
 namespace ArggonStores.Domain.ValueObjects;
 
-
-
-
-
-
-
 public static class Cuit
 {
     private static readonly int[] Weights = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
@@ -26,7 +20,6 @@ public static class Cuit
         if (check == 10) return false;
         return check == digits[10] - '0';
     }
-
 
     public static string Format(string digits)
         => digits.Length == 11 ? $"{digits[..2]}-{digits[2..10]}-{digits[10]}" : digits;

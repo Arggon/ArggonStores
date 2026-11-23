@@ -4,14 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
     public partial class TieAcceptanceToPublishedDocument : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -38,7 +32,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 principalColumns: new[] { "DocumentType", "Version", "Locale", "Sha256" },
                 onDelete: ReferentialAction.Restrict);
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

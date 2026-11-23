@@ -7,10 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-
-
-
-
 public class PlatformSubscriptionInvoiceStorePostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<PlatformSubscriptionInvoiceStorePostgreSqlTests>>, IAsyncLifetime
 {

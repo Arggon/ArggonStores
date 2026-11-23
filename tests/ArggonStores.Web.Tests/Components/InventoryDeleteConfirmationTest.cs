@@ -6,8 +6,6 @@ public class InventoryDeleteConfirmationTest : BunitContext
 {
     public InventoryDeleteConfirmationTest()
     {
-
-
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
@@ -64,11 +62,6 @@ public class InventoryDeleteConfirmationTest : BunitContext
 
         Assert.True(closed);
     }
-
-
-
-
-
 
 
     [Fact]

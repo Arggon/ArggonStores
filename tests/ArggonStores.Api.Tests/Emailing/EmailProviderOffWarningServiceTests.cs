@@ -57,8 +57,6 @@ public class EmailProviderOffWarningServiceTests
     [Fact]
     public async Task StartAsync_LogInProduction_DoesNotWarn()
     {
-
-
         var logger = new ListLogger<EmailProviderOffWarningService>();
         var svc = new EmailProviderOffWarningService(
             Options.Create(new EmailOptions

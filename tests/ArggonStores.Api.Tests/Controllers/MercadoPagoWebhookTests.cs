@@ -122,8 +122,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-
-
     [Fact]
     public async Task Webhook_WithValidSignature_WithoutSignedDataId_Returns403AndStoresNothing()
     {
@@ -145,7 +143,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     [Fact]
     public async Task Webhook_ReplayedSignatureWithDifferentBodyPaymentId_Returns403AndStoresNothing()
     {
-
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"99999\"}}";
         var (ts, signature) = ComputeSignature(body, dataId: "54321");
 
@@ -160,8 +157,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         await using var context = _fixture.CreateContext();
         Assert.Equal(0, await context.WebhookEvents.CountAsync());
     }
-
-
 
     [Theory]
     [InlineData(-24 * 60 - 10)]
@@ -236,9 +231,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(0, await context.WebhookEvents.CountAsync());
     }
 
-
-
-
     [Fact]
     public async Task Processor_TwoConcurrentApprovedPaymentsForSameOrder_CreateOneSaleAndOneDeduction()
     {
@@ -251,8 +243,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         }
 
         var results = await Task.WhenAll(ProcessAsync("54321"), ProcessAsync("54322"));
-
-
 
         Assert.Contains(results, r => r.Succeeded);
         foreach (var retry in results.Where(r => !r.Succeeded))
@@ -271,7 +261,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         var inventory = await context.StoreInventories.SingleAsync(i => i.StoreId == StoreId && i.ProductId == ProductId);
         Assert.Equal(99m, inventory.Stock);
     }
-
 
     [Fact]
     public async Task ManualPaidAndWebhookPaidConcurrently_CreateOneSaleAndOneDeduction()
@@ -294,7 +283,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             catch (Exception ex) when (ex is ArggonStores.Domain.Exceptions.OrderConcurrencyException
                                            or ArggonStores.Domain.Exceptions.InvalidStatusException)
             {
-
             }
         }
 
@@ -306,16 +294,11 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(99m, inventory.Stock);
     }
 
-
-
-
-
     private async Task ReserveSeededOrderAsync()
     {
         await using var context = _fixture.CreateContext();
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"UPDATE \"EcommerceOrders\" SET \"StockReserved\" = TRUE WHERE \"Id\" = {OrderId}");
-
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"UPDATE \"StoreInventories\" SET \"Stock\" = 99 WHERE \"StoreId\" = {StoreId} AND \"ProductId\" = {ProductId}");
     }
@@ -347,7 +330,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         await ReserveSeededOrderAsync();
 
         Assert.True((await ProcessEventAsync("54321")).Succeeded);
-
         Assert.True((await ProcessEventAsync("54322")).Succeeded);
 
         await AssertPaidOnceWithReservationConsumedAsync();
@@ -384,7 +366,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             catch (Exception ex) when (ex is ArggonStores.Domain.Exceptions.InvalidStatusException
                                            or ArggonStores.Domain.Exceptions.OrderConcurrencyException)
             {
-
             }
         }
 
@@ -397,8 +378,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
 
         await AssertPaidOnceWithReservationConsumedAsync();
     }
-
-
 
     private MercadoPagoWebhookTestFactory CancelBeforeLockFactory() =>
         new(_fixture.ConnectionString, cancelBeforeLock: true);
@@ -435,7 +414,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
 
         var result = await ProcessUnderStoreAsync(scope.ServiceProvider, webhookEvent);
 
-
         Assert.True(result.Succeeded);
         Assert.Equal(WebhookEventStatus.Processed, webhookEvent.Status);
         await AssertStillCancelledNoSaleStockUnchangedAsync();
@@ -448,10 +426,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(OrderAttentionReason.RefundRequired, order.AttentionReason);
         Assert.NotNull(order.AttentionRaisedAt);
     }
-
-
-
-
 
     private async Task<WebhookEvent> ClaimPersistedEventAsync(IServiceProvider services, string paymentId)
     {
@@ -509,15 +483,11 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
 
         await AssertStillCancelledNoSaleStockUnchangedAsync();
 
-
         using var claimScope = factory.Services.CreateScope();
         var repository = claimScope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
         var reclaimed = await repository.ClaimPendingAsync(10, DateTime.UtcNow.AddMinutes(10), TimeSpan.FromMinutes(5));
         Assert.DoesNotContain(reclaimed, e => e.Id == eventId);
     }
-
-
-
 
     [Fact]
     public async Task CancelAndManualMarkPaidConcurrently_EndStateIsConsistent()
@@ -584,9 +554,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             }
         }
     }
-
-
-
 
     [Fact]
     public async Task Processor_EventFromAnotherStore_DoesNotPayOrder()
@@ -742,7 +709,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     {
         const string paymentReference = "889900";
 
-
         var bodyA = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"889900\"}}";
         var (tsA, signatureA) = ComputeSignature(bodyA, dataId: paymentReference, secret: TestWebhookSecret);
 
@@ -754,7 +720,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         var responseA = await _client.SendAsync(requestA);
         Assert.Equal(HttpStatusCode.OK, responseA.StatusCode);
 
-
         var bodyB = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"889900\"}}";
         var (tsB, signatureB) = ComputeSignature(bodyB, dataId: paymentReference, secret: StoreBWebhookSecret);
 
@@ -765,8 +730,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
 
         var responseB = await _client.SendAsync(requestB);
         Assert.Equal(HttpStatusCode.OK, responseB.StatusCode);
-
-
 
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
@@ -863,8 +826,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         ArggonStores.Domain.Webhooks.WebhookRequeueResult result,
         Microsoft.Extensions.Logging.LogLevel expectedLevel)
     {
-
-
         var resolver = new Mock<IStoreMercadoPagoResolver>();
         resolver.Setup(r => r.ResolveAsync(StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new StoreMercadoPagoCredentials
@@ -933,8 +894,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
 
     private async Task SeedStoreCredentialsAsync()
     {
-
-
         await using var context = _fixture.CreateContext();
         using var scope = _factory.Services.CreateScope();
         var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
@@ -1008,10 +967,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
 
 
 
-
-
-
-
     private static async Task<ArggonStores.Shared.Products.EcommerceOrderDto> UpdateStatusUnderStoreAsync(
         IServiceProvider services,
         Guid orderId,
@@ -1050,8 +1005,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             MercadoPago.Http.IRetryStrategy retryStrategy,
             CancellationToken cancellationToken)
         {
-
-
             var requestedId = request.Url?.Split('?')[0].TrimEnd('/').Split('/').LastOrDefault();
             var body = long.TryParse(requestedId, out _)
                 ? content.Replace("\"id\":54321", $"\"id\":{requestedId}", StringComparison.Ordinal)
@@ -1101,10 +1054,6 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             });
         }
     }
-
-
-
-
 
     private sealed class CancelBeforeLockOrderRepository(PosDbContext context, string connectionString)
         : ArggonStores.Infrastructure.Repositories.OrderRepository(context)

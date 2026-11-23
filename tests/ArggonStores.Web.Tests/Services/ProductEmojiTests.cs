@@ -7,7 +7,6 @@ public class ProductEmojiTests
     [Fact]
     public void NameMatch_WinsOverCategory()
     {
-
         var emoji = ProductEmoji.GetEmoji("Manzana Roja", "Limpieza");
 
         Assert.Equal("🍎", emoji);
@@ -16,7 +15,6 @@ public class ProductEmojiTests
     [Fact]
     public void CategoryOnlyMatch_FallsBackToCategoryEmoji()
     {
-
         var emoji = ProductEmoji.GetEmoji("Mila Especial", "Carnicería");
 
         Assert.Equal("🥩", emoji);
@@ -41,8 +39,6 @@ public class ProductEmojiTests
     [Fact]
     public void CartItem_WithoutNameMatch_UsesCategoryFallback()
     {
-
-
         var emoji = ProductEmoji.GetEmoji("Yerba Organica Especial", "Almacén");
 
         Assert.Equal("🛒", emoji);
@@ -89,7 +85,6 @@ public class ProductEmojiTests
     }
 
 
-
     [Theory]
     [InlineData("Panceta Ahumada", "Carnicería", "🥩")]
     [InlineData("Panela Integral", null, "🛒")]
@@ -125,12 +120,10 @@ public class ProductEmojiTests
     [Fact]
     public void Category_WithSurroundingWhitespace_IsTrimmedBeforeFallback()
     {
-
         var emoji = ProductEmoji.GetEmoji("Desinfectante Multiuso", "  Limpieza  ");
 
         Assert.Equal("🧴", emoji);
     }
-
 
 
     [Theory]
@@ -150,7 +143,6 @@ public class ProductEmojiTests
 
         Assert.Equal(expected, emoji);
     }
-
 
 
     public static TheoryData<string, string> EveryNameKeyword()
@@ -218,7 +210,6 @@ public class ProductEmojiTests
 
         Assert.Equal(expected, emoji);
     }
-
 
 
     [Fact]

@@ -5,24 +5,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
-
-
-
-
-
-
-
-
-
-
-
     public partial class AddRetentionSchema1003a : Migration
     {
         private const string LegalHoldIndex = "IX_Stores_LegalHold";
         private const string PurgeEligibilityIndex = "IX_StoreSubscriptions_PurgeEligibility";
         private const long AdvisoryLockKey = 7591003;
-
 
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -218,7 +205,6 @@ namespace ArggonStores.Infrastructure.Migrations
                         onDelete: ReferentialAction.Restrict);
                 });
 
-
             migrationBuilder.CreateIndex(
                 name: "IX_FiscalArchiveBillingCharges_StoreId_RetainUntil",
                 table: "FiscalArchiveBillingCharges",
@@ -309,7 +295,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
 
-
             CreateIndexConcurrently(
                 migrationBuilder,
                 LegalHoldIndex,
@@ -320,7 +305,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 PurgeEligibilityIndex,
                 """CREATE INDEX CONCURRENTLY IF NOT EXISTS "IX_StoreSubscriptions_PurgeEligibility" ON "StoreSubscriptions" ("SuspendedSince") WHERE "Status" = 5;""");
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

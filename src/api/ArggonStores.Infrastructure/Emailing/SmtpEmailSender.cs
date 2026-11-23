@@ -5,11 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Emailing;
 
-
-
-
-
-
 public sealed class SmtpEmailSender(
     IOptions<EmailOptions> options,
     ISmtpClientFactory smtpClientFactory,
@@ -47,15 +42,9 @@ public sealed class SmtpEmailSender(
                 "SMTP email failed for To={To} MessageType={MessageType}",
                 EmailLogRedaction.MaskEmail(message.To),
                 EmailLogRedaction.MessageTypeOrUnspecified(message.MessageType));
-
             return EmailSendResult.Fail("SMTP send failed.");
         }
     }
-
-
-
-
-
 
     internal static MailMessage BuildMailMessage(EmailMessage message, string fromAddress, string? fromDisplayName)
     {

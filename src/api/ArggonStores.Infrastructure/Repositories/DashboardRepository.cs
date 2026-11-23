@@ -15,9 +15,6 @@ public class DashboardRepository : IDashboardRepository
         _context = context;
     }
 
-
-
-
     public async Task<DashboardStatsQueryResult> GetDashboardStatsAsync(Guid? storeId, DashboardTurnoverPeriodsUtc turnoverPeriods, CancellationToken cancellationToken = default)
     {
         IQueryable<StoreInventory> inventoryQuery = _context.StoreInventories.AsNoTracking();

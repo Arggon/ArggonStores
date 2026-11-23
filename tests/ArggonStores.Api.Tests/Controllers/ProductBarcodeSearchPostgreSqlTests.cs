@@ -12,12 +12,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class ProductBarcodeSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<ProductBarcodeSearchPostgreSqlTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<ProductBarcodeSearchPostgreSqlTests> _fixture;
@@ -58,11 +52,9 @@ public class ProductBarcodeSearchPostgreSqlTests : IClassFixture<PostgreSqlDatab
     }
 
 
-
     [Fact]
     public async Task GetProducts_SearchByBarcode_ReturnsMatchingProduct()
     {
-
         var response = await _cashierClient.GetAsync("/api/products?search=TEST-BARCODE");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -72,11 +64,9 @@ public class ProductBarcodeSearchPostgreSqlTests : IClassFixture<PostgreSqlDatab
 
         Assert.NotNull(result);
         Assert.NotEmpty(result.Items);
-
         Assert.Contains(result.Items, p =>
             p.Barcode.Contains("TEST-BARCODE", StringComparison.OrdinalIgnoreCase));
     }
-
 
 
     private static string GenerateTestToken(Guid userId, string role, Guid? storeId = null, string? fullName = null)

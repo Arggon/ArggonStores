@@ -10,14 +10,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
-
-
-
-
-
-
-
-
 [ApiController]
 [Route("api/storefront/withdrawal-requests")]
 public class WithdrawalController : ControllerBase
@@ -33,7 +25,6 @@ public class WithdrawalController : ControllerBase
 
     private bool Enabled => _options.WithdrawalRequestsEnabled;
 
-
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     [HttpPost]
@@ -46,7 +37,6 @@ public class WithdrawalController : ControllerBase
         return result.IsError ? MapError(result.FirstError) : Ok(result.Value);
     }
 
-
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     [HttpGet("{orderId:guid}")]
@@ -58,7 +48,6 @@ public class WithdrawalController : ControllerBase
         var result = await _withdrawalService.GetPublicStatusAsync(orderId, claimCode ?? string.Empty, cancellationToken);
         return result.IsError ? MapError(result.FirstError) : Ok(result.Value);
     }
-
 
     [Authorize(Roles = "Manager,Cashier")]
     [HttpGet("merchant")]
@@ -101,10 +90,6 @@ public class WithdrawalController : ControllerBase
         var result = await _withdrawalService.RejectAsync(storeId, id, request, cancellationToken);
         return result.IsError ? MapError(result.FirstError) : Ok(result.Value);
     }
-
-
-
-
 
     [Authorize(Roles = "Manager,Cashier")]
     [HttpPost("merchant/{id:guid}/refunded")]

@@ -2,12 +2,6 @@ using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Domain.Entities;
 
-
-
-
-
-
-
 public sealed class FiscalArchiveMpPayment
 {
     private FiscalArchiveMpPayment()

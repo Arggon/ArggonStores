@@ -16,8 +16,6 @@ public sealed class MonotributoArtCalendarTests
     [Fact]
     public void Rolling12MonthWindow_AnniversaryDay_ExcludesPriorYearSameDay()
     {
-
-
         var eval = new DateOnly(2026, 11, 9);
         var (from, to) = MonotributoArtCalendar.Rolling12MonthWindow(eval);
         Assert.True(new DateOnly(2025, 11, 9) < from);

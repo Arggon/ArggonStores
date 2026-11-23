@@ -3,16 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
 [Collection(nameof(CultureSensitiveCollection))]
 public class OpenShiftModalCultureTest : BunitContext
 {
@@ -83,8 +73,6 @@ public class OpenShiftModalCultureTest : BunitContext
         {
             var cut = RenderAndShow();
 
-
-
             cut.Find("input[type='number']").Input("1,5");
             Submit(cut);
 
@@ -93,8 +81,6 @@ public class OpenShiftModalCultureTest : BunitContext
             var input = cut.Find("input[type='number']");
             Assert.Equal("true", input.GetAttribute("aria-invalid"));
             Assert.Contains("monto válido", cut.Find("[data-testid='open-shift-amount-error']").TextContent);
-
-
             var error = cut.Find("[data-testid='open-shift-amount-error']");
             Assert.Equal("alert", error.GetAttribute("role"));
             Assert.Equal(input.GetAttribute("aria-describedby"), error.GetAttribute("id"));

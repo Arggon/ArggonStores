@@ -1,13 +1,7 @@
 namespace ArggonStores.Application.Orders;
 
-
 public interface IMercadoPagoOrderReconciler
 {
-
-
-
-
-
     Task<MercadoPagoOrderReconcileStoreResult> ReconcileStoreAsync(
         Guid storeId,
         ReconcileOptions options,

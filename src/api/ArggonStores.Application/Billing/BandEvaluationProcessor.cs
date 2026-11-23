@@ -8,12 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing;
 
-
-
-
-
-
-
 public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
 {
     private static readonly Meter Meter = new("ArggonStores.Billing.BandEvaluation");
@@ -47,7 +41,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
     private readonly TimeProvider _time;
     private readonly ILogger<BandEvaluationProcessor> _logger;
 
-
     private decimal? _testVolumeOverrideArs;
 
     public BandEvaluationProcessor(
@@ -73,7 +66,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         _time = time;
         _logger = logger;
     }
-
 
     internal void SetTestVolumeOverrideArs(decimal? volumeOverrideArs) =>
         _testVolumeOverrideArs = volumeOverrideArs;
@@ -114,7 +106,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                 if (_testVolumeOverrideArs is { } forced)
                 {
                     var window = BandGmvMath.ResolveArtWindow(nowUtc, _options.GmvWindowDays);
-
                     snap = new StoreVolumeSnapshot(
                         Gmv90Ars: forced,
                         Gmv30DayEquivalentArs: forced,
@@ -134,14 +125,12 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                 var chargeMatched = rawMatched;
                 if (rawMatched is { IsSelfServe: false })
                 {
-
                     chargeMatched = published
                         .Where(p => p.IsPublished && p.IsSelfServe)
                         .OrderByDescending(p => p.VolumeMinArs)
                         .FirstOrDefault()
                         ?? rawMatched;
                 }
-
 
                 var priorSuggestedPlanId = sub.SuggestedPlanId;
 
@@ -157,17 +146,10 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                 if (volumeEvt is not null)
                     await _subscriptions.AddEventAsync(volumeEvt, ct);
 
-
-
-
-
                 if (rawMatched is { IsSelfServe: false } matchedEnterprise
                     && priorSuggestedPlanId != matchedEnterprise.Id)
                 {
                     B4Clamped.Add(1);
-
-
-
                     var chargePlanId = (chargeMatched ?? matchedEnterprise).Id;
                     await _subscriptions.AddEventAsync(
                         StoreSubscriptionEvent.Create(
@@ -180,9 +162,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                             payloadDigest:
                             $"matched={matchedEnterprise.Id};charge={chargePlanId};gmv30={snap.Gmv30DayEquivalentArs:F2}"),
                         ct);
-
-
-
 
                     var enterpriseFloor = matchedEnterprise.VolumeMinArs;
                     EnterpriseThresholdCrossed.Add(1);
@@ -209,7 +188,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                     await _unitOfWork.SaveChangesAsync(ct);
                     return null;
                 }
-
 
                 var historyOk = snap.DaysCovered >= _options.GmvWindowDays;
 
@@ -258,7 +236,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                 }
                 else if (!historyOk && sub.BandDowngradeStreak > 0)
                 {
-
                     sub.ResetDowngradeStreak(nowUtc);
                 }
 
@@ -331,10 +308,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         _accessCache.Invalidate(storeId);
     }
 
-
-
-
-
     internal static DateTime ResolveUpgradeEffectiveAt(
         StoreSubscription sub,
         DateTime noticeSentAtUtc,
@@ -344,9 +317,7 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         if (sub.CurrentPeriodEnd is not { } periodEnd)
             return floor;
 
-
         var candidate = periodEnd;
-
         for (var i = 0; i < 24 && candidate < floor; i++)
             candidate = candidate.AddMonths(1);
         return candidate < floor ? floor : candidate;
@@ -436,7 +407,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
             }
             catch (PlatformMercadoPagoRequestException)
             {
-
                 _logger.LogWarning(
                     "MP amount reconcile permanent fault for store {StoreId}; aborting retries",
                     storeId);
@@ -458,7 +428,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                     return;
                 }
 
-
                 var delayMs = ex.RateLimited
                     ? 500 * attempt * attempt
                     : 200 * attempt;
@@ -467,10 +436,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
             catch (Exception ex) when (ex is not OperationCanceledException
                 && !cancellationToken.IsCancellationRequested)
             {
-
-
-
-
                 _logger.LogWarning(
                     "MP amount reconcile unclassified fault for store {StoreId}; aborting without retry",
                     storeId);
@@ -534,7 +499,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         bool isReconcile,
         CancellationToken cancellationToken)
     {
-
         PlatformPreapprovalSnapshot? remote;
         try
         {
@@ -561,7 +525,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         if (!TryValidatePreapprovalBind(storeId, preapprovalId, expectedExternalReference, remote, out _))
             return;
 
-
         Guid livePlanId = toPlanId;
         decimal liveAmount = amountArs;
         string livePreapproval = preapprovalId;
@@ -579,7 +542,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                 return 0;
             if (!BandGmvMath.AmountsMatch(plan.AmountArs, amountArs) && isReconcile)
             {
-
                 return 0;
             }
 
@@ -613,7 +575,6 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
             var sub = await _subscriptions.GetTrackedByStoreIdAsync(storeId, ct);
             if (sub is null)
                 return 0;
-
             if (!string.Equals(sub.MpPreapprovalId, livePreapproval, StringComparison.Ordinal))
                 return 0;
             var plan = await _plans.GetByIdAsync(sub.PlanId, ct);

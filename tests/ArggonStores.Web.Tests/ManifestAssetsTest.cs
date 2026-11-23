@@ -4,13 +4,6 @@ using System.Text.Json;
 
 namespace ArggonStores.Web.Tests;
 
-
-
-
-
-
-
-
 public class ManifestAssetsTest
 {
     private static string LoadWebRoot()
@@ -34,7 +27,6 @@ public class ManifestAssetsTest
         using var doc = JsonDocument.Parse(File.ReadAllText(path));
         return doc.RootElement.Clone();
     }
-
 
     private static string Resolve(string webRoot, string src)
     {
@@ -91,7 +83,6 @@ public class ManifestAssetsTest
                 File.Exists(path),
                 $"manifest.json declares icon '{src}' but the file is missing at {path} " +
                 "(the SWA fallback would serve index.html as text/html)");
-
 
             var type = icon.GetProperty("type").GetString();
             if (type == "image/png")

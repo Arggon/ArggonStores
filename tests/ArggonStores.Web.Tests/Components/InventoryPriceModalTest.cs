@@ -21,8 +21,6 @@ public class InventoryPriceModalTest : BunitContext
         Services.AddSingleton(_authState.Object);
     }
 
-
-
     private static ProductDto MakeProduct(decimal price = 15.50m)
         => CatalogTestFixtures.MakeProduct(name: "Naranjas", price: price, barcode: "789012", stock: 20m);
 
@@ -93,11 +91,6 @@ public class InventoryPriceModalTest : BunitContext
             .Add(c => c.IsOpen, true)
             .Add(c => c.Product, product));
 
-
-
-
-
-
         cut.Find("input[type='number']").Input("1,5");
         cut.FindAll("button").First(b => b.TextContent.Contains("Guardar")).Click();
 
@@ -112,9 +105,6 @@ public class InventoryPriceModalTest : BunitContext
         Assert.Contains("precio válido", error.TextContent);
         Assert.Equal(input.GetAttribute("aria-describedby"), error.GetAttribute("id"));
     }
-
-
-
 
 
     [Fact]

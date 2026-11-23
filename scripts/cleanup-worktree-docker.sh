@@ -1,8 +1,5 @@
 #!/bin/bash
 
-
-
-
 set -e
 
 RED='\033[0;31m'
@@ -11,7 +8,6 @@ NC='\033[0m'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
-
 
 if [ -n "$1" ]; then
     WORKTREE_SLUG=$(echo "$1" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g' | sed 's/-\+/-/g' | sed 's/^-\+//;s/-\+$//')
@@ -25,7 +21,6 @@ PROJECT_NAME="arggonstores-$WORKTREE_SLUG"
 echo "Cleaning up Docker resources for worktree: $WORKTREE_SLUG"
 echo "Project name: $PROJECT_NAME"
 
-
 if docker compose -p "$PROJECT_NAME" ps -q 2>/dev/null | grep -q .; then
     echo "Stopping and removing containers..."
     docker compose -p "$PROJECT_NAME" down -v --remove-orphans
@@ -33,8 +28,6 @@ if docker compose -p "$PROJECT_NAME" ps -q 2>/dev/null | grep -q .; then
 else
     echo "No running containers found for this worktree."
 fi
-
-
 
 
 echo ""

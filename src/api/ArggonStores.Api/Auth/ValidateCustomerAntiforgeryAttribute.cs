@@ -4,13 +4,6 @@ using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace ArggonStores.Api.Auth;
 
-
-
-
-
-
-
-
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
 public sealed class ValidateCustomerAntiforgeryAttribute : Attribute, IAsyncAuthorizationFilter
 {

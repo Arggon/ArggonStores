@@ -10,13 +10,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
-
 public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderAttentionHistoryPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("78300000-0000-0000-0000-000000000001");
@@ -41,8 +34,6 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
         var now = DateTime.UtcNow;
         context.Stores.Add(new Store(StoreId, "Attention Store", "1 Flag St", null, null, null, null, null, null, "history-783", now));
         context.Stores.Add(new Store(OtherStoreId, "Other Store", "2 Flag St", null, null, null, null, null, null, "history-783-b", now));
-
-
         context.Users.Add(new User
         {
             Id = ManagerUserId,
@@ -86,11 +77,9 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
         {
             await scope.ServiceProvider.GetRequiredService<IOrderService>()
                 .ResolveAttentionAsync(orderId, StoreId, ManagerUserId, OrderAttentionReason.RefundRequired, raisedAt);
-
             await scope.ServiceProvider.GetRequiredService<IOrderService>()
                 .ResolveAttentionAsync(orderId, StoreId, ManagerUserId, OrderAttentionReason.RefundRequired, raisedAt);
         }
-
 
         await LateApproveAsync(orderId, "7832");
 
@@ -115,7 +104,6 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
         var service = readScope.ServiceProvider.GetRequiredService<IOrderService>();
         var admin = await service.GetAttentionHistoryAsync(orderId, StoreId, includeAdminFields: true);
         Assert.NotNull(admin);
-
         Assert.Equal(new[] { "Raised", "Resolved", "Raised" }, admin.Select(e => e.Event));
         Assert.Equal(new[] { "7832", null, "7831" }, admin.Select(e => e.PaymentId));
         Assert.Equal(ManagerUserId, admin[1].ResolvedByUserId);
@@ -134,7 +122,6 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
     [Fact]
     public async Task Read_MoreThanLimitRows_ReturnsLatestLimit_NewestFirst()
     {
-
         var orderId = await SeedOrderAsync(StoreId);
         var total = OrderService.AttentionHistoryLimit + 5;
         var start = DateTime.UtcNow.AddHours(-1);
@@ -257,7 +244,6 @@ public class OrderAttentionHistoryPostgreSqlTests : IClassFixture<PostgreSqlData
             }
             catch (PaymentAfterCancellationException)
             {
-
                 return;
             }
             catch (OrderConcurrencyException) when (attempt < 3)

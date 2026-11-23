@@ -5,13 +5,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
-
-
-
-
 public class StorefrontCartEditingTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -38,8 +31,6 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void WeightLine_PlusButton_StepsTenthKilo()
     {
-
-
         var item = MakeItem(quantity: 0.5m, stock: 3m);
         var cut = RenderWithItems(item);
 
@@ -54,8 +45,6 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void WeightLine_InputEdit_AcceptsTwoDecimals()
     {
-
-
         var item = MakeItem(quantity: 0.5m, stock: 3m);
         var cut = RenderWithItems(item);
 
@@ -74,8 +63,6 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void WeightLine_InputEdit_SnapsBeyondTwoDecimals()
     {
-
-
         var item = MakeItem(quantity: 0.5m, stock: 3m);
         var cut = RenderWithItems(item);
 
@@ -94,8 +81,6 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void WeightLine_DecrementButton_StepsTenthKilo()
     {
-
-
         var item = MakeItem(quantity: 0.5m);
         var cut = RenderWithItems(item);
 
@@ -109,8 +94,6 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void WeightLine_InputAboveStock_ClampsToStock()
     {
-
-
         var item = MakeItem(quantity: 0.5m, stock: 3);
         var cut = RenderWithItems(item);
 
@@ -136,14 +119,6 @@ public class StorefrontCartEditingTest : BunitContext
     }
 
 
-
-
-
-
-
-
-
-
     [Fact]
     public void ZeroStockUnitLine_CapsAtCurrentQuantity_NoGrowth_StillEditable()
     {
@@ -158,11 +133,9 @@ public class StorefrontCartEditingTest : BunitContext
         input.Input("5");
         input.Blur();
 
-
         cut.WaitForAssertion(() =>
             _cartState.Verify(c => c.UpdateQuantity(item.ProductId, It.IsAny<decimal>()), Times.Never));
         Assert.Equal("3", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value"));
-
 
         cut.Find($"{line} button[aria-label='Disminuir cantidad']").Click();
         cut.WaitForAssertion(() =>
@@ -187,10 +160,6 @@ public class StorefrontCartEditingTest : BunitContext
         Assert.Equal("1.5", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value"));
     }
 
-
-
-
-
     [Fact]
     public void OverStockLine_CapsAtCurrentQuantity_NeverClampedDown()
     {
@@ -201,14 +170,11 @@ public class StorefrontCartEditingTest : BunitContext
         Assert.Equal("7", input.GetAttribute("max"));
         Assert.True(cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Aumentar cantidad']").HasAttribute("disabled"));
 
-
-
         input.Input("9");
         input.Blur();
         cut.WaitForAssertion(() =>
             _cartState.Verify(c => c.UpdateQuantity(item.ProductId, It.IsAny<decimal>()), Times.Never));
         Assert.Equal("7", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value"));
-
 
         input.Input("3");
         input.Blur();
@@ -219,8 +185,6 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void UnitLine_Stepper_ShowsWholeUnits_NotForcedDecimals()
     {
-
-
         var item = MakeItem(name: "Pan", quantity: 2, unitType: CartItem.UnitTypeUnit);
         var cut = RenderWithItems(item);
 
@@ -231,7 +195,6 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void WeightLine_Stepper_KeepsDecimalDisplay()
     {
-
         var item = MakeItem(quantity: 1.37m);
         var cut = RenderWithItems(item);
 

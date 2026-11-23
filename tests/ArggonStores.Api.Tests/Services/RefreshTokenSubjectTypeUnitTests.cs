@@ -8,13 +8,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-
-
-
-
-
-
-
 public class RefreshTokenSubjectTypeUnitTests
 {
     private const string RawToken = "raw-token-value";

@@ -16,27 +16,12 @@ public class MercadoPagoPreferenceRequest
     public string? PayerFirstName { get; init; }
     public string? PayerSurname { get; init; }
 
-
-
-
-
     public MercadoPagoStorefrontReturn? StorefrontReturn { get; init; }
-
-
-
-
-
 
     public Guid? AccountReturnOrderId { get; init; }
 
-
-
-
-
     public DateTimeOffset? ExpiresAt { get; init; }
 }
-
-
 
 public sealed record MercadoPagoStorefrontReturn(string StoreSubdomain, Guid OrderId);
 

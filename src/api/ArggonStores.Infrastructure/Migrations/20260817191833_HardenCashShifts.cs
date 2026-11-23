@@ -4,10 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class HardenCashShifts : Migration
     {
-
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<uint>(
@@ -25,7 +23,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 unique: true,
                 filter: "\"Status\" = 0");
         }
-
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {

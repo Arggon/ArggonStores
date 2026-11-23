@@ -7,7 +7,6 @@ public class EmailAcuseReconcileServiceTests
     [Fact]
     public void CatchBlock_LogsExceptionTypeAndCodeOnly()
     {
-
         var root = FindRepoRoot();
         var path = Path.Combine(root, "src", "api", "ArggonStores.Api", "Services", "EmailAcuseReconcileService.cs");
         var src = File.ReadAllText(path);

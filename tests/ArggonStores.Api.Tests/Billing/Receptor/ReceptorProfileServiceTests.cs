@@ -9,15 +9,9 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-
-
-
-
-
 public class ReceptorProfileServiceTests
 {
     private static readonly Guid StoreId = Guid.Parse("974e0001-0000-4000-8000-000000000001");
-
 
     internal static List<ReceptorConditionSeedEntry> FixtureSeed() =>
     [
@@ -58,7 +52,6 @@ public class ReceptorProfileServiceTests
     [Fact]
     public async Task EmptySeed_NoAdapter_ServesEmptyList_NeverAHardCodedFallback()
     {
-
         var (service, repo, _) = NewHarness(o => o.ConditionSeed = []);
 
         var options = await service.GetOptionsAsync();
@@ -87,8 +80,6 @@ public class ReceptorProfileServiceTests
     [Fact]
     public async Task Allowlist_DropsUnknownConditions_AndKeepsConfiguredOrder()
     {
-
-
         var source = new ListSource(
         [
             new("NoResponsable", 31, "IVA No Responsable"),
@@ -131,7 +122,6 @@ public class ReceptorProfileServiceTests
     [Fact]
     public async Task OptionsAndProfileJson_NeverCarryCondicionIvaReceptorId()
     {
-
         var (service, repo, _) = NewHarness();
         Assert.IsType<ReceptorSaveResult.Ok>(await service.SaveAsync(StoreId, Dni()));
 
@@ -150,7 +140,6 @@ public class ReceptorProfileServiceTests
     [Fact]
     public async Task Save_InvalidCuitCheckDigit_Returns400Field_DocNro()
     {
-
         var (service, repo, _) = NewHarness();
         var result = await service.SaveAsync(StoreId, new UpdateReceptorProfileRequest
         {
@@ -192,7 +181,6 @@ public class ReceptorProfileServiceTests
     [InlineData(7, 8, "00000000", "El DNI debe tener entre 7 y 8 números.")]
     public async Task Save_DniRules_AreConfigurable(int min, int max, string docNro, string expected)
     {
-
         var (service, _, _) = NewHarness(o => o.Dni = new ReceptorDniOptions { MinDigits = min, MaxDigits = max });
         var invalid = Assert.IsType<ReceptorSaveResult.Invalid>(await service.SaveAsync(StoreId, Dni(docNro)));
         Assert.Equal(expected, Assert.Single(invalid.Errors[ReceptorProfileErrorFields.DocNro]));
@@ -245,7 +233,6 @@ public class ReceptorProfileServiceTests
     [Fact]
     public async Task SavedKeyNoLongerOffered_IsIncomplete_AndWorkerResolverFailsClosed()
     {
-
         var (service, repo, options) = NewHarness(o => o.SupportedConditions =
             [ReceptorDocRules.Monotributo, ReceptorDocRules.ConsumidorFinal]);
         repo.Snapshot = repo.Snapshot with
@@ -271,7 +258,6 @@ public class ReceptorProfileServiceTests
     [Fact]
     public async Task Resolver_DniProfile_BuildsDocTipo96_WithResolvedConditionId()
     {
-
         var options = new BillingReceptorOptions { ConditionSeed = FixtureSeed() };
         var monitor = new StaticOptionsMonitor<BillingReceptorOptions>(options);
         var catalog = await new ReceptorConditionCatalog(new ConfigSeedReceptorConditionSource(monitor), monitor).GetAsync();
@@ -301,7 +287,6 @@ public class ReceptorProfileServiceTests
     [Fact]
     public async Task Prefill_FromValidTicketCuitAndOfferedCondition_NotComplete()
     {
-
         var (service, repo, _) = NewHarness();
         repo.Snapshot = repo.Snapshot with
         {
@@ -360,7 +345,6 @@ public class ReceptorProfileServiceTests
     [Fact]
     public async Task ValidSave_InWindowPromoted_OutOfWindowFlagged_SecondSavePromotesAgain()
     {
-
         var (service, repo, _) = NewHarness();
         var inside = repo.AddNeedsReceptorHook(Now.AddDays(-3));
         var outside = repo.AddNeedsReceptorHook(Now.AddDays(-40));
@@ -373,8 +357,6 @@ public class ReceptorProfileServiceTests
         Assert.Equal("NeedsReceptor", repo.Hooks[outside].Status);
         Assert.Equal(ReceptorProfileService.ManualReviewErrorCode, repo.Hooks[outside].Code);
         Assert.False(ok.Profile.HasPendingReceptorFailure);
-
-
 
         repo.Hooks[inside] = repo.Hooks[inside] with
         {
@@ -390,15 +372,11 @@ public class ReceptorProfileServiceTests
     [Fact]
     public void CbteFchWindow_UsesArtDate_UtcMidnightEdge()
     {
-
-
         var createdUtc = new DateTime(2026, 11, 10, 2, 30, 0, DateTimeKind.Utc);
         var nowUtc = new DateTime(2026, 11, 20, 3, 30, 0, DateTimeKind.Utc);
         Assert.Equal(new DateOnly(2026, 11, 9), PlatformCbteFchWindow.ToIssueDate(createdUtc));
         Assert.NotEqual(DateOnly.FromDateTime(createdUtc), PlatformCbteFchWindow.ToIssueDate(createdUtc));
-
         Assert.False(PlatformCbteFchWindow.IsWithin(PlatformFacturaCMoney.ConceptoServicios, createdUtc, nowUtc));
-
         Assert.True(PlatformFacturaCBusinessDate.IsWithinServiceWindow(DateOnly.FromDateTime(createdUtc), nowUtc, 10));
     }
 
@@ -411,14 +389,11 @@ public class ReceptorProfileServiceTests
         Assert.Equal(lastAuth, PlatformCbteFchWindow.ResolveIssueDate(hookCreated, lastAuth, now));
 
         var lastAuthTooOld = new DateOnly(2026, 11, 1);
-
         Assert.Equal(new DateOnly(2026, 11, 10), PlatformCbteFchWindow.ResolveIssueDate(hookCreated, lastAuthTooOld, now));
 
         var nowLate = new DateTime(2026, 11, 22, 15, 0, 0, DateTimeKind.Utc);
-
         Assert.Equal(lastAuth, PlatformCbteFchWindow.ResolveIssueDate(hookCreated, lastAuth, nowLate));
         var nowTooLate = new DateTime(2026, 11, 23, 15, 0, 0, DateTimeKind.Utc);
-
         Assert.Null(PlatformCbteFchWindow.ResolveIssueDate(hookCreated, lastAuth, nowTooLate));
     }
 
@@ -488,7 +463,6 @@ public class ReceptorProfileServiceTests
     }
 
     internal sealed record FakeHook(DateTime CreatedAt, string Status, string? Code, DateTime? RequeuedAt, Guid StoreId);
-
 
     internal sealed class FakeReceptorRepository : IReceptorProfileRepository
     {

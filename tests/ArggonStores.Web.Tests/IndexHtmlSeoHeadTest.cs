@@ -4,13 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Web.Tests;
 
-
-
-
-
-
-
-
 public class IndexHtmlSeoHeadTest
 {
     private const string Apex = "https://arggonstores.com";
@@ -28,7 +21,6 @@ public class IndexHtmlSeoHeadTest
         Assert.True(Directory.Exists(path), $"wwwroot not found at {path}");
         return path;
     }
-
 
     private static string Head()
     {
@@ -78,8 +70,6 @@ public class IndexHtmlSeoHeadTest
         Assert.Equal(
             new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A },
             bytes[..8]);
-
-
         Assert.Equal("IHDR", Encoding.ASCII.GetString(bytes, 12, 4));
         var width = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16, 4));
         var height = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20, 4));
@@ -107,7 +97,6 @@ public class IndexHtmlSeoHeadTest
         Assert.True(Uri.TryCreate(canonical, UriKind.Absolute, out var uri));
         Assert.Equal("https", uri!.Scheme);
         Assert.Equal("arggonstores.com", uri.Host);
-
 
         Assert.Single(Regex.Matches(head, @"<link\b[^>]*\brel=""canonical""", RegexOptions.IgnoreCase));
 

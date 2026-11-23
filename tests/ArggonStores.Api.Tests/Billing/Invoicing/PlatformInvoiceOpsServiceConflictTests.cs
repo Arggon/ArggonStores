@@ -11,12 +11,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-
-
-
-
-
-
 public class PlatformInvoiceOpsServiceConflictTests
 {
     private static readonly Guid StoreId = Guid.Parse("a1266201-0000-4000-8000-000000000001");
@@ -62,7 +56,6 @@ public class PlatformInvoiceOpsServiceConflictTests
     [Fact]
     public async Task Close_WhenCasWins_WritesExactlyOneAuditRow()
     {
-
         var harness = NewHarness(casResult: true);
         var request = new CloseParkedInvoiceHookRequest
         {

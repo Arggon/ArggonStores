@@ -31,21 +31,13 @@ public partial class Inventory
     [Inject]
     private IBarcodeScanService BarcodeScanService { get; set; } = default!;
 
-
-
-
     [Inject]
     private TimeProvider? TimeProvider { get; set; }
 
     [SupplyParameterFromQuery(Name = "productId")]
     private Guid? TargetProductId { get; set; }
 
-
-
-
     private bool CanMutateCatalog => StoreAccess.CanMutateCatalog;
-
-
 
     private string TaxWarningTooltip(ProductDto product)
     {
@@ -67,14 +59,7 @@ public partial class Inventory
         return false;
     }
 
-
-
-
-
     internal InventoryDataPlane DataPlane { get; private set; } = null!;
-
-
-
 
     internal Task? SearchDebounceTaskForTests => DataPlane.SearchDebounceTaskForTests;
 
@@ -92,29 +77,22 @@ public partial class Inventory
             ShowToast);
     }
 
-
     private bool showProductModal = false;
     private bool isEditingProduct = false;
     private Guid? editingProductId;
     private ProductDto? editingProductForModal;
 
-
     private bool showDeleteConfirm = false;
 
-
     private bool showCategoryModal = false;
-
 
     private string? toastMessage;
     private bool toastIsError;
 
-
     private bool showProductPicker = false;
-
 
     private bool showStockModal = false;
     private ProductDto? editingStockProduct;
-
 
     private bool showPriceModal = false;
     private ProductDto? editingPriceProduct;
@@ -163,7 +141,6 @@ public partial class Inventory
         await DataPlane.SearchAndReloadAsync(barcode);
     }
 
-
     private void OpenCreateProductModal()
     {
         if (!CanMutateCatalogOrSkip()) return;
@@ -197,7 +174,6 @@ public partial class Inventory
         ShowToast(isEditingProduct ? "Producto actualizado" : "Producto creado");
     }
 
-
     private void OpenProductPicker()
     {
         if (!CanMutateCatalogOrSkip()) return;
@@ -220,7 +196,6 @@ public partial class Inventory
         await DataPlane.LoadProducts();
         ShowToast("Productos agregados al inventario");
     }
-
 
     private void OpenStockModal(ProductDto product)
     {
@@ -249,7 +224,6 @@ public partial class Inventory
         ShowToast("Stock actualizado");
     }
 
-
     private void OpenPriceModal(ProductDto product)
     {
         if (!CanMutateCatalogOrSkip()) return;
@@ -257,12 +231,6 @@ public partial class Inventory
         editingPriceProduct = product;
         showPriceModal = true;
     }
-
-
-
-
-
-
 
     private void HandlePriceCellKeyDown(KeyboardEventArgs e, ProductDto product)
     {
@@ -299,7 +267,6 @@ public partial class Inventory
         ShowToast("Precio actualizado");
     }
 
-
     private void OpenCategoryManager()
     {
         if (!CanMutateCatalogOrSkip()) return;
@@ -317,7 +284,6 @@ public partial class Inventory
         await DataPlane.LoadCategories();
         ShowToast("Categoría actualizada");
     }
-
 
     private void OpenDeleteConfirm()
     {
@@ -353,9 +319,6 @@ public partial class Inventory
     }
 
 
-
-
-
     private void ShowToast(string message, bool isError = false)
     {
         toastMessage = message;
@@ -376,8 +339,6 @@ public partial class Inventory
 
     public void Dispose()
     {
-
-
         DataPlane?.Dispose();
         BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
     }

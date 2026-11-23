@@ -3,15 +3,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace ArggonStores.Infrastructure.Data;
 
-
-
-
-
-
-
-
-
-
 public class ConfiguredTaxPolicy : ITaxPolicy
 {
     private readonly IConfiguration _configuration;

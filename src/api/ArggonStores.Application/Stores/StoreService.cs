@@ -95,9 +95,6 @@ public class StoreService : IStoreService
 
     public async Task<StoreDto?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default)
     {
-
-
-
         if (string.IsNullOrWhiteSpace(subdomain))
             return null;
 
@@ -110,25 +107,8 @@ public class StoreService : IStoreService
         return MapToDto(store);
     }
 
-
-
-
-
-
-
-
-
-
-
-
     public async Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, string? clientIpAddress = null, string? clientUserAgent = null, CancellationToken cancellationToken = default)
     {
-
-
-
-
-
-
         if (!_merchantAgreementAcceptance.IsPublished)
         {
             return Error.Validation(
@@ -185,8 +165,6 @@ public class StoreService : IStoreService
 
         await _storeRepository.AddAsync(store, cancellationToken);
 
-
-
         using (_tenantContext.RunAs(store.Id, "store-register"))
         {
             await _storeSettingsRepository.AddAsync(new StoreSettings(Guid.NewGuid(), store.Id), cancellationToken);
@@ -204,7 +182,6 @@ public class StoreService : IStoreService
                 clientIpAddress,
                 clientUserAgent,
                 cancellationToken);
-
 
             await _trialOnRegister.EnsureTrialAsync(store.Id, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
 
@@ -226,8 +203,6 @@ public class StoreService : IStoreService
 
         if (!string.IsNullOrWhiteSpace(request.Subdomain))
         {
-
-
             var normalized = StoreSubdomain.Normalize(request.Subdomain);
             if (string.Equals(normalized, store.Subdomain, StringComparison.OrdinalIgnoreCase))
             {
@@ -244,8 +219,6 @@ public class StoreService : IStoreService
             if (existingStore is not null && existingStore.Id != id)
                 return Error.Validation("Store.Subdomain", "A store with this subdomain already exists.");
         }
-
-
 
         if (request.FooterMessage is not null && request.FooterMessage.Length > 500)
             return Error.Validation("Store.FooterMessage", "Store footer message must be at most 500 characters long.");
@@ -304,8 +277,6 @@ public class StoreService : IStoreService
         store.Deactivate();
 
         _storeRepository.Update(store);
-
-
         await _refreshTokenRepository.RevokeAllForStoreUsersAsync(id, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         _storeActivityChecker.Invalidate(id);
@@ -334,8 +305,6 @@ public class StoreService : IStoreService
         CreatedAt = store.CreatedAt,
         UpdatedAt = store.UpdatedAt
     };
-
-
 
     private static Error? ValidateOwnerCredentials(CreateStoreDto request)
     {

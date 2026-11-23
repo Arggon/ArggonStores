@@ -6,9 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-
-
-
 public class MarketplaceCreateStoreTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -90,13 +87,11 @@ public class MarketplaceCreateStoreTest : BunitContext
         Assert.Contains(@"href=""/dpa""", cut.Markup);
         Assert.DoesNotContain(@"href=""/terms""", cut.Markup);
         Assert.DoesNotContain("#1009", cut.Markup);
-
         var n = cut.FindAll("input[type=checkbox]").Count;
         Assert.True(n >= 2, $"Expected AcceptTerms/AcceptDpa checkboxes, found {n}");
         for (var i = 0; i < n; i++)
             cut.FindAll("input[type=checkbox]")[i].Change(true);
     }
-
 
 
     private void SetupAgreementVersions(bool selfSignupOpen) =>
@@ -120,10 +115,7 @@ public class MarketplaceCreateStoreTest : BunitContext
         var cut = Render<CreateStore>();
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid=signup-closed]")));
-
-
         Assert.Equal("El alta de tiendas todavía no está abierta", cut.Find("h1").TextContent.Trim());
-
         Assert.Contains("break-words", cut.Find("h1").ClassList);
         Assert.DoesNotContain("anywhere", cut.Markup);
         Assert.Single(cut.FindAll("h1"));
@@ -135,7 +127,6 @@ public class MarketplaceCreateStoreTest : BunitContext
         Assert.DoesNotContain("todavía son borradores", cut.Markup);
         Assert.Contains(@"href=""/acuerdo""", cut.Markup);
         Assert.Contains(@"href=""/dpa""", cut.Markup);
-
         foreach (var link in cut.FindAll("[data-testid=signup-closed] a[target=_blank]"))
             Assert.Contains("(se abre en otra pestaña)", link.QuerySelector(".sr-only")?.TextContent);
         Assert.Equal(2, cut.FindAll("[data-testid=signup-closed] a[target=_blank]").Count);
@@ -150,7 +141,6 @@ public class MarketplaceCreateStoreTest : BunitContext
     [Fact]
     public void Render_ShowsClosedNotice_WhenServerOmitsSelfSignupOpen()
     {
-
         _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MerchantAgreementCurrentVersionsDto { TermsVersion = "t", DpaVersion = "d" });
 
@@ -175,8 +165,6 @@ public class MarketplaceCreateStoreTest : BunitContext
     [Fact]
     public void Render_KeepsForm_WhenAgreementVersionsTimesOut()
     {
-
-
         _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new TaskCanceledException());
 
@@ -203,7 +191,6 @@ public class MarketplaceCreateStoreTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid=signup-closed]")));
         Assert.DoesNotContain("cerrado", cut.Find("[data-testid=signup-closed]").TextContent);
-
         var h1 = cut.Find("h1");
         Assert.Equal("-1", h1.GetAttribute("tabindex"));
         cut.WaitForAssertion(() => JSInterop.VerifyFocusAsyncInvoke());
@@ -212,7 +199,6 @@ public class MarketplaceCreateStoreTest : BunitContext
     [Fact]
     public void Render_ShowsLoadingLine_UntilGateStatusLoads_ThenTheForm()
     {
-
         var pending = new TaskCompletionSource<MerchantAgreementCurrentVersionsDto>(TaskCreationOptions.RunContinuationsAsynchronously);
         _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .Returns(pending.Task);

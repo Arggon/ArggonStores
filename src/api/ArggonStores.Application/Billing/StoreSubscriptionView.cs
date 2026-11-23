@@ -3,12 +3,6 @@ using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Application.Billing;
 
-
-
-
-
-
-
 public sealed record StoreSubscriptionView(
     SubscriptionStatus Status,
     int? AccessModeRaw,
@@ -23,7 +17,6 @@ public sealed record StoreSubscriptionView(
             sub.GraceStartedAt,
             sub.TrialEndsAt,
             sub.GraceKind.HasValue ? (int)sub.GraceKind.Value : null);
-
 
     public static StoreSubscriptionView FromRaw(
         SubscriptionStatus status,

@@ -3,7 +3,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.Services;
 
-
 public sealed class ArrepentimientoRefundService : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;
@@ -22,7 +21,6 @@ public sealed class ArrepentimientoRefundService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-
         await Task.Delay(TimeSpan.FromSeconds(45), stoppingToken).ConfigureAwait(false);
         while (!stoppingToken.IsCancellationRequested)
         {

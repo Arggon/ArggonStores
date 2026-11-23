@@ -46,7 +46,6 @@
     else
     {
         <Card Hover="false" Class="overflow-hidden">
-
             <div class="hidden lg:block overflow-x-auto">
                 <table class="w-full">
                     <thead>
@@ -120,8 +119,6 @@
 
                 @if (shifts.TotalPages > 1)
                 {
-
-
                     <PagerNav CurrentPage="shifts.Page" TotalPages="shifts.TotalPages"
                               TotalCount="shifts.TotalCount" PageSize="shifts.PageSize"
                               IsBusy="isBusy" PageChanged="ChangePage" Justify="between"
@@ -129,7 +126,6 @@
                               data-testid="cash-shifts-pagination-desktop" />
                 }
             </div>
-
 
             <div class="lg:hidden flex flex-col gap-3 p-4">
                 @foreach (var shift in shifts.Items)
@@ -234,7 +230,6 @@
         }
         catch
         {
-
         }
     }
 
@@ -257,8 +252,6 @@
             var result = await CashShiftService.GetShiftsAsync(currentPage, 20, null, fromDate, toDate);
             if (result.IsError || result.Data == null)
             {
-
-
                 loadError = "No se pudieron cargar los turnos. Intentá de nuevo más tarde.";
                 return;
             }
@@ -275,11 +268,6 @@
             isBusy = false;
         }
     }
-
-
-
-
-
 
     private async Task ChangePage(int page)
     {

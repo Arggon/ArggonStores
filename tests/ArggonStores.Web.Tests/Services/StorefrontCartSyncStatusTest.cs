@@ -6,15 +6,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
-
-
 public class StorefrontCartSyncStatusTest : IDisposable
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
@@ -24,8 +15,6 @@ public class StorefrontCartSyncStatusTest : IDisposable
     private readonly FakeTimeProvider _fakeTime = new();
     private readonly StorefrontCartState _cart;
     private readonly PublicCartDto _serverCart = new() { Id = Guid.NewGuid() };
-
-
 
     private TaskCompletionSource? _syncGate;
     private bool _syncGateConsumed;
@@ -79,7 +68,6 @@ public class StorefrontCartSyncStatusTest : IDisposable
     private void ArmSyncGate() =>
         _syncGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-
     [Fact]
     public async Task AddItem_WhileUpsertInFlight_IsSyncingTrue_ClearsOnSuccess()
     {
@@ -91,7 +79,6 @@ public class StorefrontCartSyncStatusTest : IDisposable
         var add = _cart.AddItem(MakeStorefrontProduct());
         await _syncStarted.Task;
 
-
         Assert.True(_cart.IsSyncing);
 
         _syncGate!.SetResult();
@@ -99,13 +86,9 @@ public class StorefrontCartSyncStatusTest : IDisposable
 
         Assert.False(_cart.IsSyncing);
 
-
         Assert.Contains(true, observations);
         Assert.False(observations[^1]);
     }
-
-
-
 
     [Fact]
     public async Task AddItem_UpsertFails_IsSyncingClears_AndLineErrorRecorded()
@@ -135,8 +118,6 @@ public class StorefrontCartSyncStatusTest : IDisposable
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Once);
     }
-
-
 
     [Fact]
     public async Task AddItem_GenericUpsertFailure_IsSyncingClears_WithSyncFailedError()

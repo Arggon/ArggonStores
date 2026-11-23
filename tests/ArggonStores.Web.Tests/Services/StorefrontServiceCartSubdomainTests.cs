@@ -8,13 +8,6 @@ using Xunit;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
-
-
-
 public class StorefrontServiceCartSubdomainTests
 {
     private static (StorefrontService Service, Mock<IApiClient> Api, IMemoryCache Cache) Create()
@@ -64,8 +57,6 @@ public class StorefrontServiceCartSubdomainTests
             .ReturnsAsync(CartResult(cartId));
 
         var first = await service.GetCartAsync(cartId, "tienda");
-
-
         var second = await service.GetCartAsync(cartId, "otra");
 
         Assert.Equal(cartId, first.Data?.Id);

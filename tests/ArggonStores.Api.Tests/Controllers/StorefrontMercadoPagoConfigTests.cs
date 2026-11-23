@@ -14,12 +14,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class StorefrontMercadoPagoConfigTests : IClassFixture<PostgreSqlDatabaseFixture<StorefrontMercadoPagoConfigTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<StorefrontMercadoPagoConfigTests> _fixture;

@@ -7,23 +7,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 public class StorefrontCartAsideLiveRegionTest : BunitContext
 {
     private const string RejectionMessageFragment = "No hay suficiente stock";
@@ -32,7 +15,6 @@ public class StorefrontCartAsideLiveRegionTest : BunitContext
     private readonly Mock<IStorefrontService> _storefrontService = new();
     private readonly StorefrontCartState _cart;
     private readonly StorefrontProductDto _product = MakeStorefrontProduct(name: "Manzanas", stock: 3m, unitType: CartItem.UnitTypeUnit);
-
 
     private bool _rejectUpserts;
 
@@ -51,8 +33,6 @@ public class StorefrontCartAsideLiveRegionTest : BunitContext
                 ? Task.FromException<PublicCartDto>(InsufficientStockRejection())
                 : Task.FromResult(new PublicCartDto { Id = ServerCartId }));
 
-
-
         _storefrontService
             .Setup(s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .Returns(() => _rejectUpserts
@@ -67,13 +47,9 @@ public class StorefrontCartAsideLiveRegionTest : BunitContext
             new FakeTimeProvider());
         _cart.SetSubdomain("test-store");
 
-
-
-
         Services.AddSingleton<IStorefrontCartState>(_ => _cart);
         Services.AddSingleton(Mock.Of<ICustomerSessionState>());
     }
-
 
     private static ApiException InsufficientStockRejection() =>
         new((int)System.Net.HttpStatusCode.BadRequest,
@@ -82,8 +58,6 @@ public class StorefrontCartAsideLiveRegionTest : BunitContext
 
     private async Task<IRenderedComponent<StorefrontCartAside>> RenderAsideWithOneSyncedLine()
     {
-
-
         await _cart.AddItem(_product);
 
         var cut = Render<StorefrontCartAside>(p => p.Add(c => c.CurrencySymbol, "$"));
@@ -100,8 +74,6 @@ public class StorefrontCartAsideLiveRegionTest : BunitContext
     private static string StatusText(IRenderedComponent<StorefrontCartAside> cut)
         => cut.Find("[data-testid='cart-live-region'] span[role='status']").TextContent.Trim();
 
-
-
     [Fact]
     public async Task RejectedQuantityUpdate_IsAnnouncedAssertively_AndPoliteChannelDoesNotContradict()
     {
@@ -111,14 +83,8 @@ public class StorefrontCartAsideLiveRegionTest : BunitContext
         ClickIncrement(cut, _product.Id);
 
         cut.WaitForAssertion(() => Assert.Contains(RejectionMessageFragment, AlertText(cut)));
-
-
         Assert.DoesNotContain("Cantidad actualizada", StatusText(cut));
     }
-
-
-
-
 
     [Fact]
     public async Task RejectedQuantityUpdate_AlertSurvivesTheSettleNotifications()
@@ -130,15 +96,11 @@ public class StorefrontCartAsideLiveRegionTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains(RejectionMessageFragment, AlertText(cut)));
 
-
-
         var before = cut.RenderCount;
         await _cart.SyncCartWithServer();
         cut.WaitForAssertion(() => Assert.True(cut.RenderCount > before));
         Assert.Contains(RejectionMessageFragment, AlertText(cut));
     }
-
-
 
     [Fact]
     public async Task RejectionAnnouncedAgain_AfterTheErrorWasResolved_IsStillAnnounced()
@@ -149,27 +111,20 @@ public class StorefrontCartAsideLiveRegionTest : BunitContext
         ClickIncrement(cut, _product.Id);
         cut.WaitForAssertion(() => Assert.Contains(RejectionMessageFragment, AlertText(cut)));
 
-
         _rejectUpserts = false;
         cut.Find($"button[data-testid='cart-error-adjust-{_product.Id}']").Click();
         cut.WaitForAssertion(() => Assert.Equal(string.Empty, AlertText(cut)));
-
 
         _rejectUpserts = true;
         ClickIncrement(cut, _product.Id);
         cut.WaitForAssertion(() => Assert.Contains(RejectionMessageFragment, AlertText(cut)));
     }
 
-
-
-
-
     [Fact]
     public async Task CartLevelRejection_IsAnnouncedByItsOwnAlertBanner_NotByTheLiveRegion()
     {
         var cut = await RenderAsideWithOneSyncedLine();
         _rejectUpserts = true;
-
 
         cut.Find($"button[data-testid='cart-remove-{_product.Id}']").Click();
 

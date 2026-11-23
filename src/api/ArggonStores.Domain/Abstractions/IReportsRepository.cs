@@ -7,7 +7,6 @@ public sealed record ReportProductRow(Guid ProductId, string ProductName, decima
 public sealed record ReportShiftRow(Guid Id, string CashierName, DateTime OpenedAtUtc, DateTime? ClosedAtUtc, bool IsOpen, decimal OpeningBalance, decimal ExpectedBalance, decimal? ClosingBalance, decimal? Difference);
 public sealed record ReportStockRow(Guid ProductId, string ProductName, decimal Stock, int MinStock);
 
-
 public interface IReportsRepository
 {
     Task<List<ReportSaleRow>> GetCompletedSalesAsync(Guid storeId, DateTime fromUtc, DateTime toUtc, CancellationToken ct = default);

@@ -18,7 +18,6 @@ public sealed class SubscriptionCancellationRequestConfiguration
         });
         entity.HasKey(e => e.Id);
 
-
         entity.HasAlternateKey(e => new { e.Id, e.StoreId })
             .HasName("AK_SubscriptionCancellationRequests_Id_StoreId");
 
@@ -42,7 +41,6 @@ public sealed class SubscriptionCancellationRequestConfiguration
             .HasForeignKey(e => e.StoreId)
             .OnDelete(DeleteBehavior.Restrict)
             .IsRequired();
-
 
         entity.HasOne<StoreSubscription>()
             .WithMany()

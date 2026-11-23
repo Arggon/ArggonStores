@@ -9,11 +9,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-
-
-
-
-
 public class StockMovementDoubleCountDryRunTests : IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("75700000-0000-0000-0000-000000000101");
@@ -22,12 +17,10 @@ public class StockMovementDoubleCountDryRunTests : IAsyncLifetime
     private static readonly Guid ProductA = Guid.Parse("75700000-0000-0000-0000-000000000104");
     private static readonly Guid ProductB = Guid.Parse("75700000-0000-0000-0000-000000000105");
 
-
     private static readonly Guid SaleDupA = Guid.Parse("75700000-0000-0000-0000-000000000201");
     private static readonly Guid ReservedDupA = Guid.Parse("75700000-0000-0000-0000-000000000202");
     private static readonly Guid SaleDupB = Guid.Parse("75700000-0000-0000-0000-000000000203");
     private static readonly Guid ReservedDupB = Guid.Parse("75700000-0000-0000-0000-000000000204");
-
 
     private static readonly Guid SaleLine1 = Guid.Parse("75700000-0000-0000-0000-000000000211");
     private static readonly Guid SaleLine2 = Guid.Parse("75700000-0000-0000-0000-000000000212");
@@ -87,10 +80,8 @@ public class StockMovementDoubleCountDryRunTests : IAsyncLifetime
         Assert.Contains("=== option2_rows_to_delete ===", output);
         Assert.Contains("=== option2_summary ===", output);
 
-
         AssertSummary(output, "option1_summary", duplicateRows: 4, overcountedUnits: 7, orders: 2);
         AssertStockDeltas(output, inventoriesDelta: 0, movementUnitsRemoved: 7);
-
 
         AssertSummary(output, "option2_summary", duplicateRows: 4, overcountedUnits: 7, orders: 2);
 
@@ -102,7 +93,6 @@ public class StockMovementDoubleCountDryRunTests : IAsyncLifetime
         Assert.Contains(ReservedDupB.ToString(), output);
         Assert.Contains(ReservedLine1.ToString(), output);
         Assert.Contains(ReservedLine2.ToString(), output);
-
 
         Assert.Contains("tok-mismatch", output);
         Assert.DoesNotContain("tok-released", output);
@@ -134,28 +124,22 @@ public class StockMovementDoubleCountDryRunTests : IAsyncLifetime
         context.StoreInventories.Add(new StoreInventory(Guid.NewGuid(), StoreId, ProductA, 100m, 1, now));
         context.StoreInventories.Add(new StoreInventory(Guid.NewGuid(), StoreId, ProductB, 100m, 1, now));
 
-
         AddPair(context, ReservedDupA, SaleDupA, StoreId, ProductA, "tok-dup", 2m, BeforeCutoff);
         AddPair(context, ReservedDupB, SaleDupB, StoreId, ProductB, "tok-dup", 3m, BeforeCutoff);
-
 
         context.StockMovements.Add(Movement(ReservedLine1, StoreId, ProductA, 1m, BeforeCutoff, $"Order tok-2line reserved"));
         context.StockMovements.Add(Movement(ReservedLine2, StoreId, ProductA, 1m, BeforeCutoff.AddMinutes(1), $"Order tok-2line reserved"));
         context.StockMovements.Add(Movement(SaleLine1, StoreId, ProductA, 1m, BeforeCutoff.AddMinutes(2), $"Ecommerce Order tok-2line"));
         context.StockMovements.Add(Movement(SaleLine2, StoreId, ProductA, 1m, BeforeCutoff.AddMinutes(3), $"Ecommerce Order tok-2line"));
 
-
         context.StockMovements.Add(Movement(Guid.NewGuid(), StoreId, ProductA, 1m, BeforeCutoff, "Order tok-released reserved"));
         context.StockMovements.Add(Movement(Guid.NewGuid(), StoreId, ProductA, 1m, BeforeCutoff.AddMinutes(1), "Order tok-released reservation released", MovementType.Inbound));
         context.StockMovements.Add(Movement(Guid.NewGuid(), StoreId, ProductA, 1m, BeforeCutoff.AddMinutes(2), "Ecommerce Order tok-released"));
 
-
         context.StockMovements.Add(Movement(Guid.NewGuid(), StoreId, ProductA, 1m, BeforeCutoff, "Order tok-mismatch reserved"));
         context.StockMovements.Add(Movement(Guid.NewGuid(), StoreId, ProductA, 2m, BeforeCutoff.AddMinutes(1), "Ecommerce Order tok-mismatch"));
 
-
         AddPair(context, Guid.NewGuid(), Guid.NewGuid(), StoreId, ProductA, "tok-post", 1m, AfterCutoff);
-
 
         AddPair(context, Guid.NewGuid(), Guid.NewGuid(), OtherStoreId, ProductA, "tok-other", 1m, BeforeCutoff);
 
@@ -227,7 +211,6 @@ public class StockMovementDoubleCountDryRunTests : IAsyncLifetime
     private static void AssertSummary(string output, string section, int duplicateRows, int overcountedUnits, int orders)
     {
         var block = Section(output, section);
-
         var match = Regex.Match(
             block,
             @"^\s*" + duplicateRows + @"\s*\|\s*" + overcountedUnits + @"(?:\.0+)?\s*\|\s*" + orders + @"\s*\|",

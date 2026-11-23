@@ -57,8 +57,6 @@ public class WebhookEventProcessingServiceTests
         serviceProvider
             .Setup(p => p.GetService(typeof(IWebhookEventProcessor)))
             .Returns(processor.Object);
-
-
         serviceProvider
             .Setup(p => p.GetService(typeof(ITenantContext)))
             .Returns(new TenantContext(NullLogger<TenantContext>.Instance));
@@ -255,7 +253,6 @@ public class WebhookEventProcessingServiceTests
     [Fact]
     public async Task ProcessPendingBatchAsync_CreatesNewDiScopePerClaimedEvent()
     {
-
         var repository = new Mock<IWebhookEventRepository>();
         var processor = new Mock<IWebhookEventProcessor>();
         processor
@@ -300,7 +297,6 @@ public class WebhookEventProcessingServiceTests
             retentionCheckInterval: TimeSpan.Zero);
 
         await service.ProcessPendingBatchAsync(CancellationToken.None);
-
 
         Assert.Equal(4, createCount);
         processor.Verify(p => p.ProcessAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Exactly(2));

@@ -87,11 +87,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-
-
-
-
-
         _escapeHandle = await KeyboardShortcutService.RegisterAsync(
             new KeyBinding("Escape"),
             _ =>
@@ -102,14 +97,6 @@
             },
             priority: 100,
             canExecute: () => isPopoverOpen);
-
-
-
-
-
-
-
-
         if (AuthState.IsAuthenticated)
         {
             await LoadShiftState();

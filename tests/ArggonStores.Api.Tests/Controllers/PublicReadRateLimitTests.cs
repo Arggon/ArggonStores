@@ -9,12 +9,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
-
 public class PublicReadRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<PublicReadRateLimitTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<PublicReadRateLimitTests> _fixture;
@@ -25,8 +19,6 @@ public class PublicReadRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<
     private static readonly Guid StoreId = Guid.Parse("66666666-6666-6666-6666-666666666666");
     private static readonly Guid DairyCategoryId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private const string StoreSubdomain = "publicread-ratelimit-store";
-
-
 
     private const int PermitLimit = 2;
 
@@ -42,8 +34,6 @@ public class PublicReadRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<
                     {
                         ["RateLimiting:PublicRead:PermitLimit"] = PermitLimit.ToString(),
                         ["RateLimiting:PublicRead:WindowSeconds"] = "60",
-
-
                         ["RateLimiting:Cart:PermitLimit"] = "1000",
                         ["RateLimiting:Cart:WindowMinutes"] = "1"
                     });
@@ -107,17 +97,14 @@ public class PublicReadRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task GetProducts_RateLimit_PartitionsByClientIp()
     {
-
         for (int i = 0; i < PermitLimit; i++)
         {
             var response = await GetProductsAsync("203.0.113.20");
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
 
-
         var otherIpResponse = await GetProductsAsync("203.0.113.21");
         Assert.Equal(HttpStatusCode.OK, otherIpResponse.StatusCode);
-
 
         var sameIpResponse = await GetProductsAsync("203.0.113.20");
         Assert.Equal(HttpStatusCode.TooManyRequests, sameIpResponse.StatusCode);
@@ -126,7 +113,6 @@ public class PublicReadRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task GetProducts_RateLimit_DoesNotConsumeWritePolicyBudget()
     {
-
         for (int i = 0; i <= PermitLimit; i++)
         {
             var response = await GetProductsAsync("203.0.113.30");
@@ -140,8 +126,6 @@ public class PublicReadRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<
             }
         }
 
-
-
         var cartResponse = await CreateCartAsync("203.0.113.30");
         Assert.Equal(HttpStatusCode.Created, cartResponse.StatusCode);
     }
@@ -149,8 +133,6 @@ public class PublicReadRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task GetPublicStore_RateLimit_Returns429()
     {
-
-
         for (int i = 0; i <= PermitLimit; i++)
         {
             var request = new HttpRequestMessage(HttpMethod.Get, $"/api/public/stores/{StoreSubdomain}");

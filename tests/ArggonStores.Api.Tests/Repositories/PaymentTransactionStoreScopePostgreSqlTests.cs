@@ -9,10 +9,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Repositories;
 
-
-
-
-
 public class PaymentTransactionStoreScopePostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<PaymentTransactionStoreScopePostgreSqlTests>>
 {

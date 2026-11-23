@@ -7,16 +7,8 @@ using Microsoft.Extensions.Hosting;
 
 namespace ArggonStores.Tests.DbScripts;
 
-
-
-
-
-
-
-
 public class DbScriptsHostTests
 {
-
     private const string UnreachableConnection =
         "Host=127.0.0.1;Port=1;Database=dbscripts_di_only;Username=none;Password=none";
 
@@ -46,7 +38,6 @@ public class DbScriptsHostTests
             Assert.Equal(command.PlatformReason is not null, tenant.IsPlatform);
         }
 
-
         Assert.False(tenant.IsPlatform);
         Assert.False(tenant.HasStore);
     }
@@ -54,8 +45,6 @@ public class DbScriptsHostTests
     [Fact]
     public void Commands_TenantScopes_ArePinned()
     {
-
-
         Assert.Equal(
             ["backfill-payment-ids", "check-missing-store-prices"],
             DbScriptsHost.Commands.Keys.Order(StringComparer.Ordinal));
@@ -114,13 +103,10 @@ public class DbScriptsHostTests
     [Fact]
     public void Host_ForcesValidateOnBuild_EvenInProduction()
     {
-
-
         var plain = Host.CreateApplicationBuilder(["--environment=Production"]);
         plain.Services.AddSingleton<NeedsUnregisteredDependency>();
         using (var plainHost = plain.Build())
             Assert.Equal(Environments.Production, plainHost.Services.GetRequiredService<IHostEnvironment>().EnvironmentName);
-
 
         var ex = Assert.Throws<AggregateException>(() => DbScriptsHost.Build(
             ["--environment=Production"],

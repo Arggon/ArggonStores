@@ -4,46 +4,12 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-
     public partial class AddCategorySiblingNameUniqueIndex : Migration
     {
-
-
-
-
-
-
         public const string IndexName = "IX_Categories_ParentCategoryId_SiblingName";
-
 
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
             migrationBuilder.Sql($"""
                 DO $$
@@ -84,7 +50,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
 
-
             migrationBuilder.Sql($"""
                 CREATE UNIQUE INDEX "{IndexName}"
                     ON "Categories" ("ParentCategoryId", lower("Name"))
@@ -92,12 +57,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-
-
-
             migrationBuilder.Sql($"DROP INDEX IF EXISTS \"{IndexName}\";");
         }
     }

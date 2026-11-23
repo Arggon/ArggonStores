@@ -3,39 +3,22 @@ using ArggonStores.Shared.Products;
 
 namespace ArggonStores.Web.Components;
 
-
 public partial class ProductCard
 {
-
     [Parameter, EditorRequired]
     public StorefrontProductDto Product { get; set; } = default!;
-
 
     [Parameter]
     public EventCallback<StorefrontProductDto> OnAddToCart { get; set; }
 
-
     [Parameter]
     public string? CurrencySymbol { get; set; }
-
-
-
-
-
-
 
     [Parameter]
     public string? Href { get; set; }
 
-
-
     [Parameter]
     public bool TaxesEnabled { get; set; }
-
-
-
-
-
 
     private ProductImageDto? PrimaryImage
     {

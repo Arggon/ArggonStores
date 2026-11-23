@@ -7,11 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Application.Orders;
 
-
-
-
-
-
 public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
 {
     public const string PlatformCandidateReason = "mp-order-reconcile-candidate-sweep";
@@ -149,7 +144,6 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-
                 _logger.LogError(
                     ex,
                     "MP reconcile {CorrelationId} store {StoreId} order {OrderId}: unexpected failure",
@@ -206,8 +200,6 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
                 {
                     continue;
                 }
-
-
 
                 sawApproved = true;
 
@@ -275,7 +267,6 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
                     continue;
                 }
 
-
                 if (_paymentVerifier.ClassifyReversal(payment, order) is not null)
                 {
                     _logger.LogInformation(
@@ -295,10 +286,6 @@ public sealed class MercadoPagoOrderReconciler : IMercadoPagoOrderReconciler
 
                 try
                 {
-
-
-
-
                     var wasAlreadyPaid = order.Status is EcommerceOrderStatus.Paid
                         or EcommerceOrderStatus.Fulfilled;
                     var dto = await _orderService.UpdatePaymentStatusAsync(

@@ -9,11 +9,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.PlatformAdmin;
 
-
-
-
-
-
 public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<PlatformAdminAuthTests>>, IAsyncLifetime
 {
     private const string TenantId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
@@ -374,7 +369,6 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     {
         using var client = _factory.CreateClient();
         var now = DateTime.UtcNow;
-
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 notBefore: now.AddMinutes(-2),
@@ -391,7 +385,6 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     {
         using var client = _factory.CreateClient();
         var now = DateTime.UtcNow;
-
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 notBefore: now.AddMinutes(5),
@@ -408,7 +401,6 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     {
         using var client = _factory.CreateClient();
         var now = DateTime.UtcNow;
-
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 notBefore: now.AddHours(-2),
@@ -458,7 +450,6 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     {
         using var client = _factory.CreateClient();
         var now = DateTime.UtcNow;
-
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 notBefore: now.AddMinutes(-1),
@@ -485,7 +476,6 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     {
         using var client = _factory.CreateClient();
         var now = DateTime.UtcNow;
-
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 notBefore: now.AddMinutes(-1),
@@ -505,7 +495,6 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     {
         using var client = _factory.CreateClient();
         var now = DateTime.UtcNow;
-
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 notBefore: now.AddMinutes(-1),
@@ -525,7 +514,6 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     {
         using var client = _factory.CreateClient();
         var now = DateTime.UtcNow;
-
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 notBefore: now.AddMinutes(-1),
@@ -546,7 +534,6 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     public async Task A5_WrongAcrWithoutMfa_Rejected()
     {
         using var client = _factory.CreateClient();
-
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 includeMfaAmr: false,
@@ -568,7 +555,6 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     public async Task A5_NonMfaAmrWithoutAcr_Rejected()
     {
         using var client = _factory.CreateClient();
-
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 includeMfaAmr: false,
@@ -585,7 +571,6 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     [Fact]
     public async Task A5_ValidAcrWithoutMfaAmr_Accepted()
     {
-
         using var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
@@ -829,13 +814,11 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
             expires: expires,
             signingCredentials: creds);
 
-
         if (!includeIat)
             token.Payload.Remove(JwtRegisteredClaimNames.Iat);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
-
 
     private static string CreateAlgNoneAdminToken()
     {

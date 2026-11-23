@@ -6,24 +6,9 @@ using Microsoft.Extensions.Hosting;
 
 namespace ArggonStores.Api.Middleware;
 
-
-
-
-
-
-
-
-
-
-
-
 public sealed class TenantContextMiddleware
 {
     public const string NormalizedSubdomainItemKey = "TenantNormalizedSubdomain";
-
-
-
-
 
     public const string StorefrontLookupSubdomainItemKey = "TenantStorefrontLookupSubdomain";
 
@@ -36,18 +21,10 @@ public sealed class TenantContextMiddleware
 
     public async Task InvokeAsync(HttpContext context, ITenantContext tenant)
     {
-
-
-
         if (context.Request.Path.StartsWithSegments("/api/storefront")
             || (IsTestingTenantProbe(context) && context.Request.Query.ContainsKey("subdomain")))
         {
             await SetFromStorefrontSubdomainAsync(context, tenant);
-
-
-
-
-
             if (!tenant.HasStore
                 && !context.Items.ContainsKey(StorefrontLookupSubdomainItemKey)
                 && !IsOrderTokenDecidesStoreRoute(context)
@@ -66,17 +43,9 @@ public sealed class TenantContextMiddleware
         await _next(context);
     }
 
-
-
-
-
     private static bool IsTestingTenantProbe(HttpContext context) =>
         context.Request.Path.Equals("/__test/tenant-context", StringComparison.OrdinalIgnoreCase)
         && context.RequestServices.GetService<IHostEnvironment>()?.IsEnvironment("Testing") == true;
-
-
-
-
 
     private static bool IsOrderTokenDecidesStoreRoute(HttpContext context)
     {
@@ -117,9 +86,6 @@ public sealed class TenantContextMiddleware
         }
 
         var normalized = subdomain.Trim().ToLowerInvariant();
-
-
-
         context.Items[StorefrontLookupSubdomainItemKey] = normalized;
 
         var store = await storeService.GetBySubdomainAsync(normalized, context.RequestAborted);

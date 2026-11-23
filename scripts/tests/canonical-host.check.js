@@ -1,5 +1,3 @@
-
-
 const fs = require('fs');
 const src = fs.readFileSync(process.argv[2], 'utf8');
 function run(meta, href) {
@@ -15,7 +13,6 @@ const SWA = 'https://lively-rock-0b3899b0f.7.azurestaticapps.net';
 const cases = [
   [ON, SWA + '/s/kiosco?orderId=1&x=2#top', 'https://arggonstores.com/s/kiosco?orderId=1&x=2#top'],
   [ON, 'https://LIVELY-ROCK-0b3899b0f.7.azurestaticapps.net/', 'https://arggonstores.com/'],
-
   [{ content: 'https://evil.example' }, SWA + '/a', 'https://arggonstores.com/a'],
   [ON, 'https://lively-rock-0b3899b0f-12.7.azurestaticapps.net/a', null],
   [ON, 'https://lively-rock-0b3899b0f-preview.brazilsouth.7.azurestaticapps.net/a', null],

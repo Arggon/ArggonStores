@@ -37,11 +37,6 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         _logger = logger ?? NullLogger<StoreProductPriceResolver>.Instance;
     }
 
-
-
-
-
-
     private async Task<string?> TryGetStringAsync(string key, CancellationToken cancellationToken)
     {
         try
@@ -54,15 +49,6 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
             return null;
         }
     }
-
-
-
-
-
-
-
-
-
 
     private async Task TrySetAsync(string key, string value, DistributedCacheEntryOptions options, string ttlDescription, CancellationToken cancellationToken)
     {
@@ -92,14 +78,6 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         }
     }
 
-
-
-
-
-
-
-
-
     private async Task TryRemoveAsync(string key, string ttlDescription, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
@@ -128,31 +106,6 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         }
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     public async Task<decimal> GetPriceAsync(Guid productId, Guid? storeId, CancellationToken cancellationToken = default)
     {
         var cacheKey = $"cache:price:{productId}:{storeId?.ToString() ?? "default"}";
@@ -176,31 +129,6 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         await TrySetAsync(cacheKey, price.ToString(), CacheOptions, "entry TTL 30 seconds", cancellationToken);
         return price;
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     public async Task<Dictionary<Guid, decimal>> GetPricesAsync(IEnumerable<Guid> productIds, Guid? storeId, CancellationToken cancellationToken = default)
     {
@@ -247,13 +175,6 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
 
     public async Task InvalidatePriceCacheAsync(Guid productId, Guid? storeId, CancellationToken cancellationToken = default)
     {
-
-
-
-
-
-
-
         await TrySetAsync(VersionKeyPrefix + (storeId?.ToString() ?? "default"), Guid.NewGuid().ToString(), VersionCacheOptions, "1 hour TTL", cancellationToken);
         await TryRemoveAsync($"cache:price:{productId}:{storeId?.ToString() ?? "default"}", "30 seconds TTL", cancellationToken);
     }

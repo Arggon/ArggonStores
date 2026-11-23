@@ -40,13 +40,6 @@ internal static class CheckMissingStorePrices
     }
 }
 
-
-
-
-
-
-
-
 internal static class BackfillPaymentIds
 {
     public static async Task<int> RunAsync(PosDbContext dbContext, string[] args, TextWriter output, TextWriter error)

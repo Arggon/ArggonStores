@@ -21,11 +21,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Controllers;
 
-
-
-
-
-
 public class AnonymousNoTenantTests
     : IClassFixture<PostgreSqlDatabaseFixture<AnonymousNoTenantTests>>, IAsyncLifetime
 {
@@ -105,7 +100,6 @@ public class AnonymousNoTenantTests
             NullLogger<MercadoPagoOAuthService>.Instance,
             http);
 
-
         Assert.False(tenant.HasStore);
         var result = await service.HandleAuthorizationCallbackAsync(OAuthStoreId, "auth-code-123");
 
@@ -158,29 +152,23 @@ public class AnonymousNoTenantTests
     [Fact]
     public async Task AnonymousHappyPaths_WithProductionTenant_DoNotReturn500()
     {
-
         var features = await _client.GetAsync("/api/config/features");
         Assert.Equal(HttpStatusCode.OK, features.StatusCode);
-
 
         var versions = await _client.GetAsync("/api/stores/agreement-versions");
         Assert.Equal(HttpStatusCode.OK, versions.StatusCode);
 
-
         var pub = await _client.GetAsync("/api/public/stores/anon-public");
         Assert.Equal(HttpStatusCode.OK, pub.StatusCode);
 
-
         var login = await _client.PostAsJsonAsync("/api/auth/login", new { username = "nobody", password = "wrong" });
         Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
-
 
         var market = await _client.GetAsync("/api/marketplace/search?q=test");
         Assert.True(
             (int)market.StatusCode is >= 200 and < 500,
             $"marketplace unexpected {(int)market.StatusCode}");
         Assert.NotEqual(HttpStatusCode.InternalServerError, market.StatusCode);
-
 
         var subdomain = $"nt-smk-{Guid.NewGuid():N}"[..20];
         var register = await _client.PostAsJsonAsync("/api/stores/register", new CreateStoreDto

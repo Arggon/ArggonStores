@@ -8,22 +8,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Infrastructure.MercadoPago;
 
-
-
-
-
-
-
-
-
-
-
-
 public sealed class MercadoPagoOAuthStateStore : IMercadoPagoOAuthStateStore
 {
     private const int TokenBytes = 32;
     private const int MaxTokenLength = 128;
-
 
     internal static readonly TimeSpan Retention = TimeSpan.FromDays(1);
 
@@ -42,8 +30,6 @@ public sealed class MercadoPagoOAuthStateStore : IMercadoPagoOAuthStateStore
 
         await PurgeExpiredAsync(cancellationToken);
 
-
-
         var windowStart = now - IMercadoPagoOAuthStateStore.IssueWindow;
         var recent = await _dbContext.MercadoPagoOAuthStates
             .CountAsync(s => s.StoreId == storeId && s.UserId == userId && s.CreatedAt > windowStart, cancellationToken);
@@ -51,8 +37,6 @@ public sealed class MercadoPagoOAuthStateStore : IMercadoPagoOAuthStateStore
         {
             return null;
         }
-
-
 
         await _dbContext.MercadoPagoOAuthStates
             .Where(s => s.StoreId == storeId && s.UserId == userId && s.ConsumedAt == null)
@@ -87,8 +71,6 @@ public sealed class MercadoPagoOAuthStateStore : IMercadoPagoOAuthStateStore
         var stateHash = Hash(state);
         var nonceHash = Hash(nonce);
         var stateExpiresAt = now.Add(IMercadoPagoOAuthStateStore.Lifetime);
-
-
 
         var redeemed = await _dbContext.MercadoPagoOAuthStates
             .Where(s => s.TicketHash == ticketHash
@@ -129,9 +111,6 @@ public sealed class MercadoPagoOAuthStateStore : IMercadoPagoOAuthStateStore
         var hash = Hash(state.Trim());
         var now = _timeProvider.GetUtcNow().UtcDateTime;
 
-
-
-
         var consumed = await _dbContext.MercadoPagoOAuthStates
             .Where(s => s.StateHash == hash && s.ConsumedAt == null && s.ExpiresAt > now)
             .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.ConsumedAt, now), cancellationToken);
@@ -143,7 +122,6 @@ public sealed class MercadoPagoOAuthStateStore : IMercadoPagoOAuthStateStore
         var row = await _dbContext.MercadoPagoOAuthStates
             .AsNoTracking()
             .SingleAsync(s => s.StateHash == hash, cancellationToken);
-
 
         var browserNonce = browserNonceForStore(row.StoreId);
         if (string.IsNullOrEmpty(browserNonce)

@@ -8,11 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-
-
-
-
-
 public class ArcaReceptorRegistrationTests
 {
     private static ServiceProvider NewProvider(params (string Key, string? Value)[] settings)
@@ -101,7 +96,6 @@ public class ArcaReceptorRegistrationTests
         Assert.False(arca.Enabled);
         Assert.False(arca.IsConfigured);
         Assert.Equal(ArcaReceptorOptions.ProductionFeParamEndpoint, arca.EffectiveFeParamEndpoint);
-
 
         var receptor = configuration.GetSection(BillingReceptorOptions.SectionName).Get<BillingReceptorOptions>()!;
         Assert.Empty(receptor.ConditionSeed);
@@ -208,7 +202,6 @@ public class ArcaReceptorRegistrationTests
     [Fact]
     public void DefaultMapping_IsTheOfficialFourArcaIds()
     {
-
         Assert.Equal(
             [(1, ReceptorDocRules.ResponsableInscripto), (4, ReceptorDocRules.Exento),
              (5, ReceptorDocRules.ConsumidorFinal), (6, ReceptorDocRules.Monotributo)],

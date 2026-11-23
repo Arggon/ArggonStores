@@ -95,7 +95,6 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
                 document.CashShifts.Count,
                 document.Staff.Count);
 
-
             await MarkExportCompletedForPurgeAsync(storeId, now, actorOid, cancellationToken).ConfigureAwait(false);
 
             return format switch
@@ -124,7 +123,6 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
 
     private async Task EnsureCanExportAsync(Guid storeId, CancellationToken cancellationToken)
     {
-
         if (!_billing.SubscriptionsEnabled)
             return;
 
@@ -138,20 +136,12 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
     }
 
 
-
-
-
-
-
-
     private async Task MarkExportCompletedForPurgeAsync(
         Guid storeId,
         DateTime nowUtc,
         string actorOid,
         CancellationToken cancellationToken)
     {
-
-
         var sub = await _subscriptions.GetByStoreIdAsync(storeId, cancellationToken).ConfigureAwait(false);
         if (sub?.SuspendedSince is not { } suspendedSince)
             return;
@@ -169,10 +159,6 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
 
         var days = Math.Max(1, _retention.Value.OperationalPurgeDaysAfterSuspend);
         var eligibleAt = suspendedSince.AddDays(days);
-
-
-
-
 
         try
         {

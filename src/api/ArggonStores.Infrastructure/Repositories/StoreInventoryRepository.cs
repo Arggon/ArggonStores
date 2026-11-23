@@ -68,8 +68,6 @@ public class StoreInventoryRepository : Repository<StoreInventory>, IStoreInvent
         if (productIds.Count == 0)
             return [];
 
-
-
         return await _context.StoreInventories
             .AsNoTracking()
             .Where(si => si.StoreId == storeId && productIds.Contains(si.ProductId))

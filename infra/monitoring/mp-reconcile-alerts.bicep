@@ -1,9 +1,4 @@
 
-
-
-
-
-
 @description('Application Insights component name in the target resource group.')
 param appInsightsName string
 
@@ -30,11 +25,9 @@ param enableDoubleChargeAlert bool = true
 ])
 param periodMinutes int = 15
 
-
 var evaluationFrequencyIso = periodMinutes == 60 ? 'PT1H' : 'PT${periodMinutes}M'
 var heartbeatWindowIso = periodMinutes == 15 ? 'PT30M' : (periodMinutes == 30 ? 'PT1H' : 'PT2H')
 var driftWindowIso = periodMinutes == 15 ? 'PT1H' : (periodMinutes == 30 ? 'PT2H' : 'PT4H')
-
 
 var sweepFailureQuery = format('''
 AppTraces

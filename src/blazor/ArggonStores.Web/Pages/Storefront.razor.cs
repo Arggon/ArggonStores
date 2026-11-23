@@ -9,13 +9,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Pages;
 
-
-
-
-
-
-
-
 public partial class Storefront
 {
     [Inject]
@@ -33,9 +26,6 @@ public partial class Storefront
     [Inject]
     private IJSRuntime JSRuntime { get; set; } = default!;
 
-
-
-
     [Inject]
     private TimeProvider TimeProvider { get; set; } = default!;
 
@@ -45,9 +35,6 @@ public partial class Storefront
     private PublicStoreDto? store;
 
     private bool isRedirecting = false;
-
-
-
     private bool returningFromPayment = false;
 
     private EcommerceOrderDto? orderConfirmation;
@@ -57,36 +44,18 @@ public partial class Storefront
     private string? paymentReturnOrderId;
     private string? paymentReturnStatus;
 
-
-
-
-
     [SupplyParameterFromQuery(Name = "orderId")]
     public string? OrderIdQuery { get; set; }
 
     [SupplyParameterFromQuery(Name = "paymentStatus")]
     public string? PaymentStatusQuery { get; set; }
 
-
-
-
     private (string? OrderId, string? Status)? processedReturn;
-
-
-
-
-
 
     private string orderFlowSubdomain = string.Empty;
 
-
-
     protected override async Task OnParametersSetAsync()
     {
-
-
-
-
         if (Subdomain != orderFlowSubdomain)
         {
             orderFlowSubdomain = Subdomain;
@@ -103,21 +72,11 @@ public partial class Storefront
 
         if (OrderIdQuery is null)
         {
-
-
-
-
-
-
-
-
             if (PaymentStatusQuery is not null)
             {
                 StripPaymentReturnParamsFromUrl();
                 return;
             }
-
-
 
             if (orderConfirmation is null)
             {
@@ -127,29 +86,14 @@ public partial class Storefront
             return;
         }
 
-
-
-
-
         var paymentStatus =
             string.IsNullOrWhiteSpace(PaymentStatusQuery) ? null : PaymentStatusQuery;
-
-
-
-
-
-
-
 
         if (paymentStatus is null)
         {
             StripPaymentReturnParamsFromUrl();
             return;
         }
-
-
-
-
 
         if (processedReturn == (OrderIdQuery, paymentStatus))
         {
@@ -167,34 +111,21 @@ public partial class Storefront
             {
                 var tokenKey = $"order_token_{orderId}";
                 var storedToken = await JSRuntime.InvokeAsync<string>("localStorage.getItem", tokenKey);
-
-
-
                 var savedToken = OrderTokenStorage.ExtractToken(storedToken);
                 if (!string.IsNullOrEmpty(savedToken))
                 {
                     var orderResult = await StorefrontService.GetOrderStatusAsync(savedToken);
                     if (orderResult.Data != null)
                     {
-
-
-
                         orderConfirmation = string.IsNullOrEmpty(orderResult.Data.OrderToken)
                             ? orderResult.Data with { OrderToken = savedToken }
                             : orderResult.Data;
                         paymentPreferenceUrl = null;
-
-
-
-
                         paymentReturnStatus = string.IsNullOrWhiteSpace(orderResult.Data.PaymentStatus)
                             ? null
                             : orderResult.Data.PaymentStatus.ToLowerInvariant();
 
                         await PersistPaymentReceiptAsync(orderId);
-
-
-
 
                         if (ShouldClearOrderToken(paymentReturnStatus))
                         {
@@ -204,10 +135,6 @@ public partial class Storefront
                     }
                     else
                     {
-
-
-
-
                         Logger.LogWarning(
                             "Payment return for order {OrderId} did not resolve an order for the saved token",
                             orderId);
@@ -220,18 +147,11 @@ public partial class Storefront
             Logger.LogWarning(ex, "Error fetching order status");
         }
 
-
-
-
         StripPaymentReturnParamsFromUrl();
     }
 
-
     private void StripPaymentReturnParamsFromUrl() =>
         PaymentReturnUrl.StripFromNavigation(NavigationManager);
-
-
-
 
     private static bool ShouldClearOrderToken(string? paymentStatus)
     {
@@ -244,19 +164,10 @@ public partial class Storefront
         return s is "failed" or "failure" or "refunded" or "cancelled" or "canceled";
     }
 
-
-
-
     private void HandleStoreLoaded(PublicStoreDto loadedStore)
     {
         store = loadedStore;
     }
-
-
-
-
-
-
 
     private async Task HandleOrderCreated(StorefrontCheckoutOrderCreated created)
     {
@@ -266,10 +177,6 @@ public partial class Storefront
         {
             try
             {
-
-
-
-
                 await JSRuntime.InvokeVoidAsync(
                     "localStorage.setItem",
                     $"order_token_{created.Order.Id}",
@@ -293,8 +200,6 @@ public partial class Storefront
 
         try
         {
-
-
             if (string.IsNullOrEmpty(paymentPreferenceUrl))
             {
                 var token = orderConfirmation.OrderToken;
@@ -304,8 +209,6 @@ public partial class Storefront
 
             if (!string.IsNullOrEmpty(paymentPreferenceUrl))
             {
-
-
                 if (!PaymentRedirectValidator.IsAllowedInitPoint(paymentPreferenceUrl))
                 {
                     checkoutError = "El link de pago recibido no es válido. Intentá nuevamente.";
@@ -336,7 +239,6 @@ public partial class Storefront
     {
         if (orderConfirmation is null || string.IsNullOrEmpty(orderConfirmation.OrderToken))
         {
-
             if (orderConfirmation is null)
             {
                 return;
@@ -417,7 +319,6 @@ public partial class Storefront
         }
         catch (JSException)
         {
-
         }
     }
 
@@ -477,11 +378,6 @@ public partial class Storefront
         paymentReturnStatus = null;
         returningFromPayment = false;
         await ClearPaymentReceiptAsync();
-
-
-
-
-
         await CartState.ClearCart();
         NavigationManager.NavigateTo(AppRoutes.MarketplaceStore(Subdomain), forceLoad: false);
     }

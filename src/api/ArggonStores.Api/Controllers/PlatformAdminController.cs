@@ -12,20 +12,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 [ApiController]
 [Route("api/platform-admin")]
 [Authorize(Policy = PlatformAdminAuthDefaults.PolicyName)]
@@ -52,9 +38,6 @@ public sealed class PlatformAdminController : ControllerBase
         _logger = logger;
     }
 
-
-
-
     [HttpGet("ping")]
     [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -66,9 +49,6 @@ public sealed class PlatformAdminController : ControllerBase
         return Ok(new { status = "ok", surface = "platform-admin", slice = "1093-s4" });
     }
 
-
-
-
     [HttpPost("step-up-check")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -79,10 +59,6 @@ public sealed class PlatformAdminController : ControllerBase
     {
         return Ok(new { status = "ok", surface = "platform-admin", gate = "RequireRecentStepUp" });
     }
-
-
-
-
 
     [HttpPut("products/{id:guid}")]
     [ProducesResponseType(typeof(PlatformProductDto), StatusCodes.Status200OK)]
@@ -112,7 +88,6 @@ public sealed class PlatformAdminController : ControllerBase
         catch (PlatformCatalogConflictException ex)
         {
             _logger.LogWarning(ex, "Platform catalog edit conflict for product {ProductId}", id);
-
             return Conflict(ex.Message);
         }
         catch (DomainValidationException ex)
@@ -121,11 +96,6 @@ public sealed class PlatformAdminController : ControllerBase
             return BadRequest(ex.Message);
         }
     }
-
-
-
-
-
 
 
     [HttpPost("stores/{storeId:guid}/operational-purge-authorizations")]
@@ -158,12 +128,6 @@ public sealed class PlatformAdminController : ControllerBase
     }
 
 
-
-
-
-
-
-
     [HttpGet("billing/invoice-hooks/needs-receptor")]
     [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [ProducesResponseType(typeof(PlatformInvoiceParkedHooksResponse), StatusCodes.Status200OK)]
@@ -179,11 +143,6 @@ public sealed class PlatformAdminController : ControllerBase
 
         return Ok(await _invoiceOps.GetParkedHooksAsync(take, cancellationToken));
     }
-
-
-
-
-
 
     [HttpPost("billing/invoice-hooks/{hookId:guid}/requeue-with-date")]
     [ProducesResponseType(typeof(ParkedInvoiceHookResolutionDto), StatusCodes.Status200OK)]
@@ -218,10 +177,6 @@ public sealed class PlatformAdminController : ControllerBase
             return BadRequest(Problem("validation", StatusCodes.Status400BadRequest, ex.Message));
         }
     }
-
-
-
-
 
     [HttpPost("billing/invoice-hooks/{hookId:guid}/close-not-invoiceable")]
     [ProducesResponseType(typeof(ParkedInvoiceHookResolutionDto), StatusCodes.Status200OK)]

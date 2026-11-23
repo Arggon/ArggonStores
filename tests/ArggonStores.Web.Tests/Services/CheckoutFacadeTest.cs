@@ -2,10 +2,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Services;
 
-
-
-
-
 public class CheckoutFacadeTest
 {
     private readonly Mock<ICartState> _cartState = new();
@@ -62,7 +58,6 @@ public class CheckoutFacadeTest
         _cartState.Verify(c => c.ClearCart(), Times.Once);
         _cashShiftService.Verify(s => s.GetCurrentShiftAsync(It.IsAny<CancellationToken>()), Times.Once);
 
-
         var orderedCart = new Mock<ICartState>();
         var orderedSales = new Mock<ISaleService>();
         var orderedShifts = new Mock<ICashShiftService>();
@@ -104,7 +99,6 @@ public class CheckoutFacadeTest
     public async Task CompleteCashSaleAsync_BuildsSaleItemsViaSingleMapping()
     {
         var unitItem = MakePosItem(qty: 3, stock: 0m, lineTotal: 30m);
-
         var weightItem = MakePosItem(unitType: CartItem.UnitTypeWeight, weight: 1.75m, stock: 0m, lineTotal: 30m);
         SetupCart(unitItem, weightItem);
         CreateSaleRequest? captured = null;
@@ -150,8 +144,6 @@ public class CheckoutFacadeTest
         Assert.Single(captured.Items);
         Assert.Equal("tok", captured.Token);
         Assert.Equal("visa", captured.PaymentMethodId);
-
-
         _cartState.Verify(c => c.ClearCart(), Times.Once);
     }
 
