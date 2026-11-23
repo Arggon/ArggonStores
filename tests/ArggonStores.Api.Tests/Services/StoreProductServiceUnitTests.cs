@@ -83,7 +83,6 @@ public class StoreProductServiceUnitTests
             .ReturnsAsync([product.Id]);
     }
 
-    // ── SelectProductsAsync: validation (typed ErrorOr errors) ───────
 
     [Fact]
     public async Task SelectProducts_StoreNotFound_ReturnsValidationError()
@@ -139,7 +138,6 @@ public class StoreProductServiceUnitTests
         Assert.Equal($"Products not found: {OtherProductId}", result.FirstError.Description);
     }
 
-    // ── SelectProductsAsync: linking new products ────────────────────
 
     [Fact]
     public async Task SelectProducts_NewProduct_CreatesLinkInventoryAndPrice()
@@ -265,7 +263,6 @@ public class StoreProductServiceUnitTests
         priceRepository.Verify(r => r.AddAsync(It.IsAny<StoreProductPrice>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // ── GetProductsAsync ─────────────────────────────────────────────
 
     [Fact]
     public async Task GetProducts_StoreNotFound_ReturnsValidationError()
@@ -310,7 +307,6 @@ public class StoreProductServiceUnitTests
         Assert.Equal("Unit", item.UnitType);
     }
 
-    // ── RemoveProductAsync ───────────────────────────────────────────
 
     [Fact]
     public async Task RemoveProduct_NoLink_ReturnsFalse()

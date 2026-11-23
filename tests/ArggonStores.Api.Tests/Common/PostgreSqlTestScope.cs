@@ -5,14 +5,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Common;
 
-/// <summary>
-/// A per-test database scope backed by a single PostgreSQL transaction that is
-/// rolled back on dispose. All <see cref="PosDbContext"/> instances created through
-/// <see cref="CreateContext"/> share the same underlying connection and transaction,
-/// so any mutation a test performs — regardless of how many contexts it opens — is
-/// discarded when the scope is disposed. This gives each test in a class a clean
-/// database without dropping or re-migrating it between tests.
-/// </summary>
 public sealed class PostgreSqlTestScope : IAsyncDisposable
 {
     private readonly NpgsqlConnection _connection;
@@ -25,10 +17,6 @@ public sealed class PostgreSqlTestScope : IAsyncDisposable
         _transaction = transaction;
     }
 
-    /// <summary>
-    /// Opens a connection to <paramref name="connectionString"/> and begins a
-    /// transaction that will be rolled back when the returned scope is disposed.
-    /// </summary>
     public static async Task<PostgreSqlTestScope> BeginAsync(string connectionString)
     {
         var connection = new NpgsqlConnection(connectionString);
@@ -37,11 +25,6 @@ public sealed class PostgreSqlTestScope : IAsyncDisposable
         return new PostgreSqlTestScope(connection, transaction);
     }
 
-    /// <summary>
-    /// Creates a <see cref="PosDbContext"/> that participates in this scope's
-    /// transaction. Multiple contexts created from the same scope see each other's
-    /// uncommitted changes and are all rolled back together on dispose.
-    /// </summary>
     public PosDbContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<PosDbContext>()

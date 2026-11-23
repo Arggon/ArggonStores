@@ -6,12 +6,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// Fault isolation of <see cref="CommandRegistry"/> dispatch (spec
-/// keybinding-registry-059): a handler or canExecute predicate that throws is
-/// observed and logged, never escapes DispatchAsync, never cascades to other
-/// handlers, and the winning keypress stays consumed.
-/// </summary>
 public class CommandRegistryTest
 {
     private readonly Mock<ILogger> _logger = new();

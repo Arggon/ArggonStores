@@ -5,13 +5,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Storefront cart line editing (OpenSpec storefront-weight-quantity-selection, task 3.2):
-/// QuantityStepper per line with weight lines accepting the 0.01 kg grid on typed input
-/// and stepping 0.1 on the +/- buttons, unit lines stepping 1, stock clamping via the
-/// line's captured Stock, and 0 removing the line
-/// (UpdateQuantity with a non-positive quantity removes — StorefrontCartState behavior).
-/// </summary>
 public class StorefrontCartEditingTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -38,8 +31,6 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void WeightLine_PlusButton_StepsTenthKilo()
     {
-        // The line carries its add-time stock snapshot (3 kg): the editing cap is
-        // max(quantity, snapshot), so a 0.1 step from 0.5 stays under the cap.
         var item = MakeItem(quantity: 0.5m, stock: 3m);
         var cut = RenderWithItems(item);
 
@@ -54,8 +45,6 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void WeightLine_InputEdit_AcceptsTwoDecimals()
     {
-        // Typed two-decimal values are on the canonical 0.01 kg grid
-        // (CartItem.MinWeightQuantity) and commit unchanged.
         var item = MakeItem(quantity: 0.5m, stock: 3m);
         var cut = RenderWithItems(item);
 
@@ -74,8 +63,6 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void WeightLine_InputEdit_SnapsBeyondTwoDecimals()
     {
-        // Typed off-grid values (3+ decimals) snap onto the canonical 0.01 kg grid so the
-        // committed quantity is always one the server accepts.
         var item = MakeItem(quantity: 0.5m, stock: 3m);
         var cut = RenderWithItems(item);
 
@@ -94,8 +81,6 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void WeightLine_DecrementButton_StepsTenthKilo()
     {
-        // Stock 0 (the fixture default) pins the zero-stock cap policy's editability
-        // half: the line caps at its current quantity (0.5) but downward edits commit.
         var item = MakeItem(quantity: 0.5m);
         var cut = RenderWithItems(item);
 
@@ -109,8 +94,6 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void WeightLine_InputAboveStock_ClampsToStock()
     {
-        // The unchanged stock>0 contract: a normal line (quantity below its snapshot)
-        // caps at the snapshot — typing 5 against stock 3 commits 3.
         var item = MakeItem(quantity: 0.5m, stock: 3);
         var cut = RenderWithItems(item);
 
@@ -135,15 +118,7 @@ public class StorefrontCartEditingTest : BunitContext
             _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 3m), Times.Once));
     }
 
-    // ── The zero/over-snapshot cap policy (task-storefront-getcartlinemax-divergence) ──
 
-    // The storefront's editing cap is the POS GetStockCap max() policy: max(current
-    // quantity, stock snapshot). A hydrated/restored line for an out-of-stock product
-    // (Stock <= 0 — including server-restored lines, which carry no stock) caps at its
-    // CURRENT quantity: no growth (the + stepper is disabled, typed entry above the cap
-    // clamps back to the current quantity and so never fires), while the line stays
-    // editable downward and removable. The previous Stock <= 0 → unbounded cap let such
-    // a line grow without bound on the client.
     [Fact]
     public void ZeroStockUnitLine_CapsAtCurrentQuantity_NoGrowth_StillEditable()
     {
@@ -158,12 +133,10 @@ public class StorefrontCartEditingTest : BunitContext
         input.Input("5");
         input.Blur();
 
-        // Clamped back to the current quantity is a no-op: the line cannot grow.
         cut.WaitForAssertion(() =>
             _cartState.Verify(c => c.UpdateQuantity(item.ProductId, It.IsAny<decimal>()), Times.Never));
         Assert.Equal("3", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value"));
 
-        // Still editable downward (the decrement fires an UpdateQuantity) and removable.
         cut.Find($"{line} button[aria-label='Disminuir cantidad']").Click();
         cut.WaitForAssertion(() =>
             _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 2m), Times.Once));
@@ -187,10 +160,6 @@ public class StorefrontCartEditingTest : BunitContext
         Assert.Equal("1.5", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value"));
     }
 
-    // POS parity (GetStockCap_UnitItem_QuantityAboveStockSnapshot_ReturnsQuantity): a
-    // restored line already above its own snapshot caps at its CURRENT quantity, so a
-    // live edit never clamps the displayed quantity down — the old snapshot-only cap
-    // silently dropped the over-stock tail when the current quantity was re-typed.
     [Fact]
     public void OverStockLine_CapsAtCurrentQuantity_NeverClampedDown()
     {
@@ -201,15 +170,12 @@ public class StorefrontCartEditingTest : BunitContext
         Assert.Equal("7", input.GetAttribute("max"));
         Assert.True(cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Aumentar cantidad']").HasAttribute("disabled"));
 
-        // Re-typing the current quantity commits unchanged — no silent drop to the
-        // stale snapshot; anything above is clamped back to the current quantity.
         input.Input("9");
         input.Blur();
         cut.WaitForAssertion(() =>
             _cartState.Verify(c => c.UpdateQuantity(item.ProductId, It.IsAny<decimal>()), Times.Never));
         Assert.Equal("7", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value"));
 
-        // Downward edits still work.
         input.Input("3");
         input.Blur();
         cut.WaitForAssertion(() =>
@@ -219,8 +185,6 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void UnitLine_Stepper_ShowsWholeUnits_NotForcedDecimals()
     {
-        // Post-#203 regression (task-fix-unit-line-quantity-decimal-format-in-cart-lines):
-        // the 2-decimal weight alignment leaked into unit lines, rendering "1.0 und".
         var item = MakeItem(name: "Pan", quantity: 2, unitType: CartItem.UnitTypeUnit);
         var cut = RenderWithItems(item);
 
@@ -231,7 +195,6 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void WeightLine_Stepper_KeepsDecimalDisplay()
     {
-        // Weight lines keep the decimal display the unit-line fix must not flatten.
         var item = MakeItem(quantity: 1.37m);
         var cut = RenderWithItems(item);
 

@@ -189,7 +189,6 @@ public class StoreSettingsServiceTests
         Assert.Equal(ErrorType.Conflict, result.FirstError.Type);
     }
 
-    // ── MercadoPago credential round-trips (spec store-mercadopago-credentials) ──
 
     private static StoreSettings BuildConfiguredSettings(Guid storeId)
     {
@@ -226,8 +225,6 @@ public class StoreSettingsServiceTests
         Assert.Equal("prod", dto.MercadoPagoMode);
         Assert.Equal("••••1234", dto.MercadoPagoPublicKeyMasked);
         Assert.DoesNotContain("APP_USR-PUBLIC_KEY_ABCD1234", dto.MercadoPagoPublicKeyMasked);
-        // The DTO has no plaintext secret property at all — the masked public key is the
-        // only credential-bearing field exposed to clients.
         Assert.DoesNotContain("existing-access-token", dto.ToString(), StringComparison.Ordinal);
     }
 
@@ -303,7 +300,6 @@ public class StoreSettingsServiceTests
         var result = await service.UpdateAsync(storeId, new UpdateStoreSettingsRequest
         {
             RequireIndependentApprover = false
-            // all MercadoPago fields left empty/null => unchanged
         });
 
         Assert.False(result.IsError);
@@ -327,8 +323,6 @@ public class StoreSettingsServiceTests
             .Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(existing);
 
-        // The panel echoes the masked values back; the service must treat them as
-        // "unchanged" so it never re-encrypts a masked value as a new secret.
         var result = await service.UpdateAsync(storeId, new UpdateStoreSettingsRequest
         {
             RequireIndependentApprover = true,
@@ -366,12 +360,10 @@ public class StoreSettingsServiceTests
         Assert.False(result.IsError);
         Assert.False(existing.MercadoPagoEnabled);
         Assert.False(result.Value.MercadoPagoEnabled);
-        // Credentials remain persisted (enabled is the availability gate).
         Assert.Equal("enc:existing-access-token", existing.MercadoPagoAccessTokenEncrypted);
         protector.Verify(p => p.EncryptAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // ── Timezone validation (spec display-sales-in-user-timezone) ──
 
     [Fact]
     public async Task Update_WithValidIanaTimezone_PersistsValue()
@@ -465,7 +457,6 @@ public class StoreSettingsServiceTests
         Assert.Null(result.Value.Timezone);
     }
 
-    // ── Delivery capability toggle (spec store-commerce-capabilities-140) ──
 
     [Fact]
     public async Task GetAsync_WhenMissing_ReturnsNull_AndDoesNotWrite()
@@ -606,7 +597,6 @@ public class StoreSettingsServiceTests
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // ── Card-payment switch: "mercadopago-not-linked" only on an off-to-on change ──
 
     private static (StoreSettingsService Service, Mock<IUnitOfWork> UnitOfWork, StoreSettings Settings) ArrangeMercadoPago(
         StoreSettings settings)
@@ -728,13 +718,12 @@ public class StoreSettingsServiceTests
     [Fact]
     public async Task Update_AlreadyOnStoreWithoutCredentials_CanSaveUnrelatedSettings()
     {
-        // Legacy data / OAuth that returned no public key: switch stored on, no credentials.
         var (service, unitOfWork, settings) = ArrangeMercadoPago(BuildSettings(true, "enc:stored-token", null));
 
         var result = await service.UpdateAsync(settings.StoreId, new UpdateStoreSettingsRequest
         {
             RequireIndependentApprover = true,
-            MercadoPagoEnabled = true, // the client always sends the current switch value
+            MercadoPagoEnabled = true,
             Timezone = "America/Argentina/Buenos_Aires",
             DeliveryEnabled = true
         });

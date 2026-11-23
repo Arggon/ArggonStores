@@ -101,7 +101,6 @@ public class WebhookEventProcessorUnitTests
             CollectorId = collectorId
         };
 
-    // ── Success path ────────────────────────────────────────────────
 
     [Fact]
     public async Task Process_ApprovedPayment_MarksProcessedAndUpdatesOrder()
@@ -128,9 +127,6 @@ public class WebhookEventProcessorUnitTests
         webhookEventRepository.Verify(r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // #746 round 4: the outcome is persisted through SaveOutcomeAsync (by id), so a
-    // ChangeTracker.Clear() in the payment transaction cannot drop it. Capture the
-    // status at the moment it is written.
     [Fact]
     public async Task Process_ApprovedPayment_PersistsProcessedOutcomeForThisEvent()
     {
@@ -157,7 +153,6 @@ public class WebhookEventProcessorUnitTests
         webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // Security P3-3: a lost lease (SaveOutcomeAsync = false) is logged, not silent.
     [Fact]
     public async Task Process_LeaseLost_LogsWarning()
     {
@@ -213,7 +208,6 @@ public class WebhookEventProcessorUnitTests
 
         var result = await processor.ProcessAsync(webhookEvent);
 
-        // #759: the RefundRequired flag lives on the order now; the event was handled.
         Assert.True(result.Succeeded);
         Assert.Equal(WebhookEventStatus.Processed, persisted);
         Assert.Null(persistedError);
@@ -223,8 +217,6 @@ public class WebhookEventProcessorUnitTests
     [Fact]
     public async Task Process_ArsPayment_WithDefaultPosSettings_IsAccepted()
     {
-        // No PosSettings:CurrencyCode configured (prod today): the default must be ARS,
-        // otherwise every real Argentine payment would be rejected on currency.
         var paymentReader = new Mock<IMercadoPagoPaymentReader>();
         var orderService = new Mock<IOrderService>();
         var webhookEventRepository = new Mock<IWebhookEventRepository>();
@@ -254,7 +246,6 @@ public class WebhookEventProcessorUnitTests
             Times.Once);
     }
 
-    // ── #749 refunds, chargebacks, mediation, partial refunds ───────
 
     [Theory]
     [InlineData("refunded", PaymentReversal.Refunded, EcommerceOrderStatus.Paid)]
@@ -368,7 +359,6 @@ public class WebhookEventProcessorUnitTests
             Times.Never);
     }
 
-    // ── Permanent failures ──────────────────────────────────────────
 
     [Theory]
     [InlineData("authorized_unknown")]
@@ -454,7 +444,6 @@ public class WebhookEventProcessorUnitTests
         webhookEventRepository.Verify(r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // ── Transient failures ──────────────────────────────────────────
 
     [Theory]
     [MemberData(nameof(TransientExceptions))]
@@ -485,10 +474,6 @@ public class WebhookEventProcessorUnitTests
         new DbUpdateException("DB write failed", new InvalidOperationException())
     };
 
-    // Regression for bug-webhook-transient-detection-uses-message-substring:
-    // classification must be based on the typed InsufficientStockException, never
-    // on message text — the message below deliberately does NOT contain
-    // "Insufficient stock" (e.g. localized copy) and must still be retryable.
     [Fact]
     public async Task Process_InsufficientStockValidation_ReturnsRetryableWithoutMutatingEvent()
     {
@@ -564,9 +549,6 @@ public class WebhookEventProcessorUnitTests
         Assert.True(result.IsRetryableFailure);
     }
 
-    // A plain DomainValidationException whose message happens to contain the old
-    // "Insufficient stock" copy must NOT be retried: only the typed exception is
-    // transient (spec-result-error-handling-092).
     [Fact]
     public async Task Process_DomainValidationWithInsufficientStockCopy_IsNotTransient()
     {
@@ -620,7 +602,6 @@ public class WebhookEventProcessorUnitTests
         webhookEventRepository.Verify(r => r.SaveOutcomeAsync(It.IsAny<WebhookEvent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // ── Replay idempotency ──────────────────────────────────────────
 
     [Fact]
     public async Task Process_ReplayPaidOnAlreadyPaidOrder_DoesNotDeductStockOrCreateSecondSale()
@@ -663,7 +644,6 @@ public class WebhookEventProcessorUnitTests
         orderRepository
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
-        // First delivery locks a PendingPayment row; the replay locks the now-Paid row.
         orderRepository
             .SetupSequence(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.PendingPayment)
@@ -696,8 +676,6 @@ public class WebhookEventProcessorUnitTests
             r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()),
             Times.Once);
         stockVersionService.Verify(v => v.BumpAsync(StoreId, It.IsAny<CancellationToken>()), Times.Once);
-        // #759: the replay is decided under the row lock (second transaction), and the same
-        // payment id adds no row and raises no flag.
         unitOfWork.Verify(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
         var row = Assert.Single(order.PaymentTransactions);
         Assert.Equal(PaymentReference, row.ProviderPaymentId);
@@ -705,7 +683,6 @@ public class WebhookEventProcessorUnitTests
         orderRepository.Verify(r => r.AddPaymentTransaction(It.IsAny<PaymentTransaction>()), Times.Never);
     }
 
-    // ── Security #723: payment must belong to this store, order, amount and account ──
 
     public static TheoryData<string, Func<Guid, MercadoPagoPaymentDetails>, string> MismatchedPayments() => new()
     {
@@ -750,7 +727,6 @@ public class WebhookEventProcessorUnitTests
     [Fact]
     public async Task Process_ApprovedPaymentForAnotherStoresOrder_IsRejected()
     {
-        // Repro from #723: tenant A's own approved payment carries victim B's order id.
         var processor = CreateProcessor(out var paymentReader, out var orderService, out var webhookEventRepository);
         var webhookEvent = BuildClaimedWebhookEvent();
         var orderId = Guid.NewGuid();
@@ -831,7 +807,6 @@ public class WebhookEventProcessorUnitTests
 
         var result = await processor.ProcessAsync(webhookEvent);
 
-        // #759: no short-circuit; OrderService decides (same id = no-op, new id = DoubleCharge).
         Assert.True(result.Succeeded);
         Assert.Equal(WebhookEventStatus.Processed, webhookEvent.Status);
         orderService.Verify(s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, PaymentStatus.Paid.ToString(), "approved", It.IsAny<CancellationToken>()), Times.Once);
@@ -859,7 +834,6 @@ public class WebhookEventProcessorUnitTests
         orderService.Verify(s => s.UpdatePaymentStatusAsync(It.IsAny<Guid>(), It.IsAny<string?>(), PaymentStatus.Paid.ToString(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // ── Round 2 (#746): ordering, P3-1/P3-2 and concurrency ──────────
 
     [Fact]
     public async Task Process_PaymentForAnotherAccount_IsRejectedBeforeLoadingTheOrder()
@@ -921,7 +895,6 @@ public class WebhookEventProcessorUnitTests
             .SetupSequence(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(pending)
             .ReturnsAsync(paidByWinner);
-        // The row lock taken inside the transaction sees the winner's committed Paid.
         orderRepository
             .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.Paid);
@@ -965,8 +938,6 @@ public class WebhookEventProcessorUnitTests
             () => orderService.UpdatePaymentStatusAsync(orderId, PaymentReference, nameof(PaymentStatus.Paid)));
     }
 
-    // Reviewer blocker / Security P2-b (#746): a cancel or expiry committed between the
-    // load and the row lock must win. No sale, no stock change, the payment is flagged.
     [Fact]
     public async Task UpdatePaymentStatus_CancelCommittedBeforeLock_ThrowsPaymentAfterCancellation_NoSaleNoStock()
     {
@@ -1028,9 +999,6 @@ public class WebhookEventProcessorUnitTests
             Times.Never);
     }
 
-    // Security P2-a (#746): EnableRetryOnFailure re-runs the transaction delegate. Each
-    // attempt must clear the tracker and reload the order, never reuse the graph the
-    // failed attempt already mutated.
     [Fact]
     public async Task UpdatePaymentStatus_ExecutionStrategyRetry_ReloadsOrderAndPaysOnce()
     {
@@ -1060,7 +1028,6 @@ public class WebhookEventProcessorUnitTests
         orderRepository
             .Setup(r => r.LockStatusForUpdateAsync(orderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.PendingPayment);
-        // Reserved order: the paid transition consumes the reservation.
         orderRepository
             .Setup(r => r.TryConsumeStockReservationAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
@@ -1068,8 +1035,6 @@ public class WebhookEventProcessorUnitTests
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
             .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>(async (operation, ct) =>
             {
-                // First attempt mutates, then the commit "fails transiently"; the
-                // strategy re-runs the same delegate.
                 await operation(ct);
                 return await operation(ct);
             });
@@ -1084,7 +1049,6 @@ public class WebhookEventProcessorUnitTests
         unitOfWork.Verify(u => u.ClearChangeTracker(), Times.AtLeast(2));
         Assert.Equal(2, saleOrders.Count);
         Assert.NotSame(saleOrders[0], saleOrders[1]);
-        // Each attempt started from a freshly loaded PendingPayment order.
         Assert.Contains(saleOrders[1], loaded);
     }
 

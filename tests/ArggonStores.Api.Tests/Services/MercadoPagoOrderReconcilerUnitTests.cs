@@ -268,7 +268,6 @@ public class MercadoPagoOrderReconcilerUnitTests
             .ReturnsAsync(PaidDto());
 
         var reader = new Mock<IMercadoPagoPaymentReader>();
-        // budget=1: one search consumes it; GET cannot run → no pay; second order skipped_budget
         reader.Setup(r => r.SearchByExternalReferenceAsync(StoreId, OrderId, 0, 50, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MercadoPagoPaymentSearchPage
             {
@@ -300,7 +299,6 @@ public class MercadoPagoOrderReconcilerUnitTests
     [Fact]
     public async Task TwoApprovedHits_FirstPays_SecondStillCallsUpdatePaymentStatus_ForDoubleCharge()
     {
-        // Security P2 / Reviewer M2: every approved id reaches UpdatePaymentStatusAsync (#759).
         const string payA = "111";
         const string payB = "222";
         var orders = new Mock<IOrderRepository>();
@@ -367,7 +365,6 @@ public class MercadoPagoOrderReconcilerUnitTests
     [Fact]
     public async Task TwoApprovedHits_SecondLogsDoubleCharge_NotPaid()
     {
-        // #1086 L3: second approved id must log double_charge, never "paid".
         const string payA = "111";
         const string payB = "222";
         var orders = new Mock<IOrderRepository>();
@@ -381,7 +378,6 @@ public class MercadoPagoOrderReconcilerUnitTests
             .ReturnsAsync(() =>
             {
                 getCalls++;
-                // First hit still Pending; after pay-A the order is Paid for pay-B verification.
                 return getCalls == 1 ? PendingCardOrder() : PaidCardOrder();
             });
         orderService.Setup(s => s.UpdatePaymentStatusAsync(
@@ -422,7 +418,6 @@ public class MercadoPagoOrderReconcilerUnitTests
     [Fact]
     public async Task AlreadyPaidSamePaymentId_LogsNoopAlreadyPaid()
     {
-        // #1086 L3: replay of the same id on an already-Paid order is noop_already_paid.
         var orders = new Mock<IOrderRepository>();
         orders.Setup(r => r.ListPendingCardOrderIdsForReconcileAsync(
                 StoreId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
@@ -525,7 +520,6 @@ public class MercadoPagoOrderReconcilerUnitTests
             NullLogger<MercadoPagoOrderReconciler>.Instance,
             fake);
 
-        // FakeTimeProvider does not auto-fire Task.Delay timers; pump the clock.
         using var pumpCts = new CancellationTokenSource();
         var pump = Task.Run(async () =>
         {
@@ -551,7 +545,6 @@ public class MercadoPagoOrderReconcilerUnitTests
         Assert.True(result.StoreSkippedAfterFailures);
         Assert.Equal(3, result.MpErrors);
         Assert.Equal(0, result.Paid);
-        // Fourth order never searched after store skip.
         reader.Verify(r => r.SearchByExternalReferenceAsync(
             StoreId, order4, 0, 50, It.IsAny<CancellationToken>()), Times.Never);
     }

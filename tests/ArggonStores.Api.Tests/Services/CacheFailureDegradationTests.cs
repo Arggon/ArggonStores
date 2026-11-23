@@ -10,11 +10,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Fail-open degradation tests (bug-cache-read-failures-fail-requests-instead-of-degrading):
-/// when IDistributedCache reads throw, price and stock-version resolution must
-/// still succeed from the database instead of failing the request.
-/// </summary>
 public class CacheFailureDegradationTests : IClassFixture<PostgreSqlDatabaseFixture<CacheFailureDegradationTests>>
 {
     private readonly PostgreSqlDatabaseFixture<CacheFailureDegradationTests> _fixture;
@@ -53,7 +48,7 @@ public class CacheFailureDegradationTests : IClassFixture<PostgreSqlDatabaseFixt
         var price = await resolver.GetPriceAsync(productId, storeId);
 
         Assert.Equal(12.5m, price);
-        Assert.Equal(1, failingCache.ReadAttempts); // cache read attempted, threw, degraded
+        Assert.Equal(1, failingCache.ReadAttempts);
     }
 
     [Fact]
@@ -94,7 +89,6 @@ public class CacheFailureDegradationTests : IClassFixture<PostgreSqlDatabaseFixt
         var resolver = new StoreProductPriceResolver(context, cache);
 
         var first = await resolver.GetPriceAsync(productId, storeId);
-        // Change the DB price; the 30s cache entry must still serve the second read.
         var stored = context.StoreProductPrices.Single();
         stored.Price = 55m;
         context.SaveChanges();
@@ -105,7 +99,6 @@ public class CacheFailureDegradationTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Equal(9.99m, second);
     }
 
-    // --- Tolerant cache write degradation (task-cache-write-paths-unguarded-stale-up-to-ttl-on-failure) ---
 
     [Fact]
     public async Task GetPriceAsync_CacheWriteThrows_ReturnsDbPriceAndRetriesBounded()
@@ -117,11 +110,10 @@ public class CacheFailureDegradationTests : IClassFixture<PostgreSqlDatabaseFixt
         var logger = new CapturingLogger<StoreProductPriceResolver>();
         var resolver = new StoreProductPriceResolver(context, failingCache, logger);
 
-        // The DB read succeeded; the failing cache fill must not fail the read.
         var price = await resolver.GetPriceAsync(productId, storeId);
 
         Assert.Equal(4.5m, price);
-        Assert.Equal(3, failingCache.SetAttempts); // initial attempt + 2 retries
+        Assert.Equal(3, failingCache.SetAttempts);
         var error = Assert.Single(logger.Entries, e => e.Level == LogLevel.Error);
         Assert.Contains("30 seconds", error.Message);
     }
@@ -136,16 +128,14 @@ public class CacheFailureDegradationTests : IClassFixture<PostgreSqlDatabaseFixt
         var logger = new CapturingLogger<StoreProductPriceResolver>();
         var resolver = new StoreProductPriceResolver(context, failingCache, logger);
 
-        // Callers invalidate only after their price mutation has committed; a
-        // cache outage must not fail the operation.
         await resolver.InvalidatePriceCacheAsync(productId, storeId);
 
-        Assert.Equal(3, failingCache.SetAttempts); // version bump: initial attempt + 2 retries
-        Assert.Equal(3, failingCache.RemoveAttempts); // single-price key: initial attempt + 2 retries
+        Assert.Equal(3, failingCache.SetAttempts);
+        Assert.Equal(3, failingCache.RemoveAttempts);
         Assert.Contains($"cache:price:version:{storeId}", failingCache.SetKeys);
         Assert.Contains($"cache:price:{productId}:{storeId}", failingCache.RemoveKeys);
         var errors = logger.Entries.Where(e => e.Level == LogLevel.Error).ToList();
-        Assert.Equal(2, errors.Count); // one for the version bump, one for the removal
+        Assert.Equal(2, errors.Count);
         Assert.Contains(errors, e => e.Message.Contains("1 hour TTL"));
         Assert.Contains(errors, e => e.Message.Contains("30 seconds TTL"));
     }

@@ -1,17 +1,6 @@
-# Host-network sibling image for the E2E step (task-ci-e2e-sibling-image-with-chromium-deps).
-#
-# The E2E step runs `dotnet test` inside a `--network host` sibling created from the agent
-# image. That image does not carry the Chromium/Playwright shared libraries, so every run
-# paid `playwright install-deps chromium` (apt-get update + packages, ~35 s measured in build
-# 1749) inside a throwaway container. This file bakes the same package set into a derived
-# image, which the runner keeps between builds and reuses.
-#
-# Keep the tag in scripts/ci/run-host-network.sh (SIBLING_IMAGE_REV) in sync: bump it whenever
-# this file changes so the cached image is rebuilt.
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 
-# Package names mirror `playwright install-deps chromium` on Ubuntu 24.04 (noble).
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         libasound2t64 \

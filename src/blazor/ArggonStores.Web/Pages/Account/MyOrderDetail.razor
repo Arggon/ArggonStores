@@ -25,8 +25,6 @@
         }
         else if (order is null)
         {
-            // A 404 renders the not-found card; a transport/unknown failure renders the
-            // error card instead (loadError branch below) — never a fabricated "not found".
             if (loadError is null)
             {
                 <div data-testid="order-detail-notfound" class="rounded-2xl bg-surface-container-low px-4 py-6">
@@ -146,9 +144,6 @@
 </CustomerAuthGate>
 
 @code {
-    // Order detail pay-now (spec-customer-order-detail-pay-145). The card payment
-    // rules enforced here mirror the server: IPaymentService refuses cash and paid
-    // orders, so this gate is an affordance, not the guard.
     private static readonly HashSet<string> PendingPaymentStates = new(StringComparer.OrdinalIgnoreCase) { "pending", "pendingpayment" };
 
     [Parameter] public Guid OrderId { get; set; }
@@ -164,9 +159,6 @@
         order is not null && PendingPaymentStates.Contains(order.PaymentStatus)
         && PendingPaymentStates.Contains(order.Status);
 
-    // #885: a rejected or cancelled MP payment leaves the order Failed with a Failed
-    // payment; the shopper can retry it ("Pagar ahora"). The server enforces the
-    // retry window and the double-charge guard.
     private bool IsFailedPayment =>
         order is not null
         && string.Equals(order.PaymentStatus, "Failed", StringComparison.OrdinalIgnoreCase)
@@ -213,21 +205,13 @@
 
     protected override void OnInitialized()
     {
-        // Same session-restoration race as MyOrders (bug-issue-59): on a hard load the
-        // session can become ready after this page initialized, so the load is driven
-        // through the OnChange notification with a single-load guard.
         CustomerSession.OnChange += OnSessionChanged;
     }
 
     protected override async Task OnInitializedAsync()
     {
-        // Security P3 (#898): MP (and our back_urls) leave payment return keys on
-        // /account/orders/{id}. Strip the shared set with replace-state so history
-        // and referrer do not keep payment_id / preference_id / etc. Reuses the
-        // same helper as the storefront (#887) — no duplicated key list.
         PaymentReturnUrl.StripFromNavigation(Navigation);
 
-        // Guests only ever see the auth gate; do not hit the API on their behalf.
         if (!CustomerSession.IsAuthenticated)
             return;
 
@@ -256,7 +240,6 @@
         }
         catch (CustomerApiException ex) when (ex.StatusCode == 404)
         {
-            // Foreign/unknown ids read as a friendly not-found, not an error.
             order = null;
         }
         catch (Exception)
@@ -266,8 +249,6 @@
         finally
         {
             isLoading = false;
-            // Same InvokeAsync render gap as MyOrders (bug-myorders-hard-load-still-stuck):
-            // an explicit render clears the loader on every path.
             StateHasChanged();
         }
     }
@@ -283,12 +264,9 @@
         {
             var response = await AccountClient.CreateOrderPaymentPreferenceAsync(OrderId);
 
-            // Defense in depth (task-issue-42): never navigate to an init_point whose
-            // host is not an allowlisted MercadoPago checkout host.
             if (!PaymentRedirectValidator.IsAllowedInitPoint(response.InitPoint))
             {
                 payError = "El link de pago recibido no es válido. Intentá nuevamente.";
-                // Same observability as the storefront's HandlePayNow rejection.
                 Logger.LogWarning("Rejected payment redirect to non-allowlisted host for order {OrderId}", OrderId);
                 isRedirecting = false;
                 return;

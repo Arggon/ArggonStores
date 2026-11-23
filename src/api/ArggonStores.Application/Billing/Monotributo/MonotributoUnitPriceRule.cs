@@ -1,9 +1,5 @@
 namespace ArggonStores.Application.Billing.Monotributo;
 
-/// <summary>
-/// Finance #974: precio unitario máximo applies to venta de cosas muebles only.
-/// SaaS / Factura C servicios → N/A. Do not block B4 issuance. Disabled hook kept for a future goods SKU path.
-/// </summary>
 public enum MonotributoActivityKind
 {
     Services = 0,
@@ -25,9 +21,6 @@ public readonly record struct MonotributoUnitPriceCheckResult(
 
 public static class MonotributoUnitPriceRule
 {
-    /// <summary>
-    /// Default ARCA goods max (valores desde 1/08/2026). Configurable via Billing options — never the sole source of truth.
-    /// </summary>
     public const decimal DefaultGoodsMaxUnitPriceArs = 716_840.77m;
 
     public static MonotributoUnitPriceCheckResult Evaluate(

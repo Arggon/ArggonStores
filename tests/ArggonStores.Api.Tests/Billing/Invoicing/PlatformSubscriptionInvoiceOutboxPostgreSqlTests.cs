@@ -13,11 +13,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-/// <summary>
-/// #974 / 2b: <see cref="PlatformSubscriptionInvoiceOutbox"/> claim + lease semantics against
-/// real PostgreSQL. Claim is <c>FOR UPDATE SKIP LOCKED</c> plus an <c>UpdatedAt</c> lease, so two
-/// workers never take the same hook and a crashed worker's hook is reclaimed after expiry.
-/// </summary>
 public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<PlatformSubscriptionInvoiceOutboxPostgreSqlTests>>,
         IAsyncLifetime
@@ -70,7 +65,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
 
         using (tenant.RunAs(StoreId, "test-outbox-store-scope"))
         {
-            // Raw cross-tenant claim SQL must never run inside a store scope (ADR-0008).
             await Assert.ThrowsAsync<InvalidOperationException>(() => outbox.ClaimPendingAsync(10));
         }
     }
@@ -112,7 +106,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         var hookId = await SeedHookAsync("pay-outbox-lease", 100.00m);
         var clock = new FakeTimeProvider(Now);
         await using var context = CreateTenantContext(out var tenant);
-        // Claim maxCount=1 → sized lease max(60, 1*(2*30+30)+60)=150s.
         var outbox = NewOutbox(context, clock, tenant, leaseSeconds: 60);
 
         using (tenant.RunAsPlatform("test-outbox-lease-claim"))
@@ -120,7 +113,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
             var first = await outbox.ClaimPendingAsync(1);
             Assert.Equal(hookId, Assert.Single(first).HookId);
 
-            // Lease still held: a second instance sees nothing.
             Assert.Empty(await outbox.ClaimPendingAsync(1));
 
             clock.Advance(TimeSpan.FromSeconds(151));
@@ -146,8 +138,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         using (tenant.RunAsPlatform("test-outbox-live-invoice"))
         {
             var claims = await outbox.ClaimPendingAsync(10);
-            // PendingManual rows are owned by the manual admin path; an Authorized invoice is
-            // re-claimable once so a crash before "hook Issued" converges without re-issuing.
             Assert.Equal(convergenceHookId, Assert.Single(claims).HookId);
         }
     }
@@ -173,7 +163,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
             await storeOutbox.MarkIssuedAsync(issuedHookId, Guid.NewGuid());
             await storeOutbox.MarkFailedAsync(failedHookId, "ARCA_REJECTED");
 
-            // Idempotent: a duplicate outcome write from a lease-expired worker is a no-op.
             await storeOutbox.MarkFailedAsync(issuedHookId, "ARCA_REJECTED");
         }
 
@@ -199,7 +188,7 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
     public async Task ClaimPendingAsync_NullTenant_FailsClosed()
     {
         await SeedHookAsync("pay-outbox-null-tenant", 40.00m);
-        await using var context = _fixture.CreateContext(); // no tenant
+        await using var context = _fixture.CreateContext();
         var outbox = NewOutbox(context, new FakeTimeProvider(Now), tenant: null);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => outbox.ClaimPendingAsync(10));
@@ -208,8 +197,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
     [Fact]
     public async Task ClaimPendingAsync_BatchSizedLease_PreventsReclaimWhileInFlight()
     {
-        // Configured lease is tiny (5s) but batch sizing for maxCount=10 with 30s gateway
-        // yields 10*(60+30)+60 = 960s — reclaim must fail while that lease holds.
         var hookId = await SeedHookAsync("pay-outbox-batch-lease", 55.00m);
         var clock = new FakeTimeProvider(Now);
         await using var context = CreateTenantContext(out var tenant);
@@ -227,7 +214,7 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         {
             Assert.Equal(hookId, Assert.Single(await outbox.ClaimPendingAsync(10)).HookId);
 
-            clock.Advance(TimeSpan.FromSeconds(10)); // past configured 5s, still inside sized lease
+            clock.Advance(TimeSpan.FromSeconds(10));
             Assert.Empty(await outbox.ClaimPendingAsync(10));
         }
     }
@@ -238,7 +225,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         var hookId = await SeedHookAsync("pay-outbox-renew", 66.00m);
         var clock = new FakeTimeProvider(Now);
         await using var context = CreateTenantContext(out var tenant);
-        // Claim(1) sizes lease to max(60, 1*(2*30+30)+60)=150s; renew uses configured 60s.
         var outbox = NewOutbox(context, clock, tenant, leaseSeconds: 60);
 
         PlatformSubscriptionInvoiceHookClaim claim;
@@ -246,7 +232,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
             claim = Assert.Single(await outbox.ClaimPendingAsync(1));
         Assert.Equal(hookId, claim.HookId);
 
-        // Near end of the claim lease, renew must succeed and extend past the original expiry.
         clock.Advance(TimeSpan.FromSeconds(140));
         DateTime? renewed;
         using (tenant.RunAs(StoreId, "test-outbox-renew"))
@@ -254,7 +239,7 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         Assert.NotNull(renewed);
         Assert.True(renewed > claim.LeaseUntilUtc);
 
-        clock.Advance(TimeSpan.FromSeconds(30)); // past pre-renew expiry; renew added 60s from renew instant
+        clock.Advance(TimeSpan.FromSeconds(30));
         using (tenant.RunAsPlatform("test-outbox-renew-reclaim"))
             Assert.Empty(await outbox.ClaimPendingAsync(10));
     }
@@ -266,7 +251,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         var clock = new FakeTimeProvider(Now);
         await using var contextA = CreateTenantContext(out var tenantA);
         await using var contextB = CreateTenantContext(out var tenantB);
-        // Claim(1) sizes lease to 150s; renew uses configured 60s.
         var outboxA = NewOutbox(contextA, clock, tenantA, leaseSeconds: 60);
         var outboxB = NewOutbox(contextB, clock, tenantB, leaseSeconds: 60);
 
@@ -275,7 +259,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
             claimA = Assert.Single(await outboxA.ClaimPendingAsync(1));
         Assert.Equal(hookId, claimA.HookId);
 
-        // Lease expires → worker B steals the Pending hook.
         clock.Advance(TimeSpan.FromSeconds(151));
         PlatformSubscriptionInvoiceHookClaim claimB;
         using (tenantB.RunAsPlatform("test-outbox-steal-b-claim"))
@@ -292,7 +275,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         }
         Assert.Equal(claimB.LeaseUntilUtc, leaseAfterB);
 
-        // Worker's A late renew must CAS-fail (0 rows) and must not extend B's lease.
         using (tenantA.RunAs(StoreId, "test-outbox-steal-a-renew"))
             Assert.Null(await outboxA.RenewLeaseAsync(hookId, claimA.LeaseUntilUtc));
 
@@ -304,7 +286,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
             Assert.Equal(leaseAfterB, updatedAt);
         }
 
-        // B still holds the lease.
         using (tenantB.RunAsPlatform("test-outbox-steal-b-held"))
             Assert.Empty(await outboxB.ClaimPendingAsync(10));
     }
@@ -312,8 +293,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
     [Fact]
     public async Task RenewLeaseAsync_DoesNotShortenBatchSizedClaimLease()
     {
-        // Configured renew lease is 60s; Claim(10) sizes the held lease to 960s.
-        // A renew immediately after claim must keep the longer lease.
         var hookId = await SeedHookAsync("pay-outbox-renew-noshorten", 68.00m);
         var clock = new FakeTimeProvider(Now);
         await using var context = CreateTenantContext(out var tenant);
@@ -352,7 +331,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         await using var context = CreateTenantContext(out var tenant);
         var outbox = NewOutbox(context, clock, tenant, leaseSeconds: 60);
 
-        // Claim(1) sizes each lease to 150s so a 151s advance lets worker B steal.
         PlatformSubscriptionInvoiceHookClaim issuedClaim, failedClaim, stolenClaim, parkClaim;
         using (tenant.RunAsPlatform("test-outbox-park-claim"))
         {
@@ -372,7 +350,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
             await outbox.MarkFailedAsync(failedId, "GATEWAY_TIMEOUT");
         }
 
-        // Expire only the stolen hook's lease so worker B can re-claim it; parked stays held.
         await using (var expire = CreateTenantContext(out var expireTenant))
         using (expireTenant.RunAs(StoreId, "test-outbox-park-expire"))
         {
@@ -383,7 +360,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
             Assert.Equal(1, rows);
         }
 
-        // Advance so worker B writes a distinct lease token (same clock would reuse 12:02:30).
         clock.Advance(TimeSpan.FromSeconds(1));
         PlatformSubscriptionInvoiceHookClaim stolenByB;
         await using var contextB = CreateTenantContext(out var tenantB);
@@ -403,7 +379,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
                 stolenId, StoreId, "OUTSIDE_CBTEFCH_WINDOW", stolenClaim.LeaseUntilUtc));
             Assert.True(await outbox.MarkNeedsReceptorAsync(
                 parkedId, StoreId, "OUTSIDE_CBTEFCH_WINDOW", parkClaim.LeaseUntilUtc));
-            // Second park of an already-NeedsReceptor row is a no-op.
             Assert.False(await outbox.MarkNeedsReceptorAsync(
                 parkedId, StoreId, "OUTSIDE_CBTEFCH_WINDOW", parkClaim.LeaseUntilUtc));
         }
@@ -436,7 +411,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
         using (tenant.RunAsPlatform("test-outbox-park-stale-claim"))
             claim = Assert.Single(await outbox.ClaimPendingAsync(1));
 
-        // Claim(1) lease is 150s; near expiry a 60s renew extends past the original token.
         clock.Advance(TimeSpan.FromSeconds(140));
         DateTime? renewed;
         using (tenant.RunAs(StoreId, "test-outbox-park-stale-renew"))
@@ -515,7 +489,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
     [Fact]
     public async Task ClaimPendingAsync_DoesNotClaimNotInvoiceableHooks()
     {
-        // #1266 ops resolution: a closed (NotInvoiceable) hook is terminal and never claimable.
         var pendingId = await SeedHookAsync("pay-outbox-pending-closed-pair", 30.00m);
         var closedId = await SeedHookAsync("pay-outbox-closed", 40.00m);
         await using (var db = _fixture.CreateContext())
@@ -539,8 +512,6 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
     [Fact]
     public async Task ClaimPendingAsync_CarriesAuditedInvoiceDateOverride()
     {
-        // #1266 ops re-date: the claim exposes the override so the worker/processor use it as the
-        // CbteFch basis instead of the (out-of-window) CreatedAt-derived ART date.
         var overrideDate = new DateOnly(2026, 11, 6);
         var hookId = await SeedHookAsync("pay-outbox-redated", 40.00m);
         await using (var db = _fixture.CreateContext())

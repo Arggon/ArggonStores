@@ -9,10 +9,6 @@ using Npgsql;
 
 namespace ArggonStores.Infrastructure.Billing.Invoicing;
 
-/// <summary>
-/// PostgreSQL persistence for the #974 platform invoice rows. Runs inside the caller's
-/// <c>RunAs(storeId)</c> scope; unique constraints are the no-double-issue gate.
-/// </summary>
 public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvoiceStore
 {
     private const int ObservationsMaxLength = 2048;
@@ -62,9 +58,6 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
             .Select(s => new { s.CurrentPeriodStart, s.CurrentPeriodEnd })
             .FirstOrDefaultAsync(cancellationToken);
 
-        // Fail-closed receptor (task-974-receptor-doc-required): the receiver comes only from the
-        // saved receptor profile, re-resolved against the current condition source (no ticket
-        // fiscal data, no Store.Name fallback). Null → RECEIVER_CUIT_MISSING, no ARCA call.
         var profile = await _receptors.GetAsync(storeId, cancellationToken);
         var conditions = await _conditions.GetAsync(cancellationToken);
         var receiver = ReceptorInvoiceReceiverResolver.Resolve(profile, conditions, _receptorOptions.CurrentValue);
@@ -101,8 +94,6 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
     {
         ArgumentNullException.ThrowIfNull(authorization);
 
-        // CAE/QR columns are not writable by the app role; the DEFINER helper is the only path
-        // (#1162 review / design-974 §9.6). It refuses already-Authorized or CbteNro-null rows.
         await _db.Database.ExecuteSqlInterpolatedAsync(
             $"""
             SELECT public.platform_subscription_invoice_mark_authorized(
@@ -130,8 +121,6 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
     {
         ArgumentNullException.ThrowIfNull(attempt);
 
-        // #1170 M1 release trigger: releasing CbteNro (Requesting → Rejected) requires a
-        // matching RejectedClearR attempt row in the SAME top-level transaction.
         return _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
@@ -170,7 +159,6 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
         PlatformSubscriptionInvoiceAttempt attempt,
         CancellationToken cancellationToken)
     {
-        // Append-only audit: concurrent duplicate keys are dropped in the DB (never 23505 catch).
         await _db.Database.ExecuteSqlInterpolatedAsync(
             $"""
             INSERT INTO "PlatformSubscriptionInvoiceAttempts"
@@ -194,9 +182,6 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
         int cbteTipo,
         CancellationToken cancellationToken = default)
     {
-        // Raw SQL on purpose: the platform issuer's PtoVta/CbteTipo sequence is shared across
-        // stores (WSFEv1 10016). This is the same cross-tenant pattern as the outbox claim query;
-        // it does not use IgnoreQueryFilters (allowlist stays empty).
         var authorized = (int)PlatformSubscriptionInvoiceStatus.Authorized;
         var dates = await _db.Database
             .SqlQuery<DateOnly>(

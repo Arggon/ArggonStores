@@ -6,13 +6,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
-/// <summary>
-/// #973 Slice 3a (T-mp-3 / Security P2-2): Production + Billing:SubscriptionsEnabled + missing
-/// platform token/webhook secret, or sandbox/TEST- token / UseSandbox, → fail host startup.
-/// Non-Production logs Error and continues so flag-off / local paths keep working.
-/// Exception messages name config keys only — never secret values.
-/// Does not consult <c>MercadoPagoApplication:AccessToken</c> (Architect H2).
-/// </summary>
 public sealed class PlatformMercadoPagoStartupValidator : IHostedService
 {
     private readonly IHostEnvironment _environment;
@@ -46,7 +39,6 @@ public sealed class PlatformMercadoPagoStartupValidator : IHostedService
         if (missingWebhook)
             problems.Add("WebhookSecret");
 
-        // Security P2-2: Production must not boot with sandbox/TEST credentials while the flag is on.
         if (_environment.IsProduction() && !missingToken)
         {
             var token = _platformMp.AccessToken.Trim();
@@ -77,14 +69,10 @@ public sealed class PlatformMercadoPagoStartupValidator : IHostedService
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>
-    /// Heuristic for MP sandbox/test access tokens. Names keys only in callers — never log <paramref name="token"/>.
-    /// </summary>
     internal static bool LooksLikeSandboxOrTestToken(string token)
     {
         if (string.IsNullOrWhiteSpace(token))
             return false;
-        // Common MP sandbox prefixes (TEST-…, APP_USR-… still used in prod — only flag TEST-/SANDBOX-).
         return token.StartsWith("TEST-", StringComparison.OrdinalIgnoreCase)
             || token.StartsWith("TEST_", StringComparison.OrdinalIgnoreCase)
             || token.StartsWith("SANDBOX-", StringComparison.OrdinalIgnoreCase)

@@ -13,12 +13,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Architect #1038 must-fix: webhook ResolveStoreAsync must RunAs the resolved store
-/// before StoreMercadoPagoResolver.ResolveAsync (StoreSettings is ITenantScoped).
-/// Uses production <see cref="TenantContext"/> (starts unset) — not
-/// <see cref="TestingDefaultPlatformTenantContext"/>, which hid the 500.
-/// </summary>
 public class MercadoPagoWebhookNoTenantTests
     : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoWebhookNoTenantTests>>, IAsyncLifetime
 {
@@ -136,7 +130,6 @@ public class MercadoPagoWebhookNoTenantTests
 
     private async Task SeedCredentialsAsync()
     {
-        // Options-only context bypasses the tenant filter for seed writes.
         await using var context = _fixture.CreateContext();
         using var scope = _factory.Services.CreateScope();
         var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();

@@ -3,20 +3,10 @@ using System.Text;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-/// <summary>
-/// Platform subscription webhook HMAC helper for the #976 sandbox matrix.
-/// Same manifest algorithm as shopper <c>MercadoPagoWebhookController</c>
-/// (<c>id;request-id;ts;</c> + HMAC-SHA256 hex), but keyed with the
-/// <b>platform</b> webhook secret (design-973 Slice 3 §6.2). Live MP stays
-/// off every-PR CI — this signs fixtures only.
-/// </summary>
 public static class PlatformWebhookSignature
 {
     public const string DefaultRequestId = "req-sandbox-976";
 
-    /// <summary>
-    /// Build <c>ts</c> + <c>v1</c> for an <c>x-signature</c> header.
-    /// </summary>
     public static (string Ts, string V1) Sign(
         string dataId,
         string secret,
@@ -41,13 +31,8 @@ public static class PlatformWebhookSignature
         return (ts, v1);
     }
 
-    /// <summary>Format the <c>x-signature</c> header value.</summary>
     public static string FormatHeader(string ts, string v1) => $"ts={ts},v1={v1}";
 
-    /// <summary>
-    /// True when <paramref name="header"/> verifies under any of
-    /// <paramref name="secrets"/> (rotation overlap window).
-    /// </summary>
     public static bool TryVerify(
         string header,
         string dataId,

@@ -1,12 +1,3 @@
-// Keyboard shortcuts for Blazor WASM POS and manager surfaces.
-// Handles navigation and quick actions via keyboard.
-// Physical barcode scanners are handled in barcode.js — this module
-// only deals with explicit keyboard shortcuts (Ctrl, Arrow, Delete, Escape).
-// Uses non-capture phase so Blazor @onkeydown fires first.
-//
-// Scope: 'pos' claims every forwarded key; 'escape' claims only Escape so
-// manager pages keep the native Ctrl+P/L/K and arrow/Delete behavior.
-// One listener at a time: startListening replaces any previous one.
 
 let dotNetRef = null;
 let keydownHandler = null;
@@ -25,12 +16,10 @@ export function startListening(dotNetObjectRef, listenerScope) {
   }
 }
 
-/** Focus a DOM element by ID. */
 export function focusElement(id) {
   document.getElementById(id)?.focus();
 }
 
-/** Click a DOM element by ID. */
 export function clickElement(id) {
   document.getElementById(id)?.click();
 }
@@ -49,12 +38,9 @@ function handleKeyDown(e) {
     e.target.tagName === 'TEXTAREA' ||
     e.target.isContentEditable;
 
-  // Ctrl/Meta shortcuts (POS scope only)
   if (scope === 'pos' && (e.ctrlKey || e.metaKey)) {
     const key = e.key.toLowerCase();
 
-    // Ctrl+Shift+1..9 for frequent products (Ctrl+number conflicts with browser tabs)
-    // Use e.code (Digit1-Digit9) instead of e.key to avoid Shift-modified values
     if (e.shiftKey && e.code.startsWith('Digit')) {
       const num = parseInt(e.code.slice(5));
       if (num >= 1 && num <= 9) {
@@ -64,7 +50,6 @@ function handleKeyDown(e) {
       }
     }
 
-    // Other Ctrl shortcuts are blocked in editable fields to avoid conflicts
     if (isEditable) return;
 
     if (key === 'k') {
@@ -84,18 +69,14 @@ function handleKeyDown(e) {
     }
   }
 
-  // Escape always fires — even in editable fields, modals depend on this
   if (e.key === 'Escape') {
     e.preventDefault();
     if (dotNetRef) dotNetRef.invokeMethodAsync('OnEscape').catch(() => {});
     return;
   }
 
-  // Escape is the only key the escape scope claims: POS navigation and Ctrl
-  // shortcuts stay with the browser on manager pages.
   if (scope !== 'pos') return;
 
-  // Navigation keys (non-editable only — barcode.js handles non-editable keydown for buffering)
   if (isEditable) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
 

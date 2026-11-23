@@ -57,8 +57,6 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
 
         while (!cancellationToken.IsCancellationRequested)
         {
-            // Caller (ConstanciaOverdueService) must wrap SweepAsync in RunAsPlatform so
-            // ListOverduePendingAsync sees every store (ADR-0008 / Security #1019 allowlist).
             IReadOnlyList<SubscriptionConstancia> page =
                 await _constancias.ListOverduePendingAsync(now, afterId, batchSize, cancellationToken);
 
@@ -75,7 +73,6 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
                     {
                         using (_tenant.RunAs(row.StoreId, "constancia-overdue-72h-store"))
                         {
-                            // Re-check under store tenant: still pending and no prior overdue event.
                             var current = await _constancias.FindByTramiteIdAsync(row.TramiteId, ct);
                             if (current is null
                                 || current.DueByAt > now
@@ -90,14 +87,12 @@ public sealed class ConstanciaOverdueTracker : IConstanciaOverdueTracker
                             if (already)
                                 return false;
 
-                            // QA L1: production caller for derived delivery status (create-time column stays Pending).
                             var derivedStatus = await _deliveries.GetDerivedDeliveryStatusAsync(
                                 current.Id,
                                 current.StoreId,
                                 ct,
                                 SubscriptionConstanciaDelivery.MessageTypeConstancia);
 
-                            // Not a status transition (L1): mirror trial-reminder from==to current.
                             var sub = await _subscriptions.GetByStoreIdAsync(current.StoreId, ct);
                             var status = sub?.Status ?? Domain.Enums.SubscriptionStatus.Cancelled;
                             var evt = StoreSubscriptionEvent.Create(

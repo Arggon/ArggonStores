@@ -6,7 +6,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Shared;
 
-/// <summary>#854: the shared catalog-product rules used by the API and the product form.</summary>
 public class ProductValidatorTests
 {
     private static IReadOnlyList<ProductValidationError> Valid(
@@ -18,8 +17,6 @@ public class ProductValidatorTests
     public void UnitTypes_MatchTheDomainEnum() =>
         Assert.Equal(Enum.GetNames<UnitType>(), ProductValidator.UnitTypes);
 
-    // Reviewer low: derive the column sizes from the EF model, not hard-coded numbers, so a
-    // migration that changes a column fails here until the validator follows.
     [Fact]
     public void Limits_MatchTheEfModelColumns()
     {
@@ -68,8 +65,8 @@ public class ProductValidatorTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("Box")]
-    [InlineData("1")]   // Enum.Parse would accept this as Weight
-    [InlineData("7")]   // ...and this as an undefined value
+    [InlineData("1")]
+    [InlineData("7")]
     public void UndefinedUnitType_IsRejected(string? unitType) =>
         Assert.Contains(Valid(unitType: unitType), e => e.Field == ProductField.UnitType);
 

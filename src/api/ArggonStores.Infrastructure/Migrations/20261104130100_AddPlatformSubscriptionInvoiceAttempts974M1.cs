@@ -5,21 +5,12 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #974 Gonzalo M1 / Architect M2–M5 / Legal S1–S2 — append-only PlatformSubscriptionInvoiceAttempts.
-    /// AttemptKey unique per invoice (not #1168 MP key); composite FK (InvoiceId, StoreId);
-    /// RetainUntil/LegalHold + DEFINER purge (flags stay off); ReasonCode replaces free-text Notes;
-    /// release of CbteNro requires a matching attempt audit row in-txn; XML 1 MiB CHECKs.
-    /// Forward-only once attempts are written in prod (Down drops the table).
-    /// </summary>
     public partial class AddPlatformSubscriptionInvoiceAttempts974M1 : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
-            // M3: alternate key for composite FK from attempts.
             migrationBuilder.Sql(
                 """
                 ALTER TABLE public."PlatformSubscriptionInvoices"
@@ -229,7 +220,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");

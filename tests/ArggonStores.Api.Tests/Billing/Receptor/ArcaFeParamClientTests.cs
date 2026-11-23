@@ -5,10 +5,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-/// <summary>
-/// #1266: <c>FEParamGetCondicionIvaReceptor(ClaseCmp="C")</c> SOAP client — Auth envelope,
-/// namespace-tolerant row parsing, XXE safety, ARCA errors and transport failures. Hermetic.
-/// </summary>
 public class ArcaFeParamClientTests
 {
     private static readonly (int Id, string Description)[] OfficialRows =
@@ -83,9 +79,9 @@ public class ArcaFeParamClientTests
     {
         var (client, _) = NewClient(_ => FakeArcaHttpHandler.Soap(FakeArcaSoap.FeParamResponse(
         [
-            (0, "Consumidor Final"),     // non-positive ID: dropped
-            (-3, "IVA Sujeto Exento"),   // negative ID: dropped
-            (5, "  "),                   // blank description: dropped
+            (0, "Consumidor Final"),
+            (-3, "IVA Sujeto Exento"),
+            (5, "  "),
             (6, "Responsable Monotributo"),
         ])));
 

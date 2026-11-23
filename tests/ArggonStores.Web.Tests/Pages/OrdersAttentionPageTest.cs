@@ -7,8 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-// #758: "Necesita atención" filter + badge, the order banner with every MP payment id and
-// amount, "Marcar como resuelto" (Manager only) and the Refunded badge.
 public class OrdersAttentionPageTest : BunitContext
 {
     private readonly Mock<IOrderService> _orderService = new();
@@ -24,7 +22,6 @@ public class OrdersAttentionPageTest : BunitContext
         Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(_authState.Object);
         Services.AddSingleton(_orderService.Object);
-        // 973 S2b follow-up: the Orders page gates its writes on the access state.
         _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
         Services.AddSingleton(_storeAccess.Object);
 
@@ -130,7 +127,6 @@ public class OrdersAttentionPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Pagos en Mercado Pago:", cut.Markup));
 
         var banner = cut.Find("[data-testid='order-attention-banner']");
-        // Designer P3-2: static content, no live role announced over the dialog name.
         Assert.Null(banner.GetAttribute("role"));
         Assert.Contains("Pedido cancelado con pago aprobado: reembolsalo en Mercado Pago.", banner.TextContent);
         Assert.Contains("$20.000,00", cut.Find("[data-testid='order-attention-payment-111']").TextContent);
@@ -153,18 +149,14 @@ public class OrdersAttentionPageTest : BunitContext
         cut.Find("[data-testid='order-attention-resolve']").Click();
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-testid='order-attention-banner']")));
-        // Designer P1-3: role=status toast and focus moved to the dialog heading.
         var toast = cut.Find("[data-testid='order-attention-toast']");
         Assert.Equal("status", toast.GetAttribute("role"));
         Assert.Contains("Pedido marcado como resuelto", toast.TextContent);
         Assert.Equal("-1", cut.Find("h2").GetAttribute("tabindex"));
         JSInterop.VerifyFocusAsyncInvoke();
-        // #790 P2-1: the button names the flag it displayed.
         _orderService.Verify(s => s.ResolveAttentionAsync(flagged.Id, "RefundRequired", flagged.AttentionRaisedAt!.Value, It.IsAny<IReadOnlyList<PartialRefundStockRestoreLine>?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // 973 S2b follow-up: attention resolve is a CatalogMutate write — no button,
-    // no stock picker, and the banner (read-only info) still renders.
     [Fact]
     public void ReadOnly_Detail_HidesAttentionResolve()
     {
@@ -200,7 +192,6 @@ public class OrdersAttentionPageTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='order-attention-resolve']"));
         Assert.Empty(cut.FindAll("[data-testid='order-partial-refund-stock-picker']"));
 
-        // The banner must not instruct the manager to use the hidden controls.
         var banner = cut.Find("[data-testid='order-attention-banner']").TextContent;
         Assert.Contains("modo restringido", banner);
         Assert.DoesNotContain("elegí qué reponer", banner);
@@ -231,7 +222,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_ResolveConflict_ShowsRefreshVoseoMessage_KeepsBanner()
     {
-        // #790 P2-1: a 409 means the flag changed since it was displayed.
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
         _orderService
@@ -258,7 +248,6 @@ public class OrdersAttentionPageTest : BunitContext
     [InlineData("PartialRefund", "info", "bg-primary-fixed", "info")]
     public void Detail_BannerSeverity_FollowsReason(string reason, string severity, string bgClass, string icon)
     {
-        // QA (#790): danger / warning / info banners, with AA-contrast token pairs.
         SetupList(CancelledPaidOrder() with { AttentionReason = reason });
 
         var cut = Render<Orders>();
@@ -274,7 +263,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_ResolveButton_IsAtLeast44pxTall()
     {
-        // QA (#790): touch target of at least 44px (min-h-11 = 2.75rem).
         SetupList(CancelledPaidOrder());
 
         var cut = Render<Orders>();
@@ -282,14 +270,12 @@ public class OrdersAttentionPageTest : BunitContext
         cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
 
         Assert.Contains("min-h-11", cut.Find("[data-testid='order-attention-resolve']").ClassList);
-        // Pedidos P3: the button sits inside a hyphens-auto banner; "Mar-car"/"re-suelto" must not hyphenate.
         Assert.Contains("hyphens-none", cut.Find("[data-testid='order-attention-resolve']").ClassList);
     }
 
     [Fact]
     public void Detail_ResolveInFlight_ChangesLabel_AriaBusy_ErrorIsAlert()
     {
-        // Designer P2-1.
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
         var pending = new TaskCompletionSource<EcommerceOrderDto?>();
@@ -315,7 +301,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Filter_AccessibleName_IncludesCount()
     {
-        // Designer P3-1.
         SetupList(CancelledPaidOrder());
         _orderService.Setup(s => s.GetAttentionCountAsync(It.IsAny<CancellationToken>())).ReturnsAsync(7);
 
@@ -328,8 +313,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Layout_WrapsAndBreaksLongIds_DesktopBadgeOnOneLine()
     {
-        // Designer P1-1/P1-2/P3-3: class contract (bUnit has no layout engine; the
-        // screenshots in the UX gate cover the rendered result).
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
 
@@ -339,9 +322,6 @@ public class OrdersAttentionPageTest : BunitContext
         Assert.Contains("flex-wrap", header.ClassList);
         Assert.Contains("flex-wrap", cut.Find("[data-testid='orders-attention-filter']").ParentElement!.ClassList);
         Assert.Contains("whitespace-nowrap", cut.Find($"[data-testid='order-attention-badge-desktop-{flagged.Id}']").ClassList);
-        // #843 designer gate: one-line table pills only fit if the Estado column is wide
-        // enough. w-[7rem] left 88px of content for a 124px status pill and a 142px
-        // attention badge, which painted 42px past the cell border into Pago/Total.
         var estadoHeader = cut.FindAll("table[data-testid='orders-table-desktop'] thead th")[2];
         Assert.Contains("w-[10rem]", estadoHeader.ClassList);
 
@@ -349,9 +329,6 @@ public class OrdersAttentionPageTest : BunitContext
         var banner = cut.Find("[data-testid='order-attention-banner']");
         Assert.Contains("min-w-0", banner.ClassList);
         Assert.Contains("[overflow-wrap:anywhere]", cut.Find("[data-testid='order-attention-payment-111'] .font-mono").ClassList);
-        // Designer round 2 P1: the icon font class sets display on the icon itself, so the
-        // below-sm hide lives on a wrapper; overflow-wrap:anywhere only on the mono id, so the
-        // headline and the button wrap by words; tighter padding below sm.
         var iconWrapper = cut.Find("[data-testid='order-attention-icon']");
         Assert.Contains("hidden", iconWrapper.ClassList);
         Assert.Contains("sm:inline-flex", iconWrapper.ClassList);
@@ -374,12 +351,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void MobileCard_PillsWrapInsteadOfForcingTheCardWider()
     {
-        // #843 designer gate: at 360px/200% text the phone card has ~198px of content.
-        // A shrink-0/nowrap status pill is ~247px and the "Reembolso pendiente" badge
-        // ~283px, so they painted 16/52px past the card and scrolled `main` sideways.
-        // Both phone pills now opt out of the one-line hold and wrap by words instead
-        // (hyphens-none still forbids hyphenation); the desktop table keeps one-line
-        // pills because its Estado column is wide enough.
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
 
@@ -435,22 +406,18 @@ public class OrdersAttentionPageTest : BunitContext
 
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Devuelto", cut.Markup));
-        // Status cell only (the payment column legitimately says "Reembolsado" for the payment).
         var row = cut.FindAll("table[data-testid='orders-table-desktop'] tbody tr td")[2].TextContent;
-        // Designer P2-3: "Reembolsado" once per row; Contracargo still gets its pill.
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(row, "Reembolsado"));
         Assert.Equal(reason == "ChargedBack" ? 1 : 0, cut.FindAll($"[data-testid='order-attention-badge-desktop-{refunded.Id}']").Count);
         cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
 
         var info = cut.Find("[data-testid='order-refunded-info']");
         Assert.Contains("Reembolsado", info.TextContent);
-        // Pedidos P3: the status pill stays on one line and never shrinks/hyphenates.
         var pill = info.QuerySelector("span.rounded-full")!;
         Assert.Equal("Reembolsado", pill.TextContent.Trim());
         foreach (var c in new[] { "whitespace-nowrap", "shrink-0", "hyphens-none" }) Assert.Contains(c, pill.ClassList);
         Assert.Contains($"Motivo: {label}", info.TextContent);
         Assert.Contains("Stock repuesto automáticamente", cut.Find("[data-testid='order-stock-restored']").TextContent);
-        // A refunded order offers no Cancel action.
         Assert.DoesNotContain("Cancelar", cut.Find("table[data-testid='orders-table-desktop'] tbody tr").TextContent);
     }
 
@@ -554,7 +521,6 @@ public class OrdersAttentionPageTest : BunitContext
         Assert.Empty(cut.FindAll($"[data-testid='order-attention-badge-desktop-{resolved.Id}']"));
     }
 
-    // #792: an older count response that lands after a newer one must not overwrite the badge.
     [Fact]
     public void AttentionCount_OutOfOrderResponses_KeepNewestCount()
     {
@@ -579,7 +545,6 @@ public class OrdersAttentionPageTest : BunitContext
         _orderService.Verify(s => s.GetAttentionCountAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
-    // #792: the list load awaits the count with it, so the list still renders once both finish.
     [Fact]
     public void LoadOrders_WaitsForCountAndList_ThenRendersBoth()
     {
@@ -588,7 +553,6 @@ public class OrdersAttentionPageTest : BunitContext
         _orderService.Setup(s => s.GetAttentionCountAsync(It.IsAny<CancellationToken>())).Returns(count.Task);
 
         var cut = Render<Orders>();
-        // The list waits for the count (Task.WhenAll): nothing from the list renders yet.
         Assert.Empty(cut.FindAll("[data-testid='orders-attention-count']"));
         Assert.DoesNotContain("Cliente Reembolso", cut.Markup);
 
@@ -603,8 +567,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_ShowsFullAttentionHistory_WithResolverOnlyWhenReturned()
     {
-        // #783: every raise and resolve, oldest first. The API only returns the resolver to
-        // store admins; the page renders it only when present.
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
         _orderService.Setup(s => s.GetAttentionHistoryAsync(flagged.Id, It.IsAny<CancellationToken>()))
@@ -658,14 +620,12 @@ public class OrdersAttentionPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains(
             "No se pudo cargar el historial de alertas.",
             cut.Find("[data-testid='order-attention-history-error']").TextContent));
-        // #897: the error keeps the section heading for context.
         Assert.Contains("Historial de alertas", cut.Find("[data-testid='order-attention-history'] h3").TextContent);
     }
 
     [Fact]
     public void Detail_HistoryLoadFails_RetryReloadsHistory()
     {
-        // #897: "Reintentar" re-runs the same history load.
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
         _orderService.SetupSequence(s => s.GetAttentionHistoryAsync(flagged.Id, It.IsAny<CancellationToken>()))
@@ -700,7 +660,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_HistoryAtCap_ShowsLatestEntriesHint()
     {
-        // #851 (QA P3): a full page means older rows may be hidden.
         var at = new DateTimeOffset(2026, 10, 23, 12, 0, 0, TimeSpan.Zero);
         var rows = Enumerable.Range(0, OrderAttentionHistoryDto.Limit)
             .Select(i => new OrderAttentionHistoryDto { Event = "Raised", Reason = "DoubleCharge", At = at.AddMinutes(-i) })
@@ -726,7 +685,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_ResolverUserDeleted_ShowsFallbackLabel()
     {
-        // #851 (QA P4): Managers get the resolver id; with no name the user no longer exists.
         var cut = OpenFlaggedWithHistory(CancelledPaidOrder(),
             [new OrderAttentionHistoryDto { Event = "Resolved", Reason = "DoubleCharge", At = DateTimeOffset.UtcNow, ResolvedByUserId = Guid.NewGuid() }]);
 
@@ -738,7 +696,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_ResolvedWithoutAdminFields_ShowsNoResolver()
     {
-        // Cashiers get neither id nor name: no resolver label, not the deleted-user fallback.
         var cut = OpenFlaggedWithHistory(CancelledPaidOrder(),
             [new OrderAttentionHistoryDto { Event = "Resolved", Reason = "DoubleCharge", At = DateTimeOffset.UtcNow }]);
 
@@ -749,13 +706,11 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_FlagWithEmptyHistory_ExplainsHistoryStartsLater()
     {
-        // #851 (QA P4): a flag raised before the history table existed has no rows.
         var cut = OpenFlaggedWithHistory(CancelledPaidOrder(), []);
 
         cut.WaitForAssertion(() => Assert.Contains(
             "Esta alerta es anterior al historial, así que no tiene entradas.",
             cut.Find("[data-testid='order-attention-history-empty']").TextContent));
-        // #897: the empty state sits inside the section, under its heading.
         Assert.NotNull(cut.Find("[data-testid='order-attention-history'] [data-testid='order-attention-history-empty']"));
         Assert.Contains("Historial de alertas", cut.Find("[data-testid='order-attention-history'] h3").TextContent);
     }
@@ -763,7 +718,6 @@ public class OrdersAttentionPageTest : BunitContext
     [Fact]
     public void Detail_HistoryReloadSucceeds_ClearsStaleError()
     {
-        // #851 (QA P4): the first load fails; the reload after resolving succeeds.
         var flagged = CancelledPaidOrder();
         SetupList(flagged);
         _orderService.SetupSequence(s => s.GetAttentionHistoryAsync(flagged.Id, It.IsAny<CancellationToken>()))
@@ -824,7 +778,6 @@ public class OrdersAttentionPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Reembolso", cut.Markup));
         cut.Find("table[data-testid='orders-table-desktop'] tbody tr").Click();
 
-        // Allowed path: the banner still teaches the visible stock picker.
         cut.WaitForAssertion(() => Assert.Contains("elegí qué reponer", cut.Markup));
         Assert.NotNull(cut.Find("[data-testid='order-partial-refund-stock-picker']"));
         Assert.Contains("¿Qué mercadería te devolvieron?", cut.Find("[data-testid='order-partial-refund-stock-picker']").TextContent);

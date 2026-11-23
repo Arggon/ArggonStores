@@ -3,23 +3,11 @@ using Xunit;
 
 namespace ArggonStores.Tests.Build;
 
-/// <summary>
-/// Architecture boundary tests (Clean Architecture):
-/// - Application may depend only on Domain (and the shared DTO project).
-/// - Domain may depend on nothing from the other layers.
-/// Enforced by scanning the csproj files for forbidden ProjectReference /
-/// PackageReference entries (spec-application-dependency-isolation-006).
-/// </summary>
 public class ArchitectureProjectTests
 {
-    // bin/Debug/net10.0 -> tests/ArggonStores.Api.Tests -> tests -> repo root
     private static readonly string RepoRoot = Path.GetFullPath(
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
 
-    /// <summary>
-    /// NuGet packages that pull infrastructure concerns (persistence, hosting,
-    /// orchestration) into a layer that must stay persistence-agnostic.
-    /// </summary>
     private static readonly string[] InfraPackageMarkers =
     [
         "Aspire",
@@ -67,8 +55,6 @@ public class ArchitectureProjectTests
 
     private static IEnumerable<string> GetReferences(XDocument projectFile)
     {
-        // Handles both plain and MSBuild-namespace-qualified elements,
-        // matching the pattern used in SharedProjectTests.
         foreach (var name in new[] { "ProjectReference", "PackageReference" })
         {
             var elements = projectFile.Descendants(name)
@@ -87,14 +73,12 @@ public class ArchitectureProjectTests
 
     private static bool ForbiddenForApplication(string reference)
     {
-        // No project references to Infrastructure or Api, ever.
         if (reference.Contains("ArggonStores.Infrastructure", StringComparison.OrdinalIgnoreCase) ||
             reference.Contains("ArggonStores.Api", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
-        // No infrastructure-flavored NuGet packages (persistence/hosting concerns).
         if (reference.StartsWith("PackageReference:", StringComparison.Ordinal) &&
             InfraPackageMarkers.Any(marker =>
                 reference.Contains(marker, StringComparison.OrdinalIgnoreCase)))

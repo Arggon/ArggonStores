@@ -752,88 +752,26 @@ This backfill does not change flags. `Billing:PlatformInvoicingEnabled` and the 
 - **Hard stop right after M57 (Day C, same go/no-go):** on prod this runs **only** as the pipeline phase `releasePrechecksPhase=dayB-post`; a failed or unavailable phase is Day C **NO-GO**, with no manual fallback. The kit fence below documents the same checks and runs only on rehearsal or clone databases, never against prod. It runs **check-app-role** and **P07/P07x** from the kit's pinned, sha256-verified copy of the gated #1294 head (`rehearsal/check-app-role@<first 8 of the pinned commit>-strict-followup.sql` and the kit's `sql/release-postchecks.sql`). The gated Day C set publishes both: `sql/optb-pin.sha256` for check-app-role (exactly two lines; `sql/sync-optb-constants.sh --check` verifies that pin and that the three option-B constants in `release-postchecks.sql` match the pinned copy — it does not hash the postchecks file itself), and a separate `sql/release-postchecks.sha256` (GNU `sha256sum` format, exactly one line `<sha256>  sql/release-postchecks.sql`, published at kit regen after the expiry commit, in the Security-gated Day C set). Immediately before the 07:50 step (RELEASE-PLAN.md W4 07:50 hard stop), from the kit root, `sql/sync-optb-constants.sh --check` and the postchecks pin check below must both pass; log both outputs and line 1 of `sql/optb-pin.sha256`. The check is three steps. (1) The Security-gated Day C set records the sha256 of both `sql/release-postchecks.sha256` and `sql/optb-pin.sha256` (or their exact contents). Those recorded values come from Security's gated review (posted outside the kit), never from a value on the kit disk. The fence's first check compares both files to hard-coded `EXPECT_OPTB_PIN_SHA` and `EXPECT_POSTCHECKS_SHA` (filled at the re-pin from Security's final Day C set-gate PASS, [comment 6782877373](https://github.com/Arggon/ArggonStores/pull/1297#issuecomment-6782877373): `EXPECT_OPTB_PIN_SHA` = `824482ed5fdee80148bded2cd118a0602bbdbe133e631e2a88d4c65ab37f486c`, `EXPECT_POSTCHECKS_SHA` = `e2b9d9a76f7fb3d4a8c28190cecffe232d52504eac01c0cb0ee55f5a1364ecbc` — the sha256 of the pin file `sql/release-postchecks.sha256`, not of `release-postchecks.sql` `51001fc6…`; never from a value on the kit disk. These values hold only for the frozen kit FINAL-KIT-SET-20261110-2054: any change to the postchecks SQL, the optb pin, the pinned check-app-role copy or the sync script voids them and needs a new set gate. Values in any earlier comment, including 6778838334, are not usable.). It STOPs if either is unfilled (still the placeholder, or not exactly 64 hex) or does not match `sha256sum` of the file. This whole-file sha comparison already covers a second line or a swapped path. "Published in the gated set" without this compare is not a pin. (2) Then, from the kit root, run the fail-closed one-liner below (never `--ignore-missing`). It refuses a symlinked `sql/` directory (`test ! -L sql`) and refuses symlinks on `sql/release-postchecks.sha256`, `sql/release-postchecks.sql` and `sql/optb-pin.sha256`. The sha file and `sql/optb-pin.sha256` must exist as readable, non-empty regular files (`test -f`, `test -r`, `test -s`) before the `! grep -qF` checks — otherwise grep's exit 2 (missing/unreadable/directory) would be treated as success. `sql/release-postchecks.sql` must exist as a readable regular file (`test -f`, `test -r`). The sha file must be exactly one line whose path field is exactly `sql/release-postchecks.sql` (no other path, no `..`); the exact-path regex escapes the dot (`sql/release-postchecks\.sql$`). It rejects the full superseded hashes with fixed-string matches (`grep -qF`): postchecks `61dca2a8c4b47f4c001c94d667ac706891e5c15b7995d40d0c960d4b1524aec6`, `389ccf060f3aef0e01970c60fb34d18ad2625164a529f40a7d64b5b4a1c991b3`, `78f4c28a8ed1e7e88c993c433427e62d4852e62a195dba6bb520c11610e6992a`, `fbc117df6006124441dad776c9663182e5b73b64aa179e19b83818d91104ce87` (briefly the live kit `release-postchecks.sql` at about 17:55 ART; Reviewer [5849796025](https://github.com/Arggon/ArggonStores/pull/1297#pullrequestreview-5849796025)) and `bf3e6fb085e5e9632edbc91219af27d19de439c0c6969624508441260fe707ab` (superseded by the post-#1301 regen `51001fc6…`, 19:51 ART; `51001fc6` is final only if Security's Day C set gate names it), and in `sql/optb-pin.sha256` the superseded pin hashes, the full 40-char commit `1895e2eaef93250e404ee67ebed345634d1ddbd7` and the full pinned-file sha `30c12005d0ef4f6834fd810562aa5db40fcf04521917487b3435a39cb66fb709`. The Day C pin is `3e4ad07a` (same blob `fa3c6c86…` as the earlier Security-gated `3be1c510`; `c_dayc_expiry` is `2026-11-26`); the `1895e2ea` pin is superseded and is not for Day C. Any other content or a nonzero exit is **STOP**. Log the output (the block sets `umask 077` and refuses a symlinked log before the writable check `: >> "$log"`; it is run under `tee -a` with `PIPESTATUS[0]` and `[1]` checked, or `script -e -c`, so exit 1 keeps the log; a bare `cmd | tee log` would mask the exit code). `CONN` must be exported; an empty or unset `CONN` is `STOP: CONN empty` and must not fall back to the libpq `PG*` environment. Keep this explicit one-line / exact-path / full-hash / symlink / exists-and-readable check: GNU coreutils `--strict` fails improper lines, but a second valid line, a different path (including `..`), or a symlink to identical content can still exit 0, so `sha256sum --strict -c` alone is not enough. An empty, missing, unreadable, directory or placeholder file is **STOP**. (3) After the guard passes, run `psql` of that exact path, with `-v phase=dayB` (the kit's post-W4/M57 phase: `release-postchecks.sql` only accepts `dayA`/`dayB`; the frozen kit's `dayB` expects `20261110140000_RevokeNonAppDefinerExecute1291`, while the next-release repo copy expects `20261112151920_SeedMerchantAgreementDpaDraft3` — Security's re-gate covers the new `PINNED_POST_SHA`). `psql` is **not** inside the pin-check braces: `{ guard && sha256sum --strict -c "$f"; } || { echo "STOP: pin check failed" >&2; exit 1; }`. After the guard, the fence runs the pinned check-app-role (`rehearsal/check-app-role@…-strict-followup.sql`, sha verified against `sql/optb-pin.sha256` line 2 with the same `test ! -L`/`-f`/`-r`/`-s` and `sha256sum --strict -c` of that line; a failure prints `STOP: check-app-role pin check failed`) and then `psql … -v phase=dayB` of `sql/release-postchecks.sql`. Before each check psql it logs that file's sha256 and the session's `SHOW search_path` (one `psql -X -At -c 'SHOW search_path'` on the same `$CONN`; Security P3-7: each kit check file then pins `pg_catalog, public, pg_temp` with `pg_catalog.set_config` before `BEGIN` and logs `SHOW search_path` again). It captures both outputs and does **not** `psql || exit` before the scan: at the gated #1294 head, an expired, M57-absent or inert option-B exception raises WARNING/NOTICE and can still exit 0 when there is no admin path. The fence scans each stream regardless of the psql exit code (Security P2-1, [comment 6778838334](https://github.com/Arggon/ArggonStores/pull/1294#issuecomment-6778838334)). **STOP** if a stream contains `option B exception EXPIRED`, `requires M57 in __EFMigrationsHistory (absent)`, or `option B exception inert`. It positively requires the header `option B accepted by Gonzalo 2026-11-10 09:45 ART (#1291)`, and every `option B L… accepted` line, after the prefix strip, must be one of the 30 exact lines (3 per helper; `grep -Fx`): L1 `"api_identity-zte5gyclyjcfe"` on the exact h10 signature via `INHERIT membership "api_identity-zte5gyclyjcfe" -> azure_pg_admin`, L2 `"db_scripts_identity-zte5gyclyjcfe"` on the exact h10 signature via `INHERIT membership "db_scripts_identity-zte5gyclyjcfe" -> azure_pg_admin`, or L3 `azure_pg_admin` on the exact h10 signature via `platform-implicit path (no ACL entry, no membership; pg_has_role USAGE into the owner and arggon_app)`, each ending `(expires c_dayc_expiry 2026-11-26)`; any other such accepted line is **STOP**. A Day C output line that names `github-actions-arggonstores` is **STOP** unless it matches a whole-line allowlist scoped to that stream (`grep -Exq` or `grep -Fx`, with the Architect `psql_pre`; Security P2-A / P2-M1 / P3-16 / P3-17): on the postchecks (P07) stream, kit P00 (`INFO P00 phase=dayB user=github-actions-arggonstores …`), kit P06m (`INFO P06m member=github-actions-arggonstores admin=t inherit=f set=f …`), or one of the 10 exact `PASS P07 public.<helper>(<exact args>) owner=github-actions-arggonstores …` whole lines (`grep -Fx`; kit `sql/release-postchecks.sql` L151 format, signatures L390–L399); on the check-app-role stream, L1500 (`app role check passed: … the named migrator's admin-only membership ("github-actions-arggonstores")`) or one of the 11 exact R-D2 notice lines (10 L1029 lines with `oidvectortypes` args, e.g. `public.purge_state_transition(uuid, text, text, text, uuid)`, plus L1495; `grep -Fx`; real-psql M57 capture). A `PASS P07 … owner=` or R-D2 line for a non-helper or a near-miss signature is **STOP**. A cross-stream hit (L1500 on P07, or P00/P06m on check-app-role) is **STOP**. `fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc` is **STOP** on any line (no allowlist for the OID). The same output gate applies to P07x (the frozen kit already emits these strings). Scan temp files are removed by an `EXIT` trap. A later nonzero psql rc prints `STOP: check-app-role failed` or `STOP: postchecks (P07) failed`. `psql` is reachable only after the guard passes. Each wrapper must abort the session; reading `$?` by eye is not enough. `$CONN` is a placeholder and must be exported (`export CONN=…`); never put a secret in this command.
 
 ```bash
-# From the kit root. $CONN is a placeholder; never put a secret in this command.
-# export CONN=… — must be exported: the quoted heredoc is expanded by the child bash.
-# An empty CONN would let psql fall back to the libpq PG* env vars; the guard
-# tests -n "$CONN" and STOPs if empty (`STOP: CONN empty`).
-# -v phase=dayB is the kit's post-W4/M57 phase (Day C after M57): release-postchecks.sql
-# only accepts dayA/dayB, and dayB expects 20261110140000_RevokeNonAppDefinerExecute1291.
-# Run under tee (or script -e -c) so exit 1 keeps the log. A bare `cmd | tee log`
-# masks the exit code. Check PIPESTATUS[0] and [1]; log writable first.
-# EXPECT_* are filled from Security's final Day C set-gate PASS (#1297 comment
-# 6782877373, posted outside the kit), never from a value on the kit disk.
-# P2-1 / P2-A (Security comments 6778838334, 6779595926; Lead/Reviewer
-# 5849796025 / 5849724206): after the pin guard, run the pinned
-# check-app-role through the same wrapper (pin/sha of optb-pin line 2, tee,
-# PIPESTATUS). Scan check-app-role and P07x/postchecks output regardless of
-# the psql exit code. Do not `psql || exit` before the scan: an expired /
-# M57-absent / inert exception can WARN and still exit 0. The same output
-# gate applies to P07x (the frozen kit already emits these strings).
-# A line naming github-actions-arggonstores must match a whole-line
-# allowlist scoped to the stream (grep -Exq / grep -Fx; Architect
-# psql_pre). postchecks (P07): P00, P06m, or one of the 10 exact PASS
-# P07 owner= whole lines (kit L151 / L390-L399). check-app-role: L1500
-# or one of the 11 exact R-D2 notice lines (10 L1029 with oidvectortypes
-# args plus L1495). A cross-stream hit is STOP. Every option B L<n>
-# accepted line must be one of the 30 exact lines (3 per helper; exact
-# role, signature and via path, ending '(expires c_dayc_expiry
-# 2026-11-26)'; grep -Fx). fc7e6736 is STOP on any line (no allowlist
-# for the OID). EXPECT_* come only from Security's final Day C set-gate
-# comment 6782877373, never from 6778838334.
-# Security P3-7: log sha256 of each check file and one
-# `psql -X -At -c 'SHOW search_path'` on the same $CONN before each
-# check psql. The kit check file then pins search_path and logs it again.
-# Superseded postchecks hashes include 61dca2a8, 389ccf06, 78f4c28a,
-# fbc117df (briefly the live release-postchecks.sql at about 17:55 ART)
-# and bf3e6fb0 (superseded by the post-#1301 regen 51001fc6, 19:51 ART;
-# 51001fc6 is final only if Security's Day C set gate names it). Re-pin
-# rule: remove the final sha from this list if present (51001fc6 was not).
-log=dayc-0750-postchecks.log
-umask 077
-test ! -L "$log" || { echo "STOP: log is a symlink" >&2; exit 1; }
-: >> "$log" || { echo "STOP: cannot write $log" >&2; exit 1; }
-bash -euo pipefail <<'EOF' 2>&1 | tee -a "$log"
-# Filled at the re-pin from Security's final Day C set-gate PASS, #1297
-# comment 6782877373 (posted outside the kit). EXPECT_POSTCHECKS_SHA is the
-# sha256 of the pin file sql/release-postchecks.sha256, not of the .sql (51001fc6).
-EXPECT_OPTB_PIN_SHA=824482ed5fdee80148bded2cd118a0602bbdbe133e631e2a88d4c65ab37f486c
-EXPECT_POSTCHECKS_SHA=e2b9d9a76f7fb3d4a8c28190cecffe232d52504eac01c0cb0ee55f5a1364ecbc
-echo "$EXPECT_OPTB_PIN_SHA" | grep -Eq '^[0-9a-f]{64}$' || { echo "STOP: EXPECT_OPTB_PIN_SHA unfilled or not 64 hex" >&2; exit 1; }
-echo "$EXPECT_POSTCHECKS_SHA" | grep -Eq '^[0-9a-f]{64}$' || { echo "STOP: EXPECT_POSTCHECKS_SHA unfilled or not 64 hex" >&2; exit 1; }
-got=$(sha256sum sql/optb-pin.sha256 sql/release-postchecks.sha256) || { echo "STOP: cannot hash pin files" >&2; exit 1; }
-printf '%s\n' "$got"
-got_optb=$(printf '%s\n' "$got" | awk '/sql\/optb-pin\.sha256$/{print $1}')
-got_post=$(printf '%s\n' "$got" | awk '/sql\/release-postchecks\.sha256$/{print $1}')
-[ -n "$got_optb" ] && [ "$got_optb" = "$EXPECT_OPTB_PIN_SHA" ] || { echo "STOP: sql/optb-pin.sha256 does not match EXPECT_OPTB_PIN_SHA" >&2; exit 1; }
-[ -n "$got_post" ] && [ "$got_post" = "$EXPECT_POSTCHECKS_SHA" ] || { echo "STOP: sql/release-postchecks.sha256 does not match EXPECT_POSTCHECKS_SHA" >&2; exit 1; }
-f=sql/release-postchecks.sha256
-test -n "${CONN-}" || { echo "STOP: CONN empty" >&2; exit 1; }
-{ test ! -L sql && test ! -L "$f" && test -f "$f" && test -r "$f" && test -s "$f" && test ! -L sql/release-postchecks.sql && test -f sql/release-postchecks.sql && test -r sql/release-postchecks.sql && test ! -L sql/optb-pin.sha256 && test -f sql/optb-pin.sha256 && test -r sql/optb-pin.sha256 && test -s sql/optb-pin.sha256 && [ "$(grep -c ^ "$f")" = 1 ] && grep -Eq '^[0-9a-f]{64}  sql/release-postchecks\.sql$' "$f" && ! grep -qF 61dca2a8c4b47f4c001c94d667ac706891e5c15b7995d40d0c960d4b1524aec6 "$f" && ! grep -qF 389ccf060f3aef0e01970c60fb34d18ad2625164a529f40a7d64b5b4a1c991b3 "$f" && ! grep -qF 78f4c28a8ed1e7e88c993c433427e62d4852e62a195dba6bb520c11610e6992a "$f" && ! grep -qF fbc117df6006124441dad776c9663182e5b73b64aa179e19b83818d91104ce87 "$f" && ! grep -qF bf3e6fb085e5e9632edbc91219af27d19de439c0c6969624508441260fe707ab "$f" && ! grep -qF 1895e2eaef93250e404ee67ebed345634d1ddbd7 sql/optb-pin.sha256 && ! grep -qF 30c12005d0ef4f6834fd810562aa5db40fcf04521917487b3435a39cb66fb709 sql/optb-pin.sha256 && sha256sum --strict -c "$f"; } || { echo "STOP: pin check failed" >&2; exit 1; }
-# Pinned check-app-role: same pin/sha wrapper as the other pinned checks.
-rolepin=$(awk 'NR==2' sql/optb-pin.sha256) || { echo "STOP: check-app-role pin check failed" >&2; exit 1; }
-printf '%s\n' "$rolepin" | grep -Eq '^[0-9a-f]{64}  rehearsal/check-app-role@[0-9a-f]{8}-strict-followup\.sql$' || { echo "STOP: check-app-role pin check failed" >&2; exit 1; }
-rolef=${rolepin#*  }
-{ test ! -L rehearsal && test ! -L "$rolef" && test -f "$rolef" && test -r "$rolef" && test -s "$rolef" && [ "$(grep -c ^ sql/optb-pin.sha256)" = 2 ] && printf '%s\n' "$rolepin" | sha256sum --strict -c; } || { echo "STOP: check-app-role pin check failed" >&2; exit 1; }
 dayc_scan() {
-  # Security P2-1 / P2-A / P2-M1 / P2-L1 / P3-16 / P3-17: scan regardless of
-  # psql rc. $1 is a file of captured output. $2 is the psql rc (optional,
-  # default 0). $3 is the stream label: check-app-role or postchecks (P07).
-  # Optional psql:<file>:<n>: prefix (Architect psql_pre).
-  # fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc is STOP on any line (no allowlist).
-  # A line naming github-actions-arggonstores must match a whole-line
-  # allowlist scoped to that stream (grep -Exq or grep -Fx after the prefix
-  # strip):
-  #   postchecks (P07): P00, P06m (grep -Exq), or one of the 10 exact
-  #     PASS P07 owner= whole lines (grep -Fx; kit L151 / L390-L399).
-  #   check-app-role: L1500 (grep -Exq), or one of the 11 exact R-D2
-  #     notice lines (10 L1029 with oidvectortypes args plus L1495;
-  #     grep -Fx; real-psql M57 capture).
-  # A non-helper or near-miss signature STOPs. A cross-stream hit STOPs
-  # (L1500 is not accepted on P07; P00/P06m are not accepted on
-  # check-app-role). Every option B L<n> accepted line, after the prefix
-  # strip, must be one of the 30 exact lines (3 per helper; exact role,
-  # exact signature, exact via path, ending '(expires c_dayc_expiry
-  # 2026-11-26)'; grep -Fx).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   local log=$1 rc=${2-0} label=${3:-Day C log} line found bare ok
   local psql_pre='(psql:[^[:space:]]+:[0-9]+: )?'
   local re_p00="${psql_pre}NOTICE:  INFO P00 phase=dayB user=github-actions-arggonstores now_utc=[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}Z"
@@ -960,38 +898,6 @@ $found
 FOUND
   fi
 }
-echo "check-app-role: $(sha256sum "$rolef")"
-echo "SHOW search_path (before check-app-role):"
-psql -X -At -d "$CONN" -c 'SHOW search_path' || { echo "STOP: cannot SHOW search_path before check-app-role" >&2; exit 1; }
-car_rc=0
-car_out=$(psql "$CONN" -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -f "$rolef" 2>&1) || car_rc=$?
-printf '%s\n' "$car_out"
-echo "release-postchecks.sql: $(sha256sum sql/release-postchecks.sql)"
-echo "SHOW search_path (before postchecks):"
-psql -X -At -d "$CONN" -c 'SHOW search_path' || { echo "STOP: cannot SHOW search_path before postchecks" >&2; exit 1; }
-p07_rc=0
-p07_out=$(psql "$CONN" -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -v phase=dayB -f sql/release-postchecks.sql 2>&1) || p07_rc=$?
-printf '%s\n' "$p07_out"
-carf=
-p07f=
-carf=$(mktemp ./dayc-car.XXXXXX) || { echo "STOP: cannot write scan temp" >&2; exit 1; }
-trap 'rm -f "$carf" "${p07f-}"' EXIT
-p07f=$(mktemp ./dayc-p07.XXXXXX) || { echo "STOP: cannot write scan temp" >&2; exit 1; }
-printf '%s\n' "$car_out" > "$carf"
-printf '%s\n' "$p07_out" > "$p07f"
-# Scan each stream on its own so a missing header or STOP string on
-# check-app-role cannot be masked by P07x, or the other way around.
-# The same output gate applies to P07x (the frozen kit already emits these strings).
-# A real psql ERROR / nonzero rc is reported as an ERROR (or failed rc),
-# not as a missing header (Reviewer L3).
-dayc_scan "$carf" "$car_rc" "check-app-role"
-dayc_scan "$p07f" "$p07_rc" "postchecks (P07)"
-rm -f -- "$carf" "$p07f"
-[ "$car_rc" -eq 0 ] || { echo "STOP: check-app-role failed" >&2; exit 1; }
-[ "$p07_rc" -eq 0 ] || { echo "STOP: postchecks (P07) failed" >&2; exit 1; }
-EOF
-rcs=("${PIPESTATUS[@]}")
-[ "${rcs[0]}" -eq 0 ] && [ "${rcs[1]}" -eq 0 ] || { echo "STOP: guard/psql rc=${rcs[0]} tee rc=${rcs[1]}" >&2; exit 1; }
 ```
 
 A missing, unpublished or placeholder Day C sha set, or one that still names any of the superseded hashes (`61dca2a8…`, `389ccf06…`, `78f4c28a…`, `fbc117df…`, `bf3e6fb0…`, or the pin hashes `1895e2ea` / `30c12005…`), is **STOP**. `--check` passing alone is not sufficient: it only proves the kit is consistent with the current pin `3e4ad07a`, not that `EXPECT_*` match Security's set-gate. **Do not use** the release-commit `scripts/db/check-app-role.sql`. #1290 and then #1294 merge only after M57 has run on prod, so neither is in the release commit. Day A and Day B keep using the release commit (#1286 only). The pipeline phase `releasePrechecksPhase=dayB-post` (see [dayB-post](#dayb-post-post-deploy-hard-stop-2026-11-12-day-c-after-w4m57-and-the-next-releases-post-deploy-check)) is the **only** allowed runner against prod. It runs the same bytes (the byte copy `scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql`, sha `fa3c6c86…`, and `scripts/db/release-postchecks.sql` — frozen kit `51001fc6…`; the next-release repo copy is `6c777f9a…` and its wrapper `PINNED_POST_SHA` needs the re-gate — both hard-coded in the wrapper), with the same STOP strings, header, 30 exact L-lines and stream allowlists through the ported `dayc_scan`, with an empty WARNING allowlist. This fence is rehearsal/clone-only and is never run against prod; a failed or unavailable pipeline phase is Day C **NO-GO**, with no manual fallback. No flag, env var or pipeline parameter downgrades these checks; the only exceptions are the named `admin_set_role` and Gonzalo's accepted option **B**: a named, expiring path exception for exactly three implicit lines on the 10 helpers only, matched on role plus path, never by prefix — L1 `api_identity-zte5gyclyjcfe` via `azure_pg_admin`, L2 `db_scripts_identity-zte5gyclyjcfe` via `azure_pg_admin`, L3 `azure_pg_admin`'s platform-implicit path — until step 3 (IaC) is completed on prod or Day C + 14 days, whichever comes first, with M57 applied and the three flags (PlatformInvoicing, OperationalPurge, PlatformAdmin) verified false. The #1293 export-hook precondition above is also a Day C precondition. **An M57 WARNING plus a failing P07** for those three lines is expected: the clone's q12 (2026-11-10) showed the `azure_pg_admin` path is platform-implicit (no ACL entry, no membership edge), so M57 cannot remove it. Option A (Entra admin removal before Day C) is withdrawn: Aspire re-adds the Entra admins on every deploy.

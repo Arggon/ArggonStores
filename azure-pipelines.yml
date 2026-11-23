@@ -1,61 +1,14 @@
-# ArggonStores PR CI on Azure Pipelines (free tier: 1 Microsoft-hosted parallel job,
-# 60 min per job, 1,800 min/month). task-ci-trim-free-tier.
-# Setup + check names: ArggonManager/docs/runbooks/azure-pipelines.md
-#
-# Ported from GitHub Actions (ci.yml jobs incl. e2e, css-bundle.yml, merge-pr-harness.yml,
-# arggon.yml tasks-validate). The GitHub Actions `deploy` fallback (ci.yml) was removed:
-# this pipeline's `deploy` stage is the only production deploy path. The postgres-start/stop
-# workflows were removed too (Azure Automation owns the schedule); GitHub has no prod access.
-#
-# Triggers: PRs to dev and master; dev pushes (CI stage only, task-ci-trigger-dev-push);
-# master pushes (CI stage only; the deploy stage runs only from a manual run on master, #966). PR builds never reach the deploy stage. DRAFT PRs do not build (`drafts: false`): Azure
-# Pipelines exposes no documented draft variable for GitHub PRs, so the whole
-# pipeline waits until the PR is ready for review (incl. release PRs to master).
-# Every job keeps its check name (= job name) for scripts/merge-pr.sh.
 
-# master push/merge: CI stage only. Prod deploys only from a manual "Run pipeline" on master
-# (CI stage, then the deploy stage; checks 2/12/13/14/15 still apply: environment
-# production 2 Approval, 12 Branch control master, 15 ExclusiveLock; service connection
-# arggonstores-prod-azure 13 Approval, plus Branch control 4; variable group
-# arggonstores-prod 14 Approval, plus Branch control 6). PRs never deploy.
-# dev push: CI stage only (post-merge signal on the integration branch). The deploy
-# stage's condition requires refs/heads/master, so a dev push never deploys.
-# Like a master push, a dev push whose tree a green PR build already tested reuses
-# that result (`pr-result`) and skips the duplicate full ci run
-# (task-ci-reuse-pr-result-on-dev-pushes); any doubt runs everything.
-# #820: manual-run ack for the #734 migrations gate (Run pipeline > parameters). Only for
-# releases whose migrations were applied by hand (skips the bundle step). Normal manual master deploys never need it: the bundle step sets the gate.
-# Exclusive lock on the `production` environment = check 15 (ArggonManager/docs/azure-deploy.md,
-# "Master deploy approvals"). ADO's default lockBehavior is runLatest, which lets a later run
-# cancel a release run still waiting on that lock; sequential makes waiting runs take the lock
-# in queue order instead (W1, W2, dayA-post, W3, ...). Top level, so it applies to the whole
-# pipeline (normal master deploys and migrateOnly runs too). Approval (check 2) comes BEFORE the
-# lock: an approved waiting run starts by itself when the lock frees, whatever the previous
-# result, and every approved waiting run executes (stale ones too). Never approve the next run
-# until the previous one has finished and is GO; cancel unwanted queued runs first.
-# docs/runbooks/migrate-before-deploy.md#lockbehavior-sequential-check-15
 lockBehavior: sequential
 parameters:
   - name: migrationsApplied
     displayName: 'Prod migrations already applied by hand (MIGRATIONS_APPLIED=yes)'
     type: boolean
     default: false
-  # Prod deploy strategy runbook: a manual run with this ticked runs the read-only pre-deploy
-  # gates (pending-migrations list, table-owner check) and deploy-prod.sh's DRY_RUN path, then
-  # stops: nothing is applied or deployed. Still needs checks 2/12/13/14/15
-  # (environment production 2/12/15, service connection 13, variable group 14).
   - name: migrationDryRun
     displayName: 'Dry run only: list pending prod migrations and run the gates, deploy nothing'
     type: boolean
     default: false
-  # Zero-percent API rollout (docs/runbooks/public-origin.md): per run only, never the variable
-  # group (Architect H1). 'labeled' lands the new api revision at 0% behind label rel, smokes it on
-  # the label URL and stops with the previous revision at 100%. apiTrafficShift (labeled only) is
-  # the separate opt-in to shift 100% to it after the label smokes pass. 'cutover' (#1280 S7) is the
-  # Day C cutover after a hold, as its own run of the HELD commit: no migrations apply, no aspire
-  # deploy; it refuses unless the held revision records this run's commit, re-smokes it, shifts by
-  # name, checks the public hosts and publishes the SPA built in this run. No free-text inputs:
-  # the held and previous revisions are read from Azure.
   - name: apiRevisionRollout
     displayName: 'API rollout: off (new revision gets 100%), labeled (new revision at 0%, label rel, hold) or cutover (shift a held revision of this commit, then the SPA)'
     type: string
@@ -68,10 +21,6 @@ parameters:
     displayName: 'API rollout (labeled only): shift 100% to the new revision after its label smokes pass'
     type: boolean
     default: false
-  # After a shift (this run or a later apiRevisionRollout=cutover run) every older revision is deactivated
-  # (Security S2); the previous one after this bake window (minutes, once the SPA is published),
-  # or right after the public-host smokes with apiSecurityFix (a release that fixes a vulnerability).
-  # Closed sets, per run only, mapped on deployProd. The job timeout is 55 min: keep the bake short.
   - name: apiPrevBakeMinutes
     displayName: 'API rollout: minutes before the previous revision is deactivated after a shift'
     type: string
@@ -85,37 +34,22 @@ parameters:
     displayName: 'API rollout: security fix, deactivate the previous revision right after the shift'
     type: boolean
     default: false
-  # Release prep (docs/runbooks/migrate-before-deploy.md#release-prep-parameters). The defaults
-  # change nothing: the validation and migrate-only steps are inserted only when a value differs.
-  # Sentinels instead of '' because the Run pipeline pane requires a non-empty string.
-  # migrateOnly: run the read-only gates, apply the migrations bundle (to migrationTarget) and
-  # verify, then stop: deployProd (the only step that runs aspire deploy) is skipped.
   - name: migrateOnly
     displayName: 'Migrate only: gates, apply migrations (to migrationTarget) and verify; no aspire deploy'
     type: boolean
     default: false
-  # A migration ID of this commit (20261022142715_Name) to stop at; latest = newest. Only with
-  # migrateOnly. Validated (check-run-parameters.sh) before any DB action; passed only via env.
   - name: migrationTarget
     displayName: 'Migration target (migrateOnly only): migration ID, or latest'
     type: string
     default: latest
-  # Per-run MIGRATION_COMMAND_TIMEOUT override in whole seconds (0 = none); default keeps the
-  # vargroup value or 900 (DEPLOY_MIGRATION_COMMAND_TIMEOUT below).
   - name: migrationCommandTimeout
     displayName: 'Migration command timeout override (seconds, 0 = none), or default'
     type: string
     default: default
-  # G7 read-only kit precheck as the migrator. Manual master only; the production
-  # environment (checks 2/12/15) still gates the job. Does not migrate or deploy.
   - name: releasePrechecksOnly
     displayName: 'Release prechecks only: run release-prechecks.sql as the migrator, then stop (no migrate, no deploy)'
     type: boolean
     default: false
-  # ADR-0013 cutover (production window only): freeze the API and dump/restore the prod database
-  # from the Brazil South server to the Chile Central server before the deploy steps. Requires the
-  # variable group to already point at the new server (PG_SERVER / POSTGRES_EXISTING_SERVER) and
-  # the target server Ready. Fails closed and reactivates the API on error.
   - name: postgresCutover
     displayName: 'ADR-0013 cutover (window only): freeze API + dump/restore prod DB to Chile Central'
     type: boolean
@@ -130,12 +64,6 @@ parameters:
       - 'dayA-post'
       - 'dayB-post'
       - 'dayB-validate'
-  # dayB-validate only, and REQUIRED there: which slot this run is (Data/Security, PR-2). The stage must
-  # match the live migration history head exactly (the wrapper refuses otherwise); it never changes
-  # what runs. There is deliberately no usable default: ADO cannot start a CI/PR run of a pipeline
-  # whose parameter has no default ("A value for the parameter must be provided"), so the default is
-  # the placeholder notSet, which dayB-validate refuses (exit 2 before any token) and every other
-  # phase and run requires. Passed to the wrapper as a literal argv value.
   - name: validateStage
     displayName: 'Validate stage (dayB-validate only, required there): dayB-preW3 (before W3), dayB-postW3 (after W3, VB1 slot) or dayC-run0 (Day C, before the W3T slot). Wave-release tooling: not queued for the next (0-pending) release.'
     type: string
@@ -147,8 +75,6 @@ parameters:
       - 'dayC-run0'
 
 trigger:
-  # batch: one queued build per pipeline+branch. With 1 self-hosted job, a running
-  # dev batch can delay a master (deploy) build until it finishes.
   batch: true
   branches:
     include: [master, dev]
@@ -159,32 +85,14 @@ pr:
   drafts: false
   autoCancel: true
 
-# Agents (#725): every CI job runs on the self-hosted pool Default (Docker container
-# 'ado-agent-arggon' on the box, the free self-hosted parallel job). The deploy job
-# alone overrides it with a Microsoft-hosted ubuntu-24.04 VM, which needs the free
-# Microsoft-hosted grant to be enabled (runbook azure-pipelines.md, step 3).
-# Every self-hosted CI job runs only on arggon-pc-2 (#986). The DB-heavy `ci` job
-# overrides this pool to require the ARGGON_HEAVY=true capability (#806/#838) and keeps
-# the pc-2 pin: its E2E steps go through the validated bridge-container workaround
-# (task-ci-fuse-e2e-into-ci; the pin used to live on the separate e2e job).
 pool:
   name: Default
   demands:
   - Agent.Name -equals arggon-pc-2
 
 variables:
-  # E2EAppHostFixture.DefaultTimeout is 5 min when CI is set, else 30 s. GitHub
-  # Actions sets CI=true; Azure Pipelines only sets TF_BUILD, so without this the
-  # AppHost/pos healthy wait can time out under load (build 61 attempt 1: 41/41
-  # at 31 s). Presence (any non-empty value) is what the fixture checks.
   CI: "true"
-  # Manual switch for Playwright tracing: 0 (default) records traces only on the automatic
-  # retry after a failure; set the pipeline variable E2E_TRACE=1 to trace the first attempt
-  # (task-e2e-record-playwright-traces-only-when-a-run-fails).
   E2E_TRACE: "0"
-  # NUGET_PACKAGES and PLAYWRIGHT_BROWSERS_PATH sit in the agent's work dir; on the
-  # self-hosted agents that must be a persistent work dir (arggon-box: volume ado-agent-arggon-data;
-  # any containerized agent needs /azp/_work on a volume, see docs/runbooks/azure-pipelines.md, #778).
   NUGET_PACKAGES: $(Pipeline.Workspace)/.nuget/packages
   PLAYWRIGHT_BROWSERS_PATH: $(Pipeline.Workspace)/ms-playwright
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
@@ -195,14 +103,8 @@ stages:
   - stage: ci
     displayName: CI
     jobs:
-    # Path detection (diff.web/gate/tests/format) is the `diff` step at the start of the
-    # ci job; css-bundle and merge-pr-harness read it as dependencies.ci.outputs, and the
-    # E2E steps later in the same job read it as a step output.
     - job: css_bundle
       displayName: css-bundle
-      # After ci, which sets diff.* in its first step (run-everything defaults first,
-      # so an empty/failed detection runs this job). Runs even if ci failed later;
-      # skipped only when ci itself was skipped (master pr-result reuse) or canceled.
       dependsOn: ci
       condition: and(not(canceled()), in(dependencies.ci.result, 'Succeeded', 'SucceededWithIssues', 'Failed'), ne(dependencies.ci.outputs['diff.web'], 'false'))
       timeoutInMinutes: 10
@@ -246,102 +148,46 @@ stages:
       steps:
         - checkout: self
           fetchDepth: 1
-        # One step runs the whole battery in parallel (MERGE_HARNESS_JOBS defaults to 4):
-        # ~22 hermetic checks that used to run serially (task-ci-run-the-merge-harness-
-        # battery-in-parallel). Each check keeps its own temp log; a failure prints that
-        # log and fails the job. The two bicep checks share one pinned CLI download dir,
-        # so the runner executes them serially in one slot.
         - bash: scripts/ci/run-merge-harnesses.sh
           displayName: Run the merge harness battery (hermetic; parallel, 4 jobs)
           timeoutInMinutes: 4
 
     - job: pr_result
       displayName: pr-result
-      # Only automatic master/dev pushes; a manual run (Build.Reason Manual) always re-tests.
       condition: and(succeeded(), in(variables['Build.SourceBranch'], 'refs/heads/master', 'refs/heads/dev'), in(variables['Build.Reason'], 'IndividualCI', 'BatchedCI'))
       timeoutInMinutes: 5
       steps:
         - checkout: self
           fetchDepth: 2
-          # No persistCredentials (#688): the script reads the tested tree from
-          # the PR build's `tested-tree-<sha>` tag and never fetches from GitHub.
         - bash: ./scripts/ci/reuse-pr-result.sh
           name: match
           displayName: Was this exact tree already tested by a PR build?
           env:
             SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-            # Branch the push landed on, e.g. refs/heads/dev (the script strips
-            # the refs/heads/ prefix). A dev push only reuses a PR build whose
-            # target is dev; a master push only one whose target is master.
             REUSE_TARGET_BRANCH: $(Build.SourceBranch)
 
     - job: ci
       displayName: ci
-      # #806/#838: DB-heavy job (build + Test with Postgres/Testcontainers + the E2E
-      # steps). Demands the ARGGON_HEAVY=true capability (never a light agent) and the
-      # arggon-pc-2 pin: the E2E tests go through run-host-network.sh, validated there
-      # (formerly the separate e2e job, task-ci-fuse-e2e-into-ci). Runbook:
-      # azure-pipelines.md "Heavy jobs on arggon-pc-2".
       pool:
         name: Default
         demands:
           - ARGGON_HEAVY -equals true
-          # The E2E steps run through run-host-network.sh, validated only on this agent
-          # (the former e2e job pin, #986; task-ci-fuse-e2e-into-ci).
           - Agent.Name -equals arggon-pc-2
-      # One job for path detection, the tracker gate, build, tests and E2E: the org has
-      # a single self-hosted parallel job, so the former `changes`, `tasks-validate` and
-      # `e2e` jobs (each its own queue slot + checkout/build) are now steps here
-      # (task-ci-fuse-e2e-into-ci dropped the duplicate checkout + build the e2e job paid).
-      # A tracker/docs-only PR (diff.tests=false) short-circuits the build/test steps
-      # while the job still posts a SUCCESS check: a condition-skipped ADO job posts
-      # NO check run at all (see the runbook). A missing output runs all.
-      # Runs unless pr-result proved this tree was fully tested (reused=true). A
-      # skipped or failed pr-result leaves the output empty, so ci runs.
       dependsOn: pr_result
       condition: and(not(canceled()), ne(dependencies.pr_result.outputs['match.reused'], 'true'))
-      # Budget (#819): the folded detection + tracker steps take ~2-5 s (build 313:
-      # checkout 2 s, bootstrap/drift gate/validate under 1 s each); build + tests +
-      # format + E2E stay well under 20 min, so 55 min keeps a wide margin.
       timeoutInMinutes: 55
       steps:
-        # Path detection (was the `changes` job). A PR build checks out the merge
-        # commit, so HEAD^1 is the target branch and HEAD^1..HEAD is the PR's change set.
-        # fetchDepth 0 is kept for build and tests too (#819): the agent's work dir
-        # persists, so the fetch is incremental (~2 s in build 313), and detection
-        # needs HEAD^1, HEAD^2 and their history to be present.
         - checkout: self
           fetchDepth: 0
         - bash: |
             set -euo pipefail
-            # Fail closed (QA #814): emit run-everything defaults FIRST, so a later
-            # error leaves web/gate/tests/format=true (the final values below override them).
-            # On any error the trap flags DIFF_FAILED and exits 0, so every later ci
-            # step still runs; the last ci step then fails the job (red), so a broken
-            # detection never ends green or "succeeded with issues". css-bundle and
-            # merge-pr-harness still run on a failed ci; the E2E steps below skip on a
-            # failed ci (cleanup steps use always()).
-            # ERR trap blind spots: like `set -e`, it does not fire for a failure in an
-            # `if`/`while` test, on the left of `&&`/`||`, or in a non-last pipeline
-            # stage without pipefail. Keep every fallible command below a plain
-            # statement or assignment so a failure reaches the trap.
-            # Harness: scripts/tests/ci-diff-step.test.sh.
             echo "##vso[task.setvariable variable=web;isOutput=true]true"
             echo "##vso[task.setvariable variable=gate;isOutput=true]true"
             echo "##vso[task.setvariable variable=tests;isOutput=true]true"
             echo "##vso[task.setvariable variable=format;isOutput=true]true"
             trap 'rc=$?; echo "##vso[task.logissue type=error]Path detection failed (rc=$rc): running every step and job; ci will fail at the end."; echo "##vso[task.setvariable variable=DIFF_FAILED]true"; exit 0' ERR
-            # --no-renames lists both sides of a rename, so moving a file out of
-            # src/ (or into the web project) still counts. The rules, and why the
-            # list is never piped into `grep -q`, live in
-            # scripts/ci/classify-changes.sh (harness: scripts/tests/classify-changes.test.sh).
-            # tests=false (tracker/docs-only PR) short-circuits the steps of ci
-            # (including the E2E steps below); the job still posts a SUCCESS check.
-            # core.quotePath=false: non-ASCII names come out verbatim, not "\303\251"-quoted.
             all_paths="$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)"
             printf '%s\n' "$all_paths"
-            # Merge-commit guard (#688): the classifier only allows tests=false when
-            # HEAD is a 2-parent merge whose HEAD^2 is the PR head commit.
             head_parents="$(git rev-list --parents -n 1 HEAD | cut -s -d' ' -f2-)"
             verdict="$(./scripts/ci/classify-changes.sh "$(Build.Reason)" "${PR_SOURCE_SHA:-}" "$head_parents" <<<"$all_paths")"
             printf '%s\n' "$verdict"
@@ -349,7 +195,6 @@ stages:
             gate="$(sed -n 's/^gate=//p' <<<"$verdict")"
             tests="$(sed -n 's/^tests=//p' <<<"$verdict")"
             format="$(sed -n 's/^format=//p' <<<"$verdict")"
-            # Fail closed on anything unexpected: an unreadable verdict runs everything.
             [ "$web" = false ] || web=true
             [ "$gate" = false ] || gate=true
             [ "$tests" = false ] || tests=true
@@ -361,8 +206,6 @@ stages:
             echo "##vso[task.setvariable variable=gate;isOutput=true]$gate"
             echo "##vso[task.setvariable variable=tests;isOutput=true]$tests"
             echo "##vso[task.setvariable variable=format;isOutput=true]$format"
-            # Record the tested tree on PR builds, so a master push can match it
-            # (scripts/ci/reuse-pr-result.sh) without fetching from GitHub (#688).
             if [ "$(Build.Reason)" = PullRequest ]; then
               echo "##vso[build.addbuildtag]tested-tree-$(git rev-parse 'HEAD^{tree}')"
             fi
@@ -371,32 +214,18 @@ stages:
           env:
             PR_SOURCE_SHA: $(System.PullRequest.SourceCommitId)
         - bash: |
-            # #688: no checkout may leave the GitHub credential in .git/config on
-            # the shared self-hosted box (no job uses persistCredentials).
             if git config --local --get-regexp 'extraheader' >/dev/null; then
               echo "##vso[task.logissue type=error]A credential (extraheader) persisted in .git/config"
               exit 1
             fi
             echo "No extraheader in .git/config after checkout."
           displayName: No credential persisted after checkout
-        # Tracker gate (was the `tasks-validate` job): runs on every build, including
-        # tracker/docs-only ones.
         - task: NodeTool@0
           inputs:
             versionSpec: 22.x
         - bash: npm install -g "arggon-manager@$ARGGON_VERSION"
           displayName: Install the headless arggon bin (no model, no MCP)
         - bash: |
-            # Bootstrap with the tool that OWNS this seam. When the checkout IS
-            # the seam's source (the arggon repo itself, or a fork of it), build
-            # it and bootstrap with the branch's own generator — that is what
-            # lets a feature PR that adds or edits generated content go green
-            # without waiting for a release. Every other repo has no arggon
-            # source to build, so the pinned install above IS its generator.
-            # Same predicate as the drift-gate step — a step cannot hand an env
-            # var to the next one on a GitHub runner without the per-step env
-            # file, and this recipe derives nothing at run time (the pin is a
-            # literal): package name + the CLI's own entry point.
             if [ -f cli/src/cli.ts ] && grep -q '"name":[[:space:]]*"arggon-manager"' package.json; then
               npm ci --ignore-scripts --no-audit --no-fund
               npm run build
@@ -406,24 +235,10 @@ stages:
             fi
           displayName: Bootstrap the tracker (idempotent; never overwrites adopter files)
         - bash: |
-            # The gate applies once an arggon-managed tree is committed: it keys
-            # off a committed provenance marker (any generated file), not the
-            # state file alone — so a repo that commits the generated docs
-            # without committing `*.convention.yml` still gets the check. A fresh
-            # clone has no committed marker, and this run's own untracked output
-            # must not fail CI.
             if ! git grep -q --fixed-strings "arggon:generated" -- . 2>/dev/null; then
               echo "no committed arggon seam yet — run 'arggon init' locally and commit the generated docs"
               exit 0
             fi
-            # Pinned-lag assertion, FIRST so the lag case gets its own message
-            # instead of surfacing as an unexplainable diff: every x-generated
-            # entry records the arggon version that last wrote it, so a stamp
-            # NEWER than ARGGON_VERSION means the pinned install would rewrite
-            # committed content (the #527 outage class). Read the COMMITTED
-            # state (`git show HEAD:…`) so this run's own `generatedAt` refresh
-            # cannot decide it; no committed state file means no stamps, and the
-            # assertion has nothing to compare.
             state=""
             for candidate in ArggonManager/.convention.yml tasks/.convention.yml; do
               if git cat-file -e "HEAD:$candidate" 2>/dev/null; then
@@ -436,8 +251,6 @@ stages:
                 | grep -oE 'arggonVersion: "[0-9]+\.[0-9]+\.[0-9]+"' \
                 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' \
                 | sort -V | tail -1)
-              # `sort -V` is GNU (CI runners have coreutils): the larger of the
-              # two is ARGGON_VERSION itself unless the seam is newer than the pin.
               if [ -n "$newest" ] \
                 && [ "$(printf '%s\n%s\n' "$newest" "$ARGGON_VERSION" | sort -V | tail -1)" != "$ARGGON_VERSION" ]; then
                 echo "ARGGON_VERSION ($ARGGON_VERSION) lags the committed arggon seam ($newest):"
@@ -447,9 +260,6 @@ stages:
                 exit 1
               fi
             fi
-            # Re-generate with the generator this repo is checked against (the
-            # branch's own build where the checkout is the seam's source, the
-            # pinned release everywhere else), then require a clean tree.
             if [ -f cli/src/cli.ts ] && grep -q '"name":[[:space:]]*"arggon-manager"' package.json; then
               if [ ! -f dist/cli.js ]; then
                 echo "dist/cli.js is missing: run 'npm ci && npm run build' (the bootstrap step does this)"
@@ -463,13 +273,6 @@ stages:
               generator="arggon-manager@$ARGGON_VERSION"
               remedy="re-run 'arggon init' with arggon-manager@$ARGGON_VERSION and commit the result"
             fi
-            # `init` refreshes the per-doc generatedAt bookkeeping on every run,
-            # so the state file is excluded. The runner's own file is excluded
-            # too: it bootstraps itself (its template change only reaches the
-            # pinned ref after merge, so gating it would make every trigger edit
-            # fail its own PR) and its step bodies are exercised verbatim by
-            # `cli/src/headless-ci.test.ts`. Every other generated file must be
-            # byte-identical to what the generator above produces.
             dirty=$(git status --porcelain -- . ':(exclude)ArggonManager/.convention.yml' ':(exclude)tasks/.convention.yml' ':(exclude).github/workflows/arggon.yml')
             if [ -n "$dirty" ]; then
               echo "the committed arggon seam does not match what $generator generates — $remedy:"
@@ -493,10 +296,6 @@ stages:
             packageType: sdk
             useGlobalJson: true
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
-        # Skipped on every self-hosted agent (arggon-box, arggon-pc): downloading the
-        # ~2.8 GB cache from blob storage took 20-27 min per job on arggon-pc, while
-        # `dotnet build` restores from the agent's local packages or nuget.org in ~20 s
-        # (task-ci-skip-nuget-cache-all-self-hosted).
         - task: Cache@2
           displayName: Cache NuGet packages (hosted agents only)
           continueOnError: true
@@ -507,7 +306,6 @@ stages:
             path: $(NUGET_PACKAGES)
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
           timeoutInMinutes: 5
-        # ARGGON_MSBUILD_MAXCPU is set only in the arggon-box container (run-agent-tmpsock.sh); unset = no -m.
         - bash: dotnet build ${ARGGON_MSBUILD_MAXCPU:+-m:$ARGGON_MSBUILD_MAXCPU}
           displayName: Build
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
@@ -517,10 +315,6 @@ stages:
             swa_pid=$!
             trap 'kill "$swa_pid" 2>/dev/null || true' EXIT
             ready=0
-            # The first run on a runner has a cold npm cache: `npx -y` spends the
-            # budget downloading the CLI before the emulator even starts, so 30s
-            # was not enough (failed on the first CI run after the migration
-            # merge). 120s covers a cold install; warm runs still break out in ~2s.
             for _ in $(seq 1 120); do
               if curl -sf -o /dev/null http://localhost:4280/; then ready=1; break; fi
               sleep 1
@@ -549,44 +343,26 @@ stages:
             echo "SWA served headers OK (CSP on /, immutable Cache-Control on /fonts/*)"
           displayName: Assert SWA served headers (CSP, fonts immutable)
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
-        # #806 load guard: arggon-box shares a host whose load spikes (300-580 on 8 CPUs) killed
-        # Postgres and timed out Npgsql/Testcontainers. Wait (max 10 min) for load1/CPU < 3 before
-        # the DB-backed tests; never fails the job (scripts/ci/wait-for-load.sh).
         - bash: scripts/ci/wait-for-load.sh
           displayName: Wait for host load (self-hosted load guard)
           timeoutInMinutes: 12
           continueOnError: true
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), eq(variables['Agent.IsSelfHosted'], '1'))
-        # Transient-flake safety net (#260): one retry of the whole test script.
-        # The Build step above already compiled the test projects, so both suites
-        # run with --no-build: no duplicate MSBuild work and no extra restore.
         - bash: |
             set -euo pipefail
-            # Start each attempt from a clean slate so the coverage gate only
-            # ever aggregates reports from the successful attempt.
             find tests -type d -name TestResults -prune -exec rm -rf {} +
-            # #912: TRX per project in the agent temp dir (cleared per attempt, so a retry publishes
-            # only its own run). An absolute LogFileName keeps coverage in tests/*/TestResults.
             trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"
             dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --logger "trx;LogFileName=$trx/api.trx"
             dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --logger "trx;LogFileName=$trx/web.trx"
-          displayName: Test  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off tree reuse
+          displayName: Test
           retryCountOnTaskFailure: 1
-          # Tail guard (#833 review): the two attempts of a healthy run take
-          # ~15 min (6-8 min each); 20 min turns a hang into a bounded failure
-          # instead of burning the old 30-min budget. The 55-min job cap stays.
           timeoutInMinutes: 20
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
-        # Api.Tests starts a shared postgres:16 via Testcontainers (SharedPostgreSqlContainer).
-        # Ryuk often cannot reap it on the bridge-networked DooD agent (pc-2), and the static
-        # singleton never DisposeAsync'd before this fix — orphans accumulate. Remove ONLY
-        # containers labeled arggon.testcontainers=1 for this build (never ado-agent-*).
         - bash: scripts/ci/cleanup-testcontainers.sh
           displayName: Remove Api.Tests Testcontainers (labeled)
           condition: always()
           env:
             BUILD_BUILDID: $(Build.BuildId)
-        # #912: per-test results in the ADO Tests tab (pass/fail/skip, durations). No TRX = warning only.
         - task: PublishTestResults@2
           displayName: Publish Api + Web test results (TRX)
           condition: and(succeededOrFailed(), ne(variables['diff.tests'], 'false'))
@@ -606,7 +382,6 @@ stages:
             import sys
             import xml.etree.ElementTree as ET
 
-            # Per-assembly line coverage thresholds (percent).
             ASSEMBLIES = {
                 "ArggonStores.Domain": 0.70,
                 "ArggonStores.Application": 0.50,
@@ -620,11 +395,6 @@ stages:
                 print("ERROR: no coverage.cobertura.xml reports found", file=sys.stderr)
                 sys.exit(1)
 
-            # Sum covered / valid lines per assembly across every report so the
-            # gate reflects the whole `dotnet test` run. Coverlet's cobertura
-            # output carries the per-line data in each class's <lines> child
-            # (its <method> entries duplicate the same lines, so count only the
-            # class-level <lines>).
             totals = {assembly: {"covered": 0, "valid": 0} for assembly in ASSEMBLIES}
             for report in reports:
                 root = ET.parse(report).getroot()
@@ -658,22 +428,14 @@ stages:
             PY
           displayName: Coverage gate
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
-        # Path-filtered like the rest: only paths that can introduce C# formatting or
-        # analyzer drift need the gate (task-ci-trim-fixed-ci-overhead). Empty/unreadable
-        # detection keeps format=true (fail closed).
         - bash: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
           displayName: Format
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), eq(variables['diff.format'], 'true'))
-        # Path detection failed earlier (its trap set DIFF_FAILED and ran everything):
-        # fail ci now, after every step ran, so the check is red, not green.
         - bash: |
             echo "##vso[task.logissue type=error]The Changed paths step failed; see its log. Everything ran as a fail-safe, but this build is red until detection works."
             exit 1
           displayName: Path detection failed (fail the job)
           condition: and(not(canceled()), eq(variables['DIFF_FAILED'], 'true'))
-        # Same for the browsers (~686 MB): skipped on every self-hosted agent (arggon-box,
-        # arggon-pc, ...), where PLAYWRIGHT_BROWSERS_PATH persists in the agent's work dir
-        # and the install step below downloads them only if missing (#778).
         - task: Cache@2
           displayName: Cache Playwright browsers (hosted agents only)
           continueOnError: true
@@ -682,81 +444,54 @@ stages:
             path: $(PLAYWRIGHT_BROWSERS_PATH)
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['Agent.IsSelfHosted'], '1'))
           timeoutInMinutes: 5
-        # Every self-hosted agent: skip the install (apt --with-deps + download check) when
-        # the EXACT chromium + headless-shell revisions in the built Playwright's
-        # browsers.json are in the persistent PLAYWRIGHT_BROWSERS_PATH with
-        # INSTALLATION_COMPLETE AND the headless shell's shared libraries all resolve
-        # (ldd: no 'not found'; a rebuilt agent image without the apt deps made every e2e
-        # test fail with libglib-2.0.so.0 missing, builds 269-271). A Playwright bump, a
-        # partial download or a missing library answers ready=false, so the install below
-        # runs (scripts/ci/playwright-chromium-ready.sh).
         - bash: |
             set -euo pipefail
             verdict="$(./scripts/ci/playwright-chromium-ready.sh tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package/browsers.json "$(PLAYWRIGHT_BROWSERS_PATH)")"
             echo "$verdict"
             if [ "$verdict" = "ready=true" ]; then echo "##vso[task.setvariable variable=PW_HAVE]true"; fi
           displayName: Playwright chromium (exact revision) installed?
-          # Hosted agents keep the unconditional install: a restored cache still needs --with-deps (apt).
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), eq(variables['Agent.IsSelfHosted'], '1'))
         - pwsh: tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
           displayName: Install Playwright browsers
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), ne(variables['PW_HAVE'], 'true'))
-        # Fail fast (##vso logissue) if the headless shell's shared libs still don't resolve
-        # after the install, e.g. libglib-2.0.so.0 on an agent image without the apt deps.
         - bash: ./scripts/ci/playwright-chromium-ready.sh --verify-libs tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package/browsers.json "$(PLAYWRIGHT_BROWSERS_PATH)"
           displayName: Chromium shared libraries resolve?
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         - bash: docker pull postgres:18.3
           displayName: Pre-pull Postgres image
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
-        # #806: record container kill/die/oom events and free memory while e2e runs.
         - bash: scripts/ci/e2e-infra-monitor.sh start "$(Build.ArtifactStagingDirectory)/e2e-traces/infra"
           displayName: Start e2e infra monitor
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
           continueOnError: true
-        # #806 load guard: arggon-box shares a host whose load spikes (300-580 on 8 CPUs) killed
-        # Postgres and timed out Npgsql/Testcontainers. Wait (max 5 min here) for load1/CPU < 3 before
-        # the DB-backed tests; never fails the job (scripts/ci/wait-for-load.sh).
         - bash: scripts/ci/wait-for-load.sh
           displayName: Wait for host load (self-hosted load guard)
-          # ci budget: the job is 55 min and Run E2E tests is 2 x 20 min, so this guard is capped
-          # at 5 min (step 7 min) to keep guard + tests + setup inside 55 (#833 review L1).
           env:
             LOAD_GUARD_TIMEOUT_SEC: '300'
           timeoutInMinutes: 7
           continueOnError: true
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), eq(variables['Agent.IsSelfHosted'], '1'))
-        # Same retry policy as the GitHub job (spec-ci-test-retry-033): 2 x 20 min.
         - bash: |
             set -euo pipefail
             find tests -type d -name TestResults -prune -exec rm -rf {} +
-            trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"   # #912
-            # Playwright tracing is expensive: off on the first attempt, on for the retry
-            # after a failure (or when E2E_TRACE=1). The exported E2E_* var passes through
-            # run-host-network.sh's allowlist to the sibling running dotnet test.
+            trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"
             trace="$(scripts/ci/e2e-trace-mode.sh "$(Agent.TempDirectory)/e2e-trace-on-retry-$(Build.BuildId)")"
             export E2E_TRACE="$trace"
             echo "E2E tracing: $([ "$trace" = 1 ] && echo 'enabled (retry or E2E_TRACE=1)' || echo 'disabled (first attempt)')"
-            # arggon-pc-2 is a bridge-networked container: run in a host-network sibling so the
-            # AppHost reaches DCP's 127.0.0.1-published container ports (no-op elsewhere).
-            # A fresh sibling lacks the apt deps the install step put in the agent container's
-            # FS, so install them there when the headless shell's libs don't resolve.
             pw=tests/ArggonStores.E2E.Tests/bin/Debug/net10.0
             RUN_HOST_NETWORK_NAME="e2e-$(Build.BuildId)-$(System.JobAttempt)" scripts/ci/run-host-network.sh bash -c '
               scripts/ci/playwright-chromium-ready.sh --verify-libs "$1/.playwright/package/browsers.json" "$PLAYWRIGHT_BROWSERS_PATH" >/dev/null 2>&1 \
                 || pwsh "$1/playwright.ps1" install-deps chromium
               exec dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$2/e2e.trx"' _ "$pw" "$trx"
-          displayName: Run E2E tests  # name read by scripts/ci/reuse-pr-result.sh; renaming it turns off tree reuse
+          displayName: Run E2E tests
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
           env:
             E2E_TRACE_REQUESTED: $(E2E_TRACE)
-        # Remove the host-network e2e sibling even after a cancel or timeout (no-op if absent).
         - bash: docker rm -f "e2e-$(Build.BuildId)-$(System.JobAttempt)" >/dev/null 2>&1 || true
           displayName: Remove e2e host-network sibling
           condition: always()
-        # #912: per-test results in the ADO Tests tab (pass/fail/skip, durations). No TRX = warning only.
         - task: PublishTestResults@2
           displayName: Publish E2E test results (TRX)
           condition: and(succeededOrFailed(), ne(variables['diff.tests'], 'false'))
@@ -790,37 +525,16 @@ stages:
             artifact: e2e-traces
 
 
-  # Production deploy (ported from the former .github/workflows/ci.yml `deploy`,
-  # removed; this stage is the only deploy path). Only on a manual run on master (#966), only after CI passed, and only after
-  # Gonzalo approves the `production` environment. Auth: service connection
-  # `arggonstores-prod-azure` (workload identity federation, no secret) on the same
-  # app registration GitHub OIDC used (Contributor + UAA on ArggonStoresProd).
-  # Parameters: variable group `arggonstores-prod` (secrets marked secret), referenced
-  # ONLY here: the pipeline-level variables and the CI stage never see it (#725).
-  # Agent: Microsoft-hosted ubuntu-24.04 (job `pool` below), not the self-hosted pool.
   - stage: deploy
     displayName: Deploy production
     dependsOn: ci
-    # Prod deploys only from a manual "Run pipeline" on master. A merge/push to master
-    # (IndividualCI/BatchedCI) runs CI only; master build 629 (#941 merge) queued this
-    # stage on its own and had to be cancelled. Checks 2/12/13/14/15 still apply:
-    # environment production 2 (Approval), 12 (Branch control, master), 15 (ExclusiveLock);
-    # service connection arggonstores-prod-azure 13 (Approval, plus Branch control 4);
-    # variable group arggonstores-prod 14 (Approval, plus Branch control 6).
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), eq(variables['Build.Reason'], 'Manual'))
     variables:
       - group: arggonstores-prod
       - name: DEPLOY_DRY_RUN
         value: '0'
-      # The single Aspire CLI pin: the install step and deploy-prod.sh both read it.
       - name: ASPIRE_CLI_VERSION
         value: '13.5.0'
-      # Prod migration command timeout (#844 bound, catalog-ownership follow-up to #910):
-      # default 900s (unset or empty also resolves to 900). Set MIGRATION_COMMAND_TIMEOUT=0 in
-      # group arggonstores-prod ONLY for the D2 release (AddCatalogOwnership: ANALYZE, then the
-      # Products/Categories backfill UPDATEs and non-concurrent index builds while holding
-      # ACCESS EXCLUSIVE on those tables), then delete it. See
-      # docs/runbooks/migrate-before-deploy.md#timeouts. lock_timeout keeps its 5s default.
       - name: DEPLOY_MIGRATION_COMMAND_TIMEOUT
         value: $[ coalesce(variables['MIGRATION_COMMAND_TIMEOUT'], '900') ]
     jobs:
@@ -828,8 +542,6 @@ stages:
         - deployment: releasePrechecks
           displayName: Release prechecks (read-only)
           environment: production
-          # Same hosted-agent rule as deploy (#725 Security P1-3): never the
-          # self-hosted box. Slim job: no SDK, Node, Aspire, migrate or deploy.
           pool:
             vmImage: ubuntu-24.04
           timeoutInMinutes: 20
@@ -870,9 +582,6 @@ stages:
                         command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
                         scripts/deploy/run-release-prechecks.sh --validate-stage '${{ parameters.validateStage }}'
                     env:
-                      # Security P3-1: every overridable setting the wrapper reads is
-                      # pinned here so a Library or queue-time edit cannot steer the run.
-                      # An explicit mapping shadows group and queue-time values.
                       AZURE_RESOURCE_GROUP: 'ArggonStoresProd'
                       RELEASE_PRECHECKS_PHASE: '${{ parameters.releasePrechecksPhase }}'
                       PG_SERVER: 'postgres-cl-arggonstores'
@@ -910,32 +619,18 @@ stages:
         - deployment: deploy
           displayName: deploy
           environment: production
-          # #725 (Security P1-3): the deploy runs on a fresh Microsoft-hosted VM, never on
-          # the persistent self-hosted arggon-box that PR builds use, so nothing a PR
-          # plants in NUGET_PACKAGES, ~/.dotnet/tools or a shell profile can reach the
-          # prod secrets or the az login. Uses the free hosted grant (1 job, 60 min/job).
-          # The pipeline-level `pool: Default` still applies to every CI job.
           pool:
             vmImage: ubuntu-24.04
           timeoutInMinutes: 55
-          # #753 F1: the deploy job reads NO output of a self-hosted job. The former
-          # "Which build tested this tree" step pasted pr_result's outputs into bash on
-          # this VM as raw macros (injection from a poisoned agent). It was audit only;
-          # the same information is in this build's pr-result job log and its
-          # tested-tree tag, so the step was removed.
           strategy:
             runOnce:
               deploy:
                 steps:
                   - checkout: self
                     fetchDepth: 1
-                  # Security P3-1: on EVERY prod run (any rollout mode, migrateOnly too), before any
-                  # DB or Azure step: the checkout HEAD must be BUILD_SOURCEVERSION (fails closed when
-                  # either is empty). Read-only, git only. deploy-prod.sh runs the same check again.
                   - bash: scripts/deploy/check-run-commit.sh
                     name: runCommit
                     displayName: 'Gate: checkout is BUILD_SOURCEVERSION (every prod run)'
-                  # Clean hosted VM: install the SDK pinned by global.json (dotnet 10).
                   - task: UseDotNet@2
                     inputs:
                       packageType: sdk
@@ -945,8 +640,6 @@ stages:
                       versionSpec: 22.x
                   - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
                     displayName: Install Aspire CLI
-                  # Release-prep parameters: fail before any DB or Azure action on a bad value. Only
-                  # inserted when one differs from its default, so a default run is unchanged.
                   - ${{ if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'), ne(parameters.validateStage, 'notSet')) }}:
                     - bash: scripts/deploy/check-run-parameters.sh
                       name: runParameters
@@ -958,20 +651,10 @@ stages:
                         MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
                         MIGRATION_COMMAND_TIMEOUT_OVERRIDE: '${{ parameters.migrationCommandTimeout }}'
                         VALIDATE_STAGE: '${{ parameters.validateStage }}'
-                  # Security P3 (#1280 S6): a migrate-only run never deploys, so the API rollout
-                  # parameters do nothing; say so instead of ignoring them silently. Fixed text only.
                   - ${{ if and(eq(parameters.migrateOnly, true), or(ne(parameters.apiRevisionRollout, 'off'), eq(parameters.apiTrafficShift, true), ne(parameters.apiPrevBakeMinutes, '10'), eq(parameters.apiSecurityFix, true))) }}:
                     - bash: echo "##vso[task.logissue type=warning]migrateOnly=true ignores apiRevisionRollout, apiTrafficShift, apiPrevBakeMinutes and apiSecurityFix (no aspire deploy, no API revision or traffic change in this run)."
                       name: migrateOnlyRolloutWarning
                       displayName: 'Warn: migrateOnly ignores the API rollout parameters'
-                  # Pre-deploy gates (prod deploy strategy runbook), both read-only, before the
-                  # migrations bundle. 1) The pending-migrations list fails closed when EF can't read
-                  # the history, and fails on any mismatch with the release's expected list. 2) The table-owner check fails the deploy
-                  # if any public table isn't owned by the migrator (ALTERs would fail halfway).
-                  # ADR-0013 cutover (docs/runbooks/postgres-chile-migration.md): the step below
-                  # targets the new server via PG_SERVER (variable group), so it must run before the
-                  # gates/migrations. It freezes the API, dumps/restores, recreates arggon_app,
-                  # compares row counts and runs the table-owner gate; failures reactivate the API.
                   - ${{ if eq(parameters.postgresCutover, true) }}:
                     - task: AzureCLI@2
                       name: postgresCutover
@@ -998,17 +681,9 @@ stages:
                       arguments: list
                     env:
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
-                      # PostgreSQL server for this run (ADR-0013 cutover). Undefined until the
-                      # variable group sets it; the script then falls back to the old server.
                       PG_SERVER: $[variables['PG_SERVER']]
-                      # Optional (#939 Data M1): the release's expected pending IDs, in order
-                      # (space-separated), and the last applied ID. Without them the gate still
-                      # fails closed on an unreachable DB; release/expected-pending.txt is used
-                      # when committed. Any mismatch fails the deploy.
                       EXPECTED_PENDING: $(EXPECTED_PENDING)
                       EXPECTED_LAST_APPLIED: $(EXPECTED_LAST_APPLIED)
-                      # migrateOnly wave gate (#1278 H2): with a target, the expected list is the
-                      # release's full list and the gate derives this wave's pending list from it.
                       MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
                   - task: AzureCLI@2
                     name: tableOwners
@@ -1023,8 +698,6 @@ stages:
                     env:
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
                       PG_SERVER: $[variables['PG_SERVER']]
-                  # migrateOnly: apply the bundle (stopping at migrationTarget) and verify against the
-                  # target, after the read-only gates above. Never runs aspire deploy.
                   - ${{ if eq(parameters.migrateOnly, true) }}:
                     - task: AzureCLI@2
                       name: migrateOnlyApply
@@ -1048,7 +721,6 @@ stages:
                   - task: AzureCLI@2
                     name: deployProd
                     displayName: Deploy, smoke-test and publish the POS
-                    # migrateOnly: skipped (the only step that runs aspire deploy).
                     ${{ if eq(parameters.migrateOnly, true) }}:
                       condition: false
                     inputs:
@@ -1060,8 +732,6 @@ stages:
                       AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
                       AZURE_LOCATION: $(AZURE_LOCATION)
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
-                      # ADR-0013 cutover: optional, non-secret. Empty until the variable group is
-                      # updated; deploy-prod.sh ignores the unexpanded literal too.
                       PG_SERVER: $[variables['PG_SERVER']]
                       POSTGRES_EXISTING_SERVER: $[variables['POSTGRES_EXISTING_SERVER']]
                       ADMIN_ROLE: $(ADMIN_ROLE)
@@ -1078,41 +748,22 @@ stages:
                       ${{ else }}:
                         DRY_RUN: $(DEPLOY_DRY_RUN)
                       ASPIRE_CLI_VERSION: $(ASPIRE_CLI_VERSION)
-                      # Read by apply-migrations.sh (validated: whole seconds, 0 = none; default 900).
-                      # The migrationCommandTimeout runtime parameter overrides it for one run.
                       ${{ if eq(parameters.migrationCommandTimeout, 'default') }}:
                         MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)
                       ${{ else }}:
                         MIGRATION_COMMAND_TIMEOUT: '${{ parameters.migrationCommandTimeout }}'
-                      # Tax kill-switch (bug-taxes-flag-stale-cart-order): optional variable
-                      # TAXES_ENABLED in group arggonstores-prod ("false" = no IVA). When it is
-                      # not defined ADO passes the literal "$(TAXES_ENABLED)"; deploy-prod.sh
-                      # ignores anything but true/false, so prod keeps its current value.
                       TAXES_ENABLED: $(TAXES_ENABLED)
-                      # Durable email/billing config (task-email-billing-config-durable-deploy):
-                      # non-secret values from the arggonstores-prod variable group. The AppHost is
-                      # authoritative for the API Container App env, so these must be in the group
-                      # on every deploy (a manual `az containerapp update` is wiped). deploy-prod.sh
-                      # forwards only the ones that are set; an undefined variable arrives as the
-                      # literal "$(NAME)" and is ignored, so prod stays Off/unchanged by default.
                       EMAIL_PROVIDER: $(EMAIL_PROVIDER)
                       EMAIL_ACS_ENDPOINT: $(EMAIL_ACS_ENDPOINT)
                       EMAIL_FROM_ADDRESS: $(EMAIL_FROM_ADDRESS)
                       EMAIL_FROM_DISPLAY_NAME: $(EMAIL_FROM_DISPLAY_NAME)
-                      # Named EMAIL_AZURE_CLIENT_ID on purpose: setting AZURE_CLIENT_ID in the
-                      # deploy step env could steer DefaultAzureCredential/az inside `aspire deploy`.
                       EMAIL_AZURE_CLIENT_ID: $(AZURE_CLIENT_ID)
                       BILLING_ACUSE_EMAIL_DELIVERY_ENABLED: $(BILLING_ACUSE_EMAIL_DELIVERY_ENABLED)
                       BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED: $(BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED)
-                      # Zero-percent API rollout (#1280, Architect H1/H2): from the queue-time
-                      # parameters only; this explicit mapping also shadows any variable-group value.
                       API_REVISION_ROLLOUT: '${{ parameters.apiRevisionRollout }}'
                       API_TRAFFIC_SHIFT: '${{ parameters.apiTrafficShift }}'
                       API_PREV_BAKE_MINUTES: '${{ parameters.apiPrevBakeMinutes }}'
                       API_SECURITY_FIX: '${{ parameters.apiSecurityFix }}'
-                      # #734/#820: manual ack for the migrations gate, from the runtime parameter
-                      # `migrationsApplied` (no UI variable needed). Normal deploys leave it 'no' and
-                      # pass the gate through the bundle step (Entra token of this service connection).
                       ${{ if eq(parameters.migrationsApplied, true) }}:
                         MIGRATIONS_APPLIED: 'yes'
                       ${{ else }}:

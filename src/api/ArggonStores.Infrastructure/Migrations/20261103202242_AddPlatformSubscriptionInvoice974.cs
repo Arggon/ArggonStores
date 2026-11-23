@@ -5,14 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #974 schema: PlatformFiscalIssuers + PlatformSubscriptionInvoices + PlatformSubscriptionCreditNotes
-    /// (design-974 §8–§9 / §9.5–§9.6). Expand-only; reversible Down; lock_timeout 5s.
-    /// Grants: issuer SELECT-only; invoices/NCs SELECT/INSERT/UPDATE, no DELETE.
-    /// </summary>
     public partial class AddPlatformSubscriptionInvoice974 : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -256,7 +250,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 column: "SubscriptionInvoiceHookId",
                 unique: true);
 
-            // design-974 §9.6: issuer SELECT-only; invoice/NC no DELETE (soft/archive only).
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -281,7 +274,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");

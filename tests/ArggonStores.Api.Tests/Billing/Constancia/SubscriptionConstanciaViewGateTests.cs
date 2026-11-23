@@ -10,7 +10,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Billing.Constancia;
 
-/// <summary>#1207: constancia view/download APIs stay 404 while ConstanciaViewEnabled is off.</summary>
 public class SubscriptionConstanciaViewGateTests
 {
     private static readonly Guid StoreId = Guid.Parse("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
@@ -128,7 +127,6 @@ public class SubscriptionConstanciaViewGateTests
         Assert.Equal("application/pdf", file.ContentType);
         Assert.Equal("constancia-BAJA-20261105-abc.pdf", file.FileDownloadName);
         Assert.True(file.FileContents.Length > 4);
-        // %PDF header
         Assert.Equal(0x25, file.FileContents[0]);
         Assert.Equal(0x50, file.FileContents[1]);
         Assert.Equal(0x44, file.FileContents[2]);
@@ -138,7 +136,6 @@ public class SubscriptionConstanciaViewGateTests
     [Fact]
     public async Task Get_OtherStore_Returns404()
     {
-        // Queries only see the JWT store; missing id → 404 (no cross-tenant leak).
         var (controller, queries) = Create(viewEnabled: true);
         queries
             .Setup(q => q.GetForStoreAsync(StoreId, ConstanciaId, It.IsAny<CancellationToken>()))

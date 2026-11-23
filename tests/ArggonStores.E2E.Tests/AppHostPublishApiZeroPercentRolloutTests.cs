@@ -4,13 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.E2E.Tests;
 
-// Zero-percent API rollout (docs/runbooks/public-origin.md "Zero-percent API rollout"):
-// deploy-prod.sh passes Parameters:api-previous-revision only when API_REVISION_ROLLOUT=labeled. The
-// published api.bicep must then put Container App api in Multiple revision mode with a traffic split
-// that keeps that revision at 100% and gives the new (latest) revision 0% behind the `rel` label,
-// while the ingress (external, customDomains) stays as it was. Unset = Single mode and no traffic
-// block, as before. An invalid revision name fails before publishing. Publishes to bicep in a temp
-// dir: no containers, no Azure.
 public sealed class AppHostPublishApiZeroPercentRolloutTests : IDisposable
 {
     private const string PreviousRevision = "api--0000042";
@@ -45,7 +38,6 @@ public sealed class AppHostPublishApiZeroPercentRolloutTests : IDisposable
         Assert.DoesNotContain("activeRevisionsMode: 'Single'", flat);
         Assert.Contains("param api_previous_revision string", flat);
         Assert.Contains("traffic: [ { revisionName: api_previous_revision weight: 100 } { weight: 0 latestRevision: true label: 'rel' } ]", flat);
-        // Ingress itself is unchanged: external, so the default FQDN (and webhooks) keep serving.
         Assert.Contains("external: true", flat);
         Assert.DoesNotContain("customDomains", flat);
     }
@@ -53,7 +45,6 @@ public sealed class AppHostPublishApiZeroPercentRolloutTests : IDisposable
     [Fact]
     public async Task Publish_WithReleaseCommit_RecordsItOnTheRevisionAsEnv()
     {
-        // #1280 S7: the pipeline cutover reads ARGGON_RELEASE_COMMIT from the held revision.
         var flat = await PublishApiBicepAsync(
             $"Parameters:api-previous-revision={PreviousRevision}",
             $"Parameters:api-release-commit={ReleaseCommit}");
@@ -91,7 +82,6 @@ public sealed class AppHostPublishApiZeroPercentRolloutTests : IDisposable
 
         Assert.Contains("activeRevisionsMode: 'Multiple'", flat);
         Assert.Contains("{ weight: 0 latestRevision: true label: 'rel' }", flat);
-        // #1268: every deploy must re-declare the binding, or aspire deploy removes it.
         Assert.Contains("customDomains: [ { name: api_custom_domain", flat);
         Assert.Contains("/managedCertificates/${api_custom_domain_certificate}", flat);
         Assert.Contains("name: 'ARGGONSTORES_API_BASE_URL' value: 'https://api.arggonstores.com'", flat);
@@ -136,9 +126,6 @@ public sealed class AppHostPublishApiZeroPercentRolloutTests : IDisposable
     [Fact]
     public async Task Publish_ContainerAppApiVersion_EqualsTheRolloutHelpersPinnedAcaApiVersion()
     {
-        // Architect R1 (#1296, H6 tripwire): drop-entry GETs and PATCHes Container App api with az rest
-        // at ACA_API_VERSION (scripts/deploy/api-revision-rollout.sh). It must be the api-version the
-        // deploy Bicep uses for Microsoft.App/containerApps, so any drift (package bump or not) fails here.
         var flat = await PublishApiBicepAsync($"Parameters:api-previous-revision={PreviousRevision}");
         var generated = Regex.Matches(flat, @"'Microsoft\.App/containerApps@([0-9a-z-]+)'")
             .Select(m => m.Groups[1].Value).Distinct().ToList();

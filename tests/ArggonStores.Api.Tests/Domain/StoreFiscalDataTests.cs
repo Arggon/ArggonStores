@@ -17,14 +17,14 @@ public class StoreFiscalDataTests
     public void Cuit_ValidCheckDigit_IsAccepted(string value)
     {
         Assert.True(Cuit.IsValid(value));
-        Assert.True(CuitRules.IsValid(value)); // Web mirror agrees
+        Assert.True(CuitRules.IsValid(value));
     }
 
     [Theory]
-    [InlineData("20123456787")]   // wrong check digit
-    [InlineData("2012345678")]    // 10 digits
-    [InlineData("201234567861")]  // 12 digits
-    [InlineData("20A23456786")]   // non-digit
+    [InlineData("20123456787")]
+    [InlineData("2012345678")]
+    [InlineData("201234567861")]
+    [InlineData("20A23456786")]
     [InlineData("")]
     [InlineData(null)]
     public void Cuit_Invalid_IsRejected(string? value)

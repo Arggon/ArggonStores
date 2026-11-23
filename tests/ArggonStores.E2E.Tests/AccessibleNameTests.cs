@@ -4,11 +4,6 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-// Regression coverage for bug-missing-accessible-names-and-labels: every control the
-// axe triage flagged with select-name/label violations keeps an accessible name. Each
-// scan is scoped to the affected region (Locator.RunAxe, same doctrine as
-// StorefrontCheckoutAccessibilityTests) so unrelated page-shell findings cannot mask
-// or fail the rules under test.
 [Trait("Category", "E2E")]
 public sealed class AccessibleNameTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -47,7 +42,6 @@ public sealed class AccessibleNameTests(E2EAppHostFixture fixture) : PlaywrightP
     public async Task InventoryCategoryFilter_HasAccessibleName()
     {
         await ConfigureApiBaseUrlAsync();
-        // /inventory is the Dashboard; the Inventory page lives at /inventory/products.
         await HardLoadAuthenticatedPageAsync("/inventory/products");
 
         var select = Page.Locator("select[aria-label='Filtrar por categoría']");

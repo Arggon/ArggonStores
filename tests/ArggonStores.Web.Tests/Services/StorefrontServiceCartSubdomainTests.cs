@@ -8,13 +8,6 @@ using Xunit;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// task-storefront-getcartasync-sin-subdominio: GetCartById on the API declares
-/// [FromQuery] string subdomain and ResolveRequiredStoreAsync 400s without one, so
-/// GetCartAsync must thread the subdomain like every other storefront cart call.
-/// The cache key must be scoped per subdomain too, and DeleteCartAsync must
-/// invalidate the same scoped key.
-/// </summary>
 public class StorefrontServiceCartSubdomainTests
 {
     private static (StorefrontService Service, Mock<IApiClient> Api, IMemoryCache Cache) Create()
@@ -64,8 +57,6 @@ public class StorefrontServiceCartSubdomainTests
             .ReturnsAsync(CartResult(cartId));
 
         var first = await service.GetCartAsync(cartId, "tienda");
-        // Second call for a different store must reach the API again, not be served
-        // from the first store's cached entry (30s stale time would otherwise serve it).
         var second = await service.GetCartAsync(cartId, "otra");
 
         Assert.Equal(cartId, first.Data?.Id);

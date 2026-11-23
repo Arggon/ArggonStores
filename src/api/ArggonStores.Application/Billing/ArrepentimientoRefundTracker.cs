@@ -10,11 +10,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing;
 
-/// <summary>
-/// #1210: settle <c>RefundPending</c> arrepentimiento charges via platform MP refunds,
-/// then append a decided constancia version (never mutate ContentBody) and mark Mi suscripción delivered.
-/// Decided version waits until <b>all</b> RefundPending charges for the subscription have settled (Legal #1218).
-/// </summary>
 public interface IArrepentimientoRefundTracker
 {
     Task<int> SweepAsync(CancellationToken cancellationToken = default);
@@ -134,7 +129,6 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
                 charge.AmountArs,
                 now,
                 cancellationRequestId: pendingConstancia?.CancellationRequestId);
-            // Data #1218: concurrent sweep → 23505 on IdempotencyKey; reload winner.
             attempt = await _attempts.AddOrGetByIdempotencyKeyAsync(attempt, cancellationToken)
                 .ConfigureAwait(false);
         }
@@ -167,7 +161,6 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
             or SubscriptionChargeRefundAttemptStatus.Unknown
             or SubscriptionChargeRefundAttemptStatus.Requested)
         {
-            // Failed may retry; Requested/Unknown re-POST with the SAME idempotency key only.
             if (attempt.Status != SubscriptionChargeRefundAttemptStatus.Requested)
                 attempt.MarkRequested(now);
             await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -257,7 +250,6 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
             .ConfigureAwait(false);
         if (prior is null)
         {
-            // Keep behaviour: clear pending + warning (Legal #1218 item 4 — tested).
             _logger.LogWarning(
                 "Arrepentimiento refund succeeded but no prior constancia for subscription {SubscriptionId}",
                 charge.StoreSubscriptionId);
@@ -268,7 +260,6 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
         var maxVersion = await _constancias
             .GetMaxVersionForCancellationRequestAsync(prior.CancellationRequestId, cancellationToken)
             .ConfigureAwait(false);
-        // Idempotent: if a decided version already exists (Version>=2 with decided body), skip insert.
         if (maxVersion >= 2
             && prior.Version >= 2
             && prior.ContentBody.Contains("quedó asentada el", StringComparison.Ordinal))
@@ -329,10 +320,6 @@ public sealed class ArrepentimientoRefundTracker : IArrepentimientoRefundTracker
             ? 168
             : _billing.ArrepentimientoRefundInFlightUnknownHours;
 
-    /// <summary>
-    /// Age is measured from RequestedAt when set (first MP attempt), otherwise CreatedAt.
-    /// No new persisted timestamp — UpdatedAt moves on every sweep.
-    /// </summary>
     private bool IsPastInFlightUnknownLimit(SubscriptionChargeRefundAttempt attempt, DateTime now)
     {
         var start = attempt.RequestedAt ?? attempt.CreatedAt;

@@ -7,11 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// /acuerdo chrome: draft banner + user-facing date from agreement-versions;
-/// chrome never shows the raw version id (agreement body may still contain it).
-/// Draft pages emit robots noindex (QA #1120).
-/// </summary>
 public class MerchantAgreementPageTest : BunitContext
 {
     private readonly Mock<IStoreCrudService> _stores = new();
@@ -111,8 +106,6 @@ public class MerchantAgreementPageTest : BunitContext
         _stores.Setup(s => s.GetAgreementVersionsAsync("es-AR", It.IsAny<CancellationToken>()))
             .ThrowsAsync(new OperationCanceledException());
 
-        // Production Blazor aborts the lifecycle; bunit may or may not surface the exception.
-        // The contract under test: cancellation is not treated as a versions-load failure.
         var ex = Record.Exception(() => Render<MerchantAgreement>());
         if (ex is not null)
         {

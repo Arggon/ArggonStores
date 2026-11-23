@@ -1,35 +1,35 @@
 #!/bin/bash
-# smoke-dashboard-stock-alerts.sh
-#
-# Repeatable, in-repo smoke for the manager dashboard stock-alert tables
-# ("Sin Stock" / "Stock Bajo") on /inventory, with BODY ROWS — the coverage gap
-# left by the PR #613 smoke (task-smoke-the-dashboard-stock-alert-tables-with-
-# body-rows), whose fresh database rendered the alert tables' empty state only.
-#
-# What it does:
-#   1. Boots an ISOLATED stack on free ports (never the fixed 5000/8080):
-#      a throwaway PostgreSQL container (postgres:17-alpine), the API
-#      (dotnet run, AutoMigrate+SeedData on, seed login admin/admin123) and the
-#      Blazor WASM dev server. Nothing outside this worktree is touched; the
-#      container and both process groups are torn down on exit.
-#   2. Seeds one out-of-stock product and one low-stock product (stock 5)
-#      through the API — both land in the dashboard's critical stock alerts.
-#   3. Drives headless Chromium to /inventory, waits for both alert tables to
-#      render BODY ROWS, asserts getComputedStyle(el).textAlign === "start"
-#      on every visible <th>/<td> of both tables, and saves screenshots to
-#      ArggonManager/docs/evidence/task-smoke-the-dashboard-stock-alert-tables-
-#      with-body-rows/ as the durable in-repo record.
-#   4. Prints PASS/FAIL (and a JSON summary from the driver).
-#
-# Usage:
-#   scripts/smoke-dashboard-stock-alerts.sh
-# Env overrides:
-#   SMOKE_KEEP_STACK=1      keep the stack running after the run (for debugging)
-#   SMOKE_EVIDENCE_DIR=...  screenshot destination (default: the in-repo dir above)
-#   PLAYWRIGHT_CORE_PATH / PLAYWRIGHT_CHROMIUM_PATH  browser tooling overrides
-#
-# Requires: docker (running), dotnet 10 SDK, node (with the Playwright CLI
-# installed via mise — see the driver for the playwright-core lookup).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 set -euo pipefail
 
@@ -57,8 +57,8 @@ teardown() {
   if [[ -n "$PG_NAME" ]]; then
     docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
   fi
-  # Keep the server logs around for failed runs — they are the only record of
-  # a 5xx the API answered during seeding.
+
+
   if [[ $status -eq 0 ]]; then
     rm -rf "$LOG_DIR"
   else
@@ -95,7 +95,7 @@ wait_for_url() {
   die "$name did not become ready at $url within ${timeout}s — see $LOG_DIR"
 }
 
-# ── preflight ─────────────────────────────────────────────────────────────────
+
 docker info >/dev/null 2>&1 || die "Docker daemon not running (the smoke boots a throwaway PostgreSQL container)"
 command -v node >/dev/null || die "node not on PATH"
 command -v dotnet >/dev/null || die "dotnet not on PATH"
@@ -114,7 +114,7 @@ WEB_URL="http://localhost:$WEB_PORT"
 
 mkdir -p "$EVIDENCE_DIR"
 
-# ── 1. PostgreSQL ─────────────────────────────────────────────────────────────
+
 PG_NAME="arggonstores-smoke-pg-$$"
 say "Starting throwaway PostgreSQL ($PG_IMAGE) on :$PG_PORT"
 docker run -d --rm --name "$PG_NAME" \
@@ -128,9 +128,9 @@ for i in $(seq 1 60); do
 done
 say "PostgreSQL ready"
 
-# ── 2. API (migrates + seeds on boot, Development environment) ────────────────
-# setsid gives each server its own process group, so teardown kills dotnet run
-# AND its children (the exec'd app) in one shot.
+
+
+
 say "Starting API on :$API_PORT (cold build can take a couple of minutes)"
 cd "$ROOT"
 setsid env \
@@ -150,7 +150,7 @@ cd - >/dev/null
 
 wait_for_url "$API_URL/health/ready" "API"
 
-# ── 3. Blazor WASM dev server ─────────────────────────────────────────────────
+
 say "Starting Blazor WASM on :$WEB_PORT"
 cd "$ROOT"
 setsid env \
@@ -163,7 +163,7 @@ cd - >/dev/null
 
 wait_for_url "$WEB_URL/" "Web"
 
-# ── 4. Seed via API + browser assertions + screenshots ────────────────────────
+
 say "Seeding via API and driving the browser..."
 if SMOKE_API_URL="$API_URL" \
    SMOKE_WEB_URL="$WEB_URL" \

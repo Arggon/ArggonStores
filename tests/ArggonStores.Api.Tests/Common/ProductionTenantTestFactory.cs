@@ -6,11 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Common;
 
-/// <summary>
-/// Explicit production <see cref="TenantContext"/> factory (same fail-closed default as
-/// <see cref="IntegrationTestFactory"/> after #1006 S2 round 3). Kept so regression suites
-/// can name the intent; optional configure hooks for stubs / antiforgery.
-/// </summary>
 public class ProductionTenantTestFactory : IntegrationTestFactory
 {
     private readonly Action<IServiceCollection>? _configureServices;

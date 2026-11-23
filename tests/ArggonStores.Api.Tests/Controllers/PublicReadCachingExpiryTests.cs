@@ -11,22 +11,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Integration test for the "cached entries expire" scenario of the public
-/// endpoint caching spec: the immediate second request is a cache hit (no
-/// store query), and after expiry the next request re-executes the query.
-/// <para>
-/// Determinism (task-remaining-timing-apitests): the framework's default
-/// output-cache store is its internal <c>MemoryOutputCacheStore</c> over a
-/// system-clocked <c>MemoryCache</c>, and TTL expiry is enforced by that inner
-/// cache (<c>OutputCacheOptions.TimeProvider</c> is internal), so expiry used
-/// to be provable only by sleeping past the TTL. This test replaces the
-/// <see cref="IOutputCacheStore"/> registration with an equivalent store whose
-/// inner <c>MemoryCache</c> runs on a <see cref="FakeTimeProvider"/> — expiry is
-/// then driven by <see cref="FakeTimeProvider.Advance"/>, with the HTTP path,
-/// the TTL configuration and every assertion unchanged.
-/// </para>
-/// </summary>
 public class PublicReadCachingExpiryTests : IClassFixture<PostgreSqlDatabaseFixture<PublicReadCachingExpiryTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<PublicReadCachingExpiryTests> _fixture;
@@ -55,8 +39,6 @@ public class PublicReadCachingExpiryTests : IClassFixture<PostgreSqlDatabaseFixt
 
                 builder.ConfigureServices(services =>
                 {
-                    // AddOutputCache registers its own store with TryAdd; the
-                    // last registration wins, so this replacement takes effect.
                     services.RemoveAll<IOutputCacheStore>();
                     services.AddSingleton<IOutputCacheStore>(new FakeClockOutputCacheStore(_clock));
 
@@ -84,10 +66,6 @@ public class PublicReadCachingExpiryTests : IClassFixture<PostgreSqlDatabaseFixt
     [Fact]
     public async Task PublicReads_CachedEntry_ExpiresAfterConfiguredDuration()
     {
-        // TTL is 2 seconds: the immediate second request is a cache hit (no
-        // store query), and after expiry the third request re-executes the
-        // query. Expiry is driven by advancing the store's fake clock — no
-        // wall-clock sleep involved.
         var first = await _client.GetAsync("/api/public/stores");
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(1, _storeQueryCounter.Calls);
@@ -110,13 +88,6 @@ public class PublicReadCachingExpiryTests : IClassFixture<PostgreSqlDatabaseFixt
             .SaveAsync(_fixture.ConnectionString);
     }
 
-    /// <summary>
-    /// Test stand-in for the framework's internal <c>MemoryOutputCacheStore</c>
-    /// with the same registration shape (byte-array entries, absolute TTL from
-    /// the policy's expiration, no tags — the public-read policy never calls
-    /// <see cref="EvictByTagAsync"/>): the inner <see cref="MemoryCache"/>'s
-    /// clock is the test's fake, so entries expire on <c>Advance</c>.
-    /// </summary>
     internal sealed class FakeClockOutputCacheStore(FakeTimeProvider clock) : IOutputCacheStore
     {
         private readonly MemoryCache _cache = new(new MemoryCacheOptions

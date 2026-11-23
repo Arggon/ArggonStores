@@ -87,11 +87,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-        // Escape-close goes through the keyboard shortcut registry (spec
-        // keybinding-registry-059) instead of an inline @onkeydown: the popover
-        // closes no matter where focus rests (the old inline handler only fired
-        // when focus sat inside the menu), and priority 100 matches the other
-        // open surfaces so the topmost one wins.
         _escapeHandle = await KeyboardShortcutService.RegisterAsync(
             new KeyBinding("Escape"),
             _ =>
@@ -102,14 +97,6 @@
             },
             priority: 100,
             canExecute: () => isPopoverOpen);
-        // Boot probe is authenticated-only (bug-unauthenticated-boot-probes-emit-
-        // 401s-in-the-console): on a cold unauthenticated boot this badge mounts in
-        // PosLayout's header before the layout's guard redirects to /login, and the
-        // authed current-shift call could only ever answer 401. With no session the
-        // probe is skipped — the badge renders empty until sign-in, where a fresh
-        // mount probes normally. PosLayout awaits IAuthState.InitializeAsync before
-        // rendering, so the flag is settled here; ShiftChanged reloads (post-auth
-        // shift actions) keep calling LoadShiftState directly and are unaffected.
         if (AuthState.IsAuthenticated)
         {
             await LoadShiftState();

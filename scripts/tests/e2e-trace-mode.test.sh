@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Behaviour tests for scripts/ci/e2e-trace-mode.sh
-# (task-e2e-record-playwright-traces-only-when-a-run-fails). Hermetic: bash + mktemp.
+
+
 set -uo pipefail
 
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
@@ -9,7 +9,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 pass=0; fail=0
-check() { # name expected actual
+check() {
   if [ "$2" = "$3" ]; then pass=$((pass + 1)); echo "ok   $1"
   else fail=$((fail + 1)); echo "FAIL $1: want '$2', got '$3'"; fi
 }

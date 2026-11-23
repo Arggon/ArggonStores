@@ -10,18 +10,15 @@ public sealed class StoreSubscriptionConfiguration : IEntityTypeConfiguration<St
     {
         entity.ToTable("StoreSubscriptions", t =>
         {
-            // Status ints: Trial=0 … Cancelled=6
             t.HasCheckConstraint(
                 "CK_StoreSubscriptions_Status",
                 "\"Status\" IN (0, 1, 2, 3, 4, 5, 6)");
-            // AccessMode required iff AwaitingPaymentMethod (2); values EndOfTrialGrace=0, BillingOnly=1
             t.HasCheckConstraint(
                 "CK_StoreSubscriptions_AccessMode",
                 "(\"Status\" <> 2 AND \"AccessMode\" IS NULL) OR (\"Status\" = 2 AND \"AccessMode\" IN (0, 1))");
         });
 
         entity.HasKey(s => s.Id);
-        // Parent key for composite FKs that pin child StoreId to the subscription row (#745 / #1036 class).
         entity.HasAlternateKey(s => new { s.Id, s.StoreId })
             .HasName("AK_StoreSubscriptions_Id_StoreId");
         entity.Property<uint>("xmin").IsRowVersion();
@@ -47,16 +44,11 @@ public sealed class StoreSubscriptionConfiguration : IEntityTypeConfiguration<St
             .IsUnique()
             .HasFilter("\"MpPreapprovalId\" IS NOT NULL")
             .HasDatabaseName("IX_StoreSubscriptions_MpPreapprovalId");
-        // #1003a: candidate sweep Status=Suspended AND SuspendedSince <= now-90d
-        // (distinct from #1080 LifecycleSweep on Status/TrialEndsAt). Built CONCURRENTLY
-        // in the migration Up; model declares it so snapshot stays aligned.
         entity.HasIndex(s => s.SuspendedSince)
             .HasFilter("\"Status\" = 5")
             .HasDatabaseName("IX_StoreSubscriptions_PurgeEligibility");
 
 
-        // Expand-only partial index for the gap-job sweep (built CONCURRENTLY in migration).
-        // Filter: Trial=0, Awaiting=2, PastDue=3, ReadOnly=4, Suspended=5.
         entity.HasIndex(s => new { s.Status, s.TrialEndsAt })
             .HasFilter("\"Status\" IN (0, 2, 3, 4, 5)")
             .HasDatabaseName("IX_StoreSubscriptions_LifecycleSweep");

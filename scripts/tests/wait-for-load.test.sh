@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Behaviour tests for scripts/ci/wait-for-load.sh, the self-hosted load guard (#806).
-# Hermetic: bash + awk, no real sleeping (LOAD_GUARD_SLEEP is a stub that advances a
-# fake loadavg sequence). Run from anywhere: scripts/tests/wait-for-load.test.sh [repo root]
+
+
+
 set -uo pipefail
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 guard="$root/scripts/ci/wait-for-load.sh"
 pass=0; fail=0
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 
-# Stub sleep: each call pops the next load1 value from $tmp/seq into $tmp/loadavg.
+
 cat > "$tmp/fake-sleep" <<'S'
 #!/usr/bin/env bash
 d="$(dirname "$0")"; echo "$1" >> "$d/sleeps"
@@ -18,7 +18,7 @@ exit 0
 S
 chmod +x "$tmp/fake-sleep"
 
-# run FIRST "NEXT..." [extra env...] -> sets out, rc, sleeps
+
 run() {
   local first="$1" rest="$2"; shift 2
   echo "$first 1.0 1.0 1/100 1" > "$tmp/loadavg"; printf '%s\n' $rest > "$tmp/seq"; : > "$tmp/sleeps"

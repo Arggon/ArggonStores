@@ -1,32 +1,17 @@
 @import "tailwindcss";
 
-/* Pointer affordance on enabled buttons — global (task-add-cursor-pointer-affordance-to-remaining-raw-buttons).
-   Tailwind v4 preflight leaves <button> at the default (arrow) cursor; instead of sprinkling
-   `cursor-pointer` across every raw button (27+ components and the layouts), one base-layer
-   rule covers all current and future buttons. Declared in @layer base so utilities win the
-   cascade: explicit `cursor-pointer`, conditional `cursor-not-allowed`, and the
-   `disabled:cursor-not-allowed` variant all override this rule. Disabled buttons never match
-   `:not(:disabled)`, so they keep `cursor: not-allowed` where declared (or the default). */
 @layer base {
   button:not(:disabled) {
     cursor: pointer;
   }
 }
 
-/* FocusOnNavigate (App.razor) focuses the page <h1> after every navigation: the
-   framework's focusBySelector sets tabindex="-1" and calls focus({preventScroll:true}).
-   Chromium treats that programmatic focus as :focus-visible, so the user-agent outline
-   painted a ring over the heading right after navigating
-   (bug-manager-focus-ring-visible-sobre-h1-al-navegar). The focus must stay — assistive
-   tech announces the heading it lands on — only the visual ring is dropped. Scoped to
-   headings that received the programmatic tabindex, i.e. never keyboard-reachable. */
 @layer base {
   h1[tabindex="-1"]:focus {
     outline: none;
   }
 }
 
-/* Self-hosted fonts (woff2 in wwwroot/fonts/); replaced Google Fonts CDN links removed from index.html */
 @font-face {
   font-family: 'Material Symbols Outlined';
   font-style: normal;
@@ -71,13 +56,6 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* Hide ligature text ("dashboard", "logout") until wwwroot/js/iconFont.js
-   confirms the icon font loaded or failed (adds .icons-ready), clamped to the
-   1em glyph box so the layout doesn't shift. The font is a ~13 KB subset
-   (scripts/subset-icon-font.sh), so this normally lasts milliseconds.
-   CSS-only fallback, no JS needed: each icon reveals itself 6 s after it
-   renders even if iconFont.js never runs (404, blocked, stale cache), so
-   icon-only buttons can never stay blank. */
 html:not(.icons-ready) .material-symbols-outlined {
   animation: icons-reveal 0s linear 6s both;
 }
@@ -97,26 +75,14 @@ input[type="number"] {
 }
 
 @theme {
-  /* WCAG AA on-primary (white) text: ≥4.5:1 on primary (4.82:1) and on
-     primary-container (4.66:1); primary as text/links on white is the same
-     4.82:1 (bug-contrast-failures; was #1a6fff at 4.41:1) */
   --color-primary: #1a6ce8;
   --color-on-primary: #ffffff;
-  /* Hover/pressed primary surfaces (and the gradient CTA's far stop): white
-     text ≥4.5:1 (4.66:1) while staying lighter than primary (bug-contrast-failures) */
   --color-primary-container: #3471d9;
   --color-on-primary-container: #ffffff;
   --color-secondary: #b6171e;
   --color-on-secondary: #ffffff;
   --color-secondary-container: #da3433;
-  /* Companion of secondary-container (warning toasts, danger hover surfaces):
-     white passes AA on it at 4.65:1 and on the hover:bg-secondary swap at
-     6.71:1 (bug-toast-missing-token; same tone as on-secondary) */
   --color-on-secondary-container: #ffffff;
-  /* Destructive text on dark surfaces (inverse-surface cart footer, dark chrome
-     hovers): ≥4.5:1 on inverse-surface (5.18:1). --color-secondary itself cannot
-     lighten: it is the background of filled danger buttons under white text
-     (bug-contrast-failures; the dark red measured 1.96:1 on inverse-surface) */
   --color-secondary-on-dark: #ff7a74;
   --color-tertiary: #565e74;
   --color-tertiary-container: #6f768d;
@@ -137,10 +103,6 @@ input[type="number"] {
   --color-on-error: #ffffff;
   --color-primary-fixed: #d8e2ff;
   --color-primary-fixed-dim: #adc7ff;
-  /* M3 on-primary-fixed (tone 10 of the same blue family): text on BOTH
-     primary-fixed and primary-fixed-dim backgrounds — primary itself cannot
-     serve there (3.73:1 / 2.85:1 on the pending-orders detail modal,
-     bug-pendingorders-contrast). 13.27:1 and 10.12:1 after the fix. */
   --color-on-primary-fixed: #001a41;
   --color-inverse-surface: #2d3133;
   --color-inverse-primary: #adc7ff;
@@ -152,16 +114,9 @@ input[type="number"] {
   --color-chrome-dark-hover: #1e293b;
   --color-chrome-light: #f8fafc;
   --color-on-dark: #ffffff;
-  /* WCAG AA secondary text on dark chrome: ≥4.5:1 on both chrome-dark (6.96:1) and chrome-dark-hover (5.71:1) */
   --color-on-dark-muted: #94a3b8;
-  /* Warning/alert surface (amber) — low-stock banners and similar callouts */
   --color-warning-container: #fef3c7;
   --color-on-warning-container: #92400e;
-  /* Positive amounts/surfaces (ShiftReportModal pay-ins, success callouts) —
-     on-success is the TEXT tone on light surfaces (6.53:1 on the white sheet,
-     5.62:1 on surface-container rows); success is the light positive surface
-     it sits on (4.94:1). The green-500 raw utility it replaced resolved to
-     nothing token-managed (bug-modal-style-incongruences). */
   --color-success: #a8f0c0;
   --color-on-success: #146c2e;
   --font-family-headline: 'Manrope', sans-serif;
@@ -173,7 +128,6 @@ input[type="number"] {
   --radius-2xl: 1rem;
   --radius-3xl: 1.5rem;
   --radius-full: 9999px;
-  /* Tinted shadow scale — geometry per DESIGN.md, tint derived from --color-primary */
   --shadow-sm: 0 2px 8px color-mix(in srgb, var(--color-primary) 6%, transparent);
   --shadow-md: 0 8px 24px color-mix(in srgb, var(--color-primary) 8%, transparent);
   --shadow-lg: 0 16px 40px color-mix(in srgb, var(--color-primary) 10%, transparent);
@@ -183,13 +137,8 @@ input[type="number"] {
   --shadow-card-hover: 0px 24px 60px color-mix(in srgb, var(--color-primary) 12%, transparent);
   --shadow-hero: 0px 24px 60px color-mix(in srgb, var(--color-primary) 16%, transparent);
   --shadow-modal: 0px 30px 60px color-mix(in srgb, var(--color-primary) 15%, transparent);
-  /* Dark-surface elevation — two layers (primary-tinted ambient + neutral dark occlusion);
-     the tinted scale alone is invisible on chrome-dark, this restores the login card depth
-     lost when the pre-#323 two-layer shadow was collapsed to shadow-md */
   --shadow-dark: 0px 8px 32px color-mix(in srgb, var(--color-primary) 8%, transparent), 0px 2px 8px rgba(0, 0, 0, 0.2);
-  /* Button glow — preserves the original 0.3-alpha inline glows (Storefront, Login, NotFound) */
   --shadow-glow: 0 8px 24px color-mix(in srgb, var(--color-primary) 30%, transparent);
-  /* Hero/ambient brand-blue radial gradients (tint derived from --color-primary; geometry from original razor gradients) */
   --background-image-hero-glow: radial-gradient(ellipse at top left, color-mix(in srgb, var(--color-primary) 8%, transparent), transparent 50%);
   --background-image-ambient: radial-gradient(ellipse at top, color-mix(in srgb, var(--color-primary) 8%, transparent), transparent 60%);
   --background-image-ambient-soft: radial-gradient(ellipse at top, color-mix(in srgb, var(--color-primary) 6%, transparent), transparent 60%);
@@ -242,10 +191,6 @@ h1, h2, h3, .font-headline {
   font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
 }
 
-/* Glass rules: declare backdrop-filter ONLY — the build pipeline emits the
-   -webkit-backdrop-filter alias itself (lightningcss, target-based). A hand-written
-   duplicate makes the minifier dedupe the pair and keep ONLY the prefixed
-   spelling, which Chromium ignores (no alias) — the blur silently dies in Chrome. */
 .glass-search {
   backdrop-filter: blur(20px);
   background: rgba(224, 227, 229, 0.6);
@@ -262,8 +207,6 @@ h1, h2, h3, .font-headline {
   background: rgba(247, 249, 251, 0.94);
 }
 
-/* Engines/renderers without backdrop-filter showed the table behind the modal
-   sharply (Pedidos QA P3): fall back to an opaque surface. */
 @supports not (backdrop-filter: blur(1px)) {
   .glass-modal {
     background: rgb(247, 249, 251);
@@ -293,7 +236,6 @@ h1, h2, h3, .font-headline {
 }
 .animate-fade-in { animation: fade-in 0.2s ease-out; }
 
-/* Barcode scan flash overlay */
 .scan-flash {
   animation: scanFlash 0.5s ease-out;
 }
@@ -336,24 +278,18 @@ h1, h2, h3, .font-headline {
 }
 .animate-modal-in { animation: modal-in 0.2s var(--spring-bezier-enter); }
 
-/* Bottom sheet — mobile presentation of the ModalSheet primitive
-   (task-pos-shift-modals-decide-mobile-sheet-vs-centered-dialog): slides up
-   from the bottom edge on <md, where the dialog is centered instead. Slides
-   from off-screen, so it uses the exit/settle spring like drawers. */
 @keyframes sheet-in {
   from { transform: translateY(100%); }
   to   { transform: translateY(0); }
 }
 .animate-sheet-in { animation: sheet-in 0.3s var(--spring-bezier-exit) forwards; }
 
-/* Animation durations */
 :root {
   --anim-duration-fast: 150ms;
   --anim-duration-normal: 200ms;
   --anim-duration-slow: 300ms;
 }
 
-/* Slide-in from right (Cart sidebar) */
 @keyframes slide-in-right {
   from { transform: translateX(100%); opacity: 0; }
   to   { transform: translateX(0); opacity: 1; }
@@ -362,7 +298,6 @@ h1, h2, h3, .font-headline {
   animation: slide-in-right 0.3s var(--spring-bezier-exit) forwards;
 }
 
-/* Skeleton shimmer */
 @keyframes shimmer {
   0%   { background-position: -1000px 0; }
   100% { background-position: 1000px 0; }
@@ -373,9 +308,6 @@ h1, h2, h3, .font-headline {
   background-size: 1000px 100%;
 }
 
-/* Toast entrance/exit (task-toast-focus-followups): mobile-first so the
-   vertical motion below 1024px does not depend on an override winning the
-   cascade; the side slide applies only from 1024px (toast sits top-right). */
 @keyframes toast-slide-in {
   from { transform: translateX(100%); opacity: 0; }
   to   { transform: translateX(0); opacity: 1; }
@@ -399,10 +331,6 @@ h1, h2, h3, .font-headline {
   .animate-toast-out { animation-name: toast-slide-out; }
 }
 
-/* Toast placement (task-toast-responsive-placement): bottom-center on small
-   screens, top-right from 1024px; safe-area aware; capped width with wrapping
-   text. [data-toast-flip] moves it to the opposite edge when it would cover
-   the focused control (set by js/toast.js). */
 .toast-placement {
   position: fixed;
   z-index: 50;
@@ -412,8 +340,6 @@ h1, h2, h3, .font-headline {
   bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
   width: max-content;
   max-width: min(90vw, 28rem);
-  /* #825: a long toast at 200% text must stay on screen and scroll inside
-     itself, without covering the whole page (cap at 60% of the viewport). */
   max-height: min(60vh, calc(100vh - 2rem));
   max-height: min(60dvh, calc(100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
   overflow-y: auto;
@@ -423,7 +349,6 @@ h1, h2, h3, .font-headline {
   translate: -50% 0;
 }
 .toast-placement[popover] {
-  /* Reset UA popover styles; placement comes from .toast-placement. */
   margin: 0;
   border: 0;
   overflow-x: hidden;
@@ -449,7 +374,6 @@ h1, h2, h3, .font-headline {
   }
 }
 
-/* Staggered children fade-in */
 .stagger-children > * { animation: fade-in 0.2s ease-out backwards; }
 .stagger-children > *:nth-child(1) { animation-delay: 0ms; }
 .stagger-children > *:nth-child(2) { animation-delay: 50ms; }
@@ -464,23 +388,11 @@ h1, h2, h3, .font-headline {
 .stagger-children > *:nth-child(11) { animation-delay: 500ms; }
 .stagger-children > *:nth-child(12) { animation-delay: 550ms; }
 
-/* Timer bar shrink */
 @keyframes shrink {
   from { width: 100%; }
   to   { width: 0%; }
 }
 
-/* Floating input label support — the single source of truth for the floated
-   label position (filled OR focused). Deliberately uses the Tailwind v4
-   individual `translate`/`scale` properties instead of the `transform`
-   shorthand: the label's `peer-focus:*` utilities set `translate`/`scale`,
-   and those compose with a separate `transform` (double-shifting and
-   over-shrinking the label on focus), while as same-property declarations
-   this unlayered rule wins the cascade wherever both match.
-   Offset: the filled value's text line starts 12px below the input top
-   (py-3) with glyph caps around 19px; the scaled label box is 18px tall, so
-   `0 -17px` parks it at 0..18px — above the value glyphs, inside the input
-   (bug-store-details-ui-inconsistencies). */
 .floating-input:not(:placeholder-shown) + label,
 .floating-input:focus + label {
   translate: 0 -17px;
@@ -489,7 +401,6 @@ h1, h2, h3, .font-headline {
   transition: all 0.2s var(--spring-bezier-enter);
 }
 
-/* Card spring transitions */
 .card-spring {
   transition: all 0.2s var(--spring-bezier-enter);
 }
@@ -497,7 +408,6 @@ h1, h2, h3, .font-headline {
   transition: all 0.3s var(--spring-bezier-enter);
 }
 
-/* Button spring transitions */
 .btn-spring {
   transition: all 0.2s var(--spring-bezier-enter);
 }
@@ -505,7 +415,6 @@ h1, h2, h3, .font-headline {
   transition: all 0.1s var(--spring-bezier-press);
 }
 
-/* Input spring transitions */
 .input-spring {
   transition: all 0.2s var(--spring-bezier-exit), box-shadow 0.2s var(--spring-bezier-exit);
 }
@@ -517,7 +426,6 @@ h1, h2, h3, .font-headline {
   border-color: var(--color-outline-variant);
 }
 
-/* Spring-physics keyframes */
 @keyframes spring-enter {
   0% { opacity: 0; transform: scale(0.9) translateY(10px); }
   100% { opacity: 1; transform: scale(1) translateY(0); }
@@ -539,7 +447,6 @@ h1, h2, h3, .font-headline {
   animation: spring-enter 0.4s var(--spring-bezier-enter) forwards;
 }
 
-/* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -552,15 +459,13 @@ h1, h2, h3, .font-headline {
     animation: none;
   }
 
-  /* Focus-triggered scrolls must be instant when motion is reduced */
   html {
     scroll-behavior: auto;
   }
 }
 
-/* Card radius utility */
-.rounded-card { border-radius: 1.75rem; }   /* 28px */
-.rounded-hero { border-radius: 2rem; }      /* 32px */
+.rounded-card { border-radius: 1.75rem; }
+.rounded-hero { border-radius: 2rem; }
 
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -598,7 +503,6 @@ h1, h2, h3, .font-headline {
   animation: gradient-drift 30s ease infinite;
 }
 
-/* Display typography scale — matches preview sizes */
 .text-display-xl { font-size: 5rem; line-height: 1.05; letter-spacing: -0.03em; }
 .text-display-lg { font-size: 4rem; line-height: 1.1; letter-spacing: -0.02em; }
 .text-display-md { font-size: 3rem; line-height: 1.15; letter-spacing: -0.02em; }
@@ -609,7 +513,6 @@ h1, h2, h3, .font-headline {
   font-weight: 800;
 }
 
-/* Grid pattern overlay for dark backgrounds */
 .grid-pattern::after {
   content: '';
   position: absolute;

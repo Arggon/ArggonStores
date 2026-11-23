@@ -2,12 +2,6 @@ using System.Xml.Linq;
 
 namespace ArggonStores.Web.Tests;
 
-/// <summary>
-/// task-arggonstores-com-seo-pwa: <c>wwwroot/robots.txt</c> and
-/// <c>wwwroot/sitemap.xml</c> must exist and be real files. While they were
-/// missing, the SWA navigation fallback answered <c>200 text/html</c> with the SPA
-/// index for both URLs, so the domain had no crawl directives at all.
-/// </summary>
 public class RobotsSitemapTest
 {
     private const string Apex = "https://arggonstores.com";
@@ -52,7 +46,6 @@ public class RobotsSitemapTest
 
         Assert.Contains("User-agent: *", text, StringComparison.Ordinal);
         Assert.Contains("Allow: /", text, StringComparison.Ordinal);
-        // Prefix matching: /inventory covers /inventory and /inventory/... routes.
         Assert.Contains("Disallow: /pos", text, StringComparison.Ordinal);
         Assert.Contains("Disallow: /inventory", text, StringComparison.Ordinal);
         Assert.Contains("Disallow: /account/", text, StringComparison.Ordinal);
@@ -66,7 +59,7 @@ public class RobotsSitemapTest
         var path = Path.Combine(LoadWebRoot(), "sitemap.xml");
         Assert.True(File.Exists(path), $"sitemap.xml is missing at {path}");
 
-        var doc = XDocument.Load(path); // throws on malformed XML
+        var doc = XDocument.Load(path);
         var root = doc.Root;
         Assert.NotNull(root);
         Assert.Equal("urlset", root!.Name.LocalName);
@@ -90,7 +83,6 @@ public class RobotsSitemapTest
             Assert.Contains(Apex + route, locations);
         }
 
-        // Private app routes must never be advertised for indexing.
         Assert.DoesNotContain(locations, loc => loc.Contains("/pos", StringComparison.Ordinal));
         Assert.DoesNotContain(locations, loc => loc.Contains("/inventory", StringComparison.Ordinal));
         Assert.DoesNotContain(locations, loc => loc.Contains("/account/", StringComparison.Ordinal));

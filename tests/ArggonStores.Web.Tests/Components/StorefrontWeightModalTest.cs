@@ -8,16 +8,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// Storefront weight-entry modal. Dialog semantics (role=dialog/aria-modal, an
-/// accessible name, focus move-in/restore, Tab trap, Escape even when focus rests
-/// outside the panel, scroll lock) are composed from the UI/ModalDialog primitive
-/// (bug-weight-modal-focus-and-escape) instead of hand-rolled key handling; their
-/// full regression coverage lives in ModalDialogTest/ModalSheetTest. The tests here
-/// pin the composition: the semantics actually render, the trap activates and
-/// releases with the modal, and every close path (panel Escape, document-level
-/// Escape, backdrop, Cancelar) cancels without confirming.
-/// </summary>
 public class StorefrontWeightModalTest : BunitContext
 {
     public StorefrontWeightModalTest()
@@ -55,8 +45,6 @@ public class StorefrontWeightModalTest : BunitContext
     [Fact]
     public void WithTaxesEnabled_PriceAndSubtotal_IncludeIva()
     {
-        // bug-storefront-prices-exclude-iva: 10 net at 21% → $12,10/kg; 1.5 kg → 15 * 1.21 = $18,15,
-        // the same amount the cart line shows (net * qty * (1 + rate), rounded once).
         var cut = RenderModal(maxWeight: 5m, price: 10m, taxesEnabled: true, taxRate: 0.21m);
 
         Assert.Contains("$12,10/kg", cut.Markup);
@@ -92,12 +80,6 @@ public class StorefrontWeightModalTest : BunitContext
         Assert.Equal(1.5m, confirmed);
     }
 
-    // The stepper clamps typed/button values at StepperMax (= Math.Max(MaxWeight, 0.01m)),
-    // so entering a quantity above MaxWeight is unreachable through the real UI: the input
-    // and + button can never commit a value greater than Max. The validation branch
-    // (_quantity > MaxWeight) is defensive only — it guards a direct Confirm call against
-    // racing a MaxWeight that shrank after render. Reflection is the only way to exercise
-    // it without a UI path.
     [Fact]
     public void OverStockConfirm_ShowsValidation_AndDoesNotAdd()
     {
@@ -128,7 +110,6 @@ public class StorefrontWeightModalTest : BunitContext
         Assert.Null(confirmed);
     }
 
-    // --- Dialog semantics (composition of UI/ModalDialog) ---------------------
 
     [Fact]
     public void Shown_RendersDialogSemantics_WithProductNameAsTitle()
@@ -157,12 +138,6 @@ public class StorefrontWeightModalTest : BunitContext
         module.VerifyInvoke("deactivateDialog");
     }
 
-    // Escape must close the modal regardless of the focused element: when focus
-    // rests on the body (the reported repro — opening the modal never moved focus
-    // in), the in-panel keydown handler never fires; js/modalDialog.js's
-    // document-level listener calls back into ModalDialog.OnEscape instead.
-    // InvokeAsync: the callback lands on the owning component's renderer
-    // dispatcher (the browser delivers it that way too).
     [Fact]
     public async Task Escape_FromDocumentListener_Cancels_WithoutConfirming()
     {
@@ -188,12 +163,6 @@ public class StorefrontWeightModalTest : BunitContext
         Assert.True(cancelled);
     }
 
-    // Clicks inside the panel must not bubble to the overlay's backdrop handler:
-    // ModalDialog stops propagation on the panel, so interacting with anything in
-    // the dialog body never dismisses the modal. Clicking the stepper's "+" is the
-    // real-world case (handler runs, subtotal updates, propagation stops at the
-    // panel); bUnit cannot click the panel itself since it carries only
-    // stopPropagation, no onclick of its own.
     [Fact]
     public void PanelClick_DoesNotCancel()
     {
@@ -239,10 +208,6 @@ public class StorefrontWeightModalTest : BunitContext
     [Fact]
     public void Footer_WrapsInsteadOfFixedColumns_AndKeepsTabOrder()
     {
-        // #921: at 200% text on 360/412px the fixed two-column footer and the nowrap
-        // subtotal row overflowed. Both rows must be wrapping flex rows with intrinsic
-        // (rem) sizing, buttons keep a 44px minimum height, Confirmar is shown first
-        // when stacked (wrap-reverse) and the DOM/tab order stays Cancelar -> Confirmar.
         var cut = RenderModal();
 
         var row = cut.Find("[data-testid='storefront-weight-modal-subtotal-row']");

@@ -7,11 +7,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Repositories;
 
-/// <summary>
-/// #1035: <c>LockStatusForUpdateAsync</c> is raw SQL (<see cref="Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.SqlQuery{TResult}"/>),
-/// so EF <c>HasQueryFilter</c> never applies. Store A must not lock store B's order
-/// when it passes its own store id — the <c>StoreId</c> predicate has to live in the SQL.
-/// </summary>
 public class OrderLockStatusStoreScopePostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<OrderLockStatusStoreScopePostgreSqlTests>>
 {
@@ -48,13 +43,9 @@ public class OrderLockStatusStoreScopePostgreSqlTests
         await using var lockerTx = await locker.Database.BeginTransactionAsync();
         var repo = new OrderRepository(locker);
 
-        // Store A asks to lock store B's order — must miss (null) and must not take FOR UPDATE.
         var wrongStore = await repo.LockStatusForUpdateAsync(orderBId, storeA);
         Assert.Null(wrongStore);
 
-        // While lockerTxn is still open, another connection must be able to FOR UPDATE
-        // the same row immediately. A missing StoreId predicate would leave the row locked
-        // and this SELECT would hit lock_timeout.
         await using (var probe = new NpgsqlConnection(_fixture.ConnectionString))
         {
             await probe.OpenAsync();
@@ -75,7 +66,6 @@ public class OrderLockStatusStoreScopePostgreSqlTests
             await probeTx.RollbackAsync();
         }
 
-        // Same-store lock still works and returns the committed status.
         var rightStore = await repo.LockStatusForUpdateAsync(orderBId, storeB);
         Assert.Equal(EcommerceOrderStatus.PendingPayment, rightStore);
 

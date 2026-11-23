@@ -1,10 +1,5 @@
 namespace ArggonStores.Tests.Build;
 
-/// <summary>
-/// #973 PD2 / Security #1019 / ADR-0008: platform subscription webhook may
-/// <c>RunAsPlatform</c> only to resolve store by <c>MpPreapprovalId</c>; every
-/// inbox / charge / subscription / hook write stays under <c>RunAs(storeId)</c>.
-/// </summary>
 public class PlatformSubscriptionWebhookArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -33,7 +28,6 @@ public class PlatformSubscriptionWebhookArchitectureTests
     {
         var text = ControllerText();
 
-        // Exactly one platform reason, resolve-only.
         Assert.Equal(
             2,
             CountOccurrences(text, "RunAsPlatform(\"subscription-webhook-resolve-preapproval\")"));
@@ -42,7 +36,6 @@ public class PlatformSubscriptionWebhookArchitectureTests
             "___",
             StringComparison.Ordinal));
 
-        // Each RunAsPlatform block contains only the FindStoreId lookup (no writes).
         foreach (var block in ExtractUsingBlocks(text, "RunAsPlatform"))
         {
             Assert.Contains("FindStoreIdByMpPreapprovalIdAsync", block, StringComparison.Ordinal);
@@ -71,7 +64,6 @@ public class PlatformSubscriptionWebhookArchitectureTests
                 "store-scoped RunAs must apply payment or preapproval");
         }
 
-        // No IgnoreQueryFilters bypass on this path.
         Assert.DoesNotContain("IgnoreQueryFilters", text, StringComparison.Ordinal);
     }
 
@@ -83,12 +75,10 @@ public class PlatformSubscriptionWebhookArchitectureTests
         return count;
     }
 
-    /// <summary>Naive brace-matched <c>using (...)</c> body extractor for architecture asserts.</summary>
     private static IReadOnlyList<string> ExtractUsingBlocks(string text, string usingCallPrefix)
     {
         var blocks = new List<string>();
         var search = "using (_tenant." + usingCallPrefix;
-        // Also accept _tenantContext for future-proofing — controller uses _tenant.
         var alt = "using (_tenantContext." + usingCallPrefix;
         foreach (var marker in new[] { search, alt })
         {

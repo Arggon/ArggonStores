@@ -6,13 +6,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// bUnit tests for the POS checkout card gating (spec
-/// pos-mercadopago-availability — "POS UI hides card payment when the store is
-/// disabled"). When the store is disabled the modal offers only Efectivo, never renders
-/// the "Tarjeta (Mercado Pago)" option, and therefore never mounts the MercadoPago SDK
-/// brick. When enabled the option is offered and selecting it mounts the brick.
-/// </summary>
 public class CheckoutPaymentModalTest : BunitContext
 {
     private readonly Mock<IKeyboardShortcutService> _shortcuts = new();
@@ -44,7 +37,6 @@ public class CheckoutPaymentModalTest : BunitContext
         Assert.False(string.IsNullOrEmpty(labelledBy));
         Assert.Equal("Seleccionar método de pago", cut.Find($"#{labelledBy}").TextContent.Trim());
 
-        // The accessible name follows the cash step (same heading id).
         cut.FindAll("button").First(b => b.TextContent.Contains("Efectivo")).Click();
 
         Assert.Equal("Pago en efectivo", cut.Find($"#{labelledBy}").TextContent.Trim());
@@ -105,9 +97,6 @@ public class CheckoutPaymentModalTest : BunitContext
         Assert.True(selected);
     }
 
-    // bug-pos-scan-out-of-stock-silent-add: a rejected submission is reported by
-    // the page through SubmissionFailure and must be shown in the modal itself
-    // (not only as a page-level toast), so the cashier sees which line failed.
     [Fact]
     public void CashStep_SubmissionFailure_ShowsMessageInModal()
     {
@@ -124,8 +113,6 @@ public class CheckoutPaymentModalTest : BunitContext
         Assert.Contains("Insufficient stock for product Apple Juice 1L.", cut.Markup);
     }
 
-    // A later failed attempt with the very same reason must be shown again: the
-    // page sends a new PaymentSubmissionFailure instance per rejection.
     [Fact]
     public void CashStep_RepeatedFailure_IsShownAgain()
     {
@@ -139,7 +126,6 @@ public class CheckoutPaymentModalTest : BunitContext
             new CheckoutPaymentModal.PaymentSubmissionFailure("Error en venta: boom")));
         Assert.Contains("boom", cut.Markup);
 
-        // Dismiss the toast, then report the identical reason from a new attempt.
         cut.Find("button[aria-label='Cerrar']").Click();
         cut.WaitForAssertion(
             () => Assert.DoesNotContain("boom", cut.Markup),
@@ -150,11 +136,6 @@ public class CheckoutPaymentModalTest : BunitContext
         Assert.Contains("boom", cut.Markup);
     }
 
-    // aria-disabled is an ARIA state attribute, not an HTML boolean attribute: a
-    // bare bool binding renders it empty/omitted in Blazor, hiding the state from
-    // assistive tech. Same bug class as ShiftBadgePopover (aria-expanded) and
-    // StoreSettings (aria-checked) — the explicit "true"/"false" strings are
-    // required in both states.
     [Fact]
     public void AriaDisabled_RendersExplicitTrueFalse_Strings()
     {
@@ -164,25 +145,16 @@ public class CheckoutPaymentModalTest : BunitContext
 
         cut.FindAll("button").First(b => b.TextContent.Contains("Efectivo")).Click();
 
-        // Empty cash input: nothing valid tendered, confirm is blocked and the
-        // state must be readable as "true".
         var complete = cut.FindAll("button").First(b => b.TextContent.Contains("Completar venta"));
         Assert.Equal("true", complete.GetAttribute("aria-disabled"));
 
         cut.Find("[data-testid='checkout-cash-input']").Input("100,5");
 
-        // A valid amount covering the total unblocks the sale; re-found after the
-        // re-render (element wrappers are not stable across renders).
         Assert.Equal("false", cut.FindAll("button")
             .First(b => b.TextContent.Contains("Completar venta"))
             .GetAttribute("aria-disabled"));
     }
 
-    // Unified invalid-input feedback contract (spec invalid-input-feedback-144):
-    // non-canonical cash text — "1.234" is thousands-grouped and never interpreted
-    // as 1234 or 1.234 — is rejected visibly: the shared Input renders the message
-    // with role="alert", the field carries aria-invalid linked to it via
-    // aria-describedby, the raw text stays, and the sale stays blocked.
     [Fact]
     public void CashStep_NonCanonicalText_IsRejectedVisibly_RawTextPreserved_CompletionBlocked()
     {
@@ -205,8 +177,6 @@ public class CheckoutPaymentModalTest : BunitContext
             .GetAttribute("aria-disabled"));
     }
 
-    // task-layout-200-percent-font: at 390px/200% font the total overflowed the
-    // dialog. The total scales down with the viewport; desktop padding unchanged.
     [Fact]
     public void Dialog_TotalAndPadding_AreResponsive()
     {

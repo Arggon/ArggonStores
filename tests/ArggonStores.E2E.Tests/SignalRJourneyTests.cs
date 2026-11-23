@@ -11,13 +11,6 @@ public sealed class SignalRJourneyTests(E2EAppHostFixture fixture) : PlaywrightP
     private const string MilkBarcode = "7891234567890";
     private const string MilkName = "Leche Entera 1L";
 
-    // Transport note (bug-firefox-pos-boot-killed-by-wasm-websocket-assert-err18):
-    // the hub client deliberately excludes the WebSockets transport — the WASM
-    // WebSocket path asserts "ERR18: expected ws instance" on Firefox and aborts
-    // the whole .NET runtime. The client negotiates Server-Sent Events, so the
-    // journey asserts the observable push contract instead of ws frames: the hub
-    // reaches Connected ("En vivo" chip), the sidebar settles, and a storefront
-    // order created over the API appears IN PLACE (no reload) via the push.
     [Fact]
     public async Task NewStorefrontOrder_AppearsInPendingOrdersSidebar_OverHubPush()
     {
@@ -28,15 +21,10 @@ public sealed class SignalRJourneyTests(E2EAppHostFixture fixture) : PlaywrightP
         await Expect(sidebar).ToBeVisibleAsync();
         await Expect(sidebar.GetByText("Cargando...")).ToHaveCountAsync(0);
 
-        // The sidebar connects to /hubs/orders once it mounts. Wait for the hub to
-        // reach Connected (the "En vivo" chip) AND for the initial list to settle
-        // (stable across polls) so a brand new order can only appear via the
-        // orderChanged push, never a page reload.
         var liveChip = Page.GetByRole(AriaRole.Status, new() { Name = "Actualizaciones de pedidos en vivo activas" });
         await Expect(liveChip).ToBeVisibleAsync(new() { Timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds });
         await WaitForStableSidebarAsync(sidebar, "The pending-orders list did not settle after the hub connected.");
 
-        // Marker proves the sidebar updates in place: a reload would destroy it.
         await Page.EvaluateAsync("window.__e2eSidebarNoReload = true;");
         var orderIdsBefore = await ReadSidebarOrderIdsAsync(sidebar);
 

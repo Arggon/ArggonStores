@@ -4,14 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// Data #1009 S1/N1: alternate key on published document snapshots plus composite FK
-    /// from acceptances (ON DELETE RESTRICT), and drop the redundant 2-column StoreId+DocumentType
-    /// index (prefix of the 3-column AcceptedAtUtc index). lock_timeout 5s.
-    /// </summary>
     public partial class TieAcceptanceToPublishedDocument : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -39,7 +33,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 onDelete: ReferentialAction.Restrict);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");

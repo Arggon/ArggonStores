@@ -17,9 +17,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.PlatformAdmin;
 
-/// <summary>
-/// #1093 S4 — A6/A7, catalog edit + audit, F15 rate-limit / lockout smoke.
-/// </summary>
 public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<PlatformAdminS4Tests>>, IAsyncLifetime
 {
     private const string TenantId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
@@ -119,7 +116,7 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
             await using var reader = await cmd.ExecuteReaderAsync();
             Assert.True(await reader.ReadAsync());
             Assert.Equal(ActorOid, reader.GetString(0));
-            Assert.Equal(TenantId, reader.GetString(1)); // ActorTid (Security P2-1)
+            Assert.Equal(TenantId, reader.GetString(1));
             Assert.Equal(PlatformAudit.Actions.CatalogProductUpdate, reader.GetString(2));
             Assert.Equal(PlatformAudit.ResourceTypes.Product, reader.GetString(3));
             Assert.Equal(PlatformProductId.ToString("D"), reader.GetString(4));
@@ -131,11 +128,10 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
             Assert.DoesNotContain("@", beforeJson + afterJson, StringComparison.Ordinal);
             Assert.DoesNotContain("password", beforeJson + afterJson, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("secret", beforeJson + afterJson, StringComparison.OrdinalIgnoreCase);
-            Assert.False(reader.IsDBNull(8)); // amr
-            Assert.False(reader.IsDBNull(9)); // acrs
+            Assert.False(reader.IsDBNull(8));
+            Assert.False(reader.IsDBNull(9));
         }
 
-        // Append-only: UPDATE/DELETE fail under the connection role (trigger).
         var updateEx = await Assert.ThrowsAsync<PostgresException>(async () =>
         {
             await using var cmd = new NpgsqlCommand(
@@ -262,13 +258,11 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
             Assert.Equal(HttpStatusCode.Unauthorized, failed.StatusCode);
         }
 
-        // Security P2-3 — validated admin token must succeed even after IP lockout trip.
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(oid: ActorOid));
         var ok = await client.GetAsync("/api/platform-admin/ping");
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
 
-        // Successful auth lifts lockout; fresh junk still gets 401 (not sticky 429 from prior trip).
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", "still-not-a-valid-jwt");
         var afterLift = await client.GetAsync("/api/platform-admin/ping");
@@ -295,7 +289,6 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
             Assert.Equal(HttpStatusCode.Unauthorized, failed.StatusCode);
         }
 
-        // Security optional — once the IP is locked, another bad attempt is 429 (not another 401).
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", "still-not-a-valid-jwt");
         var locked = await client.GetAsync("/api/platform-admin/ping");
@@ -326,7 +319,7 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
 
         var body = new UpdatePlatformProductRequest
         {
-            Barcode = "s4-barcode-taken", // conflicts with otherId
+            Barcode = "s4-barcode-taken",
             Name = "Should Roll Back",
             Description = "atomic",
             UnitType = "Unit",
@@ -335,7 +328,6 @@ public class PlatformAdminS4Tests : IClassFixture<PostgreSqlDatabaseFixture<Plat
             Reason = "force unique barcode conflict for atomicity",
         };
 
-        // Exception path: typed conflict wraps the unique violation (23505); not exposed over HTTP.
         await using (var scope = _factory.Services.CreateAsyncScope())
         {
             var catalog = scope.ServiceProvider.GetRequiredService<IPlatformCatalogService>();

@@ -1,11 +1,5 @@
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Restricted fiscal archive copy of a <see cref="SubscriptionCharge"/> (#1003a).
-/// Not <c>ITenantScoped</c>: platform retention store; access only via dedicated
-/// archive repository with explicit StoreId predicates + restricted DB grants.
-/// Operational Factura C / NC tables land in #974 schema; separate fiscal-archive copies of those remain deferred.
-/// </summary>
 public sealed class FiscalArchiveBillingCharge
 {
     private FiscalArchiveBillingCharge()
@@ -22,7 +16,6 @@ public sealed class FiscalArchiveBillingCharge
     public string? ProviderPaymentId { get; private set; }
     public string Status { get; private set; } = string.Empty;
     public DateTime SourceCreatedAt { get; private set; }
-    /// <summary>Store snapshot at archive time (CUIT / legal name / billing address only).</summary>
     public string? StoreCuit { get; private set; }
     public string? StoreLegalName { get; private set; }
     public string? StoreBillingAddress { get; private set; }

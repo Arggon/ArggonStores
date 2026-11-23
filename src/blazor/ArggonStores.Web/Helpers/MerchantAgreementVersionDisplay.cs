@@ -3,13 +3,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Web.Helpers;
 
-/// <summary>
-/// User-facing labels for published Merchant Agreement / DPA version ids.
-/// Raw ids (e.g. <c>2026-10-28-draft-744</c>) stay on the wire and in acceptance
-/// records; chrome must use <see cref="FormatUserFacingLabel"/> instead.
-/// Draft vs final: payload has no status field, so a version id that contains
-/// <c>draft</c> (ordinal ignore-case) is draft; otherwise final.
-/// </summary>
 public static class MerchantAgreementVersionDisplay
 {
     private static readonly Regex LeadingDate = new(
@@ -20,9 +13,6 @@ public static class MerchantAgreementVersionDisplay
         !string.IsNullOrWhiteSpace(versionId)
         && versionId.Contains("draft", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// Date from the version id's leading YYYY-MM-DD as DD/MM/yyyy.
-    /// </summary>
     public static bool TryFormatVersionDate(string? versionId, out string ddMMyyyy)
     {
         ddMMyyyy = string.Empty;
@@ -46,10 +36,6 @@ public static class MerchantAgreementVersionDisplay
         }
     }
 
-    /// <summary>
-    /// Draft → "Versión del DD/MM/AAAA (borrador)"; final → "Vigente desde DD/MM/AAAA".
-    /// Returns null when the id has no leading date.
-    /// </summary>
     public static string? FormatUserFacingLabel(string? versionId)
     {
         if (!TryFormatVersionDate(versionId, out var date))

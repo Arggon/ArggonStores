@@ -2,12 +2,6 @@ using Microsoft.Extensions.Caching.Distributed;
 
 namespace ArggonStores.Tests.Common;
 
-/// <summary>
-/// IDistributedCache double that simulates a cache outage: every read
-/// (Get/GetString/Refresh) throws. Writes and removals are recorded so tests
-/// can assert the system still attempts them, but they do not store anything.
-/// Used to prove fail-open degradation to the database (specs/catalog-caching-028).
-/// </summary>
 public sealed class FailingDistributedCache : IDistributedCache
 {
     public int ReadAttempts { get; private set; }

@@ -28,9 +28,6 @@ namespace ArggonStores.Api.Controllers;
 [Route("api/storefront")]
 public class StorefrontController : ControllerBase
 {
-    // Generic, client-safe messages for anonymous 4xx bodies (task-issue-40):
-    // the full exception detail is logged server-side and must never reach an
-    // unauthenticated caller.
     private const string AnonymousCartError = "The cart could not be processed.";
     private const string AnonymousOrderError = "The order could not be created. Please review your cart and try again.";
     private const string AnonymousPaymentPreferenceError = "The payment preference could not be created. Please try again later.";
@@ -158,10 +155,6 @@ public class StorefrontController : ControllerBase
     [HttpPost("carts")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.Cart)]
-    // Deliberately no failed-bearer guard (task-storefront-bearer-stamp-reject): the
-    // upsert ignores claims — it stamps nothing and carts are id-keyed and anonymous —
-    // so a presented-but-invalid bearer cannot silently mis-attribute anything here;
-    // rejecting it would only degrade a signed-in shopper's cart sync resilience.
     public async Task<ActionResult<PublicCartDto>> UpsertCart(
             [FromBody] CreateOrUpdateCartRequest request,
             [FromQuery] string subdomain)
@@ -226,12 +219,6 @@ public class StorefrontController : ControllerBase
         }
     }
 
-    /// <summary>
-    /// Resolves the authenticated customer identity from the request's bearer access
-    /// token (openspec add-customer-checkout-profile, task 1.3). Returns null for guest
-    /// checkout — the endpoint stays [AllowAnonymous] and the id is never read from the
-    /// request body. Only customer-subject tokens are honored (staff tokens ignored).
-    /// </summary>
     private Guid? TryGetCustomerId()
     {
         if (User.FindFirst(CustomClaims.SubjectType)?.Value != CustomClaims.CustomerSubjectType)
@@ -244,17 +231,6 @@ public class StorefrontController : ControllerBase
             : null;
     }
 
-    /// <summary>
-    /// True when the request PRESENTS a bearer credential that fails authentication
-    /// (expired, tampered, unparseable — <c>User</c> left unauthenticated). Guest
-    /// checkout (no Authorization header, or a non-bearer scheme) is never failed:
-    /// those are the legitimate anonymous paths. Belt-and-braces server hardening for
-    /// the customer stamp (task-storefront-bearer-stamp-reject, PR #583 follow-up):
-    /// on an [AllowAnonymous] endpoint a failed bearer must reject the request — 401 —
-    /// instead of silently creating a guest order while the client believes it is
-    /// signed in (bug-storefront-signed-in-orders-saved-as-guest's server-side twin;
-    /// the #583 client already refreshes proactively and never sends a stale bearer).
-    /// </summary>
     private bool IsFailedBearerAuthentication()
     {
         var authorization = Request.Headers.Authorization.ToString();
@@ -281,8 +257,6 @@ public class StorefrontController : ControllerBase
 
         var normalizedSubdomain = subdomain.Trim().ToLower();
 
-        // ADR-0008 / #1006 S1: middleware already resolved subdomain → ITenantContext.
-        // Prefer that; keep the explicit subdomain param for request validation / cache keys.
         if (_tenantContext.HasStore)
         {
             var fromMiddleware = HttpContext.Items[TenantContextMiddleware.NormalizedSubdomainItemKey] as string;
@@ -295,8 +269,6 @@ public class StorefrontController : ControllerBase
             return (_tenantContext.StoreId, fromMiddleware ?? normalizedSubdomain, null);
         }
 
-        // Middleware already looked up this subdomain and left tenant unset → unknown/inactive.
-        // Do not hit the DB a second time (PublicReadCachingTests / store-query counters).
         var lookedUp = HttpContext.Items[TenantContextMiddleware.StorefrontLookupSubdomainItemKey] as string;
         if (lookedUp is not null
             && string.Equals(lookedUp, normalizedSubdomain, StringComparison.Ordinal))
@@ -304,8 +276,6 @@ public class StorefrontController : ControllerBase
             return (null, null, NotFound("Store not found."));
         }
 
-        // Fallback when middleware left the context unset (unit tests that construct
-        // the controller without the HTTP pipeline).
         var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
 
         if (store is null || !store.IsActive)
@@ -323,8 +293,6 @@ public class StorefrontController : ControllerBase
     {
         try
         {
-            // Failed-bearer hardening runs before anything else: a presented bearer
-            // that fails authentication must never reach the guest fallback below.
             if (IsFailedBearerAuthentication())
             {
                 _logger.LogInformation(
@@ -339,10 +307,6 @@ public class StorefrontController : ControllerBase
                 return error;
             }
 
-            // Delivery capability gating (spec store-commerce-capabilities-140):
-            // the storefront hides the option, but the API keeps the final say —
-            // a Delivery order for a delivery-disabled store is rejected. A store
-            // with no settings row keeps delivery (default true).
             if (string.Equals(request.FulfillmentMethod, FulfillmentMethod.Delivery.ToString(), StringComparison.OrdinalIgnoreCase))
             {
                 var settings = await _storeSettingsService.GetAsync(storeId!.Value, HttpContext.RequestAborted);
@@ -381,10 +345,6 @@ public class StorefrontController : ControllerBase
         }
         catch (CartConcurrencyException ex)
         {
-            // bug-storefront-order-post-500-races-cart-upsert-xmin-delete: the
-            // order path retries a cart conflict once and only surfaces here
-            // when the retry budget is exhausted — the shopper gets a
-            // recoverable review-your-cart answer, never a 500.
             _logger.LogWarning(ex, "Cart changed concurrently while creating order for subdomain {Subdomain}", subdomain);
             return Conflict(AnonymousOrderError);
         }
@@ -417,8 +377,6 @@ public class StorefrontController : ControllerBase
             return BadRequest("X-Order-Token header is required.");
         }
 
-        // Entity path so StoreId is available for the payment-row store scope (#1036);
-        // EcommerceOrderDto intentionally omits StoreId from the public surface.
         var orderEntity = await _orderService.GetOrderEntityByTokenAsync(token, HttpContext.RequestAborted);
         if (orderEntity is null)
         {
@@ -431,8 +389,6 @@ public class StorefrontController : ControllerBase
             return NotFound();
         }
 
-        // #1041 scopes PaymentTransaction via EcommerceOrders join; under S2 that join
-        // needs a store tenant (token path disposed RunAs after GetOrderEntityByTokenAsync).
         bool paymentInReview;
         using (_tenantContext.RunAs(orderEntity.StoreId, "storefront-order-status-payment-review"))
         {
@@ -466,8 +422,6 @@ public class StorefrontController : ControllerBase
             return BadRequest("Valid X-Order-Token header is required.");
         }
 
-        // Token-only path: no subdomain on the request. Resolve StoreId under platform,
-        // then do all EcommerceOrders / StoreSettings work under that store.
         var storeId = await _orderService.ResolveStoreIdByOrderTokenAsync(token, HttpContext.RequestAborted);
         if (storeId is null)
         {
@@ -493,16 +447,12 @@ public class StorefrontController : ControllerBase
                 var storeDto = await _storeService.GetByIdAsync(order.StoreId, HttpContext.RequestAborted);
                 if (storeDto is null)
                 {
-                    // No subdomain → gateway omits storefront back_urls (same as unset base).
-                    // OrderId/StoreId only — no tokens, emails or preference payloads.
                     _logger.LogWarning(
                         "Payment preference for order {OrderId}: store {StoreId} not found; preference will omit storefront back_urls",
                         orderId,
                         order.StoreId);
                 }
 
-                // #884: pass only the order's own store subdomain; the gateway builds the
-                // back_urls from configuration, never from the request Host header.
                 var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order, storeDto?.Subdomain, HttpContext.RequestAborted);
 
                 _logger.LogInformation(
@@ -519,9 +469,6 @@ public class StorefrontController : ControllerBase
                     PublicKey = storePublicKey
                 });
             }
-            // Exception details stay server-side (logged); anonymous clients only ever
-            // see the generic message (task-issue-40). Gateway/infrastructure messages
-            // from InvalidOperationException can carry internal MercadoPago details.
             catch (Exception ex) when (ex is DomainValidationException or InvalidOperationException)
             {
                 _logger.LogWarning(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
@@ -546,7 +493,6 @@ public class StorefrontController : ControllerBase
 
         if (needsAttention)
         {
-            // "Necesita atención" filter (#758): store-scoped, newest flag first.
             return Ok(await _orderService.GetNeedsAttentionOrdersAsync(page, pageSize, storeId, HttpContext.RequestAborted));
         }
 
@@ -554,7 +500,6 @@ public class StorefrontController : ControllerBase
         return Ok(result);
     }
 
-    /// <summary>Badge count for the "Necesita atención" filter (#758), store-scoped.</summary>
     [HttpGet("orders/attention-count")]
     [Authorize(Roles = "Manager,Cashier")]
     public async Task<ActionResult<OrderAttentionCountDto>> GetAttentionCount()
@@ -567,11 +512,6 @@ public class StorefrontController : ControllerBase
         return Ok(new OrderAttentionCountDto { Count = count });
     }
 
-    /// <summary>
-    /// Attention history of an order (#783), store-scoped, newest first, capped at the latest
-    /// 200 rows. Who resolved each flag and the MercadoPago payment id are returned to store
-    /// admins (Manager) only; Cashiers get the same rows without them.
-    /// </summary>
     [HttpGet("orders/{id:guid}/attention-history")]
     [Authorize(Roles = "Manager,Cashier")]
     public async Task<ActionResult<List<OrderAttentionHistoryDto>>> GetAttentionHistory(Guid id)
@@ -584,7 +524,6 @@ public class StorefrontController : ControllerBase
         return history is null ? NotFound() : Ok(history);
     }
 
-    /// <summary>A Manager marks the order's attention flag as resolved (#758).</summary>
     [HttpPost("orders/{id:guid}/attention/resolve")]
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<EcommerceOrderDto>> ResolveAttention(Guid id, [FromBody] ResolveAttentionRequest request)
@@ -657,9 +596,6 @@ public class StorefrontController : ControllerBase
         }
         catch (ReceiptNumberConflictException ex)
         {
-            // Receipt numbering lost the (StoreId, ReceiptNumber) unique index
-            // for every retry attempt while converting the paid order to a
-            // sale — a retryable conflict, not a server fault.
             _logger.LogWarning(ex, "Receipt number conflict converting order {OrderId} to sale", id);
             return Conflict(ex.Message);
         }

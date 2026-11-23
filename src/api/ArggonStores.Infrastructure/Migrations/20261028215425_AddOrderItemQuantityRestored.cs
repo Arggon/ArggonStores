@@ -4,14 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #749: per-line QuantityRestored ledger for PartialRefund merchant picks and for
-    /// remaining-qty full restores. Backfills lines on orders that already claimed
-    /// StockRestoredAt so the ledger matches inventory. Reversible Down.
-    /// </summary>
     public partial class AddOrderItemQuantityRestored : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -23,7 +17,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 nullable: false,
                 defaultValue: 0m);
 
-            // Orders that already restored stock (#823) must show as fully restored in the ledger.
             migrationBuilder.Sql(
                 """
                 UPDATE "EcommerceOrderItems" AS i
@@ -39,7 +32,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 sql: "\"QuantityRestored\" >= 0 AND \"QuantityRestored\" <= \"Quantity\"");
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropCheckConstraint(

@@ -124,7 +124,7 @@ public class StoreSubscriptionDomainTests
         var at = Now.AddDays(15);
         var evt = sub.EnterReadOnly(at);
         Assert.Equal(SubscriptionStatus.ReadOnly, sub.Status);
-        Assert.Equal(SubscriptionGraceKind.PastDue, sub.GraceKind); // kept through ReadOnly
+        Assert.Equal(SubscriptionGraceKind.PastDue, sub.GraceKind);
         Assert.Equal(SubscriptionStatus.PastDue, evt.FromStatus);
     }
 
@@ -138,7 +138,7 @@ public class StoreSubscriptionDomainTests
         sub.EnterSuspended(Now.AddDays(30));
         Assert.Equal(SubscriptionGraceKind.PastDue, sub.GraceKind);
         sub.StartRetention(Now.AddDays(120));
-        Assert.Equal(SubscriptionGraceKind.PastDue, sub.GraceKind); // kept through retention
+        Assert.Equal(SubscriptionGraceKind.PastDue, sub.GraceKind);
     }
 
     [Fact]
@@ -183,7 +183,6 @@ public class StoreSubscriptionDomainTests
     [Fact]
     public void T_sub_7b_StartRetention_DoesNotFlipIsActive_Contract()
     {
-        // Domain has no Store.IsActive reference; retention only mutates subscription fields.
         var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
         sub.EnterAwaitingPaymentMethodEndOfTrial(Now.AddMonths(3));
         sub.EnterReadOnly(Now.AddMonths(3).AddDays(7));

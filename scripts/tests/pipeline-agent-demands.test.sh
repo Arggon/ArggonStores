@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Pins which azure-pipelines.yml jobs demand the ARGGON_HEAVY capability (#806/#838):
-# only the DB-heavy ci job does; the light jobs and the deploy never do. ci ALSO keeps
-# the #986 arggon-pc-2 pin: its E2E steps use the host-network sibling
-# (run-host-network.sh) validated there, so the capability never sends them to an
-# unvalidated agent (the pin used to live on the separate e2e job, task-ci-fuse-e2e-into-ci).
-# Hermetic: bash + python3 (stdlib only). Run from anywhere; optional arg: repo root.
+
+
+
+
+
+
 set -uo pipefail
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 python3 - "$root/azure-pipelines.yml" <<'PY'

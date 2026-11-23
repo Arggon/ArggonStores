@@ -2,13 +2,6 @@ using ArggonStores.Web.Helpers;
 
 namespace ArggonStores.Web.Tests.Helpers;
 
-/// <summary>
-/// PaymentRedirectValidator allowlist contract (task-issue-42 defense in depth +
-/// bug-paynow-country-tld-initpoint): the production MercadoPago checkout
-/// <c>init_point</c> is served from the country portals (Argentina:
-/// <c>https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=...</c>), so those
-/// hosts must be accepted while lookalike domains stay rejected.
-/// </summary>
 public class PaymentRedirectValidatorTests
 {
     [Theory]

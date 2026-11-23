@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Hermetic tests for scripts/deploy/check-table-owners.sh (read-only pre-deploy owner gate).
-# Fake az and psql through the AZ/PSQL seams; no network, no database. Needs bash, base64, jq.
-#   scripts/tests/check-table-owners.test.sh [repo-root]
+
+
+
 set -uo pipefail
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -20,7 +20,7 @@ case "\$*" in
 esac
 exit 1
 SH
-# Fake psql: logs argv and the env it got; prints PSQL_OUT; exits PSQL_EXIT.
+
 cat > "$T/bin/psql" <<'SH'
 #!/usr/bin/env bash
 echo "psql $*" >> "$LOG"
@@ -64,7 +64,7 @@ MUST='^  #~#vso\[task.setvariable' MUSTNOT='^  ##vso' check "owner names can't i
 MUST='Tables not owned by' check "under ADO the token is masked" 4 TF_BUILD=True 'PSQL_OUT=o|t'
 grep -q "task.setsecret\]$TOKEN" "$T/stdout" && ok "setsecret for the token" || ko "setsecret"
 grep -q 'PGSSLMODE=verify-full' "$ROOT/scripts/deploy/check-table-owners.sh"   && grep -q 'PGSSLROOTCERT=system' "$ROOT/scripts/deploy/check-table-owners.sh"   && ok "check-table-owners.sh pins verify-full with the system CA" || ko "script sslmode pin"
-# Inherited SSL_CERT_FILE / SSL_CERT_DIR must not reach psql; PGPASSWORD must, token never on argv.
+
 mkdir -p "$T/envbin"
 cat > "$T/envbin/env" <<'SH'
 #!/bin/bash

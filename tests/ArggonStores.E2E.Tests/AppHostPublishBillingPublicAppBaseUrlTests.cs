@@ -4,12 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.E2E.Tests;
 
-// Billing email deep links (task-billing-email-deeplink-public-base): deploy-prod.sh always passes
-// Parameters__billing_public_app_base_url=$POS_ORIGIN (the effective public origin), and the AppHost
-// only injects the Billing__PublicAppBaseUrl env var when that parameter is configured, so
-// acuse/constancia "Mi suscripción" links are absolute on the public origin (SPA route
-// /inventory/subscription). Unset = unchanged (root-relative link), so local dev never prompts.
-// Publishes to bicep in a temp dir: no containers, no Azure.
 public sealed class AppHostPublishBillingPublicAppBaseUrlTests : IDisposable
 {
     private readonly string _outputPath =
@@ -36,8 +30,6 @@ public sealed class AppHostPublishBillingPublicAppBaseUrlTests : IDisposable
     [Fact]
     public async Task Publish_WithBillingPublicAppBaseUrl_InjectsTheEnvVar()
     {
-        // ProdDeployParameters are parsed from deploy-prod.sh, so this also proves the deploy script
-        // hands the parameter to `aspire deploy` (its value resolves to a dummy because it is $POS_ORIGIN).
         var parameters = AppHostPublishAutoMigrateTests.ProdDeployParameters;
         Assert.Contains(parameters, p => p.StartsWith(ParameterKey, StringComparison.Ordinal));
 

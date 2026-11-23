@@ -13,14 +13,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// #759 runtime races against real PostgreSQL, through the DI-resolved
-/// <see cref="IOrderService.UpdatePaymentStatusAsync(Guid, string?, string, string?, CancellationToken)"/>
-/// (the path the MP webhook processor uses): concurrent approvals with different or
-/// equal payment ids, manual Mark-as-Paid followed by the MP approval, the global
-/// payment-id index losing cleanly, the conditional SaveOutcome and the stock restore
-/// claimed once.
-/// </summary>
 public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<PaymentIdConcurrencyPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("75910000-0000-0000-0000-000000000001");
@@ -43,7 +35,6 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
         await using (var connection = new NpgsqlConnection(_fixture.ConnectionString))
         {
             await connection.OpenAsync();
-            // Builds the global (Provider, ProviderPaymentId) unique index as prod will have it.
             await PaymentIdBackfill.RunAsync(connection, new PaymentIdBackfillOptions());
         }
 
@@ -59,7 +50,6 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
 
     public Task DisposeAsync() => Task.CompletedTask;
 
-    // ── service-level races (AC: real-Postgres concurrency) ──────────────────
 
     [Fact]
     public async Task ConcurrentApprovals_DifferentPaymentIds_PendingOrder_TwoRows_DoubleCharge_OneSale()
@@ -159,7 +149,6 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
         Assert.Equal(0, sales);
     }
 
-    // ── raw-row / repository races ───────────────────────────────────────────
 
     [Fact]
     public async Task ConcurrentInsertOfSamePaymentId_ExactlyOneWins_LoserIsUniqueViolationOnIndex()
@@ -228,7 +217,6 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
         var repoA = new WebhookEventRepository(workerA);
         var claimedA = Assert.Single(await repoA.ClaimPendingAsync(10, now, TimeSpan.FromMinutes(1)));
 
-        // Worker A's lease expires and worker B reclaims the event.
         await using var workerB = _fixture.CreateContext();
         var repoB = new WebhookEventRepository(workerB);
         var claimedB = Assert.Single(await repoB.ClaimPendingAsync(10, now.AddMinutes(2), TimeSpan.FromMinutes(5)));
@@ -245,9 +233,7 @@ public class PaymentIdConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
         Assert.Equal("boom", stored.LastError);
     }
 
-    // ── helpers ──────────────────────────────────────────────────────────────
 
-    /// <summary>One webhook-equivalent approval in its own DI scope; retries a 409 once like the processor's budget.</summary>
     private async Task ApproveAsync(Guid orderId, string paymentId)
     {
         for (var attempt = 1; ; attempt++)

@@ -5,7 +5,6 @@ namespace ArggonStores.Tests.Domain;
 
 public class StoreBehaviorTests
 {
-    // ── Update: FooterMessage ─────────────────────────────────────────
 
     private static Store CreateStore() =>
         new(Guid.NewGuid(), "Main Store", "123 Main St", null, null, null, null, null, null, "main", DateTime.UtcNow);

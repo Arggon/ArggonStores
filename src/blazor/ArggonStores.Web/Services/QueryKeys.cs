@@ -1,9 +1,5 @@
 namespace ArggonStores.Web.Services;
 
-/// <summary>
-/// Generates consistent, namespaced cache keys for query data.
-/// Centralized query key generation pattern.
-/// </summary>
 public static class QueryKeys
 {
     public static string Products(object? parameters = null, string? version = null)
@@ -93,20 +89,11 @@ public static class QueryKeys
     public static string StorefrontProduct(Guid id, string? subdomain = null)
         => subdomain != null ? $"storefront:product:{Esc(subdomain)}:{id}" : $"storefront:product:{id}";
 
-    // Scoped by subdomain (task-storefront-getcartasync-sin-subdominio): carts are
-    // store-scoped on the API, so a cached read for store A must never serve store B.
-    // A null/empty subdomain keeps the legacy key shape ("cart:{id}").
     public static string Cart(Guid cartId, string? subdomain = null)
         => string.IsNullOrEmpty(subdomain) ? $"cart:{cartId}" : $"cart:{Esc(subdomain)}:{cartId}";
 
     public static string StorefrontOrder(Guid id) => $"storefront:order:{id}";
 
-    /// <summary>
-    /// Escapes a free-text segment (search terms, subdomains, barcodes) so it
-    /// cannot contain the ':' separator and collide with the structured form
-    /// of another cache key. Mirrors <see cref="SerializeParams"/>. Stable for
-    /// inputs made of unreserved characters (letters, digits, '-', '_', '.', '~').
-    /// </summary>
     private static string Esc(string? value)
         => Uri.EscapeDataString(value ?? "");
 

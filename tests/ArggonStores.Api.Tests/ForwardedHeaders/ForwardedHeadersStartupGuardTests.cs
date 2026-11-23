@@ -5,14 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.ForwardedHeaders;
 
-/// <summary>
-/// Pins the fail-fast guard on
-/// <see cref="ForwardedHeadersExtensions.UseAppForwardedHeaders"/> (task-issue-39,
-/// OWASP API4): outside Development, starting with no trusted proxies configured
-/// collapses every rate-limit partition onto the ingress IP, so startup must
-/// fail with an actionable error unless the deployment explicitly acknowledges
-/// direct exposure via <c>ForwardedHeaders:AllowMissingKnownProxies</c>.
-/// </summary>
 public class ForwardedHeadersStartupGuardTests
 {
     [Fact]

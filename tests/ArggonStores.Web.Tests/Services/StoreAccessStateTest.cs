@@ -52,7 +52,6 @@ public class StoreAccessStateTest
         Assert.Equal(role, state.BannerRole);
         Assert.Equal(icon, state.BannerIcon);
         Assert.Contains(snippet, state.BannerText, StringComparison.OrdinalIgnoreCase);
-        // English "export" as a standalone token is banned; Spanish exportar/exportación are fine.
         Assert.DoesNotMatch(@"\bexport\b", state.BannerText);
     }
 
@@ -107,7 +106,6 @@ public class StoreAccessStateTest
             holdFirstAccessUntil: gate.Task);
         var state = new StoreAccessState(api, MockAuth(true));
 
-        // Seed an unrestricted snapshot so we can observe the flip.
         Set(state, "CanCreatePosSale", true);
         Set(state, "Status", "Active");
 
@@ -115,7 +113,6 @@ public class StoreAccessStateTest
         var t2 = state.RefreshAfterAccessDeniedAsync();
         var t3 = state.RefreshAfterAccessDeniedAsync();
 
-        // Still held — only one HTTP call should be in flight.
         await Task.Delay(50);
         Assert.Equal(1, api.AccessCalls);
 
@@ -162,7 +159,6 @@ public class StoreAccessStateTest
                 return Json(HttpStatusCode.OK, body);
             }
 
-            // Mutate denied mid-session.
             return Json(HttpStatusCode.Forbidden, """
                 {"type":"about:blank","title":"store_access_denied","status":403,"code":"store_access_denied","deniedCapability":"MutateCatalog"}
                 """);
@@ -174,8 +170,6 @@ public class StoreAccessStateTest
         auth.SetupGet(a => a.IsAuthenticated).Returns(true);
         auth.SetupGet(a => a.AccessToken).Returns("tok");
 
-        // Build the scope graph the same way Program.cs does (scoped), breaking the
-        // ApiClient ↔ StoreAccessState cycle via IServiceProvider resolution at 403 time.
         var services = new ServiceCollection();
         services.AddSingleton(json);
         services.AddSingleton(auth.Object);
@@ -204,7 +198,7 @@ public class StoreAccessStateTest
 
         Assert.False(state.CanCreatePosSale);
         Assert.Equal("ReadOnly", state.Status);
-        Assert.Equal(2, handler.AccessGets); // initial + one refresh, no storm
+        Assert.Equal(2, handler.AccessGets);
         Assert.Equal(1, notifies);
     }
 
@@ -236,7 +230,6 @@ public class StoreAccessStateTest
 
         await state.EnsureLoadedAsync();
         Assert.False(state.Loaded);
-        // Access GET itself 403'd — must not loop (one attempt only).
         Assert.Equal(1, handler.AccessGets);
     }
 

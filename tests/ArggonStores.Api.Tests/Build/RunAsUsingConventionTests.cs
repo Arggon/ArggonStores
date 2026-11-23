@@ -2,11 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Tests.Build;
 
-/// <summary>
-/// ADR-0008 / #1006: every <c>RunAs(</c> / <c>RunAsPlatform(</c> under <c>src/</c>
-/// must be disposed (via <c>using</c> / <c>using var</c>, or
-/// <c>Response.RegisterForDispose</c> for request-lifetime middleware scopes).
-/// </summary>
 public class RunAsUsingConventionTests
 {
     private static readonly Regex CallSite = new(
@@ -26,7 +21,6 @@ public class RunAsUsingConventionTests
 
         foreach (var file in Directory.EnumerateFiles(srcRoot, "*.cs", SearchOption.AllDirectories))
         {
-            // ITenantContext interface declarations are not call sites.
             if (file.EndsWith("ITenantContext.cs", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
@@ -41,7 +35,6 @@ public class RunAsUsingConventionTests
                     continue;
                 }
 
-                // Skip interface / abstract method signatures.
                 var trimmed = lines[i].TrimStart();
                 if (trimmed.StartsWith("IDisposable ", StringComparison.Ordinal)
                     || trimmed.Contains("IDisposable RunAs", StringComparison.Ordinal)

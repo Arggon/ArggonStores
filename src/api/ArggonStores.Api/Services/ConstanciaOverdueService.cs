@@ -5,12 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Services;
 
-/// <summary>
-/// #745 B2: 72h art. 10 ter constancia overdue tracker (BackgroundService, not Hangfire).
-/// Gated by <see cref="BillingOptions.SubscriptionsEnabled"/>. Platform sweep under
-/// <c>RunAsPlatform</c>; per-row alert writes run under <c>RunAs(storeId)</c> inside the tracker.
-/// No external notify — audit event + structured warning/metric only (delivery waits on #1005).
-/// </summary>
 public sealed class ConstanciaOverdueService : BackgroundService
 {
     private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromMinutes(3);
@@ -60,7 +54,6 @@ public sealed class ConstanciaOverdueService : BackgroundService
         }
     }
 
-    /// <summary>One sweep cycle (also used by tests).</summary>
     internal async Task SweepAsync(CancellationToken stoppingToken)
     {
         try

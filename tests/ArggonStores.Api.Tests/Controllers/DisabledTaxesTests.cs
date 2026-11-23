@@ -12,16 +12,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Tax kill-switch integration suite (task-flag-disable-taxes): with
-/// <c>Features:Taxes:Enabled=false</c> (in-memory config override, the
-/// DisabledMercadoPagoTests pattern) every NEW surface computes tax 0 — the POS
-/// sale stamps item rate 0 (so the domain's CalculateTotals yields TaxTotal 0 and
-/// Total == SubTotal), the storefront cart upsert zeros cart and line tax, the
-/// order created from that cart carries no tax, and the receipt preview still
-/// renders. Historic rows and stored snapshots are untouched by design; the
-/// default-on regression is covered by the existing suites.
-/// </summary>
 public class DisabledTaxesTests : IClassFixture<PostgreSqlDatabaseFixture<DisabledTaxesTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<DisabledTaxesTests> _fixture;
@@ -34,9 +24,6 @@ public class DisabledTaxesTests : IClassFixture<PostgreSqlDatabaseFixture<Disabl
     private static readonly Guid ProductId = Guid.Parse("52525252-5252-5252-5252-525252525252");
     private static readonly Guid CashierUserId = Guid.Parse("53535353-5353-5353-5353-535353535353");
 
-    // The seeded product: price 10.00 with a NON-ZERO tax rate (21%), so a tax
-    // computation that ignores the flag would produce visible IVA in every
-    // assertion below.
     private const decimal ProductPrice = 10m;
 
     public DisabledTaxesTests(PostgreSqlDatabaseFixture<DisabledTaxesTests> fixture)
@@ -162,8 +149,6 @@ public class DisabledTaxesTests : IClassFixture<PostgreSqlDatabaseFixture<Disabl
 
         var order = await orderResponse.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>();
         Assert.NotNull(order);
-        // The order copies the cart's zero-tax totals verbatim: Total == the cart's
-        // SubTotal, with no IVA on top.
         Assert.Equal(20m, order.Total);
     }
 

@@ -63,7 +63,6 @@ public class CashShiftServiceTests
         };
     }
 
-    // ── StartShiftAsync ─────────────────────────────────────────────
 
     [Fact]
     public async Task StartShift_NegativeOpeningBalance_ReturnsValidationError()
@@ -149,7 +148,6 @@ public class CashShiftServiceTests
         Assert.Equal("Ya tenés un turno abierto", result.FirstError.Description);
     }
 
-    // ── EndShiftAsync ───────────────────────────────────────────────
 
     [Fact]
     public async Task EndShift_WithNoOpenShift_ThrowsInvalidOperationException()
@@ -322,7 +320,6 @@ public class CashShiftServiceTests
         Assert.Equal("El turno fue cerrado o modificado por otra operación", ex.Message);
     }
 
-    // ── PayInAsync ──────────────────────────────────────────────────
 
     [Fact]
     public async Task PayIn_WithNoOpenShift_ThrowsInvalidOperationException()
@@ -400,7 +397,6 @@ public class CashShiftServiceTests
         Assert.Equal("El turno fue cerrado o modificado por otra operación", ex.Message);
     }
 
-    // ── PayOutAsync ─────────────────────────────────────────────────
 
     [Fact]
     public async Task PayOut_WithNoOpenShift_ThrowsInvalidOperationException()
@@ -478,7 +474,6 @@ public class CashShiftServiceTests
         Assert.Equal("El turno fue cerrado o modificado por otra operación", ex.Message);
     }
 
-    // ── RecordSaleAsync ─────────────────────────────────────────────
 
     [Fact]
     public async Task RecordSale_WithNoOpenShift_ThrowsDomainValidationException()
@@ -495,7 +490,6 @@ public class CashShiftServiceTests
         Assert.Equal("No hay turno de caja abierto", ex.Message);
     }
 
-    // ── RecordVoidAsync ─────────────────────────────────────────────
 
     [Fact]
     public async Task RecordVoid_WithNoOriginatingShift_ThrowsDomainValidationException()
@@ -586,7 +580,6 @@ public class CashShiftServiceTests
         Assert.Equal("No hay turno de caja abierto", ex.Message);
     }
 
-    // ── ApproveAsync ────────────────────────────────────────────────
 
     private static CashShift BuildClosedPendingShift(Guid cashierId, decimal openingBalance = 100m)
     {
@@ -775,7 +768,6 @@ public class CashShiftServiceTests
         Assert.Equal("Turno no encontrado", ex.Message);
     }
 
-    // ── AdjustAsync ─────────────────────────────────────────────────
 
     [Fact]
     public async Task Adjust_SobranteToFaltante_AddsInverseAndNewAdjustmentTransactions()
@@ -991,7 +983,6 @@ public class CashShiftServiceTests
         Assert.Equal("Turno no encontrado", ex.Message);
     }
 
-    // ── GetShiftsAsync ──────────────────────────────────────────────
 
     [Fact]
     public async Task GetShifts_WithPageZero_ClampsToPageOne()
@@ -1063,11 +1054,6 @@ public class CashShiftServiceTests
         Assert.Equal("Ana", result.Items[0].CashierName);
     }
 
-    // Store-local day bounds (task storelocal-bounds-siblings): the shift
-    // history applies the same convention as the sales-history date filter —
-    // with a configured store timezone the picked Desde/Hasta dates are
-    // store-local wall clock, and the repository receives the resolved UTC
-    // instants (the repository owns no day semantics).
     [Fact]
     public async Task GetShifts_WithStoreTimezone_PassesStoreLocalDayInstantsToRepository()
     {
@@ -1079,14 +1065,12 @@ public class CashShiftServiceTests
             .ReturnsAsync(new StoreSettingsDto
             {
                 StoreId = storeId,
-                Timezone = "America/Argentina/Buenos_Aires", // fixed UTC-3, no DST
+                Timezone = "America/Argentina/Buenos_Aires",
             });
         cashShiftRepository
             .Setup(r => r.GetShiftsByStoreAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
 
-        // 2026-03-05 as a date-picker value is the store-local day: its bounds
-        // are 03:00 UTC (00:00 local) through 2026-03-06 03:00 UTC.
         await service.GetShiftsAsync(storeId, new ShiftQueryParameters
         {
             From = new DateTime(2026, 3, 5),
@@ -1137,7 +1121,6 @@ public class CashShiftServiceTests
             Times.Once);
     }
 
-    // ── GetPendingReconciliationAsync ───────────────────────────────
 
     [Fact]
     public async Task GetPendingReconciliation_ReturnsOnlyClosedPendingShiftsOfStore()

@@ -8,10 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing.Constancia;
 
-/// <summary>
-/// Reviewer M1 / Legal item 3: within 24h, re-poll Unknown ACS operations (no re-send)
-/// and retry Failed / no-email acuse sends under a new idempotency key (Architect H8).
-/// </summary>
 public interface IEmailAcuseReconcileTracker
 {
     Task<int> SweepAsync(CancellationToken cancellationToken = default);
@@ -112,7 +108,6 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
             }
         }
 
-        // Reviewer N2 / optional QA: Unknown with no operation id → mark Failed so retry path picks them up.
         var stranded = await _sends.ListUnknownWithoutOperationIdAsync(
             EmailConstanciaDelivery.MessageType, notBefore, take: 100, cancellationToken)
             .ConfigureAwait(false);
@@ -127,8 +122,7 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
             }
         }
 
-        // Security P3 / Reviewer L-b: alert once per window slice [now-48h, now-24h) — no forever re-alert.
-        var staleFloor = notBefore - EmailConstanciaDelivery.RetryWindow; // now-48h
+        var staleFloor = notBefore - EmailConstanciaDelivery.RetryWindow;
         var staleUnknown = await _sends.ListStaleUnknownWithOperationIdAsync(
             EmailConstanciaDelivery.MessageType,
             olderThanUtc: notBefore,
@@ -159,9 +153,8 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
             if (!AcuseEmailTemplates.TryParseTramiteId(record.IdempotencyKey, out var tramiteKey))
                 continue;
             if (!retriedTramites.Add(tramiteKey))
-                continue; // one retry attempt per tramite per sweep
+                continue;
 
-            // Reviewer L-n1: Failed-retry under RunAs(store), matching Unknown loop / ADR-0008.
             using (_tenant.RunAs(record.StoreId, "email-acuse-24h-retry-store"))
             {
                 var constancia = await FindConstanciaForKeyAsync(record.IdempotencyKey, cancellationToken)
@@ -174,8 +167,6 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
                         .ConfigureAwait(false))
                     continue;
 
-                // DeliverAsync derives a new …:retry-{n} key (Architect H8).
-                // QA Low: concurrent sweeps racing the same retry must not abort the sweep.
                 try
                 {
                     await _delivery.DeliverAsync(constancia, cancellationToken).ConfigureAwait(false);

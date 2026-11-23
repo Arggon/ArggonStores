@@ -2,11 +2,6 @@ using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Restricted fiscal archive copy of a <see cref="StoreSubscriptionEvent"/>
-/// needed for the billing audit trail (#1003a). Append-only source stays soft-closed
-/// in OLTP (never hard-DELETE). Not <c>ITenantScoped</c>.
-/// </summary>
 public sealed class FiscalArchiveBillingEvent
 {
     private FiscalArchiveBillingEvent()

@@ -57,9 +57,6 @@ else
         return result;
     }
 
-    // User-action handler awaiting the gated mutation (OpenSpec 227 sweep, task 6.1):
-    // the EventCallback awaits this Task so rapid item clicks serialize on the cart gate
-    // instead of racing as dropped fire-and-forget tasks.
     private async Task HandleItemClick(int index, CartItem item)
     {
         if (item.UnitType == "Weight")

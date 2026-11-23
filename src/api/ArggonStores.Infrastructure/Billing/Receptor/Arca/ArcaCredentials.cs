@@ -9,32 +9,17 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Receptor.Arca;
 
-/// <summary>
-/// Builds the WSAA <c>loginTicketRequest</c> (TRA). Times are server UTC (design-771 §2); the
-/// 2-minute generation skew and 10-minute validity are the ARCA examples' shape and are
-/// <b>[UNVERIFIED] against homologación</b> until the authorized smoke runs.
-/// </summary>
 public static class ArcaTraBuilder
 {
     public const string TraVersion = "1.0";
 
-    /// <summary>Backdates generationTime slightly so clock skew between us and ARCA cannot reject it.</summary>
     public static readonly TimeSpan GenerationSkew = TimeSpan.FromMinutes(2);
 
-    /// <summary>TRA validity; ARCA only needs it to bridge the login call.</summary>
     public static readonly TimeSpan Validity = TimeSpan.FromMinutes(10);
 
-    /// <summary>
-    /// Numeric uniqueId. The WSAA TRA schema defines it as an <b>unsigned 32-bit integer</b>
-    /// (<c>xs:unsignedInt</c>), so it must stay within 0..4294967295 — a random 31-bit value keeps
-    /// it schema-valid while <c>generationTime</c> provides the time dimension for uniqueness.
-    /// Sending a larger number is rejected as <c>ns1:xml.bad</c> ("no se ha podido interpretar el
-    /// XML contra el SCHEMA").
-    /// </summary>
     public static string NewUniqueId(TimeProvider _) =>
         RandomNumberGenerator.GetInt32(1, int.MaxValue).ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>Deterministic TRA XML for a given time/uniqueId (tests call this directly).</summary>
     public static string Build(DateTimeOffset now, string serviceName, string uniqueId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
@@ -58,17 +43,6 @@ public static class ArcaTraBuilder
     private static string Escape(string value) => System.Security.SecurityElement.Escape(value) ?? string.Empty;
 }
 
-/// <summary>
-/// Loads and validates the X.509 certificate/private key for TRA signing. Certificate material is
-/// configuration (Key Vault secret reference or mounted path), never committed and never logged;
-/// messages only say what is wrong, not which secret or CUIT value was used.
-/// <para>
-/// <b>Holder binding is mandatory</b> (Security M1; ADR-0009 §5B.1 / design-771): the certificate
-/// subject must expose a CUIT and it must equal the configured CUIT, re-checked on <b>every</b>
-/// <see cref="GetCertificate"/> call. A different CUIT or an unparseable subject refuses the login —
-/// there is no warning-and-proceed path.
-/// </para>
-/// </summary>
 public sealed class ArcaCertificateProvider : IDisposable
 {
     private readonly IOptionsMonitor<ArcaReceptorOptions> _options;
@@ -84,10 +58,6 @@ public sealed class ArcaCertificateProvider : IDisposable
         _logger = logger;
     }
 
-    /// <summary>
-    /// Loads (once) the configured certificate with a usable private key and enforces the
-    /// cert-CUIT binding on every call, so a config/CUIT change can never reuse a mismatched cert.
-    /// </summary>
     public X509Certificate2 GetCertificate()
     {
         lock (_gate)
@@ -98,11 +68,6 @@ public sealed class ArcaCertificateProvider : IDisposable
         }
     }
 
-    /// <summary>
-    /// Security M1 / ADR-0009 §5B.1 / design-771: configured CUIT must equal the certificate's
-    /// subject CUIT before every login. Unparseable subject or mismatch ⇒ fail closed. Messages
-    /// never echo either CUIT.
-    /// </summary>
     private static void EnsureCuitBinding(X509Certificate2 certificate, ArcaReceptorOptions options)
     {
         var expected = ArcaReceptorOptions.NormalizeCuit(options.Cuit);
@@ -191,7 +156,6 @@ public sealed class ArcaCertificateProvider : IDisposable
             throw new ArcaConfigurationException("The ARCA certificate has no usable private key.");
         }
 
-        // The holder binding is enforced by EnsureCuitBinding on every GetCertificate() call.
         _logger.LogInformation(
             "ARCA certificate loaded; the holder CUIT binding is enforced before every login");
         return certificate;
@@ -210,7 +174,6 @@ public sealed class ArcaCertificateProvider : IDisposable
             throw new ArcaConfigurationException("The configured ARCA private key file was not found.");
 
         using var pem = X509Certificate2.CreateFromPemFile(certificatePath, keyPath);
-        // Re-import so the returned certificate owns an ephemeral key handle for the process lifetime.
         return X509CertificateLoader.LoadPkcs12(
             pem.Export(X509ContentType.Pkcs12),
             null,
@@ -231,12 +194,6 @@ public sealed class ArcaCertificateProvider : IDisposable
     }
 }
 
-/// <summary>
-/// Extracts the holder CUIT from a certificate subject. ARCA-issued certificates carry
-/// <c>SERIALNUMBER=CUIT &lt;11 digits&gt;</c> (verified for the homologación certificate; the runbook
-/// records the shape without the number). Returns null when no CUIT is present (never guesses a
-/// number); the provider then refuses the login.
-/// </summary>
 internal static partial class ArcaCuit
 {
     [GeneratedRegex(@"(?i)CUIT[^0-9]{0,4}(\d{11})", RegexOptions.CultureInvariant)]
@@ -249,10 +206,6 @@ internal static partial class ArcaCuit
     }
 }
 
-/// <summary>
-/// Signs the TRA as CMS/PKCS#7 SignedData for WSAA (<c>loginCms</c>). Keeps Token/Sign out of
-/// logs: the base64 signature is never logged, persisted or returned outside the login call.
-/// </summary>
 public sealed class ArcaCmsSigner
 {
     public const string Sha256Oid = "2.16.840.1.101.3.4.2.1";
@@ -262,7 +215,6 @@ public sealed class ArcaCmsSigner
 
     public ArcaCmsSigner(ArcaCertificateProvider certificates) => _certificates = certificates;
 
-    /// <summary>Base64 CMS over the UTF-8 TRA bytes, certificate included, digest from options.</summary>
     public string Sign(string traXml, string digest) =>
         SignCore(_certificates.GetCertificate(), traXml, digest);
 

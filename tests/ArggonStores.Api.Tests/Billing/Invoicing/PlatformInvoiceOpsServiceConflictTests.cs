@@ -11,12 +11,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-/// <summary>
-/// #1266 ops resolution: when the compare-and-swap loses (a stale park code or a hook that moved
-/// state between the read and the write), <see cref="PlatformInvoiceOpsService"/> fails with
-/// <c>LOST_COMPARE_AND_SWAP</c> and writes **no** <c>PlatformAudits</c> row / no save. The API-level
-/// refusals cover the pre-checks; this covers the post-read race window.
-/// </summary>
 public class PlatformInvoiceOpsServiceConflictTests
 {
     private static readonly Guid StoreId = Guid.Parse("a1266201-0000-4000-8000-000000000001");
@@ -62,7 +56,6 @@ public class PlatformInvoiceOpsServiceConflictTests
     [Fact]
     public async Task Close_WhenCasWins_WritesExactlyOneAuditRow()
     {
-        // Control for the two lost-CAS tests: the same harness succeeds when the CAS reports a win.
         var harness = NewHarness(casResult: true);
         var request = new CloseParkedInvoiceHookRequest
         {

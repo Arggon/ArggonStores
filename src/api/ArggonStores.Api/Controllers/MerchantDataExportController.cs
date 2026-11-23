@@ -8,11 +8,6 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace ArggonStores.Api.Controllers;
 
-/// <summary>
-/// Merchant operational data export (Terms / DPA A.8). Scoped to the JWT StoreId only.
-/// Available in every subscription state when CanExport is true (Active, ReadOnly,
-/// Suspended, Cancelled / baja). Manager-only.
-/// </summary>
 [ApiController]
 [Route("api/export")]
 [Authorize(Roles = "Manager")]
@@ -32,12 +27,10 @@ public sealed class MerchantDataExportController : ControllerBase
         _logger = logger;
     }
 
-    /// <summary>GET /api/export/merchant?format=json|csv — store-scoped dump for the caller.</summary>
     [HttpGet("merchant")]
     [Produces("application/json", "text/csv")]
     public async Task<IActionResult> Export([FromQuery] string? format, CancellationToken cancellationToken)
     {
-        // Fail closed: StoreId only from the authenticated principal — never from a route/query param.
         if (User.GetStoreId() is not { } storeId)
             return Forbid();
 

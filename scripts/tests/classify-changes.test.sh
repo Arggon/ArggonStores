@@ -1,31 +1,31 @@
 #!/usr/bin/env bash
-# Behaviour tests for scripts/ci/classify-changes.sh, the path classifier of the
-# `changes` job (task-ci-skip-tests-on-tracker-only-prs). Hermetic: bash + grep,
-# no git or network. Run from anywhere:
-#   scripts/tests/classify-changes.test.sh       # optional arg: repo root
-#
-# The regression it pins: with `printf | grep -q` under pipefail, a large code
-# diff got tests=false (SIGPIPE), so ci/e2e went green without building.
-# Deliberately no `set -e`: a battery that aborts halfway hides how far it got.
+
+
+
+
+
+
+
+
 set -uo pipefail
 
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 classify="$root/scripts/ci/classify-changes.sh"
 pass=0; fail=0
 
-# expect NAME REASON EXPECTED(web,gate,tests) [PR_SHA HEAD_PARENTS] < paths
-# Defaults model a real PR build: HEAD = refs/pull/N/merge, HEAD^2 = the PR head.
+
+
 BASE=1111111111111111111111111111111111111111
 PRH=2222222222222222222222222222222222222222
 OTHER=3333333333333333333333333333333333333333
 expect() {
   local name="$1" reason="$2" want="$3" sha="${4-$PRH}" parents="${5-$BASE $PRH}" got
-  # `expect` pins web/gate/tests; the format line is asserted by expect_format below.
+
   got="$(bash "$classify" "$reason" "$sha" "$parents" | sed '/^format=/d' | tr '\n' ' ' | sed 's/ $//')"
   if [ "$got" = "$want" ]; then pass=$((pass + 1)); echo "ok   $name"
   else fail=$((fail + 1)); echo "FAIL $name: want '$want', got '$got'"; fi
 }
-# expect_format NAME REASON EXPECTED [PR_SHA HEAD_PARENTS] < paths
+
 expect_format() {
   local name="$1" reason="$2" want="$3" sha="${4-$PRH}" parents="${5-$BASE $PRH}" got
   got="$(bash "$classify" "$reason" "$sha" "$parents" | sed -n 's/^format=//p')"
@@ -61,7 +61,7 @@ expect "scripts/ci change runs harness"           $R "web=false gate=true tests=
 expect "manual build of a board-only change"      Manual "web=false gate=false tests=true" < <(board 3)
 expect "master push of a board-only change"       IndividualCI "web=false gate=false tests=true" < <(board 3)
 
-# Merge-commit guard (#688): tracker-only paths skip tests only on the PR's merge commit.
+
 expect "guard: HEAD is the PR head (1 parent)"    $R "web=false gate=false tests=true" "$PRH" "$BASE" < <(board 3)
 expect "guard: HEAD^2 is not the PR head"         $R "web=false gate=false tests=true" "$PRH" "$BASE $OTHER" < <(board 3)
 expect "guard: PR head is HEAD^1, not HEAD^2"     $R "web=false gate=false tests=true" "$PRH" "$PRH $BASE" < <(board 3)
@@ -72,7 +72,7 @@ expect "guard: no parents given"                  $R "web=false gate=false tests
 expect "guard: old 1-arg call fails closed"       $R "web=false gate=false tests=true" "" "" < <(board 3)
 expect "guard: web/gate unaffected"               $R "web=true gate=true tests=true" "$PRH" "$BASE" < <(echo azure-pipelines.yml)
 
-# Format gate (task-ci-trim-fixed-ci-overhead): only C#/build-config paths can drift.
+
 expect_format "format: code change needs the gate"      $R true  < <(code 1)
 expect_format "format: scripts-only PR skips the gate"  $R false < <(echo scripts/ci/classify-changes.sh)
 expect_format "format: docs-only PR skips the gate"     $R false < <(echo docs/readme.md)

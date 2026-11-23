@@ -468,7 +468,6 @@ public class RequestSelfServiceCancelHandlerTests
         sub.LinkMpPreapproval("preapproval-sandbox-1", now.AddDays(-9));
 
         var fakeMp = new ArggonStores.Tests.Billing.Sandbox.FakePlatformMercadoPagoClient();
-        // No seed → GET null (404 recovery after prior MP cancel).
 
         SubscriptionCancellationRequest? saved = null;
         var cancelRepo = new Mock<ISubscriptionCancellationRequestRepository>(MockBehavior.Strict);
@@ -524,7 +523,6 @@ public class RequestSelfServiceCancelHandlerTests
     [Fact]
     public async Task Handle_MpGetInvalidNullSnapshot_KeepsPending_NoFinalize()
     {
-        // #1264: Invalid (null/malformed snapshot) must not finalize — MP may still charge.
         var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
         var time = new FakeTime(now);
         var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
@@ -706,7 +704,6 @@ public class RequestSelfServiceCancelHandlerTests
     [Fact]
     public async Task Handle_MpAlreadyCancelledIdMismatch_DoesNotFinalize()
     {
-        // Id bind runs before the cancelled-status shortcut; a cancelled remote with the wrong id must not finalize.
         var now = DateTime.Parse("2026-11-03T12:00:00Z").ToUniversalTime();
         var time = new FakeTime(now);
         var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-10), SubscriptionPlan.SeedIds.B0);
@@ -838,7 +835,6 @@ public class RequestSelfServiceCancelHandlerTests
                 calls++;
                 if (calls >= 2)
                 {
-                    // Phase 3: already cancelled for a different reason → DomainValidationException.
                     SetSubscriptionProp(sub, nameof(StoreSubscription.Status), SubscriptionStatus.Cancelled);
                     SetSubscriptionProp(sub, nameof(StoreSubscription.CancelReason), SubscriptionCancelReasons.Arrepentimiento);
                     SetSubscriptionProp(sub, nameof(StoreSubscription.CancelledAt), now);
@@ -996,7 +992,6 @@ public class RequestSelfServiceCancelHandlerTests
             "La decisión sobre el reintegro",
             savedConstancia.ContentBody,
             StringComparison.Ordinal);
-        // Baja line uses DecidedAt; table uses EffectiveAt.
         Assert.Contains("03/11/2026 15:45", savedConstancia.ContentBody, StringComparison.Ordinal);
         Assert.Contains("| Trámite efectivizado | 03/11/2026 15:45 (hora Argentina) |", savedConstancia.ContentBody, StringComparison.Ordinal);
         Assert.DoesNotContain("Pendiente de resolución", savedConstancia.ContentBody, StringComparison.Ordinal);

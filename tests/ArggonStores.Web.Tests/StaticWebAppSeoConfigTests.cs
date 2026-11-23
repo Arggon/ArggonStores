@@ -2,13 +2,6 @@ using System.Text.Json;
 
 namespace ArggonStores.Web.Tests;
 
-/// <summary>
-/// task-arggonstores-com-seo-pwa optional hardening: a missing asset must 404
-/// instead of being rewritten to <c>index.html</c> (which returned HTML for
-/// <c>/robots.txt</c>, <c>/icon-512.png</c>, …), and the private app routes must
-/// advertise <c>noindex</c> at the edge. The CSP is covered by
-/// <see cref="StaticWebAppConfigTests"/> / <see cref="PaymentPageScriptIntegrityTests"/>.
-/// </summary>
 public class StaticWebAppSeoConfigTests
 {
     private static JsonElement LoadConfig()

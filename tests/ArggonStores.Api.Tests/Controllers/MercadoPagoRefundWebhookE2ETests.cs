@@ -17,11 +17,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// #823 (QA P1): MercadoPago reports a refund / chargeback as a NEW notification for the
-/// SAME payment id. End to end on real Postgres: signed webhook -> controller -> inbox ->
-/// processor (re-reads the stubbed MP payment truth) -> order service.
-/// </summary>
 public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoRefundWebhookE2ETests>>, IAsyncLifetime
 {
     private const string WebhookSecret = "e2e_refund_webhook_secret";
@@ -84,8 +79,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         Assert.Single(await RestoreMovementsAsync());
         var raisedAt = order.AttentionRaisedAt;
 
-        // A true replay (identical notification) stays deduped: the stored event is not
-        // requeued and nothing changes.
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(refundBody)).StatusCode);
         var stored = await SingleEventAsync();
         Assert.Equal(WebhookEventStatus.Processed, stored.Status);
@@ -128,7 +121,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
 
         var claimed = await SingleEventAsync();
 
-        // A new notification arrives while worker A holds the lease.
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody())).StatusCode);
 
         var flagged = await SingleEventAsync();
@@ -137,7 +129,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         Assert.True(flagged.RequeueRequested);
         Assert.Equal(1, flagged.RequeueCount);
 
-        // Worker B cannot claim while A's lease is valid; a further delivery coalesces.
         using (var scope = _factory.Services.CreateScope())
         {
             var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
@@ -146,7 +137,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
             Assert.Equal(WebhookRequeueResult.Coalesced, await repository.RequeueOnNewDeliveryAsync(another));
         }
 
-        // Worker A finishes: its outcome is saved (lease intact), then the event is Pending again.
         using (var scope = _factory.Services.CreateScope())
         {
             var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
@@ -164,7 +154,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         Assert.NotNull(requeued.NextRetryAt);
         Assert.Equal(EcommerceOrderStatus.Paid, (await LoadAsync()).Order.Status);
 
-        // The requeued event re-reads the MP truth, which is now the refund.
         _truth.Status = "refunded";
         _truth.Refunded = 55m;
         await ExpireCooldownAsync();
@@ -236,7 +225,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         _truth.Refunded = 55m;
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody())).StatusCode);
 
-        // Throttled, not dropped: Pending until the capped interval has passed.
         var throttled = await SingleEventAsync();
         Assert.Equal(WebhookEventStatus.Pending, throttled.Status);
         Assert.Equal(Defaults.MaxRequeuesPerEvent, throttled.RequeueCount);
@@ -254,7 +242,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         Assert.Equal(0, processed.RequeueCount);
         Assert.NotEqual(atCap.LastProviderState, processed.LastProviderState);
 
-        // A chargeback after that is processed at the normal pace again.
         await DeliverAndDrainAsync("charged_back", 55m);
         Assert.Equal(OrderAttentionReason.ChargedBack, (await LoadAsync()).Order.AttentionReason);
     }
@@ -414,9 +401,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
     [Fact]
     public async Task RefundAfterApprovalEventDeadLettered_DoesNotReviveIt_UntilManualRequeue()
     {
-        // #864: the approval's inbox event is dead-lettered (Failed). A later refund
-        // notification for the same payment id leaves it Failed and the order unchanged;
-        // only the operator's manual requeue (runbook) processes it.
         await DeliverAndDrainAsync("approved", 0m, "payment.created");
         Assert.Equal(EcommerceOrderStatus.Paid, (await LoadAsync()).Order.Status);
         await using (var context = _fixture.CreateContext())
@@ -442,8 +426,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         Assert.Equal(99m, await StockAsync());
         Assert.Empty(await RestoreMovementsAsync());
 
-        // Manual requeue (what POST api/webhooks/events/{id}/requeue does): the event
-        // re-reads the MP truth and the refund is applied once.
         using (var scope = _factory.Services.CreateScope())
         {
             var repository = scope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
@@ -491,8 +473,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         return body;
     }
 
-    // The hosted worker also runs in the test host; drain cooperatively until no event
-    // is Pending or Processing.
     private async Task DrainAsync()
     {
         var deadline = DateTime.UtcNow.AddSeconds(30);
@@ -505,7 +485,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
                 var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
                 foreach (var claimed in await repository.ClaimPendingAsync(10, DateTime.UtcNow, TimeSpan.FromMinutes(5)))
                 {
-                    // Mirror WebhookEventProcessingService: RunAs(event.StoreId) around ProcessAsync.
                     if (claimed.StoreId is Guid storeId)
                     {
                         using (tenant.RunAs(storeId, "test-webhook-process-event"))
@@ -542,7 +521,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
             .ExecuteUpdateAsync(s => s.SetProperty(e => e.RequeueCount, count));
     }
 
-    // N deliveries for the same payment, each on its own scope and connection, released together.
     private async Task<WebhookRequeueResult[]> ParallelRequeueAsync(int count)
     {
         var stored = await SingleEventAsync();
@@ -560,8 +538,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         return await Task.WhenAll(tasks);
     }
 
-    // #845: a Processed event is only requeued after the cooldown; age the stored row
-    // instead of waiting for it.
     private async Task ExpireCooldownAsync()
     {
         var aged = DateTime.UtcNow.Subtract(Defaults.CappedInterval).AddSeconds(-5);
@@ -579,7 +555,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
         return $"{{\"id\":{id},\"topic\":\"payment\",\"action\":\"{action}\",\"data\":{{\"id\":\"{PaymentId}\"}}}}";
     }
 
-    // #914: a stream of unknown length is sent chunked, with no Content-Length header.
     private static HttpContent ChunkedContent(string body)
     {
         var content = new StreamContent(new UnseekableStream(Encoding.UTF8.GetBytes(body)));
@@ -643,7 +618,6 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
 
     private async Task SeedAsync()
     {
-        // Seed via options-only context; HTTP act uses ProductionTenantTestFactory (fail-closed).
         var now = DateTime.UtcNow;
         await using var context = _fixture.CreateContext();
         using var scope = _factory.Services.CreateScope();

@@ -4,12 +4,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Buyer arrepentimiento / withdrawal request for a paid storefront order
-/// (design-buyer-withdrawal-flow, Disp. 954/2025 arts. 1-5, Ley 24.240 art. 34).
-/// The platform records and acknowledges the request and escalates when overdue; the
-/// Merchant executes the cancellation/refund in its own Mercado Pago account.
-/// </summary>
 public class OrderWithdrawalRequest : ITenantScoped
 {
     public OrderWithdrawalRequest()
@@ -114,7 +108,6 @@ public class OrderWithdrawalRequest : ITenantScoped
         UpdatedAt = now;
     }
 
-    /// <summary>Refund confirmed (MP webhook reconciliation or merchant attestation).</summary>
     public void Complete(decimal refundedAmount, DateTime now)
     {
         if (refundedAmount < 0)

@@ -1,14 +1,7 @@
 namespace ArggonStores.Application.Email;
 
-/// <summary>
-/// Masks email addresses for logs and constancia delivery lines (no free-text PII).
-/// </summary>
 public static class EmailAddressMasking
 {
-    /// <summary>
-    /// Masks an email as <c>{first}***@{first}***{rest-of-domain}</c>, e.g.
-    /// <c>john@domain.com</c> → <c>j***@d***.com</c>.
-    /// </summary>
     public static string Mask(string? email)
     {
         if (string.IsNullOrWhiteSpace(email))

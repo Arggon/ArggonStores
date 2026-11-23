@@ -32,8 +32,6 @@ public class ApiClientTest
             .AddSingleton<IAuthState>(_authState)
             .BuildServiceProvider();
         _navigation = new TestNavigationManager();
-        // Real TokenManager over the same mock handler: refresh requests hit
-        // /api/auth/refresh, ApiClient requests hit everything else.
         var tokenManager = new TokenManager(_httpClient, _serviceProvider, _jsonOptions, new FakeCrossTabLock());
         _apiClient = new ApiClient(_httpClient, _jsonOptions, _authState, _navigation, tokenManager);
         _testUser = new UserDto { Id = Guid.NewGuid(), Username = "test", FullName = "Test User", Role = "Admin" };
@@ -57,9 +55,6 @@ public class ApiClientTest
         Assert.Equal(statusCode, ex.StatusCode);
     }
 
-    // issue #693: GET /api/cash/current-shift answers 204 No Content when no
-    // shift is open; the client must read that as a successful null result
-    // (no ApiException, so the query cache reports IsError=false, Data=null).
     [Fact]
     public async Task GetAsync_204NoContent_ReturnsNull_DoesNotThrow()
     {
@@ -190,10 +185,6 @@ public class ApiClientTest
     [Fact]
     public async Task AuthenticatedGetAsync_401_RepairsWithPersistedRefreshTokenHead()
     {
-        // bug-pos-multitab-token-cascade: another tab rotated pos_refresh_token, so
-        // the in-memory copy is stale. The 401 repair must post the persisted head;
-        // replaying the in-memory token would trip server reuse detection and log
-        // out every tab/device.
         var refreshJson = MakeRefreshJson("new-access", "new-refresh");
 
         _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.Unauthorized));
@@ -266,8 +257,6 @@ public class ApiClientTest
         Assert.Equal("second", second["data"]?.ToString());
         Assert.Equal("new-access", _authState.AccessToken);
 
-        // Exactly one refresh call; the follow-up request goes out with the
-        // rotated access token and is not intercepted again.
         var refreshCalls = _handler.Requests.Count(r =>
             r.RequestUri?.PathAndQuery == "/api/auth/refresh");
         Assert.Equal(1, refreshCalls);
@@ -323,10 +312,6 @@ public class ApiClientTest
     [Fact]
     public async Task ApiException_PlainTextBody_SetsMessageFromBodyNotReasonPhrase()
     {
-        // The POS sale endpoint returns the domain message as a plain-text body
-        // (`BadRequest(ex.Message)`), so the client must surface it instead of the
-        // HTTP reason phrase ("Bad Request") — otherwise the cashier only sees a
-        // generic error (bug-pos-scan-out-of-stock-silent-add).
         const string body = "Insufficient stock for product Apple Juice 1L.";
         _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.BadRequest)
         {
@@ -612,7 +597,6 @@ public class ApiClientTest
 
         public List<HttpRequestMessage> Requests { get; } = new();
 
-        /// <summary>Serialized request bodies, captured while the handler owns the request.</summary>
         public List<string?> RequestBodies { get; } = new();
 
         public int ResponseCount => _responses.Count;
@@ -643,8 +627,6 @@ public class ApiClientTest
         public bool IsManager => User?.Role == "Manager";
         public int LogoutCount { get; private set; }
 
-        /// <summary>Persisted head override: set to model another tab rotating
-        /// <c>pos_refresh_token</c> without this tab's in-memory copy noticing.</summary>
         public string? PersistedRefreshTokenHead { get; set; }
 
         void IAuthStateTokenMutator.SetTokens(string? accessToken, string? refreshToken)

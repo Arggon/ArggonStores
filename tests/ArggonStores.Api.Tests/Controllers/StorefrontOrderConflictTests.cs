@@ -16,16 +16,6 @@ using ArggonStores.Infrastructure.Tenancy;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// HTTP contract of the storefront order path's cart concurrency handling
-/// (bug-storefront-order-post-500-races-cart-upsert-xmin-delete): the service
-/// absorbs one conflict with a re-read retry (pinned at the seam in
-/// OrderServiceUnitTests); when the retry budget is exhausted it raises the
-/// typed CartConcurrencyException, which this controller must map to
-/// 409 Conflict with a recoverable review-your-cart message — never a 500.
-/// The retry/re-read behavior itself is owned by the service; here only the
-/// exception-to-status mapping is under test, so IOrderService is mocked.
-/// </summary>
 public class StorefrontOrderConflictTests
 {
     private const string Subdomain = "conflictstore";

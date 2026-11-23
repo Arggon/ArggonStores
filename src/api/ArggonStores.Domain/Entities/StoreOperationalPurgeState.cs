@@ -4,13 +4,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Per-store operational purge episode (#1003a/#1003b). Platform-owned workflow row that
-/// carries <see cref="StoreId"/> and is <see cref="ITenantScoped"/> so 1003b work
-/// under <c>RunAs(storeId)</c> sees only that store's state (ADR-0008). Candidate
-/// creation from a platform sweep must <c>RunAs(storeId)</c> before insert/update.
-/// Legal hold that blocks purge lives on <see cref="Store"/> (SoT), not here.
-/// </summary>
 public sealed class StoreOperationalPurgeState : ITenantScoped
 {
     private StoreOperationalPurgeState()
@@ -23,11 +16,9 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
     public DateTime? ExportCompletedAt { get; private set; }
     public OperationalPurgeStatus Status { get; private set; }
     public string? LastCompletedStep { get; private set; }
-    /// <summary>jsonb map of table → counts/checksums at last successful step.</summary>
     public string? CountsJson { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
-    /// <summary>Authorization row consumed for this episode (Security P2-1 resume).</summary>
     public Guid? ConsumedAuthorizationId { get; private set; }
 
     public static StoreOperationalPurgeState CreatePending(
@@ -61,23 +52,12 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
         Touch(utcNow);
     }
 
-    /// <summary>
-    /// True when <paramref name="suspendedSinceUtc"/> matches this row's episode
-    /// (<see cref="SuspendedAt"/>). Used to fail closed across reactivation.
-    /// </summary>
     public bool IsSameEpisode(DateTime suspendedSinceUtc)
     {
         var episode = DateTime.SpecifyKind(suspendedSinceUtc, DateTimeKind.Utc);
         return SuspendedAt == episode;
     }
 
-    /// <summary>
-    /// Re-arms the row for a new suspension episode (reactivate → resuspend).
-    /// Clears <see cref="ExportCompletedAt"/> so a prior-episode export cannot unlock purge.
-    /// Does not apply to an already-<see cref="OperationalPurgeStatus.Purged"/> row.
-    /// Persistence after #1143 is DEFINER-only (<c>purge_state_mark_export_completed</c> /
-    /// <c>purge_state_transition</c>); an EF <c>SaveChanges</c> must not write episode/export columns.
-    /// </summary>
     public void RearmForNewEpisode(DateTime suspendedAtUtc, DateTime purgeEligibleAtUtc, DateTime utcNow)
     {
         if (Status == OperationalPurgeStatus.Purged)
@@ -95,12 +75,6 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
         Touch(utcNow);
     }
 
-    /// <summary>
-    /// Records the first successful merchant export for this episode (Legal Q7 / #1023).
-    /// Idempotent: later calls keep the original <see cref="ExportCompletedAt"/>.
-    /// Persistence after #1143 is DEFINER-only (<c>purge_state_mark_export_completed</c>);
-    /// EF must not emit <see cref="ExportCompletedAt"/> on update (<c>AfterSaveBehavior.Ignore</c>).
-    /// </summary>
     public void MarkExportCompleted(DateTime completedAtUtc, DateTime utcNow)
     {
         if (ExportCompletedAt is not null)

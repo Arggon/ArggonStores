@@ -22,17 +22,11 @@
     private string SafeBajaHref => AllowlistedOrDefault(BajaHref, DefaultBajaHref);
     private string SafeArrepHref => AllowlistedOrDefault(ArrepHref, DefaultArrepHref);
 
-    /// <summary>
-    /// Strict allowlist of known internal baja/arrepentimiento defaults only.
-    /// Rejects scheme, protocol-relative, encoded separators, whitespace, and any
-    /// path that is not an exact known default (Security P2 on #1020).
-    /// </summary>
     internal static string AllowlistedOrDefault(string? value, string fallback)
     {
         if (string.IsNullOrWhiteSpace(value))
             return fallback;
 
-        // Exact match only — no trim-then-accept of lookalikes with tabs/newlines.
         if (value == DefaultBajaHref || value == DefaultArrepHref)
             return value;
 

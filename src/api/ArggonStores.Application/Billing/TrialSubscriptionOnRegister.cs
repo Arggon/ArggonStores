@@ -28,7 +28,6 @@ public sealed class TrialSubscriptionOnRegister : ITrialSubscriptionOnRegister
         if (!_options.SubscriptionsEnabled)
             return;
 
-        // StoreSubscriptions is ITenantScoped; anonymous Register has no middleware tenant.
         using (_tenantContext.RunAs(storeId, "trial-on-register"))
         {
             var existing = await _subscriptions.GetByStoreIdAsync(storeId, cancellationToken);

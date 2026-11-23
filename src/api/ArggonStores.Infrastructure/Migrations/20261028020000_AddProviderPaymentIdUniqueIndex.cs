@@ -4,36 +4,14 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #782: build <c>UX_PaymentTransactions_Provider_ProviderPaymentId</c> CONCURRENTLY in
-    /// its own migration so fresh environments (dev, e2e, rebuilt databases) converge without
-    /// running the backfill-payment-ids job. The SQL is frozen as literals (same pattern as
-    /// AddAttentionAndRestoreIndexes): editing PaymentIdIndexes later must not change what
-    /// this already-applied migration means. PaymentIdIndexes mirrors it for the job and the
-    /// health check.
-    /// Prod gate: only apply after the prod payment-id backfill has run, <c>/health</c>
-    /// reports <c>payment_indexes</c> Healthy, and Gonzalo signs off.
-    /// Up order (Reviewer medium on #985): take session advisory lock 7590001 and the
-    /// in-progress CREATE guard first, then the duplicate pre-check, then rename/drop INVALID
-    /// leftovers and CREATE UNIQUE INDEX CONCURRENTLY. That serializes against the backfill
-    /// job so a concurrent writer cannot insert a duplicate between the check and CREATE and
-    /// leave an INVALID unique index. CONCURRENTLY cannot run inside a transaction, so each
-    /// step uses suppressTransaction; unlock is best-effort at the end (and before a
-    /// duplicate RAISE). If a mid-step throws, the session-scoped lock is released when the
-    /// connection closes (#786 pattern).
-    /// </summary>
     public partial class AddProviderPaymentIdUniqueIndex : Migration
     {
         private const string IndexName = "UX_PaymentTransactions_Provider_ProviderPaymentId";
 
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // #786 L11: 5s bounds the advisory lock, rename and drops; reset to 0 before CREATE.
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
 
-            // Session advisory lock shared with backfill-payment-ids (PaymentIdIndexes.AdvisoryLockKey).
-            // Taken before the duplicate check so the check+CREATE window is serialized.
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -62,7 +40,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """,
                 suppressTransaction: true);
 
-            // Under the lock: fail before CREATE UNIQUE INDEX if duplicates would make it INVALID.
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -103,7 +80,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """,
                 suppressTransaction: true);
 
-            // Only INVALID leftovers are renamed + dropped; a valid copy is kept.
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -149,12 +125,10 @@ namespace ArggonStores.Infrastructure.Migrations
                 """,
                 suppressTransaction: true);
 
-            // Best-effort unlock (session release if a prior step threw and skipped this).
             migrationBuilder.Sql("SELECT pg_advisory_unlock(7590001);", suppressTransaction: true);
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql(

@@ -9,8 +9,6 @@
             {
                 <span class="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant font-headline text-lg pointer-events-none select-none">@Prefix</span>
             }
-            @* issue #692: the floating label names the field via for/id. A
-               caller-supplied id (splatted) wins so existing hooks keep working. *@
             <input type="@Type"
                    id="@InputId"
                    class="@GetClasses() peer floating-input"
@@ -74,39 +72,18 @@
     [Parameter] public string Type { get; set; } = "text";
     [Parameter] public string? Value { get; set; }
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
-    /// <summary>
-    /// Key-down handler wired to the rendered <c>&lt;input&gt;</c>. Callers must
-    /// use this parameter instead of splatting an <c>onkeydown</c> attribute,
-    /// which the splat denylist blocks (issue #18, same contract as #299).
-    /// </summary>
     [Parameter] public EventCallback<KeyboardEventArgs> OnKeyDown { get; set; }
     [Parameter] public bool Disabled { get; set; }
-    /// <summary>
-    /// Marks the field as required: renders a visible error-colored asterisk next
-    /// to the floating label and sets <c>aria-required="true"</c> on the input.
-    /// Purely presentational — validation stays the caller's job.
-    /// </summary>
     [Parameter] public bool Required { get; set; }
-    /// <summary>
-    /// Optional helper text rendered under the field with the stable id <see cref="HelpId"/>.
-    /// <c>aria-describedby</c> lists the helper and, when present, the error (SPEC 974 receptor §9).
-    /// Callers must use these instead of splatting a second <c>aria-describedby</c>.
-    /// </summary>
     [Parameter] public string? Help { get; set; }
     [Parameter] public string? HelpId { get; set; }
-    /// <summary>Blur handler wired to the rendered <c>&lt;input&gt;</c> (validate-on-blur forms).</summary>
     [Parameter] public EventCallback OnBlur { get; set; }
 
     [Inject]
     private ILogger<Input> Logger { get; set; } = default!;
 
-    // Names the role="alert" error so the input can point at it via
-    // aria-describedby (unified invalid-input feedback contract,
-    // spec invalid-input-feedback-144) — same convention as the modals' titleId.
     private readonly string errorId = $"input-error-{Guid.NewGuid():N}";
 
-    // issue #692: stable per-instance id linking the floating <label for> to the
-    // <input>; a caller-splatted `id` (case-insensitive) is reused instead.
     private readonly string generatedInputId = $"input-{Guid.NewGuid():N}";
 
     private string InputId =>
@@ -120,10 +97,6 @@
 
     private Dictionary<string, object> GetSplatAttributes()
     {
-        // Filtered out instead of splatted: `class` (merged into GetClasses(),
-        // #265) and `on*` event-handler attributes (#299) via the shared
-        // SplatGuard contract (#18). A splatted `oninput`/`onchange` would
-        // otherwise override the component's own binding.
         return SplatGuard.Filter(AdditionalAttributes, "Input", Logger);
     }
 
@@ -166,8 +139,6 @@
         var baseStyles = "rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body input-spring focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent disabled:bg-surface-container disabled:text-on-surface-variant disabled:opacity-60 disabled:cursor-not-allowed w-full";
         var errorStyles = !string.IsNullOrEmpty(Error) ? "ring-2 ring-error focus:ring-error" : "";
 
-        // Case-insensitive lookup (shared helper), mirroring the `class`
-        // exclusion in GetSplatAttributes() (#265).
         var customClass = SplatGuard.FindClass(AdditionalAttributes) ?? "";
 
         return $"{baseStyles} {errorStyles} {customClass}".Trim();

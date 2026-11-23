@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# ADR-0013 cutover: freeze the API, dump/restore the prod database from the Brazil South server to
-# the Chile Central server, recreate the non-owner app role, compare row counts and run the
-# table-owner gate. Runs INSIDE the deploy job (Azure-hosted: the servers' firewall only allows
-# Azure services and the deploy principal is an Entra admin on both servers).
-#
-# Only for the production window: the variable group must already point at the new server
-# (PG_SERVER / POSTGRES_EXISTING_SERVER) and the operator has started it. On failure the active
-# API revisions are reactivated; on success the API stays frozen and the deploy steps that follow
-# bring it back up on the new database.
+
+
+
+
+
+
+
+
+
 set -euo pipefail
 
 : "${AZURE_RESOURCE_GROUP:?AZURE_RESOURCE_GROUP must be set}"

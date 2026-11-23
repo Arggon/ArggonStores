@@ -82,16 +82,11 @@
 
     protected override void OnInitialized()
     {
-        // bug-issue-59: on a full page load the session restoration (refresh → /me) can
-        // complete after this component initialized with IsAuthenticated still false.
-        // Subscribing to the session change keeps the page from being stuck on
-        // "Cargando pedidos..." forever in that race.
         CustomerSession.OnChange += OnSessionChanged;
     }
 
     protected override async Task OnInitializedAsync()
     {
-        // Guests only ever see the auth gate; do not hit the API on their behalf.
         if (!CustomerSession.IsAuthenticated)
             return;
 
@@ -103,8 +98,6 @@
 
     private void OnSessionChanged()
     {
-        // Single-load guard: the first page is fetched exactly once — either here when
-        // the session becomes ready, or in OnInitializedAsync when it already was.
         if (hasLoadedFirstPage || !CustomerSession.IsAuthenticated)
             return;
 
@@ -138,11 +131,6 @@
         finally
         {
             isLoading = false;
-            // bug-myorders-hard-load-still-stuck-after-session-restore: when the load is
-            // triggered from the session OnChange handler (hard load with late restore),
-            // it runs through InvokeAsync, which does NOT re-render on completion. The
-            // fetch succeeds but the DOM stays on "Cargando pedidos..." forever. An
-            // explicit render clears the loader on every path (success AND error).
             StateHasChanged();
         }
     }

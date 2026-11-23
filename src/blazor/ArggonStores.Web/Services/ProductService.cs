@@ -36,16 +36,12 @@ public class ProductService : IProductService
         RetryCount = 2,
     };
 
-    // Safe to share across calls because QueryOptions properties are init-only
-    // (compiler-enforced immutability) and QueryCacheService only reads them.
     private static readonly QueryOptions ProductOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(2),
         RetryCount = 2,
     };
 
-    // Safe to share across calls because QueryOptions properties are init-only
-    // (compiler-enforced immutability) and QueryCacheService only reads them.
     private static readonly QueryOptions TopSellingOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(5),

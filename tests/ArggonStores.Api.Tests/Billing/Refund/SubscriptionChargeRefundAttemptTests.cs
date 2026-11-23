@@ -24,7 +24,7 @@ public sealed class SubscriptionChargeRefundAttemptTests
         attempt.MarkRequested(now);
         attempt.MarkSucceeded("r1", now);
         Assert.Equal(SubscriptionChargeRefundAttemptStatus.Succeeded, attempt.Status);
-        attempt.MarkSucceeded("r1", now.AddMinutes(1)); // idempotent
+        attempt.MarkSucceeded("r1", now.AddMinutes(1));
         Assert.Equal("r1", attempt.MpRefundId);
     }
 }

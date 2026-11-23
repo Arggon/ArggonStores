@@ -21,8 +21,6 @@ public class EcommerceOrder : ITenantScoped
         Guid id,
         Guid storeId,
         Guid sourceCartId,
-        // Nullable to match the OrderToken property: guest orders are claimed later, so
-        // the ctor legitimately accepts a null token.
         string? orderToken,
         string customerName,
         string customerEmail,
@@ -71,24 +69,12 @@ public class EcommerceOrder : ITenantScoped
 
     public Guid Id { get; private set; }
 
-    /// <summary>
-    /// Store the order belongs to. Required: orders are only created through
-    /// checkout against a subdomain-resolved active store, and every payment,
-    /// receipt, sale and stock flow is store-scoped.
-    /// </summary>
     public Guid StoreId { get; private set; }
     public Guid SourceCartId { get; private set; }
     public string CustomerName { get; private set; } = string.Empty;
     public string CustomerEmail { get; private set; } = string.Empty;
     public string? CustomerPhone { get; private set; }
     public FulfillmentMethod FulfillmentMethod { get; private set; }
-    /// <summary>
-    /// How the customer chose to pay (task-pickup-cash-payment): Card is the
-    /// MercadoPago online flow, Cash is collected at the store counter from the
-    /// POS (Cash is valid for Pickup orders only and carries no MercadoPago
-    /// transaction). Defaults to Card so legacy construction paths (and the DB
-    /// column default) keep the pre-existing online behavior byte-identical.
-    /// </summary>
     public PaymentMethod PaymentMethod { get; private set; } = PaymentMethod.Card;
     public string? ShippingAddressLine1 { get; private set; }
     public string? ShippingAddressLine2 { get; private set; }
@@ -111,37 +97,15 @@ public class EcommerceOrder : ITenantScoped
     public ICollection<EcommerceOrderItem> Items { get; set; } = [];
     public ICollection<PaymentTransaction> PaymentTransactions { get; set; } = [];
 
-    /// <summary>
-    /// True while this order holds a stock reservation (task-storefront-stock-reservation):
-    /// the order's quantities were atomically deducted from StoreInventories when the
-    /// order was placed. The flag is consumed exactly once — by the Paid transition (no
-    /// second deduction) or by a release (cancel, payment failure, expiry) — through
-    /// IOrderRepository.TryConsumeStockReservationAsync, a guarded UPDATE, so concurrent
-    /// consumers can never double-restore or double-deduct. Orders created before this
-    /// change carry false and keep the legacy "deduct on Paid" behavior.
-    /// </summary>
     public bool StockReserved { get; private set; }
 
-    /// <summary>
-    /// Shared needs-attention flag (#759, also used by #749/#758). Only written by
-    /// OrderService under the order's FOR UPDATE row lock.
-    /// </summary>
     public OrderAttentionReason AttentionReason { get; private set; }
     public DateTime? AttentionRaisedAt { get; private set; }
     public DateTime? AttentionResolvedAt { get; private set; }
     public Guid? AttentionResolvedBy { get; private set; }
 
-    /// <summary>
-    /// Set exactly once, by the guarded UPDATE ... WHERE "StockRestoredAt" IS NULL
-    /// (IOrderRepository.TryClaimStockRestoreAsync), when a paid order's stock is restored.
-    /// </summary>
     public DateTime? StockRestoredAt { get; private set; }
 
-    /// <summary>
-    /// Raises <paramref name="reason"/> unless an unresolved, equally or more severe reason
-    /// is already set (PM precedence, #759). Returns true when the stored reason changed.
-    /// A resolved flag is replaced by any new reason.
-    /// </summary>
     public bool RaiseAttention(OrderAttentionReason reason, DateTime now)
     {
         if (reason == OrderAttentionReason.None)
@@ -163,13 +127,8 @@ public class EcommerceOrder : ITenantScoped
         return true;
     }
 
-    /// <summary>True while a reason is raised and no Manager has resolved it (#758).</summary>
     public bool NeedsAttention => AttentionReason != OrderAttentionReason.None && AttentionResolvedAt is null;
 
-    /// <summary>
-    /// A Manager marks the active attention flag as handled (#758). The reason is kept for
-    /// the record; only resolved at/by are set. Returns false when nothing is active.
-    /// </summary>
     public bool ResolveAttention(Guid resolvedBy, DateTime now)
     {
         if (!NeedsAttention)
@@ -183,11 +142,6 @@ public class EcommerceOrder : ITenantScoped
         return true;
     }
 
-    /// <summary>
-    /// #749 (PM call 3): the system resolves an active flag on its own (no Manager), e.g. a
-    /// RefundRequired order whose payment was refunded in MercadoPago. Only when
-    /// <paramref name="expected"/> is the active reason. ResolvedBy stays null.
-    /// </summary>
     public bool AutoResolveAttention(OrderAttentionReason expected, DateTime now)
     {
         if (!NeedsAttention || AttentionReason != expected)
@@ -262,11 +216,6 @@ public class EcommerceOrder : ITenantScoped
         }
     }
 
-    /// <summary>
-    /// #749: a Paid order fully refunded or charged back in MercadoPago. Only from Paid
-    /// (an already Refunded order is an idempotent no-op); never through the manual status
-    /// endpoint. Stock is restored by OrderService under the same row lock.
-    /// </summary>
     public bool MarkRefunded(DateTime now)
     {
         if (Status == EcommerceOrderStatus.Refunded)
@@ -327,11 +276,6 @@ public class EcommerceOrder : ITenantScoped
             _ => throw new InvalidStatusException("Unsupported payment status value.")
         };
     }
-    /// <summary>
-    /// Strips the buyer identity from the order when the shopper account is deleted
-    /// (Ley 25.326 art. 16). Financial/order-of-sale data stays for the merchant's and the
-    /// platform's legal retention duties; the guest order token is revoked.
-    /// </summary>
     public void AnonymizeCustomerData()
     {
         CustomerId = null;
@@ -396,22 +340,12 @@ public class EcommerceOrderItem
     public decimal LineTaxTotal { get; private set; }
     public decimal LineTotal { get; private set; }
 
-    /// <summary>
-    /// Units of this line already restored to inventory (#749). Never exceeds
-    /// <see cref="Quantity"/>. Full-order restores (#823) and merchant-picked
-    /// PartialRefund resolves both advance it.
-    /// </summary>
     public decimal QuantityRestored { get; private set; }
 
-    /// <summary>Units still eligible to restore for this line.</summary>
     public decimal RemainingRestorable => Quantity - QuantityRestored;
 
     public EcommerceOrder Order { get; set; } = null!;
 
-    /// <summary>
-    /// Records that <paramref name="quantity"/> more units were restored (#749).
-    /// Returns false when quantity is not positive or would exceed what was sold.
-    /// </summary>
     public bool TryRecordRestoredQuantity(decimal quantity)
     {
         if (quantity <= 0m || quantity > RemainingRestorable)
@@ -423,7 +357,6 @@ public class EcommerceOrderItem
         return true;
     }
 
-    /// <summary>Marks the line fully restored (full-order refund/cancel path).</summary>
     public void MarkFullyRestored()
     {
         QuantityRestored = Quantity;
@@ -462,10 +395,6 @@ public class PaymentTransaction : ITenantScoped
         CompletedAt = completedAt;
     }
 
-    /// <summary>
-    /// Convenience when <see cref="EcommerceOrderId"/> is filled by the order navigation
-    /// on SaveChanges. Still requires an explicit <paramref name="storeId"/> (#1036 S4).
-    /// </summary>
     public PaymentTransaction(
         Guid id,
         Guid storeId,
@@ -482,34 +411,21 @@ public class PaymentTransaction : ITenantScoped
 
     public Guid Id { get; private set; }
 
-    /// <summary>Denormalized from <see cref="EcommerceOrder.StoreId"/> (ADR-0008 S4 / #1036).</summary>
     public Guid StoreId { get; private set; }
 
     public Guid EcommerceOrderId { get; private set; }
     public string Provider { get; private set; } = string.Empty;
-    /// <summary>
-    /// Preference id (or, on rows written before #759, the MP payment id). Never
-    /// overwritten by a payment notification since #759.
-    /// </summary>
     public string? ProviderReference { get; private set; }
 
-    /// <summary>MercadoPago payment id; one row per payment id (#759).</summary>
     public string? ProviderPaymentId { get; private set; }
     public string? ProviderStatus { get; private set; }
     public DateTime? ProviderStatusAt { get; private set; }
     public decimal? RefundedAmount { get; private set; }
 
-    /// <summary>
-    /// Global partial unique index on (Provider, ProviderPaymentId). Built CONCURRENTLY by
-    /// AddProviderPaymentIdUniqueIndex (#782) and by the backfill-payment-ids DbScripts job
-    /// after the duplicate check; intentionally not modelled in EF.
-    /// </summary>
     public const string ProviderPaymentIdUniqueIndexName = "UX_PaymentTransactions_Provider_ProviderPaymentId";
 
-    /// <summary>#1036 L1: composite FK matching denorm StoreId to parent order (SQL migration; not modelled in EF).</summary>
     public const string OrderStoreMatchForeignKeyName = "FK_PaymentTransactions_EcommerceOrders_Id_StoreId";
 
-    /// <summary>#1036 L1: unique (Id, StoreId) on EcommerceOrders supporting the composite FK.</summary>
     public const string EcommerceOrdersIdStoreIdUniqueIndexName = "UQ_EcommerceOrders_Id_StoreId";
     public string? ProviderInitPoint { get; private set; }
     public decimal Amount { get; private set; }
@@ -526,11 +442,6 @@ public class PaymentTransaction : ITenantScoped
         CompletedAt = status == PaymentStatus.Pending ? null : completedAt;
     }
 
-    /// <summary>
-    /// Records a MercadoPago payment notification on this row (#759): binds the payment
-    /// id (only when the row has none yet; a different id is a programming error) and
-    /// stores the status, without touching <see cref="ProviderReference"/>.
-    /// </summary>
     public void RecordProviderPayment(string providerPaymentId, PaymentStatus status, string? providerStatus, DateTime now)
     {
         if (string.IsNullOrWhiteSpace(providerPaymentId))
@@ -551,10 +462,6 @@ public class PaymentTransaction : ITenantScoped
         CompletedAt = status == PaymentStatus.Pending ? null : now;
     }
 
-    /// <summary>
-    /// #749: amount MercadoPago reports as refunded on this payment, clamped to
-    /// [0, Amount] (CK_PaymentTransactions_RefundedAmount).
-    /// </summary>
     public void RecordRefundedAmount(decimal refundedAmount)
     {
         RefundedAmount = Math.Clamp(refundedAmount, 0m, Amount);

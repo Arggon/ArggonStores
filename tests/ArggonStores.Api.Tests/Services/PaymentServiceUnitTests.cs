@@ -74,7 +74,6 @@ public class PaymentServiceUnitTests
         return order;
     }
 
-    // ── CreatePaymentPreferenceAsync ─────────────────────────────────
 
     [Fact]
     public async Task CreatePaymentPreference_NoExistingTransaction_CreatesAndStoresPendingTransaction()
@@ -226,7 +225,6 @@ public class PaymentServiceUnitTests
             .Setup(r => r.ListByOrderIdAsync(OrderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => Rows((PaymentTransaction?)null));
 
-        // Weight-based line: 0.5 kg at $1.39/kg — MercadoPago rejects quantity 0.
         var order = BuildOrder();
         order.Items =
         [
@@ -241,7 +239,6 @@ public class PaymentServiceUnitTests
             r.Items[0].UnitPrice == 0.695m)), Times.Once);
     }
 
-    // ── CreatePosPaymentPreferenceAsync ──────────────────────────────
 
     [Theory]
     [InlineData(0)]
@@ -311,7 +308,6 @@ public class PaymentServiceUnitTests
         Assert.True(Guid.TryParse(captured.ExternalReference, out _));
     }
 
-    // ── ProcessCardPaymentAsync ──────────────────────────────────────
 
     [Fact]
     public async Task ProcessCardPayment_GatewaySuccess_ReturnsGatewayOutcome()
@@ -364,7 +360,6 @@ public class PaymentServiceUnitTests
             r.ExternalReference == "sale-ref-42")), Times.Once);
     }
 
-    // ── GetPublicKey / GetTransactionByOrderIdAsync ──────────────────
 
     [Fact]
     public void GetPublicKey_ReturnsGatewayPublicKey()
@@ -391,7 +386,6 @@ public class PaymentServiceUnitTests
         Assert.Same(transaction, result);
     }
 
-    // ── #885: retry after a failed or pending payment ─────────────────
 
     private static readonly DateTime RetryNow = new(2026, 10, 24, 15, 0, 0, DateTimeKind.Utc);
 
@@ -442,8 +436,6 @@ public class PaymentServiceUnitTests
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // Security P2 (#907): reopen reuses the open unbound preference via GetPreference
-    // while still inside the CreatedAt window — no second CreatePreferenceAsync.
     [Fact]
     public async Task CreatePaymentPreference_PendingRetryWithOpenPreference_ReusesInitPoint_NoSecondCreate()
     {
@@ -504,8 +496,6 @@ public class PaymentServiceUnitTests
         gateway.Verify(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoPreferenceRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // Double-charge guard: a paid (or fulfilled) order never opens a preference, even
-    // when the oldest transaction row is not the paid one (#759 multi-row orders).
     [Theory]
     [InlineData(EcommerceOrderStatus.Paid, PaymentStatus.Paid)]
     [InlineData(EcommerceOrderStatus.Fulfilled, PaymentStatus.Paid)]
@@ -543,7 +533,6 @@ public class PaymentServiceUnitTests
         public override DateTimeOffset GetUtcNow() => new(utcNow, TimeSpan.Zero);
     }
 
-    // ── Security P2 on #907: MP preference expiration ─────────────────
 
     [Fact]
     public async Task CreatePaymentPreference_StorefrontAndAccount_SendCreatedAtPlusWindowAsExpiration()
@@ -572,7 +561,6 @@ public class PaymentServiceUnitTests
         var order = BuildOrder(EcommerceOrderStatus.Failed, PaymentStatus.Failed, createdAt);
         var requests = new List<MercadoPagoPreferenceRequest>();
 
-        // First attempt early, retry 45 minutes later: the deadline never moves.
         foreach (var now in new[] { createdAt.AddMinutes(1), RetryNow })
         {
             CreateService(out var transactionRepository, out var userRepository, out var unitOfWork, out var gateway);

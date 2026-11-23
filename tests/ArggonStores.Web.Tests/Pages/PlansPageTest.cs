@@ -39,7 +39,6 @@ public class PlansPageTest : BunitContext
         Assert.Contains("Factura C", cut.Markup);
         Assert.Contains("Hablemos", cut.Markup);
         Assert.Contains("Empezar 3 meses gratis", cut.Markup);
-        // #745 A: stub cancel buttons stay hidden until SelfServiceCancelEnabled (#973).
         Assert.DoesNotContain("BOTÓN DE BAJA DE SERVICIO", cut.Markup);
         Assert.DoesNotContain("BOTÓN DE ARREPENTIMIENTO", cut.Markup);
         Assert.Contains("próximamente", cut.Markup);

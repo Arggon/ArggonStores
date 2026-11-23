@@ -9,10 +9,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Emailing;
 
-/// <summary>
-/// ACS Email transport: <see cref="EmailClient"/> + managed identity.
-/// No connection string. SDK types stay inside this class.
-/// </summary>
 public sealed class AzureAcsEmailTransport : IAcsEmailTransport
 {
     private readonly IOptions<EmailOptions> _options;
@@ -26,7 +22,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
         _client = new Lazy<EmailClient>(CreateClient);
     }
 
-    /// <summary>Test seam when a pre-built client is injected.</summary>
     internal AzureAcsEmailTransport(EmailClient client, ILogger<AzureAcsEmailTransport> logger)
     {
         _options = Options.Create(new EmailOptions());
@@ -44,7 +39,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
             || uri.Scheme != Uri.UriSchemeHttps)
             throw new InvalidOperationException("Email:Acs:Endpoint must be an absolute https URI.");
 
-        // Prefer user-assigned MI via AZURE_CLIENT_ID (ACA); fall back to default chain only when unset.
         var clientId = Environment.GetEnvironmentVariable("AZURE_CLIENT_ID");
         TokenCredential credential = string.IsNullOrWhiteSpace(clientId)
             ? new DefaultAzureCredential()
@@ -58,7 +52,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        // Architect M4 / Security: fail closed — never mint a random Repeatability-Request-ID.
         if (string.IsNullOrWhiteSpace(request.IdempotencyKey))
             return new AcsTransportResult.Failed("missing-idempotency-key", Retryable: false);
 
@@ -77,7 +70,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
         EmailSendOperation operation;
         try
         {
-            // Start only — Architect M3: poll once; never re-send on ambiguous.
             operation = await _client.Value.SendAsync(
                 WaitUntil.Started,
                 message,
@@ -104,7 +96,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Legal / Security: log type + code only — never full exception (may contain PII).
             _logger.LogWarning(
                 "ACS send start failed type={ExType} code={Code}",
                 ex.GetType().Name,
@@ -124,7 +115,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
 
         try
         {
-            // Re-attach to the LRO by id — do not start a new send.
             var operation = new EmailSendOperation(operationId, _client.Value);
             return await MapOperationAsync(operation, cancellationToken).ConfigureAwait(false);
         }
@@ -183,7 +173,6 @@ public sealed class AzureAcsEmailTransport : IAcsEmailTransport
     private static bool IsRetryable(RequestFailedException ex) =>
         ex.Status == 429 || ex.Status >= 500;
 
-    /// <summary>Stable GUID from the idempotency key (UTF-8 → SHA-256 → first 16 bytes).</summary>
     public static Guid ToStableGuid(string key)
     {
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(key));

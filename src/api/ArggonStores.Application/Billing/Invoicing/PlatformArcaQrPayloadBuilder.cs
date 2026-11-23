@@ -6,7 +6,6 @@ using ArggonStores.Domain.ValueObjects;
 
 namespace ArggonStores.Application.Billing.Invoicing;
 
-/// <summary>Inputs for RG 4892 fiscal QR JSON v1 (design-974 §6).</summary>
 public sealed record PlatformArcaQrPayload(
     DateOnly Fecha,
     string IssuerCuit,
@@ -23,10 +22,6 @@ public sealed record PlatformArcaQrPayload(
 
 public sealed record PlatformArcaQrBuildResult(string QrJson, string QrUrl, string Base64Payload);
 
-/// <summary>
-/// Pure RG 4892 QR builder for platform subscription invoices.
-/// Default host <c>https://www.arca.gob.ar/fe/qr/</c>; no network I/O.
-/// </summary>
 public static class PlatformArcaQrPayloadBuilder
 {
     public const string DefaultQrBaseUrl = "https://www.arca.gob.ar/fe/qr/";
@@ -87,7 +82,6 @@ public static class PlatformArcaQrPayloadBuilder
         var qrJson = JsonSerializer.Serialize(dto, JsonOptions);
         var base64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(qrJson));
         var baseUrl = string.IsNullOrWhiteSpace(qrBaseUrl) ? DefaultQrBaseUrl : qrBaseUrl.Trim();
-        // Spec: {URL}?p={base64(JSON)} — URL may already end with '/'.
         var qrUrl = baseUrl.Contains('?', StringComparison.Ordinal)
             ? throw new ArgumentException("qrBaseUrl must not include a query string.", nameof(qrBaseUrl))
             : $"{baseUrl.TrimEnd('/')}/?p={base64}";

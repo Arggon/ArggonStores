@@ -115,7 +115,6 @@ public class EmailConstanciaDeliveryTests
     [Fact]
     public async Task DeliverAsync_ConstanciaFlagOn_AcuseFlagOff_IsNoOp()
     {
-        // #1206: constancia flag alone must not enable the acuse send path.
         var sut = CreateSut(
             out var email, out _, out _, out _, out _,
             acuseEnabled: false, constanciaEnabled: true);
@@ -288,9 +287,8 @@ public class EmailConstanciaDeliveryTests
         var row = NewConstancia(tramite: "BAJA-NOEMAIL-1");
         var sut = CreateSut(out var email, out var sends, out var deliveries, out _, out var stores);
         stores.Setup(s => s.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CreateStoreWithEmail("")); // empty email via store with blank
+            .ReturnsAsync(CreateStoreWithEmail(""));
 
-        // Store with null-ish: create store then we need one without email
         stores.Setup(s => s.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Store(
                 id: StoreId, name: "Tienda", address: "x", phone: null, email: null,
@@ -325,7 +323,6 @@ public class EmailConstanciaDeliveryTests
     [Fact]
     public async Task DeliverAsync_StoreNameWithScriptAndQuotes_DoesNotEmitRawHtml()
     {
-        // Security P3: full-email path with hostile store name.
         var row = NewConstancia(tramite: "BAJA-XSS-1");
         var sut = CreateSut(out var email, out var sends, out var deliveries, out _, out var stores);
         var hostile = new Store(
@@ -364,7 +361,6 @@ public class EmailConstanciaDeliveryTests
     [Fact]
     public async Task DeliverAsync_FailedPrior_UsesNewIdempotencyKeyForRetry()
     {
-        // Architect H8
         var row = NewConstancia(tramite: "BAJA-RETRY-1");
         var baseKey = EmailConstanciaDelivery.IdempotencyKeyFor(row.TramiteId, row.Kind);
         var prior = EmailSendRecord.Create(
@@ -409,8 +405,6 @@ public class EmailConstanciaDeliveryTests
     [Fact]
     public async Task DeliverAsync_FailedRetries_StopAfterWindowFromFirstAttempt_MarksRetriesExhausted()
     {
-        // Reviewer M1 / QA MEDIUM: window anchors to first attempt, not latest :retry-n CreatedAt.
-        // QA Low: mark terminal retries-exhausted so ListFailedForRetryAsync skips on later sweeps.
         var row = NewConstancia(tramite: "BAJA-M1-WINDOW");
         var baseKey = EmailConstanciaDelivery.IdempotencyKeyFor(row.TramiteId, row.Kind);
         var first = EmailSendRecord.Create(
@@ -477,7 +471,6 @@ public class EmailConstanciaDeliveryTests
     [Fact]
     public async Task DeliverAsync_StartFailed_RetriesSameKeyOnce_ThenMintsRetryN()
     {
-        // Reviewer L-1 / double-send guard: start-failed → same key once; second strand → :retry-n.
         var row = NewConstancia(tramite: "BAJA-STARTFAIL-1");
         var baseKey = EmailConstanciaDelivery.IdempotencyKeyFor(row.TramiteId, row.Kind);
         var prior = EmailSendRecord.Create(
@@ -515,7 +508,6 @@ public class EmailConstanciaDeliveryTests
     [Fact]
     public async Task DeliverAsync_ConcurrentInsertUniqueViolation_ReloadsWinnerAndContinues()
     {
-        // QA Low: two sweeps racing the same first-send key must not abort — reload the winner.
         var row = NewConstancia(tramite: "BAJA-RACE-23505");
         var baseKey = EmailConstanciaDelivery.IdempotencyKeyFor(row.TramiteId, row.Kind);
         var winner = EmailSendRecord.Create(
@@ -544,7 +536,6 @@ public class EmailConstanciaDeliveryTests
         email.Setup(e => e.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EmailSendResult.Ok("op-loser"));
 
-        // First SaveChanges is the PersistSend insert — unique conflict. Subsequent saves (delivery row) succeed.
         var call = 0;
         uow.Reset();
         uow.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))

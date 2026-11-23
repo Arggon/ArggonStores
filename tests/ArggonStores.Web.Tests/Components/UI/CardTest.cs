@@ -1,17 +1,7 @@
 namespace ArggonStores.Web.Tests.Components.UI;
 
-/// <summary>
-/// Pins the <see cref="Card"/> hover contract
-/// (bug-manager-kpi-cards-pop-on-hover-inventario-pedidos-ventas): the hover
-/// pop (lift + spring shadow) is an affordance for genuinely interactive
-/// cards, so the default (no <c>Hover</c> attribute) renders the plain
-/// shadow + transition class set and never the pop classes; the pop is the
-/// explicit opt-in via <c>Hover="true"</c>. The default test fails if
-/// <c>Card.razor</c>'s <c>Hover</c> default is ever flipped back to true.
-/// </summary>
 public class CardTest : BunitContext
 {
-    // Card injects no services; the BunitContext default registrations suffice.
 
     [Fact]
     public void DefaultUsage_RendersPlainShadowClassesWithoutHoverPop()

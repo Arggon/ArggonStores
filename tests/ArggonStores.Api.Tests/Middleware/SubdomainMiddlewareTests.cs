@@ -3,11 +3,6 @@ using Microsoft.AspNetCore.Http;
 
 namespace ArggonStores.Tests.Middleware;
 
-/// <summary>
-/// Host → store subdomain parsing. The API's own custom domain (api.arggonstores.com, domain
-/// step 2) must never be treated as a store, so storefront and webhook requests on it behave
-/// exactly as on the Container App FQDN.
-/// </summary>
 public class SubdomainMiddlewareTests
 {
     [Theory]

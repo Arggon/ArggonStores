@@ -7,10 +7,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-// OpenSpec fix-storefront-payment-return-query-parsing, tasks 4.1–4.3: the
-// Storefront page must parse the payment-return query params with exact keys
-// (QueryHelpers.ParseQuery), and after processing must strip orderId/paymentStatus
-// from the URL (keeping e.g. ?page) via a replace navigation.
 public class StorefrontPaymentReturnTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -56,7 +52,6 @@ public class StorefrontPaymentReturnTest : BunitContext
                 {
                     Items = items.ToList().AsReadOnly(),
                     PageSize = 24,
-                    // Enough pages that a ?page=2 deep link survives the post-load clamp.
                     TotalCount = 10 * 24,
                 },
                 false, false, null, false));
@@ -69,20 +64,12 @@ public class StorefrontPaymentReturnTest : BunitContext
     private IRenderedComponent<Storefront> RenderStorefront(params StorefrontProductDto[] products)
     {
         SetupProducts(products.Length > 0 ? products : new[] { MakeProduct("Manzanas") });
-        // Designer P3 (#887): PersistPaymentReceiptAsync / Clear use sessionStorage.
-        // Loose setItem/removeItem so resolve paths do not throw; restore tests set
-        // getItem themselves (TryRestore catches a missing getItem as JSException).
         JSInterop.SetupVoid("sessionStorage.setItem", _ => true).SetVoidResult();
         JSInterop.SetupVoid("sessionStorage.removeItem", _ => true).SetVoidResult();
         JSInterop.SetupVoid("localStorage.removeItem", _ => true).SetVoidResult();
         return Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
     }
 
-    // Task 4.1, revised by bug-storefront-payment-return-fake-success: an exact
-    // `?orderId=...&paymentStatus=...` return enters the payment-return state and
-    // cleans the URL, but when the order cannot be resolved (non-GUID id here, no
-    // saved token) the page must NOT claim the order was paid nor render the
-    // (empty) confirmation card — it guides the shopper to the storefront/orders.
     [Fact]
     public void PaymentReturnQuery_WithUnresolvableOrder_ShowsNotFoundGuidance()
     {
@@ -90,15 +77,12 @@ public class StorefrontPaymentReturnTest : BunitContext
 
         var cut = RenderStorefront();
 
-        // The page swaps the catalog grid for the neutral not-found state — no
-        // payment outcome is asserted from the query-string status.
         cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
         Assert.DoesNotContain("Pago confirmado", cut.Markup);
         Assert.DoesNotContain("Pedido creado", cut.Markup);
         Assert.DoesNotContain("Manzanas", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='order-confirmation-summary']"));
 
-        // Guidance links back to this storefront and to the shopper's orders.
         Assert.Equal(
             "/marketplace/stores/mi-tienda",
             cut.Find("[data-testid='order-not-found-storefront-link']").GetAttribute("href"));
@@ -106,10 +90,8 @@ public class StorefrontPaymentReturnTest : BunitContext
             "/account/orders",
             cut.Find("[data-testid='order-not-found-orders-link']").GetAttribute("href"));
 
-        // No saved token in localStorage → the order fetch is skipped.
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        // The return params are still stripped from the URL.
         cut.WaitForAssertion(() =>
         {
             Assert.DoesNotContain("orderId", Nav.Uri);
@@ -117,36 +99,24 @@ public class StorefrontPaymentReturnTest : BunitContext
         });
     }
 
-    // Task 4.2 (spec-storefront-payment-return-123, "Lookalike parameter key does
-    // not match"): similarly-named query keys must NOT trigger the payment-return
-    // state — parsing binds the exact `orderId`/`paymentStatus` keys only, so a URL
-    // without the exact `orderId` never enters the return flow, no matter what
-    // other params accompany the lookalike. The lookalike key itself survives
-    // untouched; the exact lone `paymentStatus` in the third row IS stripped by the
-    // mirrored orphan rule (task-strip-orphan-paymentstatus-param) — without ever
-    // entering the return state.
     [Theory]
-    [InlineData("/?foo_orderId=abc-123")]                            // spec scenario: lookalike orderId alone
-    [InlineData("/?foo_orderId=abc-123&foo_paymentStatus=approved")] // both return keys lookalike
-    [InlineData("/?foo_orderId=abc-123&paymentStatus=approved")]     // lookalike orderId beside the exact paymentStatus (lone status stripped)
+    [InlineData("/?foo_orderId=abc-123")]
+    [InlineData("/?foo_orderId=abc-123&foo_paymentStatus=approved")]
+    [InlineData("/?foo_orderId=abc-123&paymentStatus=approved")]
     public void SimilarlyNamedQueryParams_DoNotTriggerPaymentReturnState(string relativeUri)
     {
         NavigateTo(relativeUri);
 
         var cut = RenderStorefront();
 
-        // Catalog grid renders instead of the order confirmation.
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
         Assert.DoesNotContain("Estado del pedido", cut.Markup);
         Assert.DoesNotContain("Pedido creado", cut.Markup);
 
-        // URL must be left untouched: nothing to clean up.
         Assert.Contains("foo_orderId=abc-123", Nav.Uri);
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // Task 4.3: after processing a return, the URL is rewritten without
-    // orderId/paymentStatus while other params (page=2) survive the cleanup.
     [Fact]
     public void PaymentReturn_NavigatesToCleanUrl_KeepingOtherParams()
     {
@@ -163,20 +133,12 @@ public class StorefrontPaymentReturnTest : BunitContext
             Assert.Contains("page=2", Nav.Uri);
         });
 
-        // The grid honors the surviving ?page=2 deep link with exactly one load:
-        // the cleanup's replace navigation is same-page (?page=2 both before and
-        // after), so HandleLocationChanged stays out of the way (bug-issue-66
-        // regression guard: the URL cleanup must not reload products).
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(
                 Subdomain, It.IsAny<string?>(), 2, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
-    // Bug-issue-66 (orphan orderId): `?orderId=X` WITHOUT paymentStatus was never
-    // a payment return — the page must NOT enter any payment-return state, must
-    // strip the orphan param from the URL (shareable URL), and must load products
-    // exactly once (the replace navigation is same-page → no extra reload).
     [Fact]
     public void OrphanOrderIdWithoutPaymentStatus_StripsParam_NoPaymentReturnState_SingleLoad()
     {
@@ -184,16 +146,12 @@ public class StorefrontPaymentReturnTest : BunitContext
 
         var cut = RenderStorefront();
 
-        // Catalog grid renders — no payment-return confirmation of either flavor.
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
         Assert.DoesNotContain("Estado del pedido", cut.Markup);
         Assert.DoesNotContain("Pedido creado", cut.Markup);
 
-        // URL rewritten without the orphan orderId.
         cut.WaitForAssertion(() => Assert.DoesNotContain("orderId", Nav.Uri));
 
-        // Exactly one products load: the cleanup replace-navigation must not
-        // trigger a second one, and no order-status lookup ever runs.
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(
                 Subdomain, It.IsAny<string?>(), 1, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
@@ -201,8 +159,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // Bug-issue-66: the orphan strip reuses the payment-return cleanup URL shape —
-    // unrelated params (page=2) survive, and the deep-link page still loads once.
     [Fact]
     public void OrphanOrderId_StripsParam_KeepingOtherParams_SingleLoad()
     {
@@ -225,33 +181,23 @@ public class StorefrontPaymentReturnTest : BunitContext
             Times.Once);
     }
 
-    // Mirrored bug-issue-66 (orphan paymentStatus): `?paymentStatus=...` WITHOUT an
-    // orderId was never a payment return — the gateway appends the pair together —
-    // whatever the value (recognized, empty, whitespace). The page must NOT enter
-    // any payment-return state (no confirmation of either flavor, no order lookup),
-    // must strip the orphan param from the URL (shareable URL), and must load
-    // products exactly once (the replace navigation is same-page → no extra reload).
     [Theory]
     [InlineData("?paymentStatus=success")]
-    [InlineData("?paymentStatus=")]     // empty value: no recognizable status
-    [InlineData("?paymentStatus=%20")]  // whitespace value: ditto
+    [InlineData("?paymentStatus=")]
+    [InlineData("?paymentStatus=%20")]
     public void OrphanPaymentStatusWithoutOrderId_StripsParam_NoPaymentReturnState_SingleLoad(string query)
     {
         NavigateTo($"/{query}");
 
         var cut = RenderStorefront();
 
-        // Catalog grid renders — no payment-return confirmation, no not-found guidance.
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
         Assert.DoesNotContain("Estado del pedido", cut.Markup);
         Assert.DoesNotContain("Pedido creado", cut.Markup);
         Assert.DoesNotContain("No encontramos este pedido", cut.Markup);
 
-        // URL rewritten without the orphan paymentStatus.
         cut.WaitForAssertion(() => Assert.DoesNotContain("paymentStatus", Nav.Uri));
 
-        // Exactly one products load: the cleanup replace-navigation must not
-        // trigger a second one, and no order-status lookup ever runs.
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(
                 Subdomain, It.IsAny<string?>(), 1, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
@@ -259,9 +205,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // Mirrored bug-issue-66: the orphan-paymentStatus strip reuses the payment-return
-    // cleanup URL shape — unrelated params (page=2) survive, and the deep-link page
-    // still loads once.
     [Fact]
     public void OrphanPaymentStatus_StripsParam_KeepingOtherParams_SingleLoad()
     {
@@ -285,10 +228,6 @@ public class StorefrontPaymentReturnTest : BunitContext
             Times.Once);
     }
 
-    // An unrecognizable paymentStatus value (empty/whitespace) behaves like an
-    // absent param: `?orderId=X&paymentStatus=` is exactly the bug-issue-66
-    // orphan-orderId URL — no payment-return state, both params stripped, and a
-    // single products load.
     [Theory]
     [InlineData("?orderId=abc-123&paymentStatus=")]
     [InlineData("?orderId=abc-123&paymentStatus=%20")]
@@ -316,9 +255,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // Mirrored bug-issue-66 on the SPA path: a navigation to a status-only
-    // storefront URL after initial render must not enter the return state and must
-    // clean the URL, mirroring SpaNavigationWithReturnParams for the paired case.
     [Fact]
     public void SpaNavigationWithOrphanPaymentStatus_DoesNotEnterReturnState_StripsParam()
     {
@@ -334,18 +270,12 @@ public class StorefrontPaymentReturnTest : BunitContext
         Assert.DoesNotContain("No encontramos este pedido", cut.Markup);
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        // The cleanup is same-page (page stays 1) → no second products load.
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(
                 Subdomain, It.IsAny<string?>(), 1, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
-    // Change task 3.2 (design D3): the return params are evaluated on every
-    // navigation, not only the initial load — an SPA navigation to the storefront
-    // URL carrying ?orderId&paymentStatus after initial render must enter the
-    // payment-return state, exactly once (no re-processing on the replace
-    // navigation or subsequent re-renders).
     [Fact]
     public void SpaNavigationWithReturnParams_EntersPaymentReturnState_ExactlyOnce()
     {
@@ -367,15 +297,12 @@ public class StorefrontPaymentReturnTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Estado del pedido", cut.Markup));
         Assert.DoesNotContain("Manzanas", cut.Markup);
 
-        // Cleanup strips both params (replace navigation, no history entry).
         cut.WaitForAssertion(() =>
         {
             Assert.DoesNotContain("orderId", Nav.Uri);
             Assert.DoesNotContain("paymentStatus", Nav.Uri);
         });
 
-        // Once-only: extra renders after the URL was cleaned must not re-process
-        // the same return — the order-status fetch happened exactly one time.
         cut.Render();
         Assert.Contains("Estado del pedido", cut.Markup);
         _storefrontService.Verify(
@@ -383,8 +310,6 @@ public class StorefrontPaymentReturnTest : BunitContext
             Times.Once);
     }
 
-    // Designer P3 (#887): Paid keeps the order token so a hard refresh of the
-    // cleaned URL can restore the confirmation (with the session receipt).
     [Fact]
     public void PaymentReturnWithPaidStatus_KeepsOrderToken_AndStoresReceipt()
     {
@@ -412,9 +337,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         });
     }
 
-    // Issue #64: a non-terminal status (pending/authorized) must KEEP the token —
-    // the shopper may still pay, and the post-payment return of this same order
-    // needs it for the status lookup.
     [Theory]
     [InlineData("Pending")]
     [InlineData("Authorized")]
@@ -440,8 +362,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "localStorage.removeItem");
     }
 
-    // Issue #64: other terminal spellings (Failed/Refunded/Cancelled) also consume
-    // the token.
     [Theory]
     [InlineData("Failed")]
     [InlineData("Refunded")]
@@ -472,11 +392,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         });
     }
 
-    // ── Unresolvable return paths (bug-storefront-payment-return-fake-success) ──
 
-    // A well-formed but unknown orderId with no saved `order_token_{id}` is
-    // unresolvable too: the lookup is skipped, the URL is cleaned, and the page
-    // shows the neutral guidance — never a paid confirmation.
     [Fact]
     public void PaymentReturn_UnknownGuidWithoutSavedToken_ShowsNotFoundGuidance()
     {
@@ -499,9 +415,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         });
     }
 
-    // A saved token that resolves no order (expired, revoked...) logs a warning
-    // and falls back to the guidance: the query-string `success` must never
-    // become a paid confirmation for an order the app could not load.
     [Fact]
     public void PaymentReturn_SavedTokenResolvesNoOrder_ShowsGuidanceAndLogsWarning()
     {
@@ -533,10 +446,6 @@ public class StorefrontPaymentReturnTest : BunitContext
             Times.Once);
     }
 
-    // A failed order-status lookup (exception) keeps the current spec-123
-    // no-error rule: the shopper sees the neutral guidance, the failure is only
-    // logged as a warning, and even a `failed` query status must not fabricate a
-    // failed confirmation for an order the app could not load.
     [Fact]
     public void PaymentReturn_OrderStatusLookupThrows_ShowsGuidanceAndLogsWarning()
     {
@@ -569,9 +478,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         cut.WaitForAssertion(() => Assert.DoesNotContain("orderId", Nav.Uri));
     }
 
-    // Regression guard for the "real returns keep their behavior" side: a saved
-    // token that resolves the order still renders the confirmation with the
-    // order's authoritative (paid) status and its details.
     [Fact]
     public void PaymentReturn_ResolvedOrder_StillShowsPaidConfirmation()
     {
@@ -600,8 +506,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         Assert.Contains(orderId.ToString()[..8], cut.Markup);
     }
 
-    // #885 + Designer P1 (#907): Failed return still offers Pagar ahora with the
-    // stored token. Pending after return is confirming (Actualizar), not PayNow.
     [Fact]
     public void PaymentReturn_FailedPayNowRetry_UsesStoredToken()
     {
@@ -657,10 +561,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         Assert.Contains("Actualizar", cut.Markup);
         Assert.DoesNotContain("Pagar ahora", cut.Markup);
     }
-    // Security P3 (#887): Mercado Pago appends its own return keys (collection_id,
-    // payment_id, preference_id, …) alongside our orderId/paymentStatus. Cleanup
-    // must strip the full set so a shared URL cannot look like a paid return,
-    // while keeping unrelated params (page=2).
     [Fact]
     public void PaymentReturn_StripsAllMercadoPagoReturnParams_KeepingUnrelated()
     {
@@ -703,15 +603,11 @@ public class StorefrontPaymentReturnTest : BunitContext
             Assert.DoesNotContain("site_id", Nav.Uri);
             Assert.DoesNotContain("processing_mode", Nav.Uri);
             Assert.DoesNotContain("merchant_account_id", Nav.Uri);
-            // bare "status=" is an MP key; page must survive
             Assert.DoesNotContain("status=", Nav.Uri);
             Assert.Contains("page=2", Nav.Uri);
         });
     }
 
-    // Security P3 (#887): once the order is resolved, a null/empty persisted
-    // PaymentStatus must never show the paid banner just because the query said
-    // success — trust only server state.
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -747,7 +643,6 @@ public class StorefrontPaymentReturnTest : BunitContext
     }
 
 
-    // Designer P1 (#887): pending DB status after return is confirming, not checkout.
     [Fact]
     public void PaymentReturn_ResolvedPending_ShowsConfirmingCopy_HidesPayNow()
     {
@@ -776,7 +671,6 @@ public class StorefrontPaymentReturnTest : BunitContext
         Assert.DoesNotContain("Pago confirmado", cut.Markup);
     }
 
-    // Designer P3 (#887): cleaned URL + hard remount restores via session receipt + token.
     [Fact]
     public void PaymentReturn_HardRefreshOfCleanedUrl_RestoresConfirmationFromReceipt()
     {
@@ -798,7 +692,7 @@ public class StorefrontPaymentReturnTest : BunitContext
                 },
                 false, false, null, false));
 
-        NavigateTo("/"); // cleaned URL — no return params
+        NavigateTo("/");
         var cut = RenderStorefront();
 
         cut.WaitForAssertion(() => Assert.Contains("Pago confirmado", cut.Markup));

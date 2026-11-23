@@ -4,19 +4,6 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// StorefrontCartAside cart-level retry button (OpenSpec
-/// disable-cart-retry-sync-button, tasks 2.1–2.3): the <c>cart-retry-sync</c>
-/// action is disabled while a sync is in flight, the handler guard drops
-/// activations that bypass the disabled attribute, and a leading-edge
-/// cooldown (~1.5s) absorbs double-clicks right after an attempt.
-///
-/// Cooldown determinism (task-issue-29): the cooldown reads the component's
-/// <see cref="TimeProvider"/> parameter, so tests pass a
-/// <see cref="FakeTimeProvider"/> and advance the clock across the 1.5s
-/// window — the gating logic is exercised through real clicks with no real
-/// waits, no reflection on private state.
-/// </summary>
 public class StorefrontCartAsideRetryTest : BunitContext
 {
     private static readonly TimeSpan RetrySyncCooldown = TimeSpan.FromSeconds(1.5);
@@ -55,7 +42,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
     private void SetIsSyncing(bool isSyncing) =>
         _cartState.SetupGet(c => c.IsSyncing).Returns(isSyncing);
 
-    // Task 2.1: the button renders disabled while IsSyncing is true.
     [Fact]
     public void RetryButton_DisabledWhileSyncing()
     {
@@ -68,7 +54,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
         Assert.NotNull(button.GetAttribute("disabled"));
     }
 
-    // Task 2.1: the button is enabled again once the sync finishes.
     [Fact]
     public void RetryButton_EnabledWhenNotSyncing()
     {
@@ -81,8 +66,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
         Assert.Null(button.GetAttribute("disabled"));
     }
 
-    // Task 2.2: handler guard — clicking while IsSyncing is true (e.g. markup
-    // manipulated via devtools) must not enqueue a sync.
     [Fact]
     public async Task RetryClick_WhileSyncing_DoesNotCallSyncCartWithServer()
     {
@@ -92,15 +75,11 @@ public class StorefrontCartAsideRetryTest : BunitContext
         var cut = RenderAside();
 
         cut.Find("[data-testid='cart-retry-sync']").Click();
-        await Task.Delay(1); // let the handler's returned task settle
+        await Task.Delay(1);
 
         _cartState.Verify(c => c.SyncCartWithServer(), Times.Never);
     }
 
-    // Task 2.3 (cooldown, immediate re-click): the first click dispatches and
-    // stamps the cooldown; a second click inside the 1.5s window is dropped.
-    // Both clicks run against the same FakeTimeProvider instant, so the drop
-    // is fully deterministic — no sleeps, no reflection (task-issue-29).
     [Fact]
     public void RetryClick_SecondClickWithinCooldown_IsIgnored()
     {
@@ -114,8 +93,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
         _cartState.Verify(c => c.SyncCartWithServer(), Times.Once);
     }
 
-    // Task 2.3 (cooldown, post-window): after the fake clock advances beyond
-    // the 1.5s window, the next click dispatches a new sync.
     [Fact]
     public void RetryClick_AfterCooldown_CallsSyncCartWithServer()
     {
@@ -130,9 +107,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
         _cartState.Verify(c => c.SyncCartWithServer(), Times.Exactly(2));
     }
 
-    // Cooldown boundary: the window is a strict "elapsed < cooldown" check, so
-    // a click exactly 1.5s after the last attempt passes. Deterministic only
-    // because the clock is a FakeTimeProvider (task-issue-29).
     [Fact]
     public void RetryClick_ExactlyAtCooldownBoundary_IsAccepted()
     {
@@ -147,8 +121,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
         _cartState.Verify(c => c.SyncCartWithServer(), Times.Exactly(2));
     }
 
-    // Baseline for the default timestamp: the first ever click (field still
-    // default DateTimeOffset.MinValue) passes the cooldown and dispatches the sync.
     [Fact]
     public void RetryClick_FirstClick_PassesCooldownAndCallsSync()
     {

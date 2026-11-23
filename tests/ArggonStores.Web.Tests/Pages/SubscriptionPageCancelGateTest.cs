@@ -7,10 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// #745 A + Legal: baja/arrepentimiento UI hidden unless SelfServiceCancelEnabled;
-/// empty optional note submits; response mappings; idempotent success shows trámite.
-/// </summary>
 public class SubscriptionPageCancelGateTest : BunitContext
 {
     private readonly Mock<ISubscriptionBillingClient> _billing = new();
@@ -121,7 +117,6 @@ public class SubscriptionPageCancelGateTest : BunitContext
     [Fact]
     public void Baja_EmptyNote_SubmitsSuccessfully_AndShowsTramiteId()
     {
-        // Legal N2: Confirmar baja works with Nota opcional empty (no minlength / nudge).
         Setup(selfServiceCancelEnabled: true, sub: ActiveSub());
         SubscriptionCancelRequest? captured = null;
         _billing.Setup(b => b.RequestBajaAsync(It.IsAny<SubscriptionCancelRequest>(), It.IsAny<CancellationToken>()))

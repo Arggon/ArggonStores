@@ -74,20 +74,6 @@ public class StoresController : ControllerBase
         _logger = logger;
     }
 
-    /// <summary>
-    /// Lists the caller's own store only (Security #913). It used to return every tenant,
-    /// inactive stores included, to any Manager.
-    /// </summary>
-    /// <returns>
-    /// A list with exactly one item, the caller's store. The list shape is kept for client
-    /// compatibility; it never holds more than one store. A caller without a store claim
-    /// gets 403. A token whose store no longer exists or is inactive is rejected with 401 by the
-    /// token validation (#934) before this action runs.
-    /// </returns>
-    /// <response code="200">A one-item list with the caller's store.</response>
-    /// <response code="401">Missing or invalid token, or the caller's store is missing or inactive.</response>
-    /// <response code="403">The caller is not a Manager or has no store claim.</response>
-    /// <response code="404">Defensive only: the store was not found after the token check passed.</response>
     [HttpGet]
     [Authorize(Roles = "Manager")]
     [ProducesResponseType(typeof(List<StoreSummaryDto>), StatusCodes.Status200OK)]
@@ -147,12 +133,6 @@ public class StoresController : ControllerBase
         return Ok(result.Value);
     }
 
-    /// <summary>
-    /// Prefix of the browser-binding nonce cookie for the MercadoPago OAuth flow (Security #724).
-    /// The full name is <c>{prefix}{storeId:N}</c>: one cookie per store, so a second flow for
-    /// another store in the same browser does not overwrite the first one's nonce. The
-    /// <c>__Host-</c> prefix pins it to the API origin (Secure, Path=/, no Domain).
-    /// </summary>
     internal const string MercadoPagoOAuthNonceCookiePrefix = "__Host-mp_oauth_nonce_";
 
     internal static string MercadoPagoOAuthNonceCookieName(Guid storeId) =>
@@ -160,12 +140,6 @@ public class StoresController : ControllerBase
 
     private const int MaxLoggedOAuthErrorLength = 200;
 
-    /// <summary>
-    /// Step 1 (authenticated, called by the POS with fetch): issues a one-time ticket bound to this
-    /// Manager and store, valid for 60 s, and returns the API start URL (relative to the API origin).
-    /// No cookie is set here: in production the POS and the API are different sites, so a cookie
-    /// set on this cross-site fetch response would be blocked or partitioned by the browser.
-    /// </summary>
     [HttpGet("{id:guid}/settings/mercadopago/oauth/authorize")]
     [Authorize(Roles = "Manager")]
     [RequireStore(ParameterName = "id")]
@@ -177,7 +151,6 @@ public class StoresController : ControllerBase
             return Forbid();
         }
 
-        // Per Manager and store rate limit (Security P3); the shared policy above is per IP only.
         var ticket = await _mercadoPagoOAuthStateStore.IssueTicketAsync(id, userId, HttpContext.RequestAborted);
         if (ticket is null)
         {
@@ -193,28 +166,6 @@ public class StoresController : ControllerBase
         });
     }
 
-    /// <summary>
-    /// Step 2 (anonymous, reached by a top-level navigation from the POS): redeems the ticket once,
-    /// creates the random state, sets the per-store <c>__Host-</c> nonce cookie as a first-party
-    /// response, and 302s to MercadoPago. Any failure clears that store's nonce cookie.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Security #752: before redeeming the ticket, require <c>Origin</c> and/or <c>Referer</c> to
-    /// match <c>Cors:AllowedOrigins</c> (the POS / manager web origin). A cross-site or missing
-    /// origin/referer start is refused so an attacker-hosted page cannot 302 a victim into a
-    /// freshly minted ticket. Legitimate POS flow uses <c>window.location.assign</c> (see
-    /// <c>StoreSettings.razor.cs</c>): top-level navigations typically omit <c>Origin</c> but send
-    /// <c>Referer</c>, so Referer alone is enough when it matches; when both headers are present,
-    /// every present candidate must match (a mismatched Origin cannot ride along with a good Referer).
-    /// </para>
-    /// <para>
-    /// Residual risk: a ticket leaked to another browser within its 60 s, single-use window could
-    /// still start a flow there if that browser also presents an allowed origin. The short TTL and
-    /// single use bound it; the owner-notification follow-up (task-mp-oauth-owner-notification)
-    /// covers detection.
-    /// </para>
-    /// </remarks>
     [HttpGet("{id:guid}/settings/mercadopago/oauth/start")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.PublicRead)]
@@ -223,7 +174,6 @@ public class StoresController : ControllerBase
         var failureUri = AppendQuery(_mercadoPagoApplicationOptions.Value.OAuthFailureRedirectUri, "oauth", "error");
         var cookieName = MercadoPagoOAuthNonceCookieName(id);
 
-        // #752 Reviewer: do not leak the start URL (ticket) via Referer to MercadoPago.
         Response.Headers["Referrer-Policy"] = "no-referrer";
 
         if (!IsAllowedOAuthStartOrigin(Request))
@@ -247,7 +197,6 @@ public class StoresController : ControllerBase
         if (result.IsError)
         {
             _logger.LogWarning("Error building MercadoPago authorization URL for store {StoreId}: {Error}", id, result.FirstError.Description);
-            // Burn the fresh state so it can never complete.
             await _mercadoPagoOAuthStateStore.ConsumeAsync(issued.State, _ => null, HttpContext.RequestAborted);
             Response.Cookies.Delete(cookieName, BuildOAuthNonceCookieOptions(forDelete: true));
             return Redirect(failureUri);
@@ -257,7 +206,6 @@ public class StoresController : ControllerBase
         return Redirect(result.Value.AuthorizationUrl);
     }
 
-    /// <summary>Step 3 (anonymous): MercadoPago's redirect back with <c>code</c> and <c>state</c>.</summary>
     [HttpGet("settings/mercadopago/oauth/callback")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.PublicRead)]
@@ -269,8 +217,6 @@ public class StoresController : ControllerBase
     {
         var redirectUri = _mercadoPagoApplicationOptions.Value.OAuthFailureRedirectUri;
 
-        // The nonce cookie is single use. The state tells which store's cookie it is; that cookie
-        // is cleared on every outcome once the state is known. Other stores' cookies are left alone.
         Guid? cookieStoreId = null;
         string? NonceFor(Guid storeId)
         {
@@ -283,16 +229,11 @@ public class StoresController : ControllerBase
             _logger.LogWarning(
                 "MercadoPago OAuth callback rejected. Error: {Error}, Description: {Description}",
                 SanitizeForLog(error), SanitizeForLog(error_description));
-            // Burn the state too, so it cannot be reused with a code later.
             await _mercadoPagoOAuthStateStore.ConsumeAsync(state, storeId => { cookieStoreId = storeId; return null; }, HttpContext.RequestAborted);
             DeleteNonceCookie(cookieStoreId);
             return Redirect(AppendQuery(redirectUri, "oauth", "error"));
         }
 
-        // MercadoPago echoes back the opaque `state` created at the start step.
-        // It is consumed exactly once here (Security #724) and must come back in the same
-        // browser that started the flow (nonce cookie). A forged, tampered, replayed or
-        // expired state, or a missing or mismatched cookie, is rejected before any code exchange.
         var grant = await _mercadoPagoOAuthStateStore.ConsumeAsync(state, NonceFor, HttpContext.RequestAborted);
         DeleteNonceCookie(cookieStoreId);
         if (grant is null)
@@ -327,12 +268,6 @@ public class StoresController : ControllerBase
     }
 
 
-    /// <summary>
-    /// Published Merchant Agreement + DPA version ids for signup checkboxes (#1004 / #975).
-    /// Anonymous so Create Store can render the click-wrap before an account exists.
-    /// PublicRead rate limit + 400 for unsupported locale (Security P3 on #1020;
-    /// endpoint originated in #1009 and ships the hardening here).
-    /// </summary>
     [HttpGet("agreement-versions")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.PublicRead)]
@@ -351,10 +286,6 @@ public class StoresController : ControllerBase
         }
     }
 
-    /// <summary>
-    /// Whether the caller's store has accepted the currently published Terms and DPA (#1004).
-    /// Product Designer (#975) uses this to gate renewal / version-bump UI.
-    /// </summary>
     [HttpGet("{id:guid}/agreement-acceptance")]
     [Authorize(Roles = "Manager")]
     [RequireStore(ParameterName = "id", UniformNotFound = true)]
@@ -364,11 +295,6 @@ public class StoresController : ControllerBase
     public async Task<ActionResult<MerchantAgreementAcceptanceStatusDto>> GetAgreementAcceptance(Guid id)
         => Ok(await _merchantAgreementAcceptance.GetStatusAsync(id, HttpContext.RequestAborted));
 
-    /// <summary>
-    /// Exact Merchant Agreement (Terms) text this store accepted (#1064b durable medium).
-    /// Store-scoped via <see cref="RequireStoreAttribute"/> — cross-store callers get
-    /// uniform 404 (#926 / Security P3), not 403.
-    /// </summary>
     [HttpGet("{id:guid}/agreement-acceptance/terms")]
     [Authorize(Roles = "Manager")]
     [RequireStore(ParameterName = "id", UniformNotFound = true)]
@@ -383,10 +309,6 @@ public class StoresController : ControllerBase
         return Ok(doc);
     }
 
-    /// <summary>
-    /// Re-accept the currently published Terms and/or DPA (version bump or renewal) (#1004).
-    /// Client sends accepted=true flags only; versions are assigned server-side.
-    /// </summary>
     [HttpPost("{id:guid}/agreement-acceptance")]
     [Authorize(Roles = "Manager")]
     [RequireStore(ParameterName = "id", UniformNotFound = true)]
@@ -402,8 +324,6 @@ public class StoresController : ControllerBase
         if (User.GetUserId() is not { } userId)
             return Forbid();
 
-        // No separate Owner role exists (signup creates a Manager). Record AcceptedByRole and
-        // require Terms to state that the accepting Manager declares authority to bind El Comercio.
         var role = User.IsInRole(nameof(UserRole.Manager)) ? UserRole.Manager : UserRole.Cashier;
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
         var userAgent = Request.Headers.UserAgent.ToString();
@@ -418,22 +338,12 @@ public class StoresController : ControllerBase
         return Ok(result.Value);
     }
 
-    /// <summary>
-    /// Staff lookup by subdomain. Returns the full <see cref="StoreDto"/> (including fiscal
-    /// fields) only when the caller's store claim matches the resolved store (#926).
-    /// Cross-tenant / unknown / inactive / not-yours all return 404 (no existence oracle).
-    /// Public storefront fields: anonymous <c>GET /api/public/stores/{subdomain}</c>.
-    /// </summary>
     [HttpGet("subdomain/{subdomain}")]
     [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     public async Task<ActionResult<StoreDto>> GetBySubdomain(string subdomain)
     {
         var store = await _storeService.GetBySubdomainAsync(subdomain, HttpContext.RequestAborted);
 
-        // This route has no {storeId}/{id} route value, so class [RequireStore] only proves
-        // a store claim exists — it does not bind subdomain to the claim. Match here, and
-        // collapse miss / inactive / not-yours into one 404 so staff cannot enumerate live
-        // subdomains (403 vs 404 would be an existence oracle).
         if (store is null || User.GetStoreId() is not { } callerStoreId || callerStoreId != store.Id)
             return NotFound();
 
@@ -445,12 +355,6 @@ public class StoresController : ControllerBase
     [EnableRateLimiting(RateLimitPolicies.Register)]
     public async Task<ActionResult<RegisterStoreResponseDto>> Register([FromBody] CreateStoreDto request)
     {
-        // Typed result errors only (task-api-endurecer-register-con-errores-tipados):
-        // known failures carry client-safe curated copy mapped by ErrorHttpMapper.
-        // No catch — an unexpected exception here goes to the global exception
-        // handler, which returns a generic 500 that never echoes exception detail
-        // to this anonymous endpoint.
-        // #1004: IP/UA are server-captured for the append-only acceptance audit; versions are not client-supplied.
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
         var userAgent = Request.Headers.UserAgent.ToString();
         var result = await _storeService.RegisterAsync(request, ip, userAgent, HttpContext.RequestAborted);
@@ -599,15 +503,6 @@ public class StoresController : ControllerBase
     }
 
 
-    /// <summary>
-    /// Security #752: POS-origin gate for the anonymous OAuth start navigation.
-    /// </summary>
-    /// <remarks>
-    /// Why Referer is enough for the happy path: <c>window.location.assign</c> is a top-level
-    /// GET, so browsers usually omit <c>Origin</c> and send <c>Referer</c> from the manager SPA.
-    /// Dev/Testing with <c>Cors:AllowAnyOrigin</c> and an empty allow-list still require a real
-    /// http(s) Origin or Referer so a blank-header start is refused.
-    /// </remarks>
     internal bool IsAllowedOAuthStartOrigin(HttpRequest request)
     {
         var candidates = CollectOAuthStartOriginCandidates(request);
@@ -630,14 +525,12 @@ public class StoresController : ControllerBase
         var allowAny = cors.GetValue("AllowAnyOrigin", false);
         if (allowAny && (_environment.IsDevelopment() || _environment.IsEnvironment("Testing")))
         {
-            // Explicit list empty: still require absolute http(s) candidates (already filtered).
             return true;
         }
 
         return false;
     }
 
-    /// <summary>Collects normalized Origin and Referer-authority candidates from the request.</summary>
     internal static List<string> CollectOAuthStartOriginCandidates(HttpRequest request)
     {
         var candidates = new List<string>(2);
@@ -682,13 +575,12 @@ public class StoresController : ControllerBase
     {
         HttpOnly = true,
         Secure = true,
-        SameSite = SameSiteMode.Lax, // set on a top-level navigation; MP returns with a top-level GET redirect
+        SameSite = SameSiteMode.Lax,
         Path = "/",
         IsEssential = true,
         MaxAge = forDelete ? null : IMercadoPagoOAuthStateStore.Lifetime
     };
 
-    /// <summary>Strips control characters and caps length of provider-supplied query text before logging.</summary>
     internal static string? SanitizeForLog(string? value)
     {
         if (value is null)

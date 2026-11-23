@@ -3,10 +3,6 @@ using ArggonStores.Domain.ValueObjects;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-/// <summary>
-/// In-process homologación fake for <see cref="IPlatformSubscriptionInvoicingGateway"/> (#974).
-/// Never calls the network. Scripts authorize / reject / timeout→consult / number conflicts.
-/// </summary>
 public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGateway
 {
     private readonly object _gate = new();
@@ -38,9 +34,6 @@ public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGate
         }
     }
 
-    /// <summary>
-    /// Simulates "timeout after ARCA accepted": next Request returns Unknown, but Consult finds Authorized.
-    /// </summary>
     public void ScriptTimeoutThenConsultAdopts(string cae = "12345678901234", DateOnly? caeVto = null)
     {
         lock (_gate)
@@ -85,8 +78,6 @@ public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGate
             RequestCaeCalls++;
             if (request.CondicionIvaReceptorId is not > 0)
             {
-                // ARCA manual v4.8: from 01/12/2026 a CAE request without the receptor IVA
-                // condition is rejected (RG 5616, error 10246). The sandbox enforces it today.
                 return Task.FromResult(new PlatformCaeRequestResult(
                     PlatformCaeOutcome.Rejected,
                     Cae: null,
@@ -110,13 +101,11 @@ public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGate
 
             var outcome = _nextOutcome;
             var observations = _nextObservations;
-            // Reset scripted outcome to Authorized after one use (except Unknown+adopt keeps adopt).
             _nextOutcome = PlatformCaeOutcome.Authorized;
             _nextObservations = null;
 
             if (outcome == PlatformCaeOutcome.Rejected)
             {
-                // R does not consume the ARCA sequence — do not bump lastAuthorized / do not reserve.
                 return Task.FromResult(new PlatformCaeRequestResult(
                     PlatformCaeOutcome.Rejected,
                     Cae: null,
@@ -184,7 +173,6 @@ public sealed class FakePlatformWsfeGateway : IPlatformSubscriptionInvoicingGate
     private string NextCae()
     {
         _caeSeq++;
-        // 14 digits, deterministic for tests.
         return (_caeSeq + 10000000000000L).ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 

@@ -2,11 +2,6 @@ using ArggonStores.Web.Helpers;
 
 namespace ArggonStores.Web.Tests.Helpers;
 
-/// <summary>
-/// Task-issue-42: the init_point host allowlist must accept only MercadoPago checkout
-/// hosts (exact and subdomains, including sandbox) and reject lookalike hosts and URLs
-/// that merely mention the domain elsewhere.
-/// </summary>
 public class PaymentRedirectValidatorTest
 {
     [Theory]

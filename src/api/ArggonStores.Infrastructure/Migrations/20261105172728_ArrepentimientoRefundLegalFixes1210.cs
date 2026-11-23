@@ -4,10 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>#1218 Legal/Finance/Data follow-up: FailureCount, NcPending, Failed-in-overdue, pending-charges index.</summary>
     public partial class ArrepentimientoRefundLegalFixes1210 : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -48,7 +46,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 filter: "\"RefundPending\" = TRUE AND \"Status\" = 'Approved'");
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");

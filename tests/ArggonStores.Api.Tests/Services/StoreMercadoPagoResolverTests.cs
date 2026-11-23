@@ -11,14 +11,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Unit tests for <see cref="StoreMercadoPagoResolver"/> (spec
-/// store-mercadopago-credentials — "Runtime resolves the store's credentials per
-/// request"). Given a <c>storeId</c> it reads the store's <c>StoreSettings</c>,
-/// decrypts the secret columns in memory and returns per-store credentials; a store
-/// without configured credentials resolves to <see langword="null"/> so callers treat
-/// it exactly as MercadoPago disabled.
-/// </summary>
 public class StoreMercadoPagoResolverTests
 {
     private static readonly Guid StoreA = Guid.Parse("aaaa0001-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
@@ -80,7 +72,7 @@ public class StoreMercadoPagoResolverTests
         Assert.Equal("STORE_A_ACCESS_TOKEN", credentials.AccessToken);
         Assert.Equal("APP_USR-PUBLIC_KEY_A", credentials.PublicKey);
         Assert.Equal("STORE_A_WEBHOOK_SECRET", credentials.WebhookSecret);
-        Assert.Equal("sandbox", credentials.Mode); // default when the store's mode is null
+        Assert.Equal("sandbox", credentials.Mode);
         protector.Verify(p => p.DecryptAsync("ENC_TOKEN_A", It.IsAny<CancellationToken>()), Times.Once);
         protector.Verify(p => p.DecryptAsync("ENC_SECRET_A", It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -175,7 +167,7 @@ public class StoreMercadoPagoResolverTests
     {
         var posSettings = new PosSettings
         {
-#pragma warning disable CS0618 // Type or member is obsolete (rollback fallback, design D6)
+#pragma warning disable CS0618
             MercadoPago = new PosSettings.MercadoPagoSettings
             {
                 FallbackEnabled = true,
@@ -185,7 +177,7 @@ public class StoreMercadoPagoResolverTests
                 WebhookSecret = "GLOBAL_FALLBACK_SECRET",
                 Mode = "prod"
             }
-#pragma warning restore CS0618 // Type or member is obsolete
+#pragma warning restore CS0618
         };
 
         var (resolver, _, protector) = CreateResolver(Array.Empty<StoreSettings>(), posSettings);
@@ -206,12 +198,12 @@ public class StoreMercadoPagoResolverTests
         var storeA = NewSettings(StoreA, enabled: true, "ENC_TOKEN_A", "APP_USR-PUBLIC_KEY_A", null);
         var posSettings = new PosSettings
         {
-#pragma warning disable CS0618 // Type or member is obsolete (rollback fallback, design D6)
+#pragma warning disable CS0618
             MercadoPago = new PosSettings.MercadoPagoSettings
             {
                 WebhookSecret = "GLOBAL_APP_SECRET"
             }
-#pragma warning restore CS0618 // Type or member is obsolete
+#pragma warning restore CS0618
         };
         var (resolver, _, _) = CreateResolver(new[] { storeA }, posSettings);
 
@@ -228,12 +220,12 @@ public class StoreMercadoPagoResolverTests
         var storeA = NewSettings(StoreA, enabled: true, "ENC_TOKEN_A", "APP_USR-PUBLIC_KEY_A", "ENC_SECRET_A");
         var posSettings = new PosSettings
         {
-#pragma warning disable CS0618 // Type or member is obsolete (rollback fallback, design D6)
+#pragma warning disable CS0618
             MercadoPago = new PosSettings.MercadoPagoSettings
             {
                 WebhookSecret = "GLOBAL_APP_SECRET"
             }
-#pragma warning restore CS0618 // Type or member is obsolete
+#pragma warning restore CS0618
         };
         var (resolver, _, _) = CreateResolver(new[] { storeA }, posSettings);
 
@@ -253,7 +245,6 @@ public class StoreMercadoPagoResolverTests
         Assert.Null(credentials);
     }
 
-    // ── In-memory DbSet mock (EF Core async query provider over a List<T>) ────
 
     private static class DbSetMock
     {

@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# Run the merge-pr-harness battery in parallel.
-#
-# The `merge-pr-harness` job used to run ~22 hermetic checks one after another
-# (~2 min wall on the single self-hosted agent, task-ci-run-the-merge-harness-battery-in-parallel).
-# They touch only temp dirs / read the repo, so bounded parallelism is safe and cuts
-# the job to roughly the slowest few checks.
-#
-# Usage: scripts/ci/run-merge-harnesses.sh [COMMAND...]
-#   No args: the built-in battery (the YAML job calls it this way).
-#   Args:   runs exactly those shell commands (used by the harness; each arg is a
-#           command string, run through `bash -c` from the repo root).
-#
-# Env: MERGE_HARNESS_JOBS (default 4) - max concurrent commands.
-#
-# Output: one `ok`/`FAIL` line per command with its duration; on failure the full log
-# is printed. Exit 0 only when every command exits 0. Each command's output is kept
-# in its own temp log, so interleaving cannot corrupt another check's assertions.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -36,8 +36,8 @@ else
     "./scripts/tests/ci-diff-step.test.sh"
     "./scripts/tests/apply-migrations.test.sh"
     "./scripts/tests/check-table-owners.test.sh"
-    # The release-prechecks suite (393 assertions, 78 s serial) runs as five balanced
-    # groups: SHARD=n/SHARD_TOTAL=5 (task-ci-shard-the-release-prechecks-harness).
+
+
     "SHARD=1 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
     "SHARD=2 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
     "SHARD=3 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
@@ -56,8 +56,8 @@ else
     "./scripts/tests/merge-harness-runner.test.sh"
     "./scripts/tests/run-host-network-image.test.sh"
     "./scripts/tests/dotnet-heavy-shim.test.sh"
-    # The two bicep checks share one pinned CLI download dir, so they run serially
-    # in ONE slot instead of racing each other.
+
+
     "./scripts/ci/bicep-build-email.sh && ./scripts/ci/bicep-build-postgres-chile.sh"
   )
 fi

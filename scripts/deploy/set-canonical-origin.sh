@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Turn on the canonical-host redirect in the published SPA (domain step 1, docs/runbooks/public-origin.md).
-#   scripts/deploy/set-canonical-origin.sh <wwwroot> <public-origin> <swa-default-host>
-#   scripts/deploy/set-canonical-origin.sh --check <public-origin> <swa-default-host>
-#     (pre-deploy: only compares against the source canonical-host.js, changes nothing)
-# Called by deploy-prod.sh only when PUBLIC_ORIGIN is set. Per the Security ruling the redirect
-# target and source host are HARD-CODED in wwwroot/js/canonical-host.js; the meta tag is only an
-# on/off switch. This script therefore refuses (exit 1) unless <public-origin> and
-# <swa-default-host> equal those constants, so the switch can never send users somewhere the
-# deploy didn't intend. It also fails unless the empty switch is present exactly once, and it
-# removes index.html's pre-compressed variants (SWA would serve those stale copies).
+
+
+
+
+
+
+
+
+
+
 set -euo pipefail
 check_only=0
 if [ "${1:-}" = "--check" ]; then

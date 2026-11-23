@@ -4,13 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Web.Tests;
 
-/// <summary>
-/// task-arggonstores-com-seo-pwa: search/social identity on the public storefront.
-/// The SWA serves one static shell for every route (no prerender/SSR), so these
-/// <c>index.html</c> tags are exactly what search engines and social scraper bots
-/// see without executing Blazor. The public origin must match
-/// <c>PUBLIC_ORIGIN</c> in <c>js/canonical-host.js</c>.
-/// </summary>
 public class IndexHtmlSeoHeadTest
 {
     private const string Apex = "https://arggonstores.com";
@@ -29,7 +22,6 @@ public class IndexHtmlSeoHeadTest
         return path;
     }
 
-    /// <summary>Everything inside <c>&lt;head&gt;</c> — meta tags in the body must not satisfy these checks.</summary>
     private static string Head()
     {
         var html = File.ReadAllText(Path.Combine(LoadWebRoot(), "index.html"));
@@ -78,8 +70,6 @@ public class IndexHtmlSeoHeadTest
         Assert.Equal(
             new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A },
             bytes[..8]);
-        // PNG layout: 8-byte signature, then the IHDR chunk: 4-byte length, "IHDR",
-        // 4-byte big-endian width, 4-byte big-endian height.
         Assert.Equal("IHDR", Encoding.ASCII.GetString(bytes, 12, 4));
         var width = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16, 4));
         var height = BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20, 4));
@@ -108,7 +98,6 @@ public class IndexHtmlSeoHeadTest
         Assert.Equal("https", uri!.Scheme);
         Assert.Equal("arggonstores.com", uri.Host);
 
-        // Exactly one canonical tag: a second one is ignored by crawlers and hides drift.
         Assert.Single(Regex.Matches(head, @"<link\b[^>]*\brel=""canonical""", RegexOptions.IgnoreCase));
 
         var ogUrl = Content(head, "meta", "property", "og:url");

@@ -9,12 +9,9 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-// Test-only fakes/fixtures for the #1266 ARCA adapter. Everything here is hermetic: no network,
-// no Key Vault, no real ARCA credentials. Names are prefixed with Fake/Test on purpose.
 
 internal sealed record FakeArcaRequest(Uri Endpoint, string? SoapAction, string Body);
 
-/// <summary>Test-only <see cref="HttpMessageHandler"/>: records requests and serves canned SOAP.</summary>
 internal sealed class FakeArcaHttpHandler : HttpMessageHandler
 {
     private readonly Func<FakeArcaRequest, HttpResponseMessage> _respond;
@@ -53,7 +50,6 @@ internal sealed class FakeArcaHttpHandler : HttpMessageHandler
     }
 }
 
-/// <summary>Test-only WSAA/FEParam SOAP fixtures (no real tokens: distinctive fixture values).</summary>
 internal static class FakeArcaSoap
 {
     public const string FixtureToken = "fixture-token-not-a-secret";
@@ -98,7 +94,6 @@ internal static class FakeArcaSoap
             "loginCmsResponse></soapenv:Body></soapenv:Envelope>");
     }
 
-    /// <summary>SOAP 1.1 fault body — WSAA/WSFEv1 return these together with HTTP 500.</summary>
     public static string SoapFault(string faultString, string? faultCode = "soap:Server") =>
         string.Concat(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?><soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\"><soapenv:Body><soapenv:Fault><faultcode>",
@@ -115,13 +110,11 @@ internal static class FakeArcaSoap
             SecurityElement.Escape(message),
             "</Msg></Err></Errors></loginCmsResponse></soapenv:Body></soapenv:Envelope>");
 
-    /// <summary>Official-ARCA-shaped rows, all declared as <c>Cmp_Clase=C</c> by default.</summary>
     public static string FeParamResponse(IReadOnlyList<(int Id, string Description)> rows, bool prefixed = false) =>
         FeParamResponseWithClass(
             rows.Select(row => (row.Id, row.Description, (string?)"C")).ToList(),
             prefixed);
 
-    /// <summary>Rows with an explicit <c>Cmp_Clase</c> (null omits the element).</summary>
     public static string FeParamResponseWithClass(
         IReadOnlyList<(int Id, string Description, string? CmpClase)> rows,
         bool prefixed = false)
@@ -191,7 +184,6 @@ internal static class FakeArcaSoap
             SecurityElement.Escape(message),
             "</Msg></Err></Errors></FEParamGetCondicionIvaReceptorResponse></soapenv:Body></soapenv:Envelope>");
 
-    /// <summary>Classic XXE probe: a DTD + external entity must be rejected before resolution.</summary>
     public const string XxeProbe =
         "<?xml version=\"1.0\"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>"
         + "<soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\"><soapenv:Body><probe>&xxe;</probe></soapenv:Body></soapenv:Envelope>";
@@ -199,7 +191,6 @@ internal static class FakeArcaSoap
     public const string Malformed = "<soapenv:Envelope><soapenv:Body><unclosed>";
 }
 
-/// <summary>Test-only configured <see cref="ArcaReceptorOptions"/> (enabled + throwaway certificate).</summary>
 internal static class ArcaTestOptions
 {
     public static ArcaReceptorOptions Valid(Action<ArcaReceptorOptions>? configure = null)
@@ -223,7 +214,6 @@ internal static class ArcaTestOptions
     }
 }
 
-/// <summary>Test-only options monitor (mutable reference so tests can change values per call).</summary>
 internal sealed class TestOptionsMonitor<T>(T value) : IOptionsMonitor<T>
 {
     public T CurrentValue { get; set; } = value;
@@ -233,7 +223,6 @@ internal sealed class TestOptionsMonitor<T>(T value) : IOptionsMonitor<T>
     public IDisposable? OnChange(Action<T, string?> listener) => null;
 }
 
-/// <summary>Test-only ticket provider with a fixed ticket (no WSAA call).</summary>
 internal sealed class FakeArcaTicketProvider : IArcaTicketProvider
 {
     public int Calls { get; private set; }
@@ -248,7 +237,6 @@ internal sealed class FakeArcaTicketProvider : IArcaTicketProvider
     }
 }
 
-/// <summary>Test-only self-signed certificate factory (never contains a real ARCA credential).</summary>
 internal static class ArcaTestCertificate
 {
     public const string Cuit = "20111111112";
@@ -257,7 +245,6 @@ internal static class ArcaTestCertificate
 
     private static readonly Lazy<string> Pkcs12Base64Lazy = new(() => Convert.ToBase64String(CreatePkcs12()));
 
-    /// <summary>Base64 PKCS#12 of a throwaway test certificate (password <see cref="Password"/>).</summary>
     public static string Pkcs12Base64 => Pkcs12Base64Lazy.Value;
 
     public static X509Certificate2 Create(string? cuit = Cuit)

@@ -1,13 +1,11 @@
 namespace ArggonStores.Domain.Abstractions;
 
-/// <summary>Paginated marketplace search result (a page of products with their stores).</summary>
 public record MarketplacePaginatedResult
 {
     public List<MarketplaceSearchQueryItem> Items { get; init; } = [];
     public int TotalCount { get; init; }
 }
 
-/// <summary>A product hit with its available stores.</summary>
 public record MarketplaceSearchQueryItem
 {
     public Guid ProductId { get; init; }
@@ -17,7 +15,6 @@ public record MarketplaceSearchQueryItem
     public List<MarketplaceStoreQueryItem> Stores { get; init; } = [];
 }
 
-/// <summary>A store offering a marketplace product.</summary>
 public record MarketplaceStoreQueryItem
 {
     public Guid ProductId { get; init; }

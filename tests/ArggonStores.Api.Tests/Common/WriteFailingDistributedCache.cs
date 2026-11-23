@@ -2,13 +2,6 @@ using Microsoft.Extensions.Caching.Distributed;
 
 namespace ArggonStores.Tests.Common;
 
-/// <summary>
-/// IDistributedCache double that simulates a cache outage on the write path:
-/// every write (Set/SetAsync and Remove/RemoveAsync) throws. Reads behave like
-/// a healthy empty cache. Attempts are counted so tests can assert bounded
-/// retry behavior (task-cache-write-paths-unguarded-stale-up-to-ttl-on-failure).
-/// Mirrors FailingDistributedCache, which covers the read path.
-/// </summary>
 public sealed class WriteFailingDistributedCache : IDistributedCache
 {
     public int SetAttempts { get; private set; }

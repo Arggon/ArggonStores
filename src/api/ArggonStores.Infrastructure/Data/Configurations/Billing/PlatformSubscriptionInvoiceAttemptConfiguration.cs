@@ -36,15 +36,10 @@ public sealed class PlatformSubscriptionInvoiceAttemptConfiguration
         entity.Property(a => a.ConsultResponseXml).HasColumnType("text");
         entity.Property(a => a.LegalHold).IsRequired().HasDefaultValue(false);
 
-        // M2: unique per invoice — writers use ON CONFLICT DO NOTHING (not 23505 catch).
-        // Separate from #1168 MP X-Idempotency-Key.
         entity.HasIndex(a => new { a.InvoiceId, a.AttemptKey })
             .IsUnique()
             .HasDatabaseName("UQ_PlatformSubInvAtt_Invoice_AttemptKey");
 
-        // #1188: no single-column InvoiceId index — InvoiceId-leading lookups (FK RESTRICT checks,
-        // release trigger) use UQ (InvoiceId, AttemptKey) and the FK-convention (InvoiceId, StoreId)
-        // index, matching the credit-note attempts table (#1170).
         entity.HasIndex(a => a.StoreId)
             .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_StoreId");
         entity.HasIndex(a => a.CreatedAt)
@@ -54,7 +49,6 @@ public sealed class PlatformSubscriptionInvoiceAttemptConfiguration
         entity.HasIndex(a => a.LegalHold)
             .HasDatabaseName("IX_PlatformSubscriptionInvoiceAttempts_LegalHold");
 
-        // M3: composite FK pins attempt StoreId to the parent invoice's StoreId.
         entity.HasOne<PlatformSubscriptionInvoice>()
             .WithMany()
             .HasForeignKey(a => new { a.InvoiceId, a.StoreId })

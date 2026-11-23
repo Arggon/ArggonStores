@@ -32,7 +32,6 @@ public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubT
         _fixture = fixture;
     }
 
-    // #928: staff tokens are only honoured while their store exists and is active.
     public async Task InitializeAsync()
     {
         await _fixture.ResetDatabaseAsync();
@@ -75,8 +74,6 @@ public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubT
         var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.On<string>("orderChanged", payload => received.TrySetResult(payload));
 
-        // Issue #260: wait for the server-side group join ack before sending to the group,
-        // otherwise the send can race the join and be silently dropped.
         var storeJoined = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.On<object?>("storeJoined", payload => storeJoined.TrySetResult(payload));
 
@@ -102,8 +99,6 @@ public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubT
         var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.On<string>("orderChanged", payload => received.TrySetResult(payload));
 
-        // Issue #260: wait for the server-side group join ack before sending to the group,
-        // otherwise the send can race the join and be silently dropped.
         var storeJoined = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.On<object?>("storeJoined", payload => storeJoined.TrySetResult(payload));
 
@@ -137,10 +132,8 @@ public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubT
         }
         catch (Exception)
         {
-            // Abort may surface as a failed handshake or a closed connection.
         }
 
-        // Must not stay connected with a completed group join.
         var joined = await Task.WhenAny(storeJoined.Task, Task.Delay(TimeSpan.FromSeconds(2)));
         Assert.NotSame(storeJoined.Task, joined);
         Assert.NotEqual(HubConnectionState.Connected, connection.State);
@@ -162,7 +155,6 @@ public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubT
         await connection.StartAsync();
         await storeJoined.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
-        // Drop caps while connection stays open (Security P2).
         await SetSubscriptionStatusAsync(SubscriptionStatus.Suspended);
 
         var publisher = _factory.Services.GetRequiredService<IOrderChangedPublisher>();

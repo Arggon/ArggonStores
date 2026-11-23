@@ -12,10 +12,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Retention;
 
-/// <summary>
-/// #1003b Testcontainers: 89/90/91 day boundary, dry-run (no writes), legal hold,
-/// missing export, auth gate, mid-purge hold, OAH KEEP, FromPurging mid-batch crash-resume, idempotent re-run, tenant isolation.
-/// </summary>
 public class OperationalPurgeProcessorTests
     : IClassFixture<PostgreSqlDatabaseFixture<OperationalPurgeProcessorTests>>
 {
@@ -55,7 +51,6 @@ public class OperationalPurgeProcessorTests
             {
                 Assert.True(gate.Success);
                 Assert.Contains(audits, a => a.Step == OperationalPurgeStepAudit.Steps.SkippedDryRun);
-                // Security P3: dry-run writes no FiscalArchive / no MarkArchived.
                 Assert.DoesNotContain(audits, a => a.Step == OperationalPurgeStepAudit.Steps.ArchiveVerify);
                 Assert.Equal(OperationalPurgeStatus.Pending, state.Status);
                 Assert.Equal(0, await ctx.FiscalArchiveBillingCharges.CountAsync(c => c.StoreId == storeId));
@@ -64,7 +59,6 @@ public class OperationalPurgeProcessorTests
             {
                 Assert.False(gate.Success);
                 Assert.Equal(OperationalPurgeStepAudit.ErrorCodes.NotEligible, gate.ErrorCode);
-                // Dry-run: no state transitions (Security P3).
                 Assert.Equal(OperationalPurgeStatus.Pending, state.Status);
             }
         }
@@ -198,7 +192,6 @@ public class OperationalPurgeProcessorTests
         await using (var ctx = _fixture.CreateContext(tenant))
         using (tenant.RunAs(storeId, "seed-stale-export"))
         {
-            // Export recorded against a prior episode; current SuspendedSince is episode2.
             var state = StoreOperationalPurgeState.CreatePending(
                 storeId, episode1, episode1.AddDays(90), now);
             state.MarkExportCompleted(now.AddDays(-100), now.AddDays(-100));
@@ -372,7 +365,6 @@ public class OperationalPurgeProcessorTests
             Assert.Equal(OperationalPurgeStatus.Failed, state.Status);
             Assert.True(await assertCtx.OperationalPurgeStepAudits.AnyAsync(a =>
                 a.StoreId == storeId && a.ErrorCode == OperationalPurgeStepAudit.ErrorCodes.LegalHold));
-            // Inventory may or may not be gone depending when hold fired; store must not be Purged.
             Assert.NotEqual(OperationalPurgeStatus.Purged, state.Status);
         }
     }
@@ -408,7 +400,6 @@ public class OperationalPurgeProcessorTests
         {
             using (tenant.RunAs(storeId, "seed-oah"))
             {
-                // Re-load for FK-safe history row
                 var order = await ctx.EcommerceOrders.SingleAsync(o => o.Id == orderWithOah);
                 ctx.OrderAttentionHistory.Add(OrderAttentionHistory.Raised(order, OrderAttentionReason.RefundRequired, null, now));
                 await ctx.SaveChangesAsync();
@@ -439,14 +430,11 @@ public class OperationalPurgeProcessorTests
     [Fact]
     public async Task CrashResume_FromPurging_MidBatch_FinishesStepAndContinues()
     {
-        // Crash after some delete batches of one step (StoreInventories); resume finishes
-        // that step (idempotent remaining rows) and continues to Purged. Architect M2.
         await _fixture.ResetDatabaseAsync();
         var now = DateTime.UtcNow;
         var storeId = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false, withInventory: false);
         var authId = await SeedAuthorizationAsync(storeId, now);
 
-        // Seed 5 inventory rows so PurgeDeleteBatchSize=2 needs multiple batches mid-step.
         await using (var seed = _fixture.CreateContext())
         {
             var categoryId = Guid.NewGuid();
@@ -469,8 +457,6 @@ public class OperationalPurgeProcessorTests
                 state.BeginArchiving(now);
                 state.MarkArchived("ArchiveVerify", "{}", now);
                 state.BeginPurging(now);
-                // Prior tables empty — checkpoint just before StoreInventories so the mid-batch
-                // crash lands inside that step (LastCompletedStep still StoreProductPrices).
                 state.Checkpoint(OperationalPurgeStepAudit.Steps.DeleteBatchPrefix + "StoreProductPrices", "{}", now);
                 state.RecordAuthorizationConsumed(authId, now);
                 var auth = await ctx.OperationalPurgeAuthorizations.SingleAsync(a => a.Id == authId);
@@ -488,7 +474,6 @@ public class OperationalPurgeProcessorTests
             PurgeDeleteBatchSize = 2,
         });
 
-        // Crash after 2 successful batches of StoreInventories (4 of 5 rows deleted).
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
         {
             await using var ctx = _fixture.CreateContext(tenant);
@@ -515,7 +500,6 @@ public class OperationalPurgeProcessorTests
             }
         }
 
-        // Resume: finishes StoreInventories then the rest → Purged.
         await RunProcessorAsync(storeId, now, opts);
 
         await using var assertCtx = _fixture.CreateContext(tenant);
@@ -665,7 +649,6 @@ public class OperationalPurgeProcessorTests
         return storeId;
     }
 
-    /// <summary>Sets legal hold after the first gated delete batch returns (Security P2-2).</summary>
     private sealed class HoldOnFirstDeleteRepository : IOperationalPurgeRepository
     {
         private readonly IOperationalPurgeRepository _inner;
@@ -757,7 +740,6 @@ public class OperationalPurgeProcessorTests
         public Task DeactivateStoreUsersAsync(Guid storeId, CancellationToken cancellationToken = default) =>
             _inner.DeactivateStoreUsersAsync(storeId, cancellationToken);
     }
-    /// <summary>Throws after N successful gated delete batches for a given table (mid-step crash).</summary>
     private sealed class CrashAfterNDeletesRepository : IOperationalPurgeRepository
     {
         private readonly IOperationalPurgeRepository _inner;

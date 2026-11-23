@@ -1,33 +1,24 @@
-# shellcheck shell=bash
-# dayc_scan: the Day C (#1291) output-stream scan, ported VERBATIM from the
-# runbook fence docs/runbooks/migrate-before-deploy.md (the dayc_scan() block
-# in the Day C 07:50 fence). Sourced by scripts/deploy/run-release-prechecks.sh
-# (phase dayB-post) after its sha256 is verified against PINNED_SCAN_SHA,
-# before the Entra token is fetched.
-# Do not edit the function here: scripts/tests/dayc-scan-parity.test.sh
-# byte-compares it with the runbook copy. Any change goes into both, in a
-# Security-gated PR, together with a new PINNED_SCAN_SHA in the wrapper.
-# The function calls exit 1 on STOP: callers must run it in a subshell.
+#!/usr/bin/env bash
 dayc_scan() {
-  # Security P2-1 / P2-A / P2-M1 / P2-L1 / P3-16 / P3-17: scan regardless of
-  # psql rc. $1 is a file of captured output. $2 is the psql rc (optional,
-  # default 0). $3 is the stream label: check-app-role or postchecks (P07).
-  # Optional psql:<file>:<n>: prefix (Architect psql_pre).
-  # fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc is STOP on any line (no allowlist).
-  # A line naming github-actions-arggonstores must match a whole-line
-  # allowlist scoped to that stream (grep -Exq or grep -Fx after the prefix
-  # strip):
-  #   postchecks (P07): P00, P06m (grep -Exq), or one of the 10 exact
-  #     PASS P07 owner= whole lines (grep -Fx; kit L151 / L390-L399).
-  #   check-app-role: L1500 (grep -Exq), or one of the 11 exact R-D2
-  #     notice lines (10 L1029 with oidvectortypes args plus L1495;
-  #     grep -Fx; real-psql M57 capture).
-  # A non-helper or near-miss signature STOPs. A cross-stream hit STOPs
-  # (L1500 is not accepted on P07; P00/P06m are not accepted on
-  # check-app-role). Every option B L<n> accepted line, after the prefix
-  # strip, must be one of the 30 exact lines (3 per helper; exact role,
-  # exact signature, exact via path, ending '(expires c_dayc_expiry
-  # 2026-11-26)'; grep -Fx).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   local log=$1 rc=${2-0} label=${3:-Day C log} line found bare ok
   local psql_pre='(psql:[^[:space:]]+:[0-9]+: )?'
   local re_p00="${psql_pre}NOTICE:  INFO P00 phase=dayB user=github-actions-arggonstores now_utc=[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}Z"

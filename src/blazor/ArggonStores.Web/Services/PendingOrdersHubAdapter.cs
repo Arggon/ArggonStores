@@ -5,13 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Services;
 
-/// <summary>
-/// Application-level adapter that exposes pending orders via a SignalR hub instead of
-/// polling. Keeps a snapshot of the authoritative order list, refreshed on server push
-/// and on reconnection, and observes <see cref="IAuthState"/> to connect on login and
-/// disconnect on logout. Ref-counts subscribers so the hub connection only lives while
-/// at least one subscriber is active.
-/// </summary>
 public class PendingOrdersHubAdapter : IPendingOrdersPoller
 {
     private const string OrdersEndpoint =
@@ -73,9 +66,6 @@ public class PendingOrdersHubAdapter : IPendingOrdersPoller
             if (_subscribers > 0) _subscribers--;
             if (_subscribers == 0)
             {
-                // Stop even when _connected never became true: the hub client may be
-                // inside its bounded initial-connect retry loop and must not keep
-                // attempting in the background once the last subscriber is gone.
                 _connected = false;
                 _ = _hubClient.StopAsync();
             }
@@ -136,8 +126,6 @@ public class PendingOrdersHubAdapter : IPendingOrdersPoller
         }
         catch
         {
-            // Deliberate swallow: disposal must not throw even if the hub is already
-            // stopped or the connection has been torn down.
         }
 
         if (_hubClient is IAsyncDisposable asyncDisposable)
@@ -199,9 +187,6 @@ public class PendingOrdersHubAdapter : IPendingOrdersPoller
         }
         catch (Exception ex)
         {
-            // Initial connect exhaustion (the hub client already retried with bounded
-            // backoff) is recoverable: the next subscriber/auth event retries, and the
-            // connection-state chip shows the outage in the meantime.
             _logger.LogWarning(ex, "Failed to connect to pending orders hub at {HubUrl}", _hubUrl);
             lock (_gate)
             {

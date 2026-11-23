@@ -4,15 +4,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// Service-level tests for <see cref="CustomerSessionState"/> bootstrap and refresh
-/// (openspec add-customer-checkout-profile, tasks 2.1/2.2), extended for
-/// bug-storefront-session-budgets-lockout: a guest (no session hint cookie) issues no
-/// request at all; a rejected refresh degrades to guest; a transient bootstrap failure
-/// (rate limit, server error) reports a retryable failure instead of silently showing
-/// the guest experience; and a mutation's antiforgery failure throws a retry hint
-/// instead of letting the API answer a CSRF-less request.
-/// </summary>
 public class CustomerSessionStateTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -21,7 +12,6 @@ public class CustomerSessionStateTests
     {
         private readonly Dictionary<(HttpMethod Method, string Endpoint), Func<HttpResponseMessage>> _routes = new();
 
-        /// <summary>Every request in call order (method + endpoint), for "no requests" assertions.</summary>
         public List<(HttpMethod Method, string Endpoint)> Requests { get; } = [];
 
         public List<HttpRequestMessage> Sent { get; } = [];
@@ -47,8 +37,6 @@ public class CustomerSessionStateTests
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://api.test/") };
         var logger = Mock.Of<Microsoft.Extensions.Logging.ILogger<CustomerSessionState>>();
         var hint = new FakeSessionHint(hasHint);
-        // Inline cross-tab lock (no mutual exclusion): these are single-tab tests and
-        // keep exercising exactly the pre-mutex semantics.
         return (new CustomerSessionState(httpClient, JsonOptions, logger, hint, new FakeCrossTabLock()), handler, hint);
     }
 
@@ -64,7 +52,6 @@ public class CustomerSessionStateTests
 
     private static HttpResponseMessage Empty(HttpStatusCode status) => new(status) { Content = new StringContent(string.Empty) };
 
-    /// <summary>The server's rate-limit rejection body (RateLimiterPolicyExtensions.OnRejected).</summary>
     private static HttpResponseMessage RateLimited(int retryAfterSeconds = 60) =>
         RawJson(HttpStatusCode.TooManyRequests,
             $$"""{"error":"Demasiados intentos. Intentá nuevamente en {{retryAfterSeconds}} segundos","retryAfter":{{retryAfterSeconds}}}""");
@@ -84,7 +71,6 @@ public class CustomerSessionStateTests
             }));
     }
 
-    // ── guest fast path (session hint) ──
 
     [Fact]
     public async Task Bootstrap_NoSessionHint_SkipsExchange_AndStaysGuest()
@@ -93,7 +79,6 @@ public class CustomerSessionStateTests
 
         await state.InitializeAsync();
 
-        // No antiforgery fetch, no refresh POST, no 401 console noise.
         Assert.Empty(handler.Requests);
         Assert.Equal(1, hint.Reads);
         Assert.Equal(CustomerSessionRestoreStatus.Guest, state.RestoreStatus);
@@ -115,7 +100,6 @@ public class CustomerSessionStateTests
         Assert.Equal(1, changes);
     }
 
-    // ── hint present: restore outcomes ──
 
     [Fact]
     public async Task Bootstrap_RefreshRejectedWith401_ContinuesAsGuest()
@@ -183,7 +167,6 @@ public class CustomerSessionStateTests
         Assert.False(state.IsAuthenticated);
     }
 
-    // ── transient bootstrap failures (retry path) ──
 
     [Fact]
     public async Task Bootstrap_AntiforgeryRateLimited_ReportsRetryableFailure_WithServerRetryHint()
@@ -196,7 +179,6 @@ public class CustomerSessionStateTests
         Assert.Equal(CustomerSessionRestoreStatus.Failed, state.RestoreStatus);
         Assert.Equal("Demasiados intentos. Intentá nuevamente en 60 segundos", state.RestoreError);
         Assert.False(state.IsAuthenticated);
-        // The exchange was never attempted: without a token the API would reject it.
         Assert.DoesNotContain(handler.Requests, r => r.Endpoint == "api/account/refresh");
     }
 
@@ -256,7 +238,7 @@ public class CustomerSessionStateTests
         await state.InitializeAsync();
         Assert.Equal(CustomerSessionRestoreStatus.Failed, state.RestoreStatus);
 
-        limited = false; // the window passed
+        limited = false;
         await state.RetryRestoreAsync();
 
         Assert.Equal(CustomerSessionRestoreStatus.Authenticated, state.RestoreStatus);
@@ -277,7 +259,6 @@ public class CustomerSessionStateTests
         Assert.Equal(CustomerSessionRestoreStatus.Guest, state.RestoreStatus);
     }
 
-    // ── mutation CSRF resolution ──
 
     [Fact]
     public async Task GetAntiforgeryTokenAsync_WhenBudgetExhausted_ThrowsCsrfUnavailable_WithRetryHint()
@@ -289,7 +270,6 @@ public class CustomerSessionStateTests
             () => state.GetAntiforgeryTokenAsync());
 
         Assert.Equal("Demasiados intentos. Intentá nuevamente en 60 segundos", ex.Message);
-        // Not an invalid-credentials failure: the mutation must never be sent.
         Assert.IsAssignableFrom<CustomerApiException>(ex);
     }
 
@@ -306,7 +286,6 @@ public class CustomerSessionStateTests
         Assert.Equal(CustomerHttpService.CsrfUnavailableMessage, ex.Message);
     }
 
-    // ── sign-in / sign-out state ──
 
     [Fact]
     public void ApplySignIn_PromotesSession_AndRaisesChange()
@@ -340,10 +319,6 @@ public class CustomerSessionStateTests
         Assert.False(state.IsAuthenticated);
     }
 
-    // ── user-facing logout (bug-logout-reload-session) ──
-    // SignOut() only drops memory. The refresh cookie is HttpOnly, so a reload
-    // restores the session unless POST /api/account/logout runs first and the
-    // API deletes that cookie and the session hint.
 
     [Fact]
     public async Task LogoutAsync_PostsAccountLogout_WithBearerAndAntiforgery_ThenReturnsToGuest()

@@ -9,12 +9,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// PostgreSQL-backed counterpart to <see cref="CartServiceTests"/>. Hosts the
-/// UpsertCart update test that exercises the relational RemoveRange + re-add
-/// pattern, which EF InMemory cannot handle. Uses the shared per-class
-/// PostgreSQL fixture + factory + <see cref="TestDataBuilder"/>.
-/// </summary>
 public class CartServicePostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<CartServicePostgreSqlTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<CartServicePostgreSqlTests> _fixture;
@@ -53,7 +47,6 @@ public class CartServicePostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixtur
         _client.Dispose();
     }
 
-    // ── UpsertCart – Update ──────────────────────────────────────────
 
     [Fact]
     public async Task UpsertCart_UpdateExistingCart_Returns200WithUpdatedItems()
@@ -89,7 +82,6 @@ public class CartServicePostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixtur
         Assert.Equal(ProductMilkId, updatedCart.Items[0].ProductId);
         Assert.Equal(3m, updatedCart.Items[0].Quantity);
 
-        // Milk: 3.99 * 3 = 11.97, tax = 1.20 (11.97 * 0.10), total = 13.17
         Assert.Equal(11.97m, updatedCart.SubTotal);
         Assert.Equal(1.20m, updatedCart.TaxTotal);
         Assert.Equal(13.17m, updatedCart.Total);
@@ -157,10 +149,6 @@ public class CartServicePostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixtur
             Items = [new CartLineRequest { ProductId = ProductBreadId, Quantity = 1m }]
         };
 
-        // Make the RowVersion race deterministic: arm a synchronization barrier so
-        // both requests rendezvous at SaveChanges (after each has read the now-stale
-        // RowVersion) before either commits. Without this the two requests may not
-        // genuinely overlap and both could succeed (both 200), making the test flaky.
         var gate = Assert.IsType<CartUpsertGate>(
             _factory.Services.GetRequiredService<ICartUpsertBarrier>());
         gate.Arm(participants: 2);
@@ -189,7 +177,6 @@ public class CartServicePostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixtur
         }
     }
 
-    // ── UpsertCart – Concurrency Token ─────────────────────────────
 
     [Fact]
     public async Task UpsertCart_UpdateExistingCart_BumpsConcurrencyToken()

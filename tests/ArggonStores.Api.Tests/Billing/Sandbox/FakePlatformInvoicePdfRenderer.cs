@@ -3,7 +3,6 @@ using ArggonStores.Application.Billing.Invoicing;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-/// <summary>Deterministic PDF stand-in — embeds CAE + QR URL as UTF-8 text (no real PDF library).</summary>
 public sealed class FakePlatformInvoicePdfRenderer : IPlatformInvoicePdfRenderer
 {
     public int RenderCalls { get; private set; }

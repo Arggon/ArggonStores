@@ -22,8 +22,6 @@ public class InventoryStockModalTest : BunitContext
         Services.AddSingleton(_authState.Object);
     }
 
-    // Legacy local pinned name/price/stock defaults — the named args keep the
-    // built ProductDto byte-identical (task-issue-36).
     private static ProductDto MakeProduct(decimal stock = 10m, string unitType = "Unit")
         => CatalogTestFixtures.MakeProduct(name: "Manzanas", price: 5m, stock: stock, unitType: unitType);
 
@@ -95,13 +93,6 @@ public class InventoryStockModalTest : BunitContext
             .Add(c => c.IsOpen, true)
             .Add(c => c.Product, product));
 
-        // "1,5" is not a canonical number-input value; an invariant parse with
-        // NumberStyles.Number would read it as 15 and save 15 units of stock.
-        // The unified invalid-input feedback contract (spec
-        // invalid-input-feedback-144): the raw typed text stays in the field so
-        // the user can correct it — never the old silent revert to "10" — the
-        // inline role="alert" explains the rejection, and no inventory update
-        // fires.
         cut.Find("input[type='number']").Input("1,5");
         cut.FindAll("button").First(b => b.TextContent.Contains("Guardar")).Click();
 
@@ -126,9 +117,6 @@ public class InventoryStockModalTest : BunitContext
             .Add(c => c.IsOpen, true)
             .Add(c => c.Product, product));
 
-        // An empty commit on this save-guarded modal is a parse rejection under
-        // the unified contract (spec invalid-input-feedback-144): visible inline
-        // feedback, no mutation, no service call.
         cut.Find("input[type='number']").Input("");
         cut.FindAll("button").First(b => b.TextContent.Contains("Guardar")).Click();
 
@@ -148,11 +136,6 @@ public class InventoryStockModalTest : BunitContext
             .Add(c => c.IsOpen, true)
             .Add(c => c.Product, product));
 
-        // The domain refuses negative stock (StoreInventory.SetStock); the modal
-        // surfaces that refusal client-side with the same visible inline error
-        // instead of letting it become a swallowed server-side failure (spec
-        // invalid-input-feedback-144: out-of-domain values are rejected, not
-        // clamped, where clamping is not the domain behavior).
         cut.Find("input[type='number']").Input("-5");
         cut.FindAll("button").First(b => b.TextContent.Contains("Guardar")).Click();
 
@@ -165,9 +148,6 @@ public class InventoryStockModalTest : BunitContext
         Assert.Contains("no puede ser negativo", cut.Find("[data-testid='stock-modal-error']").TextContent);
     }
 
-    // --- Dialog semantics (composition of UI/ModalDialog) ---------------------
-    // The full ARIA APG contract (trap, focus move-in/restore, scroll lock,
-    // document-level Escape) lives in ModalDialogTest; these pin the composition.
 
     [Fact]
     public void Shown_RendersDialogSemantics_NamedByTheHeading()

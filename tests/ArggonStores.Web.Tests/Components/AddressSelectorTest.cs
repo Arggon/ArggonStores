@@ -6,11 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// Saved-address selector at checkout (openspec add-customer-checkout-profile, task 2.3):
-/// renders saved addresses, selection fills the order, and the explicit save action
-/// persists the address through the address service and refreshes the list.
-/// </summary>
 public class AddressSelectorTest : BunitContext
 {
     private readonly Mock<IAddressService> _addressService = new();
@@ -76,7 +71,6 @@ public class AddressSelectorTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='address-option-{Home.Id}']")));
         Assert.NotNull(cut.Find($"[data-testid='address-option-{Work.Id}']"));
         Assert.Contains("Predeterminada", cut.Markup);
-        // Default address drives the initial selection (design D2).
         Assert.Equal(Home.Id, selected?.Id);
     }
 
@@ -126,17 +120,12 @@ public class AddressSelectorTest : BunitContext
         _addressService.Verify(s => s.CreateAsync(
             It.Is<CustomerAddressRequest>(r => r.Line1 == "Av Nueva 1" && r.Label == "Casa" && r.PostalCode == "15001"),
             It.IsAny<CancellationToken>()), Times.Once);
-        // The server forces the first saved address to be the default (review fix):
-        // no extra client-side SetDefault call is made.
         _addressService.Verify(s => s.SetDefaultAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public void SaveFirstAddress_DoesNotIssueExtraSetDefault_ServerForcesDefault()
     {
-        // Review fix: the server forces the first saved address to be the default
-        // (design D2), so saving into an empty address book must not trigger a
-        // redundant client-side SetDefaultAsync.
         var addresses = new List<CustomerAddressDto>();
         _addressService
             .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
@@ -189,7 +178,6 @@ public class AddressSelectorTest : BunitContext
         cut.Find("[data-testid='address-save-button']").Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='address-option-{created.Id}']")));
-        // Only the first saved address becomes default automatically.
         _addressService.Verify(s => s.SetDefaultAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 

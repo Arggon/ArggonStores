@@ -4,11 +4,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1003b-auth Security P2: VALIDATE the NOT VALID CHECKs from
-    /// HardenOperationalPurgeAuthorizationMint1003bAuth. Outside a transaction (SHARE UPDATE
-    /// EXCLUSIVE only). VALIDATE on an already-valid constraint is a no-op.
-    /// </summary>
     public partial class ValidateOperationalPurgeAuthorizationChecks1003bAuth : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -25,7 +20,6 @@ namespace ArggonStores.Infrastructure.Migrations
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // Nothing to undo: validation does not change the schema.
         }
     }
 }

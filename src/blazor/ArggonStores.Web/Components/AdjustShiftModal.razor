@@ -117,8 +117,6 @@
 
         isVisible = true;
         newClosingBalance = Shift.ClosingBalance ?? 0;
-        // Canonical DOM text: a boxed decimal binding would render a fraction as "10,5"
-        // under a comma-decimal locale, which the browser sanitizes to an empty value.
         newClosingBalanceInput = Formatting.FormatNumberInput(newClosingBalance);
         note = null;
         validationError = null;
@@ -132,8 +130,6 @@
         newClosingBalanceInput = e.Value?.ToString() ?? "";
         validationError = null;
 
-        // Invariant parse of the number input's DOM value: a culture-sensitive parse reads
-        // "10.5" as 105 under a comma-decimal locale (bug-decimal-culture-bind-trap-money-inputs).
         if (Formatting.TryParseNumberInput(newClosingBalanceInput, out var parsed))
         {
             newClosingBalance = parsed;

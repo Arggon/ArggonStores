@@ -6,10 +6,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #974 follow-up / #1189: the store-GUC guard on the DEFINER attempt purges must be created by the
-/// migration and removed by <c>Down</c> (pre-guard functions trust <c>p_store_id</c> alone).
-/// </summary>
 [RequiresUnmigratedDatabase]
 public sealed class AddStoreGucGuardToAttemptPurges1189MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<AddStoreGucGuardToAttemptPurges1189MigrationTests>>
@@ -32,7 +28,6 @@ public sealed class AddStoreGucGuardToAttemptPurges1189MigrationTests
         await context.Database.EnsureDeletedAsync();
         await migrator.MigrateAsync(Before1189);
 
-        // Pre-guard: a missing store GUC is accepted (returns 0 rows for a store with none).
         Assert.Equal(0L, await PurgeAsync(storeId));
 
         await context.Database.MigrateAsync();
@@ -59,7 +54,6 @@ public sealed class AddStoreGucGuardToAttemptPurges1189MigrationTests
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
 
-        // Transaction-local GUC (the production RunAs pattern) is visible inside its transaction...
         await using (var tx = new NpgsqlCommand(
             $"""
             BEGIN;
@@ -72,7 +66,6 @@ public sealed class AddStoreGucGuardToAttemptPurges1189MigrationTests
             await tx.ExecuteNonQueryAsync();
         }
 
-        // ...and gone after commit, so the next call without RunAs must fail closed.
         var ex = await Assert.ThrowsAsync<PostgresException>(() => PurgeAsync(storeId));
         Assert.Equal("22023", ex.SqlState);
         Assert.Contains("Store context is required", ex.MessageText, StringComparison.Ordinal);

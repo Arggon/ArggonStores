@@ -14,9 +14,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Billing.Constancia;
 
-/// <summary>
-/// Security #1215 P3: store B cannot Get or download store A's constancia (HTTP).
-/// </summary>
 public class SubscriptionConstanciaCrossTenantViewTests
     : IClassFixture<PostgreSqlDatabaseFixture<SubscriptionConstanciaCrossTenantViewTests>>, IAsyncLifetime
 {
@@ -74,7 +71,6 @@ public class SubscriptionConstanciaCrossTenantViewTests
             await db.SaveChangesAsync();
             _constanciaAId = c.Id;
 
-            // Store B also cancelled so CanUseBilling is true (same caps).
             var subB = StoreSubscription.CreateTrial(StoreB, now.AddDays(-30), SubscriptionPlan.SeedIds.B0);
             _ = subB.ActivateFromTrialWithPeriod(now.AddDays(-20), now.AddDays(-20), now.AddDays(-20).AddMonths(1));
             _ = subB.CancelByBaja(now.AddDays(-1));
@@ -117,7 +113,6 @@ public class SubscriptionConstanciaCrossTenantViewTests
             $"/api/billing/subscription/constancias/{_constanciaAId:D}/download");
         Assert.Equal(HttpStatusCode.NotFound, dl.StatusCode);
         var dlBytes = await dl.Content.ReadAsByteArrayAsync();
-        // 404 body may be ProblemDetails JSON; must not be a PDF.
         Assert.False(
             dlBytes.Length >= 4
             && dlBytes[0] == (byte)'%'

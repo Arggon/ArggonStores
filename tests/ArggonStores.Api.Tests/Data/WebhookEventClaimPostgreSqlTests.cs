@@ -7,13 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Data;
 
-/// <summary>
-/// PostgreSQL-backed tests for <see cref="WebhookEventRepository.ClaimPendingAsync"/>,
-/// proving that concurrent claims (design D3, FOR UPDATE SKIP LOCKED) never hand
-/// the same row to two workers and that lease-expired Processing rows are
-/// reclaimed. EF InMemory does not support raw SQL locking semantics, so these
-/// run against a real PostgreSQL instance (shared per-class fixture).
-/// </summary>
 public class WebhookEventClaimPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<WebhookEventClaimPostgreSqlTests>>
 {
     private readonly PostgreSqlDatabaseFixture<WebhookEventClaimPostgreSqlTests> _fixture;
@@ -118,8 +111,6 @@ public class WebhookEventClaimPostgreSqlTests : IClassFixture<PostgreSqlDatabase
     {
         await _fixture.ResetDatabaseAsync();
 
-        // Drive the state machine so the backoff event ends Pending with a
-        // future NextRetryAt (setters are private, like production would leave it).
         var backoffEvent = NewWebhookEvent("backoff-future");
         backoffEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(10));
         backoffEvent.ScheduleRetry(1, DateTime.UtcNow.AddMinutes(5), "transient error");

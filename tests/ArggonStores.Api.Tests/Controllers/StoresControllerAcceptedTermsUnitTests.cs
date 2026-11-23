@@ -18,7 +18,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>#1064b: GET accepted Terms body is store-scoped; missing acceptance → 404.</summary>
 public class StoresControllerAcceptedTermsUnitTests
 {
     private static StoresController CreateController(Mock<IMerchantAgreementAcceptanceService> agreements)

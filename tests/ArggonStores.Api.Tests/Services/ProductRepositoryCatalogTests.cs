@@ -36,14 +36,14 @@ public class ProductRepositoryCatalogTests : IClassFixture<PostgreSqlDatabaseFix
             new Product(Guid.NewGuid(), "111", "Milk", null, UnitType.Unit, 0.1m, category.Id, now, true),
             new Product(Guid.NewGuid(), "222", "Bread", null, UnitType.Unit, 0.1m, category.Id, now, true),
             new Product(Guid.NewGuid(), "333", "Eggs", null, UnitType.Unit, 0.1m, category.Id, now, true),
-            new Product(Guid.NewGuid(), "444", "Butter", null, UnitType.Unit, 0.1m, category.Id, now, false)); // inactive -> excluded
+            new Product(Guid.NewGuid(), "444", "Butter", null, UnitType.Unit, 0.1m, category.Id, now, false));
         context.SaveChanges();
 
         var repo = new ProductRepository(context, CreateCache());
 
         var (items, totalCount) = await repo.GetCatalogPaginatedAsync(1, 2);
 
-        Assert.Equal(3, totalCount); // only active products
+        Assert.Equal(3, totalCount);
         Assert.Equal(2, items.Count);
         Assert.All(items, p => Assert.True(p.IsActive));
     }
@@ -91,7 +91,7 @@ public class ProductRepositoryCatalogTests : IClassFixture<PostgreSqlDatabaseFix
         var products = await repo.GetCatalogAsync();
 
         Assert.Single(products);
-        Assert.Equal(1, failingCache.ReadAttempts); // the read was attempted and threw
+        Assert.Equal(1, failingCache.ReadAttempts);
     }
 
     [Fact]
@@ -129,7 +129,6 @@ public class ProductRepositoryCatalogTests : IClassFixture<PostgreSqlDatabaseFix
         var repo = new ProductRepository(context, cache);
 
         var first = await repo.GetCatalogAsync();
-        // Mutate the DB directly; the cached entry must still serve the second read.
         var eggs = context.Products.Single(p => p.Barcode == "333");
         eggs.Update("333", "Eggs Renamed", null, eggs.UnitType, eggs.TaxRate, eggs.CategoryId);
         context.SaveChanges();
@@ -137,10 +136,9 @@ public class ProductRepositoryCatalogTests : IClassFixture<PostgreSqlDatabaseFix
         var second = await repo.GetCatalogAsync();
 
         Assert.Equal(first.Select(p => p.Id), second.Select(p => p.Id));
-        Assert.All(second, p => Assert.Equal("Eggs", p.Name)); // stale cached name served
+        Assert.All(second, p => Assert.Equal("Eggs", p.Name));
     }
 
-    // --- Tolerant cache write degradation (task-cache-write-paths-unguarded-stale-up-to-ttl-on-failure) ---
 
     [Fact]
     public async Task GetCatalogAsync_CacheWriteThrows_ReturnsDbResultAndRetriesBounded()
@@ -158,11 +156,10 @@ public class ProductRepositoryCatalogTests : IClassFixture<PostgreSqlDatabaseFix
         var logger = new CapturingLogger<ProductRepository>();
         var repo = new ProductRepository(context, failingCache, logger);
 
-        // The DB read succeeded; the failing cache fill must not fail the read.
         var products = await repo.GetCatalogAsync();
 
         Assert.Single(products);
-        Assert.Equal(3, failingCache.SetAttempts); // initial attempt + 2 retries
+        Assert.Equal(3, failingCache.SetAttempts);
         var error = Assert.Single(logger.Entries, e => e.Level == LogLevel.Error);
         Assert.Contains("60 seconds", error.Message);
     }
@@ -177,15 +174,13 @@ public class ProductRepositoryCatalogTests : IClassFixture<PostgreSqlDatabaseFix
         var logger = new CapturingLogger<ProductRepository>();
         var repo = new ProductRepository(context, failingCache, logger);
 
-        // Callers invalidate only after their mutation has committed; a cache
-        // outage must not fail the operation.
         await repo.InvalidateProductCacheAsync();
 
-        Assert.Equal(6, failingCache.RemoveAttempts); // 2 keys x (initial attempt + 2 retries)
+        Assert.Equal(6, failingCache.RemoveAttempts);
         Assert.Contains("cache:products:catalog", failingCache.RemoveKeys);
         Assert.Contains("cache:products:all", failingCache.RemoveKeys);
         var errors = logger.Entries.Where(e => e.Level == LogLevel.Error).ToList();
-        Assert.Equal(2, errors.Count); // one alert per failed key
+        Assert.Equal(2, errors.Count);
         Assert.All(errors, e => Assert.Contains("60 seconds TTL", e.Message));
         Assert.Contains(errors, e => e.Message.Contains("cache:products:catalog"));
         Assert.Contains(errors, e => e.Message.Contains("cache:products:all"));

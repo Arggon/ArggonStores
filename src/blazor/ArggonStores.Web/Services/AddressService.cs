@@ -7,12 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Services;
 
-/// <summary>
-/// Client for the customer saved-address book (openspec add-customer-checkout-profile,
-/// task 2.3). Request building (browser credentials, bearer token, antiforgery header)
-/// and error surfacing (<see cref="CustomerApiException"/>) are shared through
-/// <see cref="CustomerHttpService"/>.
-/// </summary>
 public class AddressService(
     HttpClient httpClient,
     ICustomerSessionState customerSession,
@@ -25,17 +19,11 @@ public class AddressService(
     protected override Task<string?> ResolveCsrfTokenAsync(CancellationToken ct)
         => customerSession.GetAntiforgeryTokenAsync(ct);
 
-    // Silent 401 handling (spec-session-persistence-100 contract, customer variant):
-    // a mid-session expiry repairs itself through the session's single-flight refresh.
     protected override Task<bool> RefreshOnUnauthorizedAsync(CancellationToken ct)
         => customerSession.TrySilentRefreshAsync(ct);
 
     protected override Task HandleSessionExpiredAsync(CancellationToken ct)
     {
-        // A refresh failure the session classified recoverable (stale/unavailable CSRF
-        // pair, rate limit, server or network error — the refresh cookie is still
-        // valid) must not tear the session down (task-mid-session-refresh-csrf-signout):
-        // only a genuine rejection of the refresh token ends the session.
         if (!customerSession.IsRefreshFailureRecoverable)
             customerSession.SignOut();
         return Task.CompletedTask;

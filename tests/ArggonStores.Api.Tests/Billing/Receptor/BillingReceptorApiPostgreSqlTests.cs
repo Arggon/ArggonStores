@@ -23,11 +23,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-/// <summary>
-/// #974 receptor HTTP + PostgreSQL (task-974-receptor-doc-required, Designer SPEC AC-17, AC-21,
-/// AC-23, AC-24): Manager-only + CanUseBilling gate, fail-closed empty seed, no IDs in JSON,
-/// optimistic concurrency and the once-only re-queue SQL guards.
-/// </summary>
 public class BillingReceptorApiPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<BillingReceptorApiPostgreSqlTests>>, IAsyncLifetime
 {
@@ -62,7 +57,6 @@ public class BillingReceptorApiPostgreSqlTests
     [Fact]
     public async Task Cashier_Put_403_And_Get_403()
     {
-        // AC-17: the server refuses PUT for non-Managers; the UI is not the gate.
         using var client = Client(NewFactory(seed: true), CashierId, "Cashier");
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/billing/receptor", DniBody())).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/billing/receptor")).StatusCode);
@@ -71,8 +65,6 @@ public class BillingReceptorApiPostgreSqlTests
     [Fact]
     public async Task ManagerWithoutCanUseBilling_Put_403()
     {
-        // AC-17: CanUseBilling is the server gate. Injected evaluator (production
-        // presets never set CanUseBilling false).
         using var client = Client(NewFactory(seed: true, configureTestServices: services =>
         {
             services.RemoveAll<IStoreAccessEvaluator>();
@@ -84,8 +76,6 @@ public class BillingReceptorApiPostgreSqlTests
     [Fact]
     public async Task ManagerOfOtherStore_DoesNotSeeOrMutateThisStoreProfile()
     {
-        // The receptor route has no store id; JWT StoreId is the tenant. A manager of
-        // store B must not read or overwrite store A's profile.
         using var clientA = Client(NewFactory(seed: true));
         Assert.Equal(HttpStatusCode.OK, (await clientA.PutAsJsonAsync("/api/billing/receptor", DniBody())).StatusCode);
 
@@ -132,7 +122,6 @@ public class BillingReceptorApiPostgreSqlTests
     [Fact]
     public async Task DefaultConfig_EmptySeed_EmptyOptions_SaveRejected_FailClosed()
     {
-        // AC-21: the shipped default (no contador-signed seed) serves [] and blocks saving.
         using var client = Client(NewFactory(seed: false));
 
         var options = await client.GetFromJsonAsync<ReceptorConditionOptionsDto>("/api/billing/receptor/condition-options");
@@ -152,7 +141,6 @@ public class BillingReceptorApiPostgreSqlTests
     [Fact]
     public async Task ReadOnlyStore_ManagerCanSave_CanUseBillingNotCatalog()
     {
-        // AC-14 (server side): a ReadOnly store (CanMutateCatalog=false, CanUseBilling=true) can save.
         using var client = Client(NewFactory(seed: true));
         var put = await client.PutAsJsonAsync("/api/billing/receptor", DniBody());
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
@@ -162,7 +150,6 @@ public class BillingReceptorApiPostgreSqlTests
         Assert.Equal("DNI", saved.DocTipoLabel);
         Assert.Equal(1, saved.Version);
 
-        // Stale version → 409.
         var stale = await client.PutAsJsonAsync("/api/billing/receptor", DniBody(version: 0));
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
 
@@ -173,7 +160,6 @@ public class BillingReceptorApiPostgreSqlTests
         Assert.Equal(96, store.ReceptorDocTipo);
         Assert.Equal("Ana Pérez", store.ReceptorName);
         Assert.Equal(1, store.ReceptorProfileVersion);
-        // The ticket fiscal data is never rewritten by the receptor profile.
         Assert.Null(store.Cuit);
     }
 
@@ -195,7 +181,6 @@ public class BillingReceptorApiPostgreSqlTests
     [Fact]
     public async Task Json_NeverContainsConditionIds()
     {
-        // AC-23 over the wire (fixture IDs 91..94).
         using var client = Client(NewFactory(seed: true));
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/billing/receptor", DniBody())).StatusCode);
         var optionsJson = await client.GetStringAsync("/api/billing/receptor/condition-options");
@@ -222,8 +207,6 @@ public class BillingReceptorApiPostgreSqlTests
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
         var saved = await put.Content.ReadFromJsonAsync<ReceptorProfileDto>();
         Assert.True(saved!.ReceptorRequeueEnabled);
-        // Designer N1: an OUTSIDE_CBTEFCH_WINDOW hook stays parked, but HasPending
-        // only counts RECEIVER_CUIT_MISSING, so a complete save clears fail-closed.
         Assert.False(saved.HasPendingReceptorFailure);
 
         var promoted = await LoadHookAsync(inside);
@@ -238,7 +221,6 @@ public class BillingReceptorApiPostgreSqlTests
         Assert.Equal(PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, flagged.LastErrorCode);
         Assert.NotNull(flagged.ReceptorRequeuedAt);
 
-        // Promotion is repeatable: a later NeedsReceptor (not Failed) is promoted again.
         await using (var db = _fixture.CreateContext())
         {
             await db.Database.ExecuteSqlRawAsync(

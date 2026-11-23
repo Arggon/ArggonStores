@@ -9,14 +9,8 @@ using Moq;
 
 namespace ArggonStores.Tests.HealthChecks;
 
-/// <summary>
-/// Issue #791: readiness must fail (503) when PostgreSQL is unreachable, liveness must not
-/// depend on the DB, and no health response may carry exception or upstream text.
-/// These run without Docker: the DB is a closed local port.
-/// </summary>
 public class HealthEndpointsHardeningTests : IDisposable
 {
-    // Nothing listens on port 1, so every connection attempt fails fast.
     private const string DeadDatabase = "Host=127.0.0.1;Port=1;Database=health_791;Username=u;Password=not-a-secret-791;Timeout=2";
     private const string MpErrorText = "MP upstream error: invalid_token APP_USR-791-leak";
 

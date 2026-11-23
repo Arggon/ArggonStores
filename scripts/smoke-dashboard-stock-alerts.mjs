@@ -1,22 +1,3 @@
-// smoke-dashboard-stock-alerts.mjs
-//
-// Browser + API driver for scripts/smoke-dashboard-stock-alerts.sh: seeds one
-// out-of-stock and one low-stock product through the API, then drives the
-// manager dashboard (/inventory) in headless Chromium and asserts the
-// post-PR-#613 alignment (text-start) on the two stock-alert tables
-// ("Sin Stock", "Stock Bajo") — including their BODY ROWS, the coverage gap
-// that smoke left behind (it only saw the empty state on a fresh database).
-//
-// Expects a running stack (the .sh boots an isolated one):
-//   SMOKE_API_URL   e.g. http://localhost:15401  (API base, no trailing slash)
-//   SMOKE_WEB_URL   e.g. http://localhost:18401  (Blazor WASM base)
-//   SMOKE_EVIDENCE_DIR                   where screenshots are written
-// Optional:
-//   SMOKE_USERNAME / SMOKE_PASSWORD      seed manager login (default admin/admin123)
-//   PLAYWRIGHT_CORE_PATH                 playwright-core package dir override
-//   PLAYWRIGHT_CHROMIUM_PATH             chromium executable override
-//
-// Prints a JSON summary as its LAST stdout line; exit 0 = PASS, 1 = FAIL.
 
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -35,10 +16,6 @@ if (!API_URL || !WEB_URL) {
   process.exit(1);
 }
 
-// ── playwright-core resolution ────────────────────────────────────────────────
-// The repo carries no node_modules for browser automation; reuse the machine's
-// global Playwright CLI install (the same one the manual "playwright cli" smoke
-// convention uses). PLAYWRIGHT_CORE_PATH overrides for other machines.
 
 function resolvePlaywrightCore() {
   const candidates = [];
@@ -47,7 +24,7 @@ function resolvePlaywrightCore() {
   try {
     for (const hit of globSync(path.join(miseRoot, "*/lib/node_modules/@playwright/cli/node_modules/playwright-core")))
       candidates.push(hit);
-  } catch { /* glob unavailable */ }
+  } catch {  }
   for (const c of candidates) {
     if (fs.existsSync(path.join(c, "package.json"))) return require_(c);
   }
@@ -70,9 +47,8 @@ async function launchChromium() {
     return chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH });
   }
   try {
-    return await chromium.launch({ headless: true }); // registry lookup (ms-playwright cache)
+    return await chromium.launch({ headless: true });
   } catch (err) {
-    // Registry/revision mismatch: fall back to the newest cached chromium build.
     const cache = path.join(os.homedir(), ".cache/ms-playwright");
     let newest = null;
     try {
@@ -86,14 +62,13 @@ async function launchChromium() {
         }
         if (newest) break;
       }
-    } catch { /* no cache dir */ }
+    } catch {  }
     if (!newest) throw err;
     console.error(`[smoke] chromium registry launch failed (${String(err).split("\n")[0]}); falling back to ${newest}`);
     return chromium.launch({ headless: true, executablePath: newest });
   }
 }
 
-// ── API seeding ───────────────────────────────────────────────────────────────
 
 async function expectOk(resp, what) {
   if (!resp.ok()) {
@@ -115,10 +90,8 @@ async function seedAndVerify() {
   const storeId = login.user?.storeId;
   if (!storeId) throw new Error("Login response carried no user.storeId");
 
-  // Open the cash shift like the E2E fixture does (fresh DBs have none; the
-  // dashboard does not need it, but the manager session stays comparable).
   const shift = await api.get("/api/cash/current-shift", { headers: auth });
-  if (shift.status() === 204 || shift.status() === 404) { // 204 = no open shift (#693)
+  if (shift.status() === 204 || shift.status() === 404) {
     await expectOk(
       await api.post("/api/cash/start-shift", { headers: auth, data: { openingBalance: 0 } }),
       "POST /api/cash/start-shift",
@@ -133,9 +106,6 @@ async function seedAndVerify() {
   const categoryId = categories[0].id;
 
   const stamp = Date.now();
-  // Products.Barcode carries a unique index (IX_Products_Barcode): the suffix
-  // must differ per product — pass the bucket key explicitly (the name ends in
-  // the stamp, so name-matching would silently collide).
   const makeProduct = (kind) => ({
     barcode: `SMOKE${stamp}${kind}`,
     name: kind === "bajo"
@@ -150,8 +120,6 @@ async function seedAndVerify() {
 
   const create = (kind) => api.post("/api/products", { headers: auth, data: makeProduct(kind) });
 
-  // A product is created with StoreInventory stock 0 for the caller's store —
-  // already the "Sin Stock" bucket (Dashboard.razor: CurrentStock == 0).
   const sinResp = await create("sin");
   await expectOk(sinResp, "POST /api/products (Sin Stock)");
   const sinStock = { name: makeProduct("sin").name, id: (await sinResp.json()).id };
@@ -159,17 +127,12 @@ async function seedAndVerify() {
   await expectOk(bajoResp, "POST /api/products (Stock Bajo)");
   const stockBajo = { name: makeProduct("bajo").name, id: (await bajoResp.json()).id };
 
-  // Raise one product into the low-stock bucket: the alert query takes
-  // StoreInventory rows with Stock < 10 (DashboardRepository), and the page
-  // splits CurrentStock > 0 into "Stock Bajo".
   await expectOk(
     await api.put(`/api/stores/${storeId}/inventory/${stockBajo.id}`,
       { headers: auth, data: { stock: 5, minStock: 3 } }),
     `PUT /api/stores/{storeId}/inventory/${stockBajo.id}`,
   );
 
-  // Fail fast on the API side before any browser work: both products must be
-  // reported as critical stock alerts with the expected stock.
   const statsResp = await expectOk(
     await api.get("/api/dashboard/stats", { headers: auth }),
     "GET /api/dashboard/stats",
@@ -187,7 +150,6 @@ async function seedAndVerify() {
   return { login, sinStock, stockBajo, alertsTotal: alerts.length };
 }
 
-// ── Browser assertions ────────────────────────────────────────────────────────
 
 async function driveBrowser({ login, sinStock, stockBajo }) {
   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -201,17 +163,12 @@ async function driveBrowser({ login, sinStock, stockBajo }) {
     seededProducts: { sinStock: sinStock.name, stockBajo: stockBajo.name },
   };
   try {
-    // The WASM app restores its session from pos_refresh_token planted BEFORE
-    // boot (same mechanism as the E2E suite's SignInViaApiAsync).
     await context.addInitScript((token) => {
       if (!localStorage.getItem("pos_refresh_token")) {
         localStorage.setItem("pos_refresh_token", token);
       }
     }, login.refreshToken);
 
-    // The static appsettings.Development.json hardcodes http://localhost:5000/;
-    // serve the isolated stack's API instead (same seam as the E2E fixture's
-    // ConfigureApiBaseUrlAsync).
     await context.route("**/appsettings.Development.json", (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ApiBaseUrl: `${API_URL}/` }) }));
 
@@ -220,12 +177,6 @@ async function driveBrowser({ login, sinStock, stockBajo }) {
     await page.goto(`${WEB_URL}/inventory`, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#loading-screen", { state: "detached", timeout: 120_000 });
 
-    // Both alert sections must render with BODY ROWS — the whole point of this
-    // smoke (the PR #613 smoke only ever saw the empty state). Anchor on each
-    // section heading and take the sibling table container: only the "Sin
-    // Stock" section carries a border-b class, so a class anchor would miss
-    // "Stock Bajo" (Dashboard.razor). The desktop table is `hidden lg:block`;
-    // the 1920px viewport keeps it the visible one.
     const tableFor = (heading) =>
       page
         .locator("h3", { hasText: heading })
@@ -261,7 +212,6 @@ async function driveBrowser({ login, sinStock, stockBajo }) {
       };
     }
 
-    // Durable evidence: full dashboard plus each alert table cropped.
     const fullShot = path.join(EVIDENCE_DIR, "dashboard-stock-alerts-full.png");
     await page.screenshot({ path: fullShot, fullPage: true });
     result.screenshots.push(fullShot);
@@ -282,7 +232,6 @@ async function driveBrowser({ login, sinStock, stockBajo }) {
   return result;
 }
 
-// ── main ──────────────────────────────────────────────────────────────────────
 
 try {
   const seeded = await seedAndVerify();

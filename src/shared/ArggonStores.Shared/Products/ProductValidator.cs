@@ -1,6 +1,5 @@
 namespace ArggonStores.Shared.Products;
 
-/// <summary>Field a <see cref="ProductValidationError"/> is about (matches the request property name).</summary>
 public enum ProductField
 {
     Name,
@@ -10,7 +9,6 @@ public enum ProductField
     TaxRate,
 }
 
-/// <summary>Stable code for a product rule, so each client can show its own copy.</summary>
 public enum ProductValidationCode
 {
     Required,
@@ -22,31 +20,18 @@ public enum ProductValidationCode
 
 public sealed record ProductValidationError(ProductField Field, ProductValidationCode Code, string Message);
 
-/// <summary>
-/// #854 (T0b of #815): the single set of catalog-product rules. The API enforces it on every
-/// master product create and edit (ProductService), the Blazor product form runs the same
-/// rules before submitting, and catalog suggestions (T4, #858) adopt it too. Limits match
-/// the database columns (pinned to the EF model by a test) (Products.Name 200, Description 1000, Barcode 50). The GTIN check
-/// digit and the IVA allow-list are later additions (design §8, T7).
-/// </summary>
 public static class ProductValidator
 {
     public const int NameMaxLength = 200;
     public const int DescriptionMaxLength = 1000;
     public const int BarcodeMaxLength = 50;
 
-    /// <summary>Names of the domain <c>UnitType</c> values (a test pins them to the enum).</summary>
     public static readonly IReadOnlyList<string> UnitTypes = ["Unit", "Weight"];
 
-    /// <summary>
-    /// True when <paramref name="unitType"/> names a defined unit (case-insensitive). Numeric
-    /// strings are rejected, so "7" can no longer become an undefined enum value.
-    /// </summary>
     public static bool IsDefinedUnitType(string? unitType) =>
         !string.IsNullOrWhiteSpace(unitType)
         && UnitTypes.Contains(unitType.Trim(), StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Canonical unit name for a valid <paramref name="unitType"/>.</summary>
     public static string NormalizeUnitType(string unitType) =>
         UnitTypes.First(u => string.Equals(u, unitType.Trim(), StringComparison.OrdinalIgnoreCase));
 

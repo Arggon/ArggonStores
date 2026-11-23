@@ -19,8 +19,6 @@ public class ApiClient(
     IServiceProvider? services = null
 ) : IApiClient
 {
-    // Re-entrancy guard: RefreshAfterAccessDeniedAsync calls GetAsync("/api/billing/access").
-    // If that somehow 403'd with store_access_denied we must not recurse.
     private int _accessDeniedRefreshDepth;
 
     public async Task<T> GetAsync<T>(string endpoint, CancellationToken ct = default)
@@ -133,9 +131,6 @@ public class ApiClient(
 
     private async Task<bool> TryRefreshAsync()
     {
-        // Single-flight, post-lock re-validation, and token mutation all live
-        // in the singleton TokenManager (own raw HttpClient for the refresh
-        // call); ApiClient only reacts to the outcome.
         return await tokenManager.RefreshAsync();
     }
 
@@ -195,11 +190,6 @@ public class ApiClient(
         };
     }
 
-    /// <summary>
-    /// #973: on 403 <c>store_access_denied</c>, invalidate + reload IStoreAccessState so
-    /// banners / inert nav / /pos redirect catch up without a full page reload.
-    /// Skips the access endpoint itself and never swallows the original exception.
-    /// </summary>
     private async Task TryRefreshAccessCapsAfterDeniedAsync(ApiException ex, string endpoint)
     {
         if (services is null || _accessDeniedRefreshDepth > 0)
@@ -222,7 +212,6 @@ public class ApiClient(
         }
         catch
         {
-            // Caps refresh is best-effort; the caller's original 403 still throws below.
         }
         finally
         {

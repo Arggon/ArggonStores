@@ -9,10 +9,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Billing;
 
-/// <summary>
-/// #745 option A: baja/arrepentimiento POSTs stay 404 while SelfServiceCancelEnabled is off.
-/// Keeps #1077 SubscriptionsEnabled flag-off 404s on the same endpoints.
-/// </summary>
 public class BillingCancelGateTests
 {
     private static (BillingController Controller, Mock<IRequestSelfServiceCancelHandler> Handler) Create(
@@ -75,7 +71,6 @@ public class BillingCancelGateTests
     [Fact]
     public async Task RequestBaja_FlagOn_WithoutStore_ReturnsForbid()
     {
-        // Authenticated principal without StoreId → Forbid (handler never called).
         var (controller, handler) = Create(selfServiceCancelEnabled: true);
         controller.ControllerContext = new ControllerContext
         {

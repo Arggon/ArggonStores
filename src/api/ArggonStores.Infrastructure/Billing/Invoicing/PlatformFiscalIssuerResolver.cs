@@ -6,12 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Infrastructure.Billing.Invoicing;
 
-/// <summary>
-/// Reads the active <c>PlatformFiscalIssuer</c> for an ARCA environment (design-974 §8.1).
-/// The issuer table is platform config, not tenant-scoped, and the app role is SELECT-only;
-/// a missing/corrupt row resolves to <c>null</c> so the worker fails closed instead of invoicing
-/// with partial issuer data.
-/// </summary>
 public sealed class PlatformFiscalIssuerResolver : IPlatformFiscalIssuerResolver
 {
     private readonly PosDbContext _db;
