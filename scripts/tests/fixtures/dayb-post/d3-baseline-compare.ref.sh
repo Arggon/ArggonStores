@@ -1,4 +1,5 @@
 #!/bin/bash
+
 EX=${EX:-/workspace/dayA-post-proposal/draft/d3-owner-checks.dayB-post.exact}
 SH=${SH:-/workspace/dayA-post-proposal/draft/d3-owner-checks.dayB-post.shapes}
 out="$(grep -v '^$' "$1")"

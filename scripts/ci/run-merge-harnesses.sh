@@ -1,4 +1,21 @@
 #!/usr/bin/env bash
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -19,6 +36,8 @@ else
     "./scripts/tests/ci-diff-step.test.sh"
     "./scripts/tests/apply-migrations.test.sh"
     "./scripts/tests/check-table-owners.test.sh"
+
+
     "SHARD=1 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
     "SHARD=2 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
     "SHARD=3 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
@@ -37,6 +56,8 @@ else
     "./scripts/tests/merge-harness-runner.test.sh"
     "./scripts/tests/run-host-network-image.test.sh"
     "./scripts/tests/dotnet-heavy-shim.test.sh"
+
+
     "./scripts/ci/bicep-build-email.sh && ./scripts/ci/bicep-build-postgres-chile.sh"
   )
 fi

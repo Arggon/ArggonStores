@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
+
+
+
 set -uo pipefail
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 guard="$root/scripts/ci/wait-for-load.sh"
 pass=0; fail=0
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+
 
 cat > "$tmp/fake-sleep" <<'S'
 #!/usr/bin/env bash
@@ -13,6 +17,7 @@ next="$(head -n1 "$d/seq")"; tail -n +2 "$d/seq" > "$d/seq.n"; mv "$d/seq.n" "$d
 exit 0
 S
 chmod +x "$tmp/fake-sleep"
+
 
 run() {
   local first="$1" rest="$2"; shift 2

@@ -1,5 +1,15 @@
 #!/usr/bin/env bash
+
+
+
+
+
 set -uo pipefail
+
+
+
+
+
 if [ -z "${ADO_SAFE_HARNESS_CHILD:-}" ]; then
   _ado_f=(); [[ $- == *e* ]] && _ado_f+=(-e); [ -o pipefail ] && _ado_f+=(-o pipefail)
   _ado_cap="$(mktemp)"
@@ -21,6 +31,8 @@ payload="$(printf '{"oid":"%s","aud":"https://ossrdbms-aad.database.windows.net"
 TOKEN="eyJhbGciOiJSUzI1NiJ9.${payload}.${MARK}"
 
 mkdir -p "$T/bin" "$T/tmp"
+
+
 cat > "$T/bin/az" <<SH
 #!/usr/bin/env bash
 echo "az \$*" >> "\$LOG"
@@ -54,6 +66,11 @@ esac
 exit 0
 SH
 for t in npm swa; do printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG"\necho x\n' "$t" > "$T/bin/$t"; done
+
+
+
+
+
 cat > "$T/bin/curl" <<'SH'
 #!/usr/bin/env bash
 echo "curl $*" >> "$LOG"
@@ -86,6 +103,7 @@ fi
 [[ " $* " == *" -w "* ]] && printf '%s' "$code"
 exit 0
 SH
+
 printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__(db_(automigrate|seeddata)|pos_origin|cors-additional-origins|api-custom-domain|api-custom-domain-certificate|api-public-host|mercadopago_redirect_uri|billing_public_app_base_url)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\nexit 42\n' > "$T/bin/aspire"
 chmod +x "$T/bin/"*
 
@@ -98,6 +116,9 @@ check() {
   [ -z "${5:-}" ] || ! grep -qE -- "$5" "$T/out" || good=0
   [ $good = 1 ] && ok "$1" || ko "$1 (exit $3, want $2)"
 }
+
+
+
 no_leak() {
   if grep -v '^ENV_CONN' "$T/log" | grep -q "$MARK"; then ko "$1: token in argv"; return; fi
   if grep -v 'task.setsecret' "$T/stdout" | grep -q "$MARK"; then ko "$1: token in output"; return; fi
@@ -128,6 +149,7 @@ if awk '/^dotnet restore src\/api\/ArggonStores\.Api/{r=NR} /^dotnet ef migratio
 MODE=apply MUST='^dotnet restore src/api/ArggonStores\.Api' case_am "apply: restores startup project before bundle" 0
 if awk '/^dotnet restore src\/api\/ArggonStores\.Api/{r=NR} /^dotnet ef migrations bundle/{e=NR} END{exit !(r && e && r<e)}' "$T/log"; then ok "apply: restore runs before ef migrations bundle"; else ko "apply: restore runs before ef migrations bundle"; fi
 no_leak "list"
+
 MODE=list MUST='could not read the prod migration history' case_am "list: unreachable DB (EF exits 0, 'Pending status not shown') fails" 1 LIST_UNREACHABLE=1
 MODE=list MUST='could not read' case_am "list: unreachable DB fails even with an expected list" 1 LIST_UNREACHABLE=1 "EXPECTED_PENDING=20261020000000_New 20261021000000_Next"
 MODE=list MUST='was not compared' case_am "list: no expected list warns, exit 0" 0
@@ -146,6 +168,7 @@ MODE=list MUST='Expected migration list is invalid' MUSTNOT='get-access-token|##
 
 MODE=list MUST='Could not get an Entra token' MUSTNOT='migrations list' case_am "list: token failure exits 3" 3 AZ_TOKEN_EXIT=1
 MODE=bogus case_am "usage error exits 2" 2
+
 MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=0;Options=-c lock_timeout=0$' case_am "apply: MIGRATION_*_TIMEOUT=0 override restores no timeouts" 0 MIGRATION_COMMAND_TIMEOUT=0 MIGRATION_LOCK_TIMEOUT=0
 MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=3600;Options=-c lock_timeout=750ms$' case_am "apply: custom timeouts passed through" 0 MIGRATION_COMMAND_TIMEOUT=3600 MIGRATION_LOCK_TIMEOUT=750ms
 MODE=apply MUST='lock_timeout=5s, command timeout 900s' case_am "apply: effective timeouts logged" 0
@@ -159,26 +182,32 @@ MODE=apply MUST='MIGRATION_COMMAND_TIMEOUT is invalid' MUSTNOT="$VSO_BAD|get-acc
 MODE=list MUST='MIGRATION_LOCK_TIMEOUT is invalid' MUSTNOT="$VSO_BAD|get-access-token" case_am "list: newline ##vso injection rejected" 2 "MIGRATION_LOCK_TIMEOUT=$INJ"
 MODE=apply MUST='PG_SERVER is invalid' MUSTNOT="$VSO_BAD|get-access-token" case_am "apply: injection via PG_SERVER rejected" 2 "PG_SERVER=$INJ"
 MODE=apply MUST='PG_DATABASE is invalid' MUSTNOT="$VSO_BAD|get-access-token" case_am "apply: injection via PG_DATABASE rejected" 2 "PG_DATABASE=$INJ"
+
 MODE=apply case_am "apply: injection rejected (exit)" 2 "MIGRATION_LOCK_TIMEOUT=$INJ"; n="$(grep -c '##vso' "$T/stdout")"; [ "$n" = 1 ] && ok "apply: injection output has exactly one ##vso line (logissue)" || ko "apply: injection output has $n ##vso lines"
 MODE=apply MUST='bundle failed; deploy stopped' MUSTNOT='hit lock_timeout|command timeout \(MIGRATION' case_am "apply: dropped connection gets no timeout hint" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=Npgsql.NpgsqlException (0x80004005): Exception while reading from stream ---> System.IO.EndOfStreamException: Attempted to read past the end of the stream."
 MODE=apply MUST='exceeded the 900s command timeout' MUSTNOT='hit lock_timeout' case_am "apply: 57014 named as command timeout" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=57014: canceling statement due to user request"
 MODE=apply MUST='hit lock_timeout \(5s\)' case_am "apply: lock_timeout failure named" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=55P03: canceling statement due to lock timeout"
 MODE=apply MUST='exceeded the 900s command timeout' MUSTNOT='hit lock_timeout' case_am "apply: command timeout failure named" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=Npgsql.NpgsqlException: Exception while reading from stream ---> System.TimeoutException: Timeout during reading attempt"
 MODE=apply MUSTNOT='hit lock_timeout|command timeout \(' case_am "apply: other failure gets only the generic message" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=42P07: relation already exists"
+
 BOUT=$'42P07: boom\n##vso[task.setvariable variable=MIGRATIONS_APPLIED]yes\n##[error]fake'
 MODE=apply MUST='^#~#vso\[task\.setvariable' MUSTNOT='##vso\[task\.setvariable|##\[error\]fake' case_am "apply: ##vso in bundle output neutralized (failure)" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=$BOUT"
 MODE=apply MUSTNOT='##vso\[task\.setvariable|##\[error\]fake' case_am "apply: ##vso in bundle output neutralized (success)" 0 "BUNDLE_OUT=$BOUT"
 NOVSO() { n="$(grep -i '##vso' "$T/stdout" | grep -vc '^##vso\[task\.\(logissue\|setsecret\)')"; [ "$n" = 0 ] && ok "$1: no case-insensitive ##vso left" || ko "$1: $n ##vso lines left"; }
+
 BOUT3="x ##vso[task.setvariable variable=A]1 ##VSO[task.setvariable variable=MIGRATIONS_APPLIED]yes
    ##vso[task.setvariable variable=MIGRATIONS_APPLIED]yes"
 MODE=apply MUST='^x #~#vso\[task\.setvariable variable=A\]1 #~#VSO\[task' case_am "apply: two ##vso on one line both neutralized" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=$BOUT3"; NOVSO "apply: two per line"
 MODE=apply MUST='^   #~#vso\[task\.setvariable' case_am "apply: leading whitespace before <hash><hash>vso[ neutralized" 0 "BUNDLE_OUT=$BOUT3"; NOVSO "apply: leading whitespace"
+
 LOUT=$'##VSO[task.setvariable variable=MIGRATIONS_APPLIED]yes\n##vso[task.setvariable variable=X]1\n##[error]fake'
 MODE=list MUST='^#~#VSO\[task\.setvariable' MUSTNOT='##\[error\]fake' case_am "list: injection in output neutralized (success)" 0 "LIST_OUT=$LOUT"; NOVSO "list: success"
 MODE=list MUST='EF migrations list failed' MUSTNOT='##\[error\]fake' case_am "list: failure exit preserved through the filter" 1 LIST_EXIT=3 "LIST_OUT=$LOUT"; NOVSO "list: failure"
+
 MODE=apply MUST='lock_timeout=5s, command timeout 900s' MUSTNOT='is invalid' case_am "apply: empty MIGRATION_LOCK_TIMEOUT uses 5s" 0 MIGRATION_LOCK_TIMEOUT=
 MODE=apply MUST='Command Timeout=900;' MUSTNOT='is invalid' case_am "apply: empty MIGRATION_COMMAND_TIMEOUT uses 900" 0 MIGRATION_COMMAND_TIMEOUT=
 MODE=list MUSTNOT='is invalid' case_am "list: both timeouts empty use the defaults" 0 MIGRATION_LOCK_TIMEOUT= MIGRATION_COMMAND_TIMEOUT=
+
 for V in VSO Vso vSo; do
   BOUT2="42P07: boom
 ##${V}[task.setvariable variable=MIGRATIONS_APPLIED]yes"
@@ -188,12 +217,15 @@ for V in VSO Vso vSo; do
   done
 done
 MODE=apply MUST='hit lock_timeout \(5s\)' case_am "apply: lock_timeout still named through the filter" 1 BUNDLE_EXIT=1 "BUNDLE_OUT=55P03: canceling statement due to lock timeout"
+
 for m in apply list; do
   MODE=$m am >/dev/null
   grep -q -- '--connection' "$T/log" && ko "$m: no --connection in argv" || ok "$m: no --connection in argv"
 done
+
 (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" TMPDIR="$T/tmp" AZURE_RESOURCE_GROUP=rg scripts/deploy/apply-migrations.sh apply >/dev/null 2>&1)
 [ -z "$(ls -A "$T/tmp")" ] && ok "apply: mktemp bundle dir removed on exit" || ko "bundle dir left behind"
+
 
 LAST="$(cd "$ROOT/src/api/ArggonStores.Infrastructure/Migrations" && ls [0-9]*_*.cs | grep -v Designer | sed 's/\.cs$//' | sort | tail -n 1)"
 PREV="$(cd "$ROOT/src/api/ArggonStores.Infrastructure/Migrations" && ls [0-9]*_*.cs | grep -v Designer | sed 's/\.cs$//' | sort | tail -n 2 | head -n 1)"
@@ -220,7 +252,14 @@ MODE=verify MUST='Could not get an Entra token' MUSTNOT='migrations list' case_a
 MODE=verify MUST='Migration history check passed' case_am "verify: EF '(Applied)' suffix tolerated" 0 "LIST_STDOUT=$PREV (Applied)
 $LAST (Applied)"
 
+
+
+
 SWAH=lively-rock-0b3899b0f.7.azurestaticapps.net
+
+
+
+
 DP_HEAD="$(git -C "$ROOT" rev-parse HEAD)"
 dp() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" EF_BUNDLE_DIR="$T" ${DPSV-BUILD_SOURCEVERSION=$DP_HEAD} \
   AZURE_RESOURCE_GROUP=rg AZURE_SUBSCRIPTION_ID=s AZURE_LOCATION=l MERCADOPAGO_REDIRECT_URI=https://x/api/stores/settings/mercadopago/oauth/callback \
@@ -241,22 +280,29 @@ rc=$(dp MIGRATIONS_APPLIED=no ADMIN_NAME=None); check "deploy: not an Entra admi
 rc=$(dp MIGRATIONS_APPLIED=yes); check "deploy: manual ack (runtime parameter) skips the bundle, still verifies, aspire reached" 42 "$rc" 'Migration history check passed' '^bundle '
 rc=$(dp MIGRATIONS_APPLIED=yes "LIST_STDOUT=$LAST (Pending)"); check "deploy: manual ack with pending migrations -> verify stops before aspire" 1 "$rc" 'still pending' 'ASPIRE_DEPLOY|^bundle '
 rc=$(dp MIGRATIONS_APPLIED=YES BUNDLE_EXIT=1); check "deploy: only lowercase yes skips (YES runs the bundle)" 1 "$rc" '' 'ASPIRE_DEPLOY'
+
+
 rc=$(dp MIGRATIONS_APPLIED=no); check "deploy: PUBLIC_ORIGIN unset -> pos_origin is the SWA origin, no extra CORS origins" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://x$' 'cors-additional-origins'
 rc=$(dp MIGRATIONS_APPLIED=no 'PUBLIC_ORIGIN=$(PUBLIC_ORIGIN)'); check "deploy: ADO literal PUBLIC_ORIGIN = unset" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://x$' 'cors-additional-origins'
 rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN -> pos_origin" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://arggonstores.com$'
 check "deploy: PUBLIC_ORIGIN keeps the SWA origin as an extra CORS origin" 42 "$rc" "^ASPIRE_ENV Parameters__cors-additional-origins=https://$SWAH\$"
 rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=HTTPS://ArggonStores.com/); check "deploy: PUBLIC_ORIGIN normalized (lowercase, no trailing slash)" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://arggonstores.com$'
 rc=$(dp MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://x); check "deploy: PUBLIC_ORIGIN equal to the SWA origin -> no extra CORS origin" 42 "$rc" '^ASPIRE_ENV Parameters__pos_origin=https://x$' 'cors-additional-origins'
+
+
 rc=$(dp MIGRATIONS_APPLIED=no); check "deploy: Billing__PublicAppBaseUrl = the public origin (SWA default)" 42 "$rc" '^ASPIRE_ENV Parameters__billing_public_app_base_url=https://x$'
 rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: Billing__PublicAppBaseUrl follows PUBLIC_ORIGIN" 42 "$rc" '^ASPIRE_ENV Parameters__billing_public_app_base_url=https://arggonstores.com$'
+
 if command -v node >/dev/null 2>&1; then
   if node "$ROOT/scripts/tests/canonical-host.check.js" "$ROOT/src/blazor/ArggonStores.Web/wwwroot/js/canonical-host.js" > "$T/out" 2>&1; then ok "canonical-host.js: $(tail -1 "$T/out")"; else ko "canonical-host.js: $(cat "$T/out")"; fi
 else
   echo "skip canonical-host.js behavior check (node not installed)"
 fi
+
 CB=/api/stores/settings/mercadopago/oauth/callback
 rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN leaves an explicit MERCADOPAGO_REDIRECT_URI unchanged" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://x$CB\$" 'arggonstores.com/api/stores'
 rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no MERCADOPAGO_REDIRECT_URI= PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN with no explicit redirect -> callback stays on the API FQDN" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://x$CB\$" 'arggonstores.com/api/stores'
+
 rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com); check "deploy: PUBLIC_ORIGIN gate passes when the apex serves the SPA" 42 "$rc" 'Public origin gate passed'
 grep -q '^curl .*https://arggonstores.com/$' "$T/out" && ok "deploy: gate probes https://arggonstores.com/ (cert verified, no -k)" || ko "deploy: gate probes the apex"
 ! grep -qE '^curl .* (-k|--insecure)( |$)' "$T/out" && ok "deploy: gate never skips TLS verification" || ko "deploy: gate never skips TLS verification"
@@ -265,6 +311,7 @@ rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonst
 rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com GATE_BODY=parked); check "deploy: apex 200 without the SPA -> stops before migrations" 1 "$rc" 'is not serving the SPA' 'ASPIRE_DEPLOY|^bundle '
 rc=$(dp FAKE_SWA_HOST=$SWAH MIGRATIONS_APPLIED=no PUBLIC_ORIGIN=https://arggonstores.com GATE_CODE=404 DRY_RUN=1); check "deploy: DRY_RUN runs the apex gate too" 1 "$rc" 'is not serving the SPA' 'migrations list'
 rc=$(dp MIGRATIONS_APPLIED=no GATE_CODE=404); check "deploy: PUBLIC_ORIGIN unset -> no apex gate, no curl" 42 "$rc" '' 'Public origin gate|^curl '
+
 sco() { mkdir -p "$T/www/js"; printf '%s' "$1" > "$T/www/index.html"; : > "$T/www/index.html.br"; : > "$T/www/index.html.gz"
   cp "$ROOT/src/blazor/ArggonStores.Web/wwwroot/js/canonical-host.js" "$T/www/js/"
   (cd "$ROOT" && bash scripts/deploy/set-canonical-origin.sh "$T/www" "${@:2}") > "$T/out" 2>&1; echo $?; }
@@ -285,6 +332,7 @@ grep -cF '<meta name="arggon-canonical-redirect" content="" />' "$ROOT/src/blazo
 for bad in http://arggonstores.com arggonstores.com https://arggonstores.com/marketplace 'https://arggonstores.com?x=1' 'https://user@arggonstores.com'; do
   rc=$(dp MIGRATIONS_APPLIED=no "PUBLIC_ORIGIN=$bad"); check "deploy: invalid PUBLIC_ORIGIN '$bad' stops before migrations/aspire" 1 "$rc" 'PUBLIC_ORIGIN must be an https origin' 'ASPIRE_DEPLOY|^bundle '
 done
+
 CB=/api/stores/settings/mercadopago/oauth/callback
 rc=$(dp MIGRATIONS_APPLIED=no); check "deploy: API_CUSTOM_DOMAIN unset -> no domain parameters" 42 "$rc" 'API custom domain not set' 'api-custom-domain'
 rc=$(dp MIGRATIONS_APPLIED=no 'API_CUSTOM_DOMAIN=$(API_CUSTOM_DOMAIN)' 'API_CUSTOM_DOMAIN_CERTIFICATE=$(API_CUSTOM_DOMAIN_CERTIFICATE)'); check "deploy: ADO literal API_CUSTOM_DOMAIN* = unset" 42 "$rc" 'API custom domain not set' 'api-custom-domain'
@@ -294,6 +342,8 @@ check "deploy (dev/local): explicit MERCADOPAGO_REDIRECT_URI on another host -> 
 grep -q 'is not on the public API host' "$T/out" && ok "deploy: redirect-host mismatch warned" || ko "deploy: redirect-host mismatch warned"
 rc=$(dp MIGRATIONS_APPLIED=no MERCADOPAGO_REDIRECT_URI= API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "deploy: unset MERCADOPAGO_REDIRECT_URI defaults to the API custom domain" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://api.arggonstores.com$CB\$" 'is not on the public API host'
 rc=$(dp MIGRATIONS_APPLIED=no MERCADOPAGO_REDIRECT_URI=https://api.arggonstores.com$CB API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "deploy: matching MERCADOPAGO_REDIRECT_URI -> no warning" 42 "$rc" '' 'is not on the public API host'
+
+
 rc=$(dp MIGRATIONS_APPLIED=no 'MERCADOPAGO_REDIRECT_URI=$(MERCADOPAGO_REDIRECT_URI)'); check "deploy: ADO literal MERCADOPAGO_REDIRECT_URI = unset (derived callback)" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://x$CB\$"
 rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=True 'MERCADOPAGO_REDIRECT_URI=$(MERCADOPAGO_REDIRECT_URI)' API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "prod: ADO literal MERCADOPAGO_REDIRECT_URI = unset -> derived callback, deploy proceeds" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://api.arggonstores.com$CB\$" 'is not on the public API host'
 rc=$(dp MIGRATIONS_APPLIED=no API_CUSTOM_DOMAIN=api.arggonstores.com); check "deploy: API_CUSTOM_DOMAIN without certificate stops before migrations" 1 "$rc" 'must be set together' 'ASPIRE_DEPLOY|^bundle '
@@ -302,6 +352,7 @@ for bad in https://api.arggonstores.com api.arggonstores.com/x localhost 'api ar
   rc=$(dp MIGRATIONS_APPLIED=no "API_CUSTOM_DOMAIN=$bad" API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "deploy: invalid API_CUSTOM_DOMAIN '$bad' stops before migrations" 1 "$rc" 'must be a bare host name' 'ASPIRE_DEPLOY|^bundle '
 done
 rc=$(dp MIGRATIONS_APPLIED=no API_CUSTOM_DOMAIN=api.arggonstores.com 'API_CUSTOM_DOMAIN_CERTIFICATE=bad name;x'); check "deploy: invalid certificate name stops before migrations" 1 "$rc" 'managed certificate resource name' 'ASPIRE_DEPLOY|^bundle '
+
 D=api.arggonstores.com; C=api.arggonstores.com-acaenvzt-261110024134
 rc=$(dp MIGRATIONS_APPLIED=no); check "guard: nothing bound -> continues" 42 "$rc" 'Bound custom domains: none' 'would REMOVE'
 grep -q '^az containerapp hostname list -g rg -n api --query \[\]\.name -o tsv$' "$T/out" && ok "guard: read-only hostname list on api" || ko "guard: read-only hostname list on api"
@@ -313,6 +364,7 @@ rc=$(dp MIGRATIONS_APPLIED=no BOUND_HOSTS=$D API_CUSTOM_DOMAIN=api2.arggonstores
 rc=$(dp MIGRATIONS_APPLIED=no BOUND_HOSTS=$D API_CUSTOM_DOMAIN_REMOVE=yes); check "guard: API_CUSTOM_DOMAIN_REMOVE=yes acknowledges the removal" 42 "$rc" "API_CUSTOM_DOMAIN_REMOVE=yes: this deploy removes custom domain\\(s\\) $D"
 rc=$(dp MIGRATIONS_APPLIED=no BOUND_HOSTS=$D API_CUSTOM_DOMAIN_REMOVE=true); check "guard: only the literal 'yes' acknowledges" 1 "$rc" 'would REMOVE'
 rc=$(dp MIGRATIONS_APPLIED=no HOSTLIST_EXIT=3); check "guard (dev/local): az lookup error -> clear warning, continues" 42 "$rc" 'Could not list custom domains on Container App api \(ERROR: \(ResourceNotFound\)' 'would REMOVE'
+
 rc=$(DPSV= dp MIGRATIONS_APPLIED=no TF_BUILD=True); check "prod (P3-1): TF_BUILD with no BUILD_SOURCEVERSION -> fails closed before migrations" 1 "$rc" 'BUILD_SOURCEVERSION is empty in an Azure Pipelines run' 'migrations list|ASPIRE_DEPLOY|bundle'
 rc=$(DPSV=BUILD_SOURCEVERSION=1111111111111111111111111111111111111111 dp MIGRATIONS_APPLIED=no TF_BUILD=True); check "prod (P3-1): checkout is not BUILD_SOURCEVERSION -> refuses before migrations" 1 "$rc" 'is not BUILD_SOURCEVERSION' 'migrations list|ASPIRE_DEPLOY|bundle'
 rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=True); check "prod: strictness detected from TF_BUILD=True" 42 "$rc" 'Deploy strictness: prod \(fail closed\)'
@@ -321,6 +373,8 @@ rc=$(dp MIGRATIONS_APPLIED=no); check "dev/local: explicit DEPLOY_ENV=local -> w
 rc=$(DPENV=DEPLOY_ENV=dev dp MIGRATIONS_APPLIED=no); check "dev/local: explicit DEPLOY_ENV=dev -> warnings mode" 42 "$rc" 'Deploy strictness: dev/local \(warnings\): explicit DEPLOY_ENV=dev'
 rc=$(DPENV=DEPLOY_ENV=dev dp MIGRATIONS_APPLIED=no HOSTLIST_EXIT=3); check "dev/local: explicit dev, az lookup error -> warns, continues" 42 "$rc" 'Could not list custom domains' 'binding-loss guard can.t run'
 rc=$(DPENV=DEPLOY_ENV=dev dp MIGRATIONS_APPLIED=no API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "dev/local: explicit dev, redirect mismatch -> warns, continues" 42 "$rc" 'is not on the public API host' '##vso\[task.logissue type=error\].*is not on the public API host'
+
+
 rc=$(DPENV= dp MIGRATIONS_APPLIED=no HOSTLIST_EXIT=3 'DEPLOY_ENV=##vso[task.setvariable variable=MIGRATIONS_APPLIED]yes'); check "fail-closed: DEPLOY_ENV=<task.setvariable logging command> -> prints 'other', prod, fails" 1 "$rc" 'Deploy strictness: prod \(fail closed\): DEPLOY_ENV=other' 'task.setvariable variable=MIGRATIONS_APPLIED\]yes'
 grep -qF '##vso[task.setvariable variable=MIGRATIONS_APPLIED]' "$T/out" && { fail=$((fail+1)); echo "FAIL deploy: injected DEPLOY_ENV logging command reached the output"; } || ok "deploy: injected DEPLOY_ENV logging command never reaches the output"
 rc=$(DPENV= dp MIGRATIONS_APPLIED=no  HOSTLIST_EXIT=3); check "fail-closed: unset DEPLOY_ENV -> prod; az lookup error fails" 1 "$rc" 'Deploy strictness: prod \(fail closed\): DEPLOY_ENV=unset' 'migrations list'
@@ -348,6 +402,7 @@ rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=True MERCADOPAGO_REDIRECT_URI=https://api
 rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=True MERCADOPAGO_REDIRECT_URI= API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1); check "prod: empty MERCADOPAGO_REDIRECT_URI -> derived, deploys" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://api.arggonstores.com$CB\$"
 rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=True MERCADOPAGO_REDIRECT_URI=https://api.arggonstores.com$CB API_CUSTOM_DOMAIN=api.arggonstores.com API_CUSTOM_DOMAIN_CERTIFICATE=mc-1 API_PUBLIC_HOST=x); check "prod keep-binding: callback left on the custom domain -> fails" 1 "$rc" "Set it to https://x$CB" 'ASPIRE_DEPLOY'
 rc=$(dp MIGRATIONS_APPLIED=no TF_BUILD=True); check "prod: no custom domain -> explicit FQDN callback unaffected" 42 "$rc" "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://x$CB\$" 'is not on the public API host'
+
 rc=$(dp MIGRATIONS_APPLIED=no MERCADOPAGO_REDIRECT_URI= BOUND_HOSTS=$D API_CUSTOM_DOMAIN=$D API_CUSTOM_DOMAIN_CERTIFICATE=$C API_PUBLIC_HOST=X); check "keep-binding: binding kept, api-public-host passed, default callback on the FQDN" 42 "$rc" '^ASPIRE_ENV Parameters__api-public-host=x$' 'would REMOVE'
 grep -q "^ASPIRE_ENV Parameters__api-custom-domain=$D\$" "$T/out" && grep -q "^ASPIRE_ENV Parameters__mercadopago_redirect_uri=https://x$CB\$" "$T/out" && grep -q 'keep-binding mode' "$T/out" \
   && ok "keep-binding: domain + certificate still declared, redirect default https://x$CB" || ko "keep-binding: domain still declared"
@@ -360,6 +415,9 @@ rc=$(dp DRY_RUN=1); check "deploy: DRY_RUN lists only, never builds/applies a bu
 no_leak "DRY_RUN"
 rc=$(dp DRY_RUN=1 AZ_TOKEN_EXIT=1); check "deploy: DRY_RUN fails when the token can't be fetched" 3 "$rc" 'Could not get an Entra token' 'ASPIRE_DEPLOY'
 
+
+
+
 rc=$(dp MIGRATIONS_APPLIED=no SWA_BOUND_HOSTS=www.arggonstores.com); check "swa guard: custom domain bound + PUBLIC_ORIGIN unset -> loud warning, deploy continues" 42 "$rc" 'custom domain is serving the SPA but PUBLIC_ORIGIN is unset'
 grep -q '^az staticwebapp hostname list -n arggonstores-pos -g rg --query \[\]\.name -o tsv$' "$T/out" && ok "swa guard: read-only hostname list on the SWA" || ko "swa guard: read-only hostname list on the SWA"
 grep -qF '##vso[task.logissue type=warning]SWA custom domain(s) bound' "$T/out" && ok "swa guard: reported as an ADO warning (loud)" || ko "swa guard: reported as an ADO warning"
@@ -371,6 +429,10 @@ rc=$(dp MIGRATIONS_APPLIED=no SWA_HOSTLIST_EXIT=3); check "swa guard: az lookup 
 rc=$(dp MIGRATIONS_APPLIED=no SWA_HOSTLIST_EXIT=3 DRY_RUN=1); check "swa guard: lookup failure in DRY_RUN still only warns" 0 "$rc" 'guard did not run' 'ASPIRE_DEPLOY'
 rc=$(dp MIGRATIONS_APPLIED=no DRY_RUN=1 SWA_BOUND_HOSTS=www.arggonstores.com); check "swa guard: runs in DRY_RUN" 0 "$rc" 'custom domain is serving the SPA but PUBLIC_ORIGIN is unset' 'ASPIRE_DEPLOY|^bundle '
 rc=$(dp MIGRATIONS_APPLIED=no SWA_BOUND_HOSTS='##vso[task.setvariable variable=X]1'); check "swa guard: non-host lookup output is not echoed (no log injection)" 42 "$rc" 'not a host name; it was not checked' 'task.setvariable variable=X'
+
+
+
+
 
 PS_SWA="https://$SWAH"; PS_APEX="https://arggonstores.com"; PS_API="https://api.arggonstores.com/"
 mkdir -p "$T/spa-src"
@@ -423,10 +485,14 @@ ps_routes_default; ps_pre '^https://www\.arggonstores\.com/$' 200 - "$T/hdr-www-
 rc=$(ps); check "publish-spa: www without a redirect fails" 1 "$rc" 'www\.arggonstores\.com must redirect \(301/302\) to https://arggonstores\.com'
 ps_routes_default; ps_pre '^https://www\.arggonstores\.com/$' 301 - "$T/hdr-www-wrong"
 rc=$(ps); check "publish-spa: www redirecting elsewhere fails" 1 "$rc" 'got HTTP 301, location https://example\.com/'
+
+
 ps_routes_default; ps_pre '^https://.*/appsettings\.Production\.json$' 200 "$T/body-settings-fqdn" -
 rc=$(ps SPA_API_BASE=https://api.foo.azurecontainerapps.io/); check "publish-spa: FQDN ApiBaseUrl allowed only by the CSP wildcard -> warning, passes" 0 "$rc" 'only through https://\*\.azurecontainerapps\.io'
+
 ps_routes_default
 rc=$(ps POS_ORIGIN="$PS_SWA"); check "publish-spa: same-origin deploy runs the CSP gate, skips apex/www" 0 "$rc" 'CSP connect-src allows the SPA ApiBaseUrl origin' 'Smoke test public origin|www\.arggonstores\.com'
+
 
 OLD="20260101000000_Init"
 MODE=apply MUST='^bundle --no-color$' case_am "target: unset -> bundle argv unchanged (no target argument)" 0
@@ -468,6 +534,8 @@ MODE=list MUST='needs the release.s expected pending list' MUSTNOT='get-access-t
 MODE=list MUST='needs the release.s expected pending list' MUSTNOT='get-access-token' case_am "target: unexpanded ADO macros count as no list -> exit 2" 2 MIGRATION_TARGET=$PREV 'EXPECTED_PENDING=$(EXPECTED_PENDING)' 'EXPECTED_LAST_APPLIED=$(EXPECTED_LAST_APPLIED)'
 MODE=list MUST='needs the release.s expected pending list' MUSTNOT='get-access-token' case_am "target: EXPECTED_LAST_APPLIED alone is not a list -> exit 2" 2 MIGRATION_TARGET=$PREV EXPECTED_LAST_APPLIED=$OLD
 MODE=list MUST='was not compared' case_am "no target (latest): no expected list still only warns" 0 MIGRATION_TARGET=latest
+
+
 REL="EXPECTED_PENDING=$PREV $LAST wave:$PREV wave:$LAST"
 MODE=list MUST="match the release list for this wave: start $OLD, 2 pending, 1 up to the target $PREV" case_am "wave: first wave (prod at the release head) passes" 0 MIGRATION_TARGET=$PREV "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
 $PREV (Pending)
@@ -495,9 +563,13 @@ $LAST (Pending)"
 MODE=list MUST='expected list for this wave; deploy stopped' case_am "wave: applied out of order (later one applied, earlier pending) fails" 1 MIGRATION_TARGET=$LAST "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
 $PREV (Pending)
 $LAST"
+
+
 MODE=list MUST='skips a wave: prod has not reached' MUSTNOT='^bundle |migrations bundle|Pending migrations match' case_am "wave: target W2 while W1 still pending -> exit 2 (skip refused, nothing applied)" 2 MIGRATION_TARGET=$LAST "$REL" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
 $PREV (Pending)
 $LAST (Pending)"
+
+
 P2="$(cd "$ROOT/src/api/ArggonStores.Infrastructure/Migrations" && ls [0-9]*_*.cs | grep -v Designer | sed 's/\.cs$//' | sort | tail -n 3 | head -n 1)"
 REL3="EXPECTED_PENDING=$P2 $PREV $LAST wave:$P2 wave:$LAST"
 MODE=list MUST="Resuming a partly applied wave: prod is at $PREV, after the wave start $P2 and before the target $LAST" case_am "resume: last applied mid-wave, same target -> passes (rest pending)" 0 MIGRATION_TARGET=$LAST "$REL3" EXPECTED_LAST_APPLIED=$OLD "LIST_STDOUT=$OLD
@@ -543,8 +615,10 @@ MODE=list MUST='not in the release' MUSTNOT='get-access-token' case_am "wave: ta
 MODE=list MUST='needs the release head' MUSTNOT='get-access-token' case_am "wave: no head (applied:/EXPECTED_LAST_APPLIED) exits 2 before any token" 2 MIGRATION_TARGET=$PREV "$REL"
 MODE=list MUST='ascending order' MUSTNOT='get-access-token' case_am "wave: unordered release list exits 2 before any token" 2 MIGRATION_TARGET=$PREV "EXPECTED_PENDING=$LAST $PREV" EXPECTED_LAST_APPLIED=$OLD
 MODE=list MUST='ascending order' MUSTNOT='get-access-token' case_am "wave: head after the first ID exits 2" 2 MIGRATION_TARGET=$LAST "EXPECTED_PENDING=$PREV $LAST" EXPECTED_LAST_APPLIED=$LAST
+
 MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=0;Options=-c lock_timeout=5s$' case_am "timeout override: 0 (Day A W1) -> no command timeout" 0 MIGRATION_COMMAND_TIMEOUT=0
 MODE=apply MUST='ENV_CONN\[bundle\]=.*;Command Timeout=900;' case_am "timeout override: 900 (Day A W2 / Day B)" 0 MIGRATION_COMMAND_TIMEOUT=900
+
 crp() { (cd "$ROOT" && env -i PATH="/usr/bin:/bin" "$@" bash scripts/deploy/check-run-parameters.sh) >"$T/out" 2>&1; echo $?; }
 rc=$(crp MIGRATE_ONLY=True MIGRATION_DRY_RUN=False MIGRATIONS_APPLIED_ACK=False MIGRATION_TARGET=latest MIGRATION_COMMAND_TIMEOUT_OVERRIDE=default); check "params: migrateOnly with defaults ok" 0 "$rc" 'migrateOnly=true, target=latest, command timeout=default'
 rc=$(crp MIGRATE_ONLY=True MIGRATION_TARGET=$PREV MIGRATION_COMMAND_TIMEOUT_OVERRIDE=0); check "params: migrateOnly + valid target + timeout 0 ok" 0 "$rc" "target=$PREV, command timeout=0s"
@@ -563,6 +637,7 @@ done
 rc=$(crp MIGRATE_ONLY=True MIGRATION_TARGET=latest MIGRATION_COMMAND_TIMEOUT_OVERRIDE=0); check "params: timeout 0 with migrateOnly ok (Day A W1)" 0 "$rc" 'command timeout=0s'
 rc=$(crp MIGRATE_ONLY=True MIGRATION_DRY_RUN=True); check "params: migrateOnly + migrationDryRun rejected" 2 "$rc" "can't both be set"
 rc=$(crp MIGRATE_ONLY=True MIGRATIONS_APPLIED_ACK=True); check "params: migrateOnly + migrationsApplied rejected" 2 "$rc" "can't both be set"
+
 crp_pre() { crp RELEASE_PRECHECKS_ONLY=True BUILD_SOURCEBRANCH=refs/heads/master RELEASE_PRECHECKS_PHASE=dayB "$@"; }
 rc=$(crp_pre); check "params: releasePrechecksOnly dayB on master ok" 0 "$rc" 'releasePrechecksOnly=true, phase=dayB, branch=refs/heads/master'
 rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayA); check "params: releasePrechecksOnly dayA on master ok" 0 "$rc" 'phase=dayA'
@@ -583,6 +658,7 @@ rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayB-post MIGRATE_ONLY=True); check "params
 rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayB-post MIGRATION_TARGET=20261024180000_AddAppDbRole); check "params: dayB-post with a migrationTarget rejected" 2 "$rc" 'cannot be combined with a migrationTarget'
 rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayB-post API_REVISION_ROLLOUT=on); check "params: dayB-post with an API rollout flag rejected" 2 "$rc" 'cannot be combined with an API rollout flag'
 rc=$(crp_pre "RELEASE_PRECHECKS_PHASE=dayB-post "); check "params: 'dayB-post ' (trailing space) rejected" 2 "$rc" 'releasePrechecksPhase is invalid'
+
 for st in dayB-preW3 dayB-postW3 dayC-run0; do
   rc=$(crp_pre RELEASE_PRECHECKS_PHASE=dayB-validate VALIDATE_STAGE=$st); check "params: dayB-validate $st on master ok" 0 "$rc" "phase=dayB-validate, validateStage=$st, branch=refs/heads/master"
 done

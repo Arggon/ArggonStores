@@ -41,6 +41,13 @@ EOF
 git add good-pipe.sh
 python3 no-comments.py >/dev/null 2>&1 || { echo "FAIL: pipe in quoted string rejected" >&2; exit 1; }
 git reset -q HEAD -- good-pipe.sh
+cat > good-pipe-unquoted.sh <<'EOF'
+#!/usr/bin/env bash
+echo a|# comment
+EOF
+git add good-pipe-unquoted.sh
+python3 no-comments.py >/dev/null 2>&1 || { echo "FAIL: unquoted pipe separator rejected" >&2; exit 1; }
+git reset -q HEAD -- good-pipe-unquoted.sh
 cat > good.css <<'EOF'
 /*! tailwindcss v4.3.3 | MIT License | https://tailwindcss.com */
 a{color:red}

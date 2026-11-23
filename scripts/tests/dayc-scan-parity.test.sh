@@ -1,5 +1,16 @@
 #!/usr/bin/env bash
+
+
+
+
+
+
 set -uo pipefail
+
+
+
+
+
 if [ -z "${ADO_SAFE_HARNESS_CHILD:-}" ]; then
   _ado_f=(); [[ $- == *e* ]] && _ado_f+=(-e); [ -o pipefail ] && _ado_f+=(-o pipefail)
   _ado_cap="$(mktemp)"
@@ -29,6 +40,7 @@ n_lib="$(grep -c '^dayc_scan() {$' "$LIB" || true)"
 extract "$RB" > "$T/rb"; extract "$LIB" > "$T/lib"
 [ -s "$T/rb" ] && [ "$(wc -l < "$T/rb")" -gt 100 ] && ok "runbook block extracted ($(wc -l < "$T/rb") lines)" || ko "runbook block not extracted"
 if cmp -s "$T/rb" "$T/lib"; then ok "lib dayc_scan() is byte-equal to the runbook fence"; else ko "lib dayc_scan() differs from the runbook fence"; diff "$T/rb" "$T/lib" | head -20; fi
+
 fl="$(grep -n '^dayc_scan() {$' "$LIB" | cut -d: -f1)"
 if [ -n "$fl" ] && head -n $((fl-1)) "$LIB" | grep -qv '^#'; then ko "lib has non-comment lines before dayc_scan()"; else ok "lib prelude is comments only"; fi
 if [ "$(wc -l < "$LIB")" -eq $((fl - 1 + $(wc -l < "$T/lib"))) ]; then ok "lib has nothing after dayc_scan()"; else ko "lib has lines after dayc_scan()"; fi

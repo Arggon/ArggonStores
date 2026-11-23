@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+
+
+
+
+
+
 set -uo pipefail
 root="${1:-$(cd "$(dirname "$0")/../.." && pwd)}"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -32,14 +38,17 @@ W='##vso[task.setvariable variable=web;isOutput=true]true'
 G='##vso[task.setvariable variable=gate;isOutput=true]true'
 F='##vso[task.setvariable variable=format;isOutput=true]true'
 
+
 r="$tmp/r1"; mkrepo "$r" 'echo "web=false"; echo "gate=false"; echo "tests=false"'
 out="$(run "$r" IndividualCI)"; rc=$?
 check "missing HEAD^1 runs everything and flags DIFF_FAILED" "$out" "$rc" 0 "$W" "$G" "$T" "$F" "$D" "Path detection failed"
+
 
 r="$tmp/r2"; mkrepo "$r" 'exit 7'
 git -C "$r" -c user.name=t -c user.email=t@t commit -q --allow-empty -m second
 out="$(run "$r" IndividualCI)"; rc=$?
 check "failing classifier runs everything and flags DIFF_FAILED" "$out" "$rc" 0 "$W" "$G" "$T" "$F" "$D" "rc=7"
+
 
 r="$tmp/r3"; mkrepo "$r" 'cat >/dev/null; echo "web=false"; echo "gate=false"; echo "tests=false"'
 git -C "$r" -c user.name=t -c user.email=t@t commit -q --allow-empty -m second
@@ -49,6 +58,7 @@ check "healthy detection sets its verdict last, no DIFF_FAILED" "$out" "$rc" 0 \
 [ "$(grep -F 'variable=format;isOutput=true' <<<"$out" | tail -1)" = '##vso[task.setvariable variable=format;isOutput=true]true' ] && { pass=$((pass+1)); echo "PASS format fails closed to true"; } || { fail=$((fail+1)); echo "FAIL format fail-closed"; }
 last_tests="$(grep -F 'variable=tests;isOutput=true' <<<"$out" | tail -1)"
 [ "$last_tests" = '##vso[task.setvariable variable=tests;isOutput=true]false' ] && { pass=$((pass+1)); echo "PASS verdict overrides defaults"; } || { fail=$((fail+1)); echo "FAIL verdict overrides defaults: $last_tests"; }
+
 
 y="$root/azure-pipelines.yml"
 diff_props="$(awk '{sub(/\r$/,"")} /^          name: diff$/{f=1;next} f&&/^        - /{exit} f' "$y")"

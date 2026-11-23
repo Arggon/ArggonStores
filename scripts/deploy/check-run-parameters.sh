@@ -1,4 +1,23 @@
 #!/usr/bin/env bash
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 set -euo pipefail
 set +x
 err() { echo "##vso[task.logissue type=error]$1" >&2; exit 2; }
@@ -51,6 +70,8 @@ if [ "$target" != "latest" ]; then
 fi
 if [ "$timeout" != "default" ]; then
   [[ "$timeout" =~ ^[0-9]+$ ]] || err "migrationCommandTimeout is invalid: use whole seconds (0 = no command timeout), or default."
+
+
   if [[ "$timeout" =~ ^0+$ ]]; then
     is_true "${MIGRATE_ONLY:-}" || err "migrationCommandTimeout=0 (no command timeout) is only allowed with migrateOnly."
   fi

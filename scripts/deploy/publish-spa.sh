@@ -1,4 +1,14 @@
 #!/usr/bin/env bash
+
+
+
+
+
+
+
+
+
+
 set -euo pipefail
 : "${AZURE_RESOURCE_GROUP:?}" "${SPA_API_BASE:?}" "${POS_ORIGIN:?}" "${SWA_ORIGIN:?}"
 RG="$AZURE_RESOURCE_GROUP"
@@ -6,9 +16,14 @@ OUT="${SPA_PUBLISH_DIR:-bin/publish/pos}"
 
 echo "== Publish WASM POS"
 dotnet publish src/blazor/ArggonStores.Web -c Release -o "$OUT"
+
+
 jq -n --arg url "$SPA_API_BASE" '{ApiBaseUrl: $url, Features: {Marketplace: {Enabled: true}}}' \
   > "$OUT/wwwroot/appsettings.Production.json"
+
+
 rm -f "$OUT/wwwroot/appsettings.Production.json.br" "$OUT/wwwroot/appsettings.Production.json.gz"
+
 if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
   scripts/deploy/set-canonical-origin.sh "$OUT/wwwroot" "$POS_ORIGIN" "${SWA_ORIGIN#https://}"
 fi
@@ -17,7 +32,12 @@ echo "== Deploy WASM to Static Web Apps"
 npm install -g @azure/static-web-apps-cli@2.0.10
 token="$(az staticwebapp secrets list -n arggonstores-pos -g "$RG" --query "properties.apiKey" -o tsv)"
 [ -n "$token" ] || { echo "SWA deployment token not found" >&2; exit 1; }
+
+
+
 if [ "${TF_BUILD:-}" = True ]; then printf '##vso[task.setsecret]%s\n' "$token"; fi
+
+
 SWA_CLI_DEPLOYMENT_TOKEN="$token" swa deploy "$OUT/wwwroot" --env production
 unset token
 
@@ -35,8 +55,13 @@ curl -sf "$swa_host/" | grep -q '<div id="app">' || { echo "Storefront root chec
 curl -sf "$swa_host/_framework/blazor.webassembly.js" -o /dev/null
 curl -sf -o /dev/null "$swa_host/login"
 if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
+
+
   curl -sf "$swa_host/" | grep -qF '<meta name="arggon-canonical-redirect" content="on" />' \
     || { echo "Canonical-host meta not served on the SWA host" >&2; exit 1; }
+
+
+
   echo "== Smoke test public origin"
   apex="${POS_ORIGIN%/}"
   curl -sf --compressed -H "Accept-Encoding: gzip" "$apex/appsettings.Production.json" \
@@ -49,6 +74,10 @@ if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
     || { echo "Canonical-host meta not served on the public origin" >&2; exit 1; }
   curl -sf "$apex/" | grep -q '<div id="app">' || { echo "Public origin root check failed" >&2; exit 1; }
 fi
+
+
+
+
 
 if [[ "$SPA_API_BASE" =~ ^(https://[A-Za-z0-9.-]+(:[0-9]{1,5})?)(/|$) ]]; then
   spa_api_origin="${BASH_REMATCH[1]}"
@@ -67,6 +96,9 @@ csp_connect="$(printf '%s\n' "$csp_line" | tr ';' '\n' | grep -i '^[[:space:]]*c
 if printf '%s' "$csp_connect" | grep -Fq -- "$spa_api_origin"; then
   echo "CSP connect-src allows the SPA ApiBaseUrl origin $spa_api_origin"
 else
+
+
+
   case "${spa_api_origin#https://}" in
     *.azurecontainerapps.io)
       if printf '%s' "$csp_connect" | grep -Fq -- 'https://*.azurecontainerapps.io'; then
@@ -80,6 +112,9 @@ else
       exit 1 ;;
   esac
 fi
+
+
+
 
 if [ "$POS_ORIGIN" = "https://arggonstores.com" ]; then
   echo "== Smoke test www -> apex"
