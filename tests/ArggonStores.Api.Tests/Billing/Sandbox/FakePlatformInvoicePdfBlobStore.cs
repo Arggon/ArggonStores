@@ -3,7 +3,7 @@ using ArggonStores.Application.Billing.Invoicing;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-/// <summary>In-test PDF blob store — returns a deterministic fake:// URI (no Azure).</summary>
+
 public sealed class FakePlatformInvoicePdfBlobStore : IPlatformInvoicePdfBlobStore
 {
     private readonly ConcurrentDictionary<Guid, byte[]> _blobs = new();

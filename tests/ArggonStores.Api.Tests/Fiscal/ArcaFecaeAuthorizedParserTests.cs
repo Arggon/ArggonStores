@@ -4,11 +4,11 @@ namespace ArggonStores.Tests.Fiscal;
 
 public class ArcaFecaeAuthorizedParserTests
 {
-    // Source: ARCA "Manual para el desarrollador", RG 4291 – Proyecto FE v4.8,
-    // revisión correspondiente al 1 de diciembre de 2026,
-    // https://www.arca.gob.ar/fe/ayuda/documentos/wsfev1-RG-4291.pdf
-    // Section: FECAESolicitar — Mensaje de respuesta / Ejemplos (Ejemplo 1).
-    // Official dates are yyyyMMdd; the response has CbteDesde/CbteHasta and no ImpTotal or CbteNro.
+
+
+
+
+
 
     private const string DummyCuit = "20111111112";
     private const string DummyCae = "12345678901234";
@@ -170,10 +170,10 @@ public class ArcaFecaeAuthorizedParserTests
     }
 
     [Theory]
-    [InlineData("1234567890123")]   // 13 digits
-    [InlineData("123456789012345")] // 15 digits
-    [InlineData("1234567890123A")]  // non-numeric
-    [InlineData("")]                // empty
+    [InlineData("1234567890123")]
+    [InlineData("123456789012345")]
+    [InlineData("1234567890123A")]
+    [InlineData("")]
     public void TryParse_NonFourteenDigitCae_IsMissingRequired(string cae)
     {
         var xml = ArcaFecaeSolicitarResponseXml.BuildAuthorized(

@@ -4,17 +4,17 @@ using ArggonStores.Application.Billing.Invoicing;
 
 namespace ArggonStores.Tests.Fiscal;
 
-/// <summary>
-/// Scrubbed FECAESolicitar response fixtures in the official WSFEv1 shape.
-/// Source: ARCA "Manual para el desarrollador", RG 4291 – Proyecto FE v4.8,
-/// revisión correspondiente al 1 de diciembre de 2026,
-/// https://www.arca.gob.ar/fe/ayuda/documentos/wsfev1-RG-4291.pdf
-/// (same file at https://www.afip.gob.ar/fe/ayuda/documentos/wsfev1-RG-4291.pdf).
-/// Section: "Método de autorización de comprobantes electrónicos por CAE (FECAESolicitar)"
-/// — "Mensaje de respuesta" (FeCabResp / FeDetResp / FECAEDetResponse with CbteDesde,
-/// CbteHasta, no ImpTotal or CbteNro) and "Ejemplos", Ejemplo 1.
-/// Dummy CUIT/CAE values; no Token/Sign.
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
 public static class ArcaFecaeSolicitarResponseXml
 {
     public const string ManualTitle = "RG 4291 – Proyecto FE v4.8";
@@ -23,12 +23,12 @@ public static class ArcaFecaeSolicitarResponseXml
     public const string ManualSection =
         "FECAESolicitar — Mensaje de respuesta / Ejemplos (Ejemplo 1)";
 
-    /// <summary>
-    /// Official Ejemplo 1 response from the v4.8 manual, typographic quotes normalized to ASCII.
-    /// Fields and nesting are unchanged: FeCabResp has no Cuit (the example omits it);
-    /// FchProceso is the 8-character value printed in the manual; no ImpTotal / CbteNro;
-    /// CAE lives on FECAEDetResponse. Dummy CAE 41124578989845 as published.
-    /// </summary>
+
+
+
+
+
+
     public const string OfficialEjemplo1 = """
         <soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope" xmlns:ar="http://ar.gov.afip.dif.fev1/">
           <soap:Header/>
@@ -138,7 +138,7 @@ public static class ArcaFecaeSolicitarResponseXml
         return $"<soap:Envelope{ns}><soap:Header/><soap:Body>{body}</soap:Body></soap:Envelope>";
     }
 
-    /// <summary>Scrubbed FECAESolicitar request (no Auth/Token/Sign) for the fiscal archive.</summary>
+
     public static string BuildRequest(PlatformCaeRequest request)
     {
         var fch = request.CbteFch.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
