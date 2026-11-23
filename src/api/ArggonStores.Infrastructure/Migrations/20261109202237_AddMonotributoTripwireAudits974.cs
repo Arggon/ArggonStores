@@ -5,15 +5,15 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #974 monotributo tripwire: append-only audit table (track × level × ART day).
-    /// Expand-only, reversible Down, lock_timeout 5s. Grants INSERT+SELECT only.
-    /// CHECK constraints mirror MonotributoTripwireAudit.Create; MonthsOfHistory is
-    /// numeric(18,6) for exact-fraction months (Finance #1255; min ≥ 1 when set).
-    /// </summary>
+
+
+
+
+
+
     public partial class AddMonotributoTripwireAudits974 : Migration
     {
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -121,11 +121,11 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
+
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-            // Same pattern as #1207 / #1215 channel-widen Down: refuse when history exists (ERRCODE 55000).
+
             migrationBuilder.Sql(
                 """
                 DO $$

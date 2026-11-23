@@ -1,39 +1,39 @@
 #!/bin/bash
-# smoke-storefront-cart-sync-coalescing.sh
-#
-# Repeatable, in-repo smoke for the storefront cart-sync upsert budget
-# (task-coalesce-storefront-cart-sync-upserts-on-add). Mirrors the CI flow that
-# produced the 4-upserts-per-add evidence (StorefrontSignedInCheckoutTests):
-# a signed-in customer loads the storefront, adds ONE product, opens the
-# checkout and confirms the order.
-#
-# What it does:
-#   1. Boots an ISOLATED stack on free ports (never the fixed 5000/8080):
-#      a throwaway PostgreSQL container (postgres:17-alpine), the API
-#      (dotnet run, AutoMigrate+SeedData on) and the Blazor WASM dev server.
-#      Nothing outside this worktree is touched; the container and both
-#      process groups are torn down on exit.
-#   2. Drives headless Chromium through the real journey: /account/register
-#      (UI, same as CI), fresh load of /storefront/principal, one add click,
-#      checkout form, Pickup, confirm.
-#   3. Counts POST /api/storefront/carts (cart upserts) for the whole journey
-#      and asserts the coalescing contract: at most MAX_CART_UPSERTS upserts
-#      per add-to-checkout journey (default 1 after the fix; override with
-#      MAX_CART_UPSERTS to measure an older build), NO cart upsert still in
-#      flight when the order POST left the browser, and the order completing
-#      ("Pedido Creado"). Screenshots land in the evidence dir.
-#   4. Prints PASS/FAIL and a JSON summary from the driver.
-#
-# Usage:
-#   scripts/smoke-storefront-cart-sync-coalescing.sh
-# Env overrides:
-#   SMOKE_KEEP_STACK=1      keep the stack running after the run (for debugging)
-#   SMOKE_EVIDENCE_DIR=...  screenshot destination (default: the in-repo dir above)
-#   MAX_CART_UPSERTS=1      upsert budget the driver asserts (1 = fixed contract)
-#   PLAYWRIGHT_CORE_PATH / PLAYWRIGHT_CHROMIUM_PATH  browser tooling overrides
-#
-# Requires: docker (running), dotnet 10 SDK, node (with the Playwright CLI
-# installed via mise — see the driver for the playwright-core lookup).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 set -euo pipefail
 
@@ -61,8 +61,8 @@ teardown() {
   if [[ -n "$PG_NAME" ]]; then
     docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
   fi
-  # Keep the server logs around for failed runs — they are the only record of
-  # a 5xx the API answered during the run.
+  
+  
   if [[ $status -eq 0 ]]; then
     rm -rf "$LOG_DIR"
   else
@@ -99,7 +99,7 @@ wait_for_url() {
   die "$name did not become ready at $url within ${timeout}s — see $LOG_DIR"
 }
 
-# ── preflight ─────────────────────────────────────────────────────────────────
+
 docker info >/dev/null 2>&1 || die "Docker daemon not running (the smoke boots a throwaway PostgreSQL container)"
 command -v node >/dev/null || die "node not on PATH"
 command -v dotnet >/dev/null || die "dotnet not on PATH"
@@ -118,7 +118,7 @@ WEB_URL="http://localhost:$WEB_PORT"
 
 mkdir -p "$EVIDENCE_DIR"
 
-# ── 1. PostgreSQL ─────────────────────────────────────────────────────────────
+
 PG_NAME="arggonstores-smoke-cart-sync-pg-$$"
 say "Starting throwaway PostgreSQL ($PG_IMAGE) on :$PG_PORT"
 docker run -d --rm --name "$PG_NAME" \
@@ -132,14 +132,14 @@ for i in $(seq 1 60); do
 done
 say "PostgreSQL ready"
 
-# ── 2. API (migrates + seeds on boot, Development environment) ────────────────
-# setsid gives each server its own process group, so teardown kills dotnet run
-# AND its children (the exec'd app) in one shot.
+
+
+
 say "Starting API on :$API_PORT (cold build can take a couple of minutes)"
 cd "$ROOT"
-# Plain-HTTP stack: the antiforgery cookie must not demand Secure (the AppHost
-# sets the same override for its containers; default is Always, which 500s the
-# /api/account antiforgery dance on http).
+
+
+
 setsid env \
   ASPNETCORE_ENVIRONMENT=Development \
   ASPNETCORE_URLS="http://127.0.0.1:$API_PORT" \
@@ -158,7 +158,7 @@ cd - >/dev/null
 
 wait_for_url "$API_URL/health/ready" "API"
 
-# ── 3. Blazor WASM dev server ─────────────────────────────────────────────────
+
 say "Starting Blazor WASM on :$WEB_PORT"
 cd "$ROOT"
 setsid env \
@@ -171,7 +171,7 @@ cd - >/dev/null
 
 wait_for_url "$WEB_URL/" "Web"
 
-# ── 4. Browser journey: register -> add -> checkout, counting upserts ─────────
+
 say "Driving the storefront add-to-checkout journey..."
 if SMOKE_API_URL="$API_URL" \
    SMOKE_WEB_URL="$WEB_URL" \

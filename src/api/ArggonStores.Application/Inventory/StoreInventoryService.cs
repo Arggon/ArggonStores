@@ -51,9 +51,9 @@ public class StoreInventoryService : IStoreInventoryService
         return inventories.Select(i => new InventoryDto
         {
             ProductId = i.ProductId,
-            // CS8601: GetValueOrDefault yields null when the row's product is missing;
-            // the DTO contract is non-nullable, so fall back to empty (same idiom as
-            // GetInventoryItemAsync below).
+
+
+
             ProductName = productNames.GetValueOrDefault(i.ProductId) ?? string.Empty,
             Stock = i.Stock,
             MinStock = i.MinStock,
@@ -84,11 +84,11 @@ public class StoreInventoryService : IStoreInventoryService
         };
     }
 
-    // Typed result errors (task-migrate-storescontroller-to-typed-result-errors):
-    // known failures are coded Error.Validation entries keeping today's 400 status
-    // and business copy, mapped by ErrorHttpMapper instead of catch-and-echo.
-    // "Store.NotFound"/"Product.NotFound" deliberately stay Validation (400) — the
-    // previous contract for this endpoint — rather than Error.NotFound (404).
+
+
+
+
+
     public async Task<ErrorOr<InventoryDto>> UpdateInventoryAsync(Guid storeId, Guid productId, UpdateInventoryDto dto, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;

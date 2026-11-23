@@ -10,15 +10,15 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// #757 retry and concurrency guard against real PostgreSQL: a reserved storefront order
-/// (two lines) that is paid by a replayed webhook, by concurrent webhook approvals, or by a
-/// webhook racing the manager's Mark-as-Paid must keep exactly one outbound StockMovement
-/// per line (the placement reservation), one sale, and its reserved stock level.
-/// Idempotency is app-level (order row lock + committed-status check + guarded reservation
-/// consume); no unique index, because sale/reservation rows carry no order key and prod
-/// still holds pre-fix duplicates until the #757 backfill runs.
-/// </summary>
+
+
+
+
+
+
+
+
+
 public class OrderPaidMovementIdempotencyPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderPaidMovementIdempotencyPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("75700000-0000-0000-0000-000000000001");
@@ -113,7 +113,7 @@ public class OrderPaidMovementIdempotencyPostgreSqlTests : IClassFixture<Postgre
         }
     }
 
-    // ── helpers ──────────────────────────────────────────────────────────────
+
 
     private async Task ApproveAsync(Guid orderId, string paymentId)
     {
@@ -144,15 +144,15 @@ public class OrderPaidMovementIdempotencyPostgreSqlTests : IClassFixture<Postgre
         }
         catch (OrderConcurrencyException)
         {
-            // Lost the race to the webhook: the order is already Paid; nothing of ours persisted.
+
         }
         catch (DomainValidationException)
         {
-            // Webhook committed first and Paid -> Paid is rejected: also a clean loss.
+
         }
     }
 
-    /// <summary>Reserved order with two lines, stock already deducted and its placement movements written, as CreateOrderAsync leaves it.</summary>
+
     private async Task<EcommerceOrder> SeedReservedOrderAsync()
     {
         await using var context = _fixture.CreateContext();
@@ -210,7 +210,7 @@ public class OrderPaidMovementIdempotencyPostgreSqlTests : IClassFixture<Postgre
             Assert.Equal($"Order {seeded.OrderToken} reserved", row.Notes);
         }
 
-        // Stock reflects every order's reservation exactly once (no second deduction on Paid).
+
         var stockA = (await db.StoreInventories.AsNoTracking().SingleAsync(si => si.StoreId == StoreId && si.ProductId == ProductA)).Stock;
         var stockB = (await db.StoreInventories.AsNoTracking().SingleAsync(si => si.StoreId == StoreId && si.ProductId == ProductB)).Stock;
         Assert.Equal(InitialStock - (1m * expectedOrdersSoFar), stockA);

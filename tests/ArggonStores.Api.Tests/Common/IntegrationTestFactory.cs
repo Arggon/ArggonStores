@@ -18,15 +18,15 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Common;
 
-/// <summary>
-/// Base <see cref="WebApplicationFactory{TEntryPoint}"/> for PostgreSQL-backed
-/// integration tests. Encapsulates the wiring that every PostgreSQL test class
-/// previously duplicated inline: the <c>Testing</c> environment, injection of the
-/// per-class connection string, registration of <see cref="PosDbContext"/> against
-/// Npgsql, and re-registration of the repositories/<see cref="IUnitOfWork"/> that
-/// <c>AddInfrastructure</c> registers (which skips the DbContext in the Testing
-/// environment).
-/// </summary>
+
+
+
+
+
+
+
+
+
 public class IntegrationTestFactory : WebApplicationFactory<Program>
 {
     private readonly string _connectionString;
@@ -43,31 +43,31 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
         _configureTestServices = configureTestServices;
     }
 
-    /// <summary>
-    /// The PostgreSQL connection string this factory was created with.
-    /// </summary>
+
+
+
     public string ConnectionString => _connectionString;
 
-    /// <summary>
-    /// Opens the default-off self-signup gate (<c>MerchantAgreement:Published</c>,
-    /// task-release-merchant-agreement-draft-gate) for suites that exercise a successful
-    /// <c>POST /api/stores/register</c>. Gate-off behavior is pinned in <c>SelfSignupGateTests</c>.
-    /// </summary>
+
+
+
+
+
     public static readonly IReadOnlyDictionary<string, string?> AgreementPublishedConfig =
         new Dictionary<string, string?> { ["MerchantAgreement:Published"] = "true" };
 
-    /// <summary>
-    /// A client whose requests carry their own rate-limit partition.
-    /// <para>
-    /// A shared per-class host caches one limiter per partition key and a TestServer has no
-    /// remote address, so without a partition header every test in the class would draw from
-    /// one budget. Each client gets a unique <c>X-Test-Partition</c> value, which reproduces
-    /// the per-test host of the old pattern for rate-limit tests while letting the class share
-    /// one factory (task-tests-reuse-one-webapplicationfactory-per-test-class,
-    /// task-test-factory-wave-2). A header the caller already set wins, so the explicit
-    /// per-request-header pattern keeps working.
-    /// </para>
-    /// </summary>
+
+
+
+
+
+
+
+
+
+
+
+
     public new HttpClient CreateClient()
     {
         var client = base.CreateClient();
@@ -103,12 +103,12 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
 
         builder.ConfigureServices(services =>
         {
-            // In Testing env, AddInfrastructure skips the Npgsql DbContext — register it against the shared PostgreSQL container
+
             services.AddDbContext<PosDbContext>(options =>
                 options.UseNpgsql(_connectionString));
             services.AddScoped<IStoreRepository, StoreRepository>();
-            // Test seam: classes that share one host across tests claim a partition per
-            // test through X-Test-Partition, so their rate-limit budgets stay per-test.
+
+
             services.RemoveAll<IRateLimitPartitionKeyResolver>();
             services.AddSingleton<IRateLimitPartitionKeyResolver, TestRateLimitPartitionKeyResolver>();
             services.AddScoped<IUserRepository, UserRepository>();
@@ -138,11 +138,11 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
             services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
             services.AddSingleton<ICartUpsertBarrier, CartUpsertGate>();
 
-            // ADR-0008 / #1006 S2: keep production TenantContext (fail-closed when unset)
-            // as the integration default so missing RunAs surfaces as test failures.
-            // Tests that truly need a platform-scoped DI default opt into
-            // TestingPlatformTenantTestFactory.
-            // Middleware still nests RunAs(storeId) on authenticated / storefront requests.
+
+
+
+
+
             var tenantRegistration = services.SingleOrDefault(d => d.ServiceType == typeof(ITenantContext));
             if (tenantRegistration is not null)
             {
@@ -152,11 +152,11 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
             services.AddScoped<ITenantContext, TenantContext>();
         });
 
-        // Keep the data-protection key ring inside the test output directory. The default
-        // (~/.aspnet/DataProtection-Keys) needs a writable $HOME and is shared by everything
-        // that runs on the machine; a read-only or missing HOME made every suite that
-        // protects store credentials fail with "Read-only file system" while creating a key
-        // (task-test-factory-wave-2). Per-output-directory keys are also more isolated.
+
+
+
+
+
         var keyRing = Path.Combine(AppContext.BaseDirectory, "dp-keys");
         Directory.CreateDirectory(keyRing);
         builder.ConfigureTestServices(services => services.AddDataProtection()

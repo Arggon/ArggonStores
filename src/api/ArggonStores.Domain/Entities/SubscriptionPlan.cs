@@ -3,10 +3,10 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Global seller plan (B0–B4). Seeded by migration; app role is SELECT-only (Data N4).
-/// Volume match: <c>VolumeMinArs &lt;= V</c> and (<c>VolumeMaxArs</c> is null or <c>V &lt; VolumeMaxArs</c>).
-/// </summary>
+
+
+
+
 public sealed class SubscriptionPlan
 {
     private SubscriptionPlan()
@@ -28,7 +28,7 @@ public sealed class SubscriptionPlan
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
-    /// <summary>Deterministic seed ids used by the Slice 1 migration.</summary>
+
     public static class SeedIds
     {
         public static readonly Guid B0 = Guid.Parse("a9730000-0000-4000-8000-0000000000b0");
@@ -80,9 +80,9 @@ public sealed class SubscriptionPlan
     public bool MatchesVolume(decimal volumeArs) =>
         volumeArs >= VolumeMinArs && (VolumeMaxArs is null || volumeArs < VolumeMaxArs.Value);
 
-    /// <summary>
-    /// Published plans must form a contiguous non-overlapping half-open cover starting at 0.
-    /// </summary>
+
+
+
     public static void AssertPublishedContiguousNonOverlapping(IReadOnlyList<SubscriptionPlan> published)
     {
         var ordered = published

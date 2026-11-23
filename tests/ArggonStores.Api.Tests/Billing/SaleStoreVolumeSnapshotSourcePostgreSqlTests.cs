@@ -8,10 +8,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Billing;
 
-/// <summary>
-/// Reviewer L-b: <see cref="SaleStoreVolumeSnapshotSource"/> must ignore another store's sales
-/// in the ART window (explicit StoreId filter + tenant RunAs).
-/// </summary>
+
+
+
+
 public class SaleStoreVolumeSnapshotSourcePostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<SaleStoreVolumeSnapshotSourcePostgreSqlTests>>
 {
@@ -29,7 +29,7 @@ public class SaleStoreVolumeSnapshotSourcePostgreSqlTests
     {
         await _fixture.ResetDatabaseAsync();
 
-        // asOf noon ART on 2026-06-15 → window ends 2026-06-14 inclusive.
+
         var asOf = new DateTime(2026, 6, 15, 15, 0, 0, DateTimeKind.Utc);
         var inWindow = new DateTime(2026, 6, 10, 15, 0, 0, DateTimeKind.Utc);
         var storeCreated = asOf.AddDays(-120);

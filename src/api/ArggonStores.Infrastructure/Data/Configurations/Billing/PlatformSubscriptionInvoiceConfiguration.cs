@@ -27,7 +27,7 @@ public sealed class PlatformSubscriptionInvoiceConfiguration : IEntityTypeConfig
                 "octet_length(COALESCE(\"ArcaResponseXml\", '')) <= 1048576");
         });
         entity.HasKey(i => i.Id);
-        // Parent key for composite FKs that pin child StoreId (#974 M3 / #1036 class).
+
         entity.HasAlternateKey(i => new { i.Id, i.StoreId })
             .HasName("AK_PlatformSubscriptionInvoices_Id_StoreId");
         entity.Property<uint>("xmin").IsRowVersion();
@@ -68,7 +68,7 @@ public sealed class PlatformSubscriptionInvoiceConfiguration : IEntityTypeConfig
             .IsUnique()
             .HasDatabaseName("UQ_PlatformSubscriptionInvoices_SubscriptionChargeId");
 
-        // Partial unique: any row with CbteNro set (incl. Unknown and Rejected-keep-number) holds the ARCA number.
+
         entity.HasIndex(i => new { i.IssuerId, i.Environment, i.PtoVta, i.CbteTipo, i.CbteNro })
             .IsUnique()
             .HasFilter("\"CbteNro\" IS NOT NULL")

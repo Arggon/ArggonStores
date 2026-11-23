@@ -8,12 +8,12 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #1219 follow-up / Security-Data gate on #1231 (remaining money-path flag-on blocker):
-/// <c>SubscriptionCharges</c> money/identity columns are frozen after insert and the app only keeps
-/// the refund/NC flags + timestamp; a refund attempt must be derived from its parent charge at
-/// INSERT time (store/provider/idempotency/amount match, charge Approved + RefundPending).
-/// </summary>
+
+
+
+
+
+
 [RequiresUnmigratedDatabase]
 public sealed class FreezeChargesAndGuardRefundAttempts1219FMigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<FreezeChargesAndGuardRefundAttempts1219FMigrationTests>>
@@ -51,7 +51,7 @@ public sealed class FreezeChargesAndGuardRefundAttempts1219FMigrationTests
             Assert.Contains("immutable after insert", ex.MessageText, StringComparison.Ordinal);
         }
 
-        // The app-writable state columns stay writable (owner path has the same grants as the app).
+
         await ExecAsync(owner, $"""
             UPDATE "SubscriptionCharges"
             SET "RefundPending" = "RefundPending", "NcPending" = "NcPending", "UpdatedAt" = now()
@@ -70,18 +70,18 @@ public sealed class FreezeChargesAndGuardRefundAttempts1219FMigrationTests
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
 
-        // A genuine attempt (derived from the charge) is accepted.
+
         await ExecAsync(owner, AttemptInsertSql(
             Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 1000m));
 
-        // Missing parent charge fails with 23503 (the guard sees no row before any FK check).
+
         var missingCharge = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner,
             AttemptInsertSql(Guid.NewGuid(), storeId, Guid.NewGuid(), providerPaymentId, idempotencyKey, 1000m)));
         Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, missingCharge.SqlState);
 
-        // Every mismatch is rejected: amount above the charge, wrong provider, wrong idempotency,
-        // wrong store, a charge that is not RefundPending, and non-Pending inserted state (the
-        // sweep trusts an existing row, so a Succeeded/Failed-at-cap forgery must be impossible).
+
+
+
         foreach (var sql in new[]
                  {
                      AttemptInsertSql(Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 1000.01m),
@@ -92,7 +92,7 @@ public sealed class FreezeChargesAndGuardRefundAttempts1219FMigrationTests
                          "arrep-refund:" + notPendingChargeId.ToString("N"), 500m),
                      AttemptInsertSql(Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 0m),
                      AttemptInsertSql(Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 999m),
-                     // Forged initial state: sweep would trust Succeeded (no MP call) or Failed-at-cap.
+
                      AttemptInsertSql(Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 1000m,
                          status: 2, mpRefundId: "fake-refund"),
                      AttemptInsertSql(Guid.NewGuid(), storeId, chargeId, providerPaymentId, idempotencyKey, 1000m,

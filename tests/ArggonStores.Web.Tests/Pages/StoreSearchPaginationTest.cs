@@ -6,16 +6,16 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-// OpenSpec add-shared-pagernav-component, tasks 4.1/4.2: the marketplace
-// StoreSearch page hosts the shared PagerNav (data-testid store-search-pagination)
-// in its products tab. All async gating uses TaskCompletionSource — no real
-// timing races, mirroring StorefrontPaginationTest.
-//
-// Busy-state note: StoreSearch swaps its whole products branch (results grid and
-// pager included) for skeletons while a search is in flight, so the pager's
-// disabled/aria-busy="true" state is never observable here — the nav is
-// unmounted. IsBusy is still wired to isSearchingProducts (host-owned contract,
-// cf. PagerNavTests) and the in-flight test below pins that behavior end to end.
+
+
+
+
+
+
+
+
+
+
 public class StoreSearchPaginationTest : BunitContext
 {
     private const string SearchUri = "http://localhost/marketplace/stores?search=arroz";
@@ -54,7 +54,7 @@ public class StoreSearchPaginationTest : BunitContext
         new(new PaginatedResponse<SearchResult>
         {
             Items = items.ToList().AsReadOnly(),
-            PageSize = 20, // matches StoreSearch's pageSize so TotalPages computes as expected
+            PageSize = 20,
             TotalCount = totalPages * 20,
         }, false, false, null, false);
 
@@ -63,8 +63,8 @@ public class StoreSearchPaginationTest : BunitContext
             .Setup(s => s.SearchMarketplaceAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Paged(totalPages, items));
 
-    // The setup above but only while the requested page matches `page` — lets a test
-    // give page 1 and page 2 different (possibly delayed) responses.
+
+
     private void SetupPagedSearchForPage(int page, int totalPages, params SearchResult[] items) =>
         _marketplaceService
             .Setup(s => s.SearchMarketplaceAsync(It.IsAny<string>(), It.Is<int>(p => p == page), It.IsAny<int>(), It.IsAny<CancellationToken>()))
@@ -85,8 +85,8 @@ public class StoreSearchPaginationTest : BunitContext
             s => s.SearchMarketplaceAsync(It.IsAny<string>(), page, It.IsAny<int>(), It.IsAny<CancellationToken>()),
             times);
 
-    // The page reads its search term from the URL query on init, exactly as a
-    // shopper arriving from the marketplace search box would.
+
+
     private IRenderedComponent<StoreSearch> RenderSearchPage()
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo(SearchUri);
@@ -96,7 +96,7 @@ public class StoreSearchPaginationTest : BunitContext
     private IElement PaginationNav(IRenderedComponent<StoreSearch> cut) =>
         cut.Find("nav[data-testid='store-search-pagination']");
 
-    // ---- Task 4.2: pager presence, page-change wiring, busy state ----
+
 
     [Fact]
     public void Pagination_Rendered_WhenMultiplePages_WithCounter()
@@ -136,17 +136,17 @@ public class StoreSearchPaginationTest : BunitContext
         var siguiente = PaginationNav(cut).QuerySelectorAll("button").Last();
         siguiente.Click();
 
-        // While the page-2 search is in flight the results branch — pager included —
-        // is replaced by skeletons: isSearchingProducts unmounts the nav instead of
-        // disabling it (unlike Storefront, which keeps results visible while loading).
+
+
+
         cut.Render();
         Assert.NotEmpty(cut.FindAll(".animate-shimmer"));
         Assert.Empty(cut.FindAll("nav[data-testid='store-search-pagination']"));
 
         gate.SetResult();
 
-        // The late completion updates state via the dispatcher queue; re-render on
-        // each poll until the page-2 data shows up.
+
+
         cut.WaitForAssertion(() =>
         {
             cut.Render();

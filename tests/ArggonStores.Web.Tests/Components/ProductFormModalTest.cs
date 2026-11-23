@@ -8,10 +8,10 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// Decimal assertions here rely on the invariant culture fixed process-wide by
-/// TestCulture.NormalizeToInvariantCulture.
-/// </summary>
+
+
+
+
 public class ProductFormModalTest : BunitContext
 {
     private const string StoreId = "11111111-1111-1111-1111-111111111111";
@@ -58,8 +58,8 @@ public class ProductFormModalTest : BunitContext
         Services.AddSingleton(_keyboardShortcutService.Object);
     }
 
-    // Legacy local pinned name/price/stock and a fresh CategoryId per call — the
-    // named args keep the built ProductDto byte-identical (task-issue-36).
+
+
     private ProductDto MakeProduct(
         decimal stock = 85m,
         string unitType = "Unit",
@@ -149,8 +149,8 @@ public class ProductFormModalTest : BunitContext
         Assert.Throws<ElementNotFoundException>(() => Cut.Find("#pfm-stock"));
     }
 
-    // #854: the form runs the shared ProductValidator, so an overlong barcode is
-    // shown on the field and never sent to the API.
+
+
     [Fact]
     public void EditMode_OverlongBarcode_ShowsError_AndDoesNotSave()
     {
@@ -175,7 +175,7 @@ public class ProductFormModalTest : BunitContext
             .Add(c => c.EditingProduct, MakeProduct())
             .Add(c => c.StoreId, Guid.Parse(StoreId)));
 
-    // #854 P3-3: no maxlength on the barcode, so a long paste is flagged, not silently cut.
+
     [Fact]
     public void Barcode_HasNoMaxLength_SoPastesAreNotTruncated()
     {
@@ -183,7 +183,7 @@ public class ProductFormModalTest : BunitContext
         Assert.False(Cut.Find("#pfm-barcode").HasAttribute("maxlength"));
     }
 
-    // #854 P2-1: the error is tied to the field (aria-invalid, aria-describedby, red border).
+
     [Fact]
     public void OverlongBarcode_MarksTheFieldInvalid()
     {
@@ -322,7 +322,7 @@ public class ProductFormModalTest : BunitContext
             .Add(c => c.EditingProduct, product)
             .Add(c => c.StoreId, Guid.Parse(StoreId)));
 
-        // Compact field, not a plain textarea, before opening the sub-modal
+
         Assert.Throws<ElementNotFoundException>(() => Cut.Find("#pfm-description textarea"));
 
         Cut.Find("#pfm-description").Click();
@@ -335,10 +335,10 @@ public class ProductFormModalTest : BunitContext
         Assert.Contains("Nueva descripción", Cut.Find("#pfm-description").TextContent);
     }
 
-    // ── Tax rate unit (bug-product-form-tax-rate-percent-trap) ────────────────
-    // The input collects a percentage (21 = 21%); the API stores/returns the
-    // fraction (0.21). Stored values outside [0,1] are legacy data and must be
-    // surfaced and correctable, never silently written back.
+
+
+
+
 
     [Fact]
     public void EditMode_RendersTaxInputAsPercentOfStoredFraction()
@@ -352,9 +352,9 @@ public class ProductFormModalTest : BunitContext
 
         Assert.Equal("21", Cut.Find("#pfm-tax-rate").GetAttribute("value"));
 
-        // product-tax-rate-input-141 "Form renders the stored fraction as a
-        // percentage": the label declares the percent unit, so the manager reads
-        // the input as 21 (percent), never as the stored fraction.
+
+
+
         Assert.Contains("(%)", Cut.Find("label[for='pfm-tax-rate']").TextContent, StringComparison.Ordinal);
     }
 
@@ -391,9 +391,9 @@ public class ProductFormModalTest : BunitContext
         Assert.Equal(0.21m, captured!.TaxRate);
     }
 
-    // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled off the
-    // tax-rate field hides, a create sends rate 0, and an edit keeps the loaded
-    // rate untouched.
+
+
+
     [Fact]
     public void TaxesDisabled_AddMode_HidesTaxRateField()
     {
@@ -462,9 +462,9 @@ public class ProductFormModalTest : BunitContext
     {
         Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags(taxesEnabled: false));
 
-        // A legacy out-of-range rate blocked every save while the field was
-        // visible (bug-product-form-tax-rate-percent-trap); with the field hidden
-        // the save must go through and the stored rate stays byte-identical.
+
+
+
         var product = MakeProduct(taxRate: 1.5m);
         UpdateProductRequest? captured = null;
         _productService
@@ -489,9 +489,9 @@ public class ProductFormModalTest : BunitContext
     [InlineData("100", 1)]
     public void AddMode_TaxPercentBoundaries_SubmitTheBoundFractions(string enteredPercent, decimal expectedFraction)
     {
-        // product-tax-rate-input-141 "Boundary percentages are accepted": the input
-        // accepts 0% and 100% (inclusive) and converts them to the stored fractions
-        // 0 and 1 — both bounds submit, neither is rejected.
+
+
+
         CreateProductRequest? captured = null;
         _productService
             .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
@@ -519,10 +519,10 @@ public class ProductFormModalTest : BunitContext
     [Fact]
     public void TaxPercent_NonCanonicalCommaText_IsRejectedVisibly()
     {
-        // product-tax-rate-input-141 "Non-numeric text is rejected visibly": "1,5" is
-        // not a canonical number-input value — an invariant NumberStyles.Number parse
-        // would read it as 15 (15%), so the committed text is rejected inline and the
-        // API is never called (same grammar the price/stock fields pin).
+
+
+
+
         Cut = Render<ProductFormModal>(p => p
             .Add(c => c.IsOpen, true)
             .Add(c => c.Mode, ProductFormModal.FormMode.Add));
@@ -538,10 +538,10 @@ public class ProductFormModalTest : BunitContext
             Times.Never);
         var error = Cut.Find("[data-testid='pfm-tax-rate-error']");
         Assert.Contains("tasa", error.TextContent, StringComparison.OrdinalIgnoreCase);
-        // Form field rejections follow the unified contract (spec
-        // invalid-input-feedback-144): the message is announced (role="alert") and
-        // the rejected field is flagged aria-invalid and linked to its message via
-        // aria-describedby.
+
+
+
+
         Assert.Equal("alert", error.GetAttribute("role"));
         var input = Cut.Find("#pfm-tax-rate");
         Assert.Equal("true", input.GetAttribute("aria-invalid"));
@@ -581,7 +581,7 @@ public class ProductFormModalTest : BunitContext
             .Add(c => c.EditingProduct, product)
             .Add(c => c.StoreId, Guid.Parse(StoreId)));
 
-        // Stored fraction 10 renders as 1000% and is flagged before any submit.
+
         Assert.Equal("1000", Cut.Find("#pfm-tax-rate").GetAttribute("value"));
         Assert.NotNull(Cut.Find("[data-testid='pfm-tax-rate-warning']"));
 
@@ -600,11 +600,11 @@ public class ProductFormModalTest : BunitContext
             Times.Once);
     }
 
-    // ── Category refresh on open (bug-inventory-new-category-missing-from-product-form) ──
-    // The modal stays mounted while its page lives on, so the OnInitializedAsync
-    // category load goes stale the moment a category is created in Gestionar
-    // Categorias. Each closed→open transition must re-fetch the list so the
-    // select offers the new category without a full page reload.
+
+
+
+
+
 
     [Fact]
     public void OpenAfterCategoryCreated_ShowsNewCategoryWithoutFullReload()
@@ -614,27 +614,27 @@ public class ProductFormModalTest : BunitContext
             .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => QueryResultFixtures.Success(new List<CategoryListDto>(categories)));
 
-        // Mounted closed with the page, exactly as Inventory hosts it.
+
         Cut = Render<ProductFormModal>(p => p
             .Add(c => c.IsOpen, false)
             .Add(c => c.Mode, ProductFormModal.FormMode.Add)
             .Add(c => c.StoreId, Guid.Parse(StoreId)));
 
-        // A category is created in Gestionar Categorias; the page refreshes only
-        // its own lists while this instance stays mounted with its stale list.
+
+
         var created = new CategoryListDto { Id = Guid.NewGuid(), Name = "QA-mgr-cat-nueva" };
         categories.Add(created);
 
-        // The page opens the product form — no component recreation, no reload.
+
         Cut.Render(p => p.Add(c => c.IsOpen, true));
 
         Cut.WaitForAssertion(() => Assert.Contains(
             Cut.FindAll("#pfm-category option"),
             o => o.TextContent.Trim() == created.Name));
-        // The open transition re-fetched, so the option came from the server.
+
         _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
 
-        // Closing and reopening after another creation stays fresh too.
+
         Cut.Render(p => p.Add(c => c.IsOpen, false));
         var second = new CategoryListDto { Id = Guid.NewGuid(), Name = "QA-mgr-cat-segunda" };
         categories.Add(second);
@@ -645,7 +645,7 @@ public class ProductFormModalTest : BunitContext
             o => o.TextContent.Trim() == second.Name));
         _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
 
-        // While the form stays open, a parent re-render must not re-fetch again.
+
         Cut.Render(p => p.Add(c => c.StoreId, Guid.Parse(StoreId)));
         _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
     }
@@ -662,10 +662,10 @@ public class ProductFormModalTest : BunitContext
         Assert.Equal("Ej.: 7891234567890", Cut.Find("#pfm-barcode").GetAttribute("placeholder"));
     }
 
-    // ── Images section (spec-product-images-147) ──────────────────────────────
-    // The form lists the product's current images (first = primary), lets the seller
-    // remove and reorder them, add local files validated with the shared
-    // ProductImageRules, and submits the ordered set on create and update.
+
+
+
+
 
     private static InputFileContent PngFile(string name = "foto.png") =>
         InputFileContent.CreateFromBinary(ProductImageTestFixtures.PngBytes(), name, null, "image/png");
@@ -689,7 +689,7 @@ public class ProductFormModalTest : BunitContext
         Assert.Equal(3, Cut!.FindAll("[data-testid='pfm-images-list'] li").Count);
         Assert.NotNull(Cut.Find("[data-testid='pfm-image-primary-badge']"));
         Assert.Equal(images[0].Url, Cut.Find("[data-testid='pfm-image-0'] img").GetAttribute("src"));
-        // Every non-primary image offers "Hacer principal"; all of them offer removal.
+
         Assert.Equal(2, Cut.FindAll("button[data-testid^='pfm-image-make-primary-']").Count);
         Assert.Equal(3, Cut.FindAll("button[data-testid^='pfm-image-remove-']").Count);
     }
@@ -763,7 +763,7 @@ public class ProductFormModalTest : BunitContext
         UploadFiles(PngFile());
         Cut!.WaitForAssertion(() => Assert.Equal(2, Cut.FindAll("[data-testid='pfm-images-list'] li").Count));
 
-        // The locally selected file is previewed through its data URL.
+
         var preview = Cut.Find("[data-testid='pfm-image-1'] img").GetAttribute("src");
         Assert.StartsWith("data:image/png;base64,", preview, StringComparison.Ordinal);
 
@@ -798,8 +798,8 @@ public class ProductFormModalTest : BunitContext
         Submit();
 
         Assert.NotNull(captured);
-        // The rejected file never reaches the request; update sends the explicit
-        // (empty) set, which matches the product's current state.
+
+
         Assert.NotNull(captured!.Images);
         Assert.Empty(captured.Images!);
     }
@@ -830,7 +830,7 @@ public class ProductFormModalTest : BunitContext
         RenderEdit(product);
 
         Assert.Equal(ProductImageRules.MaxImagesPerProduct, Cut!.FindAll("[data-testid='pfm-images-list'] li").Count);
-        // At the cap the upload control is replaced by the explanatory message.
+
         Assert.Empty(Cut.FindAll("[data-testid='pfm-images-input']"));
         Assert.NotNull(Cut.Find("[data-testid='pfm-images-max']"));
 
@@ -844,8 +844,8 @@ public class ProductFormModalTest : BunitContext
     [Fact]
     public void UploadSelectionBeyondRemainingCapacity_IsRefused_WithMessage()
     {
-        // Seven kept images + two selected files: the eighth is added, the ninth is
-        // refused with the explanatory message and never submitted.
+
+
         var images = ProductImageTestFixtures.MakeImages(ProductImageRules.MaxImagesPerProduct - 1);
         var product = MakeProduct(images: images);
         UpdateProductRequest? captured = null;

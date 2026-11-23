@@ -10,14 +10,14 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #1036 follow-up (<c>task-1036-storeid-fill-trigger-drop</c>, release plan O3):
-/// <c>DropPaymentTransactionStoreIdFillTrigger1036</c> is the forward-only removal of the
-/// temporary NULL-only fill bridge from <c>20261103180000</c>. It must sort after the release
-/// head, drop the trigger and function idempotently, keep the <c>"StoreId"</c> NOT NULL
-/// contract and the composite FK to <c>EcommerceOrders</c> intact (so an INSERT without
-/// <c>StoreId</c> fails closed with 23502), and its Down must recreate the bridge exactly.
-/// </summary>
+
+
+
+
+
+
+
+
 public class PaymentTransactionStoreIdFillTriggerDrop1036MigrationTests : IAsyncLifetime
 {
     private const string DatabaseName = "payment_transaction_storeid_fill_trigger_drop_1036_tests";
@@ -71,8 +71,8 @@ public class PaymentTransactionStoreIdFillTriggerDrop1036MigrationTests : IAsync
         }
     }
 
-    // Ordering contract: the drop must be the newest migration and sort after the release head
-    // (20261110140000 / M57), so the current/finished release's bundle can never apply it.
+
+
     [Fact]
     public void DropMigration_IsLast_AndSortsAfterTheReleaseHead()
     {
@@ -81,16 +81,16 @@ public class PaymentTransactionStoreIdFillTriggerDrop1036MigrationTests : IAsync
         var drop = IndexOf(ids, DropMigrationSuffix);
         var releaseHead = IndexOf(ids, ReleaseHeadMigrationSuffix);
 
-        // Not pinned as the assembly's last migration: later releases append migrations after
-        // this one (#1199 is already queued). The drop only has to sort after the release head,
-        // which the index/ordinal checks below assert.
+
+
+
         Assert.Equal(DropMigrationId, ids[drop]);
         Assert.True(releaseHead < drop);
         Assert.True(string.CompareOrdinal(ids[drop], ReleaseHeadMigration) > 0);
     }
 
-    // At the migration tip the bridge is gone, but nothing else changed: "StoreId" is still
-    // NOT NULL and the composite order-store FK is still there (and validated).
+
+
     [Fact]
     public async Task AtTip_BridgeIsGone_ButStoreIdContractAndCompositeFkSurvive()
     {
@@ -107,8 +107,8 @@ public class PaymentTransactionStoreIdFillTriggerDrop1036MigrationTests : IAsync
         Assert.True(await ConstraintExistsAsync(connection, OrderStoreCompositeFk));
     }
 
-    // The dev app always supplies StoreId; a writer that forgets it now fails closed on the
-    // NOT NULL contract instead of being silently filled from the parent order.
+
+
     [Fact]
     public async Task AfterDrop_InsertWithoutStoreId_FailsNotNull23502()
     {
@@ -121,7 +121,7 @@ public class PaymentTransactionStoreIdFillTriggerDrop1036MigrationTests : IAsync
         Assert.Contains("StoreId", ex.MessageText);
         Assert.Equal(0L, await ScalarAsync<long>(connection, $"""SELECT count(*) FROM "PaymentTransactions" WHERE "Id" = '{id}'"""));
 
-        // An UPDATE that writes NULL fails on the same NOT NULL (no fill trigger left to rescue it).
+
         var kept = Guid.NewGuid();
         await InsertWithStoreIdAsync(connection, kept, OrderAId, StoreAId);
         var update = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(connection, $"""
@@ -130,7 +130,7 @@ public class PaymentTransactionStoreIdFillTriggerDrop1036MigrationTests : IAsync
         Assert.Equal(PostgresErrorCodes.NotNullViolation, update.SqlState);
     }
 
-    // The composite FK, not the dropped trigger, still judges the denormalized StoreId.
+
     [Fact]
     public async Task AfterDrop_InsertWithStoreId_Succeeds_AndMismatchFailsCompositeFk()
     {
@@ -146,8 +146,8 @@ public class PaymentTransactionStoreIdFillTriggerDrop1036MigrationTests : IAsync
         Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, ex.SqlState);
     }
 
-    // Down fidelity: rolling the drop back recreates the bridge exactly as 20261103180000 Up
-    // did (same body/attributes/ACL/trigger shape) and an INSERT without StoreId is filled again.
+
+
     [Fact]
     public async Task Down_RestoresBridge_AndFillsInsertWithoutStoreIdAgain()
     {
@@ -170,12 +170,12 @@ public class PaymentTransactionStoreIdFillTriggerDrop1036MigrationTests : IAsync
             await InsertMasterShapedAsync(connection, b, OrderBId);
             Assert.Equal(StoreBId, await StoreIdOfAsync(connection, b));
 
-            // The recreated trigger is NULL-only on UPDATE as well.
+
             await ExecAsync(connection, $"""UPDATE "PaymentTransactions" SET "StoreId" = NULL WHERE "Id" = '{a}'""");
             Assert.Equal(StoreAId, await StoreIdOfAsync(connection, a));
         }
 
-        // Re-applying Up from that restored state removes the bridge again.
+
         await MigrateToHeadAsync();
         await using (var connection = await OpenAsync())
         {
@@ -189,12 +189,12 @@ public class PaymentTransactionStoreIdFillTriggerDrop1036MigrationTests : IAsync
         }
     }
 
-    // Idempotency: the Up must be clean both when the bridge is present (rolled back) and when
-    // it is already gone. A history row re-run must never fail.
+
+
     [Fact]
     public async Task Rerun_Up_IsIdempotent_WithAndWithoutTheBridgePresent()
     {
-        // Bridge present: roll the drop back, then force its Up to run again.
+
         await MigrateToAsync(ReleaseHeadMigration);
         await using (var connection = await OpenAsync())
         {
@@ -209,7 +209,7 @@ public class PaymentTransactionStoreIdFillTriggerDrop1036MigrationTests : IAsync
             Assert.False(await FunctionExistsAsync(connection));
             Assert.True(await HistoryHasAsync(connection, DropMigrationId));
 
-            // Bridge already absent: forced re-run is a clean no-op.
+
             await DeleteDropHistoryAsync(connection);
         }
 
@@ -242,7 +242,7 @@ public class PaymentTransactionStoreIdFillTriggerDrop1036MigrationTests : IAsync
         await context.SaveChangesAsync();
     }
 
-    /// <summary>The master app's INSERT shape: no <c>StoreId</c> column at all.</summary>
+
     private static Task InsertMasterShapedAsync(NpgsqlConnection connection, Guid id, Guid orderId) =>
         ExecAsync(connection, $"""
             INSERT INTO "PaymentTransactions"
@@ -323,7 +323,7 @@ public class PaymentTransactionStoreIdFillTriggerDrop1036MigrationTests : IAsync
         return (bool)(await cmd.ExecuteScalarAsync())!;
     }
 
-    // BEFORE (2) | ROW (1) | INSERT (4) | UPDATE (16) = 23, enabled, no column list (tgattr empty).
+
     private static Task<bool> TriggerExistsAsync(NpgsqlConnection connection) =>
         ScalarAsync<bool>(connection, $"""
             SELECT EXISTS (

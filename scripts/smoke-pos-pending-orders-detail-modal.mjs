@@ -1,32 +1,32 @@
-// smoke-pos-pending-orders-detail-modal.mjs
-//
-// Browser driver for scripts/smoke-pos-pending-orders-detail-modal.sh: drives the
-// real journey behind bug-pos-pending-orders-detail-modal-light-background —
-//   1. a GUEST storefront order (browse -> add -> checkout form -> Pickup +
-//      Efectivo -> confirm -> "Pedido Creado"), built with the same UI testids
-//      and waits as smoke-storefront-cart-sync-coalescing.mjs (no API calls;
-//      Pickup + Cash keeps the whole flow local, no MercadoPago involvement),
-//   2. a UI sign-in to the POS as admin/admin123 (Pages/Login.razor testids),
-//   3. the order's card in the "Pedidos Online" sidebar -> its "Detalle del
-//      Pedido" modal, asserting the glass treatment in the COMPUTED STYLE (not
-//      just classes): the scrim keeps backdrop-blur (bg-on-surface/40 +
-//      backdrop-blur-sm) and the panel renders .glass-modal's blur(20px),
-//   4. the modal CONTENT matching the created order (customer name/email from
-//      the checkout form, total equal to the sidebar card, the Efectivo badge),
-//   5. the backdrop-click close round-trip (modal gone afterwards).
-//
-// Screenshots (storefront confirmation, modal open, modal closed) land in the
-// evidence dir; a JSON summary is printed on stdout.
-//
-// Expects a running stack (the .sh boots an isolated one):
-//   SMOKE_API_URL   e.g. http://localhost:15400  (API base, no trailing slash)
-//   SMOKE_WEB_URL   e.g. http://localhost:18401  (Blazor WASM base)
-//   SMOKE_EVIDENCE_DIR                   where screenshots are written
-// Optional:
-//   PLAYWRIGHT_CORE_PATH                 playwright-core package dir override
-//   PLAYWRIGHT_CHROMIUM_PATH             chromium executable override
-//
-// Prints a JSON summary as its LAST stdout line; exit 0 = PASS, 1 = FAIL.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -45,10 +45,10 @@ if (!API_URL || !WEB_URL) {
   process.exit(1);
 }
 
-// ── playwright-core resolution ────────────────────────────────────────────────
-// The repo carries no node_modules for browser automation; reuse the machine's
-// global Playwright CLI install (the same one the manual "playwright cli" smoke
-// convention uses). PLAYWRIGHT_CORE_PATH overrides for other machines.
+
+
+
+
 
 function resolvePlaywrightCore() {
   const candidates = [];
@@ -57,17 +57,17 @@ function resolvePlaywrightCore() {
   try {
     for (const hit of globSync(path.join(miseRoot, "*/lib/node_modules/@playwright/cli/node_modules/playwright-core")))
       candidates.push(hit);
-  } catch { /* glob unavailable */ }
-  // The Playwright CLI installed globally through npm (@playwright/cli) vendors
-  // playwright-core under the npm global root — same package, different host
-  // install than the mise path above.
+  } catch {  }
+  
+  
+  
   try {
     const npmRoot = execSync("npm root -g", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     if (npmRoot) {
       for (const hit of globSync(path.join(npmRoot, "@playwright", "*", "node_modules", "playwright-core")))
         candidates.push(hit);
     }
-  } catch { /* npm not available */ }
+  } catch {  }
   for (const c of candidates) {
     if (fs.existsSync(path.join(c, "package.json"))) return require_(c);
   }
@@ -90,9 +90,9 @@ async function launchChromium() {
     return chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH });
   }
   try {
-    return await chromium.launch({ headless: true }); // registry lookup (ms-playwright cache)
+    return await chromium.launch({ headless: true }); 
   } catch (err) {
-    // Registry/revision mismatch: fall back to the newest cached chromium build.
+    
     const cache = path.join(os.homedir(), ".cache/ms-playwright");
     let newest = null;
     try {
@@ -106,18 +106,18 @@ async function launchChromium() {
         }
         if (newest) break;
       }
-    } catch { /* no cache dir */ }
+    } catch {  }
     if (!newest) throw err;
     console.error(`[smoke] chromium registry launch failed (${String(err).split("\n")[0]}); falling back to ${newest}`);
     return chromium.launch({ headless: true, executablePath: newest });
   }
 }
 
-// ── order totals ──────────────────────────────────────────────────────────────
-// Mirror of ArggonStores.Shared.Formatting.MoneyFormat (Argentine display style,
-// "$20.000,00": "." thousands, "," decimals, 2 fraction digits). Used only to
-// REPORT the expected text; the data-match assertions parse instead of comparing
-// against this mirror.
+
+
+
+
+
 
 function formatMoney(value) {
   const [int, dec] = Math.abs(value).toFixed(2).split(".");
@@ -131,7 +131,7 @@ function parseMoney(text) {
   return Number(`${m[1].replace(/\./g, "")}.${m[2]}`);
 }
 
-// ── browser journey ───────────────────────────────────────────────────────────
+
 
 const isCartUpsertPost = (req) =>
   req.method() === "POST" && req.url().includes("/api/storefront/carts");
@@ -166,22 +166,22 @@ async function driveJourney() {
     violations: [],
   };
   try {
-    // The static appsettings.Development.json hardcodes http://localhost:5000/;
-    // serve the isolated stack's API instead (same seam as the E2E fixture's
-    // ConfigureApiBaseUrlAsync).
+    
+    
+    
     await context.route("**/appsettings.Development.json", (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ApiBaseUrl: `${API_URL}/` }) }));
 
     const page = await context.newPage();
     const timeout = 120_000;
-    // "if present" controls: the fulfillment select renders when the store has
-    // delivery enabled, the Efectivo button once Pickup is the method.
+    
+    
     const optionWait = 15_000;
 
-    // ── 1. Guest storefront order ────────────────────────────────────────────
-    // Same anchors as the cart-sync driver's journey (product card id -> add
-    // click -> checkout-open -> checkout form), minus registration: a guest
-    // checkout only needs the customer name/email fields.
+    
+    
+    
+    
     await page.goto(`${WEB_URL}/storefront/${STORE_SUBDOMAIN}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#loading-screen", { state: "detached", timeout });
 
@@ -199,8 +199,8 @@ async function driveJourney() {
       page.on("response", onResponse);
     });
     await page.getByTestId(`storefront-add-${productId}`).click();
-    // The add's own cart sync completes before the journey continues (observed,
-    // not required — guests upsert the server-side cart too).
+    
+    
     await addUpsertSeen;
 
     await page.getByTestId("checkout-open").click();
@@ -209,9 +209,9 @@ async function driveJourney() {
     await page.getByTestId("checkout-customer-name").fill(customerName);
     await page.getByTestId("checkout-customer-email").fill(customerEmail);
 
-    // Pickup: the select renders when the store has delivery enabled; without it
-    // the form is already Pickup. Either way the Efectivo option below is the
-    // signal that the order will land as Pickup + Cash (PendingPayment).
+    
+    
+    
     try {
       await page.getByTestId("checkout-fulfillment").waitFor({ state: "visible", timeout: optionWait });
       result.journey.fulfillmentSelectPresent = true;
@@ -242,7 +242,7 @@ async function driveJourney() {
       result.violations.push(`POST /api/storefront/orders failed: HTTP ${orderResponse.status()}`);
     }
     let orderBody = null;
-    try { orderBody = await orderResponse.json(); } catch { /* non-JSON body */ }
+    try { orderBody = await orderResponse.json(); } catch {  }
     const serverTotal = typeof orderBody?.total === "number" ? orderBody.total : null;
     result.order = {
       id: orderBody?.id ?? null,
@@ -262,9 +262,9 @@ async function driveJourney() {
     await page.screenshot({ path: confirmShot, fullPage: true });
     result.screenshots.push(confirmShot);
 
-    // ── 2. POS: sign in through the UI ───────────────────────────────────────
-    // Anonymous /pos redirects to /login (PosLayout); a staff sign-in lands back
-    // on /pos (AppRoutes.Home), where the sidebar is a static desktop column.
+    
+    
+    
     await page.goto(`${WEB_URL}/pos`, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#loading-screen", { state: "detached", timeout });
     await page.getByTestId("login-username").waitFor({ state: "visible", timeout });
@@ -274,7 +274,7 @@ async function driveJourney() {
     await page.locator("#pos-pending-orders-sidebar").waitFor({ state: "visible", timeout });
     result.signedInAsAdmin = true;
 
-    // ── 3. The order's card -> "Detalle del Pedido" ──────────────────────────
+    
     const sidebar = page.locator("#pos-pending-orders-sidebar");
     const card = sidebar.locator("button.w-full").filter({ hasText: customerName });
     await card.waitFor({ state: "visible", timeout });
@@ -287,10 +287,10 @@ async function driveJourney() {
     await dialog.getByText("Detalle del Pedido").waitFor({ state: "visible", timeout });
     result.detailModalVisible = true;
 
-    // ── 4. Computed-style assertions (the actual fix) ────────────────────────
-    // Scrim: exactly one blurred backdrop and the dialog rendered inside it.
-    // (The CSS class keeps the "/" literally in the DOM; escape it for the
-    // selector engine.)
+    
+    
+    
+    
     const scrimLocator = page.locator('div.fixed.inset-0.z-50.bg-on-surface\\/40.backdrop-blur-sm');
     const scrimCount = await scrimLocator.count();
     if (scrimCount !== 1) {
@@ -309,15 +309,15 @@ async function driveJourney() {
         webkitBackdropFilter: cs.webkitBackdropFilter ?? "",
       };
     });
-    // Blink/WebKit expose -webkit-backdrop-filter as an alias of the standard
-    // property; read both so the recorded value is the computed blur either way.
+    
+    
     const scrimFilter = `${scrimStyle.backdropFilter} ${scrimStyle.webkitBackdropFilter}`;
     result.backdrop = { ...scrimStyle, count: scrimCount, effectiveBackdropFilter: scrimFilter.trim() };
     if (!scrimFilter.includes("blur")) {
       result.violations.push(`scrim computed backdrop-filter has no blur: "${scrimFilter.trim()}"`);
     }
 
-    // Panel: glass-modal class + the blur(20px) it declares.
+    
     const panelStyle = await dialog.evaluate((el) => {
       const cs = getComputedStyle(el);
       const classes = el.className.split(/\s+/);
@@ -341,7 +341,7 @@ async function driveJourney() {
       result.violations.push(`glass-modal panel computed backdrop-filter is not blur(20px)-based: "${panelFilter.trim()}"`);
     }
 
-    // ── 5. The modal matches the data of the created order ──────────────────
+    
     const dialogText = (await dialog.innerText()).replace(/\s+/g, " ");
     const totalSpans = dialog.locator("span.font-bold");
     const totalSpanCount = await totalSpans.count();
@@ -379,13 +379,13 @@ async function driveJourney() {
       }
     }
 
-    // ── 6. Evidence + the close round-trip ──────────────────────────────────
+    
     const openShot = path.join(EVIDENCE_DIR, "pos-order-detail-modal-open.png");
     await page.screenshot({ path: openShot });
     result.screenshots.push(openShot);
 
-    // Close via the scrim: click a corner — the centered panel intercepts the
-    // middle of the backdrop, and panel clicks stop their propagation.
+    
+    
     await scrim.click({ position: { x: 12, y: 12 } });
     await dialog.waitFor({ state: "detached", timeout });
     result.closedAfterBackdropClick = (await dialog.count()) === 0;
@@ -399,8 +399,8 @@ async function driveJourney() {
 
     result.pass = result.violations.length === 0;
   } catch (err) {
-    // Failure diagnostics: the page state at the failure is the only record of
-    // WHAT the journey hit (validation copy, an API error banner, a stalled boot).
+    
+    
     try {
       const page = context.pages()[0];
       if (page) {
@@ -410,7 +410,7 @@ async function driveJourney() {
         result.failurePageText = (await page.innerText("body").catch(() => "")).replace(/\s+/g, " ").slice(0, 600);
         result.failureUrl = page.url();
       }
-    } catch { /* diagnostics are best-effort */ }
+    } catch {  }
     throw err;
   } finally {
     await context.close().catch(() => {});
@@ -419,7 +419,7 @@ async function driveJourney() {
   return result;
 }
 
-// ── main ──────────────────────────────────────────────────────────────────────
+
 
 try {
   const result = await driveJourney();

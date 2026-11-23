@@ -4,24 +4,24 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Receptor.Arca;
 
-/// <summary>
-/// One <c>FEParamGetCondicionIvaReceptor(ClaseCmp="C")</c> row. The ID and class come from ARCA,
-/// never fabricated. <see cref="CmpClase"/> is null when the response omits it.
-/// </summary>
+
+
+
+
 public sealed record ArcaCondicionIvaReceptorRow(int Id, string Description, string? CmpClase);
 
-/// <summary>Reads the live receptor-condition parameter table from WSFEv1.</summary>
+
 public interface IArcaFeParamClient
 {
     Task<IReadOnlyList<ArcaCondicionIvaReceptorRow>> GetCondicionIvaReceptorAsync(
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>
-/// Minimal WSFEv1 <c>FEParamGetCondicionIvaReceptor</c> client for <c>ClaseCmp="C"</c>. Sends
-/// <c>Auth</c> Token/Sign/Cuit, parses the response namespace-tolerantly (local names only), is
-/// XXE-safe through <see cref="ArcaSoap"/>, and never logs the request or response body.
-/// </summary>
+
+
+
+
+
 public sealed class ArcaFeParamClient : IArcaFeParamClient
 {
     private const string FeNamespace = "http://ar.gov.afip.dif.FEV1/";
@@ -111,7 +111,7 @@ public sealed class ArcaFeParamClient : IArcaFeParamClient
             var idText = ArcaSoap.ChildValue(element, "Id");
             var description = ArcaSoap.ChildValue(element, "Desc");
             if (!int.TryParse(idText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) || id <= 0)
-                continue; // malformed row: drop, never fabricate an ID
+                continue;
             if (string.IsNullOrWhiteSpace(description))
                 continue;
             var cmpClase = ArcaSoap.ChildValue(element, "Cmp_Clase");

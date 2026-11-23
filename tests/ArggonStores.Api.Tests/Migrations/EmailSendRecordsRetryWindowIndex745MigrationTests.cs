@@ -6,11 +6,11 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #745 B2 / #1184 flag-on blocker 8: the retry-window range index
-/// (<c>MessageType, CreatedAt DESC, Id DESC</c>) must be created valid by the migration, repaired
-/// when an interrupted CONCURRENTLY build left an INVALID copy, and dropped by Down.
-/// </summary>
+
+
+
+
+
 [RequiresUnmigratedDatabase]
 public sealed class EmailSendRecordsRetryWindowIndex745MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<EmailSendRecordsRetryWindowIndex745MigrationTests>>
@@ -48,15 +48,15 @@ public sealed class EmailSendRecordsRetryWindowIndex745MigrationTests
     [Fact]
     public async Task Up_RebuildsAnInvalidLeftoverIndex()
     {
-        // Repo #786/#1080 precedent: an interrupted CONCURRENTLY build leaves an INVALID index;
-        // CREATE ... IF NOT EXISTS would skip it and the fail-closed guard would wedge re-runs.
+
+
         await using var context = _fixture.CreateContext();
         var migrator = context.GetService<IMigrator>();
 
         await context.Database.EnsureDeletedAsync();
         await migrator.MigrateAsync(Before745);
 
-        // Simulate the interrupted build: create a same-named index, then mark it INVALID.
+
         await using (var conn = new NpgsqlConnection(_fixture.ConnectionString))
         {
             await conn.OpenAsync();

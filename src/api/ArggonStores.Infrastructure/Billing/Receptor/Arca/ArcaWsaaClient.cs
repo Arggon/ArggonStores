@@ -5,13 +5,13 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Receptor.Arca;
 
-/// <summary>A ticket returned by WSAA <c>loginCms</c>. Token/Sign are credentials: never log them.</summary>
+
 public sealed record ArcaLoginTicket(string Token, string Sign, DateTimeOffset ExpirationTime);
 
-/// <summary>
-/// Minimal WSAA <c>loginCms</c> SOAP client (homologación default). The request carries a CMS over
-/// the TRA; the response carries Token/Sign. Neither the body nor the credentials are logged.
-/// </summary>
+
+
+
+
 public sealed class ArcaWsaaClient
 {
     private const string SoapNamespace = "http://wsaa.view.sua.dvadac.desein.afip.gov";
@@ -45,8 +45,8 @@ public sealed class ArcaWsaaClient
         }
         catch (ArcaFaultException fault)
         {
-            // WSAA sends faults (including "ya posee un TA válido") with HTTP 500. Detect the
-            // existing-ticket condition from the sanitized fault so the provider can reuse a cache.
+
+
             if (ArcaSoap.IsAlreadyHasTicket(new ArcaSoapError(fault.FaultCode, fault.FaultDetail)))
                 throw new ArcaTicketAlreadyValidException(
                     "WSAA reports that a valid access ticket already exists.",
@@ -67,7 +67,7 @@ public sealed class ArcaWsaaClient
         if (loginCmsReturn is null || string.IsNullOrWhiteSpace(loginCmsReturn.Value))
             throw new ArcaServiceException($"{Operation}: response has no loginCmsReturn payload.");
 
-        // WSAA returns the login ticket response XML escaped inside loginCmsReturn.
+
         var ticketDocument = ArcaSoap.Parse(loginCmsReturn.Value.Trim(), "WSAA loginTicketResponse");
         var ticketError = ArcaSoap.TryReadError(ticketDocument);
         if (ticketError is not null)

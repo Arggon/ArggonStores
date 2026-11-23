@@ -9,8 +9,8 @@ namespace ArggonStores.Tests.HealthChecks;
 
 public class PaymentIndexesHealthCheckUnitTests
 {
-    // Security R2-P3-2: /health is anonymous; the failure description must be generic and
-    // the detail must go to the log.
+
+
     [Fact]
     public async Task InspectionFailure_ReturnsGenericDegraded_AndLogsTheException()
     {

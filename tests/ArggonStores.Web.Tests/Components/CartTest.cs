@@ -448,15 +448,15 @@ public class CartTest : BunitContext
         Assert.Contains("Test Product", cut.Markup);
     }
 
-    // ── Restored-line stepper affordance (bug-pos-cart-stepper-cap-above-stock) ──
 
-    // Component-level pin with the REAL PosCartState (not a mocked cap): a line
-    // restored from localStorage whose quantity already exceeds its stock snapshot
-    // renders the + stepper DISABLED at the current quantity — the cap is
-    // max(quantity, snapshot), so an over-stock line caps at itself — while a normal
-    // line below its snapshot still increments and caps exactly at the snapshot. The
-    // input's max attribute advertises the same cap, so the control never offers a
-    // value beyond it.
+
+
+
+
+
+
+
+
     [Fact]
     public async Task RestoredCart_LineAboveStockSnapshot_PlusDisabled_NormalLineCapsAtStock()
     {
@@ -472,9 +472,9 @@ public class CartTest : BunitContext
         var normalId = Guid.NewGuid();
         var restored = new List<CartItem>
         {
-            // Above its snapshot: quantity 5 against a recorded stock of 2.
+
             new() { ProductId = aboveId, ProductName = "Above Stock", UnitType = CartItem.UnitTypeUnit, UnitPrice = 10m, Quantity = 5, Stock = 2m, LineTotal = 50m, TaxRate = 0.21m },
-            // Normal line: quantity 1 against a recorded stock of 3.
+
             new() { ProductId = normalId, ProductName = "Normal", UnitType = CartItem.UnitTypeUnit, UnitPrice = 10m, Quantity = 1, Stock = 3m, LineTotal = 10m, TaxRate = 0.21m },
         };
         localStorage.Mock
@@ -488,17 +488,17 @@ public class CartTest : BunitContext
 
         var cut = Render<Cart>();
 
-        // bUnit element references go stale across the real state's re-renders (the
-        // debounced persistence notification lands after the initial render), so every
-        // interaction re-queries the DOM instead of reusing captured elements.
+
+
+
         var PlusButtons = () => cut.FindAll("button[aria-label='Aumentar cantidad']");
         var Inputs = () => cut.FindAll("input[type='number']");
 
-        Assert.Equal(4, PlusButtons().Count); // mobile + desktop steppers per line
+        Assert.Equal(4, PlusButtons().Count);
 
-        // Above-snapshot line: the + stepper is disabled on both steppers and cannot
-        // grow the line; the input's max advertises the current quantity (5), not a
-        // value beyond it.
+
+
+
         Assert.NotNull(PlusButtons()[0].GetAttribute("disabled"));
         Assert.NotNull(PlusButtons()[1].GetAttribute("disabled"));
         Assert.Equal("5", Inputs()[0].GetAttribute("max"));
@@ -506,8 +506,8 @@ public class CartTest : BunitContext
         PlusButtons()[0].Click();
         Assert.Equal(5, cartState.Items[0].Quantity);
 
-        // Normal line: enabled below the snapshot, and it caps exactly at the
-        // snapshot (3) — the + disables once the quantity reaches it.
+
+
         Assert.Null(PlusButtons()[2].GetAttribute("disabled"));
         PlusButtons()[2].Click();
         Assert.Equal(2, cartState.Items[1].Quantity);
@@ -519,8 +519,8 @@ public class CartTest : BunitContext
         PlusButtons()[2].Click();
         Assert.Equal(3, cartState.Items[1].Quantity);
 
-        // The above-snapshot line is still editable downward: shrinking it must keep
-        // working even though + stays capped at its current quantity.
+
+
         Inputs()[0].Change("2");
         Assert.Equal(2, cartState.Items[0].Quantity);
     }
@@ -528,7 +528,7 @@ public class CartTest : BunitContext
     [Fact]
     public void LongProductName_WrapsToTwoLines_InsteadOfSingleLineTruncation()
     {
-        // task-pos-cart-layout-1280: at 1280px the desktop row cut names to "L…".
+
         const string longName = "Yogur Bebible Frutilla Sachet Familiar 1L";
         var items = new List<CartItem> { MakePosItem(name: longName) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
@@ -539,7 +539,7 @@ public class CartTest : BunitContext
         var cut = Render<Cart>();
 
         var names = cut.FindAll("p[title]").Where(p => p.TextContent == longName).ToList();
-        Assert.Equal(2, names.Count); // mobile + desktop rows
+        Assert.Equal(2, names.Count);
         Assert.All(names, p =>
         {
             Assert.Contains("line-clamp-2", p.ClassName);

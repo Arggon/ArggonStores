@@ -51,9 +51,9 @@ public class RefreshTokenRepository : Repository<RefreshToken>, IRefreshTokenRep
             .Where(rt => rt.CustomerId == customerId)
             .ToListAsync(ct);
 
-        // A family is the rotation chain linked by ReplacedByTokenHash. Walk the kept
-        // token's ancestors (they point forward into the chain) and descendants to find
-        // every generation that belongs to the surviving session.
+
+
+
         var byHash = tokens.ToDictionary(rt => rt.TokenHash);
         var keepFamily = new HashSet<string>();
 

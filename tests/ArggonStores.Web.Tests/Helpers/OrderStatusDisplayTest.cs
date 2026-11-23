@@ -72,10 +72,10 @@ public class OrderStatusDisplayTest
         Assert.Equal(string.Empty, OrderStatusDisplay.GetPaymentStatusLabel(null));
     }
 
-    // task-issue-60: PendingOrdersSidebar migrated its badge classes here so
-    // labels and styling share one source of truth. task-primaryfixed-surface-sweep:
-    // the Paid badge pairs bg-primary-fixed with on-primary-fixed (text-primary
-    // read 3.73:1 on it — below the 4.5:1 text minimum for the text-xs badge).
+
+
+
+
     [Theory]
     [InlineData("Pending", "bg-secondary/10 text-secondary")]
     [InlineData("Paid", "bg-primary-fixed text-on-primary-fixed")]

@@ -2,11 +2,11 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.Common;
 
-/// <summary>
-/// ILogger&lt;T&gt; double that records formatted log entries so tests can assert
-/// retry/alert logging behavior (e.g. the Error-level stale-window message
-/// emitted by tolerant cache writes).
-/// </summary>
+
+
+
+
+
 public sealed class CapturingLogger<T> : ILogger<T>
 {
     public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];

@@ -34,12 +34,12 @@ public class PendingOrdersSidebarTest : BunitContext
         Services.AddSingleton(new Mock<ISaleService>().Object);
         Services.AddSingleton(_poller.Object);
         Services.AddSingleton(_dateTimeZoneService.Object);
-        // The nested OrdersHubStatusChip (task-signalr-initial-connect-retry) resolves
-        // the hub client; a loose mock renders the Disconnected chip, which none of
-        // these assertions inspect.
+
+
+
         Services.AddSingleton(new Mock<IOrdersHubClient>().Object);
 
-        // The sidebar and the nested Receipt resolve the keyboard service.
+
         _shortcuts
             .Setup(s => s.RegisterAsync(
                 It.IsAny<KeyBinding>(),
@@ -133,8 +133,8 @@ public class PendingOrdersSidebarTest : BunitContext
     [Fact]
     public void SecondaryText_UsesAaMutedToken_NotLowOpacityWhite()
     {
-        // WCAG 2.1 AA regression (bug-issue-52): text-white/40 fails 4.5:1 on
-        // chrome-dark/chrome-dark-hover; informational metadata must use text-on-dark-muted.
+
+
         var cut = Render<PendingOrdersSidebar>();
 
         cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
@@ -144,12 +144,12 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.DoesNotContain("text-white/40", cut.Markup);
     }
 
-    // task-pos-surface-silent-failures-to-cashier: a failed status update used
-    // to be log-only — the cashier saw nothing. It must render a visible error
-    // banner in the sidebar while the list stays unchanged. The card footer is
-    // gone (task-sidebar-cards-cleanup), so the flow is: card click → modal →
-    // in-modal Entregar → confirmation; a failure keeps the modal open on the
-    // confirmation section so the cashier can retry.
+
+
+
+
+
+
     [Fact]
     public async Task ExecuteAction_Failure_ShowsErrorBanner()
     {
@@ -163,25 +163,25 @@ public class PendingOrdersSidebarTest : BunitContext
         var cut = Render<PendingOrdersSidebar>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Pagado", cut.Markup));
 
-        OpenDetailFor(cut, "Cliente Pagado");       // card click opens the modal
+        OpenDetailFor(cut, "Cliente Pagado");
         cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
-        ClickDetailButton(cut, "Entregar");          // in-modal action
+        ClickDetailButton(cut, "Entregar");
         cut.WaitForAssertion(() => Assert.Contains("¿Confirmar entrega", cut.Markup));
-        ClickDetailButton(cut, "Confirmar entrega"); // executes the failing update
+        ClickDetailButton(cut, "Confirmar entrega");
 
         cut.WaitForAssertion(() => Assert.Contains("No se pudo actualizar el pedido — reintentá", cut.Markup));
-        Assert.Contains("Cliente Pagado", cut.Markup); // list unchanged
-        Assert.Contains("Detalle del pedido", cut.Markup); // modal stays open
-        Assert.Contains("¿Confirmar entrega", cut.Markup); // modal stays on the confirm section for a retry
+        Assert.Contains("Cliente Pagado", cut.Markup);
+        Assert.Contains("Detalle del pedido", cut.Markup);
+        Assert.Contains("¿Confirmar entrega", cut.Markup);
         var banner = cut.Find("#pos-sidebar-action-error");
         Assert.Contains("alert", banner.GetAttribute("role"));
     }
 
-    // task-pos-surface-silent-failures-to-cashier: a receipt fetch failure used
-    // to be log-only — the cashier clicked "Recibo" and nothing happened.
-    // Receipt lives only in the modal now (task-sidebar-cards-cleanup); the
-    // in-modal print closes the detail modal first, so the banner shows in the
-    // sidebar.
+
+
+
+
+
     [Fact]
     public async Task PrintReceipt_FetchFailure_ShowsErrorBanner()
     {
@@ -202,9 +202,9 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("No se pudo cargar el recibo del pedido", cut.Markup));
     }
 
-    // bug-manager-keyboard-listeners-missing: the hand-rolled order-detail
-    // overlay registered no Escape binding at all, so Escape was dead even on
-    // POS routes where the listener runs.
+
+
+
     [Fact]
     public void OrderDetail_EscapeBinding_RegisteredAtPriority100_OnlyWhileOpen()
     {
@@ -236,15 +236,15 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.False(_escapeCanExecute!());
     }
 
-    // --- Order-detail dialog semantics (composition of UI/ModalDialog) --------
-    // task-adopt-modal-dialog-in-remaining-overlays: the detail overlay composes
-    // the ModalDialog primitive instead of hand-rolled markup. The full ARIA APG
-    // contract (trap, focus move-in/restore, scroll lock) lives in
-    // ModalDialogTest; these pin the composition: the dialog renders with an
-    // accessible name, the protocol activates/releases with the overlay, and the
-    // document-level Escape closes without touching any order action. The
-    // registry Escape binding pinned above stays — both paths land on
-    // CloseDetail, which is idempotent.
+
+
+
+
+
+
+
+
+
 
     [Fact]
     public void OrderDetail_RendersDialogSemantics_NamedByTheHeading()
@@ -279,9 +279,9 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => module.VerifyInvoke("deactivateDialog", 1));
     }
 
-    // The ModalDialog primitive also closes on document-level Escape (its own
-    // JSInvokable OnEscape, invoked from js/modalDialog.js when focus rests
-    // outside the panel) — closing must never confirm a status action.
+
+
+
     [Fact]
     public async Task OrderDetail_Escape_FromDocumentListener_Closes()
     {
@@ -317,11 +317,11 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
     }
 
-    // bug-pos-pending-orders-detail-modal-light-background + the standard
-    // centered-modal recipe (bug-modal-style-incongruences, DESIGN.md §9):
-    // blurred /20 scrim, glass-modal panel with rounded-3xl/shadow-modal/
-    // animate-modal-in — not a solid light card, not the old 80vh radius-less
-    // panel, and the action row sits on the standard bg-primary palette.
+
+
+
+
+
     [Fact]
     public void OrderDetail_UsesStandardModalRecipe()
     {
@@ -344,11 +344,11 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.DoesNotContain("bg-surface-container-lowest", dialog.ClassName);
     }
 
-    // --- Cards are pure info cards (task-sidebar-cards-cleanup) ---------------
-    // The per-card action footer (Pagar/Entregar/Recibo/Cancelar) is gone: the
-    // clickable card header is the ONLY interaction and always opens the detail
-    // modal in the PLAIN detail view (OpenDetail resets confirmingAction). Every
-    // action lives in the modal.
+
+
+
+
+
 
     [Fact]
     public void Card_RendersNoActionFooter_OnlyHeaderOpensModal()
@@ -358,15 +358,15 @@ public class PendingOrdersSidebarTest : BunitContext
         var cut = Render<PendingOrdersSidebar>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Pagado", cut.Markup));
 
-        // No card-level action buttons at all while the modal is closed.
+
         var actionButtons = cut.FindAll("button")
             .Where(b => b.TextContent.Trim() is "Pagar" or "Entregar" or "Recibo")
             .ToList();
         Assert.Empty(actionButtons);
-        Assert.DoesNotContain("Cancelar Pedido", cut.Markup); // the old close-icon quick action
+        Assert.DoesNotContain("Cancelar Pedido", cut.Markup);
 
-        // The clickable header (order info + Ver detalle hint) is the only
-        // interaction on the card.
+
+
         Assert.Equal(2, cut.FindAll("button.w-full").Count);
         Assert.Equal(2, cut.FindAll("button.w-full")
             .Count(b => b.TextContent.Contains("Ver detalle")));
@@ -385,24 +385,24 @@ public class PendingOrdersSidebarTest : BunitContext
         OpenDetailFor(cut, "Cliente Pendiente");
 
         cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
-        // Plain detail view: the confirmation section is NOT shown (OpenDetail
-        // resets confirmingAction), the in-modal action row is.
+
+
         Assert.DoesNotContain("¿Confirmar", cut.Markup);
         Assert.Single(
             cut.Find("[role='dialog']").QuerySelectorAll("button"),
             b => b.TextContent.Trim() == "Pagar");
         orderService.Verify(
             s => s.UpdateOrderStatusAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
-            Times.Never); // merely opening never touches the order
+            Times.Never);
     }
 
-    // --- In-modal confirmation flow (task-sidebar-confirm-in-modal) ------------
-    // The in-modal Pagar/Entregar/Cancelar switch the open modal to the
-    // confirmation section. ConfirmFromDetail captures id + status BEFORE
-    // ExecuteAction (which nulls detailOrder/confirmingAction, closes the modal
-    // and refreshes) — bug-pending-orders-detail-nre discipline. The receipt
-    // button still closes first: its lambda must capture the id into a local
-    // BEFORE CloseDetail. These pin the whole flow; no click path may throw.
+
+
+
+
+
+
+
 
     private (EcommerceOrderDto Pending, EcommerceOrderDto Paid) SetupPendingAndPaidOrders()
     {
@@ -435,8 +435,8 @@ public class PendingOrdersSidebarTest : BunitContext
         return orderService;
     }
 
-    // Volver returns to the detail view with the modal still open; from there
-    // the in-modal Pagar re-enters the confirmation section.
+
+
     [Fact]
     public async Task Modal_Volver_ReturnsToDetail_AndPagarReshowsConfirm()
     {
@@ -455,14 +455,14 @@ public class PendingOrdersSidebarTest : BunitContext
 
         ClickDetailButton(cut, "Volver");
 
-        Assert.Contains("Detalle del pedido", cut.Markup); // modal stays open
-        Assert.DoesNotContain("¿Confirmar pago", cut.Markup); // back to the detail view
+        Assert.Contains("Detalle del pedido", cut.Markup);
+        Assert.DoesNotContain("¿Confirmar pago", cut.Markup);
         Assert.Single(
             cut.Find("[role='dialog']").QuerySelectorAll("button"),
-            b => b.TextContent.Trim() == "Pagar"); // the action row is back
+            b => b.TextContent.Trim() == "Pagar");
         orderService.Verify(
             s => s.UpdateOrderStatusAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
-            Times.Never); // Volver never executes
+            Times.Never);
 
         ClickDetailButton(cut, "Pagar");
         cut.WaitForAssertion(() => Assert.Contains("¿Confirmar pago", cut.Markup));
@@ -474,9 +474,9 @@ public class PendingOrdersSidebarTest : BunitContext
             Times.Once);
     }
 
-    // Backdrop/X/Escape all land on CloseDetail, which must also reset the
-    // confirm state: reopen via the card header shows the plain detail view,
-    // not the confirmation section, and the order stays untouched.
+
+
+
     [Fact]
     public async Task CloseDetail_BackdropClick_ResetsConfirmState()
     {
@@ -489,15 +489,15 @@ public class PendingOrdersSidebarTest : BunitContext
 
         OpenDetailFor(cut, "Cliente Pendiente");
         cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
-        ClickDetailButton(cut, "Pagar"); // in-modal action → confirmation section
+        ClickDetailButton(cut, "Pagar");
         cut.WaitForAssertion(() => Assert.Contains("¿Confirmar pago", cut.Markup));
 
         cut.Find(".bg-on-surface\\/20").Click();
         cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del pedido", cut.Markup));
 
-        OpenDetailFor(cut, "Cliente Pendiente"); // card header again
+        OpenDetailFor(cut, "Cliente Pendiente");
         cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
-        Assert.DoesNotContain("¿Confirmar pago", cut.Markup); // confirm state was reset
+        Assert.DoesNotContain("¿Confirmar pago", cut.Markup);
         Assert.Single(
             cut.Find("[role='dialog']").QuerySelectorAll("button"),
             b => b.TextContent.Trim() == "Pagar");
@@ -521,8 +521,8 @@ public class PendingOrdersSidebarTest : BunitContext
 
         ClickDetailButton(cut, "Pagar");
 
-        // The modal does NOT close on the action click: it switches to the
-        // confirmation section in place.
+
+
         Assert.Contains("Detalle del pedido", cut.Markup);
         Assert.Contains("¿Confirmar pago de $100,00 — Cliente Pendiente?", cut.Markup);
 
@@ -590,7 +590,7 @@ public class PendingOrdersSidebarTest : BunitContext
     public async Task DetailModal_ImprimirRecibo_CapturesIdBeforeClose_OpensReceiptModal()
     {
         var (_, paid) = SetupPendingAndPaidOrders();
-        // Receipt.razor self-injects these (repo pattern); loose mocks suffice.
+
         Services.AddSingleton(new Mock<IReceiptPrintService>().Object);
         Services.AddSingleton(new Mock<IStoreCrudService>().Object);
         Services.AddSingleton(new Mock<IApiClient>().Object);
@@ -617,8 +617,8 @@ public class PendingOrdersSidebarTest : BunitContext
             Times.Once);
     }
 
-    // The paid order without a matching sale keeps surfacing the visible error
-    // banner from the detail-modal path too (no silent no-op).
+
+
     [Fact]
     public async Task DetailModal_ImprimirRecibo_MissingSale_ShowsErrorBanner()
     {
@@ -642,9 +642,9 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.Empty(cut.FindComponents<Receipt>());
     }
 
-    // task-issue-60: the old binary ternary labeled Authorized/Failed/Refunded/
-    // Cancelled all as "Pagado" (lossy); every status must render through
-    // OrderStatusDisplay.GetPaymentStatusLabel.
+
+
+
     [Theory]
     [InlineData("Pending", "Pendiente")]
     [InlineData("Authorized", "Autorizado")]
@@ -670,7 +670,7 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains(expectedLabel, cut.Markup));
     }
 
-    // ── Cash pickup orders (task-pickup-cash-payment) ─────────────────────────
+
 
     private EcommerceOrderDto SetupPendingCashOrder()
     {
@@ -723,15 +723,15 @@ public class PendingOrdersSidebarTest : BunitContext
         OpenDetailFor(cut, "Cliente Efectivo");
         cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
 
-        // The Estado row in the modal carries the chip (the card behind keeps
-        // its own — the list is still rendered under the overlay).
+
+
         Assert.Equal(2, cut.FindAll("[data-testid='order-cash-badge']").Count);
         Assert.Single(cut.Find("[role='dialog']").QuerySelectorAll("[data-testid='order-cash-badge']"));
 
         ClickDetailButton(cut, "Pagar");
         cut.WaitForAssertion(() => Assert.Contains("¿Confirmar pago de $100,00 — Cliente Efectivo?", cut.Markup));
 
-        // Cash collection wording; the prompt itself stays the pago prompt.
+
         Assert.Contains("Cobrar efectivo", cut.Markup);
         ClickDetailButton(cut, "Cobrar efectivo");
 
@@ -741,11 +741,11 @@ public class PendingOrdersSidebarTest : BunitContext
             Times.Once);
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
 
-    // bug #689 / QA L5: on narrow screens the detail modal's labels must not run
-    // into their values — rows keep a gap, labels never shrink, values may wrap
-    // (long emails break anywhere instead of being cut off).
+
+
+
+
     [Fact]
     public void OrderDetail_LabelValueRows_KeepGap_AndValuesWrap()
     {
@@ -756,7 +756,7 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.NotEmpty(rows);
         foreach (var row in rows)
         {
-            // UX P3-2: stacked (label above value) below sm, side by side with a gap from sm.
+
             Assert.Contains("flex-col", row.ClassList);
             Assert.Contains("sm:flex-row", row.ClassList);
             Assert.Contains("sm:gap-4", row.ClassList);
@@ -769,7 +769,7 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.Contains("break-words", cut.Find("[data-testid='order-detail-customer']").ClassList);
     }
 
-    // Rendered standalone (no PosLayout outlet cascade) the overlays stay inline.
+
     [Fact]
     public void OrderDetail_Standalone_RendersInline()
     {
@@ -779,10 +779,10 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.Single(cut.FindAll("[role='dialog']"));
     }
 
-    // bug #689 (QA on #701): under PosLayout the overlay is projected into the
-    // layout-root SectionOutlet. Escape from inside the dialog (ModalDialog's
-    // own keydown → OnClose) used to re-render the stale dialog content after
-    // CloseDetail nulled detailOrder → NullReferenceException and a dead POS.
+
+
+
+
     [Fact]
     public void OrderDetail_Escape_InsideDialog_UnderOverlayOutlet_ClosesWithoutError()
     {
@@ -811,16 +811,16 @@ public class PendingOrdersSidebarTest : BunitContext
 
         Assert.Null(ex);
         host.WaitForAssertion(() => Assert.Empty(host.FindAll("[role='dialog']")));
-        // The sidebar is still alive: the order can be reopened and closed again.
+
         host.Find("button.w-full").Click();
         Assert.Single(host.FindAll("[role='dialog']"));
         host.Find("[role='dialog'] button[aria-label='Cerrar']").Click();
         Assert.Empty(host.FindAll("[role='dialog']"));
     }
 
-    // bug #689 / UX P1-2: the Escape that ModalDialog handled must stay claimed by
-    // the sidebar's registry binding (priority 100) so the POS drawer binding
-    // (priority 10) doesn't also close the mobile drawer on the same keystroke.
+
+
+
     [Fact]
     public async Task OrderDetail_EscapeFromDialog_ClaimsThatKeystrokeOnce_SoDrawerStaysOpen()
     {
@@ -832,15 +832,15 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.DoesNotContain("Detalle del pedido", cut.Markup);
         Assert.True(_escapeCanExecute!());
 
-        // The registry dispatch of that same keystroke consumes the one-shot
-        // claim; the binding then releases Escape, so the next one reaches the
-        // drawer (no timing window).
+
+
+
         await cut.InvokeAsync(() => _escapeHandler!(new KeyboardEventArgs { Key = "Escape" }));
         Assert.False(_escapeCanExecute!());
         Assert.DoesNotContain("Detalle del pedido", cut.Markup);
     }
 
-    // UX P2-1 / P3-1: 44px touch targets and a named close button.
+
     [Fact]
     public void OrderDetail_CloseAndActions_Have44pxTargets_AndCloseIsNamed()
     {
@@ -857,8 +857,8 @@ public class PendingOrdersSidebarTest : BunitContext
         }
     }
 
-    // Follow-up to #1091 P2: ConfirmButtonClass (primary + destructive) must keep the
-    // same 44px floor as the sibling Volver / action-row buttons.
+
+
     [Theory]
     [InlineData("Pagar", "Confirmar pago")]
     [InlineData("Cancelar", "Confirmar cancelación")]
@@ -870,7 +870,7 @@ public class PendingOrdersSidebarTest : BunitContext
         var cut = Render<PendingOrdersSidebar>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Pendiente", cut.Markup));
 
-        // Cancelar exists on the paid-order detail; Pagar on the pending one.
+
         var customer = actionLabel == "Cancelar" ? "Cliente Pagado" : "Cliente Pendiente";
         OpenDetailFor(cut, customer);
         cut.WaitForAssertion(() => Assert.Contains("Detalle del pedido", cut.Markup));
@@ -884,21 +884,21 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.Contains("min-h-[44px]", confirm.ClassList);
     }
 
-    // The order card header is the full-width button that opens the detail
-    // overlay.
+
+
     private static void OpenDetail(IRenderedComponent<PendingOrdersSidebar> cut)
         => cut.Find("button.w-full").Click();
 
-    // Opens the detail overlay for one specific order — the header button carries
-    // the customer name, which disambiguates when several orders are listed.
+
+
     private static void OpenDetailFor(IRenderedComponent<PendingOrdersSidebar> cut, string customerName)
         => cut.FindAll("button.w-full")
             .Single(b => b.TextContent.Contains(customerName))
             .Click();
 
-    // Detail-modal action buttons live inside the dialog; the card headers are
-    // the only other buttons and carry no action labels, so the match can stay
-    // scoped to the dialog.
+
+
+
     private static void ClickDetailButton(IRenderedComponent<PendingOrdersSidebar> cut, string text)
     {
         var button = cut.Find("[role='dialog']")

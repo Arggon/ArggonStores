@@ -4,22 +4,22 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1054: partial unique index on linked Mercado Pago user id so two stores cannot
-    /// finish OAuth for the same MP account concurrently (DB backstop for the #1049
-    /// check-then-write race). Built CONCURRENTLY per #940 §4 / #786 L11: lock_timeout
-    /// 5s for guards, 0 for CREATE, suppressTransaction on every step, reversible Down.
-    /// Preflight fails with samples when duplicates already exist — never auto-deletes.
-    /// </summary>
+
+
+
+
+
+
+
     public partial class AddUniqueMercadoPagoUserIdIndex : Migration
     {
         private const string IndexName = "UX_StoreSettings_MercadoPagoUserId";
 
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // 5s bounds rename/drop waits; reset to 0 before CREATE INDEX CONCURRENTLY
-            // because that wait for older transactions counts against lock_timeout (#786 L11).
+
+
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
 
             migrationBuilder.Sql(
@@ -38,8 +38,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 """,
                 suppressTransaction: true);
 
-            // Fail before CREATE UNIQUE INDEX if duplicates would make it INVALID.
-            // Never auto-delete — operators resolve via the PR runbook query first.
+
+
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -78,7 +78,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 """,
                 suppressTransaction: true);
 
-            // Only INVALID leftovers are renamed + dropped; a valid copy is kept.
+
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -131,7 +131,7 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
 
-        /// <inheritdoc />
+
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql(

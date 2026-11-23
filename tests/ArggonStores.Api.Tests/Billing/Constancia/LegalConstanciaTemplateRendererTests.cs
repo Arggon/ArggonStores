@@ -75,7 +75,7 @@ public class LegalConstanciaTemplateRendererTests
     [Fact]
     public void Render_ReplacesFlatTokens_AndFormatsArtDates()
     {
-        // 18:30 UTC → 15:30 ART (UTC-3); 18:45 UTC → 15:45 ART.
+
         var text = _sut.Render(BaseModel(SubscriptionCancelReasons.Baja));
         Assert.Contains("BAJA-LEGAL-1", text, StringComparison.Ordinal);
         Assert.Contains("Tienda Demo", text, StringComparison.Ordinal);
@@ -144,7 +144,7 @@ public class LegalConstanciaTemplateRendererTests
     [Fact]
     public void Render_Body_HasNoTemplateKeyMarker_AndCreateAcceptsIt()
     {
-        // Reviewer N1: #1181 Allowlist TemplateKey — Legal body must not start with templateKey=.
+
         var text = _sut.Render(BaseModel(SubscriptionCancelReasons.Baja));
         Assert.False(text.StartsWith("templateKey=", StringComparison.Ordinal));
         Assert.DoesNotContain("templateKey=", text, StringComparison.Ordinal);
@@ -170,7 +170,7 @@ public class LegalConstanciaTemplateRendererTests
     [Fact]
     public void Render_Line1_WhenRefundDecided_UsesAsentadaWording()
     {
-        // Legal comment 6644709558: restore bold DecidedAt + "bajo el código **{{TramiteId}}**".
+
         var model = new ConstanciaTemplateModel
         {
             TramiteId = "ARREP-DECIDED-1",
@@ -245,7 +245,7 @@ public class LegalConstanciaTemplateRendererTests
             RequestedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
 
             IssuedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
-            DecidedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(), // must not leak
+            DecidedAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
             EffectiveAtUtc = DateTime.Parse("2026-11-03T18:30:00Z").ToUniversalTime(),
             KindIsBaja = false,
             KindIsArrepentimiento = true,
@@ -267,8 +267,8 @@ public class LegalConstanciaTemplateRendererTests
         bool isRefundDecided,
         bool hasChannel)
     {
-        // QA low: blank lines from {{#if}} break the markdown table so "Trámite efectivizado"
-        // and "Medio de entrega" render as loose paragraphs with literal pipes.
+
+
         var model = BaseModel(
             SubscriptionCancelReasons.Arrepentimiento,
             hasChannel: hasChannel,
@@ -304,7 +304,7 @@ public class LegalConstanciaTemplateRendererTests
         else
             Assert.DoesNotContain("Medio de entrega de esta constancia", text, StringComparison.Ordinal);
 
-        // Loose pipe paragraphs would appear if a blank line split the table.
+
         Assert.DoesNotContain("\n\n| Trámite efectivizado |", section, StringComparison.Ordinal);
         Assert.DoesNotContain("\n\n| Medio de entrega", section, StringComparison.Ordinal);
     }

@@ -8,12 +8,12 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #1187 regression for QA's #1170 r5 Medium: arggon_app pre-seeded <c>CreatedXactId</c> with a
-/// predicted (or stale) xid so a later, separate transaction could release <c>CbteNro</c> with no
-/// same-transaction attempt. The BEFORE INSERT trigger must overwrite the supplied value with the
-/// inserting transaction's <c>pg_current_xact_id()</c>, on both attempt tables.
-/// </summary>
+
+
+
+
+
+
 [RequiresUnmigratedDatabase]
 public class AttemptCreatedXactIdForge1187Tests
     : IClassFixture<PostgreSqlDatabaseFixture<AttemptCreatedXactIdForge1187Tests>>
@@ -69,7 +69,7 @@ public class AttemptCreatedXactIdForge1187Tests
         var (app, login) = await OpenAppAsync();
         await using (app)
         {
-            // Sanity: the connection really is the app login (member of arggon_app), not the owner.
+
             await using (var who = new NpgsqlCommand(
                 "SELECT current_user, pg_has_role(current_user, 'arggon_app', 'member');", app))
             await using (var r = await who.ExecuteReaderAsync())
@@ -79,8 +79,8 @@ public class AttemptCreatedXactIdForge1187Tests
                 Assert.True(r.GetBoolean(1));
             }
 
-            // QA repro step 2 (txn A): insert with CreatedXactId = predicted next xid, and a second
-            // row with a stale xid. Both must be stored as txn A's own xid.
+
+
             string txnAXid;
             await using (var tx = await app.BeginTransactionAsync())
             {
@@ -94,7 +94,7 @@ public class AttemptCreatedXactIdForge1187Tests
                 await tx.CommitAsync();
             }
 
-            // Stored values, read after commit as owner.
+
             await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
             {
                 await owner.OpenAsync();
@@ -109,7 +109,7 @@ public class AttemptCreatedXactIdForge1187Tests
                 Assert.Equal(new[] { txnAXid }, stored);
             }
 
-            // QA repro step 3 (txn B): release N with no same-txn attempt — must be refused.
+
             await using (var tx = await app.BeginTransactionAsync())
             {
                 await BindStoreAsync(app, tx, t.StoreId);
@@ -119,8 +119,8 @@ public class AttemptCreatedXactIdForge1187Tests
                 await tx.RollbackAsync();
             }
 
-            // Control: a stale explicit value in the SAME txn is overridden to this txn, so the
-            // legitimate release path still works.
+
+
             await using (var tx = await app.BeginTransactionAsync())
             {
                 await BindStoreAsync(app, tx, t.StoreId);
@@ -204,7 +204,7 @@ public class AttemptCreatedXactIdForge1187Tests
         return (app, login);
     }
 
-    /// <summary>Seeds an Unknown+consulted invoice (N = invN) and an Unknown+consulted CN (N = cnN).</summary>
+
     private async Task<(Guid StoreId, Guid InvoiceId, Guid CreditNoteId)> SeedAsync(long invN, long authN, long cnN)
     {
         var now = DateTime.UtcNow;

@@ -9,7 +9,7 @@ namespace ArggonStores.Application.Billing.Receptor;
 
 public interface IReceptorProfileService
 {
-    /// <summary>Options for the Condición frente al IVA radios; null when no source is available (→ 503).</summary>
+
     Task<ReceptorConditionOptionsDto?> GetOptionsAsync(CancellationToken cancellationToken = default);
 
     Task<ReceptorProfileDto> GetProfileAsync(Guid storeId, CancellationToken cancellationToken = default);
@@ -29,16 +29,16 @@ public abstract record ReceptorSaveResult
     public sealed record StoreNotFound : ReceptorSaveResult;
 }
 
-/// <summary>
-/// #974 receptor profile (task-974-receptor-doc-required, Designer SPEC rev 3 §8). The API is
-/// authoritative: Web mirrors these rules only to flag typos early.
-/// </summary>
+
+
+
+
 public sealed class ReceptorProfileService : IReceptorProfileService
 {
-    /// <summary>
-    /// Alias of <see cref="PlatformCbteFchWindow.ErrorOutsideCbteFchWindow"/> so existing tests
-    /// and logs keep a single name. #1260 should switch to the window type's constant.
-    /// </summary>
+
+
+
+
     public const string ManualReviewErrorCode = PlatformCbteFchWindow.ErrorOutsideCbteFchWindow;
 
     internal const string ConditionMissingMessage = "Elegí tu condición frente al IVA.";
@@ -203,18 +203,18 @@ public sealed class ReceptorProfileService : IReceptorProfileService
         return new ReceptorSaveResult.Ok(await GetProfileAsync(storeId, cancellationToken));
     }
 
-    /// <summary>
-    /// This build includes the §8.3 re-queue, so the profile reports <c>receptorRequeueEnabled=true</c>
-    /// (SPEC AC-24: "the flag is true only in builds that include it"). Not configuration.
-    /// </summary>
+
+
+
+
     public const bool RequeueShipped = true;
 
-    /// <summary>
-    /// After a committed complete save: CAS-promote each NeedsReceptor hook that is still inside
-    /// the services CbteFch window (repeatable). Outside the window the hook stays NeedsReceptor
-    /// with the shared <see cref="ManualReviewErrorCode"/> marker. A throw after the profile
-    /// commit is logged and metered; the next save retries.
-    /// </summary>
+
+
+
+
+
+
     private async Task PromoteNeedsReceptorHooksAsync(Guid storeId, DateTime now, CancellationToken cancellationToken)
     {
         try
@@ -265,10 +265,10 @@ public sealed class ReceptorProfileService : IReceptorProfileService
     private static string? DefaultIfOffered(ReceptorConditionCatalogResult catalog, BillingReceptorOptions options) =>
         catalog.Find(options.DefaultCondition)?.Key;
 
-    /// <summary>
-    /// SPEC §4 prefill precedence: a valid ticket CUIT + a ticket condition that is offered and
-    /// identified by CUIT wins; otherwise only the legal name. Never counts as complete.
-    /// </summary>
+
+
+
+
     private static ReceptorPrefillDto? BuildPrefill(ReceptorProfileSnapshot? profile, ReceptorConditionCatalogResult catalog)
     {
         if (profile is null)

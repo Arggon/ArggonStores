@@ -1,19 +1,19 @@
-@* Storefront checkout form (OpenSpec refactor-storefront-checkout-extraction,
-   tasks 2.1/2.2): order-local form state, inline validation, focus handling, and
-   order + payment-preference creation live here. Child → parent communication is
-   EventCallback only (design D1): OnCancel returns to the cart summary, and
-   OnOrderCreated hands the created order (plus its payment preference result) to
-   the page, which owns the confirmation / payment-return state. No CascadingValue. *@
+
+
+
+
+
+
 <div @ref="checkoutFormContainer" data-testid="checkout-form" class="flex flex-col gap-3 scroll-mt-24">
     @if (!string.IsNullOrEmpty(errorMessage))
     {
         <p class="mb-1 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">@errorMessage</p>
     }
 
-    @* Expired-token explicit state (task-checkout-expired-token-guest-fallback):
-       a failed session renewal never degrades to a guest order on its own — the
-       shopper chooses here. Confirming the form retries the renewal first; only
-       "Continuar como invitado" places the guest order. *@
+    
+
+
+
     @if (sessionExpired)
     {
         <div data-testid="checkout-session-expired" role="alert"
@@ -63,13 +63,13 @@
         <AddressSelector CurrentAddress="@BuildCurrentAddressRequest()" OnAddressSelected="HandleAddressSelected" />
     }
 
-    @* Store commerce capabilities (spec store-commerce-capabilities-140): with
-       delivery disabled for this store the fulfillment choice disappears — the
-       order is a pickup order and no shipping fields render. *@
+    
+
+
     @if (deliveryEnabled)
     {
-        @* The wrapper is a <label> (not a div) so the visible "Entrega" caption is the
-           select's accessible name — the same wrapping-label pattern as the inputs above. *@
+        
+
         <label class="flex min-w-0 flex-col gap-1">
             <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Entrega</span>
             <select data-testid="checkout-fulfillment" value="@model.FulfillmentMethod" @onchange="HandleFulfillmentChange"
@@ -80,10 +80,10 @@
         </label>
     }
 
-    @* task-pickup-cash-payment: payment choice for pickup orders — the shopper
-       picks online MercadoPago (default) or cash at the counter. The option cards
-       follow the CheckoutPaymentModal method-button pattern; for Delivery the
-       selector is hidden entirely (online-only) and the request keeps "Card". *@
+    
+
+
+
     @if (model.FulfillmentMethod == "Pickup")
     {
         <div class="flex flex-col gap-1">

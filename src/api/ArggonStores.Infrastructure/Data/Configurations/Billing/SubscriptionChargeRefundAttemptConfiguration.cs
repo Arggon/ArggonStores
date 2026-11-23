@@ -37,14 +37,14 @@ public sealed class SubscriptionChargeRefundAttemptConfiguration
             .IsUnique()
             .HasDatabaseName("UQ_SubChargeRefundAtt_IdempotencyKey");
 
-        // Succeeded-per-charge unique is created in migration SQL only (EF cannot host two
-        // filtered uniques on SubscriptionChargeId — Reviewer low / snapshot drift).
+
+
         entity.HasIndex(a => a.SubscriptionChargeId)
             .IsUnique()
             .HasFilter("\"Status\" IN (0, 1, 4)")
             .HasDatabaseName("UQ_SubChargeRefundAtt_Charge_Open");
 
-        // Include Failed (3) so overdue sweep alerts permanent rejections (Legal #1218).
+
         entity.HasIndex(a => new { a.Status, a.CreatedAt, a.Id })
             .HasDatabaseName("IX_SubChargeRefundAtt_OverdueSweep")
             .HasFilter("\"Status\" IN (0, 1, 3, 4)");

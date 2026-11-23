@@ -131,12 +131,12 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
         Assert.NotNull(result);
         Assert.NotEmpty(result.AccessToken);
 
-        // Decode JWT payload (base64) and verify it's a proper JWT (3 parts)
+
         var parts = result.AccessToken.Split('.');
-        Assert.Equal(3, parts.Length); // header.payload.signature
+        Assert.Equal(3, parts.Length);
 
         var payload = parts[1];
-        // Pad base64 string
+
         var paddedPayload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
         var decodedPayload = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(paddedPayload));
         Assert.Contains(TestUsername, decodedPayload);
@@ -272,12 +272,12 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
     [Fact]
     public async Task Logout_WithStaleRotatedToken_Returns200AndSuccessorHeadRemainsUsable()
     {
-        // Row-scoped logout contract (spec-refresh-tokens-089, "revoke the matching
-        // row"): logout with a stale (already rotated) head revokes exactly that row
-        // and leaves the live successor head alive — no family wipe on logout. This
-        // is why the client must resolve the CURRENT head under its refresh lock at
-        // logout (bug-logout-revokes-a-stale-persisted-refresh-head); changing this
-        // behavior requires a deliberate spec update.
+
+
+
+
+
+
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest
         {
             Username = TestUsername,
@@ -351,9 +351,9 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
     }
 
 
-    // task-issue-9: refresh/logout share the LoginPolicy partition, so the
-    // counting tests below use a dedicated client IP to stay isolated from
-    // the other tests in this class.
+
+
+
     private async Task<HttpResponseMessage> PostAsLoginPolicyTestAsync<T>(string url, T payload, string clientIp)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
@@ -391,10 +391,10 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
     [Fact]
     public async Task Login_RateLimit_SharedWithLogout_ButNotWithSessionRefresh()
     {
-        // bug-storefront-session-budgets-lockout: the session bootstrap
-        // (/api/auth/refresh) moved to its own SessionRefreshPolicy so POS hard loads
-        // cannot drain the credential window; logout is a credential action and keeps
-        // sharing the LoginPolicy per-IP partition.
+
+
+
+
         using var scope = _factory.Services.CreateScope();
         var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
         var permitLimit = config.GetValue<int>("RateLimiting:Login:PermitLimit");
@@ -414,15 +414,15 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
             }
         }
 
-        // The session bootstrap is not on the LoginPolicy partition: an empty refresh
-        // token is a validation failure (400), never a 429.
+
+
         var refresh = await PostAsLoginPolicyTestAsync("/api/auth/refresh", new RefreshRequest
         {
             RefreshToken = ""
         }, "203.0.113.102");
         Assert.Equal(HttpStatusCode.BadRequest, refresh.StatusCode);
 
-        // Logout still shares the LoginPolicy partition.
+
         var logout = await PostAsLoginPolicyTestAsync("/api/auth/logout", new LogoutRequest
         {
             RefreshToken = ""
@@ -513,13 +513,13 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
     [Fact]
     public async Task Login_RateLimit_WindowResetsAfterExpiry()
     {
-        // spec-test-suite-determinism-129 (task-pin-auth-ratelimit-test-determinism):
-        // the framework rate limiters replenish through wall-clock timers with no
-        // TimeProvider seam, so this test used to sleep past the real window and
-        // raced the replenish timer under load. The API's fixed-window limiter
-        // takes its clock from DI instead: advancing the fake clock here expires
-        // the window deterministically while the HTTP path, the WindowSeconds
-        // config and every assertion stay real.
+
+
+
+
+
+
+
         var fakeTimeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow);
         using var factory = new IntegrationTestFactory(_fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
@@ -586,10 +586,10 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
         var limitedResponse = await client.SendAsync(limitedRequest);
         Assert.Equal(HttpStatusCode.TooManyRequests, limitedResponse.StatusCode);
 
-        // The window is 10 seconds (RateLimiting:Login:WindowSeconds): advancing
-        // the injected clock past it fires the limiter's replenish timer and lets
-        // the acquire path roll the window — no wall-clock sleep involved, so the
-        // reset no longer depends on machine load.
+
+
+
+
         fakeTimeProvider.Advance(TimeSpan.FromSeconds(10));
 
         using var afterResetRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")

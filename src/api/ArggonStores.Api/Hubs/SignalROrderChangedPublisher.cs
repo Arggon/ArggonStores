@@ -38,8 +38,8 @@ public class SignalROrderChangedPublisher : IOrderChangedPublisher
             return;
         }
 
-        // Security P2: re-check access on send so a connection opened before
-        // Suspended/BillingOnly does not keep receiving OrderChanged.
+
+
         if (_options.SubscriptionsEnabled && !await StoreMayReceiveOpsEventsAsync(storeId.Value, ct))
         {
             _logger.LogInformation(

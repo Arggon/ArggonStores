@@ -4,11 +4,11 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Mutable state machine for one automatic Mercado Pago refund of a
-/// <see cref="SubscriptionCharge"/> marked <c>RefundPending</c> (#1210).
-/// IdempotencyKey is stable per charge so retries never mint a second MP refund.
-/// </summary>
+
+
+
+
+
 public sealed class SubscriptionChargeRefundAttempt : ITenantScoped
 {
     public const int IdempotencyKeyMaxLength = 128;
@@ -34,7 +34,7 @@ public sealed class SubscriptionChargeRefundAttempt : ITenantScoped
     public DateTime UpdatedAt { get; private set; }
     public DateTime? RequestedAt { get; private set; }
     public DateTime? SettledAt { get; private set; }
-    /// <summary>How many times MP returned Failed for this attempt (Finance N2 retry cap).</summary>
+
     public int FailureCount { get; private set; }
 
     public static string BuildIdempotencyKey(Guid chargeId) =>
@@ -80,7 +80,7 @@ public sealed class SubscriptionChargeRefundAttempt : ITenantScoped
 
     public void MarkRequested(DateTime utcNow)
     {
-        // Failed may retry; Requested is a no-op (tracker skips calling us when already Requested).
+
         if (Status is SubscriptionChargeRefundAttemptStatus.Requested)
             return;
         EnsureTransition(
@@ -148,7 +148,7 @@ public sealed class SubscriptionChargeRefundAttempt : ITenantScoped
         var trimmed = errorCode.Trim();
         if (trimmed.Length > ErrorCodeMaxLength)
             trimmed = trimmed[..ErrorCodeMaxLength];
-        // Never persist raw payloads / tokens — keep short opaque codes only.
+
         return trimmed;
     }
 }

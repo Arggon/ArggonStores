@@ -5,7 +5,7 @@
 @inject ICustomerAccountClient AccountClient
 @inject ICustomerSessionState CustomerSession
 @inject NavigationManager Navigation
-@* Guests must reach this page directly (issue #57), so it renders OUTSIDE CustomerAuthGate. *@
+
 <div class="mx-auto max-w-md p-6">
     <h1 data-testid="account-register-page" class="mb-4 font-headline text-3xl font-bold tracking-tight text-on-surface">Crear cuenta</h1>
 
@@ -15,8 +15,8 @@
     }
 
     <form class="flex flex-col gap-3 rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-md">
-        @* Visible label-wrapper pattern (PR #336 / task-issue-63): each input is wrapped
-           in a <label> so it has an accessible name. *@
+        
+
         <label class="flex flex-col gap-1 text-sm text-on-surface">
             <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Nombre completo</span>
             <input data-testid="account-register-name" type="text" value="@fullName"
@@ -85,9 +85,9 @@
     private string? error;
     private string? successNotice;
 
-    // Success contract (spec-customer-accounts-041): registration authenticates the
-    // shopper immediately — the refresh cookie is set by the API and the access token
-    // arrives in the body, so we sign the session in and go to the profile.
+    
+    
+    
 
     private async Task RegisterAsync()
     {
@@ -97,7 +97,7 @@
         error = null;
         successNotice = null;
 
-        // Client-side validation mirroring CustomerAccountService.RegisterAsync rules.
+        
         if (string.IsNullOrWhiteSpace(fullName))
         {
             error = "El nombre completo es obligatorio.";
@@ -146,8 +146,8 @@
         }
     }
 
-    // Mirrors CustomerAccountService.IsPasswordStrongEnough: at least 8 characters with
-    // at least one letter and one digit.
+    
+    
     private static bool IsPasswordStrongEnough(string candidate)
         => candidate.Length >= 8
            && candidate.Any(char.IsLetter)

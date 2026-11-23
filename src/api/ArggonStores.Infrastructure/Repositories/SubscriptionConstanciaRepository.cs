@@ -63,8 +63,8 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
         if (take <= 0)
             return Array.Empty<SubscriptionConstancia>();
 
-        // Platform sweep under RunAsPlatform. Pending = no Delivered delivery row.
-        // Unknown (and Failed) deliveries still appear until a Delivered row exists.
+
+
         var overdueReason = StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h;
         var delivered = SubscriptionConstanciaDelivery.OutcomeDelivered;
         var constanciaMsg = SubscriptionConstanciaDelivery.MessageTypeConstancia;

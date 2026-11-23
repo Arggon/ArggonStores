@@ -6,12 +6,12 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Unit tests for <see cref="RefreshTokenService.RevokeAllForCustomerExceptFamilyAsync"/>
-/// (openspec add-customer-checkout-profile — change-password revocation): with a cookie
-/// session only the raw keep token's family survives; without one (non-cookie client)
-/// the fallback is a full sign-out.
-/// </summary>
+
+
+
+
+
+
 public class RefreshTokenFamilyExceptUnitTests
 {
     private static RefreshTokenService CreateService(
@@ -37,7 +37,7 @@ public class RefreshTokenFamilyExceptUnitTests
         repository.Verify(
             r => r.RevokeAllForCustomerExceptFamilyAsync(customerId, It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Once);
-        // The raw token must never reach the repository — only its hash.
+
         repository.Verify(
             r => r.RevokeAllForCustomerExceptFamilyAsync(customerId, "raw-keep-token", It.IsAny<CancellationToken>()),
             Times.Never);

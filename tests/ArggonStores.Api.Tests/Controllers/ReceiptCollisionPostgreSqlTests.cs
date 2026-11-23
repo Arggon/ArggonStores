@@ -20,13 +20,13 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// PostgreSQL-backed tests for the receipt-number collision mitigation
-/// (bug-receipt-collision-race-surfaces-as-unhandled-500): a same-store sale
-/// whose COUNT-based receipt number is already taken by a committed sale must
-/// retry with a re-read count and succeed, and a persistently contested
-/// receipt must surface as HTTP 409 (typed conflict), never a 500.
-/// </summary>
+
+
+
+
+
+
+
 public class ReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<ReceiptCollisionPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("cccccccc-0000-0000-0000-000000000201");
@@ -66,14 +66,14 @@ public class ReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
         await _factory.DisposeAsync();
     }
 
-    // ── Tests ────────────────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task CreateSale_ReceiptNumberAlreadyTaken_RetriesWithBumpedNumberAndSucceeds()
     {
-        // Pre-commit a sale holding the receipt number the next sale's
-        // COUNT-based numbering will compute for today (no store timezone
-        // configured → UTC day bucket, sequence = COUNT + 1 = 1).
+
+
+
         var collidingReceipt = $"T001-{DateTime.UtcNow:yyyyMMdd}-0001";
         await SeedSaleWithReceiptAsync(collidingReceipt);
 
@@ -93,7 +93,7 @@ public class ReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
             using var scope = _factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
 
-            // Both receipts persisted, no duplicates under the unique index.
+
             var receipts = await db.Sales.Select(s => s.ReceiptNumber).OrderBy(r => r).ToListAsync();
             Assert.Equal(2, receipts.Count);
             Assert.Equal(receipts.Distinct().Count(), receipts.Count);
@@ -108,9 +108,9 @@ public class ReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
     [Fact]
     public async Task CreateSale_ExhaustedReceiptRetries_Returns409Not500()
     {
-        // Replace ISaleService with a stub that simulates the retry budget being
-        // exhausted (typed ReceiptNumberConflictException) and assert the API
-        // maps it to 409 Conflict instead of the unhandled 500 path.
+
+
+
         var factory = new ConflictSaleServiceTestFactory(_fixture.ConnectionString);
         using var client = factory.CreateClient();
         var token = GenerateTestToken(ManagerUserId, "Manager", StoreId);
@@ -134,7 +134,7 @@ public class ReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
         }
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
+
 
     private sealed class ConflictSaleService : ISaleService
     {

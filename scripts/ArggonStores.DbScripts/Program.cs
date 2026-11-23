@@ -40,13 +40,13 @@ internal static class CheckMissingStorePrices
     }
 }
 
-/// <summary>
-/// #759: <c>dotnet run -- backfill-payment-ids [--dry-run] [--batch-size 5000]
-/// [--lock-timeout 5s] [--skip-index]</c>. See <see cref="PaymentIdBackfill"/> and
-/// docs/runbooks/backfill-payment-ids.md. Production runs need Gonzalo's OK (through Agent
-/// Lead), a fresh restore point/pg_dump and the dry-run numbers first.
-/// Exit codes: 0 OK, 3 duplicates found (nothing written), 1 other failure.
-/// </summary>
+
+
+
+
+
+
+
 internal static class BackfillPaymentIds
 {
     public static async Task<int> RunAsync(PosDbContext dbContext, string[] args, TextWriter output, TextWriter error)

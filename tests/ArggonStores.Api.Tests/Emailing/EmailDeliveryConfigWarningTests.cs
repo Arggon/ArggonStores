@@ -3,11 +3,11 @@ using Microsoft.Extensions.Configuration;
 
 namespace ArggonStores.Tests.Emailing;
 
-/// <summary>
-/// task-email-billing-config-durable-deploy: the startup warning predicate. Billing email flags on
-/// with an unusable Email config must be reported (keys, never values); flags off or a complete
-/// configuration must not warn; the check never fails startup itself.
-/// </summary>
+
+
+
+
+
 public class EmailDeliveryConfigWarningTests
 {
     private static IConfiguration Config(params (string Key, string? Value)[] settings) =>

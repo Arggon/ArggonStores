@@ -13,13 +13,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// task-storefront-stock-reservation: placing an online order reserves stock with the
-/// same guarded atomic decrement the POS uses, so two online orders and a POS sale
-/// racing for the LAST unit produce exactly one winner and the stock never goes
-/// negative. Runs against real PostgreSQL (row locks; EF InMemory cannot race).
-/// Also covers release on cancel, expiry and the no-double-deduct Paid transition.
-/// </summary>
+
+
+
+
+
+
+
 public class OrderStockReservationConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderStockReservationConcurrencyPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("eeeeeeee-0000-0000-0000-000000000001");
@@ -129,7 +129,7 @@ public class OrderStockReservationConcurrencyPostgreSqlTests : IClassFixture<Pos
         Assert.Equal(1m, await GetStockAsync());
         Assert.False(await IsReservedAsync(order.Id));
 
-        // The released unit is sellable again in the POS.
+
         Assert.True(await Attempt(PosSaleAsync));
         Assert.Equal(0m, await GetStockAsync());
     }
@@ -174,7 +174,7 @@ public class OrderStockReservationConcurrencyPostgreSqlTests : IClassFixture<Pos
         Assert.Equal(1m, await GetStockAsync());
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
+
 
     private static async Task<bool> Attempt(Func<Task> action)
     {

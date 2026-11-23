@@ -3,10 +3,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Root entry (task-root-opens-marketplace): "/" opens the marketplace; the POS
-/// moved to /pos. With the marketplace off the root falls back to the POS.
-/// </summary>
+
+
+
+
 public class IndexRootRedirectTest : BunitContext
 {
     private static Mock<IFeatureFlags> FlagMock(bool marketplaceEnabled)

@@ -157,7 +157,7 @@ public class EmailOptionsValidatorTests
     [Fact]
     public void Validate_Smtp_AnonymousWithoutStartTls_Succeeds()
     {
-        // No credentials: STARTTLS off is allowed (e.g. local open relay in Development).
+
         var options = new EmailOptions
         {
             Provider = EmailProvider.Smtp,

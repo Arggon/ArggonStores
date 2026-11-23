@@ -1,12 +1,12 @@
 namespace ArggonStores.Web.Tests;
 
-/// <summary>
-/// bug-manager-icons-render-as-ligature-text: Material Symbols draws icons via
-/// ligatures, so until its font (a ~13 KB subset, see IconFontSubsetTest) is ready every icon paints as its name
-/// ("dashboard", "logout"). font-display: block only hides text ~3 s, so the
-/// shell must preload the font and keep icons hidden until iconFont.js marks
-/// the document <c>icons-ready</c>.
-/// </summary>
+
+
+
+
+
+
+
 public class IndexHtmlIconFontTest
 {
     private static string WebRoot()
@@ -56,8 +56,8 @@ public class IndexHtmlIconFontTest
     [Fact]
     public void CompiledCss_RevealsIconsWithoutJs_AfterAFewSeconds()
     {
-        // If iconFont.js never runs (404, blocked, stale cache) icons must not
-        // stay hidden: the hiding itself is a delayed CSS animation.
+
+
         var css = File.ReadAllText(Path.Combine(WebRoot(), "css", "app.css"));
         Assert.Contains("@keyframes icons-reveal", css);
         Assert.Contains("visibility:visible", css);

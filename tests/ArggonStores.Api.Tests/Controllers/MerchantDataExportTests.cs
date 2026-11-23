@@ -99,7 +99,7 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         ctx.StoreSettings.Add(settingsA);
         ctx.StoreSettings.Add(settingsB);
 
-        // Plant an encrypted-looking MP secret that must never appear in the export body.
+
         var settings = settingsA;
         settings.UpdateMercadoPagoCredentials(
             enabled: true,
@@ -113,7 +113,7 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
             authorizedAt: DateTime.UtcNow,
             sellerEmail: "seller-a@example.com");
 
-        // ResetDatabaseAsync truncates SubscriptionPlans; re-seed B0 for FK + CanExport tests.
+
         var planNow = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         ctx.SubscriptionPlans.Add(SubscriptionPlan.Create(
             SubscriptionPlan.SeedIds.B0,
@@ -429,7 +429,7 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
     [Fact]
     public async Task Export_WithSubscriptionsEnabled_Succeeds_On_BillingOnly()
     {
-        // Restricted AwaitingPaymentMethod + BillingOnly still allows CanExport (#1023 + #973 S2).
+
         await using (var ctx = _fixture.CreateContext())
         {
             var sub = await ctx.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreA);
@@ -521,7 +521,7 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         var first = (await LoadPurgeStateAsync(StoreA))!.ExportCompletedAt;
         Assert.NotNull(first);
 
-        await Task.Delay(20); // ensure wall clock can move
+        await Task.Delay(20);
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/export/merchant?format=json")).StatusCode);
         var second = (await LoadPurgeStateAsync(StoreA))!.ExportCompletedAt;
@@ -550,7 +550,7 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
     [Fact]
     public async Task Export_WhenActive_DoesNotCreatePurgeStateOrUnlockGate()
     {
-        // Trial/Active has no SuspendedSince — hook must no-op so purge still refuses.
+
         using var client = _billingFactory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", Token(StoreA, ManagerA, "Manager"));
@@ -574,13 +574,13 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.NotNull(afterFirst!.ExportCompletedAt);
         Assert.Equal(TruncateUtc(episode1), TruncateUtc(afterFirst.SuspendedAt));
 
-        // Simulate reactivation that clears the gap clock, then a new suspension episode
-        // via the PastDue path (Active → PastDue → ReadOnly → Suspended).
+
+
         await ReactivateClearingSuspendedSinceAsync(StoreA);
-        Assert.NotNull((await LoadPurgeStateAsync(StoreA))!.ExportCompletedAt); // row untouched until export/re-arm
+        Assert.NotNull((await LoadPurgeStateAsync(StoreA))!.ExportCompletedAt);
         await ResuspendFromActiveViaPastDueAsync(StoreA, episode2);
 
-        // Stale export still on disk for episode1 — fail closed until a new export re-arms.
+
         var stale = await LoadPurgeStateAsync(StoreA);
         Assert.NotNull(stale!.ExportCompletedAt);
         Assert.Equal(TruncateUtc(episode1), TruncateUtc(stale.SuspendedAt));
@@ -717,7 +717,7 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
     private static DateTime TruncateUtc(DateTime value)
     {
         var utc = DateTime.SpecifyKind(value, DateTimeKind.Utc);
-        // timestamptz stores microseconds; wall-clock DateTime has 100ns ticks.
+
         return new DateTime(utc.Ticks - (utc.Ticks % TimeSpan.TicksPerMicrosecond), DateTimeKind.Utc);
     }
 
@@ -765,8 +765,8 @@ public class MerchantDataExportTests : IClassFixture<PostgreSqlDatabaseFixture<M
     {
         await using var ctx = _fixture.CreateContext();
         var sub = await ctx.StoreSubscriptions.SingleAsync(s => s.StoreId == storeId);
-        // Reactivation path for Suspended is not fully wired yet; clear the sticky clock
-        // the way a correct resubscribe must (Reviewer M2 / #1140).
+
+
         typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.Status), BindingFlags.Instance | BindingFlags.Public)!
             .SetValue(sub, SubscriptionStatus.Active);
         typeof(StoreSubscription).GetProperty(nameof(StoreSubscription.SuspendedSince), BindingFlags.Instance | BindingFlags.Public)!

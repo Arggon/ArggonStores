@@ -18,12 +18,12 @@ using Moq;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Calls StoresController.GetAll directly, without the MVC pipeline, so the
-/// controller-level [RequireStore] filter does not run. This pins the action's own
-/// guards (Security #913): no store claim gives Forbid(), a claim for a missing
-/// store gives NotFound(), and a valid claim gives a one-item list.
-/// </summary>
+
+
+
+
+
+
 public class StoresControllerGetAllUnitTests
 {
     private static StoresController CreateController(Mock<IStoreService> storeService, ClaimsPrincipal user)

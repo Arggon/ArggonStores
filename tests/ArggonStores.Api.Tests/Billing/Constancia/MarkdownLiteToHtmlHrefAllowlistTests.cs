@@ -3,10 +3,10 @@ using ArggonStores.Application.Billing.Constancia;
 
 namespace ArggonStores.Tests.Billing.Constancia;
 
-/// <summary>
-/// Security #1215 P2: MarkdownLiteToHtml must not emit actionable hrefs for
-/// javascript:/data:/vbscript: (incl. mixed-case and entity-encoded variants).
-/// </summary>
+
+
+
+
 public class MarkdownLiteToHtmlHrefAllowlistTests
 {
     [Theory]
@@ -32,7 +32,7 @@ public class MarkdownLiteToHtmlHrefAllowlistTests
 
         Assert.DoesNotContain("<a ", html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("href=", html, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("here", html, StringComparison.Ordinal); // label survives as plain text
+        Assert.Contains("here", html, StringComparison.Ordinal);
         Assert.False(AcuseEmailComposer.IsSafeHttpOrHttpsHref(WebUtility.HtmlDecode(href)));
     }
 
@@ -54,8 +54,8 @@ public class MarkdownLiteToHtmlHrefAllowlistTests
     [Fact]
     public void StoreNameMarkdownLink_SanitizedBeforeRender_CannotFormHref()
     {
-        // Defense in depth: sanitizer strips []() so even a raw body path is safer;
-        // MarkdownLite must still refuse javascript: if it somehow appears.
+
+
         var forged = "[xss](javascript:alert(1))";
         var sanitized = ArggonStores.Domain.Billing.StoreNameSanitizer.ForDocument(forged);
         Assert.DoesNotContain('[', sanitized);
@@ -74,7 +74,7 @@ public class MarkdownLiteToHtmlHrefAllowlistTests
     [Fact]
     public void ContentBodyWithJavascriptMarkdownLink_ContentHtmlHasNoHref()
     {
-        // Mirrors SubscriptionConstanciaQueries → ContentHtml used as MarkupString.
+
         var contentBody = """
             # Constancia de Baja
 

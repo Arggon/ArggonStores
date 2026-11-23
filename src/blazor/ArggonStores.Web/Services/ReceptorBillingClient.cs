@@ -67,7 +67,7 @@ public sealed class ReceptorBillingClient(IApiClient api) : IReceptorBillingClie
         }
     }
 
-    /// <summary>ValidationProblemDetails <c>errors</c> → first message per field key.</summary>
+
     internal static Dictionary<string, string> ParseFieldErrors(string? body)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -97,7 +97,7 @@ public sealed class ReceptorBillingClient(IApiClient api) : IReceptorBillingClie
         }
         catch (JsonException)
         {
-            // Not a ProblemDetails body — caller falls back to the form-level error.
+
         }
         return result;
     }

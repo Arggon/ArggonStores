@@ -6,17 +6,17 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Storefront mobile cart discoverability (task-mobile-cart-discoverability-at-390)
-/// at the page level: on viewports below lg the cart aside sits in flow after the
-/// whole product grid, so the catalog must render the sticky mobile cart bar the
-/// moment the cart gains its first line (count + total + "Ver carrito"), with the
-/// bar absent while the cart is empty. The bar's scroll target must match the
-/// aside element the bar addresses by id, and the action must invoke the
-/// scrollReveal helper. Component-level rules are pinned separately in
-/// StorefrontMobileCartBarTest; this class pins the integration wiring (catalog →
-/// bar → aside) through the real add flow.
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
 public class StorefrontMobileCartDiscoverabilityTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -67,9 +67,9 @@ public class StorefrontMobileCartDiscoverabilityTest : BunitContext
             })
             .Returns(Task.CompletedTask);
 
-        // Loose JS mode (the shared registration's default): the page touches
-        // several interop seams; the bar's own invocation is still assertable
-        // through the recorded invocations below.
+
+
+
         this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object, _cartState.Object);
     }
 
@@ -101,7 +101,7 @@ public class StorefrontMobileCartDiscoverabilityTest : BunitContext
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 10m, taxRate: 0m);
         var cut = RenderWithProducts(product);
 
-        // Empty cart: no discoverability affordance is needed (nothing to find).
+
         Assert.Empty(cut.FindAll("[data-testid='storefront-mobile-cart-bar']"));
 
         cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
@@ -118,8 +118,8 @@ public class StorefrontMobileCartDiscoverabilityTest : BunitContext
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 10m, taxRate: 0m);
         var cut = RenderWithProducts(product);
 
-        // The aside element the bar addresses exists and carries the id (+ the
-        // tabindex="-1" that makes the programmatic focus legal).
+
+
         var aside = cut.Find($"aside#{StorefrontMobileCartBar.CartAsideElementId}");
         Assert.Equal("-1", aside.GetAttribute("tabindex"));
 

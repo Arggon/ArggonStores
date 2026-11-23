@@ -132,9 +132,9 @@ public class CashController : ControllerBase
         }
     }
 
-    // issue #693: "no open shift" is an expected empty result, not an error —
-    // answering 204 No Content keeps every POS load without a shift free of a
-    // console 404. The web client reads 204 as a successful null result.
+
+
+
     [HttpGet("current-shift")]
     [Authorize(Roles = "Cashier,Manager")]
     [ProducesResponseType(typeof(CashShiftResponse), StatusCodes.Status200OK)]

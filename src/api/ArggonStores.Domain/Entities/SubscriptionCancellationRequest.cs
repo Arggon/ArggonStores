@@ -4,12 +4,12 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Request log for botón de baja / arrepentimiento (#745 / Disp. 954/2025 art. 5).
-/// One row per merchant cancel action; <see cref="TramiteId"/> is the código returned
-/// to the user (same-channel, within 24h — we handle synchronously so
-/// <see cref="HandledAt"/> equals <see cref="RequestedAt"/>).
-/// </summary>
+
+
+
+
+
+
 public sealed class SubscriptionCancellationRequest : ITenantScoped
 {
     public const int NoteMaxLength = 500;
@@ -24,22 +24,22 @@ public sealed class SubscriptionCancellationRequest : ITenantScoped
     public Guid Id { get; private set; }
     public Guid StoreId { get; private set; }
     public Guid StoreSubscriptionId { get; private set; }
-    /// <summary><see cref="SubscriptionCancelReasons.Baja"/> or <see cref="SubscriptionCancelReasons.Arrepentimiento"/>.</summary>
+
     public string Kind { get; private set; } = string.Empty;
-    /// <summary>Public request code (Disp. 954/2025 art. 5).</summary>
+
     public string TramiteId { get; private set; } = string.Empty;
     public Guid? RequestedByUserId { get; private set; }
     public DateTime RequestedAt { get; private set; }
-    /// <summary>When the request was fulfilled. Synchronous path sets this to RequestedAt.</summary>
+
     public DateTime HandledAt { get; private set; }
-    /// <summary>RequestedAt + 24h (legal SLA ceiling; audit only).</summary>
+
     public DateTime HandlingDeadlineAt { get; private set; }
-    /// <summary>
-    /// Optional free-text note from the Manager (≤500; plain text; never log).
-    /// Security: any future admin UI that renders this must HTML-encode the note on output.
-    /// </summary>
+
+
+
+
     public string? Note { get; private set; }
-    /// <summary>Linked MP preapproval id at cancel time (null when none).</summary>
+
     public string? MpPreapprovalId { get; private set; }
 
     public static SubscriptionCancellationRequest Create(

@@ -7,10 +7,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Public buyer withdrawal page (#749 MVP): anonymous form, claim-code acknowledgement,
-/// disabled flag surface and the claim-code status lookup.
-/// </summary>
+
+
+
+
 public class WithdrawalRequestPageTest : BunitContext
 {
     private readonly Mock<IWithdrawalClient> _client = new();
@@ -65,8 +65,8 @@ public class WithdrawalRequestPageTest : BunitContext
     [Fact]
     public void Status_OverdueRequest_ShowsMerchantLegalIdAndConsumerAuthority()
     {
-        // Escalation (design §3 step 8): overdue + still open → merchant legal identification
-        // and the Defensa del Consumidor path, with no platform-funded refund.
+
+
         var orderId = Guid.NewGuid();
         _client.Setup(c => c.GetStatusAsync(orderId, "ABCD2345", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new WithdrawalRequestPublicStatusDto

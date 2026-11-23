@@ -37,7 +37,7 @@ public class MarketplaceSearchRepositoryTests : IClassFixture<PostgreSqlDatabase
         Assert.Equal(StoreBId, almondStore.StoreId);
 
         var fresh = page.Items.Single(i => i.ProductName == "Fresh Milk 1L");
-        Assert.Single(fresh.Stores); // only the stocked, priced store
+        Assert.Single(fresh.Stores);
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public class MarketplaceSearchRepositoryTests : IClassFixture<PostgreSqlDatabase
 
         var repo = new MarketplaceSearchRepository(context);
 
-        // "Bread" has no stocked store; inactive products are excluded too.
+
         var bread = await repo.SearchAsync("bread", 1, 10);
         Assert.Equal(0, bread.TotalCount);
 
@@ -101,9 +101,9 @@ public class MarketplaceSearchRepositoryTests : IClassFixture<PostgreSqlDatabase
 
         context.StoreInventories.AddRange(
             new StoreInventory(Guid.NewGuid(), StoreAId, freshMilk.Id, 5m, 10, now),
-            new StoreInventory(Guid.NewGuid(), StoreBId, freshMilk.Id, 0m, 10, now),   // no stock in B
+            new StoreInventory(Guid.NewGuid(), StoreBId, freshMilk.Id, 0m, 10, now),
             new StoreInventory(Guid.NewGuid(), StoreBId, almondMilk.Id, 3m, 10, now),
-            new StoreInventory(Guid.NewGuid(), StoreAId, bread.Id, 0m, 10, now));     // out of stock
+            new StoreInventory(Guid.NewGuid(), StoreAId, bread.Id, 0m, 10, now));
 
         context.StoreProductPrices.AddRange(
             new StoreProductPrice { Id = Guid.NewGuid(), StoreId = StoreAId, ProductId = freshMilk.Id, Price = 1.5m, UpdatedAt = now },

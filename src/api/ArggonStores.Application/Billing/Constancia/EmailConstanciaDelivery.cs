@@ -9,30 +9,30 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing.Constancia;
 
-/// <summary>
-/// B1 cancel acuse email delivery (#1005b / Legal).
-/// Click path sends the acuse only (Disp. 954 art. 5) — not the art. 10 ter constancia.
-/// Gated by <see cref="BillingOptions.AcuseEmailDeliveryEnabled"/> (default off; #1206).
-/// Idempotent per <c>acuse:{tramiteId}:{kind}</c>; Failed retries use a new
-/// <c>…:retry-{n}</c> key (Architect H8). Unknown with an operation id is reconciled by probe
-/// (no re-send); Unknown without one is treated as Failed for retry (Reviewer N2).
-/// Delivery outcomes are append-only <see cref="SubscriptionConstanciaDelivery"/> rows
-/// with <see cref="SubscriptionConstanciaDelivery.MessageTypeAcuse"/>.
-/// Art. 10 ter constancia email stays blocked by <see cref="ConstanciaArt10TerEmailGate"/>.
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
 public sealed class EmailConstanciaDelivery : IConstanciaDelivery
 {
     public const string MessageType = AcuseEmailTemplates.MessageType;
     public const string ChannelLabelEmail = SubscriptionConstancia.ChannelEmail;
     public static readonly TimeSpan RetryWindow = TimeSpan.FromHours(24);
 
-    /// <summary>Reviewer M1: max <c>:retry-n</c> attempts after the base key (n = 1..Max).</summary>
+
     public const int MaxRetryAttempts = 5;
 
     public const string ErrorNoEmail = "no-email";
     public const string ErrorStartFailed = "start-failed";
     public const string ErrorStartFailedRetried = "start-failed-retried";
-    /// <summary>Terminal marker once the 24h window or :retry-n cap is exhausted (QA Low).</summary>
+
     public const string ErrorRetriesExhausted = "retries-exhausted";
 
     private readonly BillingOptions _billing;
@@ -99,7 +99,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
         var earliest = await _sendRecords.FindEarliestForKeyPrefixAsync(
             constancia.StoreId, baseKey, cancellationToken).ConfigureAwait(false);
 
-        // Reviewer M1: window is anchored to the FIRST attempt (else constancia.CreatedAt).
+
         var windowStart = earliest?.CreatedAt ?? constancia.CreatedAt;
         var windowElapsed = now - windowStart > RetryWindow;
 
@@ -111,7 +111,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
                 constancia.Id,
                 constancia.Kind);
 
-            // Reviewer M1: no-email is terminal — record once, never retry.
+
             if (latest is { Status: EmailSendRecord.StatusFailed, ErrorCode: ErrorNoEmail })
                 return;
 
@@ -165,7 +165,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             return;
         }
 
-        // Failed, or Unknown without operation id (start-failed): decide same-key vs :retry-n.
+
         var retryAttempt = 0;
         var sameKeyStartFailedRetry = false;
         EmailSendRecord? existing = null;
@@ -188,7 +188,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
 
             if (isFailedOrStranded)
             {
-                // Reviewer L-1: start-failed → retry once under the SAME key before minting :retry-n.
+
                 if (string.Equals(latest.ErrorCode, ErrorStartFailed, StringComparison.Ordinal)
                     || (latest.Status == EmailSendRecord.StatusUnknown
                         && string.IsNullOrWhiteSpace(latest.ProviderMessageId)
@@ -277,8 +277,8 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
 
         if (result.Ambiguous)
         {
-            // L-1: same-key start-failed retry that stays stranded → mark Failed(start-failed-retried)
-            // so the next sweep mints :retry-n instead of looping same-key forever.
+
+
             if (sameKeyStartFailedRetry && string.IsNullOrWhiteSpace(result.ProviderMessageId))
             {
                 var strandedId = await PersistSendAsync(
@@ -360,11 +360,11 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
     private static bool IsRetriesExhausted(EmailSendRecord? latest) =>
         latest is { Status: EmailSendRecord.StatusFailed, ErrorCode: ErrorRetriesExhausted };
 
-    /// <summary>
-    /// Terminal mark (QA Low): set the latest Failed row's ErrorCode to
-    /// <see cref="ErrorRetriesExhausted"/> so <c>ListFailedForRetryAsync</c> skips it
-    /// (same pattern as <see cref="ErrorNoEmail"/>). Metrics keep the specific reason once.
-    /// </summary>
+
+
+
+
+
     private async Task MarkRetriesExhaustedAsync(
         EmailSendRecord latest,
         SubscriptionConstancia constancia,
@@ -376,7 +376,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
         if (IsRetriesExhausted(latest))
             return;
 
-        // Architect L5: keep the last real ErrorCode as the metric tag; row still gets retries-exhausted.
+
         var priorCause = string.IsNullOrWhiteSpace(latest.ErrorCode) || latest.ErrorCode == ErrorRetriesExhausted
             ? metricReason
             : latest.ErrorCode!;
@@ -438,7 +438,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             SubscriptionConstanciaDelivery.MessageTypeAcuse,
             emailSendRecordId);
 
-        // Architect H2: SQLSTATE 23505 handled in Infrastructure TryAddAsync.
+
         var inserted = await _deliveries.TryAddAsync(row, cancellationToken).ConfigureAwait(false);
         if (!inserted)
         {
@@ -479,7 +479,7 @@ public sealed class EmailConstanciaDelivery : IConstanciaDelivery
             }
             catch (DbUpdateException ex) when (IsUniqueViolation(ex))
             {
-                // Concurrent sweep already inserted this idempotency key — reload winner.
+
                 _unitOfWork.ClearChangeTracker();
                 var winner = await _sendRecords.FindByIdempotencyKeyAsync(
                     storeId, idempotencyKey, cancellationToken).ConfigureAwait(false);

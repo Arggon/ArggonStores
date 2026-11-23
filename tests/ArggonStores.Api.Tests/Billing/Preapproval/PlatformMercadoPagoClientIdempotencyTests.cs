@@ -11,10 +11,10 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Billing.Preapproval;
 
-/// <summary>
-/// Architect M1 — live <see cref="PlatformMercadoPagoClient"/> must send a stable
-/// <c>X-Idempotency-Key</c> header equal to <c>preapproval:{external_reference}</c>.
-/// </summary>
+
+
+
+
 public class PlatformMercadoPagoClientIdempotencyTests
 {
     [Fact]
@@ -76,7 +76,7 @@ public class PlatformMercadoPagoClientIdempotencyTests
         Assert.True(captured!.CustomHeaders.TryGetValue(Headers.IDEMPOTENCY_KEY, out var sent));
         Assert.Equal(expectedKey, sent);
 
-        // Stable across retries: same key → same header value.
+
         RequestOptions? capturedRetry = null;
         var sutRetry = new PlatformMercadoPagoClient(
             Options.Create(new PlatformMercadoPagoOptions { AccessToken = "APP_USR-unit-token" }),

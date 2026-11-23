@@ -10,23 +10,23 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// task-cross-tab-refresh-simultaneous-race, full repro with the real AuthState +
-/// TokenManager wiring per tab (only the JS/storage and cross-tab lock seams are
-/// faked): PR #511 made the persisted refresh token the cross-tab source of truth,
-/// which fixes SEQUENTIAL two-tab use — but two tabs renewing in the same instant
-/// each hold only their own in-tab single-flight lock, so both can still POST the
-/// same unrotated head. The server reads the second POST as a replay of a rotated
-/// token (spec-refresh-tokens-089 reuse detection) and revokes the whole family:
-/// every tab and device is logged out.
-///
-/// The cross-tab Web Locks mutex serializes renewals across tabs; the second POST
-/// then always presents the head the first one rotated to, so reuse detection
-/// never fires. The shared <see cref="FakeLocalStorageModule"/> models the shared
-/// localStorage; <see cref="FakeCrossTabLock"/> models the cross-tab mutex
-/// (Serializing = what navigator.locks enforces, Inline = the degraded
-/// no-navigator.locks path).
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public class TokenManagerCrossTabRefreshRaceTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -40,10 +40,10 @@ public class TokenManagerCrossTabRefreshRaceTests
     [Fact]
     public async Task SimultaneousRefreshes_WithoutCrossTabMutex_BothTabsPostSameUnrotatedHead()
     {
-        // The pinned race (degraded/no-mutex mode): both tabs are in flight with
-        // the SAME unrotated head — the request pattern that trips the server's
-        // reuse detection and revokes the family. This is what the cross-tab
-        // mutex exists to prevent.
+
+
+
+
         var handler = new RotatingRefreshHandler(gateRequests: true);
         var (tabs, storage) = await CreateTabsAsync(2, handler, FakeCrossTabLock.Mode.Inline);
 
@@ -66,9 +66,9 @@ public class TokenManagerCrossTabRefreshRaceTests
     [Fact]
     public async Task SimultaneousRefreshes_WithCrossTabMutex_SecondTabPostsRotatedHead()
     {
-        // The fix: the mutex serializes the two renewals, so the second POST
-        // presents the head the first one rotated to — reuse detection never
-        // fires, no family revocation.
+
+
+
         var handler = new RotatingRefreshHandler(gateRequests: false);
         var (tabs, storage) = await CreateTabsAsync(2, handler, FakeCrossTabLock.Mode.Serializing);
 
@@ -82,7 +82,7 @@ public class TokenManagerCrossTabRefreshRaceTests
         Assert.Contains("head-1", bodies[1]);
         Assert.DoesNotContain("head-0", bodies[1]);
 
-        // Access tokens stay per-tab: each tab applied its own rotation's pair.
+
         var accessTokens = tabs.Select(t => t.AuthState.AccessToken).ToList();
         Assert.All(accessTokens, t => Assert.NotNull(t));
         Assert.Equal(accessTokens.Count, accessTokens.Distinct().Count());
@@ -93,11 +93,11 @@ public class TokenManagerCrossTabRefreshRaceTests
     [Fact]
     public async Task SimultaneousHardLoadsInThreeTabs_NoHeadIsEverPresentedTwice()
     {
-        // The stress scenario from the acceptance: N tabs hard-loading at the
-        // same instant. With the mutex the POST sequence is head-0, head-1,
-        // head-2 — every renewal presents the current head, so the server-side
-        // reuse detection (and with it the family revocation forcing everyone
-        // through re-login) can never trip.
+
+
+
+
+
         const int tabCount = 3;
         var handler = new RotatingRefreshHandler(gateRequests: false);
         var (tabs, storage) = await CreateTabsAsync(tabCount, handler, FakeCrossTabLock.Mode.Serializing);
@@ -115,7 +115,7 @@ public class TokenManagerCrossTabRefreshRaceTests
                 Assert.DoesNotContain($"head-{i - 1}", bodies[i]);
         }
 
-        // Every tab ends up with its OWN access token from its own rotation.
+
         var accessTokens = tabs.Select(t => t.AuthState.AccessToken).ToList();
         Assert.All(accessTokens, t => Assert.NotNull(t));
         Assert.Equal(tabCount, accessTokens.Distinct().Count());
@@ -126,9 +126,9 @@ public class TokenManagerCrossTabRefreshRaceTests
     [Fact]
     public async Task SequentialCrossTabRefresh_StillAdoptsTheRotatedHead()
     {
-        // No regression to the sequential path fixed in PR #511: tab B renewing
-        // AFTER tab A rotated must post the persisted (rotated) head, never its
-        // stale in-memory copy.
+
+
+
         var handler = new RotatingRefreshHandler(gateRequests: false);
         var (tabs, storage) = await CreateTabsAsync(2, handler, FakeCrossTabLock.Mode.Serializing);
 
@@ -144,12 +144,12 @@ public class TokenManagerCrossTabRefreshRaceTests
         await DisposeAllAsync(tabs);
     }
 
-    /// <summary>
-    /// Builds <paramref name="tabCount"/> independent "tabs": each gets its own
-    /// AuthState + TokenManager (its own single-flight lock, its own in-memory
-    /// tokens) over the SAME storage module — the shared localStorage seam — and
-    /// one shared cross-tab lock instance of the requested mode.
-    /// </summary>
+
+
+
+
+
+
     private static async Task<(List<TestTab> Tabs, FakeLocalStorageModule Storage)>
         CreateTabsAsync(int tabCount, RotatingRefreshHandler handler, FakeCrossTabLock.Mode lockMode)
     {
@@ -188,18 +188,18 @@ public class TokenManagerCrossTabRefreshRaceTests
             tabs.Add(new TestTab(authStateHolder, tokenManager, provider));
         }
 
-        // The cross-tab source of truth starts at head-0: every tab boots holding
-        // (or observing) the same unrotated persisted head.
+
+
         _ = await storageModule.HandleSetItem(
             new object?[] { AuthState.RefreshTokenStorageKey, "head-0" });
         return (tabs, storageModule);
     }
 
-    /// <summary>
-    /// One simulated browser tab: its own AuthState + TokenManager (own
-    /// single-flight lock, own in-memory tokens) plus the service provider those
-    /// resolve from — kept alive until the tab is disposed.
-    /// </summary>
+
+
+
+
+
     private sealed record TestTab(AuthState AuthState, TokenManager TokenManager, ServiceProvider Provider);
 
     private static async Task DisposeAllAsync(List<TestTab> tabs)
@@ -211,13 +211,13 @@ public class TokenManagerCrossTabRefreshRaceTests
         }
     }
 
-    /// <summary>
-    /// Rotation endpoint stand-in: every /api/auth/refresh POST is recorded and
-    /// answered with the next rotation (head-N request → head-(N+1) response,
-    /// fresh access token). With <paramref name="gateRequests"/> the refresh
-    /// POSTs are held until <see cref="ReleaseGate"/> so a test can hold several
-    /// tabs' requests in flight at the same instant.
-    /// </summary>
+
+
+
+
+
+
+
     private sealed class RotatingRefreshHandler : HttpMessageHandler
     {
         private readonly TaskCompletionSource? _gate;

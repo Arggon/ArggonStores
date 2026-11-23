@@ -36,9 +36,9 @@ public class QueryCacheServiceRefreshTest
 
         fetchGate.SetResult("fresh");
 
-        // Negative wait: give the background refresh a full refetch interval to
-        // (wrongly) resurrect the removed entry before asserting it stays gone.
-        // Deliberately not WaitUntil: the expected condition is the ABSENCE of a write.
+
+
+
         await Task.Delay(TimeSpan.FromSeconds(1.1));
 
         Assert.False(cache.IsCached(key));
@@ -70,7 +70,7 @@ public class QueryCacheServiceRefreshTest
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fetchTask);
 
-        // A cancelled fetch must leave the cache empty and schedule no retry.
+
         Assert.False(cache.IsCached(key));
         Assert.Equal(1, attempts);
     }

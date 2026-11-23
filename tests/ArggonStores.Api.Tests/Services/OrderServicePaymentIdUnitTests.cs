@@ -12,8 +12,8 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-// #759: one PaymentTransaction per MercadoPago payment id; double charges and payments
-// after a cancel are kept as rows and flagged on the order, never dropped.
+
+
 public class OrderServicePaymentIdUnitTests
 {
     private static readonly Guid StoreId = Guid.NewGuid();
@@ -101,7 +101,7 @@ public class OrderServicePaymentIdUnitTests
     [Fact]
     public async Task ManualMarkPaid_ThenMpApproval_BindsPreferenceRow_NoDoubleCharge()
     {
-        // Security P3-4: Mark-as-Paid leaves the preference row Paid without a payment id.
+
         var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
         var preference = new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow.AddMinutes(-5), "pref-1", null, DateTime.UtcNow.AddMinutes(-5));
         order.PaymentTransactions.Add(preference);
@@ -118,7 +118,7 @@ public class OrderServicePaymentIdUnitTests
     [Fact]
     public async Task LegacyNumericReferencePaid_ThenNewPaymentId_IsDoubleCharge()
     {
-        // A pre-#759 row whose ProviderReference holds the MP payment id counts as a provider payment.
+
         var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
         order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow.AddMinutes(-5), "1000", null, DateTime.UtcNow.AddMinutes(-5)));
         var h = new Harness(order);
@@ -193,7 +193,7 @@ public class OrderServicePaymentIdUnitTests
         h.UnitOfWork.Verify(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // ── #885 (QA): a "Pagar ahora" retry never leaves a row without a reference ──
+
 
     private static ArggonStores.Application.Payments.PaymentService RetryPaymentService(EcommerceOrder order, out Mock<IPaymentTransactionRepository> rows)
     {
@@ -252,7 +252,7 @@ public class OrderServicePaymentIdUnitTests
         Assert.Equal("pref-2", approved.ProviderReference);
         Assert.Equal(EcommerceOrderStatus.Paid, order.Status);
         Assert.Equal(OrderAttentionReason.None, order.AttentionReason);
-        // The approval bound the retry's row; it never inserted one of its own.
+
         h.Orders.Verify(r => r.AddPaymentTransaction(It.IsAny<PaymentTransaction>()), Times.Never);
     }
 
@@ -272,8 +272,8 @@ public class OrderServicePaymentIdUnitTests
         Assert.Equal("pref-1", row.ProviderReference);
     }
 
-    // Agent Lead (#907 low 1): a pending offline ticket (Rapipago / Pago Fácil) does not
-    // block paying another way; the retry opens its own row and the ticket row is untouched.
+
+
     [Fact]
     public async Task Retry_WithPendingOfflineTicket_IsAllowed()
     {
@@ -308,13 +308,13 @@ public class OrderServicePaymentIdUnitTests
     [Fact]
     public async Task WebhookAndReconcile_SamePaymentId_Race_CreatesExactlyOneSale()
     {
-        // #748b Reviewer M1 / design §10.3: webhook + reconcile on the same payment id
-        // serialize on LockStatusForUpdateAsync; exactly one Sale.
+
+
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-1"));
         var h = new Harness(order);
 
-        // Serialize transaction delegates like a row lock so the second caller observes Paid.
+
         var txnLock = new object();
         h.UnitOfWork
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
@@ -340,7 +340,7 @@ public class OrderServicePaymentIdUnitTests
     [Fact]
     public async Task TwoApprovedPaymentIds_FirstPays_SecondRaisesDoubleCharge_OneSale()
     {
-        // Security P2 / Reviewer M2: pay-A pays; pay-B reaches #759 DoubleCharge; one Sale.
+
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         order.PaymentTransactions.Add(new PaymentTransaction(Guid.NewGuid(), order.StoreId, order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow, "pref-1"));
         var h = new Harness(order);

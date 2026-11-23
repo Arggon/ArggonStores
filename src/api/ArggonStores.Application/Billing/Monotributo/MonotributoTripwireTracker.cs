@@ -7,10 +7,10 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing.Monotributo;
 
-/// <summary>
-/// #974 daily monotributo tripwire: two independent tracks (recategorization A + regime-exit K).
-/// Alert + audit only. No auto-recategorization, filing, or charge/invoice blocks.
-/// </summary>
+
+
+
+
 public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
 {
     public const string PlatformSweepReason = "monotributo-tripwire-sweep";
@@ -52,7 +52,7 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
 
         if (!MonotributoIssuerCuit.TryNormalize(_billing.MonotributoIssuerCuit, out _))
         {
-            // Fail-closed: never sum every issuer. Billing and startup keep running.
+
             _logger.LogError("monotributo tripwire skipped: issuer CUIT not configured");
             SkippedCounter.Add(
                 1,
@@ -85,7 +85,7 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
                 .ConfigureAwait(false);
         }
 
-        // Annualized pace while history < 12 months (Finance §0.2 / metric).
+
         if (snapshot.FirstAuthorizedCbteFchArt is { } firstArt)
         {
             var months = MonotributoRollingIngresoMath.CountMonthsOfHistory(firstArt, evaluationArt);
@@ -205,8 +205,8 @@ public sealed class MonotributoTripwireTracker : IMonotributoTripwireTracker
         CancellationToken cancellationToken)
     {
         var levelKey = MonotributoTripwireEvaluator.ToLevelKey(evaluation.Level);
-        // Finance: alert on every level / cap / label change, including a drop to none.
-        // A first-ever None is not recorded (no prior state to clear).
+
+
         var latest = await _audits
             .GetLatestForTrackAsync(evaluation.Track, cancellationToken)
             .ConfigureAwait(false);

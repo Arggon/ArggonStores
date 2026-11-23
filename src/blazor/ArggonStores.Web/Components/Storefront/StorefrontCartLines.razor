@@ -1,8 +1,8 @@
-@* Storefront cart lines list (issue #43 extraction): per-line rendering for the
-   cart aside — emoji + name, QuantityStepper, per-line total, remove control,
-   and the per-line sync-error banners with their actions. Purely presentational:
-   the parent aside owns the state subscription; every user intent flows back as
-   an EventCallback. *@
+
+
+
+
+
 <div class="mb-6 flex flex-col gap-4">
     @if (Lines.Count == 0)
     {
@@ -14,25 +14,25 @@
     @foreach (var item in Lines)
     {
         <div @key="item.ProductId" data-testid="cart-line-@item.ProductId" class="flex flex-col gap-2">
-            @* The row wraps: the stepper column keeps a 240px basis — the stepper's own
-               max-w — below sm, so on a narrow aside the price and the remove control
-               drop to a second line instead of the stepper spilling out of its column
-               (bug-storefront-cart-stepper-overlaps-line-price). From sm up the basis
-               is 8rem: at 100% font (128px) the row stays dev's single line, and at 200%
-               (256px) the price and remove control wrap below the name instead of
-               squeezing it to one character per line (bug-layout-200-percent-font-overflow,
-               WCAG 1.4.10). *@
+            
+
+
+
+
+
+
+
             <div class="flex flex-wrap items-center gap-3">
                 <span class="text-2xl">@ProductEmoji.GetEmoji(item.ProductName, GetCartLineCategory(item))</span>
-                @* grow (not flex-1) so the explicit basis is not fought by the flex
-                   shorthand; the only grow item, so at sm+ it fills the same width as dev's `flex-1`. *@
+                
+
                 <div class="grow min-w-0 basis-[240px] sm:basis-[8rem]">
                     <p class="text-[0.9375rem] font-medium [overflow-wrap:anywhere]">@item.ProductName</p>
-                    @* Typed entry snaps to the canonical 0.01 kg weight grid (up to 2
-                       decimals); +/- buttons keep a 0.1 convenience step. Keep this
-                       comment OUTSIDE the component tag: a Razor comment inside an
-                       attribute list compiles into a literal DOM attribute and crashes
-                       the renderer in the browser (bug-storefront-crash-on-weight-entry-and-checkout). *@
+                    
+
+
+
+
                     <QuantityStepper Value="@item.Quantity"
                                      ValueChanged="@(q => OnQuantityChanged.InvokeAsync((item.ProductId, q)))"
                                      Step="@(item.UnitType == Shared.Cart.CartItem.UnitTypeWeight ? Shared.Cart.CartItem.MinWeightQuantity : Shared.Cart.CartItem.UnitQuantityStep)"
@@ -54,7 +54,7 @@
             </div>
             @if (LineErrors.TryGetValue(item.ProductId, out var lineError))
             {
-                @* Non-blocking per-line sync-error banner (task 3.1). *@
+                
                 <div data-testid="cart-line-error-@item.ProductId" class="flex flex-col gap-2 rounded-xl bg-error/10 px-3 py-2 text-sm text-error">
                     <p>@lineError.DisplayMessage</p>
                     <div class="flex flex-wrap gap-2">

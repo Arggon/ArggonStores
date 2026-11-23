@@ -10,7 +10,7 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
 {
     internal const string UnavailableMessage = "Esta acción todavía no está disponible.";
     internal const string GenericFailureMessage = "No se pudo completar el trámite. Probá de nuevo en unos minutos.";
-    // Legal (#1164 follow-up): softer missing-código copy. Arrepentimiento variant noted for Legal re-check.
+
     internal const string MissingCodigoBajaMessage =
         "No pudimos mostrarte el código de trámite. No des por hecha la baja: probá de nuevo en unos minutos.";
     internal const string MissingCodigoArrepentimientoMessage =
@@ -27,7 +27,7 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
         catch
         {
-            // Soft empty catalog — do not invent SubscriptionsEnabled=true or fees for confirm.
+
         }
 
         return new PublicBillingCatalogDto
@@ -65,7 +65,7 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
         catch (ApiException ex) when (ex.StatusCode is 501 or 404)
         {
-            // Soft fail for flag-off / stub: always Legal unavailable string (never Contacto / JSON).
+
             return new SubscriptionActionResultDto { Ok = false, Message = UnavailableMessage };
         }
         catch (ApiException ex) when (ex.StatusCode == 409)
@@ -100,10 +100,10 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
         catch (ApiException ex) when (ex.StatusCode is 404 or 403)
         {
-            // Flag off / forbidden → empty list (section still gated by catalog flag).
+
             return Array.Empty<SubscriptionConstanciaSummaryDto>();
         }
-        // Network / 5xx: rethrow so the page shows an error instead of empty-state copy (Designer P2).
+
     }
 
     public async Task<SubscriptionConstanciaDetailDto?> GetConstanciaAsync(Guid id, CancellationToken ct = default)
@@ -141,7 +141,7 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
     }
 
-    /// <summary>UI + client clamp; server still enforces 500 / 400 on longer.</summary>
+
     internal static SubscriptionCancelRequest ClampNote(SubscriptionCancelRequest request)
     {
         if (request.Note is null)
@@ -165,7 +165,7 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
         catch
         {
-            // ignore parse errors
+
         }
 
         try
@@ -184,7 +184,7 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
         catch
         {
-            // ignore parse errors
+
         }
 
         return null;
@@ -202,7 +202,7 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
             if (root.ValueKind != JsonValueKind.Object)
                 return null;
 
-            // ASP.NET Core puts extension members at the root ("code": "...").
+
             if (TryJsonString(root, "code", out var code))
                 return code;
 
@@ -215,7 +215,7 @@ public sealed class SubscriptionBillingClient(IApiClient api) : ISubscriptionBil
         }
         catch
         {
-            // ignore
+
         }
 
         return null;

@@ -3,13 +3,13 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.Services;
 
-/// <summary>
-/// Releases stale storefront stock reservations (task-storefront-stock-reservation):
-/// pending orders that still hold reserved stock after their TTL are cancelled through
-/// IOrderService, which restores the stock. Card orders expire after CardTtl (the
-/// customer abandoned the MercadoPago checkout); cash pickup orders after CashTtl
-/// (the customer never came to pay at the counter).
-/// </summary>
+
+
+
+
+
+
+
 public class OrderReservationExpiryService : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;
@@ -63,8 +63,8 @@ public class OrderReservationExpiryService : BackgroundService
         try
         {
             using var scope = _scopeFactory.CreateScope();
-            // Platform only for the cross-store listing; ExpireStaleReservationsAsync
-            // then RunAs each order's store for cancel/stock restore (#1006 S2).
+
+
             using (scope.ServiceProvider.GetRequiredService<ITenantContext>()
                 .RunAsPlatform("order-reservation-expiry-sweep"))
             {

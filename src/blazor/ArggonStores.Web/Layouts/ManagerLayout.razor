@@ -14,11 +14,11 @@
 <div id="layout-manager" class="@@container flex flex-col h-screen bg-surface overflow-hidden">
     <header class="h-12 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
         <div class="flex items-center gap-2.5">
-            @* Icon-only toggle: the accessible name is static (state comes from
-               aria-expanded, never duplicated in the label) and aria-expanded is
-               rendered as explicit "true"/"false" strings — a bare Blazor bool
-               renders empty (PR #541/#550 precedent). aria-controls points at
-               the drawer (bug-manager-mobile-drawer-semantics). *@
+            
+
+
+
+
             <button class="flex @@3xl:hidden p-1.5 rounded-lg hover:bg-chrome-dark-hover text-white transition-colors" type="button"
                     aria-label="Menú de navegación"
                     aria-controls="manager-mobile-nav"
@@ -80,8 +80,8 @@
     }
     else if (StoreAccess.SubscriptionsEnabled && Receptor.HasPendingFailure && !Receptor.SavedAfterFailure && !IsInventorySubscriptionPage)
     {
-        @* task-974-receptor-doc-required (SPEC §2 C, D6): fail-closed invoice banner; never stacks with the access banner.
-           F8 / R-17: hide on /inventory/subscription so it does not duplicate the page callout. *@
+        
+
         <div class="bg-error-container text-on-surface px-4 py-2 text-sm flex flex-wrap items-center gap-2 min-w-0" role="status" data-testid="receptor-layout-banner">
             <span class="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">error</span>
             <p class="flex-1 min-w-0 [overflow-wrap:anywhere]">@ReceptorCopy.LayoutBanner</p>
@@ -92,27 +92,27 @@
     <div class="flex flex-1 overflow-hidden relative">
         @if (mobileSidebarOpen)
         {
-            @* Decorative click-away surface of the modal drawer — out of the
-               accessibility tree; the dialog semantics live on the aside. *@
+            
+
             <div class="fixed inset-0 z-40 bg-black/50 @@3xl:hidden" aria-hidden="true" data-testid="manager-drawer-backdrop" @onclick="CloseMobileSidebar"></div>
         }
 
-        @* bug #717: the drawer/static switch is a container query on #layout-manager
-           (@3xl = 48rem) instead of the md media query. Media queries resolve rem
-           against the initial 16px, so at 200% text the 15rem (480px) sidebar
-           stayed static at 768px. Container queries use the live root font size:
-           at 100% the breakpoint is still 768px, at 200% it is 1536px. *@
-        @* One markup tree, two presentations: below @3xl the drawer overlays the page
-           behind a backdrop, so while open it follows the ARIA APG dialog pattern
-           (role=dialog + aria-modal, focus moved in on open, returned to the
-           toggle on close) — modal, not disclosure navigation, because the
-           backdrop blocks the rest of the page. At @3xl and up it is the static sidebar
-           and the dialog semantics are removed (role=null drops the attribute).
-           The aside must stay mounted for the desktop presentation, so instead of
-           composing the ModalDialog component (which unmounts its panel when
-           closed) the layout drives the shared js/modalDialog.js
-           activate/deactivate protocol directly (PR #547 precedent).
-           bug-manager-mobile-drawer-semantics. *@
+        
+
+
+
+
+        
+
+
+
+
+
+
+
+
+
+
         <aside id="manager-mobile-nav" @ref="_drawerRef" tabindex="-1"
                role="@(mobileSidebarOpen ? "dialog" : null)"
                aria-modal="@(mobileSidebarOpen ? "true" : null)"
@@ -176,7 +176,7 @@
 @code {
     private bool mobileSidebarOpen = false;
 
-    // F8: the layout banner duplicates the in-page fail-closed callout on Mi suscripción.
+    
     private bool IsInventorySubscriptionPage
     {
         get
@@ -191,15 +191,15 @@
     private bool _storeLoadFailed;
     private IAsyncDisposable? _escapeHandle;
 
-    // Mobile drawer modal semantics (bug-manager-mobile-drawer-semantics): the
-    // shared js/modalDialog.js module is imported lazily on first open and the
-    // activate/deactivate protocol is driven from OnAfterRenderAsync —
-    // activateDialog moves focus into the drawer and remembers the toggle as the
-    // focus-return target, deactivateDialog releases the trap/scroll lock and
-    // returns focus when the drawer closes. No dotNetRef is passed: Escape keeps
-    // its single registry binding below (spec keyboard-navigation-060), so the
-    // drawer closes no matter where focus rests, without a duplicate
-    // document-level key listener.
+    
+    
+    
+    
+    
+    
+    
+    
+    
     private ElementReference _drawerRef;
     private IJSObjectReference? _drawerInterop;
     private bool _drawerActivated;
@@ -217,13 +217,13 @@
 
     private List<NavItem> BuildNavItems()
     {
-        // Gate sidebar by caps (Designer P1): ops/catalog entries disable when the
-        // store cannot use them; billing/export/meta stay for Suspended recovery.
-        // #1023: Exportar datos nav (dev) stays available whenever CanExport is true.
+        
+        
+        
         var browse = StoreAccess.CanBrowseStorefront;
         var pos = StoreAccess.CanCreatePosSale;
         var billingOrBrowse = StoreAccess.CanUseBilling || browse;
-        // #1067: omit Mi suscripción when Billing:SubscriptionsEnabled is off (Designer).
+        
         return
         [
             new() { Icon = "dashboard", Label = "Panel", To = "/inventory", Disabled = !browse },
@@ -265,24 +265,24 @@
     protected override async Task OnInitializedAsync()
     {
         await StoreAccess.EnsureLoadedAsync();
-        // Dispose may have run while access was loading — do not subscribe after teardown.
+        
         if (_disposed)
         {
             return;
         }
 
-        // #973: caps refresh on 403 store_access_denied (and billing Invalidate) notifies here
-        // so the banner / inert nav update without a full page reload.
+        
+        
         StoreAccess.OnChange += OnStoreAccessChanged;
         Receptor.Changed += OnStoreAccessChanged;
         if (StoreAccess.SubscriptionsEnabled && StoreAccess.CanUseBilling)
         {
-            // Fire-and-forget: the banner appears via Changed; failures leave it hidden.
+            
             _ = Receptor.EnsureProfileAsync();
         }
 
-        // Same Escape binding as PosLayout: the mobile sidebar closes no matter
-        // where focus rests (spec keyboard-navigation-060).
+        
+        
         _escapeHandle = await KeyboardShortcutService.RegisterAsync(
             new KeyBinding("Escape"),
             _ =>
@@ -314,10 +314,10 @@
         await BarcodeScanService.StartListeningAsync();
     }
 
-    // Manager routes run the keyboard listener in the Escape-only scope
-    // (spec keyboard-navigation-060): manager dialogs and the receipt register
-    // their Escape handlers via the registry, while Ctrl+P/L/K and the POS
-    // arrow/Delete navigation must keep their native browser behavior here.
+    
+    
+    
+    
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
@@ -327,9 +327,9 @@
         await SyncDrawerSemanticsAsync();
     }
 
-    // Keep the modal protocol in step with mobileSidebarOpen. Activation happens
-    // after the open render so activateDialog sees the visible drawer; idempotent
-    // by _drawerActivated, so re-renders while open never re-focus it.
+    
+    
+    
     private async Task SyncDrawerSemanticsAsync()
     {
         if (_disposed)
@@ -347,7 +347,7 @@
             _drawerInterop ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
             if (_disposed)
             {
-                return; // import resolved after unmount — do not activate
+                return; 
             }
             await _drawerInterop.InvokeVoidAsync("activateDialog", _drawerRef);
             _drawerActivated = true;
@@ -362,10 +362,10 @@
         }
     }
 
-    // Non-critical load: the subdomain only feeds the optional "Ver tienda online"
-    // header link, so a thrown error (network/API failure) must degrade to a
-    // hidden link plus a retry chip — never crash the whole manager layout
-    // (spec-inventory-ecommerce-link-057, bug-managerlayout-crashes-on-getstoreasync-failure).
+    
+    
+    
+    
     private async Task LoadStoreSubdomainAsync()
     {
         try
@@ -389,13 +389,13 @@
         {
             try
             {
-                // Release the trap/scroll lock and return focus to the toggle
-                // before the drawer's element reference goes away.
+                
+                
                 await _drawerInterop.InvokeVoidAsync("deactivateDialog", _drawerRef);
             }
             catch (JSDisconnectedException)
             {
-                // Runtime already gone — nothing to release.
+                
             }
             _drawerActivated = false;
         }
@@ -407,7 +407,7 @@
             }
             catch (JSDisconnectedException)
             {
-                // Runtime already gone — nothing to release.
+                
             }
             _drawerInterop = null;
         }
@@ -428,13 +428,13 @@
         return longestMatch?.To == to;
     }
 
-    // task-remote-logout-stale-shell: a sibling tab's "logged-out" broadcast lands
-    // in AuthState.HandleRemoteLogoutAsync, which clears the state container and
-    // fires OnChange — the state container itself never navigates. This handler is
-    // the receiving tab's navigation half: it lands on login exactly like a local
-    // logout, instead of re-rendering the authed shell with a dead session. The
-    // authenticated check comes first so a cleared session routes to login, never
-    // to the manager Home fallback.
+    
+    
+    
+    
+    
+    
+    
     private void OnStoreAccessChanged()
     {
         _ = InvokeAsync(StateHasChanged);
@@ -450,10 +450,10 @@
         }
     }
 
-    // Idempotent redirect: the OnChange broadcast (local or remote logout), this
-    // boot guard and the Logout() click all funnel here, and _redirectedToLogin
-    // makes every caller after the first a no-op — no double navigation while a
-    // login navigation is already in flight.
+    
+    
+    
+    
     private bool _redirectedToLogin;
 
     private void NavigateToLoginOnce()
@@ -471,8 +471,8 @@
     {
         await AuthState.Logout();
 
-        // AuthState.Logout() already fired OnChange (which navigated); this is a
-        // belt-and-braces no-op unless the event was observed by nothing.
+        
+        
         NavigateToLoginOnce();
     }
 }

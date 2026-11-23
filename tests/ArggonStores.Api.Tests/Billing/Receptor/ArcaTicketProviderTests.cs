@@ -6,10 +6,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-/// <summary>
-/// #1266: WSAA ticket cache/single-flight/refresh and "ya posee un TA válido" handling, with a
-/// self-signed throwaway certificate and a fake HTTP handler. Hermetic (no ARCA endpoint).
-/// </summary>
+
+
+
+
 public class ArcaTicketProviderTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 12, 15, 0, 0, TimeSpan.Zero);
@@ -51,7 +51,7 @@ public class ArcaTicketProviderTests
         Assert.Equal(T0.AddHours(12), ticket.ExpiresAt);
         Assert.Single(handler.Requests);
 
-        // The request carries a CMS over the TRA; assert the content is the loginTicketRequest.
+
         var body = handler.Requests[0].Body;
         var start = body.IndexOf("<wsaa:in0>", StringComparison.Ordinal) + "<wsaa:in0>".Length;
         var end = body.IndexOf("</wsaa:in0>", StringComparison.Ordinal);
@@ -72,12 +72,12 @@ public class ArcaTicketProviderTests
         await provider.GetTicketAsync();
         Assert.Equal(1, handler.Calls);
 
-        // 11 h 45 m: still more than the 10-minute margin left → cached.
+
         time.Advance(TimeSpan.FromMinutes(705));
         await provider.GetTicketAsync();
         Assert.Equal(1, handler.Calls);
 
-        // 11 h 55 m: inside the margin → one refresh.
+
         time.Advance(TimeSpan.FromMinutes(10));
         await provider.GetTicketAsync();
         Assert.Equal(2, handler.Calls);
@@ -110,7 +110,7 @@ public class ArcaTicketProviderTests
         });
 
         var first = await provider.GetTicketAsync();
-        time.Advance(TimeSpan.FromMinutes(715)); // inside the refresh margin, ticket still valid
+        time.Advance(TimeSpan.FromMinutes(715));
 
         var second = await provider.GetTicketAsync();
 
@@ -133,7 +133,7 @@ public class ArcaTicketProviderTests
         });
 
         var first = await provider.GetTicketAsync();
-        time.Advance(TimeSpan.FromMinutes(715)); // inside the refresh margin, ticket still valid
+        time.Advance(TimeSpan.FromMinutes(715));
 
         var second = await provider.GetTicketAsync();
 

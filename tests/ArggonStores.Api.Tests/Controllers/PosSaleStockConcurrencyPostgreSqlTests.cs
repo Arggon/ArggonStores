@@ -16,16 +16,16 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// PostgreSQL-backed concurrency tests proving that POS sale creation and
-/// voiding mutate store stock through atomic conditional operations
-/// (<see cref="StoreInventoryRepository.TryDeductStockAtomicallyAsync"/> /
-/// <see cref="StoreInventoryRepository.TryRestoreStockAtomicallyAsync"/>):
-/// concurrent sales cannot oversell the last unit, a losing sale persists
-/// nothing, and mixed concurrent voids/sales preserve the exact stock balance
-/// (no lost updates). EF InMemory cannot exercise these races, so the tests
-/// run against a real PostgreSQL instance (shared per-class fixture + factory).
-/// </summary>
+
+
+
+
+
+
+
+
+
+
 public class PosSaleStockConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<PosSaleStockConcurrencyPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("cccccccc-0000-0000-0000-000000000101");
@@ -62,7 +62,7 @@ public class PosSaleStockConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDa
         _client.Dispose();
     }
 
-    // ── Tests ────────────────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task TwoConcurrentSales_OnLastUnit_ExactlyOneSucceeds_AndStockNeverNegative()
@@ -185,7 +185,7 @@ public class PosSaleStockConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDa
         }
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
+
 
     private async Task<HttpResponseMessage> PostSaleAsync(Guid externalId)
     {

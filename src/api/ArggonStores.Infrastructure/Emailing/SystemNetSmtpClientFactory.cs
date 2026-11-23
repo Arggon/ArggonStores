@@ -3,7 +3,7 @@ using System.Net.Mail;
 
 namespace ArggonStores.Infrastructure.Emailing;
 
-/// <summary>Default factory that wraps <see cref="SmtpClient"/>.</summary>
+
 public sealed class SystemNetSmtpClientFactory : ISmtpClientFactory
 {
     public ISmtpClient Create(SmtpEmailOptions smtp)

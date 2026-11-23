@@ -68,7 +68,7 @@ public static class ServiceCollectionExtensions
             });
         }
 
-        // ADR-0008 / #1006 S1: scoped tenant source for request and background scopes.
+
         services.AddTenantContext();
 
         services.AddDistributedMemoryCache();
@@ -76,19 +76,19 @@ public static class ServiceCollectionExtensions
         services.AddSecurityServices(configuration);
         services.AddEmailSender(configuration);
 
-        // Tax kill-switch (task-flag-disable-taxes): configuration-bound policy read
-        // by SaleService/CartService/ReceiptService. Singleton: the underlying
-        // IConfiguration lookup is thread-safe and the policy is stateless.
+
+
+
         services.AddSingleton<ITaxPolicy, ConfiguredTaxPolicy>();
 
         return services;
     }
 
-    /// <summary>
-    /// ADR-0008 / #1006: scoped <see cref="TenantContext"/> used by the API host and the
-    /// DbScripts host, so the implementation and lifetime cannot drift. It starts unset
-    /// (no store, not platform).
-    /// </summary>
+
+
+
+
+
     public static IServiceCollection AddTenantContext(this IServiceCollection services)
     {
         services.AddScoped<ITenantContext, TenantContext>();
@@ -108,11 +108,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICustomerAccountService, CustomerAccountService>();
         services.AddScoped<ArggonStores.Application.Orders.IWithdrawalService, ArggonStores.Application.Orders.WithdrawalService>();
 
-        // Data Protection key ring for per-store credential encryption at rest. ACA containers
-        // have an ephemeral filesystem, so the key ring is persisted to Azure Blob Storage and
-        // encrypted with an Azure Key Vault key when configured (design Risk 1): credentials
-        // encrypted at rest stay decryptable across API restarts and replicas. When no URI is
-        // configured (local dev) the default in-memory/file-system key ring is used.
+
+
+
+
+
         var dataProtection = services.AddDataProtection();
         var dataProtectionSection = configuration.GetSection("DataProtection");
 
@@ -128,14 +128,14 @@ public static class ServiceCollectionExtensions
             dataProtection.ProtectKeysWithAzureKeyVault(new Uri(dataProtectionKeyIdentifier), new DefaultAzureCredential());
         }
 
-        // Thread-safe: Data Protection purposes are safe to share across requests.
+
         services.AddSingleton<IStoreCredentialProtector, DataProtectionCredentialProtector>();
 
-        // Scoped: reads StoreSettings via PosDbContext per request.
+
         services.AddScoped<IStoreMercadoPagoResolver, StoreMercadoPagoResolver>();
 
-        // Marketplace OAuth onboarding / token rotation. OAuthClient is thread-safe
-        // (same SDK client pattern as PaymentClient, registered as a singleton).
+
+
         services.AddSingleton(_ => new OAuthClient());
         services.AddScoped<IMercadoPagoOAuthService, MercadoPagoOAuthService>();
         services.TryAddSingleton(TimeProvider.System);
@@ -152,11 +152,11 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddRepositories(
         this IServiceCollection services)
     {
-        // Repositories
+
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IProductImageRepository, ProductImageRepository>();
         services.AddScoped<IPlatformAuditRepository, PlatformAuditRepository>();
-        // #1266 ops visibility/resolution for parked platform invoice hooks.
+
         services.AddScoped<ArggonStores.Application.Billing.Invoicing.Ops.IPlatformInvoiceOpsRepository,
             ArggonStores.Infrastructure.Billing.Invoicing.PlatformInvoiceOpsRepository>();
         services.AddScoped<IMonotributoTripwireAuditRepository, MonotributoTripwireAuditRepository>();
@@ -195,16 +195,16 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IEmailSendRecordRepository, EmailSendRecordRepository>();
         services.AddScoped<ArggonStores.Application.Export.IMerchantDataExportRepository, MerchantDataExportRepository>();
 
-        // Unit of Work
+
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
-        // Price resolver
+
         services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
 
-        // Stock version service
+
         services.AddScoped<IStockVersionService, StockVersionService>();
 
-        // DB exception inspection
+
         services.AddScoped<IDbExceptionInspector, NpgsqlDbExceptionInspector>();
 
         return services;

@@ -1,14 +1,14 @@
-@* Storefront mobile cart bar (task-mobile-cart-discoverability-at-390): the cart
-   discoverability affordance for viewports below lg, where the cart aside renders
-   in flow AFTER the whole product grid (~8.4k px down on the 24-product catalog)
-   and the only add-to-cart cue was the transient toast. As the LAST child of the
-   catalog section with position:sticky, the bar pins to the viewport bottom
-   exactly while the shopper browses the grid and settles into its natural in-flow
-   spot right above the aside as the catalog scrolls past — geometry does the
-   hiding, so no scroll listeners and no overlay over the checkout flow.
-   lg:hidden removes it entirely on desktop, where the aside is already sticky.
-   Rendering is gated on the cart state (appears with the first add, hidden when
-   the cart is empty); the container subscription lives in the code-behind. *@
+
+
+
+
+
+
+
+
+
+
+
 @if (HasItems)
 {
     <div data-testid="storefront-mobile-cart-bar"
@@ -19,8 +19,8 @@
             <span aria-hidden="true"> · </span>
             <span data-testid="storefront-mobile-cart-bar-total">@FormatMoney(CartState.GetTotal(), CurrencySymbol)</span>
         </p>
-        @* Touch target >= 48px per DESIGN.md; both text spans travel in the
-           accessible name so the button announces what it opens. *@
+        
+
         <button type="button" @onclick="HandleViewCart"
                 data-testid="storefront-mobile-cart-bar-view"
                 aria-label="@($"Ver carrito: {ItemsLabel}, total {FormatMoney(CartState.GetTotal(), CurrencySymbol)}")"

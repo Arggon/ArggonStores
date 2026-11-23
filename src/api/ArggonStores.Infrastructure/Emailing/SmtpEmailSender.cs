@@ -5,11 +5,11 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Emailing;
 
-/// <summary>
-/// SMTP-backed <see cref="IEmailSender"/>. Works with any SMTP relay that accepts
-/// STARTTLS/login (SendGrid smtp.sendgrid.net, SES, Brevo, etc.). Credentials come
-/// from <see cref="EmailOptions.Smtp"/> (env / Key Vault).
-/// </summary>
+
+
+
+
+
 public sealed class SmtpEmailSender(
     IOptions<EmailOptions> options,
     ISmtpClientFactory smtpClientFactory,
@@ -47,16 +47,16 @@ public sealed class SmtpEmailSender(
                 "SMTP email failed for To={To} MessageType={MessageType}",
                 EmailLogRedaction.MaskEmail(message.To),
                 EmailLogRedaction.MessageTypeOrUnspecified(message.MessageType));
-            // Do not surface relay exception text to callers (may include host/auth detail).
+
             return EmailSendResult.Fail("SMTP send failed.");
         }
     }
 
-    /// <summary>
-    /// When both HTML and text are present, emit both as AlternateViews
-    /// (text/plain + text/html). Setting Body + IsBodyHtml and then adding only a
-    /// text/plain AlternateView collapses the HTML part to text/plain in System.Net.Mail.
-    /// </summary>
+
+
+
+
+
     internal static MailMessage BuildMailMessage(EmailMessage message, string fromAddress, string? fromDisplayName)
     {
         var mail = new MailMessage

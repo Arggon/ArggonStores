@@ -1,35 +1,35 @@
 @namespace ArggonStores.Web.Components.UI
 @using Microsoft.Extensions.Logging
 
-@* Shared Previous/Next pager (OpenSpec add-shared-pagernav-component, D3/D4;
-   task-issue-4 extended it with the row-range counter, the Justify parameter
-   and aria-hidden chevrons so the manager pages could drop their inline pagers):
-   single source of truth for the pager copy-pasted across pages. Markup mirrors
-   the storefront pager verbatim (labeled nav, aria-busy, chevron buttons,
-   aria-current="page" counter); layout is host-controlled via Class and Justify,
-   and extra attributes (data-testid) flow through the splat. Hidden entirely
-   when there is at most one page. Buttons disable at bounds and while the host
-   reports a load in flight; that busy disabling is a visual/a11y affordance
-   only — the guard re-checks bounds so an out-of-bounds click can never raise
-   PageChanged, while request gating under load is owned by the host (the
-   storefront discards stale responses). *@
+
+
+
+
+
+
+
+
+
+
+
+
 @if (TotalPages > 1)
 {
-    // bug-manager-lists-overflow-at-360: below sm the Anterior/Siguiente labels
-    // collapse to chevron-only buttons (the aria-label keeps the accessible
-    // name) and the row tightens (smaller pill padding, narrower column gap),
-    // so the pager fits the narrow mobile card-list footers where the labeled
-    // pills overflowed the host by 11-19px. flex-wrap is the safety net: an
-    // unusually wide counter wraps to its own row instead of pushing the row
-    // wider than its container. At sm+ the markup and the one-row layout are
-    // unchanged.
+    
+    
+    
+    
+    
+    
+    
+    
     <nav aria-label="paginación" aria-busy="@(IsBusy ? "true" : "false")"
          class="@GetClasses()" @attributes="GetSplatAttributes()">
         <button type="button" @onclick="OnPreviousClicked" aria-label="Anterior"
                 disabled="@(IsBusy || CurrentPage <= 1)"
                 class="cursor-pointer inline-flex items-center gap-1.5 rounded-full bg-surface-container px-4 py-2 max-sm:px-3 text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40">
-            @* Decorative glyph: the button's accessible name is "Anterior"; the
-               chevron ligature text must not leak into it. *@
+            
+
             <span aria-hidden="true" class="material-symbols-outlined text-base">chevron_left</span>
             <span class="hidden sm:inline">Anterior</span>
         </button>
@@ -50,10 +50,10 @@
 
     [Parameter] public int TotalPages { get; set; }
 
-    // Optional row-range counter (task-issue-4): when the host supplies both,
-    // the indicator shows "Mostrando N - M de T" (rows of the current page)
-    // instead of the simple "Mostrando página X de Y". Null (the default)
-    // keeps the original counter, so existing hosts are unaffected.
+    
+    
+    
+    
     [Parameter] public int? TotalCount { get; set; }
 
     [Parameter] public int? PageSize { get; set; }
@@ -62,33 +62,33 @@
 
     [Parameter] public EventCallback<int> PageChanged { get; set; }
 
-    // Horizontal justification of the pager row (task-issue-4). The centered
-    // default keeps the storefront/search layout; "between" spreads counter and
-    // controls across a table footer without hosts resorting to `justify-*!`
-    // overrides. Kept as a string param with a switch, mirroring Button's
-    // Variant/Size; unknown values fall back to the centered default.
+    
+    
+    
+    
+    
     [Parameter] public string Justify { get; set; } = "center";
 
     [Parameter] public string? Class { get; set; }
 
-    /// <summary>
-    /// Extra attributes splatted onto the rendered <c>&lt;nav&gt;</c> element
-    /// (e.g. <c>data-testid</c>). Mirrors <see cref="Button"/>: <c>class</c> is
-    /// consumed by <see cref="Class"/> and never splatted; <c>on*</c> attributes
-    /// are blocked so hosts cannot attach inline handlers to the internal buttons.
-    /// Other attributes win by declaration order: a splatted <c>aria-label</c> or
-    /// <c>aria-busy</c> intentionally overrides the component defaults, so hosts
-    /// can relabel or re-busy the region; don't splat them accidentally.
-    /// </summary>
+    
+    
+    
+    
+    
+    
+    
+    
+    
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
     [Inject]
     private ILogger<PagerNav> Logger { get; set; } = default!;
 
-    // aria-current="page" stays on the indicator in both modes: it is the
-    // region's current-position marker for assistive technology, whether the
-    // position reads as a page number or a row range.
+    
+    
+    
     private string CounterText
         => TotalCount is int totalCount && PageSize is int pageSize && totalCount > 0 && pageSize > 0
             ? $"Mostrando {(CurrentPage - 1) * pageSize + 1} - {Math.Min(CurrentPage * pageSize, totalCount)} de {totalCount}"
@@ -106,13 +106,13 @@
 
     private Task OnNextClicked() => RequestPage(CurrentPage + 1);
 
-    // Internal guard defends the page bounds: a click that still reaches the
-    // handler (parameter change racing a dispatch, programmatic click) can
-    // never request a page outside 1..TotalPages. Busy is intentionally NOT
-    // gated here — the host owns request gating under load (the storefront
-    // discards stale responses; StorefrontPaginationTest pins that contract
-    // with double clicks) and the busy disabled attribute is only a visual/a11y
-    // affordance.
+    
+    
+    
+    
+    
+    
+    
     private async Task RequestPage(int page)
     {
         if (page < 1 || page > TotalPages || !PageChanged.HasDelegate)
@@ -125,9 +125,9 @@
 
     private Dictionary<string, object> GetSplatAttributes()
     {
-        // Build a new dictionary so the caller's instance is never aliased.
-        // Filtered out instead of splatted: `class` (merged into GetClasses(),
-        // as in Button.razor) and `on*` event-handler attributes.
+        
+        
+        
         var attributes = new Dictionary<string, object>();
 
         if (AdditionalAttributes is not { Count: > 0 })
@@ -157,13 +157,13 @@
     private void ReportBlockedAttribute(string attributeKey)
     {
 #if DEBUG
-        // Fail fast with the raw key: the message targets the developer at the
-        // throw site, not a persisted log.
+        
+        
         throw new InvalidOperationException(
             $"PagerNav: the splatted attribute '{attributeKey}' starts with 'on' and is not allowed. " +
             "Inline event handlers must not reach the rendered <nav>; use the PageChanged parameter instead.");
 #else
-        // Scrub line breaks so a hostile attribute name cannot forge log entries.
+        
         Logger.LogWarning(
             "PagerNav: the splatted attribute '{AttributeKey}' starts with 'on' and was removed from the rendered <nav>; use the PageChanged parameter instead.",
             attributeKey.ReplaceLineEndings(" "));
@@ -172,19 +172,19 @@
 
     private string GetClasses()
     {
-        // `flex-wrap` trails the pinned base sequence so the bUnit class
-        // assertions ("flex items-center justify-center gap-4") keep matching;
-        // it only engages when the row cannot fit its container.
+        
+        
+        
         var baseStyles = $"flex items-center {JustifyClasses} gap-4 flex-wrap max-sm:gap-x-2";
 
-        // `Class` is the declared layout hook (D3); a `class` splat is still
-        // accepted as a fallback, mirroring the Button.razor merge (#265).
+        
+        
         var customClass = Class ?? "";
         if (AdditionalAttributes != null)
         {
-            // Case-insensitive lookup, mirroring the `class` exclusion in
-            // GetSplatAttributes(): both must agree or a differently-cased
-            // `class` splat would be dropped instead of merged.
+            
+            
+            
             foreach (var kv in AdditionalAttributes)
             {
                 if (string.Equals(kv.Key, "class", StringComparison.OrdinalIgnoreCase))

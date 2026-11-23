@@ -8,7 +8,7 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>#1089 P3: multi-replica advisory lease skip / release paths.</summary>
+
 public class MercadoPagoReconcileSweepLockTests
 {
     private static MercadoPagoOrderReconcileService Create(

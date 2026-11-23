@@ -9,16 +9,16 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #1036 / ADR-0008 S4 (Reviewer L3): backfill from EcommerceOrders and fail-closed
-/// orphan path for AddPaymentTransactionStoreId1036 + ValidatePaymentTransactionStoreId1036.
-/// </summary>
+
+
+
+
 public class PaymentTransactionStoreId1036MigrationTests : IAsyncLifetime
 {
     private const string AddMigrationSuffix = "AddPaymentTransactionStoreId1036";
 
-    // #1036 fill trigger (20261103180000) sits right before M27 and creates the nullable column;
-    // these tests start from the state before both so the column is absent.
+
+
     private const string FillTriggerMigrationSuffix = "AddPaymentTransactionStoreIdFillTrigger1036";
     private const string DatabaseName = "payment_transaction_storeid_1036_migration_tests";
 
@@ -92,7 +92,7 @@ public class PaymentTransactionStoreId1036MigrationTests : IAsyncLifetime
             cmd.Parameters.AddWithValue("id", paymentId);
             Assert.Equal(StoreId, (Guid)(await cmd.ExecuteScalarAsync())!);
 
-            // L1: denorm drift rejected by composite FK after VALIDATE.
+
             var drift = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(connection, $"""
                 UPDATE "PaymentTransactions" SET "StoreId" = '{StoreBId}' WHERE "Id" = '{paymentId}'
                 """));
@@ -115,7 +115,7 @@ public class PaymentTransactionStoreId1036MigrationTests : IAsyncLifetime
         {
             Assert.False(await ColumnExistsAsync(connection, "PaymentTransactions", "StoreId"));
 
-            // Drop the order FK so we can plant an orphan the backfill cannot resolve.
+
             await ExecAsync(connection, """
                 ALTER TABLE "PaymentTransactions"
                   DROP CONSTRAINT IF EXISTS "FK_PaymentTransactions_EcommerceOrders_EcommerceOrderId";
@@ -136,7 +136,7 @@ public class PaymentTransactionStoreId1036MigrationTests : IAsyncLifetime
             Assert.Contains("no parent EcommerceOrder", ex.MessageText);
         }
 
-        // Repair so Dispose can EnsureDeleted; clear partial expand if any.
+
         await using (var connection = await OpenAsync())
         {
             await ExecAsync(connection, $"""DELETE FROM "PaymentTransactions" WHERE "Id" = '{orphanPaymentId}'""");

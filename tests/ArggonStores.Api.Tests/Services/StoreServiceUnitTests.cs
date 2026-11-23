@@ -78,7 +78,7 @@ public class StoreServiceUnitTests
         };
     }
 
-    // ── RegisterAsync: self-signup release gate (task-release-merchant-agreement-draft-gate) ──
+
 
     [Fact]
     public void MerchantAgreementOptions_Published_DefaultsOff()
@@ -86,10 +86,10 @@ public class StoreServiceUnitTests
         Assert.False(new MerchantAgreementOptions().Published);
     }
 
-    /// <summary>
-    /// Architect (#1305 review): the acceptance service is the single gate decision. StoreService
-    /// asks <see cref="IMerchantAgreementAcceptanceService.IsPublished"/> and reads no options itself.
-    /// </summary>
+
+
+
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -110,7 +110,7 @@ public class StoreServiceUnitTests
             acceptance.Object,
             new Mock<ITenantContext>().Object);
         var request = BuildRequest();
-        request.Name = string.Empty; // open gate stops at the next validation, before any write
+        request.Name = string.Empty;
 
         var result = await service.RegisterAsync(request);
 
@@ -144,7 +144,7 @@ public class StoreServiceUnitTests
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
         Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosed, result.FirstError.Code);
-        // Coded + metadata => the controller emits ProblemDetails with a machine-readable code.
+
         Assert.NotNull(result.FirstError.Metadata);
         Assert.Contains("borradores no vigentes", result.FirstError.Description);
         storeRepository.Verify(r => r.GetBySubdomainAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -155,7 +155,7 @@ public class StoreServiceUnitTests
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // ── RegisterAsync: validation (typed ErrorOr errors) ─────────────
+
 
     [Theory]
     [InlineData(false, false)]
@@ -292,9 +292,9 @@ public class StoreServiceUnitTests
         Assert.Equal(description, result.FirstError.Description);
     }
 
-    // Duplicates deliberately keep the Validation type (400), not Conflict (409):
-    // spec rate-limiting-087 pins duplicates to a descriptive 400 and the CI deploy
-    // job keys idempotency off a 400 body containing "already exists".
+
+
+
     [Fact]
     public async Task Register_DuplicateSubdomain_ReturnsValidationErrorWithCuratedCopy()
     {
@@ -329,7 +329,7 @@ public class StoreServiceUnitTests
         Assert.Equal("A user with this username already exists.", result.FirstError.Description);
     }
 
-    // ── RegisterAsync: success ───────────────────────────────────────
+
 
     [Fact]
     public async Task Register_Success_NormalizesSubdomainAndCreatesStoreAndOwner()
@@ -364,9 +364,9 @@ public class StoreServiceUnitTests
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // ── Lookup & lifecycle ───────────────────────────────────────────
 
-    // ── Subdomain rule (#766) ────────────────────────────────────────
+
+
 
     [Theory]
     [InlineData("ab", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
@@ -447,7 +447,7 @@ public class StoreServiceUnitTests
         Assert.Equal("new-store", result.Value.Subdomain);
     }
 
-    // ── UpdateAsync: FooterMessage ───────────────────────────────────
+
 
     [Fact]
     public async Task Update_WithFooterMessage_ReturnsDtoWithFooterMessage()
@@ -486,10 +486,10 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Update_WithEmptyAddress_Succeeds_AndKeepsExistingAddress()
     {
-        // Fresh stores are provisioned with an empty address (DataSeeder), and
-        // Store.Update ignores whitespace-only values instead of rejecting them:
-        // updating any other field must succeed without inventing an address
-        // (bug bug-store-details-fresh-store-cannot-save).
+
+
+
+
         var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
         var store = new Store(Guid.NewGuid(), "My Store", string.Empty, null, null, null, null, null, null, "mystore", DateTime.UtcNow);
@@ -612,7 +612,7 @@ public class StoreServiceUnitTests
         Assert.False(store.IsActive);
         storeRepository.Verify(r => r.Update(store), Times.Once);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-        // #928: the store's staff are signed out and the cached "active" answer dropped.
+
         _lastRefreshTokens.Verify(r => r.RevokeAllForStoreUsersAsync(store.Id, It.IsAny<CancellationToken>()), Times.Once);
         _lastActivityChecker.Verify(c => c.Invalidate(store.Id), Times.Once);
     }
@@ -637,7 +637,7 @@ public class StoreServiceUnitTests
         Assert.Equal(["Alpha", "Bravo"], result.Select(s => s.Name));
     }
 
-    // ── Summary projections: FooterMessage ───────────────────────────
+
 
     [Fact]
     public async Task GetSummaryById_PopulatesFooterMessage()

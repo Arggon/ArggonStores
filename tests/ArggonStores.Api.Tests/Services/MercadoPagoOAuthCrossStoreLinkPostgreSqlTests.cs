@@ -17,12 +17,12 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// #1049 / #1038 S2: the MP "already linked to another store" check must see across
-/// stores. Under a store tenant (or after a naive RunAs(targetStore)) HasQueryFilter
-/// hides the other store's StoreSettings — without RunAsPlatform the refusal silently
-/// misses and store B can link the same MP user.
-/// </summary>
+
+
+
+
+
+
 public class MercadoPagoOAuthCrossStoreLinkPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoOAuthCrossStoreLinkPostgreSqlTests>>
 {
@@ -88,8 +88,8 @@ public class MercadoPagoOAuthCrossStoreLinkPostgreSqlTests
         var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
         await using var ctx = _fixture.CreateContext(tenant);
 
-        // Red proof: under store B's tenant the other store's MP user is invisible —
-        // the pre-#1038 check (no RunAsPlatform) would miss and allow B to link X.
+
+
         Guid? underStoreB;
         using (tenant.RunAs(StoreB, "red-proof-store-b"))
         {
@@ -123,7 +123,7 @@ public class MercadoPagoOAuthCrossStoreLinkPostgreSqlTests
         Assert.Equal(ErrorType.Conflict, result.FirstError.Type);
         Assert.Contains("otra tienda", result.FirstError.Description, StringComparison.OrdinalIgnoreCase);
 
-        // Store B must remain unlinked.
+
         using (tenant.RunAs(StoreB, "assert-b-unlinked"))
         {
             var b = await ctx.StoreSettings.AsNoTracking()

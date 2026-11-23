@@ -37,11 +37,11 @@ public class BandEvaluationProcessorTests
     {
         var now = new DateTime(2026, 3, 1, 12, 0, 0, DateTimeKind.Utc);
         var sub = ActiveWithPreapproval(now, "pre-1");
-        // period end = now+25; notice floor = now+15 → effective = period end
+
         var effective = BandEvaluationProcessor.ResolveUpgradeEffectiveAt(sub, now, noticeDays: 15);
         Assert.Equal(now.AddDays(25), effective);
 
-        // period end before floor → walk months
+
         sub.RefreshCurrentPeriod(now, now.AddDays(-20), now.AddDays(10));
         effective = BandEvaluationProcessor.ResolveUpgradeEffectiveAt(sub, now, noticeDays: 15);
         Assert.Equal(now.AddDays(10).AddMonths(1), effective);
@@ -113,7 +113,7 @@ public class BandEvaluationProcessorTests
 
         await fx.Processor.ProcessStoreAsync(StoreId, fx.Now);
 
-        // Architect H1: unclassified faults must not retry (would re-PUT after a success).
+
         Assert.Equal(1, fx.Mp.UpdateCalls);
         var exhausted = Assert.Single(fx.Events, e => e.Reason == StoreSubscriptionEvent.Reasons.MpAmountReconcileExhausted);
         Assert.Contains("cause=unclassified", exhausted.PayloadDigest, StringComparison.Ordinal);
@@ -159,7 +159,7 @@ public class BandEvaluationProcessorTests
     public async Task Apply_BindMismatch_NoPut_NoAmountAudit()
     {
         var fx = CreateFixture(mpExternalReference: "store:OTHER", daysCovered: 90);
-        // Due pending band apply → PutAndAuditAsync on apply path.
+
         NoticeDuePending(fx.Sub, SubscriptionPlan.SeedIds.B1, fx.Now.AddDays(-1));
 
         await fx.Processor.ProcessStoreAsync(StoreId, fx.Now);
@@ -168,7 +168,7 @@ public class BandEvaluationProcessorTests
         Assert.DoesNotContain(fx.Events, e =>
             e.Reason is StoreSubscriptionEvent.Reasons.MpAmountUpdated
                 or StoreSubscriptionEvent.Reasons.MpAmountReconciled);
-        Assert.Equal(SubscriptionPlan.SeedIds.B1, fx.Sub.PlanId); // apply still committed locally
+        Assert.Equal(SubscriptionPlan.SeedIds.B1, fx.Sub.PlanId);
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public class BandEvaluationProcessorTests
         fx.Mp.SetAmount(fx.PreId, 1m);
         fx.Mp.OnGet = () =>
         {
-            // Mutate plan between reconcile snapshot and CAS re-read inside PutAndAuditAsync.
+
             SetProp(fx.Sub, nameof(StoreSubscription.PlanId), SubscriptionPlan.SeedIds.B1);
         };
 
@@ -230,7 +230,7 @@ public class BandEvaluationProcessorTests
         mp.Seed(preId, plans[SubscriptionPlan.SeedIds.B0].AmountArs);
         mp.SetAmount(preId, 1m);
         mp.FailNextRateLimited = 1;
-        mp.FailNext = 1; // second attempt also fails upstream so we observe the delay then exhaust
+        mp.FailNext = 1;
         var volume = new FakeVol
         {
             Snapshot = new StoreVolumeSnapshot(
@@ -260,7 +260,7 @@ public class BandEvaluationProcessorTests
         await processor.ProcessStoreAsync(StoreId, now);
 
         Assert.Equal(2, mp.UpdateCalls);
-        Assert.Contains(TimeSpan.FromMilliseconds(500), time.Delays); // 500 * attempt^2 for attempt 1
+        Assert.Contains(TimeSpan.FromMilliseconds(500), time.Delays);
         var exhausted = Assert.Single(events, e => e.Reason == StoreSubscriptionEvent.Reasons.MpAmountReconcileExhausted);
         Assert.Contains("cause=upstream_exhausted", exhausted.PayloadDigest, StringComparison.Ordinal);
     }
@@ -269,8 +269,8 @@ public class BandEvaluationProcessorTests
     public async Task B4Clamp_EmitsOnlyOnEntry_NotWhenArtWindowRollsWhileStillB4()
     {
         var fx = CreateFixture(daysCovered: 90);
-        // Override path resolves ART windows from asOfUtc, so +1 day rolls Period/Window
-        // and RecordVolumeSnapshot returns a volumeEvt even though SuggestedPlanId stays B4.
+
+
         fx.Processor.SetTestVolumeOverrideArs(50_000_000m);
 
         await fx.Processor.ProcessStoreAsync(StoreId, fx.Now);
@@ -298,7 +298,7 @@ public class BandEvaluationProcessorTests
         Assert.Equal(1, fx.Events.Count(e => e.Reason == StoreSubscriptionEvent.Reasons.BandEnterpriseThreshold));
 
         fx.Events.Clear();
-        // B3 range (15_000_001 .. 40_000_001): leaving B4 must clear SuggestedPlanId.
+
         fx.Processor.SetTestVolumeOverrideArs(20_000_000m);
         await fx.Processor.ProcessStoreAsync(StoreId, fx.Now.AddDays(1));
         Assert.Equal(SubscriptionPlan.SeedIds.B3, fx.Sub.SuggestedPlanId);
@@ -333,8 +333,8 @@ public class BandEvaluationProcessorTests
         var fx = CreateFixture(maxAttempts: 3);
         fx.Mp.SetAmount(fx.PreId, 1m);
         using var cts = new CancellationTokenSource();
-        // Cancel on the PUT, then throw a NON-cancel fault. The catch-all must not
-        // persist MpAmountReconcileExhausted when the caller token is already cancelled.
+
+
         fx.Mp.OnUpdate = () => cts.Cancel();
         fx.Mp.NextFault = new InvalidOperationException("db-after-put");
 
@@ -411,7 +411,7 @@ public class BandEvaluationProcessorTests
     }
 
 
-    /// <summary>Completes Task.Delay immediately so reconcile backoff does not hang under FakeTimeProvider.</summary>
+
     private sealed class ImmediateDelayTimeProvider : TimeProvider
     {
         private readonly DateTimeOffset _utcNow;
@@ -430,7 +430,7 @@ public class BandEvaluationProcessorTests
         }
     }
 
-    /// <summary>Records Delay due-times while completing them immediately (Architect H4).</summary>
+
     private sealed class RecordingTimeProvider : TimeProvider
     {
         private readonly DateTimeOffset _utcNow;

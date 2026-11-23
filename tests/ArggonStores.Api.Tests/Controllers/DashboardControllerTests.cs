@@ -107,12 +107,12 @@ public class DashboardControllerTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task GetStats_WithStoreTimezone_TurnoverWindowStartsAtStoreLocalMidnight()
     {
-        // With the store timezone configured (America/Argentina/Buenos_Aires,
-        // fixed UTC-3) the current turnover window starts at the local
-        // midnight 30 local days ago. A sale seeded at exactly that boundary
-        // instant counts toward the current window; one second earlier it
-        // belongs to the previous window and must not leak in — the window is
-        // day-aligned instead of a rolling fractional UTC instant.
+
+
+
+
+
+
         _serviceBehavior.Throw = false;
 
         var timezone = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
@@ -152,8 +152,8 @@ public class DashboardControllerTests : IClassFixture<PostgreSqlDatabaseFixture<
         var result = JsonSerializer.Deserialize<DashboardStatsResponse>(content, JsonOptions);
 
         Assert.NotNull(result);
-        // Exactly the boundary sale's 1 unit counts (inventory average 5):
-        // the previous-window sale one second earlier does not leak in.
+
+
         Assert.Equal(0.2m, result.TurnoverRate);
     }
 

@@ -3,18 +3,18 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// The in-flight guard on the storefront checkout confirm button
-/// (bug-checkout-double-submit-guard; requirement "A single confirmation creates a
-/// single order" in <c>spec-customer-checkout-042</c>): while an order submission is
-/// awaiting the round-trip the confirm control is disabled and a second invocation is
-/// a no-op, so a double-click (or a repeated Enter) can never fire a second order POST
-/// against a cart the first POST already consumed (bug-issue-58). The guard must also
-/// release on every exit — otherwise a stuck disabled button is its own bug.
-/// Determinism (spec test-suite-determinism-129): the in-flight POST is gated by a
-/// <see cref="TaskCompletionSource{TResult}"/> and observed through
-/// <c>WaitForState</c>/<c>WaitForAssertion</c> — no sleeps, no polling.
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
+
 public class StorefrontCheckoutSubmitGuardTest : BunitContext
 {
     private const string ConfirmSelector = "[data-testid='checkout-confirm']";
@@ -40,7 +40,7 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
             .Setup(s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PaymentPreferenceResponse { InitPoint = "https://pay.test/init" });
 
-        // Both store capabilities enabled — the guard is independent of them.
+
         _marketplaceClient
             .Setup(c => c.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResult<PublicStoreDto>.FromCache(new PublicStoreDto
@@ -67,14 +67,14 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
     private static EcommerceOrderDto NewOrder() =>
         new() { Id = Guid.NewGuid(), OrderToken = "tok", PaymentStatus = "pending" };
 
-    /// <summary>Order POSTs actually issued so far (Moq keeps them per mock instance).</summary>
+
     private int OrderPosts =>
         _storefrontService.Invocations.Count(i => i.Method.Name == nameof(IStorefrontService.CreateOrderAsync));
 
     private bool ConfirmIsDisabled(IRenderedComponent<StorefrontCheckout> cut) =>
         cut.Find(ConfirmSelector).HasAttribute("disabled");
 
-    /// <summary>Pickup checkout (no shipping fields) so a single submit posts the order.</summary>
+
     private IRenderedComponent<StorefrontCheckout> RenderPickupCheckout(Action<StorefrontCheckoutOrderCreated>? onOrderCreated = null)
     {
         var cut = Render<StorefrontCheckout>(p =>
@@ -94,7 +94,7 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
     [Fact]
     public void Confirm_IsDisabled_WhileTheOrderSubmissionIsInFlight_AndReEnabledAfterwards()
     {
-        // Gate the in-flight POST: the submission parks here until the gate opens.
+
         var gate = new TaskCompletionSource<EcommerceOrderDto>();
         _storefrontService
             .Setup(s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
@@ -110,7 +110,7 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
 
         gate.SetResult(NewOrder());
 
-        // Success exit: the guard releases, so the control accepts input again.
+
         cut.WaitForAssertion(() => Assert.NotNull(raised));
         cut.WaitForAssertion(() => Assert.False(ConfirmIsDisabled(cut)));
         Assert.Equal(1, OrderPosts);
@@ -131,11 +131,11 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
         cut.WaitForState(() => OrderPosts == 1);
         cut.WaitForAssertion(() => Assert.True(ConfirmIsDisabled(cut)));
 
-        // The shopper's second click (or second Enter) on the same gesture.
+
         cut.Find(ConfirmSelector).Click();
 
-        // A real submission reaches the cart sync and the order POST before its first
-        // await, so these counts are meaningful the moment the click returns — no wait.
+
+
         Assert.Equal(1, OrderPosts);
         _cartState.Verify(c => c.SyncCartWithServer(), Times.Once);
 
@@ -143,7 +143,7 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.NotNull(raised));
         Assert.Equal(1, OrderPosts);
-        // bug-issue-58: the single order consumed the cart exactly once.
+
         _cartState.Verify(c => c.ClearCartAfterOrder(), Times.Once);
     }
 
@@ -157,7 +157,7 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
             p.Add(c => c.OnOrderCreated, e => { raised = e; return Task.CompletedTask; });
         });
 
-        // No prefill: the inline-validation exit fires before any POST.
+
         cut.Find(ConfirmSelector).Click();
 
         cut.WaitForAssertion(() => Assert.False(ConfirmIsDisabled(cut)));
@@ -190,7 +190,7 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
             "Error al crear la orden",
             cut.Find("[data-testid='checkout-form']").TextContent));
 
-        // Retry: the released guard lets the shopper's second attempt through.
+
         SetupOrderAccepted();
         cut.Find(ConfirmSelector).Click();
 

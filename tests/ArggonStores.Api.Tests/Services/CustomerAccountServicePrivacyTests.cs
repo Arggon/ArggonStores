@@ -11,10 +11,10 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// #742 — shopper data-subject rights (Ley 25.326 arts. 14-16): JSON export and
-/// self-service account deletion (anonymization, active-order guard, session revocation).
-/// </summary>
+
+
+
+
 public class CustomerAccountServicePrivacyTests
 {
     private readonly Mock<ICustomerRepository> _customers = new();

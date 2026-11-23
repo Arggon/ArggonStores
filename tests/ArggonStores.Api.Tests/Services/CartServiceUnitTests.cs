@@ -80,7 +80,7 @@ public class CartServiceUnitTests
             .ReturnsAsync(prices);
     }
 
-    // ── UpsertCartAsync: totals & item math ──────────────────────────
+
 
     [Fact]
     public async Task UpsertCart_NewCart_ComputesTotalsAndReturnsCreated()
@@ -159,7 +159,7 @@ public class CartServiceUnitTests
         Assert.True(upsert.Created);
         Assert.NotNull(upsert.Cart);
         Assert.Equal(2, upsert.Cart.Items.Count);
-        // Milk: 2 * 10 = 20 + 21% = 24.20 ; Bread: 4 * 3.50 = 14 + 21% = 16.94
+
         Assert.Equal(34m, upsert.Cart.SubTotal);
         Assert.Equal(7.14m, upsert.Cart.TaxTotal);
         Assert.Equal(41.14m, upsert.Cart.Total);
@@ -218,7 +218,7 @@ public class CartServiceUnitTests
         Assert.Equal(80m, result.Value.Cart.SubTotal);
     }
 
-    // ── UpsertCartAsync: validation failures ─────────────────────────
+
 
     [Fact]
     public async Task UpsertCart_EmptyItems_ReturnsValidationError()
@@ -237,7 +237,7 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_AtLineCap_IsAccepted()
     {
-        // issue #47: exactly MaxLinesPerUpsert distinct purchasable lines is allowed.
+
         var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out var unitOfWork);
 
         var productIds = Enumerable.Range(0, CartService.MaxLinesPerUpsert)
@@ -264,8 +264,8 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_OverLineCap_ReturnsCodedValidationErrorBeforeLookups()
     {
-        // issue #47: cap+1 lines is rejected with the structured code; the rejection
-        // happens before any repository access (availability lookups must not run).
+
+
         var service = CreateService(out _, out var inventoryRepo, out _, out _, out _);
 
         var request = new CreateOrUpdateCartRequest
@@ -336,8 +336,8 @@ public class CartServiceUnitTests
         Assert.Equal("Insufficient stock for Milk.", result.FirstError.Description);
         Assert.Equal(CartErrorCodes.InsufficientStock, result.FirstError.Code);
         Assert.Equal(ProductId, Assert.IsType<Guid>(result.FirstError.Metadata![CartSyncErrorMetadata.ProductId]));
-        // task-issue-32: availableQuantity is the adjust-to value min(available, requested);
-        // the rejection fires only when available < requested, so here min(5, 6) = 5.
+
+
         Assert.Equal(5m, Assert.IsType<decimal>(result.FirstError.Metadata![CartSyncErrorMetadata.AvailableQuantity]));
         Assert.Equal(6m, Assert.IsType<decimal>(result.FirstError.Metadata![CartSyncErrorMetadata.RequestedQuantity]));
     }
@@ -345,10 +345,10 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_InsufficientStock_ReportsAdjustToQuantityAsMinOfAvailableAndRequested()
     {
-        // task-issue-32: the metadata reports the ADJUST-TO value min(available, requested),
-        // not a raw live-stock readout — the anonymous endpoint must not publish exact stock
-        // beyond what the caller's own request implies. With stock 3 and requested 5 the
-        // rejection reports 3 (min(3, 5)), never a figure above the requested quantity.
+
+
+
+
         var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId);
@@ -376,8 +376,8 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_InsufficientStock_WeightProduct_ReportsAdjustToQuantity()
     {
-        // task-issue-32: the min applies to weight products the same way — requested
-        // 2.5 kg against 1.3 kg in stock adjusts to 1.3.
+
+
         var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId, unitType: global::ArggonStores.Domain.Enums.UnitType.Weight, name: "Bananas");
@@ -402,8 +402,8 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_StockSuffices_IsAccepted()
     {
-        // task-issue-32: when available stock covers the request (10 ≥ 2) no rejection —
-        // and therefore no availableQuantity disclosure — exists at all.
+
+
         var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId);
@@ -427,8 +427,8 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_QuantityExactlyAtStock_IsAccepted()
     {
-        // task-issue-32 boundary: the rejection condition is strict (available < requested),
-        // so a request exactly equal to stock is accepted, not rejected.
+
+
         var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId);
@@ -452,7 +452,7 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_QuantityAtCap_IsAccepted()
     {
-        // issue #46: the cap must not block a (large but) legitimate cart line.
+
         var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId);
@@ -476,9 +476,9 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_QuantityOverCap_ReturnsCodedValidationErrorBeforeStockCheck()
     {
-        // issue #46: stock alone no longer bounds Quantity — an over-cap line is
-        // rejected with a structured code even when stock would also be insufficient,
-        // so the reported reason is the cap, not availability.
+
+
+
         var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId);
@@ -521,8 +521,8 @@ public class CartServiceUnitTests
 
         var result = await service.UpsertCartAsync(request, StoreId);
 
-        // bug-issue-58: an unpriced product is unpurchasable (the storefront never
-        // lists it). A cart consisting solely of unpurchasable lines is still rejected.
+
+
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
         Assert.Equal("One or more products are unavailable.", result.FirstError.Description);
@@ -531,8 +531,8 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_MixedPurchasableAndUnpurchasableLines_DropsUnpurchasableOnly()
     {
-        // bug-issue-58: a stale line for a product that is no longer purchasable in
-        // the store must not block persistence of the rest of the guest cart.
+
+
         var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var purchasable = BuildProduct(ProductId, taxRate: 0.08m);
@@ -584,7 +584,7 @@ public class CartServiceUnitTests
         Assert.Equal("One or more products are unavailable.", result.FirstError.Description);
     }
 
-    // ── UpsertCartAsync: quantity scale validation ───────────────────
+
 
     [Fact]
     public async Task UpsertCart_UnitProductFractionalQuantity_ReturnsValidationError()
@@ -692,7 +692,7 @@ public class CartServiceUnitTests
         cartRepo.Verify(r => r.AddAsync(It.IsAny<EcommerceCart>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // ── UpsertCartAsync: update path & multi-tenant scoping ──────────
+
 
     [Fact]
     public async Task UpsertCart_UpdatePath_CartNotFound_ReturnsNotFound()
@@ -867,7 +867,7 @@ public class CartServiceUnitTests
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // ── Unit type population on cart response ────────────────────────
+
 
     [Fact]
     public async Task UpsertCart_Response_PopulatesUnitTypeFromProduct()
@@ -941,9 +941,9 @@ public class CartServiceUnitTests
             .Setup(r => r.GetWithItemsAsync(cart.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(cart);
 
-        // The store-scoped lookup is the only unit-type source on the read path:
-        // a product sold by another store (or by no store) yields no entry, so the
-        // line must NOT inherit that other store's unit type.
+
+
+
         Guid? requestedStoreId = null;
         productRepo
             .Setup(r => r.GetUnitTypesByProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
@@ -972,15 +972,15 @@ public class CartServiceUnitTests
         cartRepo
             .Setup(r => r.GetWithItemsAsync(cart.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(cart);
-        // Deleted product: the store-scoped lookup returns nothing for it.
+
         productRepo
             .Setup(r => r.GetUnitTypesByProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
 
         var result = await service.GetCartByIdAsync(cart.Id, StoreId);
 
-        // Documented contract (EcommerceCartItemDto.UnitType): the line survives
-        // with persisted totals and a display-only "Unit" fallback.
+
+
         Assert.NotNull(result);
         var item = Assert.Single(result.Items);
         Assert.Equal(ArggonStores.Shared.Cart.CartItem.UnitTypeUnit, item.UnitType);
@@ -988,7 +988,7 @@ public class CartServiceUnitTests
         Assert.Equal(18.15m, item.LineTotal);
     }
 
-    // ── GetCartByIdAsync & DeleteCartAsync ───────────────────────────
+
 
     [Fact]
     public async Task GetCartById_CartFromAnotherStore_ReturnsNull()
@@ -1065,11 +1065,11 @@ public class CartServiceUnitTests
         cartRepo.Verify(r => r.Remove(cart), Times.Once);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
-    // ── Tax kill-switch on stale carts (bug-taxes-flag-stale-cart-order) ──
+
 
     private static EcommerceCart BuildTaxedCart()
     {
-        // Persisted while taxes were ON: 2 x 4850 = 9700 net + 2037 IVA = 11737.
+
         var cart = new EcommerceCart(Guid.NewGuid(), StoreId, DateTime.UtcNow, "jane@example.com", 9700m, 2037m, 11737m);
         cart.Items =
         [

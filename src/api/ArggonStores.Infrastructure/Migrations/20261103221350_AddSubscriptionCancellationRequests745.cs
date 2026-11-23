@@ -5,15 +5,15 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <inheritdoc />
-    /// <summary>
-    /// #745: append-only request-log + acuse for botón de baja / arrepentimiento.
-    /// After #974 HardenPlatformSubscriptionInvoice974Review. arggon_app SELECT+INSERT only
-    /// (mirror StoreSubscriptionEvents); composite FK pins StoreId to StoreSubscriptions.
-    /// </summary>
+
+
+
+
+
+
     public partial class AddSubscriptionCancellationRequests745 : Migration
     {
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -88,7 +88,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
+
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");

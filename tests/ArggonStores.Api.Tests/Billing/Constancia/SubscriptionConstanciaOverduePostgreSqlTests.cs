@@ -11,11 +11,11 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Billing.Constancia;
 
-/// <summary>
-/// Reviewer #1175 M1: real Postgres coverage for the platform overdue keyset
-/// (<see cref="SubscriptionConstanciaRepository.ListOverduePendingAsync"/>) and
-/// per-store alert write under <c>RunAs(storeId)</c>.
-/// </summary>
+
+
+
+
+
 public class SubscriptionConstanciaOverduePostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<SubscriptionConstanciaOverduePostgreSqlTests>>
 {
@@ -83,7 +83,7 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
             seed.SubscriptionConstancias.AddRange(overdueA, overdueBAlerted, notDueC);
             await seed.SaveChangesAsync();
 
-            // (b) prior overdue event for B — ProviderReference = TramiteId.
+
             seed.StoreSubscriptionEvents.Add(StoreSubscriptionEvent.Create(
                 storeB,
                 subB.Id,
@@ -101,7 +101,7 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
         var subRepo = new StoreSubscriptionRepository(ctx);
         var uow = new UnitOfWork(ctx);
 
-        // (a)(b)(c): platform list sees only store A's overdue row.
+
         List<SubscriptionConstancia> listed;
         using (tenant.RunAsPlatform(ConstanciaOverdueTracker.PlatformSweepReason))
         {
@@ -114,7 +114,7 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
         Assert.DoesNotContain(listed, r => r.Id == overdueBAlerted.Id);
         Assert.DoesNotContain(listed, r => r.Id == notDueC.Id);
 
-        // (d): sweep writes the overdue event under store A only.
+
         var deliveryRepo = new SubscriptionConstanciaDeliveryRepository(ctx);
         var tracker = new ConstanciaOverdueTracker(
             Options.Create(new BillingOptions { SubscriptionsEnabled = true }),
@@ -150,7 +150,7 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
             var eventsB = await ctx.StoreSubscriptionEvents.AsNoTracking()
                 .Where(e => e.StoreId == storeB && e.Reason == StoreSubscriptionEvent.Reasons.ConstanciaOverdue72h)
                 .ToListAsync();
-            Assert.Single(eventsB); // the pre-seeded one only
+            Assert.Single(eventsB);
         }
 
         using (tenant.RunAs(storeC, "assert-event-c"))
@@ -160,7 +160,7 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
                 .ToListAsync());
         }
 
-        // Second sweep is a no-op (idempotent).
+
         using (tenant.RunAsPlatform(ConstanciaOverdueTracker.PlatformSweepReason))
         {
             Assert.Equal(0, await tracker.SweepAsync());
@@ -272,7 +272,7 @@ public class SubscriptionConstanciaOverduePostgreSqlTests
             seed.SubscriptionConstancias.Add(row);
             await seed.SaveChangesAsync();
 
-            // Legal 1: Delivered acuse must NOT satisfy the 72h Constancia sweep.
+
             seed.SubscriptionConstanciaDeliveries.Add(SubscriptionConstanciaDelivery.Create(
                 row.Id, storeId, SubscriptionConstanciaDelivery.ChannelEmail,
                 SubscriptionConstanciaDelivery.OutcomeDelivered, now.AddHours(-1),

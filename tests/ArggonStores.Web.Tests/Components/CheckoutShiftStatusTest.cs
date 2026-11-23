@@ -7,11 +7,11 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// bUnit tests for <see cref="CheckoutShiftStatus"/>: the component
-/// self-injects IDateTimeZoneService and renders the read-only open-shift
-/// header with the opened-at time converted/formatted to the store display zone.
-/// </summary>
+
+
+
+
+
 public class CheckoutShiftStatusTest : BunitContext
 {
     private static readonly TimeZoneInfo BuenosAires =
@@ -54,7 +54,7 @@ public class CheckoutShiftStatusTest : BunitContext
             .Add(c => c.IsLoading, false));
 
         cut.WaitForAssertion(() => Assert.Contains("Turno abierto", cut.Markup));
-        // 03:00 UTC → 00:00 in Buenos Aires (same as the page rendered before extraction).
+
         Assert.Contains("00:00", cut.Markup);
         Assert.DoesNotContain("03:00", cut.Markup);
         Assert.Contains("Esperado: $1.500,50", cut.Markup);

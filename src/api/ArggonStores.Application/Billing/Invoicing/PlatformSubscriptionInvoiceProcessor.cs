@@ -8,29 +8,29 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing.Invoicing;
 
-/// <summary>
-/// #974 Slice 2b worker handler.
-/// <para>
-/// Manual mode (<see cref="PlatformIssuingMode.ManualComprobantesEnLinea"/>): create the
-/// <c>PendingManual</c> invoice from the claimed hook and stop — no gateway call; ops issues in
-/// Comprobantes en línea and the admin record-CAE path marks the invoice Authorized / hook Issued.
-/// </para>
-/// <para>
-/// Automated mode (<see cref="PlatformIssuingMode.AutomatedRece"/>): allocate the ARCA number,
-/// persist <c>Requesting</c> before the call (design-974 §5.1 step 4), then drive the
-/// <see cref="IPlatformSubscriptionInvoicingGateway"/> adapter (fakes until #2d lands). Timeouts
-/// are bounded so a slow ARCA never becomes an unbounded worker stall; the charge/access path
-/// never calls this code (design-974 §3).
-/// </para>
-/// <para>
-/// <b>Security P3 / threat P5:</b> <see cref="PlatformCaeRequest.ImpTotal"/> and every amount in
-/// the invoice come from the claimed hook row only. This handler intentionally has no
-/// client/request DTO on its input surface.
-/// </para>
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscriptionInvoiceProcessor
 {
-    /// <summary>Controlled hook error codes (persisted in <c>SubscriptionInvoiceHooks.LastErrorCode</c>).</summary>
+
     public const string ErrorIssuerNotConfigured = "ISSUER_NOT_CONFIGURED";
     public const string ErrorReceiverCuitMissing = "RECEIVER_CUIT_MISSING";
     public const string ErrorChargeNotFound = "CHARGE_NOT_FOUND";
@@ -60,10 +60,10 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         IOptions<BillingOptions> options,
         TimeProvider timeProvider,
         ILogger<PlatformSubscriptionInvoiceProcessor> logger,
-        // Optional so manual (Comprobantes en línea) mode can run before the ARCA adapter (#2d)
-        // lands; automated mode fails closed without it.
+
+
         IPlatformSubscriptionInvoicingGateway? gateway = null,
-        // Optional until DI registers fakes / real PDF pipeline (task-974-pdf-qr-persistence).
+
         IPlatformInvoicePdfRenderer? pdfRenderer = null,
         IPlatformInvoicePdfBlobStore? pdfBlobStore = null)
     {
@@ -88,9 +88,9 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         var existing = await _store.FindByHookIdAsync(claim.HookId, cancellationToken);
         if (existing is not null)
         {
-            // A crash between "invoice authorized" and "hook marked Issued" leaves this
-            // convergence path; any other existing invoice is owned by the manual/reconcile
-            // worker, so do not touch it (and never issue a second comprobante).
+
+
+
             if (existing.Status == PlatformSubscriptionInvoiceStatus.Authorized)
             {
                 await _outbox.MarkIssuedAsync(claim.HookId, existing.Id, cancellationToken);
@@ -104,7 +104,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
             return PlatformInvoicingProcessOutcome.Ignored;
         }
 
-        // Security P3: the claim is the only amount source (server-side band fee snapshot).
+
         if (!IsValidArsAmount(claim.AmountArs))
         {
             return await FailAsync(claim, ErrorAmountInvalid, cancellationToken);
@@ -138,8 +138,8 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         var receiver = context.Receiver;
         if (receiver is null || receiver.CondicionIvaReceptorId <= 0)
         {
-            // Receiver docs + CondicionIVAReceptorId are required before any Factura C, in manual
-            // and automated mode (task-974-receptor-doc-required, fail-closed).
+
+
             _logger.LogWarning(
                 "Store {StoreId} has no complete receptor profile (CUIT/DNI + IVA condition); hook {HookId} fails closed",
                 claim.StoreId,
@@ -244,11 +244,11 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
     {
         var cbteTipo = issuer.DefaultCbteTipo;
         var ptoVta = issuer.ActivePointOfSale;
-        // C1/C2/C3: ART business date, official window, and AFIP error 10016 (max with last
-        // authorized date for this PtoVta/CbteTipo from our invoices). Park with no ARCA call
-        // when the resolved date is outside the window. An audited #1266 ops re-date replaces the
-        // CreatedAt-derived ART date as the basis; the worker re-checks the window before claiming,
-        // so this is a second, independent gate.
+
+
+
+
+
         var basisDate = claim.InvoiceDateOverride ?? PlatformCbteFchWindow.ToIssueDate(claim.CreatedAtUtc);
         var lastAuthorizedDate = await _store.GetLastAuthorizedCbteFchAsync(
             issuer.Id, issuer.Environment.ToString(), ptoVta, cbteTipo, cancellationToken);
@@ -310,14 +310,14 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
             now,
             PlatformSubscriptionInvoiceStatus.PendingManual);
 
-        // Persist the reserved number BEFORE the ARCA call (design-974 §5.1 step 4) so a crash
-        // or timeout can be reconciled against the same number instead of allocating a new one.
+
+
         invoice.SnapshotReceptorConditionId(receiver.CondicionIvaReceptorId);
         invoice.AssignNumber(cbteTipo, ptoVta, cbteNro, now);
 
         if (!await _store.TryAddAsync(invoice, cancellationToken))
         {
-            // Concurrent worker / reused reserved number: do not call ARCA; retry re-reads last + 1.
+
             _logger.LogInformation(
                 "Invoice outbox hook {HookId} could not reserve cbteNro {CbteNro} on {PtoVta}/{CbteTipo}; another worker won",
                 claim.HookId,
@@ -333,7 +333,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
             CbteTipo: cbteTipo,
             CbteNro: cbteNro,
             CbteFch: cbteFch,
-            // Security P3: amount from the claimed hook row only (never a client body).
+
             ImpTotal: claim.AmountArs,
             Currency: PlatformFacturaCMoney.ArsCurrencyCode,
             Concepto: PlatformFacturaCMoney.ConceptoServicios,
@@ -352,7 +352,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            // Transport timeout: ARCA may have accepted the number — Unknown, never retry blind.
+
             result = new PlatformCaeRequestResult(
                 PlatformCaeOutcome.Unknown, null, null, "TIMEOUT", "gateway timeout");
         }
@@ -370,13 +370,13 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         switch (result.Outcome)
         {
             case PlatformCaeOutcome.Authorized:
-                // Security #1256: CAE only from hardened typed FECAE parse (DTD prohibit). Gateway
-                // typed fields alone are not enough; DOCTYPE/mismatch → Unknown for reconcile.
+
+
                 return await PersistAuthorizedAsync(
                     claim, issuer, receiver, invoice, request, result, now, cancellationToken);
 
             case PlatformCaeOutcome.Rejected:
-                // The DB release trigger requires the attempt audit row in the same transaction.
+
                 await _store.MarkRejectedAsync(
                     invoice.Id,
                     BuildAttempt(claim, invoice, cbteNro,
@@ -405,7 +405,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         DateTime now,
         CancellationToken cancellationToken)
     {
-        // 1) Hardened typed parse of the response XML (DTD prohibit; no regex).
+
         var parse = ArcaFecaeAuthorizedParser.TryParse(result.ResponseXml);
         if (parse.Failure is ArcaFecaeAuthorizedParser.FailureKind.UntrustedParse
             or ArcaFecaeAuthorizedParser.FailureKind.MissingRequired
@@ -438,7 +438,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
                 unparseable: true, cancellationToken);
         }
 
-        // Cross-check the gateway's typed CAE against the parsed value; disagreement → Unknown.
+
         if (!string.IsNullOrWhiteSpace(result.Cae)
             && !string.Equals(result.Cae.Trim(), parse.Value.Cae, StringComparison.Ordinal))
         {
@@ -451,19 +451,19 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
                 unparseable: true, cancellationToken);
         }
 
-        // Validated typed fields only — never take CAE from unsanitized XML text for QR/PDF.
+
         var cae = parse.Value.Cae;
         var caeFchVto = parse.Value.CaeFchVto;
 
-        // 2) Archive sanitize: failure → null XML + Error log with the real reason (CAE still saved).
-        // The audit marker stays out of ARCA Observations (that column archives ARCA's own Observaciones).
+
+
         var reqArchive = ArcaAuthorizeXmlArchive.SanitizeForAuthorizeArchive(
             result.RequestXml, _logger, "ArcaRequestXml", invoice.Id);
         var respArchive = ArcaAuthorizeXmlArchive.SanitizeForAuthorizeArchive(
             result.ResponseXml, _logger, "ArcaResponseXml", invoice.Id);
         var observations = result.Observations;
 
-        // 3) QR/PDF from validated stored fields (typed CAE + request/receiver), never from XML.
+
         var (qrJson, qrUrl) = TryBuildQr(issuer, receiver, request, cae);
         var pdfBlobUri = await TryRenderAndStorePdfAsync(
             issuer,
@@ -500,10 +500,10 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         return PlatformInvoicingProcessOutcome.Issued;
     }
 
-    /// <summary>
-    /// Builds the PDF from authorized fields (RG 1415 / RG 4892) and stores the blob.
-    /// Never fails the authorize path — CAE/QR/XML still persist if rendering fails.
-    /// </summary>
+
+
+
+
     private async Task<string?> TryRenderAndStorePdfAsync(
         PlatformFiscalIssuerSnapshot issuer,
         PlatformInvoiceReceiver receiver,
@@ -570,8 +570,8 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
     {
         var note = string.IsNullOrWhiteSpace(observations) ? resultCode : observations;
         await _store.MarkUnknownAsync(invoice.Id, note, cancellationToken);
-        // Hook outcome first: a failed audit insert must not leave the hook Pending forever
-        // (invoice Unknown already parks it out of the claim query).
+
+
         await _outbox.MarkFailedAsync(claim.HookId, ErrorArcaUnknown, cancellationToken);
         await TryAddAttemptAsync(
             claim,
@@ -627,7 +627,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         }
         catch (DomainValidationException ex)
         {
-            // Audit best-effort for the non-releasing Unknown path; never lose the transition.
+
             _logger.LogError(ex, "Invoice outbox: could not build attempt audit for hook {HookId}", claim.HookId);
         }
     }
@@ -652,7 +652,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
             errorCode,
             claim.LeaseUntilUtc,
             cancellationToken);
-        // CAS miss: another worker already issued, failed, re-leased, or parked this hook.
+
         return parked
             ? PlatformInvoicingProcessOutcome.ParkedForReview
             : PlatformInvoicingProcessOutcome.Ignored;
@@ -673,7 +673,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         }
         catch (Exception ex)
         {
-            // Never lose an authorized CAE over the QR rendering; PDF/QR re-render is #2e.
+
             _logger.LogError(
                 ex,
                 "Invoice outbox: QR build failed for cbteNro {CbteNro}; persisting CAE without QR",

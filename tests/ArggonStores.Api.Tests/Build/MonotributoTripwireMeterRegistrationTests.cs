@@ -3,7 +3,7 @@ using ArggonStores.Shared.Billing;
 
 namespace ArggonStores.Tests.Build;
 
-/// <summary>#1273: tripwire skip/alert counters are exported only if ServiceDefaults registers the shared meter name.</summary>
+
 public class MonotributoTripwireMeterRegistrationTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(

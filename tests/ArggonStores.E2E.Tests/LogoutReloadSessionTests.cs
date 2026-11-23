@@ -3,14 +3,14 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-/// <summary>
-/// bug-logout-reload-session: "Cerrar sesión" must survive a reload. The customer
-/// session lives in an HttpOnly refresh cookie, so a sign-out that only drops the
-/// in-memory access token is undone by the next hard load. Staff sessions live in
-/// localStorage and already go through <c>AuthState.Logout</c>, which revokes the
-/// refresh head and removes it; the manager case pins that path so a shared-logout
-/// change cannot regress it.
-/// </summary>
+
+
+
+
+
+
+
+
 [Trait("Category", "E2E")]
 public sealed class LogoutReloadSessionTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -31,16 +31,16 @@ public sealed class LogoutReloadSessionTests(E2EAppHostFixture fixture) : Playwr
             new() { Timeout = timeout });
         await Page.GetByTestId("header-sign-out").ClickAsync();
         var logoutResponse = await loggedOut;
-        // Status only: the body is gone once the click's render replaces the document
-        // resource Playwright associated with the response.
+
+
         Assert.True(
             logoutResponse.Ok,
             $"POST /api/account/logout failed with status {logoutResponse.Status}");
 
         await Expect(Page.GetByTestId("header-sign-out")).ToHaveCountAsync(0, new() { Timeout = timeout });
 
-        // Hard load of the same protected page. The refresh cookie and the session
-        // hint must be gone, so the gate renders the sign-in panel instead of the profile.
+
+
         await Page.ReloadAsync();
         await WaitForBlazorInteractiveAsync();
 
@@ -52,8 +52,8 @@ public sealed class LogoutReloadSessionTests(E2EAppHostFixture fixture) : Playwr
     [Fact]
     public async Task Manager_Logout_ThenReload_ProtectedPageRedirectsToLogin()
     {
-        // Seeded admin is a Manager (E2EAppHostFixture seed-default-role). POS and
-        // manager layouts both call AuthState.Logout; this covers that shared path.
+
+
         await ConfigureApiBaseUrlAsync();
         var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
 

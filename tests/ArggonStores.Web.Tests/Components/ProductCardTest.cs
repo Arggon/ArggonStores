@@ -2,11 +2,11 @@ using ArggonStores.Web.Components;
 
 namespace ArggonStores.Web.Tests.Components;
 
-// Migrated from the deleted zombie StorefrontCatalog tests (OpenSpec
-// fix-storefront-product-card-price-button, tasks 3.1-3.2): the card no longer touches
-// the cart — it asserts the EventCallback contract instead. Cart flows (AddItem/ClearCart,
-// including server-delete semantics) are covered by StorefrontCartStateTest and the
-// storefront page tests.
+
+
+
+
+
 public class ProductCardTest : BunitContext
 {
     private StorefrontProductDto Product(string name, decimal price, string unitType, bool inStock = true) => new()
@@ -88,7 +88,7 @@ public class ProductCardTest : BunitContext
     [Fact]
     public void StockLine_ShowsRealRemainingUnits_InsteadOfDisponiblePlaceholder()
     {
-        // task-storefront-stock-reservation: no description used to render "Disponible".
+
         var product = Product("Pan", 4.9m, "Unit") with { AvailableStock = 3 };
 
         var cut = Render<ProductCard>(p => p.Add(c => c.Product, product).Add(c => c.OnAddToCart, _ => { }));
@@ -121,8 +121,8 @@ public class ProductCardTest : BunitContext
     [Fact]
     public void PriceLabel_WithTaxesEnabled_ShowsFinalPriceIncludingIva()
     {
-        // Reported case (bug-storefront-prices-exclude-iva): net $4.850 at 21% IVA was
-        // shown as $4.850 on the card but charged $5.868,50 in the cart.
+
+
         var product = Product("Yerba", 4850m, "Unit");
 
         var cut = Render<ProductCard>(p => p
@@ -177,9 +177,9 @@ public class ProductCardTest : BunitContext
         Assert.Empty(cut.FindAll($"button[data-testid='storefront-add-{product.Id}']"));
     }
 
-    // Card navigation (task-issue-20, opción B de #297): with Href the article is
-    // wrapped in a real anchor (link semantics, middle-click free); the add button
-    // stays inside a stopPropagation wrapper so "Agregar" does not follow the link.
+
+
+
     [Fact]
     public void WithHref_WrapsCardInAnchor_PointingAtDetailRoute()
     {
@@ -224,10 +224,10 @@ public class ProductCardTest : BunitContext
         Assert.Same(product, received);
     }
 
-    // ── Primary image (spec-product-images-147) ──────────────────────────────
-    // The card shows the product's primary (first) image in a full-width 4:3 media
-    // area; a product without images keeps the ProductEmoji placeholder in the same
-    // block so the listing grid stays uniform.
+
+
+
+
 
     [Fact]
     public void WithImages_RendersPrimaryImage_InAFullWidthMediaArea()
@@ -250,7 +250,7 @@ public class ProductCardTest : BunitContext
         Assert.Contains("h-full", image.ClassName);
         Assert.Contains("w-full", image.ClassName);
         Assert.Contains("object-cover", image.ClassName);
-        // The emoji placeholder is exclusive to products without images.
+
         Assert.DoesNotContain(ProductEmoji.GetEmoji(product.Name, product.CategoryName), cut.Markup);
     }
 
@@ -261,7 +261,7 @@ public class ProductCardTest : BunitContext
 
         var cut = Render<ProductCard>(p => p.Add(c => c.Product, product).Add(c => c.OnAddToCart, _ => { }));
 
-        // The same media block renders so image-less cards keep the grid uniform.
+
         var media = cut.Find($"[data-testid='storefront-product-media-{product.Id}']");
         Assert.Contains(ProductEmoji.GetEmoji(product.Name, product.CategoryName), media.TextContent);
         Assert.Empty(cut.FindAll($"img[data-testid='storefront-product-image-{product.Id}']"));

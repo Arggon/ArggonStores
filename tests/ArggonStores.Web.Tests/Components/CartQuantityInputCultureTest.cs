@@ -8,18 +8,18 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// Regression coverage for bug-cart-quantity-culture-parse: the cart-line quantity input is
-/// an HTML number input whose DOM value is always canonical — "." as the decimal separator,
-/// no thousands separators — whatever the browser/cashier locale. Committing a typed value
-/// must therefore be culture-independent (a typed "2.5" must never commit as 25 under es-AR),
-/// and ambiguous text must be rejected with a visible inline error instead of being
-/// reinterpreted by a locale-sensitive parse.
-/// </summary>
-/// <remarks>
-/// Mutates the process-global <see cref="CultureInfo.CurrentCulture"/>, so it joins the
-/// non-parallel <see cref="CultureSensitiveCollection"/>.
-/// </remarks>
+
+
+
+
+
+
+
+
+
+
+
+
 [Collection(nameof(CultureSensitiveCollection))]
 public class CartQuantityInputCultureTest : BunitContext
 {
@@ -41,8 +41,8 @@ public class CartQuantityInputCultureTest : BunitContext
     private static void WithCulture(string cultureName, Action body)
         => TestCultureScope.Run(cultureName, body);
 
-    // --- Parsing the canonical DOM value: "." commits the intended quantity, never a
-    // 10x/100x multiplier, under a comma-decimal locale. ---
+
+
 
     [Fact]
     public void QuantityInput_DotDecimal_UnderEsAr_CommitsIntendedValue()
@@ -89,7 +89,7 @@ public class CartQuantityInputCultureTest : BunitContext
         });
     }
 
-    // --- Ambiguous input is rejected visibly: no mutation, inline error, aria-invalid. ---
+
 
     [Theory]
     [InlineData("es-AR")]
@@ -128,7 +128,7 @@ public class CartQuantityInputCultureTest : BunitContext
     {
         var (cut, state) = RenderCart(MakePosItem(qty: 1, stock: 100m));
 
-        // Beyond decimal range: parse fails, so this is a rejection — not a clamp or wrap.
+
         cut.Find("input[type='number']").Change("1e40");
 
         state.Verify(x => x.UpdateQuantity(It.IsAny<int>(), It.IsAny<decimal>()), Times.Never);
@@ -179,8 +179,8 @@ public class CartQuantityInputCultureTest : BunitContext
         cut.Find("input[type='number']").Change("1,5");
         Assert.Single(cut.FindAll("[data-testid='cart-qty-error']"));
 
-        // The rejected line disappears (removed or cleared): a product re-added later
-        // must not inherit the stale rejection.
+
+
         await cut.InvokeAsync(() =>
         {
             tracked.Clear();
@@ -198,14 +198,14 @@ public class CartQuantityInputCultureTest : BunitContext
         cut.Find("input[type='number']").Change("1,5");
         Assert.Single(cut.FindAll("[data-testid='cart-qty-error']"));
 
-        // A committed value replaces the rejected text on the next render.
+
         cut.FindAll("button").First(b => b.TextContent.Trim() == "+").Click();
 
         Assert.Empty(cut.FindAll("[data-testid='cart-qty-error']"));
     }
 
-    // --- The rendered input value is canonical too: the browser's number-input
-    // sanitization drops a comma decimal, so displaying "1,5" would blank the field. ---
+
+
 
     [Theory]
     [InlineData("1.5", "1.5")]
@@ -236,9 +236,9 @@ public class CartQuantityInputCultureTest : BunitContext
         });
     }
 
-    // --- Bound attributes are part of the same DOM contract: Blazor renders a boxed
-    // decimal attribute with the current culture, so es-AR would emit the invalid
-    // "0,01"/"89,6" for `step`/`max` and the browser would ignore them. ---
+
+
+
 
     [Fact]
     public void QuantityInput_BoundAttributes_UnderEsAr_RenderCanonicalInvariantText()

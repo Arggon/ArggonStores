@@ -95,24 +95,24 @@ public sealed class EmailSendRecordRepository : IEmailSendRecordRepository
         int take,
         CancellationToken cancellationToken = default)
     {
-        // QA MEDIUM r5/r6 / Reviewer L-1: DISTINCT ON newest per (StoreId, baseKey) across ALL
-        // statuses, then keep only bases whose newest row is Failed and not terminal
-        // (retries-exhausted / no-email), then LIMIT. Scoping DISTINCT to Failed alone left
-        // recovered (Succeeded retry) and Unknown-newest bases crowding out live retries via
-        // their leftover Failed first attempts.
-        // #1184 blocker 8 (Data MEDIUM): bound the inner scan by the retry window. A base whose
-        // newest row predates notBeforeUtc cannot be retried by the caller either (the delivery
-        // path re-checks the window against the first attempt), so filtering before DISTINCT ON is
-        // semantics-preserving and shrinks the DISTINCT input to the window; IX_EmailSendRecords_RetryWindow
-        // (MessageType, CreatedAt DESC, Id DESC) range-seeks the window rows. The exact window/cap
-        // stays enforced on the delivery path.
+
+
+
+
+
+
+
+
+
+
+
         var since = DateTime.SpecifyKind(notBeforeUtc, DateTimeKind.Utc);
         if (take <= 0)
             return Array.Empty<EmailSendRecord>();
 
         const string noEmail = "no-email";
         const string retriesExhausted = "retries-exhausted";
-        // regexp_replace strips trailing :retry-n so base keys match AcuseEmailTemplates.BaseKey.
+
         return await _db.EmailSendRecords
             .FromSqlInterpolated($"""
                 SELECT e."Id", e."StoreId", e."IdempotencyKey", e."MessageType", e."MaskedTo",

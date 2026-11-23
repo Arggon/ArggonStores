@@ -10,11 +10,11 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Buyer withdrawal (arrepentimiento) MVP unit tests (#749): anonymous request creation
-/// with email ownership + 10-day window, idempotent active request, merchant decisions and
-/// the refund reconciliation of the public status. The Merchant executes the MP refund.
-/// </summary>
+
+
+
+
+
 public class WithdrawalServiceUnitTests
 {
     private readonly Mock<IOrderRepository> _orders = new();

@@ -5,21 +5,21 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Receptor.Arca;
 
-/// <summary>
-/// Live <see cref="IReceptorConditionSource"/> backed by
-/// <c>FEParamGetCondicionIvaReceptor(ClaseCmp="C")</c> (task-1266, Q1 option (b)).
-/// <para>
-/// Implements the seam contract exactly:
-/// <list type="bullet">
-/// <item>A fresh successful answer is served for <see cref="ArcaReceptorOptions.CacheTtlSeconds"/>.</item>
-/// <item>After a failed call the <b>last good answer</b> is served with <c>Source = "cache"</c>,
-/// up to <see cref="ArcaReceptorOptions.StaleRetentionSeconds"/>.</item>
-/// <item>With no answer and no cache the result is
-/// <see cref="ReceptorConditionSourceResult.Unavailable"/> (the catalog then leads to 503).</item>
-/// </list>
-/// IDs always come from ARCA and are never fabricated; unmapped descriptions are dropped (AC-23).
-/// </para>
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
 {
     public const string SourceName = "arca";
@@ -67,7 +67,7 @@ public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
             now = _time.GetUtcNow();
             lock (_gate)
             {
-                // Another request may have refreshed while this one waited.
+
                 if (_lastGood is { } fresh && now < fresh.FreshUntil)
                     return Available(fresh.Entries, SourceName);
                 if (_retryAfter is { } retryAfter && now < retryAfter)
@@ -92,8 +92,8 @@ public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
             var entries = MapRows(rows, options, _logger);
             if (entries.Count == 0)
             {
-                // A successful call with nothing usable (all rows unmapped or malformed) is not a
-                // usable answer: it must not be cached as fresh, and the catalog stays fail-closed.
+
+
                 return MarkFailureAndFallback("ARCA returned no mapped receptor conditions", options);
             }
 
@@ -109,8 +109,8 @@ public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            // Fail closed, never fabricate: sanitized message (the exception itself never carries
-            // Token/Sign) + last-good cache when it is still within the retention window.
+
+
             _logger.LogWarning(ex, "ARCA receptor-condition refresh failed; the last good answer or a 503 will be served");
             return MarkFailureAndFallback("ARCA call failed", options);
         }
@@ -152,11 +152,11 @@ public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
         return ReceptorConditionSourceResult.Unavailable;
     }
 
-    /// <summary>
-    /// ARCA rows → internal keys through the explicit official-ID table. Rows from another
-    /// <c>Cmp_Clase</c> when present and unmapped IDs are dropped (AC-23);
-    /// duplicate keys keep the first row; malformed/absent IDs never produce an entry.
-    /// </summary>
+
+
+
+
+
     internal static IReadOnlyList<ReceptorConditionSourceEntry> MapRows(
         IReadOnlyList<ArcaCondicionIvaReceptorRow> rows,
         ArcaReceptorOptions options,
@@ -202,11 +202,11 @@ public sealed class ArcaReceptorConditionSource : IReceptorConditionSource
         return entries;
     }
 
-    /// <summary>
-    /// True when a row applies to comprobante class C. ARCA may return the exact value <c>C</c>;
-    /// if a response ever combines classes (for example <c>A/M/C</c>), C is accepted as one of the
-    /// tokens. An absent value is accepted upstream (we requested <c>ClaseCmp=C</c>).
-    /// </summary>
+
+
+
+
+
     internal static bool IsClaseC(string cmpClase) =>
         cmpClase
             .Split(['/', ',', ';', '|', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

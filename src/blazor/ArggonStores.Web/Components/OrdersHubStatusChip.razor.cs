@@ -4,13 +4,13 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Components;
 
-/// <summary>
-/// Small non-blocking status chip for the orders hub connection state
-/// (task-signalr-initial-connect-retry): En vivo while push updates flow,
-/// Reconectando during the initial-connect retry loop or an automatic reconnect,
-/// Sin conexión when the hub is unreachable. Subscribes in init, unsubscribes
-/// exactly once on dispose (spec blazor-component-disposal-013).
-/// </summary>
+
+
+
+
+
+
+
 public partial class OrdersHubStatusChip : IDisposable
 {
     [Inject]

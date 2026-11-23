@@ -13,10 +13,10 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
     {
     }
 
-    // Bounds arrive as final UTC instants: the caller (SaleService) owns the
-    // day semantics — Hasta is pre-expanded to the exclusive start of the
-    // following day, store-local when the store has a configured timezone,
-    // otherwise the UTC calendar day (spec sales-history-date-range-143).
+
+
+
+
     public async Task<(List<Sale> Items, int TotalCount)> GetSalesPaginatedAsync(
         string? search, int page, int pageSize, DateTime? fromUtc, DateTime? toUtcExclusive, Guid? storeId, CancellationToken cancellationToken = default)
     {
@@ -106,9 +106,9 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
             .CountAsync(cancellationToken) + 1;
     }
 
-    // Counts sales in [fromUtc, toUtcExclusive). Callers pass the UTC instants
-    // bounding the store-local receipt calendar day so the sequence bucket
-    // matches the store-local date segment of the receipt number.
+
+
+
     public async Task<int> GetDailyReceiptCountAsync(Guid storeId, DateTime fromUtc, DateTime toUtcExclusive, CancellationToken cancellationToken = default)
     {
         var startOfDay = EnsureUtc(fromUtc);

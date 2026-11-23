@@ -7,11 +7,11 @@ using Microsoft.Extensions.Logging.Testing;
 
 namespace ArggonStores.Web.Tests.Components.UI;
 
-/// <summary>
-/// Shared denylist helper behind the ui/attribute-splat-hardening contract
-/// (issues #299 and #18): the release filtering/logging path lives here, so it
-/// is tested once instead of once per component.
-/// </summary>
+
+
+
+
+
 public class SplatGuardTest
 {
     private static readonly Dictionary<string, object> Sample = new()
@@ -97,11 +97,11 @@ public class SplatGuardTest
     }
 
 #if !DEBUG
-    /// <summary>
-    /// Release-path coverage that the #299 design documented as an accepted
-    /// gap for Button: the shared helper makes the LogWarning branch testable
-    /// here via <c>FakeLogger</c> whenever the suite runs in Release.
-    /// </summary>
+    
+
+
+
+
     [Fact]
     public void Filter_InRelease_LogsWarningScrubbed_AndDropsAttribute()
     {

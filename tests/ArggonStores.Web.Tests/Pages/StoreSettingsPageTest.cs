@@ -10,12 +10,12 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// bUnit tests for the Manager settings panel (spec store-settings — "Manager settings
-/// panel"). The panel must render MercadoPago credential state as masked values or
-/// configured/not-configured indicators — never plaintext secrets — plus the store
-/// timezone selector (spec display-sales-in-user-timezone tasks 6.1/6.2).
-/// </summary>
+
+
+
+
+
+
 public class StoreSettingsPageTest : BunitContext
 {
     private static readonly Guid StoreId = Guid.Parse("AAAA0001-0000-4000-8000-000000000001");
@@ -33,8 +33,8 @@ public class StoreSettingsPageTest : BunitContext
         JSInterop.Mode = JSRuntimeMode.Loose;
         _authState.SetupGet(a => a.StoreId).Returns(StoreId.ToString());
 
-        // 973 S2b follow-up: the page hides its save action when catalog writes
-        // are denied; full capabilities by default so existing tests are unchanged.
+
+
         _storeAccess = new Mock<IStoreAccessState>();
         _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
         Services.AddSingleton(_storeAccess.Object);
@@ -80,7 +80,7 @@ public class StoreSettingsPageTest : BunitContext
         Services.AddSingleton<IStoreSettingsService>(new StoreSettingsService(_apiClient.Object, _cache.Object, _authState.Object));
     }
 
-    // 973 S2b follow-up: no save affordance in read-only states (API gate still 403s).
+
     [Fact]
     public void SaveButton_Hidden_WhenCatalogMutateDenied()
     {
@@ -93,9 +93,9 @@ public class StoreSettingsPageTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='store-settings-save']"));
         Assert.DoesNotContain("Guardar", cut.Markup);
 
-        // Inert form: switches/select disabled so nothing can be flipped into a
-        // silent no-save; the manual-credentials path (whose only commit was the
-        // hidden Save) is gone; a muted read-only line replaces the footer.
+
+
+
         foreach (var id in new[] { "independent-approver-switch", "delivery-enabled-switch", "mercadopago-enabled-switch" })
         {
             Assert.True(cut.Find($"[data-testid='{id}']").HasAttribute("disabled"), $"{id} should be disabled");
@@ -118,8 +118,8 @@ public class StoreSettingsPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Single(cut.FindAll("[data-testid='store-settings-save']")));
     }
 
-    // bug #717 P2: [overflow-wrap:anywhere] split words mid-word at 360px/200%
-    // ("Ingr|esar"); text containers use break-words (overflow-wrap: break-word).
+
+
     [Fact]
     public void TextContainers_UseBreakWords_NotOverflowWrapAnywhere()
     {
@@ -132,10 +132,10 @@ public class StoreSettingsPageTest : BunitContext
         Assert.True(cut.FindAll(".break-words").Count >= 6);
     }
 
-    // #718 round 2 P1: break-words on the flex <button> did not wrap its label
-    // (232px of text in a 166px overflow-hidden button at 360/200%). The label is
-    // its own shrinkable span and the Button's inner flex wrapper may shrink too;
-    // buttons go full width below sm.
+
+
+
+
     [Fact]
     public void MercadoPagoButtons_LabelsAreShrinkableWrappingSpans()
     {
@@ -321,7 +321,7 @@ public class StoreSettingsPageTest : BunitContext
         cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
 
         cut.WaitForAssertion(() => Assert.Contains(detail, cut.Markup));
-        // Inline field error next to the selector, mirroring the manualMode pattern.
+
         Assert.Contains("text-error", cut.Markup);
     }
 
@@ -333,26 +333,26 @@ public class StoreSettingsPageTest : BunitContext
 
         var cut = Render<StoreSettings>();
 
-        // Resolved zone is UTC (default mock); invariant "g" format of 12:00 UTC.
+
         cut.WaitForAssertion(() => Assert.Contains("08/26/2026 12:00", cut.Markup));
     }
 
     [Fact]
     public void Switches_RenderExplicitAriaChecked_TrueFalse_Strings()
     {
-        // A bare bool bound to aria-checked renders as an empty attribute when
-        // ON and is omitted entirely when OFF (Blazor bool-attribute semantics),
-        // so AT cannot announce the switch state; role=switch requires the
-        // explicit "true"/"false" strings (PR #541 pattern).
+
+
+
+
         RegisterSettingsService(ConfiguredSettings() with { DeliveryEnabled = true });
 
         var cut = Render<StoreSettings>();
         cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("[role='switch']").Count));
 
         var switches = cut.FindAll("[role='switch']");
-        Assert.Equal("true", switches[0].GetAttribute("aria-checked")); // aprobador independiente (ON)
+        Assert.Equal("true", switches[0].GetAttribute("aria-checked"));
         Assert.Equal("true", cut.Find("[data-testid='delivery-enabled-switch']").GetAttribute("aria-checked"));
-        Assert.Equal("true", switches[2].GetAttribute("aria-checked")); // MercadoPago (ON)
+        Assert.Equal("true", switches[2].GetAttribute("aria-checked"));
 
         cut.FindAll("[role='switch']")[0].Click();
         cut.Find("[data-testid='delivery-enabled-switch']").Click();
@@ -397,14 +397,14 @@ public class StoreSettingsPageTest : BunitContext
             Assert.Contains("Para cobrar con tarjeta, primero conectá tu cuenta de Mercado Pago", error.TextContent);
         });
         Assert.DoesNotContain("Corregí los errores antes de guardar.", cut.Markup);
-        // Toast is generic so screen readers don't hear the field message twice.
+
         Assert.Contains("No se pudo guardar. Revisá los errores.", cut.Markup);
         Assert.Single(cut.FindAll("*"), e => e.ChildElementCount == 0
             && e.TextContent.Contains(StoreSettingsErrorCodes.MercadoPagoNotLinkedMessage));
         _apiClient.Verify(a => a.PutAsync<StoreSettingsDto>(
             It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        // Turning the switch off clears the field error and its ARIA wiring.
+
         cut.Find("[data-testid='mercadopago-enabled-switch']").Click();
         var off = cut.Find("[data-testid='mercadopago-enabled-switch']");
         Assert.Null(off.GetAttribute("aria-invalid"));
@@ -486,9 +486,9 @@ public class StoreSettingsPageTest : BunitContext
     [Fact]
     public void SuccessfulSave_RefreshesStoredCardsOnState_ForLaterOffToOnChecks()
     {
-        // Loaded off with stored credentials; the reload after saving comes back off and
-        // without credentials (stale/edge snapshot). The PUT response says it is now on,
-        // so turning the switch back on must not be treated as an off-to-on change.
+
+
+
         var initial = ConfiguredSettings() with { MercadoPagoEnabled = false };
         var reloaded = initial with { MercadoPagoConfigured = false, MercadoPagoPublicKeyMasked = string.Empty };
         RegisterSettingsService(initial);
@@ -516,8 +516,8 @@ public class StoreSettingsPageTest : BunitContext
         cut.WaitForAssertion(() => _apiClient.Verify(a => a.PutAsync<StoreSettingsDto>(
             It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()), Times.Once));
 
-        // The stale reload shows the switch off again; turning it back on is the
-        // off-to-on case that must now use the saved (on) baseline.
+
+
         var mpSwitch = cut.Find("[data-testid='mercadopago-enabled-switch']");
         Assert.Equal("false", mpSwitch.GetAttribute("aria-checked"));
         mpSwitch.Click();
@@ -543,12 +543,12 @@ public class StoreSettingsPageTest : BunitContext
 
         cut.Find("[data-testid='store-settings-save']").Click();
 
-        // The disabled-while-saving button dropped focus to <body>; it is focused again.
+
         cut.WaitForAssertion(() => Assert.Single(JSInterop.VerifyFocusAsyncInvoke(calledTimes: 1)));
     }
 
-    // task-layout-200-percent-font: at 360px/200% font long words pushed the card
-    // wider than the viewport and Guardar started at x=-90.
+
+
     [Fact]
     public void Layout_TextBlocksShrinkAndWrap_SoSaveBarStaysOnScreen()
     {

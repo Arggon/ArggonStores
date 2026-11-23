@@ -8,12 +8,12 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing;
 
-/// <summary>
-/// Daily band job body (#973 Slice 5). Updates snapshot/Suggested/Pending under a short txn,
-/// then PUTs MP amount outside any row lock (Data D6). Skips <see cref="SubscriptionStatus.Cancelled"/>.
-/// After apply (or when apply is a no-op), reconciles committed <see cref="SubscriptionPlan.AmountArs"/>
-/// vs MP preapproval amount when they drifted — bind-checked, idempotent, audited, bounded retries.
-/// </summary>
+
+
+
+
+
+
 public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
 {
     private static readonly Meter Meter = new("ArggonStores.Billing.BandEvaluation");
@@ -47,7 +47,7 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
     private readonly TimeProvider _time;
     private readonly ILogger<BandEvaluationProcessor> _logger;
 
-    // Test-only volume override (Security P3 — not on the public interface).
+
     private decimal? _testVolumeOverrideArs;
 
     public BandEvaluationProcessor(
@@ -74,7 +74,7 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         _logger = logger;
     }
 
-    /// <summary>Test host only — forces GMV_30 for processor path tests (internal + InternalsVisibleTo).</summary>
+
     internal void SetTestVolumeOverrideArs(decimal? volumeOverrideArs) =>
         _testVolumeOverrideArs = volumeOverrideArs;
 
@@ -114,7 +114,7 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                 if (_testVolumeOverrideArs is { } forced)
                 {
                     var window = BandGmvMath.ResolveArtWindow(nowUtc, _options.GmvWindowDays);
-                    // Treat override as already-annualized 30-day GMV; GMV_90 = same for ledger.
+
                     snap = new StoreVolumeSnapshot(
                         Gmv90Ars: forced,
                         Gmv30DayEquivalentArs: forced,
@@ -134,7 +134,7 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                 var chargeMatched = rawMatched;
                 if (rawMatched is { IsSelfServe: false })
                 {
-                    // design-972: keep Suggested=B4; charge highest self-serve until quote (IPC deferred).
+
                     chargeMatched = published
                         .Where(p => p.IsPublished && p.IsSelfServe)
                         .OrderByDescending(p => p.VolumeMinArs)
@@ -142,7 +142,7 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                         ?? rawMatched;
                 }
 
-                // Capture before RecordVolumeSnapshot mutates SuggestedPlanId (Reviewer L-a / Architect H5).
+
                 var priorSuggestedPlanId = sub.SuggestedPlanId;
 
                 var volumeEvt = sub.RecordVolumeSnapshot(
@@ -157,17 +157,17 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                 if (volumeEvt is not null)
                     await _subscriptions.AddEventAsync(volumeEvt, ct);
 
-                // Reviewer L-a / Architect H5: emit clamp/enterprise only on ENTRY into B4
-                // (SuggestedPlanId transition into a non-self-serve match). A daily ART window
-                // roll still yields volumeEvt, but must not re-fire these ops signals.
-                // Security P3 nit: gmv30 in digests/logs is internal ops only — never tenant-facing.
+
+
+
+
                 if (rawMatched is { IsSelfServe: false } matchedEnterprise
                     && priorSuggestedPlanId != matchedEnterprise.Id)
                 {
                     B4Clamped.Add(1);
-                    // chargeMatched is non-null here: the IsSelfServe:false branch above always
-                    // assigns it to the highest published self-serve plan (or falls back to
-                    // rawMatched). Coalesce to matchedEnterprise so the digest never null-refs.
+
+
+
                     var chargePlanId = (chargeMatched ?? matchedEnterprise).Id;
                     await _subscriptions.AddEventAsync(
                         StoreSubscriptionEvent.Create(
@@ -181,9 +181,9 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                             $"matched={matchedEnterprise.Id};charge={chargePlanId};gmv30={snap.Gmv30DayEquivalentArs:F2}"),
                         ct);
 
-                    // Reviewer L-d / Architect H6: MatchVolume already implies
-                    // gmv >= matchedEnterprise.VolumeMinArs, so a separate floor check is tautological.
-                    // Emit enterprise once on the same entry transition; digest still records the plan floor.
+
+
+
                     var enterpriseFloor = matchedEnterprise.VolumeMinArs;
                     EnterpriseThresholdCrossed.Add(1);
                     await _subscriptions.AddEventAsync(
@@ -210,7 +210,7 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                     return null;
                 }
 
-                // Finance: <90 ART days of history → no band change (up or down).
+
                 var historyOk = snap.DaysCovered >= _options.GmvWindowDays;
 
                 if (sub.Status == SubscriptionStatus.Active
@@ -258,7 +258,7 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                 }
                 else if (!historyOk && sub.BandDowngradeStreak > 0)
                 {
-                    // Gate any early-upgrade/downgrade streak while history is short.
+
                     sub.ResetDowngradeStreak(nowUtc);
                 }
 
@@ -331,10 +331,10 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         _accessCache.Invalidate(storeId);
     }
 
-    /// <summary>
-    /// Finance: upgrade takes effect at the first charge on/after evaluation + notice days
-    /// (not a naked wall-clock eval+15 if a later period-end charge is the first eligible).
-    /// </summary>
+
+
+
+
     internal static DateTime ResolveUpgradeEffectiveAt(
         StoreSubscription sub,
         DateTime noticeSentAtUtc,
@@ -344,9 +344,9 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         if (sub.CurrentPeriodEnd is not { } periodEnd)
             return floor;
 
-        // Walk billing period ends until on/after the notice floor (= first charge on/after).
+
         var candidate = periodEnd;
-        // Safety: at most 24 months ahead.
+
         for (var i = 0; i < 24 && candidate < floor; i++)
             candidate = candidate.AddMonths(1);
         return candidate < floor ? floor : candidate;
@@ -436,7 +436,7 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
             }
             catch (PlatformMercadoPagoRequestException)
             {
-                // Architect M2: never retry permanent 4xx (except 429 which is Upstream).
+
                 _logger.LogWarning(
                     "MP amount reconcile permanent fault for store {StoreId}; aborting retries",
                     storeId);
@@ -458,7 +458,7 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                     return;
                 }
 
-                // Architect M3: bounded backoff (longer on 429).
+
                 var delayMs = ex.RateLimited
                     ? 500 * attempt * attempt
                     : 200 * attempt;
@@ -467,10 +467,10 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
             catch (Exception ex) when (ex is not OperationCanceledException
                 && !cancellationToken.IsCancellationRequested)
             {
-                // Architect H1: do not retry unclassified / DB faults (may follow a successful PUT).
-                // Transport/timeout retries stay on PlatformMercadoPagoUpstreamException only.
-                // A cancelled token must never persist a false exhausted event, even if a
-                // wrapped cancel slips through as a non-OCE.
+
+
+
+
                 _logger.LogWarning(
                     "MP amount reconcile unclassified fault for store {StoreId}; aborting without retry",
                     storeId);
@@ -534,7 +534,7 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         bool isReconcile,
         CancellationToken cancellationToken)
     {
-        // Security P2: GET + bind before any amount mutation (apply + reconcile).
+
         PlatformPreapprovalSnapshot? remote;
         try
         {
@@ -559,9 +559,9 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
         }
 
         if (!TryValidatePreapprovalBind(storeId, preapprovalId, expectedExternalReference, remote, out _))
-            return; // fail closed: no PUT, no amount-change audit
+            return;
 
-        // Architect M4: re-read under lock and compare-and-set before PUT.
+
         Guid livePlanId = toPlanId;
         decimal liveAmount = amountArs;
         string livePreapproval = preapprovalId;
@@ -579,7 +579,7 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
                 return 0;
             if (!BandGmvMath.AmountsMatch(plan.AmountArs, amountArs) && isReconcile)
             {
-                // Plan moved; let next sweep converge.
+
                 return 0;
             }
 
@@ -613,7 +613,7 @@ public sealed class BandEvaluationProcessor : IBandEvaluationProcessor
             var sub = await _subscriptions.GetTrackedByStoreIdAsync(storeId, ct);
             if (sub is null)
                 return 0;
-            // CAS again before audit: plan/preapproval must still match what we PUT.
+
             if (!string.Equals(sub.MpPreapprovalId, livePreapproval, StringComparison.Ordinal))
                 return 0;
             var plan = await _plans.GetByIdAsync(sub.PlanId, ct);

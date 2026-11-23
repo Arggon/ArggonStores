@@ -4,11 +4,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1003b-auth / F20: grant arggon_app INSERT on OperationalPurgeAuthorizations now that the
-    /// PlatformAdmin + RequireRecentStepUp mint endpoint ships. Keeps SELECT + column UPDATE
-    /// (ConsumedAt, RunId); DELETE/TRUNCATE still revoked. Expand-only; reversible Down.
-    /// </summary>
+
+
+
+
+
     public partial class GrantOperationalPurgeAuthorizationInsert1003bAuth : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)

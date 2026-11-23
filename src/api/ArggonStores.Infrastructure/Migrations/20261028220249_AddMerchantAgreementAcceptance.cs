@@ -6,16 +6,16 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1004: append-only MerchantAgreementDocuments (published text + SHA-256) and
-    /// MerchantAgreementAcceptances (click-wrap evidence). arggon_app gets SELECT + INSERT
-    /// only (ADR-0008 / billing slice-1 pattern). lock_timeout 5s. Reversible Down.
-    /// DocumentType: Terms=1, Dpa=2. Acceptances are excluded from the 90-day operational
-    /// purge (#1003) and from store-delete cascades (FK Restrict).
-    /// </summary>
+
+
+
+
+
+
+
     public partial class AddMerchantAgreementAcceptance : Migration
     {
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -163,7 +163,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
+
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");

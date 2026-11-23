@@ -8,14 +8,14 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// Issue #729: the <c>AddCatalogOwnership</c> backfill. There is no creator data, so a
-/// product is Store-owned only when exactly one store actively links it (inactive links
-/// are not linkers); multi-store and unlinked
-/// products are Platform. A category is Store-owned only when all its active products belong
-/// to one store (soft-deleted products are ignored); mixed and empty categories are Platform. The CHECK constraint must reject
-/// any other OwnerType/OwnerStoreId combination, and re-running the backfill changes nothing.
-/// </summary>
+
+
+
+
+
+
+
+
 public class CatalogOwnershipMigrationTests : IAsyncLifetime
 {
     private const string MigrationSuffix = "AddCatalogOwnership";
@@ -30,11 +30,11 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
     private static readonly Guid MultiLinked = Guid.Parse("b7290000-0000-0000-0000-000000000002");
     private static readonly Guid Unlinked = Guid.Parse("b7290000-0000-0000-0000-000000000003");
     private static readonly Guid SingleLinkedInMixed = Guid.Parse("b7290000-0000-0000-0000-000000000004");
-    // Low 1: Store1 active + Store2 inactive link -> Store1 (inactive links are not linkers).
+
     private static readonly Guid ActivePlusInactiveLink = Guid.Parse("b7290000-0000-0000-0000-000000000005");
-    // Low 1: only an inactive link -> Platform (unlinked bucket).
+
     private static readonly Guid OnlyInactiveLink = Guid.Parse("b7290000-0000-0000-0000-000000000006");
-    // Low 2: soft-deleted product owned by Store2 sitting in a Store1 category is ignored.
+
     private static readonly Guid SoftDeletedOtherStore = Guid.Parse("b7290000-0000-0000-0000-000000000007");
     private static readonly Guid SoftDeletedOnly = Guid.Parse("b7290000-0000-0000-0000-000000000008");
     private static readonly Guid SoftDeletedOnlyCategory = Guid.Parse("c7290000-0000-0000-0000-000000000004");
@@ -98,7 +98,7 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
         AssertOwner(OwnerType.Store, Store1, categories[SingleStoreCategory].OwnerType, categories[SingleStoreCategory].OwnerStoreId);
         AssertOwner(OwnerType.Platform, null, categories[MixedCategory].OwnerType, categories[MixedCategory].OwnerStoreId);
         AssertOwner(OwnerType.Platform, null, categories[EmptyCategory].OwnerType, categories[EmptyCategory].OwnerStoreId);
-        // Only soft-deleted products -> counts as empty -> Platform.
+
         AssertOwner(OwnerType.Platform, null, categories[SoftDeletedOnlyCategory].OwnerType, categories[SoftDeletedOnlyCategory].OwnerStoreId);
     }
 
@@ -173,10 +173,10 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
 
     private async Task SeedLegacyCatalogAsync()
     {
-        // Products/Categories use raw SQL because ownership columns do not exist yet.
-        // Stores also use raw SQL: later migrations (#1003a LegalHold) add columns the
-        // current EF model expects, so EF insert against the pre-AddCatalogOwnership
-        // schema would fail. StoreProducts are unchanged and can still use EF.
+
+
+
+
         await using var context = CreateContext();
         var now = DateTime.UtcNow;
         await LegacyStoreSql.InsertAsync(context, Store1, "Store 1", "Addr 1", "mig-729-one", now);
@@ -225,11 +225,11 @@ public class CatalogOwnershipMigrationTests : IAsyncLifetime
     }
 }
 
-/// <summary>
-/// DBA review of #800 (H1/M1), no database needed: the category backfill must aggregate
-/// once (statistics refreshed + MATERIALIZED CTE) instead of a per-category nested loop,
-/// and the migration must fail fast on lock contention.
-/// </summary>
+
+
+
+
+
 public class CatalogOwnershipMigrationShapeTests
 {
     [Fact]

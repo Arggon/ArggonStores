@@ -11,7 +11,7 @@ public class StockVersionService : IStockVersionService
     private readonly ILogger<StockVersionService> _logger;
 
     private const string VersionKeyPrefix = "cache:stock:version:";
-    private const int MaxBumpAttempts = 3; // initial attempt + 2 retries
+    private const int MaxBumpAttempts = 3;
     private static readonly TimeSpan BumpRetryBaseDelay = TimeSpan.FromMilliseconds(50);
 
     private static readonly DistributedCacheEntryOptions VersionCacheOptions = new()
@@ -27,8 +27,8 @@ public class StockVersionService : IStockVersionService
 
     public async Task<string> GetAsync(Guid storeId, CancellationToken cancellationToken = default)
     {
-        // Fail-open (specs/catalog-caching-028): a cache outage degrades to the
-        // default version "0" instead of failing the read.
+
+
         try
         {
             return await _cache.GetStringAsync(VersionKeyPrefix + storeId, cancellationToken) ?? "0";
@@ -57,13 +57,13 @@ public class StockVersionService : IStockVersionService
             {
                 if (attempt >= MaxBumpAttempts)
                 {
-                    // Tolerant degradation (spec-stock-version-108): callers bump
-                    // after their mutation has already committed, so throwing here
-                    // would fail an already-committed sale/order without fixing the
-                    // stale version either way. Retry a bounded number of times,
-                    // then log an alert-worthy error: clients may serve stale
-                    // stock/catalog data until the version entry expires (1 hour
-                    // TTL) or the next successful bump refreshes it.
+
+
+
+
+
+
+
                     _logger.LogError(ex,
                         "Stock version bump failed for store {StoreId} after {Attempts} attempts; the committed mutation remains but clients may serve stale data until the version entry expires (1 hour TTL) or the next successful bump",
                         storeId, attempt);

@@ -9,13 +9,13 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Unit tests for the customer address-book rules owned by <see cref="CustomerAccountService"/>
-/// (openspec add-customer-checkout-profile, review fixes F1/F4/F8): the one-default
-/// invariant, the forced default for the first saved address, and the per-customer
-/// address cap. The service is the single home of these invariants — the two-phase save
-/// required by the unique filtered index cannot live on the Customer aggregate.
-/// </summary>
+
+
+
+
+
+
+
 public class CustomerAddressBookUnitTests
 {
     private static readonly Guid CustomerId = Guid.NewGuid();
@@ -25,8 +25,8 @@ public class CustomerAddressBookUnitTests
 
     private CustomerAccountService CreateService()
     {
-        // Pass-through for the unit of work's transaction wrapper so the in-memory
-        // mutations inside the callback are observable in the assertions.
+
+
         SetupTransactionPassthrough<CustomerAddress>();
         SetupTransactionPassthrough<Success>();
 

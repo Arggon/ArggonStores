@@ -3,13 +3,13 @@ using System.Text.Json;
 
 namespace ArggonStores.Web.Tests;
 
-/// <summary>
-/// Byte-stream tests for <c>wwwroot/js/receipt-print.js</c> (#852): the receipt
-/// selects the PC858 code page (<c>ESC t 19</c>) right after <c>ESC @</c> and
-/// encodes text with that page, so accented Spanish text prints correctly
-/// instead of as UTF-8 mojibake. The module is executed with Node (also used
-/// by the pipeline for the Tailwind build), not reimplemented in C#.
-/// </summary>
+
+
+
+
+
+
+
 public class ReceiptPrintEscPosEncodingTest
 {
     private static string ModulePath()
@@ -26,11 +26,11 @@ public class ReceiptPrintEscPosEncodingTest
         return path;
     }
 
-    /// <summary>Runs <paramref name="expression"/> against the module and returns its bytes.</summary>
+
     private static byte[] RunModule(string expression)
     {
-        // Import the source as a data: URL so Node treats it as ESM without a
-        // package.json "type" lookup (avoids MODULE_TYPELESS_PACKAGE_JSON).
+
+
         var source = Convert.ToBase64String(File.ReadAllBytes(ModulePath()));
         var url = "data:text/javascript;base64," + source;
         var script = $"const m = await import({JsonSerializer.Serialize(url)});\n" +
@@ -88,8 +88,8 @@ public class ReceiptPrintEscPosEncodingTest
     [Fact]
     public void UnsupportedCharacters_FallBackToAscii_NeverRawUtf8()
     {
-        // ő (no PC858 slot) strips its accent; “ ” become plain quotes; ✓ has no
-        // ASCII form so it becomes '?'. No byte may come from a UTF-8 sequence.
+
+
         var bytes = RunModule("m.encodeCp858('Gődőr “x” ✓')");
 
         Assert.Equal("Godor \"x\" ?"u8.ToArray(), bytes);
@@ -130,9 +130,9 @@ public class ReceiptPrintEscPosEncodingTest
     [Fact]
     public void ItemLine_WithEllipsisFallbackNearLimit_StaysWithinPaperWidthAndAligned()
     {
-        // "1 " + 34-char name ending in '…' + "$1234.50" is 44 characters before
-        // encoding (fits the old check) but 46 bytes after '…' -> "...". The
-        // line must be padded on the encoded text: exactly 48 bytes, total right-aligned.
+
+
+
         const string name = "Galletitas surtidas edición espec…";
         Assert.Equal(34, name.Length);
         var bytes = RunModule(
@@ -143,7 +143,7 @@ public class ReceiptPrintEscPosEncodingTest
         Assert.Equal(48, item.Length);
         Assert.Equal("$1234.50"u8.ToArray(), item[^8..]);
         Assert.Equal("..."u8.ToArray(), item[35..38]);
-        Assert.Equal(0xA2, item[27]); // ó in PC858
+        Assert.Equal(0xA2, item[27]);
         Assert.All(lines, l => Assert.True(StripLeadingEscapes(l).Length <= 48, $"line is {l.Length} bytes"));
     }
 
@@ -161,7 +161,7 @@ public class ReceiptPrintEscPosEncodingTest
     [Fact]
     public void EmojiWithSkinTone_And_ZwjFamily_EachBecomeOneQuestionMark()
     {
-        // 👍🏽 (thumbs up + medium skin tone) and 👨‍👩‍👧‍👦 (ZWJ family) are one visible character each.
+
         var bytes = RunModule("m.encodeCp858('a\\u{1F44D}\\u{1F3FD}b\\u{1F468}\\u200D\\u{1F469}\\u200D\\u{1F467}\\u200D\\u{1F466}c')");
 
         Assert.Equal("a?b?c"u8.ToArray(), bytes);
@@ -183,7 +183,7 @@ public class ReceiptPrintEscPosEncodingTest
         return lines.Select(StripLeadingEscapes).ToList();
     }
 
-    /// <summary>Drops ESC/GS commands (ESC a n, ESC E n, GS ! n, ESC @, ESC t n, ESC p ...) before the text.</summary>
+
     private static byte[] StripLeadingEscapes(byte[] line)
     {
         var i = 0;

@@ -1,10 +1,10 @@
-@* Storefront catalog view (spec inventory-component-decomposition-056): the
-   catalog plane extracted from Storefront.razor — hero with search, category
-   chips, product grid, pagination, weight-entry modal, cart aside with the
-   checkout form, and the toast host. The component stays mounted for the whole
-   visit; CatalogActive (the orchestrator's view-selection decision) gates the
-   rendered markup only, so the background boot on a payment-return deep link
-   and the state retention across "Crear otro pedido" are preserved. *@
+
+
+
+
+
+
+
 @if (CatalogActive)
 {
     <div id="page-storefront" class="min-h-screen bg-surface text-on-surface">
@@ -14,8 +14,8 @@
                     <h1 class="text-4xl font-headline font-extrabold tracking-tight text-on-dark md:text-6xl lg:text-[4rem]">
                         @(DataPlane.Store?.Name ?? "Productos")
                     </h1>
-                    @* issue #691: no built-in tagline — a store without its own message
-                       shows none (no invented claims), only its configured text. *@
+                    
+
                     @if (!string.IsNullOrWhiteSpace(DataPlane.Store?.FooterMessage))
                     {
                         <p data-testid="storefront-hero-message" class="mt-4 text-lg text-on-dark/70 max-w-xl">
@@ -54,12 +54,12 @@
         </section>
 
         <div class="mx-auto max-w-7xl px-4 sm:px-6 py-10 md:px-8 lg:py-14">
-            @* Store not-found state (task 4.1, design D4): a 404 from the products or
-               categories request means the subdomain does not resolve to an active
-               store, so the catalog area (chips, grid, pager, cart) is replaced by the
-               same shared StoreNotFoundEmptyState StoreDetail.razor renders — an
-               unknown store must not read as a store that simply has no products.
-               Transient (non-404) failures keep the in-grid error states below. *@
+            
+
+
+
+
+
             @if (DataPlane.StoreNotFound)
             {
                 <StoreNotFoundEmptyState />
@@ -68,10 +68,10 @@
             {
             <div class="flex flex-col gap-10 lg:flex-row lg:gap-12">
                 <section class="min-w-0 flex-1">
-                    @* Category filter chips (task 4.1): rendered from the API's category
-                       list plus a "Todas" chip that clears the filter. aria-pressed and
-                       the active class both derive from the same selectedCategoryId state
-                       (design D4), so the visual and semantic state cannot diverge. *@
+                    
+
+
+
                     <div class="mb-10 flex flex-wrap gap-3" role="group" aria-label="Filtrar por categoría">
                         <button type="button" data-testid="category-chip-all"
                                 aria-pressed="@(DataPlane.SelectedCategoryId is null ? "true" : "false")"
@@ -90,11 +90,11 @@
                         }
                     </div>
 
-                    @* Product-list live region (task 4.2): announces polite product list
-                       updates (category filter, search, pagination) atomically
-                       (design D4) without moving focus. Kept separate from the cart
-                       live region so cart announcements don't overwrite filter
-                       announcements. *@
+                    
+
+
+
+
                     <p aria-live="polite" aria-atomic="true" class="sr-only" data-testid="product-list-live-region">@DataPlane.ProductListAnnouncement</p>
 
                     @if (DataPlane.IsLoadingProducts)
@@ -107,16 +107,16 @@
                     }
                     else if (DataPlane.ProductsLoadFailed)
                     {
-                        @* Recoverable load-error state (task-storefront-queryresult-blank-grid):
-                           a QueryResult failure without exception — e.g. a 500 the query cache
-                           surfaces after its retries are exhausted — used to render a degraded
-                           blank grid (no message, no affordance). The same shared EmptyState
-                           primitive as the zero-result and not-found states names the failure
-                           and offers "Reintentar", which re-runs DataPlane.LoadProducts with the
-                           current filters/page (failed results are never cached, so the retry
-                           genuinely re-fetches). The empty state below must still never claim
-                           the store has no products when the request failed — its
-                           !ProductsLoadFailed gate stays. *@
+                        
+
+
+
+
+
+
+
+
+
                         <EmptyState Icon="error" Title="No se pudieron cargar los productos"
                                     Description="Ocurrió un problema al cargar el catálogo. Revisá tu conexión e intentalo de nuevo.">
                             <button type="button" data-testid="storefront-retry-products"
@@ -128,16 +128,16 @@
                     }
                     else if (DataPlane.Products.Count == 0 && !DataPlane.ProductsLoadFailed)
                     {
-                        @* Zero-result empty state (bug-storefront-zero-result-search-no-message):
-                           a catalog load that returns no products — a nonsense search term, a
-                           category with no matches, an empty store — used to leave the grid area
-                           completely blank, with only the sr-only live region announcing "(0)".
-                           Reuses the shared EmptyState primitive (the same pattern
-                           /marketplace/stores renders for zero-result searches); the
-                           clear-search affordance restores the default catalog and renders only
-                           when a filter can actually be cleared. A failed (non-exception) load
-                           renders the recoverable error state above instead — the empty state
-                           must never claim the store has no products when the request failed. *@
+                        
+
+
+
+
+
+
+
+
+
                         <EmptyState Icon="search_off" Title="@ZeroResultTitle" Description="@ZeroResultDescription">
                             @if (HasActiveCatalogFilter)
                             {
@@ -155,33 +155,33 @@
                         {
                             @foreach (var product in DataPlane.Products)
                             {
-                                @* Card → detail navigation (task-issue-20, opción B of #297):
-                                   the card itself becomes the anchor; subdomain travels as
-                                   ?store= because the detail page's GET-by-id is store-scoped. *@
-                                @* Keyed by product id (bug-flaky-storefront-pagination-back-forward): without
-                                   @key Blazor reuses ProductCard instances by position, so a page swap
-                                   (24 -> 4 cards) was observable as a mixed grid: the first cards already
-                                   showing the new page while the trailing cards of the old page were still
-                                   in the DOM. Keyed cards are replaced by identity, never retargeted. *@
+                                
+
+
+                                
+
+
+
+
                                 <ProductCard @key="product.Id" Product="product" TaxesEnabled="@CartState.AreTaxesEnabled" OnAddToCart="HandleAddClick" CurrencySymbol="@CurrencySymbol" Href="@($"/product/{product.Id}?store={Subdomain}")" />
                             }
                         }
                     </div>
 
-                    @* Pagination (task 4.1): shared PagerNav (add-shared-pagernav-component).
-                       Hidden entirely when there is at most one page. Buttons disabled at
-                       bounds and while a load is in flight (task 4.2, reusing
-                       isLoadingProducts) plus aria-busy on the nav so the transition is
-                       announced. *@
+                    
+
+
+
+
                     <PagerNav CurrentPage="DataPlane.CurrentPage" TotalPages="DataPlane.TotalPages" IsBusy="DataPlane.IsLoadingProducts" PageChanged="DataPlane.ChangePage" Class="mt-10" data-testid="storefront-pagination" />
 
-                    @* Mobile cart bar (task-mobile-cart-discoverability-at-390): last
-                       child of the section so its position:sticky pins it to the
-                       viewport bottom exactly while this section (chips → grid →
-                       pager) is taller than the viewport, settling it right above the
-                       cart aside when the shopper scrolls through — it never overlays
-                       the aside/checkout. Mobile-only (lg:hidden inside the
-                       component); cart-empty hides it via the cart state. *@
+                    
+
+
+
+
+
+
                     <StorefrontMobileCartBar CurrencySymbol="@CurrencySymbol" />
                 </section>
 
@@ -191,13 +191,13 @@
                                      ShowCheckoutForm="@showCheckoutForm"
                                      OnCheckout="HandleCheckout">
                     <CheckoutForm>
-                        @* Checkout reveal stays catalog state (design D1/D4): the aside
-                           raises OnCheckout; the catalog flips the flag and hands the
-                           form down as a fragment, keeping checkout/prefill wiring
-                           on the catalog. The aside's ShowCheckoutForm param is the
-                           single render gate. Order creation flows up to the
-                           orchestrator (OnOrderCreated), which owns confirmation and
-                           payment. *@
+                        
+
+
+
+
+
+
                         <StorefrontCheckout Subdomain="@Subdomain"
                                             PrefillName="@CustomerSession.Customer?.FullName"
                                             PrefillEmail="@CustomerSession.Customer?.Email"
@@ -214,10 +214,10 @@
         </div>
     </div>
 
-    @* Merchant legal identification at the point of sale (Ley 24.240 art. 4; consumer
-       e-commerce gates): this storefront sells through ArggonStores, and the buyer must see
-       who the provider is. Only the store's own fiscal data is rendered; absent fields are
-       omitted (the name is always shown because it is required at signup). *@
+    
+
+
+
     <footer data-testid="storefront-merchant-legal"
             class="border-t border-outline-variant bg-surface-container-lowest px-4 py-6 sm:px-6">
         <div class="mx-auto flex max-w-7xl flex-col gap-1 text-sm text-on-surface-variant">
@@ -263,8 +263,8 @@
                            OnConfirm="HandleWeightConfirmed"
                            OnCancel="CloseWeightModal" />
 
-    @* Toast host (task 3.1): extracted to StorefrontToastHost, which renders the
-       existing Toast.razor from IToastService state (service-owned auto-dismiss,
-       sequence-keyed remount, close routed through the service's staleness policy). *@
+    
+
+
     <StorefrontToastHost />
 }

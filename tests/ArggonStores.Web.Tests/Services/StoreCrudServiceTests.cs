@@ -3,11 +3,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// StoreCrudService has no store-list call: GET /api/stores now returns only the caller's
-/// store (Security #913) and nothing in the app listed stores, so GetStoresAsync was removed.
-/// Store writes must still drop the cached detail and any "stores" prefixed entries.
-/// </summary>
+
+
+
+
+
 public class StoreCrudServiceTests
 {
     private static QueryCacheService NewCache() =>

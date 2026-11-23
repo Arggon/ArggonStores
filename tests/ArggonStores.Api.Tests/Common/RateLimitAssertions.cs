@@ -4,11 +4,11 @@ using System.Text.Json;
 
 namespace ArggonStores.Tests.Common;
 
-/// <summary>
-/// Shared assertions for the 429 rate-limit contract: status code, Retry-After
-/// header and JSON body (task-issue-38). Extracted from the identical blocks
-/// previously duplicated across the rate-limit test suites.
-/// </summary>
+
+
+
+
+
 public static class RateLimitAssertions
 {
     public static async Task AssertTooManyRequestsAsync(

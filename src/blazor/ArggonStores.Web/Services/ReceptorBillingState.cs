@@ -3,10 +3,10 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-/// <summary>
-/// Scoped holder of the receptor profile. In WASM, Scoped lives for the app lifetime, so this
-/// instance is reset when <see cref="IAuthState"/> changes store or authentication (B1).
-/// </summary>
+
+
+
+
 public sealed class ReceptorBillingState : IReceptorBillingState, IDisposable
 {
     private readonly IReceptorBillingClient _client;
@@ -74,7 +74,7 @@ public sealed class ReceptorBillingState : IReceptorBillingState, IDisposable
         }
         finally
         {
-            // A stale generation must not clear the new session's loading flag.
+
             if (gen == _generation)
             {
                 OptionsLoading = false;

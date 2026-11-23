@@ -55,7 +55,7 @@ public class FakePlatformWsfeGatewayTests
         Assert.Equal(PlatformCaeOutcome.Rejected, rejected.Outcome);
 
         var last = await gw.GetLastAuthorizedNumberAsync(IssuerCuit, PtoVta, CbteTipo);
-        Assert.Equal(5, last); // unchanged — R releases number
+        Assert.Equal(5, last);
 
         var ok = await gw.RequestCaeAsync(Req(6));
         Assert.Equal(PlatformCaeOutcome.Authorized, ok.Outcome);

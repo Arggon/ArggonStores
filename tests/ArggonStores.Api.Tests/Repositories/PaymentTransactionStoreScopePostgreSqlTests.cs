@@ -9,10 +9,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Repositories;
 
-/// <summary>
-/// #1036 S4: <c>PaymentTransaction.StoreId</c> denorm + repository explicit store predicate
-/// (ADR-0008 second check beside ambient HasQueryFilter).
-/// </summary>
+
+
+
+
 public class PaymentTransactionStoreScopePostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<PaymentTransactionStoreScopePostgreSqlTests>>
 {

@@ -7,16 +7,16 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Services;
 
-/// <summary>
-/// #748b hosted sweep: list stores with MP credentials under allowlisted
-/// platform reason <c>mp-order-reconcile-candidate-sweep</c> (StoreId only), then per-store
-/// <c>RunAs</c> + <see cref="IMercadoPagoOrderReconciler"/>. Tenant filters stay on.
-/// Expired stock reservations leave PendingPayment via <see cref="OrderReservationExpiryService"/>
-/// (status → Cancelled), so they are not searched in the lookback.
-/// #748c: period/config from <see cref="ReconcileOptions"/> (AppHost pins Enabled=false);
-/// exports candidates / reconciled / failed rollup metrics + pending-eligible gauge.
-/// #1089 P3: <see cref="IMercadoPagoReconcileSweepLock"/> prevents overlapping sweeps across ACA replicas.
-/// </summary>
+
+
+
+
+
+
+
+
+
+
 public sealed class MercadoPagoOrderReconcileService : BackgroundService
 {
     public const string MeterName = "ArggonStores.MercadoPago.Reconcile";
@@ -63,7 +63,7 @@ public sealed class MercadoPagoOrderReconcileService : BackgroundService
                 var opts = _options.CurrentValue;
                 if (opts.Enabled)
                 {
-                    // Small jitter reduces lock-stampede / post-lease MP herd across replicas (#1089 Reviewer L).
+
                     var jitterMs = Random.Shared.Next(0, 3_000);
                     if (jitterMs > 0)
                     {
@@ -105,7 +105,7 @@ public sealed class MercadoPagoOrderReconcileService : BackgroundService
                 using (tenant.RunAsPlatform(MercadoPagoOrderReconciler.PlatformCandidateReason))
                 {
                     var db = listScope.ServiceProvider.GetRequiredService<PosDbContext>();
-                    // StoreId only — never load tokens under platform scope (design-748 §5.1).
+
                     storeIds = await db.StoreSettings
                         .AsNoTracking()
                         .Where(s => s.MercadoPagoEnabled == true
@@ -131,7 +131,7 @@ public sealed class MercadoPagoOrderReconcileService : BackgroundService
                     var result = await reconciler.ReconcileStoreAsync(storeId, opts, correlationId, stoppingToken);
                     candidates += result.OrdersScanned;
                     reconciled += result.Paid;
-                    // Failures: verification rejects + MP HTTP errors (+ store skipped after hard failures).
+
                     failed += result.VerificationRejected + result.MpErrors;
                     if (result.StoreSkippedAfterFailures)
                     {

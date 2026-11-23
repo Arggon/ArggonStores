@@ -5,13 +5,13 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Components.UI;
 
-/// <summary>
-/// Attribute-splat hardening of the UI <see cref="Input"/> (issue #18, same
-/// pattern as #299): on* attributes must never reach the rendered
-/// <c>&lt;input&gt;</c>, a splatted <c>class</c> is merged into the computed
-/// classes (case-insensitively), and key handling goes through the declared
-/// <see cref="Input.OnKeyDown"/> parameter instead of a splatted attribute.
-/// </summary>
+
+
+
+
+
+
+
 public class InputTest : BunitContext
 {
     public InputTest()
@@ -71,8 +71,8 @@ public class InputTest : BunitContext
     [Fact]
     public void Render_WithMixedCasingOnAttributes_ThrowsNamingOffender()
     {
-        // A splatted oninput/onchange would override the component's own value
-        // binding — the highest-risk vector of the three components (#18).
+
+
         var upper = Assert.Throws<InvalidOperationException>(() => RenderInput(
             new Dictionary<string, object> { ["ONINPUT"] = "evil()" }));
         Assert.Contains("ONINPUT", upper.Message);
@@ -155,11 +155,11 @@ public class InputTest : BunitContext
     [Fact]
     public void LabelledInput_RendersTheDomHooksTheFloatingLabelCssKeysOff()
     {
-        // The floated label position lives entirely in Styles/app.css and keys
-        // off these three hooks: the `floating-input` class, a literal
-        // space placeholder (so :placeholder-shown flips on the first
-        // character), and the label as the input's immediate sibling for the
-        // `+ label` combinator (bug-store-details-ui-inconsistencies).
+
+
+
+
+
         var cut = RenderInput();
 
         var input = cut.Find("input");
@@ -167,8 +167,8 @@ public class InputTest : BunitContext
         Assert.Equal(" ", input.GetAttribute("placeholder"));
 
         var label = cut.Find("label");
-        // The label must be the input's IMMEDIATE next sibling (the `+` in
-        // `+ label`) — structurally: it is the only label and it is next.
+
+
         Assert.Equal("label", input.NextElementSibling!.LocalName);
         Assert.Contains("Monto", label.TextContent);
     }
@@ -176,15 +176,15 @@ public class InputTest : BunitContext
     [Fact]
     public void FloatingLabelRule_SingleSourcesFloatViaIndividualTranslateScale_NotTransformShorthand()
     {
-        // Root-cause pin (bug-store-details-ui-inconsistencies): the label's
-        // Tailwind `peer-focus:*` utilities set the v4 individual
-        // `translate`/`scale` properties, which COMPOSE with a separate
-        // `transform` shorthand — on focus the label double-shifted and
-        // over-shrunk. The rule must therefore declare the float through the
-        // same individual properties (unlayered, so it wins the cascade
-        // wherever both match), with the offset that parks the scaled label
-        // (18px tall) above the value glyphs (value line starts at 12px,
-        // glyph caps ~19px): `0 -17px`.
+
+
+
+
+
+
+
+
+
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ArggonStores.slnx")))
         {
@@ -209,8 +209,8 @@ public class InputTest : BunitContext
         Assert.DoesNotMatch(@"(^|[;\s])transform\s*:", body);
     }
 
-    // issue #692: the visible label must be programmatically associated with
-    // the field (label[for] == input[id]) so screen readers announce its name.
+
+
     [Fact]
     public void Label_IsAssociatedWithInput_ViaForAndId()
     {

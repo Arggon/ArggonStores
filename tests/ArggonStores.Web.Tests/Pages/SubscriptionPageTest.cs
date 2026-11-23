@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>#1066 empty-state copy + #1067 flag-off short-circuit (no billing data calls).</summary>
+
 public class SubscriptionPageTest : BunitContext
 {
     private readonly Mock<ISubscriptionBillingClient> _billing = new();

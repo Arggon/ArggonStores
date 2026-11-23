@@ -126,13 +126,13 @@ public class CashShiftsPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains(expected, cut.Markup));
     }
 
-    // ---- Pagination via shared PagerNav (task-issue-4) ---------------------
-    // The desktop table footer shows the row-range counter and the mobile card
-    // list the simple page counter; both variants render in the markup and CSS
-    // picks per viewport, so bUnit asserts each via its stable data-testid.
-    // Later Moq setups win over the constructor's catch-all, so per-page cache
-    // responses are keyed on the cache key prefix built by CashShiftService
-    // ("cash:shifts:{page}:20:...").
+
+
+
+
+
+
+
 
     private static CashShiftSummary MakeShift(int page) => new()
     {
@@ -240,8 +240,8 @@ public class CashShiftsPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Turno Página 1", cut.Markup));
 
         var buttons = cut.FindAll("nav[data-testid='cash-shifts-pagination-mobile'] button").ToList();
-        Assert.True(buttons[0].IsDisabled());    // Anterior on page 1
-        Assert.False(buttons[^1].IsDisabled());  // Siguiente enabled
+        Assert.True(buttons[0].IsDisabled());
+        Assert.False(buttons[^1].IsDisabled());
     }
 
     [Fact]
@@ -256,7 +256,7 @@ public class CashShiftsPageTest : BunitContext
 
         cut.Find("nav[data-testid='cash-shifts-pagination-mobile'] button:last-child").Click();
 
-        // Request in flight: nav announces busy, both controls disabled.
+
         cut.Render();
         var nav = cut.Find("nav[data-testid='cash-shifts-pagination-mobile']");
         Assert.Equal("true", nav.GetAttribute("aria-busy"));
@@ -273,7 +273,7 @@ public class CashShiftsPageTest : BunitContext
         Assert.Equal("false", doneNav.GetAttribute("aria-busy"));
     }
 
-    // ---- Load failure and filter changes (bug-cash-shifts-date-filter-500s) ----
+
 
     private static QueryResult<PaginatedResponse<CashShiftSummary>> SuccessResult(string cashierName) =>
         new(new PaginatedResponse<CashShiftSummary>

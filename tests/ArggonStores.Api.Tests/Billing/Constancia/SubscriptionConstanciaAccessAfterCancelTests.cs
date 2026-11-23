@@ -14,10 +14,10 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Billing.Constancia;
 
-/// <summary>
-/// #1207 Legal: Cancelled stores (and MissingSubscription) can still list/download
-/// constancias when ConstanciaViewEnabled is on — CanUseBilling stays true.
-/// </summary>
+
+
+
+
 public class SubscriptionConstanciaAccessAfterCancelTests
     : IClassFixture<PostgreSqlDatabaseFixture<SubscriptionConstanciaAccessAfterCancelTests>>, IAsyncLifetime
 {

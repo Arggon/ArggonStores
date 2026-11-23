@@ -28,7 +28,7 @@ public class SmtpEmailSenderTests
         Assert.Equal(2, capture.LastMessage!.AlternateViews.Count);
         Assert.Contains(capture.LastMessage.AlternateViews, v => v.ContentType.MediaType == "text/plain");
         Assert.Contains(capture.LastMessage.AlternateViews, v => v.ContentType.MediaType == "text/html");
-        // Body must stay empty so System.Net.Mail does not re-emit HTML as text/plain.
+
         Assert.True(string.IsNullOrEmpty(capture.LastMessage.Body));
     }
 
@@ -159,7 +159,7 @@ public class SmtpEmailSenderTests
     {
         public Task SendMailAsync(MailMessage message, CancellationToken cancellationToken = default)
         {
-            // Clone essential bits — MailMessage is disposed by sender after send.
+
             owner.LastMessage = CloneForAssert(message);
             return Task.CompletedTask;
         }

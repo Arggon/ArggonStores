@@ -1,16 +1,16 @@
 @namespace ArggonStores.Web.Components.UI
 @implements IAsyncDisposable
 
-@* Dialog semantics without the ModalSheet presentation (ARIA APG dialog pattern):
-   role=dialog + aria-modal, an accessible name, Escape to close, Tab cycled inside
-   the dialog, focus moved in on open and returned to the trigger on close, and
-   background scroll lock — all delegated to wwwroot/js/modalDialog.js.
 
-   ModalSheet renders its standard sheet/centered presentation on top of this
-   primitive; dialogs whose presentation cannot reasonably be that sheet (POS item
-   modals, POS payment, product form) compose this one directly instead of
-   hand-rolling overlay semantics. Clicks inside the panel never bubble to an
-   ancestor overlay/backdrop. *@
+
+
+
+
+
+
+
+
+
 
 @if (Open)
 {
@@ -31,22 +31,22 @@
 @code {
     [Inject] private IJSRuntime JS { get; set; } = default!;
 
-    /// <summary>Whether the dialog is presented. The panel only renders while open.</summary>
+    
     [Parameter] public bool Open { get; set; } = true;
 
-    /// <summary>Id of the element inside the panel that names the dialog (a visible or sr-only title).</summary>
+    
     [Parameter] public string? LabelledBy { get; set; }
 
-    /// <summary>Accessible name when no title element exists to reference with <see cref="LabelledBy"/>.</summary>
+    
     [Parameter] public string? Label { get; set; }
 
-    /// <summary>Optional id of an element inside the panel that describes the dialog (aria-describedby).</summary>
+    
     [Parameter] public string? DescribedBy { get; set; }
 
-    /// <summary>Panel classes — the caller owns the presentation (size, surface, animation).</summary>
+    
     [Parameter] public string Class { get; set; } = "";
 
-    /// <summary>Raised on Escape, the close button of the hosting markup, or a backdrop click.</summary>
+    
     [Parameter] public EventCallback OnClose { get; set; }
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
@@ -57,8 +57,8 @@
     private bool activated;
     private bool disposed;
 
-    // A dialog without an accessible name is a defect, not a style choice: refuse
-    // to render one so new dialogs cannot silently regress the ARIA contract.
+    
+    
     private string? ResolvedLabelledBy => string.IsNullOrWhiteSpace(LabelledBy) ? null : LabelledBy;
     private string? ResolvedLabel =>
         ResolvedLabelledBy is null && !string.IsNullOrWhiteSpace(Label) ? Label : null;
@@ -86,12 +86,12 @@
                 return;
             }
 
-            // Trap, scroll lock, focus move-in and focus return live in
-            // js/modalDialog.js (shared with ModalSheet — one JS protocol owner).
+            
+            
             interop ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
             if (disposed)
             {
-                return; // import resolved after unmount — do not activate
+                return; 
             }
             dotNetRef ??= DotNetObjectReference.Create(this);
             await interop.InvokeVoidAsync("activateDialog", panelRef, dotNetRef);
@@ -99,8 +99,8 @@
         }
         else if (activated)
         {
-            // Open=false while still mounted (e.g. a caller that toggles instead of
-            // unmounting): release the trap/lock before the panel disappears.
+            
+            
             activated = false;
             if (interop is not null)
             {
@@ -117,8 +117,8 @@
         }
     }
 
-    // Invoked from modalDialog.js's document-level Escape listener — closes the
-    // dialog even when focus is outside the panel.
+    
+    
     [JSInvokable]
     public async Task OnEscape()
     {
@@ -137,16 +137,16 @@
             {
                 if (activated)
                 {
-                    // Callers typically unmount the panel on close; release the trap,
-                    // the scroll lock and return focus to the trigger before the
-                    // element reference goes away.
+                    
+                    
+                    
                     await interop.InvokeVoidAsync("deactivateDialog", panelRef);
                 }
                 await interop.DisposeAsync();
             }
             catch (JSDisconnectedException)
             {
-                // Runtime already gone — nothing to release.
+                
             }
         }
         activated = false;

@@ -14,17 +14,17 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Integration tests for the chained storefront payment-preference rate limit
-/// (spec-rate-limiting-087 — "Storefront payment preference rate
-/// limited per order token"): a validated order token gets its own sliding-window
-/// partition (~10/min) chained with the per-IP fixed window (~30/15min); without
-/// a validated token only the IP partition applies.
-/// Each test builds its own <see cref="WebApplicationFactory{TEntryPoint}"/> so the
-/// token/IP limits can be tuned independently per scenario. Distinct client IPs
-/// and order tokens per test avoid interference with the (per-process, in-memory)
-/// rate limiter partitions of other tests.
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
 public class StorefrontPaymentPreferenceRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<StorefrontPaymentPreferenceRateLimitTests>>
 {
     private readonly PostgreSqlDatabaseFixture<StorefrontPaymentPreferenceRateLimitTests> _fixture;
@@ -34,8 +34,8 @@ public class StorefrontPaymentPreferenceRateLimitTests : IClassFixture<PostgreSq
     private static readonly Guid OrderValid2Id = Guid.Parse("CCCC2003-0000-4000-8000-000000000003");
     private static readonly Guid OrderLimitId = Guid.Parse("CCCC2004-0000-4000-8000-000000000004");
 
-    // One token per test: token partitions are process-wide, so reusing a token
-    // across tests would leak consumed permits between them.
+
+
     private const string TokenValid1 = "order-token-ratelimit-valid-1";
     private const string TokenValid2 = "order-token-ratelimit-valid-2";
     private const string TokenLimit = "order-token-ratelimit-limit";
@@ -62,14 +62,14 @@ public class StorefrontPaymentPreferenceRateLimitTests : IClassFixture<PostgreSq
         using var factory = await CreateFactoryAsync(tokenPermits: TokenPermitLimit, ipPermits: 100);
         using var client = factory.CreateClient();
 
-        // Exhaust order 1's token partition (2 permits).
+
         Assert.Equal(HttpStatusCode.OK, (await SendPaymentPreferenceAsync(client, OrderValid1Id, TokenValid1, ip)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await SendPaymentPreferenceAsync(client, OrderValid1Id, TokenValid1, ip)).StatusCode);
 
-        // A different valid token on the same IP has its own partition.
+
         Assert.Equal(HttpStatusCode.OK, (await SendPaymentPreferenceAsync(client, OrderValid2Id, TokenValid2, ip)).StatusCode);
 
-        // Order 1's partition is exhausted.
+
         var limited = await SendPaymentPreferenceAsync(client, OrderValid1Id, TokenValid1, ip);
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
     }
@@ -82,17 +82,17 @@ public class StorefrontPaymentPreferenceRateLimitTests : IClassFixture<PostgreSq
         using var factory = await CreateFactoryAsync(tokenPermits: 1000, ipPermits: 2);
         using var client = factory.CreateClient();
 
-        // Invalid tokens are rejected by the endpoint (400) but still consume the IP partition.
+
         Assert.Equal(HttpStatusCode.BadRequest, (await SendPaymentPreferenceAsync(client, OrderValid1Id, "does-not-exist", ip)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await SendPaymentPreferenceAsync(client, OrderValid1Id, "does-not-exist", ip)).StatusCode);
 
-        // IP partition exhausted: the next request gets 429 regardless of the token.
+
         var noToken = await SendPaymentPreferenceAsync(client, OrderValid1Id, token: null, ip);
         Assert.Equal(HttpStatusCode.TooManyRequests, noToken.StatusCode);
         Assert.True(noToken.Headers.Contains("Retry-After"), "429 response must include Retry-After header");
         Assert.InRange(int.Parse(noToken.Headers.GetValues("Retry-After").First()), 1, 15 * 60);
 
-        // A different client IP has its own partition and is only rejected by the endpoint.
+
         Assert.Equal(HttpStatusCode.BadRequest, (await SendPaymentPreferenceAsync(client, OrderValid1Id, "does-not-exist", otherIp)).StatusCode);
     }
 
@@ -130,10 +130,10 @@ public class StorefrontPaymentPreferenceRateLimitTests : IClassFixture<PostgreSq
 
         Assert.Equal(HttpStatusCode.OK, (await SendPaymentPreferenceAsync(client, OrderValid1Id, TokenValid1, ip)).StatusCode);
 
-        // The IP limiter (fixed, 2-minute window) rejects while the token window
-        // (60s sliding) still has budget: Retry-After must come from the
-        // rejecting IP limiter's lease (~120s), not the 60s token-window
-        // fallback used when a lease carries no metadata (task-issue-39 finding 4).
+
+
+
+
         var limited = await SendPaymentPreferenceAsync(client, OrderValid1Id, TokenValid1, ip);
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
 

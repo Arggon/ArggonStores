@@ -5,10 +5,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <inheritdoc />
+
     public partial class AddStoreProductPricesAndHistory : Migration
     {
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AlterColumn<Guid>(
@@ -112,8 +112,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 columns: new[] { "StoreId", "ProductId" },
                 unique: true);
 
-            // Backfill: create StoreProductPrice rows for all existing StoreProduct links using Product.Price as initial store price
-            // gen_random_uuid() is core in PostgreSQL 13+; pgcrypto is not allow-listed on Azure Flexible Server
+
+
             migrationBuilder.Sql(@"
                 INSERT INTO ""StoreProductPrices"" (""Id"", ""StoreId"", ""ProductId"", ""Price"", ""UpdatedAt"")
                 SELECT gen_random_uuid(), sp.""StoreId"", sp.""ProductId"", p.""Price"", NOW()
@@ -124,7 +124,7 @@ namespace ArggonStores.Infrastructure.Migrations
             ");
         }
 
-        /// <inheritdoc />
+
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(

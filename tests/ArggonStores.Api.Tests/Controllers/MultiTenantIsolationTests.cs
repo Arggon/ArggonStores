@@ -45,7 +45,7 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
     public MultiTenantIsolationTests(PostgreSqlDatabaseFixture<MultiTenantIsolationTests> fixture)
     {
         _fixture = fixture;
-        // Fail-closed production TenantContext (Security #1038 P2 / Architect round 4).
+
         _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
@@ -503,8 +503,8 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
         Assert.Equal(HttpStatusCode.OK, storeBResponse.StatusCode);
     }
 
-    // Issue #729: being linked to a product (shared catalog) must not grant the
-    // right to edit or delete the owning store's catalog row.
+
+
     [Fact]
     public async Task UpdateProduct_StoreAManager_LinkedButForeignOwnedProduct_Returns403AndUnchanged()
     {
@@ -614,8 +614,8 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    // Issue #729: a Platform-owned (shared) product is read-only for every store,
-    // but each linked store keeps managing its own price and stock for it.
+
+
     private async Task<Guid> SeedPlatformProductLinkedToBothStoresAsync()
     {
         var productId = Guid.NewGuid();
@@ -905,12 +905,12 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
         Assert.True(storeBSettings!.RequireIndependentApprover);
     }
 
-    // ── #758: "Necesita atención" filter, badge count and resolve ──────
+
 
     [Fact]
     public async Task ResolveAttention_StaleReasonOrRaisedAt_Returns409_MissingBody400_FlagKept()
     {
-        // #790 P2-1: the resolve names the flag it clears.
+
         var flaggedId = await FlagStoreBOrderAsync(OrderAttentionReason.DoubleCharge);
         SetAuthorization(StoreBUserId);
 
@@ -993,11 +993,11 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
         Assert.False(dto!.NeedsAttention);
         Assert.NotNull(dto.AttentionResolvedAt);
 
-        // Resolving the same, already-resolved flag again is an idempotent 200 (QA, #790).
+
         var second = await PostResolveAsync(flaggedId, "InMediation");
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
-        // The first response carries the in-memory value (.NET ticks); the no-op re-reads Postgres
-        // (microseconds, Npgsql truncates). Compare at Postgres precision, as SameInstant does.
+
+
         var secondResolvedAt = (await second.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions))!.AttentionResolvedAt;
         Assert.Equal(dto.AttentionResolvedAt!.Value.Ticks / 10, secondResolvedAt!.Value.Ticks / 10);
         var other = await PostResolveAsync(flaggedId, "DoubleCharge");
@@ -1015,7 +1015,7 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
     [Fact]
     public async Task AttentionHistory_CashierNeverGetsResolvedBy_ManagerDoes_OtherStore404()
     {
-        // #783 (Gonzalo): who resolved a flag is for store admins only, enforced in the API.
+
         var flaggedId = await FlagStoreBOrderAsync(OrderAttentionReason.InMediation);
         await using (var seed = _fixture.CreateContext())
         {

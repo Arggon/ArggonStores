@@ -33,8 +33,8 @@ public class SaleServiceReceiptNumberUnitTests
     [Fact]
     public void BuildReceiptNumber_WithUtcNegativeStoreTimezone_UsesPreviousDayStoreLocalDate()
     {
-        // America/Argentina/Buenos_Aires is UTC-3: 01:30 UTC on March 3rd
-        // is still 22:30 on March 2nd store-local.
+
+
         var utcNow = new DateTime(2026, 3, 3, 1, 30, 0, DateTimeKind.Utc);
         var timeZone = SaleService.TryResolveTimeZone("America/Argentina/Buenos_Aires");
 
@@ -161,8 +161,8 @@ public class SaleServiceReceiptNumberUnitTests
     [Fact]
     public async Task CreateSaleAsync_WeightProductBeyondTwoDecimals_ThrowsDomainValidation()
     {
-        // Weight quantities must carry at most 2 decimal places (CartItem.MaxWeightDecimalPlaces),
-        // matching CartService, stock reception and the client steppers.
+
+
         var saleRepository = new Mock<ISaleRepository>();
         var storeInventoryRepository = new Mock<IStoreInventoryRepository>();
         var priceResolver = new Mock<IStoreProductPriceResolver>();
@@ -213,8 +213,8 @@ public class SaleServiceReceiptNumberUnitTests
     [Fact]
     public async Task CreateSaleAsync_WeightProductWithinTwoDecimals_Succeeds()
     {
-        // Two-decimal weights are on the canonical grid (CartItem.MaxWeightDecimalPlaces)
-        // and must pass sale validation (task-align-weight-quantities-to-two-decimals).
+
+
         var saleRepository = new Mock<ISaleRepository>();
         var storeInventoryRepository = new Mock<IStoreInventoryRepository>();
         var unitOfWork = new Mock<IUnitOfWork>();
@@ -287,9 +287,9 @@ public class SaleServiceReceiptNumberUnitTests
     [Fact]
     public void GetReceiptDayBounds_WithSydneyTimezone_MorningAfterUtcMidnight_CoversStoreLocalDay()
     {
-        // 2026-03-02 21:00 UTC is 2026-03-03 08:00 in Sydney (UTC+11 before DST
-        // ends on the first Sunday of April): the UTC day already rolled over,
-        // but the store-local receipt day is still March 3rd.
+
+
+
         var utcNow = new DateTime(2026, 3, 2, 21, 0, 0, DateTimeKind.Utc);
         var timeZone = SaleService.TryResolveTimeZone("Australia/Sydney");
 
@@ -312,18 +312,18 @@ public class SaleServiceReceiptNumberUnitTests
     }
 
     [Theory]
-    [InlineData(2026, 3, 2, 21)]  // 2026-03-03 08:00 AEDT (+11): plain 24h store-local day
-    [InlineData(2026, 10, 3, 15)] // 2026-10-04 01:00 AEST (+10): Sydney's spring-forward day, 23h
-    [InlineData(2026, 4, 4, 18)]  // 2026-04-05 05:00 AEST (+10): Sydney's fall-back day, 25h
+    [InlineData(2026, 3, 2, 21)]
+    [InlineData(2026, 10, 3, 15)]
+    [InlineData(2026, 4, 4, 18)]
     public async Task CreateSaleAsync_SydneyMorningAfterUtcMidnight_SequenceBucketsOnStoreLocalDayWithoutCollision(
         int year, int month, int day, int utcHour)
     {
-        // Fixed clock (spec-test-suite-determinism-129): the receipt-day window
-        // is date-dependent, so drive the service with a FakeTimeProvider
-        // instead of the wall clock. The window's span is the store-local day's
-        // real length — 23h/25h on Sydney's DST-transition days — so the
-        // expected bounds below are derived from the resolved zone rather than
-        // hard-coded (task-receiptnumber-dst-span).
+
+
+
+
+
+
         var fixedUtc = new DateTime(year, month, day, utcHour, 0, 0, DateTimeKind.Utc);
         var clock = new FakeTimeProvider(new DateTimeOffset(fixedUtc));
 
@@ -441,21 +441,21 @@ public class SaleServiceReceiptNumberUnitTests
         {
             var (fromUtc, toUtcExclusive) = capturedBounds[i];
             Assert.Equal(DateTimeKind.Utc, fromUtc.Kind);
-            // Span equals the store-local day's real length (23h/25h on Sydney's
-            // DST-transition days), derived from the zone — never hard-coded.
+
+
             Assert.Equal(expectedBounds.FromUtc, fromUtc);
             Assert.Equal(expectedBounds.ToUtcExclusive, toUtcExclusive);
-            // Both sales carry the fixed clock's instant: the bucket window must
-            // bracket it, so same-local-day sales share one sequence pool.
+
+
             Assert.True(fromUtc <= fixedUtc && fixedUtc < toUtcExclusive);
         }
     }
 
-    // Independent expectation for the receipt-day window: the UTC instants
-    // bounding the store-local calendar day containing utcNow, computed via raw
-    // TimeZoneInfo conversion (not SaleService.GetReceiptDayBounds). Sydney
-    // shifts its clocks at 02:00/03:00 local, so local midnights are never
-    // skipped or duplicated and converting the local midnight directly is exact.
+
+
+
+
+
     private static (DateTime FromUtc, DateTime ToUtcExclusive) ExpectedSydneyReceiptDayBounds(
         DateTime utcNow, TimeZoneInfo timeZone)
     {
@@ -564,7 +564,7 @@ public class SaleServiceReceiptNumberUnitTests
             Times.Once);
     }
 
-    // ── Receipt collision retry (bug-receipt-collision-race-surfaces-as-unhandled-500) ──
+
 
     private static (SaleService Service, Mock<ISaleRepository> SaleRepository, Mock<IUnitOfWork> UnitOfWork, Mock<IDbExceptionInspector> Inspector)
         MakeSaleService(Mock<IDbExceptionInspector>? inspector = null, DbUpdateException? saveFailure = null)
@@ -670,7 +670,7 @@ public class SaleServiceReceiptNumberUnitTests
         Assert.Matches(@"^T001-\d{8}-0001$", result.Sale.ReceiptNumber);
         inspectorMock.Verify(i => i.IsUniqueViolation(collision), Times.AtLeastOnce);
         unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Once);
-        // The receipt count is re-read on the retry attempt (2 total calls).
+
         saleRepository.Verify(
             r => r.GetDailyReceiptCountAsync(StoreId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()),
             Times.Exactly(2));
@@ -690,7 +690,7 @@ public class SaleServiceReceiptNumberUnitTests
             () => service.CreateSaleAsync(StoreId, NewSaleRequest(), cashierId: Guid.NewGuid()));
 
         Assert.NotNull(exception.InnerException);
-        // Bounded retry budget: initial attempt + retries, never unbounded.
+
         unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Exactly(2));
     }
 

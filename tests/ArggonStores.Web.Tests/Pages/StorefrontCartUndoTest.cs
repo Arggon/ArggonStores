@@ -6,14 +6,14 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Storefront undo-bar component behavior (OpenSpec add-storefront-cart-line-remove-
-/// undo, tasks 3.1/3.2): both removal paths (delete button and quantity → 0) surface
-/// the offer, undo restores the line and dismisses the bar, a newer removal replaces
-/// the offer, another cart mutation dismisses it, and the controls are keyboard-
-/// operable buttons with >=48px touch targets. The state container's snapshot
-/// lifecycle rules themselves are unit-tested in StorefrontCartStateTest (task 1.3).
-/// </summary>
+
+
+
+
+
+
+
+
 public class StorefrontCartUndoTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -24,14 +24,14 @@ public class StorefrontCartUndoTest : BunitContext
 
     public StorefrontCartUndoTest()
     {
-        // Bare mock: both mutation setups below capture undo snapshots instead of the
-        // factory's raise-OnChange semantics.
+
+
         _cartState = CreateCartState(_trackedItems, CartStateMockOptions.None);
         _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
         _cartState.Setup(c => c.PendingUndo).Returns(() => _pendingUndo);
 
-        // Both removal paths capture the snapshot and announce it (mirrors the real
-        // RemoveItemCoreAsync, which covers delete-button and quantity → 0 alike).
+
+
         _cartState.Setup(c => c.RemoveItem(It.IsAny<Guid>()))
             .Callback<Guid>(productId =>
             {
@@ -54,7 +54,7 @@ public class StorefrontCartUndoTest : BunitContext
             })
             .Returns(Task.CompletedTask);
 
-        // Undo restores through the ordinary mutation pipeline and clears the offer.
+
         _cartState.Setup(c => c.UndoRemoveAsync())
             .Callback(() =>
             {
@@ -100,7 +100,7 @@ public class StorefrontCartUndoTest : BunitContext
         return cut;
     }
 
-    // ---- Task 3.1 ----
+
 
     [Fact]
     public void DeleteButtonRemoval_ShowsUndoBar_NamingProduct()
@@ -156,7 +156,7 @@ public class StorefrontCartUndoTest : BunitContext
         Assert.Single(_trackedItems, i => i.ProductId == item.ProductId);
     }
 
-    // ---- Task 3.2 ----
+
 
     [Fact]
     public void ExplicitDismiss_HidesBar_AndKeepsLineRemoved()
@@ -192,7 +192,7 @@ public class StorefrontCartUndoTest : BunitContext
             Assert.Contains("Pan", bar.TextContent);
             Assert.DoesNotContain("Manzanas", bar.TextContent);
         });
-        // Only one offer is pending: undoing now targets the newest snapshot.
+
         _cartState.Verify(c => c.UndoRemoveAsync(), Times.Never);
     }
 
@@ -204,9 +204,9 @@ public class StorefrontCartUndoTest : BunitContext
         cut.Find($"button[data-testid='cart-remove-{item.ProductId}']").Click();
         cut.WaitForAssertion(() => Assert.Contains("cart-undo-bar", cut.Markup));
 
-        // Any other cart mutation (here: an add through the ordinary pipeline)
-        // invalidates the snapshot in the state container, which raises
-        // OnPendingUndoChanged with a null snapshot — the bar hides.
+
+
+
         _pendingUndo = null;
         _cartState.Raise(c => c.OnPendingUndoChanged += null);
 
@@ -226,9 +226,9 @@ public class StorefrontCartUndoTest : BunitContext
         var restore = cut.Find("button[data-testid='cart-undo-restore']");
         var dismiss = cut.Find("button[data-testid='cart-undo-dismiss']");
 
-        // Native button elements are keyboard-operable (Enter/Space) with no
-        // tabindex overrides; the >=48x48px touch-target rule is enforced by
-        // utility classes (see DESIGN.md sizing tokens).
+
+
+
         Assert.Equal("BUTTON", restore.TagName);
         Assert.Equal("BUTTON", dismiss.TagName);
         Assert.Null(restore.GetAttribute("tabindex"));

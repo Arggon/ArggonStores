@@ -10,10 +10,10 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Billing;
 
-/// <summary>
-/// Body for <c>POST /api/billing/preapproval/start</c>. Only <see cref="ReturnUrl"/> is allowed;
-/// client amount / plan / preapprovalPlanId are rejected (T-mp-1).
-/// </summary>
+
+
+
+
 public sealed class StartPreapprovalRequest
 {
     public string? ReturnUrl { get; init; }
@@ -37,7 +37,7 @@ public abstract record StartPreapprovalResult
     public sealed record BadRequest(string Code, string Detail) : StartPreapprovalResult;
     public sealed record Conflict(string Code, string Detail) : StartPreapprovalResult;
     public sealed record NotFound(string Detail) : StartPreapprovalResult;
-    /// <summary>MP upstream 5xx / transport — controller maps to 502.</summary>
+
     public sealed record UpstreamUnavailable(string Code, string Detail) : StartPreapprovalResult;
 }
 
@@ -55,10 +55,10 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
         "transactionAmount",
     };
 
-    /// <summary>
-    /// #1269 stable client-visible code: 409 when the store's Factura C receptor is missing or
-    /// incomplete, so no paid preapproval is ever created for a subscription the worker cannot invoice.
-    /// </summary>
+
+
+
+
     public const string ReceptorIncompleteCode = "receptor_incomplete";
 
     private readonly BillingOptions _billing;
@@ -111,19 +111,19 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
                 "El monto del plan lo define el servidor. No envíes amount, planCode ni preapprovalPlanId.");
         }
 
-        // Security P2-1 / Reviewer M2: BackUrl is allowlist-validated (never trust raw client Host).
+
         if (!TryResolveBackUrl(request.ReturnUrl, out var backUrl, out var backUrlError))
             return backUrlError!;
 
-        // #1269 flag-on blocker (Security gate of #1266 / Legal prod blocker 4): a paid preapproval
-        // must never be created for a store whose Factura C receptor is missing or incomplete — the
-        // invoice worker fails closed on it, so the seller would pay for a subscription we cannot
-        // invoice. Read-only check BEFORE the start transaction, so a refusal has no side effects
-        // (e.g. a cancelled store is not moved to AwaitingPaymentMethod) and no MP call is made.
+
+
+
+
+
         if (await RequireCompleteReceptorAsync(storeId, cancellationToken) is { } receptorBlocked)
             return receptorBlocked;
 
-        // Reviewer L5 / #1165 two-transaction: short lock → MP outside lock → short lock link.
+
         var gate = await _unitOfWork.ExecuteInTransactionAsync(
             ct => AssessStartAsync(storeId, ct),
             cancellationToken);
@@ -192,11 +192,11 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
 
         var now = _time.GetUtcNow().UtcDateTime;
 
-        // #1103 Finance N1: MP's auto_recurring.start_date is only honoured together with end_date,
-        // so a mid-trial hosted preapproval could be charged immediately on authorization. Block the
-        // start for an active trial instead (the accepted alternative in the leaf): the seller
-        // configures the payment method once the trial ends. An explicitly resubscribing seller
-        // (cancelled/suspended) and every non-trial status start immediately.
+
+
+
+
+
         if (sub.Status is SubscriptionStatus.Trial && sub.TrialEndsAt > now)
         {
             return StartGate.Exit(new StartPreapprovalResult.Conflict(
@@ -294,14 +294,14 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
             new(EarlyExit: result, ExternalReference: null, AmountArs: 0m, Reason: null, IdempotencyKey: null);
     }
 
-    /// <summary>
-    /// #1269: returns a closed <see cref="StartPreapprovalResult.Conflict"/> unless the saved receptor
-    /// profile is complete under the same rules the invoice worker applies
-    /// (<see cref="ReceptorInvoiceReceiverResolver.IsComplete"/>: saved profile, current catalog,
-    /// supported DocTipo, valid DocNro/name and <c>CondicionIvaReceptorId &gt; 0</c>). The UI lock is
-    /// not the gate: a direct POST with an incomplete profile is refused here with no MP call.
-    /// An unavailable catalog (e.g. empty contador-signed seed → fail-closed) also refuses.
-    /// </summary>
+
+
+
+
+
+
+
+
     private async Task<StartPreapprovalResult?> RequireCompleteReceptorAsync(
         Guid storeId,
         CancellationToken cancellationToken)
@@ -318,11 +318,11 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
             + "factura. Si ya los cargaste, probá de nuevo en unos minutos.");
     }
 
-    /// <summary>
-    /// Validates optional client <paramref name="returnUrl"/> against <see cref="CorsOriginOptions"/>.
-    /// Null/omitted → null BackUrl (Reviewer M2). Absolute https (http only when AllowAnyOrigin)
-    /// whose origin is in the allowlist when configured.
-    /// </summary>
+
+
+
+
+
     private bool TryResolveBackUrl(string? returnUrl, out string? backUrl, out StartPreapprovalResult? error)
     {
         backUrl = null;
@@ -340,7 +340,7 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
             return false;
         }
 
-        // Prefer https; allow http only for local/test AllowAnyOrigin setups.
+
         if (uri.Scheme == "http" && !_cors.AllowAnyOrigin)
         {
             error = new StartPreapprovalResult.BadRequest(
@@ -373,7 +373,7 @@ public sealed class StartPreapprovalHandler : IStartPreapprovalHandler
             return false;
         }
 
-        // Rebuild without fragment; keep path/query so Manager can deep-link.
+
         var builder = new UriBuilder(uri) { Fragment = string.Empty };
         backUrl = builder.Uri.AbsoluteUri;
         return true;

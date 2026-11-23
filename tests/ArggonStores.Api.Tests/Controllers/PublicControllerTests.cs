@@ -10,12 +10,12 @@ using Microsoft.Extensions.Configuration;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Integration tests for <c>GET /api/public/stores/{subdomain}</c>: the public
-/// store payload must expose <c>currencySymbol</c>/<c>currencyCode</c> taken from
-/// <c>PosSettings</c> (issue #272). Asserts both a configured override and the
-/// built-in defaults (<c>$</c>/<c>ARS</c>).
-/// </summary>
+
+
+
+
+
+
 public class PublicControllerTests : IClassFixture<PostgreSqlDatabaseFixture<PublicControllerTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<PublicControllerTests> _fixture;
@@ -90,8 +90,8 @@ public class PublicControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Pub
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    // Footer message mapping (issue #275, task 3.2): the public store payload must
-    // expose footerMessage when the store has one, and null otherwise.
+
+
     [Fact]
     public async Task GetBySubdomain_WithFooterMessage_ReturnsFooterMessage()
     {
@@ -115,9 +115,9 @@ public class PublicControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Pub
     [Fact]
     public async Task GetBySubdomain_WithoutFooterMessage_ReturnsNullFooterMessage()
     {
-        // Arrange explicitly: do not rely on the seeded store's FooterMessage
-        // default (issue #69). Writing null here keeps this test hermetic even
-        // if the seed data or another test's arrangement changes.
+
+
+
         await using (var context = _fixture.CreateContext())
         {
             await context.Stores
@@ -135,7 +135,7 @@ public class PublicControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Pub
         Assert.Equal(JsonValueKind.Null, footerMessage.ValueKind);
     }
 
-    // ── Commerce capability flags (spec store-commerce-capabilities-140) ──
+
 
     [Fact]
     public async Task GetBySubdomain_WithoutSettingsRow_ReportsBothCapabilitiesEnabled()
@@ -148,8 +148,8 @@ public class PublicControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Pub
         var store = await response.Content.ReadFromJsonAsync<PublicStoreDto>();
         Assert.NotNull(store);
         Assert.True(store.DeliveryEnabled);
-        // A store that never configured per-store MercadoPago keeps today's
-        // fail-open default (the payment-preference endpoint has the final say).
+
+
         Assert.True(store.MercadoPagoEnabled);
     }
 

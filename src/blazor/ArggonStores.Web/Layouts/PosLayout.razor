@@ -17,11 +17,11 @@
     }
     <header class="h-12 md:h-14 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
         <div class="flex items-center gap-2.5">
-            @* Icon-only toggle: the accessible name is static (state comes from
-               aria-expanded, never duplicated in the label) and aria-expanded is
-               rendered as explicit "true"/"false" strings — a bare Blazor bool
-               renders empty (PR #541/#550 precedent). aria-controls points at
-               the drawer (bug-manager-mobile-drawer-semantics, applied to POS). *@
+            
+
+
+
+
             <button class="flex md:hidden w-12 h-12 items-center justify-center rounded-lg hover:bg-chrome-dark-hover text-white transition-colors" type="button"
                     aria-label="Menú de navegación"
                     aria-controls="pos-mobile-nav"
@@ -56,34 +56,34 @@
     <div class="flex flex-1 overflow-hidden relative">
         @if (mobileSidebarOpen)
         {
-            @* Decorative click-away surface of the modal drawer — out of the
-               accessibility tree; the dialog semantics live on the aside. *@
+            
+
             <div class="fixed inset-0 z-40 bg-black/50 md:hidden" aria-hidden="true" data-testid="pos-drawer-backdrop" @onclick="CloseMobileSidebar"></div>
         }
 
-        @* One markup tree, two presentations: on <md the drawer overlays the page
-           behind a backdrop, so while open it follows the ARIA APG dialog pattern
-           (role=dialog + aria-modal, focus moved in on open, returned to the
-           toggle on close) — modal, not disclosure navigation, because the
-           backdrop blocks the rest of the page. On md+ it is the static sidebar
-           and the dialog semantics are removed (role=null drops the attribute).
-           The aside must stay mounted for the desktop presentation, so instead of
-           composing the ModalDialog component (which unmounts its panel when
-           closed) the layout drives the shared js/modalDialog.js
-           activate/deactivate protocol directly (PR #547 precedent).
-           Same pattern as ManagerLayout (PR #564). *@
-        @* task-sidebar-cards-cleanup: on md+ the aside must carry NO transform —
-           any non-none translate/transform on it makes it the containing block
-           for `fixed` descendants, trapping the sidebar's overlays (the pending
-           order detail + receipt modals) inside the w-60 column instead of
-           centering on the viewport. Tailwind v4 translate utilities compile to
-           the `translate` property (NOT `transform`), so the desktop reset is
-           `md:translate-none` (`translate: none`) — `transform-none` cannot
-           reset it. It overrides the mobile `translate-x-0`/`-translate-x-full`
-           at md+; the mobile slide-in behavior is unchanged. On <md the open
-           drawer's translate would still bind `fixed` descendants, so the
-           sidebar's overlays render through the layout-root SectionOutlet
-           below instead of inside the aside (bug #689). *@
+        
+
+
+
+
+
+
+
+
+
+
+        
+
+
+
+
+
+
+
+
+
+
+
         <aside id="pos-mobile-nav" @ref="_drawerRef" tabindex="-1"
                role="@(mobileSidebarOpen ? "dialog" : null)"
                aria-modal="@(mobileSidebarOpen ? "true" : null)"
@@ -134,9 +134,9 @@
                 <ChildContent>
                     @if (ShouldSuppressDeniedPosBody)
                     {
-                        @* #973 S2a: deep-link /pos must leave the dead shell — redirect to Mi suscripción
-                           (Facturación). Banner on ManagerLayout still explains why. Scoped to /pos only:
-                           PosLayout is also DefaultLayout for / and /not-found. *@
+                        
+
+
                         <div class="flex flex-col items-center justify-center flex-1 gap-3 p-8 text-on-surface-variant" role="status" data-testid="pos-access-redirecting">
                             <span class="material-symbols-outlined text-[36px] animate-pulse" aria-hidden="true">sync</span>
                             <p class="text-sm text-center">Te estamos llevando a Facturación…</p>
@@ -144,8 +144,8 @@
                     }
                     else if (_accessChecked)
                     {
-                        @* Drawer state for ProductSearch (task-pos-search-suggestions-dismiss):
-                           the search popup stays closed while the modal drawer is open. *@
+                        
+
                         <CascadingValue Name="PosDrawerOpen" Value="mobileSidebarOpen">
                             @Body
                         </CascadingValue>
@@ -155,10 +155,10 @@
         </main>
     </div>
 
-    @* bug #689: layout-root outlet for drawer-hosted overlays (pending-order
-       detail + receipt modals). It sits outside the aside, so the drawer's
-       mobile translate no longer traps their `fixed inset-0` — they center on
-       the viewport even while the drawer is open. *@
+    
+
+
+
     <SectionOutlet SectionName="@PosOverlaySection.Name" />
 </div>
 
@@ -169,8 +169,8 @@
     private LoggingErrorBoundary? errorBoundary;
     private ShiftBadgePopover? shiftBadge;
 
-    // A broadly scoped boundary should reset to healthy state on navigation so a
-    // transient fault on one page doesn't persist across routes (Blazor docs pattern).
+    
+    
     protected override void OnParametersSet()
     {
         errorBoundary?.Recover();
@@ -188,35 +188,35 @@
         mobileSidebarOpen = false;
     }
 
-    // Mobile drawer modal semantics (same pattern as ManagerLayout, PR #564):
-    // the shared js/modalDialog.js module is imported lazily on first open and
-    // the activate/deactivate protocol is driven from OnAfterRenderAsync —
-    // activateDialog moves focus into the drawer and remembers the toggle as the
-    // focus-return target, deactivateDialog releases the trap/scroll lock and
-    // returns focus when the drawer closes. No dotNetRef is passed: Escape keeps
-    // its single registry binding below (spec keyboard-navigation-060), so the
-    // drawer closes no matter where focus rests, without a duplicate
-    // document-level key listener.
+    
+    
+    
+    
+    
+    
+    
+    
+    
     private ElementReference _drawerRef;
     private IJSObjectReference? _drawerInterop;
     private bool _drawerActivated;
     private bool _disposed;
 
-    // All POS-global shortcuts (cart navigation, delete, quick-add, sidebar
-    // Escape) are registered in the keyboard shortcut registry (spec
-    // keybinding-registry-059). Handlers return Task and the registry observes
-    // and logs their faults (dispatch isolation), so there are no async void
-    // handlers left: a failing shortcut cannot crash the WASM app and is still
-    // visible in logs. Quick-add already swallows+logs its own failures;
-    // SelectPrevious/SelectNext only flip SelectedIndex and cannot throw.
+    
+    
+    
+    
+    
+    
+    
     private Task OnArrowUp(KeyboardEventArgs args) => QuickAdd.SelectPreviousAsync();
 
     private Task OnArrowDown(KeyboardEventArgs args) => QuickAdd.SelectNextAsync();
 
     private async Task OnDelete(KeyboardEventArgs args) => await QuickAdd.RemoveSelectedAsync();
 
-    // The registry binding key is the digit string (see OnCtrlNumber in
-    // KeyboardShortcutService — keyboard.js resolves the digit from e.code).
+    
+    
     private async Task OnCtrlNumber(KeyboardEventArgs args)
         => await QuickAdd.AddByIndexAsync(int.Parse(args.Key));
 
@@ -233,7 +233,7 @@
     protected override async Task OnInitializedAsync()
     {
         await StoreAccess.EnsureLoadedAsync();
-        // Dispose may have run while access was loading — do not subscribe after teardown.
+        
         if (_disposed)
         {
             return;
@@ -241,12 +241,12 @@
 
         _accessChecked = true;
         Navigation.LocationChanged += OnLocationChanged;
-        // #973: caps refresh on 403 store_access_denied notifies here so /pos redirect
-        // kicks in when CanCreatePosSale flips mid-session without a full reload.
+        
+        
         StoreAccess.OnChange += OnStoreAccessChanged;
 
-        // #973 S2a: when POS create is denied on /pos only, leave the dead shell (API remains the gate).
-        // PosLayout is App.razor DefaultLayout — do not yank / or /not-found to Facturación.
+        
+        
         if (TryRedirectAwayFromDeniedPos())
         {
             return;
@@ -297,11 +297,11 @@
         await SyncDrawerSemanticsAsync();
     }
 
-    // Keep the modal protocol in step with mobileSidebarOpen. Activation happens
-    // after the open render so activateDialog sees the visible drawer; idempotent
-    // by _drawerActivated, so re-renders while open never re-focus it. Every
-    // close path (toggle, backdrop, Escape) funnels through the flag, so the
-    // release here returns focus to the toggle on all of them.
+    
+    
+    
+    
+    
     private async Task SyncDrawerSemanticsAsync()
     {
         if (_disposed)
@@ -319,7 +319,7 @@
             _drawerInterop ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
             if (_disposed)
             {
-                return; // import resolved after unmount — do not activate
+                return; 
             }
             await _drawerInterop.InvokeVoidAsync("activateDialog", _drawerRef);
             _drawerActivated = true;
@@ -337,22 +337,22 @@
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
-        // Detach before any await so a finishing EnsureLoadedAsync cannot observe a
-        // half-torn-down layout still subscribed (and so we drop the handler even if
-        // later cleanup yields).
+        
+        
+        
         Navigation.LocationChanged -= OnLocationChanged;
         StoreAccess.OnChange -= OnStoreAccessChanged;
         if (_drawerActivated && _drawerInterop is not null)
         {
             try
             {
-                // Release the trap/scroll lock and return focus to the toggle
-                // before the drawer's element reference goes away.
+                
+                
                 await _drawerInterop.InvokeVoidAsync("deactivateDialog", _drawerRef);
             }
             catch (JSDisconnectedException)
             {
-                // Runtime already gone — nothing to release.
+                
             }
             _drawerActivated = false;
         }
@@ -364,7 +364,7 @@
             }
             catch (JSDisconnectedException)
             {
-                // Runtime already gone — nothing to release.
+                
             }
             _drawerInterop = null;
         }
@@ -378,11 +378,11 @@
         await KeyboardShortcutService.StopListeningAsync();
     }
 
-    // task-remote-logout-stale-shell: a sibling tab's "logged-out" broadcast lands
-    // in AuthState.HandleRemoteLogoutAsync, which clears the state container and
-    // fires OnChange — the state container itself never navigates. This handler is
-    // the receiving tab's navigation half: it lands on login exactly like a local
-    // logout, instead of re-rendering the authed shell with a dead session.
+    
+    
+    
+    
+    
     private void OnAuthStateChanged()
     {
         StateHasChanged();
@@ -393,15 +393,15 @@
         }
     }
 
-    // Idempotent redirect: the OnChange broadcast (local or remote logout), this
-    // boot guard and the Logout() click all funnel here, and _redirectedToLogin
-    // makes every caller after the first a no-op — no double navigation while a
-    // login navigation is already in flight.
+    
+    
+    
+    
     private bool _redirectedToLogin;
 
-    // #973 S2a: only the POS home route leaves for Facturación. DefaultLayout hosts
-    // (/ , /not-found) keep their body so Index can open marketplace and 404 stays put.
-    // _denyingPosRedirect keeps the es-AR fallback after NavigateTo changes the URI.
+    
+    
+    
     private bool _denyingPosRedirect;
 
     private bool ShouldSuppressDeniedPosBody =>
@@ -454,7 +454,7 @@
             return;
         }
 
-        // Layout is reused when Index (/) navigates to /pos with marketplace off.
+        
         if (TryRedirectAwayFromDeniedPos())
         {
             _ = InvokeAsync(StateHasChanged);
@@ -476,8 +476,8 @@
     {
         await AuthState.Logout();
 
-        // AuthState.Logout() already fired OnChange (which navigated); this is a
-        // belt-and-braces no-op unless the event was observed by nothing.
+        
+        
         NavigateToLoginOnce();
     }
 

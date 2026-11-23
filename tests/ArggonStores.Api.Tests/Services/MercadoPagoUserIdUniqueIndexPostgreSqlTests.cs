@@ -17,10 +17,10 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// #1054: DB unique index on linked MercadoPagoUserId — index presence, same-store
-/// re-link idempotency, and the concurrent two-store race (one Success, one Conflict).
-/// </summary>
+
+
+
+
 public class MercadoPagoUserIdUniqueIndexPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoUserIdUniqueIndexPostgreSqlTests>>
 {
@@ -137,7 +137,7 @@ public class MercadoPagoUserIdUniqueIndexPostgreSqlTests
             await seed.SaveChangesAsync();
         }
 
-        // Separate contexts + tenants: EF is not thread-safe; mirrors two OAuth callbacks.
+
         var tenantA = new TenantContext(NullLogger<TenantContext>.Instance);
         var tenantB = new TenantContext(NullLogger<TenantContext>.Instance);
         await using var ctxA = _fixture.CreateContext(tenantA);

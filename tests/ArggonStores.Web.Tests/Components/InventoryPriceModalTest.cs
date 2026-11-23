@@ -21,8 +21,8 @@ public class InventoryPriceModalTest : BunitContext
         Services.AddSingleton(_authState.Object);
     }
 
-    // Legacy local pinned name/barcode/stock defaults — the named args keep the
-    // built ProductDto byte-identical (task-issue-36).
+
+
     private static ProductDto MakeProduct(decimal price = 15.50m)
         => CatalogTestFixtures.MakeProduct(name: "Naranjas", price: price, barcode: "789012", stock: 20m);
 
@@ -93,11 +93,11 @@ public class InventoryPriceModalTest : BunitContext
             .Add(c => c.IsOpen, true)
             .Add(c => c.Product, product));
 
-        // Unified invalid-input feedback contract (spec invalid-input-feedback-144):
-        // "1,5" is not canonical for a number input; the raw typed text stays in
-        // the field, the inline role="alert" explains the rejection, the input is
-        // flagged and linked via aria-invalid/aria-describedby, and no pricing
-        // update fires.
+
+
+
+
+
         cut.Find("input[type='number']").Input("1,5");
         cut.FindAll("button").First(b => b.TextContent.Contains("Guardar")).Click();
 
@@ -113,9 +113,9 @@ public class InventoryPriceModalTest : BunitContext
         Assert.Equal(input.GetAttribute("aria-describedby"), error.GetAttribute("id"));
     }
 
-    // --- Dialog semantics (composition of UI/ModalDialog) ---------------------
-    // The full ARIA APG contract (trap, focus move-in/restore, scroll lock,
-    // document-level Escape) lives in ModalDialogTest; these pin the composition.
+
+
+
 
     [Fact]
     public void Shown_RendersDialogSemantics_NamedByTheHeading()

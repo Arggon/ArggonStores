@@ -7,12 +7,12 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>#974 monotributo tripwire: Up → Down → Up must recreate MonotributoTripwireAudits cleanly.</summary>
+
 [RequiresUnmigratedDatabase]
 public sealed class MonotributoTripwire974MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<MonotributoTripwire974MigrationTests>>
 {
-    // Previous tip on origin/dev before this leaf.
+
     private const string BeforeTripwire = "20261109195131_DropRedundantInvoiceAttemptsInvoiceIdIndex1188";
     private const string Tripwire = "20261109202237_AddMonotributoTripwireAudits974";
 

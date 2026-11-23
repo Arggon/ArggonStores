@@ -7,10 +7,10 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #1218 QA/Data: Up → Down → Up must leave subscription_constancia_retention_freeze valid.
-/// Down must restore the pre-Version freeze body before dropping the Version column.
-/// </summary>
+
+
+
+
 [RequiresUnmigratedDatabase]
 public sealed class ArrepentimientoRefund1210MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<ArrepentimientoRefund1210MigrationTests>>
@@ -31,7 +31,7 @@ public sealed class ArrepentimientoRefund1210MigrationTests
         await using var context = _fixture.CreateContext();
         var migrator = context.GetService<IMigrator>();
 
-        // Start from empty → tip (fresh Up).
+
         NpgsqlConnection.ClearAllPools();
         await context.Database.EnsureDeletedAsync();
         await context.Database.MigrateAsync();
@@ -41,18 +41,18 @@ public sealed class ArrepentimientoRefund1210MigrationTests
         Assert.True(await ColumnExistsAsync("SubscriptionCharges", "NcPending"));
         Assert.True(await IndexExistsAsync("IX_SubscriptionCharges_RefundPendingApproved"));
 
-        // Down past LegalFixes + Add1210 (leave DB at Before1210).
+
         await migrator.MigrateAsync(Before1210);
         var freezeAfterDown = await GetFreezeFunctionDefAsync();
         Assert.DoesNotContain("NEW.\"Version\"", freezeAfterDown, StringComparison.Ordinal);
         Assert.False(await TableExistsAsync("SubscriptionChargeRefundAttempts"));
         Assert.False(await ColumnExistsAsync("SubscriptionConstancias", "Version"));
 
-        // Freeze must still be callable (no missing-column error on a no-op-ish UPDATE path).
-        // Touch RetainUntil monotonically on a row if any exist; otherwise just assert function body.
+
+
         Assert.Contains("subscription_constancia_retention_freeze", freezeAfterDown, StringComparison.Ordinal);
 
-        // Up again to tip.
+
         await context.Database.MigrateAsync();
         Assert.Contains("NEW.\"Version\"", await GetFreezeFunctionDefAsync(), StringComparison.Ordinal);
         Assert.True(await TableExistsAsync("SubscriptionChargeRefundAttempts"));
@@ -60,7 +60,7 @@ public sealed class ArrepentimientoRefund1210MigrationTests
         Assert.True(await IndexExistsAsync("UQ_SubChargeRefundAtt_Charge_Succeeded"));
         Assert.True(await IndexExistsAsync("IX_SubscriptionCharges_RefundPendingApproved"));
 
-        // Ensure applied migration tip is LegalFixes.
+
         var applied = await context.Database.GetAppliedMigrationsAsync();
         Assert.Contains(LegalFixes, applied);
         Assert.Contains(Add1210, applied);

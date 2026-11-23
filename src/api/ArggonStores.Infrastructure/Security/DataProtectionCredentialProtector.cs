@@ -3,12 +3,12 @@ using Microsoft.AspNetCore.DataProtection;
 
 namespace ArggonStores.Infrastructure.Security;
 
-/// <summary>
-/// Encrypts and decrypts store credential secrets at rest using ASP.NET Core Data
-/// Protection (AES-GCM). The Data Protection key ring is managed by the host
-/// (configured via <c>AddDataProtection</c>) so secrets survive API restarts and
-/// remain decryptable across replicas when a shared key repository is configured.
-/// </summary>
+
+
+
+
+
+
 public sealed class DataProtectionCredentialProtector : IStoreCredentialProtector
 {
     private const string Purpose = "ArggonStores.StoreCredentialProtector.v1";

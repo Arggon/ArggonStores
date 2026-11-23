@@ -31,22 +31,22 @@ public partial class Inventory
     [Inject]
     private IBarcodeScanService BarcodeScanService { get; set; } = default!;
 
-    // Nullable inject (same convention as Storefront.razor.cs): production DI
-    // registers TimeProvider.System (Program.cs) and tests may substitute a
-    // FakeTimeProvider; when unset it falls back to the system clock.
+
+
+
     [Inject]
     private TimeProvider? TimeProvider { get; set; }
 
     [SupplyParameterFromQuery(Name = "productId")]
     private Guid? TargetProductId { get; set; }
 
-    // 973 S2b: a store whose capabilities deny catalog writes keeps the read
-    // grid but loses every editor. UI only — the API StoreAccessGate remains the
-    // source of truth (a deep-linked write still gets 403 store_access_denied).
+
+
+
     private bool CanMutateCatalog => StoreAccess.CanMutateCatalog;
 
-    // 973 S2b follow-up: the invalid-rate chip stays a valid warning in read-only
-    // mode, but its tooltip must not point at an editor the manager cannot open.
+
+
     private string TaxWarningTooltip(ProductDto product)
     {
         var rate = FormatTaxRatePercent(product.TaxRate);
@@ -67,15 +67,15 @@ public partial class Inventory
         return false;
     }
 
-    // Product-grid data plane (products + store-inventory merge, search/debounce,
-    // pagination, staleness guards). Component-owned by design — see the class
-    // remarks on InventoryDataPlane. Built in OnInitialized, the first point where
-    // the injected collaborators exist.
+
+
+
+
     internal InventoryDataPlane DataPlane { get; private set; } = null!;
 
-    // Test seam (task-port-deterministic-debounce-seam-to-inventorypagetest):
-    // forwarded from the data plane, where the debounce machinery lives since the
-    // data-plane split.
+
+
+
     internal Task? SearchDebounceTaskForTests => DataPlane.SearchDebounceTaskForTests;
 
     protected override void OnInitialized()
@@ -92,30 +92,30 @@ public partial class Inventory
             ShowToast);
     }
 
-    // Product Modal state
+
     private bool showProductModal = false;
     private bool isEditingProduct = false;
     private Guid? editingProductId;
     private ProductDto? editingProductForModal;
 
-    // Delete confirm
+
     private bool showDeleteConfirm = false;
 
-    // Category Modal state
+
     private bool showCategoryModal = false;
 
-    // Toast state
+
     private string? toastMessage;
     private bool toastIsError;
 
-    // Product Picker state
+
     private bool showProductPicker = false;
 
-    // Stock Modal state
+
     private bool showStockModal = false;
     private ProductDto? editingStockProduct;
 
-    // Price Modal state
+
     private bool showPriceModal = false;
     private ProductDto? editingPriceProduct;
 
@@ -163,7 +163,7 @@ public partial class Inventory
         await DataPlane.SearchAndReloadAsync(barcode);
     }
 
-    // --- Product Modal ---
+
     private void OpenCreateProductModal()
     {
         if (!CanMutateCatalogOrSkip()) return;
@@ -197,7 +197,7 @@ public partial class Inventory
         ShowToast(isEditingProduct ? "Producto actualizado" : "Producto creado");
     }
 
-    // --- Product Picker ---
+
     private void OpenProductPicker()
     {
         if (!CanMutateCatalogOrSkip()) return;
@@ -221,7 +221,7 @@ public partial class Inventory
         ShowToast("Productos agregados al inventario");
     }
 
-    // --- Stock Modal ---
+
     private void OpenStockModal(ProductDto product)
     {
         if (!CanMutateCatalogOrSkip()) return;
@@ -249,7 +249,7 @@ public partial class Inventory
         ShowToast("Stock actualizado");
     }
 
-    // --- Price Modal ---
+
     private void OpenPriceModal(ProductDto product)
     {
         if (!CanMutateCatalogOrSkip()) return;
@@ -258,12 +258,12 @@ public partial class Inventory
         showPriceModal = true;
     }
 
-    // --- Keyboard activation (bug-manager-mouse-only-interactive-elements) ---
-    // The price/stock cells are container tds made focusable with tabindex="0"
-    // (the whole cell is the click target, so the cell is the keyboard path too);
-    // Enter/Space must open the same editor modal a click opens. No nested
-    // interactive elements live inside these cells, so no stopPropagation wrapper
-    // is needed. KeyActivation carries the full rationale.
+
+
+
+
+
+
     private void HandlePriceCellKeyDown(KeyboardEventArgs e, ProductDto product)
     {
         if (KeyActivation.IsActivationKey(e))
@@ -299,7 +299,7 @@ public partial class Inventory
         ShowToast("Precio actualizado");
     }
 
-    // --- Category Modal ---
+
     private void OpenCategoryManager()
     {
         if (!CanMutateCatalogOrSkip()) return;
@@ -318,7 +318,7 @@ public partial class Inventory
         ShowToast("Categoría actualizada");
     }
 
-    // --- Delete ---
+
     private void OpenDeleteConfirm()
     {
         if (!CanMutateCatalogOrSkip()) return;
@@ -352,10 +352,10 @@ public partial class Inventory
         CloseProductModal();
     }
 
-    // --- Description Modal ---
-    // (handled inside ProductFormModal via InventoryDescriptionModal)
 
-    // --- Toast ---
+
+
+
     private void ShowToast(string message, bool isError = false)
     {
         toastMessage = message;
@@ -376,8 +376,8 @@ public partial class Inventory
 
     public void Dispose()
     {
-        // The data plane tears down the debounce and the request CTSs; order
-        // relative to the barcode unsubscription below is not observable.
+
+
         DataPlane?.Dispose();
         BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
     }

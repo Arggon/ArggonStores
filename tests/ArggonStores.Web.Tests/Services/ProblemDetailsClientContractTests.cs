@@ -5,22 +5,22 @@ using Xunit;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// Client-side wire contract for API ProblemDetails error bodies (routed through
-/// <see cref="ClientJsonSerializerOptions.Default"/> in task
-/// task-route-ad-hoc-jsonserializeroptions-through-shared-instances): the shared
-/// client options must deserialize the exact camelCase body the API produces
-/// (per <c>AddJsonOptions</c> in the API's <c>Program.cs</c>), including
-/// validation <c>errors</c> and extension-data members, now that
-/// <see cref="ApiException"/> no longer carries ad-hoc options.
-/// </summary>
+
+
+
+
+
+
+
+
+
 public class ProblemDetailsClientContractTests
 {
     [Fact]
     public void ApiShapedCamelCaseProblemDetails_Deserializes_ViaSharedClientOptions()
     {
-        // Exact shape the API produces with its real options: camelCase keys,
-        // validation errors dictionary, and root-level extension entries.
+
+
         const string json = """
             {"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"detail":"The Name field is required.","errors":{"Name":["The Name field is required."]},"productId":"prod-1"}
             """;

@@ -13,10 +13,10 @@ public class StoreSettingsService : IStoreSettingsService
 {
     private const string MaskPrefix = "••••";
 
-    // MercadoPago marketplace OAuth refresh tokens are valid ~6 months and are
-    // rotated on every refresh. When the last successful rotation is older than
-    // this, the refresh token is presumed lapsed and the Manager must re-link
-    // the seller account (the settings panel surfaces a "re-authorize" state).
+
+
+
+
     private static readonly TimeSpan OAuthRefreshTokenLifetime = TimeSpan.FromDays(180);
 
     private readonly IStoreSettingsRepository _storeSettingsRepository;
@@ -39,14 +39,14 @@ public class StoreSettingsService : IStoreSettingsService
         _logger = logger;
     }
 
-    /// <summary>
-    /// Read-only settings lookup (spec store-commerce-capabilities-140): returns
-    /// <c>null</c> when the store has no settings row instead of creating one, so
-    /// public paths (public store payload, storefront order validation) can read
-    /// capability flags without the ensure-write side effect of
-    /// <see cref="GetOrEnsureAsync"/>. A missing row means every capability flag
-    /// is at its default (enabled).
-    /// </summary>
+
+
+
+
+
+
+
+
     public async Task<StoreSettingsDto?> GetAsync(Guid storeId, CancellationToken cancellationToken = default)
     {
         var settings = await _storeSettingsRepository.GetByStoreIdAsync(storeId, cancellationToken);
@@ -124,21 +124,21 @@ public class StoreSettingsService : IStoreSettingsService
         return ToDto(settings);
     }
 
-    // Returns Result.Updated on success; otherwise the validation Error.
+
     private ErrorOr<Updated> ApplyTimezone(StoreSettings settings, UpdateStoreSettingsRequest request)
     {
         var requestedTimezone = request.Timezone;
 
-        // Null/empty clears the override (the store falls back to UTC downstream).
+
         if (string.IsNullOrWhiteSpace(requestedTimezone))
         {
             settings.UpdateTimezone(null);
             return Result.Updated;
         }
 
-        // Normalize Windows-format identifiers ("Argentina Standard Time") to IANA
-        // before lookup. On Linux, TZConvert.GetTimeZoneInfo(WindowsId) throws even
-        // when TryWindowsToIana succeeds; ACA hosts are Linux.
+
+
+
         var lookupId = requestedTimezone;
         if (!requestedTimezone.Contains('/')
             && TZConvert.TryWindowsToIana(requestedTimezone, out var ianaId))
@@ -157,7 +157,7 @@ public class StoreSettingsService : IStoreSettingsService
             return Error.Validation(description: $"La zona horaria \"{requestedTimezone}\" no es válida.");
         }
 
-        // Always persist IANA (timeZone.Id after an IANA lookup).
+
         settings.UpdateTimezone(timeZone.Id);
         return Result.Updated;
     }
@@ -175,12 +175,12 @@ public class StoreSettingsService : IStoreSettingsService
             return Result.Updated;
         }
 
-        // Turning card payments ON (stored off/unset -> request true) requires a linked
-        // account (OAuth or manual credentials), either already stored or supplied in this
-        // same request; a masked placeholder means "keep the stored value". Stores that are
-        // already on are not re-validated, so they can still save unrelated settings
-        // (timezone, delivery, ...) even with legacy data missing credentials. Checked
-        // before any mutation so a rejected request leaves the settings untouched.
+
+
+
+
+
+
         var turningOn = request.MercadoPagoEnabled == true && settings.MercadoPagoEnabled != true;
         if (turningOn)
         {

@@ -2,11 +2,11 @@ using ArggonStores.Web.Components.Billing;
 
 namespace ArggonStores.Web.Tests.Components.Billing;
 
-/// <summary>
-/// Security P2 on #1020: ConsumerRightsStrip hrefs are a strict allowlist of the
-/// known internal baja/arrepentimiento defaults. Soft "local relative" filters
-/// still accept lookalikes like /\evil.com and %5C / %2F encodings.
-/// </summary>
+
+
+
+
+
 public class ConsumerRightsStripHrefTests
 {
     private const string DefaultBaja = "/inventory/subscription?view=baja";

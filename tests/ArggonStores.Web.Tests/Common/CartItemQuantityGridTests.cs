@@ -1,9 +1,9 @@
 namespace ArggonStores.Web.Tests.Common;
 
-// Canonical quantity grid (task-align-weight-quantities-to-two-decimals): weight
-// quantities accept up to 2 decimal places (the rule stock reception applies), unit
-// quantities are whole units. CartItem.QuantityGridFor/IsWithinDecimalPlaces/SnapToGrid
-// are the single source of truth shared by client entry and server validation.
+
+
+
+
 public class CartItemQuantityGridTests
 {
     [Theory]

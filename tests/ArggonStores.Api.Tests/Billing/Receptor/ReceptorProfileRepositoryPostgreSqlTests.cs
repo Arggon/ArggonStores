@@ -12,10 +12,10 @@ namespace ArggonStores.Tests.Billing.Receptor;
 [CollectionDefinition(nameof(ReceptorProfileRepositoryPostgreSqlTests), DisableParallelization = true)]
 public sealed class ReceptorProfileRepositoryPostgreSqlTestsCollection;
 
-/// <summary>
-/// #1266 Architect (c) / Security P3 / Data CAS: TryPromote is a single UPDATE of Id + StoreId
-/// + Status=NeedsReceptor + ART CbteFch window, and Failed stays terminal.
-/// </summary>
+
+
+
+
 [Collection(nameof(ReceptorProfileRepositoryPostgreSqlTests))]
 public class ReceptorProfileRepositoryPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<ReceptorProfileRepositoryPostgreSqlTests>>, IAsyncLifetime

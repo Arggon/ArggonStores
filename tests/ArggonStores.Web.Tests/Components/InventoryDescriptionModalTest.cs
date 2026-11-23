@@ -6,9 +6,9 @@ public class InventoryDescriptionModalTest : BunitContext
 {
     public InventoryDescriptionModalTest()
     {
-        // The modal now focuses+selects the textarea via ./js/inputSelect.js interop
-        // (replacing the legacy inline onfocus attribute). Loose mode lets the
-        // dynamic module import no-op under bUnit.
+
+
+
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
 
@@ -55,7 +55,7 @@ public class InventoryDescriptionModalTest : BunitContext
         Assert.Equal("Updated description", savedText);
     }
 
-    // #854 P2-2: the limit is visible while typing (maxlength + live counter).
+
     [Fact]
     public void Textarea_HasMaxLength_AndLiveCounter()
     {
@@ -73,8 +73,8 @@ public class InventoryDescriptionModalTest : BunitContext
         Assert.Equal("10/1000", cut.Find("[data-testid='inventory-description-modal-counter']").TextContent.Trim());
     }
 
-    // #854 review: the counter is not a live region; only the near/at-limit status announces,
-    // and its text stays the same across keystrokes within a band.
+
+
     [Fact]
     public void LiveRegion_AnnouncesOnlyNearAndAtTheLimit()
     {
@@ -114,9 +114,9 @@ public class InventoryDescriptionModalTest : BunitContext
         Assert.True(closed);
     }
 
-    // --- Dialog semantics (composition of UI/ModalDialog) ---------------------
-    // The full ARIA APG contract (trap, focus move-in/restore, scroll lock,
-    // document-level Escape) lives in ModalDialogTest; these pin the composition.
+
+
+
 
     [Fact]
     public void Shown_RendersDialogSemantics_NamedByTheHeading()

@@ -9,7 +9,7 @@ using Moq;
 
 namespace ArggonStores.Tests.Billing;
 
-/// <summary>T-auth-1: cashier login denied when CanStaffCashierLogin is false.</summary>
+
 public class CashierAccessAuthTests
 {
     private static readonly Guid StoreId = Guid.Parse("9732a001-0000-4000-8000-000000000001");

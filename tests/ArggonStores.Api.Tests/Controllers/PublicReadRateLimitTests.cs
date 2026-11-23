@@ -9,12 +9,12 @@ using Microsoft.Extensions.Configuration;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Integration tests for the shared anonymous public read policy
-/// (spec-rate-limiting-087): one generous sliding-window
-/// budget per client IP across the storefront/public/marketplace reads,
-/// independent of the write policies.
-/// </summary>
+
+
+
+
+
+
 public class PublicReadRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<PublicReadRateLimitTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<PublicReadRateLimitTests> _fixture;
@@ -26,8 +26,8 @@ public class PublicReadRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<
     private static readonly Guid DairyCategoryId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private const string StoreSubdomain = "publicread-ratelimit-store";
 
-    // Matches CartRateLimitTests: the permit limit is overridden to 2 so the
-    // third request from the same partition exceeds the threshold.
+
+
     private const int PermitLimit = 2;
 
     public PublicReadRateLimitTests(PostgreSqlDatabaseFixture<PublicReadRateLimitTests> fixture)
@@ -42,8 +42,8 @@ public class PublicReadRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<
                     {
                         ["RateLimiting:PublicRead:PermitLimit"] = PermitLimit.ToString(),
                         ["RateLimiting:PublicRead:WindowSeconds"] = "60",
-                        // Cart creation upserts its own budget; raise it so only
-                        // PublicReadPolicy is under test.
+
+
                         ["RateLimiting:Cart:PermitLimit"] = "1000",
                         ["RateLimiting:Cart:WindowMinutes"] = "1"
                     });
@@ -107,18 +107,18 @@ public class PublicReadRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task GetProducts_RateLimit_PartitionsByClientIp()
     {
-        // Exhaust the limit for one client IP.
+
         for (int i = 0; i < PermitLimit; i++)
         {
             var response = await GetProductsAsync("203.0.113.20");
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
 
-        // A different client IP gets its own partition.
+
         var otherIpResponse = await GetProductsAsync("203.0.113.21");
         Assert.Equal(HttpStatusCode.OK, otherIpResponse.StatusCode);
 
-        // The exhausted partition is still limited.
+
         var sameIpResponse = await GetProductsAsync("203.0.113.20");
         Assert.Equal(HttpStatusCode.TooManyRequests, sameIpResponse.StatusCode);
     }
@@ -126,7 +126,7 @@ public class PublicReadRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task GetProducts_RateLimit_DoesNotConsumeWritePolicyBudget()
     {
-        // Exhaust the public read partition for one client IP.
+
         for (int i = 0; i <= PermitLimit; i++)
         {
             var response = await GetProductsAsync("203.0.113.30");
@@ -140,8 +140,8 @@ public class PublicReadRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<
             }
         }
 
-        // Cart creation keeps its own budget: the write succeeds from the
-        // same exhausted IP.
+
+
         var cartResponse = await CreateCartAsync("203.0.113.30");
         Assert.Equal(HttpStatusCode.Created, cartResponse.StatusCode);
     }
@@ -149,8 +149,8 @@ public class PublicReadRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task GetPublicStore_RateLimit_Returns429()
     {
-        // PublicController is covered at controller level by the same
-        // PublicReadPolicy (spec scenario: public store detail is rate limited).
+
+
         for (int i = 0; i <= PermitLimit; i++)
         {
             var request = new HttpRequestMessage(HttpMethod.Get, $"/api/public/stores/{StoreSubdomain}");

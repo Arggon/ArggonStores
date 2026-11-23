@@ -5,10 +5,10 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Services;
 
-/// <summary>
-/// #973 Slice 5 daily band job. Gated by <see cref="BillingOptions.SubscriptionsEnabled"/>.
-/// Platform keyset sweep; per-store work under <c>RunAs(storeId)</c>.
-/// </summary>
+
+
+
+
 public sealed class BandEvaluationService : BackgroundService
 {
     public const string PlatformSweepReason = "band-evaluation-sweep";

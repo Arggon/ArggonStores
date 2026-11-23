@@ -4,10 +4,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #974 M1 / #827: VALIDATE the ten NOT VALID CHECKs from AddPlatformSubscriptionInvoiceUnknown974
-    /// (SHARE UPDATE EXCLUSIVE — online-safe).
-    /// </summary>
+
+
+
+
     public partial class ValidatePlatformSubscriptionInvoiceUnknownChecks974 : Migration
     {
         private static readonly string[] InvoiceChecks =
@@ -28,7 +28,7 @@ namespace ArggonStores.Infrastructure.Migrations
             "CK_PlatformSubCN_ArcaResponseXmlMax",
         ];
 
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
@@ -49,10 +49,10 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
         }
 
-        /// <inheritdoc />
+
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // PostgreSQL cannot un-VALIDATE; re-add as NOT VALID after drop (mirrors #1036 style).
+
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
             migrationBuilder.Sql(
                 """

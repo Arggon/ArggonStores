@@ -4,22 +4,22 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1003b-auth Security P2 follow-up: revoke arggon_app INSERT on OperationalPurgeAuthorizations;
-    /// mint only via migrator-owned SECURITY DEFINER purge_authorization_mint (pinned search_path,
-    /// EXECUTE to arggon_app only, writes PlatformAudits in the same call). Binds p_store_id to
-    /// transaction-local GUC app.store_id (set under RunAs / mint path). ExpiresAt exactly +24h.
-    /// INSERT must leave ConsumedAt/RunId NULL. Belt CHECK constraints added NOT VALID (validated
-    /// in the next migration). Expand-only; reversible Down restores the prior INSERT grant and
-    /// drops the function + checks / INSERT guard tightening.
-    /// </summary>
+
+
+
+
+
+
+
+
+
     public partial class HardenOperationalPurgeAuthorizationMint1003bAuth : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
-            // Pre-check: existing rows must already satisfy the CHECKs (table empty/near-empty on prod).
+
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -216,7 +216,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
 
-            // Security P3: reject non-NULL ConsumedAt/RunId on INSERT (consume UPDATE still allowed).
+
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public."OperationalPurgeAuthorizations_guard"()
@@ -300,7 +300,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 );
                 """);
 
-            // Restore pre-hardening INSERT guard (allow any INSERT).
+
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public."OperationalPurgeAuthorizations_guard"()

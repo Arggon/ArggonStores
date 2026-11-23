@@ -20,9 +20,9 @@ public class StoreSettings : ITenantScoped
     public Guid Id { get; private set; }
     public Guid StoreId { get; private set; }
     public bool RequireIndependentApprover { get; private set; } = true;
-    // Commerce capability toggle (spec store-commerce-capabilities-140): delivery
-    // works for every store by default — the switch only turns it off, so existing
-    // and new rows keep today's behavior (column default true).
+
+
+
     public bool DeliveryEnabled { get; private set; } = true;
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
@@ -42,11 +42,11 @@ public class StoreSettings : ITenantScoped
     public DateTime? MercadoPagoUpdatedAt { get; private set; }
     public DateTime? MercadoPagoAuthorizedAt { get; private set; }
 
-    /// <summary>
-    /// #1054: partial unique index on linked MP user id. Postgres reports this name as
-    /// <c>ConstraintName</c> on 23505 so OAuth link persistence can map the race loser to
-    /// <c>Error.Conflict</c> (same copy as the #1049 app-level refusal).
-    /// </summary>
+
+
+
+
+
     public const string MercadoPagoUserIdUniqueIndexName = "UX_StoreSettings_MercadoPagoUserId";
 
 

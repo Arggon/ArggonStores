@@ -155,11 +155,11 @@ public class StoreSettingsServiceIntegrationTests : IClassFixture<PostgreSqlData
             await seedContext.SaveChangesAsync();
         }
 
-        // Load the row into a first (tracked) context — this captures the original RowVersion.
+
         using var staleContext = _fixture.CreateContext();
         var tracked = await staleContext.StoreSettings.SingleAsync(ss => ss.StoreId == storeId);
 
-        // A concurrent update wins and bumps the row's RowVersion out from under the first context.
+
         using (var winningContext = _fixture.CreateContext())
         {
             var winner = await winningContext.StoreSettings.SingleAsync(ss => ss.StoreId == storeId);

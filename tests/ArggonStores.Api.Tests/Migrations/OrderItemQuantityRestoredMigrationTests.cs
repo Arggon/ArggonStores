@@ -9,11 +9,11 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #749 (Reviewer): real-Postgres checks for AddOrderItemQuantityRestored: default 0,
-/// backfill of lines on orders that already set StockRestoredAt, the check constraint, and Down.
-/// Rows are seeded at the full schema, then the migration is rolled back and re-applied.
-/// </summary>
+
+
+
+
+
 public class OrderItemQuantityRestoredMigrationTests : IAsyncLifetime
 {
     private const string MigrationSuffix = "AddOrderItemQuantityRestored";
@@ -27,8 +27,8 @@ public class OrderItemQuantityRestoredMigrationTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        // Hold a lease so another fixture's last release cannot dispose the shared container under us.
-        // xUnit skips DisposeAsync when InitializeAsync throws, so release on failure here.
+
+
         SharedPostgreSqlContainer.Retain();
         try
         {

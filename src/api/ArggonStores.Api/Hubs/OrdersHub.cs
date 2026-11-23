@@ -48,7 +48,7 @@ public class OrdersHub : Hub
                 null,
                 DateTime.UnixEpoch);
             var caps = _evaluator.Evaluate(view, _time.GetUtcNow().UtcDateTime);
-            // Orders hub is ops: require browse or POS sale.
+
             if (!caps.CanBrowseStorefront && !caps.CanCreatePosSale)
             {
                 _logger.LogInformation(
@@ -61,8 +61,8 @@ public class OrdersHub : Hub
 
         await Groups.AddToGroupAsync(Context.ConnectionId, $"store-{storeId}");
 
-        // Issue #260: best-effort ack so clients (and tests) know the group join
-        // has completed server-side; a group send racing the join is silently dropped.
+
+
         try
         {
             await Clients.Caller.SendAsync("storeJoined", storeId);

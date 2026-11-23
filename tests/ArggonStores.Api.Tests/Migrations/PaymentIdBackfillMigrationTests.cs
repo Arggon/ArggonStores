@@ -9,13 +9,13 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #759 (Data): real-Postgres checks for the payment-id migrations and the
-/// backfill-payment-ids job (counts, dry-run, duplicate failure, idempotent re-run,
-/// valid indexes incl. INVALID-copy repair) plus Down. The runtime races live in
-/// Controllers/PaymentIdConcurrencyPostgreSqlTests.
-/// Rows are seeded in the pre-#759 shape: the MP payment id lives in ProviderReference.
-/// </summary>
+
+
+
+
+
+
+
 public class PaymentIdBackfillMigrationTests : IAsyncLifetime
 {
     private const string SchemaMigrationSuffix = "AddPaymentIdsAndOrderAttention";
@@ -60,7 +60,7 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         }
     }
 
-    // ── backfill ────────────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task Backfill_CopiesNumericRefsOnly_CreatesIndex_AndRerunIsIdempotent()
@@ -110,7 +110,7 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         Assert.Equal(1, result.Candidates);
         Assert.Equal(0, result.Updated);
         Assert.False(result.IndexCreated);
-        // #782: MigrateAsync already built the unique index; dry-run must leave it alone.
+
         Assert.True(await IndexIsValidAsync(connection));
         await using var context = CreateContext();
         Assert.Null((await context.PaymentTransactions.AsNoTracking().SingleAsync(t => t.Id == row)).ProviderPaymentId);
@@ -131,7 +131,7 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         Assert.Equal("2000", duplicate.ProviderPaymentId);
         Assert.Equal(new[] { a, b }.OrderBy(x => x), duplicate.TransactionIds.OrderBy(x => x));
         Assert.Contains(a.ToString(), ex.Message);
-        // #782: unique index already exists from MigrateAsync; duplicates abort before any write.
+
         Assert.True(await IndexIsValidAsync(connection));
         await using var context = CreateContext();
         Assert.Null((await context.PaymentTransactions.AsNoTracking().SingleAsync(t => t.Id == other)).ProviderPaymentId);
@@ -142,7 +142,7 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
     {
         await using var connection = await OpenAsync();
         var index = PaymentIdIndexes.StockRestoreBackstop;
-        // Simulate an interrupted CONCURRENTLY build: mark the index INVALID.
+
         await using (var cmd = new NpgsqlCommand(
             $"UPDATE pg_index SET indisvalid = false WHERE indexrelid = '\"{index.Name}\"'::regclass", connection))
         {
@@ -173,7 +173,7 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         Assert.Equal(3L, (long)(await cmd.ExecuteScalarAsync())!);
     }
 
-    // ── #786: index migration keeps valid copies, drops INVALID ones, fails fast on the lock ──
+
 
     private const string IndexMigrationSuffix = "AddAttentionAndRestoreIndexes";
 
@@ -254,7 +254,7 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         return (uint)(await cmd.ExecuteScalarAsync())!;
     }
 
-    // ── #782: ProviderPaymentId unique index migration ───────────────────────
+
 
     private const string ProviderPaymentIdIndexMigrationSuffix = "AddProviderPaymentIdUniqueIndex";
 
@@ -330,7 +330,7 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
             await context.Database.MigrateAsync(GetMigrationBefore(context, ProviderPaymentIdIndexMigrationSuffix));
         }
 
-        // Two rows with the same non-null ProviderPaymentId: Up must fail before CREATE UNIQUE INDEX.
+
         var a = await SeedOrderWithRowAsync("782001", PaymentStatus.Paid, withItems: false);
         var b = await SeedOrderWithRowAsync("782002", PaymentStatus.Paid, withItems: false);
         await using (var connection = await OpenAsync())
@@ -351,14 +351,14 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         await using (var connection = await OpenAsync())
         {
             Assert.False(await IndexExistsAsync(connection));
-            // Migration must not be recorded as applied.
+
             await using var cmd = new NpgsqlCommand(
                 """SELECT count(*) FROM "__EFMigrationsHistory" WHERE "MigrationId" LIKE '%AddProviderPaymentIdUniqueIndex'""",
                 connection);
             Assert.Equal(0L, (long)(await cmd.ExecuteScalarAsync())!);
         }
 
-        // Resolve duplicates so the fixture can MigrateAsync cleanly for later tests / Dispose.
+
         await using (var connection = await OpenAsync())
         {
             await ExecAsync(connection, $"""UPDATE "PaymentTransactions" SET "ProviderPaymentId" = NULL WHERE "Id" IN ('{a}', '{b}')""");
@@ -398,7 +398,7 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
             Assert.Equal(validOid, await OidAsync(connection, index.Name));
         }
 
-        // INVALID leftover: Down to before, plant INVALID, Up rebuilds under a new oid.
+
         await using (var context = CreateContext())
         {
             await context.Database.MigrateAsync(GetMigrationBefore(context, ProviderPaymentIdIndexMigrationSuffix));
@@ -428,7 +428,7 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         }
     }
 
-    // ── Down ────────────────────────────────────────────────────────────────
+
 
     [Fact]
     public void DesignTimeFactory_HasNoCommandTimeout()
@@ -493,7 +493,7 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         }
     }
 
-    // ── helpers ─────────────────────────────────────────────────────────────
+
 
     private async Task SeedBaseAsync()
     {
@@ -506,8 +506,8 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         await context.SaveChangesAsync();
     }
 
-    /// <summary>Seeds a multi-item order with one payment row; returns the row id.</summary>
-    // withItems: false when the schema is migrated to before later EcommerceOrderItems columns (e.g. QuantityRestored).
+
+
     private async Task<Guid> SeedOrderWithRowAsync(string? providerReference, PaymentStatus status, bool withItems = true)
     {
         await using var context = CreateContext();
@@ -516,9 +516,9 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
         var orderId = Guid.NewGuid();
         var paid = status == PaymentStatus.Paid;
 
-        // Pre-#1036 intermediate schemas (e.g. before AddProviderPaymentIdUniqueIndex) lack
-        // PaymentTransactions.StoreId; EF's current model always maps it, so seed the payment
-        // row via SQL when the column is absent.
+
+
+
         await using (var probe = await OpenAsync())
         {
             if (!await ColumnExistsAsync(probe, "PaymentTransactions", "StoreId"))

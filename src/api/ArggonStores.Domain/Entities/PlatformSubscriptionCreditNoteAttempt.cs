@@ -5,10 +5,10 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Append-only audit of each ARCA issue/consult attempt for a <see cref="PlatformSubscriptionCreditNote"/> (#974 Architect M6c).
-/// Same AttemptKey / Outcome / ReasonCode rules as <see cref="PlatformSubscriptionInvoiceAttempt"/>.
-/// </summary>
+
+
+
+
 public sealed class PlatformSubscriptionCreditNoteAttempt : ITenantScoped
 {
     public const int AttemptKeyMaxLength = 128;

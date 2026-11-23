@@ -1,11 +1,11 @@
-// =============================================================================
-// #1093 S2 — PlatformAdmin Entra IaC (templates only — DO NOT APPLY)
-// =============================================================================
-// Authz model (F3 / Architect M1): **groups claim** via ApplicationGroup only.
-//   groupMembershipClaims=ApplicationGroup; assign PlatformAdmin group to enterprise app at apply;
-//   appRoleAssignmentRequired=false; S1: groups ∋ PlatformAdmin:GroupId (object id; PIM-active only).
-// S2-apply + Entra ID P2 licence cost NEED GONZALO'S OK.
-// =============================================================================
+
+
+
+
+
+
+
+
 
 extension microsoftGraphV1
 
@@ -46,7 +46,7 @@ param platformAdminScopeId string = 'a1000001-1093-4000-8000-000000000002'
 @description('MUST stay false in checked-in params and CI. S2-apply may flip only after Gonzalo OK.')
 param allowTenantApply bool = false
 
-// P2-3: Staging/Production must not include localhost / loopback redirects.
+
 var localhostRedirectHits = filter(
   webRedirectUris,
   uri => contains(toLower(string(uri)), 'localhost') || contains(toLower(string(uri)), '127.0.0.1')

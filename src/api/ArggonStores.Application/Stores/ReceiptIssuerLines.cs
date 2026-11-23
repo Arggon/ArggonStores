@@ -4,19 +4,19 @@ using ArggonStores.Domain.ValueObjects;
 
 namespace ArggonStores.Application.Stores;
 
-/// <summary>
-/// Issuer header lines for the POS receipt (pure, so the receipt copy is unit-testable
-/// without rendering a PDF). Follows the issuer data RG 1415 Anexo II lists for
-/// comprobantes (razón social, domicilio, CUIT, Ingresos Brutos, condición frente al IVA,
-/// inicio de actividades). Lines are printed only for the data the store has set; no
-/// value is invented. The ticket itself is non-fiscal, hence <see cref="NonFiscalLegend"/>.
-/// </summary>
+
+
+
+
+
+
+
 public static class ReceiptIssuerLines
 {
-    /// <summary>
-    /// Printed on every receipt: this ticket is not the fiscal comprobante (factura
-    /// electrónica with CAE or controlador fiscal), which the store must issue separately.
-    /// </summary>
+
+
+
+
     public const string NonFiscalLegend = "DOCUMENTO NO VÁLIDO COMO FACTURA";
 
     public static IReadOnlyList<string> Build(Store store)

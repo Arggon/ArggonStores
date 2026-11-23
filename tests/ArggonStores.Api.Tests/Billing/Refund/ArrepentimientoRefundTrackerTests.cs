@@ -80,7 +80,7 @@ public sealed class ArrepentimientoRefundTrackerTests
         var now = DateTime.Parse("2026-11-05T18:00:00Z").ToUniversalTime();
         var charge1 = SubscriptionCharge.CreateApproved(storeId, subId, Guid.NewGuid(), 10000m, "pay-1", now, refundPending: true);
         var charge2 = SubscriptionCharge.CreateApproved(storeId, subId, Guid.NewGuid(), 5000m, "pay-2", now, refundPending: true);
-        // Ensure charge1.Id < charge2.Id for stable keyset order when both returned
+
         if (charge1.Id.CompareTo(charge2.Id) > 0)
             (charge1, charge2) = (charge2, charge1);
 
@@ -94,16 +94,16 @@ public sealed class ArrepentimientoRefundTrackerTests
             .ReturnsAsync(() =>
             {
                 listCalls++;
-                // First sweep pass: both still pending in one batch (size < 50 → one list call).
-                // After settle, RefundPending cleared on entities; second sweep would be empty —
-                // but we run one SweepAsync that lists once with both.
+
+
+
                 return (IReadOnlyList<SubscriptionCharge>)new List<SubscriptionCharge> { charge1, charge2 };
             });
         attempts.Setup(a => a.FindByChargeIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((SubscriptionChargeRefundAttempt?)null);
         attempts.Setup(a => a.AddOrGetByIdempotencyKeyAsync(It.IsAny<SubscriptionChargeRefundAttempt>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((SubscriptionChargeRefundAttempt a, CancellationToken _) => a);
-        // After charge1 settles, charge2 still RefundPending → wait.
+
         attempts.Setup(a => a.HasOtherRefundPendingAsync(subId, charge1.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => charge2.RefundPending);
         attempts.Setup(a => a.HasOtherRefundPendingAsync(subId, charge2.Id, It.IsAny<CancellationToken>()))
@@ -116,7 +116,7 @@ public sealed class ArrepentimientoRefundTrackerTests
         view.Setup(v => v.MarkAvailableAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        // Problem: List always returns both charges even after cleared — fix mock to filter RefundPending
+
         attempts.Reset();
         attempts.Setup(a => a.ListRefundPendingChargesAsync(It.IsAny<Guid?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Guid? after, int take, CancellationToken _) =>
@@ -145,7 +145,7 @@ public sealed class ArrepentimientoRefundTrackerTests
         Assert.Equal(2, fakeMp.RefundPaymentCalls);
         Assert.NotNull(appended.Value);
         Assert.Equal(2, appended.Value!.Version);
-        // Only one decided constancia insert
+
         constancias.Verify(c => c.AddAsync(It.IsAny<SubscriptionConstancia>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -176,8 +176,8 @@ public sealed class ArrepentimientoRefundTrackerTests
         Assert.Equal(1, attempt.FailureCount);
 
         fakeMp.NextRefundOutcome = PlatformRefundOutcome.Succeeded;
-        // Clear idempotency cache so retry can succeed with same key in fake — fake collapses by key.
-        // Use a new fake for second sweep.
+
+
         var fakeMp2 = new FakePlatformMercadoPagoClient { NextRefundOutcome = PlatformRefundOutcome.Succeeded };
         var template = new LegalConstanciaTemplateRenderer();
         var prior = CreatePendingConstancia(template, storeId, subId, Guid.NewGuid(), now);
@@ -709,7 +709,7 @@ public sealed class ArrepentimientoRefundTrackerTests
 
         Assert.False(charge.RefundPending);
         Assert.Equal(1, fakeMp.RefundPostCalls);
-        // Fake adds the POSTed remainder (60) onto the approved 40.
+
         Assert.Equal(100m, fakeMp.PriorRefundedTotalByPaymentId[charge.ProviderPaymentId!]);
         Assert.Equal(SubscriptionChargeRefundAttemptStatus.Succeeded, attemptBox.Value!.Status);
         Assert.NotNull(appended.Value);

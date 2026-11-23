@@ -13,14 +13,14 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Integration tests for the per-store settings endpoints
-/// <c>GET</c>/<c>PUT /api/stores/{id}/settings</c> (spec store-settings — "MercadoPago
-/// credentials are managed through store settings", and store-mercadopago-credentials —
-/// "Credentials are configurable only by a Manager"). Reads return masked credential
-/// state, updates are Manager-only, a Manager cannot touch another store's settings
-/// (403 via <c>RequireStore</c>), and stale concurrency is rejected.
-/// </summary>
+
+
+
+
+
+
+
+
 public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSettingsEndpointsTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<StoreSettingsEndpointsTests> _fixture;
@@ -152,7 +152,7 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
         var settings = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SingleOrDefaultAsync(
             verifyContext.StoreSettings,
             s => s.StoreId == StoreA);
-        Assert.Null(settings); // no settings row was created / modified by the denied write
+        Assert.Null(settings);
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
         await context.SaveChangesAsync();
     }
 
-    // ── Delivery capability toggle (spec store-commerce-capabilities-140) ──
+
 
     [Fact]
     public async Task UpdateSettings_DisablingDelivery_PersistsAndReadsBack()
@@ -272,7 +272,7 @@ public class StoreSettingsEndpointsTests : IClassFixture<PostgreSqlDatabaseFixtu
         });
         Assert.Equal(HttpStatusCode.OK, disableResponse.StatusCode);
 
-        // A later unrelated update (no delivery field) must not flip the toggle back on.
+
         var unrelatedResponse = await client.PutAsJsonAsync($"/api/stores/{StoreA}/settings", new UpdateStoreSettingsRequest
         {
             RequireIndependentApprover = false,

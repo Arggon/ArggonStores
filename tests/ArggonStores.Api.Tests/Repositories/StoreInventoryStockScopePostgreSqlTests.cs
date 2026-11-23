@@ -8,12 +8,12 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Repositories;
 
-/// <summary>
-/// #1034 / ADR-0008: <c>GetStockForProductIdsAsync</c> must take an explicit
-/// <c>StoreId</c> predicate as the second check beside <c>HasQueryFilter</c>.
-/// Under <c>RunAsPlatform</c> the ambient filter is off — without the predicate
-/// both stores' rows for a shared product id would return.
-/// </summary>
+
+
+
+
+
+
 public class StoreInventoryStockScopePostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<StoreInventoryStockScopePostgreSqlTests>>
 {
@@ -51,10 +51,10 @@ public class StoreInventoryStockScopePostgreSqlTests
         await using var ctx = _fixture.CreateContext(tenant);
         var repo = new StoreInventoryRepository(ctx);
 
-        // Red proof: under RunAsPlatform the HasQueryFilter is bypassed. The explicit
-        // StoreId predicate must still return only store A's row. Dropping
-        // `si.StoreId == storeId` from GetStockForProductIdsAsync makes Assert.Single fail
-        // (both A=10 and B=99 come back).
+
+
+
+
         List<StoreInventory> underPlatform;
         using (tenant.RunAsPlatform("test-1034-stock-scope-red-proof"))
         {
@@ -65,7 +65,7 @@ public class StoreInventoryStockScopePostgreSqlTests
         Assert.Equal(StoreA, underPlatform[0].StoreId);
         Assert.Equal(10m, underPlatform[0].Stock);
 
-        // Same method under store A tenant also returns only A (filter + predicate).
+
         using (tenant.RunAs(StoreA, "test-1034-stock-scope-store-a"))
         {
             var underStore = await repo.GetStockForProductIdsAsync(StoreA, [ProductId]);
@@ -73,7 +73,7 @@ public class StoreInventoryStockScopePostgreSqlTests
             Assert.Equal(10m, underStore[0].Stock);
         }
 
-        // Asking for store B under platform returns B only — not A's 10.
+
         using (tenant.RunAsPlatform("test-1034-stock-scope-store-b"))
         {
             var storeBOnly = await repo.GetStockForProductIdsAsync(StoreB, [ProductId]);

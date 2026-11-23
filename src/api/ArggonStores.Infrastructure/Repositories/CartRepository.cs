@@ -48,8 +48,8 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
 
     public async Task AnonymizeCustomerCartsAsync(Guid customerId, CancellationToken cancellationToken = default)
     {
-        // Set-based update: carts may belong to several stores and the account-deletion
-        // path does not need them tracked. Nothing financial lives on the cart row.
+
+
         var now = DateTime.UtcNow;
         await _context.EcommerceCarts
             .Where(c => c.CustomerId == customerId)

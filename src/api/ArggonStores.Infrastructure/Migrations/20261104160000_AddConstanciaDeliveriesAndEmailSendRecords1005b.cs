@@ -5,25 +5,25 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <inheritdoc />
-    /// <summary>
-    /// #1005b: EmailSendRecords + append-only SubscriptionConstanciaDeliveries.
-    /// Constancia rows stay create-time Pending (no delivery columns / no SentAt).
-    /// 72h sweep pending = NOT EXISTS Delivered delivery row with MessageType=Constancia.
-    /// Online-safe AK/index on SubscriptionConstancias (lock_timeout + CONCURRENTLY).
-    /// Down discards EmailSendRecords and SubscriptionConstanciaDeliveries history (expand-only rollback).
-    /// #1181 owns all SubscriptionConstancias grants — this migration does not touch them.
-    /// </summary>
+
+
+
+
+
+
+
+
+
     public partial class AddConstanciaDeliveriesAndEmailSendRecords1005b : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // Data M1/M2 / Reviewer N3: bound locks; online-safe index/AK changes on live constancias.
+
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
 
-            // Data M1: drop INVALID leftovers (non-CONCURRENTLY DROP is OK for INVALID indexes
-            // inside a DO block). Then CREATE CONCURRENTLY only when the AK constraint is missing.
-            // Manual cleanup if stuck: DROP INDEX CONCURRENTLY IF EXISTS "AK_SubscriptionConstancias_Id_StoreId";
+
+
+
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -67,7 +67,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 """,
                 suppressTransaction: true);
 
-            // Data L2: build sweep index under a temp name, then swap (no gap with no index).
+
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -107,7 +107,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 """ALTER INDEX "IX_SubscriptionConstancias_OverdueSweep_tmp" RENAME TO "IX_SubscriptionConstancias_OverdueSweep";""",
                 suppressTransaction: true);
 
-            // Transactional section: SET LOCAL first (Data M2 / Reviewer N3). Keep lock_timeout until end.
+
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
             migrationBuilder.CreateTable(
@@ -204,8 +204,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 unique: true,
                 filter: "\"Outcome\" = 'Delivered'");
 
-            // #1181 owns all SubscriptionConstancias grants — do not revoke/re-grant here.
-            // Deliveries SELECT/INSERT. EmailSendRecords column-scoped UPDATE only.
+
+
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
@@ -230,7 +230,7 @@ namespace ArggonStores.Infrastructure.Migrations
 
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // Data L4: Down discards delivery and send history (expand-only rollback).
+
             migrationBuilder.Sql("SET lock_timeout = '5s';", suppressTransaction: true);
 
             migrationBuilder.DropTable(
@@ -254,7 +254,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 """DROP INDEX CONCURRENTLY IF EXISTS "AK_SubscriptionConstancias_Id_StoreId";""",
                 suppressTransaction: true);
 
-            // Data low: Down rebuilds OverdueSweep CONCURRENTLY — drop INVALID leftover first (same as Up).
+
             migrationBuilder.Sql(
                 """
                 DO $$

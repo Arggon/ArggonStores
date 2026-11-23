@@ -5,12 +5,12 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Emailing;
 
-/// <summary>
-/// Dev sink for <c>Email:Provider=Log</c>. Emits an Information log with a masked
-/// recipient, non-PII <see cref="EmailMessage.MessageType"/>, and body byte lengths
-/// (not body content or Subject). Rejected outside Development/Testing by
-/// <see cref="EmailProviderEnvironmentValidator"/>.
-/// </summary>
+
+
+
+
+
+
 public sealed class LoggingEmailSender(
     IOptions<EmailOptions> options,
     ILogger<LoggingEmailSender> logger) : IEmailSender

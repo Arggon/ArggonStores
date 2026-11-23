@@ -11,10 +11,10 @@
             <h1 class="text-lg lg:text-2xl font-bold font-headline text-on-surface">Inventario</h1>
             <p class="text-sm text-on-surface-variant mt-0.5">@(CanMutateCatalog ? "Administrá tus productos y stock" : "Tus productos y stock")</p>
         </div>
-        @* 973 S2b: catalog mutate entry points disappear when the store's
-           capabilities deny writes (ReadOnly / BillingOnly / Suspended /
-           Cancelled). The API StoreAccessGate stays the source of truth; this is
-           UX so the manager never walks into a 403. *@
+        
+
+
+
         @if (CanMutateCatalog)
         {
             <div class="flex gap-3">
@@ -83,16 +83,16 @@
                             <span class="font-medium text-on-surface text-sm">@product.Name</span>
                             @if (FeatureFlags.AreTaxesEnabled && !TaxRateSemantics.IsValidFraction(product.TaxRate))
                             {
-                                @* Legacy out-of-range rate (bug-product-form-tax-rate-percent-trap):
-                                   report it here so it can be opened and corrected instead of
-                                   silently charging a 1000% tax. The chip is a display label, so
-                                   it renders the display convention ("0.###" of the stored
-                                   percentage), never the number-input formatter whose raw-scale
-                                   output leaks stored scale into the row
-                                   (bug-inventory-tax-chip-uses-input-formatter-as-display-text).
-                                   Tax kill-switch (task-flag-disable-taxes): with
-                                   Features:Taxes:Enabled off no IVA is charged, so the chip
-                                   and its tooltip hide (stored rates stay untouched). *@
+                                
+
+
+
+
+
+
+
+
+
                                 <span data-testid="inventory-tax-rate-warning"
                                       class="ml-2 inline-flex items-center gap-0.5 align-middle text-error text-xs font-medium"
                                       title="@TaxWarningTooltip(product)">
@@ -103,12 +103,12 @@
                             <span class="block lg:hidden font-mono text-xs text-on-surface-variant">@(product.Barcode ?? "—")</span>
                         </td>
                         <td class="hidden lg:table-cell p-2 lg:p-4 font-mono text-xs text-on-surface-variant">@(product.Barcode ?? "—")</td>
-                        @* bug-manager-mouse-only-interactive-elements: the whole cell
-                           is the click target, so the cell is also the keyboard path —
-                           tabindex="0" + Enter/Space opens the same editor modal a
-                           click opens (cell keeps its table semantics; the visible
-                           focus indicator is an inset ring, which overflow-auto would
-                           otherwise clip). *@
+                        
+
+
+
+
+
                         @if (CanMutateCatalog)
                         {
                             <td class="p-2 lg:p-4 text-sm text-on-surface focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-primary"
@@ -120,8 +120,8 @@
                         }
                         else
                         {
-                            @* 973 S2b: keep the value readable in place, but drop the
-                               editor affordance (cursor, underline, tabindex, handlers). *@
+                            
+
                             <td class="p-2 lg:p-4 text-sm text-on-surface" data-testid="inventory-price-readonly">@FormatMoney(product.Price)</td>
                         }
                         @if (CanMutateCatalog)
@@ -157,8 +157,8 @@
             </tbody>
         </table>
         
-        @* Table-footer layout via the Justify parameter (task-issue-4), replacing
-           the justify-between! override — no !important needed anymore. *@
+        
+
         <PagerNav CurrentPage="DataPlane.CurrentPage" TotalPages="DataPlane.TotalPages" IsBusy="DataPlane.IsBusy" PageChanged="DataPlane.ChangePage"
                   Justify="between"
                   Class="px-4 py-3 border-t border-outline-variant/20 bg-surface-container/30"

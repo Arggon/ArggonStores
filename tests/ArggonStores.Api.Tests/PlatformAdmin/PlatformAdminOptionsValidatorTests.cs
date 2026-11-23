@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.PlatformAdmin;
 
-/// <summary>A9 — startup refuses multi-tenant authority config (F12); GroupId GUID pin (#1101); AuthenticationContext (P3-1).</summary>
+
 public class PlatformAdminOptionsValidatorTests
 {
     private static PlatformAdminOptionsValidator ValidatorFor(string environmentName) =>

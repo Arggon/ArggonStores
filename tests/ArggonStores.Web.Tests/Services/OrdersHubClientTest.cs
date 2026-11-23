@@ -8,14 +8,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// Initial-connect retry and connection-state surface of the orders hub client
-/// (task-signalr-initial-connect-retry). <c>HubConnection.StartAsync</c>/<c>StopAsync</c>
-/// are virtual, so a Moq mock stands in for the connection; the injected delay seam
-/// removes the real backoff waits while still recording their durations. The hub's
-/// <c>Closed</c>/<c>Reconnecting</c>/<c>Reconnected</c> events are field-like, so tests
-/// fire them through their backing fields instead of Moq's Raise.
-/// </summary>
+
+
+
+
+
+
+
+
 public class OrdersHubClientTest
 {
     private const string HubUrl = "http://localhost/hubs/orders";
@@ -82,7 +82,7 @@ public class OrdersHubClientTest
         await Assert.ThrowsAsync<HttpRequestException>(() => client.StartAsync(HubUrl));
 
         _connection.Verify(c => c.StartAsync(It.IsAny<CancellationToken>()), Times.Exactly(MaxInitialConnectAttempts));
-        // Bounded exponential backoff between attempts: 1s, 2s, 4s, 8s (none after the last).
+
         Assert.Equal(
         [
             TimeSpan.FromSeconds(1),
@@ -98,7 +98,7 @@ public class OrdersHubClientTest
     public async Task StartAsync_SucceedsAfterRetries_SurfacesConnected()
     {
         await using var client = CreateClient();
-        SetupStartFailing(2); // two failures, then the third attempt succeeds
+        SetupStartFailing(2);
         Assert.Equal(HubConnectionState.Disconnected, client.State);
 
         await client.StartAsync(HubUrl);
@@ -117,7 +117,7 @@ public class OrdersHubClientTest
     public async Task HubEvents_SurfaceStateTransitions_AndRaiseReconnected()
     {
         await using var client = CreateClient();
-        SetupStartFailing(0); // first attempt succeeds
+        SetupStartFailing(0);
         var reconnected = 0;
         client.Reconnected += () => reconnected++;
         await client.StartAsync(HubUrl);
@@ -141,11 +141,11 @@ public class OrdersHubClientTest
         SetupStartFailing(0);
         await client.StartAsync(HubUrl);
 
-        // Established-connection reconnect policy exhausts itself and closes.
+
         RaiseHubEvent("Closed", (Exception?)null);
         Assert.Equal(HubConnectionState.Disconnected, client.State);
 
-        // The next start goes through the bounded initial retry loop again.
+
         _connection.Setup(c => c.StartAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("down"));
         await Assert.ThrowsAsync<HttpRequestException>(() => client.StartAsync(HubUrl));
@@ -168,7 +168,7 @@ public class OrdersHubClientTest
         await client.StopAsync();
 
         await WaitUntil.WaitUntilAsync(() => start.IsCompleted, description: "retry loop finished after stop");
-        await start; // a deliberate stop must not surface as an error
+        await start;
         Assert.Equal(HubConnectionState.Disconnected, client.State);
         _connection.Verify(c => c.StartAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -182,7 +182,7 @@ public class OrdersHubClientTest
         var first = client.StartAsync(HubUrl);
         await WaitForStartInvocations(1, "first connect attempt started");
 
-        await client.StartAsync(HubUrl); // must not start a second loop
+        await client.StartAsync(HubUrl);
 
         _connection.Verify(c => c.StartAsync(It.IsAny<CancellationToken>()), Times.Once);
 

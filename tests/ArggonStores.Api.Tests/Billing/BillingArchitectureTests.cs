@@ -2,9 +2,9 @@ using System.Xml.Linq;
 
 namespace ArggonStores.Tests.Billing;
 
-/// <summary>
-/// T-arch-1: Application.Billing must not reference shopper MP ports or Payments.
-/// </summary>
+
+
+
 public class BillingArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -62,7 +62,7 @@ public class BillingArchitectureTests
         var gateFilter = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", "Filters", "StoreAccessGateFilter.cs");
         Assert.True(File.Exists(gateFilter));
         var gateText = File.ReadAllText(gateFilter);
-        // Default map must list every staff RequireStore controller name.
+
         foreach (var name in new[]
                  {
                      "Products", "Categories", "Customers", "Dashboard", "Sales", "Cash",
@@ -78,26 +78,26 @@ public class BillingArchitectureTests
         Assert.Contains("StoreAccessAllow", File.ReadAllText(Path.Combine(controllersDir, "BillingController.cs")));
         Assert.Contains("StoreAccessAllow", File.ReadAllText(Path.Combine(controllersDir, "MerchantDataExportController.cs")));
 
-        // Public / marketplace must stay outside the gate for staff JWTs (M1/M2).
+
         Assert.Contains("AllowAnonymous", File.ReadAllText(Path.Combine(controllersDir, "PublicController.cs")));
         var marketplace = File.ReadAllText(Path.Combine(controllersDir, "MarketplaceController.cs"));
         Assert.Contains("GetProductStores", marketplace);
         Assert.Contains("[AllowAnonymous]", marketplace);
 
-        // Support requeue must not default to CatalogMutate (M3).
+
         Assert.Contains("\"WebhookEventsAdmin\" => [StoreAccessAllowKind.Support]", gateText);
 
-        // OrdersHub connect-time gate hook (Architect nit 4).
+
         var hub = File.ReadAllText(Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", "Hubs", "OrdersHub.cs"));
         Assert.Contains("CanBrowseStorefront", hub);
         Assert.Contains("Context.Abort", hub);
 
-        // Publisher re-checks caps on send (Security P2).
+
         var publisher = File.ReadAllText(Path.Combine(
             RepoRoot, "src", "api", "ArggonStores.Api", "Hubs", "SignalROrderChangedPublisher.cs"));
         Assert.Contains("StoreMayReceiveOpsEventsAsync", publisher);
 
-        // No staff-scoped Minimal API endpoints without allow-kind metadata (Architect nit 4).
+
         var program = File.ReadAllText(Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", "Program.cs"));
         Assert.DoesNotContain("MapPost(\"/api/", program);
     }
@@ -144,7 +144,7 @@ public class BillingArchitectureTests
         Assert.Contains("GetPreapprovalAsync", text, StringComparison.Ordinal);
         Assert.Contains("GetAuthorizedPaymentAsync", text, StringComparison.Ordinal);
         Assert.Contains("RefundPaymentAsync", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("AccessToken", text, StringComparison.Ordinal); // no token params on port
+        Assert.DoesNotContain("AccessToken", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public class BillingArchitectureTests
     [Fact]
     public void SubscriptionBillingDtos_DoNotExposeRawGmv30DigestField()
     {
-        // Security P3 nit: processor digests/logs may record gmv30; shared DTO must not grow a raw gmv30 field.
+
         var path = Path.Combine(RepoRoot, "src", "shared", "ArggonStores.Shared", "Billing", "SubscriptionBillingDtos.cs");
         Assert.True(File.Exists(path), path);
         var text = File.ReadAllText(path);

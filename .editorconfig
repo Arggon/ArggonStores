@@ -1,5 +1,5 @@
-<!-- arggon:generated template="editorconfig" -->
-# EditorConfig — https://editorconfig.org
+
+
 root = true
 
 [*]
@@ -13,7 +13,7 @@ end_of_line = crlf
 [*.md]
 trim_trailing_whitespace = false
 
-# ArggonStores-am (2026)
+
 
 [*.cs]
 indent_size = 4

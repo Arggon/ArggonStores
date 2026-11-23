@@ -8,13 +8,13 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// bUnit tests for the shift badge popover Escape handling (spec
-/// keybinding-registry-059 / keyboard-navigation-060): the popover registers
-/// its Escape handler in the keyboard shortcut registry at priority 100 —
-/// like the other open POS surfaces — instead of an inline @onkeydown that
-/// only fired when focus rested inside the menu.
-/// </summary>
+
+
+
+
+
+
+
 public class ShiftBadgePopoverTest : BunitContext
 {
     private readonly Mock<IKeyboardShortcutService> _shortcuts = new();
@@ -53,9 +53,9 @@ public class ShiftBadgePopoverTest : BunitContext
         Services.AddSingleton(new Mock<IShiftActionService>().Object);
         Services.AddSingleton(new Mock<ILogger<ShiftBadgePopover>>().Object);
 
-        // The boot probe is authenticated-only
-        // (bug-unauthenticated-boot-probes-emit-401s-in-the-console); existing tests
-        // exercise the authenticated boot, the guest boot is pinned explicitly below.
+
+
+
         var authState = new Mock<IAuthState>();
         authState.SetupGet(a => a.IsAuthenticated).Returns(true);
         Services.AddSingleton(authState.Object);
@@ -73,10 +73,10 @@ public class ShiftBadgePopoverTest : BunitContext
         Assert.Equal(100, _registeredPriority);
     }
 
-    // bug-unauthenticated-boot-probes-emit-401s-in-the-console: on a cold
-    // unauthenticated boot the badge mounts in PosLayout's header before the
-    // layout's guard redirects to /login — the authed current-shift probe could
-    // only ever answer 401. With no session it is skipped entirely.
+
+
+
+
     [Fact]
     public void UnauthenticatedBoot_SkipsShiftProbe()
     {
@@ -91,8 +91,8 @@ public class ShiftBadgePopoverTest : BunitContext
             Times.Never);
     }
 
-    // The authenticated boot is unaffected: the badge still probes the current
-    // shift exactly once on mount.
+
+
     [Fact]
     public void AuthenticatedBoot_StillProbesCurrentShift_ExactlyOnce()
     {
@@ -130,9 +130,9 @@ public class ShiftBadgePopoverTest : BunitContext
     [Fact]
     public void AriaExpanded_RendersExplicitTrueFalse_Strings()
     {
-        // A bare bool bound to aria-expanded renders as an empty/omitted
-        // attribute in Blazor, hiding the state from assistive tech; the
-        // explicit "true"/"false" strings (PR #537 pattern) are required.
+
+
+
         var cut = RenderPopover();
         var button = cut.Find("button");
         Assert.Equal("false", button.GetAttribute("aria-expanded"));

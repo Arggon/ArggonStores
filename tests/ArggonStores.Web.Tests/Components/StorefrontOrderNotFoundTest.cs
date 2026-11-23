@@ -2,10 +2,10 @@ using ArggonStores.Web.Components.Storefront;
 
 namespace ArggonStores.Web.Tests.Components;
 
-// Bug-storefront-payment-return-fake-success: neutral guidance page for a payment
-// return the app could not resolve (invalid/unknown orderId, no saved token, or a
-// failed lookup). It must never claim a payment outcome nor show a confirmation
-// card — only route the shopper back to the storefront or their orders.
+
+
+
+
 public class StorefrontOrderNotFoundTest : BunitContext
 {
     [Fact]
@@ -22,7 +22,7 @@ public class StorefrontOrderNotFoundTest : BunitContext
             "/account/orders",
             cut.Find("[data-testid='order-not-found-orders-link']").GetAttribute("href"));
 
-        // No payment outcome and no confirmation card in the unresolved state.
+
         Assert.DoesNotContain("Pago confirmado", cut.Markup);
         Assert.DoesNotContain("Pago fallido", cut.Markup);
         Assert.DoesNotContain("Pagar ahora", cut.Markup);

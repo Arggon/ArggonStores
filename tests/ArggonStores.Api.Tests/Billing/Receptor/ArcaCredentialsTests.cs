@@ -9,10 +9,10 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-/// <summary>
-/// #1266 minimal slice: TRA construction and CMS/PKCS#7 signing for WSAA, on a self-signed
-/// throwaway certificate. Hermetic — no ARCA endpoint or Key Vault is touched.
-/// </summary>
+
+
+
+
 public class ArcaCredentialsTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 12, 15, 0, 0, TimeSpan.Zero);
@@ -65,7 +65,7 @@ public class ArcaCredentialsTests
     [Fact]
     public void NewUniqueId_IsNumericAndFitsUnsigned32Bit()
     {
-        // WSAA TRA schema: uniqueId is xs:unsignedInt. A larger value is rejected as ns1:xml.bad.
+
         var time = new FakeTimeProvider(Now);
         for (var i = 0; i < 32; i++)
         {
@@ -206,10 +206,10 @@ public class ArcaCredentialsTests
         var monitor = new TestOptionsMonitor<ArcaReceptorOptions>(options);
         using var provider = new ArcaCertificateProvider(monitor, NullLogger<ArcaCertificateProvider>.Instance);
 
-        using var certificate = provider.GetCertificate(); // matching CUIT: allowed
+        using var certificate = provider.GetCertificate();
         Assert.True(certificate.HasPrivateKey);
 
-        // Config reload / rotation changes the expected holder: the next login must refuse.
+
         monitor.CurrentValue.Cuit = ArcaTestCertificate.OtherCuit;
         Assert.Throws<ArcaConfigurationException>(() => provider.GetCertificate());
     }

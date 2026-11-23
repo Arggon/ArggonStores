@@ -49,7 +49,7 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
     public OrderServiceTests(PostgreSqlDatabaseFixture<OrderServiceTests> fixture)
     {
         _fixture = fixture;
-        // Fail-closed; storefront act uses subdomain/JWT RunAs (Security #1038 P2).
+
         _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString));
     }
 
@@ -120,14 +120,14 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
         Assert.Single(storedOrder.Items);
     }
 
-    /// <summary>
-    /// Spec customer-accounts "Guest checkout remains supported": an unauthenticated
-    /// shopper can still create an order, which must have no customer association.
-    /// </summary>
+
+
+
+
     [Fact]
     public async Task CreateOrder_WithoutAuthentication_CreatesOrderWithoutCustomer()
     {
-        // a client with NO Authorization header — guest checkout requires no auth
+
         using var guestClient = _factory.CreateClient();
         guestClient.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
         var request = new CreateOrderRequest
@@ -198,12 +198,12 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    // ── Delivery capability gating (spec store-commerce-capabilities-140) ──
+
 
     [Fact]
     public async Task CreateOrder_DeliveryEnabled_CreatesDeliveryOrder()
     {
-        // The seeded store has no settings row: delivery defaults to enabled.
+
         var request = new CreateOrderRequest
         {
             CartId = CartWithItemsId,

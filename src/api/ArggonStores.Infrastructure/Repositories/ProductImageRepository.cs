@@ -5,11 +5,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Infrastructure.Repositories;
 
-/// <summary>
-/// PostgreSQL-backed product images. Bytes are only materialized on the serving path
-/// (<see cref="GetContentAsync"/>) and on the tracked ordered-replace path; product
-/// read paths use reference projections instead.
-/// </summary>
+
+
+
+
+
 public class ProductImageRepository : IProductImageRepository
 {
     private readonly PosDbContext _context;

@@ -7,14 +7,14 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #1291 step 1 (<c>20261110140000_RevokeNonAppDefinerExecute1291</c>, parent
-/// <c>20261110013000_BackfillLegacyReceiverCuitMissingHooks1259</c>). Reproduces the prod
-/// default ACL (migrator → API login: EXECUTE on functions, DML on tables, USAGE/SELECT on
-/// sequences) before the helpers exist, so the helpers get a direct API entry as on the clone.
-/// Roles are cluster-wide (a member of <c>arggon_app</c> would show up in other classes'
-/// checks), so this class runs in its own isolated cluster.
-/// </summary>
+
+
+
+
+
+
+
+
 public sealed class RevokeNonAppDefinerExecute1291MigrationTests
     : IClassFixture<IsolatedPostgreSqlClusterLease<RevokeNonAppDefinerExecute1291MigrationTests>>
 {
@@ -44,7 +44,7 @@ public sealed class RevokeNonAppDefinerExecute1291MigrationTests
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var db = "m57_main_" + suffix;
-        var api = "api-identity-" + suffix; // hyphen like the Azure login: needs quoting
+        var api = "api-identity-" + suffix;
         var qApi = Quote(api);
         await ExecAsync("postgres", $"CREATE ROLE {qApi} LOGIN;");
         try
@@ -82,7 +82,7 @@ public sealed class RevokeNonAppDefinerExecute1291MigrationTests
             Assert.Single(notices, n => n.MessageText.StartsWith("#1291 removed default EXECUTE on FUNCTIONS (schema public) for " + api, StringComparison.Ordinal));
             Assert.DoesNotContain(notices, n => n.Severity == "WARNING");
 
-            // Later objects: functions get no API entry; tables still get the API's DML (PR-B removes it).
+
             await ExecAsync(db, $"""
                 CREATE FUNCTION public.m57_probe_{suffix}() RETURNS int LANGUAGE sql AS 'SELECT 1';
                 CREATE TABLE public.m57_probe_{suffix} (id int);
@@ -93,14 +93,14 @@ public sealed class RevokeNonAppDefinerExecute1291MigrationTests
                 """));
             Assert.True(await ScalarAsync<bool>(db, $"SELECT has_table_privilege({Lit(api)}, 'public.m57_probe_{suffix}', 'UPDATE');"));
 
-            // Down is a no-op: the revoked state stays.
+
             await MigratePlainAsync(db, Parent);
             Assert.False(await HistoryHasAsync(db, M57));
             Assert.Equal(0L, await DirectEntriesAsync(db, api));
             Assert.Equal(0L, await DefaultAclPrivsAsync(db, api, 'f'));
             Assert.Equal(4L, await DefaultAclPrivsAsync(db, api, 'r'));
 
-            // Re-applying finds nothing to do.
+
             var again = await MigrateCapturingAsync(db, M57);
             Assert.True(await HistoryHasAsync(db, M57));
             Assert.DoesNotContain(again, n => n.MessageText.StartsWith("#1291 revoked", StringComparison.Ordinal));

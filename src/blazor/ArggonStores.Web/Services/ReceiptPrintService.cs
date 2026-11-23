@@ -63,8 +63,8 @@ public class ReceiptPrintService : IReceiptPrintService
                 date = FormatReceiptDate(sale.CreatedAt, displayZone),
                 cashierName = sale.CashierName,
                 paymentMethod = sale.PaymentMethod,
-                // Same Spanish vocabulary as the UI/PDF receipt (bug-receipt-cash-label-spanish);
-                // the raw value stays in `paymentMethod` because receipt-print.js branches on it.
+
+
                 paymentMethodLabel = PaymentMethodHelper.GetSpanishLabel(sale.PaymentMethod),
                 cashTendered = sale.CashTendered,
                 changeGiven = sale.ChangeGiven,
@@ -99,8 +99,8 @@ public class ReceiptPrintService : IReceiptPrintService
                 try { await _module.DisposeAsync(); }
                 catch
                 {
-                    // Deliberate swallow: JS interop is unavailable after teardown; see ASP.NET Core
-                    // docs guidance on JSDisconnectedException during disposal.
+
+
                 }
             }
         }
@@ -114,8 +114,8 @@ public class ReceiptPrintService : IReceiptPrintService
         }
         catch
         {
-            // Deliberate swallow: zone resolution failure falls back to UTC so the
-            // receipt still prints with the service default time zone.
+
+
             return TimeZoneInfo.Utc;
         }
     }

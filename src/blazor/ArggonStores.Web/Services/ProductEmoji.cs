@@ -1,27 +1,27 @@
 namespace ArggonStores.Web.Services;
 
-/// <summary>
-/// Canonical product → emoji mapping for the storefront (spec product-emoji-mapping).
-/// Rules live in an ordered data table: first match wins, and rule order encodes
-/// specificity (e.g. "manzana" before the fruit category rule). Name and category
-/// keywords match at word boundaries (whole words, tolerating a trailing plural
-/// "s") with invariant, ordinal comparisons — so "pan" matches "Pan Francés" but
-/// never "panceta". Priority: name rule &gt; exact category rule &gt; default 🛒.
-/// </summary>
+
+
+
+
+
+
+
+
 public static class ProductEmoji
 {
     private const string DefaultEmoji = "🛒";
 
-    /// <summary>
-    /// Ordered emoji rules, evaluated top to bottom; the first match wins.
-    /// <see cref="Keywords"/> match the product name. <see cref="CategoryKeywords"/>
-    /// (empty for most rules) match the category name for the few rules that also
-    /// consult it (e.g. the fruit rule). Keep both arrays lowercase-invariant:
-    /// matching compares them ordinally against invariant-lowered input.
-    /// </summary>
+
+
+
+
+
+
+
     internal static readonly (string[] Keywords, string[] CategoryKeywords, string Emoji)[] NameRules =
     [
-        // Fruits and vegetables (order encodes specificity).
+
         (["manzana"], ["fruta"], "🍎"),
         (["naranja"], [], "🍊"),
         (["plátano", "banana"], [], "🍌"),
@@ -46,7 +46,7 @@ public static class ProductEmoji
         (["ajo"], [], "🧄"),
         (["pimiento", "ají"], [], "🫑"),
         (["pepino"], [], "🥒"),
-        // Bakery, dairy, meat, seafood.
+
         (["pan"], ["panadería", "panaderia"], "🥖"),
         (["croissant"], [], "🥐"),
         (["leche"], ["lácteo", "lacteo"], "🥛"),
@@ -57,7 +57,7 @@ public static class ProductEmoji
         (["cerdo"], [], "🥓"),
         (["pescado", "salmón"], [], "🐟"),
         (["camarón", "langostino"], [], "🦐"),
-        // Pantry, drinks, sweets.
+
         (["arroz"], [], "🍚"),
         (["pasta", "fideo"], [], "🍝"),
         (["café", "coffee"], [], "☕"),
@@ -72,11 +72,11 @@ public static class ProductEmoji
         (["miel"], [], "🍯"),
     ];
 
-    /// <summary>
-    /// Exact category fallback, checked after all name rules fail. Keys are
-    /// compared with <see cref="StringComparer.OrdinalIgnoreCase"/>; accentless
-    /// variants are listed explicitly (ordinal-ignore-case does not fold accents).
-    /// </summary>
+
+
+
+
+
     internal static readonly Dictionary<string, string> CategoryEmoji = new(StringComparer.OrdinalIgnoreCase)
     {
         ["carnicería"] = "🥩",
@@ -115,12 +115,12 @@ public static class ProductEmoji
             : DefaultEmoji;
     }
 
-    /// <summary>
-    /// Word-boundary keyword search: the keyword must appear delimited by
-    /// non-letter/digit characters, tolerating a trailing plural "s" (so
-    /// "banana" matches "bananas" but never "panceta"). Both arguments must be
-    /// lowercase-invariant; the comparison is ordinal.
-    /// </summary>
+
+
+
+
+
+
     private static bool ContainsWord(string haystack, string keyword)
     {
         var start = 0;

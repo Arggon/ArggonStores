@@ -6,7 +6,7 @@
 
 <PageTitle>Acuerdo con el Comercio - ArggonStores</PageTitle>
 
-@* Legal draft: keep crawlers off /acuerdo until the Agreement is published (QA #1120). *@
+
 @if (RobotsMetaContent is { } robotsContent)
 {
     <HeadContent>
@@ -14,9 +14,9 @@
     </HeadContent>
 }
 
-@* Body is the embedded public agreement (docs/es-AR/legal/acuerdo-con-el-comercio.md),
-   same path PublishedLegalSnapshotDriftTests pin against Legal/Published.
-   Draft vs final chrome uses GetAgreementVersionsAsync — never show the raw version id. *@
+
+
+
 <section class="relative overflow-hidden bg-chrome-dark">
     <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient"></div>
 
@@ -93,16 +93,16 @@
     private MerchantAgreementCurrentVersionsDto? _versions;
     private bool _versionsFailed;
 
-    /// <summary>
-    /// Noindex while draft, while versions are still loading, or when the version call failed
-    /// (fail closed so a draft is never indexed by accident).
-    /// </summary>
+    
+    
+    
+    
     internal bool ShouldNoIndex =>
         _versionsFailed
         || _versions is null
         || MerchantAgreementVersionDisplay.IsDraftVersion(_versions.TermsVersion);
 
-    /// <summary>Value for the robots meta while draft / fail-closed; null when indexing is allowed.</summary>
+    
     internal string? RobotsMetaContent => ShouldNoIndex ? "noindex, nofollow" : null;
 
     protected override async Task OnInitializedAsync()
@@ -123,7 +123,7 @@
         }
     }
 
-    /// <summary>Reads the embedded public agreement bytes (same file path the drift tests pin).</summary>
+    
     internal static string? ReadEmbeddedAgreement()
     {
         var asm = typeof(App).Assembly;

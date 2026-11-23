@@ -1,14 +1,14 @@
 #!/bin/bash
-# One-command recovery after a box reboot/reset. Idempotent, no sudo. Never prints AZP_TOKEN.
-# Daemon: dockerd -H unix://$SOCK --group box ; agent: run-agent-tmpsock.sh (next to this script)
-# Usage: recover-after-reboot.sh [--check]   (--check = report only, change nothing; the local
-# checks need no .env, the ADO status check runs only when the token is available)
+
+
+
+
 set -euo pipefail
 D="$(cd "$(dirname "$0")" && pwd)"
 . "$D/ado-lib.sh"
 ENV_FILE="${ENV_FILE:-$D/.env}"
-IMAGE="${IMAGE:-ado-agent-arggon:1}"   # has the Chromium apt deps (libglib-2.0 etc., #778); rollback: ado-agent-arggon:rollback-4885
-# Daemon socket: /tmp/docker.sock (box daemon); fall back to /var/run/docker.sock when only it exists.
+IMAGE="${IMAGE:-ado-agent-arggon:1}"   
+
 SOCK="${SOCK:-/tmp/docker.sock}"
 [ ! -S "$SOCK" ] && [ -S /var/run/docker.sock ] && SOCK=/var/run/docker.sock
 export DOCKER_HOST="unix://$SOCK" SOCK IMAGE ENV_FILE

@@ -10,24 +10,24 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// StorefrontCheckout child component in isolation (OpenSpec
-/// refactor-storefront-checkout-extraction, tasks 2.1/2.3): inline validation and the
-/// order-created EventCallback, without rendering the whole storefront page.
-/// Store commerce capabilities (spec store-commerce-capabilities-140): the
-/// component resolves the store's public payload itself and gates the delivery
-/// option and the payment-preference call on it.
-/// </summary>
+
+
+
+
+
+
+
+
 public class StorefrontCheckoutTest : BunitContext
 {
     private readonly Mock<IStorefrontService> _storefrontService = new();
     private readonly Mock<IStorefrontCartState> _cartState = new();
     private readonly Mock<IMarketplaceClientService> _marketplaceClient = new();
 
-    // The checkout renews the customer session before an authenticated order
-    // (task-checkout-expired-token-guest-fallback); the fake's RefreshSucceeds=true
-    // default keeps the healthy-session tests on the authenticated path, handing out
-    // "fresh-token" as the renewed credential.
+
+
+
+
     private readonly FakeCustomerSession _customerSession = new(initialToken: "customer-token");
 
     public StorefrontCheckoutTest()
@@ -52,15 +52,15 @@ public class StorefrontCheckoutTest : BunitContext
             .Setup(s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PaymentPreferenceResponse { InitPoint = "https://pay.test/init" });
 
-        // Default: the store payload reports both capabilities enabled (mirrors
-        // the pre-toggle behavior the bulk of these tests pin).
+
+
         SetupStoreCapabilities(deliveryEnabled: true, mercadoPagoEnabled: true);
 
         Services.AddSingleton(_storefrontService.Object);
         Services.AddSingleton(_cartState.Object);
         Services.AddSingleton(_marketplaceClient.Object);
         Services.AddSingleton<ICustomerSessionState>(_customerSession);
-        // AddressSelector (rendered when IsAuthenticated) injects these itself.
+
         Services.AddSingleton(Mock.Of<IAddressService>());
     }
 
@@ -93,7 +93,7 @@ public class StorefrontCheckoutTest : BunitContext
     [Fact]
     public void Render_ShowsPrivacyNoticeAndLink()
     {
-        // Ley 25.326 art. 6 + Res. AAIP 14/2018: notice must be visible before collection.
+
         var cut = RenderCheckout();
 
         var notice = cut.Find("[data-testid='checkout-privacy-notice']");
@@ -112,11 +112,11 @@ public class StorefrontCheckoutTest : BunitContext
     [Fact]
     public void Reveal_InvokesScrollIntoViewInterop_WithFormContainerReference()
     {
-        // spec-customer-checkout-042: the reveal must scroll the form into view,
-        // not only focus it. bUnit can observe the interop invocation (identifier
-        // + the form container element reference); the smooth vs
-        // prefers-reduced-motion behavior choice lives in the JS helper's
-        // matchMedia check and is covered by the visual smoke, not here.
+
+
+
+
+
         RenderCheckout();
 
         var scroll = JSInterop.VerifyInvoke("window.scrollReveal.intoView");
@@ -131,7 +131,7 @@ public class StorefrontCheckoutTest : BunitContext
 
         Assert.Equal("Jane Doe", cut.Find("[data-testid='checkout-customer-name']").GetAttribute("value"));
         Assert.Equal("jane@test.com", cut.Find("[data-testid='checkout-customer-email']").GetAttribute("value"));
-        // No AddressSelector for guests.
+
         Assert.Empty(cut.FindAll("[data-testid='address-selector']"));
     }
 
@@ -202,11 +202,11 @@ public class StorefrontCheckoutTest : BunitContext
         Assert.Equal("https://pay.test/init", raised!.InitPoint);
         Assert.Null(raised.PreferenceError);
         _cartState.Verify(c => c.SyncCartWithServer(), Times.Once);
-        // bug-issue-58: order creation consumed the server cart, so the checkout
-        // clears locally without issuing a doomed DELETE round-trip.
+
+
         _cartState.Verify(c => c.ClearCartAfterOrder(), Times.Once);
         _cartState.Verify(c => c.ClearCart(), Times.Never);
-        // The created order reaches the parent so the page owns the confirmation state.
+
         _storefrontService.Verify(
             s => s.CreateOrderAsync(
                 It.Is<CreateOrderRequest>(r =>
@@ -236,11 +236,11 @@ public class StorefrontCheckoutTest : BunitContext
         cut.Find("[data-testid='checkout-confirm']").Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(raised));
-        // bug-storefront-signed-in-orders-saved-as-guest: the signed-in checkout must send
-        // the customer bearer so the API stamps CustomerId (account order history).
-        // task-checkout-expired-token-guest-fallback: the bearer is the RENEWED token,
-        // not the (possibly stale) parameter snapshot — the raw-header order call does
-        // not participate in the session's reactive 401 recovery.
+
+
+
+
+
         Assert.Equal(1, _customerSession.RefreshCalls);
         _storefrontService.Verify(
             s => s.CreateOrderAsCustomerAsync(
@@ -268,8 +268,8 @@ public class StorefrontCheckoutTest : BunitContext
         cut.Find("[data-testid='checkout-confirm']").Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(raised));
-        // Guest flow unchanged (task-checkout-expired-token-guest-fallback): no
-        // session renewal is attempted for a guest — the anonymous order path only.
+
+
         Assert.Equal(0, _customerSession.RefreshCalls);
         _storefrontService.Verify(
             s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), "mi-tienda", It.IsAny<CancellationToken>()),
@@ -311,8 +311,8 @@ public class StorefrontCheckoutTest : BunitContext
         var cut = RenderCheckout(prefillName: "Jane", isAuthenticated: true);
 
         cut.Find("[data-testid='checkout-customer-name']").Input("Jane Editada");
-        // Parent re-renders flow parameters down (e.g. session refresh); the shopper's
-        // edits must never be clobbered by the prefill.
+
+
         cut.Render();
 
         Assert.Equal("Jane Editada", cut.Find("[data-testid='checkout-customer-name']").GetAttribute("value"));
@@ -330,7 +330,7 @@ public class StorefrontCheckoutTest : BunitContext
         Assert.True(cancelled);
     }
 
-    // ── Store commerce capabilities (spec store-commerce-capabilities-140) ──
+
 
     [Fact]
     public void DeliveryDisabled_HidesFulfillmentSelect_AndShowsNoShippingFields()
@@ -379,9 +379,9 @@ public class StorefrontCheckoutTest : BunitContext
     [Fact]
     public void FulfillmentSelect_HasVisibleLabelAsAccessibleName()
     {
-        // bug-missing-accessible-names-and-labels: the caption ("Entrega") and the select
-        // are wrapped in a single <label>, so the visible caption is the select's
-        // accessible name — the same pattern as the name/email/phone inputs above.
+
+
+
         SetupStoreCapabilities(deliveryEnabled: true, mercadoPagoEnabled: true);
 
         var cut = RenderCheckout();
@@ -410,7 +410,7 @@ public class StorefrontCheckoutTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.NotNull(raised));
         Assert.Null(raised!.InitPoint);
-        // No preference failure banner either: skipping is the designed path.
+
         Assert.Null(raised.PreferenceError);
         _storefrontService.Verify(
             s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
@@ -427,8 +427,8 @@ public class StorefrontCheckoutTest : BunitContext
 
         var cut = RenderCheckout(prefillName: "Ana", prefillEmail: "ana@test.com");
 
-        // Fail open at the UI: the checkout renders as before and the API keeps
-        // the server-side final say.
+
+
         Assert.NotNull(cut.Find("[data-testid='checkout-fulfillment']"));
         cut.Find("[data-testid='checkout-fulfillment']").Change("Pickup");
         cut.Find("[data-testid='checkout-confirm']").Click();
@@ -438,7 +438,7 @@ public class StorefrontCheckoutTest : BunitContext
                 Times.Once));
     }
 
-    // ── Pickup payment choice (task-pickup-cash-payment) ─────────────────────
+
 
     [Fact]
     public void Pickup_RendersBothPaymentOptions_OnlineSelectedByDefault()
@@ -451,8 +451,8 @@ public class StorefrontCheckoutTest : BunitContext
         var cash = cut.Find("[data-testid='checkout-payment-cash']");
         Assert.Contains("Pagar online (Mercado Pago)", online.TextContent);
         Assert.Contains("Efectivo al retirar", cash.TextContent);
-        // Online MercadoPago is the default choice: its option card carries the
-        // selected (primary gradient) styling.
+
+
         Assert.Contains("from-primary", online.GetAttribute("class"));
         Assert.DoesNotContain("from-primary", cash.GetAttribute("class"));
     }
@@ -462,7 +462,7 @@ public class StorefrontCheckoutTest : BunitContext
     {
         var cut = RenderCheckout();
 
-        // Default fulfillment is Delivery: online-only, no payment choice.
+
         Assert.Empty(cut.FindAll("[data-testid='checkout-payment-online']"));
         Assert.Empty(cut.FindAll("[data-testid='checkout-payment-cash']"));
     }
@@ -514,8 +514,8 @@ public class StorefrontCheckoutTest : BunitContext
                 It.Is<CreateOrderRequest>(r => r.PaymentMethod == "Cash" && r.FulfillmentMethod == "Pickup"),
                 It.IsAny<string?>()),
             Times.Once);
-        // Cash skips the payment-preference call even though the store has
-        // MercadoPago enabled: the order is collected at the counter.
+
+
         _storefrontService.Verify(
             s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Never);
@@ -559,8 +559,8 @@ public class StorefrontCheckoutTest : BunitContext
         cut.Find("[data-testid='checkout-payment-cash']").Click();
         cut.Find("[data-testid='checkout-fulfillment']").Change("Delivery");
 
-        // The selector is Delivery-hidden again, and the pending cash choice
-        // must not leak into a Delivery order (cash is pickup-only).
+
+
         Assert.Empty(cut.FindAll("[data-testid='checkout-payment-cash']"));
 
         cut.Find("[data-testid='checkout-shipping-line1']").Input("Calle 1");

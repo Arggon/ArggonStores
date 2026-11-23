@@ -2,7 +2,7 @@ using ArggonStores.Application.Billing.Invoicing;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-/// <summary>In-memory active-issuer resolver for #974 unit / sandbox tests.</summary>
+
 public sealed class FakePlatformFiscalIssuerResolver : IPlatformFiscalIssuerResolver
 {
     private readonly object _gate = new();

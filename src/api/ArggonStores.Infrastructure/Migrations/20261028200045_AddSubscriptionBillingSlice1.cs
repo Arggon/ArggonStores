@@ -5,16 +5,16 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #973 Slice 1: subscription billing domain tables, B0–B4 seed, AccessMode CHECKs,
-    /// append-only StoreSubscriptionEvents trigger, and arggon_app grants (plans SELECT-only).
-    /// Add-only snapshot columns (nullable, no backfill). Reversible Down. lock_timeout 5s.
-    /// Status int map: Trial=0, Active=1, AwaitingPaymentMethod=2, PastDue=3, ReadOnly=4,
-    /// Suspended=5, Cancelled=6. AccessMode: EndOfTrialGrace=0, BillingOnly=1.
-    /// </summary>
+
+
+
+
+
+
+
     public partial class AddSubscriptionBillingSlice1 : Migration
     {
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -302,7 +302,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 column: "Code",
                 unique: true);
 
-            // Idempotent B0–B4 seed (Data P3-B): ON CONFLICT (Code) updates amounts/edges/flags only.
+
             migrationBuilder.Sql(
                 """
                 INSERT INTO "SubscriptionPlans" (
@@ -325,7 +325,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     "UpdatedAt" = EXCLUDED."UpdatedAt";
                 """);
 
-            // Append-only #783 pattern for StoreSubscriptionEvents.
+
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public."StoreSubscriptionEvents_guard"() RETURNS trigger
@@ -355,7 +355,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 FOR EACH ROW EXECUTE FUNCTION public."StoreSubscriptionEvents_guard"();
                 """);
 
-            // arggon_app grants (ADR-0008): default privileges = SELECT,INSERT; tighten per table.
+
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -388,7 +388,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
+
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");

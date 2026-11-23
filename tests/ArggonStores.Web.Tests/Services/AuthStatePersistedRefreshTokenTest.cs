@@ -5,17 +5,17 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// bug-pos-multitab-token-cascade: the refresh token persisted under
-/// <c>pos_refresh_token</c> is the cross-tab single source of truth. These tests
-/// pin the <see cref="AuthState"/> half of that contract — reading the persisted
-/// head (with the in-memory fallback only when storage is unavailable) and the
-/// logout paths delegating the server revoke to the token manager's lock-held
-/// current-head resolution (bug-logout-revokes-a-stale-persisted-refresh-head):
-/// <c>/api/auth/logout</c> is row-scoped, so the head handed to it must be
-/// resolved under the refresh single-flight lock, not from a possibly stale
-/// snapshot here.
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
 public class AuthStatePersistedRefreshTokenTest
 {
     private readonly FakeLocalStorageModule _localStorage = new();
@@ -62,8 +62,8 @@ public class AuthStatePersistedRefreshTokenTest
     [Fact]
     public async Task GetPersistedRefreshTokenAsync_EmptyStore_ReturnsNullEvenWithInMemoryToken()
     {
-        // Another tab logged out and cleared storage; the stale in-memory copy
-        // must not resurrect the session.
+
+
         ((IAuthStateTokenMutator)_authState).SetTokens("access", "stale-in-memory");
 
         var result = await _authState.GetPersistedRefreshTokenAsync();
@@ -87,10 +87,10 @@ public class AuthStatePersistedRefreshTokenTest
     [Fact]
     public async Task Logout_DelegatesServerRevokeToTokenManager_AndClearsLocalState()
     {
-        // The row-scoped /api/auth/logout only kills the head it is handed, so
-        // the current-head resolution lives in the token manager's lock-held
-        // revoke (TokenManagerTest pins which head value is sent). AuthState
-        // makes no direct HTTP logout call and always completes locally.
+
+
+
+
         AllowStorageRemovals();
         ((IAuthStateTokenMutator)_authState).SetTokens("access", "in-memory");
 
@@ -106,10 +106,10 @@ public class AuthStatePersistedRefreshTokenTest
     [Fact]
     public async Task RemoteLogout_DelegatesServerRevokeToTokenManager()
     {
-        // A remote tab may hold a newer head than the one the originating tab
-        // revoked (the origin's revoke raced a rotation), and its own in-flight
-        // refresh could resurrect the session — so the remote-logout path must
-        // re-resolve the current head under the refresh lock as well.
+
+
+
+
         AllowStorageRemovals();
         _broadcastChannel.Setup(c => c.InitializeAsync()).Returns(Task.CompletedTask);
 
@@ -139,7 +139,7 @@ public class AuthStatePersistedRefreshTokenTest
     {
         public List<HttpRequestMessage> Requests { get; } = new();
 
-        /// <summary>Serialized request bodies, captured while the handler owns the request.</summary>
+
         public List<string?> RequestBodies { get; } = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

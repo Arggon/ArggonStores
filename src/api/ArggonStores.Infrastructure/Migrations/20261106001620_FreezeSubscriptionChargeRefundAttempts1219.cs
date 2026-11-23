@@ -4,17 +4,17 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// Security gate on #1218 / issue #1219 (P2, money path): <c>SubscriptionChargeRefundAttempts</c>
-    /// granted <c>arggon_app</c> table-level UPDATE with no freeze of money-critical / identity columns.
-    /// This migration (1) revokes table-level UPDATE and grants column-scoped UPDATE only on the
-    /// state-machine fields, and (2) adds a BEFORE UPDATE trigger that rejects any change to the
-    /// identity/money columns (even for the owner/migrator). Required before enabling live MP refunds.
-    /// Flags stay off. Reversible: <c>Down</c> drops the trigger and restores the pre-1219 table grant.
-    /// </summary>
+
+
+
+
+
+
+
+
     public partial class FreezeSubscriptionChargeRefundAttempts1219 : Migration
     {
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -72,7 +72,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
+
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");

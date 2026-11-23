@@ -15,15 +15,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Proves that a webhook event persisted as Pending by a previous process
-/// (e.g. written by the fire-and-forget controller before a crash or deploy)
-/// is drained by the next process boot: the real
-/// <see cref="WebhookEventProcessingService"/> claims it from PostgreSQL via
-/// the real <see cref="WebhookEventRepository"/> on a fresh service collection,
-/// mirroring a cold start against an existing database. Uses the shared
-/// per-class PostgreSQL fixture (migrates once per class).
-/// </summary>
+
+
+
+
+
+
+
+
+
 public class WebhookEventBacklogDrainTests : IClassFixture<PostgreSqlDatabaseFixture<WebhookEventBacklogDrainTests>>
 {
     private readonly PostgreSqlDatabaseFixture<WebhookEventBacklogDrainTests> _fixture;
@@ -43,15 +43,15 @@ public class WebhookEventBacklogDrainTests : IClassFixture<PostgreSqlDatabaseFix
             "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"drain-1\"}}",
             DateTime.UtcNow);
 
-        // "Previous process": persist the pending event with an isolated context.
+
         await using (var seedContext = _fixture.CreateContext())
         {
             seedContext.WebhookEvents.Add(backlogEvent);
             await seedContext.SaveChangesAsync();
         }
 
-        // "Fresh process boot": brand new service collection / DI container
-        // pointing at the SAME database, resolving real repository + fake processor.
+
+
         var processor = new PermanentFailureProcessor();
 
         var services = new ServiceCollection();
@@ -74,13 +74,13 @@ public class WebhookEventBacklogDrainTests : IClassFixture<PostgreSqlDatabaseFix
 
         await service.ProcessPendingBatchAsync(CancellationToken.None);
 
-        // The fake processor observed the claimed event and applied MarkFailed.
+
         Assert.NotNull(processor.Observed);
         Assert.Equal("drain-1", processor.Observed!.ProviderReference);
         Assert.Equal(WebhookEventStatus.Failed, processor.Observed.Status);
 
-        // The row written by the "previous process" is no longer Pending in the
-        // database: it was claimed (leased) by the new process.
+
+
         await using var verificationContext = _fixture.CreateContext();
         var stored = await verificationContext.WebhookEvents
             .SingleAsync(we => we.ProviderReference == "drain-1");

@@ -1,9 +1,9 @@
--- #1197 / Architect H10: read-only post-deploy verification on managed Postgres (dev).
--- Never run destructive statements. Do not point this at prod without Gonzalo's OK.
--- Usage (dev):
---   psql "$DEV_CONN" -X -v ON_ERROR_STOP=1 -f scripts/db/verify-revoke-create-public.sql
--- Expect: NOTICE verify-revoke-create-public: PASS
--- Fail: raises, psql exits non-zero.
+
+
+
+
+
+
 \set ON_ERROR_STOP on
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '30s';
@@ -28,7 +28,7 @@ BEGIN
             USING ERRCODE = 'P0001';
     END IF;
 
-    -- Migrator / current_user should still be able to CREATE (migrations).
+    
     migrator_has_create := has_schema_privilege(current_user, 'public', 'CREATE');
     IF NOT migrator_has_create THEN
         RAISE EXCEPTION 'verify-revoke-create-public FAILED: current_user % lacks CREATE on schema public (migrations would break)',

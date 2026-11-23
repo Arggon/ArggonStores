@@ -10,11 +10,11 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Pins #1034 Reviewer L1: SaleService with Guid.Empty (legacy/no-store) must
-/// not load inventory at all. Empty inventories → availableStock 0 →
-/// InsufficientStockException. Do not "fix" this back into a cross-store read.
-/// </summary>
+
+
+
+
+
 public class SaleServiceEmptyStoreIdUnitTests
 {
     private static readonly Guid ProductId = Guid.NewGuid();
@@ -50,8 +50,8 @@ public class SaleServiceEmptyStoreIdUnitTests
             .Setup(r => r.GetPricesAsync(It.IsAny<List<Guid>>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 10m });
 
-        // If anyone reintroduces an unscoped stock load for Guid.Empty, this
-        // setup would return rows — the service must never call it.
+
+
         storeInventoryRepository
             .Setup(r => r.GetByStoreProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(

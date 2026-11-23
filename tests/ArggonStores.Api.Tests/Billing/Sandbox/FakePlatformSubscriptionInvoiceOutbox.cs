@@ -2,7 +2,7 @@ using ArggonStores.Application.Billing.Invoicing;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-/// <summary>In-memory outbox fake over Pending → Issued/Failed hook transitions (#974).</summary>
+
 public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptionInvoiceOutbox
 {
     private readonly object _gate = new();
@@ -74,11 +74,11 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
         lock (_gate)
         {
             var row = _hooks.Single(h => h.Claim.HookId == hookId);
-            // Mirror PG CAS: still Pending, still the lease this claim holds.
+
             if (row.Status != "Pending" || row.LeaseUntilUtc != heldLeaseUntilUtc)
                 return Task.FromResult<DateTime?>(null);
             row.RenewCount++;
-            // Never shorten: keep the held lease when the fake has no clock to extend with.
+
             return Task.FromResult<DateTime?>(row.LeaseUntilUtc);
         }
     }
@@ -90,7 +90,7 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
         {
             var row = _hooks.Single(h => h.Claim.HookId == hookId);
             if (row.Status == "Issued")
-                return Task.CompletedTask; // idempotent
+                return Task.CompletedTask;
             if (row.Status is not ("Pending" or "Failed"))
                 throw new InvalidOperationException($"Hook {hookId} is already {row.Status}.");
             row.Status = "Issued";
@@ -129,8 +129,8 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
         lock (_gate)
         {
             var row = _hooks.Single(h => h.Claim.HookId == hookId);
-            // Mirror the PG CAS: 0 rows / false leaves Issued, Failed, or already-NeedsReceptor
-            // (and a mismatched lease or StoreId) unchanged.
+
+
             if (row.Status != "Pending"
                 || row.Claim.StoreId != storeId
                 || row.LeaseUntilUtc != renewedLeaseUntilUtc)
@@ -148,7 +148,7 @@ public sealed class FakePlatformSubscriptionInvoiceOutbox : IPlatformSubscriptio
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        // Unit fake: SLA coverage is exercised in PostgreSql worker tests.
+
         return Task.FromResult<IReadOnlyList<PlatformSubscriptionInvoiceSlaBreach>>([]);
     }
 }

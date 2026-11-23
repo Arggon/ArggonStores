@@ -7,11 +7,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Data;
 
-/// <summary>
-/// PostgreSQL-backed tests for the production <see cref="DataSeeder"/>: the seed
-/// is run against a real <see cref="PosDbContext"/> on the shared per-class
-/// fixture, and every test asserts on the committed seed output.
-/// </summary>
+
+
+
+
+
 public class DataSeederTests : IClassFixture<PostgreSqlDatabaseFixture<DataSeederTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<DataSeederTests> _fixture;

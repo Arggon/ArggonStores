@@ -6,8 +6,8 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.ApiOptions;
 
-// Security P3 (#1267): the API re-validates Cors:AllowedOrigins (PUBLIC_ORIGIN lands in
-// Cors__AllowedOrigins__0) and fails startup on a malformed origin in production-like envs.
+
+
 public class CorsOriginOptionsValidatorTests
 {
     private static ValidateOptionsResult Validate(string environment, params string[] origins) =>

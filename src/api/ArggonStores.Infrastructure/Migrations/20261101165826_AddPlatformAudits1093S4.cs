@@ -5,10 +5,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1093 S4 / ADR-0010 F7/F16/M6 — insert-only PlatformAudits (grants + append-only trigger).
-    /// Expand-only, reversible Down, lock_timeout 5s.
-    /// </summary>
+
+
+
+
     public partial class AddPlatformAudits1093S4 : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -97,7 +97,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 FOR EACH STATEMENT EXECUTE FUNCTION public."PlatformAudits_guard"();
                 """);
 
-            // arggon_app: INSERT + SELECT only; UPDATE/DELETE/TRUNCATE revoked (M6).
+
             migrationBuilder.Sql(
                 """
                 DO $$

@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ArggonStores.Api.Controllers;
 
-/// <summary>Reportes: sales by day and product, cash shifts and stock for the caller's store.</summary>
+
 [ApiController]
 [Route("api/reports")]
 [Authorize(Roles = "Manager")]
@@ -24,7 +24,7 @@ public class ReportsController : ControllerBase
         _logger = logger;
     }
 
-    /// <summary>GET /api/reports?from=yyyy-MM-dd&amp;to=yyyy-MM-dd (store-local dates, inclusive; default last 7 days).</summary>
+
     [HttpGet]
     public async Task<ActionResult<StoreReportResponse>> Get([FromQuery] DateOnly? from, [FromQuery] DateOnly? to)
     {

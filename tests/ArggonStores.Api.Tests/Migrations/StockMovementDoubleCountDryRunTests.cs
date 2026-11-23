@@ -9,11 +9,11 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #757: the read-only dry-run script against a seeded double-count fixture. Asserts
-/// option-1 and option-2 counts, StoreInventories stock delta 0, and that the script
-/// changes no rows (BEGIN TRANSACTION READ ONLY … ROLLBACK).
-/// </summary>
+
+
+
+
+
 public class StockMovementDoubleCountDryRunTests : IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("75700000-0000-0000-0000-000000000101");
@@ -22,13 +22,13 @@ public class StockMovementDoubleCountDryRunTests : IAsyncLifetime
     private static readonly Guid ProductA = Guid.Parse("75700000-0000-0000-0000-000000000104");
     private static readonly Guid ProductB = Guid.Parse("75700000-0000-0000-0000-000000000105");
 
-    // Eligible: one reserved + one sale for the same (token, product, qty).
+
     private static readonly Guid SaleDupA = Guid.Parse("75700000-0000-0000-0000-000000000201");
     private static readonly Guid ReservedDupA = Guid.Parse("75700000-0000-0000-0000-000000000202");
     private static readonly Guid SaleDupB = Guid.Parse("75700000-0000-0000-0000-000000000203");
     private static readonly Guid ReservedDupB = Guid.Parse("75700000-0000-0000-0000-000000000204");
 
-    // Two-line same product (two reserved + two sale).
+
     private static readonly Guid SaleLine1 = Guid.Parse("75700000-0000-0000-0000-000000000211");
     private static readonly Guid SaleLine2 = Guid.Parse("75700000-0000-0000-0000-000000000212");
     private static readonly Guid ReservedLine1 = Guid.Parse("75700000-0000-0000-0000-000000000213");
@@ -87,11 +87,11 @@ public class StockMovementDoubleCountDryRunTests : IAsyncLifetime
         Assert.Contains("=== option2_rows_to_delete ===", output);
         Assert.Contains("=== option2_summary ===", output);
 
-        // Option 1: 1 (tok-dup A) + 1 (tok-dup B) + 2 (tok-2line) = 4 sale rows, units 2+3+1+1 = 7, 2 orders.
+
         AssertSummary(output, "option1_summary", duplicateRows: 4, overcountedUnits: 7, orders: 2);
         AssertStockDeltas(output, inventoriesDelta: 0, movementUnitsRemoved: 7);
 
-        // Option 2: same eligibility → 4 reservation rows, same units/orders.
+
         AssertSummary(output, "option2_summary", duplicateRows: 4, overcountedUnits: 7, orders: 2);
 
         Assert.Contains(SaleDupA.ToString(), output);
@@ -103,7 +103,7 @@ public class StockMovementDoubleCountDryRunTests : IAsyncLifetime
         Assert.Contains(ReservedLine1.ToString(), output);
         Assert.Contains(ReservedLine2.ToString(), output);
 
-        // Mismatch group is listed for spot check; released / post-cutoff / other-store are not.
+
         Assert.Contains("tok-mismatch", output);
         Assert.DoesNotContain("tok-released", output);
         Assert.DoesNotContain("tok-post", output);
@@ -134,29 +134,29 @@ public class StockMovementDoubleCountDryRunTests : IAsyncLifetime
         context.StoreInventories.Add(new StoreInventory(Guid.NewGuid(), StoreId, ProductA, 100m, 1, now));
         context.StoreInventories.Add(new StoreInventory(Guid.NewGuid(), StoreId, ProductB, 100m, 1, now));
 
-        // Eligible double-count: product A qty 2, product B qty 3.
+
         AddPair(context, ReservedDupA, SaleDupA, StoreId, ProductA, "tok-dup", 2m, BeforeCutoff);
         AddPair(context, ReservedDupB, SaleDupB, StoreId, ProductB, "tok-dup", 3m, BeforeCutoff);
 
-        // Two lines, same product (aggregated match).
+
         context.StockMovements.Add(Movement(ReservedLine1, StoreId, ProductA, 1m, BeforeCutoff, $"Order tok-2line reserved"));
         context.StockMovements.Add(Movement(ReservedLine2, StoreId, ProductA, 1m, BeforeCutoff.AddMinutes(1), $"Order tok-2line reserved"));
         context.StockMovements.Add(Movement(SaleLine1, StoreId, ProductA, 1m, BeforeCutoff.AddMinutes(2), $"Ecommerce Order tok-2line"));
         context.StockMovements.Add(Movement(SaleLine2, StoreId, ProductA, 1m, BeforeCutoff.AddMinutes(3), $"Ecommerce Order tok-2line"));
 
-        // Released-then-paid: must be skipped (inbound release makes a later Paid a real second deduction).
+
         context.StockMovements.Add(Movement(Guid.NewGuid(), StoreId, ProductA, 1m, BeforeCutoff, "Order tok-released reserved"));
         context.StockMovements.Add(Movement(Guid.NewGuid(), StoreId, ProductA, 1m, BeforeCutoff.AddMinutes(1), "Order tok-released reservation released", MovementType.Inbound));
         context.StockMovements.Add(Movement(Guid.NewGuid(), StoreId, ProductA, 1m, BeforeCutoff.AddMinutes(2), "Ecommerce Order tok-released"));
 
-        // Quantity mismatch: listed under skipped, not deleted.
+
         context.StockMovements.Add(Movement(Guid.NewGuid(), StoreId, ProductA, 1m, BeforeCutoff, "Order tok-mismatch reserved"));
         context.StockMovements.Add(Movement(Guid.NewGuid(), StoreId, ProductA, 2m, BeforeCutoff.AddMinutes(1), "Ecommerce Order tok-mismatch"));
 
-        // Post-cutoff: ignored.
+
         AddPair(context, Guid.NewGuid(), Guid.NewGuid(), StoreId, ProductA, "tok-post", 1m, AfterCutoff);
 
-        // Other store: ignored when scoped to StoreId.
+
         AddPair(context, Guid.NewGuid(), Guid.NewGuid(), OtherStoreId, ProductA, "tok-other", 1m, BeforeCutoff);
 
         await context.SaveChangesAsync();
@@ -227,7 +227,7 @@ public class StockMovementDoubleCountDryRunTests : IAsyncLifetime
     private static void AssertSummary(string output, string section, int duplicateRows, int overcountedUnits, int orders)
     {
         var block = Section(output, section);
-        // Aligned psql: header then data row. Match the three leading numeric columns.
+
         var match = Regex.Match(
             block,
             @"^\s*" + duplicateRows + @"\s*\|\s*" + overcountedUnits + @"(?:\.0+)?\s*\|\s*" + orders + @"\s*\|",

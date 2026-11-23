@@ -2,12 +2,12 @@ using ArggonStores.Web.Helpers;
 
 namespace ArggonStores.Web.Tests.Helpers;
 
-/// <summary>
-/// Unit tests for the pending-focus flag extracted at the 5th use of the
-/// "flag + FocusAsync in OnAfterRenderAsync" idiom (task-issue-79). The load-bearing
-/// contract is the reset-before-await semantics: a re-entry while the focus action
-/// is in flight must not double-invoke it.
-/// </summary>
+
+
+
+
+
+
 public class PendingFocusTest
 {
     [Fact]
@@ -44,8 +44,8 @@ public class PendingFocusTest
         await pendingFocus.RunAsync(() =>
         {
             invocations++;
-            // A re-render while the focus interop is in flight re-enters
-            // OnAfterRenderAsync; pending is already reset, so no second focus.
+
+
             return pendingFocus.RunAsync(() => { invocations++; return Task.CompletedTask; });
         });
 

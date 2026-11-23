@@ -30,10 +30,10 @@ public class BandGmvMathTests
     [Fact]
     public void ResolveArtHistoryDays_StoreOlderThanWindow_CountsThroughYesterdayArt()
     {
-        // asOf 2026-06-01 15:00 UTC = noon ART → yesterday ART = 2026-05-31
+
         var asOf = new DateTime(2026, 6, 1, 15, 0, 0, DateTimeKind.Utc);
-        var created = new DateTime(2026, 3, 3, 15, 0, 0, DateTimeKind.Utc); // ART 2026-03-03
-        // inclusive ART days 2026-03-03 .. 2026-05-31 = 90
+        var created = new DateTime(2026, 3, 3, 15, 0, 0, DateTimeKind.Utc);
+
         Assert.Equal(90, BandGmvMath.ResolveArtHistoryDays(created, asOf));
     }
 
@@ -41,8 +41,8 @@ public class BandGmvMathTests
     public void ResolveArtHistoryDays_NewStore_CapsToAgeThroughYesterdayArt()
     {
         var asOf = new DateTime(2026, 6, 1, 15, 0, 0, DateTimeKind.Utc);
-        var created = new DateTime(2026, 5, 17, 15, 0, 0, DateTimeKind.Utc); // ART 2026-05-17
-        // inclusive ART days 2026-05-17 .. 2026-05-31 = 15
+        var created = new DateTime(2026, 5, 17, 15, 0, 0, DateTimeKind.Utc);
+
         Assert.Equal(15, BandGmvMath.ResolveArtHistoryDays(created, asOf));
     }
 
@@ -56,7 +56,7 @@ public class BandGmvMathTests
     [Fact]
     public void ResolveArtWindow_ExcludesToday_AndCovers90FullArtDays()
     {
-        // 2026-06-15 15:00 UTC = 12:00 ART
+
         var asOf = new DateTime(2026, 6, 15, 15, 0, 0, DateTimeKind.Utc);
         var w = BandGmvMath.ResolveArtWindow(asOf, 90);
         Assert.Equal(new DateOnly(2026, 3, 17), w.WindowStart);
@@ -66,29 +66,29 @@ public class BandGmvMathTests
     }
 
     [Theory]
-    [InlineData(23, 59, 0)] // 20:59 ART = 23:59 UTC (ART=UTC-3)
-    [InlineData(0, 0, 1)]   // 21:00 ART = 00:00 UTC next day
-    [InlineData(2, 59, 1)]  // 23:59 ART = 02:59 UTC next day
+    [InlineData(23, 59, 0)]
+    [InlineData(0, 0, 1)]
+    [InlineData(2, 59, 1)]
     public void ResolveArtWindow_BucketsNearArtMidnight(int utcHour, int utcMin, int utcDayOffsetFrom14)
     {
-        // Evaluation asOf = 2026-06-15 12:00 ART → window ends 2026-06-14 inclusive.
+
         var asOf = new DateTime(2026, 6, 15, 15, 0, 0, DateTimeKind.Utc);
         var w = BandGmvMath.ResolveArtWindow(asOf, 90);
 
         var saleUtc = new DateTime(2026, 6, 14 + utcDayOffsetFrom14, utcHour, utcMin, 0, DateTimeKind.Utc);
         var inWindow = saleUtc >= w.StartUtc && saleUtc < w.EndUtc;
-        // 20:59 ART on 14th (23:59 UTC 14th) → in
-        // 21:00 ART on 14th (00:00 UTC 15th) → still ART 14th → in
-        // 23:59 ART on 14th (02:59 UTC 15th) → in
+
+
+
         Assert.True(inWindow);
     }
 
     [Fact]
     public void ResolveArtWindow_TodaySalesExcluded()
     {
-        var asOf = new DateTime(2026, 6, 15, 15, 0, 0, DateTimeKind.Utc); // noon ART
+        var asOf = new DateTime(2026, 6, 15, 15, 0, 0, DateTimeKind.Utc);
         var w = BandGmvMath.ResolveArtWindow(asOf, 90);
-        // 00:30 ART on evaluation day = 03:30 UTC
+
         var todaySale = new DateTime(2026, 6, 15, 3, 30, 0, DateTimeKind.Utc);
         Assert.False(todaySale >= w.StartUtc && todaySale < w.EndUtc);
         Assert.True(todaySale >= w.EndUtc);

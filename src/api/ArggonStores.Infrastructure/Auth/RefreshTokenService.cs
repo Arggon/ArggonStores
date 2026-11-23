@@ -55,9 +55,9 @@ public class RefreshTokenService : IRefreshTokenService
 
         if (storedToken.RevokedAt is not null)
         {
-            // Reuse detection: a token that was already rotated must never be presented
-            // again. Revoke the whole family scoped to the token's subject so customer
-            // and staff families stay independently revocable (design D6).
+
+
+
             if (storedToken.ReplacedByTokenHash is not null)
             {
                 await RevokeFamilyForSubjectAsync(storedToken, cancellationToken);
@@ -123,8 +123,8 @@ public class RefreshTokenService : IRefreshTokenService
     {
         if (string.IsNullOrEmpty(rawKeepToken))
         {
-            // No session token to preserve (non-cookie client): full sign-out matches
-            // the password-reset behaviour.
+
+
             await RevokeAllForCustomerAsync(customerId, cancellationToken);
             return;
         }
@@ -170,10 +170,10 @@ public class RefreshTokenService : IRefreshTokenService
         }
     }
 
-    /// <summary>
-    /// 256 bits of CSPRNG output, hex-encoded (64 chars) — same shape as the password
-    /// reset tokens. The value is only ever persisted as its SHA-256 hash.
-    /// </summary>
+
+
+
+
     private static string GenerateRawToken()
     {
         return Convert.ToHexString(RandomNumberGenerator.GetBytes(32));

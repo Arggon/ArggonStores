@@ -1,10 +1,10 @@
-#!/usr/bin/env python3
+
 """Offline param gate for PlatformAdmin Entra templates (Security P2-3).
 
 Fails if Staging/Production webRedirectUris contain localhost / 127.0.0.1,
 or if allowTenantApply is true in a checked-in-style params file.
 Does not call Azure / Graph.
-"""
+"
 from __future__ import annotations
 
 import json

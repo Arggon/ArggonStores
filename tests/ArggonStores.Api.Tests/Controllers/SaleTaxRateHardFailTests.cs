@@ -17,13 +17,13 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Integration regression for the POS sale hard-fail on legacy out-of-range
-/// stored tax rates (Option A, task-saleitem-taxrate-hardfail; spec
-/// product-tax-rate-input-141): the sale is refused at the API boundary with
-/// an actionable fix-in-inventory message and no partial state, while the
-/// fraction boundaries 0 and 1 keep selling (task boundary acceptance).
-/// </summary>
+
+
+
+
+
+
+
 public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<SaleTaxRateHardFailTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1");
@@ -70,9 +70,9 @@ public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task PostSale_ProductWithLegacyOutOfRangeTaxRate_Returns400WithInventoryGuidanceAndNoPartialState()
     {
-        // The Product entity guards (PR #523) block new out-of-range rows, so the
-        // legacy row is simulated the way it exists in production data: written
-        // behind the guard, bypassing the entity constructor.
+
+
+
         using (var setupScope = _factory.Services.CreateScope())
         {
             var setupContext = setupScope.ServiceProvider.GetRequiredService<PosDbContext>();
@@ -140,8 +140,8 @@ public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<
         var sale = await response.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
         Assert.NotNull(sale);
 
-        // Unit price 10 each, quantity 1: the 0-rate line adds no IVA, the
-        // 1-rate line doubles — both boundaries must keep selling.
+
+
         Assert.Equal(20m, sale!.SubTotal);
         Assert.Equal(10m, sale.TaxTotal);
         Assert.Equal(30m, sale.Total);
@@ -152,10 +152,10 @@ public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task PostSale_SubPercentTaxRate_SaleLineSnapshotCarriesTheExactFraction()
     {
-        // product-tax-rate-input-141 (sub-percent scale): every line-item snapshot
-        // column is decimal(18,4) so an accepted 0.005 product rate survives into the
-        // sale line exactly — the decimal(18,2) column used to re-round the snapshot
-        // (bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs).
+
+
+
+
         var subPercentProductId = Guid.NewGuid();
         await using (var setupScope = _factory.Services.CreateAsyncScope())
         {
@@ -196,9 +196,9 @@ public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<
         var sale = await response.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
         Assert.NotNull(sale);
 
-        // The line snapshot carries 0.005 unrounded, and the money math reads off it:
-        // unit price 10 × 0.005 = 0.05 IVA (a decimal(18,2) snapshot would have sold
-        // the line at 0.01, i.e. 1% instead of 0.5%).
+
+
+
         var line = Assert.Single(sale!.Items, i => i.ProductId == subPercentProductId);
         Assert.Equal(0.005m, line.TaxRate);
         Assert.Equal(10m, sale.SubTotal);
@@ -209,20 +209,20 @@ public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task PutOrderPaid_OrderWithLegacyOutOfRangeTaxRate_RefusesConversionAndRollsBack()
     {
-        // The order→sale conversion is the second sale-creation entry point
-        // (OrderService.UpdateOrderStatusAsync → CreateSaleFromOrderAsync): the
-        // refusal must abort the paid transition before the sale exists, and the
-        // caller's transaction must roll the stock deductions and the status
-        // transition back — no partial state.
+
+
+
+
+
         using (var setupScope = _factory.Services.CreateScope())
         {
             var setupContext = setupScope.ServiceProvider.GetRequiredService<PosDbContext>();
             var product = await setupContext.Products.SingleAsync(p => p.Id == LegacyRateProductId);
             setupContext.Entry(product).Property(p => p.TaxRate).CurrentValue = 10m;
 
-            // Checkout snapshot: the order item carries the stored rate as it
-            // was when the order was placed (EcommerceOrderItem is deliberately
-            // unguarded, PR #523 scope), so it can be seeded directly.
+
+
+
             var order = new EcommerceOrder(
                 OrderId,
                 StoreAId,
@@ -367,8 +367,8 @@ public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<
             (FullRateProductId, "1000000000013", "Full Rate Product", 1m)
         })
         {
-            // Rates 0 and 1 are constructible through the guarded constructor;
-            // the legacy out-of-range rate is applied per-test behind the guard.
+
+
             await context.Products.AddAsync(new Product(productId, barcode, name, null, UnitType.Unit, taxRate, CategoryId, T0, true));
             await context.StoreProducts.AddAsync(new StoreProduct
             {

@@ -7,7 +7,7 @@ public class CheckoutPanelTest : BunitContext
 {
     public CheckoutPanelTest()
     {
-        // CheckoutPanel hosts the POS customer picker (story-pos-customer-picker).
+
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddSingleton<IPosCustomerState>(new PosCustomerState());
         Services.AddSingleton(new Mock<IStoreCustomerService>().Object);
@@ -47,8 +47,8 @@ public class CheckoutPanelTest : BunitContext
         Assert.Contains("$24,20", cut.Markup);
     }
 
-    // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled off the
-    // "Impuesto" row hides; subtotal and total keep rendering.
+
+
     [Fact]
     public void HidesImpuestoRow_WhenTaxesDisabled()
     {

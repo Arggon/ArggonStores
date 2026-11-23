@@ -5,17 +5,17 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Storefront cart add-feedback and sync-status (OpenSpec add-storefront-cart-add-
-/// feedback-and-sync-status, tasks 4.1-4.4; a11y split per update-toast-a11y-and-
-/// cleanup): the success toast renders through the toast host (real <see
-/// cref="ToastService"/> registered in DI) after a unit add and a weight-modal
-/// confirm, rapid successive adds keep a single active toast while the sequence
-/// remounts it, the visible toast is the single live-channel announcer (status
-/// semantics) while the persistent cart live region keeps announcing cart state
-/// only (item count — never the toast text), and the "Guardando…" sync indicator
-/// tracks <c>IsSyncing</c>.
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
 public class StorefrontCartAddFeedbackTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -66,9 +66,9 @@ public class StorefrontCartAddFeedbackTest : BunitContext
                 _cartState.Raise(c => c.OnChange += null);
             })
             .Returns(Task.FromResult(CartAddOutcome.Added));
-        // OpenSpec add-storefront-additem-quantity-overload: weight-modal confirm goes
-        // through the exact-quantity overload; mirror the cart merge so the toast and
-        // badge render.
+
+
+
         _cartState.Setup(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()))
             .Callback<StorefrontProductDto, decimal>((p, quantity) =>
             {
@@ -89,8 +89,8 @@ public class StorefrontCartAddFeedbackTest : BunitContext
             })
             .Returns(Task.FromResult(CartAddOutcome.Added));
 
-        // Task 4.x: the REAL toast service so the host actually renders Toast.razor
-        // from IToastService state (mocks would swallow every Show).
+
+
         this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object,
             cartState: _cartState.Object, toastService: _toastService);
     }
@@ -120,7 +120,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     private void AddProduct(IRenderedComponent<Storefront> cut, StorefrontProductDto product)
         => cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
 
-    // ── 4.1 — unit add shows the success toast; live region announces cart state ──
+
 
     [Fact]
     public void UnitAdd_ShowsSuccessToast_LiveRegionAnnouncesCartCountNotToastText()
@@ -136,17 +136,17 @@ public class StorefrontCartAddFeedbackTest : BunitContext
             Assert.Contains("Producto agregado al carrito", toast.TextContent);
         });
 
-        // The live region announces the cart state (new count) and never mirrors
-        // the toast text while the toast is visible (update-toast-a11y-and-cleanup).
+
+
         var status = cut.Find("[data-testid='cart-live-region'] span[role='status']");
         Assert.Contains("Carrito: 1 artículo.", status.TextContent);
         Assert.DoesNotContain("Producto agregado al carrito", status.TextContent);
 
-        // And the cart badge still updated (no regression in the add flow).
+
         cut.WaitForAssertion(() => Assert.Contains("1", cut.Find("aside").TextContent));
     }
 
-    // ── 4.2 — weight modal confirm shows the success toast ──
+
 
     [Fact]
     public void WeightModalConfirm_ShowsSuccessToast()
@@ -166,7 +166,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
         });
     }
 
-    // ── 4.3 — rapid successive adds: single-active toast, sequence remount ──
+
 
     [Fact]
     public void RapidSuccessiveAdds_SingleActiveToast_SequenceChanges_NoDuplicateAnnouncement()
@@ -182,15 +182,15 @@ public class StorefrontCartAddFeedbackTest : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-            // Replacement happened with a new sequence (host remounts Toast.razor via @key).
+
             Assert.True(_toastService.Current!.Sequence > firstSequence);
 
-            // Exactly ONE toast is rendered — no duplicates (polite status semantics).
+
             Assert.Single(cut.FindAll("[data-testid='toast-host'] div[role='status']"));
 
-            // The live region keeps exactly one announcement span, carrying the cart
-            // count (state) — never the toast text. The mock merges the second add
-            // into the same line, so the line count (and announcement) is unchanged.
+
+
+
             Assert.Single(cut.FindAll("[data-testid='cart-live-region'] span[role='status']"));
             var status = cut.Find("[data-testid='cart-live-region'] span[role='status']");
             Assert.Contains("Carrito: 1 artículo.", status.TextContent);
@@ -207,8 +207,8 @@ public class StorefrontCartAddFeedbackTest : BunitContext
         AddProduct(cut, product);
         cut.WaitForAssertion(() => Assert.Contains("Producto agregado al carrito", cut.Markup));
 
-        // The toast SERVICE owns dismissal (design D2); the live region keeps its
-        // last cart-state announcement and never repeats the toast text.
+
+
         _toastService.Dismiss();
 
         cut.WaitForAssertion(() =>
@@ -219,7 +219,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
         });
     }
 
-    // ── 4.4 — sync indicator driven by IsSyncing ──
+
 
     [Fact]
     public void SyncInProgress_IndicatorVisible_IdleAgain_IndicatorGone()
@@ -227,7 +227,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan");
         var cut = RenderWithProducts(product);
 
-        // In-flight upsert: the indicator appears with polite status semantics.
+
         _isSyncing = true;
         _cartState.Raise(c => c.OnChange += null);
 
@@ -238,7 +238,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
             Assert.Contains("Guardando", indicator.TextContent);
         });
 
-        // Sync completes: the indicator disappears.
+
         _isSyncing = false;
         _cartState.Raise(c => c.OnChange += null);
 
@@ -246,7 +246,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
             Assert.Empty(cut.FindAll("[data-testid='cart-sync-indicator']")));
     }
 
-    // ── 4.5 (page half) — failure banner still renders while NOT syncing ──
+
 
     [Fact]
     public void SyncFailed_BannerVisible_IndicatorHidden()
@@ -269,22 +269,22 @@ public class StorefrontCartAddFeedbackTest : BunitContext
         });
     }
 
-    // ── Stock-gate refusal surfacing (bug-storefront-cart-additem-has-no-stock-gate,
-    // task-cart-optimistic-toast-on-rejected-add) ──
-    // The catalog decides the feedback BEFORE any toast, from the same client-side
-    // inputs the state's gate reads, so a refused add shows exactly one error toast
-    // (assertive, spec-113's error semantics) and the success toast never fires at
-    // all; the gate's own typed outcome stays the authority and corrects the toast
-    // if it ever disagrees with the pre-commit read.
+
+
+
+
+
+
+
 
     [Fact]
     public void UnitAdd_RefusedByReservedStock_ShowsExactlyOneErrorToast_NeverSuccess()
     {
-        // The reachable refusal (the QA hunt's 4th-"Bagels" add): the product is
-        // InStock so the card offers Agregar, but the cart already reserves its
-        // whole stock. The pre-filled line lets the pre-commit check see the
-        // refusal before any toast; the mock mirrors the state's typed refusal
-        // without mutating.
+
+
+
+
+
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan", availableStock: 4);
         _trackedItems.Add(new CartItem
         {
@@ -304,18 +304,18 @@ public class StorefrontCartAddFeedbackTest : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-            // Assertive alert semantics for the refusal — and no success toast anywhere.
+
             var alert = cut.Find("[data-testid='toast-host'] div[role='alert']");
             Assert.Contains("Producto sin stock", alert.TextContent);
             Assert.Empty(cut.FindAll("[data-testid='toast-host'] div[role='status']"));
 
-            // The pin that outlives the flash bug: Sequence counts Show calls on the
-            // toast service, so 1 means the success toast never fired for this
-            // refused add — the old optimistic-show-then-replace flow would read 2.
+
+
+
             Assert.Equal(1L, _toastService.Current!.Sequence);
 
-            // The refused add created no second line: the cart keeps its single
-            // fully-reserved line.
+
+
             Assert.Single(cut.FindAll($"[data-testid='cart-line-{product.Id}']"));
         });
     }
@@ -323,12 +323,12 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     [Fact]
     public void UnitAdd_GateRefusesAgainstPrediction_CorrectsToastToError()
     {
-        // The one window the pre-commit read cannot cover: an in-flight mutation
-        // re-serialized ahead of this add behind the state's mutation gate, so the
-        // gate refuses a product whose data still says addable (the mock returns
-        // the typed refusal without changing its data). The success toast the
-        // prediction raised is REPLACED by the refusal — no stale "agregado" on
-        // screen (the #548 contract, kept as the backstop).
+
+
+
+
+
+
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan");
         var cut = RenderWithProducts(product);
 
@@ -339,12 +339,12 @@ public class StorefrontCartAddFeedbackTest : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-            // Assertive alert semantics for the refusal — and no success toast anywhere.
+
             var alert = cut.Find("[data-testid='toast-host'] div[role='alert']");
             Assert.Contains("Producto sin stock", alert.TextContent);
             Assert.Empty(cut.FindAll("[data-testid='toast-host'] div[role='status']"));
 
-            // The refused add put nothing in the cart.
+
             Assert.DoesNotContain(product.Name, cut.Find("aside").TextContent);
         });
     }
@@ -355,8 +355,8 @@ public class StorefrontCartAddFeedbackTest : BunitContext
         var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 10m, unitType: "Weight", availableStock: 5);
         var cut = RenderWithProducts(product);
 
-        // Stock shrank after the modal rendered (raced sibling tab / concurrent sale):
-        // the state's gate refuses the confirmed weight.
+
+
         _cartState.Setup(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id), It.IsAny<decimal>()))
             .Returns(Task.FromResult(CartAddOutcome.OutOfStock));
 
@@ -370,26 +370,26 @@ public class StorefrontCartAddFeedbackTest : BunitContext
             Assert.Contains("Producto sin stock", alert.TextContent);
             Assert.Empty(cut.FindAll("[data-testid='toast-host'] div[role='status']"));
 
-            // The modal stays open so the shopper sees the refreshed Disponible and can
-            // adjust the draft instead of losing it (POS confirm-add refusal parity).
+
+
             Assert.NotNull(cut.Find("[data-testid='storefront-weight-modal']"));
             Assert.DoesNotContain("Manzanas", cut.Find("aside").TextContent);
         });
     }
 
-    // ── Up-front refusal convergence (task-storefront-snapshot-upfront-paths) ──
-    // The weight modal opening with nothing addable left refuses BEFORE AddItem
-    // (Confirm is disabled for every possible draft), so the catalog converges the
-    // cart line's recorded snapshot with the card's fresh product DTO at that
-    // moment. The unit path converges nothing of its own: its predicted refusal
-    // still funnels into AddItem, whose refusal owns the correction.
+
+
+
+
+
+
 
     [Fact]
     public void WeightModal_OpenedBlocked_ConvergesLineSnapshot()
     {
-        // The card's whole stock (5 kg) is already reserved by the cart: the modal
-        // opens blocked (GetWeightMax pins at 0) and no confirm can ever fire — the
-        // one up-front refusal moment on this path.
+
+
+
         var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 10m, unitType: "Weight", availableStock: 5);
         _trackedItems.Add(new CartItem
         {
@@ -399,14 +399,14 @@ public class StorefrontCartAddFeedbackTest : BunitContext
             TaxRate = product.TaxRate,
             Quantity = 5m,
             UnitType = CartItem.UnitTypeWeight,
-            Stock = 185m // a stale-high snapshot the correction must converge away
+            Stock = 185m
         });
         var cut = RenderWithProducts(product);
 
         AddProduct(cut, product);
 
-        // The blocked open hands the fresh DTO to the cart once; the add itself
-        // never happened (no confirm was possible).
+
+
         _cartState.Verify(c => c.RefreshStockSnapshot(It.Is<StorefrontProductDto>(p => p.Id == product.Id)), Times.Once);
         _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='storefront-weight-modal']")));
@@ -415,9 +415,9 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     [Fact]
     public void WeightModal_OpenedWithRemainder_DoesNotConverge()
     {
-        // An unblocked open proceeds to Confirm → AddItem; nothing sellable-blocked
-        // exists, so no up-front correction fires (its refusals, if any, are the
-        // add's own inside the cart state).
+
+
+
         var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 10m, unitType: "Weight", availableStock: 5);
         var cut = RenderWithProducts(product);
 
@@ -430,10 +430,10 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     [Fact]
     public void UnitAdd_RefusedByPrediction_FunnelsIntoAddItem_NeverConvergesDirectly()
     {
-        // The POS quick-add lesson, pinned for the storefront card: the pre-commit
-        // prediction only chooses the toast — the add still goes to AddItem (the
-        // gate's single owner), whose refusal corrects the snapshot. A direct
-        // convergence here would always be a post-refresh no-op.
+
+
+
+
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan", availableStock: 4);
         _trackedItems.Add(new CartItem
         {

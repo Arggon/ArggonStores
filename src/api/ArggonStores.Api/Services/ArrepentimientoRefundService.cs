@@ -3,7 +3,7 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Api.Services;
 
-/// <summary>#1210 BackgroundService for automatic arrepentimiento MP refunds (flag default off).</summary>
+
 public sealed class ArrepentimientoRefundService : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;
@@ -22,7 +22,7 @@ public sealed class ArrepentimientoRefundService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Stagger startup; period matches other billing sweeps (~5 min).
+
         await Task.Delay(TimeSpan.FromSeconds(45), stoppingToken).ConfigureAwait(false);
         while (!stoppingToken.IsCancellationRequested)
         {

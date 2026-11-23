@@ -28,10 +28,10 @@ public class ApiException : Exception
         {
             using var doc = JsonDocument.Parse(ResponseBody);
             var root = doc.RootElement;
-            // The gate below only accepts lowercase "type"/"title"/"detail" keys, so any
-            // body that reaches Deserialize is camelCase — exactly what the shared client
-            // options (camelCase naming policy) bind. The former ad-hoc options' extra
-            // PropertyNameCaseInsensitive was unreachable tolerance.
+
+
+
+
             if (root.TryGetProperty("type", out _) || root.TryGetProperty("title", out _) || root.TryGetProperty("detail", out _))
             {
                 problemDetails = JsonSerializer.Deserialize<ProblemDetails>(ResponseBody, ClientJsonSerializerOptions.Default);
@@ -40,9 +40,9 @@ public class ApiException : Exception
         }
         catch
         {
-            // Deliberate fallback swallow: a malformed/non-ProblemDetails body just means
-            // "no structured details available"; the caller falls back to raw-text parsing
-            // below. Throwing or logging here would turn an expected parse miss into noise.
+
+
+
         }
 
         problemDetails = null;
@@ -84,10 +84,10 @@ public class ApiException : Exception
         }
         catch
         {
-            // Plain-text error bodies (e.g. the POS sale endpoint's "Insufficient
-            // stock for product X.") carry the actionable message; the HTTP reason
-            // phrase ("Bad Request") does not. Bound and trim the raw body so a
-            // stray HTML error page cannot flood the UI.
+
+
+
+
             var text = responseBody.Trim();
             if (text.Length == 0)
                 return fallback ?? "An error occurred";
@@ -105,9 +105,9 @@ public record ProblemDetails
     public string? Detail { get; init; }
     public Dictionary<string, JsonElement>? Errors { get; init; }
 
-    // ASP.NET Core serializes ProblemDetails extension entries at the root of the
-    // JSON body, so non-standard members (e.g. code, productId, availableQuantity)
-    // land here via [JsonExtensionData].
+
+
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extensions { get; init; }
 }

@@ -2,10 +2,10 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Tests.Retention;
 
-/// <summary>
-/// Architect arch tests for #1003b: archive DbSet allowlist, no destructive RunAsPlatform,
-/// explicit StoreId on purge deletes.
-/// </summary>
+
+
+
+
 public class OperationalPurgeArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -21,7 +21,7 @@ public class OperationalPurgeArchitectureTests
         "OperationalPurgeAuthorizations",
     ];
 
-    // Relative paths under src/ allowed to reference archive / legal-hold / purge-audit DbSets.
+
     private static readonly string[] ArchiveReferenceAllowlist =
     [
         "src/api/ArggonStores.Infrastructure/Data/PosDbContext.cs",
@@ -84,11 +84,11 @@ public class OperationalPurgeArchitectureTests
         var methodEnd = text.IndexOf("public async Task TombstoneStoreAsync", methodStart, StringComparison.Ordinal);
         Assert.True(methodEnd > methodStart);
         var body = text[methodStart..methodEnd];
-        // Every ExecuteDelete path must include storeId predicate text.
+
         var deletes = Regex.Matches(body, @"ExecuteDeleteAsync");
         Assert.True(deletes.Count >= 10, $"Expected many ExecuteDeleteAsync call sites, found {deletes.Count}");
         Assert.Contains("storeId", body, StringComparison.Ordinal);
-        // No bare ExecuteDelete without StoreId in the same case block — coarse: storeId appears more than delete count.
+
         Assert.True(Regex.Matches(body, @"storeId").Count >= deletes.Count);
     }
 
@@ -115,7 +115,7 @@ public class OperationalPurgeArchitectureTests
     {
         var file = Path.Combine(RepoRoot, "src/api/ArggonStores.Infrastructure/Retention/OperationalPurgeRepository.cs");
         var text = File.ReadAllText(file);
-        // DeleteOrder array must not list OAH while Legal KEEP is active.
+
         var start = text.IndexOf("public IReadOnlyList<string> DeleteOrder", StringComparison.Ordinal);
         var end = text.IndexOf("public async Task<IReadOnlyList<Guid>> ListCandidateStoreIdsAsync", start, StringComparison.Ordinal);
         Assert.True(start >= 0 && end > start);
@@ -138,7 +138,7 @@ public class OperationalPurgeArchitectureTests
             src,
             StringComparison.Ordinal);
 
-        // Invocation sites only — ignore the "never …" doc comment.
+
         var withoutComments = Regex.Replace(
             src,
             @"//.*?$|/\*.*?\*/",

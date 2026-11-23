@@ -5,12 +5,12 @@ using ArggonStores.Domain.Fiscal;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Platform Factura C for a verified subscription charge (design-974 §9.1; #974 Unknown).
-/// Clear ARCA result R and consult never-received: <see cref="MarkRejected"/> nulls <see cref="CbteNro"/> (gap-free A5 / Gonzalo M1).
-/// WSFE timeout / ambiguous: <see cref="MarkUnknown"/> keeps <see cref="CbteNro"/> reserved until FECompConsultar;
-/// Authorized at ARCA → adopt CAE; never-received → Rejected + release number + re-issue; consult fail → stay Unknown.
-/// </summary>
+
+
+
+
+
+
 public sealed class PlatformSubscriptionInvoice : ITenantScoped
 {
     private PlatformSubscriptionInvoice()
@@ -24,13 +24,13 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     public Guid SubscriptionInvoiceHookId { get; private set; }
     public string AuthorizedPaymentId { get; private set; } = string.Empty;
     public Guid IssuerId { get; private set; }
-    /// <summary>Snapshot of issuer Environment at create (part of ARCA unique).</summary>
+
     public string Environment { get; private set; } = string.Empty;
     public string ReceiverDocTipo { get; private set; } = string.Empty;
     public string ReceiverDocNro { get; private set; } = string.Empty;
     public string ReceiverName { get; private set; } = string.Empty;
     public string ReceiverIvaCondition { get; private set; } = string.Empty;
-    /// <summary>ARCA CondicionIVAReceptorId snapshotted at park/issue (manual Comprobantes en línea + automated).</summary>
+
     public int? CondicionIvaReceptorId { get; private set; }
     public int? CbteTipo { get; private set; }
     public int? PtoVta { get; private set; }
@@ -45,23 +45,23 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
     public string? PdfBlobUri { get; private set; }
     public string? ArcaResultCode { get; private set; }
     public string? Observations { get; private set; }
-    /// <summary>ARCA request XML/body retained for fiscal keep-set (design-1003 / Legal MUST).</summary>
+
     public string? ArcaRequestXml { get; private set; }
-    /// <summary>ARCA response XML/body retained for fiscal keep-set (design-1003 / Legal MUST).</summary>
+
     public string? ArcaResponseXml { get; private set; }
-    /// <summary>UTC of last FECompConsultar used to resolve <see cref="PlatformSubscriptionInvoiceStatus.Unknown"/>.</summary>
+
     public DateTime? LastConsultedAt { get; private set; }
-    /// <summary>FECompConsultar response XML/body retained for audit / Unknown resolution.</summary>
+
     public string? LastConsultResponseXml { get; private set; }
     public PlatformSubscriptionInvoiceStatus Status { get; private set; }
-    /// <summary>Snapshot of issuer IssuingMode at create.</summary>
+
     public string IssuingMode { get; private set; } = string.Empty;
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
     public bool LegalHold { get; private set; }
     public DateOnly FiscalYearEnd { get; private set; }
     public DateOnly RetainUntil { get; private set; }
-    /// <summary>Sum of non-Rejected credit notes (Unknown still counts; durable remaining-balance hook).</summary>
+
     public decimal CreditedAmountArs { get; private set; }
 
     public decimal RemainingBalanceArs => AmountArs - CreditedAmountArs;
@@ -137,7 +137,7 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         };
     }
 
-    /// <summary>Persists the numeric ARCA receptor IVA condition so ops can pick it in Comprobantes en línea.</summary>
+
     public void SnapshotReceptorConditionId(int condicionIvaReceptorId)
     {
         if (condicionIvaReceptorId <= 0)
@@ -145,7 +145,7 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         CondicionIvaReceptorId = condicionIvaReceptorId;
     }
 
-    /// <summary>Allocate / persist ARCA number before FECAESolicitar (design-974 §5.1).</summary>
+
     public void AssignNumber(int cbteTipo, int ptoVta, long cbteNro, DateTime utcNow)
     {
         if (Status is PlatformSubscriptionInvoiceStatus.Authorized or PlatformSubscriptionInvoiceStatus.Unknown)
@@ -163,7 +163,7 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-    /// <summary>WSFE timeout / ambiguous result: keep CbteNro reserved until FECompConsultar resolves.</summary>
+
     public void MarkUnknown(string? observations, DateTime utcNow)
     {
         if (Status != PlatformSubscriptionInvoiceStatus.Requesting)
@@ -175,7 +175,7 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-    /// <summary>Record FECompConsultar before resolving Unknown → Authorized or Rejected.</summary>
+
     public void RecordFeCompConsultar(string? consultResponseXml, DateTime utcNow)
     {
         if (Status is not (PlatformSubscriptionInvoiceStatus.Unknown or PlatformSubscriptionInvoiceStatus.Requesting))
@@ -183,17 +183,17 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         if (CbteNro is null)
             throw new DomainValidationException("FECompConsultar requires CbteNro.");
         LastConsultedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        // Security P3 / Reviewer L3: malformed/DTD/truncated bodies must not crash reconcile —
-        // keep the previous good LastConsultResponseXml (never overwrite with null).
+
+
         if (ArcaXmlSanitizer.TrySanitizeForStore(consultResponseXml, out var sanitized))
             LastConsultResponseXml = sanitized;
         UpdatedAt = LastConsultedAt.Value;
     }
 
-    /// <summary>
-    /// Reject and release <see cref="CbteNro"/> (gap-free A5 / Gonzalo M1).
-    /// Clear ARCA R from Requesting, or consult never-received from Unknown (after FECompConsultar).
-    /// </summary>
+
+
+
+
     public void MarkRejected(
         string? arcaResultCode,
         string? observations,
@@ -222,7 +222,7 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
                 $"Credit amount {amountArs} exceeds remaining balance {RemainingBalanceArs}.");
     }
 
-    /// <summary>Durable remaining-balance hook when a non-rejected credit note is issued.</summary>
+
     public void RecordCredit(decimal amountArs, DateTime utcNow)
     {
         AssertCanIssueCredit(amountArs);
@@ -230,7 +230,7 @@ public sealed class PlatformSubscriptionInvoice : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-    /// <summary>In-memory authorize transition. Persist via DEFINER helper (column UPDATE revoked for app).</summary>
+
     public void MarkAuthorized(
         string cae,
         DateOnly caeFchVto,

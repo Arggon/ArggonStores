@@ -5,23 +5,23 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #974 1a Unknown invoice/NC state (task-974-schema-unknown-invoice-state) + NC concurrency leaf follow-up:
-    ///   - Status Unknown (=5): keeps CbteNro reserved after WSFE timeout / ambiguous result
-    ///   - LastConsultedAt / LastConsultResponseXml for FECompConsultar before Unknown → Authorized|Rejected
-    ///   - CHECKs: Unknown requires CbteNro; Requesting/Authorized/Unknown require CbteNro
-    ///   - XML octet_length caps on consult + Arca*Xml; column comments require sanitization before store
-    ///   - Freeze: Authorized (incl. consult columns); Unknown allows only consult/LegalHold/UpdatedAt + resolve transition fields
-    ///   - Recalc remaining-balance excludes Rejected only (Unknown NCs still count against the cap)
-    ///   - Column UPDATE grants omit identity FKs/Ids; consult columns granted (asserted in check-app-role)
-    /// Gonzalo M1: never-received releases CbteNro (treat like R); attempt audit table; block issue while Unknown on POS.
-    /// CHECKs added NOT VALID (#827); VALIDATE + OneUnknownPerPos CONCURRENTLY in follow-up migrations. Expand-only; lock_timeout 5s; reversible Down.
-    /// </summary>
+
+
+
+
+
+
+
+
+
+
+
+
     public partial class AddPlatformSubscriptionInvoiceUnknown974 : Migration
     {
         private const int XmlMaxOctets = 1_048_576;
 
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -50,7 +50,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
-            // M1 / #827: add CHECKs NOT VALID (brief lock); VALIDATE in ValidatePlatformSubscriptionInvoiceUnknownChecks974.
+
             migrationBuilder.Sql(
                 $"""
                 ALTER TABLE public."PlatformSubscriptionInvoices"
@@ -101,8 +101,8 @@ namespace ArggonStores.Infrastructure.Migrations
                   'ARCA response body. MUST be sanitized before store: strip WSAA Token/Sign; parse with DTD off (XXE-safe); never log full XML; never expose to tenant APIs.';
                 """);
 
-            // Security P2 / Reviewer L2: omit identity FKs/Ids/CreatedAt/Environment/IssuingMode from app UPDATE.
-            // CAE/QR still omitted (DEFINER only). Consult columns granted (asserted positively in check-app-role).
+
+
             migrationBuilder.Sql(
                 """
                 REVOKE UPDATE ON TABLE public."PlatformSubscriptionInvoices" FROM arggon_app;
@@ -125,7 +125,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 ) ON TABLE public."PlatformSubscriptionCreditNotes" TO arggon_app;
                 """);
 
-            // Reviewer M2: Unknown NCs count against the remaining-balance cap (exclude Rejected only).
+
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public.platform_subscription_credit_note_recalc_credited()
@@ -192,7 +192,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 $fn$;
                 """);
 
-            // Reviewer L1 + Security P3: freeze Authorized (incl. consult cols) and Unknown (limited allow-list).
+
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public.platform_subscription_invoice_freeze_authorized()
@@ -445,7 +445,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 $fn$;
                 """);
 
-            // Gonzalo M1: at most one Unknown per ARCA series; block Requesting while Unknown exists.
+
             migrationBuilder.Sql(
                 """
                 -- UQ_PlatformSub*_OneUnknownPerPos built CONCURRENTLY in BuildUnknownPerPosIndexesConcurrently974 (H1).
@@ -521,7 +521,7 @@ namespace ArggonStores.Infrastructure.Migrations
 
         }
 
-        /// <inheritdoc />
+
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -536,7 +536,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 DROP FUNCTION IF EXISTS public.platform_subscription_credit_note_block_issue_while_unknown();
                 """);
 
-            // Restore Authorized-only freeze (pre-Unknown) without consult-column freeze.
+
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public.platform_subscription_invoice_freeze_authorized()
@@ -698,7 +698,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 ALTER TABLE public."PlatformSubscriptionCreditNotes" DROP CONSTRAINT IF EXISTS "CK_PlatformSubCN_UnknownRequiresCbteNro";
                 """);
 
-            // Restore pre-Unknown column grants (incl. identity cols; without consult cols).
+
             migrationBuilder.Sql(
                 """
                 REVOKE UPDATE ON TABLE public."PlatformSubscriptionInvoices" FROM arggon_app;

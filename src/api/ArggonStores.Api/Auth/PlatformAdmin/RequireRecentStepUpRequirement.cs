@@ -6,18 +6,18 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
-/// <summary>
-/// ADR-0010 F5 / #1093 S3 — recent step-up on platform admin endpoints (default: all).
-/// </summary>
+
+
+
 public sealed class RequireRecentStepUpRequirement : IAuthorizationRequirement
 {
 }
 
-/// <summary>
-/// Requires <c>auth_time</c> within 15 minutes and MFA <c>amr</c> and/or a matching <c>acrs</c>
-/// authentication-context claim (F4/F5 — OR). Bound to the PlatformAdmin scheme only.
-/// Step-up claims are read from the admin identity only (Security P3-2).
-/// </summary>
+
+
+
+
+
 public sealed class RequireRecentStepUpAuthorizationHandler : AuthorizationHandler<RequireRecentStepUpRequirement>
 {
     private readonly IOptionsMonitor<PlatformAdminOptions> _options;
@@ -51,14 +51,14 @@ public sealed class RequireRecentStepUpAuthorizationHandler : AuthorizationHandl
         var now = DateTime.UtcNow;
         var skew = PlatformAdminOptions.AccessTokenClockSkew;
         var maxAge = PlatformAdminOptions.MaxStepUpAge;
-        // Future auth_time (beyond ClockSkew) fail-closed — clock skew / forged claim (A5).
+
         if (authTimeUtc - skew > now)
             return Task.CompletedTask;
-        // Accept when age <= MaxStepUpAge + ClockSkew; reject strictly beyond that window.
+
         if (now - authTimeUtc > maxAge + skew)
             return Task.CompletedTask;
 
-        // F5 — MFA amr OR matching ACR (ADR-0010 / Security #1108).
+
         var hasMfa = HasMfaAmr(adminIdentity);
         var hasAcr = HasMatchingAcr(adminIdentity, opts.AuthenticationContext);
         if (!hasMfa && !hasAcr)
@@ -122,10 +122,10 @@ public sealed class RequireRecentStepUpAuthorizationHandler : AuthorizationHandl
         return false;
     }
 
-    /// <summary>
-    /// Entra may emit multi-value claims as repeated claim instances or as a JSON array string.
-    /// Reads from the PlatformAdmin identity only (Security P3-2).
-    /// </summary>
+
+
+
+
     private static IEnumerable<string> EnumerateClaimValues(ClaimsIdentity adminIdentity, string claimType)
     {
         foreach (var claim in adminIdentity.FindAll(claimType))
@@ -143,7 +143,7 @@ public sealed class RequireRecentStepUpAuthorizationHandler : AuthorizationHandl
                 }
                 catch (JsonException)
                 {
-                    // Fall through and yield the raw string.
+
                 }
 
                 if (parsed is not null)

@@ -4,14 +4,14 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.E2E.Tests;
 
-// Public origin (arggonstores.com, docs/runbooks/public-origin.md): deploy-prod.sh moves
-// pos-origin to PUBLIC_ORIGIN and passes the old SWA default origin as
-// Parameters:cors-additional-origins. The published api.bicep must (1) keep pos-origin as
-// Cors__AllowedOrigins__0 and add each extra origin as Cors__AllowedOrigins__1..N,
-// (2) derive the MercadoPago OAuth return page and storefront back_urls base from pos-origin,
-// and (3) add nothing when the parameter is absent (unchanged behavior). Invalid entries fail
-// the AppHost before anything is published. scripts/tests/apply-migrations.test.sh covers the
-// script side. Publishes to bicep in a temp dir: no containers, no Azure.
+
+
+
+
+
+
+
+
 public sealed class AppHostPublishCorsOriginsTests : IDisposable
 {
     private const string PublicOrigin = "https://arggonstores.com";
@@ -47,11 +47,11 @@ public sealed class AppHostPublishCorsOriginsTests : IDisposable
         Assert.Contains("name: 'Cors__AllowedOrigins__0' value: pos_origin_value", flat);
         Assert.Contains($"name: 'Cors__AllowedOrigins__1' value: '{SwaOrigin}'", flat);
         Assert.Contains("name: 'Cors__AllowedOrigins__2' value: 'https://legacy.arggon.test:8443'", flat);
-        // De-duplicated (case-insensitive, trailing slash ignored): no third extra origin.
+
         Assert.DoesNotContain("Cors__AllowedOrigins__3", flat);
         Assert.Contains("name: 'PosSettings__StorefrontBaseUrl' value: pos_origin_value", flat);
-        // The scheme comes from the AppHost environment (http only in Development, which is what
-        // the testing builder runs as; `aspire deploy --environment production` emits https).
+
+
         var host = new Uri(PublicOrigin).Host;
         Assert.Matches(
             $"name: 'MercadoPagoApplication__OAuthSuccessRedirectUri' value: 'https?://{Regex.Escape(host)}/inventory/store-settings'", flat);
@@ -73,7 +73,7 @@ public sealed class AppHostPublishCorsOriginsTests : IDisposable
     [InlineData("http://arggonstores.com")]
     [InlineData("https://arggonstores.com/marketplace")]
     [InlineData("https://arggonstores.com?x=1")]
-    // L3: http loopback is only for local runs, never in a published (prod) manifest.
+
     [InlineData("http://localhost:8080")]
     [InlineData("http://127.0.0.1:5000")]
     public async Task InvalidAdditionalOrigin_FailsBeforePublishing(string bad)

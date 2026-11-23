@@ -1,11 +1,11 @@
 namespace ArggonStores.Domain.ValueObjects;
 
-/// <summary>
-/// CUIT/CUIL rules: 11 digits where the last one is the mod-11 check digit over the
-/// first ten with weights 5,4,3,2,7,6,5,4,3,2 (11 - sum % 11; 11 → 0; 10 → invalid).
-/// Accepts the usual "20-12345678-6" dashed form and returns the bare digits.
-/// The Web client mirrors this in ArggonStores.Shared.Store.CuitRules.
-/// </summary>
+
+
+
+
+
+
 public static class Cuit
 {
     private static readonly int[] Weights = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
@@ -27,7 +27,7 @@ public static class Cuit
         return check == digits[10] - '0';
     }
 
-    /// <summary>"20123456786" → "20-12345678-6".</summary>
+
     public static string Format(string digits)
         => digits.Length == 11 ? $"{digits[..2]}-{digits[2..10]}-{digits[10]}" : digits;
 }

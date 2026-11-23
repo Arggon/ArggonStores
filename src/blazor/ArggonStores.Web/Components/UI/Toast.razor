@@ -14,7 +14,7 @@
         <div lang="es" class="ml-1 min-w-0 flex-1 text-sm font-medium break-words hyphens-auto">
             @Message
         </div>
-        @* #874: px sizes, not rem, so 200% text keeps the 44px target instead of an 88px column. *@
+        
         <button type="button" class="toast-close sticky top-0 self-start ml-auto shrink-0 -m-[6px] rounded-lg focus:ring-2 p-[6px] inline-flex h-[44px] w-[44px] items-center justify-center @GetCloseButtonClasses()" @onclick="Close" aria-label="Cerrar" aria-keyshortcuts="Escape" title="Cerrar (Esc)">
             <span class="sr-only">Cerrar</span>
             <svg aria-hidden="true" focusable="false" class="w-[20px] h-[20px]" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
@@ -23,23 +23,23 @@
 }
 
 @code {
-    /// <summary>Default auto-dismiss delay (Designer spec: 5 s, paused on hover/focus).</summary>
+    
     public const int DefaultDuration = 5000;
 
     [Parameter] public string Message { get; set; } = "";
     [Parameter] public ToastType Type { get; set; } = ToastType.Info;
     [Parameter] public int Duration { get; set; } = DefaultDuration;
     [Parameter] public EventCallback OnClose { get; set; }
-    /// <summary>
-    /// Raised when hover/focus pausing starts (true) or ends (false). Hosts whose
-    /// service owns the timer (Duration="0") forward it so service toasts pause too.
-    /// </summary>
+    
+    
+    
+    
     [Parameter] public EventCallback<bool> OnPausedChanged { get; set; }
-    /// <summary>
-    /// Mount already paused (a replacement for a toast the user is hovering or
-    /// focusing). On mount the JS reports whether the pointer/focus is really on
-    /// the new toast; if not, the pause is released.
-    /// </summary>
+    
+    
+    
+    
+    
     [Parameter] public bool StartPaused { get; set; }
 
     private ElementReference toastElement;
@@ -53,14 +53,14 @@
     private IJSObjectReference? holdWatch;
     private DotNetObjectReference<Toast>? selfRef;
     private ITimer? holdFallbackTimer;
-    /// <summary>A start-paused hold not yet confirmed by a real mouseenter/focusin.</summary>
+    
     private bool holdUnconfirmed;
-    /// <summary>The pointer hold was confirmed by a real mouseenter (not just inferred at mount).</summary>
+    
     private bool hoverConfirmed;
-    /// <summary>Window blurred or pointer left the document since the last real mouseenter: no pointer re-check may re-hold.</summary>
+    
     private bool pointerGone;
     private IJSObjectReference? leaveWatch;
-    /// <summary>Safety net: an unconfirmed start-paused hold auto-releases after this.</summary>
+    
     public const int StartPausedFallbackMs = 10_000;
     private ITimer? dismissTimer;
     private ITimer? removeTimer;
@@ -71,28 +71,28 @@
     private int remainingMs;
     private string AnimationClass => isVisible ? "animate-toast-in" : "animate-toast-out";
 
-    // The visible toast is the single live-channel announcer: success/info toasts
-    // carry polite status semantics, and alert (assertive) is reserved for
-    // error and warning toasts. Typed as ToastType, so an unknown severity
-    // cannot compile into a silent degradation to "status" (task-issue-14).
+    
+    
+    
+    
     private string AriaRole => Type is ToastType.Error or ToastType.Warning ? "alert" : "status";
 
-    // Designer spec: aria-live polite. Error/warning keep role="alert" (implicitly
-    // assertive) per task-issue-14; the explicit attribute makes the polite channel
-    // explicit for status toasts.
+    
+    
+    
     private string AriaLive => Type is ToastType.Error or ToastType.Warning ? "assertive" : "polite";
 
     protected override void OnInitialized()
     {
-        // When paired with the centralized IToastService, pass Duration="0": the
-        // service owns auto-dismiss, and a non-zero Duration here would create a
-        // second, conflicting dismiss policy (double timers / early dismiss).
+        
+        
+        
         clock = Services.GetService<TimeProvider>() ?? TimeProvider.System;
         Logger = (ILogger?)Services.GetService<ILogger<Toast>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
         if (StartPaused)
         {
             isPaused = true;
-            isHovered = true; // released by the mount check or a later mouseleave
+            isHovered = true; 
             remainingMs = Duration;
             holdUnconfirmed = true;
             ArmHoldFallback();
@@ -146,10 +146,10 @@
         }
         catch (Exception ex)
         {
-            // Placement avoidance is progressive enhancement (the CSS placement
-            // still applies), but the hold check must fail open: if JS can't tell
-            // us the new toast is held, release the hold so it still auto-dismisses
-            // and a service-owned timer resumes.
+            
+            
+            
+            
             Logger.LogWarning(ex, "Toast JS interop failed; releasing any start-paused hold");
             if (isPaused && StartPaused && holdUnconfirmed && !disposed && !isDismissed)
             {
@@ -165,22 +165,22 @@
         dismissTimer = clock.CreateTimer(_ => InvokeAsync(StartDismiss), null, TimeSpan.FromMilliseconds(Math.Max(remainingMs, 0)), Timeout.InfiniteTimeSpan);
     }
 
-    // Explicit per-event handlers: Blazor does not guarantee the EventArgs subtype
-    // for mouseenter/mouseleave, so the hover/focus flags must not be inferred from
-    // the args type (QA on #713: hover then leave never resumed).
-    // Contract (Gonzalo/Agent Lead, #713 rounds 5-6): while the pointer is really
-    // over the toast OR focus is inside it, it holds indefinitely, past 10 s
-    // (WCAG 2.2.1 pause on hover/focus). When the pointer leaves, the window blurs
-    // or the pointer leaves the document, the pointer hold is released and the
-    // timer resumes (PointerLeftWindow); focus leaving releases the focus hold.
-    // The 10 s fallback only applies when neither hover nor focus is confirmed.
+    
+    
+    
+    
+    
+    
+    
+    
+    
     private Task OnMouseEnter() { isHovered = true; hoverConfirmed = true; pointerGone = false; ConfirmHold(); return Pause(); }
     private Task OnMouseLeave() { isHovered = false; hoverConfirmed = false; return Resume(); }
 
-    // Focus holds the toast by itself, so an unconfirmed pointer hold is only
-    // suspended (fallback and watch stopped), not confirmed: when focus leaves,
-    // the pointer must be re-checked (QA on #713 at 52162c02: focus Cerrar on a
-    // replacement toast, tab away, it never closed).
+    
+    
+    
+    
     private Task OnFocusIn()
     {
         hasFocus = true;
@@ -204,11 +204,11 @@
         await Resume();
     }
 
-    /// <summary>
-    /// Keep an unconfirmed pointer hold only while toast.js confirms the pointer
-    /// is really over the toast (re-arming the fallback and watch); otherwise
-    /// release it. Fails open if JS can't answer.
-    /// </summary>
+    
+    
+    
+    
+    
     private async Task RecheckUnconfirmedHoldAsync()
     {
         var over = false;
@@ -235,11 +235,11 @@
         if (holdWatch is null) await StartHoldWatchAsync();
     }
 
-    /// <summary>
-    /// From toast.js watchLeave: the window blurred or the pointer left the document.
-    /// Always drops the pointer hold (confirmed or not) and resumes, whatever
-    /// :hover or the last pointer position say; focus still inside the toast keeps it.
-    /// </summary>
+    
+    
+    
+    
+    
     [JSInvokable]
     public async Task PointerLeftWindow()
     {
@@ -258,11 +258,11 @@
 
     private IJSObjectReference? keyWatch;
 
-    /// <summary>
-    /// #874: Esc anywhere closes the newest toast (unless a modal dialog owns
-    /// focus), and for error/warning toasts Tab from the control that was focused
-    /// when it appeared reaches the close button next, without stealing focus.
-    /// </summary>
+    
+    
+    
+    
+    
     private async Task StartKeyWatchAsync()
     {
         if (module is null || keyWatch is not null) return;
@@ -284,11 +284,11 @@
         }
     }
 
-    /// <summary>Esc pressed inside the toast (the document-level watch covers focus elsewhere).</summary>
+    
     private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? CloseFromEscape() : Task.CompletedTask;
 
-    /// <summary>Called from toast.js watchKeys on Esc, only when focus is in the toast or no other
-    /// open popover/dialog owns Esc (otherEscOwner). Focus restore is done in JS.</summary>
+    
+    
     [JSInvokable]
     public Task CloseFromEscape() => disposed || isDismissed || !isVisible ? Task.CompletedTask : Close();
 
@@ -324,7 +324,7 @@
         }
         catch (Exception)
         {
-            // Circuit/JS runtime already gone.
+            
         }
     }
 
@@ -341,7 +341,7 @@
         {
             selfRef ??= DotNetObjectReference.Create(this);
             var watch = await module.InvokeAsync<IJSObjectReference?>("watchHold", toastElement, selfRef);
-            // Reviewer nit: the toast may have been disposed, dismissed or released during the await.
+            
             if (disposed || isDismissed || !holdUnconfirmed)
             {
                 await DisposeWatchAsync(watch);
@@ -351,17 +351,17 @@
         }
         catch (Exception ex)
         {
-            // The fallback timer still bounds the hold.
+            
             Logger.LogWarning(ex, "Toast watchHold failed");
         }
     }
 
-    /// <summary>Called from toast.js watchHold when the pointer turns out not to be on the toast.</summary>
+    
     [JSInvokable]
     public Task ReleaseStartHold() => holdUnconfirmed && !disposed && !isDismissed ? ReleaseHold() : Task.CompletedTask;
 
-    // Designer P3 on #713: Firefox/Safari may never fire mouseenter for a toast
-    // that appears under the pointer, so re-check before releasing.
+    
+    
     private Task OnHoldFallback()
     {
         if (!holdUnconfirmed || disposed || isDismissed || hasFocus) return Task.CompletedTask;
@@ -392,7 +392,7 @@
         }
         catch (Exception)
         {
-            // Circuit/JS runtime already gone.
+            
         }
     }
 
@@ -425,7 +425,7 @@
         await StopHoldWatchAsync();
         isHovered = false;
         hoverConfirmed = false;
-        // Focus still inside the toast keeps holding it; focusout resumes.
+        
         await Resume();
         StateHasChanged();
     }
@@ -440,7 +440,7 @@
         isPaused = false;
         if (isVisible && Duration > 0)
         {
-            // Give the reader a moment after leaving instead of vanishing at once.
+            
             remainingMs = Math.Max(remainingMs, 1000);
             ArmTimer();
         }
@@ -477,7 +477,7 @@
         }
         finally
         {
-            // After OnClose, so a slow or failing JS dispose can never block it.
+            
             var kw = keyWatch;
             keyWatch = null;
             await DisposeWatchAsync(kw);
@@ -536,7 +536,7 @@
         }
         catch (Exception)
         {
-            // Circuit/JS runtime already gone.
+            
         }
     }
 
@@ -564,7 +564,7 @@
         }
         catch (Exception)
         {
-            // Circuit/JS runtime already gone.
+            
         }
     }
 }

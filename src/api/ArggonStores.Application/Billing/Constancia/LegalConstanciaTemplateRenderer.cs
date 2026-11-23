@@ -7,11 +7,11 @@ using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Application.Billing.Constancia;
 
-/// <summary>
-/// Renders Legal's #1173 template (<c>docs/legal/constancia-art10ter.es-AR.md</c>):
-/// strips YAML front matter, expands flat tokens, and evaluates <c>{{#if}}</c> blocks.
-/// Dates are formatted as <c>dd/MM/yyyy HH:mm</c> in America/Argentina/Buenos_Aires.
-/// </summary>
+
+
+
+
+
 public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRenderer
 {
     public const string EmbeddedResourceName = "ArggonStores.Application.Billing.Constancia.constancia-art10ter.es-AR.md";
@@ -40,11 +40,11 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
         {
             ["KindIsBaja"] = kindIsBaja,
             ["KindIsArrepentimiento"] = kindIsArrepentimiento,
-            // Flat (non-nested) composites — IfBlock is non-greedy to the first {{/if}}.
+
             ["KindIsArrepentimientoRefundDecided"] = kindIsArrepentimiento && model.IsRefundDecided,
             ["KindIsArrepentimientoRefundPending"] = kindIsArrepentimiento && !model.IsRefundDecided,
             ["HasDeliveryChannel"] = model.HasDeliveryChannel,
-            // Same wiring as HasDeliveryChannel; IsRefundPending is the template otherwise branch.
+
             ["IsRefundDecided"] = model.IsRefundDecided,
             ["IsRefundPending"] = !model.IsRefundDecided,
         };
@@ -58,8 +58,8 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
 
         var requested = FormatArt(model.RequestedAtUtc);
         var issued = FormatArt(model.IssuedAtUtc);
-        // Legal: never render DecidedAt/EffectiveAt while IsRefundDecided is false
-        // (and never emit the word "pendiente" inside the "quedó asentada el" sentence).
+
+
         var decided = model.IsRefundDecided && model.DecidedAtUtc is { } decidedUtc
             ? FormatArt(decidedUtc)
             : string.Empty;
@@ -67,7 +67,7 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
             ? FormatArt(effectiveUtc)
             : string.Empty;
 
-        // Single-pass token map (Reviewer L): values must not re-introduce {{tokens}}.
+
         var tokens = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["{{Kind}}"] = model.Kind,
@@ -83,7 +83,7 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
         foreach (var (token, value) in tokens)
             body = body.Replace(token, value, StringComparison.Ordinal);
 
-        // Reviewer N1 / #1181: allowlisted TemplateKey column is provenance; body has no templateKey= marker.
+
         return body;
     }
 
@@ -92,7 +92,7 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
         if (string.IsNullOrEmpty(raw))
             return string.Empty;
 
-        // YAML front matter: leading --- ... ---
+
         if (!raw.StartsWith("---", StringComparison.Ordinal))
             return raw;
 
@@ -101,7 +101,7 @@ public sealed class LegalConstanciaTemplateRenderer : IConstanciaTemplateRendere
             return raw;
 
         var after = end + "\n---".Length;
-        // tolerate ---\r\n
+
         if (after < raw.Length && raw[after] == '\r')
             after++;
         if (after < raw.Length && raw[after] == '\n')

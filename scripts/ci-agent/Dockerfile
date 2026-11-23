@@ -14,6 +14,6 @@ WORKDIR /azp
 COPY start.sh .
 RUN chmod +x start.sh
 ENTRYPOINT ["./start.sh"]
-# Chromium/Playwright runtime deps (cached browsers in _work skip `playwright install --with-deps`)
+
 USER root
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libglib2.0-0t64 libnss3 libnspr4 libdbus-1-3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libxkbcommon0 libatspi2.0-0t64 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 libdrm2 libx11-6 libxcb1 libxext6 fonts-liberation && rm -rf /var/lib/apt/lists/*

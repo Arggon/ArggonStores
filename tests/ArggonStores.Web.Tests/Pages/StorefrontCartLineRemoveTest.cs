@@ -5,12 +5,12 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Storefront cart explicit line removal (OpenSpec add-storefront-cart-line-remove-
-/// and-sync-errors, tasks 2.1/2.2): per-line remove button calls RemoveItem, totals
-/// update, removing the last line shows the empty state, and the quantity-to-zero
-/// path keeps removing lines.
-/// </summary>
+
+
+
+
+
+
 public class StorefrontCartLineRemoveTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -20,7 +20,7 @@ public class StorefrontCartLineRemoveTest : BunitContext
 
     public StorefrontCartLineRemoveTest()
     {
-        // Default options mirror the real state's RemoveItem (drop + OnChange raise).
+
         _cartState = CreateCartState(_trackedItems);
         _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
 
@@ -50,7 +50,7 @@ public class StorefrontCartLineRemoveTest : BunitContext
         {
             Assert.DoesNotContain($"cart-line-{apples.ProductId}", cut.Markup);
             Assert.Contains($"cart-line-{bread.ProductId}", cut.Markup);
-            // Remaining line: 5 * 2 = 10, plus the generic IVA row (no fixed %) => 11.30
+
             Assert.Contains("$11,30", cut.Find("aside").TextContent);
         });
         Assert.Single(_trackedItems, i => i.ProductId == bread.ProductId);

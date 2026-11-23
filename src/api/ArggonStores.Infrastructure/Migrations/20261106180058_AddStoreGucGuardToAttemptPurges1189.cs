@@ -4,20 +4,20 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #974 follow-up / #1189 (Architect H8 on #1170): the SECURITY DEFINER attempt-table purge
-    /// functions trusted <c>p_store_id</c> without binding it to the session tenant GUC. They now
-    /// require the ambient transaction-local <c>app.store_id</c> (set explicitly by the caller in
-    /// the same transaction — the OperationalPurgeRepository pattern, not RunAs itself) to be present
-    /// and equal to <c>p_store_id</c>. This is mistake-proofing, NOT tenant authorization: any role
-    /// granted EXECUTE can set the GUC itself, so EXECUTE must stay withheld until a store-bound
-    /// authorization (mint token) exists. The hardened #1170 bodies (ART as-of ceiling, pg_temp in
-    /// search_path) are preserved; EXECUTE stays withheld from arggon_app and flags stay off.
-    /// Reversible Down restores the pre-guard bodies.
-    /// </summary>
+
+
+
+
+
+
+
+
+
+
+
     public partial class AddStoreGucGuardToAttemptPurges1189 : Migration
     {
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -31,7 +31,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 withStoreGuard: true));
         }
 
-        /// <inheritdoc />
+
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");

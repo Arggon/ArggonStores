@@ -3,12 +3,12 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace ArggonStores.Web.Helpers;
 
-/// <summary>
-/// Shared cleanup for Mercado Pago (and our own) payment-return query keys on
-/// storefront and account order URLs (Security P3 #887 / #898). A shared or
-/// bookmarked URL must not keep payment_id / collection_status / preference_id
-/// in history or referrer.
-/// </summary>
+
+
+
+
+
+
 public static class PaymentReturnUrl
 {
     public static readonly HashSet<string> QueryKeys = new(StringComparer.OrdinalIgnoreCase)
@@ -28,10 +28,10 @@ public static class PaymentReturnUrl
         "merchant_account_id",
     };
 
-    /// <summary>
-    /// Drop every known payment-return query key; keep unrelated params (e.g. page).
-    /// Replace-state navigation — no new history entry. No-op when nothing to strip.
-    /// </summary>
+
+
+
+
     public static void StripFromNavigation(NavigationManager navigation)
     {
         ArgumentNullException.ThrowIfNull(navigation);

@@ -2,11 +2,11 @@ using System.Globalization;
 
 namespace ArggonStores.Web.Helpers;
 
-/// <summary>
-/// Honest storefront stock copy (task-storefront-stock-reservation): the real available
-/// quantity from StoreInventories (already net of reservations held by pending online
-/// orders) instead of a generic "Disponible". es-AR copy.
-/// </summary>
+
+
+
+
+
 public static class StorefrontStockLabel
 {
     public static string For(decimal available, string? unitType)

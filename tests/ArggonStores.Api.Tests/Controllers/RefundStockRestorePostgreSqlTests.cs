@@ -9,12 +9,12 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// #749 against real PostgreSQL, through the DI-resolved <see cref="IOrderService"/>: a full
-/// refund or chargeback of a Paid order moves it to Refunded and restores its stock exactly
-/// once (StockRestoredAt claim + partial unique index), replays and concurrent duplicates are
-/// no-ops, mediation and partial refunds only flag, and a non-Paid order is ignored.
-/// </summary>
+
+
+
+
+
+
 public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<RefundStockRestorePostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("74910000-0000-0000-0000-000000000001");
@@ -294,7 +294,7 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
                 }
                 catch (ArggonStores.Domain.Exceptions.OrderConcurrencyException)
                 {
-                    // The refund won: Refunded -> Cancelled is not a valid transition.
+
                 }
                 catch (ArggonStores.Domain.Exceptions.InvalidStatusException)
                 {
@@ -308,7 +308,7 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
             Assert.NotNull(order.StockRestoredAt);
             Assert.Single(await RestoreMovementsAsync(orderId));
             Assert.Equal(InitialStock, await StockAsync());
-            // QA P3 (#823): whichever side wins, the refund lands on the payment row.
+
             var (_, raceRows) = await LoadAsync(orderId);
             var raceRow = Assert.Single(raceRows, r => r.ProviderPaymentId == $"{round}8001");
             Assert.Equal(PaymentStatus.Refunded, raceRow.Status);
@@ -316,8 +316,8 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
         }
     }
 
-    // QA P3 (#823): Cancel won before the refund arrived (no RefundRequired flag): the
-    // refund is still recorded on the payment row, with no stock or flag change.
+
+
     [Fact]
     public async Task Refund_OnCancelledPaidOrder_RecordsRowWithoutStockOrFlag()
     {
@@ -363,7 +363,7 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
         Assert.Equal(InitialStock - (2 * Quantity), await StockAsync());
     }
 
-    // ── helpers ──────────────────────────────────────────────────────────────
+
 
     private async Task ReverseAsync(Guid orderId, string paymentId, PaymentReversal reversal, string providerStatus, decimal? refundedAmount = null)
     {
@@ -379,7 +379,7 @@ public class RefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabas
             }
             catch (ArggonStores.Domain.Exceptions.OrderConcurrencyException) when (attempt < 3)
             {
-                // Same bounded retry as the webhook dispatcher.
+
             }
         }
     }

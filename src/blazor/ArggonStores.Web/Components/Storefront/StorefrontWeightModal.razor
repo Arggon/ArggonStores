@@ -1,14 +1,14 @@
 @namespace ArggonStores.Web.Components.Storefront
 
-@* Storefront weight-entry modal (issue #263, task 2.1). Deliberately NOT the POS
-   PosAddItemModalLayout: that layout is typed to POS ProductDto and hardcodes POS copy.
-   This modal keeps its own overlay presentation (Cart Arc visual language of
-   Storefront.razor: fixed inset-0 z-50 with backdrop blur, backdrop click closes),
-   consumes the shared StorefrontProductDto, and delegates the number entry to the
-   shared QuantityStepper. Dialog semantics (role=dialog/aria-modal, accessible name,
-   focus move-in on open and restore to the trigger on close, Tab trap, Escape even
-   when focus rests outside the panel, background scroll lock) are NOT hand-rolled
-   here — they compose the UI/ModalDialog primitive (bug-weight-modal-focus-and-escape). *@
+
+
+
+
+
+
+
+
+
 
 @if (Show && Product != null)
 {
@@ -19,9 +19,9 @@
                      LabelledBy="@titleId"
                      Class="glass-modal rounded-3xl shadow-modal animate-modal-in w-full max-w-md p-6 max-h-[90vh] overflow-y-auto"
                      OnClose="HandleCancel">
-            @* ModalDialog owns the panel element and takes no extra attributes, so
-               the stable test hook rides on an inner wrapper; key events raised on
-               it still bubble to the panel's Escape handler. *@
+            
+
+
             <div data-testid="storefront-weight-modal">
                 <div class="mb-4 flex items-start justify-between gap-3">
                     <div>
@@ -37,11 +37,11 @@
                 </div>
 
                 <p class="mb-2 text-sm text-on-surface-variant">Seleccionar cantidad (@unitLabel)</p>
-                @* Typed entry snaps to the canonical 0.01 kg grid (up to 2 decimals, the
-                   server-accepted rule); the +/- buttons keep a 0.1 convenience step.
-                   Keep this comment OUTSIDE the component tag: a Razor comment inside an
-                   attribute list compiles into a literal DOM attribute and crashes the
-                   renderer in the browser (bug-storefront-crash-on-weight-entry-and-checkout). *@
+                
+
+
+
+
                 <QuantityStepper Value="@_quantity"
                                  ValueChanged="HandleQuantityChanged"
                                  Step="@CartItem.MinWeightQuantity"
@@ -55,12 +55,12 @@
                     Disponible: @FormatQuantity(MaxWeight, Product.UnitType)
                 </p>
 
-                @* Footer reflow (#921): the subtotal row and the action row wrap instead of
-                   overflowing at 200% text on narrow screens. The amount drops to its own line
-                   (and may break inside as a last resort); the buttons have a rem basis, so at
-                   100% text they share one row exactly as before, and at 200% they stack
-                   full width. flex-wrap-reverse puts Confirmar on top when stacked while the
-                   DOM/tab order stays Cancelar → Confirmar. *@
+                
+
+
+
+
+
                 <div data-testid="storefront-weight-modal-subtotal-row" class="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl bg-surface px-4 py-3">
                     <span class="min-w-0 text-sm text-on-surface-variant">Subtotal estimado</span>
                     <span data-testid="storefront-weight-modal-subtotal" class="min-w-0 font-bold font-headline text-on-surface [overflow-wrap:anywhere]">
@@ -96,29 +96,29 @@
 
     [Parameter] public StorefrontProductDto? Product { get; set; }
 
-    /// <summary>Maximum addable weight: available stock minus in-cart weight (caller-computed).</summary>
+    
     [Parameter] public decimal MaxWeight { get; set; }
 
-    /// <summary>Store-configured currency symbol (design D4); null falls back to "$".</summary>
+    
     [Parameter] public string? CurrencySymbol { get; set; }
 
     [Parameter] public EventCallback OnCancel { get; set; }
 
     [Parameter] public EventCallback<decimal> OnConfirm { get; set; }
 
-    // Draft quantity; reset to the canonical minimum weight (0.01 kg, clamped to MaxWeight
-    // so the default is always confirmable) each time the modal opens or the product
-    // changes — the same open/product-change triggers PosAddItemModal resets on.
+    
+    
+    
     private decimal _quantity;
     private bool _wasShowing;
     private Guid? _lastProductId;
 
-    // Names the dialog: the product name heading is the title of this surface
-    // (same convention as PosAddItemModalLayout's titleId).
+    
+    
     private readonly string titleId = $"storefront-weight-title-{Guid.NewGuid():N}";
 
-    // Final price incl. IVA (bug-storefront-prices-exclude-iva): mirrors the cart line
-    // amount (net * qty * (1 + rate), rounded once) so the estimate matches the cart.
+    
+    
     [Parameter] public bool TaxesEnabled { get; set; }
 
     private decimal FinalUnitPrice => Product is null ? 0 : StorefrontPricing.FinalPrice(Product.Price, Product.TaxRate, TaxesEnabled);
@@ -127,13 +127,13 @@
 
     private bool CanConfirm => Product is not null && _quantity >= CartItem.MinWeightQuantity && _quantity <= MaxWeight;
 
-    // Math.Clamp inside the stepper throws when min > max, so a fully-in-cart product
-    // (MaxWeight = 0) still gets a valid stepper range; Confirm stays gated on the real
-    // MaxWeight and the validation message explains the block.
+    
+    
+    
     private decimal StepperMax => Math.Max(MaxWeight, CartItem.MinWeightQuantity);
 
-    // The stepper clamps typed values at Max, so this branch is defensive (it guards a
-    // direct Confirm call against racing a MaxWeight that shrank after render).
+    
+    
     private string? ValidationMessage => _quantity > MaxWeight
         ? $"Stock insuficiente. Disponible: {FormatQuantity(MaxWeight, Product?.UnitType ?? "Weight")}"
         : null;

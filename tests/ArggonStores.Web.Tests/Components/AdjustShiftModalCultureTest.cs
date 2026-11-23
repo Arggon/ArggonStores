@@ -3,16 +3,16 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// Regression coverage for bug-decimal-culture-bind-trap-money-inputs on the adjust-shift
-/// modal: the new closing balance is an HTML number input whose DOM value is always canonical
-/// whatever the browser locale. Committing "10.5" must adjust with 10.5 (never 105),
-/// ambiguous text must be rejected visibly, and the rendered attributes must be invariant.
-/// </summary>
-/// <remarks>
-/// Mutates the process-global culture, so it joins the non-parallel
-/// <see cref="CultureSensitiveCollection"/>.
-/// </remarks>
+
+
+
+
+
+
+
+
+
+
 [Collection(nameof(CultureSensitiveCollection))]
 public class AdjustShiftModalCultureTest : BunitContext
 {
@@ -84,8 +84,8 @@ public class AdjustShiftModalCultureTest : BunitContext
         {
             var cut = RenderShift(closingBalance: 90m);
 
-            // "1,5" is not a canonical number-input value; an invariant parse with
-            // NumberStyles.Number would adjust the shift to 15.
+
+
             cut.Find("input[type='number']").Input("1,5");
             Submit(cut);
 
@@ -96,8 +96,8 @@ public class AdjustShiftModalCultureTest : BunitContext
             var input = cut.Find("input[type='number']");
             Assert.Equal("true", input.GetAttribute("aria-invalid"));
             Assert.Contains("saldo debe ser", cut.Markup);
-            // The rejection is announced (role="alert") and linked back to the
-            // input (aria-describedby → error id) — spec invalid-input-feedback-144.
+
+
             var error = cut.Find("[data-testid='adjust-shift-balance-error']");
             Assert.Equal("alert", error.GetAttribute("role"));
             Assert.Equal(input.GetAttribute("aria-describedby"), error.GetAttribute("id"));

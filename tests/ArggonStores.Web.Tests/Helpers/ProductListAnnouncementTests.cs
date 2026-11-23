@@ -3,13 +3,13 @@ using ArggonStores.Web.Helpers;
 
 namespace ArggonStores.Web.Tests.Helpers;
 
-/// <summary>
-/// Pure unit tests for the product-list live-region announcement composition
-/// (task-issue-10): the wording extracted verbatim from Storefront.LoadProducts,
-/// pinned byte-identically to the copy the bUnit page tests assert
-/// (task-issue-54 search precedence, design D3 category naming). No rendering
-/// involved — inputs in, exact string out.
-/// </summary>
+
+
+
+
+
+
+
 public class ProductListAnnouncementTests
 {
     private static readonly Guid FrutasId = Guid.NewGuid();
@@ -31,8 +31,8 @@ public class ProductListAnnouncementTests
             count, term, FrutasId, Categories()));
     }
 
-    // task-issue-54 core rule: with an active search the category wording never
-    // wins — the announcement always names the search context.
+
+
     [Fact]
     public void ActiveSearch_TakesPrecedenceOverCategoryWording()
     {
@@ -42,8 +42,8 @@ public class ProductListAnnouncementTests
                 1, "man", FrutasId, Categories()));
     }
 
-    // The query is sent untrimmed but the announced term is trimmed (same as the
-    // inline composition this helper replaced).
+
+
     [Theory]
     [InlineData("  man  ", "Mostrando resultados para 'man' (3).")]
     [InlineData("man\t", "Mostrando resultados para 'man' (3).")]
@@ -82,8 +82,8 @@ public class ProductListAnnouncementTests
                 5, "", LacteosId, Categories()));
     }
 
-    // Defensive fallback (design D3): a selected id with no matching category in
-    // the loaded list must never announce an empty name.
+
+
     [Theory]
     [InlineData(3, "Productos filtrados por categoría (3).")]
     [InlineData(0, "Productos filtrados por categoría (0).")]
@@ -93,11 +93,11 @@ public class ProductListAnnouncementTests
             count, "", Guid.NewGuid(), Categories()));
     }
 
-    // Accepted behavior documented on the helper (task-issue-10 review note):
-    // two categories sharing a name but not an id produce identical text for the
-    // same count, so assistive technology would not re-announce the switch.
-    // Disambiguation was rejected to keep the copy user-facing — duplicate
-    // category names are a data-quality concern, not a wording concern.
+
+
+
+
+
     [Fact]
     public void SameNameDistinctIdCategories_ProduceIdenticalText_AcceptedBehavior()
     {

@@ -3,12 +3,12 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
-/// <summary>
-/// F12 / A9 — refuse multi-tenant authority shapes at startup whenever Authority or TenantId is set.
-/// When <see cref="PlatformAdminOptions.Enabled"/> is true, also require TenantId, Audience and GroupId (GUID).
-/// Outside Development/Testing, Enabled also requires non-empty AuthenticationContext (Security P3-1 / F4).
-/// AuthFailureLimit must be &gt; 0 (Reviewer L4).
-/// </summary>
+
+
+
+
+
+
 public sealed class PlatformAdminOptionsValidator : IValidateOptions<PlatformAdminOptions>
 {
     public static readonly string[] ForbiddenAuthoritySegments =
@@ -40,7 +40,7 @@ public sealed class PlatformAdminOptionsValidator : IValidateOptions<PlatformAdm
 
         if (!string.IsNullOrWhiteSpace(options.Authority) && IsMultiTenantAuthority(options.Authority))
         {
-            // Explicit Authority alone (even without TenantId) must fail closed.
+
             if (failures.Count == 0)
             {
                 failures.Add(
@@ -68,7 +68,7 @@ public sealed class PlatformAdminOptionsValidator : IValidateOptions<PlatformAdm
             if (string.IsNullOrWhiteSpace(authority))
                 failures.Add("PlatformAdmin:Authority could not be resolved when PlatformAdmin:Enabled is true (F12).");
 
-            // Security P3-1 — outside Dev/Testing, ACR pin must stay set when the surface is armed.
+
             if (!IsDevOrTestEnvironment() && string.IsNullOrWhiteSpace(options.AuthenticationContext))
             {
                 failures.Add(

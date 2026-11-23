@@ -1,9 +1,9 @@
 namespace ArggonStores.Application.Billing.Invoicing;
 
-/// <summary>
-/// Active platform fiscal issuer for SaaS subscription fees (ADR-0012).
-/// Configurable: monotributo Factura C now; SAS Factura A/B later. Never merchant credentials.
-/// </summary>
+
+
+
+
 public sealed record PlatformFiscalIssuerSnapshot(
     Guid Id,
     string Code,
@@ -21,7 +21,7 @@ public sealed record PlatformFiscalIssuerSnapshot(
     string? KeyVaultCertVersion,
     bool IsActive)
 {
-    /// <summary>Punto de venta selected by the active <see cref="IssuingMode"/>.</summary>
+
     public int ActivePointOfSale =>
         IssuingMode == PlatformIssuingMode.AutomatedRece
             ? AutomatedRecePointOfSale

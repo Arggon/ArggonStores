@@ -7,30 +7,30 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-// Real-browser evidence for spec-product-images-147 (Product Images), one product flowing
-// through every surface that shows it:
-//   1) the seller creates a product with two images in the inventory product form and
-//      reopens it for editing (both images round-trip, reorder + add-on-edit works),
-//   2) the storefront listing renders the primary image and the image bytes are served
-//      anonymously by the API,
-//   3) the storefront product-detail page renders the ordered carousel (next / thumb
-//      navigation, counter, per-image alt text),
-//   4) the POS product-detail modal renders the same carousel without disturbing the
-//      quantity stepper.
-// A second test pins the no-image fallbacks the spec keeps for legacy/seeded products.
+
+
+
+
+
+
+
+
+
+
+
 [Trait("Category", "E2E")]
 public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
-    // Seeded demo store (ArggonStores.Infrastructure/Data/DataSeeder.cs): the storefront
-    // subdomain every storefront E2E test uses.
+
+
     private const string StoreSubdomain = "principal";
 
-    // Seeded catalog product with no images: the fallback surfaces' fixture.
+
     private const string SeededProductName = "Leche Entera 1L";
 
-    // Three distinct, valid 1x1 PNGs (different pixels, so the tests also prove the byte
-    // mapping is per image and not a shared placeholder). Generated with zlib/struct:
-    // red, blue and green RGBA pixels.
+
+
+
     private const string RedPngBase64 =
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mO4I2LzHwAFKAIsz1ZnywAAAABJRU5ErkJggg==";
     private const string BluePngBase64 =
@@ -54,7 +54,7 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         Page.SetDefaultTimeout(Timeout);
         await HardLoadAuthenticatedPageAsync("/inventory/products");
 
-        // ---- Acceptance 1: seller adds images while creating a product -----------------
+
         var addProductButton = Page.GetByRole(AriaRole.Button, new() { Name = "Agregar producto" });
         await Expect(addProductButton).ToBeVisibleAsync(new() { Timeout = Timeout });
         await addProductButton.ClickAsync();
@@ -72,7 +72,7 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         await Page.Locator("#pfm-price").FillAsync("12.50");
         await Page.Locator("#pfm-category").SelectOptionAsync(new SelectOptionValue { Index = 1 });
 
-        // The "Imágenes" section: visible upload affordance + hidden native file input.
+
         await Expect(Page.Locator("label[for='pfm-images']")).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Expect(Page.GetByTestId("pfm-images-input")).ToHaveCountAsync(1);
 
@@ -82,7 +82,7 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
             new() { Name = "azul.png", MimeType = "image/png", Buffer = bluePng },
         });
 
-        // Two image slots in selection order, the first marked primary, both previews decoded.
+
         await Expect(Page.GetByTestId("pfm-image-0")).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Expect(Page.GetByTestId("pfm-image-1")).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Expect(Page.GetByTestId("pfm-image-2")).ToHaveCountAsync(0);
@@ -97,7 +97,7 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
             $"data:image/png;base64,{BluePngBase64}",
             await Page.Locator("[data-testid='pfm-image-1'] img").GetAttributeAsync("src"));
 
-        // Submit and capture the create round-trip.
+
         var createResponseTask = Page.WaitForResponseAsync(
             response => response.Request.Method == "POST"
                 && new Uri(response.Url).AbsolutePath == "/api/products",
@@ -113,7 +113,7 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         Assert.NotEqual(createdImages[0].Id, createdImages[1].Id);
         Assert.Contains("/api/product-images/", createdImages[0].Url);
 
-        // The create request carried both uploads in selection order.
+
         var createRequest = TryReadRequestJson(createResponse.Request);
         Assert.NotNull(createRequest);
         var requestImages = createRequest.Value.GetProperty("images");
@@ -125,8 +125,8 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
 
         await Expect(form).ToBeHiddenAsync(new() { Timeout = Timeout });
 
-        // ---- Acceptance 1 (edit): re-open the product, images round-trip -----------------
-        // The inventory listing must reflect the create without a manual page reload.
+
+
         var inventorySearch = Page.GetByPlaceholder("Buscar por nombre o código...");
         await inventorySearch.FillAsync(barcode);
 
@@ -139,7 +139,7 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         await Expect(Page.GetByTestId("pfm-image-1")).ToBeVisibleAsync(new() { Timeout = Timeout });
         await Expect(Page.GetByTestId("pfm-image-primary-badge")).ToBeVisibleAsync(new() { Timeout = Timeout });
 
-        // Persisted images come back as API URLs (not data: previews), in persisted order.
+
         var apiBase = Fixture.ApiClient.BaseAddress!;
         Assert.Equal(
             ResolveApiUrl(apiBase, createdImages[0].Url),
@@ -148,8 +148,8 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
             ResolveApiUrl(apiBase, createdImages[1].Url),
             await Page.Locator("[data-testid='pfm-image-1'] img").GetAttributeAsync("src"));
 
-        // Add a third image while editing and make it primary: the update carries the
-        // kept images plus the new upload, reordered with the new image first.
+
+
         await Page.Locator("#pfm-images").SetInputFilesAsync(new FilePayload[]
         {
             new() { Name = "verde.png", MimeType = "image/png", Buffer = greenPng },
@@ -171,11 +171,11 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         var updated = await ReadJsonAsync(updateResponse);
         var updatedImages = ReadImages(updated);
         Assert.Equal(3, updatedImages.Count);
-        // Selection order was [red, blue, green]; "make primary" on green moved it to the front,
-        // and the two kept images follow in their prior order.
-        Assert.Equal(createdImages[0].Id, updatedImages[1].Id); // kept: red
-        Assert.Equal(createdImages[1].Id, updatedImages[2].Id); // kept: blue
-        Assert.DoesNotContain(updatedImages[0].Id, new[] { createdImages[0].Id, createdImages[1].Id }); // new green
+
+
+        Assert.Equal(createdImages[0].Id, updatedImages[1].Id);
+        Assert.Equal(createdImages[1].Id, updatedImages[2].Id);
+        Assert.DoesNotContain(updatedImages[0].Id, new[] { createdImages[0].Id, createdImages[1].Id });
 
         var updateRequest = TryReadRequestJson(updateResponse.Request);
         Assert.NotNull(updateRequest);
@@ -187,24 +187,24 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
 
         await Expect(form).ToBeHiddenAsync(new() { Timeout = Timeout });
 
-        // The storefront listing only serves products with positive store stock. Stock is a
-        // visibility precondition owned by inventory (not by the image flow), so set it through
-        // the authenticated API — the same endpoint the product form's stock field writes —
-        // instead of coupling this image test to a second form write and its event timing (the
-        // first CI run searched the storefront while the product still had no stock: 0 results).
+
+
+
+
+
         await SetStoreInventoryStockAsync(productId, 10m);
 
-        // Cross-request read-model check: poll the public storefront listing the UI reads
-        // until the new product is served (stock > 0 + active store link committed). Keeps
-        // the browser assertions about rendering, and a miss reports the server-side state
-        // in the CI annotation instead of an opaque "element not found".
+
+
+
+
         await WaitForStorefrontProductAsync(productId, productName);
 
         var primaryImageUrl = ResolveApiUrl(apiBase, updatedImages[0].Url);
         var secondImageUrl = ResolveApiUrl(apiBase, updatedImages[1].Url);
         var thirdImageUrl = ResolveApiUrl(apiBase, updatedImages[2].Url);
 
-        // ---- Acceptance 3: storefront listing renders the primary image ------------------
+
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + $"/storefront/{StoreSubdomain}");
         await WaitForBlazorInteractiveAsync();
 
@@ -232,8 +232,8 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
             await listingImage.EvaluateAsync<int>("img => img.naturalWidth") > 0,
             "The storefront listing image never decoded in the browser.");
 
-        // The image bytes are served anonymously (no Authorization header on this client)
-        // with the detected content type, nosniff and immutable cacheability.
+
+
         await AssertAnonymousImageAsync(primaryImageUrl, greenPng);
         await AssertAnonymousImageAsync(secondImageUrl, redPng);
         await AssertAnonymousImageAsync(thirdImageUrl, bluePng);
@@ -243,7 +243,7 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
             Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         }
 
-        // ---- Acceptance 2: storefront product detail renders the carousel ----------------
+
         await Page.Locator($"a[data-testid='storefront-product-link-{productId}']").ClickAsync();
         await Page.WaitForURLAsync($"**/product/{productId}**", new() { Timeout = Timeout });
         await Expect(Page.GetByTestId("product-detail-name")).ToHaveTextAsync(productName, new() { Timeout = Timeout });
@@ -278,7 +278,7 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         await Expect(carouselImage).ToHaveAttributeAsync("src", primaryImageUrl, new() { Timeout = Timeout });
         await Expect(carouselCounter).ToHaveTextAsync("1 / 3", new() { Timeout = Timeout });
 
-        // ---- Acceptance 4: POS product-detail modal renders the carousel ------------------
+
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + "/pos");
         await WaitForBlazorInteractiveAsync();
         await Expect(Page.Locator("#pos-cart")).ToBeVisibleAsync(new() { Timeout = Timeout });
@@ -300,8 +300,8 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         var posModal = Page.GetByTestId("pos-item-modal-backdrop");
         await Expect(posModal).ToBeVisibleAsync(new() { Timeout = Timeout });
 
-        // The modal renders one carousel per presentation (compact mobile header and the
-        // desktop image column); only one is visible at the test viewport.
+
+
         var posCarouselImage = Page.Locator(
             "[data-testid='pos-item-modal-backdrop'] [data-testid='product-carousel-image']:visible");
         var posCarouselCounter = Page.Locator(
@@ -319,16 +319,16 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         await posCarouselNext.ClickAsync();
         await Expect(posCarouselImage).ToHaveAttributeAsync("src", secondImageUrl, new() { Timeout = Timeout });
         await Expect(posCarouselCounter).ToHaveTextAsync("2 / 3", new() { Timeout = Timeout });
-        // Navigating the carousel must not disturb the quantity stepper (spec: POS carousel).
+
         await Expect(quantityInput).ToHaveValueAsync("1", new() { Timeout = Timeout });
 
         await Page.GetByTestId("pos-item-modal-cancel").ClickAsync();
         await Expect(posModal).ToBeHiddenAsync(new() { Timeout = Timeout });
     }
 
-    // Legacy/seeded products carry no images: every surface keeps its documented fallback
-    // (storefront card emoji, detail emoji, POS initial-letter) and renders no carousel image
-    // nor navigation controls.
+
+
+
     [Fact]
     public async Task ProductsWithoutImages_KeepTheirPlaceholdersOnEverySurface()
     {
@@ -336,7 +336,7 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         Page.SetDefaultTimeout(Timeout);
         await SignInViaApiAsync();
 
-        // ---- Storefront listing: emoji placeholder instead of an <img> -------------------
+
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + $"/storefront/{StoreSubdomain}");
         await WaitForBlazorInteractiveAsync();
 
@@ -365,7 +365,7 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
             string.IsNullOrWhiteSpace((await mediaBlock.InnerTextAsync()).Trim()),
             "The image-less storefront card did not render its emoji placeholder.");
 
-        // ---- Storefront detail: emoji fallback, no image/controls ------------------------
+
         await Page.Locator($"a[data-testid='storefront-product-link-{productId}']").ClickAsync();
         await Page.WaitForURLAsync($"**/product/{productId}**", new() { Timeout = Timeout });
         await Expect(Page.GetByTestId("product-detail-name"))
@@ -383,7 +383,7 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
             string.IsNullOrWhiteSpace((await fallbackCarousel.InnerTextAsync()).Trim()),
             "The image-less product detail did not render its emoji fallback.");
 
-        // ---- POS modal: initial-letter placeholder, no carousel image -------------------
+
         await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + "/pos");
         await WaitForBlazorInteractiveAsync();
         await Expect(Page.Locator("#pos-cart")).ToBeVisibleAsync(new() { Timeout = Timeout });
@@ -409,11 +409,11 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         var posFallback = Page.Locator(
             "[data-testid='pos-item-modal-backdrop'] [data-testid='product-carousel']:visible");
         await Expect(posFallback).ToHaveCountAsync(1, new() { Timeout = Timeout });
-        // The POS placeholder is the product name's initial letter.
+
         await Expect(posFallback).ToContainTextAsync("L", new() { Timeout = Timeout });
     }
 
-    // ---- Helpers -------------------------------------------------------------------------
+
 
     private sealed record ImageRef(Guid Id, string Url);
 
@@ -431,7 +431,7 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         return result;
     }
 
-    // Reads a response body as JSON; the test never runs without a body (asserted).
+
     private static async Task<JsonElement> ReadJsonAsync(IResponse response)
     {
         var json = await response.JsonAsync();
@@ -439,8 +439,8 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         return json!.Value;
     }
 
-    // The browser's POST/PUT bodies are the create/update request order contract; if the
-    // Playwright build cannot expose the body, the response-order assertions still cover it.
+
+
     private static JsonElement? TryReadRequestJson(IRequest request)
     {
         string? body;
@@ -470,7 +470,7 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
     private static string ResolveApiUrl(Uri apiBase, string apiRelativeUrl) =>
         new Uri(apiBase, apiRelativeUrl).ToString();
 
-    // Anonymous (no Bearer token) fetch of an image URL, as the storefront browser makes it.
+
     private async Task AssertAnonymousImageAsync(string absoluteImageUrl, byte[] expectedBytes)
     {
         using var response = await Fixture.ApiClient.GetAsync(new Uri(absoluteImageUrl));
@@ -487,9 +487,9 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         Assert.Equal(expectedBytes, await response.Content.ReadAsByteArrayAsync());
     }
 
-    // Sets the store inventory of a product through the authenticated API. Used only as a
-    // precondition of the storefront visibility assertions; inventory editing has its own
-    // coverage, so the image journey must not depend on a second form write completing.
+
+
+
     private async Task SetStoreInventoryStockAsync(Guid productId, decimal stock)
     {
         var accessToken = await LoginForAccessTokenAsync();
@@ -542,7 +542,7 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         }
     }
 
-    // The seeded admin's JWT carries the store id; the storefront/inventory assertions need it.
+
     private static Guid StoreIdFromAccessToken(string accessToken)
     {
         var parts = accessToken.Split('.');
@@ -566,11 +566,11 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
 
     private sealed record LoginResponseDto(string AccessToken, string RefreshToken);
 
-    // Polls the public storefront read model until the freshly created product is served.
-    // The create/edit flow writes the product, its store link and its inventory through
-    // separate endpoints, and the storefront listing hides products without store stock > 0;
-    // on a busy CI API the browser's first search can land before those writes are visible.
-    // A miss fails with the exact search/detail payloads so the CI annotation is diagnostic.
+
+
+
+
+
     private async Task WaitForStorefrontProductAsync(Guid productId, string productName)
     {
         var searchPath =
@@ -608,8 +608,8 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
     private static string Truncate(string? value) =>
         value is null ? "<null>" : value.Length <= 800 ? value : value[..800] + "...";
 
-    // Waits until the element matching `cssSelector` is a decoded <img> (naturalWidth > 0),
-    // which proves the browser really fetched and parsed the image bytes.
+
+
     private async Task WaitForImageLoadedAsync(string cssSelector)
     {
         await Page.WaitForFunctionAsync(
@@ -623,8 +623,8 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
             new() { Timeout = Timeout });
     }
 
-    // Same decoded-image contract for scopes that render two carousels (one hidden per
-    // breakpoint): at least one *visible* carousel image inside the scope must be loaded.
+
+
     private async Task WaitForVisibleCarouselImageLoadedAsync(string scopeSelector)
     {
         await Page.WaitForFunctionAsync(

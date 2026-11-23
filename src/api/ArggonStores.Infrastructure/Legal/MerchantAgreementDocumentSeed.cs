@@ -5,12 +5,12 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Legal;
 
-/// <summary>
-/// Seeds append-only <c>MerchantAgreementDocuments</c> from embedded UTF-8 LF snapshots
-/// under <c>Legal/Published/</c>. Hashes are verified against the raw embedded bytes
-/// (same digest the runtime and drift test use) so a mismatched resource fails the
-/// migration instead of publishing a wrong digest.
-/// </summary>
+
+
+
+
+
+
 internal static class MerchantAgreementDocumentSeed
 {
     private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] Draft744 =
@@ -42,7 +42,7 @@ internal static class MerchantAgreementDocumentSeed
                     $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
             }
 
-            // BodyText is the UTF-8 decode of the same bytes we hashed (LF, no BOM).
+
             var body = Encoding.UTF8.GetString(bytes);
 
             migrationBuilder.InsertData(
@@ -60,9 +60,9 @@ internal static class MerchantAgreementDocumentSeed
 
     private static readonly DateTime PublishedAtUtc1017 = new(2026, 10, 29, 12, 0, 0, DateTimeKind.Utc);
 
-    /// <summary>
-    /// Append-only Terms bump for #1017 (authority + Legal §5.2 wording). Does not touch draft-744 rows.
-    /// </summary>
+
+
+
     public static void InsertDraft1017Terms(MigrationBuilder migrationBuilder)
     {
         var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
@@ -99,9 +99,9 @@ internal static class MerchantAgreementDocumentSeed
 
     private static readonly DateTime PublishedAtUtcDraft2 = new(2026, 10, 31, 15, 0, 0, DateTimeKind.Utc);
 
-    /// <summary>
-    /// Append-only DPA bump for draft-2 (issue #1062) (plain-language Annex A; no issue/TODO/code names). Does not touch draft-744 DPA rows.
-    /// </summary>
+
+
+
     public static void InsertDraft2Dpa(MigrationBuilder migrationBuilder)
     {
         var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
@@ -138,10 +138,10 @@ internal static class MerchantAgreementDocumentSeed
 
     private static readonly DateTime PublishedAtUtcDpaDraft3 = new(2026, 11, 12, 15, 0, 0, DateTimeKind.Utc);
 
-    /// <summary>
-    /// Append-only DPA bump for draft-3 (ADR-0013: production PostgreSQL in Chile Central).
-    /// Does not touch the draft-2 rows.
-    /// </summary>
+
+
+
+
     public static void InsertDpaDraft3(MigrationBuilder migrationBuilder)
     {
         var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
@@ -178,12 +178,12 @@ internal static class MerchantAgreementDocumentSeed
 
     private static readonly DateTime PublishedAtUtcDpaDraft4 = new(2026, 11, 13, 15, 0, 0, DateTimeKind.Utc);
 
-    /// <summary>
-    /// Append-only DPA bump for draft-4 (public host rows: <c>arggonstores.com</c> /
-    /// <c>api.arggonstores.com</c> in the Microsoft Azure sub-processor row). Draft text: counsel
-    /// approval is still pending and the publication gate stays closed. Does not touch the
-    /// draft-3 rows.
-    /// </summary>
+
+
+
+
+
+
     public static void InsertDpaDraft4(MigrationBuilder migrationBuilder)
     {
         var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
@@ -220,11 +220,11 @@ internal static class MerchantAgreementDocumentSeed
 
     private static readonly DateTime PublishedAtUtcTermsDraft4 = new(2026, 11, 14, 12, 0, 0, DateTimeKind.Utc);
 
-    /// <summary>
-    /// Append-only Terms bump for draft-4 (contract coherence: document map + B2B framing +
-    /// change/notice clause). Draft text: counsel approval pending and the publication gate stays
-    /// closed. Does not touch the earlier Terms rows.
-    /// </summary>
+
+
+
+
+
     public static void InsertTermsDraft4(MigrationBuilder migrationBuilder)
     {
         var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
@@ -261,9 +261,9 @@ internal static class MerchantAgreementDocumentSeed
 
     private static readonly DateTime PublishedAtUtcDraft3 = new(2026, 11, 2, 15, 0, 0, DateTimeKind.Utc);
 
-    /// <summary>
-    /// Append-only Terms bump for draft-3 (issue #1064a) (plain-language Acuerdo; no issue/TODO/code names). Does not touch prior Terms rows.
-    /// </summary>
+
+
+
     public static void InsertDraft3Terms(MigrationBuilder migrationBuilder)
     {
         var asm = typeof(MerchantAgreementDocumentSeed).Assembly;

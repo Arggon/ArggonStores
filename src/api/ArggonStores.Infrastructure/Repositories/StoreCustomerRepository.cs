@@ -18,7 +18,7 @@ public class StoreCustomerRepository : Repository<StoreCustomer>, IStoreCustomer
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = $"%{search.Trim().ToLower()}%";
-            // DNI/CUIT and phone also match ignoring separators ("20345678" finds "20-345678-...").
+
             var digits = new string(search.Where(char.IsDigit).ToArray());
             var digitTerm = digits.Length >= 3 ? $"%{digits}%" : null;
             query = query.Where(c =>

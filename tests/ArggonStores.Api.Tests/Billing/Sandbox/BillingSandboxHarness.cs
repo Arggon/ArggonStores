@@ -4,12 +4,12 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-/// <summary>
-/// QA-facing entry points for the #976b sandbox matrix (stubs only).
-/// See <c>ArggonManager/docs/runbooks/billing-sandbox-matrix.md</c>.
-/// Does not call live Mercado Pago. Subscription webhook HTTP apply needs
-/// #973 Slice 3b; until then, drive domain + fake MP + signature helpers here.
-/// </summary>
+
+
+
+
+
+
 public sealed class BillingSandboxHarness
 {
     public FakePlatformMercadoPagoClient PlatformMp { get; } = new();
@@ -55,14 +55,14 @@ public sealed class BillingSandboxHarness
         return (sub, snap);
     }
 
-    /// <summary>Matrix: declined renewal → PastDue (domain). Seed declined payment on the fake.</summary>
+
     public async Task<(StoreSubscription Sub, PlatformPaymentSnapshot Decline)>
         DeclineActiveRenewalAsync(StoreSubscription active, CancellationToken ct = default)
     {
         if (string.IsNullOrEmpty(active.MpPreapprovalId))
             throw new InvalidOperationException("Active fixture needs MpPreapprovalId.");
         var decline = PlatformMp.SeedDeclinedPayment(active.MpPreapprovalId);
-        _ = await PlatformMp.GetAuthorizedPaymentAsync(decline.Id, ct); // webhook-style fetch
+        _ = await PlatformMp.GetAuthorizedPaymentAsync(decline.Id, ct);
         active.EnterPastDue(UtcNow, UtcNow);
         return (active, decline);
     }
@@ -96,9 +96,9 @@ public sealed class BillingSandboxHarness
     public IReadOnlyList<StoreSubscriptionEvent> TickGapClocks(StoreSubscription sub) =>
         BillingSandboxFixtures.DriveGapClocks(sub, UtcNow, Options);
 
-    /// <summary>
-    /// R4 / Slice 5: notice a higher band from server volume (no client GMV). Does not PUT yet.
-    /// </summary>
+
+
+
     public StoreSubscriptionEvent? NoticeBandUpgrade(
         StoreSubscription sub,
         Guid higherPlanId,
@@ -108,9 +108,9 @@ public sealed class BillingSandboxHarness
         return sub.NoticeHigherBand(higherPlanId, UtcNow, UtcNow.AddDays(days));
     }
 
-    /// <summary>
-    /// R4: after notice window, flip plan and PUT server AmountArs on the fake platform MP.
-    /// </summary>
+
+
+
     public async Task<(StoreSubscriptionEvent Applied, PlatformPreapprovalSnapshot Updated)>
         ApplyDueBandUpgradeAsync(
             StoreSubscription sub,
@@ -128,14 +128,14 @@ public sealed class BillingSandboxHarness
         return (applied, updated);
     }
 
-    /// <summary>R4 downgrade: count one billing cycle at a lower band (advances period marker).</summary>
+
     public bool ObserveDowngradeCycle(StoreSubscription sub, Guid lowerPlanId)
         => sub.ObserveDowngradeCycle(lowerPlanId, Options.BandDowngradeCycles, UtcNow);
 
-    /// <summary>
-    /// PD5 amount reconcile: GET fake MP; PUT plan amount when drifted. Mirrors BandEvaluationProcessor
-    /// reconcile path (MP outside lock). Returns whether a PUT ran.
-    /// </summary>
+
+
+
+
     public async Task<bool> ReconcilePreapprovalAmountIfNeededAsync(
         StoreSubscription sub,
         decimal committedPlanAmountArs,

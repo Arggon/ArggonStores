@@ -1,9 +1,9 @@
 namespace ArggonStores.Shared.Store;
 
-/// <summary>
-/// Client-side mirror of the Domain <c>Cuit</c> rules (11 digits, mod-11 check digit)
-/// so the store form can flag a typo before the round trip; the API stays authoritative.
-/// </summary>
+
+
+
+
 public static class CuitRules
 {
     private static readonly int[] Weights = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
@@ -25,7 +25,7 @@ public static class CuitRules
     }
 }
 
-/// <summary>Allowed values for <c>IvaCondition</c> on store DTOs, with their Spanish labels.</summary>
+
 public static class IvaConditions
 {
     public const string ResponsableInscripto = "ResponsableInscripto";

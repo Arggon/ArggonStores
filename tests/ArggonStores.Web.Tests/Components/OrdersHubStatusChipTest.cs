@@ -3,10 +3,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// Connection-state chip on the orders surface (task-signalr-initial-connect-retry):
-/// labels per state, live re-render on StateChanged, and subscribe/unsubscribe lifecycle.
-/// </summary>
+
+
+
+
 public class OrdersHubStatusChipTest : BunitContext
 {
     private readonly Mock<IOrdersHubClient> _hub = new();
@@ -68,10 +68,10 @@ public class OrdersHubStatusChipTest : BunitContext
         _hub.VerifyRemove(h => h.StateChanged -= It.IsAny<Action>(), Times.Once);
     }
 
-    // Spec blazor-component-disposal-013: after removal the component must not
-    // react to further state changes. With the subscription gone, raising the
-    // event must be a silent no-op — a stale handler would attempt a re-render
-    // on a disposed component and throw here.
+
+
+
+
     [Fact]
     public async Task AfterDispose_DoesNotReact_OnStateChanged()
     {

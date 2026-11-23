@@ -2,11 +2,11 @@ using ArggonStores.Shared.Store;
 
 namespace ArggonStores.Web.Services;
 
-/// <summary>
-/// Thermal-print mirror of the API's ReceiptIssuerLines: the store's fiscal identity
-/// lines (only those that are set) and the non-fiscal legend. Phone and address are
-/// printed separately by receipt-print.js.
-/// </summary>
+
+
+
+
+
 public static class ReceiptFiscalLines
 {
     public const string NonFiscalLegend = "DOCUMENTO NO VÁLIDO COMO FACTURA";

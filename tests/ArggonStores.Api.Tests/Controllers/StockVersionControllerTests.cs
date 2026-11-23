@@ -43,7 +43,7 @@ public class StockVersionControllerTests : IClassFixture<PostgreSqlDatabaseFixtu
         _client.DefaultRequestHeaders.Add("X-Test-Partition", TestRateLimitPartition.Next());
 
         await _fixture.ResetDatabaseAsync();
-        // #928: staff tokens are only honoured while their store exists and is active.
+
         await new TestDataBuilder().WithStore(StoreId, "Stock Version Store", "Addr", "stock-version-store").SaveAsync(_fixture.ConnectionString);
         SetAuthorization(ManagerUserId);
     }

@@ -2,10 +2,10 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// Unit tests for <see cref="CheckoutFacade"/>: cash-sale call order, card
-/// payment result flag, receipt preview delegation, and single sale-line mapping.
-/// </summary>
+
+
+
+
 public class CheckoutFacadeTest
 {
     private readonly Mock<ICartState> _cartState = new();
@@ -62,7 +62,7 @@ public class CheckoutFacadeTest
         _cartState.Verify(c => c.ClearCart(), Times.Once);
         _cashShiftService.Verify(s => s.GetCurrentShiftAsync(It.IsAny<CancellationToken>()), Times.Once);
 
-        // Strict order: create sale → clear cart → refresh shift.
+
         var orderedCart = new Mock<ICartState>();
         var orderedSales = new Mock<ISaleService>();
         var orderedShifts = new Mock<ICashShiftService>();
@@ -104,7 +104,7 @@ public class CheckoutFacadeTest
     public async Task CompleteCashSaleAsync_BuildsSaleItemsViaSingleMapping()
     {
         var unitItem = MakePosItem(qty: 3, stock: 0m, lineTotal: 30m);
-        // Legacy local pinned LineTotal at 30m regardless of weight — keep it identical (task-issue-36).
+
         var weightItem = MakePosItem(unitType: CartItem.UnitTypeWeight, weight: 1.75m, stock: 0m, lineTotal: 30m);
         SetupCart(unitItem, weightItem);
         CreateSaleRequest? captured = null;
@@ -150,8 +150,8 @@ public class CheckoutFacadeTest
         Assert.Single(captured.Items);
         Assert.Equal("tok", captured.Token);
         Assert.Equal("visa", captured.PaymentMethodId);
-        // Regression guard: a successful card payment clears the cart exactly once
-        // (pre-extraction behavior restored; see CheckoutFacade.ProcessCardPaymentAsync).
+
+
         _cartState.Verify(c => c.ClearCart(), Times.Once);
     }
 

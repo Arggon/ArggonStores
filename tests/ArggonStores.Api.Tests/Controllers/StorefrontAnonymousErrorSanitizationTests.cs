@@ -13,14 +13,14 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Security regression tests (task-issue-40 / issue #40): anonymous storefront
-/// endpoints must never echo internal exception messages (DomainValidationException,
-/// InvalidOperationException wrapping MercadoPago gateway errors) in 4xx bodies.
-/// The full detail stays server-side (logged); clients only get generic messages.
-/// Deliberate contract messages (e.g. "Valid X-Order-Token header is required.")
-/// are unaffected.
-/// </summary>
+
+
+
+
+
+
+
+
 public class StorefrontAnonymousErrorSanitizationTests : IClassFixture<PostgreSqlDatabaseFixture<StorefrontAnonymousErrorSanitizationTests>>
 {
     private readonly PostgreSqlDatabaseFixture<StorefrontAnonymousErrorSanitizationTests> _fixture;

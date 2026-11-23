@@ -21,7 +21,7 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
     private HttpClient _cashierClient = null!;
     private HttpClient _managerClient = null!;
 
-    // Known IDs seeded via TestDataBuilder
+
     private static readonly Guid _seededStoreId = Guid.Parse("e0000000-0000-0000-0000-000000000001");
     private static readonly Guid _seededCategoryId = Guid.Parse("e0000000-0000-0000-0000-000000000002");
     private static readonly Guid _seededProduct1Id = Guid.Parse("e0000000-0000-0000-0000-000000000003");
@@ -65,7 +65,7 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         _managerClient.Dispose();
     }
 
-    // ── POST /api/products ────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task CreateProduct_WithManagerToken_Returns201Created()
@@ -119,7 +119,7 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         var request = new CreateProductRequest
         {
             Barcode = "NO-NAME-BARCODE",
-            Name = "",  // empty name
+            Name = "",
             Price = 3.99m,
             UnitType = "Unit",
             TaxRate = 0.10m,
@@ -131,7 +131,7 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
         var content = await response.Content.ReadAsStringAsync();
-        // #854: the shared ProductValidator copy (plain-text 400 body).
+
         Assert.Equal("Ingresá el nombre del producto.", content);
     }
 
@@ -145,7 +145,7 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
             Price = 4.99m,
             UnitType = "Unit",
             TaxRate = 0.10m,
-            CategoryId = Guid.NewGuid() // guaranteed not seeded
+            CategoryId = Guid.NewGuid()
         };
 
         var response = await _managerClient.PostAsJsonAsync("/api/products", request);
@@ -163,7 +163,7 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         {
             Barcode = "ZERO-PRICE-BARCODE",
             Name = "Zero Price Product",
-            Price = 0m, // invalid price
+            Price = 0m,
             UnitType = "Unit",
             TaxRate = 0.10m,
             CategoryId = _seededCategoryId
@@ -180,8 +180,8 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
     [Fact]
     public async Task CreateProduct_WithOutOfRangeTaxRate_Returns400BadRequest()
     {
-        // The reported trap: a manager types "10" meaning 10% while the API stores a
-        // fraction, so 10 means 1000%. The API now rejects any rate outside [0,1].
+
+
         var request = new CreateProductRequest
         {
             Barcode = "TAX-RATE-BARCODE",
@@ -199,17 +199,17 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         var content = await response.Content.ReadAsStringAsync();
         Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
 
-        // product-tax-rate-input-141 "Create with a percent-typed rate is rejected":
-        // the refusal lands before any persistence, so no trace of the product remains.
+
+
         Assert.DoesNotContain(await ListProductBarcodesAsync(), b => b == request.Barcode);
     }
 
     [Fact]
     public async Task GetProductById_WithStoredFractionTaxRate_ReturnsTheFractionNeverThePercent()
     {
-        // product-tax-rate-input-141 "Response carries the fraction": a product stored
-        // with TaxRate 0.21 reads back 0.21 (never 21) — the API never converts to the
-        // human percentage; only the POS form renders the percent value.
+
+
+
         var request = new CreateProductRequest
         {
             Barcode = "TAX-FRACTION-READBACK",
@@ -267,8 +267,8 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         var content = await response.Content.ReadAsStringAsync();
         Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
 
-        // product-tax-rate-input-141 "Update above the fraction ceiling is rejected":
-        // the change is not persisted — the stored row keeps its seeded fraction.
+
+
         var fetched = await _managerClient.GetAsync($"/api/products/{_seededProduct1Id}");
         Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
 
@@ -282,8 +282,8 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
     [Fact]
     public async Task CreateProduct_WithBoundaryTaxRates_PersistsFraction()
     {
-        // product-tax-rate-input-141 "Boundary percentages are accepted": the POS form
-        // converts 0% / 100% into the stored fractions 0 / 1, and both bounds are valid.
+
+
         var boundaryRates = new[] { 0m, 1m };
 
         foreach (var (boundaryRate, index) in boundaryRates.Select((rate, i) => (rate, i)))
@@ -313,10 +313,10 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
     [Fact]
     public async Task CreateProduct_WithSubPercentTaxRate_PersistsExactly()
     {
-        // product-tax-rate-input-141 "Sub-percent rates are preserved exactly at the
-        // supported scale": 0.5% enters as the fraction 0.005 and must survive the
-        // decimal(18,4) column unrounded — the old decimal(18,2) silently stored 0.01
-        // (bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs).
+
+
+
+
         var request = new CreateProductRequest
         {
             Barcode = "TAX-SUBPERCENT",
@@ -337,7 +337,7 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.NotNull(created);
         Assert.Equal(0.005m, created.TaxRate);
 
-        // Round-trip: storage returns the fraction the client sent, not a rounded one.
+
         var fetched = await _managerClient.GetAsync($"/api/products/{created.Id}");
         Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
 
@@ -349,9 +349,9 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
     [Fact]
     public async Task CreateProduct_WithFractionBeyondSupportedScale_Returns400BadRequest()
     {
-        // product-tax-rate-input-141 "API rejects fractions beyond the stored scale":
-        // 0.00005 cannot survive the decimal(18,4) column without rounding, so the API
-        // refuses it instead of silently persisting 0.0001 (or 0.00).
+
+
+
         var request = new CreateProductRequest
         {
             Barcode = "TAX-SCALE-BARCODE",
@@ -370,13 +370,13 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("decimal places", content, StringComparison.OrdinalIgnoreCase);
 
-        // product-tax-rate-input-141 "API rejects fractions beyond the stored scale":
-        // the finer-than-scale value is refused before persistence, so the product
-        // never lands in the catalog.
+
+
+
         Assert.DoesNotContain(await ListProductBarcodesAsync(), b => b == request.Barcode);
     }
 
-    // ── GET /api/products/{id} ────────────────────────────────────────────────
+
 
     [Fact]
     public async Task GetProductById_WithValidId_Returns200WithProduct()
@@ -401,14 +401,14 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    // ── PUT /api/products/{id} ────────────────────────────────────────────────
+
 
     [Fact]
     public async Task UpdateProduct_WithManagerToken_Returns200WithUpdatedProduct()
     {
         var request = new UpdateProductRequest
         {
-            Barcode = KnownBarcode, // keep same barcode
+            Barcode = KnownBarcode,
             Name = "Updated Product Name",
             Description = "Updated description",
             Price = 9.99m,
@@ -465,7 +465,7 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    // ── DELETE /api/products/{id} ─────────────────────────────────────────────
+
 
     [Fact]
     public async Task DeleteProduct_WithManagerToken_Returns204NoContent()
@@ -486,11 +486,11 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
     [Fact]
     public async Task DeleteProduct_ThenGetById_ReturnsProductWithIsActiveFalse()
     {
-        // First DELETE the product
+
         var deleteResponse = await _managerClient.DeleteAsync($"/api/products/{_seededProduct1Id}");
         Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
 
-        // Then GET it — soft delete means it still exists but IsActive=false
+
         var getResponse = await _managerClient.GetAsync($"/api/products/{_seededProduct1Id}");
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
 
@@ -501,7 +501,7 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.False(product.IsActive);
     }
 
-    // ── GET /api/products?categoryId= (filter) ────────────────────────────────
+
 
     [Fact]
     public async Task GetProducts_ByCategoryId_ReturnsOnlyProductsInCategory()
@@ -518,12 +518,12 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.All(result.Items, p => Assert.Equal(_seededCategoryId, p.CategoryId));
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// Generates a JWT test token for the given role.
-    /// Uses the same secret/issuer/audience as the test config above.
-    /// </summary>
+
+
+
+
+
     private static string GenerateTestToken(Guid userId, string role, Guid? storeId = null, string? fullName = null)
     {
         var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";

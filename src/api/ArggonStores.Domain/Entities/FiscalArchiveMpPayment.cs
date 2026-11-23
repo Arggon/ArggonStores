@@ -2,12 +2,12 @@ using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Restricted fiscal archive copy of a storefront <see cref="PaymentTransaction"/>
-/// (archived through its parent <see cref="EcommerceOrder"/> — no StoreId on the
-/// source row until ADR-0008 S4). Also usable for subscription MP payment ids
-/// kept with billing charges. Not <c>ITenantScoped</c> (platform retention).
-/// </summary>
+
+
+
+
+
+
 public sealed class FiscalArchiveMpPayment
 {
     private FiscalArchiveMpPayment()

@@ -6,17 +6,17 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// Regression coverage for bug-decimal-culture-bind-trap-money-inputs on the price modal:
-/// the price is an HTML number input whose DOM value is always canonical ("." decimal
-/// separator, no thousands separators) whatever the browser locale. Committing a typed
-/// "10.5" must persist 10.5 (never 105), ambiguous text must be rejected visibly, and the
-/// rendered value/step/min attributes must be invariant.
-/// </summary>
-/// <remarks>
-/// Mutates the process-global culture, so it joins the non-parallel
-/// <see cref="CultureSensitiveCollection"/>.
-/// </remarks>
+
+
+
+
+
+
+
+
+
+
+
 [Collection(nameof(CultureSensitiveCollection))]
 public class InventoryPriceModalCultureTest : BunitContext
 {
@@ -92,8 +92,8 @@ public class InventoryPriceModalCultureTest : BunitContext
         {
             var cut = RenderModal(price: 10m);
 
-            // "1,5" is not a canonical number-input value; an invariant parse with
-            // NumberStyles.Number would read it as 15 and save 15x the intended price.
+
+
             cut.Find("input[type='number']").Input("1,5");
             Save(cut);
 

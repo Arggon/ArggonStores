@@ -107,9 +107,9 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
     [Fact]
     public async Task RegisterStore_SelfSignupGateOff_WritesNothing()
     {
-        // task-release-merchant-agreement-draft-gate: with the gate at its default (off),
-        // a fully valid, fully accepted signup is refused and no store, user, settings or
-        // Merchant Agreement acceptance row is written against the draft Terms/DPA.
+
+
+
         await _fixture.ResetDatabaseAsync();
         using var context = _fixture.CreateContext();
         var stores = await context.Stores.IgnoreQueryFilters().CountAsync();
@@ -280,7 +280,7 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         Assert.Equal("A user with this username already exists.", result.FirstError.Description);
     }
 
-    // ── UpdateAsync: FooterMessage ───────────────────────────────────
+
 
     [Fact]
     public async Task Update_WithFooterMessage_PersistsFooterMessage()

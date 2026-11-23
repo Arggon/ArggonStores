@@ -13,12 +13,12 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// API half of the product-images feature: product create/update persists an ordered set of
-/// 1..8 validated images (JPEG/PNG/WebP only, signature-detected), the bytes endpoint serves
-/// them anonymously and immutably, and the staff/storefront product responses carry the same
-/// ordered set with the first image primary.
-/// </summary>
+
+
+
+
+
+
 public class ProductImagesTests
     : IClassFixture<PostgreSqlDatabaseFixture<ProductImagesTests>>, IAsyncLifetime
 {
@@ -36,8 +36,8 @@ public class ProductImagesTests
     private static readonly Guid StorefrontPrimaryImageId = Guid.Parse("e1000000-0000-0000-0000-000000000006");
     private static readonly Guid StorefrontSecondaryImageId = Guid.Parse("e1000000-0000-0000-0000-000000000007");
 
-    // Signature-valid payloads with distinct tails: the API detects the type from the file
-    // signature and must store/serve these exact bytes (no transcoding).
+
+
     private static readonly byte[] PngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x11, 0x22, 0x33, 0x44];
     private static readonly byte[] JpegBytes = [0xFF, 0xD8, 0xFF, 0xE0, 0x55, 0x66, 0x77];
     private static readonly byte[] WebpBytes =
@@ -57,8 +57,8 @@ public class ProductImagesTests
     public ProductImagesTests(PostgreSqlDatabaseFixture<ProductImagesTests> fixture)
     {
         _fixture = fixture;
-        // Product browsing tests fetch several image bytes per test; raise the anonymous
-        // public-read budget so a 429 can never mask a mapping/serving assertion.
+
+
         _factory = fixture.GetOrCreateFactory("default", () => new IntegrationTestFactory(fixture.ConnectionString, new Dictionary<string, string?>
         {
             ["RateLimiting:PublicRead:PermitLimit"] = "10000",
@@ -91,7 +91,7 @@ public class ProductImagesTests
         _anonymousClient.Dispose();
     }
 
-    // ── Create ────────────────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task CreateProduct_WithOneImage_ReturnsItAndServesExactBytesAnonymously()
@@ -138,7 +138,7 @@ public class ProductImagesTests
         Assert.Single(created.Images, image => image.IsPrimary);
         Assert.True(created.Images[0].IsPrimary);
 
-        // The set survives a read-back (batched read path), in the same order.
+
         var fetched = await GetProductAsync(created.Id);
         Assert.Equal(created.Images.Select(image => image.Id), fetched.Images.Select(image => image.Id));
     }
@@ -191,7 +191,7 @@ public class ProductImagesTests
     [Fact]
     public async Task CreateProduct_WithOversizedImage_Returns400()
     {
-        // 2 MiB + 1 byte decoded: one byte past the shared per-image ceiling.
+
         var oversized = new byte[ProductImageRules.MaxImageBytes + 1];
         PngBytes.CopyTo(oversized, 0);
         var image = NewImage(oversized, PngContentType);
@@ -207,7 +207,7 @@ public class ProductImagesTests
     [Fact]
     public async Task CreateProduct_WithDeclaredContentTypeMismatch_Returns400()
     {
-        // PNG bytes declared as JPEG: the signature wins and the mismatch is refused.
+
         var image = NewImage(PngBytes, JpegContentType);
 
         var response = await _managerClient.PostAsJsonAsync(
@@ -254,7 +254,7 @@ public class ProductImagesTests
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    // ── Update: ordered replace ───────────────────────────────────────────────
+
 
     [Fact]
     public async Task UpdateProduct_KeepsRemovesReordersAndAddsImages()
@@ -287,7 +287,7 @@ public class ProductImagesTests
         Assert.True(updated.Images[0].IsPrimary);
         Assert.False(updated.Images[1].IsPrimary);
 
-        // Kept images keep their exact bytes; the removed image id is gone (404).
+
         Assert.Equal(JpegBytes, await GetImageBytesAsync(jpeg.Url));
         Assert.Equal(PngBytes, await GetImageBytesAsync(png.Url));
         Assert.Equal(HttpStatusCode.NotFound, (await _anonymousClient.GetAsync(webp.Url)).StatusCode);
@@ -308,7 +308,7 @@ public class ProductImagesTests
         var updated = (await response.Content.ReadFromJsonAsync<ProductDetailDto>(JsonOptions))!;
         Assert.Equal(before, updated.Images.Select(image => image.Id).ToList());
 
-        // Still served afterwards.
+
         Assert.Equal(PngBytes, await GetImageBytesAsync(updated.Images[0].Url));
     }
 
@@ -379,7 +379,7 @@ public class ProductImagesTests
         Assert.Contains("more than once", await response.Content.ReadAsStringAsync());
     }
 
-    // ── Serving ───────────────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task GetImage_WithUnknownId_Returns404()
@@ -389,7 +389,7 @@ public class ProductImagesTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    // ── Staff read paths ──────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task StaffProductListAndBarcodeLookup_IncludeImages()
@@ -422,7 +422,7 @@ public class ProductImagesTests
         Assert.All(items.EnumerateArray(), item => Assert.False(item.TryGetProperty("images", out _)));
     }
 
-    // ── Storefront read paths ─────────────────────────────────────────────────
+
 
     [Fact]
     public async Task StorefrontProductList_IncludesEachProductsPrimaryImageFirst()
@@ -455,12 +455,12 @@ public class ProductImagesTests
             product.Images.Select(image => image.Id).ToList());
         Assert.Equal(new[] { 0, 1 }, product.Images.Select(image => image.SortOrder).ToList());
 
-        // The seeded images serve the exact bytes from the anonymous endpoint.
+
         Assert.Equal(PngBytes, await GetImageBytesAsync(product.Images[0].Url));
         Assert.Equal(JpegBytes, await GetImageBytesAsync(product.Images[1].Url));
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
+
 
     private static ProductImageInputDto NewImage(byte[] data, string contentType) => new()
     {
@@ -495,10 +495,10 @@ public class ProductImagesTests
         return (await response.Content.ReadFromJsonAsync<ProductDetailDto>(JsonOptions))!;
     }
 
-    /// <summary>
-    /// Sends an update carrying the given ordered image set (null = leave untouched) while
-    /// keeping every other product field valid.
-    /// </summary>
+
+
+
+
     private async Task<HttpResponseMessage> PutImagesAsync(Guid productId, List<ProductImageInputDto>? images)
     {
         var product = await GetProductAsync(productId);
@@ -538,7 +538,7 @@ public class ProductImagesTests
             .WithUser(ManagerUserId, "imagesmanager", "Manager123!", "Image Manager", UserRole.Manager, StoreId)
             .WithUser(CashierUserId, "imagescashier", "Test123!", "Image Cashier", UserRole.Cashier, StoreId)
             .WithCategory(CategoryId, "Image Category")
-            // Active, in-stock, priceable product for the anonymous storefront read paths.
+
             .WithProduct(StorefrontProductId, "IMG-STOREFRONT", "Storefront Image Product", UnitType.Unit, 0.21m, CategoryId, ownerStoreId: StoreId)
             .WithStoreProduct(StoreId, StorefrontProductId)
             .WithInventory(StoreId, StorefrontProductId, stock: 5m)
@@ -548,9 +548,9 @@ public class ProductImagesTests
             .SaveAsync(_fixture.ConnectionString);
     }
 
-    /// <summary>
-    /// Generates a staff JWT with the same secret/issuer/audience as the test host config.
-    /// </summary>
+
+
+
     private static string GenerateTestToken(Guid userId, string role, Guid? storeId = null)
     {
         const string secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
