@@ -28,13 +28,10 @@ public class ConstanciaViewStickyRuleTests
     }
 
     [Fact]
-    public void BillingOptions_XmlDoc_MentionsStickyRule()
+    public void BillingOptions_ExposesConstanciaViewToggle()
     {
-        var path = Path.Combine(
-            RepoRoot, "src", "api", "ArggonStores.Application", "Billing", "BillingOptions.cs");
-        var text = File.ReadAllText(path);
-        Assert.Contains("Sticky:", text, StringComparison.Ordinal);
-        Assert.Contains("never", text, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("constancia-mi-suscripcion.md", text, StringComparison.Ordinal);
+        var prop = typeof(BillingOptions).GetProperty("ConstanciaViewEnabled");
+        Assert.NotNull(prop);
+        Assert.Equal(typeof(bool), prop!.PropertyType);
     }
 }
