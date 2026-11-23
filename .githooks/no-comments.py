@@ -9,7 +9,7 @@ HELPERS = {
     "dash": dict(line=("--",), block=(("/*", "*/"),), strings=("'", '"', "`"), dollar=True),
     "xml": dict(line=(), block=(("<!--", "-->"),), strings=('"', "'")),
     "razor": dict(line=("//",), block=(("/*", "*/"), ("@*", "*@"), ("<!--", "-->")), strings=('"', "'", "`"), regex=True),
-    "shell": dict(line=("#",), block=(), strings=('"', "'"), hash_rule=True, shebang=True, heredoc=True, hash_separators=True),
+    "shell": dict(line=("#",), block=(), strings=('"', "'"), hash_rule=True, shebang=True, heredoc=True, hash_separators=True, shell_lines=True),
     "css": dict(line=(), block=(("/*", "*/"),), strings=('"', "'"), legal_banners=True),
     "py": dict(line=("#",), block=(), strings=('"', "'"), hash_rule=True, triple=True, shebang=True),
     "ps": dict(line=("#",), block=(("<#", "#>"),), strings=('"', "'"), hash_rule=True),
@@ -43,7 +43,62 @@ def config_for(path):
         return None
     key = BY_EXT.get(ext)
     return HELPERS[key] if key else None
+def strip_shell(text):
+    out = []
+    removed = 0
+    dq = False
+    sq = False
+    heredoc = None
+    lines = text.splitlines(True)
+    for idx, line in enumerate(lines):
+        eol = "\r\n" if line.endswith("\r\n") else ("\n" if line.endswith("\n") else "")
+        body = line[:-len(eol)] if eol else line
+        if heredoc:
+            out.append(line)
+            if body.strip() == heredoc:
+                heredoc = None
+            continue
+        if idx == 0 and body.startswith("#!"):
+            out.append(line)
+            continue
+        res = []
+        i = 0
+        comment = False
+        while i < len(body):
+            c = body[i]
+            if c == "\\" and (dq or sq):
+                res.append(c)
+                i += 1
+                if i < len(body):
+                    res.append(body[i])
+                    i += 1
+                continue
+            if c == '"' and not sq:
+                dq = not dq
+            elif c == "'" and not dq:
+                sq = not sq
+            elif c == "#" and not dq and not sq:
+                prev = res[-1] if res else ""
+                if prev == "" or prev.isspace() or prev in ";&":
+                    comment = True
+                    break
+            res.append(c)
+            i += 1
+        head = "".join(res)
+        if not comment:
+            for m in re.finditer(r"<<-?\s*(?:['\"]?)([A-Za-z_][A-Za-z0-9_]*)", head):
+                if not head.startswith("<<<", m.start()):
+                    heredoc = m.group(1)
+                    break
+        kept = head.rstrip(" \t") + eol if comment else head + eol
+        removed += len(body) - len(kept.rstrip("\r\n"))
+        out.append(kept)
+    return "".join(out), removed
+
+
 def strip_text(text, cfg):
+    if cfg.get("shell_lines"):
+        return strip_shell(text)
     line_toks = cfg.get("line", ())
     block_toks = cfg.get("block", ())
     strings = cfg.get("strings", ())
@@ -77,6 +132,9 @@ def strip_text(text, cfg):
             i = j + 1
             continue
         c = text[i]
+        if cfg.get("shell_lines") and c == "\n":
+            in_string = None
+            escape = False
         if in_string:
             out.append(c)
             if escape:
@@ -88,6 +146,7 @@ def strip_text(text, cfg):
                     out.append(c)
                     i += 2
                     continue
+                out.append(in_string[1:])
                 i += len(in_string)
                 in_string = None
                 continue
@@ -113,7 +172,7 @@ def strip_text(text, cfg):
                 in_regex = False
             i += 1
             continue
-        if text.startswith(("# arggon:generated template=", "<!-- arggon:generated template="), i):
+        if text.startswith(("# arggon:generated template=", "// arggon:generated template=", "<!-- arggon:generated template="), i):
             j = text.find("\n", i)
             j = n if j < 0 else j + 1
             out.append(text[i:j])

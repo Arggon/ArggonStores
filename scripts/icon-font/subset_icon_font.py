@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Subset Material Symbols Outlined to the icon names the app uses.
 
 bug-manager-icons-render-as-ligature-text: the full variable font is ~4 MB, so
@@ -7,7 +8,7 @@ the app never varies (GRAD 0, opsz 24, wght 400; FILL 0-1 stays variable for
 the active Manager nav item). Deterministic: same inputs give the same bytes.
 
 Usage: scripts/subset-icon-font.sh   (wraps this file; needs fonttools + brotli)
-"
+"""
 import hashlib
 import io
 import re
@@ -30,12 +31,14 @@ CSS_SRC = WEB / "Styles" / "app.css"
 INDEX = WEB / "wwwroot" / "index.html"
 FULL_SHA256 = "167a5e473546503fdbeff71cd607455adba816e3d99f8e25b27bfafecb20fe4a"
 PINNED_AXES = {"GRAD": 0, "opsz": 24, "wght": 400}
+
+
 FONTTOOLS_VERSION = "4.65.0"
 
 
 def write_text_keeping_eol(path, text):
     """Write LF text, using CRLF if the existing file has CRLF (a CRLF checkout),
-    so a no-op regeneration leaves the working tree clean."
+    so a no-op regeneration leaves the working tree clean."""
     crlf = path.exists() and b"\r\n" in path.read_bytes()
     path.write_bytes((text.replace("\n", "\r\n") if crlf else text).encode("utf-8"))
 
@@ -82,6 +85,8 @@ def main():
     if missing:
         sys.exit(f"not Material Symbols icon names: {missing}")
 
+
+
     keep = set(wanted)
     rev = {g: chr(c) for c, g in font.getBestCmap().items()}
     for st in ligature_subtables(font):
@@ -121,6 +126,9 @@ def main():
         "# fails when icon-names.txt or the subset font no longer match these.\n"
         f"full_sha256={FULL_SHA256}\nnames_sha256={names_sha}\nfont_sha256={font_sha}\n"
         f"font_bytes={len(buf.getvalue())}\nicons={len(check)}\n")
+
+
+
 
     for f in (CSS_SRC, INDEX):
         raw = f.read_bytes()

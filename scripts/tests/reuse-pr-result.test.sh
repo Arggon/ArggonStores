@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+
+
+
+
+
+
+
+
+
+
+
+
 set -uo pipefail
 
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
@@ -48,6 +60,7 @@ tl() { local IFS=,; printf '{"records":[%s]}' "$*"; }
 OK_TL="$(tl "$(step Test succeeded)" "$(step 'Run E2E tests' succeeded)")"
 OK_LIST="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" master)")"
 
+
 t() {
   local out rc got
   out="$(cd "$repo" && TIMELINE="${TIMELINE:-$OK_TL}" BUILDS="${BUILDS:-$OK_LIST}" bash "$script" 2>&1)"; rc=$?
@@ -71,11 +84,13 @@ BUILDS="$(list "$(b 42 canceled "$TESTED" "$PRHEAD" master)")" t "canceled" fals
 BUILDS="$(list "$(b 42 succeeded "$OTHER" "$PRHEAD" master)")" t "tree differs (master moved)" false
 BUILDS="$(list "$(b 42 succeeded "$TESTED" deadbeef master)")" t "different PR head" false
 BUILDS="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" dev)")" t "PR targeted dev" false
+
 REUSE_TARGET_BRANCH=dev BUILDS="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" dev)")" t "dev push reuses a dev-targeted PR build" true
 REUSE_TARGET_BRANCH=dev BUILDS="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" master)")" t "dev push ignores a master-targeted PR build" false
 REUSE_TARGET_BRANCH=refs/heads/dev BUILDS="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" dev)")" t "target with refs/heads/ prefix is normalized" true
 REUSE_TARGET_BRANCH=dev BUILDS="$(list "$(b 42 failed "$TESTED" "$PRHEAD" dev)")" t "dev target, latest PR build failed" false
 REUSE_TARGET_BRANCH=dev TL_FAIL=1 t "dev target, timeline API error" false
+
 NOTLOCAL=0000000000000000000000000000000000000000
 BUILDS="$(list "$(b 42 succeeded $NOTLOCAL "$PRHEAD" master)")" t "tested commit not local, tag matches" true
 BUILDS="$(TAGS="[\"tested-tree-$OTREE\"]" list "$(TAGS="[\"tested-tree-$OTREE\"]" b 42 succeeded $NOTLOCAL "$PRHEAD" master)")" t "tag says another tree" false

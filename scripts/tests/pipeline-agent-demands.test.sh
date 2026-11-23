@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+
+
+
+
+
+
 set -uo pipefail
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 python3 - "$root/azure-pipelines.yml" <<'PY'

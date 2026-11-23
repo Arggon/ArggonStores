@@ -1,3 +1,4 @@
+# arggon:generated template="gitignore"
 .arggon.env
 
 bin/

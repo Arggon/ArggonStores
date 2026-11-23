@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+
+
 set -uo pipefail
 
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"

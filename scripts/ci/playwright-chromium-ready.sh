@@ -1,4 +1,20 @@
 #!/usr/bin/env bash
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 set -uo pipefail
 LDD="${PW_READY_LDD:-ldd}"
 usage() { echo "usage: $0 [--verify-libs] BROWSERS_JSON BROWSERS_PATH" >&2; exit 2; }
@@ -13,10 +29,13 @@ done
 [ "${#pos[@]}" -le 2 ] || usage
 [ "$VERIFY" = 1 ] && [ "${#pos[@]}" -ne 2 ] && usage
 json="${pos[0]:-}"; dir="${pos[1]:-}"
+
+
 no() {
   if [ "$VERIFY" = 1 ]; then
     local hint="Run 'playwright install chromium' for this Playwright version"
     [ "${2:-}" = libs ] && hint="Install the Chromium apt deps in the agent image (ado-agent-arggon:1, see runbook)"
+
     local msg; msg="$(tr -d '#;]\r\n' <<<"${1:-unknown}" | sed 's/[ .]*$//')"
     echo "##vso[task.logissue type=error]Chromium not launchable: $msg. $hint."
     exit 1
@@ -41,6 +60,13 @@ while read -r d; do
   [ "$VERIFY" = 1 ] || [ -f "$dir/$d/INSTALLATION_COMPLETE" ] || no "missing or incomplete: $dir/$d"
 done <<<"$revs"
 shell_dir="$(grep '^chromium_headless_shell-' <<<"$revs")"
+
+
+
+
+
+
+
 raw="${PW_READY_ARCH:-$(uname -m 2>/dev/null)}"
 case "$raw" in
   x86_64|amd64) arch=x64; sub=chrome-headless-shell-linux64 ;;

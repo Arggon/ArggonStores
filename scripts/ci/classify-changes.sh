@@ -1,4 +1,42 @@
 #!/usr/bin/env bash
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 set -euo pipefail
 
 reason="${1:-}"
@@ -18,6 +56,7 @@ if [ "$reason" = "PullRequest" ] && [ "$merge_ok" = true ] && [ -n "$paths" ] \
   && ! grep -qE '^(README|AGENTS|CLAUDE)\.md$' <<<"$paths"; then
   tests=false
 fi
+
 if [ "$reason" = "PullRequest" ] && [ "$merge_ok" = true ] && [ -n "$paths" ] \
   && ! grep -qE '(\.cs$|\.csproj$|\.props$|\.targets$|\.slnx?$|\.editorconfig$|(^|/)global\.json$|(^|/)Directory\.(Build|Packages)\.Props$)' <<<"$paths"; then
   format=false

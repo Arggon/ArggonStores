@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+
+
 set -uo pipefail
 
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
@@ -34,11 +36,13 @@ exit 0
 EOF
 chmod +x "$tmp"/*.sh
 
+
 out="$(MERGE_HARNESS_JOBS=2 bash "$script" "bash $tmp/ok.sh" "bash $tmp/ok2.sh" "bash $tmp/slow.sh" 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && ok "all-green battery exits 0" || { ko "all-green battery exits 0 (rc=$rc)"; echo "$out"; }
 grep -q "ok   ok.sh" <<<"$out" && grep -q "ok   ok2.sh" <<<"$out" && grep -q "ok   slow.sh" <<<"$out" \
   && ok "every green command is reported" || { ko "every green command is reported"; echo "$out"; }
 grep -q "3/3 passed, 0 failed" <<<"$out" && ok "summary counts green battery" || { ko "summary counts green battery"; echo "$out"; }
+
 
 marker="$tmp/green-ran"
 cat >"$tmp/mark.sh" <<EOF
@@ -54,6 +58,7 @@ grep -q 'deliberate failure on stdout' <<<"$out" && grep -q 'deliberate failure 
   && ok "failing command's stdout and stderr are printed" || { ko "failing command's output is printed"; echo "$out"; }
 [ -f "$marker" ] && ok "other commands still run after a failure" || ko "other commands still run after a failure"
 grep -q "2/3 passed, 1 failed" <<<"$out" && ok "summary reflects the failure" || { ko "summary reflects the failure"; echo "$out"; }
+
 
 out="$(MERGE_HARNESS_JOBS=1 bash "$script" "bash $tmp/ok.sh" "bash $tmp/ok2.sh" 2>&1)"; rc=$?
 [ "$rc" -eq 0 ] && grep -q "2/2 passed, 0 failed" <<<"$out" \

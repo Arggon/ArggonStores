@@ -1,4 +1,17 @@
 #!/usr/bin/env bash
+
+
+
+
+
+
+
+
+
+
+
+
+
 set -euo pipefail
 set +x
 AZ="${AZ:-az}"; PSQL="${PSQL:-psql}"
@@ -24,6 +37,7 @@ if [ -z "$user" ] || [ "$user" = "None" ]; then
 fi
 echo "== Table-owner check on $PG_SERVER/$PG_DATABASE as $user (read-only)" | neutralize
 
+
 sql="BEGIN TRANSACTION READ ONLY;
 SELECT tableowner || '|' || tablename FROM pg_catalog.pg_tables
  WHERE schemaname = 'public' AND tableowner <> current_user
@@ -31,11 +45,14 @@ SELECT tableowner || '|' || tablename FROM pg_catalog.pg_tables
  ORDER BY tableowner, tablename;
 COMMIT;"
 set +e
+
+
 out="$(PGPASSWORD="$token" PGSSLMODE=verify-full PGSSLROOTCERT=system PGCONNECT_TIMEOUT=20 PGOPTIONS="-c statement_timeout=30000" \
   env -u SSL_CERT_FILE -u SSL_CERT_DIR \
   "$PSQL" -X -q -A -t -v ON_ERROR_STOP=1 -h "$PG_SERVER.postgres.database.azure.com" -p 5432 -U "$user" -d "$PG_DATABASE" -c "$sql" 2>&1)"
 rc=$?
 set -e
+
 out="$(grep -v -e '^BEGIN$' -e '^COMMIT$' -e '^$' <<<"$out" || true)"
 if [ "$rc" -ne 0 ]; then
   printf '%s\n' "$out" | neutralize >&2
