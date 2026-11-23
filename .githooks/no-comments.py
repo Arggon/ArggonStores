@@ -43,6 +43,41 @@ def config_for(path):
         return None
     key = BY_EXT.get(ext)
     return HELPERS[key] if key else None
+def heredoc_marker(text):
+    quote = None
+    i = 0
+    while i < len(text) - 1:
+        c = text[i]
+        if c == "\\" and quote:
+            i += 2
+            continue
+        if quote:
+            if c == quote:
+                quote = None
+            i += 1
+            continue
+        if c in ("'", '"'):
+            quote = c
+            i += 1
+            continue
+        if text.startswith("<<<", i):
+            i += 3
+            continue
+        if text.startswith("<<", i):
+            j = i + 2
+            if j < len(text) and text[j] == "-":
+                j += 1
+            while j < len(text) and text[j] in " \t":
+                j += 1
+            if j < len(text) and text[j] in ("'", '"'):
+                j += 1
+            match = re.match(r"[A-Za-z_][A-Za-z0-9_]*", text[j:])
+            if match:
+                return match.group(0)
+            i = j
+            continue
+        i += 1
+    return None
 def strip_shell(text):
     out = []
     removed = 0
@@ -86,10 +121,9 @@ def strip_shell(text):
             i += 1
         head = "".join(res)
         if not comment:
-            for m in re.finditer(r"<<-?\s*(?:['\"]?)([A-Za-z_][A-Za-z0-9_]*)", head):
-                if not head.startswith("<<<", m.start()):
-                    heredoc = m.group(1)
-                    break
+            marker = heredoc_marker(head)
+            if marker:
+                heredoc = marker
         kept = head.rstrip(" \t") + eol if comment else head + eol
         removed += len(body) - len(kept.rstrip("\r\n"))
         out.append(kept)
