@@ -147,7 +147,7 @@ stages:
       timeoutInMinutes: 5
       steps:
         - checkout: self
-          fetchDepth: 1
+          fetchDepth: 2
         - bash: scripts/ci/run-merge-harnesses.sh
           displayName: Run the merge harness battery (hermetic; parallel, 4 jobs)
           timeoutInMinutes: 4
