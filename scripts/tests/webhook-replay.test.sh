@@ -28,4 +28,28 @@ if python3 "$TMP/webhook_replay.py" >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "webhook replay: current model green, past bug caught, guard mutation caught"
+python3 -I - "$ROOT/formal/webhook-replay/webhook_replay.py" <<'PY'
+import importlib.util
+import sys
+
+spec = importlib.util.spec_from_file_location("model", sys.argv[1])
+model = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(model)
+reached = {model.INITIAL}
+queue = [model.INITIAL]
+violated = set()
+steps = list(model.actions(False))
+while queue:
+    state = queue.pop(0)
+    violated.update(model.violations(state))
+    for _, step in steps:
+        nxt = step(state)
+        if nxt != state and nxt not in reached:
+            reached.add(nxt)
+            queue.append(nxt)
+want = {"NoCosmeticRetryReset", "NoLeaseSteal", "RequeueCap"}
+if violated != want:
+    raise SystemExit(f"expected {sorted(want)} reachable, got {sorted(violated)}")
+PY
+
+echo "webhook replay: current model green, all three invariants reachable in the past bug, guard mutation caught"

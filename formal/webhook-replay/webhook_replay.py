@@ -43,7 +43,7 @@ def requeue(s, use_delivery_key):
         return replace(s, payload=incoming)
     if s.status not in ("Processed", "Processing"):
         return s
-    count = s.requeues + 1
+    count = min(s.requeues + 1, MAX_REQUEUES + 1)
     if s.status == "Processing":
         return replace(
             s,
@@ -91,13 +91,12 @@ def claim(s, worker):
 def save_outcome(s, outcome):
     if s.status != "Processing" or s.lease == "-" or s.clock >= s.lease_until:
         return s
-    return replace(s, status=outcome, lease="-", owner="-", lease_until=0)
-
-
-def dead_letter(s):
-    if s.status == "Pending" and s.retry >= MAX_ATTEMPTS:
-        return replace(s, status="Failed")
-    return s
+    if outcome == "Processed":
+        return replace(s, status="Processed", lease="-", owner="-", lease_until=0)
+    next_retry = min(s.retry + 1, MAX_ATTEMPTS)
+    if next_retry >= MAX_ATTEMPTS:
+        return replace(s, status="Failed", retry=next_retry, lease="-", owner="-", lease_until=0)
+    return replace(s, status="Pending", retry=next_retry, lease="-", owner="-", lease_until=0)
 
 
 def clock_tick(s):
@@ -113,7 +112,6 @@ def actions(use_delivery_key):
         yield f"ClaimPendingAsync({worker})", lambda s, w=worker: claim(s, w)
     yield "SaveOutcomeAsync(Processed)", lambda s: save_outcome(s, "Processed")
     yield "SaveOutcomeAsync(Failed)", lambda s: save_outcome(s, "Failed")
-    yield "DeadLetter", lambda s: dead_letter(s)
     yield "ClockTick", lambda s: clock_tick(s)
 
 
