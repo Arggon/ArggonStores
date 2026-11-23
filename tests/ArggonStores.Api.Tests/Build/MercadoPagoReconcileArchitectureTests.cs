@@ -21,7 +21,7 @@ public class MercadoPagoReconcileArchitectureTests
         var path = Path.Combine(RepoRoot, "src/api/ArggonStores.Api/Services/MercadoPagoOrderReconcileService.cs");
         Assert.True(File.Exists(path), path);
         var text = File.ReadAllText(path);
-        Assert.Contains("mp-order-reconcile-candidate-sweep", text, StringComparison.Ordinal);
+        Assert.Contains("CandidatesFound", text, StringComparison.Ordinal);
         Assert.DoesNotContain("IgnoreQueryFilters", text, StringComparison.Ordinal);
         Assert.DoesNotContain("UpdatePaymentStatusAsync", text, StringComparison.Ordinal);
     }

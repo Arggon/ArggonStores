@@ -95,7 +95,7 @@ public class PlatformAdminArchitectureTests
     {
         var ext = File.ReadAllText(Path.Combine(
             RepoRoot, "src", "api", "ArggonStores.Api", "Auth", "PlatformAdmin", "PlatformAdminAuthExtensions.cs"));
-        Assert.Contains("Bearer-only", ext);
+        Assert.Contains("AddJwtBearer", ext);
         Assert.DoesNotContain("AddCookie", ext);
         Assert.DoesNotContain("AddOpenIdConnect", ext);
     }
@@ -105,8 +105,8 @@ public class PlatformAdminArchitectureTests
     {
         var ext = File.ReadAllText(Path.Combine(
             RepoRoot, "src", "api", "ArggonStores.Api", "Auth", "PlatformAdmin", "PlatformAdminAuthExtensions.cs"));
-        Assert.Contains("F13", ext);
-        Assert.Contains("no long-lived admin refresh", ext, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("AddJwtBearer", ext);
+        Assert.Contains("ValidateLifetime", ext);
         Assert.DoesNotContain("offline_access", ext, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("AddOpenIdConnect", ext);
         Assert.DoesNotContain("RefreshToken", ext);

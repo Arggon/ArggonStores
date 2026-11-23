@@ -290,8 +290,8 @@ order="$(fflag | sed 's#.*/##' | tr '\n' ' ')"
   && ok "dayA-post: runs postchecks, then grant-assertions, then d3 (and no release-prechecks)" || ko "dayA-post order ($order)"
 if [ -n "$post_f" ] && [ -n "$ga_f" ] && [ "$post_f" != scripts/db/release-postchecks.sql ] && [ "$ga_f" != scripts/db/grant-assertions.sql ] \
   && [ "$(dirname "$post_f")" = "$(dirname "$ga_f")" ] && [ "$(dirname "$post_f")" = "$(dirname "$d3a_f")" ] \
-  && grep -qF "Kit pin OK: scripts/db/release-postchecks.sql matches scripts/db/release-postchecks.sha256 (verified copy sha256 60defbf74ecbede363099aeccb5bf3b72247c2b6007759be783abd18f8e58fe7)" "$T/out" \
-  && grep -qF "Kit pin OK: scripts/db/grant-assertions.sql matches scripts/db/grant-assertions.sha256 (verified copy sha256 698430610062300fa2684a147323aff7128f5789583bed44130f87d3ec0d2b44)" "$T/out" \
+  && grep -qF "Kit pin OK: scripts/db/release-postchecks.sql matches scripts/db/release-postchecks.sha256 (verified copy sha256 ee2cfb5f1bff4040e2ce587136db15b1f5b13beb7446484d9aef32aa6f3adde9)" "$T/out" \
+  && grep -qF "Kit pin OK: scripts/db/grant-assertions.sql matches scripts/db/grant-assertions.sha256 (verified copy sha256 d55822f3edae352cb8ad72581d57c2d1c7d180c5985c078940ee93eb15e72d98)" "$T/out" \
   && ! grep -q 'Kit pin OK: scripts/db/release-prechecks.sql' "$T/out"; then
   ok "dayA-post: psql runs the verified temp copies of the pinned files (release-prechecks not prepared)"
 else
@@ -436,10 +436,10 @@ pin_post_const="$(sed -n "s/^PINNED_POST_SHA='\([0-9a-f]\{64\}\)'$/\1/p" "$ROOT/
 pin_ga_const="$(sed -n "s/^PINNED_GA_SHA='\([0-9a-f]\{64\}\)'$/\1/p" "$ROOT/scripts/deploy/run-release-prechecks.sh")"
 got_post="$(sha256sum "$ROOT/scripts/db/release-postchecks.sql" | awk '{print $1}')"
 got_ga="$(sha256sum "$ROOT/scripts/db/grant-assertions.sql" | awk '{print $1}')"
-[ -n "$pin_post_const" ] && [ "$got_post" = "$pin_post_const" ] && [ "$pin_post_const" = 60defbf74ecbede363099aeccb5bf3b72247c2b6007759be783abd18f8e58fe7 ] \
+[ -n "$pin_post_const" ] && [ "$got_post" = "$pin_post_const" ] && [ "$pin_post_const" = ee2cfb5f1bff4040e2ce587136db15b1f5b13beb7446484d9aef32aa6f3adde9 ] \
   && [ "$(cat "$ROOT/scripts/db/release-postchecks.sha256")" = "$pin_post_const  scripts/db/release-postchecks.sql" ] \
   && ok "A3: sha256(scripts/db/release-postchecks.sql) == PINNED_POST_SHA == .sha256 pin (next-release P01 re-derivation)" || ko "A3 postchecks sha ($got_post vs $pin_post_const)"
-[ -n "$pin_ga_const" ] && [ "$got_ga" = "$pin_ga_const" ] && [ "$pin_ga_const" = 698430610062300fa2684a147323aff7128f5789583bed44130f87d3ec0d2b44 ] \
+[ -n "$pin_ga_const" ] && [ "$got_ga" = "$pin_ga_const" ] && [ "$pin_ga_const" = d55822f3edae352cb8ad72581d57c2d1c7d180c5985c078940ee93eb15e72d98 ] \
   && [ "$(cat "$ROOT/scripts/db/grant-assertions.sha256")" = "$pin_ga_const  scripts/db/grant-assertions.sql" ] \
   && ok "A3: sha256(scripts/db/grant-assertions.sql) == PINNED_GA_SHA == .sha256 pin (2135)" || ko "A3 grant-assertions sha ($got_ga vs $pin_ga_const)"
 

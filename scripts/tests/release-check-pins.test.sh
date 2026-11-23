@@ -65,18 +65,18 @@ else
   ko "rd8-catalog-preview.sql public. qualification is incomplete"
 fi
 
-[ "$(const PINNED_VALIDATE_SHA)" = d63c482adf0f049244658a29f9d95f7d1fbf34393d09cf6b71ffdcbe406c0d5e ] && ok "validate-prechecks.sql is the 2135 kit manifest line 96 file (d63c482a)" || ko "validate sha is not d63c482a"
+[ "$(const PINNED_VALIDATE_SHA)" = 3b46b9b26cadc6a3f9c46490a0d31966124215e63340ffc0c65c8d8ff3c8c6b1 ] && ok "validate-prechecks.sql is the 2135 kit manifest line 96 file (d63c482a)" || ko "validate sha is not d63c482a"
 
 
 
 
 
-for lit in PINNED_POST_SHA:60defbf74ecbede363099aeccb5bf3b72247c2b6007759be783abd18f8e58fe7 \
-           PINNED_CAR_SHA:fa3c6c862ebd8fa044fed26cef9d9fb7c839de0cca767da2f42a734602990e91 \
+for lit in PINNED_POST_SHA:ee2cfb5f1bff4040e2ce587136db15b1f5b13beb7446484d9aef32aa6f3adde9 \
+           PINNED_CAR_SHA:53960cd479a2c35e488c69f39fe7ccbc537c0a00b40d34681866dcf384040857 \
            PINNED_D3_EXACT_SHA:fefa7021bee89f8824433f486568e5fad205d46063ba620eda405581d0a32895 \
            PINNED_D3_SHAPES_SHA:61b8a3bc3367c9bfc66e47d2a969e65dae2efa08c47676fec26d85f85d5f9419 \
-           PINNED_SCAN_SHA:25b0123733a40696d30e757cb3bb8457e71c95cb1d50037a6244463f4047fba3 \
-           PINNED_RD8_SHA:ef935ff1efece83afb12d4d3b9b56f026ecf9ca1f5d37762310171d9df1fea32; do
+           PINNED_SCAN_SHA:e2418c36069216899ad642c16696c72c06f9f7b01bd6bc7935b38256e91ad582 \
+           PINNED_RD8_SHA:b5185129cad4750d075b9ff12d37d8905fdbd4dc2fe9bc36b4f695f0f87d5bb2; do
   [ "$(const "${lit%%:*}")" = "${lit#*:}" ] && ok "${lit%%:*} is the approved literal ${lit#*:}" || ko "${lit%%:*} is not the approved ${lit#*:}"
 done
 

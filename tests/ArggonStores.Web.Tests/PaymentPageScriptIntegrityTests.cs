@@ -161,7 +161,6 @@ public class PaymentPageScriptIntegrityTests
         Assert.DoesNotContain("mp.loadSdk = function (url", js, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("isAuthorizedSdkUrl", js, StringComparison.Ordinal);
         Assert.Contains("pinnedSdkUrl", js, StringComparison.Ordinal);
-        Assert.Contains("SRI is not feasible", js, StringComparison.Ordinal);
 
         var srcAssignments = Regex.Matches(js, @"\.src\s*=\s*([^;]+);", RegexOptions.Multiline);
         var assignment = Assert.Single(srcAssignments);

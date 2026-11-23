@@ -486,16 +486,14 @@ public class CheckAppRoleAdminMembershipTests : IClassFixture<IsolatedPostgreSql
 
     internal static string StripPsqlPreamble(string script)
     {
-        const string begin = "-- psql-preamble:begin";
-        const string end = "-- psql-preamble:end";
-        var b = script.IndexOf(begin, StringComparison.Ordinal);
-        var e = script.IndexOf(end, StringComparison.Ordinal);
-        if (b < 0 || e < b)
+        const string body = "DO $$";
+        var i = script.IndexOf(body, StringComparison.Ordinal);
+        if (i < 0)
         {
-            throw new InvalidOperationException("check-app-role.sql psql preamble markers not found");
+            throw new InvalidOperationException("check-app-role.sql DO block not found");
         }
 
-        return script[..b] + script[(e + end.Length)..];
+        return script[i..];
     }
 
     private static string NewRole(string prefix) => $"car_{prefix}_{Guid.NewGuid():N}"[..20];
