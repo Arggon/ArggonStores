@@ -5,10 +5,10 @@ using ArggonStores.Domain.Fiscal;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Platform Nota de crédito C linked to an original Factura C (design-974 §9.2; #974 Unknown).
-/// Same Unknown / consult / never-received-releases-CbteNro rules as invoices (Gonzalo M1).
-/// </summary>
+
+
+
+
 public sealed class PlatformSubscriptionCreditNote : ITenantScoped
 {
     private PlatformSubscriptionCreditNote()
@@ -136,8 +136,8 @@ public sealed class PlatformSubscriptionCreditNote : ITenantScoped
         if (CbteNro is null)
             throw new DomainValidationException("FECompConsultar requires CbteNro.");
         LastConsultedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        // Security P3 / Reviewer L3: malformed/DTD/truncated bodies must not crash reconcile —
-        // keep the previous good LastConsultResponseXml (never overwrite with null).
+
+
         if (ArcaXmlSanitizer.TrySanitizeForStore(consultResponseXml, out var sanitized))
             LastConsultResponseXml = sanitized;
         UpdatedAt = LastConsultedAt.Value;
@@ -160,7 +160,7 @@ public sealed class PlatformSubscriptionCreditNote : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-    /// <summary>In-memory authorize. Persist via DEFINER helper (fiscal columns UPDATE-revoked for app).</summary>
+
     public void MarkAuthorized(
         string cae,
         DateOnly caeFchVto,

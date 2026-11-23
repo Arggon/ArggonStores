@@ -34,8 +34,8 @@ public class StorefrontService : IStorefrontService
         RetryCount = 3,
     };
 
-    // Safe to share across calls because QueryOptions properties are init-only
-    // (compiler-enforced immutability) and QueryCacheService only reads them.
+
+
     private static readonly QueryOptions CatalogOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(5),
@@ -69,9 +69,9 @@ public class StorefrontService : IStorefrontService
 
     public Task<QueryResult<StorefrontProductDto>> GetStorefrontProductAsync(Guid id, string? subdomain = null, CancellationToken ct = default)
     {
-        // The API resolves the product in a store context (ResolveRequiredStoreAsync), so
-        // the subdomain must travel with the request like every other storefront call —
-        // otherwise the unknown-store semantics return 404 (issue #27).
+
+
+
         var query = subdomain != null ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
         var key = QueryKeys.StorefrontProduct(id, subdomain);
         return _cache.GetOrFetchAsync(key,
@@ -82,10 +82,10 @@ public class StorefrontService : IStorefrontService
 
     public Task<QueryResult<PublicCartDto>> GetCartAsync(Guid cartId, string? subdomain = null, CancellationToken ct = default)
     {
-        // The carts endpoint resolves the cart in a store context (GetCartById declares
-        // [FromQuery] string subdomain and ResolveRequiredStoreAsync 400s without one),
-        // so the subdomain must travel with the request like every other storefront call
-        // (task-storefront-getcartasync-sin-subdominio).
+
+
+
+
         var query = !string.IsNullOrEmpty(subdomain) ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
         var key = QueryKeys.Cart(cartId, subdomain);
         return _cache.GetOrFetchAsync(key,

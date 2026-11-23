@@ -41,11 +41,11 @@ public class StoreProductPriceService : IStoreProductPriceService
         return await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId, productId, cancellationToken);
     }
 
-    // Typed result errors (task-migrate-storescontroller-to-typed-result-errors):
-    // known failures are coded Error.Validation entries keeping today's 400 status
-    // and business copy, mapped by ErrorHttpMapper instead of catch-and-echo.
-    // "Store.NotFound"/"Product.NotFound" deliberately stay Validation (400) — the
-    // previous contract for this endpoint — rather than Error.NotFound (404).
+
+
+
+
+
     public async Task<ErrorOr<StoreProductPrice>> UpdateStoreProductPriceAsync(
         Guid storeId,
         Guid productId,

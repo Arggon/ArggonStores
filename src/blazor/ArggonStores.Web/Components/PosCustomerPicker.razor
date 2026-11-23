@@ -3,10 +3,10 @@
 @inject IStoreCustomerService CustomerService
 @implements IDisposable
 
-@* POS customer picker (story-pos-customer-picker). Defaults to Consumidor
-   Final (no customer, null CustomerId) so a normal sale costs zero extra
-   clicks. Search is debounced and fully keyboard driven: type, arrows,
-   Enter to pick, Esc to close. *@
+
+
+
+
 <div class="mb-2 lg:mb-4" data-testid="pos-customer-picker">
     @if (!isEditing)
     {
@@ -80,7 +80,7 @@
 @code {
     public const string ConsumidorFinal = "Consumidor Final";
 
-    /// <summary>Debounce before querying the API; overridable in tests.</summary>
+    
     [Parameter] public int DebounceMs { get; set; } = 250;
 
     private bool isEditing;
@@ -112,7 +112,7 @@
         if (focusPending && isEditing)
         {
             focusPending = false;
-            try { await inputRef.FocusAsync(); } catch (Exception) { /* prerender / test renderer */ }
+            try { await inputRef.FocusAsync(); } catch (Exception) {  }
         }
     }
 
@@ -152,7 +152,7 @@
     private void OnKeyDown(KeyboardEventArgs e)
     {
         preventKey = e.Key is "ArrowDown" or "ArrowUp" or "Enter";
-        var max = results.Count; // option 0 = Consumidor Final
+        var max = results.Count; 
         switch (e.Key)
         {
             case "ArrowDown": highlighted = Math.Min(highlighted + 1, max); break;

@@ -1,11 +1,11 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JSRuntime
 <div id="pos-product-search-root" class="relative w-full" @ref="_rootRef">
-    @* task-pos-search-suggestions-dismiss (designer P2 fix): outside-click dismissal is a
-       document pointerdown listener (js/outsidePointer.js) registered while the popup is
-       open — NOT a transparent full-screen overlay, which swallowed the cashier's first
-       click on cart/header controls. The press is only observed, so it still reaches its
-       target in one click. With no overlay, the search box needs no stacking raise. *@
+    
+
+
+
+
     <div class="glass-search w-full">
         <div class="relative">
             <span class="material-symbols-outlined pointer-events-none absolute left-6 top-1/2 -translate-y-1/2 text-[20px] text-outline">search</span>
@@ -34,10 +34,10 @@
     @if (IsPopupOpen)
     {
         <div class="absolute top-full left-0 right-0 z-50 mt-2 max-h-96 overflow-y-auto rounded-2xl bg-surface-container-lowest shadow-card animate-fade-in">
-            @* ARIA APG combobox popup (task-pos-search-combobox-semantics): the listbox must exist
-               whenever the combobox is expanded (aria-controls target), so it renders hidden while
-               loading and on zero results. The class is dropped when hidden because Tailwind's
-               `flex` (author stylesheet) would override the UA `[hidden] { display: none }`. *@
+            
+
+
+
             <ul id="pos-product-search-listbox" role="listbox" aria-label="Resultados de búsqueda"
                 class="@(products.Count > 0 && !isLoading ? "flex flex-col gap-1 p-1" : "")"
                 hidden="@(isLoading || products.Count == 0 ? "hidden" : null)">
@@ -77,10 +77,10 @@
             }
             else if (searchFailed)
             {
-                @* Search load failure (bug-misleading-failure-states): honest
-                   recoverable error with "Reintentar" re-running the live term's
-                   fetch — never "No se encontraron productos", which is reserved
-                   for a successful query with no matches. *@
+                
+
+
+
                 <div data-testid="pos-search-load-error" class="p-4 flex flex-col items-center gap-3 text-center">
                     <p class="text-sm text-error">No se pudieron cargar los productos. Intentá de nuevo más tarde.</p>
                     <button type="button" data-testid="pos-search-retry"
@@ -116,13 +116,13 @@
     [Parameter]
     public EventCallback<ProductDto> OnWeightRequired { get; set; }
 
-    /// <summary>
-    /// Raised when a result row is refused because the product's store stock is zero
-    /// or lower. This component shows its own stock toast (one message per path);
-    /// consumers use the fresh product data to converge the cart line's recorded
-    /// stock snapshot (task-snapshot-refresh-upfront-paths). Optional — the refusal
-    /// stays purely local when no consumer is bound.
-    /// </summary>
+    
+    
+    
+    
+    
+    
+    
     [Parameter]
     public EventCallback<ProductDto> OnOutOfStock { get; set; }
 
@@ -141,21 +141,21 @@
     [Inject]
     private IServiceProvider Services { get; set; } = default!;
 
-    // Optional resolve (nullable [Inject] is not optional under bUnit's property
-    // injector — POS page tests render this component transitively without a clock
-    // registration): production DI registers TimeProvider.System (Program.cs), tests
-    // may substitute a FakeTimeProvider, and contexts that register nothing keep the
-    // system clock — identical to the pre-seam behavior.
+    
+    
+    
+    
+    
     private TimeProvider? _resolvedTimeProvider;
     private TimeProvider TimeProvider =>
         _resolvedTimeProvider ??= Services.GetService<TimeProvider>() ?? TimeProvider.System;
 
     private string searchTerm = string.Empty;
     private bool isLoading;
-    // Search load-failure channel (bug-misleading-failure-states): a QueryResult
-    // failure or a thrown fetch must never read as "No se encontraron productos"
-    // (that copy is reserved for a successful query with no matches), and the
-    // previous search's rows must never linger behind a failed new query.
+    
+    
+    
+    
     private bool searchFailed;
     private List<ProductDto> products = new();
     private bool showNotFoundToast;
@@ -167,35 +167,35 @@
     private int _searchVersion;
     private int _pendingSearchVersion;
 
-    // bug-webtests-full-suite-flakes-under-load — the debounced search ran on a raw
-    // System.Threading.Timer (300 ms wall clock), the last timer-based search debounce
-    // in the product (task-replace-remaining-systemtimerstimer-debounces): under
-    // full-suite parallel load the timer could fire before the test's very next
-    // statement ran, so tests raced the machine instead of the behavior. It now uses
-    // the shared TimeProvider-driven SearchDebounceScheduler (same seam as the
-    // storefront catalog, Inventory and SalesHistory pages), keeping the 300 ms
-    // quiet period and the stale-response version guard exactly as before.
+    
+    
+    
+    
+    
+    
+    
+    
     private SearchDebounceScheduler? searchDebounce;
     private readonly CancellationTokenSource _disposeCts = new();
 
-    // Test seam — awaiting SearchDebounceTaskForTests (through the bounded
-    // DebounceSeamAwait.AwaitSeam helper) drives the debounce and its fetch to
-    // quiescence deterministically, with no wall-clock polling. Production never
-    // awaits it (Schedule is fire-and-forget).
+    
+    
+    
+    
     internal Task? SearchDebounceTaskForTests => searchDebounce?.PendingLoad;
 
-    // ARIA APG combobox semantics (task-pos-search-combobox-semantics): the input is a
-    // combobox whose popup is the results listbox. aria-expanded tracks the popup surface,
-    // and aria-activedescendant mirrors the arrow-key selection while DOM focus stays on
-    // the input, so assistive tech announces the highlighted result without focus moving
-    // into the list. Keyboard behavior itself is unchanged (spec keyboard-navigation-060).
-    // task-pos-search-suggestions-dismiss: a dismissed popup is NOT the popup surface —
-    // with a non-empty term but _popupDismissed the combobox honestly reports collapsed
-    // (no aria-controls target), per spec product-search-084.
+    
+    
+    
+    
+    
+    
+    
+    
     private bool _popupDismissed;
-    // Mobile drawer state cascaded by PosLayout (designer P2 fix): while the modal
-    // drawer is open the popup never renders, so Ctrl+K + typing cannot paint the
-    // suggestions over the drawer and its backdrop. Defaults to false outside PosLayout.
+    
+    
+    
     [CascadingParameter(Name = "PosDrawerOpen")]
     public bool DrawerOpen { get; set; }
 
@@ -210,9 +210,9 @@
 
     protected override void OnParametersSet()
     {
-        // Opening the drawer dismisses the suggestions (term and results kept), so
-        // closing it again does not pop them back while focus returns to the toggle;
-        // refocus / a keystroke re-shows them as for any other dismissal.
+        
+        
+        
         if (DrawerOpen && !_drawerWasOpen)
         {
             DismissSuggestions();
@@ -225,7 +225,7 @@
         await SyncOutsidePointerAsync();
     }
 
-    // Register the outside-pointer listener exactly while the popup is open.
+    
     private async Task SyncOutsidePointerAsync()
     {
         if (_disposed) return;
@@ -276,26 +276,26 @@
             if (result?.Data != null)
                 _categories = result.Data;
         }
-        // Deliberate swallow: receipt/search categories are non-critical; the UI degrades to an empty category list.
+        
         catch { }
     }
 
     private void OnBarcodeScanned(object? sender, string barcode)
     {
-        // A scan can land while this input has focus: barcode.js classifies the
-        // burst and reverts the leaked characters in the DOM, but the bound term
-        // and the results fetched for that prefix would stay stale and keep the
-        // dropdown covering the cart. The scan already added the product, so the
-        // search surface resets — exactly like after selecting a result.
+        
+        
+        
+        
+        
         ResetSearch();
         _ = InvokeAsync(StateHasChanged);
     }
 
     private void ResetSearch()
     {
-        // Cancel the debounce so the leaked prefix can never issue a query, and
-        // invalidate any in-flight response for it, so the dropdown cannot
-        // reappear after the scan.
+        
+        
+        
         searchDebounce?.CancelPendingLoad();
         _searchVersion++;
         searchTerm = string.Empty;
@@ -306,21 +306,21 @@
         _popupDismissed = false;
     }
 
-    // task-pos-search-suggestions-dismiss (spec product-search-084): dismiss only
-    // hides the popup — the typed term and the already-fetched results stay in
-    // memory, nothing is cancelled or invalidated, so re-showing never refetches.
+    
+    
+    
     private void DismissSuggestions()
     {
         _popupDismissed = true;
-        // The arrow-key highlight belongs to the dismissed surface: re-showing must
-        // not announce an option as active that the user can no longer see.
+        
+        
         _selectedResultIndex = -1;
     }
 
-    // Re-show seam: focusing the input again (a click on it — the overlay deliberately
-    // sits below the search box so the click lands here —, tab-back, Ctrl+K) restores
-    // the popup for the preserved term/results immediately, with no keystroke and no
-    // fetch.
+    
+    
+    
+    
     private void RestoreSuggestions()
     {
         _popupDismissed = false;
@@ -330,8 +330,8 @@
     {
         searchTerm = e.Value?.ToString() ?? "";
         _selectedResultIndex = -1;
-        // A keystroke while dismissed re-opens the popup (spec product-search-084);
-        // everything below behaves exactly as before the dismissal feature.
+        
+        
         _popupDismissed = false;
 
         if (string.IsNullOrWhiteSpace(searchTerm))
@@ -353,11 +353,11 @@
         return Task.CompletedTask;
     }
 
-    // Runs on the component dispatcher (the scheduler's load closure invokes it
-    // through InvokeAsync), so state writes render like any other handler. The
-    // version captured at keystroke time (_pendingSearchVersion) must still be the
-    // current one when the response lands — identical guard to the previous raw
-    // timer callback, just without the wall clock.
+    
+    
+    
+    
+    
     private async Task RunDebouncedSearchAsync()
     {
         var capturedVersion = _pendingSearchVersion;
@@ -367,10 +367,10 @@
             if (capturedVersion != _searchVersion) return;
             if (result.IsError || result.Data is null)
             {
-                // Failure (bug-misleading-failure-states): record it instead of
-                // letting a failed query read as zero results — and drop the
-                // previous search's rows, which otherwise linger behind a
-                // failed new query (the old code left them in place).
+                
+                
+                
+                
                 products.Clear();
                 searchFailed = true;
             }
@@ -382,7 +382,7 @@
         }
         catch (Exception ex)
         {
-            // Log while keeping the stale-request guard behavior unchanged.
+            
             Logger.LogWarning(ex, "Product search failed for term {SearchTerm}", searchTerm);
             if (capturedVersion == _searchVersion)
             {
@@ -400,9 +400,9 @@
         }
     }
 
-    // The failure state's "Reintentar": re-run the fetch for the live term
-    // immediately — no debounce, the user explicitly asked — through the same
-    // load path (and version guard) as the debounced search.
+    
+    
+    
     private async Task RetrySearchAsync()
     {
         if (string.IsNullOrWhiteSpace(searchTerm))
@@ -417,32 +417,32 @@
 
     private async Task OnCategoryChanged()
     {
-        // A category change is a deliberate new query on the search box, so it
-        // re-shows dismissed suggestions with the fresh results (spec product-search-084
-        // re-show triggers: refocus, any keystroke, category filter change) — reusing
-        // the keystroke path keeps that rule in one place.
+        
+        
+        
+        
         await OnSearchChanged(new ChangeEventArgs { Value = searchTerm });
     }
 
     private void HandleSearchKeyDown(KeyboardEventArgs e)
     {
-        // task-pos-search-suggestions-dismiss (spec keyboard-navigation-060,
-        // scenario "Escape dismisses search suggestions"): Escape dismisses the
-        // suggestions but keeps the term and the already-fetched results — it no
-        // longer runs ResetSearch (only a barcode scan or selecting a result clears
-        // the term). Focus stays in the input, so the next keystroke re-opens the
-        // popup through OnSearchChanged; nothing is cancelled or invalidated here.
+        
+        
+        
+        
+        
+        
         if (e.Key == "Escape")
         {
             DismissSuggestions();
             return;
         }
 
-        // task-pos-search-suggestions-dismiss review fix (spec product-search-084,
-        // scenario "Keyboard navigation is inert while dismissed"): dismissal keeps
-        // the results in memory, so navigation/Enter must be gated on the popup being
-        // open — otherwise Esc → ArrowDown → Enter would select an invisible row and
-        // add an unseen product to the cart.
+        
+        
+        
+        
+        
         if (!IsPopupOpen) return;
 
         if (products.Count == 0) return;
@@ -467,8 +467,8 @@
         {
             _stockToastVersion++;
             showStockToast = true;
-            // The refusal carries the freshest stock data for the product; let the
-            // consumer (Checkout) converge the cart line's snapshot before returning.
+            
+            
             await OnOutOfStock.InvokeAsync(product);
             return;
         }

@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace ArggonStores.Api.Controllers;
 
-/// <summary>Anonymous read of published subscription bands for /marketplace/planes (#975).</summary>
+
 [ApiController]
 [Route("api/public/billing")]
 [EnableRateLimiting(RateLimitPolicies.PublicRead)]

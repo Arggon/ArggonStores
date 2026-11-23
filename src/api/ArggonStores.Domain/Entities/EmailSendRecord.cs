@@ -3,10 +3,10 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Tenant-scoped transactional email send record (#1005b / Architect #1176 M3).
-/// Stores only a masked recipient — never free-text body or raw email.
-/// </summary>
+
+
+
+
 public sealed class EmailSendRecord : ITenantScoped
 {
     public const int IdempotencyKeyMaxLength = 128;

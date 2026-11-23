@@ -11,7 +11,7 @@ using Moq;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>#914: the server's MaxRequestBodySize tripping mid-read on a chunked body maps to 413, not 500.</summary>
+
 public class MercadoPagoWebhookBodyLimitTests
 {
     [Fact]

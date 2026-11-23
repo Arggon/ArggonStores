@@ -2,12 +2,12 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Shared.Store;
 
-/// <summary>
-/// Store subdomain rule (#766): 3-63 chars of lowercase a-z, 0-9 and single hyphens, no
-/// leading or trailing hyphen, and not a reserved name. Input is normalized (trim +
-/// lowercase) first, so the reserved check is case-insensitive. Lives in Shared so the API
-/// and the Manager form (StoreDetails) show the same voseo copy.
-/// </summary>
+
+
+
+
+
+
 public static class StoreSubdomain
 {
     public const int MinLength = 3;
@@ -25,7 +25,7 @@ public static class StoreSubdomain
         @"^(?!.*--)[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$",
         RegexOptions.CultureInvariant);
 
-    /// <summary>Names that would collide with platform hosts, routes or ops endpoints.</summary>
+
     public static readonly IReadOnlySet<string> Reserved = new HashSet<string>(StringComparer.Ordinal)
     {
         "www", "api", "admin", "app", "mail", "email", "smtp", "imap", "pop", "ftp", "sftp",
@@ -39,7 +39,7 @@ public static class StoreSubdomain
 
     public static string Normalize(string subdomain) => subdomain.Trim().ToLowerInvariant();
 
-    /// <summary>Returns null when <paramref name="normalized"/> is valid, otherwise the error message.</summary>
+
     public static string? Validate(string normalized)
     {
         if (normalized.Length < MinLength)

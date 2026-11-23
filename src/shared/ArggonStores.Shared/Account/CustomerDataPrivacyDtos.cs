@@ -1,11 +1,11 @@
 namespace ArggonStores.Shared.Account;
 
-/// <summary>
-/// Complete export of the personal data ArggonStores holds about a marketplace shopper
-/// account (Ley 25.326 arts. 14-15, right of access). Server-generated; the Blazor client
-/// turns it into a downloadable JSON file. Never contains password hashes, refresh tokens
-/// or antiforgery material.
-/// </summary>
+
+
+
+
+
+
 public sealed class CustomerDataExportDto
 {
     public string SchemaVersion { get; set; } = "arggonstores.customer-data-export.v1";
@@ -65,11 +65,11 @@ public sealed class CustomerDataExportOrderItemDto
     public decimal LineTotal { get; set; }
 }
 
-/// <summary>
-/// Self-service account deletion (Ley 25.326 art. 16, right of suppression).
-/// The current password is re-verified and the confirmation text must repeat the
-/// account email; deletion is blocked while an order is still in progress.
-/// </summary>
+
+
+
+
+
 public sealed class CustomerDeleteAccountRequest
 {
     public string Password { get; set; } = string.Empty;

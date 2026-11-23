@@ -12,42 +12,42 @@ using ArggonStores.Infrastructure.Data.Configurations.PlatformAdmin;
 
 namespace ArggonStores.Infrastructure.Data;
 
-/// <summary>
-/// POS DbContext. ADR-0008 / #1006: required <see cref="ITenantContext"/> for DI;
-/// S2 applies <c>HasQueryFilter</c> on <see cref="ITenantScoped"/> entities.
-/// </summary>
-/// <remarks>
-/// <para>
-/// <b>S2 fail-closed invariant:</b> a null or unset tenant must <b>throw</b> (refuse the
-/// query), never mean "skip the filter" or return all rows. Filter wiring must use a
-/// fail-closed accessor — never <c>if (_tenant is null) /* no filter */</c>.
-/// </para>
-/// <para>
-/// The options-only constructor is <c>internal</c> (design-time factory + tests via
-/// InternalsVisibleTo). Application code and the API host resolve the public two-arg
-/// constructor through DI so <see cref="TenantContext"/> is non-null at runtime.
-/// </para>
-/// </remarks>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public class PosDbContext : DbContext
 {
-    // Captured by HasQueryFilter closures (ADR-0008 S2).
+
     private readonly ITenantContext? _tenant;
 
-    /// <summary>
-    /// Design-time / test / Moq construction without a tenant. Internal so app code
-    /// cannot obtain a null-tenant context at runtime (Architect Major / Security P3 on #1019).
-    /// Own body — must not chain to the public ctor with a null tenant.
-    /// </summary>
+
+
+
+
+
     internal PosDbContext(DbContextOptions<PosDbContext> options)
         : base(options)
     {
         _tenant = null;
     }
 
-    /// <summary>
-    /// Runtime DI constructor. <paramref name="tenant"/> is required and non-null.
-    /// </summary>
-    /// <exception cref="ArgumentNullException">When <paramref name="tenant"/> is null.</exception>
+
+
+
+
     public PosDbContext(DbContextOptions<PosDbContext> options, ITenantContext tenant)
         : base(options)
     {
@@ -55,11 +55,11 @@ public class PosDbContext : DbContext
         _tenant = tenant;
     }
 
-    /// <summary>
-    /// Tenant for this DbContext instance (ADR-0008 S2 filter wiring). Non-null when
-    /// resolved from the API host DI; may be null only for design-time/tests using the
-    /// internal options-only constructor.
-    /// </summary>
+
+
+
+
+
     internal ITenantContext? TenantContext => _tenant;
 
     public DbSet<Product> Products => Set<Product>();
@@ -139,22 +139,22 @@ public class PosDbContext : DbContext
         value => new Phone(value));
 
 
-    /// <summary>
-    /// Design-time / internal options-only ctor, or <see cref="ITenantContext.IsPlatform"/>.
-    /// Runtime DI always supplies a non-null tenant; null tenant is design-time only.
-    /// </summary>
+
+
+
+
     private bool TenantFilterBypass => _tenant is null || _tenant.IsPlatform;
 
-    /// <summary>
-    /// Store id for the EF tenant filter parameter. Throws when a runtime tenant is
-    /// present but neither platform nor a store is set (fail closed).
-    /// </summary>
+
+
+
+
     private Guid TenantFilterStoreId
     {
         get
         {
-            // EF may evaluate this parameter even when TenantFilterBypass is true, so
-            // null-tenant (design-time) and platform must never throw here.
+
+
             if (_tenant is null || _tenant.IsPlatform)
             {
                 return Guid.Empty;
@@ -176,7 +176,7 @@ public class PosDbContext : DbContext
 
         modelBuilder.HasPostgresExtension("pg_trgm");
 
-        // ── Product ──────────────────────────────────────────────────────────
+
         modelBuilder.Entity<Product>(entity =>
         {
             entity.HasKey(p => p.Id);
@@ -208,10 +208,10 @@ public class PosDbContext : DbContext
             entity.Property(p => p.Description)
                 .HasMaxLength(1000);
 
-            // Scale 4 (product-tax-rate-input-141 / TaxRateSemantics.MaxFractionDecimalDigits):
-            // sub-percent rates like 0.005 (0.5%) must persist exactly — decimal(18,2)
-            // silently rounded them at the column (0.105 → 0.11, 0.005 → 0.01),
-            // bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs.
+
+
+
+
             entity.Property(p => p.TaxRate)
                 .HasColumnType("decimal(18,4)");
 
@@ -227,7 +227,7 @@ public class PosDbContext : DbContext
             entity.Property(p => p.UpdatedAt)
                 .IsRequired();
 
-            // many Product → one Category (required FK)
+
             entity.HasOne(p => p.Category)
                 .WithMany(c => c.Products)
                 .HasForeignKey(p => p.CategoryId)
@@ -235,10 +235,10 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
-        // ── ProductImage ─────────────────────────────────────────────────────
-        // Bytes live in PostgreSQL because API replicas are ephemeral and no blob
-        // store is configured; image ids are immutable (replacement inserts new rows),
-        // so the serving endpoint may cache responses forever.
+
+
+
+
         modelBuilder.Entity<ProductImage>(entity =>
         {
             entity.ToTable("ProductImages");
@@ -266,14 +266,14 @@ public class PosDbContext : DbContext
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Cascade);
 
-            // Mirrors ProductImageRules.MaxImagesPerProduct (shared contract) at the
-            // database boundary, so no code path can persist a ninth carousel slot.
+
+
             entity.ToTable(t => t.HasCheckConstraint(
                 "CK_ProductImages_SortOrder",
                 "\"SortOrder\" >= 0 AND \"SortOrder\" < 8"));
         });
 
-        // ── StockMovement ────────────────────────────────────────────────────
+
         modelBuilder.Entity<StockMovement>(entity =>
         {
             entity.ToTable("StockMovements");
@@ -295,17 +295,17 @@ public class PosDbContext : DbContext
             entity.HasIndex(sm => sm.ProductId);
             entity.HasIndex(sm => sm.StoreId);
 
-            // #759: order reference + reason for the order stock restore. No FK on
-            // purpose: movements are an append-only ledger and must outlive the order.
+
+
             entity.Property(sm => sm.Reason)
                 .HasConversion<int>()
                 .HasDefaultValue(StockMovementReason.Unspecified)
                 .HasSentinel(StockMovementReason.Unspecified);
 
-            // Backstop for the StockRestoredAt guard (#759, Data): at most one restore
-            // movement per order and product. Created CONCURRENTLY by the
-            // AddAttentionAndRestoreIndexes migration (raw SQL), declared here so the
-            // model snapshot matches.
+
+
+
+
             entity.HasIndex(sm => new { sm.EcommerceOrderId, sm.ProductId, sm.Reason })
                 .HasDatabaseName(StockMovement.OrderStockRestoreUniqueIndexName)
                 .IsUnique()
@@ -333,7 +333,7 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // ── Category ─────────────────────────────────────────────────────────
+
         modelBuilder.Entity<Category>(entity =>
         {
             entity.HasKey(c => c.Id);
@@ -355,14 +355,14 @@ public class PosDbContext : DbContext
                 .IsRequired()
                 .HasMaxLength(100);
 
-            // Sibling-name uniqueness (spec category-manager-142) also has a database
-            // backstop: the unique expression index IX_Categories_ParentCategoryId_
-            // SiblingName — (ParentCategoryId, lower("Name")), NULLS NOT DISTINCT —
-            // created by hand in the AddCategorySiblingNameUniqueIndex migration because
-            // the EF model cannot declare an expression index. CategoryService translates
-            // the index's unique violation into the friendly duplicate-name 409.
 
-            // self-referencing nullable FK
+
+
+
+
+
+
+
             entity.HasOne(c => c.ParentCategory)
                 .WithMany(c => c.Children)
                 .HasForeignKey(c => c.ParentCategoryId)
@@ -370,7 +370,7 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
-        // ── User ─────────────────────────────────────────────────────────────
+
         modelBuilder.Entity<User>(entity =>
         {
             entity.HasKey(u => u.Id);
@@ -407,16 +407,16 @@ public class PosDbContext : DbContext
                 .IsRequired();
         });
 
-        // ── MercadoPagoOAuthState (Security #724) ───────────────────────────
-        // NOTE (ADR 0008): this table MUST be exempt from the future tenant (StoreId)
-        // query filter / RLS. The anonymous OAuth start and callback look rows up by ticket
-        // or state hash with no store context, and the purge sweeps all stores.
+
+
+
+
         modelBuilder.Entity<MercadoPagoOAuthState>(entity =>
         {
             entity.HasKey(s => s.Id);
 
-            // One-time start ticket (hash only), returned by the authenticated authorize call
-            // and redeemed by the top-level GET .../oauth/start navigation.
+
+
             entity.Property(s => s.TicketHash)
                 .IsRequired()
                 .HasMaxLength(64);
@@ -424,7 +424,7 @@ public class PosDbContext : DbContext
             entity.HasIndex(s => s.TicketHash)
                 .IsUnique();
 
-            // State and browser nonce exist only once the ticket has been redeemed.
+
             entity.Property(s => s.StateHash)
                 .HasMaxLength(64);
 
@@ -450,7 +450,7 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // ── RefreshToken ─────────────────────────────────────────────────────
+
         modelBuilder.Entity<RefreshToken>(entity =>
         {
             entity.HasKey(rt => rt.Id);
@@ -467,8 +467,8 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(rt => new { rt.CustomerId, rt.SubjectType });
 
-            // staff tokens reference Users; customer tokens reference Customers.
-            // Exactly one side must be set — enforced in application code (task 2.4).
+
+
             entity.HasOne(rt => rt.User)
                 .WithMany()
                 .HasForeignKey(rt => rt.UserId)
@@ -492,7 +492,7 @@ public class PosDbContext : DbContext
                 .HasDefaultValue(RefreshTokenSubjectType.Staff);
         });
 
-        // ── Customer ─────────────────────────────────────────────────────────
+
         modelBuilder.Entity<Customer>(entity =>
         {
             entity.HasKey(c => c.Id);
@@ -501,8 +501,8 @@ public class PosDbContext : DbContext
                 .IsRequired()
                 .HasMaxLength(320);
 
-            // entity normalizes to trimmed lowercase on write, so a plain unique
-            // index gives case-insensitive uniqueness without an expression/filter
+
+
             entity.HasIndex(c => c.Email)
                 .IsUnique();
 
@@ -523,7 +523,7 @@ public class PosDbContext : DbContext
             entity.Property(c => c.CreatedAt)
                 .IsRequired();
 
-            // Password reset: only the token hash is stored; raw token is delivered out of band.
+
             entity.Property(c => c.PasswordResetTokenHash)
                 .HasMaxLength(64);
 
@@ -536,7 +536,7 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // ── OrderWithdrawalRequest (buyer withdrawal MVP, #749) ──────────────
+
         modelBuilder.Entity<OrderWithdrawalRequest>(entity =>
         {
             entity.HasKey(w => w.Id);
@@ -554,7 +554,7 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
-        // ── CustomerAddress ──────────────────────────────────────────────────
+
         modelBuilder.Entity<CustomerAddress>(entity =>
         {
             entity.HasKey(a => a.Id);
@@ -583,16 +583,16 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(a => a.CustomerId);
 
-            // only one default address per customer
+
             entity.HasIndex(a => new { a.CustomerId, a.IsDefault })
                 .IsUnique()
                 .HasFilter("\"IsDefault\" = true");
         });
 
-        // EcommerceOrder.CustomerId is nullable — guest orders never carry a customer.
-        // StoreId is required (convention: non-nullable Guid) — orders are only created
-        // through checkout against a subdomain-resolved active store; see the
-        // MakeEcommerceOrderStoreIdRequired migration.
+
+
+
+
         modelBuilder.Entity<EcommerceOrder>(entity =>
         {
             entity.HasIndex(o => o.CustomerId);
@@ -604,9 +604,9 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.SetNull);
         });
 
-        // EcommerceCart.CustomerId is nullable — guest carts never carry a customer.
-        // StoreId is required (convention: non-nullable Guid) — carts are always
-        // created store-scoped; see MakeEcommerceCartStoreIdRequired migration.
+
+
+
         modelBuilder.Entity<EcommerceCart>(entity =>
         {
             entity.HasIndex(c => c.CustomerId);
@@ -618,7 +618,7 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.SetNull);
         });
 
-        // ── Sale ─────────────────────────────────────────────────────────────
+
         modelBuilder.Entity<Sale>(entity =>
         {
             entity.HasKey(s => s.Id);
@@ -634,9 +634,9 @@ public class PosDbContext : DbContext
                 .IsUnique()
                 .HasDatabaseName(Sale.ExternalIdUniqueIndexName);
 
-            // One sale per e-commerce order (Security P2-1, #746): concurrent "paid"
-            // transitions for the same order cannot both create a sale. POS sales
-            // have no OrderId, hence the filter.
+
+
+
             entity.HasIndex(s => s.OrderId)
                 .IsUnique()
                 .HasFilter("\"OrderId\" IS NOT NULL")
@@ -649,8 +649,8 @@ public class PosDbContext : DbContext
             entity.HasIndex(s => new { s.StoreId, s.ReceiptNumber })
                 .IsUnique();
 
-            // POS customer picker: null = Consumidor Final. Deleting a customer keeps
-            // the sale (FK set null); the name/document snapshot stays on the row.
+
+
             entity.Property(s => s.CustomerName).HasMaxLength(StoreCustomer.FullNameMaxLength);
             entity.Property(s => s.CustomerDocument).HasMaxLength(StoreCustomer.DocumentMaxLength);
             entity.HasIndex(s => new { s.CustomerId, s.CreatedAt });
@@ -685,13 +685,13 @@ public class PosDbContext : DbContext
             entity.Property(s => s.CreatedAt)
                 .IsRequired();
 
-            // Sale → User (many-to-one via CashierId)
+
             entity.HasOne(s => s.Cashier)
                 .WithMany()
                 .HasForeignKey(s => s.CashierId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // Sale → SaleItems (one-to-many, cascade delete)
+
             entity.HasMany(s => s.Items)
                 .WithOne(si => si.Sale)
                 .HasForeignKey(si => si.SaleId)
@@ -699,7 +699,7 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // ── SaleItem ─────────────────────────────────────────────────────────
+
         modelBuilder.Entity<SaleItem>(entity =>
         {
             entity.HasKey(si => si.Id);
@@ -718,9 +718,9 @@ public class PosDbContext : DbContext
             entity.Property(si => si.Quantity)
                 .HasColumnType("decimal(18,3)");
 
-            // Snapshot of product.TaxRate: same scale-4 contract so a sale line
-            // never re-rounds the rate its product stores (decimal(18,4), see the
-            // Product mapping above).
+
+
+
             entity.Property(si => si.TaxRate)
                 .HasColumnType("decimal(18,4)");
 
@@ -808,10 +808,10 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(o => o.StoreId);
 
-            // OrderToken is a per-order random GUID (hex) used as the anonymous
-            // lookup key for payment-preference requests. Unique index so lookups
-            // don't seq scan; PostgreSQL unique indexes allow multiple NULLs, so
-            // legacy orders without a token are unaffected.
+
+
+
+
             entity.HasIndex(o => o.OrderToken)
                 .IsUnique();
 
@@ -847,14 +847,14 @@ public class PosDbContext : DbContext
             entity.Property(o => o.FulfillmentMethod)
                 .HasConversion<int>();
 
-            // Stored as the enum name (same convention as Sale.PaymentMethod,
-            // SalePaymentMethodEnum migration). The entity always carries an
-            // explicit value (Card unless the checkout chose Cash), so EF sends
-            // it on every INSERT; the migration adds the column with a
-            // 'Card' default purely to backfill legacy rows. Deliberately no
-            // HasDefaultValue here: the enum's CLR default is Cash, and a model
-            // default would make EF treat an explicitly-Cash order as "unset"
-            // and fall back to the database default (Card).
+
+
+
+
+
+
+
+
             entity.Property(o => o.PaymentMethod)
                 .HasConversion<string>()
                 .HasMaxLength(20)
@@ -866,7 +866,7 @@ public class PosDbContext : DbContext
             entity.Property(o => o.PaymentStatus)
                 .HasConversion<int>();
 
-            // Shared needs-attention flag (#759/#749/#758).
+
             entity.Property(o => o.AttentionReason)
                 .HasConversion<int>()
                 .HasDefaultValue(OrderAttentionReason.None)
@@ -882,14 +882,14 @@ public class PosDbContext : DbContext
                 "CK_EcommerceOrders_AttentionResolvedAfterRaised",
                 "\"AttentionResolvedAt\" IS NULL OR \"AttentionResolvedAt\" >= \"AttentionRaisedAt\""));
 
-            // Needs-attention filter (#758). Created CONCURRENTLY by the
-            // AddAttentionAndRestoreIndexes migration (raw SQL).
+
+
             entity.HasIndex(o => new { o.StoreId, o.AttentionReason })
                 .HasDatabaseName("IX_EcommerceOrders_StoreId_AttentionReason")
                 .HasFilter("\"AttentionReason\" <> 0");
 
-            // #748 reconcile candidate scan. Created CONCURRENTLY by
-            // AddPendingCardReconcileIndex (raw SQL). Expand-only.
+
+
             entity.HasIndex(o => new { o.StoreId, o.CreatedAt })
                 .HasDatabaseName("IX_EcommerceOrders_StoreId_CreatedAt_PendingCard")
                 .HasFilter("\"Status\" = 1 AND \"PaymentMethod\" = 'Card'");
@@ -925,12 +925,12 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // #783: append-only attention audit. UPDATE/DELETE are rejected by the
-        // trg_OrderAttentionHistory_append_only trigger (AddOrderAttentionHistory migration),
-        // which also checks StoreId matches the order's store on INSERT. Orders are never
-        // hard-deleted, so the order FK is RESTRICT: deleting an order with history fails
-        // loudly instead of a cascade the trigger would reject anyway. ResolvedBy has no FK on
-        // purpose: an audit value must survive a user delete, and SET NULL would be an UPDATE.
+
+
+
+
+
+
         modelBuilder.Entity<OrderAttentionHistory>(entity =>
         {
             entity.ToTable("OrderAttentionHistory", t =>
@@ -958,9 +958,9 @@ public class PosDbContext : DbContext
                 .HasDatabaseName("IX_OrderAttentionHistory_OrderId_CreatedAt");
         });
 
-        // #1004: append-only published document snapshots + click-wrap evidence.
-        // Mutating ops rejected by DB triggers. Store FK is Restrict (no cascade).
-        // Excluded from the 90-day operational purge (#1003); see OperationalPurgeExclusions.
+
+
+
         modelBuilder.Entity<MerchantAgreementDocument>(entity =>
         {
             entity.ToTable("MerchantAgreementDocuments", t =>
@@ -983,7 +983,7 @@ public class PosDbContext : DbContext
             entity.HasIndex(d => new { d.DocumentType, d.Version, d.Locale })
                 .IsUnique()
                 .HasDatabaseName("UQ_MerchantAgreementDocuments_Type_Version_Locale");
-            // Data #1009 S1: alternate key so acceptances FK to the exact published snapshot.
+
             entity.HasAlternateKey(d => new { d.DocumentType, d.Version, d.Locale, d.Sha256 })
                 .HasName("UQ_MerchantAgreementDocuments_Type_Version_Locale_Sha256");
         });
@@ -1013,14 +1013,14 @@ public class PosDbContext : DbContext
             entity.Property(a => a.IpAddress).HasMaxLength(MerchantAgreementAcceptance.IpAddressMaxLength);
             entity.Property(a => a.UserAgent).HasMaxLength(MerchantAgreementAcceptance.UserAgentMaxLength);
 
-            // Legal review of #1009: acceptance evidence must not vanish with the store.
+
             entity.HasOne<Store>()
                 .WithMany()
                 .HasForeignKey(a => a.StoreId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            // Data #1009 S1: acceptance may only reference a published document snapshot.
-            // Anonymous property names align DocumentVersion/DocumentSha256 with Version/Sha256.
+
+
             entity.HasOne<MerchantAgreementDocument>()
                 .WithMany()
                 .HasForeignKey(a => new
@@ -1042,7 +1042,7 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(a => new { a.StoreId, a.DocumentType, a.AcceptedAtUtc })
                 .HasDatabaseName("IX_MerchantAgreementAcceptances_StoreId_DocumentType_AcceptedAtUtc");
-            // Data #1009 N1: dropped 2-column StoreId+DocumentType — prefix of the 3-column index above.
+
         });
 
         modelBuilder.Entity<EcommerceOrderItem>(entity =>
@@ -1067,9 +1067,9 @@ public class PosDbContext : DbContext
             entity.Property(i => i.Quantity)
                 .HasColumnType("decimal(18,3)");
 
-            // #749: per-line restored ledger for PartialRefund picks + full restores.
-            // ValueGeneratedNever so EF persists MarkFullyRestored / TryRecordRestoredQuantity
-            // updates (HasDefaultValue alone marks ValueGeneratedOnAdd and can skip UPDATEs).
+
+
+
             entity.Property(i => i.QuantityRestored)
                 .HasColumnType("decimal(18,3)")
                 .HasDefaultValue(0m)
@@ -1094,8 +1094,8 @@ public class PosDbContext : DbContext
 
             entity.HasKey(t => t.Id);
 
-            // #1036 S4: denormalized StoreId (ITenantScoped + HasQueryFilter). FK Restrict
-            // so a store delete fails loudly while orders/payments still reference it.
+
+
             entity.HasIndex(t => t.StoreId)
                 .HasDatabaseName("IX_PaymentTransactions_StoreId");
             entity.HasIndex(t => new { t.StoreId, t.EcommerceOrderId })
@@ -1119,11 +1119,11 @@ public class PosDbContext : DbContext
             entity.Property(t => t.Status)
                 .HasConversion<int>();
 
-            // #759/#782: one row per MercadoPago payment id. The global partial unique index
-            // on (Provider, ProviderPaymentId) is intentionally NOT modelled here: it is
-            // built CONCURRENTLY by AddProviderPaymentIdUniqueIndex (and by the
-            // backfill-payment-ids job after the duplicate check). See
-            // PaymentTransaction.ProviderPaymentIdUniqueIndexName.
+
+
+
+
+
             entity.Property(t => t.ProviderPaymentId);
             entity.Property(t => t.ProviderStatus);
 
@@ -1178,7 +1178,7 @@ public class PosDbContext : DbContext
             entity.Property(s => s.GrossIncomeNumber)
                 .HasMaxLength(50);
 
-            // #974 receptor billing profile (task-974-receptor-doc-required).
+
             entity.Property(s => s.ReceptorConditionKey)
                 .HasMaxLength(30);
 
@@ -1198,7 +1198,7 @@ public class PosDbContext : DbContext
             entity.Property(s => s.IsActive)
                 .HasDefaultValue(true);
 
-            // #1003a: legal hold SoT for purge gate (design-1003 Medium #2)
+
             entity.Property(s => s.LegalHold)
                 .HasDefaultValue(false);
             entity.Property(s => s.LegalHoldReasonCode)
@@ -1220,7 +1220,7 @@ public class PosDbContext : DbContext
                 .IsRequired();
         });
 
-        // ── StoreProduct ──────────────────────────────────────────────────────
+
         modelBuilder.Entity<StoreProduct>(entity =>
         {
             entity.HasKey(sp => sp.Id);
@@ -1247,7 +1247,7 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // ── StoreInventory ────────────────────────────────────────────────────
+
         modelBuilder.Entity<StoreInventory>(entity =>
         {
             entity.HasKey(si => si.Id);
@@ -1281,7 +1281,7 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // ── StoreSettings ────────────────────────────────────────────────────
+
         modelBuilder.Entity<StoreCustomer>(entity =>
         {
             entity.HasKey(x => x.Id);
@@ -1302,8 +1302,8 @@ public class PosDbContext : DbContext
             entity.Property(x => x.RequireIndependentApprover)
                 .IsRequired();
 
-            // Commerce capability toggle (spec store-commerce-capabilities-140):
-            // NOT NULL with a true default so pre-toggle rows keep delivery on.
+
+
             entity.Property(x => x.DeliveryEnabled)
                 .IsRequired()
                 .HasDefaultValue(true);
@@ -1318,14 +1318,14 @@ public class PosDbContext : DbContext
                 .IsRequired(false)
                 .HasMaxLength(64);
 
-            // Optimistic concurrency via the PostgreSQL `xmin` system column (the same
-            // pattern as EcommerceCart/CashShift, issue #211): the database bumps the token
-            // on every row write, so a stale token makes the guarded UPDATE match 0 rows and
-            // EF raises DbUpdateConcurrencyException -> Error.Conflict in StoreSettingsService.
+
+
+
+
             entity.Property(x => x.Version)
                 .IsRowVersion();
 
-            // MercadoPago per-store credentials (all nullable until a Manager configures them).
+
             entity.Property(x => x.MercadoPagoEnabled)
                 .IsRequired(false);
 
@@ -1353,8 +1353,8 @@ public class PosDbContext : DbContext
                 .IsRequired(false)
                 .HasMaxLength(100);
 
-            // #1054: unique among linked stores. Unlinked rows keep NULL (excluded). Built
-            // CONCURRENTLY in AddUniqueMercadoPagoUserIdIndex; filter matches that SQL.
+
+
             entity.HasIndex(x => x.MercadoPagoUserId)
                 .IsUnique()
                 .HasDatabaseName(global::ArggonStores.Domain.Entities.StoreSettings.MercadoPagoUserIdUniqueIndexName)
@@ -1384,7 +1384,7 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // ── StoreProductPrice ────────────────────────────────────────────────
+
         modelBuilder.Entity<StoreProductPrice>(entity =>
         {
             entity.HasKey(sp => sp.Id);
@@ -1411,7 +1411,7 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // ── ProductPriceHistory ──────────────────────────────────────────────
+
         modelBuilder.Entity<ProductPriceHistory>(entity =>
         {
             entity.HasKey(pph => pph.Id);
@@ -1446,7 +1446,7 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.SetNull);
         });
 
-        // ── CashShift ────────────────────────────────────────────────────────
+
         modelBuilder.Entity<CashShift>(entity =>
         {
             entity.HasKey(cs => cs.Id);
@@ -1503,7 +1503,7 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        // ── CashTransaction ──────────────────────────────────────────────────
+
         modelBuilder.Entity<CashTransaction>(entity =>
         {
             entity.HasKey(ct => ct.Id);
@@ -1524,7 +1524,7 @@ public class PosDbContext : DbContext
             entity.HasIndex(ct => new { ct.ReferenceType, ct.ReferenceId });
         });
 
-        // ── WebhookEvent ─────────────────────────────────────────────────────
+
         modelBuilder.Entity<WebhookEvent>(entity =>
         {
             entity.ToTable("WebhookEvents");
@@ -1539,7 +1539,7 @@ public class PosDbContext : DbContext
                 .IsRequired()
                 .HasMaxLength(200);
 
-            // unlimited text (no max length) — raw provider payload
+
             entity.Property(we => we.RawPayload)
                 .IsRequired();
 
@@ -1549,32 +1549,32 @@ public class PosDbContext : DbContext
             entity.Property(we => we.LastError)
                 .IsRequired(false);
 
-            // In-memory lease bookkeeping for the conditional SaveOutcomeAsync (#759).
+
             entity.Ignore(we => we.ClaimedLeaseUntil);
             entity.Ignore(we => we.ProviderStateChanged);
 
             entity.Property(we => we.LastProviderState)
                 .HasMaxLength(200);
 
-            // insert-first dedup gate (design D4): per-store uniqueness so the same
-            // provider reference for two different stores never collides
+
+
             entity.HasIndex(we => new { we.Provider, we.StoreId, we.ProviderReference })
                 .IsUnique();
 
-            // #973 PD2 / Data: platform subscription inbox rows use StoreId NULL; partial
-            // unique dedupes them. Built CONCURRENTLY in AddWebhookEventsPlatformProviderReferenceUnique.
+
+
             entity.HasIndex(we => new { we.Provider, we.ProviderReference })
                 .IsUnique()
                 .HasFilter("\"StoreId\" IS NULL")
                 .HasDatabaseName("UQ_WebhookEvents_Provider_ProviderReference_PlatformNullStore");
 
-            // partial index for the claim query — only Pending rows carry a retry deadline,
-            // scoped per store to match the store-centric dedup semantics
+
+
             entity.HasIndex(we => new { we.StoreId, we.NextRetryAt })
                 .HasFilter("\"Status\" = 0");
         });
 
-        // ── Subscription billing (#973 Slice 1) ───────────────────────────────
+
         modelBuilder.ApplyConfiguration(new SubscriptionPlanConfiguration());
         modelBuilder.ApplyConfiguration(new StoreSubscriptionConfiguration());
         modelBuilder.ApplyConfiguration(new StoreSubscriptionEventConfiguration());
@@ -1591,7 +1591,7 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new PlatformSubscriptionInvoiceAttemptConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformSubscriptionCreditNoteAttemptConfiguration());
 
-        // ── Retention / #1003a operational purge ─────────────────────────────
+
         modelBuilder.ApplyConfiguration(new StoreOperationalPurgeStateConfiguration());
         modelBuilder.ApplyConfiguration(new FiscalArchiveBillingChargeConfiguration());
         modelBuilder.ApplyConfiguration(new FiscalArchiveBillingEventConfiguration());
@@ -1605,10 +1605,10 @@ public class PosDbContext : DbContext
         ApplyTenantQueryFilters(modelBuilder);
     }
 
-    /// <summary>
-    /// ADR-0008 / #1006 S2: global filter on every <see cref="ITenantScoped"/> entity.
-    /// Platform (or design-time null tenant) bypasses; unset runtime tenant throws on query.
-    /// </summary>
+
+
+
+
     private void ApplyTenantQueryFilters(ModelBuilder modelBuilder)
     {
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())

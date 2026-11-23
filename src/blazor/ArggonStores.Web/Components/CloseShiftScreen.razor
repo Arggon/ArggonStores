@@ -22,13 +22,13 @@
 
 @if (isVisible)
 {
-    @* While visible this takeover blocks the POS behind it, so it follows the
-       ARIA APG dialog pattern: role=dialog + aria-modal named by the heading,
-       focus moved in on open and returned to the trigger on close, Tab cycled
-       inside, background scroll locked — via the shared js/modalDialog.js
-       protocol driven from OnAfterRenderAsync (task-adopt-modal-dialog-in-
-       remaining-overlays). The surface only exists while visible, so the
-       attributes render unconditionally. *@
+    
+
+
+
+
+
+
     <div class="fixed inset-0 z-50 bg-surface overflow-auto" @onkeydown="HandleKeyDown"
          @ref="_surfaceRef" role="dialog" aria-modal="true" aria-labelledby="@titleId" tabindex="-1">
         <div class="max-w-2xl mx-auto p-4 md:p-6">
@@ -177,20 +177,20 @@
     private ElementReference declaredBalanceInputRef;
     private readonly PendingFocus focusDeclaredBalance = new();
 
-    // Names the dialog: the visible heading is the title of this surface
-    // (same convention as StorefrontWeightModal's titleId).
+    
+    
     private readonly string titleId = $"close-shift-title-{Guid.NewGuid():N}";
 
-    // Dialog semantics (task-adopt-modal-dialog-in-remaining-overlays): the
-    // shared js/modalDialog.js module is imported lazily on the first visible
-    // render and the activate/deactivate protocol is driven from
-    // OnAfterRenderAsync — activateDialog moves focus into the screen and
-    // remembers the trigger as the focus-return target, deactivateDialog
-    // releases the trap/scroll lock and returns focus when the screen closes.
-    // No dotNetRef is passed: Escape keeps its single registry binding from
-    // OnInitializedAsync (spec keyboard-navigation-060) — no duplicate
-    // document-level key listener. The declared-balance input focus below still
-    // wins after activation, like a hosted form's primary input.
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
     private ElementReference _surfaceRef;
     private IJSObjectReference? _dialogInterop;
     private bool _dialogActivated;
@@ -198,11 +198,11 @@
 
     protected override async Task OnInitializedAsync()
     {
-        // Escape-close goes through the keyboard shortcut registry (spec
-        // keybinding-registry-059) instead of an inline @onkeydown: the screen
-        // closes no matter where focus rests, and priority 100 matches the
-        // other open surfaces. Enter-to-confirm stays a local handler — it is
-        // input-context behavior, not a global shortcut.
+        
+        
+        
+        
+        
         _escapeHandle = await KeyboardShortcutService.RegisterAsync(
             new KeyBinding("Escape"),
             _ =>
@@ -224,7 +224,7 @@
         }
         catch
         {
-            // Zone resolution failure: Format falls back to the service default (UTC).
+            
         }
     }
 
@@ -242,8 +242,8 @@
     {
         isVisible = true;
         declaredBalance = 0;
-        // Canonical DOM text: a boxed decimal binding would render a fraction as "10,5"
-        // under a comma-decimal locale, which the browser sanitizes to an empty value.
+        
+        
         declaredBalanceInput = Formatting.FormatNumberInput(0m);
         declaredBalanceError = null;
         isLoading = true;
@@ -283,9 +283,9 @@
         await focusDeclaredBalance.RunAsync(declaredBalanceInputRef);
     }
 
-    // Keep the modal protocol in step with isVisible: activation happens after
-    // the open render so activateDialog sees the visible surface; idempotent by
-    // _dialogActivated, so re-renders while visible never re-focus it.
+    
+    
+    
     private async Task SyncDialogSemanticsAsync()
     {
         if (_disposed)
@@ -303,7 +303,7 @@
             _dialogInterop ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
             if (_disposed)
             {
-                return; // import resolved after unmount — do not activate
+                return; 
             }
             await _dialogInterop.InvokeVoidAsync("activateDialog", _surfaceRef);
             _dialogActivated = true;
@@ -320,7 +320,7 @@
 
     private void HandleKeyDown(KeyboardEventArgs e)
     {
-        // Escape is owned by the keyboard shortcut registry; Enter confirms.
+        
         if (e.Key == "Enter" && !isLoading && currentShift != null)
         {
             _ = Submit();
@@ -337,13 +337,13 @@
         {
             try
             {
-                // Release the trap/scroll lock and return focus to the trigger
-                // before the screen's element reference goes away.
+                
+                
                 await _dialogInterop.InvokeVoidAsync("deactivateDialog", _surfaceRef);
             }
             catch (JSDisconnectedException)
             {
-                // Runtime already gone — nothing to release.
+                
             }
             _dialogActivated = false;
         }
@@ -355,7 +355,7 @@
             }
             catch (JSDisconnectedException)
             {
-                // Runtime already gone — nothing to release.
+                
             }
             _dialogInterop = null;
         }
@@ -380,8 +380,8 @@
         declaredBalanceInput = e.Value?.ToString() ?? "";
         declaredBalanceError = null;
 
-        // Invariant parse of the number input's DOM value: a culture-sensitive parse reads
-        // "10.5" as 105 under a comma-decimal locale (bug-decimal-culture-bind-trap-money-inputs).
+        
+        
         if (Formatting.TryParseNumberInput(declaredBalanceInput, out var parsed))
         {
             declaredBalance = parsed;

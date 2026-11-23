@@ -21,8 +21,8 @@ public class KeyboardShortcutServiceTest
         _module
             .Setup(m => m.InvokeAsync<IJSVoidResult>(It.IsAny<string>(), It.IsAny<object?[]?>()))
             .Returns(defaultResult);
-        // Records the startListening arguments (the listener scope travels as
-        // the second argument) for the scope tests below.
+
+
         _module
             .Setup(m => m.InvokeAsync<IJSVoidResult>("startListening", It.IsAny<object?[]?>()))
             .Callback<string, object?[]?>((_, args) =>
@@ -94,9 +94,9 @@ public class KeyboardShortcutServiceTest
         Assert.Empty(_startListeningArgs);
     }
 
-    // POS -> manager transition where the incoming layout's start runs before
-    // the outgoing layout's dispose: the listener must be re-scoped (not left
-    // running the POS scope, and never two listeners).
+
+
+
     [Fact]
     public async Task StartListeningAsync_DifferentScope_ReconfiguresListener()
     {
@@ -121,8 +121,8 @@ public class KeyboardShortcutServiceTest
         Assert.Single(_startListeningArgs);
     }
 
-    // The outgoing layout's dispose must not tear down the listener the
-    // incoming layout just re-scoped (manager -> POS interleave).
+
+
     [Fact]
     public async Task StopListeningAsync_ScopeNoLongerOwner_DoesNotStop()
     {

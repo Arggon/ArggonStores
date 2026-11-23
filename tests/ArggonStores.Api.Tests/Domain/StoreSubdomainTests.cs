@@ -2,7 +2,7 @@ using ArggonStores.Shared.Store;
 
 namespace ArggonStores.Tests.Domain;
 
-/// <summary>#766: store subdomain rule (3-63 chars, single hyphens, reserved names).</summary>
+
 public class StoreSubdomainTests
 {
     private static readonly string Max63 = new string('a', 62) + "b";
@@ -100,8 +100,8 @@ public class StoreSubdomainTests
         Assert.Equal("Ese subdominio está reservado. Elegí otro.", StoreSubdomain.ReservedMessage);
     }
 
-    // The read-only report (scripts/sql/766-noncompliant-subdomains.sql) inlines the reserved
-    // list; keep it in sync and SELECT-only.
+
+
     [Fact]
     public void NoncompliantReport_MatchesReservedList_AndIsReadOnly()
     {

@@ -2,12 +2,12 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Common;
 
-/// <summary>
-/// Guards the template-database plumbing: the run's template must build and migrate once, and
-/// a fixture-created class database must exist next to it. If the template were silently
-/// unusable, this test would fail instead of the suite quietly degrading to per-class
-/// migrations (the fixture's own fallback remains for clone-time surprises).
-/// </summary>
+
+
+
+
+
+
 public sealed class MigratedTemplateDatabaseTests
     : IClassFixture<PostgreSqlDatabaseFixture<MigratedTemplateDatabaseTests>>
 {

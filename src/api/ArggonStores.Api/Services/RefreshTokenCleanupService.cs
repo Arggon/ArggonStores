@@ -25,12 +25,12 @@ public class RefreshTokenCleanupService : BackgroundService
         _logger = logger;
         _initialDelay = initialDelay ?? DefaultInitialDelay;
         _period = period ?? DefaultPeriod;
-        // The clock drives both the initial delay and the periodic schedule.
-        // TimeProvider.System (identical production behavior) by default; the DI
-        // registration resolves the app's registered clock, so tests can drive
-        // the schedule deterministically with a FakeTimeProvider
-        // (task-remaining-timing-apitests: injectable time instead of
-        // wall-clock waits).
+
+
+
+
+
+
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 

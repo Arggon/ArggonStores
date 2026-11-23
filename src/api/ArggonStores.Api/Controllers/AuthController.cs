@@ -62,10 +62,10 @@ public class AuthController : ControllerBase
         }
     }
 
-    // Billed against SessionRefreshPolicy, not the Login credential budget: POS hard
-    // loads exchange their stored refresh token here, so sharing the login window let
-    // ordinary navigation lock the staff out of signing in
-    // (bug-storefront-session-budgets-lockout).
+
+
+
+
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.SessionRefresh)]
     [HttpPost("refresh")]
@@ -75,23 +75,23 @@ public class AuthController : ControllerBase
         if (result == null)
             return Unauthorized(new { error = "Invalid refresh token" });
 
-        // staff tokens always carry a UserId; customer tokens (group 2/3) have none
-        // and are rejected here until the customer refresh endpoint exists
+
+
         var user = result.Token.UserId is { } userId
             ? await _userRepository.GetByIdAsync(userId)
             : null;
         if (user == null || !user.IsActive)
             return Unauthorized();
 
-        // #928: a deactivated store's staff can't renew their session. The rotated
-        // token's whole family is revoked so the client can't retry with it.
+
+
         if (user.StoreId is { } storeId && !await _storeActivityChecker.IsActiveAsync(storeId, HttpContext.RequestAborted))
         {
             await _refreshTokenService.RevokeFamilyAsync(result.RawToken, HttpContext.RequestAborted);
             return Unauthorized();
         }
 
-        // #973 Slice 2: cashiers cannot renew when CanStaffCashierLogin is false.
+
         if (user.Role == Domain.Enums.UserRole.Cashier && user.StoreId is { } cashierStoreId)
         {
             try

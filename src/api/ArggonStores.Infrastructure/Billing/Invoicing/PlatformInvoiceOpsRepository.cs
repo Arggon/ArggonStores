@@ -7,18 +7,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Infrastructure.Billing.Invoicing;
 
-/// <summary>
-/// PostgreSQL <see cref="IPlatformInvoiceOpsRepository"/> for the #1266 parked-hook ops surface
-/// (<c>task-1266-needsreceptor-out-of-window-ops</c>).
-/// <para>
-/// Reads are cross-tenant admin reads and fail closed unless the caller opened
-/// <c>RunAsPlatform</c> (same rule as <see cref="PlatformSubscriptionInvoiceOutbox"/> claim/SLA
-/// queries). Writes are single conditional UPDATEs on <c>SubscriptionInvoiceHooks</c> only: they
-/// never touch <c>PlatformSubscriptionInvoices</c> or any fiscal snapshot column, and the
-/// compare-and-swap includes the park code that was read so a concurrent re-park is not resolved
-/// on stale data.
-/// </para>
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
+
 public sealed class PlatformInvoiceOpsRepository : IPlatformInvoiceOpsRepository
 {
     private readonly PosDbContext _db;
@@ -148,8 +148,8 @@ public sealed class PlatformInvoiceOpsRepository : IPlatformInvoiceOpsRepository
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedErrorCode);
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
 
-        // CAS: Id + StoreId + Status=NeedsReceptor + the park code read before the transaction.
-        // 0 rows leaves the row untouched (concurrent receptor promotion/re-park/lost race).
+
+
         var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
             $"""
             UPDATE "SubscriptionInvoiceHooks"
@@ -177,8 +177,8 @@ public sealed class PlatformInvoiceOpsRepository : IPlatformInvoiceOpsRepository
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedErrorCode);
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
 
-        // LastErrorCode keeps the original park code for traceability; the human reason lives in
-        // the insert-only PlatformAudits row (same transaction) and no fiscal column is written.
+
+
         var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
             $"""
             UPDATE "SubscriptionInvoiceHooks"

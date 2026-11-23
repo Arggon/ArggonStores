@@ -18,14 +18,14 @@ public partial class InventoryDescriptionModal : ComponentBase
     private ElementReference descModalInputRef;
     private readonly PendingFocus focusDescInput = new();
 
-    // Names the dialog: the visible heading is the title of this surface
-    // (same convention as StorefrontWeightModal's titleId).
+
+
     private readonly string titleId = $"inventory-description-title-{Guid.NewGuid():N}";
-    /// <summary>Remaining characters at which the polite live region starts announcing.</summary>
+
     internal const int NearLimitThreshold = 50;
 
-    // #854 review: announce only when crossing into "near" or "at" the limit; the text is the
-    // same for every keystroke inside a band, so assistive tech speaks it once per band.
+
+
     private string LimitStatus =>
         DescriptionDraft.Length >= ProductValidator.DescriptionMaxLength
             ? $"Llegaste al límite de {ProductValidator.DescriptionMaxLength} caracteres."

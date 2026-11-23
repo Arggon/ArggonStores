@@ -31,7 +31,7 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-    /// <inheritdoc />
+
     public bool IsPublished => _options.Published;
 
     public async Task<MerchantAgreementCurrentVersionsDto> GetCurrentVersionsAsync(
@@ -49,9 +49,9 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
             TermsSha256 = terms.Sha256,
             DpaSha256 = dpa.Sha256,
             CheckboxLabelVersion = _options.CheckboxLabelVersion,
-            // Release gate (task-release-merchant-agreement-draft-gate): lets Create Store show
-            // the closed notice up front instead of failing on submit. Driven by
-            // MerchantAgreement:Published, the same switch that gates acceptances.
+
+
+
             SelfSignupOpen = IsPublished,
             TermsDocumentPath = loc == MerchantAgreementDocument.LocaleEn
                 ? "docs/en/legal/merchant-agreement.md"
@@ -86,7 +86,7 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         if (doc is null)
             return null;
 
-        // Fail closed: acceptance evidence must still match the published snapshot bytes.
+
         if (!string.Equals(doc.Sha256, acceptance.DocumentSha256, StringComparison.Ordinal))
             return null;
 
@@ -115,9 +115,9 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         string? userAgent,
         CancellationToken cancellationToken = default)
     {
-        // Release gate (Legal M1 on #1299): while MerchantAgreement:Published is off (the
-        // default) the Terms/DPA are drafts, so nobody may accept them. Checked first, before any
-        // read or write: a closed gate never writes a MerchantAgreementAcceptances row.
+
+
+
         if (!IsPublished)
         {
             return Error.Validation(
@@ -144,7 +144,7 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         }
 
         var latest = await _repository.GetLatestByStoreAsync(storeId, cancellationToken);
-        // Server clock only — never trust a client-supplied timestamp.
+
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var inserted = 0;
 
@@ -182,8 +182,8 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         string? userAgent,
         CancellationToken cancellationToken = default)
     {
-        // Defense in depth: RegisterAsync already refuses while the gate is closed, so this
-        // only throws if a future caller skips that check. Fail closed, never record a draft.
+
+
         if (!IsPublished)
         {
             throw new InvalidOperationException(

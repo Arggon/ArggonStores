@@ -1,20 +1,20 @@
 namespace ArggonStores.Web.Helpers;
 
-/// <summary>
-/// Maps backend order and payment status strings to Spanish display labels.
-/// All status labels shown to users MUST go through this helper — do not
-/// render raw <c>Status</c>/<c>PaymentStatus</c> values inline. Unknown or
-/// future status values fall back to the raw string so new enum values
-/// never render blank or throw.
-/// </summary>
+
+
+
+
+
+
+
 public static class OrderStatusDisplay
 {
-    /// <summary>
-    /// Returns the Spanish label for an <c>EcommerceOrderStatus</c> value
-    /// (e.g. "PendingPayment" → "Pendiente de pago"). Comparison is
-    /// case-insensitive; unknown or null values fall back to the raw string
-    /// (empty string for null).
-    /// </summary>
+
+
+
+
+
+
     public static string GetOrderStatusLabel(string? status)
     {
         return status?.Trim().ToLowerInvariant() switch
@@ -30,11 +30,11 @@ public static class OrderStatusDisplay
         };
     }
 
-    /// <summary>
-    /// Returns the badge CSS classes for a <c>PaymentStatus</c> value,
-    /// mirroring <see cref="GetPaymentStatusLabel"/> (unknown values fall back
-    /// to a neutral surface style so new enum values never render unstyled).
-    /// </summary>
+
+
+
+
+
     public static string GetPaymentStatusBadgeClass(string? status)
     {
         return status?.Trim().ToLowerInvariant() switch
@@ -45,12 +45,12 @@ public static class OrderStatusDisplay
         };
     }
 
-    /// <summary>
-    /// Returns the Spanish label for a <c>PaymentStatus</c> value
-    /// (e.g. "Authorized" → "Autorizado"). Comparison is case-insensitive;
-    /// unknown or null values fall back to the raw string (empty string for
-    /// null).
-    /// </summary>
+
+
+
+
+
+
     public static string GetPaymentStatusLabel(string? status)
     {
         return status?.Trim().ToLowerInvariant() switch

@@ -4,17 +4,17 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// Sticky cart-aside column contract on lg (spec-customer-checkout-042 reveal
-/// scroll): the pinned column must be its own scroll container
-/// (<c>lg:max-h-[calc(100vh-3rem)]</c> + <c>lg:overflow-y-auto</c>). When the
-/// revealed checkout form makes the column taller than the viewport, the
-/// document can no longer move the form (the column is pinned by
-/// <c>lg:sticky</c>), so the reveal's <c>scrollIntoView</c> relies on this
-/// internal scroller. bUnit has no layout engine, so the assertion is the
-/// markup contract; the geometric behavior is covered by the 1280x620 visual
-/// smoke on the PR.
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
 public class StorefrontCartAsideStickyColumnTest : BunitContext
 {
     [Fact]

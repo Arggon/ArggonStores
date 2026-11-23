@@ -2,15 +2,15 @@ using ArggonStores.Web.Pages.Public;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Static legal/support pages (task-issue-53, issue #352): /privacy, /terms, /help
-/// and /contact. The pages render no services and no state, so basic render tests
-/// pin the h1 and key sections — enough to catch a page going empty or a route
-/// breaking, without over-specifying copy that Legal/business will replace.
-/// </summary>
+
+
+
+
+
+
 public class PublicSupportPagesTest : BunitContext
 {
-    // ── /privacy ──
+
 
     [Fact]
     public void Privacy_RendersTitleKeySectionsAndFrameworkNotice()
@@ -20,7 +20,7 @@ public class PublicSupportPagesTest : BunitContext
         Assert.Equal("Política de privacidad", cut.Find("h1").TextContent.Trim());
         Assert.Contains("Datos que recopilamos", cut.Markup);
         Assert.Contains("Conservación y derechos", cut.Markup);
-        // Framework copy is explicitly signaled until Legal reviews it.
+
         Assert.Contains("sujeto a revisión legal", cut.Markup);
     }
 
@@ -33,7 +33,7 @@ public class PublicSupportPagesTest : BunitContext
         Assert.NotEmpty(cut.FindAll("a[href=\"/contact\"]"));
     }
 
-    // ── /terms ──
+
 
     [Fact]
     public void Terms_RendersTitleKeySectionsAndFrameworkNotice()
@@ -55,7 +55,7 @@ public class PublicSupportPagesTest : BunitContext
         Assert.NotEmpty(cut.FindAll("a[href=\"/help\"]"));
     }
 
-    // ── /help ──
+
 
     [Fact]
     public void Help_RendersTitleAndAllSupportTopics()
@@ -64,20 +64,20 @@ public class PublicSupportPagesTest : BunitContext
 
         Assert.Equal("Centro de ayuda", cut.Find("h1").TextContent.Trim());
 
-        // The four grocery-domain topics the page must cover.
+
         Assert.Contains("Pedidos", cut.Markup);
         Assert.Contains("Pagos", cut.Markup);
         Assert.Contains("Envíos y retiros", cut.Markup);
         Assert.Contains("Devoluciones", cut.Markup);
 
-        // One representative question per topic, pinned via the accordion summaries.
+
         Assert.Contains("¿Cómo hago un pedido?", cut.Markup);
         Assert.Contains("¿Qué medios de pago aceptan?", cut.Markup);
         Assert.Contains("¿Qué opciones de entrega hay?", cut.Markup);
         Assert.Contains("¿Puedo devolver un producto?", cut.Markup);
 
-        // Buyer withdrawal (arrepentimiento): the help center explains the 10-day window,
-        // the claim-code channel and the exemptions (Disp. 954/2025 art. 3 / CCyC 1116).
+
+
         Assert.Contains("¿Me arrepentí de una compra online, qué puedo hacer?", cut.Markup);
         Assert.Contains("10 días corridos", cut.Markup);
         Assert.Contains("BOTÓN DE ARREPENTIMIENTO", cut.Markup);
@@ -89,15 +89,15 @@ public class PublicSupportPagesTest : BunitContext
     {
         var cut = Render<HelpCenter>();
 
-        // Fulfillment options and payment flow must match the actual checkout
-        // (Delivery/Pickup, Mercado Pago card processing).
+
+
         Assert.Contains("Retiro en tienda", cut.Markup);
         Assert.Contains("Mercado Pago", cut.Markup);
-        // Entry point to support when the FAQ is not enough.
+
         Assert.NotEmpty(cut.FindAll("a[href=\"/contact\"]"));
     }
 
-    // ── /contact ──
+
 
     [Fact]
     public void Contact_RendersTitleAndSupportChannels()
@@ -115,8 +115,8 @@ public class PublicSupportPagesTest : BunitContext
     [Fact]
     public void Contact_PublishesRealChannelHoursAndResponsibleArea()
     {
-        // Disp. 954/2025 art. 6: channel + hours + responsible area must be published
-        // (not placeholders). The WhatsApp/phone channel is intentionally not offered.
+
+
         var cut = Render<Contact>();
         var markup = cut.Markup;
 

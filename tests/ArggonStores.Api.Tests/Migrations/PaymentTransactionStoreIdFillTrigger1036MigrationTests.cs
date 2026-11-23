@@ -10,13 +10,13 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #1036 release bridge (task-1036-storeid-fill-trigger, Architect memo §1, release plan O3):
-/// <c>AddPaymentTransactionStoreIdFillTrigger1036</c> fills <c>PaymentTransactions."StoreId"</c>
-/// from the parent order only when it is NULL, never overrides a supplied value, fails closed on
-/// a missing parent or a parent without a store, applies before M27 and out of order after M28,
-/// re-runs idempotently, and its Down drops only the trigger and function.
-/// </summary>
+
+
+
+
+
+
+
 public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLifetime
 {
     private const string DatabaseName = "payment_transaction_storeid_fill_trigger_1036_tests";
@@ -86,8 +86,8 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         Assert.Equal("20261103180000_" + FillMigrationSuffix, ids[fill]);
     }
 
-    // Matrix 1: applied before M27 with the column absent; it creates the column, M27's
-    // ADD COLUMN IF NOT EXISTS no-ops and its backfill still fills the legacy row.
+
+
     [Fact]
     public async Task BeforeM27_CreatesColumn_ThenM27NoOpsTheAdd_AndBackfillsLegacyRows()
     {
@@ -122,7 +122,7 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
             Assert.Equal(StoreAId, await StoreIdOfAsync(connection, legacy));
             Assert.True(await ConstraintExistsAsync(connection, StoreIdNotNullCheck));
 
-            // Under M27's NOT VALID CHECK a master-shaped insert still passes.
+
             var underCheck = Guid.NewGuid();
             await InsertMasterShapedAsync(connection, underCheck, OrderAId);
             Assert.Equal(StoreAId, await StoreIdOfAsync(connection, underCheck));
@@ -136,15 +136,15 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         }
     }
 
-    // Matrix 2: a dev/CI database already at M28+ (column NOT NULL, CHECK dropped) applies it
-    // out of order.
+
+
     [Fact]
     public async Task OutOfOrder_OnDatabaseAlreadyPastM28_AppliesAndFills()
     {
         await using (var connection = await OpenAsync())
         {
-            // The forward-only drop (new tip) already removed the bridge; IF EXISTS keeps this
-            // simulation of a pre-drop database valid.
+
+
             await ExecAsync(connection, $"""
                 DROP TRIGGER IF EXISTS {TriggerName} ON "PaymentTransactions";
                 DROP FUNCTION IF EXISTS public.{FunctionName}();
@@ -178,11 +178,11 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         }
     }
 
-    // Matrix 3: fill only when NULL; a supplied value is never overridden (INSERT or UPDATE).
+
     [Fact]
     public async Task FillsOnlyWhenNull_AndNeverOverridesASuppliedValue()
     {
-        // Before M27 (no FKs yet): a mismatching supplied value survives untouched.
+
         await MigrateToAsync(W3TargetMigration);
         await MigrateToAsync(MigrationId(FillMigrationSuffix));
         var mismatched = Guid.NewGuid();
@@ -193,12 +193,12 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
             await ExecAsync(connection, $"""UPDATE "PaymentTransactions" SET "Status" = 1 WHERE "Id" = '{mismatched}'""");
             Assert.Equal(StoreBId, await StoreIdOfAsync(connection, mismatched));
 
-            // M27 fails closed on mismatches; clear the probe before migrating on.
+
             await ExecAsync(connection, $"""DELETE FROM "PaymentTransactions" WHERE "Id" = '{mismatched}'""");
         }
 
-        // W4 (M57) is the last migration at which the bridge still exists; the new forward-only
-        // drop at the tip removes it, so the fill behaviour is exercised up to this target.
+
+
         await MigrateToAsync(W4TargetMigration);
         await using (var connection = await OpenAsync())
         {
@@ -218,7 +218,7 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
             await InsertWithStoreIdAsync(connection, matching, OrderAId, StoreAId);
             Assert.Equal(StoreAId, await StoreIdOfAsync(connection, matching));
 
-            // Not overridden: the composite FK, not the trigger, rejects the mismatch.
+
             var insert = await Assert.ThrowsAsync<PostgresException>(
                 () => InsertWithStoreIdAsync(connection, Guid.NewGuid(), OrderAId, StoreBId));
             Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, insert.SqlState);
@@ -227,17 +227,17 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
                 """));
             Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, update.SqlState);
 
-            // An UPDATE that writes NULL is refilled from the parent before NOT NULL is checked.
+
             await ExecAsync(connection, $"""UPDATE "PaymentTransactions" SET "StoreId" = NULL WHERE "Id" = '{matching}'""");
             Assert.Equal(StoreAId, await StoreIdOfAsync(connection, matching));
         }
     }
 
-    // Matrix 4a: a missing parent raises (INSERT and UPDATE) before any FK check runs.
+
     [Fact]
     public async Task MissingParentOrder_Raises_OnInsertAndUpdate()
     {
-        // The bridge exists only up to W4 (M57); the new tip drop removes it.
+
         await MigrateToAsync(W4TargetMigration);
         await using (var connection = await OpenAsync())
         {
@@ -256,16 +256,16 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         }
     }
 
-    // Matrix 4b: a parent with no StoreId raises.
+
     [Fact]
     public async Task ParentOrderWithNullStoreId_Raises()
     {
-        // The bridge exists only up to W4 (M57); the new tip drop removes it.
+
         await MigrateToAsync(W4TargetMigration);
         await using var connection = await OpenAsync();
 
-        // EcommerceOrders."StoreId" is NOT NULL on every real schema; relax it only in this
-        // throwaway database to reach the trigger's second fail-closed branch.
+
+
         await ExecAsync(connection, $"""
             ALTER TABLE "EcommerceOrders" ALTER COLUMN "StoreId" DROP NOT NULL;
             UPDATE "EcommerceOrders" SET "StoreId" = NULL WHERE "Id" = '{OrderAId}';
@@ -278,7 +278,7 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         Assert.Equal(0L, await ScalarAsync<long>(connection, $"""SELECT count(*) FROM "PaymentTransactions" WHERE "Id" = '{id}'"""));
     }
 
-    // Matrix 5: re-running the Up with the trigger, function and column all present is clean.
+
     [Fact]
     public async Task Rerun_WithTriggerFunctionAndColumnPresent_IsIdempotent()
     {
@@ -286,9 +286,9 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         {
             await using (var connection = await OpenAsync())
             {
-                // The forward-only drop (new tip) is already applied; deleting the fill history
-                // re-applies the historical Up. Run 1 recreates the bridge; run 2 re-runs it with
-                // the trigger and function present, which is the idempotency this test guards.
+
+
+
                 await ExecAsync(connection, $"""
                     DELETE FROM "__EFMigrationsHistory" WHERE "MigrationId" = '{MigrationId(FillMigrationSuffix)}';
                     """);
@@ -315,9 +315,9 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         }
     }
 
-    // Prod shape (#1291): the migrator's function default ACL grants EXECUTE to the API login
-    // until M57, which only revokes on its 10 helpers. The fill function must still end up
-    // owner-only (no PUBLIC, no API login, no arggon_app entry).
+
+
+
     [Fact]
     public async Task FunctionAcl_IsOwnerOnly_EvenWithAMigratorDefaultAclGrantee()
     {
@@ -335,7 +335,7 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
                 DELETE FROM "__EFMigrationsHistory" WHERE "MigrationId" = '{MigrationId(FillMigrationSuffix)}';
                 CREATE FUNCTION public.fill1036_probe() RETURNS int LANGUAGE sql AS 'SELECT 1';
                 """);
-            // The default ACL is live: a plain new function gets the grantee.
+
             Assert.True(await ScalarAsync<bool>(connection, $"SELECT has_function_privilege('{api}', 'public.fill1036_probe()', 'EXECUTE')"));
             await ExecAsync(connection, "DROP FUNCTION public.fill1036_probe();");
 
@@ -350,7 +350,7 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
                 WHERE p.oid = 'public.{FunctionName}()'::regprocedure AND a.grantee <> p.proowner
                 """));
 
-            // Firing needs no EXECUTE: arggon_app's master-shaped insert is still filled.
+
             var filled = Guid.NewGuid();
             await ExecAsync(connection, "SET ROLE arggon_app;");
             await InsertMasterShapedAsync(connection, filled, OrderAId);
@@ -368,9 +368,9 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         }
     }
 
-    // Matrix 6: Down drops only the trigger and function; the column and its data remain.
-    // Also: a rollback that stops at this migration (M27 Down drops the column) keeps master
-    // writes working, and the full W4 Down to 20261103140000 still succeeds.
+
+
+
     [Fact]
     public async Task Down_DropsOnlyTriggerAndFunction_AndW4DownsStillWork()
     {
@@ -391,14 +391,14 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
             Assert.True(await ColumnExistsAsync(connection));
             Assert.Equal(StoreBId, await StoreIdOfAsync(connection, kept));
 
-            // Without the trigger the master shape leaves the column NULL again.
+
             var unfilled = Guid.NewGuid();
             await InsertMasterShapedAsync(connection, unfilled, OrderAId);
             Assert.Null(await StoreIdOfAsync(connection, unfilled));
         }
 
-        // Head, then roll back exactly to this migration's ID: M27's Down drops the column but
-        // the trigger stays, and master-shaped writes must keep working.
+
+
         await MigrateToHeadAsync();
         await MigrateToAsync(MigrationId(FillMigrationSuffix));
         await using (var connection = await OpenAsync())
@@ -410,7 +410,7 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
             await ExecAsync(connection, $"""UPDATE "PaymentTransactions" SET "Status" = 1 WHERE "Id" = '{noColumn}'""");
         }
 
-        // Full W4 Down to 20261103140000 from head with the trigger present.
+
         await MigrateToHeadAsync();
         await MigrateToAsync(W3TargetMigration);
         await using (var connection = await OpenAsync())
@@ -420,8 +420,8 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
             Assert.False(await ColumnExistsAsync(connection));
         }
 
-        // Back to head: the forward-only drop removes the bridge for good; the NOT NULL column
-        // contract stays.
+
+
         await MigrateToHeadAsync();
         await using (var connection = await OpenAsync())
         {
@@ -431,8 +431,8 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         }
     }
 
-    // Matrix 7: W3, then the trigger, then the rest of W4; an old-app INSERT (no StoreId) as
-    // arggon_app succeeds and gets the parent's StoreId.
+
+
     [Fact]
     public async Task AfterW3TriggerW4_OldAppInsertAsAppRole_GetsParentStoreId()
     {
@@ -483,7 +483,7 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         await context.SaveChangesAsync();
     }
 
-    /// <summary>The master app's INSERT shape: no <c>StoreId</c> column at all.</summary>
+
     private static Task InsertMasterShapedAsync(NpgsqlConnection connection, Guid id, Guid orderId) =>
         ExecAsync(connection, $"""
             INSERT INTO "PaymentTransactions"
@@ -566,7 +566,7 @@ public class PaymentTransactionStoreIdFillTrigger1036MigrationTests : IAsyncLife
         return (bool)(await cmd.ExecuteScalarAsync())!;
     }
 
-    // BEFORE (2) | ROW (1) | INSERT (4) | UPDATE (16) = 23, enabled, no column list (tgattr empty).
+
     private static Task<bool> TriggerExistsAsync(NpgsqlConnection connection) =>
         ScalarAsync<bool>(connection, $"""
             SELECT EXISTS (

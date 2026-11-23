@@ -14,9 +14,9 @@ namespace ArggonStores.Api.Controllers;
 
 [ApiController]
 [Route("api/public/stores")]
-// Controller-level policy: both actions are anonymous reads. If a write ever
-// lands here, move the attribute to the actions so it does not inherit the
-// read budget (see spec rate-limiting, "Write policies keep their own budgets").
+
+
+
 [AllowAnonymous]
 [EnableRateLimiting(RateLimitPolicies.PublicRead)]
 public class PublicController : ControllerBase
@@ -52,13 +52,13 @@ public class PublicController : ControllerBase
         if (store is null)
             return NotFound();
 
-        // ADR-0008 / #1006 S2: StoreSettings is ITenantScoped; anonymous public
-        // reads must RunAs the resolved store (Store itself stays global).
+
+
         StoreSettingsDto? settings;
         using (_tenantContext.RunAs(store.Id, "public-store-by-subdomain"))
         {
-            // Read-only settings lookup (no ensure-write on a public path): the
-            // capability flags default to enabled when the store has no row.
+
+
             settings = await _storeSettingsService.GetAsync(store.Id, HttpContext.RequestAborted);
         }
 

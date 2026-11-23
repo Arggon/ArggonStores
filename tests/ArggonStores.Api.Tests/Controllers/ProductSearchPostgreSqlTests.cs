@@ -11,11 +11,11 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// PostgreSQL-backed counterpart to <see cref="ProductsControllerTests"/>. Hosts
-/// the search tests that exercise <c>EF.Functions.ILike</c>, which EF InMemory
-/// does not support. Uses the shared per-class PostgreSQL fixture + factory.
-/// </summary>
+
+
+
+
+
 public class ProductSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<ProductSearchPostgreSqlTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<ProductSearchPostgreSqlTests> _fixture;
@@ -46,7 +46,7 @@ public class ProductSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixt
             .WithStorefrontCatalog(TestStoreId, TestUserId, "products-test")
             .SaveAsync(_fixture.ConnectionString);
 
-        // Add JWT auth header using test token
+
         var token = GenerateTestToken(TestStoreId, "Test Cashier");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
@@ -56,7 +56,7 @@ public class ProductSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixt
         _client.Dispose();
     }
 
-    // ── Tests ────────────────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task GetProducts_SearchMilk_ReturnsProductsWithMilkInName()
@@ -89,7 +89,7 @@ public class ProductSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Equal("Weight", bananas.UnitType);
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
+
 
     private static string GenerateTestToken(Guid? storeId = null, string? fullName = null)
     {

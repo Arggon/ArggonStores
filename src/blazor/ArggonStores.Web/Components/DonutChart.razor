@@ -13,7 +13,7 @@
             >
                 <title>Gráfico de stock por categoría</title>
                 
-                <!-- Background circle -->
+                
                 <circle
                     cx="@Center"
                     cy="@Center"
@@ -23,7 +23,7 @@
                     stroke-width="@StrokeWidth"
                 />
                 
-                <!-- Data segments -->
+                
                 @foreach (var (index, cumulativePercentage) in segmentInfos)
                 {
                     var item = Data[index];
@@ -41,13 +41,13 @@
                 }
             </svg>
             
-            <!-- Center text -->
+            
             <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                 <span class="text-2xl font-bold text-on-surface">
-                    @* Number formats go through Formatting's invariant helpers
-                       (task-donutchart-culture-format): culture-sensitive
-                       ToString rendered "60,0" / "12,3k" under es-AR while the
-                       page around the chart stayed dot-decimal. *@
+                    
+
+
+
                     @Formatting.FormatCompactUnits(totalValue)
                 </span>
                 <span class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant opacity-70">
@@ -56,7 +56,7 @@
             </div>
         </div>
 
-        <!-- Legend -->
+        
         <div class="w-full space-y-3">
             @foreach (var item in Data)
             {
@@ -94,7 +94,7 @@
     private int Center => Size / 2;
     private double Circumference => 2 * Math.PI * Radius;
 
-    // Chart colors using CSS custom properties (design tokens)
+    
     private static readonly string[] ChartColors = 
     {
         "var(--color-primary)",
@@ -107,12 +107,12 @@
         "var(--color-primary-fixed)",
     };
 
-    // SVG geometry is emitted through Formatting.FormatSvgNumber — invariant,
-    // shortest round-trippable (task-donutchart-culture-format): a
-    // culture-sensitive interpolation built "123,45 452,38" under es-AR,
-    // which the SVG parser reads as three dash values and corrupts the
-    // segments. Emitting the string explicitly also keeps the invariant rule
-    // pinned by tests instead of relying on Blazor's attribute rendering.
+    
+    
+    
+    
+    
+    
     private string GetOffset(double cumulativePercentage)
     {
         return Formatting.FormatSvgNumber(-(cumulativePercentage / 100.0) * Circumference);

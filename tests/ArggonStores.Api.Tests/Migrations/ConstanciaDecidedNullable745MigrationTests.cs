@@ -7,12 +7,12 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #745 B2 / #1184 flag-on blocker 7: a pending arrepentimiento constancia must store no decision
-/// date. The migration makes <c>DecidedAt</c>/<c>EffectiveAt</c> nullable and clears the request-time
-/// placeholder only for rows whose refund is still pending, keeping real decisions. Down restores
-/// the pre-745 placeholder + NOT NULL shape.
-/// </summary>
+
+
+
+
+
+
 [RequiresUnmigratedDatabase]
 public sealed class ConstanciaDecidedNullable745MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<ConstanciaDecidedNullable745MigrationTests>>
@@ -31,7 +31,7 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
         await using var context = _fixture.CreateContext();
         var migrator = context.GetService<IMigrator>();
 
-        // Schema before the nullable migration (DecidedAt/EffectiveAt NOT NULL).
+
         await context.Database.EnsureDeletedAsync();
         await migrator.MigrateAsync(Before745);
 
@@ -45,9 +45,9 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
         var bajaWithPendingId = Guid.NewGuid();
         var decidedV2Id = Guid.NewGuid();
 
-        // Seed one approved charge per subscription: only subPending still owes a refund.
-        // replica mode skips FK checks AND user triggers for this synthetic seed (pre-745 columns
-        // are still NOT NULL, so the explicit dates are the placeholder being migrated away).
+
+
+
         await using (var conn = new NpgsqlConnection(_fixture.ConnectionString))
         {
             await conn.OpenAsync();
@@ -59,8 +59,8 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
                 await InsertConstanciaAsync(conn, pendingId, subPending, "Arrepentimiento", "TRAMITE-PENDING", requested);
                 await InsertConstanciaAsync(conn, immediateId, subDecided, "Arrepentimiento", "TRAMITE-DECIDED", requested);
                 await InsertConstanciaAsync(conn, bajaId, subBaja, "Baja", "TRAMITE-BAJA", requested);
-                // Independence of the backfill predicates: Baja is never cleared even with a
-                // RefundPending charge, and Version=2 is never cleared.
+
+
                 await InsertConstanciaAsync(conn, bajaWithPendingId, subPending, "Baja", "TRAMITE-BAJA-PENDING", requested);
                 await InsertConstanciaAsync(conn, decidedV2Id, subPending, "Arrepentimiento", "TRAMITE-V2", requested, version: 2);
             }
@@ -70,23 +70,23 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
             }
         }
 
-        // Up to tip: the placeholder row is cleared; genuinely decided rows keep their dates.
+
         await context.Database.MigrateAsync();
 
         Assert.True(await IsNullableAsync("DecidedAt"));
         Assert.True(await IsNullableAsync("EffectiveAt"));
 
-        // #1195: at tip the temporary INSERT fill has been dropped (forward-only post-rollout
-        // contract), so there is no trigger/function left to re-inject a decision date. The
-        // pending row keeps the app-supplied NULLs. The Down path below restores the fill in two
-        // steps: 20261111233117's Down recreates the current RetainUntil-only body, then
-        // 20261106004816's Down restores the pre-745 three-column body (the probe below runs only
-        // after both, so it exercises the latter, not 20261111233117's Down).
+
+
+
+
+
+
         var fillArtifacts = await FillArtifactCountAsync();
         Assert.Equal(0L, fillArtifacts.Trigger);
         Assert.Equal(0L, fillArtifacts.Function);
 
-        // The freeze trigger must be re-enabled by the backfill.
+
         Assert.Equal("O", await TriggerEnabledAsync("trg_subscription_constancia_retention_freeze"));
 
         var pending = await GetDecisionAsync(pendingId);
@@ -109,7 +109,7 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
         Assert.Equal(requested, decidedV2.DecidedAt);
         Assert.Equal(requested, decidedV2.EffectiveAt);
 
-        // Down: restores NOT NULL and fills the previous request-time placeholder.
+
         await migrator.MigrateAsync(Before745);
         Assert.False(await IsNullableAsync("DecidedAt"));
         Assert.False(await IsNullableAsync("EffectiveAt"));
@@ -117,8 +117,8 @@ public sealed class ConstanciaDecidedNullable745MigrationTests
         Assert.Equal(requested, restored.DecidedAt);
         Assert.Equal(requested, restored.EffectiveAt);
 
-        // Down restores the pre-745 fill so old inserts keep the NOT NULL contract, and must not
-        // leave a DEFAULT (year 1) on the columns.
+
+
         var afterDown = await ProbeInsertFillAsync(expectedLeap: false);
         Assert.Equal(requested, afterDown.DecidedAt);
         Assert.Equal(requested, afterDown.EffectiveAt);

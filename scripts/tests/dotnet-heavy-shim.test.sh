@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Behaviour tests for scripts/ci-agent/box/dotnet-heavy-shim and install-dotnet-shim.sh.
-# Hermetic: fake heavy + fake dotnet, no real SDK. Run: scripts/tests/dotnet-heavy-shim.test.sh [repo root]
+
+
 set -uo pipefail
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 shim="$root/scripts/ci-agent/box/dotnet-heavy-shim"
@@ -12,7 +12,7 @@ cat > "$tmp/dotnet" <<'S'
 #!/usr/bin/env bash
 echo "REAL args=$* held=${HEAVY_LOCK_HELD:-} reuse=$MSBUILDDISABLENODEREUSE srv=$DOTNET_CLI_USE_MSBUILD_SERVER shared=$UseSharedCompilation"
 S
-# Fake heavy mirrors the real one: exports HEAVY_LOCK_HELD, then runs the command.
+
 cat > "$tmp/heavy" <<'S'
 #!/usr/bin/env bash
 echo "HEAVY"; [ -n "${HEAVY_LOCK_HELD:-}" ] && echo "NESTED"
@@ -39,7 +39,7 @@ run "$shim" info
 check "no-reuse env always forced" 'grep -q "reuse=1 srv=0 shared=false" <<<"$out"'
 run HEAVY_LOCK_HELD=1 flock "$tmp/lock" "$shim" build
 check "recursion guard: inside heavy runs real directly" '! grep -q HEAVY <<<"$out" && grep -q "REAL args=build" <<<"$out"'
-# Nested: heavy -> shim -> (heavy again?) must not happen.
+
 run "$tmp/heavy" "$shim" build
 check "nested call under heavy does not re-enter heavy (and no false warning)" '! grep -q warning <<<"$out" && [ "$(grep -c HEAVY <<<"$out")" = 1 ] && ! grep -q NESTED <<<"$out"'
 run DOTNET_SHIM_HEAVY="$tmp/missing" "$shim" build
@@ -64,18 +64,18 @@ check "value of --roll-forward named like a subcommand is not the subcommand" '!
 run "$shim" ./app.dll
 check "running a dll passes through" '! grep -q HEAVY <<<"$out"'
 
-# Fallback real dotnet lookup on PATH, skipping the shim itself.
+
 mkdir -p "$tmp/bin" "$tmp/sdk"; cp "$shim" "$tmp/bin/dotnet"; cp "$tmp/dotnet" "$tmp/sdk/dotnet"
 out="$(env -u HEAVY_LOCK_HELD DOTNET_SHIM_REAL="$tmp/none" DOTNET_SHIM_HEAVY="$tmp/missing" PATH="$tmp/bin:$tmp/sdk:/usr/bin:/bin" dotnet --info 2>&1)"; rc=$?
 check "missing real path falls back to next dotnet on PATH" '[ $rc = 0 ] && grep -q "REAL args=--info" <<<"$out"'
 out="$(env -u HEAVY_LOCK_HELD DOTNET_SHIM_REAL="$tmp/none" PATH="$tmp/bin:/usr/bin:/bin" dotnet --info 2>&1)"; rc=$?
 check "no real dotnet anywhere: exit 127, no loop" '[ $rc = 127 ] && grep -q "no real dotnet" <<<"$out"'
 
-# Repo copy of heavy keeps the contract the shim relies on.
+
 h="$root/scripts/ci-agent/box/heavy"; out="$(cat "$h")"
 check "repo heavy exports HEAVY_LOCK_HELD and flocks /tmp/heavy-build.lock" 'grep -q "export HEAVY_LOCK_HELD=1" "$h" && grep -q "flock /tmp/heavy-build.lock" "$h"'
 
-# Installer
+
 b="$tmp/inst"
 out="$(DOTNET_SHIM_BINDIR="$b" bash "$inst" 2>&1)"; rc=$?
 check "install creates shim" '[ $rc = 0 ] && [ -x "$b/dotnet" ] && cmp -s "$b/dotnet" "$shim"'

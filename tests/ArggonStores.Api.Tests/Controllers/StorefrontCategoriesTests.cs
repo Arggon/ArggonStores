@@ -7,11 +7,11 @@ using ArggonStores.Tests.Common;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Integration tests for the anonymous storefront categories endpoint (spec
-/// storefront-category-filter — "Anonymous categories endpoint") and for the
-/// CategoryId carried by storefront products ("Products carry their category id").
-/// </summary>
+
+
+
+
+
 public class StorefrontCategoriesTests : IClassFixture<PostgreSqlDatabaseFixture<StorefrontCategoriesTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<StorefrontCategoriesTests> _fixture;
@@ -47,9 +47,9 @@ public class StorefrontCategoriesTests : IClassFixture<PostgreSqlDatabaseFixture
 
         await _fixture.ResetDatabaseAsync();
 
-        // Storefront catalog plus a category with no active products in the store:
-        // an active product exists but is not linked to the store, and an
-        // inactive product is linked to the store. Neither may surface its category.
+
+
+
         await new TestDataBuilder()
             .WithStorefrontCatalog()
             .WithCategory(EmptyCategoryId, "Empty Category")

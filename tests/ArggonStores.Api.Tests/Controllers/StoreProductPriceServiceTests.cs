@@ -120,8 +120,8 @@ public class StoreProductPriceServiceTests : IClassFixture<PostgreSqlDatabaseFix
         var resolver = new StoreProductPriceResolver(context, TestCache.Instance);
         var prices = await resolver.GetPricesAsync([product.Id, Guid.NewGuid()], null);
 
-        // Unscoped requests are not supported (task-define-price-resolver-semantics-for-unscoped-requests):
-        // every product maps to 0 even though a price exists at some store.
+
+
         Assert.Equal(2, prices.Count);
         Assert.All(prices.Values, price => Assert.Equal(0m, price));
     }

@@ -2,11 +2,11 @@
 @inject NavigationManager Navigation
 @inject ArggonStores.Web.Services.Abstractions.IFeatureFlags FeatureFlags
 
-@* Root entry (task-root-opens-marketplace): the public root opens the marketplace;
-   the POS lives at /pos (AppRoutes.Home). With the marketplace switched off
-   (Features:Marketplace:Enabled=false) the root falls back to the POS, which
-   redirects anonymous visitors to /login exactly as the old root did.
-   replace: true keeps "/" out of the history so Back doesn't bounce. *@
+
+
+
+
+
 
 @code {
     protected override void OnInitialized()

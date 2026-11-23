@@ -3,11 +3,11 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-// Regression coverage for #825: a long error toast at 360/412px with 200% text grew
-// taller than the viewport and its end could not be reached. The toast must stay
-// inside the viewport, scroll inside itself, and keep its 44px close button in view.
-// The save failure is forced by fulfilling the settings PUT with a 500 whose problem
-// body carries ~330 characters of Spanish text (the QA repro on #802).
+
+
+
+
+
 [Trait("Category", "E2E")]
 public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -41,12 +41,12 @@ public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPage
 
         var toast = Page.Locator(".toast-placement");
         await Expect(toast).ToBeVisibleAsync(new() { Timeout = timeout });
-        // Measure the settled box: toast-rise-in translates it up to 100% of its height
-        // during the 0.3s entrance, which made build 405 read it mid-flight (flaky).
+
+
         await toast.EvaluateAsync("t => Promise.all(t.getAnimations().map(a => a.finished.catch(() => null)))");
         await Page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
 
-        // [top, bottom, viewportHeight, scrollHeight, clientHeight]
+
         var box = await toast.EvaluateAsync<double[]>(
             "t => { const r = t.getBoundingClientRect(); return [r.top, r.bottom, window.innerHeight, t.scrollHeight, t.clientHeight]; }");
         Assert.True(box[0] >= 0 && box[1] <= box[2] + 0.5,
@@ -55,7 +55,7 @@ public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPage
 
         if (box[3] > box[4] + 1)
         {
-            // Overflowing content must be reachable by scrolling inside the toast.
+
             var reached = await toast.EvaluateAsync<bool>(
                 "t => { t.scrollTop = t.scrollHeight; return Math.abs(t.scrollTop + t.clientHeight - t.scrollHeight) <= 1; }");
             Assert.True(reached, $"The end of the toast cannot be scrolled into view at {width}px.");
@@ -70,10 +70,10 @@ public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPage
         await Expect(toast).ToHaveCountAsync(0, new() { Timeout = timeout });
     }
 
-    // #874: after a failed save focus stays on Guardar (the error is announced via
-    // role=alert); Tab reaches the toast's close button next, the message keeps
-    // most of the toast width at 200% text, and Esc closes the toast and returns
-    // focus to Guardar.
+
+
+
+
     [Theory]
     [InlineData(360)]
     [InlineData(412)]
@@ -103,7 +103,7 @@ public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPage
         await Page.EvaluateAsync("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
         await Expect(save).ToBeFocusedAsync(new() { Timeout = timeout });
 
-        // [messageWidth, toastInnerWidth, closeWidth, closeHeight]
+
         var dims = await toast.EvaluateAsync<double[]>(
             "t => { const m = t.firstElementChild, c = t.querySelector('.toast-close'), cs = getComputedStyle(t);" +
             " const inner = t.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);" +
@@ -124,9 +124,9 @@ public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPage
         await Expect(save).ToBeFocusedAsync(new() { Timeout = timeout });
     }
 
-    // Reviewer on #899: with a toast showing, Esc pressed in a non-modal popover
-    // must reach the popover (no preventDefault/stopPropagation) and leave the
-    // toast open; once the popover is gone, Esc closes the toast again.
+
+
+
     [Fact]
     public async Task OpenPopover_KeepsEsc_ToastStaysOpen()
     {
@@ -149,7 +149,7 @@ public sealed class ToastReflowTests(E2EAppHostFixture fixture) : PlaywrightPage
         var toast = Page.Locator(".toast-placement[role=alert]");
         await Expect(toast).ToBeVisibleAsync(new() { Timeout = timeout });
 
-        // A non-modal popover with its own Esc handler, focus inside it.
+
         await Page.EvaluateAsync(@"() => {
             const p = document.createElement('div');
             p.id = 'esc-probe'; p.setAttribute('data-popover-open', '');

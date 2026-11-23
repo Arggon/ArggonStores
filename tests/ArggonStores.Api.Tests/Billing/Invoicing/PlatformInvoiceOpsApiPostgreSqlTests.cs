@@ -21,12 +21,12 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-/// <summary>
-/// #1266 ops visibility + audited resolution (<c>task-1266-needsreceptor-out-of-window-ops</c>)
-/// through the real API on PostgreSQL: flag gating, PlatformAdmin authz + step-up, bounded list,
-/// audited re-date / close-as-not-invoiceable, CAS refusals, no fiscal evidence touched, and the
-/// claim path out of Status 3 (the worker receives the override).
-/// </summary>
+
+
+
+
+
+
 public class PlatformInvoiceOpsApiPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<PlatformInvoiceOpsApiPostgreSqlTests>>,
         IAsyncLifetime
@@ -69,7 +69,7 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
             ["RateLimiting:PlatformAdminWrite:PermitLimit"] = "10000",
             ["RateLimiting:PlatformAdminWrite:WindowMinutes"] = "15",
             ["Billing:PlatformInvoiceOpsEnabled"] = "true",
-            // Issuance stays OFF: the resolution must never issue on its own.
+
             ["Billing:PlatformInvoicingEnabled"] = "false",
         };
         if (extra is not null)
@@ -102,7 +102,7 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
         await db.SaveChangesAsync();
     }
 
-    /// <summary>Seeds a NeedsReceptor hook; <paramref name="createdAtUtc"/> is the park basis (old = out-of-window).</summary>
+
     private async Task<Guid> SeedParkedHookAsync(string paymentId, string code, DateTime? createdAtUtc = null)
     {
         var created = createdAtUtc ?? DateTime.UtcNow;
@@ -125,7 +125,7 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
         return hook.Id;
     }
 
-    /// <summary>Seeds a minimal invoice row for a hook (fiscal evidence) so resolutions must refuse.</summary>
+
     private async Task SeedInvoiceForHookAsync(Guid hookId, string paymentId)
     {
         await using var db = _fixture.CreateContext();
@@ -235,7 +235,7 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
     private async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
 
-    // ── Visibility ────────────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task List_WithoutAuthorization_IsRejected()
@@ -308,15 +308,15 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
         Assert.True(body.TryGetProperty("oldestCreatedAtUtc", out _));
 
         var hooks = body.GetProperty("hooks");
-        Assert.Equal(2, hooks.GetArrayLength()); // bounded payload
-        Assert.Equal(oldest, hooks[0].GetProperty("hookId").GetGuid()); // oldest first
+        Assert.Equal(2, hooks.GetArrayLength());
+        Assert.Equal(oldest, hooks[0].GetProperty("hookId").GetGuid());
         Assert.Equal("ops", hooks[0].GetProperty("kind").GetString());
         Assert.Equal(PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, hooks[0].GetProperty("errorCode").GetString());
         Assert.False(hooks[0].GetProperty("hasInvoiceRow").GetBoolean());
         Assert.True(hooks[0].GetProperty("outsideWindowNow").GetBoolean());
         Assert.True(hooks[0].GetProperty("canRequeueWithDate").GetBoolean());
         Assert.True(hooks[0].GetProperty("canClose").GetBoolean());
-        // Bounded contract: no receptor PII fields leak into the ops list.
+
         foreach (var forbidden in new[] { "receptorDocNro", "receptorName", "docNro", "cuit" })
             Assert.False(hooks[0].TryGetProperty(forbidden, out _), forbidden);
     }
@@ -333,7 +333,7 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
             (await ReadJsonAsync(response)).GetProperty("limit").GetInt32());
     }
 
-    // ── Audited re-date ──────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task RequeueWithDate_HappyPath_SetsOverrideWritesAudit_AndFeedsTheWorkerClaim()
@@ -361,9 +361,9 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
             Assert.Null(hook.LastErrorCode);
             Assert.NotNull(hook.ReceptorRequeuedAt);
             Assert.Null(hook.FiscalDocumentId);
-            // No invoice row is created by the resolution (issuance stays behind the worker flag).
+
             Assert.False(await db.PlatformSubscriptionInvoices.AnyAsync(i => i.SubscriptionInvoiceHookId == hookId));
-            // No fiscal snapshot is written/NULLed: require that no invoice row exists at all.
+
         }
 
         await using (var conn = new NpgsqlConnection(_fixture.ConnectionString))
@@ -389,7 +389,7 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
             Assert.Contains(PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, reader.GetString(6));
         }
 
-        // The product path out of Status 3 is real: the flag-gated worker claim carries the override.
+
         using var scope = _factory.Services.CreateScope();
         var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
         var outbox = scope.ServiceProvider.GetRequiredService<IPlatformSubscriptionInvoiceOutbox>();
@@ -422,10 +422,10 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
     [Fact]
     public async Task RequeueWithDate_DateBeforeCharge_IsRefusedByNoBackdateGuard_AndValidDateStillSucceeds()
     {
-        // Discriminating case: the hook ART date is today-5 and the requested date is today-8.
-        // Both are INSIDE the official ±10-day window, so only the never-backdate guard can
-        // reject the request (a 20-day-old hook + -20 days would be rejected by the window check
-        // instead and would not exercise the guard).
+
+
+
+
         var hookId = await SeedParkedHookAsync(
             "pay-ops-redate-backdate", PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, DateTime.UtcNow.AddDays(-5));
 
@@ -435,11 +435,11 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
             Json(new { invoiceDate = PastArtDate(8), reason = "backdating attempt" }));
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
-        Assert.Contains("backdate", body); // the no-backdate message, not the window message
+        Assert.Contains("backdate", body);
         Assert.DoesNotContain("official", body);
 
-        // Sanity: the same hook accepts a valid inside-window date, proving the rejection above
-        // was the backdate guard and the hook is resolvable.
+
+
         var valid = await client.PostAsync(
             $"/api/platform-admin/billing/invoice-hooks/{hookId}/requeue-with-date",
             Json(new { invoiceDate = TodayArtDate(), reason = "valid inside-window re-date" }));
@@ -560,7 +560,7 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    // ── Audited close ────────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task CloseNotInvoiceable_HappyPath_IsTerminalWithAuditReason()
@@ -582,7 +582,7 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
         {
             var hook = await db.SubscriptionInvoiceHooks.AsNoTracking().SingleAsync(h => h.Id == hookId);
             Assert.Equal(SubscriptionInvoiceHookStatus.NotInvoiceable, hook.Status);
-            // The original park code is kept for traceability; the reason is in the audit row.
+
             Assert.Equal(PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, hook.LastErrorCode);
             Assert.Null(hook.FiscalDocumentId);
             Assert.False(await db.PlatformSubscriptionInvoices.AnyAsync(i => i.SubscriptionInvoiceHookId == hookId));
@@ -605,7 +605,7 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
             Assert.Contains("NotInvoiceable", reader.GetString(3));
         }
 
-        // Repeat is refused (terminal): clear result, no second audit row.
+
         var repeat = await client.PostAsync(
             $"/api/platform-admin/billing/invoice-hooks/{hookId}/close-not-invoiceable",
             Json(new { reason = "again" }));

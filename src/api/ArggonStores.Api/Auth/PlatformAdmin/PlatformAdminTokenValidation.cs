@@ -10,17 +10,17 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
-/// <summary>
-/// F12 / A9 / F6 — pin tid/iss/aud, reject staff azp, reject StoreId, reject groups overage,
-/// and enforce ≤15m access-token max age on every PlatformAdmin token.
-/// </summary>
+
+
+
+
 public static class PlatformAdminTokenValidation
 {
-    /// <summary>
-    /// F6 — ClockSkew ~30s; require <c>iat</c> (no nbf fallback); reject future <c>iat</c>/<c>nbf</c>,
-    /// <c>nbf &gt; iat</c>, (exp − iat)/(exp − nbf) &gt; 15m, or (utcNow − iat) &gt; 15m (plus skew).
-    /// Used on both Testing (HMAC) and non-Testing (Entra) paths.
-    /// </summary>
+
+
+
+
+
     public static bool ValidateLifetime(
         DateTime? notBefore,
         DateTime? expires,
@@ -40,18 +40,18 @@ public static class PlatformAdminTokenValidation
         if (notBefore.HasValue && notBefore.Value.ToUniversalTime() - skew > now)
             return false;
 
-        // Security P2 — missing iat fails closed (never fall back to nbf).
+
         var issued = TryReadIssuedAt(securityToken);
         if (!issued.HasValue)
             return false;
 
         var issuedUtc = issued.Value.ToUniversalTime();
 
-        // Future iat stretches the validity window — reject beyond ClockSkew.
+
         if (issuedUtc - skew > now)
             return false;
 
-        // nbf after iat is an inconsistent lifetime shape.
+
         if (notBefore.HasValue && notBefore.Value.ToUniversalTime() > issuedUtc)
             return false;
 
@@ -63,7 +63,7 @@ public static class PlatformAdminTokenValidation
         if (expiresUtc - issuedUtc > max + skew)
             return false;
 
-        // Also cap (exp − nbf) so an ancient nbf cannot open a long window beside a fresh iat.
+
         if (notBefore.HasValue && expiresUtc - notBefore.Value.ToUniversalTime() > max + skew)
             return false;
 
@@ -154,8 +154,8 @@ public static class PlatformAdminTokenValidation
             return Task.CompletedTask;
         }
 
-        // M4 / Architect M2 — groups overage fail closed (no Graph expansion). Explicit reject
-        // when overage markers are present without a usable groups match for PlatformAdmin:GroupId.
+
+
         var groupId = options.GroupId?.Trim();
         var groupClaims = principal.FindAll(PlatformAdminAuthDefaults.GroupsClaimType).ToList();
         var inGroup = !string.IsNullOrEmpty(groupId) &&
@@ -198,7 +198,7 @@ public static class PlatformAdminTokenValidation
     {
         if (securityToken is JwtSecurityToken jwtSec)
         {
-            // Prefer IssuedAt (IdentityModel 7+); fall back to raw iat seconds.
+
             if (jwtSec.Payload.IssuedAt != default)
                 return DateTime.SpecifyKind(jwtSec.Payload.IssuedAt, DateTimeKind.Utc);
             if (jwtSec.Payload.TryGetValue(JwtClaims.Iat, out var raw))

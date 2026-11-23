@@ -6,22 +6,22 @@ using ErrorOr;
 
 namespace ArggonStores.Tests.Common;
 
-/// <summary>
-/// Shared, thread-safe call counter that the counting service decorators bump,
-/// letting cache tests observe whether a request re-executed the underlying
-/// service queries. One instance per test; decorators are scoped (one per
-/// request) but share it.
-/// </summary>
+
+
+
+
+
+
 public sealed class QueryCounter
 {
     public int Calls;
     public void Increment() => Interlocked.Increment(ref Calls);
 }
 
-/// <summary>
-/// Pass-through <see cref="IStoreService"/> decorator that counts every call,
-/// so tests can assert a cache hit served a request without re-querying.
-/// </summary>
+
+
+
+
 public sealed class CountingStoreService(IStoreService inner, QueryCounter counter) : IStoreService
 {
     public Task<StoreSummaryDto?> GetSummaryByIdAsync(Guid id, CancellationToken cancellationToken = default)
@@ -67,10 +67,10 @@ public sealed class CountingStoreService(IStoreService inner, QueryCounter count
     }
 }
 
-/// <summary>
-/// Pass-through <see cref="IStorefrontProductService"/> decorator that counts
-/// every call (catalog cache-hit assertions).
-/// </summary>
+
+
+
+
 public sealed class CountingStorefrontProductService(IStorefrontProductService inner, QueryCounter counter) : IStorefrontProductService
 {
     public Task<PaginatedResponse<StorefrontProductDto>> GetProductsAsync(

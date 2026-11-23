@@ -20,8 +20,8 @@ public class OrderRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Order
     private static readonly Guid DairyCategoryId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private const string StoreSubdomain = "order-ratelimit-store";
 
-    // Matches CartRateLimitTests: the permit limit is overridden to 2 so the
-    // third request from the same partition exceeds the threshold.
+
+
     private const int PermitLimit = 2;
 
     public OrderRateLimitTests(PostgreSqlDatabaseFixture<OrderRateLimitTests> fixture)
@@ -36,8 +36,8 @@ public class OrderRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Order
                     {
                         ["RateLimiting:Order:PermitLimit"] = PermitLimit.ToString(),
                         ["RateLimiting:Order:WindowSeconds"] = "60",
-                        // Order creation upserts a cart first; keep the cart policy
-                        // out of the way so only OrderPolicy is under test.
+
+
                         ["RateLimiting:Cart:PermitLimit"] = "1000",
                         ["RateLimiting:Cart:WindowMinutes"] = "1"
                     });
@@ -67,10 +67,10 @@ public class OrderRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Order
         ]
     };
 
-    /// <summary>
-    /// Upserts a cart via the API and returns its id. Cart upserts count against
-    /// CartPolicy, which is why the test factory raises the cart limit.
-    /// </summary>
+
+
+
+
     private async Task<Guid> CreateCartAsync(string clientIp)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/storefront/carts?subdomain={StoreSubdomain}");
@@ -130,7 +130,7 @@ public class OrderRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Order
     [Fact]
     public async Task CreateOrder_RateLimit_PartitionsByClientIp()
     {
-        // Exhaust the limit for one client IP.
+
         for (int i = 0; i < PermitLimit; i++)
         {
             var cartId = await CreateCartAsync("203.0.113.30");
@@ -138,12 +138,12 @@ public class OrderRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Order
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         }
 
-        // A different client IP gets its own partition.
+
         var otherCartId = await CreateCartAsync("203.0.113.31");
         var otherIpResponse = await CreateOrderAsync(otherCartId, "203.0.113.31");
         Assert.Equal(HttpStatusCode.Created, otherIpResponse.StatusCode);
 
-        // The exhausted partition is still limited.
+
         var sameIpCartId = await CreateCartAsync("203.0.113.30");
         var sameIpResponse = await CreateOrderAsync(sameIpCartId, "203.0.113.30");
         Assert.Equal(HttpStatusCode.TooManyRequests, sameIpResponse.StatusCode);

@@ -4,16 +4,16 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
-/// <summary>
-/// Legal #1218 item 5: ArrepentimientoAutoRefundEnabled requires ConstanciaViewEnabled
-/// so a decided constancia has a real delivery channel (Mi suscripción).
-/// </summary>
+
+
+
+
 public sealed class BillingOptionsValidator : IValidateOptions<BillingOptions>
 {
-    /// <summary>
-    /// Constant startup / validator warning when the tripwire is on and the issuer CUIT
-    /// is missing or not 11 digits. Contains no CUIT value.
-    /// </summary>
+
+
+
+
     public const string IssuerCuitNotConfiguredWarning =
         "Billing:MonotributoIssuerCuit must be an 11-digit CUIT when MonotributoTripwireEnabled=true; "
         + "the tripwire skips the total until it is set. Warning only — startup does not fail.";
@@ -84,19 +84,19 @@ public sealed class BillingOptionsValidator : IValidateOptions<BillingOptions>
                     "Billing:MonotributoUnitPriceMaxArs must be > 0.");
             }
 
-            // Empty / invalid CUIT is a warning only (Finance: startup must not fail,
-            // because that would take billing down). The daily sweep logs Error and
-            // increments billing.monotributo_tripwire.skipped instead of summing.
+
+
+
         }
 
         return ValidateOptionsResult.Success;
     }
 
-    /// <summary>
-    /// Warning when the tripwire is on and the issuer CUIT is missing or not 11 digits
-    /// (dashes/spaces stripped via <see cref="MonotributoIssuerCuit.TryNormalize"/>).
-    /// Never fails <see cref="Validate"/> / ValidateOnStart.
-    /// </summary>
+
+
+
+
+
     public static string? GetMonotributoIssuerCuitWarning(BillingOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

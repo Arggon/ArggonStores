@@ -5,7 +5,7 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Components;
 
-// Partial class generated from MercadoPagoPaymentBrick.razor
+
 public partial class MercadoPagoPaymentBrick
 {
     [Inject]
@@ -99,10 +99,10 @@ public partial class MercadoPagoPaymentBrick
             IsLoading = true;
             StateHasChanged();
 
-            // Register event listeners
+
             await RegisterEventListenersAsync();
 
-            // Initialize and mount the brick
+
             var result = await JSRuntime.InvokeAsync<MercadoPagoInitResult>(
                 "MercadoPagoInterop.init",
                 BrickContainerId,
@@ -119,7 +119,7 @@ public partial class MercadoPagoPaymentBrick
                 IsLoading = false;
             }
 
-            // The onReady callback will be triggered via DOM event
+
         }
         catch (Exception ex)
         {
@@ -137,7 +137,7 @@ public partial class MercadoPagoPaymentBrick
 
     private async Task RegisterEventListenersAsync()
     {
-        // Pass DotNet reference and callback names so JS can invoke Blazor methods
+
         await JSRuntime.InvokeVoidAsync(
             "MercadoPagoInterop.setCallbacks",
             _dotNetRef,
@@ -222,7 +222,7 @@ public partial class MercadoPagoPaymentBrick
         }
         catch (JSDisconnectedException)
         {
-            // Circuit/WebView is gone during disposal — nothing to unmount.
+
         }
         catch (Exception ex)
         {

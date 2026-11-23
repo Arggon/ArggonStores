@@ -16,11 +16,11 @@ public class KeyboardShortcutService : IKeyboardShortcutService
     private bool _isListening;
     private bool _disposed;
 
-    // The scope the JS listener is currently running with, and the scope the
-    // most recent StartListeningAsync asked for (the current owner). Blazor is
-    // single-threaded, so the pair is enough to arbitrate POS <-> manager
-    // transitions: the owner can re-scope a running listener, and only the
-    // owner's StopListeningAsync tears it down.
+
+
+
+
+
     private KeyboardScope? _activeScope;
     private KeyboardScope? _requestedScope;
 
@@ -58,8 +58,8 @@ public class KeyboardShortcutService : IKeyboardShortcutService
         {
             _module ??= await _js.InvokeAsync<IJSObjectReference>("import", "./js/keyboard.js");
             _dotNetRef ??= DotNetObjectReference.Create(this);
-            // startListening replaces any previous listener, so re-scoping can
-            // never leave two listeners attached (double-handled keys).
+
+
             await _module.InvokeVoidAsync("startListening", _dotNetRef, ScopeName(scope));
             _isListening = true;
             _activeScope = scope;
@@ -72,9 +72,9 @@ public class KeyboardShortcutService : IKeyboardShortcutService
 
     public async Task StopListeningAsync(KeyboardScope scope = KeyboardScope.Pos)
     {
-        // During a POS <-> manager transition the incoming layout can start
-        // (re-scope) the listener before the outgoing layout disposes; a stop
-        // from the old scope must not tear down the new owner's listener.
+
+
+
         if (_requestedScope != scope) return;
         _requestedScope = null;
         if (!_isListening || _module == null) return;
@@ -93,17 +93,17 @@ public class KeyboardShortcutService : IKeyboardShortcutService
     private static string ScopeName(KeyboardScope scope)
         => scope == KeyboardScope.EscapeOnly ? "escape" : "pos";
 
-    // keyboard.js forwards these keys after its own editable-field/preventDefault
-    // filtering, so the .NET side only needs to arbitrate them through the
-    // registry (spec keybinding-registry-059): the highest-priority executable
-    // handler runs; when nothing is registered (or none can execute) the legacy
-    // per-key event fires for existing subscribers.
+
+
+
+
+
     [JSInvokable]
     public async Task OnCtrlNumber(int num)
     {
-        // Synthetic args: keyboard.js resolves the digit from e.code because
-        // Shift modifies e.key, so the binding key here is the digit string,
-        // not the shifted character.
+
+
+
         var args = new KeyboardEventArgs { Key = num.ToString(), CtrlKey = true, ShiftKey = true };
         if (!await _registry.DispatchAsync(args))
             CtrlNumber?.Invoke(this, num);

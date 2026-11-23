@@ -109,10 +109,10 @@
                         }
                     </div>
 
-                    @* Merchant legal identification (Ley 24.240 art. 4; consumer e-commerce
-                       gates): the store is the seller of the products, so the buyer must see
-                       who the provider is. Only the store's own fiscal data is shown — missing
-                       fields are omitted, never invented. *@
+                    
+
+
+
                     <div data-testid="store-legal-id" class="mt-6 border-t border-outline-variant/60 pt-4">
                         <p class="text-xs font-medium uppercase tracking-wider text-on-surface-variant mb-2">Datos del proveedor</p>
                         <ul class="space-y-1 text-sm text-on-surface-variant">
@@ -184,10 +184,10 @@
     private bool isLoading = true;
     private string? loadError;
 
-    // Same disposal-linked token as Storefront.razor (issue #55 / PR #347): the
-    // store fetch is a network await; if the user navigates away while the API is
-    // slow, cancelling on disposal keeps the continuation from touching page state
-    // after Dispose.
+    
+    
+    
+    
     private readonly CancellationTokenSource disposeCts = new();
 
     public void Dispose()
@@ -207,8 +207,8 @@
         }
         catch (OperationCanceledException)
         {
-            // Cancellation during disposal is expected: leave page state untouched
-            // (same as Storefront.razor) and do not log it as an error.
+            
+            
         }
         catch (Exception ex)
         {

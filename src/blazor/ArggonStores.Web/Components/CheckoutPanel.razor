@@ -10,9 +10,9 @@
         </div>
         @if (CartState.AreTaxesEnabled)
         {
-            @* Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled
-               off the server charges no IVA, so the row hides entirely instead of
-               showing a $0.00 line. *@
+            
+
+
             <div class="flex items-center justify-between">
                 <dt class="text-sm font-label uppercase tracking-widest text-on-surface-variant">Impuesto</dt>
                 <dd class="text-sm font-semibold text-on-surface font-headline">@FormatMoney(CartState.GetTaxTotal())</dd>

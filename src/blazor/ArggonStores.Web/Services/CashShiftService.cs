@@ -15,32 +15,32 @@ public class CashShiftService : ICashShiftService
         _cache = cache;
     }
 
-    // Safe to share across calls because QueryOptions properties are init-only
-    // (compiler-enforced immutability) and QueryCacheService only reads them.
+
+
     private static readonly QueryOptions CurrentShiftOptions = new()
     {
         StaleTime = TimeSpan.FromSeconds(10),
         RetryCount = 2,
     };
 
-    // Safe to share across calls because QueryOptions properties are init-only
-    // (compiler-enforced immutability) and QueryCacheService only reads them.
+
+
     private static readonly QueryOptions ShiftsListOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(1),
         RetryCount = 2,
     };
 
-    // Safe to share across calls because QueryOptions properties are init-only
-    // (compiler-enforced immutability) and QueryCacheService only reads them.
+
+
     private static readonly QueryOptions ShiftReportOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(5),
         RetryCount = 2,
     };
 
-    // Safe to share across calls because QueryOptions properties are init-only
-    // (compiler-enforced immutability) and QueryCacheService only reads them.
+
+
     private static readonly QueryOptions PendingReconciliationOptions = new()
     {
         StaleTime = TimeSpan.FromSeconds(30),

@@ -18,12 +18,12 @@ public class CashShiftRepository : Repository<CashShift>, ICashShiftRepository
             .FirstOrDefaultAsync(cs => cs.CashierId == cashierId && cs.Status == CashShiftStatus.Open, cancellationToken);
     }
 
-    // Bounds arrive as final UTC instants: the caller (CashShiftService) owns
-    // the day semantics — the same convention as the sales-history date filter
-    // (spec sales-history-date-range-143 / cash-management-026): store-local
-    // calendar days when the store has a configured timezone, UTC calendar
-    // days otherwise. `toUtcExclusive` is pre-expanded to the exclusive start
-    // of the following day, so every shift opened on the filtered day matches.
+
+
+
+
+
+
     public async Task<List<CashShift>> GetShiftsByStoreAsync(Guid storeId, int page, int pageSize, Guid? cashierId = null, DateTime? fromUtc = null, DateTime? toUtcExclusive = null, CancellationToken cancellationToken = default)
     {
         return await _context.CashShifts

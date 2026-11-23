@@ -8,10 +8,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-/// <summary>
-/// #974 / 2b: the DB-backed <see cref="IPlatformFiscalIssuerResolver"/> resolves the active
-/// platform issuer per ARCA environment and fails closed on missing/corrupt config.
-/// </summary>
+
+
+
+
 public class PlatformFiscalIssuerResolverPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<PlatformFiscalIssuerResolverPostgreSqlTests>>,
         IAsyncLifetime
@@ -75,7 +75,7 @@ public class PlatformFiscalIssuerResolverPostgreSqlTests
         Assert.Equal(1, homologacion.ManualPointOfSale);
         Assert.Equal(2, homologacion.AutomatedRecePointOfSale);
 
-        // The Production row exists but is not active → fail-closed null (no fallback).
+
         Assert.Null(await resolver.GetActiveAsync(PlatformFiscalEnvironment.Production));
     }
 
@@ -86,7 +86,7 @@ public class PlatformFiscalIssuerResolverPostgreSqlTests
         {
             var homologacion = await db.PlatformFiscalIssuers
                 .SingleAsync(i => i.Code == "homologacion-issuer");
-            // Simulate a bad/manual DB edit: the enum name is not part of PlatformIssuingMode.
+
             typeof(PlatformFiscalIssuer)
                 .GetProperty(nameof(PlatformFiscalIssuer.IssuingMode))!
                 .SetValue(homologacion, "BogusMode");

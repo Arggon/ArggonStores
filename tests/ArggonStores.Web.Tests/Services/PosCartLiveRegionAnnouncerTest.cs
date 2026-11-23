@@ -1,12 +1,12 @@
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// Pure announcement logic for the POS cart live region (task-pos-cart-live-regions).
-/// No DOM required: the helper diffs count/total transitions without rendering
-/// anything, exactly like the storefront <see cref="CartLiveRegionAnnouncer"/>
-/// contract it reuses — the wording must be composed from the shared announcer
-/// constants so POS and storefront announce the same events with the same copy.
-/// </summary>
+
+
+
+
+
+
+
 public class PosCartLiveRegionAnnouncerTest
 {
     [Fact]
@@ -45,8 +45,8 @@ public class PosCartLiveRegionAnnouncerTest
     [Fact]
     public void CountReachingZero_AnnouncesTheEmptyCart_WithoutATotalSuffix()
     {
-        // Cannot be told apart from clearing a multi-line cart, so the wording must
-        // be accurate for both — and a zero total is noise, not information.
+
+
         var message = PosCartLiveRegionAnnouncer.ComputeStatusMessage(
             previousCount: 2, previousTotal: 10m,
             newCount: 0, newTotal: 0m,
@@ -69,8 +69,8 @@ public class PosCartLiveRegionAnnouncerTest
     [Fact]
     public void SameCountWithSameTotal_AnnouncesNothing()
     {
-        // Selection moves and other no-op notifications: the prior announcement
-        // stays accurate, re-announcing it would be noise.
+
+
         var message = PosCartLiveRegionAnnouncer.ComputeStatusMessage(
             previousCount: 2, previousTotal: 6m,
             newCount: 2, newTotal: 6m,

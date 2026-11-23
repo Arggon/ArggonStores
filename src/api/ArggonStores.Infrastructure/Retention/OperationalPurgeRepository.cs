@@ -10,13 +10,13 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Infrastructure.Retention;
 
-/// <summary>
-/// #1003b data access. Destructive deletes always include an explicit StoreId predicate
-/// (ADR-0008 second check). PaymentTransaction deletes also filter <c>p.StoreId</c>
-/// (denorm column, #1036 S4); other child rows still go through parent StoreId.
-/// Never DELETE Stores, Users, fiscal archive, MerchantAgreement*, or OrderAttentionHistory
-/// (Legal KEEP — see <see cref="OperationalPurgeOahPolicy"/>).
-/// </summary>
+
+
+
+
+
+
+
 public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
 {
     private readonly PosDbContext _db;
@@ -28,8 +28,8 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<OperationalPurgeRepository>.Instance;
     }
 
-    // Children first. Keys match DeleteBatchAsync switch.
-    // OrderAttentionHistory intentionally absent — OperationalPurgeOahPolicy.KeepOrderAttentionHistory.
+
+
     public IReadOnlyList<string> DeleteOrder { get; } =
     [
         "SaleItems",
@@ -60,7 +60,7 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         CancellationToken cancellationToken = default)
     {
         var cutoff = nowUtc.AddDays(-retentionDays);
-        // Pre-filter: no LegalHold; ExportCompletedAt set; not already Purged (Security P3 / Reviewer L3).
+
         var q =
             from s in _db.StoreSubscriptions.AsNoTracking()
             join store in _db.Stores.AsNoTracking() on s.StoreId equals store.Id
@@ -95,7 +95,7 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
     }
 
     public Task<StoreOperationalPurgeState?> GetPurgeStateAsync(Guid storeId, CancellationToken cancellationToken = default) =>
-        // AsNoTracking: app role cannot UPDATE this table; mutations persist via DEFINER only.
+
         _db.StoreOperationalPurgeStates.AsNoTracking()
             .FirstOrDefaultAsync(s => s.StoreId == storeId, cancellationToken);
 
@@ -162,7 +162,7 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
     {
         var storeIdText = storeId.ToString("D");
         var actionText = action ?? string.Empty;
-        // Npgsql rejects null for non-nullable string interp in some paths; empty → SQL NULL via NULLIF in fn.
+
         var step = lastStep;
         var counts = countsJson;
         var authId = authorizationId;
@@ -238,8 +238,8 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         Guid correlationId,
         CancellationToken cancellationToken = default)
     {
-        // SECURITY DEFINER mint — arggon_app has EXECUTE only, no table INSERT (Security P2).
-        // H1: bind transaction-local app.store_id GUC (set under RunAs(storeId) mint path).
+
+
         var storeIdText = storeId.ToString("D");
         await _db.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT set_config('app.store_id', {storeIdText}, true);",
@@ -281,7 +281,7 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
 
             if (pg.SqlState == "22023")
             {
-                // Reviewer B: never echo pg.MessageText to clients; log detail server-side (no PII expected).
+
                 _logger.LogWarning(
                     "purge_authorization_mint rejected with SqlState {SqlState}: {PgMessage}",
                     pg.SqlState,
@@ -302,11 +302,11 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         Guid correlationId,
         CancellationToken cancellationToken = default)
     {
-        // SECURITY DEFINER mark — arggon_app has EXECUTE only; no UPDATE on ExportCompletedAt.
-        // H1: bind transaction-local app.store_id GUC (same pattern as purge_authorization_mint).
-        // Must run inside a real transaction: set_config(..., is_local := true) is a no-op
-        // outside a transaction block (PostgreSQL SET LOCAL semantics). Export HTTP path
-        // does not use ExecuteInTransactionAsync the way PlatformAdmin mint does.
+
+
+
+
+
         var storeIdText = storeId.ToString("D");
         var suspended = DateTime.SpecifyKind(suspendedAtUtc, DateTimeKind.Utc);
         var eligible = DateTime.SpecifyKind(purgeEligibleAtUtc, DateTimeKind.Utc);
@@ -393,8 +393,8 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         DateTime nowUtc,
         CancellationToken cancellationToken = default)
     {
-        // Atomic consume: unexpired, unconsumed, StoreId-bound (Security P2-1 + P3).
-        // Ambient ITenantScoped filter also scopes StoreId under RunAs; explicit bind is defense in depth.
+
+
         var utc = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
         var updated = await _db.OperationalPurgeAuthorizations
             .Where(a =>
@@ -551,13 +551,13 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         DateTime nowUtc,
         CancellationToken cancellationToken)
     {
-        // Security P2-2: FOR UPDATE on Stores before destructive work / gate re-check.
+
         await _db.Database.ExecuteSqlAsync(
             $"""SELECT "Id" FROM "Stores" WHERE "Id" = {storeId} FOR UPDATE""",
             cancellationToken);
 
-        // AsNoTracking: a mid-purge LegalHold set on another connection must be visible
-        // even if this DbContext already tracked the Store from the start of the run (P2-2).
+
+
         var store = await _db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == storeId, cancellationToken);
         if (store is null)
             return OperationalPurgeStepAudit.ErrorCodes.NotEligible;
@@ -578,7 +578,7 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
             || sub.SuspendedSince is null)
             return OperationalPurgeStepAudit.ErrorCodes.NotSuspended;
 
-        // Fail closed: export must belong to the current suspension episode.
+
         if (state.SuspendedAt != sub.SuspendedSince.Value)
             return OperationalPurgeStepAudit.ErrorCodes.ExportMissing;
 
@@ -589,14 +589,14 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         return null;
     }
 
-    /// <summary>
-    /// Orders retained with OAH (Legal KEEP). Isolated — flip with <see cref="OperationalPurgeOahPolicy"/>.
-    /// </summary>
+
+
+
     private IQueryable<Guid> EcommerceOrderIdsPurgeable(Guid storeId)
     {
-        // Legal KEEP (OperationalPurgeOahPolicy.KeepOrderAttentionHistory): exclude orders
-        // that still have OAH. When the policy flips to PURGE, drop the Any(...) predicate
-        // and put OrderAttentionHistory back in DeleteOrder (see policy remarks).
+
+
+
         return _db.EcommerceOrders
             .Where(o => o.StoreId == storeId
                         && !_db.OrderAttentionHistory.Any(h => h.OrderId == o.Id))
@@ -609,7 +609,7 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         int batchSize,
         CancellationToken cancellationToken)
     {
-        // Defense-in-depth: OAH must stay out of DeleteOrder while KEEP is active.
+
         if (tableKey == OperationalPurgeOahPolicy.OrderAttentionHistoryTableKey)
             return 0;
 
@@ -749,7 +749,7 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         }
     }
 
-    /// <summary>Unguarded delete batch (tests / internal). Prefer <see cref="DeleteBatchGuardedAsync"/>.</summary>
+
     public Task<int> DeleteBatchAsync(
         Guid storeId,
         string tableKey,

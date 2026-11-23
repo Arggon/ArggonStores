@@ -2,10 +2,10 @@ using System.Globalization;
 
 namespace ArggonStores.Web.Tests.Services;
 
-// Storefront currency symbol tests (OpenSpec add-storefront-currency-symbol-from-publicstore,
-// tasks 3.2): the symbol-parameterized FormatMoney overload renders the store-configured
-// symbol and falls back to "$" when the symbol is missing/blank, keeping the canonical
-// grouped N2 invariant number format unchanged.
+
+
+
+
 [Collection(nameof(CultureSensitiveCollection))]
 public class FormattingCurrencyTest
 {
@@ -32,7 +32,7 @@ public class FormattingCurrencyTest
     [Fact]
     public void FormatMoney_WithSymbol_KeepsArgentineGroupedTwoDecimals_UnderAnyCulture()
     {
-        // Locale-independent: the pinned ARS format holds under a dot-decimal host culture too.
+
         var original = CultureInfo.CurrentCulture;
         try
         {

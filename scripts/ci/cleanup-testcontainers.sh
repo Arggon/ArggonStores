@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Remove Api.Tests Testcontainers left on the self-hosted Docker daemon.
-# ONLY containers with label arggon.testcontainers=1. Never ado-agent-* or
-# unlabeled containers (including Gonzalo's own postgres).
-#
-# Usage:
-#   BUILD_BUILDID=123 scripts/ci/cleanup-testcontainers.sh   # this build only
-#   scripts/ci/cleanup-testcontainers.sh                     # every labeled leftover
-#   scripts/ci/cleanup-testcontainers.sh --stale-hours 4     # labeled + created >4h ago
+
+
+
+
+
+
+
+
 set -euo pipefail
 
 STALE_HOURS=""
@@ -48,7 +48,7 @@ removed=0
 skipped=0
 for id in "${ids[@]}"; do
   [ -n "$id" ] || continue
-  # Name + image for the log; refuse anything that looks like an ADO agent.
+  
   meta="$(docker inspect -f '{{.Name}} {{.Config.Image}} {{.Created}}' "$id" 2>/dev/null || true)"
   [ -n "$meta" ] || continue
   name="$(awk '{print $1}' <<<"$meta")"
@@ -64,7 +64,7 @@ for id in "${ids[@]}"; do
   esac
 
   if [ -n "$STALE_HOURS" ]; then
-    # Created is RFC3339; refuse if we can't parse.
+    
     created_epoch="$(date -d "$created" +%s 2>/dev/null || date -j -f '%Y-%m-%dT%H:%M:%S' "${created%%.*}" +%s 2>/dev/null || echo "")"
     if [ -z "$created_epoch" ]; then
       echo "cleanup-testcontainers: skip $id (unparseable Created=$created)"

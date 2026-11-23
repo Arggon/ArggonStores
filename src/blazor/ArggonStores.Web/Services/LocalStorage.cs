@@ -2,18 +2,18 @@ using Microsoft.JSInterop;
 
 namespace ArggonStores.Web.Services;
 
-/// <summary>
-/// Instance-scoped wrapper around the <c>./js/storage.js</c> ES module. The module
-/// reference is cached per service instance (double-checked with a per-instance
-/// semaphore) instead of in a static field, so each DI scope — and therefore each
-/// bUnit test — gets its own module identity and a disposed mock from one test can
-/// never leak into another (task de-static-localstorage-module-cache-for-test-isolation).
-///
-/// Production parity: the service is registered as a DI singleton in Blazor WASM,
-/// where the singleton lives for the whole app lifetime, so the module is still
-/// imported exactly once per browser session — the previous static cache bought
-/// nothing extra.
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
+
 public sealed class LocalStorage
 {
     private readonly IJSRuntime _jsRuntime;

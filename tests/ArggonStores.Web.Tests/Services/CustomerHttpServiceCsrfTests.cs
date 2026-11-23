@@ -6,13 +6,13 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// Customer HTTP pipeline rules pinned by bug-storefront-session-budgets-lockout:
-/// safe methods never resolve an antiforgery token (they are not validated for it, and
-/// resolving one burned the antiforgery budget on every read), and a mutation whose
-/// token cannot be resolved is never sent — it fails with a retry hint instead of
-/// reaching the API and surfacing as "invalid credentials".
-/// </summary>
+
+
+
+
+
+
+
 public class CustomerHttpServiceCsrfTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -84,6 +84,6 @@ public class CustomerHttpServiceCsrfTests
 
         Assert.Equal(CustomerHttpService.CsrfUnavailableMessage, ex.Message);
         Assert.Equal(1, session.CsrfCalls);
-        Assert.Empty(handler.Requests); // never sent without the header
+        Assert.Empty(handler.Requests);
     }
 }

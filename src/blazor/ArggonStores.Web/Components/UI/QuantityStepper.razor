@@ -5,31 +5,31 @@
 @using Microsoft.Extensions.Logging
 
 <div class="@GetDivClasses()" @attributes="GetSplatAttributes()">
-    @* The layout contract that keeps the stepper inside its own box
-       (bug-storefront-cart-stepper-overlaps-line-price). A flex item's automatic
-       minimum size is its min-content only while min-width is `auto`, so:
-         - this cell needs min-w-0, or it refuses to shrink below the input plus
-           the unit label;
-         - the input needs an explicit min-width to become shrinkable at all, and
-           min-w-11 (44px) is that floor in the one-row layout (see #920 below): it yields width first, and it is why the
-           stepper's minimum is the two 44px touch targets instead of the 241px its
-           content wanted — which is what used to exceed the max-w-[240px] below and
-           spill the + over whatever followed the stepper. Do not "simplify" it to
-           min-w-0: that would let the quantity collapse to zero width.
-         - #715: the buttons are fixed 48px (not rem w-12), shrink-0, so at 200% text
-           they stay 48px touch targets instead of growing to 96px and eating the
-           middle cell; the middle cell wraps (flex-wrap) so the shrink-0 unit label
-           drops below the quantity when both don't fit, instead of painting over +.
-           The input is centred (text-center) so the wrapped stack reads as one.
-         - #920 / #930: the input's floor is min-w-[calc(6ch+1rem)] (its own text-2xl
-           font, so it scales with text size), enough for "12.345"/"999", but only
-           while the value has its own row. The stepper is a size container: under
-           10rem (160px at 100% text, 320px at 200%) the value cell takes a full row
-           above −/+ (order-first basis-full) and the stepper grows taller instead of
-           clipping. At >=10rem it is inline between the buttons with dev's min-w-11
-           floor, so at 100% text the 240px and 182px (cart at 1366) steppers keep
-           dev's one-row layout with the unit inline, and every <=240px stepper
-           wraps at 200%. *@
+    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     <button type="button"
             @onclick="Decrement"
             disabled="@(_value <= Min)"
@@ -69,40 +69,40 @@
 @code {
     [Parameter] public decimal Value { get; set; }
     [Parameter] public EventCallback<decimal> ValueChanged { get; set; }
-    // Default snap grid: the canonical weight grid (0.01 kg, i.e. up to 2 decimal
-    // places — the rule CartService/SaleService enforce via CartItem.IsWithinDecimalPlaces).
+    
+    
     [Parameter] public decimal Step { get; set; } = CartItem.MinWeightQuantity;
-    /// <summary>
-    /// Increment applied by the +/- buttons; the input's `step` attribute keeps using
-    /// <see cref="Step"/>. Defaults to <see cref="Step"/>. Weight-line callers pass a
-    /// coarser ButtonStep as a typing convenience — 0.1 on the storefront cart lines,
-    /// the storefront weight modal and the POS weight-entry modal (the storefront
-    /// buttons were unified to 0.1 by PR #364) and 0.5 on the marketplace
-    /// product-detail page — while the typed-input snap grid stays the canonical
-    /// 0.01 kg, which a single Step cannot express.
-    /// </summary>
+    
+    
+    
+    
+    
+    
+    
+    
+    
     [Parameter] public decimal? ButtonStep { get; set; }
     [Parameter] public decimal Min { get; set; } = 0m;
     [Parameter] public decimal Max { get; set; } = decimal.MaxValue;
     [Parameter] public string? Unit { get; set; }
     [Parameter] public string? InputId { get; set; }
-    /// <summary>
-    /// Raised after the input commits on Enter. The commit runs first, so handlers
-    /// observe the committed value. Fired even when the commit was a no-op (invalid
-    /// or unchanged input) — this mirrors the modal-owned Enter handling it replaces,
-    /// where the confirm handler re-checked validity. Enables direct-confirm flows
-    /// (e.g. the POS unit-product modal adds to cart on Enter).
-    /// </summary>
+    
+    
+    
+    
+    
+    
+    
     [Parameter] public EventCallback OnEnter { get; set; }
 
-    /// Unit type of the quantity being edited (<see cref="CartItem.UnitTypeWeight"/> or
-    /// <see cref="CartItem.UnitTypeUnit"/>), driving the display format the same way
-    /// <see cref="CartItem.QuantityGridFor"/> drives the snap grid: weight quantities render
-    /// with decimals ("1.37"), unit quantities as whole numbers ("1", never "1.0" —
-    /// task-fix-unit-line-quantity-decimal-format-in-cart-lines). <c>null</c> keeps the
-    /// legacy decimal display, coherent with the default <see cref="Step"/> being the
-    /// canonical weight grid.
-    /// </summary>
+    
+    
+    
+    
+    
+    
+    
+    
     [Parameter] public string? UnitType { get; set; }
 
     [Inject]
@@ -110,63 +110,63 @@
 
     private Dictionary<string, object> GetSplatAttributes()
     {
-        // Filtered out instead of splatted: `class` (merged into
-        // GetDivClasses(), #265) and `on*` event-handler attributes (#299) via
-        // the shared SplatGuard contract (#18).
+        
+        
+        
         return SplatGuard.Filter(AdditionalAttributes, "QuantityStepper", Logger);
     }
 
     private string GetDivClasses()
     {
-        // Case-insensitive lookup (shared helper), mirroring the `class`
-        // exclusion in GetSplatAttributes() (#265).
+        
+        
         var splattedClass = SplatGuard.FindClass(AdditionalAttributes) ?? "";
 
         return $"@container flex flex-wrap items-center justify-center gap-y-1 bg-surface-container rounded-xl p-1 w-full max-w-[240px] mx-auto {splattedClass}".Trim();
     }
 
-    /// <summary>
-    /// Last committed quantity. Kept internally (never mutating the <see cref="Value"/>
-    /// parameter — a Blazor anti-pattern) and resynced from the parameter on each render.
-    /// Bounds checks and arithmetic use this so button disabled states stay correct even
-    /// before the parent re-renders.
-    /// </summary>
+    
+    
+    
+    
+    
+    
     private decimal _value;
-    /// <summary>Raw text shown in the input; kept as typed while editing so typing is not reformatted.</summary>
+    
     private string _displayText = "";
     private bool _isEditing;
 
     protected override void OnParametersSet()
     {
         _value = Value;
-        // Only resync the displayed text from the parameter when the user is not
-        // mid-edit; otherwise typing would be reformatted under their fingers.
+        
+        
         if (!_isEditing)
         {
             _displayText = Format(Value);
         }
     }
 
-    // Weight quantities render with up to 3 decimals so partial typing like "1.755" is not
-    // distorted mid-edit; on commit the value is snapped onto the grid (1.555 kg → 1.56) and
-    // displayed re-formatted. Unit quantities render as whole numbers — a unit cart line shows
-    // "1 und", never "1.0 und" (task-fix-unit-line-quantity-decimal-format-in-cart-lines) —
-    // mirroring the unit-type split of Formatting.FormatQuantity/CartItem.QuantityGridFor.
+    
+    
+    
+    
+    
     private string Format(decimal value) => IsDecimalDisplay
         ? value.ToString("0.0##", CultureInfo.InvariantCulture)
         : Math.Round(value, 0, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture);
 
-    // Null keeps the legacy decimal display: the default Step is the canonical weight grid,
-    // so an unspecified unit type is weight-like (every in-repo caller passes UnitType).
+    
+    
     private bool IsDecimalDisplay => UnitType is null || UnitType == CartItem.UnitTypeWeight;
 
     private decimal Clamp(decimal value) =>
         Math.Clamp(Math.Round(value, 2, MidpointRounding.ToZero), Min, Max);
 
-    // Snap a typed value onto the canonical grid so the committed quantity is one the
-    // server accepts (CartService/SaleService validate weight quantities with at most 2
-    // decimal places via CartItem.IsWithinDecimalPlaces). Midpoints round away from
-    // zero: typing 1.555 kg commits 1.56 kg; 1.75 kg is already on-grid and stays.
+    
+    
+    
+    
     private decimal Snap(decimal value) =>
         Math.Round(value / Step, MidpointRounding.AwayFromZero) * Step;
 
@@ -188,7 +188,7 @@
 
         if (newValue == _value)
         {
-            // Already at a bound (or unchanged): normalize display, no event.
+            
             _displayText = Format(_value);
             return;
         }
@@ -202,7 +202,7 @@
     {
         _isEditing = true;
         _displayText = e.Value?.ToString() ?? "";
-        // Parsing is deferred to commit (change/blur/Enter) so partial input like "" stays.
+        
     }
 
     private async Task HandleChange(ChangeEventArgs e)
@@ -219,8 +219,8 @@
     {
         if (e.Key == "Enter")
         {
-            // Commit before raising OnEnter so a direct-confirm handler (OnEnter)
-            // observes the committed value, not the raw typed text.
+            
+            
             await CommitText(_displayText);
             await OnEnter.InvokeAsync();
         }
@@ -230,14 +230,14 @@
     {
         _isEditing = false;
 
-        // The input is a number input: the DOM value is always a canonical
-        // floating-point number with "." as the decimal separator, whatever the
-        // browser locale (the browser localizes only the displayed text). Parsing is
-        // therefore invariant, and Formatting.TryParseQuantityInput rejects thousands
-        // separators — an ambiguous "1,5" must not silently commit as 15.
+        
+        
+        
+        
+        
         if (!TryParseQuantityInput(text, out var parsed))
         {
-            // Invalid/empty input: revert display, do not raise ValueChanged.
+            
             _displayText = Format(_value);
             return;
         }

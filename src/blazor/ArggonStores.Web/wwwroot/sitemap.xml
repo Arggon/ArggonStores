@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Public marketing/legal routes only. Dynamic store and product URLs
-     (/marketplace/stores/{subdomain}, /product/{id}) need generation from the API
-     and are a documented follow-up of task-arggonstores-com-seo-pwa. -->
+
+
+
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://arggonstores.com/marketplace</loc>

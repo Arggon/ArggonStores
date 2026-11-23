@@ -16,9 +16,9 @@ else
 {
     @if (CustomerSession.RestoreStatus == CustomerSessionRestoreStatus.Failed)
     {
-        @* A hard load whose bootstrap could not run (e.g. the antiforgery/refresh budget
-           was exhausted) must not silently look like a signed-out visitor
-           (bug-storefront-session-budgets-lockout): explain it and offer the retry. *@
+        
+
+
         <div data-testid="account-restore-failed" class="mx-auto mb-4 max-w-md rounded-2xl border border-error/30 bg-error/10 p-6 shadow-md">
             <h2 class="font-headline text-lg font-bold text-on-surface">No pudimos restaurar tu sesión</h2>
             <p class="mt-1 text-sm text-on-surface-variant">@(CustomerSession.RestoreError ?? "Volvé a intentarlo en unos segundos.")</p>
@@ -64,7 +64,7 @@ else
 }
 
 @code {
-    /// <summary>Protected content rendered once a customer session is established.</summary>
+    
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
@@ -77,18 +77,18 @@ else
 
     protected override void OnInitialized()
     {
-        // bug-issue-59: restoration may complete after this gate rendered the guest
-        // panel (e.g. another component started InitializeAsync first and the
-        // once-only guard returned early). Re-render on session change so the
-        // protected content appears without a manual reload.
+        
+        
+        
+        
         CustomerSession.OnChange += OnSessionChanged;
     }
 
     protected override async Task OnInitializedAsync()
     {
-        // Bootstrap the session from the refresh cookie (task 3.4): an authenticated
-        // visitor goes straight to the page; a guest gets the inline sign-in panel
-        // instead of a redirect, so the return "navigation" is just a re-render.
+        
+        
+        
         await CustomerSession.InitializeAsync();
         bootstrapped = true;
     }
@@ -97,11 +97,11 @@ else
 
     private void OnSessionChanged() => _ = InvokeAsync(StateHasChanged);
 
-    /// <summary>
-    /// Retries a bootstrap that failed for a transient reason. The outcome (success,
-    /// guest or still failing) arrives through the session state's OnChange, which
-    /// re-renders this gate.
-    /// </summary>
+    
+    
+    
+    
+    
     private async Task RetryRestoreAsync()
     {
         if (isRetrying)
@@ -114,7 +114,7 @@ else
         }
         catch (Exception)
         {
-            // Retry failures stay surfaced through RestoreError/RestoreStatus.
+            
         }
         finally
         {

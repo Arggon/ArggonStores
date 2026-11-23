@@ -3,19 +3,19 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// POS cart live-region announcements (task-pos-cart-live-regions): the cart view
-/// reuses the storefront announcer — <see cref="StorefrontCartLiveRegion"/> markup
-/// and the shared <see cref="CartLiveRegionAnnouncer"/> copy via
-/// <see cref="PosCartLiveRegionAnnouncer"/> — so mutations (add/remove/quantity/
-/// total) are announced politely and the stock-cap clamp rejection assertively.
-/// The diff runs on the component's OnChange handler, so these tests drive the
-/// same seam the production mutations use: re-seed the mocked <see cref="ICartState"/>
-/// and raise OnChange on the renderer's dispatcher (the state container raises it
-/// on the sync context in production). The invalid typed-quantity rejection keeps
-/// its inline role="alert" as its single announcer — the live-region alert span
-/// must stay empty for it (no duplicate announcements).
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
+
+
 public class CartLiveRegionTest : BunitContext
 {
     private readonly Mock<ICartState> _cartState = new();
@@ -34,9 +34,9 @@ public class CartLiveRegionTest : BunitContext
         return Render<Cart>();
     }
 
-    // Simulates the state container notifying a cart transition (the OnChange
-    // handler re-diffs against the component's baselines). Must run on the
-    // renderer's dispatcher: HandleCartChanged calls StateHasChanged directly.
+
+
+
     private Task TransitionToAsync(IRenderedComponent<Cart> cut, List<CartItem> items, decimal total)
     {
         _cartState.SetupGet(x => x.Items).Returns(items.AsReadOnly());
@@ -66,9 +66,9 @@ public class CartLiveRegionTest : BunitContext
     [Fact]
     public void MountedCart_DoesNotAnnounceItself()
     {
-        // The cart restores from localStorage before the first render (Program.cs
-        // awaits InitializeAsync), so the mount state is the announcement baseline:
-        // a restored cart must not announce "N artículos" without a user mutation.
+
+
+
         var cut = RenderWith(new List<CartItem> { UnitItem(), UnitItem(id: Guid.NewGuid()) }, total: 7.98m);
 
         Assert.Equal(string.Empty, StatusText(cut));
@@ -129,8 +129,8 @@ public class CartLiveRegionTest : BunitContext
         var priorAnnouncement = StatusText(cut);
         Assert.NotEqual(string.Empty, priorAnnouncement);
 
-        // Selection move / no-op burst: neither count nor total changed, so the
-        // prior announcement stays (an empty status means "no new announcement").
+
+
         await TransitionToAsync(cut, new List<CartItem> { UnitItem(), UnitItem(id: Guid.NewGuid()) }, total: 7.98m);
 
         Assert.Equal(priorAnnouncement, StatusText(cut));
@@ -139,9 +139,9 @@ public class CartLiveRegionTest : BunitContext
     [Fact]
     public void TypedQuantityAboveStockCap_IsAnnouncedAssertively_AndStillForwardsToTheState()
     {
-        // The state clamps the committed value (its unchanged contract); the view
-        // must not swallow the rejection silently. The raw value still reaches
-        // UpdateQuantity — clamping stays the state's job.
+
+
+
         var cut = RenderWith(new List<CartItem> { UnitItem(qty: 1) }, total: 3.99m, stockCap: 5m);
 
         var input = cut.Find("input[type='number']");
@@ -170,8 +170,8 @@ public class CartLiveRegionTest : BunitContext
         cut.Find("input[type='number']").Change("99");
         Assert.NotEqual(string.Empty, AlertText(cut));
 
-        // An add elsewhere in the POS (quick-add, scanner, modal) changes the count;
-        // the clamp rejection about the edited line is retired with the mutation.
+
+
         await TransitionToAsync(
             cut,
             new List<CartItem> { UnitItem(qty: 5), UnitItem(id: Guid.NewGuid()) },
@@ -188,8 +188,8 @@ public class CartLiveRegionTest : BunitContext
 
         cut.Find("input[type='number']").Change("not-a-number");
 
-        // The inline banner keeps its assertive semantics; feeding the same text to
-        // the sr-only alert span would announce it twice (storefront banner doctrine).
+
+
         var inlineError = cut.Find("[data-testid='cart-qty-error']");
         Assert.Equal("alert", inlineError.GetAttribute("role"));
         Assert.Equal(string.Empty, AlertText(cut));

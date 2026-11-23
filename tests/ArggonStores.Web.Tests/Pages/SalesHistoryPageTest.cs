@@ -33,8 +33,8 @@ public class SalesHistoryPageTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-        // SalesHistory (task-replace-remaining-systemtimerstimer-debounces) resolves
-        // the search-debounce clock from DI; every render of the page needs it.
+
+
         Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags());
         Services.AddSingleton(TimeProvider.System);
 
@@ -44,11 +44,11 @@ public class SalesHistoryPageTest : BunitContext
 
         Services.AddSingleton(_receiptPrintService.Object);
         Services.AddSingleton(_dateTimeZoneService.Object);
-        // 973 S2b follow-up: void is a PosSale write; default full caps.
+
         _storeAccess.SetupGet(a => a.CanCreatePosSale).Returns(true);
         Services.AddSingleton(_storeAccess.Object);
-        // The card print path renders <Receipt>, which resolves these services
-        // (same registrations as ReceiptComponentTest).
+
+
         Services.AddSingleton(new Mock<IStoreCrudService>().Object);
         Services.AddSingleton(new Mock<IApiClient>().Object);
         _shortcuts
@@ -105,7 +105,7 @@ public class SalesHistoryPageTest : BunitContext
         Services.AddSingleton(_saleService.Object);
     }
 
-    // 973 S2b follow-up: no void affordance when POS create is denied.
+
     [Fact]
     public void PosDenied_HidesVoidActions_KeepsReprint()
     {
@@ -117,7 +117,7 @@ public class SalesHistoryPageTest : BunitContext
         Assert.DoesNotContain("Anular", cut.Markup);
         Assert.NotEmpty(cut.FindAll("[data-testid='sale-reprint-button']"));
 
-        // The third hide site: the sale-detail modal must not offer "Anular venta".
+
         cut.Find("tbody tr").Click();
         cut.WaitForAssertion(() => Assert.Contains("Cambio", cut.Markup));
         Assert.DoesNotContain("Anular venta", cut.Markup);
@@ -146,9 +146,9 @@ public class SalesHistoryPageTest : BunitContext
     [Fact]
     public void DateFilters_AssociatedVisibleLabels()
     {
-        // bug-missing-accessible-names-and-labels: the "Desde:"/"Hasta:" captions are the
-        // visible accessible names of the date inputs; for/id keeps them associated
-        // (axe label rule).
+
+
+
         var cut = Render<SalesHistory>();
 
         cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
@@ -159,15 +159,15 @@ public class SalesHistoryPageTest : BunitContext
         Assert.Equal("Hasta:", cut.Find("label[for='sales-history-to']").TextContent);
     }
 
-    // ---- Date-range contract (spec-sales-history-date-range-143) -----------
-    // Desde/Hasta are INCLUSIVE bounds, day-granular on Hasta: the client sends
-    // the picked date at midnight as-is and the API expands Hasta to
-    // CreatedAt < toDate.Date.AddDays(1). The client must never pre-add a day
-    // (the old default Today+1 showed tomorrow in the input and widened every
-    // default query to include it). These tests pin the default and the exact
-    // bound handed to the sales query. The Verify expressions are written
-    // inline — Moq matchers (It.IsAny) only bind when used directly inside the
-    // Verify lambda, never when passed through a helper.
+
+
+
+
+
+
+
+
+
 
     [Fact]
     public void DateRange_Defaults_Desde30DaysAgoHastaToday_AndInitialLoadSendsExactBounds()
@@ -176,14 +176,14 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
 
-        // The inputs read naturally: Hasta is today, never a future date.
+
         Assert.Equal(DateTime.Today.ToString("yyyy-MM-dd"),
             cut.Find("#sales-history-to").GetAttribute("value"));
         Assert.Equal(DateTime.Today.AddDays(-30).ToString("yyyy-MM-dd"),
             cut.Find("#sales-history-from").GetAttribute("value"));
 
-        // The default query carries today's midnight as the inclusive Hasta
-        // bound — today's sales are included without a tomorrow value.
+
+
         _saleService.Verify(s => s.GetSalesAsync(
                 It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
                 DateTime.Today.AddDays(-30), DateTime.Today,
@@ -194,23 +194,23 @@ public class SalesHistoryPageTest : BunitContext
     [Fact]
     public void DateRange_PickedHasta_SendsPickedMidnightExactly_NeverPreAddedDay()
     {
-        // Scope every verification below to the change-triggered load: the
-        // initial default load is drained and cleared, so a calendar-date
-        // collision between Today+1 and the picked date can never flake.
+
+
+
         var cut = RenderWithSale();
         _saleService.Invocations.Clear();
 
         cut.Find("#sales-history-to").Change("2026-08-15");
 
-        // The exact bound sent is the picked date at midnight, untouched.
+
         cut.WaitForAssertion(() => _saleService.Verify(s => s.GetSalesAsync(
                 It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
                 It.IsAny<DateTime?>(), new DateTime(2026, 8, 15, 0, 0, 0),
                 It.IsAny<CancellationToken>()),
             Times.Once()));
 
-        // A regression that pre-adds a day (old inclusive-by-tomorrow hack)
-        // would hand the query 2026-08-16 — that must never happen.
+
+
         _saleService.Verify(s => s.GetSalesAsync(
                 It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
                 It.IsAny<DateTime?>(), new DateTime(2026, 8, 16, 0, 0, 0),
@@ -264,7 +264,7 @@ public class SalesHistoryPageTest : BunitContext
     [InlineData("Card", "Tarjeta")]
     public void ListRow_RendersPaymentMethodBadge(string paymentMethod, string expectedLabel)
     {
-        // Arrange
+
         _saleService
             .Setup(s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
                 It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
@@ -288,18 +288,18 @@ public class SalesHistoryPageTest : BunitContext
                     TotalCount = 1,
                 }, false, false, null, false));
 
-        // Act
+
         var cut = Render<SalesHistory>();
 
-        // Assert
+
         cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
         Assert.Contains(expectedLabel, cut.Markup);
     }
 
-    // Task-replace-remaining-systemtimerstimer-debounces: the search debounce is a
-    // Task.Delay through the injected TimeProvider, so a FakeTimeProvider (registered
-    // before render) makes the 500 ms quiet period fully deterministic — the same
-    // pattern as StorefrontPageTest's DebouncedSearch tests.
+
+
+
+
     [Fact]
     public async Task DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod()
     {
@@ -309,12 +309,12 @@ public class SalesHistoryPageTest : BunitContext
         var cut = Render<SalesHistory>();
         cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
 
-        // Three rapid keystrokes: each must cancel the previous pending delay.
-        // Each keystroke waits for DELIVERY (the seam reference is reassigned
-        // synchronously inside the handler) before touching the fake clock: under
-        // full-suite load bUnit can post the handler, and advancing before it runs
-        // shifts the quiet period past the test's advances (the live-dumped stall in
-        // bug-webtests-full-suite-flakes-under-load).
+
+
+
+
+
+
         var search = cut.Find("input[placeholder='Buscar por recibo o cajero...']");
         var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
             () => search.Input("r"),
@@ -331,33 +331,33 @@ public class SalesHistoryPageTest : BunitContext
             () => cut.Instance.SearchDebounceTaskForTests,
             known: seam);
 
-        // 300 ms after the last keystroke the quiet period is not yet complete:
-        // no load may have started for the final term.
+
+
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
         cut.Render();
         Assert.Equal(0, CountSalesCalls("rec"));
 
-        // Completing the 500 ms quiet period fires exactly one load for the last
-        // term. The delay continuation is asynchronous, so instead of polling the
-        // mock on a wall clock (which lost the race under full-suite parallel load),
-        // advance the fake clock and await the component's debounce task itself
-        // (task-port-deterministic-debounce-seam-to-saleshistorypagetest, mirroring
-        // the StorefrontPageTest pattern): RunDebouncedSearchLoadAsync only completes
-        // after InvokeAsync(LoadData) has run, and the mocked service calls return
-        // completed tasks, so both fetch invocations are recorded before it completes.
+
+
+
+
+
+
+
+
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
-        // AwaitSeam bounds the await so CPU starvation fails the test instead of
-        // hanging the whole runner (task-bound-debounce-seam-await-under-load) —
-        // this very test was one of the two hangs PR #467 captured.
+
+
+
         await seam.AwaitSeam();
 
         Assert.Equal(1, CountSalesCalls("rec"));
     }
 
-    // Task-replace-remaining-systemtimerstimer-debounces: disposing mid-debounce
-    // cancels the pending delay (linked to disposeCts), so advancing the clock
-    // afterwards must neither fetch nor throw — the debounce task observes
-    // cancellation and exits silently.
+
+
+
+
     [Fact]
     public async Task DebouncedSearch_DisposedMidDebounce_NoFetchAfterDispose()
     {
@@ -367,34 +367,34 @@ public class SalesHistoryPageTest : BunitContext
         var cut = Render<SalesHistory>();
         cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
 
-        // Deliver the keystroke (seam rescheduled) before disposing, so a late
-        // posted handler cannot race the disposal's cancellation
-        // (bug-webtests-full-suite-flakes-under-load).
+
+
+
         var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
             () => cut.Find("input[placeholder='Buscar por recibo o cajero...']").Input("rec"),
             () => cut.Instance.SearchDebounceTaskForTests,
             known: cut.Instance.SearchDebounceTaskForTests);
-        // Dispose before the quiet period completes; the pending delay must cancel.
-        // Disposed directly on the component (cut.Dispose tears down the renderer)
-        // so the page's IAsyncDisposable.DisposeAsync is what runs here.
+
+
+
         await cut.Instance.DisposeAsync();
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
 
-        // Harden against the async-continuation race (same rationale as the rapid
-        // keystrokes test): await the debounce task to quiescence instead of a bare
-        // Task.Yield. RunDebouncedSearchLoadAsync swallows the expected
-        // OperationCanceledException, so this completes normally whether the delay
-        // was cancelled or (regression) allowed to run.
+
+
+
+
+
         var debounceTask = await seam.AwaitSeam();
 
         Assert.True(debounceTask.IsCompleted);
         Assert.Equal(0, CountSalesCalls("rec"));
     }
 
-    // ---- KPI stat-card hover affordance (bug-manager-kpi-cards-pop-on-hover-inventario-pedidos-ventas)
-    // The stat cards are display-only, so they render the plain Card class set
-    // (shadow-card + transition) — never the opt-in hover pop (lift + spring
-    // shadow) that signals interactivity.
+
+
+
+
 
     private static void AssertNoHoverPop(IElement card)
     {
@@ -408,8 +408,8 @@ public class SalesHistoryPageTest : BunitContext
     [Fact]
     public void StatCards_RenderWithoutHoverPopAffordance()
     {
-        // The stats grid (the page's only xl:grid-cols-3 container) renders once
-        // the stats load settles; its three direct children are the stat cards.
+
+
         var cut = Render<SalesHistory>();
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("div.grid.xl\\:grid-cols-3")));
 
@@ -421,13 +421,13 @@ public class SalesHistoryPageTest : BunitContext
         }
     }
 
-    // ---- Mobile layout (task-issue-16) ------------------------------------
-    // The page renders BOTH variants in the markup and lets CSS pick per
-    // viewport: the desktop table sits in a "hidden lg:block" wrapper and the
-    // mobile card list in a "block lg:hidden" wrapper (the same pattern as the
-    // Inventory table, spec-inventory-table-mobile-058). bUnit cannot emulate
-    // viewports, so the tests assert the variants exist and each renders the
-    // required content/behavior.
+
+
+
+
+
+
+
 
     private IRenderedComponent<SalesHistory> RenderWithSale()
     {
@@ -444,15 +444,15 @@ public class SalesHistoryPageTest : BunitContext
     {
         var cut = RenderWithSale();
 
-        // Desktop variant: table inside a lg-only wrapper.
+
         Assert.Contains("hidden lg:block", cut.Markup);
         Assert.Contains("<table", cut.Markup);
 
-        // Mobile variant: card list, rendered per sale.
+
         var cards = MobileCardList(cut).QuerySelectorAll(".cursor-pointer");
         Assert.NotEmpty(cards);
 
-        // Same sale is reachable from both variants.
+
         Assert.Equal(2, cut.FindAll(".cursor-pointer").Count(e => e.TextContent.Contains("REC-001")));
     }
 
@@ -487,10 +487,10 @@ public class SalesHistoryPageTest : BunitContext
 
         Assert.Contains("REC-001", card!.TextContent);
         Assert.Contains("cajero", card.TextContent);
-        Assert.Contains("Completada", card.TextContent);   // status badge
-        Assert.Contains("Efectivo", card.TextContent);      // payment method badge (default Cash)
-        Assert.Contains("150", card.TextContent);           // total
-        Assert.Contains(FormattedBuenosAires, card.TextContent); // date
+        Assert.Contains("Completada", card.TextContent);
+        Assert.Contains("Efectivo", card.TextContent);
+        Assert.Contains("150", card.TextContent);
+        Assert.Contains(FormattedBuenosAires, card.TextContent);
     }
 
     [Fact]
@@ -509,8 +509,8 @@ public class SalesHistoryPageTest : BunitContext
         var cut = RenderWithSale();
         var card = MobileCardList(cut).QuerySelector(".cursor-pointer")!;
 
-        // The actions row stops propagation: tapping print must not bubble to
-        // the card's tap-to-open detail modal handler.
+
+
         card.QuerySelector("button[title='Reimprimir recibo']")!.Click();
 
         Assert.DoesNotContain("Detalle de venta", cut.Markup);
@@ -544,20 +544,20 @@ public class SalesHistoryPageTest : BunitContext
         var cut = RenderWithSale();
         var card = MobileCardList(cut).QuerySelector(".cursor-pointer")!;
 
-        Assert.Contains("Anulada", card.TextContent);                                 // status badge
-        Assert.Empty(card.QuerySelectorAll("button"));                                // no print/void actions
-        Assert.Contains("opacity-60", card.ClassName);                                // reduced opacity
+        Assert.Contains("Anulada", card.TextContent);
+        Assert.Empty(card.QuerySelectorAll("button"));
+        Assert.Contains("opacity-60", card.ClassName);
         var total = card.QuerySelector(".font-bold")!;
-        Assert.Contains("line-through", total.ClassName);                             // strikethrough total
+        Assert.Contains("line-through", total.ClassName);
     }
 
-    // ---- Keyboard path to the sale detail (bug-manager-mouse-only-interactive-elements)
-    // The desktop row and the mobile card were mouse-only (click handlers, no
-    // tabindex, no key handling). Both are focusable containers now — the row keeps
-    // its table semantics (tabindex only), the card is a div and takes role="button"
-    // — and Enter/Space must open the same detail modal a click/tap opens. The
-    // reprint/void buttons stop keydown propagation at the actions wrapper, so
-    // activating them with Enter must not also open the modal.
+
+
+
+
+
+
+
 
     [Theory]
     [InlineData("Enter")]
@@ -568,9 +568,9 @@ public class SalesHistoryPageTest : BunitContext
 
         Assert.Equal("0", DesktopListRow(cut).GetAttribute("tabindex"));
 
-        // Find+dispatch on the renderer's sync context (bUnit guidance): a queued
-        // re-render invalidates handler ids captured before it, so the element is
-        // found at dispatch time.
+
+
+
         cut.InvokeAsync(() => DesktopListRow(cut).KeyDown(key));
 
         Assert.Contains("Detalle de venta", cut.Markup);
@@ -591,10 +591,10 @@ public class SalesHistoryPageTest : BunitContext
     {
         var cut = RenderWithSale();
 
-        // The actions cell owns the keydown stopPropagation (it keeps Enter on the
-        // reprint/void buttons from also opening the modal), so the keydown is
-        // dispatched on the cell itself — the buttons inside have no keydown
-        // handler of their own for bUnit to dispatch on.
+
+
+
+
         cut.InvokeAsync(() => DesktopListRow(cut).QuerySelectorAll("td").Last().KeyDown("Enter"));
 
         Assert.DoesNotContain("Detalle de venta", cut.Markup);
@@ -611,8 +611,8 @@ public class SalesHistoryPageTest : BunitContext
         Assert.Equal("0", card.GetAttribute("tabindex"));
         Assert.Equal("button", card.GetAttribute("role"));
 
-        // Find+dispatch on the renderer's sync context (bUnit guidance, same
-        // rationale as the desktop-row tests).
+
+
         cut.InvokeAsync(() => MobileCardList(cut).QuerySelector(".cursor-pointer")!.KeyDown(key));
 
         Assert.Contains("Detalle de venta", cut.Markup);
@@ -633,21 +633,21 @@ public class SalesHistoryPageTest : BunitContext
     {
         var cut = RenderWithSale();
 
-        // The actions row owns the keydown stopPropagation (it keeps Enter on the
-        // reprint/void buttons from also opening the modal), so the keydown is
-        // dispatched on the row itself — the buttons inside have no keydown
-        // handler of their own for bUnit to dispatch on.
+
+
+
+
         cut.InvokeAsync(() => MobileCardList(cut).QuerySelector(".cursor-pointer")!
             .QuerySelector(".items-center.gap-2")!.KeyDown("Enter"));
 
         Assert.DoesNotContain("Detalle de venta", cut.Markup);
     }
 
-    // ---- Sale detail modal + reprint: products come from the detail endpoint ----
-    // bug-sales-history-detail-modal-missing-items: the paginated list payload
-    // omits Items (bounded payload), so the modal's product table and the thermal
-    // reprint must resolve the items-included sale through GET /api/sales/{id}.
-    // The list rows below therefore carry EMPTY Items on purpose.
+
+
+
+
+
 
     private static SaleResponse MakeListRowSale(Guid id) => new()
     {
@@ -715,8 +715,8 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("[data-testid='sale-detail-item']").Count));
 
-        // The clicked list row carried no items, so the modal must have fetched
-        // the items-included sale from the detail endpoint.
+
+
         _saleService.Verify(s => s.GetSaleAsync(saleId, It.IsAny<CancellationToken>()), Times.Once);
 
         var quantities = cut.FindAll("[data-testid='sale-detail-item-quantity']")
@@ -750,8 +750,8 @@ public class SalesHistoryPageTest : BunitContext
 
         DesktopListRow(cut).Click();
 
-        // Detail request in flight: the product table announces loading instead
-        // of rendering an empty table.
+
+
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='sale-detail-loading']")));
         Assert.Empty(cut.FindAll("[data-testid='sale-detail-item']"));
 
@@ -777,16 +777,16 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='sale-detail-error']")));
 
-        // The modal stays open on the list row and never claims products.
+
         Assert.Contains("Detalle de venta", cut.Markup);
         Assert.Empty(cut.FindAll("[data-testid='sale-detail-item']"));
         Assert.Contains("No se pudieron cargar los productos",
             cut.Find("[data-testid='sale-detail-error']").TextContent);
     }
 
-    // bug-manager-keyboard-listeners-missing: the hand-rolled sale-detail
-    // overlay must register its own Escape binding (priority 100, only while
-    // open) — manager routes had no keyboard listener at all before.
+
+
+
     [Fact]
     public void SaleDetail_EscapeBinding_RegisteredAtPriority100_OnlyWhileOpen()
     {
@@ -838,8 +838,8 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.FindAll("[data-testid='sale-reprint-button']")[0].Click();
 
-        // Thermal printing builds its product lines from Sale.Items, so the
-        // Receipt must receive the items-included sale, not the list row.
+
+
         cut.WaitForAssertion(() =>
         {
             var receipt = cut.FindComponents<Receipt>().Single();
@@ -869,23 +869,23 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.FindAll("[data-testid='sale-reprint-button']")[0].Click();
 
-        // A receipt that would print without products must not open; the failure
-        // is surfaced on the page instead.
+
+
         cut.WaitForAssertion(() =>
             Assert.NotEmpty(cut.FindAll("[data-testid='sales-history-reprint-error']")));
         Assert.Empty(cut.FindComponents<Receipt>());
     }
 
-    // Number of GetSalesAsync invocations carrying an exact search term.
+
     private int CountSalesCalls(string searchTerm) =>
         _saleService.Invocations.Count(i =>
             i.Method.Name == nameof(ISaleService.GetSalesAsync)
             && Equals(i.Arguments[2], searchTerm));
 
-    // ---- Pagination via shared PagerNav (task-issue-4) ---------------------
-    // The desktop table and the mobile card list each host their own PagerNav
-    // instance (both rendered; CSS picks per viewport), asserted via their
-    // stable data-testids. PageSize is 10 on this page.
+
+
+
+
 
     private static SaleResponse MakeSale(int page) => new()
     {
@@ -989,8 +989,8 @@ public class SalesHistoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("REC-P1", cut.Markup));
 
         var buttons = cut.FindAll("nav[data-testid='sales-history-pagination-mobile'] button").ToList();
-        Assert.True(buttons[0].IsDisabled());    // Anterior on page 1
-        Assert.False(buttons[^1].IsDisabled());  // Siguiente enabled
+        Assert.True(buttons[0].IsDisabled());
+        Assert.False(buttons[^1].IsDisabled());
     }
 
     [Fact]
@@ -1006,9 +1006,9 @@ public class SalesHistoryPageTest : BunitContext
         var siguiente = cut.Find("nav[data-testid='sales-history-pagination-mobile'] button:last-child");
         siguiente.Click();
 
-        // Request in flight: nav announces busy, both controls disabled. The
-        // host owns request gating, so the (visually disabled, still wired)
-        // button accepts a second click that must NOT fire a second request.
+
+
+
         cut.Render();
         var nav = cut.Find("nav[data-testid='sales-history-pagination-mobile']");
         Assert.Equal("true", nav.GetAttribute("aria-busy"));
@@ -1027,11 +1027,11 @@ public class SalesHistoryPageTest : BunitContext
         Assert.Equal("false", cut.Find("nav[data-testid='sales-history-pagination-mobile']").GetAttribute("aria-busy"));
     }
 
-    // ---- List state model (bug-orders-and-sales-empty-copy-while-loading-and-on-failure)
-    // Three states pinned per page: loading (spinner, never the empty copy),
-    // failure on BOTH channels (thrown exception and QueryResult.IsError — error
-    // copy + "Reintentar" re-running LoadData, Times-exactly), genuinely empty
-    // (the empty copy only when the load succeeded with no data).
+
+
+
+
+
 
     [Fact]
     public void InitialLoad_InFlight_ShowsLoadingState_NotEmptyCopy()
@@ -1064,7 +1064,7 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.Find("[data-testid='sales-history-retry']").Click();
 
-        // Exactly the initial load + one explicit retry through LoadData.
+
         _saleService.Verify(
             s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
                 It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()),
@@ -1088,7 +1088,7 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.Find("[data-testid='sales-history-retry']").Click();
 
-        // Exactly the initial load + one explicit retry through LoadData.
+
         _saleService.Verify(
             s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
                 It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()),
@@ -1117,13 +1117,13 @@ public class SalesHistoryPageTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='sales-history-load-failed']"));
     }
 
-    // --- Sale-detail dialog semantics (composition of UI/ModalDialog) ---------
-    // task-adopt-modal-dialog-in-remaining-overlays: the detail overlay composes
-    // the ModalDialog primitive instead of hand-rolled markup. The full ARIA APG
-    // contract (trap, focus move-in/restore, scroll lock) lives in
-    // ModalDialogTest; these pin the composition on the page. The
-    // KeyboardShortcutService Escape binding above stays — both paths land on
-    // CloseSaleDetails, which is idempotent.
+
+
+
+
+
+
+
 
     private IRenderedComponent<SalesHistory> RenderWithOpenSaleDetail()
     {

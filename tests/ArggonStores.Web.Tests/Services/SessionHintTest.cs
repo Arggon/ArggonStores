@@ -5,11 +5,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// The session hint probe (bug-storefront-session-budgets-lockout): it reads the
-/// non-secret marker cookie the API writes with the customer session cookie, and it
-/// fails open — an unreadable hint must never hide a live session.
-/// </summary>
+
+
+
+
+
 public class SessionHintTest : BunitContext
 {
     private SessionHint CreateService() =>
@@ -36,8 +36,8 @@ public class SessionHintTest : BunitContext
     [Fact]
     public async Task HasSessionHintAsync_WhenInteropFails_FailsOpen()
     {
-        // Strict mode: the module import is unplanned, so the invocation throws — the
-        // probe must report "a session may exist" instead of dropping it.
+
+
         JSInterop.Mode = JSRuntimeMode.Strict;
 
         Assert.True(await CreateService().HasSessionHintAsync());

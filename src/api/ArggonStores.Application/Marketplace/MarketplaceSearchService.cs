@@ -32,8 +32,8 @@ public class MarketplaceSearchService : IMarketplaceSearchService
                 TotalCount = 0
             };
 
-        // Cross-store public directory (ADR-0008 / #1006 §1.3): elevate only around the query
-        // so a staff JWT tenant is restored afterward (Security #1019 P2).
+
+
         MarketplacePaginatedResult result;
         using (_tenantContext.RunAsPlatform("marketplace-search"))
         {

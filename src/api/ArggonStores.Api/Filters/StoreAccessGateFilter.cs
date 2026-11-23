@@ -11,10 +11,10 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Filters;
 
-/// <summary>
-/// Global staff-store access gate (#973 Slice 2). No-op when Billing:SubscriptionsEnabled is false.
-/// Fail-closed for staff tokens when the flag is on.
-/// </summary>
+
+
+
+
 public sealed class StoreAccessGateFilter : IAsyncActionFilter
 {
     private static readonly HashSet<string> StaffRoles = new(StringComparer.OrdinalIgnoreCase)
@@ -38,8 +38,8 @@ public sealed class StoreAccessGateFilter : IAsyncActionFilter
 
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        // Short-circuit BEFORE resolving DB-backed services so anonymous /
-        // flag-off hosts without PosDbContext (e.g. FeaturesConfigTests) never 500.
+
+
         if (context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null)
         {
             await next();
@@ -72,16 +72,16 @@ public sealed class StoreAccessGateFilter : IAsyncActionFilter
 
         if (storeId is null || !isStaff)
         {
-            // Customer / platform admin / no store — outside the billing gate.
+
             await next();
             return;
         }
 
-        // Lazy: only staff+store paths need the subscription cache / PosDbContext.
+
         var accessCache = context.HttpContext.RequestServices
             .GetRequiredService<IStoreSubscriptionAccessCache>();
         var view = await accessCache.GetAsync(storeId.Value, context.HttpContext.RequestAborted);
-        // Missing subscription when flag ON → deny-mutating (BillingSupportExportOnly).
+
         view ??= StoreSubscriptionView.FromRaw(
             SubscriptionStatus.Cancelled,
             null,
@@ -161,7 +161,7 @@ public sealed class StoreAccessGateFilter : IAsyncActionFilter
             {
                 "Products" or "Categories" or "Customers" or "Storefront"
                     => [StoreAccessAllowKind.CatalogRead],
-                // OpsRead → CanBrowseStorefront (design §4.1)
+
                 "Dashboard" or "Sales" or "Cash"
                     => [StoreAccessAllowKind.CatalogRead],
                 "Reports" => [StoreAccessAllowKind.Export],

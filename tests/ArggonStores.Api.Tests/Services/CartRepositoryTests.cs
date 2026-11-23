@@ -36,11 +36,11 @@ public class CartRepositoryTests : IClassFixture<PostgreSqlDatabaseFixture<CartR
     [Fact]
     public async Task AddItemsAsync_UsesAsyncEfVariant_AndForwardsCancellationToken()
     {
-        // STRENGTHENED: EF Core's InMemory provider did NOT honor a pre-cancelled
-        // token in AddRangeAsync (the call completed without throwing), so the test
-        // could only assert that items get staged in the change tracker. Against a
-        // relational provider (PostgreSQL) the pre-cancelled token must abort the
-        // operation, so the contract is asserted as a cancellation.
+
+
+
+
+
         await using var scope = await _fixture.BeginScopeAsync();
         await using var context = scope.CreateContext();
         var repo = new CartRepository(context);

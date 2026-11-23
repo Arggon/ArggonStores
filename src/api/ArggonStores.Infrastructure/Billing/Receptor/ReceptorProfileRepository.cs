@@ -6,12 +6,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Infrastructure.Billing.Receptor;
 
-/// <summary>
-/// PostgreSQL persistence for the #974 receptor profile (<c>Stores.Receptor*</c> columns) and
-/// NeedsReceptor promotion on <c>SubscriptionInvoiceHooks</c>. Every write is a single
-/// conditional UPDATE, so concurrent saves are safe: the version check and the promotion
-/// compare-and-swap (Id + StoreId + Status + CbteFch window) run inside the database.
-/// </summary>
+
+
+
+
+
+
 public sealed class ReceptorProfileRepository : IReceptorProfileRepository
 {
     private readonly PosDbContext _db;
@@ -80,8 +80,8 @@ public sealed class ReceptorProfileRepository : IReceptorProfileRepository
             .AnyAsync(
                 h => h.StoreId == storeId
                      && h.Status == SubscriptionInvoiceHookStatus.NeedsReceptor
-                     // Designer N1: only "data missing" counts. OUTSIDE_CBTEFCH_WINDOW hooks stay
-                     // parked for ops review; the store cannot fix them by saving the profile again.
+
+
                      && h.LastErrorCode == PlatformSubscriptionInvoiceProcessor.ErrorReceiverCuitMissing,
                 cancellationToken);
 
@@ -106,8 +106,8 @@ public sealed class ReceptorProfileRepository : IReceptorProfileRepository
         var windowDays = PlatformCbteFchWindow.ServiceWindowDays;
         var pending = (int)SubscriptionInvoiceHookStatus.Pending;
         var needsReceptor = (int)SubscriptionInvoiceHookStatus.NeedsReceptor;
-        // ART calendar dates, same basis as PlatformCbteFchWindow.ToIssueDate / the auto-issue path.
-        // StoreId is required in the WHERE (Security P3 / Architect H2) even under RunAs(storeId).
+
+
         var rows = await _db.Database.ExecuteSqlInterpolatedAsync(
             $"""
             UPDATE "SubscriptionInvoiceHooks"

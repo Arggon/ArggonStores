@@ -1,5 +1,5 @@
 #!/bin/bash
-# Recreate ado-agent-arggon only when arggon-box is idle. Never forces. Never prints secrets.
+
 set -uo pipefail
 D="$(cd "$(dirname "$0")" && pwd)"
 . "$D/ado-lib.sh"

@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+
 """Subset Material Symbols Outlined to the icon names the app uses.
 
 bug-manager-icons-render-as-ligature-text: the full variable font is ~4 MB, so
@@ -8,7 +8,7 @@ the app never varies (GRAD 0, opsz 24, wght 400; FILL 0-1 stays variable for
 the active Manager nav item). Deterministic: same inputs give the same bytes.
 
 Usage: scripts/subset-icon-font.sh   (wraps this file; needs fonttools + brotli)
-"""
+"
 import hashlib
 import io
 import re
@@ -31,14 +31,14 @@ CSS_SRC = WEB / "Styles" / "app.css"
 INDEX = WEB / "wwwroot" / "index.html"
 FULL_SHA256 = "167a5e473546503fdbeff71cd607455adba816e3d99f8e25b27bfafecb20fe4a"
 PINNED_AXES = {"GRAD": 0, "opsz": 24, "wght": 400}
-# Other fonttools versions may emit different bytes, which IconFontSubsetTest
-# would then report as a stale subset.
+
+
 FONTTOOLS_VERSION = "4.65.0"
 
 
 def write_text_keeping_eol(path, text):
     """Write LF text, using CRLF if the existing file has CRLF (a CRLF checkout),
-    so a no-op regeneration leaves the working tree clean."""
+    so a no-op regeneration leaves the working tree clean."
     crlf = path.exists() and b"\r\n" in path.read_bytes()
     path.write_bytes((text.replace("\n", "\r\n") if crlf else text).encode("utf-8"))
 
@@ -85,8 +85,8 @@ def main():
     if missing:
         sys.exit(f"not Material Symbols icon names: {missing}")
 
-    # Drop every ligature that is not wanted, so the subsetter's GSUB closure
-    # cannot pull the other ~4,000 icons back in.
+    
+    
     keep = set(wanted)
     rev = {g: chr(c) for c, g in font.getBestCmap().items()}
     for st in ligature_subtables(font):
@@ -99,8 +99,8 @@ def main():
 
     chars = sorted(set("".join(wanted)))
     opts = subset.Options()
-    opts.layout_features = ["*"]       # Material Symbols uses rlig/rclt, not liga
-    opts.name_IDs = ["*"]              # keep copyright/license names
+    opts.layout_features = ["*"]       
+    opts.name_IDs = ["*"]              
     opts.notdef_outline = True
     opts.hinting = False
     opts.desubroutinize = True
@@ -110,7 +110,7 @@ def main():
 
     font = instancer.instantiateVariableFont(font, PINNED_AXES)
     font.flavor = "woff2"
-    font.recalcTimestamp = False      # keep head.modified from the source: reproducible bytes
+    font.recalcTimestamp = False      
     buf = io.BytesIO()
     font.save(buf)
     OUT.write_bytes(buf.getvalue())
@@ -127,11 +127,11 @@ def main():
         f"full_sha256={FULL_SHA256}\nnames_sha256={names_sha}\nfont_sha256={font_sha}\n"
         f"font_bytes={len(buf.getvalue())}\nicons={len(check)}\n")
 
-    # /fonts/* is served `immutable`, so the URL carries the content hash: a
-    # regenerated subset is a new URL and returning visitors never keep a stale
-    # font that lacks a newly added icon.
+    
+    
+    
     for f in (CSS_SRC, INDEX):
-        raw = f.read_bytes()   # bytes in, bytes out: keeps the file's own line endings
+        raw = f.read_bytes()   
         f.write_bytes(re.sub(rb"fonts/material-symbols-outlined\.woff2(\?v=[0-9a-f]+)?",
                              f"fonts/material-symbols-outlined.woff2?v={font_sha[:8]}".encode(), raw))
 

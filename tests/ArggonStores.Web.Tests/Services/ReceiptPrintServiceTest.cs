@@ -49,7 +49,7 @@ public class ReceiptPrintServiceTest
     [Fact]
     public async Task PrintThermalAsync_StoreZoneBuenosAires_PayloadContainsLocalTimeNotUtc()
     {
-        // 2026-08-10 02:30Z is 2026-08-09 23:30 in Argentina (fixed UTC-03).
+
         SetupPrintReceiptCapture();
         var sale = new SaleResponse { CreatedAt = UtcInstant };
         var store = new StoreDto { Id = StoreId, Name = "Arggon" };
@@ -82,9 +82,9 @@ public class ReceiptPrintServiceTest
 
     private void SetupPrintReceiptCapture()
     {
-        // InvokeVoidAsync is an extension method that dispatches to
-        // InvokeAsync<IJSVoidResult>(identifier, args); Moq must target that
-        // interface method.
+
+
+
         _module
             .Setup(m => m.InvokeAsync<Microsoft.JSInterop.Infrastructure.IJSVoidResult>(
                 "printReceipt", It.IsAny<object?[]?>()))

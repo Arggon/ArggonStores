@@ -3,10 +3,10 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Append-only audit of legal-hold set/clear (#1003a). Platform retention evidence —
-/// not <c>ITenantScoped</c>. Actor is a platform subject id (no email/PII).
-/// </summary>
+
+
+
+
 public sealed class StoreLegalHoldEvent
 {
     private StoreLegalHoldEvent()
@@ -17,7 +17,7 @@ public sealed class StoreLegalHoldEvent
     public Guid StoreId { get; private set; }
     public LegalHoldAction Action { get; private set; }
     public LegalHoldReasonCode? ReasonCode { get; private set; }
-    /// <summary>Free-text clear reason code/label — no PII; max 128.</summary>
+
     public string? ClearReason { get; private set; }
     public Guid Actor { get; private set; }
     public DateTime At { get; private set; }

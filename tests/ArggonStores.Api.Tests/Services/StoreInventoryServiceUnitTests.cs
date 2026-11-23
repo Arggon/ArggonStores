@@ -8,12 +8,12 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Typed-result contract for UpdateInventoryAsync
-/// (task-migrate-storescontroller-to-typed-result-errors): every known failure is a
-/// coded Error.Validation keeping the endpoint's 400 status and business copy, so
-/// the controller maps it via ErrorHttpMapper instead of echoing exception messages.
-/// </summary>
+
+
+
+
+
+
 public class StoreInventoryServiceUnitTests
 {
     private static readonly Guid StoreId = Guid.NewGuid();

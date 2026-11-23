@@ -5,7 +5,7 @@ using ArggonStores.Shared.Customers;
 
 namespace ArggonStores.Application.Customers;
 
-/// <summary>Expected, user-facing failure of a Clientes operation (validation or duplicate email).</summary>
+
 public sealed class StoreCustomerOperationException : DomainValidationException
 {
     public StoreCustomerOperationException(string message, bool conflict = false) : base(message) => IsConflict = conflict;
@@ -19,9 +19,9 @@ public interface IStoreCustomerService
     Task<StoreCustomerDto> CreateAsync(Guid storeId, SaveStoreCustomerRequest request, CancellationToken ct = default);
     Task<StoreCustomerDto?> UpdateAsync(Guid storeId, Guid id, SaveStoreCustomerRequest request, CancellationToken ct = default);
     Task<bool> DeleteAsync(Guid storeId, Guid id, CancellationToken ct = default);
-    /// <summary>Fast POS lookup by name, DNI/CUIT, phone or email (min 2 chars, few results).</summary>
+
     Task<List<StoreCustomerLookupDto>> LookupAsync(Guid storeId, string? query, CancellationToken ct = default);
-    /// <summary>Counter sales and paid online orders, newest first; null when the customer is not in the store.</summary>
+
     Task<List<StoreCustomerHistoryItem>?> GetHistoryAsync(Guid storeId, Guid id, CancellationToken ct = default);
 }
 

@@ -249,7 +249,7 @@ public class WebhookEventsAdminControllerTests : IClassFixture<PostgreSqlDatabas
     {
         await using var context = _fixture.CreateContext();
 
-        // #928: staff tokens are only honoured while their store exists and is active.
+
         context.Stores.Add(new Store(StoreAId, "Store A", "Addr A", null, null, null, null, null, null, "webhook-admin-a", DateTime.UtcNow));
         context.Stores.Add(new Store(StoreBId, "Store B", "Addr B", null, null, null, null, null, null, "webhook-admin-b", DateTime.UtcNow));
 

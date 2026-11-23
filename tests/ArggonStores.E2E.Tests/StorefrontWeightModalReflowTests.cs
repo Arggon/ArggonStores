@@ -2,11 +2,11 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-// Regression coverage for #921: at 360px with 200% text the storefront weight modal's
-// subtotal and Cancelar/Confirmar footer overflowed their boxes. The footer must wrap
-// (subtotal on its own line, buttons stacked with Confirmar on top), stay inside the
-// panel without horizontal scroll, and keep 44px touch targets. 200% text is simulated
-// by doubling the root font size, as in the other reflow tests.
+
+
+
+
+
 [Trait("Category", "E2E")]
 public sealed class StorefrontWeightModalReflowTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -21,7 +21,7 @@ public sealed class StorefrontWeightModalReflowTests(E2EAppHostFixture fixture) 
         var timeout = (float)E2EAppHostFixture.AssertionTimeout.TotalMilliseconds;
         await Expect(Page.Locator("[data-testid^=storefront-add-]").First).ToBeVisibleAsync(new() { Timeout = timeout });
 
-        // "Bananas" is a seeded weight product (DataSeeder.NewWeight); its add button opens the weight modal.
+
         var clicked = await Page.EvaluateAsync<bool>(
             "() => { const t = [...document.querySelectorAll('h1,h2,h3,h4,p,span,a')].find(e => e.textContent.trim() === 'Bananas');" +
             " for (let e = t; e; e = e.parentElement) { const b = e.querySelector('[data-testid^=storefront-add-]'); if (b) { b.click(); return true; } } return false; }");

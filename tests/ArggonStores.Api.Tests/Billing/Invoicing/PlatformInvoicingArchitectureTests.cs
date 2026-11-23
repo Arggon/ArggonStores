@@ -1,6 +1,6 @@
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-/// <summary>#974: platform invoicing ports must not touch merchant fiscal surface.</summary>
+
 public class PlatformInvoicingArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(

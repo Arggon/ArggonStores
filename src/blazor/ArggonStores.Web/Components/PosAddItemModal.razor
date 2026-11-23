@@ -11,18 +11,18 @@
     OnCancel="OnCancelInternal"
     OnConfirm="HandleAdd">
     <StepperBody>
-        @* Single entry surface for both product unit types; the mode (weight vs
-           unit) is derived from Product.UnitType in the code-behind, so the snap
-           grid (0.01 kg vs whole units), the +/- convenience step (0.1 kg vs 1),
-           the kg suffix and the entry floor are the only variant values. Typed
-           values commit on change/blur/Enter, clamped at the available stock;
-           SelectOnFocus plus the focus-on-open flow make the first keystroke
-           replace the default value (spec pos-stock-validation-081), and Enter
-           commits and then confirms the add (spec weight-entry-input-138).
-           Confirm/cancel and the Escape shortcut stay owned by the modal.
-           Keep this comment OUTSIDE the component tag: a Razor comment inside an
-           attribute list compiles into a literal DOM attribute and crashes the
-           renderer in the browser (bug-storefront-crash-on-weight-entry-and-checkout). *@
+        
+
+
+
+
+
+
+
+
+
+
+
         <QuantityStepper @ref="stepper"
                          Value="@draft"
                          ValueChanged="HandleDraftChanged"

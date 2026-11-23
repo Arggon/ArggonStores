@@ -6,12 +6,12 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Storefront inline sync-error feedback (OpenSpec add-storefront-cart-line-remove-
-/// and-sync-errors, tasks 3.1-3.3): per-line error banner with recovery actions,
-/// other lines stay editable while an error is visible, and the cart live region
-/// announces removals politely (status) and line errors assertively (alert).
-/// </summary>
+
+
+
+
+
+
 public class StorefrontCartSyncErrorTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -24,8 +24,8 @@ public class StorefrontCartSyncErrorTest : BunitContext
 
     public StorefrontCartSyncErrorTest()
     {
-        // Bare mock + mirrored RemoveItem with a line-error cleanup hook; the
-        // error-aware UpdateQuantity/ApplyServerQuantity semantics stay local below.
+
+
         _cartState = CreateCartState(
             _trackedItems,
             CartStateMockOptions.RemoveItemSemantics,
@@ -36,14 +36,14 @@ public class StorefrontCartSyncErrorTest : BunitContext
             .Callback(() =>
             {
                 _syncCartCalls++;
-                // Mirror the real state: a successful sync clears the cart-level error.
+
                 _cartError = null;
                 _cartState.Raise(c => c.OnChange += null);
             })
             .Returns(Task.CompletedTask);
 
-        // Mirror the real StorefrontCartState: absolute set; a quantity change clears
-        // the line error; ApplyServerQuantity sets the server quantity and clears it.
+
+
         _cartState.Setup(c => c.UpdateQuantity(It.IsAny<Guid>(), It.IsAny<decimal>()))
             .Callback<Guid, decimal>((productId, quantity) =>
             {
@@ -155,7 +155,7 @@ public class StorefrontCartSyncErrorTest : BunitContext
             Assert.Contains($"cart-line-error-{item.ProductId}", cut.Markup));
 
         Assert.DoesNotContain($"cart-error-adjust-{item.ProductId}", cut.Markup);
-        // Remove action stays available regardless.
+
         cut.Find($"button[data-testid='cart-error-remove-{item.ProductId}']").Click();
         cut.WaitForAssertion(() =>
             _cartState.Verify(c => c.RemoveItem(item.ProductId), Times.Once));
@@ -185,8 +185,8 @@ public class StorefrontCartSyncErrorTest : BunitContext
     public void LineError_OtherLinesRemainEditable_AndErrorPersists()
     {
         var errored = MakeItem(name: "Manzanas");
-        // The other line carries its stock snapshot: under the max(quantity, snapshot)
-        // editing cap it must still be editable upward while the error banner shows.
+
+
         var other = MakeItem(name: "Pan", price: 5m, quantity: 2, unitType: CartItem.UnitTypeUnit, stock: 10m);
         var cut = RenderWithItems(errored, other);
         _lineErrors[errored.ProductId] = InsufficientStock();
@@ -195,13 +195,13 @@ public class StorefrontCartSyncErrorTest : BunitContext
         cut.WaitForAssertion(() =>
             Assert.Contains($"cart-line-error-{errored.ProductId}", cut.Markup));
 
-        // Edit the OTHER line while the error banner is visible.
+
         cut.Find($"div[data-testid='cart-line-{other.ProductId}'] button[aria-label='Aumentar cantidad']").Click();
 
         cut.WaitForAssertion(() =>
         {
             _cartState.Verify(c => c.UpdateQuantity(other.ProductId, 3m), Times.Once);
-            // The unrelated error persists until resolved.
+
             Assert.Contains($"cart-line-error-{errored.ProductId}", cut.Markup);
             Assert.Single(_lineErrors, e => e.Key == errored.ProductId);
         });
@@ -254,9 +254,9 @@ public class StorefrontCartSyncErrorTest : BunitContext
         });
     }
 
-    // Spec: "Generic sync failure" — when no single line applies, the cart shows a
-    // cart-level banner above the line list, with a "Reintentar" recovery action that
-    // triggers a resync (a successful sync clears the error inside the state).
+
+
+
     [Fact]
     public void CartLevelError_RendersBannerWithRetry_AboveLineList()
     {

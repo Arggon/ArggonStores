@@ -6,10 +6,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// /dpa chrome: draft banner + user-facing date from agreement-versions;
-/// chrome never shows the raw version id (annex body may still contain it).
-/// </summary>
+
+
+
+
 public class DpaPageTest : BunitContext
 {
     private readonly Mock<IStoreCrudService> _stores = new();

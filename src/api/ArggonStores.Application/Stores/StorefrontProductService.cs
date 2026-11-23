@@ -42,7 +42,7 @@ public class StorefrontProductService : IStorefrontProductService
         var productIds = products.Select(p => p.Id).ToList();
 
         var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId, cancellationToken);
-        // #1034: require store scope at the repository. HTTP storefront always passes storeId.
+
         var inventories = storeId.HasValue
             ? await _storeInventoryRepository.GetStockForProductIdsAsync(storeId.Value, productIds, cancellationToken)
             : [];
@@ -53,10 +53,10 @@ public class StorefrontProductService : IStorefrontProductService
 
         var imagesByProduct = await GetImagesByProductAsync(productIds, cancellationToken);
 
-        // The "priceable" (positive configured price) filter is owned by the
-        // repository query, applied before Skip/Take and before the count, so
-        // pages are full and TotalCount matches the displayed items. No
-        // post-paging filtering here (bug-pagination-underfills-pages-with-price-filter).
+
+
+
+
         return new PaginatedResponse<StorefrontProductDto>
         {
             Items = products.Select(p =>
@@ -92,7 +92,7 @@ public class StorefrontProductService : IStorefrontProductService
         if (product is null || !product.IsActive)
             return null;
 
-        // #1034: scoped stock load; no cross-store sum when storeId is absent.
+
         var inventories = storeId.HasValue
             ? await _storeInventoryRepository.GetStockForProductIdsAsync(storeId.Value, [id], cancellationToken)
             : [];
@@ -124,10 +124,10 @@ public class StorefrontProductService : IStorefrontProductService
         };
     }
 
-    /// <summary>
-    /// Batch-loads the image references of the given products (no bytes) and groups them by
-    /// product id, so the storefront listing resolves each product's primary image with one query.
-    /// </summary>
+
+
+
+
     private async Task<Dictionary<Guid, IReadOnlyList<ProductImageDto>>> GetImagesByProductAsync(
         List<Guid> productIds,
         CancellationToken cancellationToken)

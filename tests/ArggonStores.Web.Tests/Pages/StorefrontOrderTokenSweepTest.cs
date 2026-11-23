@@ -11,10 +11,10 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-// Task sweep-stale-guest-order-tokens-from-localstorage: guest order tokens are
-// stored as {token, createdAt} envelopes (same order_token_{id} key) so a
-// storefront-boot sweep can drop entries of abandoned pending-payment orders.
-// Legacy plain-token entries stay consumable via the payment-return path.
+
+
+
+
 public class StorefrontOrderTokenSweepTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -68,8 +68,8 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         return Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
     }
 
-    // HandleOrderCreated is private (child → parent EventCallback); tests drive it
-    // through reflection exactly as StorefrontCheckout would invoke it.
+
+
     private Task InvokeHandleOrderCreatedAsync(IRenderedComponent<Storefront> cut, StorefrontCheckoutOrderCreated created)
     {
         var method = typeof(Storefront).GetMethod(
@@ -80,7 +80,7 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         return (Task)method!.Invoke(cut.Instance, new object?[] { created })!;
     }
 
-    // The boot sweep runs the storage.js module function with the 7-day TTL.
+
     [Fact]
     public void StorefrontBoot_InvokesSweepWithRetentionWindow()
     {
@@ -89,7 +89,7 @@ public class StorefrontOrderTokenSweepTest : BunitContext
 
         var cut = RenderStorefront();
 
-        // Wait for OnInitializedAsync's sweep to reach the module invocation.
+
         cut.WaitForAssertion(() =>
         {
             var invocations = JSInterop.Invocations["sweepStaleOrderTokens"].ToList();
@@ -98,8 +98,8 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         });
     }
 
-    // New orders persist the envelope {token, createdAt} under the same key — and
-    // the envelope round-trips back through ExtractToken.
+
+
     [Fact]
     public async Task HandleOrderCreated_WritesEnvelopeWithTokenAndCreatedAt()
     {
@@ -120,13 +120,13 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         var createdAt = envelope.GetProperty("createdAt").GetDateTimeOffset();
         Assert.InRange(createdAt, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(1));
 
-        // The consumption path reads the envelope back as the bare token.
+
         Assert.Equal("tok-new", OrderTokenStorage.ExtractToken(stored));
     }
 
-    // Backward compatibility: an envelope entry is consumable on the payment return —
-    // the inner token (not the JSON) reaches GetOrderStatusAsync. Designer P3 (#887):
-    // Paid keeps the token (hard-refresh receipt); Failed still removes the exact key.
+
+
+
     [Fact]
     public async Task PaymentReturnWithEnvelopeEntry_UsesInnerToken_AndRemovesOnFailedStatus()
     {
@@ -176,8 +176,8 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "localStorage.removeItem");
     }
 
-    // Backward compatibility: a LEGACY plain-token entry still reaches
-    // GetOrderStatusAsync unchanged after the envelope format landed.
+
+
     [Fact]
     public void PaymentReturnWithLegacyPlainToken_StillConsumable()
     {
@@ -198,10 +198,10 @@ public class StorefrontOrderTokenSweepTest : BunitContext
             s => s.GetOrderStatusAsync("tok-legacy", It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // A corrupt envelope is neither a token nor a legacy entry: the status lookup
-    // is skipped (and no removeItem happens — the sweep owns stale-entry removal).
-    // Without a resolvable token the return shows the neutral not-found state
-    // (bug-storefront-payment-return-fake-success).
+
+
+
+
     [Fact]
     public void PaymentReturnWithCorruptEnvelope_SkipsStatusLookup()
     {
@@ -217,7 +217,7 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "localStorage.removeItem");
     }
 
-    // Extraction rules at the unit level: envelope, legacy, empty, corrupt.
+
     [Fact]
     public void ExtractToken_HandlesBothStorageShapes()
     {
@@ -225,7 +225,7 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         Assert.Equal("tok-legacy", OrderTokenStorage.ExtractToken("tok-legacy"));
         Assert.Null(OrderTokenStorage.ExtractToken(null));
         Assert.Null(OrderTokenStorage.ExtractToken(""));
-        Assert.Null(OrderTokenStorage.ExtractToken("{\"createdAt\":\"2026-01-01T00:00:00Z\"}")); // no token
+        Assert.Null(OrderTokenStorage.ExtractToken("{\"createdAt\":\"2026-01-01T00:00:00Z\"}"));
         Assert.Null(OrderTokenStorage.ExtractToken("{not json"));
     }
 

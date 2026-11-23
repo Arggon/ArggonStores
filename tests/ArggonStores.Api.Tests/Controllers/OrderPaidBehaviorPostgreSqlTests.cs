@@ -18,13 +18,13 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// PostgreSQL-backed counterpart to the storefront order Paid transition
-/// tests that exercised the stock deduction through EF InMemory. The Paid
-/// path now uses <see cref="StoreInventoryRepository.TryDeductStockAtomicallyAsync"/>
-/// (ExecuteUpdateAsync), which EF InMemory does not support, so these tests
-/// run against a real PostgreSQL instance (shared per-class fixture + factory).
-/// </summary>
+
+
+
+
+
+
+
 public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderPaidBehaviorPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("dddddddd-0000-0000-0000-000000000001");
@@ -67,13 +67,13 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         _client.Dispose();
     }
 
-    // ── Tests ────────────────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task UpdateOrderStatus_ToPaid_Returns200_AndDecrementsStock()
     {
-        // task-storefront-stock-reservation: the unit is reserved (deducted) when the
-        // order is placed; the Paid transition must not deduct it a second time.
+
+
         decimal stockBeforeOrder;
         using (var scopeInitial = _factory.Services.CreateScope())
         {
@@ -236,7 +236,7 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         var db = verifyScope.ServiceProvider.GetRequiredService<PosDbContext>();
         Assert.Equal(0, await db.Sales.CountAsync());
         Assert.Equal(0, await db.SaleItems.CountAsync());
-        // Only the placement reservation movement exists; the failed Paid added nothing.
+
         Assert.Equal(0, await db.StockMovements.CountAsync(sm => sm.Notes == null || !sm.Notes.EndsWith(" reserved")));
         var storedOrder = await db.EcommerceOrders.SingleAsync(o => o.Id == order.Id);
         Assert.Equal(EcommerceOrderStatus.PendingPayment, storedOrder.Status);
@@ -257,8 +257,8 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         Assert.Equal("Paid", updatedOrder.Status);
         Assert.Equal("Paid", updatedOrder.PaymentStatus);
 
-        // #746: the paid transaction clears the ChangeTracker and reloads the order under
-        // the row lock, so the local instance is detached; assert the persisted row.
+
+
         using var verifyScope = _factory.Services.CreateScope();
         var db = verifyScope.ServiceProvider.GetRequiredService<PosDbContext>();
         var stored = await db.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
@@ -270,8 +270,8 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
     [Fact]
     public async Task UpdateOrderStatus_ToPaid_ReservedOrder_WritesExactlyOneNetOutboundMovementPerItem()
     {
-        // #757: the reservation at placement writes the outbound movement; consuming it
-        // on Paid must not log the units leaving a second time.
+
+
         decimal stockBeforeOrder;
         using (var scopeInitial = _factory.Services.CreateScope())
         {
@@ -307,7 +307,7 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         {
             var forItem = movements.Where(m => m.ProductId == item.ProductId).ToList();
             var outboundRow = Assert.Single(forItem, m => m.Type == MovementType.Outbound);
-            // Audit trail: the manager who marked it paid is stamped on the kept row.
+
             Assert.Equal(ManagerUserId, outboundRow.UserId);
             var net = forItem.Sum(m => m.Type == MovementType.Outbound ? m.Quantity : -m.Quantity);
             Assert.Equal(item.Quantity, net);
@@ -320,7 +320,7 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
     [Fact]
     public async Task UpdateOrderStatus_ToPaid_UnreservedLegacyOrder_StillWritesOneOutboundMovement()
     {
-        // #757 guard: orders without a reservation deduct on Paid and must keep logging it.
+
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
         var order = CreateOrder(StoreId, ProductMilkId);
@@ -341,8 +341,8 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
     [Fact]
     public async Task UpdatePaymentStatus_WebhookPaid_ReservedOrder_WritesExactlyOneOutboundMovementPerItem()
     {
-        // #757 webhook path (MercadoPago payment approved → UpdatePaymentStatusAsync):
-        // a reserved order must keep only its placement movement.
+
+
         Guid orderId;
         string? token;
         using (var seedScope = _factory.Services.CreateScope())
@@ -402,7 +402,7 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         Assert.Equal(stockBefore, stockAfter);
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
+
 
     private async Task<string> GetStockVersionAsync()
     {

@@ -4,11 +4,11 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
-/// <summary>
-/// #974 receptor: fail fast on a malformed <c>Billing:Receptor</c> section (unknown keys, duplicate
-/// or non-positive CondicionIVAReceptorId, impossible DNI bounds). An EMPTY seed is valid — it is
-/// the default fail-closed state until the contador signs the table.
-/// </summary>
+
+
+
+
+
 public sealed class BillingReceptorOptionsValidator : IValidateOptions<BillingReceptorOptions>
 {
     public ValidateOptionsResult Validate(string? name, BillingReceptorOptions options)
@@ -21,7 +21,7 @@ public sealed class BillingReceptorOptionsValidator : IValidateOptions<BillingRe
             failures.Add("Billing:Receptor:Dni requires 1 <= MinDigits <= MaxDigits <= 11.");
         }
 
-        // Keep Exento on CUIT (80) until the contador answers Q3/Q4. 86/87 (CUIL/CDI) stay off.
+
         if (options.ExentoDocTipo != ReceptorDocRules.DocTipoCuit)
             failures.Add("Billing:Receptor:ExentoDocTipo must be 80 (CUIT) until the contador answers Q3/Q4.");
 

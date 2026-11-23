@@ -17,17 +17,17 @@ public class ManagerLayoutTest : BunitContext
     private Func<bool>? _escapeCanExecute;
     private Func<KeyboardEventArgs, Task>? _escapeHandler;
 
-    // Shared with the logout-redirect tests (task-remote-logout-stale-shell): the
-    // flag backs the IsAuthenticated getter so a test can flip the session the way
-    // AuthState.HandleRemoteLogoutAsync does (clear, then fire OnChange).
+
+
+
     private Mock<IAuthState> _auth = null!;
     private bool _authIsAuthenticated = true;
 
     public ManagerLayoutTest()
     {
-        // Loose like ModalDialogTest: the drawer tests plan ./js/modalDialog.js
-        // and assert against the recorded invocations; everything else never
-        // touches JS, so looser only ever widens what bUnit tolerates.
+
+
+
         JSInterop.Mode = JSRuntimeMode.Loose;
         Receptor = Services.AddReceptorBillingFakes();
     }
@@ -192,9 +192,9 @@ public class ManagerLayoutTest : BunitContext
         Assert.Empty(Services.GetRequiredService<BunitNavigationManager>().History);
     }
 
-    // bug-managerlayout-crashes-on-getstoreasync-failure: a thrown error from
-    // GetStoreAsync (network/API failure) must not crash the layout — it degrades
-    // to a hidden link plus a retry chip (spec-inventory-ecommerce-link-057).
+
+
+
     private Mock<IStoreCrudService> ThrowingStoreMock()
     {
         var store = new Mock<IStoreCrudService>();
@@ -216,7 +216,7 @@ public class ManagerLayoutTest : BunitContext
 
         var cut = Render<ManagerLayout>();
 
-        // Layout body still renders (no crash), link stays hidden, retry chip shown.
+
         Assert.NotEmpty(cut.FindAll("#layout-manager"));
         Assert.Empty(cut.FindAll("a[href*=\"/marketplace\"]"));
         var retry = Assert.Single(cut.FindAll("[data-testid='store-subdomain-retry']"));
@@ -249,17 +249,17 @@ public class ManagerLayoutTest : BunitContext
 
         cut.Find("[data-testid='store-subdomain-retry']").Click();
 
-        // Retry re-invokes the same load path and recovers: chip gone, link shown.
+
         Assert.Empty(cut.FindAll("[data-testid='store-subdomain-retry']"));
         var link = Assert.Single(cut.FindAll($"a[href=\"/marketplace/stores/{Subdomain}\"]"));
         Assert.Contains("Ver tienda online", link.TextContent);
         store.Verify(s => s.GetStoreAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
-    // bug-manager-keyboard-listeners-missing: manager pages need the keyboard
-    // listener to reach registry Escape bindings (dialogs, receipt), but only in
-    // the Escape-only scope — Ctrl+P/L/K and arrow/Delete must stay with the
-    // browser on manager routes.
+
+
+
+
     private void RegisterServices(Mock<IKeyboardShortcutService> keyboard)
     {
         Services.AddSingleton(AuthMock().Object);
@@ -294,8 +294,8 @@ public class ManagerLayoutTest : BunitContext
         keyboard.Verify(k => k.StopListeningAsync(KeyboardScope.EscapeOnly), Times.Once);
     }
 
-    // Same binding as PosLayout: the mobile sidebar closes on Escape no matter
-    // where focus rests.
+
+
     [Fact]
     public async Task MobileSidebar_EscapeBinding_ClosesSidebar()
     {
@@ -319,18 +319,18 @@ public class ManagerLayoutTest : BunitContext
             Assert.Contains("-translate-x-full", cut.Find("aside").ClassName));
     }
 
-    // bug-manager-mobile-drawer-semantics: the drawer is modal on phones (it
-    // overlays the page behind a blocking backdrop), so while open it follows
-    // the ARIA APG dialog pattern; the toggle is its disclosure control. Focus
-    // moves in / returns through the shared js/modalDialog.js protocol — the
-    // aside must stay mounted (it is the static md+ sidebar), so the layout
-    // drives activate/deactivate directly instead of via the ModalDialog
-    // component.
+
+
+
+
+
+
+
     private const string DrawerToggle = "[data-testid='manager-drawer-toggle']";
 
-    // bug #717: the drawer/static switch is a container query on #layout-manager
-    // (@3xl = 48rem, resolved against the live root font size), not the md media
-    // query, so at 200% text the 15rem sidebar collapses into the drawer at 768px.
+
+
+
     [Fact]
     public void Sidebar_StaticSwitch_IsContainerQuery_NotViewportMediaQuery()
     {
@@ -350,8 +350,8 @@ public class ManagerLayoutTest : BunitContext
         Assert.DoesNotContain("md:hidden", toggle);
     }
 
-    // #718 round 2 P2: w-60 (15rem) is 480px at 200% text and overflowed a 360px
-    // viewport; the drawer is capped at 85vw.
+
+
     [Fact]
     public void Drawer_Width_IsCappedToViewport()
     {
@@ -402,8 +402,8 @@ public class ManagerLayoutTest : BunitContext
         var backdrop = cut.Find("[data-testid='manager-drawer-backdrop']");
         Assert.Equal("true", backdrop.GetAttribute("aria-hidden"));
 
-        // Focus move-in/restore is the JS seam's job: activation exactly once,
-        // nothing released while the drawer stays open.
+
+
         module.VerifyInvoke("activateDialog", 1);
         JSInterop.VerifyNotInvoke("deactivateDialog");
     }
@@ -424,7 +424,7 @@ public class ManagerLayoutTest : BunitContext
         Assert.Null(aside.GetAttribute("aria-modal"));
         Assert.Empty(cut.FindAll("[data-testid='manager-drawer-backdrop']"));
 
-        // deactivateDialog returns focus to the toggle (js/modalDialog.js).
+
         module.VerifyInvoke("activateDialog", 1);
         module.VerifyInvoke("deactivateDialog", 1);
     }
@@ -462,8 +462,8 @@ public class ManagerLayoutTest : BunitContext
             Assert.Equal("false", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
             Assert.Null(cut.Find("#manager-mobile-nav").GetAttribute("role"));
         });
-        // Escape closes via the registry binding (keyboard-navigation-060); the
-        // release path returns focus to the toggle through modalDialog.js.
+
+
         module.VerifyInvoke("deactivateDialog", 1);
     }
 
@@ -482,13 +482,13 @@ public class ManagerLayoutTest : BunitContext
         module.VerifyInvoke("deactivateDialog", 1);
     }
 
-    // task-remote-logout-stale-shell: the sibling tab logged out — its AuthState
-    // broadcast "logged-out", this tab's AuthState.HandleRemoteLogoutAsync cleared
-    // the container (IsAuthenticated false) and fired OnChange. The layout is the
-    // navigation half: it must land on login exactly like a local logout instead
-    // of re-rendering the authed shell with a dead session. The authenticated
-    // check comes first, so the cleared session routes to login — never to the
-    // !IsManager Home fallback.
+
+
+
+
+
+
+
     [Fact]
     public async Task RemoteLogout_ClearsAuthedShell_AndNavigatesReceivingTabToLoginOnce()
     {
@@ -504,14 +504,14 @@ public class ManagerLayoutTest : BunitContext
 
         var navigation = Assert.Single(nav.History);
         Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, navigation.Uri);
-        // No stale authed shell: the manager identity block clears with the
-        // session (the chrome itself re-renders before the redirect lands).
+
+
         Assert.DoesNotContain("Gerente Test", cut.Markup);
     }
 
-    // The same landing state through the local logout click: AuthState.Logout()
-    // fires OnChange (which redirects) AND the layout's Logout() redirects
-    // defensively — the guard must collapse both into exactly one navigation.
+
+
+
     [Fact]
     public async Task LocalLogout_FiresOnChangeAndDefensiveRedirect_NavigatesToLoginExactlyOnce()
     {
@@ -528,9 +528,9 @@ public class ManagerLayoutTest : BunitContext
         _auth.Verify(a => a.Logout(), Times.Once);
     }
 
-    // Every state change routes through the same handler (the old subscription was
-    // bare StateHasChanged): an authenticated OnChange — e.g. a proactive token
-    // refresh — must keep the shell where it is.
+
+
+
     [Fact]
     public async Task AuthStateChanged_WhileAuthenticated_DoesNotNavigate()
     {
@@ -555,7 +555,7 @@ public class ManagerLayoutTest : BunitContext
 
         var cut = Render<ManagerLayout>();
 
-        // Header used FullName while the sidebar used Username ("Default User" vs "demo").
+
         Assert.Equal(2, cut.FindAll("p").Count(p => p.TextContent.Trim() == "Gerente Test"));
         Assert.DoesNotContain(cut.FindAll("p"), p => p.TextContent.Trim() == "gerente");
     }
@@ -591,10 +591,10 @@ public class ManagerLayoutTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Inventario"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Caja"));
-        // #1020 Mi suscripción stays reachable under Suspended (CanUseBilling).
+
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
         Assert.DoesNotContain(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Mi suscripción"));
-        // #1023 Exportar datos stays reachable under Suspended (CanExport).
+
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Exportar datos"));
         Assert.DoesNotContain(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Exportar datos"));
     }
@@ -624,11 +624,11 @@ public class ManagerLayoutTest : BunitContext
         Assert.Single(cut.FindAll("[data-testid='manager-pos-link']"));
     }
 
-    // ---- 973 S2c: dedicated access-UI matrix (T-ui-1 / T-ui-2) ----
-    // S2c closes the T-ui coverage gaps from design-973-slice-2 §10: T-ui-1 for
-    // ReadOnly and BillingOnly (only Suspended existed), and T-ui-2 for the POS
-    // link hidden whenever POS create is denied (the PastDue case above is the
-    // positive control that keeps it).
+
+
+
+
+
 
     [Fact]
     public void T_ui_1_ReadOnly_Banner_HasLockCtaAndKeepsCatalogRead()
@@ -660,14 +660,14 @@ public class ManagerLayoutTest : BunitContext
         Assert.Equal("/inventory/subscription", cta.GetAttribute("href"));
         Assert.Contains("Ir a Facturación", cta.TextContent);
 
-        // POS create denied: no POS shortcut.
+
         Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
 
-        // ReadOnly keeps catalog read (nav link) while POS/cash writes are disabled.
+
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Inventario"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Caja"));
 
-        // Recovery + data export stay reachable (banner CTA aside).
+
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Exportar datos"));
     }
@@ -701,13 +701,13 @@ public class ManagerLayoutTest : BunitContext
         Assert.Equal("warning", cut.Find("[data-testid='store-access-banner-icon']").TextContent.Trim());
         Assert.Equal("/inventory/subscription", cut.Find("[data-testid='store-access-banner-cta']").GetAttribute("href"));
 
-        // BillingOnly: no POS shortcut and catalog/ops nav entries are disabled.
+
         Assert.Empty(cut.FindAll("[data-testid='manager-pos-link']"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Inventario"));
         Assert.Contains(cut.FindAll("nav .cursor-not-allowed"), el => el.TextContent.Contains("Pedidos"));
         Assert.DoesNotContain(cut.FindAll("nav a"), el => el.TextContent.Contains("Inventario"));
 
-        // Billing + export stay reachable for recovery.
+
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Exportar datos"));
     }
@@ -763,7 +763,7 @@ public class ManagerLayoutTest : BunitContext
         var cut = Render<ManagerLayout>();
         Assert.Contains(cut.FindAll("nav a"), el => el.TextContent.Contains("Mi suscripción"));
     }
-    // task-974-receptor-doc-required AC-13: fail-closed invoice banner, never stacked with the access banner.
+
     [Fact]
     public void ReceptorFailure_NoAccessBanner_ShowsReceptorBanner()
     {
@@ -822,8 +822,8 @@ public class ManagerLayoutTest : BunitContext
     [Fact]
     public void ReceptorComplete_OutOfWindowInvoice_NoReceptorBanner()
     {
-        // Designer N1 / AC-13: a complete save with only an OUTSIDE_CBTEFCH_WINDOW
-        // hook leaves HasPendingReceptorFailure=false, so the layout banner stays hidden.
+
+
         Receptor.Profile = () => ReceptorLoad<ArggonStores.Shared.Billing.ReceptorProfileDto>.Ok(
             FakeReceptorBillingClient.CompleteProfile(failure: false, requeue: true));
         Services.AddSingleton(AuthMock().Object);

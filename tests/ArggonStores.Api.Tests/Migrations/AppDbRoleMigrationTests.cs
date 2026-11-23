@@ -4,11 +4,11 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #853 (#815 T0a, ADR-0008): the API connects as a login that is only a member of the
-/// non-owner group role <c>arggon_app</c>; the migrator (here the container superuser) owns
-/// the tables. These tests run as that real non-owner login.
-/// </summary>
+
+
+
+
+
 public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseFixture<AppDbRoleMigrationTests>>
 {
     private readonly IsolatedPostgreSqlDatabaseFixture<AppDbRoleMigrationTests> _fixture;
@@ -51,7 +51,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
         await AssertDeniedAsync(app, "TRUNCATE \"SubscriptionCancellationRequests\";");
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"SubscriptionConstancias\";") >= 0);
-        // #745 B2: identity/content frozen; column UPDATE only RetainUntil/LegalHold; no table-level UPDATE.
+
         await AssertDeniedAsync(app, "UPDATE \"SubscriptionConstancias\" SET \"StoreId\" = \"StoreId\" WHERE false;");
         await AssertDeniedAsync(app, "UPDATE \"SubscriptionConstancias\" SET \"ContentBody\" = \"ContentBody\" WHERE false;");
         await AssertDeniedAsync(app, "UPDATE \"SubscriptionConstancias\" SET \"DecidedAt\" = \"DecidedAt\" WHERE false;");
@@ -93,8 +93,8 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
         await AssertDeniedAsync(app, "UPDATE \"SubscriptionConstanciaDeliveries\" SET \"StoreId\" = \"StoreId\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionConstanciaDeliveries\" WHERE false;");
         await AssertDeniedAsync(app, "TRUNCATE \"SubscriptionConstanciaDeliveries\";");
-        // #1005b / Architect M2: deliveries are SELECT/INSERT only; constancias have no table-level UPDATE
-        // (#1181 may add column UPDATE on retention cols — leave that to Data; do not assert columns here).
+
+
         Assert.True(await ScalarAsync<bool>(app,
             """SELECT has_table_privilege(current_user, 'public."SubscriptionConstanciaDeliveries"', 'SELECT');"""));
         Assert.True(await ScalarAsync<bool>(app,
@@ -113,7 +113,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"EmailSendRecords\";") >= 0);
         await AssertDeniedAsync(app, "DELETE FROM \"EmailSendRecords\" WHERE false;");
         await AssertDeniedAsync(app, "TRUNCATE \"EmailSendRecords\";");
-        // Architect M2 / Data L1 / Reviewer L-n2 / Security P3: column-scoped UPDATE; no table-level UPDATE.
+
         Assert.False(await ScalarAsync<bool>(app,
             """SELECT has_table_privilege(current_user, 'public."EmailSendRecords"', 'UPDATE');"""));
         Assert.True(await ScalarAsync<bool>(app,
@@ -131,7 +131,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
         }
         await AssertDeniedAsync(app, "UPDATE \"EmailSendRecords\" SET \"StoreId\" = \"StoreId\" WHERE false;");
 
-        // Deliveries: SELECT/INSERT only — deny UPDATE on every column (Architect M2).
+
         Assert.False(await ScalarAsync<bool>(app,
             """SELECT has_table_privilege(current_user, 'public."SubscriptionConstanciaDeliveries"', 'UPDATE');"""));
         Assert.False(await ScalarAsync<bool>(app, """
@@ -141,8 +141,8 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
                   AND has_column_privilege(current_user, 'public."SubscriptionConstanciaDeliveries"', c.column_name, 'UPDATE'));
             """));
 
-        // #1180 grants nothing on SubscriptionConstancias UPDATE — #1181 owns column grants.
-        // Still assert no table-level UPDATE (already above) and deny StoreId UPDATE.
+
+
         await AssertDeniedAsync(app, "UPDATE \"SubscriptionConstancias\" SET \"StoreId\" = \"StoreId\" WHERE false;");
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"MerchantAgreementAcceptances\";") >= 0);
@@ -167,7 +167,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"StoreOperationalPurgeStates\";") >= 0);
         await AssertDeniedAsync(app, "DELETE FROM \"StoreOperationalPurgeStates\" WHERE false;");
-        // #1143 Security P2 / Reviewer M1: SELECT-only — no INSERT/UPDATE on purge-state security columns.
+
         await AssertDeniedAsync(app, """
             INSERT INTO "StoreOperationalPurgeStates"
                 ("StoreId", "SuspendedAt", "PurgeEligibleAt", "ExportCompletedAt",
@@ -237,12 +237,12 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
         await AssertDeniedAsync(app, "DELETE FROM \"OperationalPurgeStepAudits\" WHERE false;");
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"OperationalPurgeAuthorizations\";") >= 0);
-        // #1003b-auth Security P2: INSERT revoked — mint only via purge_authorization_mint.
+
         await AssertDeniedAsync(app, "INSERT INTO \"OperationalPurgeAuthorizations\" SELECT * FROM \"OperationalPurgeAuthorizations\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"OperationalPurgeAuthorizations\" WHERE false;");
-        // Non-consume column UPDATE denied by missing column privilege (and trigger if a row existed).
+
         await AssertDeniedAsync(app, "UPDATE \"OperationalPurgeAuthorizations\" SET \"Reason\" = \"Reason\" WHERE false;");
-        // Mint function: EXECUTE for app, not PUBLIC; SECURITY DEFINER with pinned search_path.
+
         Assert.True(await ScalarAsync<bool>(app,
             "SELECT has_function_privilege(current_user, 'public.purge_authorization_mint(uuid,text,text,text,bigint,text,text,uuid)'::regprocedure, 'EXECUTE');"));
         Assert.False(await ScalarAsync<bool>(app,
@@ -256,7 +256,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
                WHERE p.pronamespace = 'public'::regnamespace AND p.proname = 'purge_authorization_mint';
             """));
 
-        // #1003b: BEFORE TRUNCATE guards + REVOKE — app role must still be denied.
+
         await AssertDeniedAsync(app, "TRUNCATE \"FiscalArchiveBillingCharges\";");
         await AssertDeniedAsync(app, "TRUNCATE \"FiscalArchiveBillingEvents\";");
         await AssertDeniedAsync(app, "TRUNCATE \"FiscalArchiveMpPayments\";");
@@ -264,7 +264,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
         await AssertDeniedAsync(app, "TRUNCATE \"OperationalPurgeStepAudits\";");
         await AssertDeniedAsync(app, "TRUNCATE \"OperationalPurgeAuthorizations\";");
 
-        // #1093 S4 — PlatformAudits insert-only (Data low).
+
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"PlatformAudits\";") >= 0);
         await AssertDeniedAsync(app, "UPDATE \"PlatformAudits\" SET \"Reason\" = \"Reason\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"PlatformAudits\" WHERE false;");
@@ -274,9 +274,9 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     [Fact]
     public async Task AppLogin_CannotUpdateMoneyCriticalColumns_OnSubscriptionChargeRefundAttempts()
     {
-        // #1219 (Security P2, money path): no table-level UPDATE; only the state-machine columns
-        // are writable, so AmountArs / ProviderPaymentId / IdempotencyKey / StoreId / charge id
-        // cannot be changed after insert by a bug or SQL abuse in the API path.
+
+
+
         await using var app = await OpenAsAppLoginAsync();
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"SubscriptionChargeRefundAttempts\";") >= 0);
@@ -300,16 +300,16 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
                 $"UPDATE must be denied on {col}");
         }
 
-        // Column-privilege enforcement: a money/identity rewrite is rejected before any row is read.
+
         await AssertDeniedAsync(app, """UPDATE "SubscriptionChargeRefundAttempts" SET "AmountArs" = "AmountArs" WHERE false;""");
         await AssertDeniedAsync(app, """UPDATE "SubscriptionChargeRefundAttempts" SET "IdempotencyKey" = "IdempotencyKey" WHERE false;""");
         await AssertDeniedAsync(app, """UPDATE "SubscriptionChargeRefundAttempts" SET "ProviderPaymentId" = "ProviderPaymentId" WHERE false;""");
         await AssertDeniedAsync(app, """UPDATE "SubscriptionChargeRefundAttempts" SET "StoreId" = "StoreId" WHERE false;""");
 
-        // The legal state-machine path stays writable (no rows matched).
+
         await ExecAsync(app, """UPDATE "SubscriptionChargeRefundAttempts" SET "Status" = "Status", "UpdatedAt" = "UpdatedAt" WHERE false;""");
 
-        // DELETE/TRUNCATE remain revoked.
+
         await AssertDeniedAsync(app, """DELETE FROM "SubscriptionChargeRefundAttempts" WHERE false;""");
         await AssertDeniedAsync(app, "TRUNCATE \"SubscriptionChargeRefundAttempts\";");
     }
@@ -317,8 +317,8 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     [Fact]
     public async Task AppLogin_CannotUpdateMoneyCriticalColumns_OnSubscriptionCharges()
     {
-        // #1219 follow-up: the money-path ledger is column-scoped. Only the refund/NC flags and the
-        // row timestamp are writable; money/identity/status columns are denied.
+
+
         await using var app = await OpenAsAppLoginAsync();
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"SubscriptionCharges\";") >= 0);
@@ -346,7 +346,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
         await AssertDeniedAsync(app, """UPDATE "SubscriptionCharges" SET "Status" = "Status" WHERE false;""");
         await AssertDeniedAsync(app, """DELETE FROM "SubscriptionCharges" WHERE false;""");
         await AssertDeniedAsync(app, "TRUNCATE \"SubscriptionCharges\";");
-        // Legal state-machine path stays writable (no rows matched).
+
         await ExecAsync(app,
             """UPDATE "SubscriptionCharges" SET "RefundPending" = "RefundPending", "NcPending" = "NcPending", "UpdatedAt" = "UpdatedAt" WHERE false;""");
     }
@@ -354,7 +354,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     [Fact]
     public async Task OwnershipCheck_Fails_WhenTableLevelUpdateGranted_OnSubscriptionCharges()
     {
-        // #1219 follow-up: the drift gate must fail closed if table-level UPDATE is re-granted.
+
         await EnsureAppLoginAsync();
         var script = CheckAppRoleAdminMembershipTests.StripPsqlPreamble(await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql")));
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
@@ -376,7 +376,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     [Fact]
     public async Task OwnershipCheck_Fails_WhenDeniedChargeColumnUpdateGranted()
     {
-        // #1219 follow-up: fail-closed allowlist — any future column granted UPDATE must fail the gate.
+
         await EnsureAppLoginAsync();
         var script = CheckAppRoleAdminMembershipTests.StripPsqlPreamble(await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql")));
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
@@ -397,7 +397,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     [Fact]
     public async Task OwnershipCheck_Fails_WhenMoneyPathTriggerDisabled()
     {
-        // #1219 follow-up: a dropped/disabled freeze or insert guard must fail the drift gate.
+
         await EnsureAppLoginAsync();
         var script = CheckAppRoleAdminMembershipTests.StripPsqlPreamble(await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql")));
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
@@ -419,7 +419,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     [Fact]
     public async Task AppLogin_BillingTables_PlansSelectOnly_AndNoDeleteOnLedger()
     {
-        // Data N4 / S1: plans SELECT-only; subscriptions/charges/hooks SIU (no DELETE).
+
         await using var app = await OpenAsAppLoginAsync();
 
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"SubscriptionPlans\";") >= 0);
@@ -432,7 +432,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
         await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionCharges\" WHERE false;");
         await AssertDeniedAsync(app, "DELETE FROM \"SubscriptionInvoiceHooks\" WHERE false;");
 
-        // #974 design §9.6: issuer SELECT-only; invoice/NC no DELETE.
+
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"PlatformFiscalIssuers\";") >= 0);
         await AssertDeniedAsync(app, "INSERT INTO \"PlatformFiscalIssuers\" SELECT * FROM \"PlatformFiscalIssuers\" WHERE false;");
         await AssertDeniedAsync(app, "UPDATE \"PlatformFiscalIssuers\" SET \"Code\" = \"Code\" WHERE false;");
@@ -442,12 +442,12 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
         Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"PlatformSubscriptionCreditNotes\";") >= 0);
         await AssertDeniedAsync(app, "DELETE FROM \"PlatformSubscriptionCreditNotes\" WHERE false;");
 
-        // Security P3: explicit TRUNCATE AssertDenied for the three #974 tables.
+
         await AssertDeniedAsync(app, "TRUNCATE \"PlatformFiscalIssuers\";");
         await AssertDeniedAsync(app, "TRUNCATE \"PlatformSubscriptionInvoices\";");
         await AssertDeniedAsync(app, "TRUNCATE \"PlatformSubscriptionCreditNotes\";");
 
-        // Reviewer M1 / Security P2: CAE/QR + immutable identity column UPDATE denied.
+
         Assert.False(await ScalarAsync<bool>(app,
             """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'Cae', 'UPDATE');"""));
         Assert.False(await ScalarAsync<bool>(app,
@@ -477,7 +477,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
         Assert.False(await ScalarAsync<bool>(app,
             """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'IssuerId', 'UPDATE');"""));
 
-        // Security P3: consult columns positively UPDATEable for FECompConsultar worker path.
+
         Assert.True(await ScalarAsync<bool>(app,
             """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionInvoices"', 'LastConsultedAt', 'UPDATE');"""));
         Assert.True(await ScalarAsync<bool>(app,
@@ -487,7 +487,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
         Assert.True(await ScalarAsync<bool>(app,
             """SELECT has_column_privilege(current_user, 'public."PlatformSubscriptionCreditNotes"', 'LastConsultResponseXml', 'UPDATE');"""));
 
-        // #974 M1: attempt audit append-only.
+
         Assert.True(await ScalarAsync<bool>(app,
             """SELECT has_table_privilege(current_user, 'public."PlatformSubscriptionInvoiceAttempts"', 'SELECT');"""));
         Assert.True(await ScalarAsync<bool>(app,
@@ -538,7 +538,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     [Fact]
     public async Task OwnershipCheck_Fails_WhenPublicHasCreateOnSchemaPublic()
     {
-        // #1197: Architect H10 continuous check — PUBLIC CREATE on schema public must fail.
+
         await EnsureAppLoginAsync();
         var script = CheckAppRoleAdminMembershipTests.StripPsqlPreamble(await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql")));
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
@@ -559,7 +559,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     [Fact]
     public async Task OwnershipCheck_Fails_WhenSentAtUpdateGranted_OnReintroducedColumn()
     {
-        // #1197 Security P3: if SentAt is ever re-added, arggon_app must not UPDATE it.
+
         await EnsureAppLoginAsync();
         var script = CheckAppRoleAdminMembershipTests.StripPsqlPreamble(await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql")));
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
@@ -591,7 +591,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     [Fact]
     public async Task AppLogin_SentAtColumnAbsent_OrUpdateDenied()
     {
-        // #1197: SentAt is dropped; if a future migration reintroduces it, UPDATE stays denied.
+
         await using var app = await OpenAsAppLoginAsync();
         var exists = await ScalarAsync<bool>(app, """
             SELECT EXISTS (
@@ -704,8 +704,8 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
 
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
-        // A walked arggon_app member that gains no privileges through it (inherit=f, set=f), so the
-        // strict DEFINER EXECUTE rule (#1290) passes the baseline with only the app login named.
+
+
         await ExecAsync(owner, $"DROP ROLE IF EXISTS {login}; CREATE ROLE {login} LOGIN; GRANT arggon_app TO {login} WITH INHERIT FALSE, SET FALSE;");
         try
         {
@@ -743,7 +743,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     {
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
-        // Ensure a store exists for the FK.
+
         var storeCount = await ScalarAsync<long>(owner, """SELECT count(*) FROM "Stores";""");
         Guid storeId;
         if (storeCount == 0)
@@ -794,7 +794,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
         }
 
         var longReason = new string('x', 129);
-        // varchar(128) may reject before CHECK; either length/string_data or check_violation is fine.
+
         var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(owner, $"""
             INSERT INTO "OperationalPurgeAuthorizations"
                 ("Id", "StoreId", "ApprovedBy", "ApprovedAt", "ExpiresAt", "Reason")
@@ -814,7 +814,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     [Fact]
     public async Task AppLogin_MintFunction_Always24hAndAudit_RejectsLongReason()
     {
-        // Need a store for FK / existence check.
+
         await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
         {
             await owner.OpenAsync();
@@ -833,7 +833,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
         var actorOid = "cccccccc-cccc-cccc-cccc-cccccccccccc";
         var actorTid = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 
-        // H1: missing store GUC rejected (autocommit).
+
         {
             var ex = await Assert.ThrowsAsync<PostgresException>(() => ExecAsync(app, $"""
                 SELECT * FROM public.purge_authorization_mint(
@@ -844,7 +844,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
             Assert.Contains("Store context", ex.MessageText, StringComparison.OrdinalIgnoreCase);
         }
 
-        // H1: mismatched store GUC rejected.
+
         await using (var tx = await app.BeginTransactionAsync())
         {
             var other = Guid.Parse("a2222222-2222-2222-2222-222222222222");
@@ -859,7 +859,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
             await tx.RollbackAsync();
         }
 
-        // Long reason rejected (own transaction).
+
         await using (var tx = await app.BeginTransactionAsync())
         {
             await ExecAsync(app, $"""SELECT set_config('app.store_id', '{storeId}', true);""");
@@ -873,7 +873,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
             await tx.RollbackAsync();
         }
 
-        // Happy path.
+
         await using (var tx = await app.BeginTransactionAsync())
         {
             await ExecAsync(app, $"""SELECT set_config('app.store_id', '{storeId}', true);""");
@@ -913,7 +913,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     [Fact]
     public async Task DefinerOwner_Superuser_Fails_OutsideCi_AndSuperuserSessionRefusedWithoutCi()
     {
-        // #1196: arggon.check_ci=1 is the only exemption. Superuser session without it fails loudly.
+
         var script = CheckAppRoleAdminMembershipTests.StripPsqlPreamble(await File.ReadAllTextAsync(Path.Combine(RepoRoot(), "scripts", "db", "check-app-role.sql")));
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
@@ -943,7 +943,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     [Fact]
     public async Task OwnerPinPreflight_Fails_WhenAttemptGrantsLackSelectOrUpdate()
     {
-        // #1196 QA MEDIUM: DELETE alone is not enough (purge needs SELECT + UPDATE + DELETE).
+
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
 
@@ -1016,7 +1016,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     [Fact]
     public async Task OwnerPinPreflight_Fails_WhenMintMissing_AndIgnoresDecoyOverload()
     {
-        // #1196 QA LOW: exact signature; decoy overload must not be chosen.
+
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
 
@@ -1036,7 +1036,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
                 ALTER FUNCTION public.purge_authorization_mint(int) OWNER TO qa1196_decoy_owner;
                 """);
 
-            // Real mint still present → pin uses signature, not the decoy owner.
+
             await ExecAsync(owner,
                 """
                 DO $owner$
@@ -1092,8 +1092,8 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     [Fact]
     public async Task AppLogin_SeesConstanciaAndAttemptPurgeDefinersOwnedByMint_NotApp()
     {
-        // #1196: as arggon_app, confirm release/audit/attempt-purge DEFINERs exist, are not
-        // owned by arggon_app, and remain non-executable by the app (flags off).
+
+
         await using var app = await OpenAsAppLoginAsync();
 
         Assert.True(await ScalarAsync<bool>(app, """
@@ -1124,7 +1124,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
     [Fact]
     public async Task MintFunction_Owner_IsNotAppRole_AndNologinUnlessSuperuser()
     {
-        // Architect M3: owner must be NOLOGIN in prod; bootstrap superusers exempt in check-app-role.
+
         await using var owner = new NpgsqlConnection(_fixture.ConnectionString);
         await owner.OpenAsync();
         Assert.True(await ScalarAsync<bool>(owner, """
@@ -1225,7 +1225,7 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
 
     private const string AppPassword = "app-853-test";
 
-    /// <summary>A login per test database (roles are cluster-wide), member of arggon_app only.</summary>
+
     private async Task<string> EnsureAppLoginAsync()
     {
         var login = AppLoginName;
@@ -1258,11 +1258,11 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
         return connection;
     }
 
-    /// <summary>#1196: CI exemption for check-app-role when the session is a bootstrap superuser.</summary>
-    /// <remarks>Also names this class's app login as the accepted <c>-v app_member_execute</c> role
-    /// (#1290): these tests model the post-PR-B shape, where the API login is a direct inheriting
-    /// member of arggon_app. The class runs in its own isolated cluster, so no other test class's
-    /// arggon_app member logins are visible. The strict rule is covered by CheckAppRoleDefinerExecuteTests.</remarks>
+
+
+
+
+
     private async Task EnableCheckAppRoleCiAsync(NpgsqlConnection connection) =>
         await ExecAsync(connection, $"SELECT set_config('arggon.check_ci', '1', false); SELECT set_config('arggon.check_app_member_execute', '{AppLoginName}', false);");
 

@@ -27,8 +27,8 @@ public partial class InventoryStockModal : ComponentBase
     private ElementReference stockModalInputRef;
     private readonly PendingFocus focusStockInput = new();
 
-    // Names the dialog: the product-name heading is the title of this surface
-    // (same convention as StorefrontWeightModal's titleId).
+
+
     private readonly string titleId = $"inventory-stock-title-{Guid.NewGuid():N}";
 
     protected override void OnParametersSet()
@@ -62,10 +62,10 @@ public partial class InventoryStockModal : ComponentBase
     {
         if (Product == null) return;
 
-        // Rejections follow the unified invalid-input feedback contract
-        // (spec invalid-input-feedback-144, same pattern as InventoryPriceModal):
-        // the inline role="alert" explains the rejection and the raw typed text
-        // stays in the field — never a silent revert — and no service call fires.
+
+
+
+
         if (!Formatting.TryParseQuantityInput(modalStockInput, out var parsedStock))
         {
             stockError = "Ingresá un stock válido (usá el punto decimal, ej. 10.5)";
@@ -74,8 +74,8 @@ public partial class InventoryStockModal : ComponentBase
 
         if (parsedStock < 0)
         {
-            // The domain rejects negative stock (StoreInventory.SetStock); refusing it
-            // here surfaces that visibly instead of a swallowed server-side failure.
+
+
             stockError = "El stock no puede ser negativo";
             return;
         }

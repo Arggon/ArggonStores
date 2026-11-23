@@ -4,13 +4,13 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// StorefrontCartAside per-rate IVA breakdown (issue #77): with cart lines at
-/// more than one tax rate the summary renders one "IVA {rate}%" row per rate,
-/// ordered by ascending rate, whose displayed amounts sum exactly to
-/// GetTaxTotal(); with a single rate (including zero) the simple generic
-/// "IVA" row is kept.
-/// </summary>
+
+
+
+
+
+
+
 public class StorefrontCartAsideTaxBreakdownTest : BunitContext
 {
     private readonly Mock<IStorefrontCartState> _cartState = new();
@@ -42,9 +42,9 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
     private IRenderedComponent<StorefrontCartAside> RenderAside()
         => Render<StorefrontCartAside>(p => p.Add(c => c.CurrencySymbol, "$"));
 
-    // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled off
-    // every IVA row hides — the per-rate breakdown and the generic row alike —
-    // while subtotal and total keep rendering.
+
+
+
     [Fact]
     public void TaxesDisabled_HidesEveryIvaRow()
     {
@@ -58,12 +58,12 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='cart-tax-rate-']"));
         Assert.Empty(cut.FindAll("[data-testid^='cart-tax-rate-']"));
     }
-    // Mixed rates: one row per rate, ascending, formatted "IVA 13%" / "IVA 21%",
-    // and the group amounts sum to the generic GetTaxTotal().
+
+
     [Fact]
     public void MixedRates_RendersOneRowPerRate_Ascending_SummingToTaxTotal()
     {
-        // 10 * 1 * 0.13 = 1.30 and 10 * 1 * 0.21 = 2.10 → total 3.40
+
         SetItems(
             MakeItem(name: "Vino", price: 10m, taxRate: 0.21m, quantity: 1m, unitType: "Unit"),
             MakeItem(name: "Manzanas", price: 10m, taxRate: 0.13m, quantity: 1m, unitType: "Unit"));
@@ -81,7 +81,7 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         Assert.Equal(3.40m, 1.30m + 2.10m);
     }
 
-    // Single rate: the simple generic "IVA" row is kept — no percentage label.
+
     [Fact]
     public void SingleRate_KeepsSimpleIvaRow_WithoutPercentage()
     {
@@ -97,7 +97,7 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid^='cart-tax-rate-']"));
     }
 
-    // Zero tax (single 0 rate): the simple row stays with the $0,00 amount.
+
     [Fact]
     public void ZeroTax_KeepsSimpleIvaRow_WithZeroAmount()
     {
@@ -112,16 +112,16 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid^='cart-tax-rate-']"));
     }
 
-    // Rounding guarantee (issue #77 "La suma debe seguir siendo exactamente
-    // GetTaxTotal()"): a mix whose per-group raw sums each need rounding still
-    // displays rows that add up to the rounded total — the last group absorbs
-    // the residual.
+
+
+
+
     [Fact]
     public void MixedRates_GroupRoundingResidual_AbsorbedByLastGroup()
     {
-        // Rounding diverges on purpose: group raws 0.0140 → 0.01 and 0.0147 → 0.01
-        // (groups sum 0.02), but the raw total 0.0287 rounds to 0.03 — the last
-        // group absorbs the +0.01 residual so the rows still sum to GetTaxTotal().
+
+
+
         SetItems(
             MakeItem(name: "A", price: 0.07m, taxRate: 0.20m, quantity: 1m, unitType: "Unit"),
             MakeItem(name: "B", price: 0.07m, taxRate: 0.21m, quantity: 1m, unitType: "Unit"));
@@ -137,10 +137,10 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         Assert.Equal(0.03m, rowSum);
     }
 
-    // Legacy out-of-range rate (stored fraction 10 = 1000%): the tax line stays
-    // computed from the stored value (price × rate), and the summary flags the
-    // invalid rate instead of silently presenting $500,00 on a $50,00 line as a
-    // legitimate tax (bug-product-form-tax-rate-percent-trap).
+
+
+
+
     [Fact]
     public void OutOfRangeRate_FlagsTheTaxLine_WithTheStoredFractionAmount()
     {

@@ -2,8 +2,8 @@
 @inject IReceptorBillingState Receptor
 @inject IToastService Toast
 
-@* task-974-receptor-doc-required — Designer SPEC rev 3 §3/§6/§7/§9. Condition keys, labels,
-   defaults and IDs all come from the API; nothing about the option list is hard-coded here. *@
+
+
 <section id="receptor-billing" aria-labelledby="receptor-billing-h" data-testid="receptor-billing" data-state="@DataState"
          aria-busy="@(_saving ? "true" : "false")"
          class="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-card space-y-4 min-w-0">
@@ -41,10 +41,10 @@
     private const string PrimaryButton = "inline-flex items-center justify-center gap-2 min-h-12 px-5 rounded-xl bg-primary text-on-primary font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 aria-disabled:opacity-60 aria-disabled:cursor-not-allowed";
     private const string SecondaryButton = "inline-flex items-center justify-center min-h-11 px-4 rounded-xl border border-outline-variant/40 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
 
-    /// <summary>Manager with <c>CanUseBilling</c>. False renders the read-only view (R-29 / R-30).</summary>
+    
     [Parameter] public bool CanEdit { get; set; } = true;
 
-    /// <summary>Raised after a successful save (the page enables step 2 and announces R-13).</summary>
+    
     [Parameter] public EventCallback OnSaved { get; set; }
 
     private ElementReference _heading;
@@ -118,11 +118,11 @@
         }
         catch (Exception ex) when (ex is JSException or InvalidOperationException)
         {
-            // Element not rendered (state changed between render and focus); nothing to focus.
+            
         }
     }
 
-    /// <summary>Fail-closed CTA (R-15a): open edit mode if complete and focus the first empty or invalid field.</summary>
+    
     public void FocusFirstEmptyField()
     {
         if (!CanEdit)
@@ -203,8 +203,8 @@
 
         if (profile.Condition is null && !_touched && Receptor.OptionsStatus == ReceptorLoadStatus.Ok)
         {
-            // SPEC §4 prefill precedence: a valid ticket prefill with an offered condition wins,
-            // else the API default if offered, else nothing. Never saved until Guardar.
+            
+            
             var prefill = profile.Prefill;
             if (prefill?.Condition is { } pc && IsOffered(pc) && !string.IsNullOrEmpty(prefill.DocNro))
             {
@@ -223,7 +223,7 @@
 
         if (!_staleChecked && SavedConditionNotOffered && CanEdit)
         {
-            // AC-22: the saved key is no longer offered — incomplete; R-37 on the fieldset with focus.
+            
             _staleChecked = true;
             _errors[FieldCondition] = ReceptorCopy.ConditionNoLongerOffered;
             _condition = null;
@@ -467,7 +467,7 @@
         var after = SelectedDocLabel;
         if (before is not null && after is not null && !string.Equals(before, after, StringComparison.Ordinal))
         {
-            // AC-4: switching between the CUIT and DNI groups clears the number and announces R-09.
+            
             _docNro = "";
             _errors.Remove(FieldDocNro);
             _liveDocType = ReceptorCopy.DocTypeSwitched(after);

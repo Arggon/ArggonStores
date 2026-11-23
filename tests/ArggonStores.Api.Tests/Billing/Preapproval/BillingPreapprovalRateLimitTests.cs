@@ -19,7 +19,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Billing.Preapproval;
 
-/// <summary>#973 S3a Security P2-4 — POST preapproval/start is per-store rate limited.</summary>
+
 public class BillingPreapprovalRateLimitTests
     : IClassFixture<PostgreSqlDatabaseFixture<BillingPreapprovalRateLimitTests>>, IAsyncLifetime
 {
@@ -58,7 +58,7 @@ public class BillingPreapprovalRateLimitTests
             }
         }
 
-        // #1269: a startable store needs a complete receptor (the handler refuses otherwise).
+
         await SeedCompleteReceptorAsync();
 
         _fakeMp = new FakePlatformMercadoPagoClient();
@@ -72,7 +72,7 @@ public class BillingPreapprovalRateLimitTests
                 ["Cors:AllowAnyOrigin"] = "true",
                 ["RateLimiting:BillingPreapproval:PermitLimit"] = "2",
                 ["RateLimiting:BillingPreapproval:WindowMinutes"] = "15",
-                // #1269: fixture condition table so the receptor resolves as complete.
+
                 ["Billing:Receptor:ConditionSeed:0:Key"] = ReceptorDocRules.ConsumidorFinal,
                 ["Billing:Receptor:ConditionSeed:0:CondicionIvaReceptorId"] = "94",
             },
@@ -92,8 +92,8 @@ public class BillingPreapprovalRateLimitTests
     {
         using var client = AuthedClient();
 
-        // First start links the preapproval (200). Clear link between attempts so the
-        // handler does not 409 — we are measuring the rate limiter, not the link guard.
+
+
         var first = await client.PostAsJsonAsync("/api/billing/preapproval/start", new { });
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         await ClearPreapprovalLinkAsync();
@@ -107,7 +107,7 @@ public class BillingPreapprovalRateLimitTests
         Assert.True(third.Headers.Contains("Retry-After"));
     }
 
-    /// <summary>#1269: complete receptor profile (Consumidor final → DNI 96).</summary>
+
     private async Task SeedCompleteReceptorAsync()
     {
         await using var db = _fixture.CreateContext();
@@ -131,7 +131,7 @@ public class BillingPreapprovalRateLimitTests
         await db.SaveChangesAsync();
 
         var sub = StoreSubscription.CreateTrial(StoreId, DateTime.UtcNow, SubscriptionPlan.SeedIds.B0);
-        // #1103: mid-trial start is blocked; this suite measures the rate limiter on a startable status.
+
         SetProp(sub, nameof(StoreSubscription.Status), SubscriptionStatus.ReadOnly);
         db.StoreSubscriptions.Add(sub);
         await db.SaveChangesAsync();

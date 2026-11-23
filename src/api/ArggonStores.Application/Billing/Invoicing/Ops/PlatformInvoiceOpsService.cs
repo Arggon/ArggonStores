@@ -11,39 +11,39 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Application.Billing.Invoicing.Ops;
 
-/// <summary>
-/// #1266 ops visibility + audited resolution for parked <c>NeedsReceptor</c> hooks
-/// (<c>task-1266-needsreceptor-out-of-window-ops</c>).
-/// <para>
-/// <b>Visibility:</b> bounded cross-tenant read (aggregate + ≤<see cref="MaxLimit"/> rows) under
-/// <c>RunAsPlatform</c>; this is what replaces "only a Warning log" for an owed invoice.
-/// </para>
-/// <para>
-/// <b>Resolution:</b> two audited transitions, both restricted to ops-owned (non-data) park codes
-/// and to hooks with no invoice row:
-/// <list type="bullet">
-/// <item>re-date an <c>OUTSIDE_CBTEFCH_WINDOW</c> park to an ART date inside the official window
-/// (never before the charge's ART date, never in the future) and re-queue it as Pending — the
-/// flag-gated worker still decides whether/when to issue; nothing is issued by this action;</item>
-/// <item>close it as <c>NotInvoiceable</c> with a required reason — terminal, no fiscal document,
-/// no fiscal snapshot touched.</item>
-/// </list>
-/// </para>
-/// <para>
-/// <b>Audit:</b> the CAS and the insert-only <c>PlatformAudits</c> row commit in one transaction
-/// (actor oid/tid/auth_time/amr/acr, reason, before/after status JSON without PII). No hand-typed
-/// CAE exists on this surface and <c>PlatformSubscriptionInvoices</c> is never written.
-/// </para>
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public sealed class PlatformInvoiceOpsService : IPlatformInvoiceOpsService
 {
-    /// <summary>Allowlisted <c>RunAsPlatform</c> reason for the admin read path.</summary>
+
     public const string PlatformReadReason = "platform-invoice-parked-hooks-read";
 
-    /// <summary>Allowlisted <c>RunAsPlatform</c> reason for the pre-CAS resolution read.</summary>
+
     public const string PlatformResolveReason = "platform-invoice-parked-hook-resolve";
 
-    /// <summary>Store scope used for both resolution writes (ADR-0008).</summary>
+
     public const string StoreResolveReason = "platform-invoice-parked-hook-resolve-store";
 
     public const int DefaultLimit = 50;
@@ -131,7 +131,7 @@ public sealed class PlatformInvoiceOpsService : IPlatformInvoiceOpsService
         EnsureResolvable(state);
         if (!string.Equals(state.LastErrorCode, PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, StringComparison.Ordinal))
         {
-            // Only the CbteFch-window park has a date to resolve; other ops codes can only be closed.
+
             throw new PlatformInvoiceHookConflictException(PlatformInvoiceHookConflictException.WrongParkCode);
         }
 
@@ -228,8 +228,8 @@ public sealed class PlatformInvoiceOpsService : IPlatformInvoiceOpsService
 
                 if (!updated)
                 {
-                    // The row changed between the read and the CAS (receptor promotion, another
-                    // ops session, or a re-park): the CAS leaves it untouched and the operator retries.
+
+
                     throw new PlatformInvoiceHookConflictException(
                         PlatformInvoiceHookConflictException.LostCompareAndSwap);
                 }
@@ -257,7 +257,7 @@ public sealed class PlatformInvoiceOpsService : IPlatformInvoiceOpsService
                 await _auditRepository.AddAsync(audit, transactionToken);
                 await _unitOfWork.SaveChangesAsync(transactionToken);
 
-                // No reason text / amount / PII at Information: ids + action + audit id only.
+
                 _logger.LogInformation(
                     "Platform invoice hook {HookId} store {StoreId} resolved {Action} audit {AuditId}",
                     state.HookId,
@@ -281,12 +281,12 @@ public sealed class PlatformInvoiceOpsService : IPlatformInvoiceOpsService
             throw new PlatformInvoiceHookConflictException(PlatformInvoiceHookConflictException.HookNotParked);
         if (state.HasInvoiceRow)
         {
-            // Legal: never touch a hook that already has fiscal evidence (CAE/number snapshot).
+
             throw new PlatformInvoiceHookConflictException(PlatformInvoiceHookConflictException.InvoiceEvidencePresent);
         }
         if (PlatformInvoiceParkCodes.IsDataPark(state.LastErrorCode))
         {
-            // The store fixes receptor data itself; ops must not close or re-date this park.
+
             throw new PlatformInvoiceHookConflictException(PlatformInvoiceHookConflictException.DataParkStoreOwned);
         }
         if (string.IsNullOrWhiteSpace(state.LastErrorCode))
@@ -332,7 +332,7 @@ public sealed class PlatformInvoiceOpsService : IPlatformInvoiceOpsService
         if (string.IsNullOrWhiteSpace(reason))
             throw new DomainValidationException("Reason is required.");
 
-        // Insert-only audit text: strip control characters and bound the length (Security).
+
         var cleaned = new string(reason.Where(c => !char.IsControl(c)).ToArray()).Trim();
         if (cleaned.Length is 0 or > MaxReasonLength)
             throw new DomainValidationException($"Reason must be 1..{MaxReasonLength} characters.");

@@ -20,7 +20,7 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
     private HttpClient _cashierClient = null!;
     private HttpClient _managerClient = null!;
 
-    // Known IDs seeded via TestDataBuilder
+
     private static readonly Guid _rootCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000001");
     private static readonly Guid _subCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000002");
     private static readonly Guid _emptyRootId = Guid.Parse("f0000000-0000-0000-0000-000000000003");
@@ -153,7 +153,7 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
         Assert.Equal(CategoryErrorCodes.HasSubcategories, await ReadErrorCodeAsync(response));
     }
 
-    // ── Sibling-name uniqueness (spec category-manager) ───────────────────────
+
 
     [Fact]
     public async Task PostCategory_DuplicateSiblingName_Returns409_WithStableCode()
@@ -165,7 +165,7 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal(CategoryErrorCodes.DuplicateName, await ReadErrorCodeAsync(response));
-        // Refused write: the seeded catalog is untouched (no half-created duplicate).
+
         Assert.Equal(before, await ListCategoryNamesAsync());
     }
 
@@ -199,8 +199,8 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
     [Fact]
     public async Task PostCategory_SameNameUnderDifferentParent_IsAllowed()
     {
-        // Sibling-scoped uniqueness: "Dairy" already exists under Food, and a category of
-        // the same name under another parent is a different node, not a duplicate.
+
+
         var request = new CreateCategoryRequest { Name = "Dairy", ParentCategoryId = _emptyRootId };
 
         var response = await _managerClient.PostAsJsonAsync("/api/categories", request);
@@ -286,8 +286,8 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
     [Fact]
     public async Task PutCategory_MoveUnderDifferentParentKeepingItsName_Returns200()
     {
-        // "Dairy" moves under EmptyRoot: the sibling check excludes the category being
-        // updated, so keeping its name while changing parents is not a duplicate.
+
+
         var request = new UpdateCategoryRequest { Name = "Dairy", ParentCategoryId = _emptyRootId };
 
         var response = await _managerClient.PutAsJsonAsync($"/api/categories/{_subCategoryId}", request);

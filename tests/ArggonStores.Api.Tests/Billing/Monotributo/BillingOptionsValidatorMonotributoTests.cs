@@ -35,7 +35,7 @@ public sealed class BillingOptionsValidatorMonotributoTests
         Assert.True(_v.Validate(null, o).Failed);
 
         o = ValidOn();
-        o.MonotributoUrgentRatio = 0.5m; // ≤ watch
+        o.MonotributoUrgentRatio = 0.5m;
         Assert.True(_v.Validate(null, o).Failed);
 
         o = ValidOn();

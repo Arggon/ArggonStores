@@ -3,10 +3,10 @@ using ArggonStores.Shared.Retention;
 
 namespace ArggonStores.Application.Export;
 
-/// <summary>
-/// Counters for best-effort <c>purge_state_mark_export_completed</c> failures.
-/// A failed mark must never fail the merchant export (M57 / #1292).
-/// </summary>
+
+
+
+
 public static class ExportMarkMetrics
 {
     public const string MeterName = ExportMarkMeters.Name;
@@ -18,10 +18,10 @@ public static class ExportMarkMetrics
 
     public static void RecordFailure() => Failed.Add(1);
 
-    /// <summary>
-    /// Reads <c>SqlState</c> from a Postgres exception (or a wrapper) without
-    /// taking an Npgsql dependency in Application.
-    /// </summary>
+
+
+
+
     internal static string? GetSqlState(Exception exception)
     {
         for (var ex = exception; ex is not null; ex = ex.InnerException)

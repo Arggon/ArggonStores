@@ -6,10 +6,10 @@ using ArggonStores.Domain.Billing;
 
 namespace ArggonStores.Application.Billing.Constancia;
 
-/// <summary>
-/// Renders the B1 acuse email (Disp. 954 art. 5) from the embedded ES-AR template.
-/// Separate from the art. 10 ter constancia renderer (Legal).
-/// </summary>
+
+
+
+
 public static class AcuseEmailComposer
 {
     private static readonly TimeZoneInfo Art =
@@ -35,7 +35,7 @@ public static class AcuseEmailComposer
             .Replace("{{RequestedAt}}", requested, StringComparison.Ordinal)
             .Replace("{{MiSuscripcionUrl}}", miSuscripcionUrl, StringComparison.Ordinal);
 
-        // Real HTML: headings/paragraphs/table — not markdown stuffed into <pre>.
+
         var html = MarkdownLiteToHtml(body);
         return new Rendered(
             AcuseEmailTemplates.SubjectFor(kind, tramiteId),
@@ -65,8 +65,8 @@ public static class AcuseEmailComposer
         return StripFrontMatter(reader.ReadToEnd());
     }
 
-    /// <summary>Minimal markdown→HTML for the acuse/constancia body (headings, bold, tables, links, paragraphs).
-    /// Link hrefs are restricted to absolute http/https (Security #1215 P2).</summary>
+
+
     public static string MarkdownLiteToHtml(string md)
     {
         var lines = md.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
@@ -88,7 +88,7 @@ public static class AcuseEmailComposer
 
             if (line.StartsWith("|", StringComparison.Ordinal) && line.EndsWith("|", StringComparison.Ordinal))
             {
-                // Skip markdown separator rows.
+
                 var cells = line.Trim('|').Split('|');
                 if (cells.All(c => c.Trim().All(ch => ch == '-' || ch == ':' || ch == ' ')))
                     continue;
@@ -149,28 +149,28 @@ public static class AcuseEmailComposer
 
     private static string Inline(string text)
     {
-        // Escape first, then re-introduce safe tags for bold/links.
-        // Link hrefs are allowlisted to http/https only (Security #1215 P2 stored XSS).
+
+
         var encoded = WebUtility.HtmlEncode(text);
         encoded = Link.Replace(encoded, m =>
         {
             var label = m.Groups[1].Value;
             var hrefEncoded = m.Groups[2].Value;
-            // Decode entities so javascript&#58; / mixed-case schemes are still caught.
+
             var href = WebUtility.HtmlDecode(hrefEncoded);
             if (!IsSafeHttpOrHttpsHref(href))
-                return label; // plain text — no actionable href
+                return label;
             return $"<a href=\"{WebUtility.HtmlEncode(href.Trim())}\">{label}</a>";
         });
-        // Bold markers were encoded as ** still (asterisks aren't special in HtmlEncode).
+
         encoded = Bold.Replace(encoded, m => $"<strong>{m.Groups[1].Value}</strong>");
         return encoded;
     }
 
-    /// <summary>
-    /// Absolute http/https only. Rejects javascript:/data:/vbscript:/relative/scheme-relative
-    /// and entity-encoded lookalikes after <see cref="WebUtility.HtmlDecode"/>.
-    /// </summary>
+
+
+
+
     internal static bool IsSafeHttpOrHttpsHref(string? href)
     {
         if (string.IsNullOrWhiteSpace(href))

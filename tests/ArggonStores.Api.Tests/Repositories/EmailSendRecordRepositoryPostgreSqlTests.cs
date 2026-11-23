@@ -6,10 +6,10 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Repositories;
 
-/// <summary>
-/// QA MEDIUM (#1180): ListFailedForRetryAsync must pick newest-per-base across all statuses
-/// before LIMIT, so exhausted / recovered / Unknown-newest leftovers cannot crowd out live retries.
-/// </summary>
+
+
+
+
 public class EmailSendRecordRepositoryPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<EmailSendRecordRepositoryPostgreSqlTests>>
 {
@@ -35,7 +35,7 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                 storeId, "Acuse Exhaust Store", "1 Test St",
                 null, null, null, null, null, null, "acuse-exh-1180", now));
 
-            // 150 exhausted bases: older Failed leftovers + newest marked retries-exhausted.
+
             for (var i = 0; i < 150; i++)
             {
                 var bas = $"acuse:TRAMITE-EXH-{i:D3}:Baja";
@@ -65,7 +65,7 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                     errorCode: EmailConstanciaDelivery.ErrorRetriesExhausted));
             }
 
-            // One live Failed acuse that must still be retried under take=100.
+
             seed.EmailSendRecords.Add(EmailSendRecord.Create(
                 storeId,
                 "acuse:TRAMITE-LIVE-001:Baja",
@@ -97,8 +97,8 @@ public class EmailSendRecordRepositoryPostgreSqlTests
     [Fact]
     public async Task ListFailedForRetryAsync_100RecoveredPlusOneOlderLive_StillReturnsLive()
     {
-        // QA MEDIUM r6: Failed first attempt + Succeeded :retry-1 must not keep listing the
-        // leftover Failed row (it filled take=100 and starved the live acuse forever).
+
+
         await _fixture.ResetDatabaseAsync();
 
         var storeId = Guid.Parse("e856f528-1180-4a00-9a00-000000000002");
@@ -110,7 +110,7 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                 storeId, "Acuse Recovered Store", "2 Test St",
                 null, null, null, null, null, null, "acuse-rec-1180", now));
 
-            // Live failed acuse is older than the recovered pile.
+
             seed.EmailSendRecords.Add(EmailSendRecord.Create(
                 storeId,
                 "acuse:TRAMITE-LIVE-REC:Baja",
@@ -162,9 +162,9 @@ public class EmailSendRecordRepositoryPostgreSqlTests
     [Fact]
     public async Task ListFailedForRetryAsync_BoundedByRetryWindow_ExcludesExpiredNewest()
     {
-        // #1184 blocker 8: the inner DISTINCT scan is bounded by notBeforeUtc. A base whose newest
-        // row predates the 24h window cannot be retried by the caller, so it must not be scanned
-        // into the DISTINCT set (that was the unbounded full-history sort); live bases stay.
+
+
+
         await _fixture.ResetDatabaseAsync();
 
         var storeId = Guid.Parse("e856f528-1180-4a00-9a00-000000000004");
@@ -176,7 +176,7 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                 storeId, "Acuse Window Store", "4 Test St",
                 null, null, null, null, null, null, "acuse-win-1180", now));
 
-            // Expired base: failed first attempt and its newest retry are both outside the window.
+
             seed.EmailSendRecords.Add(EmailSendRecord.Create(
                 storeId, "acuse:TRAMITE-EXPIRED:Baja", AcuseEmailTemplates.MessageType,
                 "x***@e***.com", EmailSendRecord.StatusFailed, now.AddHours(-40), errorCode: "acs-failed"));
@@ -184,7 +184,7 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                 storeId, "acuse:TRAMITE-EXPIRED:Baja:retry-1", AcuseEmailTemplates.MessageType,
                 "x***@e***.com", EmailSendRecord.StatusFailed, now.AddHours(-30), errorCode: "acs-failed"));
 
-            // Live base inside the window.
+
             seed.EmailSendRecords.Add(EmailSendRecord.Create(
                 storeId, "acuse:TRAMITE-WINDOW-LIVE:Baja", AcuseEmailTemplates.MessageType,
                 "w***@e***.com", EmailSendRecord.StatusFailed, now.AddHours(-2), errorCode: "acs-failed"));
@@ -209,8 +209,8 @@ public class EmailSendRecordRepositoryPostgreSqlTests
     [Fact]
     public async Task ListFailedForRetryAsync_QueryPlan_UsesRetryWindowIndex()
     {
-        // #1184 blocker 8: the bounded scan must be backed by IX_EmailSendRecords_RetryWindow and
-        // the planner must be able to use it (EXPLAIN evidence with seq scans disabled).
+
+
         await _fixture.ResetDatabaseAsync();
 
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
@@ -271,7 +271,7 @@ public class EmailSendRecordRepositoryPostgreSqlTests
         Assert.Contains("IX_EmailSendRecords_RetryWindow", plan, StringComparison.Ordinal);
         Assert.DoesNotContain("Seq Scan on \"EmailSendRecords\"", plan, StringComparison.Ordinal);
 
-        // The window predicate must be part of the index condition (range seek), not a post-filter.
+
         var indexCond = planLines.FirstOrDefault(l => l.Contains("Index Cond", StringComparison.Ordinal));
         Assert.NotNull(indexCond);
         Assert.Contains("CreatedAt", indexCond!, StringComparison.Ordinal);
@@ -280,8 +280,8 @@ public class EmailSendRecordRepositoryPostgreSqlTests
     [Fact]
     public async Task ListFailedForRetryAsync_WhenNewestIsUnknown_DoesNotListOlderFailed()
     {
-        // Reviewer low / QA r6: Unknown (or Succeeded) newest must drop the base — DISTINCT
-        // over Failed-only would keep returning the older Failed attempt.
+
+
         await _fixture.ResetDatabaseAsync();
 
         var storeId = Guid.Parse("e856f528-1180-4a00-9a00-000000000003");
@@ -311,7 +311,7 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                 now.AddMinutes(-5),
                 providerMessageId: "op-unk-001"));
 
-            // Control: a live Failed with no newer row must still appear.
+
             seed.EmailSendRecords.Add(EmailSendRecord.Create(
                 storeId,
                 "acuse:TRAMITE-LIVE-UNK:Baja",
@@ -342,8 +342,8 @@ public class EmailSendRecordRepositoryPostgreSqlTests
     [Fact]
     public async Task ListStaleUnknownWithOperationIdAsync_BoundsWindow_ExcludesTooOldAndTooNew()
     {
-        // Security P3 / Reviewer L-b: only [notBefore, olderThan) so the same Unknown
-        // rows are not re-alerted forever once they age past the floor.
+
+
         await _fixture.ResetDatabaseAsync();
 
         var storeId = Guid.Parse("e856f528-1180-4a00-9a00-000000000120");

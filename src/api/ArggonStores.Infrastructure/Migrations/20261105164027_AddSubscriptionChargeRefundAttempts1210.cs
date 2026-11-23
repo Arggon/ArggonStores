@@ -5,13 +5,13 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1210: refund-attempt table + constancia Version for append-only decided copies.
-    /// <c>Billing:ArrepentimientoAutoRefundEnabled</c> stays off.
-    /// </summary>
+
+
+
+
     public partial class AddSubscriptionChargeRefundAttempts1210 : Migration
     {
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -110,8 +110,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 column: "IdempotencyKey",
                 unique: true);
 
-            // Second partial unique: one Succeeded row per charge (EF cannot model two filtered
-            // uniques on the same column via HasIndex — open unique is in the model; succeeded via SQL).
+
+
             migrationBuilder.Sql(
                 """
                 CREATE UNIQUE INDEX IF NOT EXISTS "UQ_SubChargeRefundAtt_Charge_Succeeded"
@@ -190,13 +190,13 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
+
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
-            // Restore pre-#1210 freeze body (no Version) BEFORE dropping the Version column
-            // so a rollback never leaves a trigger that references a missing column (Data #1218).
+
+
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public.subscription_constancia_retention_freeze()

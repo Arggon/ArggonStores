@@ -4,15 +4,15 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1187 (Architect H11 / Reviewer L-x1 / QA r5 Medium from #1170): arggon_app has table-level
-    /// INSERT on both attempt tables, so it could supply <c>CreatedXactId</c> explicitly and pre-seed a
-    /// predicted xid that a later release trigger would trust. A BEFORE INSERT trigger now always
-    /// overwrites <c>NEW."CreatedXactId"</c> with <c>pg_current_xact_id()</c>, whatever the app sends.
-    /// </summary>
+
+
+
+
+
+
     public partial class ForceAttemptCreatedXactId1187 : Migration
     {
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -52,7 +52,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
+
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");

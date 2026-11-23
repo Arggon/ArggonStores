@@ -11,11 +11,11 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
-/// <summary>
-/// Subscription access + Manager subscription UI (#973 Slice 2 / #975).
-/// Baja / arrepentimiento POSTs (#745) stay 404 while <c>Billing:SelfServiceCancelEnabled</c>
-/// is false (Option A — no support-channel fallback).
-/// </summary>
+
+
+
+
+
 [ApiController]
 [Route("api/billing")]
 [Authorize(Roles = "Manager")]
@@ -48,7 +48,7 @@ public sealed class BillingController : ControllerBase
         _time = time;
     }
 
-    /// <summary>Capability probe for Manager UI (StoreMetaRead OR Billing).</summary>
+
     [HttpGet("access")]
     [StoreAccessAllow(StoreAccessAllowKind.StoreMetaRead)]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
@@ -103,10 +103,10 @@ public sealed class BillingController : ControllerBase
         return Ok(sub);
     }
 
-    /// <summary>
-    /// Stub recovery POST (Finance #1013 / T-gate-3b). Always 200 when CanUseBilling;
-    /// real preapproval create lands in Slice 3/5.
-    /// </summary>
+
+
+
+
     [HttpPost("resubscribe-stub")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
     public IActionResult ResubscribeStub()
@@ -118,7 +118,7 @@ public sealed class BillingController : ControllerBase
         return Ok(new { accepted = true, stub = true });
     }
 
-    /// <summary>BOTÓN DE BAJA DE SERVICIO (#745 / Disp. 954/2025).</summary>
+
     [HttpPost("subscription/baja")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
     [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
@@ -136,7 +136,7 @@ public sealed class BillingController : ControllerBase
             body,
             cancellationToken);
 
-    /// <summary>BOTÓN DE ARREPENTIMIENTO (#745 / Terms §4.3).</summary>
+
     [HttpPost("subscription/arrepentimiento")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
     [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
@@ -161,7 +161,7 @@ public sealed class BillingController : ControllerBase
     {
         if (!_options.SubscriptionsEnabled)
             return NotFound();
-        // Option A: no support-channel fallback while flag off.
+
         if (!_options.SelfServiceCancelEnabled)
             return NotFound();
 
@@ -190,11 +190,11 @@ public sealed class BillingController : ControllerBase
             _ => StatusCode(StatusCodes.Status500InternalServerError),
         };
     }
-    /// <summary>
-    /// Start a platform Mercado Pago hosted preapproval (#973 Slice 3a).
-    /// Amount comes from the server plan row; client amount/planCode/preapprovalPlanId → 400.
-    /// Response <c>initPoint</c> is a full-page MP URL — never embed a card brick with amount.
-    /// </summary>
+
+
+
+
+
     [HttpPost("preapproval/start")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
     [EnableRateLimiting(RateLimitPolicies.BillingPreapproval)]

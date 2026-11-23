@@ -14,8 +14,8 @@ public class StoreInventoryClientService : IStoreInventoryClientService
         _cache = cache;
     }
 
-    // Safe to share across calls because QueryOptions properties are init-only
-    // (compiler-enforced immutability) and QueryCacheService only reads them.
+
+
     private static readonly QueryOptions InventoryOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(1),

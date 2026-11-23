@@ -80,8 +80,8 @@ public class SalesController : ControllerBase
         }
         catch (ReceiptNumberConflictException ex)
         {
-            // Receipt numbering lost the (StoreId, ReceiptNumber) unique index
-            // for every retry attempt — a retryable conflict, not a server fault.
+
+
             _logger.LogWarning(ex, "Receipt number conflict creating sale for store {StoreId}", storeId);
             return Conflict(ex.Message);
         }
@@ -235,11 +235,11 @@ public class SalesController : ControllerBase
     [HttpPost("card-payment")]
     public async Task<ActionResult<CardPaymentResponse>> ProcessCardPayment([FromBody] CardPaymentRequest request)
     {
-        // The global PosSettings.MercadoPago block only gates payments behind the rollback
-        // fallback flag (design D6); in per-store mode availability is resolved per store.
-#pragma warning disable CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
+
+
+#pragma warning disable CS0618
         if (_posSettings.MercadoPago.FallbackEnabled && !_posSettings.MercadoPago.Enabled)
-#pragma warning restore CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
+#pragma warning restore CS0618
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "Mercado Pago no está disponible en este momento.");
         }
@@ -254,18 +254,18 @@ public class SalesController : ControllerBase
             return Unauthorized();
         }
 
-        // Per-store availability (spec pos-mercadopago-availability): a store without
-        // configured credentials behaves exactly as MercadoPago disabled. The resolver
-        // returns null when the store has no per-store credentials and the global fallback
-        // does not apply, so the request is rejected before any SDK call is made.
+
+
+
+
         var credentials = await _mercadoPagoResolver.ResolveAsync(storeId.Value, HttpContext.RequestAborted);
         if (credentials is null)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "Mercado Pago no está disponible en este momento.");
         }
 
-        // Validate the POS-selected customer BEFORE charging the card, so a stale or
-        // foreign customer id never leaves a captured payment without a sale.
+
+
         try
         {
             await _saleService.ResolveCustomerAsync(storeId.Value, request.CustomerId, HttpContext.RequestAborted);
@@ -364,11 +364,11 @@ public class SalesController : ControllerBase
     [EnableRateLimiting(RateLimitPolicies.PaymentPreference)]
     public async Task<ActionResult<PaymentPreferenceResponse>> CreatePaymentPreference([FromBody] PaymentPreferenceRequest request)
     {
-        // Global PosSettings.MercadoPago block is honored only behind the rollback fallback
-        // flag (design D6); in per-store mode availability is resolved per store.
-#pragma warning disable CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
+
+
+#pragma warning disable CS0618
         if (_posSettings.MercadoPago.FallbackEnabled && !_posSettings.MercadoPago.Enabled)
-#pragma warning restore CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
+#pragma warning restore CS0618
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "Mercado Pago no está disponible en este momento.");
         }
@@ -385,10 +385,10 @@ public class SalesController : ControllerBase
             return Forbid();
         }
 
-        // Per-store availability (spec pos-mercadopago-availability): a store without
-        // configured credentials behaves exactly as MercadoPago disabled. The resolver
-        // returns null when the store has no per-store credentials and the global fallback
-        // does not apply, so the request is rejected before any SDK call is made.
+
+
+
+
         var credentials = await _mercadoPagoResolver.ResolveAsync(storeId.Value, HttpContext.RequestAborted);
         if (credentials is null)
         {

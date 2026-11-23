@@ -15,12 +15,12 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ArggonStores.Tests.Billing.Webhooks;
 
-/// <summary>
-/// #973 Slice 3b / PD2 — T-wh-1..11 + concurrent duplicate apply.
-/// Pins Architect status matrix: invoice scheduled|processed|recycling|canceled;
-/// PastDue = recycling OR nested payment rejected; Active = nested approved + ARS + preapproval id.
-/// Topics: subscription_preapproval | subscription_authorized_payment only (else 200 no-op).
-/// </summary>
+
+
+
+
+
+
 public class PlatformSubscriptionWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<PlatformSubscriptionWebhookTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("9733b001-0000-4000-8000-000000000001");
@@ -126,7 +126,7 @@ public class PlatformSubscriptionWebhookTests : IClassFixture<PostgreSqlDatabase
     public async Task T_wh_4_ExternalReference_PreapprovalMismatch_NoCrossTenantActivate()
     {
         var pre = await SeedActiveWithPreapprovalAsync();
-        // Seed payment bound to a different preapproval id
+
         var foreign = await _fakeMp.CreatePreapprovalAsync(new PlatformPreapprovalCreateRequest(
             $"store:{Guid.NewGuid()}", 19999m, "ARS", "x", null, null, "idem-x"));
         var pay = _fakeMp.SeedApprovedPayment(foreign.PreapprovalId);
@@ -180,7 +180,7 @@ public class PlatformSubscriptionWebhookTests : IClassFixture<PostgreSqlDatabase
             Assert.Equal(0, await db.SubscriptionInvoiceHooks.CountAsync());
         }
 
-        // Second PastDue signal must not move GraceStartedAt
+
         DateTime? firstGrace;
         await using (var db = _fixture.CreateContext())
             firstGrace = (await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId)).GraceStartedAt;
@@ -224,9 +224,9 @@ public class PlatformSubscriptionWebhookTests : IClassFixture<PostgreSqlDatabase
         Assert.Equal(HttpStatusCode.OK,
             (await PostWebhookAsync(client, "subscription_authorized_payment", pay.Id, PlatformSecret)).StatusCode);
 
-        // Force a second apply attempt with a new inbox reference would be a different resource id;
-        // ProviderPaymentId unique covers charge idempotency inside apply when same payment re-fetched
-        // after a different topic delivery — seed same payment id again via replay (T-wh-2).
+
+
+
         Assert.Equal(HttpStatusCode.OK,
             (await PostWebhookAsync(client, "subscription_authorized_payment", pay.Id, PlatformSecret)).StatusCode);
 
@@ -292,7 +292,7 @@ public class PlatformSubscriptionWebhookTests : IClassFixture<PostgreSqlDatabase
     public async Task T_wh_11_CurrencyNotArs_Or_NotApproved_NoStatusChange()
     {
         var pre = await SeedActiveWithPreapprovalAsync();
-        // scheduled invoice with nested pending — not PastDue (not recycling/rejected), not approved
+
         var scheduled = _fakeMp.SeedScheduledPayment(pre);
 
         using var client = _factory.CreateClient();

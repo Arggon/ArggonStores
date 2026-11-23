@@ -3,7 +3,7 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Application.Billing;
 
-/// <summary>Trial create (no card). Used by registration when Billing:SubscriptionsEnabled.</summary>
+
 public static class StoreSubscriptionFactory
 {
     public static (StoreSubscription Subscription, StoreSubscriptionEvent StartedEvent) CreateTrialWithEvent(

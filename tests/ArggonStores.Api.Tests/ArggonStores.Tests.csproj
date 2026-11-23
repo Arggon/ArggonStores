@@ -36,8 +36,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- DbScripts also ships an appsettings.json; this project's own item wins over transitive
-         copies (TargetPath match), so bin/ keeps the API's file as before the DbScripts reference. -->
+    
+
     <None Include="..\..\src\api\ArggonStores.Api\appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 

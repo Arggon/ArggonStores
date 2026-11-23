@@ -10,7 +10,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.PlatformAdmin;
 
-/// <summary>Architect M1/H1/H2/H4 — write limiter prune, fail-closed cap, missing-oid 403.</summary>
+
 public class PlatformAdminWriteRateLimiterTests
 {
     private static readonly TimeSpan ShortWindow = TimeSpan.FromSeconds(1);
@@ -81,7 +81,7 @@ public class PlatformAdminWriteRateLimiterTests
         var store = new PlatformAdminWriteRateLimiter(clock, maxPartitions: 2);
         var window = TimeSpan.FromMinutes(15);
 
-        // Fill the cap with depleted in-window partitions (IdleDuration null after acquire).
+
         using (var lease0 = await store.AcquireAsync("pa-write:oid:a", permitLimit: 1, window, CancellationToken.None))
             Assert.True(lease0.IsAcquired);
         using (var lease1 = await store.AcquireAsync("pa-write:oid:b", permitLimit: 1, window, CancellationToken.None))
@@ -90,13 +90,13 @@ public class PlatformAdminWriteRateLimiterTests
         Assert.Equal(2, store.Limiters.Count);
         Assert.All(store.Limiters.Values, l => Assert.Null(l.IdleDuration));
 
-        // Cap pressure: EnforceCap must leave in-window entries intact.
+
         store.EnforceCap(window);
         Assert.Equal(2, store.Limiters.Count);
         Assert.True(store.Limiters.ContainsKey("pa-write:oid:a"));
         Assert.True(store.Limiters.ContainsKey("pa-write:oid:b"));
 
-        // New partition fail-closed (rejected lease → middleware 429); existing budgets stay depleted.
+
         using var rejected = await store.AcquireAsync("pa-write:oid:c", permitLimit: 1, window, CancellationToken.None);
         Assert.False(rejected.IsAcquired);
         Assert.Equal(2, store.Limiters.Count);

@@ -4,33 +4,33 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #745 B2 constancia retention/purge (task-745-b2-constancia-retention-purge):
-    /// expand RetainUntil / LegalHold / DecidedAt / EffectiveAt on SubscriptionConstancias.
-    /// Batched backfill (DecidedAt/EffectiveAt ≈ RequestedAt — documented approximation);
-    /// CHECK RetainUntil &gt;= ART(CreatedAt)+5y NOT VALID→VALIDATE; IS NOT NULL CHECKs VALIDATED here;
-    /// SET NOT NULL deferred to 20261104150000 (keeps insert-fill for rolling deploy; Architect M4); after #1180 145407 in sort order.
-    /// H10: REVOKE CREATE ON SCHEMA public FROM PUBLIC (idempotent; migrator re-GRANTed CREATE if needed).
-    /// DEFINER functions explicitly OWNER TO existing migrator-owned DEFINER role (#1124/#1150 / Security P3).
-    /// column UPDATE grants (RetainUntil + LegalHold; SentAt dropped → #1180);
-    /// BEFORE UPDATE freeze: LegalHold true→false requires same-txn ClearHold audit (CreatedXactId = pg_current_xact_id(), not xmin — QA/Architect H8 / Reviewer L-1);
-    /// BEFORE DELETE (RetainUntil &lt; ART today AND NOT LegalHold AND StoreId present); BEFORE TRUNCATE raises;
-    /// append-only SubscriptionConstanciaRetentionEvents (Reason+Actor NOT NULL; CreatedXactId xid8 forced on INSERT; StoreId index; no FK — audit outlives purge);
-    /// audit AFTER trigger SECURITY DEFINER; DEFINER release (controlled reason code + required actor);
-    /// CONCURRENTLY indexes; lock_timeout 5s; Down refuses while any LegalHold=true and keeps audit table.
-    /// Long-retention store-scoped purge deferred to task-745-b2-constancia-retention-purge-2.
-    /// </summary>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     public partial class AddSubscriptionConstanciaRetention745B2 : Migration
     {
         private const int BackfillBatchSize = 5000;
 
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
-            // Expand: nullable first (except LegalHold default false — PG 11+ fast ADD).
-            // SentAt intentionally omitted — delivery moves to #1180 SubscriptionConstanciaDeliveries.
+
+
             migrationBuilder.Sql(
                 """
                 ALTER TABLE public."SubscriptionConstancias"
@@ -40,7 +40,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     ADD COLUMN IF NOT EXISTS "LegalHold" boolean NOT NULL DEFAULT FALSE;
                 """);
 
-            // Temporary BEFORE INSERT fill so older app instances cannot leave NULLs during the expand window (#827).
+
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public.subscription_constancia_retention_insert_fill()
@@ -73,7 +73,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     EXECUTE FUNCTION public.subscription_constancia_retention_insert_fill();
                 """);
 
-            // Append-only audit of LegalHold / RetainUntil changes (StoreLegalHoldEvents pattern).
+
             migrationBuilder.Sql(
                 """
                 -- No FK to SubscriptionConstancias: audit must outlive purged rows (Reviewer L-b).
@@ -162,8 +162,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
 
-            // Commit-per-batch backfill outside the migration transaction.
-            // H3: DecidedAt/EffectiveAt backfilled from RequestedAt (approximation for existing rows).
+
+
             migrationBuilder.Sql(
                 $$"""
                 CREATE OR REPLACE PROCEDURE public.backfill_subscription_constancia_retention_745b2()
@@ -223,7 +223,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
 
-            // Architect H2 / QA: minimum +5y floor. NOT VALID then VALIDATE.
+
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """
@@ -237,8 +237,8 @@ namespace ArggonStores.Infrastructure.Migrations
                     ) NOT VALID;
                 """);
 
-            // #827 IS NOT NULL recipe: ADD … NOT VALID before CONCURRENTLY so VALIDATE runs in a
-            // later transaction (SHARE UPDATE EXCLUSIVE only). Same pattern as RetainUntil_GeCreatedArt.
+
+
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """
@@ -259,7 +259,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     CHECK ("RetainUntil" IS NOT NULL) NOT VALID;
                 """);
 
-            // Narrow UPDATE: only RetainUntil + LegalHold. No table-level UPDATE.
+
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """
@@ -275,7 +275,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
 
-            // Freeze + DELETE + TRUNCATE + audit triggers (pinned search_path).
+
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """
@@ -431,7 +431,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     EXECUTE FUNCTION public.subscription_constancia_retention_audit();
                 """);
 
-            // DEFINER release: NOLOGIN owner (migrator), search_path pg_catalog, public, pg_temp (pg_temp last), EXECUTE withheld.
+
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """
@@ -535,8 +535,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 $owner$;
                 """);
 
-            // Architect H10: idempotent REVOKE CREATE FROM PUBLIC (PG ≤ 14 default).
-            // Re-GRANT CREATE to the migrator when PUBLIC was their only path (d3 D09).
+
+
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """
@@ -550,7 +550,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 $h10$;
                 """);
 
-            // Indexes CONCURRENTLY on existing table.
+
             migrationBuilder.Sql("SET lock_timeout = 0;", suppressTransaction: true);
             migrationBuilder.Sql(
                 """
@@ -570,7 +570,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 suppressTransaction: true);
             migrationBuilder.Sql("RESET lock_timeout;", suppressTransaction: true);
 
-            // #827: VALIDATE RetainUntil+5y + IS NOT NULL CHECKs (ADDed NOT VALID before CONCURRENTLY). SET NOT NULL → 150000.
+
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """
@@ -589,11 +589,11 @@ namespace ArggonStores.Infrastructure.Migrations
                     VALIDATE CONSTRAINT "CK_SubscriptionConstancias_RetainUntil_NotNull";
                 """);
 
-            // SET NOT NULL → 20261104150000 (Architect M4 keep fill; after #1180 145407).
-            // Columns stay nullable here with validated IS NOT NULL CHECKs + fill trigger so old app instances survive.
+
+
         }
 
-        /// <inheritdoc />
+
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -676,8 +676,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
 
-            // H10 Down no-op: REVOKE CREATE ON SCHEMA public FROM PUBLIC is intentionally not restored.
-            // Keep SubscriptionConstanciaRetentionEvents + guards (hold history must survive Down).
+
+
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """

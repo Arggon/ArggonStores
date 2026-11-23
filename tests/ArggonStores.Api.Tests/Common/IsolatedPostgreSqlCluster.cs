@@ -7,14 +7,14 @@ using Testcontainers.PostgreSql;
 
 namespace ArggonStores.Tests.Common;
 
-/// <summary>
-/// A PostgreSQL 16 container of its own, one per <typeparamref name="TKey"/>. Roles are
-/// cluster-wide, and the strict SECURITY DEFINER EXECUTE rule in
-/// <c>scripts/db/check-app-role.sql</c> (#1290) inspects every role in the cluster. Logins that
-/// other test classes leave as <c>arggon_app</c> members in <see cref="SharedPostgreSqlContainer"/>
-/// would make those checks depend on test ordering, so the check-app-role suites use isolated
-/// clusters instead. Same labels, refcount and bounded dispose as the shared container.
-/// </summary>
+
+
+
+
+
+
+
+
 public static class IsolatedPostgreSqlCluster<TKey>
 {
     private static readonly object Gate = new();
@@ -105,7 +105,7 @@ public static class IsolatedPostgreSqlCluster<TKey>
     }
 }
 
-/// <summary>Holds one retain lease on <see cref="IsolatedPostgreSqlCluster{TKey}"/> for a test class.</summary>
+
 public sealed class IsolatedPostgreSqlClusterLease<TKey> : IAsyncLifetime
 {
     public Task InitializeAsync()
@@ -117,10 +117,10 @@ public sealed class IsolatedPostgreSqlClusterLease<TKey> : IAsyncLifetime
     public Task DisposeAsync() => IsolatedPostgreSqlCluster<TKey>.ReleaseAsync();
 }
 
-/// <summary>
-/// Like <see cref="PostgreSqlDatabaseFixture{TTestClass}"/> (one migrated database per class), but
-/// in the isolated cluster for <typeparamref name="TTestClass"/>.
-/// </summary>
+
+
+
+
 public sealed class IsolatedPostgreSqlDatabaseFixture<TTestClass> : IAsyncLifetime
 {
     private string? _connectionString;
@@ -161,5 +161,5 @@ public sealed class IsolatedPostgreSqlDatabaseFixture<TTestClass> : IAsyncLifeti
         new(new DbContextOptionsBuilder<PosDbContext>().UseNpgsql(_connectionString).Options);
 }
 
-/// <summary>Key for the isolated cluster shared by the non-parallel check-app-role collection.</summary>
+
 public sealed class CheckAppRoleClusterKey;

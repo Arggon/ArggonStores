@@ -5,13 +5,13 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #826 (c): the prod migrations connection (scripts/deploy/apply-migrations.sh) carries a
-/// bounded <c>Command Timeout</c> and <c>Options=-c lock_timeout=...</c>. Checks that the
-/// design-time factory honors the former and that the session default from the latter still
-/// yields to a migration's own <c>SET lock_timeout = 0</c> (CREATE INDEX CONCURRENTLY, #799/#800)
-/// and comes back on <c>RESET</c>.
-/// </summary>
+
+
+
+
+
+
+
 public class MigrationTimeoutTests : IAsyncLifetime
 {
     public Task InitializeAsync()

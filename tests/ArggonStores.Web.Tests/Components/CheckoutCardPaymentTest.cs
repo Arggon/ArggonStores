@@ -8,13 +8,13 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// bUnit tests for <see cref="CheckoutCardPayment"/> (openspec
-/// checkout-facade-and-card-payment-extraction, pos-checkout-payment delta):
-/// the component processes card payments through ICheckoutFacade, owns the
-/// MercadoPagoInterop.resolveSubmit JS call, and reports outcomes to the
-/// checkout page via callbacks.
-/// </summary>
+
+
+
+
+
+
+
 public class CheckoutCardPaymentTest : BunitContext
 {
     private readonly Mock<ICheckoutFacade> _facade = new();
@@ -99,8 +99,8 @@ public class CheckoutCardPaymentTest : BunitContext
 
         Assert.Equal("declined", Assert.Single(_failures));
         Assert.Empty(_successes);
-        // The brick's submit promise must always be released on failure,
-        // regardless of the facade's ShouldResolveSubmit flag.
+
+
         var invocation = JSInterop.VerifyInvoke("MercadoPagoInterop.resolveSubmit");
         Assert.False((bool)invocation.Arguments[0]!);
     }
@@ -148,11 +148,11 @@ public class CheckoutCardPaymentTest : BunitContext
         Assert.False(await cut.Instance.CheckAvailabilityAsync());
     }
 
-    // --- Dialog semantics (composition of UI/ModalDialog) ---------------------
-    // The full ARIA APG contract (trap, focus move-in/restore, scroll lock,
-    // document-level Escape) lives in ModalDialogTest; these pin the composition.
-    // The backdrop is deliberately NOT dismissable (a payment in progress — same
-    // documented exception as CheckoutPaymentModal), so there is no backdrop test.
+
+
+
+
+
 
     [Fact]
     public void Shown_RendersDialogSemantics_NamedByTheHeading()

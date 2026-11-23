@@ -14,13 +14,13 @@ namespace ArggonStores.Api.Auth.PlatformAdmin;
 
 public static class PlatformAdminAuthExtensions
 {
-    /// <summary>
-    /// Registers PlatformAdmin options (F19 kill switch + F12 pins), the dedicated JwtBearer
-    /// scheme, the scheme-bound <c>PlatformAdmin</c> policy (F18), and <c>RequireRecentStepUp</c> (F5/S3).
-    /// Admin API is Bearer-only (F14) — no cookie / interactive OIDC session is registered.
-    /// Lifetime: ClockSkew ~30s; max (exp − iat) and age ≤ 15m (F6 / F13 / Security P2).
-    /// F13 — no long-lived admin refresh is registered or requested (access-token-only).
-    /// </summary>
+
+
+
+
+
+
+
     public static AuthenticationBuilder AddPlatformAdminAuth(
         this AuthenticationBuilder authentication,
         IServiceCollection services,
@@ -45,7 +45,7 @@ public static class PlatformAdminAuthExtensions
             var authority = snapshot.ResolveAuthority();
             var audience = string.IsNullOrWhiteSpace(snapshot.Audience) ? null : snapshot.Audience.Trim();
 
-            // Shared F6 lifetime pins for Testing and non-Testing (Security P2 — never disable lifetime).
+
             TokenValidationParameters BuildBase() => new()
             {
                 ValidateIssuer = true,
@@ -60,8 +60,8 @@ public static class PlatformAdminAuthExtensions
 
             if (environment.IsEnvironment("Testing"))
             {
-                // Real signature + lifetime validation with a dedicated test HMAC key
-                // (not SignatureValidator / ValidateLifetime=false — Security P2).
+
+
                 var tvp = BuildBase();
                 tvp.IssuerSigningKey = new SymmetricSecurityKey(
                     Encoding.UTF8.GetBytes(PlatformAdminAuthDefaults.TestingHmacKey));
@@ -72,8 +72,8 @@ public static class PlatformAdminAuthExtensions
             {
                 var tvp = BuildBase();
                 options.Authority = string.IsNullOrWhiteSpace(authority) ? null : authority;
-                // When kill switch is off and Entra is not configured, keep the scheme registered
-                // but with no signing keys so any token fails closed.
+
+
                 tvp.IssuerSigningKeys = string.IsNullOrWhiteSpace(authority)
                     ? Array.Empty<SecurityKey>()
                     : null;
@@ -81,7 +81,7 @@ public static class PlatformAdminAuthExtensions
                 options.RequireHttpsMetadata = !environment.IsDevelopment();
             }
 
-            // Keep JWT claim types as issued (oid/amr/acrs) — do not map to long WS-* URIs.
+
             options.MapInboundClaims = false;
 
             options.Events = new JwtBearerEvents
@@ -89,7 +89,7 @@ public static class PlatformAdminAuthExtensions
                 OnTokenValidated = PlatformAdminTokenValidation.OnTokenValidated,
                 OnMessageReceived = context =>
                 {
-                    // F14 — Bearer-only: ignore access_token query (hubs use staff scheme).
+
                     return Task.CompletedTask;
                 },
             };
@@ -104,7 +104,7 @@ public static class PlatformAdminAuthExtensions
                 policy.Requirements.Add(new PlatformAdminRequirement());
             });
 
-            // F5 / S3 — recent auth_time + MFA amr and/or matching ACR. Scheme-bound like PlatformAdmin.
+
             options.AddPolicy(PlatformAdminAuthDefaults.RequireRecentStepUpPolicyName, policy =>
             {
                 policy.AddAuthenticationSchemes(PlatformAdminAuthDefaults.AuthenticationScheme);
@@ -116,10 +116,10 @@ public static class PlatformAdminAuthExtensions
         return authentication;
     }
 
-    /// <summary>
-    /// F19 — when the kill switch is off, every admin route returns 404 (surface hidden).
-    /// A3 — when an admin token authenticates on a non-admin route, return 403.
-    /// </summary>
+
+
+
+
     public static IApplicationBuilder UsePlatformAdminGate(this IApplicationBuilder app)
     {
         return app.Use(async (context, next) =>
@@ -155,14 +155,14 @@ public static class PlatformAdminAuthExtensions
         });
     }
 
-    /// <summary>#1093 S4 / F15 — count admin-route 401s and lock out the IP after the configured threshold.</summary>
+
     public static IApplicationBuilder UsePlatformAdminAuthLockout(this IApplicationBuilder app) =>
         app.UseMiddleware<PlatformAdminAuthLockoutMiddleware>();
 
-    /// <summary>
-    /// #1093 S4 / F15 — post-auth write budget keyed on validated oid (Security P2-2).
-    /// Register after <c>UseAuthorization</c>.
-    /// </summary>
+
+
+
+
     public static IApplicationBuilder UsePlatformAdminWriteRateLimit(this IApplicationBuilder app) =>
         app.UseMiddleware<PlatformAdminWriteRateLimitMiddleware>();
 }

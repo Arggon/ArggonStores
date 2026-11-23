@@ -20,7 +20,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Billing;
 
-/// <summary>#973 Slice 2 HTTP gate (T-gate-*). Flag on via custom factory.</summary>
+
 public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<StoreAccessGateTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("97320001-0000-4000-8000-000000000001");
@@ -110,7 +110,7 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     public async Task T_gate_3c_BillingGetSubscription_Succeeds_On_Restricted(
         SubscriptionStatus status, SubscriptionAccessMode? accessMode)
     {
-        // #1020 Mi suscripción page must not be a dead end under restricted access.
+
         await SeedSubscriptionAsync(status, accessMode);
         using var client = AuthedClient();
         var response = await client.GetAsync("/api/billing/subscription");
@@ -132,7 +132,7 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     [Fact]
     public async Task T_gate_5_Awaiting_BillingOnly_DenyMutate_NullAccessModeCoveredByUnitTest()
     {
-        // DB CHECK forbids AccessMode null while Awaiting; null/unknown fail-closed is T_eval_4/5.
+
         await SeedSubscriptionAsync(
             SubscriptionStatus.AwaitingPaymentMethod,
             SubscriptionAccessMode.BillingOnly);
@@ -152,7 +152,7 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     [Fact]
     public async Task T_gate_6b_Suspended_MerchantDataExport_200()
     {
-        // #1023 Export stays available under Suspended (BillingSupportExportOnly).
+
         await SeedSubscriptionAsync(SubscriptionStatus.Suspended);
         using var client = AuthedClient();
         var response = await client.GetAsync("/api/export/merchant?format=json");
@@ -176,7 +176,7 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     {
         await SeedSubscriptionAsync(SubscriptionStatus.Trial);
         using var client = AuthedClient();
-        // PUT may still 400 on body validation; must not be 403 store_access_denied.
+
         var response = await client.PutAsJsonAsync($"/api/products/{ProductId}", UpdateBody());
         Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
         if (response.StatusCode == HttpStatusCode.Forbidden)
@@ -195,7 +195,7 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     [Fact]
     public async Task T_gate_11_MissingSubscription_DenyMutate()
     {
-        // No StoreSubscriptions row for StoreId.
+
         using var client = AuthedClient();
         var response = await client.PutAsJsonAsync($"/api/products/{ProductId}", UpdateBody());
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -212,7 +212,7 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         Assert.NotNull(before);
         Assert.Equal(SubscriptionStatus.Trial, before!.Status);
 
-        // Mutate DB without Invalidate so the cache stays stale.
+
         await using var dbScope = _factory.Services.CreateAsyncScope();
         var db = dbScope.ServiceProvider.GetRequiredService<PosDbContext>();
         var rows = await db.Database.ExecuteSqlInterpolatedAsync(
@@ -230,7 +230,7 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     [Fact]
     public async Task T_gate_1_FlagOff_ReadOnly_PutStillSucceeds()
     {
-        // Separate factory with flag off.
+
         await using var factory = new IntegrationTestFactory(_fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
@@ -273,7 +273,7 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     {
         await SeedSubscriptionAsync(SubscriptionStatus.Suspended);
         using var client = AuthedClient();
-        // Unknown id → 404 from controller after gate allows Support.
+
         var response = await client.PostAsync($"/api/webhooks/events/{Guid.NewGuid()}/requeue", content: null);
         Assert.NotEqual(HttpStatusCode.Forbidden, response.StatusCode);
         if (response.StatusCode == HttpStatusCode.Forbidden)
@@ -317,11 +317,11 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         await AssertStoreAccessDeniedAsync(response);
     }
 
-    /// <summary>
-    /// #1067 / Security P2 on #1077: when Billing:SubscriptionsEnabled is off, the
-    /// Mi suscripción surface returns 404 even if a StoreSubscription row exists.
-    /// GET /api/billing/access stays OK so the client can hide nav.
-    /// </summary>
+
+
+
+
+
     [Theory]
     [InlineData("GET", "/api/billing/subscription", false)]
     [InlineData("POST", "/api/billing/resubscribe-stub", false)]
@@ -389,12 +389,12 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     }
 
 
-    // --- #973 PD3: PastDue path through existing Slice 2 gate ---
+
 
     [Fact]
     public async Task T_pd3_1_PastDue_InsideReadOnlyFromDay_PutProduct_Not403()
     {
-        // Full access until day 15 (Option B). GraceStartedAt = now.
+
         await SeedSubscriptionAsync(
             SubscriptionStatus.PastDue,
             graceKind: SubscriptionGraceKind.PastDue);
@@ -422,7 +422,7 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
     [Fact]
     public async Task T_pd3_3_PastDue_PastSuspendFromDay_SoftSuspended_CatalogGet403_BillingOk()
     {
-        // Soft-enforce Suspended caps while Status still PastDue (gap-job lag).
+
         await SeedSubscriptionAsync(
             SubscriptionStatus.PastDue,
             graceKind: SubscriptionGraceKind.PastDue,
@@ -509,7 +509,7 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         });
         Assert.NotEqual(HttpStatusCode.Forbidden, putB.StatusCode);
 
-        // Tenant isolation: store A token must not read store B's product as own catalog.
+
         var cross = await clientA.GetAsync($"/api/products/{productB}");
         Assert.True(
             cross.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden,
@@ -587,8 +587,8 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         SubscriptionGraceKind? graceKind = null,
         DateTime? graceStartedAt = null)
     {
-        // Options-only fixture context (no ITenantContext) — StoreSubscription is
-        // ITenantScoped; do not seed via the fail-closed factory PosDbContext.
+
+
         await using var db = _fixture.CreateContext();
         var existing = await db.StoreSubscriptions.SingleOrDefaultAsync(s => s.StoreId == storeId);
         if (existing is not null)
@@ -598,7 +598,7 @@ public class StoreAccessGateTests : IClassFixture<PostgreSqlDatabaseFixture<Stor
         var now = DateTime.UtcNow;
         var sub = StoreSubscription.CreateTrial(storeId, now, SubscriptionPlan.SeedIds.B0);
         SetProp(sub, nameof(StoreSubscription.Status), status);
-        // AccessMode CHECK: only when AwaitingPaymentMethod.
+
         if (status == SubscriptionStatus.AwaitingPaymentMethod)
             SetProp(sub, nameof(StoreSubscription.AccessMode), accessMode ?? SubscriptionAccessMode.BillingOnly);
         else

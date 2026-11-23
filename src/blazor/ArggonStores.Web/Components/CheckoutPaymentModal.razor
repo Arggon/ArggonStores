@@ -1,9 +1,9 @@
 @if (Show)
 {
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
-        @* glass-modal presentation, no standard header and a deliberately
-           non-dismissable backdrop (a payment in progress) — compose the
-           semantics half instead of the ModalSheet sheet/centered tree. *@
+        
+
+
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
                      Class="w-full max-w-lg min-w-0 max-h-full overflow-y-auto p-4 sm:p-8 glass-modal rounded-3xl shadow-modal animate-modal-in"
@@ -49,9 +49,9 @@
             {
                 @if (!string.IsNullOrEmpty(errorMsg))
                 {
-                    @* Duration 0: a rejected sale must stay identifiable until the
-                       cashier dismisses it or retries, never auto-vanish after 3s
-                       (bug-pos-scan-out-of-stock-silent-add). *@
+                    
+
+
                     <Toast Message="@errorMsg" Type="ToastType.Error" Duration="0" OnClose="() => errorMsg = null" />
                 }
 
@@ -112,11 +112,11 @@
     [Parameter]
     public bool CardPaymentEnabled { get; set; }
 
-    /// <summary>
-    /// Failure reported by the page after a rejected submission. A new instance
-    /// marks a new failure, so the message is shown again even when the reason is
-    /// identical to the previous one (bug-pos-scan-out-of-stock-silent-add).
-    /// </summary>
+    
+    
+    
+    
+    
     [Parameter]
     public PaymentSubmissionFailure? SubmissionFailure { get; set; }
 
@@ -126,15 +126,15 @@
     [Parameter]
     public EventCallback OnCancel { get; set; }
 
-    /// <summary>The cashier chose the Tarjeta option; the card flow (CheckoutCardPayment) takes over.</summary>
+    
     [Parameter]
     public EventCallback OnSelectCard { get; set; }
 
     [Inject] private IKeyboardShortcutService KeyboardShortcutService { get; set; } = default!;
 
-    // `onkeydown` used to be splatted here; Input now blocks on* splat
-    // attributes (issue #18, same denylist as #299) and exposes the declared
-    // OnKeyDown parameter instead.
+    
+    
+    
     private Dictionary<string, object> CashInputAttributes
     {
         get
@@ -163,8 +163,8 @@
     private bool wasShowing;
     private PaymentSubmissionFailure? _appliedSubmissionFailure;
 
-    // The dialog is named by a step-specific sr-only heading (the surface has no
-    // visible title — the amount is the visual anchor).
+    
+    
     private readonly string titleId = $"checkout-payment-title-{Guid.NewGuid():N}";
     private string dialogTitle => Step == CheckoutModalStep.Cash
         ? "Pago en efectivo"
@@ -173,16 +173,16 @@
     private CheckoutModalStep Step { get; set; } = CheckoutModalStep.Method;
     private string cashInput = "";
 
-    /// <summary>
-    /// The cash step owns its amount grammar instead of parsing with the current culture:
-    /// the text input takes "." or "," as the decimal separator ("10.5" and "10,5" are both
-    /// 10.5 under es-AR/es-MX), and never multiplies a typed amount by ten
-    /// (bug-checkout-payment-text-money-culture).
-    /// </summary>
+    
+    
+    
+    
+    
+    
     private decimal CashTendered => Formatting.TryParseMoneyInput(cashInput, out var val) ? val : 0;
 
-    // Non-empty text that does not fit the grammar is flagged inline and blocks the sale;
-    // an untouched (empty) field stays neutral: 0 received, "Insuficiente", confirm disabled.
+    
+    
     private bool cashInputInvalid => !string.IsNullOrWhiteSpace(cashInput) && !Formatting.TryParseMoneyInput(cashInput, out _);
     private string? cashInputError => cashInputInvalid ? "Ingresá un monto válido (ej. 10,5 o 10.5)" : null;
 
@@ -198,8 +198,8 @@
             cashInput = "";
             errorMsg = null;
             isSubmitting = false;
-            // Baseline the failure seen so far: the next rejected submission
-            // carries a new instance and is shown from the cash step.
+            
+            
             _appliedSubmissionFailure = SubmissionFailure;
         }
         else if (!ReferenceEquals(SubmissionFailure, _appliedSubmissionFailure))
@@ -208,8 +208,8 @@
             if (SubmissionFailure is not null)
             {
                 errorMsg = SubmissionFailure.Message;
-                // The rejection can only come from the cash confirmation step;
-                // keep the cashier there with the reason visible.
+                
+                
                 Step = CheckoutModalStep.Cash;
             }
         }
@@ -218,8 +218,8 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Null-guard preserved: the Input component ref is only set once the
-        // cash step has rendered.
+        
+        
         await focusCashInput.RunAsync(() => cashInputRef?.FocusAsync() ?? Task.CompletedTask);
     }
 
@@ -295,6 +295,6 @@
             await _shortcutHandle.DisposeAsync();
     }
 
-    /// <summary>Failure reported by the page after a rejected cash submission.</summary>
+    
     public record PaymentSubmissionFailure(string Message);
 }

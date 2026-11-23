@@ -16,12 +16,12 @@ namespace ArggonStores.Api.Controllers;
 [RequireStore]
 public class ProductsController : ControllerBase
 {
-    /// <summary>
-    /// Product create/update bodies may carry up to
-    /// <see cref="ProductImageRules.MaxImagesPerProduct"/> base64 images (2 MiB each ≈ 2.8 MiB
-    /// encoded, ≈ 22.4 MiB for a full set), so the documented limit is 28 MiB: above the
-    /// worst-case legal payload and below Kestrel's 30 MB request-body default.
-    /// </summary>
+
+
+
+
+
+
     private const long ProductWriteRequestSizeLimitBytes = 28L * 1024 * 1024;
 
     private readonly IProductService _productService;

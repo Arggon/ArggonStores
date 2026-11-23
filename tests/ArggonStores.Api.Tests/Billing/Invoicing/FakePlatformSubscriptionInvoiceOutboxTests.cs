@@ -17,7 +17,7 @@ public class FakePlatformSubscriptionInvoiceOutboxTests
 
         var batch = await outbox.ClaimPendingAsync(10);
         Assert.Single(batch);
-        Assert.Empty(await outbox.ClaimPendingAsync(10)); // locked
+        Assert.Empty(await outbox.ClaimPendingAsync(10));
 
         var fiscalId = Guid.NewGuid();
         await outbox.MarkIssuedAsync(hookId, fiscalId);

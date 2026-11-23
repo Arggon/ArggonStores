@@ -19,16 +19,16 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// PostgreSQL-backed tests for cash pickup orders (task-pickup-cash-payment):
-/// creation with PaymentMethod=Cash (no MercadoPago transaction), the
-/// cash+delivery validation error, the Card default for bodies without the
-/// field, the payment-preference refusal for Cash orders, and the POS mark-paid
-/// path — the Sale carries the order's PaymentMethod and a Cash collection
-/// requires an open shift and records into it (exactly like a POS cash sale).
-/// The stock deduction inside the Paid transition needs real PostgreSQL (same
-/// reason as OrderPaidBehaviorPostgreSqlTests).
-/// </summary>
+
+
+
+
+
+
+
+
+
+
 public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderCashPaymentPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("eeeeeeee-0000-0000-0000-000000000001");
@@ -71,7 +71,7 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
         _client.Dispose();
     }
 
-    // ── Creation ─────────────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task CreateOrder_CashPickup_PersistsCashMethod_WithoutPaymentTransaction()
@@ -79,10 +79,10 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
         var order = await CreateOrderViaApiAsync("Cash", "Pickup");
         Assert.NotNull(order);
 
-        // The anonymous wire payload must carry the method: the storefront client
-        // deserializes THIS response into EcommerceOrderDto, and a missing field
-        // falls back to "Card" — which made the confirmation offer "Pagar ahora"
-        // for cash orders (bug-cash-confirmation-anonymous-dto).
+
+
+
+
         Assert.Equal("Cash", order!.PaymentMethod);
 
         using var scope = _factory.Services.CreateScope();
@@ -92,8 +92,8 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
 
         Assert.Equal(PaymentMethod.Cash, stored.PaymentMethod);
         Assert.Equal(EcommerceOrderStatus.PendingPayment, stored.Status);
-        // The order has NO MercadoPago transaction: nothing to pay online, the
-        // cash is collected at the counter.
+
+
         Assert.Empty(stored.PaymentTransactions);
     }
 
@@ -134,10 +134,10 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
     [Fact]
     public async Task CreateOrder_WithoutPaymentMethod_DefaultsCard_WithMercadoPagoTransaction()
     {
-        // Regression: bodies without the new field behave byte-identically to
-        // before — Card order with a pending MercadoPago transaction. The
-        // payload deliberately omits paymentMethod entirely (the shared record's
-        // "Card" default would mask the server-side default otherwise).
+
+
+
+
         var response = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", new
         {
             cartId = CartWithItemsId,
@@ -160,7 +160,7 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
         Assert.Equal(PaymentStatus.Pending, transaction.Status);
     }
 
-    // ── Payment preference ───────────────────────────────────────────────────
+
 
     [Fact]
     public async Task CreatePaymentPreference_CashOrder_Returns400()
@@ -176,7 +176,7 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    // ── POS mark-paid (cash collection) ──────────────────────────────────────
+
 
     [Fact]
     public async Task UpdateOrderStatus_CashOrder_WithOpenShift_CreatesCashSale_AndRecordsShift()
@@ -199,8 +199,8 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
         Assert.Equal(PaymentMethod.Cash, sale.PaymentMethod);
         Assert.Equal("Ecommerce", sale.Source);
 
-        // The collected cash lands in the open shift: a Sale-type cash
-        // transaction referencing the sale, and the expected balance bumped.
+
+
         var shift = await db.CashShifts.SingleAsync(cs => cs.CashierId == ManagerUserId);
         var cashTransaction = Assert.Single(await db.CashTransactions
             .Where(ct => ct.CashShiftId == shift.Id && ct.Type == CashTransactionType.Sale)
@@ -231,15 +231,15 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
         Assert.Equal(EcommerceOrderStatus.PendingPayment, stored.Status);
         Assert.Equal(PaymentStatus.Pending, stored.PaymentStatus);
         Assert.Equal(0, await db.Sales.CountAsync());
-        // Only the placement reservation movement (task-storefront-stock-reservation).
+
         Assert.Equal(0, await db.StockMovements.CountAsync(sm => sm.Notes == null || !sm.Notes.EndsWith(" reserved")));
     }
 
     [Fact]
     public async Task UpdateOrderStatus_CardOrder_CreatesCardSale_WithoutTouchingOpenShift()
     {
-        // Regression: a Card order keeps the pre-cash behavior — the sale is
-        // Card and the open shift is NOT charged (online payments never were).
+
+
         var order = await CreateOrderViaApiAsync("Card", "Pickup");
         Assert.NotNull(order);
         await StartShiftAsync();
@@ -262,7 +262,7 @@ public class OrderCashPaymentPostgreSqlTests : IClassFixture<PostgreSqlDatabaseF
             .CountAsync(ct => ct.CashShiftId == shift.Id && ct.Type == CashTransactionType.Sale));
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
+
 
     private async Task<AnonymousOrderResponseDto?> CreateOrderViaApiAsync(string paymentMethod, string fulfillmentMethod)
     {

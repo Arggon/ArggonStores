@@ -2,10 +2,10 @@ using ArggonStores.Application.Billing;
 
 namespace ArggonStores.Tests.Billing.Constancia;
 
-/// <summary>
-/// #1207 Legal: once ConstanciaViewEnabled is on, it must never be turned off.
-/// Documented in runbook + BillingOptions; default stays false in appsettings.
-/// </summary>
+
+
+
+
 public class ConstanciaViewStickyRuleTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(

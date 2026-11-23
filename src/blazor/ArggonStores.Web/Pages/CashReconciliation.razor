@@ -34,7 +34,7 @@
     else
     {
         <Card Hover="false" Class="overflow-hidden">
-            <!-- ==================== DESKTOP TABLE ==================== -->
+            
             <div class="hidden lg:block overflow-x-auto">
                 <table class="w-full">
                     <thead>
@@ -112,8 +112,8 @@
 
                 @if (shifts.TotalPages > 1)
                 {
-                    @* Shared pager (task-issue-4): range counter + controls spread
-                       across the table footer, replacing the inline markup. *@
+                    
+
                     <PagerNav CurrentPage="shifts.Page" TotalPages="shifts.TotalPages"
                               TotalCount="shifts.TotalCount" PageSize="shifts.PageSize"
                               IsBusy="isBusy" PageChanged="ChangePage" Justify="between"
@@ -122,7 +122,7 @@
                 }
             </div>
 
-            <!-- ==================== MOBILE CARD LIST ==================== -->
+            
             <div class="lg:hidden flex flex-col gap-3 p-4">
                 @foreach (var shift in shifts.Items)
                 {
@@ -230,7 +230,7 @@
         }
         catch
         {
-            // Zone resolution failure: Format falls back to the service default (UTC).
+            
         }
     }
 
@@ -265,11 +265,11 @@
         }
     }
 
-    // PagerNav callback (task-issue-4): the pager raises requests with the
-    // target page (design D3) and re-checks the bounds itself; the busy guard
-    // here owns request gating under load — PagerNav's disabled-by-busy state
-    // is only a visual/a11y affordance, so a click racing a re-render must not
-    // fire a second load.
+    
+    
+    
+    
+    
     private async Task ChangePage(int page)
     {
         if (isBusy || shifts == null || page == currentPage)

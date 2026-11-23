@@ -122,8 +122,8 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    // Security P2-6: the signature manifest only covers the query data.id, so a body
-    // payment id that is not the signed one (here: none signed at all) is a forgery.
+
+
     [Fact]
     public async Task Webhook_WithValidSignature_WithoutSignedDataId_Returns403AndStoresNothing()
     {
@@ -145,7 +145,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     [Fact]
     public async Task Webhook_ReplayedSignatureWithDifferentBodyPaymentId_Returns403AndStoresNothing()
     {
-        // A captured, valid signature for data.id=54321 reused with another body id.
+
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"99999\"}}";
         var (ts, signature) = ComputeSignature(body, dataId: "54321");
 
@@ -161,8 +161,8 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(0, await context.WebhookEvents.CountAsync());
     }
 
-    // 24-hour window (#746 round 2): MP retries after an outage on our side keep the
-    // original signature, so only signatures older (or newer) than 24 h are rejected.
+
+
     [Theory]
     [InlineData(-24 * 60 - 10)]
     [InlineData(-3 * 24 * 60)]
@@ -236,9 +236,9 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(0, await context.WebhookEvents.CountAsync());
     }
 
-    // Security P2-1 (#746 round 2): two different approved payments that both carry
-    // this order's external_reference, processed concurrently (as two API replicas
-    // would), produce exactly one Sale and one stock deduction.
+
+
+
     [Fact]
     public async Task Processor_TwoConcurrentApprovedPaymentsForSameOrder_CreateOneSaleAndOneDeduction()
     {
@@ -252,8 +252,8 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
 
         var results = await Task.WhenAll(ProcessAsync("54321"), ProcessAsync("54322"));
 
-        // A loser may come back as a retryable failure (it is retried and then sees
-        // the order paid); it must never be a second sale.
+
+
         Assert.Contains(results, r => r.Succeeded);
         foreach (var retry in results.Where(r => !r.Succeeded))
         {
@@ -272,7 +272,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(99m, inventory.Stock);
     }
 
-    // The manual status endpoint path (UpdateOrderStatusAsync) racing the webhook.
+
     [Fact]
     public async Task ManualPaidAndWebhookPaidConcurrently_CreateOneSaleAndOneDeduction()
     {
@@ -294,7 +294,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             catch (Exception ex) when (ex is ArggonStores.Domain.Exceptions.OrderConcurrencyException
                                            or ArggonStores.Domain.Exceptions.InvalidStatusException)
             {
-                // Lost the race to the webhook: a 409/400, never a second sale.
+
             }
         }
 
@@ -306,16 +306,16 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(99m, inventory.Stock);
     }
 
-    // Regression for QA's #746 blocker at 3eb7751a: with StockReserved set, the
-    // reservation consume (a bulk UPDATE on the order row) ran in the same
-    // transaction as the tracked order update. Every approved webhook and every
-    // manual "Marcar como Pagado" then failed with a concurrency conflict.
+
+
+
+
     private async Task ReserveSeededOrderAsync()
     {
         await using var context = _fixture.CreateContext();
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"UPDATE \"EcommerceOrders\" SET \"StockReserved\" = TRUE WHERE \"Id\" = {OrderId}");
-        // A reservation already took the unit out of stock.
+
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"UPDATE \"StoreInventories\" SET \"Stock\" = 99 WHERE \"StoreId\" = {StoreId} AND \"ProductId\" = {ProductId}");
     }
@@ -347,7 +347,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         await ReserveSeededOrderAsync();
 
         Assert.True((await ProcessEventAsync("54321")).Succeeded);
-        // A second approved payment for the same order is a no-op.
+
         Assert.True((await ProcessEventAsync("54322")).Succeeded);
 
         await AssertPaidOnceWithReservationConsumedAsync();
@@ -384,7 +384,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             catch (Exception ex) when (ex is ArggonStores.Domain.Exceptions.InvalidStatusException
                                            or ArggonStores.Domain.Exceptions.OrderConcurrencyException)
             {
-                // The webhook won (400) or the row lock saw it commit first (409).
+
             }
         }
 
@@ -398,8 +398,8 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         await AssertPaidOnceWithReservationConsumedAsync();
     }
 
-    // Reviewer blocker / Security P2-b (#746): a cancel commits after the order was
-    // loaded but before the paid transaction takes the row lock.
+
+
     private MercadoPagoWebhookTestFactory CancelBeforeLockFactory() =>
         new(_fixture.ConnectionString, cancelBeforeLock: true);
 
@@ -435,7 +435,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
 
         var result = await ProcessUnderStoreAsync(scope.ServiceProvider, webhookEvent);
 
-        // #759: the refund flag is on the order; the event itself is Processed.
+
         Assert.True(result.Succeeded);
         Assert.Equal(WebhookEventStatus.Processed, webhookEvent.Status);
         await AssertStillCancelledNoSaleStockUnchangedAsync();
@@ -449,10 +449,10 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.NotNull(order.AttentionRaisedAt);
     }
 
-    // #746 round 4 (QA round-3 blocker 2 / P2): the payment transaction clears the
-    // ChangeTracker, which detached the claimed event, so its outcome was never written
-    // and the row stayed Processing until the lease expired (then refetched from MP).
-    // These run the real claim -> process path and assert the persisted row.
+
+
+
+
     private async Task<WebhookEvent> ClaimPersistedEventAsync(IServiceProvider services, string paymentId)
     {
         var repository = services.GetRequiredService<IWebhookEventRepository>();
@@ -509,16 +509,16 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
 
         await AssertStillCancelledNoSaleStockUnchangedAsync();
 
-        // Even after the lease would have expired, the dispatcher never claims it again.
+
         using var claimScope = factory.Services.CreateScope();
         var repository = claimScope.ServiceProvider.GetRequiredService<IWebhookEventRepository>();
         var reclaimed = await repository.ClaimPendingAsync(10, DateTime.UtcNow.AddMinutes(10), TimeSpan.FromMinutes(5));
         Assert.DoesNotContain(reclaimed, e => e.Id == eventId);
     }
 
-    // QA round-3 blocker 1 (#746): cancel racing Mark-as-Paid. Both now serialize on the
-    // order row lock with a status re-check, so the end state is always consistent:
-    // Cancelled with no completed sale and stock restored, or Paid with one sale.
+
+
+
     [Fact]
     public async Task CancelAndManualMarkPaidConcurrently_EndStateIsConsistent()
     {
@@ -585,9 +585,9 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         }
     }
 
-    // Security #723 end to end through the real processor, repositories and DB:
-    // store B's verified webhook cannot pay store A's order, even though the payment
-    // (from B's own MP lookup) carries A's order id as external_reference.
+
+
+
     [Fact]
     public async Task Processor_EventFromAnotherStore_DoesNotPayOrder()
     {
@@ -742,7 +742,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     {
         const string paymentReference = "889900";
 
-        // Deliver the same payment reference to Store A, signed with Store A's secret.
+
         var bodyA = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"889900\"}}";
         var (tsA, signatureA) = ComputeSignature(bodyA, dataId: paymentReference, secret: TestWebhookSecret);
 
@@ -754,7 +754,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         var responseA = await _client.SendAsync(requestA);
         Assert.Equal(HttpStatusCode.OK, responseA.StatusCode);
 
-        // Deliver the same reference to Store B, signed with Store B's secret.
+
         var bodyB = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"889900\"}}";
         var (tsB, signatureB) = ComputeSignature(bodyB, dataId: paymentReference, secret: StoreBWebhookSecret);
 
@@ -766,8 +766,8 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         var responseB = await _client.SendAsync(requestB);
         Assert.Equal(HttpStatusCode.OK, responseB.StatusCode);
 
-        // Dedup is per (StoreId, Provider, ProviderReference): same reference for two
-        // different stores creates two inbox rows.
+
+
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
         var events = await context.WebhookEvents
@@ -863,8 +863,8 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         ArggonStores.Domain.Webhooks.WebhookRequeueResult result,
         Microsoft.Extensions.Logging.LogLevel expectedLevel)
     {
-        // Security (#896): only NotEligible (Failed event, manual requeue) is a Warning;
-        // Duplicate and Coalesced (requeue already pending) are routine MP redeliveries at Debug.
+
+
         var resolver = new Mock<IStoreMercadoPagoResolver>();
         resolver.Setup(r => r.ResolveAsync(StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new StoreMercadoPagoCredentials
@@ -933,8 +933,8 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
 
     private async Task SeedStoreCredentialsAsync()
     {
-        // Options-only fixture context bypasses tenant filter for seed writes; HTTP act
-        // uses ProductionTenantTestFactory (fail-closed). Architect #1038 round 4.
+
+
         await using var context = _fixture.CreateContext();
         using var scope = _factory.Services.CreateScope();
         var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
@@ -1007,10 +1007,10 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     }
 
 
-    /// <summary>
-    /// Mirrors <c>WebhookEventProcessingService</c>: process under <c>RunAs(event.StoreId)</c>
-    /// while the HTTP factory stays fail-closed (Architect #1038 round 4).
-    /// </summary>
+
+
+
+
 
     private static async Task<ArggonStores.Shared.Products.EcommerceOrderDto> UpdateStatusUnderStoreAsync(
         IServiceProvider services,
@@ -1050,8 +1050,8 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             MercadoPago.Http.IRetryStrategy retryStrategy,
             CancellationToken cancellationToken)
         {
-            // Echo the requested payment id (GET /v1/payments/{id}) so tests can use
-            // several payment ids that all point at the same order.
+
+
             var requestedId = request.Url?.Split('?')[0].TrimEnd('/').Split('/').LastOrDefault();
             var body = long.TryParse(requestedId, out _)
                 ? content.Replace("\"id\":54321", $"\"id\":{requestedId}", StringComparison.Ordinal)
@@ -1102,10 +1102,10 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         }
     }
 
-    /// <summary>
-    /// Commits a cancel on a separate connection right before the first row lock, i.e.
-    /// after the service loaded the PendingPayment order (#746 race).
-    /// </summary>
+
+
+
+
     private sealed class CancelBeforeLockOrderRepository(PosDbContext context, string connectionString)
         : ArggonStores.Infrastructure.Repositories.OrderRepository(context)
     {

@@ -11,11 +11,11 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// #749 option B against real PostgreSQL: resolving PartialRefund with merchant-picked
-/// line quantities restores exactly those amounts via the per-line QuantityRestored ledger;
-/// resolving without picks restores nothing; a later full refund restores only the remainder.
-/// </summary>
+
+
+
+
+
 public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<PartialRefundStockRestorePostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("74920000-0000-0000-0000-000000000001");
@@ -103,8 +103,8 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
             new PartialRefundStockRestoreLine { OrderItemId = itemB, Quantity = 2m },
         ]);
 
-        Assert.Equal(InitialStock - 3m + 1m, await StockAsync(ProductA)); // sold 3 of A, restored 1
-        Assert.Equal(InitialStock - 2m + 2m, await StockAsync(ProductB)); // sold 2 of B, restored 2
+        Assert.Equal(InitialStock - 3m + 1m, await StockAsync(ProductA));
+        Assert.Equal(InitialStock - 2m + 2m, await StockAsync(ProductB));
         Assert.Equal(1m, await QuantityRestoredAsync(itemA));
         Assert.Equal(2m, await QuantityRestoredAsync(itemB));
         var movements = await PartialMovementsAsync(orderId);
@@ -215,13 +215,13 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
         Assert.Equal(1m, await QuantityRestoredAsync(itemA));
         Assert.Equal(0m, await QuantityRestoredAsync(itemB));
 
-        // Raise another PartialRefund (e.g. a second MP partial) and restore more.
+
         DateTimeOffset raisedAt2;
         using (var scope = _factory.Services.CreateScope())
         {
             var orders = scope.ServiceProvider.GetRequiredService<IOrderService>();
-            // Re-raise via ApplyPaymentReversal would need a new amount; raise through domain by
-            // a second PartialRefund on the same payment after the flag was cleared.
+
+
             await ReverseAsync(orderId, "8404", PaymentReversal.PartialRefund, "approved", 40m);
             var flagged = await LoadOrderAsync(orderId);
             Assert.True(flagged.NeedsAttention);
@@ -247,7 +247,7 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
         Assert.NotNull(order.StockRestoredAt);
         Assert.Equal(3m, await QuantityRestoredAsync(itemA));
         Assert.Equal(2m, await QuantityRestoredAsync(itemB));
-        // Remaining: A 1, B 1
+
         Assert.Equal(stockABeforeFull + 1m, await StockAsync(ProductA));
         Assert.Equal(stockBBeforeFull + 1m, await StockAsync(ProductB));
         var full = await FullRestoreMovementsAsync(orderId);
@@ -267,7 +267,7 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
         var restoredAfter = await QuantityRestoredAsync(itemA);
         var movementsAfter = (await PartialMovementsAsync(orderId)).Count;
 
-        // Same flag already resolved: 200 no-op (no second restore).
+
         await ResolveAsync(orderId, raisedAt, [
             new PartialRefundStockRestoreLine { OrderItemId = itemA, Quantity = 2m },
         ]);
@@ -297,7 +297,7 @@ public class PartialRefundStockRestorePostgreSqlTests : IClassFixture<PostgreSql
             expectedReason: OrderAttentionReason.InMediation));
     }
 
-    // ── helpers ──────────────────────────────────────────────────────────────
+
 
     private async Task<(Guid OrderId, DateTimeOffset RaisedAt, Guid ItemA, Guid ItemB)> SeedPartialRefundOrderAsync(string paymentId)
     {

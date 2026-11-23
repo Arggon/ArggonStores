@@ -7,14 +7,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Repositories;
 
-/// <summary>
-/// PostgreSQL-backed tests for the atomic stock restoration
-/// (<see cref="StoreInventoryRepository.TryRestoreStockAtomicallyAsync"/>).
-/// EF InMemory cannot execute set-based updates (<c>ExecuteUpdateAsync</c>),
-/// so the unconditional increment without a prior tracked read, and the
-/// concurrency-token refresh, must be proven against a real PostgreSQL
-/// instance (shared per-class fixture).
-/// </summary>
+
+
+
+
+
+
+
+
 public class StoreInventoryRepositoryPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<StoreInventoryRepositoryPostgreSqlTests>>
 {
     private readonly PostgreSqlDatabaseFixture<StoreInventoryRepositoryPostgreSqlTests> _fixture;
@@ -89,7 +89,7 @@ public class StoreInventoryRepositoryPostgreSqlTests : IClassFixture<PostgreSqlD
         Assert.False(restored);
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
+
 
     private async Task<StoreInventory> SeedInventoryAsync(Guid storeId, Guid productId, decimal stock, DateTime? createdAt = null)
     {

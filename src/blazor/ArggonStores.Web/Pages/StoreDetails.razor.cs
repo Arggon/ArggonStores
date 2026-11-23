@@ -9,16 +9,16 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Pages;
 
-/// <summary>
-/// Admin form for editing the Store entity details (name, address, subdomain and
-/// FooterMessage). Follows the StoreSettings page conventions: visible labels,
-/// inline field errors, problem-details extraction for server validation errors
-/// (e.g. 500-char footer limit, subdomain conflicts) and success toast.
-/// Contract: name and subdomain are required and visibly marked; the address is
-/// optional — the API's PUT update skips empty values (Store.Update) and the
-/// seeder provisions stores with an empty address, so a fresh store can be saved
-/// without inventing one.
-/// </summary>
+
+
+
+
+
+
+
+
+
+
 public partial class StoreDetails
 {
     private const int ValidationStatusCode = 400;
@@ -32,7 +32,7 @@ public partial class StoreDetails
     [Inject]
     private ILogger<StoreDetails> Logger { get; set; } = default!;
 
-    // 973 S2b follow-up: same read-only UX contract as Inventory/StoreSettings.
+
     [Inject]
     private IStoreAccessState StoreAccess { get; set; } = default!;
 
@@ -48,7 +48,7 @@ public partial class StoreDetails
     private string name = string.Empty;
     private string address = string.Empty;
     private string subdomain = string.Empty;
-    // #766: existing stores are grandfathered, so the rule only runs when the name changes.
+
     private string loadedSubdomain = string.Empty;
     private string? footerMessage;
     private string cuit = string.Empty;
@@ -149,7 +149,7 @@ public partial class StoreDetails
                 Address = address.Trim(),
                 Subdomain = subdomain.Trim(),
                 FooterMessage = footerMessage,
-                // Fiscal data: "" clears a field server-side.
+
                 Cuit = CuitRules.Normalize(cuit.Trim()),
                 LegalName = legalName.Trim(),
                 IvaCondition = ivaCondition,
@@ -165,8 +165,8 @@ public partial class StoreDetails
         }
         catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode)
         {
-            // Server-side validation (e.g. footer longer than 500 chars, subdomain
-            // conflict): mirror it onto the matching field, falling back to the banner.
+
+
             var footerError = ExtractValidationError(ex, "footer");
             var subdomainError = ExtractValidationError(ex, "subdomain");
             var cuitError = ExtractValidationError(ex, "cuit");
@@ -211,10 +211,10 @@ public partial class StoreDetails
             validationErrors[nameof(name)] = "El nombre de la tienda es obligatorio.";
         }
 
-        // Address stays optional: the API's PUT update ignores empty values
-        // (Store.Update) and freshly seeded stores have none, so demanding one
-        // here would block saving any other edit (bug
-        // bug-store-details-fresh-store-cannot-save).
+
+
+
+
 
         if (string.IsNullOrWhiteSpace(subdomain))
         {
@@ -223,7 +223,7 @@ public partial class StoreDetails
         else if (!string.Equals(StoreSubdomain.Normalize(subdomain), StoreSubdomain.Normalize(loadedSubdomain), StringComparison.Ordinal)
                  && StoreSubdomain.Validate(StoreSubdomain.Normalize(subdomain)) is { } subdomainRuleError)
         {
-            // Same text the API returns (shared StoreSubdomain).
+
             validationErrors[nameof(subdomain)] = subdomainRuleError;
         }
 

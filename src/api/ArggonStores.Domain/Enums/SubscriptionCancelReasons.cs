@@ -1,6 +1,6 @@
 namespace ArggonStores.Domain.Enums;
 
-/// <summary>Cancel reason string codes (varchar), not an EF enum.</summary>
+
 public static class SubscriptionCancelReasons
 {
     public const string Baja = "Baja";

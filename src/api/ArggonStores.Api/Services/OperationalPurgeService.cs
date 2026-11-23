@@ -4,11 +4,11 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Services;
 
-/// <summary>
-/// #1003b BackgroundService. Candidate list under allowlisted
-/// <c>RunAsPlatform("operational-purge-candidate-sweep")</c>; per-store work under
-/// <c>RunAs(storeId, "operational-purge-store")</c>. Never elevates for deletes.
-/// </summary>
+
+
+
+
+
 public sealed class OperationalPurgeService : BackgroundService
 {
     public const string PlatformSweepReason = "operational-purge-candidate-sweep";

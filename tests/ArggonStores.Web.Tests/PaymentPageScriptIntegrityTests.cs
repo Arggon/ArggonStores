@@ -3,21 +3,21 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Web.Tests;
 
-/// <summary>
-/// PCI DSS 4.0 6.4.3 / 11.6.1 tamper checks for the payment page: CSP allowlist,
-/// Mercado Pago SDK URL pin, and script inventory consistency. Complements
-/// <see cref="StaticWebAppConfigTests"/> (general CSP shape) and the SWA-served
-/// header smoke in azure-pipelines.yml.
-/// </summary>
+
+
+
+
+
+
 public class PaymentPageScriptIntegrityTests
 {
     private const string PinnedMercadoPagoSdkUrl = "https://sdk.mercadopago.com/js/v2";
 
-    /// <summary>
-    /// Exact set of <c>src</c> path prefixes authorized in <c>index.html</c>.
-    /// Cache-busters (<c>?v=…</c>) are stripped before comparison. Keep in sync
-    /// with <c>ArggonManager/docs/security/payment-page-scripts.md</c>.
-    /// </summary>
+
+
+
+
+
     private static readonly string[] AuthorizedIndexScriptPaths =
     [
         "js/canonical-host.js",
@@ -107,19 +107,19 @@ public class PaymentPageScriptIntegrityTests
         Assert.Contains("'self'", scriptSrc);
         Assert.Contains("'wasm-unsafe-eval'", scriptSrc);
         Assert.Contains("https://sdk.mercadopago.com", scriptSrc);
-        // MP SDK v2 loads the Card Brick bundle and its chunks from MP's asset
-        // CDN (https://http2.mlstatic.com/frontend-assets/op-cho-bricks/...).
+
+
         Assert.Contains("https://http2.mlstatic.com", scriptSrc);
 
-        // bug-pos-production-mercado-pago-card-brick-blocked-by-csp: MP injects a
-        // per-response inline script (devices/widgets) whose hash changes on every
-        // load, so the only ways to run it would be 'unsafe-inline' or a nonce —
-        // both unacceptable on a static SPA that holds auth tokens. Keep them out.
+
+
+
+
         Assert.DoesNotContain("'unsafe-inline'", scriptSrc);
         Assert.DoesNotContain("'unsafe-eval'", scriptSrc);
         Assert.DoesNotContain("'strict-dynamic'", scriptSrc);
 
-        // Tokens after "script-src" — refuse unexpected hosts / unsafe-inline / bare schemes.
+
         var tokens = scriptSrc.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Skip(1)
             .ToArray();
@@ -145,30 +145,30 @@ public class PaymentPageScriptIntegrityTests
         var csp = CspValue(root);
 
         var frameSrc = Directive(csp, "frame-src");
-        // Payment / Secure Fields iframes are on *.mercadopago.com; SDK v2 builds
-        // its authentication/OTP iframes on the apex, which the wildcard does not match.
+
+
         Assert.Contains("https://*.mercadopago.com", frameSrc);
         Assert.Contains("https://mercadopago.com", frameSrc);
 
         var connectSrc = Directive(csp, "connect-src");
         Assert.Contains("'self'", connectSrc);
-        // API custom domain (domain step 2) and, during the transition, the Container App host.
+
         Assert.Contains("https://api.arggonstores.com", connectSrc);
         Assert.Contains("https://*.azurecontainerapps.io", connectSrc);
-        // MP API (api.mercadopago.com) plus the Secure Fields hosts
-        // (secure-fields.mercadopago.com, api-static.mercadopago.com).
+
+
         Assert.Contains("https://api.mercadopago.com", connectSrc);
         Assert.Contains("https://*.mercadopago.com", connectSrc);
-        // Brick manifest/i18n JSON and the SDK's melidata telemetry endpoint.
+
         Assert.Contains("https://http2.mlstatic.com", connectSrc);
         Assert.Contains("https://api.mercadolibre.com", connectSrc);
-        // No bare https: scheme (any origin).
+
         Assert.DoesNotContain(
             "https:",
             connectSrc.Replace("https://", string.Empty, StringComparison.Ordinal));
 
         var imgSrc = Directive(csp, "img-src");
-        // Payment-method logos rendered by the Card Brick come from MP's CDN.
+
         Assert.Contains("https://http2.mlstatic.com", imgSrc);
     }
 
@@ -183,20 +183,20 @@ public class PaymentPageScriptIntegrityTests
         Assert.True(pin.Success, "mercadopago.js must declare PINNED_SDK_URL");
         Assert.Equal(PinnedMercadoPagoSdkUrl, pin.Groups[1].Value);
 
-        // Loader must not accept a caller-supplied URL parameter.
+
         Assert.Contains("mp.loadSdk = function ()", js, StringComparison.Ordinal);
         Assert.DoesNotContain("mp.loadSdk = function (url", js, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("isAuthorizedSdkUrl", js, StringComparison.Ordinal);
         Assert.Contains("pinnedSdkUrl", js, StringComparison.Ordinal);
         Assert.Contains("SRI is not feasible", js, StringComparison.Ordinal);
 
-        // The SDK script element's src must be set exactly once, to the pin.
+
         var srcAssignments = Regex.Matches(js, @"\.src\s*=\s*([^;]+);", RegexOptions.Multiline);
         var assignment = Assert.Single(srcAssignments);
         Assert.Equal("PINNED_SDK_URL", assignment.Groups[1].Value.Trim());
 
-        // No crossorigin without a real SRI hash: alone it only makes the load
-        // depend on MP's CORS header.
+
+
         Assert.DoesNotMatch(new Regex(@"crossOrigin\s*=|setAttribute\(\s*'crossorigin'", RegexOptions.IgnoreCase), js);
     }
 

@@ -9,19 +9,19 @@ using Npgsql;
 
 namespace ArggonStores.Tests.DbScripts;
 
-/// <summary>
-/// DbScripts commands end to end through <see cref="DbScriptsHost.RunAsync"/> on real
-/// Postgres, with rows in two stores:
-/// <list type="bullet">
-/// <item>backfill-payment-ids --dry-run under a SELECT-only role: exit 0, reports every
-/// store's candidates, writes nothing (any write would fail with permission denied).</item>
-/// <item>backfill-payment-ids (real run): the unset tenant does not hide rows from the raw
-/// SQL job, so every store is backfilled.</item>
-/// <item>check-missing-store-prices under the SELECT-only role: platform scope sees every
-/// store and the report stays read-only.</item>
-/// <item>The backfill's unset tenant still fails closed for EF queries on tenant-scoped sets.</item>
-/// </list>
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
+
+
 public class DbScriptsHostPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<DbScriptsHostPostgreSqlTests>>, IAsyncLifetime
 {
     private const string ReadOnlyPassword = "dbscripts-readonly-test";
@@ -204,7 +204,7 @@ public class DbScriptsHostPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixt
         return rowId;
     }
 
-    /// <summary>LOGIN role with CONNECT + SELECT only: any INSERT/UPDATE/DDL fails.</summary>
+
     private async Task<string> CreateReadOnlyConnectionStringAsync()
     {
         var role = ReadOnlyRole;
@@ -228,7 +228,7 @@ public class DbScriptsHostPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixt
         {
             Username = role,
             Password = ReadOnlyPassword,
-            // Fresh pool per role so no owner connection is reused.
+
             ApplicationName = "dbscripts-readonly-test",
         }.ConnectionString;
     }

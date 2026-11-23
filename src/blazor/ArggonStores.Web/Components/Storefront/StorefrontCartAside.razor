@@ -1,24 +1,24 @@
-@* Storefront cart aside (OpenSpec refactor-storefront-checkout-extraction,
-   tasks 4.1/4.2, design D4): layout container — header + badge, live region
-   (StorefrontCartLiveRegion), sync indicator, customer/guest blocks, sync-error
-   banners, cart lines (StorefrontCartLines), totals, and the "Finalizar
-   Compra" trigger. The component subscribes to the cart state container itself
-   and unsubscribes in Dispose, so cart events re-render only this subtree
-   instead of the whole page. The checkout form is supplied by the page as a
-   RenderFragment and replaces the trigger when revealed. *@
-@* The sticky column scrolls INTERNALLY on lg (spec-customer-checkout-042):
-   max-h caps it to the viewport minus the top-6/bottom breathing room and
-   overflow-y-auto makes it a real scroll container — when the revealed
-   checkout form makes the column taller than the viewport, the document
-   cannot move it (the column is pinned), so scrollReveal.intoView relies on
-   this internal scroller to bring the form into view. When content fits,
-   overflow-y:auto renders exactly like visible (no scrollbar, no clipping). *@
-@* id + tabindex="-1" (task-mobile-cart-discoverability-at-390): the mobile cart
-   bar's "Ver carrito" resolves this aside by id and moves focus here before
-   scrolling it into view (scrollReveal.toCartAside). tabindex="-1" makes the
-   programmatic focus legal without adding the aside to the Tab order; the
-   StorefrontMobileCartDiscoverabilityTest pins this attribute against the bar's
-   CartAsideElementId constant so the pair cannot drift. *@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 <aside id="storefront-cart" tabindex="-1" class="w-full lg:sticky lg:top-6 lg:w-[min(25rem,max(400px,40%))] lg:self-start lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto">
     <div class="rounded-3xl bg-surface-container-lowest p-4 sm:p-6 shadow-md min-w-0">
         <div class="flex items-center gap-3 border-b border-outline-variant pb-4 mb-4">
@@ -27,15 +27,15 @@
             <span class="shrink-0 rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-on-primary">@CartState.Items.Count</span>
         </div>
 
-        @* Live region (task 3.2, extracted by issue #43): the announcer renders
-           the stable sr-only region; this aside computes the messages from the
-           state diffs (HandleCartStateChanged) and fills its parameters. *@
+        
+
+
         <StorefrontCartLiveRegion StatusMessage="@liveStatusMessage" AlertMessage="@liveAlertMessage" />
 
         @if (CartState.IsSyncing)
         {
-            @* Sync-in-progress indicator (task 3.3): polite status only —
-               failures keep their own role="alert" banners above. *@
+            
+
             <div data-testid="cart-sync-indicator" role="status"
                  class="mb-4 flex items-center gap-2 rounded-2xl bg-surface px-3 py-2 text-xs font-medium text-on-surface-variant">
                 <span class="h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-hidden="true"></span>
@@ -70,9 +70,9 @@
 
         @if (CartState.CartError is { } cartError)
         {
-            @* Cart-level sync-error banner (OpenSpec add-storefront-cart-
-               line-remove-and-sync-errors, "Generic sync failure"): shown
-               when no single line is attributable. Non-blocking. *@
+            
+
+
             <div data-testid="cart-level-error" role="alert" class="flex flex-col gap-2 rounded-xl bg-error/10 px-3 py-2 text-sm text-error">
                 <p>@cartError.DisplayMessage</p>
                 <button type="button"
@@ -87,13 +87,13 @@
 
         @if (CartState.PendingUndo is { } pendingUndo)
         {
-            @* Inline undo bar (OpenSpec add-storefront-cart-line-remove-undo,
-               tasks 2.1-2.3): names the removed product with "Deshacer" and an
-               explicit dismiss control. role="status" + the live region below
-               announce the offer politely; no focus is moved here (WAI-ARIA APG
-               alert pattern). Tokens only: bg-primary/10 + text-primary from
-               DESIGN.md, entrance via .animate-spring-enter (--spring-bezier-
-               enter), and both controls meet the 48x48px touch-target rule. *@
+            
+
+
+
+
+
+
             <div data-testid="cart-undo-bar" role="status"
                  class="animate-spring-enter mb-4 flex items-center gap-2 rounded-xl bg-primary/10 px-3 py-1.5 text-sm text-on-surface">
                 <p class="flex-1 min-w-0 truncate">
@@ -115,9 +115,9 @@
             </div>
         }
 
-        @* Lines list (issue #43 extraction): rendering lives in the child; this
-           aside keeps the state subscription and routes the child's intents
-           (quantity change, remove, adjust-to-stock) to the cart state. *@
+        
+
+
         <StorefrontCartLines Lines="@CartState.Items"
                              LineErrors="@CartState.LineErrors"
                              CurrencySymbol="@CurrencySymbol"
@@ -132,11 +132,11 @@
                 <span class="text-on-surface-variant">Subtotal</span>
                 <span>@FormatMoney(CartState.GetSubTotal(), CurrencySymbol)</span>
             </div>
-            @* IVA summary (issue #77): with a single tax rate (or none) keep the
-               simple generic row; with mixed rates render one row per rate
-               ("IVA 13%") whose amounts sum exactly to GetTaxTotal().
-               Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled
-               off the server charges no IVA, so every IVA row hides. *@
+            
+
+
+
+
             @if (CartState.AreTaxesEnabled)
             {
                 @if (TaxBreakdown.Count > 1)
@@ -163,9 +163,9 @@
             </div>
             @if (CartState.AreTaxesEnabled && HasInvalidTaxRates)
             {
-                @* Legacy out-of-range rate (bug-product-form-tax-rate-percent-trap): the
-                   amount below is computed from the stored value, so flag it instead of
-                   letting a 1000% rate render as if it were a legitimate tax line. *@
+                
+
+
                 <p data-testid="cart-invalid-tax-rate-warning" class="text-error text-xs">
                     Algunos productos tienen una tasa de impuesto inválida; el IVA mostrado puede ser incorrecto.
                 </p>

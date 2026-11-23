@@ -10,15 +10,15 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Unit tests for <see cref="MercadoPagoGateway"/> and
-/// <see cref="MercadoPagoPaymentReader"/> (spec store-mercadopago-credentials —
-/// "Payments and preferences use per-request credentials"). Every SDK call must carry
-/// the resolved store's access token via per-request <c>RequestOptions.AccessToken</c>
-/// (surfaced by the SDK as the <c>Authorization: Bearer &lt;token&gt;</c> header), and the
-/// global static <c>MercadoPagoConfig.AccessToken</c> must never be mutated, so concurrent
-/// requests for different stores never race on shared global state.
-/// </summary>
+
+
+
+
+
+
+
+
+
 public class MercadoPagoGatewayUnitTests
 {
     private static readonly Guid StoreA = Guid.Parse("aaaa0001-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
@@ -118,7 +118,7 @@ public class MercadoPagoGatewayUnitTests
         ExternalReference = "sale-ref-1"
     };
 
-    // ── MercadoPagoGateway ────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task CreatePreference_SendsStoreAccessTokenInRequestOptions()
@@ -186,7 +186,7 @@ public class MercadoPagoGatewayUnitTests
         Assert.Contains("\"currency_id\":\"USD\"", preferenceClient.RequestContent(0), StringComparison.Ordinal);
     }
 
-    // ── #884 back_urls / auto_return ──────────────────────────────────────────
+
 
     private static readonly Guid OrderA = Guid.Parse("0a0a0a0a-0000-0000-0000-00000000000a");
     private static readonly Guid OrderB = Guid.Parse("0b0b0b0b-0000-0000-0000-00000000000b");
@@ -238,8 +238,8 @@ public class MercadoPagoGatewayUnitTests
     [Fact]
     public async Task CreatePreference_BackUrlsComeFromConfigOnly_NotFromApiBaseUrlOrAnyHost()
     {
-        // The gateway has no request/Host input: back_urls use StorefrontBaseUrl only,
-        // never the API base URL (the old controller code built them from Request.Host).
+
+
         var preferenceClient = new CapturingHttpClient(PreferenceResponse);
         var gateway = CreateGateway(ResolverFor(StoreAToken, StoreBToken), preferenceClient, new CapturingHttpClient("{}"),
             new PosSettings { StorefrontBaseUrl = "https://shop.example.com", ApiBaseUrl = "https://evil-host.example.net" });
@@ -302,7 +302,7 @@ public class MercadoPagoGatewayUnitTests
         Assert.False(body.TryGetProperty("auto_return", out var a) && a.ValueKind == System.Text.Json.JsonValueKind.String);
     }
 
-    // ── #892 account "Pagar ahora" back_urls ──────────────────────────────────
+
 
     private static MercadoPagoPreferenceRequest NewAccountPreferenceRequest(Guid orderId) => new()
     {
@@ -466,7 +466,7 @@ public class MercadoPagoGatewayUnitTests
         Assert.Equal(new[] { "Bearer STORE_A_ACCESS_TOKEN", "Bearer STORE_B_ACCESS_TOKEN" }, tokens);
     }
 
-    // ── MercadoPagoPaymentReader ──────────────────────────────────────────────
+
 
     [Fact]
     public async Task GetPayment_SendsStoreAccessTokenAndReturnsPaymentDetails()
@@ -512,7 +512,7 @@ public class MercadoPagoGatewayUnitTests
         Assert.Equal(0, paymentClient.RequestCount);
     }
 
-    // ── Capturing HTTP client ─────────────────────────────────────────────────
+
 
     private sealed class CapturingHttpClient(string responseContent) : MercadoPago.Http.IHttpClient
     {
@@ -539,8 +539,8 @@ public class MercadoPagoGatewayUnitTests
         private IDictionary<string, string> HeadersOf(int index) => _requests.ElementAt(index).Headers;
     }
 
-    // Security P2 on #907: order preferences expire at MP (expires + expiration_date_to,
-    // ISO-8601 with an explicit offset); requests without ExpiresAt send neither field.
+
+
     [Fact]
     public async Task CreatePreference_WithExpiresAt_SendsExpiresAndIsoExpirationDateTo()
     {

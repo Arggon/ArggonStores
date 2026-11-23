@@ -7,13 +7,13 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #1266 ops resolution migration (<c>20261112002853_AddNeedsReceptorOpsResolution1266</c>,
-/// additive column + partial index): <c>Down</c> is refused with Postgres <c>55000</c> once a
-/// <c>NotInvoiceable</c> hook (<c>Status = 4</c>) or an audited <c>InvoiceDateOverride</c> exists,
-/// because rolling back would erase the audited ops resolution history. With no such rows, Down
-/// succeeds and drops the column/index (Up re-adds them).
-/// </summary>
+
+
+
+
+
+
+
 [RequiresUnmigratedDatabase]
 public sealed class AddNeedsReceptorOpsResolution1266MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<AddNeedsReceptorOpsResolution1266MigrationTests>>
@@ -38,7 +38,7 @@ public sealed class AddNeedsReceptorOpsResolution1266MigrationTests
 
         var ex = await Assert.ThrowsAnyAsync<Exception>(() => MigrateAsync(Parent));
         Assert.Equal("55000", FindPostgresException(ex)!.SqlState);
-        // Nothing dropped; the audited status-4 row is still there.
+
         Assert.True(await ColumnExistsAsync("SubscriptionInvoiceHooks", "InvoiceDateOverride"));
         Assert.True(await IndexExistsAsync(Index));
         Assert.Equal(1, await ScalarAsync<int>(
@@ -159,8 +159,8 @@ public sealed class AddNeedsReceptorOpsResolution1266MigrationTests
         await using var conn = new NpgsqlConnection(_fixture.ConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(sql, conn);
-        // Positional binding: the SQL uses $1..$n, so parameters must be added in order
-        // with no name (same as AddStoreReceptorProfile974MigrationTests).
+
+
         for (var i = 0; i < args.Length; i++)
             cmd.Parameters.AddWithValue(args[i] ?? DBNull.Value);
         return (T)(await cmd.ExecuteScalarAsync())!;

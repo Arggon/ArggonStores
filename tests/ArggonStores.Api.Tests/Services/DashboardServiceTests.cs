@@ -58,14 +58,14 @@ public class DashboardServiceTests
         Assert.Equal("Inbound", movement.Type);
         Assert.Equal(5m, movement.Quantity);
 
-        // Top 3 categories plus an aggregated "Other" bucket.
+
         Assert.Equal(4, result.StockByCategory.Count);
         Assert.Equal("Dairy", result.StockByCategory[0].CategoryName);
         Assert.Equal(50, result.StockByCategory[0].TotalStock);
         Assert.Equal("Other", result.StockByCategory[3].CategoryName);
         Assert.Equal(5, result.StockByCategory[3].TotalStock);
 
-        // 20 / 100 = 0.20; (20 - 10) / 100 = 0.10.
+
         Assert.Equal(0.2m, result.TurnoverRate);
         Assert.Equal(0.1m, result.TurnoverRateChange);
     }
@@ -98,8 +98,8 @@ public class DashboardServiceTests
         Assert.Empty(result.StockByCategory);
     }
 
-    // ── Turnover windows anchored at store-local midnights (task
-    //    sales-filter-store-local-bounds) ──
+
+
 
     private static IStoreSettingsRepository SettingsWithTimezone(string? timezone)
     {
@@ -134,13 +134,13 @@ public class DashboardServiceTests
     public async Task ComputeTurnoverPeriods_UtcMinus3Store_AnchorsAtLocalMidnights()
     {
         var service = new DashboardService(new Mock<IDashboardRepository>().Object, SettingsWithTimezone("America/Argentina/Buenos_Aires"));
-        // 10:15 UTC = 07:15 of 2026-03-05 store-local.
+
         var nowUtc = new DateTime(2026, 3, 5, 10, 15, 0, DateTimeKind.Utc);
 
         var periods = await service.ComputeTurnoverPeriodsAsync(Guid.NewGuid(), nowUtc, CancellationToken.None);
 
-        // Local midnights of 2026-02-03 (current window start, 30 local days
-        // before today) and 2026-01-04 (previous window start) — fixed UTC-3.
+
+
         Assert.Equal(new DateTime(2026, 2, 3, 3, 0, 0, DateTimeKind.Utc), periods.CurrentFromUtc);
         Assert.Equal(new DateTime(2026, 1, 4, 3, 0, 0, DateTimeKind.Utc), periods.PreviousFromUtc);
         Assert.Equal(TimeSpan.FromDays(30), periods.CurrentFromUtc - periods.PreviousFromUtc);
@@ -151,13 +151,13 @@ public class DashboardServiceTests
     public async Task ComputeTurnoverPeriods_UtcPlus11Store_AnchorsAtLocalMidnights()
     {
         var service = new DashboardService(new Mock<IDashboardRepository>().Object, SettingsWithTimezone("Australia/Sydney"));
-        // 21:00 UTC on 2026-03-02 is already 08:00 of 2026-03-03 in Sydney
-        // (UTC+11 before DST ends on the first Sunday of April).
+
+
         var nowUtc = new DateTime(2026, 3, 2, 21, 0, 0, DateTimeKind.Utc);
 
         var periods = await service.ComputeTurnoverPeriodsAsync(Guid.NewGuid(), nowUtc, CancellationToken.None);
 
-        // Local midnights of 2026-02-01 and 2026-01-02 at UTC+11.
+
         Assert.Equal(new DateTime(2026, 1, 31, 13, 0, 0, DateTimeKind.Utc), periods.CurrentFromUtc);
         Assert.Equal(new DateTime(2026, 1, 1, 13, 0, 0, DateTimeKind.Utc), periods.PreviousFromUtc);
         Assert.Equal(TimeSpan.FromDays(30), periods.CurrentFromUtc - periods.PreviousFromUtc);

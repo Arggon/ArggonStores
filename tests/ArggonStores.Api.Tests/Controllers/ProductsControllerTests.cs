@@ -20,7 +20,7 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
     private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
-    // Known test barcode seeded in InitializeAsync
+
     private const string KnownBarcode = "7891234567890";
     private static readonly Guid TestStoreId = Guid.Parse("aaaaaaaa-0000-0000-0000-aaaaaaaaaaaa");
     private static readonly Guid TestUserId = Guid.Parse("aaaaaaaa-0000-0000-0000-aaaaaaaaaaab");
@@ -55,7 +55,7 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
         await _fixture.ResetDatabaseAsync();
         await SeedTestDataAsync();
 
-        // Add JWT auth header using test token
+
         var token = GenerateTestToken(TestStoreId, "Test Cashier");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
@@ -65,7 +65,7 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
         _client.Dispose();
     }
 
-    // ── Tests ────────────────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task GetProducts_Returns200_WithItems()
@@ -106,7 +106,7 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
     [Fact]
     public async Task GetProducts_Pagination_Returns_CorrectPage()
     {
-        // With pageSize=2 and page=1, should return exactly 2 items
+
         var response = await _client.GetAsync("/api/products?page=1&pageSize=2");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -132,9 +132,9 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
-    // ── #854: the shared ProductValidator returns a 400 on create and update ──
+
+
 
     private void UseManagerToken() =>
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
@@ -169,7 +169,7 @@ public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<P
         var response = await _client.PostAsJsonAsync("/api/products", request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        // BadRequest(string) is a text/plain body, not JSON.
+
         var message = await response.Content.ReadAsStringAsync();
         Assert.Matches("caracteres|Elegí Unidad o Peso", message);
     }

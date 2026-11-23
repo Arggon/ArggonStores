@@ -16,10 +16,10 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Billing.Monotributo;
 
-/// <summary>
-/// Real-path Postgres coverage for #1255: rolling query filters, NC netting, audit TryAdd,
-/// append-only triggers (42501), CHECK rejects, and projection MRR status rules.
-/// </summary>
+
+
+
+
 public sealed class MonotributoTripwirePostgresTests
     : IClassFixture<PostgreSqlDatabaseFixture<MonotributoTripwirePostgresTests>>
 {
@@ -52,7 +52,7 @@ public sealed class MonotributoTripwirePostgresTests
                 10_000m, new DateOnly(2026, 6, 1), now, cbteTipo: 11, cbteNro: 1);
             invId = inv.Id;
 
-            // Second authorized Factura C (5k) so the net is 10k+5k-3k NC.
+
             var (_, charge2, hook2, pay2) = await SeedSubChargeHookAsync(db, storeId, now, 5_000m, suffix: "b");
             await SeedAuthorizedInvoiceAsync(
                 db, storeId, subId, charge2, hook2, pay2, prodIssuer.Id, "Production",
@@ -73,7 +73,7 @@ public sealed class MonotributoTripwirePostgresTests
             var q = new MonotributoRollingIngresoQuery(db, Options.Create(Billing(MonoCuit)));
             var snap = await q.GetSnapshotAsync(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31));
             Assert.True(snap.IssuerFound);
-            Assert.Equal(12_000m, snap.RollingIngresoBrutoArs); // 10k+5k - 3k
+            Assert.Equal(12_000m, snap.RollingIngresoBrutoArs);
             Assert.Equal(new DateOnly(2026, 6, 1), snap.FirstAuthorizedCbteFchArt);
         }
     }
@@ -87,7 +87,7 @@ public sealed class MonotributoTripwirePostgresTests
         await using var db = _fixture.CreateContext(tenant);
         var (prodIssuer, homoIssuer) = await SeedIssuersAsync(db, tenant, now);
 
-        // Inactive Production issuer with other CUIT (unique-active-per-env still holds).
+
         PlatformFiscalIssuer otherIssuer;
         using (tenant.RunAsPlatform("seed-other-issuer"))
         {
@@ -151,7 +151,7 @@ public sealed class MonotributoTripwirePostgresTests
 
         using (tenant.RunAs(storeId, "seed-anniv"))
         {
-            // 13 monthly invoices on day-9 from 2025-11-09 through 2026-11-09.
+
             for (var i = 0; i <= 12; i++)
             {
                 var fch = new DateOnly(2025, 11, 9).AddMonths(i);
@@ -166,7 +166,7 @@ public sealed class MonotributoTripwirePostgresTests
         {
             var q = new MonotributoRollingIngresoQuery(db, Options.Create(Billing(MonoCuit)));
             var snap = await q.GetSnapshotAsync(from, to);
-            Assert.Equal(12_000m, snap.RollingIngresoBrutoArs); // excludes 2025-11-09
+            Assert.Equal(12_000m, snap.RollingIngresoBrutoArs);
         }
     }
 
@@ -244,7 +244,7 @@ public sealed class MonotributoTripwirePostgresTests
 
         await AssertCheckViolationAsync(conn, sql, "recategorization", "watch", 1m, 1m, 0.1m, 0.5m);
 
-        // 'none' is a recorded clear and must be accepted by the CHECK.
+
         await using (var cmd = new NpgsqlCommand(sql, conn))
         {
             cmd.Parameters.AddWithValue("id", Guid.NewGuid());
@@ -266,7 +266,7 @@ public sealed class MonotributoTripwirePostgresTests
         var tenant = NewTenant();
         await using var db = _fixture.CreateContext(tenant);
 
-        // Plans are seeded by migrations.
+
         var b0 = await db.SubscriptionPlans.AsNoTracking()
             .SingleAsync(p => p.Id == SubscriptionPlan.SeedIds.B0);
 
@@ -305,15 +305,15 @@ public sealed class MonotributoTripwirePostgresTests
                     sub.ActivateFromTrialWithPeriod(now.AddDays(-30), now.AddDays(-30), now.AddDays(335));
                     sub.CancelFromMercadoPago(now);
                 }
-                // Trial: leave as created
+
                 await db.SaveChangesAsync();
                 return storeId;
             }
         }
 
         await SeedSub(SubscriptionStatus.Active, null, "act");
-        await SeedSub(SubscriptionStatus.PastDue, now.AddDays(-3), "pd-in"); // within 10d grace
-        await SeedSub(SubscriptionStatus.PastDue, now.AddDays(-12), "pd-out"); // outside grace
+        await SeedSub(SubscriptionStatus.PastDue, now.AddDays(-3), "pd-in");
+        await SeedSub(SubscriptionStatus.PastDue, now.AddDays(-12), "pd-out");
         await SeedSub(SubscriptionStatus.ReadOnly, null, "ro");
         await SeedSub(SubscriptionStatus.Trial, null, "tr");
         await SeedSub(SubscriptionStatus.Suspended, null, "su");
@@ -326,7 +326,7 @@ public sealed class MonotributoTripwirePostgresTests
                 Options.Create(new BillingOptions { PastDueGraceDays = 10 }),
                 new FakeTime(now));
             var mrr = await q.SumPayingMrrArsAsync();
-            // Active + PastDue-in-grace only
+
             Assert.Equal(decimal.Round(b0.AmountArs * 2m, 2), mrr);
         }
     }
@@ -586,7 +586,7 @@ public sealed class MonotributoTripwirePostgresTests
         {
             var q = new MonotributoRollingIngresoQuery(db, Options.Create(Billing(MonoCuit)));
             var snap = await q.GetSnapshotAsync(new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31));
-            Assert.Equal(18_000m, snap.RollingIngresoBrutoArs); // 10k store A + 8k store B
+            Assert.Equal(18_000m, snap.RollingIngresoBrutoArs);
         }
     }
 
@@ -614,8 +614,8 @@ public sealed class MonotributoTripwirePostgresTests
             }
         }
 
-        // PastDueGraceDays is a right-open window: now < GraceStartedAt + 10d.
-        // 9d23h is still inside grace; exactly 10d is not.
+
+
         await SeedPastDue(TimeSpan.FromDays(10) - TimeSpan.FromHours(1), "g9");
         await SeedPastDue(TimeSpan.FromDays(10), "g10");
 

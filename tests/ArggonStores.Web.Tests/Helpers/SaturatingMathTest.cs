@@ -2,14 +2,14 @@ using ArggonStores.Shared.Cart;
 
 namespace ArggonStores.Web.Tests.Helpers;
 
-// Unit tests for the shared saturating-decimal helper (bug-issue-48 class, PR #172
-// follow-up): cart values hydrate from localStorage unvalidated, and decimal
-// operators throw OverflowException instead of wrapping, so every arithmetic seam
-// over crafted data must saturate at the decimal bounds. The Sum clamp here is the
-// single accumulation core also pinned (from the caller side) by CartQuantityMathTest.
+
+
+
+
+
 public class SaturatingMathTest
 {
-    // ── Add ────────────────────────────────────────────────────────
+
 
     [Fact]
     public void Add_PositiveValues_Sums()
@@ -42,7 +42,7 @@ public class SaturatingMathTest
         Assert.Equal(decimal.MinValue, SaturatingMath.Add(decimal.MinValue, 0m));
     }
 
-    // ── Multiply ───────────────────────────────────────────────────
+
 
     [Fact]
     public void Multiply_PositiveValues_Products()
@@ -68,12 +68,12 @@ public class SaturatingMathTest
     public void Multiply_OppositeSignOverflow_SaturatesAtMinValue()
     {
         Assert.Equal(decimal.MinValue, SaturatingMath.Multiply(decimal.MaxValue, -2m));
-        // MinValue * 2 overflows downward: the result stays at the lower bound.
+
         Assert.Equal(decimal.MinValue, SaturatingMath.Multiply(decimal.MinValue, 2m));
         Assert.Equal(decimal.MinValue, SaturatingMath.Multiply(decimal.MinValue, decimal.MaxValue));
     }
 
-    // ── Sum ────────────────────────────────────────────────────────
+
 
     [Fact]
     public void Sum_Empty_IsZero()
@@ -84,7 +84,7 @@ public class SaturatingMathTest
     [Fact]
     public void Sum_MixedSigns_SumsBeforeClamp()
     {
-        // -5 + 10 = 5 is legitimate data; clamping happens on the total.
+
         Assert.Equal(5m, SaturatingMath.Sum([-5m, 10m]));
     }
 
@@ -103,15 +103,15 @@ public class SaturatingMathTest
     [Fact]
     public void Sum_TwoMinValues_SaturatesDownwardAndFloorsAtZero()
     {
-        // A naive accumulation would throw OverflowException going below MinValue.
+
         Assert.Equal(0m, SaturatingMath.Sum([decimal.MinValue, decimal.MinValue]));
     }
 
     [Fact]
     public void Sum_MinValueSaturatedThenPositive_DoesNotLatch()
     {
-        // Downward saturation must not latch: a positive line after extreme
-        // negatives still contributes before the final floor.
+
+
         Assert.Equal(0m, SaturatingMath.Sum([decimal.MinValue, decimal.MinValue, 10m]));
     }
 

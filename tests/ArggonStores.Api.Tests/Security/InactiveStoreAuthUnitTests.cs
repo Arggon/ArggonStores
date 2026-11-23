@@ -17,7 +17,7 @@ using Moq;
 
 namespace ArggonStores.Tests.Security;
 
-/// <summary>#928 unit coverage: store-active cache, login gate, request gate.</summary>
+
 public class InactiveStoreAuthUnitTests
 {
     private static readonly Guid StoreId = Guid.NewGuid();
@@ -29,7 +29,7 @@ public class InactiveStoreAuthUnitTests
         return store;
     }
 
-    // ── StoreActivityChecker ──────────────────────────────────────────
+
 
     [Fact]
     public async Task Checker_CachesAnswer_UntilInvalidated()
@@ -63,7 +63,7 @@ public class InactiveStoreAuthUnitTests
         Assert.InRange(StoreActivityChecker.CacheTtl, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(60));
     }
 
-    // ── AuthService.LoginAsync ───────────────────────────────────────
+
 
     private static (AuthService Service, Mock<IRefreshTokenService> Refresh) CreateAuth(User user, bool storeActive)
     {
@@ -120,7 +120,7 @@ public class InactiveStoreAuthUnitTests
         Assert.NotNull(await service.LoginAsync(new LoginRequest { Username = "u928", Password = "pw" }));
     }
 
-    // ── InactiveStoreTokenValidation (per-request gate) ──────────────
+
 
     private static async Task<TokenValidatedContext> RunHookAsync(IEnumerable<Claim> claims, bool storeActive)
     {

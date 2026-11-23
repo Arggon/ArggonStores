@@ -22,14 +22,14 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// HTTP-boundary regression tests (task-migrate-storescontroller-to-typed-result-errors):
-/// the six StoresController endpoints that used to catch DomainValidationException and
-/// echo ex.Message now surface only typed result errors mapped by ErrorHttpMapper,
-/// keeping the previous status codes and business copy. No endpoint in this controller
-/// echoes exception detail any more: an unexpected exception behind them falls to the
-/// global exception handler's generic 500. POST /api/stores itself was removed (#931).
-/// </summary>
+
+
+
+
+
+
+
+
 public class StoresControllerTypedErrorTests
     : IClassFixture<PostgreSqlDatabaseFixture<StoresControllerTypedErrorTests>>
 {
@@ -51,8 +51,8 @@ public class StoresControllerTypedErrorTests
         _fixture = fixture;
     }
 
-    // #931: POST /api/stores (Manager store creation) was removed. Managers must not
-    // create stores; self-serve sign-up stays on the anonymous POST /api/stores/register.
+
+
     [Fact]
     public async Task PostStores_AsManager_IsGone()
     {
@@ -150,8 +150,8 @@ public class StoresControllerTypedErrorTests
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         var body = await response.Content.ReadAsStringAsync();
-        // [ApiController] renders NotFound() as a ProblemDetails body — same shape as
-        // before the migration.
+
+
         Assert.Contains("\"status\":404", body);
         Assert.Contains("Not Found", body);
     }
@@ -256,10 +256,10 @@ public class StoresControllerTypedErrorTests
         Assert.Equal("Store not found.", body);
     }
 
-    // The "store vanished" tests exercise the controller's error mapping when the
-    // caller's own store row is gone. Since #928 such a token fails authentication
-    // (401) before reaching the controller, so these tests stub the store-activity
-    // gate open; InactiveStoreAuthTests covers the gate itself.
+
+
+
+
     private WebApplicationFactory<Program> CreateFactoryIgnoringStoreActivity() =>
         new IntegrationTestFactory(_fixture.ConnectionString, IntegrationTestFactory.AgreementPublishedConfig).WithWebHostBuilder(builder =>
             builder.ConfigureServices(services =>

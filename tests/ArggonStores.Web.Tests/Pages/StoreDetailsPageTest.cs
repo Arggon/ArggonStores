@@ -7,12 +7,12 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// bUnit tests for the admin store-details edit form (task
-/// task-add-admin-ui-for-editing-store-details-footermessage): pre-filled fields
-/// with visible labels, PUT payload via UpdateStoreAsync, server validation errors
-/// rendered on the matching field, success toast + form refresh.
-/// </summary>
+
+
+
+
+
+
 public class StoreDetailsPageTest : BunitContext
 {
     private static readonly Guid StoreId = Guid.Parse("BBBB0001-0000-4000-8000-000000000001");
@@ -53,7 +53,7 @@ public class StoreDetailsPageTest : BunitContext
         return cut;
     }
 
-    // 973 S2b follow-up: store-details Save disappears in read-only states.
+
     [Fact]
     public void SaveButton_Hidden_WhenCatalogMutateDenied()
     {
@@ -63,10 +63,10 @@ public class StoreDetailsPageTest : BunitContext
 
         Assert.Empty(cut.FindAll("[data-testid='store-details-save']"));
         Assert.DoesNotContain("Guardar", cut.Markup);
-        // The read view keeps the store data visible...
+
         Assert.Contains("Av. Siempreviva 742", cut.Markup);
 
-        // ...but the form is inert: no field accepts input that could never be saved.
+
         Assert.True(cut.Find("#store-cuit").HasAttribute("disabled"));
         Assert.True(cut.Find("#store-footer-message").HasAttribute("disabled"));
         Assert.True(cut.Find("#store-iva-condition").HasAttribute("disabled"));
@@ -98,8 +98,8 @@ public class StoreDetailsPageTest : BunitContext
     {
         var cut = RenderWithStore();
 
-        // Name + subdomain are the required fields (aria markers + asterisk legend);
-        // the address is explicitly optional so a fresh store can be saved.
+
+
         Assert.Equal(2, cut.FindAll("input[aria-required='true']").Count);
         Assert.Contains("Campo obligatorio.", cut.Markup);
         Assert.Contains("Dirección (opcional)", cut.Markup);
@@ -108,8 +108,8 @@ public class StoreDetailsPageTest : BunitContext
     [Fact]
     public async Task FreshStore_WithEmptyAddress_SavesFooterMessageWithoutAddress()
     {
-        // Fresh store as provisioned by the seeder: empty address, must still be
-        // savable (bug bug-store-details-fresh-store-cannot-save).
+
+
         _storeCrud
             .Setup(s => s.UpdateStoreAsync(StoreId, It.IsAny<UpdateStoreDto>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(SampleStore() with { Address = "", FooterMessage = "Bienvenido a la tienda" });
@@ -202,7 +202,7 @@ public class StoreDetailsPageTest : BunitContext
         _storeCrud.Verify(s => s.UpdateStoreAsync(It.IsAny<Guid>(), It.IsAny<UpdateStoreDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // #766: the Manager form shows the same voseo text as the API.
+
     [Theory]
     [InlineData("ab", "El subdominio tiene que tener al menos 3 caracteres. Probá con un nombre más largo.")]
     [InlineData("Admin", "Ese subdominio está reservado. Elegí otro.")]
@@ -226,8 +226,8 @@ public class StoreDetailsPageTest : BunitContext
     [Fact]
     public void ClientValidation_AllowsEmptyAddress()
     {
-        // Address is optional per the chosen contract: clearing it must NOT block
-        // the save (the API's PUT update keeps the stored value instead).
+
+
         var updated = SampleStore() with { FooterMessage = "Mensaje" };
         _storeCrud
             .Setup(s => s.UpdateStoreAsync(StoreId, It.IsAny<UpdateStoreDto>(), It.IsAny<CancellationToken>()))
@@ -271,13 +271,13 @@ public class StoreDetailsPageTest : BunitContext
     [Fact]
     public void Header_RendersPlainTitleBlock_WithoutLeadingIcon()
     {
-        // Site convention (Dashboard, Pedidos, Reportes, Historial de ventas,
-        // Clientes, Turnos de caja): manager page headers are a plain title +
-        // subtitle block. Structural assertion: the title block holds exactly
-        // <h1> + <p> and is the only child of the header row — the pre-fix markup
-        // parked a material-icon span beside the block, which made that child
-        // count 2 (so this fails pre-fix). The browser smoke evidence on the item
-        // covers the rendered page end-to-end (bug-store-details-ui-inconsistencies).
+
+
+
+
+
+
+
         var cut = RenderWithStore();
 
         var h1 = cut.Find("h1");
@@ -295,14 +295,14 @@ public class StoreDetailsPageTest : BunitContext
     [Fact]
     public void FooterTextarea_DeclaresVerticalResize_AndKeepsRowsMaxlengthContract()
     {
-        // Pins only what bUnit can honestly assert here: the markup declares
-        // `resize-y` (explicit vertical-only contract) and the rows/maxlength
-        // contract of the footer message is untouched. Note: Tailwind preflight
-        // already forces textarea{resize:vertical} at current dev, so the class is
-        // a self-documenting declaration rather than a behavioral fix; layout
-        // intactness (md:grid-cols-2 while resizing/typing) is browser-smoke
-        // evidence on the item, not assertable in bUnit
-        // (bug-store-details-ui-inconsistencies).
+
+
+
+
+
+
+
+
         var cut = RenderWithStore();
 
         var textarea = cut.Find("#store-footer-message");
@@ -361,7 +361,7 @@ public class StoreDetailsPageTest : BunitContext
                 !r.ClearActivityStartDate),
             It.IsAny<CancellationToken>()), Times.Once);
     }
-    // task-974-receptor-doc-required AC-18: ticket fiscal data points to the subscription invoice form.
+
     [Fact]
     public void FiscalData_HasReceptorHint_LinkingToMiSuscripcion()
     {

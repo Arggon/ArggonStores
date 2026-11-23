@@ -6,24 +6,24 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Common;
 
-/// <summary>
-/// Scriptable receptor API double (task-974-receptor-doc-required). Defaults to a complete
-/// profile so pages that are not about the receptor keep their payment CTA unlocked.
-/// Fixture keys/labels are TEST data — Web code never hard-codes them (AC-2).
-/// </summary>
+
+
+
+
+
 public sealed class FakeReceptorBillingClient : IReceptorBillingClient
 {
     public Func<ReceptorLoad<ReceptorProfileDto>> Profile { get; set; } = () => ReceptorLoad<ReceptorProfileDto>.Ok(CompleteProfile());
     public Func<ReceptorLoad<ReceptorConditionOptionsDto>> Options { get; set; } = () => ReceptorLoad<ReceptorConditionOptionsDto>.Ok(FourOptions());
     public Func<UpdateReceptorProfileRequest, ReceptorSaveOutcome>? Save { get; set; }
 
-    /// <summary>When set, GET profile awaits this (N2 in-flight store-switch race).</summary>
+
     public TaskCompletionSource? ProfileGate { get; set; }
 
-    /// <summary>When set, GET options awaits this (AC-19 loading state).</summary>
+
     public TaskCompletionSource? OptionsGate { get; set; }
 
-    /// <summary>When set, PUT awaits this (AC-8 saving state).</summary>
+
     public TaskCompletionSource? SaveGate { get; set; }
 
     public int ProfileCalls { get; private set; }
@@ -33,7 +33,7 @@ public sealed class FakeReceptorBillingClient : IReceptorBillingClient
     public async Task<ReceptorLoad<ReceptorProfileDto>> GetProfileAsync(CancellationToken ct = default)
     {
         ProfileCalls++;
-        // Capture before the gate so a switch that mutates Profile() cannot rewrite A's result.
+
         var snapshot = Profile();
         if (ProfileGate is { } gate)
             await gate.Task.WaitAsync(ct);
@@ -126,7 +126,7 @@ public static class ReceptorTestServices
 }
 
 
-/// <summary>Mutable auth stand-in so receptor state can be cleared on login/logout/store switch.</summary>
+
 public sealed class FakeAuthState : IAuthState
 {
     public UserDto? User { get; set; }
@@ -146,7 +146,7 @@ public sealed class FakeAuthState : IAuthState
         OnChange?.Invoke();
     }
 
-    /// <summary>Fire OnChange without changing store or authentication (token refresh).</summary>
+
     public void RaiseChange() => OnChange?.Invoke();
 
     public Task InitializeAsync() => Task.CompletedTask;

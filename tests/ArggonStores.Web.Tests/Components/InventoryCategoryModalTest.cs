@@ -85,9 +85,9 @@ public class InventoryCategoryModalTest : BunitContext
         Assert.True(closed);
     }
 
-    // ── Failure surfaces (spec category-manager-142) ───────────────────────────
-    // The modal is the category manager a manager actually reaches, so a refused write
-    // must be shown: before, every catch only logged and the button looked dead.
+
+
+
 
     private static ApiException CodedFailure(HttpStatusCode status, string code, string detail) =>
         new((int)status,
@@ -124,7 +124,7 @@ public class InventoryCategoryModalTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='category-modal-error']")));
         Assert.Contains("Ya existe una categoría con ese nombre", ModalError(cut));
         Assert.DoesNotContain("already exists", cut.Markup, StringComparison.OrdinalIgnoreCase);
-        // Recovery: the name survives so it can be corrected, and no success was faked.
+
         Assert.Equal("Frutas", (cut.Find("[data-testid='category-modal-name']") as IElement)!.GetAttribute("value"));
         Assert.False(successFired);
     }
@@ -169,7 +169,7 @@ public class InventoryCategoryModalTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='category-modal-error']")));
         Assert.Contains("productos asignados", ModalError(cut));
         Assert.DoesNotContain("Cannot delete category", cut.Markup, StringComparison.Ordinal);
-        // The refused delete keeps the row and fires no success.
+
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll($"[data-testid='category-modal-row-{target.Id}']")));
     }
 
@@ -252,13 +252,13 @@ public class InventoryCategoryModalTest : BunitContext
         cut.Find("[data-testid='category-modal-add']").Click();
 
         cut.WaitForAssertion(() => Assert.True(successFired));
-        // The error slot is only for refusals: a saved write must not leave one behind.
+
         Assert.Empty(cut.FindAll("[data-testid='category-modal-error']"));
     }
 
-    // --- Dialog semantics (composition of UI/ModalDialog) ---------------------
-    // The full ARIA APG contract (trap, focus move-in/restore, scroll lock,
-    // document-level Escape) lives in ModalDialogTest; these pin the composition.
+
+
+
 
     [Fact]
     public void Shown_RendersDialogSemantics_NamedByTheHeading()

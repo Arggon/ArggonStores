@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>#1064b Security P2: Manager agreement endpoints use AuthenticatedApi.</summary>
+
 public class StoresControllerAgreementRateLimitUnitTests
 {
     [Theory]

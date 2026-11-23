@@ -182,7 +182,7 @@ public class DateTimeZoneServiceTest
     [Fact]
     public async Task Convert_StoreZoneUtcMinusThree_ShiftsFixedInstantByOffset()
     {
-        // 2026-08-10 02:30Z is 2026-08-09 23:30 in Argentina (fixed UTC-03).
+
         var service = CreateService(storeTimezone: "America/Argentina/Buenos_Aires");
         var zone = await service.GetTargetZoneAsync(StoreId);
 
@@ -229,7 +229,7 @@ public class DateTimeZoneServiceTest
     [Fact]
     public async Task Format_BrowserZoneFallback_ConvertsToBrowserOffset()
     {
-        // Madrid is UTC+02 in August.
+
         SetupBrowserTimeZone("Europe/Madrid");
         var service = CreateService(storeTimezone: null);
         await service.GetTargetZoneAsync(StoreId);

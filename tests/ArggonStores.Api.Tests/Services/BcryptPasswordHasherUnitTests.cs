@@ -6,10 +6,10 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Unit tests for <see cref="BcryptPasswordHasher"/> (task 2.2): hash/verify
-/// round-trips and safe handling of invalid inputs.
-/// </summary>
+
+
+
+
 public class BcryptPasswordHasherUnitTests
 {
     private readonly BcryptPasswordHasher _hasher = new();

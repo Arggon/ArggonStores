@@ -85,9 +85,9 @@ public class WebhookEventProcessingService : BackgroundService
     {
         try
         {
-            // Architect M1 / ADR-0008: claim in one platform scope, then a fresh DI scope
-            // (new PosDbContext + ITenantContext) per event — never flip RunAs across stores
-            // on one context.
+
+
+
             IReadOnlyList<WebhookEvent> claimedEvents;
             using (var claimScope = _scopeFactory.CreateScope())
             {

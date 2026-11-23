@@ -7,15 +7,15 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #1259 Data: one-shot Failed+RECEIVER_CUIT_MISSING → NeedsReceptor backfill
-/// (<c>20261110013000_BackfillLegacyReceiverCuitMissingHooks1259</c>), parent
-/// <c>20261110002435_AddStoreReceptorProfile974</c>. Each UPDATE is Id+StoreId
-/// scoped; CAE / reserved number / invoice rows stay Failed; the procedure is
-/// dropped at the end of Up; re-applying Up writes no second audit for already-moved
-/// rows; Down is a no-op (Status 3 stays so #1266's 55000 guard still holds);
-/// each moved hook gets a PlatformAudits row with no CUIT/DNI in jsonb.
-/// </summary>
+
+
+
+
+
+
+
+
+
 [RequiresUnmigratedDatabase]
 public sealed class BackfillLegacyReceiverCuitMissingHooks1259MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<BackfillLegacyReceiverCuitMissingHooks1259MigrationTests>>
@@ -102,8 +102,8 @@ public sealed class BackfillLegacyReceiverCuitMissingHooks1259MigrationTests
         Assert.Equal(1, await AuditCountAsync());
         Assert.False(await ProcedureExistsAsync());
 
-        // Down is a documented no-op: it must not demote Status 3 (backfill-moved
-        // or product-path). PlatformAudits is append-only. The procedure is already gone.
+
+
         await migrator.MigrateAsync(Parent);
         Assert.Equal(3, await HookStatusAsync(eligible));
         Assert.Equal(3, await HookStatusAsync(productNr));
@@ -289,9 +289,9 @@ public sealed class BackfillLegacyReceiverCuitMissingHooks1259MigrationTests
             WHERE "Action" = $1 AND "ResourceId" = $2
             """,
             AuditAction, hookId.ToString());
-        // Payload is status / lastErrorCode / storeId / hookId only. The reason
-        // code RECEIVER_CUIT_MISSING is allowed; raw CUIT/DNI/name must not leak
-        // (fixture invoices use 20111111112 / Ana Pérez).
+
+
+
         AssertNoReceptorPii(beforeJson);
         AssertNoReceptorPii(afterJson);
         Assert.Equal(4, await ScalarAsync<int>(

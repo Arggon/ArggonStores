@@ -5,14 +5,14 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// bUnit tests for the inventory page's global catalog <see cref="ProductPicker"/>.
-/// Behavior tests (catalog load, multi-select, add-to-store) pin the service calls;
-/// the dialog-semantics section pins the composition of the UI/ModalDialog primitive
-/// (task-adopt-modal-dialog-in-remaining-overlays) — role=dialog/aria-modal, an
-/// accessible name, trap activation/release with the overlay, Escape (including the
-/// document-level listener) and backdrop click all close without side effects.
-/// </summary>
+
+
+
+
+
+
+
+
 public class ProductPickerTest : BunitContext
 {
     private readonly Mock<IProductService> _productService = new();
@@ -82,9 +82,9 @@ public class ProductPickerTest : BunitContext
         Assert.True(closed);
     }
 
-    // --- Dialog semantics (composition of UI/ModalDialog) ---------------------
-    // The full ARIA APG contract (trap, focus move-in/restore, scroll lock,
-    // document-level Escape) lives in ModalDialogTest; these pin the composition.
+
+
+
 
     [Fact]
     public void Shown_RendersDialogSemantics_NamedByTheHeading()
@@ -136,9 +136,9 @@ public class ProductPickerTest : BunitContext
         Assert.True(closed);
     }
 
-    // Clicks inside the panel must not bubble to the overlay's backdrop handler:
-    // ModalDialog stops propagation on the panel, so interacting with the catalog
-    // (toggling a product selection) never dismisses the picker.
+
+
+
     [Fact]
     public void PanelInteraction_DoesNotClose()
     {

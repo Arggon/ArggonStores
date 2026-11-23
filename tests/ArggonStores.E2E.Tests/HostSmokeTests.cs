@@ -24,13 +24,13 @@ public sealed class HostSmokeTests : PlaywrightPageTestBase
     [Fact]
     public async Task PosHomeRendersInHeadlessChromium()
     {
-        // The fixture boots the API on a random port, but the WASM app's static
-        // appsettings.Development.json hardcodes http://localhost:5000/ (fine for
-        // `aspire start`, not for Aspire testing mode). Serve the real endpoint so
-        // the boot session call targets the fixture's API like every other browser
-        // test: a DEAD :5000 would fail fast anyway, but a HUNG one (accepting
-        // socket, dead backend — e.g. a degraded dcp proxy) used to stall this
-        // smoke for 30 s+ mid-suite.
+
+
+
+
+
+
+
         await ConfigureApiBaseUrlAsync();
 
         var response = await Page.GotoAsync(PosBaseUrl, new()

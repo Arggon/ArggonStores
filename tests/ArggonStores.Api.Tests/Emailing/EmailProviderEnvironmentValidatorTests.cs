@@ -46,7 +46,7 @@ public class EmailProviderEnvironmentValidatorTests
     [Fact]
     public void Validate_OffInProduction_Succeeds()
     {
-        // Off remains warn-only (hosted service), not a ValidateOnStart failure.
+
         var validator = new EmailProviderEnvironmentValidator(new StubHostEnvironment("Production"));
         var result = validator.Validate(Options.DefaultName, new EmailOptions { Provider = EmailProvider.Off });
 

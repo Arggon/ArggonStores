@@ -1,9 +1,9 @@
 namespace ArggonStores.Tests.Billing.Constancia;
 
-/// <summary>
-/// Security #1175 P3 #2 / ADR-0008: pin the overdue sweep platform reason to
-/// <c>ConstanciaOverdueService</c> only (file-level allowlist is not enough).
-/// </summary>
+
+
+
+
 public class ConstanciaOverdueArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -37,7 +37,7 @@ public class ConstanciaOverdueArchitectureTests
                 continue;
 
             var relative = Path.GetRelativePath(RepoRoot, file).Replace('\\', '/');
-            // Constant definition lives on the tracker; the only RunAsPlatform call site is the hosted service.
+
             if (relative is
                 "src/api/ArggonStores.Application/Billing/Constancia/ConstanciaOverdueTracker.cs"
                 or "src/api/ArggonStores.Api/Services/ConstanciaOverdueService.cs")

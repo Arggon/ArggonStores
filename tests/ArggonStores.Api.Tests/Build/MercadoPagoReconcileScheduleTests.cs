@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace ArggonStores.Tests.Build;
 
-/// <summary>#748c: schedule/config wiring stays disabled until Gonzalo OK; meter is exported.</summary>
+
 public class MercadoPagoReconcileScheduleTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -65,7 +65,7 @@ public class MercadoPagoReconcileScheduleTests
     [Fact]
     public void MonitoringIaC_DerivesWindowsFromPeriodMinutes_AndHasDoubleChargeAlert()
     {
-        // #1089 P3: no hard-coded PT15M/PT30M on heartbeat; DoubleCharge rule present.
+
         var text = File.ReadAllText(Path.Combine(RepoRoot, "infra/monitoring/mp-reconcile-alerts.bicep"));
         Assert.Contains("param periodMinutes int = 15", text, StringComparison.Ordinal);
         Assert.Contains("var evaluationFrequencyIso", text, StringComparison.Ordinal);
@@ -73,7 +73,7 @@ public class MercadoPagoReconcileScheduleTests
         Assert.Contains("mp-reconcile-double-charge", text, StringComparison.Ordinal);
         Assert.Contains("raised DoubleCharge", text, StringComparison.Ordinal);
         Assert.Contains("enableDoubleChargeAlert", text, StringComparison.Ordinal);
-        // Heartbeat must use derived vars, not literal PT15M/PT30M property assignments.
+
         Assert.Contains("evaluationFrequency: evaluationFrequencyIso", text, StringComparison.Ordinal);
         Assert.Contains("windowSize: heartbeatWindowIso", text, StringComparison.Ordinal);
         Assert.DoesNotContain("evaluationFrequency: 'PT15M'", text, StringComparison.Ordinal);

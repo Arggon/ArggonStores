@@ -5,11 +5,11 @@ using System.Text;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Immutable published snapshot of a Merchant Agreement or DPA text (#1004 Legal).
-/// Append-only: one row per (DocumentType, Version, Locale). Acceptance rows copy
-/// <see cref="Sha256"/> so evidence proves which exact UTF-8 text was shown.
-/// </summary>
+
+
+
+
+
 public sealed class MerchantAgreementDocument
 {
     public const int VersionMaxLength = 64;
@@ -26,7 +26,7 @@ public sealed class MerchantAgreementDocument
     public MerchantAgreementDocumentType DocumentType { get; private set; }
     public string Version { get; private set; } = string.Empty;
     public string Locale { get; private set; } = string.Empty;
-    /// <summary>Lowercase hex SHA-256 of <see cref="BodyText"/> encoded as UTF-8 (no BOM, LF newlines).</summary>
+
     public string Sha256 { get; private set; } = string.Empty;
     public string BodyText { get; private set; } = string.Empty;
     public DateTime PublishedAtUtc { get; private set; }
@@ -82,7 +82,7 @@ public sealed class MerchantAgreementDocument
         return ComputeSha256Hex(Encoding.UTF8.GetBytes(bodyText));
     }
 
-    /// <summary>Lowercase hex SHA-256 of the exact UTF-8 bytes (no normalization).</summary>
+
     public static string ComputeSha256Hex(ReadOnlySpan<byte> utf8Body)
     {
         var hash = SHA256.HashData(utf8Body);

@@ -1,30 +1,30 @@
 @if (Show && Product != null)
 {
-    @* Capture the product into a local: ModalDialog invokes this tree's child
-       content during its own render, which can land after new parameters arrive —
-       Checkout clears Product when a confirm closes the modal — and reading the
-       live field there throws NullReferenceException in the browser (the real
-       close-after-confirm flow; bUnit's synchronous renders and mocked OnChange
-       never interleave, so only a browser smoke reproduces it). *@
+    
+
+
+
+
+
     var product = Product;
-    // Fallback identity for a product without images: its first letter, the POS
-    // placeholder this modal has always shown (spec-product-images-147).
+    
+    
     var initialLetter = string.IsNullOrEmpty(product.Name) ? "?" : product.Name.Substring(0, 1);
     <div id="@ModalId" class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
          data-testid="pos-item-modal-backdrop"
          @onclick="OnCancel">
-        @* The product-card presentation cannot be the ModalSheet sheet/centered tree
-           (two-column desktop image layout, mobile compact header, its own action row,
-           no standard header) — compose the semantics half instead:
-           role=dialog/aria-modal, Esc, focus trap and scroll lock via ModalDialog.
-           Backdrop click dismisses (OnCancel), the repo-wide modal convention
-           (bug-pos-add-item-modal-close); the panel stops propagation, so only
-           genuine backdrop clicks land here. *@
+        
+
+
+
+
+
+
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
                      Class="relative glass-modal rounded-3xl shadow-modal animate-modal-in w-full max-w-2xl flex flex-col md:flex-row max-h-[90vh] max-h-[90dvh] overflow-y-auto overscroll-contain"
                      OnClose="OnCancel">
-            @* Mobile compact header *@
+            
             <div class="md:hidden flex flex-col items-start gap-4 p-4">
                 <div class="relative shrink-0 mx-auto">
                     <ProductImageCarousel Images="@product.Images" Alt="@product.Name" Class="w-64 h-32 rounded-lg" Compact="true">
@@ -60,7 +60,7 @@
                 </div>
             </div>
 
-            @* Desktop image column *@
+            
             <div class="hidden md:block relative md:w-1/2 aspect-square shrink-0 bg-surface-container">
                 <ProductImageCarousel Images="@product.Images" Alt="@product.Name" Class="w-full h-full">
                     <Fallback>
@@ -85,10 +85,10 @@
                 </div>
             </div>
 
-            @* Details column *@
+            
             <div class="w-full md:w-1/2 p-5 md:p-8 flex flex-col">
                 <div class="mb-auto">
-                    @* Desktop identity *@
+                    
                     <div class="hidden md:block">
                         <span class="text-primary font-headline text-xs font-bold uppercase tracking-widest">
                             @(product.Category?.Name ?? "")
@@ -113,7 +113,7 @@
                         </div>
                     </div>
 
-                    @* Stepper section *@
+                    
                     <div class="flex flex-col gap-3 mb-8">
                         <div class="flex items-center justify-between">
                             <label for="@InputId" class="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">
@@ -129,7 +129,7 @@
                     </div>
                 </div>
 
-                @* Subtotal + action row *@
+                
                 <div class="flex flex-col gap-3">
                     <div class="flex justify-between items-center px-1 mb-2">
                         <span class="text-sm font-medium text-on-surface-variant">Subtotal estimado</span>
@@ -176,7 +176,7 @@
     [Parameter] public EventCallback OnConfirm { get; set; }
     [Parameter] public RenderFragment? StepperBody { get; set; }
 
-    // Names the dialog: the product name heading is the title of this surface
-    // (the desktop copy renders the same text, so one id is enough).
+    
+    
     private readonly string titleId = $"pos-add-item-title-{Guid.NewGuid():N}";
 }

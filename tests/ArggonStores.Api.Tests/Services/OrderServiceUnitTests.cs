@@ -62,16 +62,16 @@ public class OrderServiceUnitTests
         stockVersionService = new Mock<IStockVersionService>();
         var orderChangedPublisher = new Mock<IOrderChangedPublisher>();
 
-        // Defaults for the stock-reservation flow (task-storefront-stock-reservation):
-        // transactions run their body, and placing an order can reserve stock.
-        // Individual tests override these setups (Moq: last setup wins).
+
+
+
         unitOfWork
             .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
             .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>((operation, ct) => operation(ct));
         inventoryRepository
             .Setup(r => r.TryDeductStockAtomicallyAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<decimal>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
-        // The paid transition re-checks the committed status under the row lock (#746).
+
         orderRepository
             .Setup(r => r.LockStatusForUpdateAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(EcommerceOrderStatus.PendingPayment);
@@ -144,14 +144,14 @@ public class OrderServiceUnitTests
         orderRepository
             .Setup(r => r.GetWithItemsAndTransactionsAsync(order.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
-        // Every transition re-checks the committed status under the row lock (#746
-        // round 4); the mocked row holds the order's current status.
+
+
         orderRepository
             .Setup(r => r.LockStatusForUpdateAsync(order.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => order.Status);
     }
 
-    // ── OrderChanged publishing ──────────────────────────────────────
+
 
     [Fact]
     public async Task CreateOrder_Success_PublishesOrderChangedWithPendingPayment()
@@ -291,7 +291,7 @@ public class OrderServiceUnitTests
         orderChangedPublisher.Verify(p => p.PublishAsync(It.IsAny<Guid?>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // ── CreateOrderAsync ─────────────────────────────────────────────
+
 
     [Fact]
     public async Task CreateOrder_MissingCustomerName_Throws()
@@ -439,17 +439,17 @@ public class OrderServiceUnitTests
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // ── CreateOrderAsync: cart concurrency race ──────────────────────
-    // bug-storefront-order-post-500-races-cart-upsert-xmin-delete: a concurrent
-    // cart re-upsert committing between the order path's cart read and its
-    // guarded cart DELETE bumps the xmin the DELETE is guarded with
-    // (EcommerceCart.Version), the DELETE matches 0 rows and EF raises
-    // DbUpdateConcurrencyException — which used to escape CreateOrderAsync and
-    // surface as a 500 from POST /api/storefront/orders. The contract: absorb
-    // one conflict with a fresh cart re-read (the re-read re-runs every
-    // invariant, so a cart that can no longer support an order surfaces through
-    // its usual typed exception, never a masked success); a conflict that
-    // survives the retry budget maps to a typed conflict (HTTP 409), never a 500.
+
+
+
+
+
+
+
+
+
+
+
 
     private static CreateOrderRequest BuildValidOrderRequest() => new()
     {
@@ -491,8 +491,8 @@ public class OrderServiceUnitTests
         Assert.Equal("PendingPayment", result.Status);
         Assert.Equal(CartId, result.SourceCartId);
 
-        // The retry re-read the cart from scratch and rebuilt the order graph
-        // against it — same recovery shape as CartService's own conflict path.
+
+
         cartRepository.Verify(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()), Times.Exactly(2));
         unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Once);
         orderRepository.Verify(r => r.AddAsync(It.IsAny<EcommerceOrder>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
@@ -519,10 +519,10 @@ public class OrderServiceUnitTests
             .SetupSequence(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new DbUpdateConcurrencyException("The database operation expected to affect 1 row(s), but actually affected 0 row(s)."));
 
-        // A retry is only sound while the re-read cart still satisfies the order
-        // invariants; a cart consumed by another order surfaces through its
-        // usual typed contract (HTTP 404) — never the raw EF concurrency
-        // exception (a 500 today).
+
+
+
+
         await Assert.ThrowsAsync<CartNotFoundException>(() =>
             service.CreateOrderAsync(BuildValidOrderRequest(), StoreId));
 
@@ -534,8 +534,8 @@ public class OrderServiceUnitTests
     {
         var service = CreateService(out _, out _, out var inventoryRepository, out _, out var unitOfWork, out var cartRepository, out _, out _);
 
-        // The cart itself stays orderable — the conflict is a writer that keeps
-        // bumping the row version (e.g. the client's in-flight upsert series).
+
+
         cartRepository
             .Setup(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuildCart(BuildOrderItem()));
@@ -547,9 +547,9 @@ public class OrderServiceUnitTests
             .ThrowsAsync(new DbUpdateConcurrencyException("The database operation expected to affect 1 row(s), but actually affected 0 row(s)."))
             .ThrowsAsync(new DbUpdateConcurrencyException("The database operation expected to affect 1 row(s), but actually affected 0 row(s)."));
 
-        // Retry budget exhausted: a typed conflict the controller maps to
-        // HTTP 409 with a review-your-cart body — never a 500, and never a
-        // third attempt.
+
+
+
         await Assert.ThrowsAsync<CartConcurrencyException>(() =>
             service.CreateOrderAsync(BuildValidOrderRequest(), StoreId));
 
@@ -557,7 +557,7 @@ public class OrderServiceUnitTests
         unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Once);
     }
 
-    // ── UpdateOrderStatusAsync: not found & validation ───────────────
+
 
     [Fact]
     public async Task UpdateOrderStatus_OrderNotFound_Throws()
@@ -611,7 +611,7 @@ public class OrderServiceUnitTests
         Assert.Equal(EcommerceOrderStatus.Draft, order.Status);
     }
 
-    // ── UpdateOrderStatusAsync: valid transitions ────────────────────
+
 
     [Fact]
     public async Task UpdateOrderStatus_PendingToPaid_AppliesTransitionPersistsAndCreatesSale()
@@ -718,8 +718,8 @@ public class OrderServiceUnitTests
         var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
         SetupOrder(orderRepository, order);
 
-        // #759 (Security P3): the restore is claimed once via StockRestoredAt and applied
-        // with an atomic SQL increment instead of a tracked read-modify-write.
+
+
         orderRepository
             .Setup(r => r.TryClaimStockRestoreAsync(order.Id, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
@@ -789,7 +789,7 @@ public class OrderServiceUnitTests
         stockVersionService.Verify(v => v.BumpAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // ── UpdatePaymentStatusAsync: paid bump ─────────────────────────
+
 
     [Fact]
     public async Task UpdatePaymentStatus_Paid_BumpsStockVersion()
@@ -821,7 +821,7 @@ public class OrderServiceUnitTests
         stockVersionService.Verify(v => v.BumpAsync(StoreId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // ── GetOrderByIdAsync: multi-tenant scoping ──────────────────────
+
 
     [Fact]
     public async Task GetOrderById_OrderFromAnotherStore_ReturnsNull()
@@ -853,7 +853,7 @@ public class OrderServiceUnitTests
         Assert.Equal("Milk", item.ProductName);
     }
 
-    // ── Stock reservation (task-storefront-stock-reservation) ─────────
+
 
     private static CreateOrderRequest PickupRequest() => new()
     {
@@ -895,8 +895,8 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task CreateOrder_LastUnitTakenConcurrently_FailsWithoutCreatingOrder()
     {
-        // The pre-check saw stock, but the guarded deduction lost the race (a POS sale
-        // or another online order took the units first): no oversell, no order.
+
+
         var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out _, out var cartRepository, out _, out _);
         SetupCartWithStock(cartRepository, inventoryRepository, 2m);
         inventoryRepository
@@ -922,7 +922,7 @@ public class OrderServiceUnitTests
 
         Assert.Equal("Paid", result.Status);
         inventoryRepository.Verify(r => r.TryDeductStockAtomicallyAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<decimal>(), It.IsAny<CancellationToken>()), Times.Never);
-        // The free-stock pre-check is skipped: the order already holds its units.
+
         inventoryRepository.Verify(r => r.GetByStoreProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()), Times.Never);
         saleService.Verify(s => s.CreateSaleFromOrderAsync(order, null, true), Times.Once);
     }
@@ -978,7 +978,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task UpdateOrderStatus_CancelLegacyPendingOrder_NoReservation_DoesNotTouchStock()
     {
-        // Orders placed before this change have StockReserved=false (migration default).
+
         var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out _, out _, out _, out _);
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         SetupOrder(orderRepository, order);
@@ -1039,13 +1039,13 @@ public class OrderServiceUnitTests
 
         Assert.Equal(0, cancelled);
     }
-    // ── Tax kill-switch on stale carts (bug-taxes-flag-stale-cart-order) ──
+
 
     private async Task<(EcommerceOrderDto Result, EcommerceOrder? Saved)> PlaceOrderFromTaxedCartAsync(ITaxPolicy? taxPolicy, string paymentMethod = "Card")
     {
         var (service, _) = CreateServiceWithPublisher(out var orderRepository, out _, out var inventoryRepository, out _, out _, out var cartRepository, out _, out _, taxPolicy);
 
-        // Cart persisted while taxes were ON: 2 x 4850 net + 21% IVA.
+
         var cart = new EcommerceCart(CartId, StoreId, DateTime.UtcNow, "jane@example.com", 9700m, 2037m, 11737m);
         cart.Items =
         [

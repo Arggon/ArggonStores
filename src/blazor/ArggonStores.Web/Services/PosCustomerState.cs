@@ -2,10 +2,10 @@ using ArggonStores.Shared.Customers;
 
 namespace ArggonStores.Web.Services;
 
-/// <summary>
-/// Customer attached to the sale being rung up in the POS. <c>null</c> means
-/// "Consumidor Final" (the default, zero clicks). Reset after every completed sale.
-/// </summary>
+
+
+
+
 public interface IPosCustomerState
 {
     StoreCustomerLookupDto? Selected { get; }

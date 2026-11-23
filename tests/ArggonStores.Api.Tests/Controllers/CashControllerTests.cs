@@ -317,7 +317,7 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
     [Fact]
     public async Task GetCurrentShift_NoOpenShift_Returns204WithEmptyBody()
     {
-        // issue #693: no open shift is an expected empty result, not a 404.
+
         await ResetAndSeedAsync();
         SetAuthorization(CashierA2UserId, "Cashier", StoreAId);
 
@@ -367,11 +367,11 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
         Assert.DoesNotContain(result.Items, item => item.Id == OpenShiftAId);
     }
 
-    // Regression (bug-cash-shifts-date-filter-500s): the manager page binds
-    // <input type="date"> values as Unspecified-Kind DateTime and serializes them
-    // with ":O" (no designator); Npgsql rejects Unspecified against the timestamptz
-    // OpenedAt column and the endpoint returned 500. Every client-sent shape must
-    // filter the intended range instead.
+
+
+
+
+
     [Theory]
     [InlineData("2026-01-05", "2026-01-10")]
     [InlineData("2026-01-05T00:00:00.0000000", "2026-01-10T00:00:00.0000000")]
@@ -388,10 +388,10 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
         var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummary>>(JsonOptions);
         Assert.NotNull(result);
         Assert.Equal(3, result!.TotalCount);
-        Assert.Contains(result.Items, item => item.Id == OpenShiftAId);      // 2026-01-05 10:00 UTC
-        Assert.Contains(result.Items, item => item.Id == ClosedShiftA1Id);   // 2026-01-08 10:00 UTC
-        Assert.Contains(result.Items, item => item.Id == HistoryShiftA1Id);  // 2026-01-10 10:00 UTC: whole `to` day is included
-        Assert.DoesNotContain(result.Items, item => item.Id == ShiftB1Id);   // other store
+        Assert.Contains(result.Items, item => item.Id == OpenShiftAId);
+        Assert.Contains(result.Items, item => item.Id == ClosedShiftA1Id);
+        Assert.Contains(result.Items, item => item.Id == HistoryShiftA1Id);
+        Assert.DoesNotContain(result.Items, item => item.Id == ShiftB1Id);
     }
 
     [Fact]
@@ -426,20 +426,20 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
         Assert.DoesNotContain(result.Items, item => item.Id == OpenShiftAId);
     }
 
-    // ── Store-local day bounds (task storelocal-bounds-siblings, spec
-    //    cash-management-026): the shift history applies the same convention
-    //    as the sales-history date filter — with a configured store timezone
-    //    the picked from/to calendar dates are store-local wall clock. ──
+
+
+
+
 
     private static readonly Guid LateEveningShiftAId = Guid.Parse("11111111-0000-0000-0000-111111111111");
 
     [Fact]
     public async Task GetShifts_WithStoreTimezone_LateEveningShiftStaysUnderItsLocalDay()
     {
-        // America/Argentina/Buenos_Aires is fixed UTC-3: a shift opened at
-        // 2026-03-06 02:30 UTC is 23:30 of 2026-03-05 store-local. Under the
-        // legacy UTC-day expansion the shift landed on the neighbor UTC day
-        // and vanished when filtering the shift history by its local day.
+
+
+
+
         await ResetAndSeedAsync();
         await using var context = _fixture.CreateContext();
 
@@ -470,8 +470,8 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
         Assert.NotNull(ownDayResult);
         Assert.Contains(ownDayResult!.Items, item => item.Id == LateEveningShiftAId);
 
-        // The neighbor local days on both sides exclude it: the day bounds are
-        // contiguous (the shift belongs to its local day only).
+
+
         var previousDay = await _client.GetAsync("/api/cash/shifts?page=1&pageSize=20&from=2026-03-04&to=2026-03-04");
         Assert.Equal(HttpStatusCode.OK, previousDay.StatusCode);
         var previousDayResult = await previousDay.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummary>>(JsonOptions);

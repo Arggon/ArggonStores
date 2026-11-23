@@ -10,13 +10,13 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Pins the refresh-token cleanup schedule. Determinism
-/// (task-remaining-timing-apitests): the service's delay/period run on an
-/// injected <see cref="FakeTimeProvider"/> (production resolves
-/// <see cref="TimeProvider.System"/> from DI), so the schedule is driven by
-/// <see cref="FakeTimeProvider.Advance"/> — no wall-clock sleeps or polling.
-/// </summary>
+
+
+
+
+
+
+
 public class RefreshTokenCleanupServiceTests
 {
     private static (TestableRefreshTokenCleanupService Service, Mock<IRefreshTokenRepository> Repository, Mock<IUnitOfWork> UnitOfWork) CreateService(
@@ -63,9 +63,9 @@ public class RefreshTokenCleanupServiceTests
         var runner = service.RunScheduleAsync(cts.Token);
         try
         {
-            // RunScheduleAsync parks ExecuteAsync in the initial delay before it
-            // returns, so advancing just under the delay cannot prune — on the
-            // fake clock the delay cannot complete without another Advance.
+
+
+
             timeProvider.Advance(TimeSpan.FromSeconds(29));
 
             repository.Verify(
@@ -103,10 +103,10 @@ public class RefreshTokenCleanupServiceTests
             })
             .ReturnsAsync(0);
 
-        // The second cycle's completion is signaled by the SaveChangesAsync that
-        // only a successful cycle reaches, so the awaits below are deterministic:
-        // they release exactly when the schedule ran a cycle after the failing
-        // one (the 5 s timeouts are hang guards, not behavioral races).
+
+
+
+
         var secondCycleCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         unitOfWork
             .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
@@ -117,12 +117,12 @@ public class RefreshTokenCleanupServiceTests
         var runner = service.RunScheduleAsync(cts.Token);
         try
         {
-            // First cycle: the initial delay elapses, PruneExpiredAsync throws,
-            // the service catches and stays on schedule.
+
+
             timeProvider.Advance(TimeSpan.FromMilliseconds(10));
             await firstCycleRan.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-            // Second cycle: the periodic timer's next tick runs a clean cycle.
+
             timeProvider.Advance(TimeSpan.FromMilliseconds(50));
             await secondCycleCompleted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
@@ -138,13 +138,13 @@ public class RefreshTokenCleanupServiceTests
         }
     }
 
-    /// <summary>
-    /// Exposes <see cref="RefreshTokenCleanupService.ExecuteAsync"/> so the test
-    /// can run the schedule synchronously up to its first park. Going through
-    /// <see cref="BackgroundService.StartAsync"/> would wrap it in
-    /// <see cref="Task.Run"/>, and the schedule's first timer registration could
-    /// then race the test's first <see cref="FakeTimeProvider.Advance"/>.
-    /// </summary>
+
+
+
+
+
+
+
     private sealed class TestableRefreshTokenCleanupService(
         IServiceScopeFactory scopeFactory,
         ILogger<RefreshTokenCleanupService> logger,

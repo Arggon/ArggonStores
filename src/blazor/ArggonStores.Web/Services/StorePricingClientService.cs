@@ -14,8 +14,8 @@ public class StorePricingClientService : IStorePricingClientService
         _cache = cache;
     }
 
-    // Safe to share across calls because QueryOptions properties are init-only
-    // (compiler-enforced immutability) and QueryCacheService only reads them.
+
+
     private static readonly QueryOptions PriceHistoryOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(30),

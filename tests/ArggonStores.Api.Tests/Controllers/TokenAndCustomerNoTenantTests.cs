@@ -21,11 +21,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Architect #1038 round 3: storefront token-only paths and customer cross-store
-/// account paths must not throw fail-closed under production <see cref="TenantContext"/>.
-/// Also proves customer A ↛ B and store-B token ↛ store-A data.
-/// </summary>
+
+
+
+
+
 public class TokenAndCustomerNoTenantTests
     : IClassFixture<PostgreSqlDatabaseFixture<TokenAndCustomerNoTenantTests>>, IAsyncLifetime
 {
@@ -119,7 +119,7 @@ public class TokenAndCustomerNoTenantTests
     [Fact]
     public async Task StorefrontToken_ForStoreB_CannotReachStoreA_Data()
     {
-        // Status with B's token must only surface B's order (not A's).
+
         var status = new HttpRequestMessage(HttpMethod.Get, "/api/storefront/orders/status");
         status.Headers.Add("X-Order-Token", TokenB);
         var statusResponse = await _client.SendAsync(status);
@@ -129,7 +129,7 @@ public class TokenAndCustomerNoTenantTests
         Assert.Equal(OrderBId, statusBody.Id);
         Assert.NotEqual(OrderAId, statusBody.Id);
 
-        // Preference: B's token + A's order id → mismatch (never Store A's public key).
+
         var mismatch = new HttpRequestMessage(HttpMethod.Post, $"/api/storefront/orders/{OrderAId}/payment-preference");
         mismatch.Headers.Add("X-Order-Token", TokenB);
         mismatch.Content = new StringContent(string.Empty, Encoding.UTF8, "application/json");
@@ -138,7 +138,7 @@ public class TokenAndCustomerNoTenantTests
         var mismatchBody = await mismatchResponse.Content.ReadAsStringAsync();
         Assert.DoesNotContain(StoreAPublicKey, mismatchBody, StringComparison.Ordinal);
 
-        // Preference: B's token + B's order → Store B's key only.
+
         var okB = new HttpRequestMessage(HttpMethod.Post, $"/api/storefront/orders/{OrderBId}/payment-preference");
         okB.Headers.Add("X-Order-Token", TokenB);
         okB.Content = new StringContent(string.Empty, Encoding.UTF8, "application/json");

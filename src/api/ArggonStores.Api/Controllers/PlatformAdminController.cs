@@ -12,20 +12,20 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
-/// <summary>
-/// #1093 PlatformAdmin surface. S4 — first Platform catalog master edit + insert-only audit.
-/// F14 — Bearer-only. F18 — <see cref="PlatformAdminAuthDefaults.PolicyName"/>.
-/// F5 / S3 — <see cref="PlatformAdminAuthDefaults.RequireRecentStepUpPolicyName"/> on every admin route.
-/// F19 — hidden with 404 while <c>PlatformAdmin:Enabled</c> is false (middleware gate).
-/// F15 — write routes rate-limited post-auth by <c>PlatformAdminWriteRateLimitMiddleware</c> (validated oid).
-/// <para>
-/// #1266 (<c>task-1266-needsreceptor-out-of-window-ops</c>) adds the parked platform-invoice hook
-/// ops routes under <c>billing/invoice-hooks</c>: a bounded visibility list plus the two audited
-/// resolutions (re-date inside the window / close as not invoiceable). They are additionally hidden
-/// (404) while <c>Billing:PlatformInvoiceOpsEnabled</c> is false, and they never issue or write a
-/// fiscal snapshot.
-/// </para>
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 [ApiController]
 [Route("api/platform-admin")]
 [Authorize(Policy = PlatformAdminAuthDefaults.PolicyName)]
@@ -52,9 +52,9 @@ public sealed class PlatformAdminController : ControllerBase
         _logger = logger;
     }
 
-    /// <summary>
-    /// Authenticated ping so A1–A9 can exercise the scheme + policy + step-up without a write.
-    /// </summary>
+
+
+
     [HttpGet("ping")]
     [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -66,9 +66,9 @@ public sealed class PlatformAdminController : ControllerBase
         return Ok(new { status = "ok", surface = "platform-admin", slice = "1093-s4" });
     }
 
-    /// <summary>
-    /// Stub write so A5 can exercise RequireRecentStepUp on a state-changing verb.
-    /// </summary>
+
+
+
     [HttpPost("step-up-check")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -80,10 +80,10 @@ public sealed class PlatformAdminController : ControllerBase
         return Ok(new { status = "ok", surface = "platform-admin", gate = "RequireRecentStepUp" });
     }
 
-    /// <summary>
-    /// #1093 S4 — edit a Platform-owned catalog product; writes one insert-only audit row in the same txn (A6).
-    /// Does not touch store price, stock, fiscal, CUIT, MP, sales or customers.
-    /// </summary>
+
+
+
+
     [HttpPut("products/{id:guid}")]
     [ProducesResponseType(typeof(PlatformProductDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -112,7 +112,7 @@ public sealed class PlatformAdminController : ControllerBase
         catch (PlatformCatalogConflictException ex)
         {
             _logger.LogWarning(ex, "Platform catalog edit conflict for product {ProductId}", id);
-            // Generic voseo copy only — never echo Postgres sqlState / constraint names (leak).
+
             return Conflict(ex.Message);
         }
         catch (DomainValidationException ex)
@@ -123,11 +123,11 @@ public sealed class PlatformAdminController : ControllerBase
     }
 
 
-    /// <summary>
-    /// #1003b-auth / F20 — mint a single-use operational-purge authorization for one store.
-    /// Requires PlatformAdmin + RequireRecentStepUp; rate-limited by PlatformAdminWriteRateLimitMiddleware.
-    /// Writes a PlatformAudits row in the same transaction. Mint runs under RunAs(storeId).
-    /// </summary>
+
+
+
+
+
     [HttpPost("stores/{storeId:guid}/operational-purge-authorizations")]
     [ProducesResponseType(typeof(OperationalPurgeAuthorizationDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -157,13 +157,13 @@ public sealed class PlatformAdminController : ControllerBase
         }
     }
 
-    // ── #1266 parked platform-invoice hooks: ops visibility + audited resolution ──────────────
 
-    /// <summary>
-    /// Bounded cross-tenant list of parked <c>NeedsReceptor</c> hooks plus aggregates by class
-    /// (data vs ops) and park code. This is the ops visibility surface (not log-only). At most
-    /// 200 rows; no receptor PII and no fiscal snapshot fields.
-    /// </summary>
+
+
+
+
+
+
     [HttpGet("billing/invoice-hooks/needs-receptor")]
     [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [ProducesResponseType(typeof(PlatformInvoiceParkedHooksResponse), StatusCodes.Status200OK)]
@@ -180,11 +180,11 @@ public sealed class PlatformAdminController : ControllerBase
         return Ok(await _invoiceOps.GetParkedHooksAsync(take, cancellationToken));
     }
 
-    /// <summary>
-    /// Audited re-date of an <c>OUTSIDE_CBTEFCH_WINDOW</c> park: sets the ART <c>CbteFch</c> basis
-    /// inside the official window (never before the charge date, never in the future) and re-queues
-    /// the hook as Pending. The flag-gated worker decides whether/when to issue.
-    /// </summary>
+
+
+
+
+
     [HttpPost("billing/invoice-hooks/{hookId:guid}/requeue-with-date")]
     [ProducesResponseType(typeof(ParkedInvoiceHookResolutionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -219,10 +219,10 @@ public sealed class PlatformAdminController : ControllerBase
         }
     }
 
-    /// <summary>
-    /// Audited close of a parked ops-owned hook as <c>NotInvoiceable</c> (terminal write-off).
-    /// The reason is required and lands in the insert-only <c>PlatformAudits</c> row.
-    /// </summary>
+
+
+
+
     [HttpPost("billing/invoice-hooks/{hookId:guid}/close-not-invoiceable")]
     [ProducesResponseType(typeof(ParkedInvoiceHookResolutionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

@@ -2,11 +2,11 @@ using ArggonStores.Web.Pages.Marketplace;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// /marketplace/start-selling pricing copy: sellers pay a tiered monthly
-/// subscription (ARS, by sales volume) after a 3-month free trial — never a
-/// per-sale commission. Also guards against unverifiable social-proof claims.
-/// </summary>
+
+
+
+
+
 public class StartSellingCopyTest : BunitContext
 {
     [Fact]
@@ -27,7 +27,7 @@ public class StartSellingCopyTest : BunitContext
 
         Assert.Contains("3 meses gratis", cut.Markup);
         Assert.DoesNotContain("Crear mi tienda Gratis", cut.Markup);
-        // Every "gratis" on the page must be the 3-month trial.
+
         var gratis = System.Text.RegularExpressions.Regex.Matches(cut.Markup, "gratis", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count;
         var trial = System.Text.RegularExpressions.Regex.Matches(cut.Markup, "3 meses gratis", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count;
         Assert.Equal(trial, gratis);

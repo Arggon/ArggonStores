@@ -3,13 +3,13 @@
 @implements IDisposable
 
 <section id="pos-cart" class="flex h-full flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl">
-    @* Cart live region (task-pos-cart-live-regions): the storefront announcer —
-       StorefrontCartLiveRegion, reused verbatim — pre-created on the first render
-       with a stable position outside the line collection so assistive tech always
-       finds it. Polite status for cart mutations (add/remove/quantity/total), the
-       assertive span for the typed-quantity-above-cap clamp rejection; the parse
-       rejection keeps its inline per-line role="alert" and is NOT duplicated here,
-       exactly like the storefront's cart-level banner doctrine. *@
+    
+
+
+
+
+
+
     <StorefrontCartLiveRegion StatusMessage="@liveStatusMessage" AlertMessage="@liveAlertMessage" />
     <div class="bg-surface-container-low pl-4 p-2 rounded-t-3xl">
         <h2 class="text-2xl font-black text-on-surface">Carrito</h2>
@@ -105,11 +105,11 @@
 </section>
 
 @code {
-    // Cart live region (task-pos-cart-live-regions): announcement state lives in
-    // fields outside the line collection (the storefront aside's contract) so it
-    // survives re-renders of the lines list. The polite channel is diff-driven via
-    // PosCartLiveRegionAnnouncer; the assertive channel carries the stock-cap clamp
-    // rejection set by the handlers below.
+    
+    
+    
+    
+    
     private string liveStatusMessage = string.Empty;
     private string liveAlertMessage = string.Empty;
     private int lastSeenItemCount;
@@ -119,10 +119,10 @@
     {
         CartState.OnChange += HandleCartChanged;
 
-        // Seed the announcement baselines with the state as of the first render, so
-        // the first OnChange diffs against it. Program.cs awaits cartState.
-        // InitializeAsync() before the first render, so a cart restored from
-        // localStorage is already inside this seed and never announces itself.
+        
+        
+        
+        
         lastSeenItemCount = CartState.Items.Count;
         lastSeenTotal = CartState.GetTotal();
     }
@@ -137,9 +137,9 @@
         var newCount = CartState.Items.Count;
         var newTotal = CartState.GetTotal();
 
-        // Storefront announcer contract: an empty status means "no new announcement"
-        // — the prior polite message stays on screen (selection moves and other
-        // no-op notifications change neither count nor total and announce nothing).
+        
+        
+        
         var statusMessage = PosCartLiveRegionAnnouncer.ComputeStatusMessage(
             lastSeenItemCount,
             lastSeenTotal,
@@ -149,18 +149,18 @@
         if (statusMessage.Length > 0)
             liveStatusMessage = statusMessage;
 
-        // A count-changing mutation retires a standing clamp rejection (the line it
-        // was about may be gone). A same-count notification keeps it: the clamp
-        // handler sets the alert BEFORE awaiting the mutation, and the clamp's own
-        // OnChange (same count, changed total) must not blank the alert it renders.
+        
+        
+        
+        
         if (newCount != lastSeenItemCount)
             liveAlertMessage = string.Empty;
 
         lastSeenItemCount = newCount;
         lastSeenTotal = newTotal;
 
-        // Drop the rejection marker once its line is gone (removed, cleared, or
-        // replaced): a product re-added later must start with a clean input.
+        
+        
         if (_invalidQuantityProductId is { } invalidId &&
             !CartState.Items.Any(i => i.ProductId == invalidId))
         {
@@ -170,36 +170,36 @@
         StateHasChanged();
     }
 
-    // Canonical, culture-independent display of a committed quantity. The input is a
-    // number input, so its DOM value must use "." as the decimal separator whatever
-    // the browser locale; rendering item.Weight.ToString() under es-AR produced
-    // "1,5", which the browser's number-input sanitization drops to empty
-    // (bug-cart-quantity-culture-parse). Formatting.FormatQuantityInput is the
-    // shared invariant formatter used by the other quantity inputs (e.g. the
-    // inventory stock modal).
+    
+    
+    
+    
+    
+    
+    
     private string GetDisplayValue(CartItem item) =>
         FormatQuantityInput(item.UnitType == "Weight" ? item.Weight ?? 0m : item.Quantity, item.UnitType);
 
-    // Product id of the line whose typed quantity was rejected as ambiguous or
-    // non-numeric. Keyed by product (not index) so a removal elsewhere in the cart
-    // cannot move the marker onto a different line.
+    
+    
+    
     private Guid? _invalidQuantityProductId;
 
-    // --- Quantity display reset (task-pos-input-edge-polish, I5) ---
-    // The input renders the committed value, but a real browser only rewrites an
-    // input's value when the rendered string CHANGES (Blazor's diff skips
-    // unchanged attributes to avoid cursor jumps). Two committed paths land on a
-    // rendered string the line already had, so a re-render alone leaves the field
-    // showing what the cashier typed while the cart holds the committed quantity:
-    //   - the stock-cap clamp: typing 99 over a line already at its 5-unit cap
-    //     commits 5 again — the raw out-of-range text would survive in the field;
-    //   - the cleared-field no-op: the committed value is kept (the same contract
-    //     as the shared QuantityStepper) — the field would stay empty.
-    // Bumping the per-line reset version and keying the input on it (@key, with
-    // data-qty-reset mirroring the generation) replaces the element, so the next
-    // render writes the committed display value. The parse rejection deliberately
-    // keeps the raw text: the inline role="alert" explains it, so no reset fires
-    // there.
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
     private readonly Dictionary<Guid, int> _quantityDisplayResets = new();
 
     private int QuantityResetVersion(CartItem item) =>
@@ -213,8 +213,8 @@
 
     private bool HasInvalidQuantity(CartItem item) => _invalidQuantityProductId == item.ProductId;
 
-    // A committed value for the line (typed or via the steppers) replaces the rejected
-    // input text on the next render, so the error must not outlive it.
+    
+    
     private void ClearInvalidQuantity(CartItem item)
     {
         if (_invalidQuantityProductId == item.ProductId)
@@ -229,22 +229,22 @@
         return item.Quantity >= CartState.GetStockCap(item);
     }
 
-    // Number-input bound attributes share the canonical DOM contract with the value:
-    // Blazor renders a boxed decimal attribute with the current culture, so under
-    // es-AR `step`/`max` would serialize as "0,01"/"89,6" — invalid floating-point
-    // numbers the browser ignores. Render them as invariant strings.
+    
+    
+    
+    
     private string GetInputMax(CartItem item) => FormatQuantityValue(CartState.GetStockCap(item));
 
-    // User-action handlers awaiting the gated mutations (OpenSpec 227 sweep, task 6.1):
-    // EventCallback awaits the returned Task, so concurrent clicks serialize on the cart
-    // gate instead of racing as dropped fire-and-forget tasks.
+    
+    
+    
     private async Task Increment(int index)
     {
         var item = CartState.Items[index];
         ClearInvalidQuantity(item);
-        // The stepper only runs below the stock cap (the button is disabled at it),
-        // so this is always a committed mutation: retire any standing clamp
-        // rejection so a later identical clamp is a live-region change again.
+        
+        
+        
         liveAlertMessage = string.Empty;
         if (item.UnitType == "Weight")
         {
@@ -263,8 +263,8 @@
     {
         var item = CartState.Items[index];
         ClearInvalidQuantity(item);
-        // Always a committed mutation (lower or remove): retire a standing clamp
-        // rejection, same contract as Increment.
+        
+        
         liveAlertMessage = string.Empty;
         if (item.UnitType == "Weight")
         {
@@ -285,7 +285,7 @@
     {
         if (index < 0 || index >= CartState.Items.Count)
         {
-            // The line was removed between render and the change event: nothing to commit.
+            
             return;
         }
 
@@ -294,10 +294,10 @@
 
         if (string.IsNullOrWhiteSpace(text))
         {
-            // Cleared field: nothing to commit, keep the last committed value (the
-            // same no-op contract as the shared QuantityStepper). The field must
-            // show that value again, and the emptied DOM text sits over an
-            // unchanged rendered value, so reset the display (I5).
+            
+            
+            
+            
             ClearInvalidQuantity(item);
             ResetQuantityInputDisplay(item);
             return;
@@ -305,11 +305,11 @@
 
         if (!TryParseQuantityInput(text, out var val))
         {
-            // Ambiguous or non-numeric text (e.g. the comma-grouped "1,5", which the
-            // invariant parser must not read as 15): reject visibly instead of
-            // committing a guess — no cart mutation, inline error on the line.
-            // The inline role="alert" is this rejection's single announcer; the
-            // live-region alert span stays empty so it is never announced twice.
+            
+            
+            
+            
+            
             _invalidQuantityProductId = item.ProductId;
             return;
         }
@@ -322,19 +322,19 @@
             return;
         }
 
-        // Clamp rejection (task-pos-cart-live-regions): the state clamps a typed
-        // quantity at the line's stock cap, which was previously silent for screen
-        // readers (the add path's refusal has the page toast instead). Announce
-        // assertively BEFORE the mutation so the alert is already on the component
-        // when the clamp's own OnChange renders — that notification never blanks it
-        // (same count). A committed edit at or below the cap retires the standing
-        // rejection so a later identical clamp is announced again.
+        
+        
+        
+        
+        
+        
+        
         if (val > CartState.GetStockCap(item))
         {
             liveAlertMessage = PosCartLiveRegionAnnouncer.StockCapAdjustedMessage;
-            // The clamp lands on the committed value the line already had when it
-            // was at the cap, so the render alone cannot rewrite the field over the
-            // raw out-of-range text — reset the display (I5).
+            
+            
+            
             ResetQuantityInputDisplay(item);
         }
         else

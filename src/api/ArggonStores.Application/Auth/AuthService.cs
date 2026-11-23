@@ -49,12 +49,12 @@ public class AuthService : IAuthService
         if (!_passwordHasher.Verify(request.Password, user.PasswordHash))
             return null;
 
-        // #928: staff of a deactivated store get the same generic failure as bad
-        // credentials (checked after the password so it can't be used to enumerate).
+
+
         if (user.StoreId is { } storeId && !await _storeActivityChecker.IsActiveAsync(storeId, cancellationToken))
             return null;
 
-        // #973 Slice 2: cashiers cannot sign in when CanStaffCashierLogin is false.
+
         if (_billing.SubscriptionsEnabled
             && user.Role == UserRole.Cashier
             && user.StoreId is { } cashierStoreId)

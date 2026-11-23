@@ -7,13 +7,13 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
-/// <summary>
-/// Validates <c>Billing:Receptor:Arca</c> with fail-fast startup semantics: a value that is
-/// present but malformed stops the host instead of silently changing behavior (in particular a
-/// typo in <c>Environment</c> must never fall back to a default). Missing optional wiring is
-/// valid: with no certificate source the adapter stays inert and the seed source remains
-/// registered (fail-closed). Error messages name the key only and never echo a secret value.
-/// </summary>
+
+
+
+
+
+
+
 public sealed class ArcaReceptorOptionsValidator : IValidateOptions<ArcaReceptorOptions>
 {
     public ValidateOptionsResult Validate(string? name, ArcaReceptorOptions options)
@@ -123,13 +123,13 @@ public sealed class ArcaReceptorOptionsValidator : IValidateOptions<ArcaReceptor
     }
 }
 
-/// <summary>
-/// Conditional DI for the receptor condition source (task-1266-condition-seed-or-feparam, Q1
-/// option (b)). The live ARCA adapter is registered <b>only</b> when
-/// <c>Billing:Receptor:Arca:Enabled</c> is true and a CUIT plus certificate source are configured;
-/// otherwise <see cref="ConfigSeedReceptorConditionSource"/> stays registered — the empty-seed,
-/// fail-closed behavior is unchanged. No default in code or appsettings enables anything.
-/// </summary>
+
+
+
+
+
+
+
 public static class ArcaReceptorRegistration
 {
     public static IServiceCollection AddReceptorConditionSource(
@@ -169,10 +169,10 @@ public static class ArcaReceptorRegistration
         return services;
     }
 
-    /// <summary>
-    /// True when the switch is on but the instance is not fully configured (CUIT/certificate not
-    /// wired yet). Program logs one warning and the seed source keeps the app fail-closed.
-    /// </summary>
+
+
+
+
     public static bool IsEnabledButUnconfigured(IConfiguration configuration)
     {
         var arca = configuration.GetSection(ArcaReceptorOptions.SectionName).Get<ArcaReceptorOptions>()

@@ -15,12 +15,12 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// API tests for <c>TenantContextMiddleware</c> (#1006 S1 / Architect #1038 round 5):
-/// JWT and storefront subdomain set <c>ITenantContext</c>; JWT storefront fallback
-/// only when no subdomain was presented and the route is not token-decides-store;
-/// unknown/inactive subdomain leaves tenant unset (#1019 ResolveRequiredStoreAsync → 404).
-/// </summary>
+
+
+
+
+
+
 public class TenantContextMiddlewareTests
     : IClassFixture<PostgreSqlDatabaseFixture<TenantContextMiddlewareTests>>, IAsyncLifetime
 {
@@ -89,12 +89,12 @@ public class TenantContextMiddlewareTests
         var body = await probe.Content.ReadFromJsonAsync<TenantProbeDto>(JsonOptions);
         Assert.NotNull(body);
         Assert.False(body.HasStore);
-        // Production TenantContext starts unset; middleware leaves it alone when the JWT
-        // has no StoreId, so !HasStore && !IsPlatform and RequireStore → 403.
+
+
         Assert.False(body.IsPlatform);
         Assert.Null(body.StoreId);
 
-        // ProductsController is protected by [RequireStore]; missing claim → 403.
+
         var products = await _client.GetAsync("/api/products");
         Assert.Equal(HttpStatusCode.Forbidden, products.StatusCode);
     }
@@ -104,7 +104,7 @@ public class TenantContextMiddlewareTests
     {
         _client.DefaultRequestHeaders.Authorization = null;
 
-        // Testing probe reuses the storefront subdomain → RunAs path (see middleware).
+
         var response = await _client.GetAsync($"/__test/tenant-context?subdomain={StoreASubdomain}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -115,9 +115,9 @@ public class TenantContextMiddlewareTests
         Assert.Equal(StoreAId, body.StoreId);
     }
 
-    /// <summary>
-    /// Architect #1038 round 5: no subdomain + staff JWT on /api/storefront → JWT store.
-    /// </summary>
+
+
+
     [Fact]
     public async Task Storefront_NoSubdomain_StaffJwt_SetsTenantToJwtStore()
     {
@@ -129,7 +129,7 @@ public class TenantContextMiddlewareTests
         Assert.NotNull(page);
         Assert.Contains(page.Items, o => o.Id == OrderAId);
 
-        // Probe path without subdomain uses the non-storefront JWT branch — same end state.
+
         var probe = await _client.GetAsync("/__test/tenant-context");
         var body = await probe.Content.ReadFromJsonAsync<TenantProbeDto>(JsonOptions);
         Assert.NotNull(body);
@@ -137,9 +137,9 @@ public class TenantContextMiddlewareTests
         Assert.Equal(StoreAId, body.StoreId);
     }
 
-    /// <summary>
-    /// Subdomain A wins over store-B JWT; B's staff cannot read A's private order.
-    /// </summary>
+
+
+
     [Fact]
     public async Task Storefront_SubdomainA_PlusStoreBJwt_KeepsTenantA_AndBlocksBPrivateAccess()
     {
@@ -153,11 +153,11 @@ public class TenantContextMiddlewareTests
         Assert.Equal(StoreAId, body.StoreId);
         Assert.NotEqual(StoreBId, body.StoreId);
 
-        // Private staff endpoint authorizes via User.GetStoreId() (B), so A's order is invisible.
+
         var order = await _client.GetAsync($"/api/storefront/orders/{OrderAId}?subdomain={StoreASubdomain}");
         Assert.Equal(HttpStatusCode.NotFound, order.StatusCode);
 
-        // List scoped to JWT B under tenant A → empty (fail-closed filter clash).
+
         var list = await _client.GetAsync($"/api/storefront/orders?subdomain={StoreASubdomain}");
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         var page = await list.Content.ReadFromJsonAsync<PaginatedResponse<EcommerceOrderDto>>(JsonOptions);
@@ -165,9 +165,9 @@ public class TenantContextMiddlewareTests
         Assert.DoesNotContain(page.Items, o => o.Id == OrderAId);
     }
 
-    /// <summary>
-    /// Unknown subdomain + staff JWT must leave tenant unset and 404 (#1019 / Security P2).
-    /// </summary>
+
+
+
     [Fact]
     public async Task Storefront_UnknownSubdomain_PlusStaffJwt_LeavesTenantUnset_AndReturns404()
     {
@@ -185,9 +185,9 @@ public class TenantContextMiddlewareTests
         Assert.Equal(HttpStatusCode.NotFound, categories.StatusCode);
     }
 
-    /// <summary>
-    /// Inactive subdomain is a lookup miss: tenant unset, ResolveRequiredStoreAsync → 404.
-    /// </summary>
+
+
+
     [Fact]
     public async Task Storefront_InactiveSubdomain_PlusStaffJwt_LeavesTenantUnset_AndReturns404()
     {
@@ -217,11 +217,11 @@ public class TenantContextMiddlewareTests
         Assert.False(body.IsPlatform);
         Assert.Null(body.StoreId);
 
-        // Storefront without subdomain: customer has no StoreId claim → unset.
+
         var storefrontProbe = await _client.GetAsync($"/__test/tenant-context?subdomain={StoreASubdomain}");
         var storefrontBody = await storefrontProbe.Content.ReadFromJsonAsync<TenantProbeDto>(JsonOptions);
         Assert.NotNull(storefrontBody);
-        // Subdomain alone still sets the storefront tenant (public resolution).
+
         Assert.True(storefrontBody.HasStore);
         Assert.Equal(StoreAId, storefrontBody.StoreId);
     }
@@ -240,9 +240,9 @@ public class TenantContextMiddlewareTests
         Assert.Null(body.StoreId);
     }
 
-    /// <summary>
-    /// Token-only status with another store's staff JWT: token decides the store (no 500).
-    /// </summary>
+
+
+
     [Fact]
     public async Task Storefront_TokenOnlyStatus_WithOtherStoreStaffJwt_ReturnsTokenStoreOrder()
     {
@@ -260,9 +260,9 @@ public class TenantContextMiddlewareTests
         Assert.Equal(OrderAId, body.Id);
     }
 
-    /// <summary>
-    /// Token-only payment-preference with another store's staff JWT: token decides store.
-    /// </summary>
+
+
+
     [Fact]
     public async Task Storefront_TokenOnlyPaymentPreference_WithOtherStoreStaffJwt_DoesNot500()
     {
@@ -277,8 +277,8 @@ public class TenantContextMiddlewareTests
 
         var response = await _client.SendAsync(request);
 
-        // Must not 500 from RunAs store-switch. Preference may 400 without MP credentials;
-        // either way the token path must complete under the order's store.
+
+
         Assert.NotEqual(HttpStatusCode.InternalServerError, response.StatusCode);
         Assert.True(
             response.StatusCode is HttpStatusCode.OK or HttpStatusCode.BadRequest,

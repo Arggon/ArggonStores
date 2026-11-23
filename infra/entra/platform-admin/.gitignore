@@ -1,4 +1,4 @@
-# az bicep build emits sibling ARM JSON — never commit those.
+
 /*.json
 /modules/*.json
 /diagnostics/*.json

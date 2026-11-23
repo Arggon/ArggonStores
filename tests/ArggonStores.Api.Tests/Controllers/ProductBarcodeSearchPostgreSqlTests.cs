@@ -12,12 +12,12 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// PostgreSQL-backed counterpart to <see cref="ProductsCrudTests"/>. Hosts the
-/// barcode search test that exercises <c>EF.Functions.ILike</c>, which EF
-/// InMemory does not support. Uses the shared per-class PostgreSQL fixture +
-/// factory.
-/// </summary>
+
+
+
+
+
+
 public class ProductBarcodeSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<ProductBarcodeSearchPostgreSqlTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<ProductBarcodeSearchPostgreSqlTests> _fixture;
@@ -57,12 +57,12 @@ public class ProductBarcodeSearchPostgreSqlTests : IClassFixture<PostgreSqlDatab
         _cashierClient.Dispose();
     }
 
-    // ── Tests ────────────────────────────────────────────────────────────────
+
 
     [Fact]
     public async Task GetProducts_SearchByBarcode_ReturnsMatchingProduct()
     {
-        // KnownBarcode = "TEST-BARCODE-001", search for partial "TEST-BARCODE"
+
         var response = await _cashierClient.GetAsync("/api/products?search=TEST-BARCODE");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -72,12 +72,12 @@ public class ProductBarcodeSearchPostgreSqlTests : IClassFixture<PostgreSqlDatab
 
         Assert.NotNull(result);
         Assert.NotEmpty(result.Items);
-        // At least one result should have a barcode containing "TEST-BARCODE"
+
         Assert.Contains(result.Items, p =>
             p.Barcode.Contains("TEST-BARCODE", StringComparison.OrdinalIgnoreCase));
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
+
 
     private static string GenerateTestToken(Guid userId, string role, Guid? storeId = null, string? fullName = null)
     {

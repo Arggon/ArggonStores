@@ -3,15 +3,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// Pins the MarketplaceClientService public-stores contracts to the API shapes:
-/// GET /api/public/stores returns List&lt;StoreSummaryDto&gt; (PublicController.GetAll projects
-/// summaries) while GET /api/public/stores/{subdomain} returns the full PublicStoreDto
-/// (PublicController.GetBySubdomain maps through PublicStoreMapper). The list must
-/// deserialize summaries — not PublicStoreDto records — so phantom fields
-/// (Phone/Email/Hours/CurrencySymbol/…) can never pretend to be populated.
-/// Regression cover for task-audit-typing-of-public-stores-consumers.
-/// </summary>
+
+
+
+
+
+
+
+
+
 public class MarketplaceClientServiceTests
 {
     private static QueryCacheService NewCache() =>
@@ -47,7 +47,7 @@ public class MarketplaceClientServiceTests
         Assert.Equal("Centro", centro.Name);
         Assert.Equal("Gracias por su compra", centro.FooterMessage);
         Assert.True(centro.IsActive);
-        // Typed contract with the API projection: the list is summaries, not PublicStoreDto.
+
         Assert.IsType<StoreSummaryDto>(result.Data![0]);
         api.Verify(a => a.PublicGetAsync<List<StoreSummaryDto>>("/api/public/stores", It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -87,7 +87,7 @@ public class MarketplaceClientServiceTests
         Assert.False(result.IsError);
         Assert.NotNull(result.Data);
         Assert.Equal("ARS", result.Data!.CurrencyCode);
-        // The by-subdomain endpoint maps through PublicStoreMapper: full public shape.
+
         Assert.IsType<PublicStoreDto>(result.Data);
         api.Verify(a => a.PublicGetAsync<PublicStoreDto>($"/api/public/stores/{subdomain}", It.IsAny<CancellationToken>()), Times.Once);
     }

@@ -82,7 +82,7 @@ public sealed class SubscriptionChargeRefundAttemptRepository : ISubscriptionCha
         if (take <= 0)
             return Array.Empty<SubscriptionChargeRefundAttempt>();
 
-        // Include Failed so permanent MP rejections still alert (Legal #1218 item 3).
+
         var open = new[]
         {
             SubscriptionChargeRefundAttemptStatus.Pending,

@@ -10,14 +10,14 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
-/// <summary>
-/// Buyer withdrawal (arrepentimiento) MVP — design-buyer-withdrawal-flow, #749.
-/// Public buyer endpoints are anonymous (order id + buyer email prove ownership, no
-/// registration required); merchant endpoints are store-scoped staff routes. The whole
-/// surface is behind <c>Storefront:WithdrawalRequestsEnabled</c> (default off → 404).
-/// The Merchant executes the refund in its own Mercado Pago account; the platform never
-/// initiates storefront refunds.
-/// </summary>
+
+
+
+
+
+
+
+
 [ApiController]
 [Route("api/storefront/withdrawal-requests")]
 public class WithdrawalController : ControllerBase
@@ -33,7 +33,7 @@ public class WithdrawalController : ControllerBase
 
     private bool Enabled => _options.WithdrawalRequestsEnabled;
 
-    /// <summary>Buyer submits the withdrawal request (no prior registration required).</summary>
+
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     [HttpPost]
@@ -46,7 +46,7 @@ public class WithdrawalController : ControllerBase
         return result.IsError ? MapError(result.FirstError) : Ok(result.Value);
     }
 
-    /// <summary>Buyer checks the claim-code status (claim code is the bearer secret).</summary>
+
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     [HttpGet("{orderId:guid}")]
@@ -59,7 +59,7 @@ public class WithdrawalController : ControllerBase
         return result.IsError ? MapError(result.FirstError) : Ok(result.Value);
     }
 
-    /// <summary>Merchant inbox: withdrawal requests of the signed-in store.</summary>
+
     [Authorize(Roles = "Manager,Cashier")]
     [HttpGet("merchant")]
     public async Task<IActionResult> ListForStore(CancellationToken cancellationToken)
@@ -102,10 +102,10 @@ public class WithdrawalController : ControllerBase
         return result.IsError ? MapError(result.FirstError) : Ok(result.Value);
     }
 
-    /// <summary>
-    /// Merchant attests the refund was executed in Mercado Pago. The MP webhook remains the
-    /// financial truth (order → Refunded + stock restore); this closes the request.
-    /// </summary>
+
+
+
+
     [Authorize(Roles = "Manager,Cashier")]
     [HttpPost("merchant/{id:guid}/refunded")]
     public async Task<IActionResult> MarkRefunded(Guid id, [FromBody] WithdrawalRefundedRequest request, CancellationToken cancellationToken)

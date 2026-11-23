@@ -1,9 +1,9 @@
 namespace ArggonStores.Application.Export;
 
-/// <summary>
-/// Neutralizes CSV formula injection (OWASP). Cells that start with = + - @ TAB, CR or LF
-/// are prefixed with a single quote so spreadsheet apps treat them as text.
-/// </summary>
+
+
+
+
 public static class CsvFormulaGuard
 {
     public static string Neutralize(string? value)
@@ -18,7 +18,7 @@ public static class CsvFormulaGuard
         return value;
     }
 
-    /// <summary>Escape for RFC4180 CSV and neutralize leading formula characters.</summary>
+
     public static string Cell(string? value)
     {
         var neutralized = Neutralize(value);

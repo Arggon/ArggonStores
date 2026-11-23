@@ -4,15 +4,15 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.Common;
 
-/// <summary>
-/// Testing DI default for <see cref="ITenantContext"/>: start in
-/// <c>RunAsPlatform("testing-integration-default")</c> for the lifetime of the
-/// scope. Production <see cref="TenantContext"/> starts unset (fail-closed).
-/// Integration tests seed/verify <c>ITenantScoped</c> rows without HTTP middleware,
-/// and many anonymous HTTP paths still touch filtered sets; the Testing default
-/// keeps those paths working. Middleware still nests <c>RunAs(storeId)</c> for
-/// JWT / storefront; dispose restores platform, then this type's dispose restores unset.
-/// </summary>
+
+
+
+
+
+
+
+
+
 internal sealed class TestingDefaultPlatformTenantContext : ITenantContext, IDisposable
 {
     private readonly TenantContext _inner;

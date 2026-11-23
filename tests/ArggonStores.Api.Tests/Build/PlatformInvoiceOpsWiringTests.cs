@@ -2,11 +2,11 @@ using System.Text.Json;
 
 namespace ArggonStores.Tests.Build;
 
-/// <summary>
-/// #1266 ops resolution wiring (<c>task-1266-needsreceptor-out-of-window-ops</c>): the new flag is
-/// off in every committed appsettings, the parked-hook meter is exported, the worker emits the
-/// visibility gauges, and the runbook exists.
-/// </summary>
+
+
+
+
+
 public class PlatformInvoiceOpsWiringTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -63,9 +63,9 @@ public class PlatformInvoiceOpsWiringTests
     [Fact]
     public void Controller_HidesBehindOpsFlag_OnThePlatformAdminSurface()
     {
-        // Architect H1 keeps RequireRecentStepUp on PlatformAdminController only, so the #1266
-        // routes live there (existing ops/admin surface) and are additionally hidden by the
-        // Billing:PlatformInvoiceOpsEnabled flag.
+
+
+
         var path = Path.Combine(
             RepoRoot, "src", "api", "ArggonStores.Api", "Controllers", "PlatformAdminController.cs");
         var text = File.ReadAllText(path);

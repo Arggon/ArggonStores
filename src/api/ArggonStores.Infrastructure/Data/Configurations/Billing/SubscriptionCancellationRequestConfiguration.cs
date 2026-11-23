@@ -18,7 +18,7 @@ public sealed class SubscriptionCancellationRequestConfiguration
         });
         entity.HasKey(e => e.Id);
 
-        // Data #1175 M2: denormalized-tenant AK so constancia can composite-FK (Id, StoreId).
+
         entity.HasAlternateKey(e => new { e.Id, e.StoreId })
             .HasName("AK_SubscriptionCancellationRequests_Id_StoreId");
 
@@ -43,7 +43,7 @@ public sealed class SubscriptionCancellationRequestConfiguration
             .OnDelete(DeleteBehavior.Restrict)
             .IsRequired();
 
-        // Data L1: StoreId must match the subscription's StoreId (composite FK).
+
         entity.HasOne<StoreSubscription>()
             .WithMany()
             .HasForeignKey(e => new { e.StoreSubscriptionId, e.StoreId })

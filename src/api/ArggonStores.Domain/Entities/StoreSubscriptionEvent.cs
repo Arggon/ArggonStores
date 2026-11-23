@@ -4,9 +4,9 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Append-only subscription audit (#783 pattern). No mutators; DB trigger rejects UPDATE/DELETE.
-/// </summary>
+
+
+
 public sealed class StoreSubscriptionEvent : ITenantScoped
 {
     private StoreSubscriptionEvent()
@@ -52,11 +52,11 @@ public sealed class StoreSubscriptionEvent : ITenantScoped
         public const string ResubscribeStarted = "resubscribe-started";
         public const string MerchantBaja = "merchant-baja";
         public const string MerchantArrepentimiento = "merchant-arrepentimiento";
-        /// <summary>
-        /// #745 B2 overdue SLA alert — <b>not</b> a status transition. Writers must set
-        /// <c>fromStatus == toStatus</c> to the subscription's current status (reminder-style).
-        /// History readers should not treat this reason as Cancelled/entered-*.
-        /// </summary>
+
+
+
+
+
         public const string ConstanciaOverdue72h = "constancia-overdue-72h";
     }
 

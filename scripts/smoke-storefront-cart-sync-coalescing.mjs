@@ -1,26 +1,26 @@
-// smoke-storefront-cart-sync-coalescing.mjs
-//
-// Browser driver for scripts/smoke-storefront-cart-sync-coalescing.sh: drives the
-// signed-in storefront journey that produced the 4-upserts-per-add CI evidence
-// (register via the UI form, fresh load of /storefront/principal, ONE add click,
-// checkout form, Pickup, confirm) and asserts the cart-sync coalescing contract
-// (task-coalesce-storefront-cart-sync-upserts-on-add):
-//   - at most MAX_CART_UPSERTS cart upserts (POST /api/storefront/carts) for the
-//     whole add-to-checkout journey (default 1: the add's own sync),
-//   - NO cart upsert still in flight when the order POST left the browser
-//     (the race behind bug-storefront-order-post-500-races-cart-upsert-xmin-delete),
-//   - the order completes ("Pedido Creado" renders).
-//
-// Expects a running stack (the .sh boots an isolated one):
-//   SMOKE_API_URL   e.g. http://localhost:15401  (API base, no trailing slash)
-//   SMOKE_WEB_URL   e.g. http://localhost:18401  (Blazor WASM base)
-//   SMOKE_EVIDENCE_DIR                   where screenshots are written
-//   MAX_CART_UPSERTS                     upsert budget asserted (default 1)
-// Optional:
-//   PLAYWRIGHT_CORE_PATH                 playwright-core package dir override
-//   PLAYWRIGHT_CHROMIUM_PATH             chromium executable override
-//
-// Prints a JSON summary as its LAST stdout line; exit 0 = PASS, 1 = FAIL.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -39,10 +39,10 @@ if (!API_URL || !WEB_URL) {
   process.exit(1);
 }
 
-// ── playwright-core resolution ────────────────────────────────────────────────
-// The repo carries no node_modules for browser automation; reuse the machine's
-// global Playwright CLI install (the same one the manual "playwright cli" smoke
-// convention uses). PLAYWRIGHT_CORE_PATH overrides for other machines.
+
+
+
+
 
 function resolvePlaywrightCore() {
   const candidates = [];
@@ -51,7 +51,7 @@ function resolvePlaywrightCore() {
   try {
     for (const hit of globSync(path.join(miseRoot, "*/lib/node_modules/@playwright/cli/node_modules/playwright-core")))
       candidates.push(hit);
-  } catch { /* glob unavailable */ }
+  } catch {  }
   for (const c of candidates) {
     if (fs.existsSync(path.join(c, "package.json"))) return require_(c);
   }
@@ -74,9 +74,9 @@ async function launchChromium() {
     return chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH });
   }
   try {
-    return await chromium.launch({ headless: true }); // registry lookup (ms-playwright cache)
+    return await chromium.launch({ headless: true }); 
   } catch (err) {
-    // Registry/revision mismatch: fall back to the newest cached chromium build.
+    
     const cache = path.join(os.homedir(), ".cache/ms-playwright");
     let newest = null;
     try {
@@ -90,24 +90,24 @@ async function launchChromium() {
         }
         if (newest) break;
       }
-    } catch { /* no cache dir */ }
+    } catch {  }
     if (!newest) throw err;
     console.error(`[smoke] chromium registry launch failed (${String(err).split("\n")[0]}); falling back to ${newest}`);
     return chromium.launch({ headless: true, executablePath: newest });
   }
 }
 
-// ── network instrumentation ───────────────────────────────────────────────────
+
 
 const isCartUpsertPost = (req) =>
   req.method() === "POST" && req.url().includes("/api/storefront/carts");
 const isOrderPost = (req) =>
   req.method() === "POST" && req.url().includes("/api/storefront/orders");
 
-// Tracks every cart upsert with its lifecycle so the driver can assert both the
-// budget (count) and the race invariant (none in flight when the order POST
-// leaves). requestfinished fires when the response body is fully received — the
-// conservative "no longer being processed" marker.
+
+
+
+
 function instrument(page) {
   const upserts = [];
   let pendingUpserts = 0;
@@ -149,7 +149,7 @@ function instrument(page) {
   };
 }
 
-// ── browser journey ───────────────────────────────────────────────────────────
+
 
 async function driveJourney() {
   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
@@ -169,9 +169,9 @@ async function driveJourney() {
     violations: [],
   };
   try {
-    // The static appsettings.Development.json hardcodes http://localhost:5000/;
-    // serve the isolated stack's API instead (same seam as the E2E fixture's
-    // ConfigureApiBaseUrlAsync).
+    
+    
+    
     await context.route("**/appsettings.Development.json", (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ApiBaseUrl: `${API_URL}/` }) }));
 
@@ -179,9 +179,9 @@ async function driveJourney() {
     const net = instrument(page);
     const timeout = 120_000;
 
-    // Register through the UI exactly like the CI flow the evidence came from
-    // (StorefrontSignedInCheckoutTests.RegisterCustomerAsync): registration
-    // authenticates the shopper and lands on the profile page.
+    
+    
+    
     await page.goto(`${WEB_URL}/account/register`, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#loading-screen", { state: "detached", timeout });
     await page.getByTestId("account-register-name").fill("Smoke Shopper");
@@ -192,12 +192,12 @@ async function driveJourney() {
     await page.getByTestId("account-profile-page").waitFor({ state: "visible", timeout });
     result.registered = true;
 
-    // Fresh document load: the customer session restores from the refresh
-    // cookie/localStorage, exactly like the reported repro.
+    
+    
     await page.goto(`${WEB_URL}/storefront/${STORE_SUBDOMAIN}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#loading-screen", { state: "detached", timeout });
 
-    // ONE add click on the first product card (same anchor as the E2E).
+    
     const productCard = page.locator('article[data-testid^="storefront-product-"]').first();
     await productCard.waitFor({ state: "visible", timeout });
     const addTestId = await productCard.getAttribute("data-testid");
@@ -212,19 +212,19 @@ async function driveJourney() {
       page.on("response", onResponse);
     });
     await page.getByTestId(`storefront-add-${productId}`).click();
-    // The add's own upsert must complete before the journey continues (the
-    // mutation sync is awaited client-side; this just observes it).
+    
+    
     await addUpsertSeen;
 
     await page.getByTestId("checkout-open").click();
     await page.getByTestId("checkout-form").waitFor({ state: "visible", timeout });
-    // Customer-linked checkout signal (same as the E2E: the address selector
-    // only renders for an authenticated customer session).
+    
+    
     await page.getByTestId("address-selector").waitFor({ state: "visible", timeout });
 
     await page.getByTestId("checkout-customer-name").fill("Smoke Shopper");
     await page.getByTestId("checkout-customer-email").fill(`smoke-cart-sync-${Date.now()}@example.com`);
-    // Pickup keeps the flow free of shipping-address requirements.
+    
     await page.getByTestId("checkout-fulfillment").selectOption("Pickup");
 
     await page.getByTestId("checkout-confirm").click();
@@ -238,7 +238,7 @@ async function driveJourney() {
     result.upserts = net.upserts;
     result.pendingUpsertsAtOrderPost = net.pendingAtOrderPost;
 
-    // Durable evidence: confirmation screen + the journey log.
+    
     const shot = path.join(EVIDENCE_DIR, "storefront-checkout-confirmation.png");
     await page.screenshot({ path: shot, fullPage: true });
     result.screenshots.push(shot);
@@ -257,8 +257,8 @@ async function driveJourney() {
 
     result.pass = result.violations.length === 0;
   } catch (err) {
-    // Failure diagnostics: the page state at the failure is the only record of
-    // WHAT the journey hit (validation copy, an API error banner, a stalled boot).
+    
+    
     try {
       const page = context.pages()[0];
       if (page) {
@@ -268,7 +268,7 @@ async function driveJourney() {
         result.failurePageText = (await page.innerText("body").catch(() => "")).replace(/\s+/g, " ").slice(0, 600);
         result.failureUrl = page.url();
       }
-    } catch { /* diagnostics are best-effort */ }
+    } catch {  }
     throw err;
   } finally {
     await context.close().catch(() => {});
@@ -277,7 +277,7 @@ async function driveJourney() {
   return result;
 }
 
-// ── main ──────────────────────────────────────────────────────────────────────
+
 
 try {
   const result = await driveJourney();

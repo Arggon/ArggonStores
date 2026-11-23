@@ -4,17 +4,17 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-/// <summary>
-/// SignalR client for the storefront orders hub. Builds and owns a <see cref="HubConnection"/>
-/// with automatic exponential-backoff reconnection and Bearer token injection.
-/// <para>
-/// <c>WithAutomaticReconnect</c> only covers the loss of an ESTABLISHED connection — the
-/// first <see cref="HubConnection.StartAsync"/> is retried here with bounded exponential
-/// backoff (task-signalr-initial-connect-retry). Every transition is surfaced through
-/// <see cref="IOrdersHubClient.StateChanged"/> so the orders UI can show whether live
-/// updates are flowing.
-/// </para>
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
 public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
 {
     private const int MaxInitialConnectAttempts = 5;
@@ -36,7 +36,7 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
     {
     }
 
-    // Test seams: a fake delay (no real backoff waits) and a fake HubConnection factory.
+
     internal OrdersHubClient(
         IAuthState authState,
         Func<TimeSpan, CancellationToken, Task> delay,
@@ -69,8 +69,8 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
             _connection.Closed += OnConnectionClosed;
         }
 
-        // Single-flight guard: while a start (initial retry loop or established
-        // connection) is active, further subscriber/auth events are no-ops.
+
+
         if (Interlocked.CompareExchange(ref _startLoopActive, 1, 0) != 0)
         {
             return;
@@ -96,9 +96,9 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
                         && !initialCts.IsCancellationRequested
                         && ex is not OperationCanceledException)
                 {
-                    // The first connection is NOT covered by WithAutomaticReconnect:
-                    // retry here with bounded exponential backoff, then give up and
-                    // surface Disconnected (the next subscriber/auth event retries).
+
+
+
                     TransitionTo(HubConnectionState.Reconnecting);
                     await _delay(InitialRetryDelay(attempt), initialCts.Token);
                 }
@@ -106,8 +106,8 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
         }
         catch (OperationCanceledException) when (initialCts.IsCancellationRequested || ct.IsCancellationRequested)
         {
-            // StopAsync/logout canceled the retry loop mid-flight: a deliberate stop,
-            // not an error — surface Disconnected and return quietly.
+
+
             TransitionTo(HubConnectionState.Disconnected);
         }
         catch (Exception)
@@ -117,8 +117,8 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
         }
         finally
         {
-            // Only clear the slot when we still own it: StopAsync may have cancelled
-            // (and is handed) this CTS, or a newer start loop may have replaced it.
+
+
             if (ReferenceEquals(_startCts, initialCts))
             {
                 _startCts = null;
@@ -130,10 +130,10 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
 
     public async Task StopAsync(CancellationToken ct = default)
     {
-        // Cancel an in-flight initial-connect retry loop first: StopAsync during the
-        // bounded retry must not leave attempts running in the background. The CTS is
-        // deliberately not disposed here (the loop may still observe its token);
-        // completed/cancelled linked CTS are reclaimed by the GC.
+
+
+
+
         Volatile.Read(ref _startCts)?.Cancel();
 
         if (_connection != null)
@@ -158,8 +158,8 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
         }
     }
 
-    /// <summary>Bounded exponential backoff after the <paramref name="failedAttempt"/>-th
-    /// initial-connect failure: 1s, 2s, 4s, 8s, capped at the reconnect policy's maximum.</summary>
+
+
     private static TimeSpan InitialRetryDelay(int failedAttempt)
     {
         var delayMs = Math.Min(1000 * Math.Pow(2, failedAttempt - 1), MaxReconnectDelay.TotalMilliseconds);
@@ -168,13 +168,13 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
 
     private static HubConnection BuildConnection(IAuthState authState, string hubUrl)
     {
-        // WebSockets are excluded deliberately (bug-firefox-pos-boot-killed-by-wasm-
-        // websocket-assert-err18): the WASM WebSocket transport runs through the
-        // mono-wasm ws interop, which asserts "ERR18: expected ws instance" on
-        // Firefox and aborts the whole .NET runtime — the POS dies at boot before
-        // any page renders (an assert is an uncatchable runtime exit). SSE keeps
-        // the same server-push semantics for the orders feed on every browser;
-        // long-polling is the negotiated fallback.
+
+
+
+
+
+
+
         return new HubConnectionBuilder()
             .WithUrl(hubUrl, HttpTransportType.ServerSentEvents | HttpTransportType.LongPolling, options =>
             {
@@ -199,7 +199,7 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
 
     private Task OnConnectionClosed(Exception? _)
     {
-        // Covers a normal stop, a reconnect policy giving up, and any fatal close.
+
         TransitionTo(HubConnectionState.Disconnected);
         return Task.CompletedTask;
     }
@@ -214,7 +214,7 @@ public class OrdersHubClient : IOrdersHubClient, IAsyncDisposable
             handlers = StateChanged;
         }
 
-        // Raise outside the lock so handlers may call back into this instance.
+
         handlers?.Invoke();
     }
 

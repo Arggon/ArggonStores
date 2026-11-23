@@ -9,11 +9,11 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.PlatformAdmin;
 
-/// <summary>
-/// #1093 S1/S3 arch tests A1–A5, A8, A9 + F6 lifetime / overage / group deny against the stub surface.
-/// Tokens are HMAC-signed with <see cref="PlatformAdminAuthDefaults.TestingHmacKey"/> so the
-/// Testing host exercises real signature + lifetime validation (Security P2).
-/// </summary>
+
+
+
+
+
 public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<PlatformAdminAuthTests>>, IAsyncLifetime
 {
     private const string TenantId = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
@@ -374,7 +374,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     {
         using var client = _factory.CreateClient();
         var now = DateTime.UtcNow;
-        // nbf still in the past relative to now, but after iat (inconsistent shape).
+
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 notBefore: now.AddMinutes(-2),
@@ -391,7 +391,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     {
         using var client = _factory.CreateClient();
         var now = DateTime.UtcNow;
-        // Valid iat in the past; nbf alone is in the future beyond ClockSkew.
+
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 notBefore: now.AddMinutes(5),
@@ -408,7 +408,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     {
         using var client = _factory.CreateClient();
         var now = DateTime.UtcNow;
-        // Fresh iat; ancient nbf so (exp − nbf) > 15m while (exp − iat) stays short.
+
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 notBefore: now.AddHours(-2),
@@ -458,7 +458,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     {
         using var client = _factory.CreateClient();
         var now = DateTime.UtcNow;
-        // Fresh iat/exp + valid MFA; auth_time alone is in the future beyond ClockSkew (F5).
+
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 notBefore: now.AddMinutes(-1),
@@ -485,7 +485,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     {
         using var client = _factory.CreateClient();
         var now = DateTime.UtcNow;
-        // Exactly MaxStepUpAge: still inside MaxStepUpAge + ClockSkew → accept.
+
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 notBefore: now.AddMinutes(-1),
@@ -505,7 +505,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     {
         using var client = _factory.CreateClient();
         var now = DateTime.UtcNow;
-        // 15m+1s is still within MaxStepUpAge + ClockSkew(30s) — Security note on skew semantics.
+
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 notBefore: now.AddMinutes(-1),
@@ -525,7 +525,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     {
         using var client = _factory.CreateClient();
         var now = DateTime.UtcNow;
-        // First reject beyond MaxStepUpAge + ClockSkew: 15m + 31s.
+
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 notBefore: now.AddMinutes(-1),
@@ -546,7 +546,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     public async Task A5_WrongAcrWithoutMfa_Rejected()
     {
         using var client = _factory.CreateClient();
-        // Present-but-wrong acrs + non-MFA amr (pwd) — neither path satisfies F5 OR (Security P2-1).
+
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 includeMfaAmr: false,
@@ -568,7 +568,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     public async Task A5_NonMfaAmrWithoutAcr_Rejected()
     {
         using var client = _factory.CreateClient();
-        // amr=pwd is not an accepted MFA method; no matching ACR → reject (Security P2-1).
+
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
                 includeMfaAmr: false,
@@ -585,7 +585,7 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
     [Fact]
     public async Task A5_ValidAcrWithoutMfaAmr_Accepted()
     {
-        // ADR-0010 F5 / Security #1108: MFA amr OR matching ACR (not AND). Valid ACR alone succeeds.
+
         using var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", CreateAdminToken(
@@ -829,14 +829,14 @@ public class PlatformAdminAuthTests : IClassFixture<PostgreSqlDatabaseFixture<Pl
             expires: expires,
             signingCredentials: creds);
 
-        // JwtSecurityToken may auto-stamp iat; strip it when the test needs missing-iat fail-closed.
+
         if (!includeIat)
             token.Payload.Remove(JwtRegisteredClaimNames.Iat);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    /// <summary>Unsigned JWT with <c>alg:none</c> (Security P3 — must be rejected on real validation path).</summary>
+
     private static string CreateAlgNoneAdminToken()
     {
         var now = DateTime.UtcNow;

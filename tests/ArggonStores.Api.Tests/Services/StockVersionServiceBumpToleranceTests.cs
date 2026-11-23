@@ -7,22 +7,22 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Tolerant bump degradation tests (bug-stock-version-bump-failure-leaves-stale-version-after-commit,
-/// spec-stock-version-108): a post-commit stock version bump failure must never
-/// fail the already-committed mutation — the bump is retried a bounded number of
-/// times and then degrades with an Error log (alert-worthy, clients may serve
-/// stale data until the 1 hour TTL expires).
-/// </summary>
+
+
+
+
+
+
+
 public class StockVersionServiceBumpToleranceTests
 {
     private static readonly Guid StoreId = Guid.NewGuid();
 
-    /// <summary>
-    /// IDistributedCache double that throws on every write (Set/SetAsync),
-    /// mirroring FailingDistributedCache but for the write path, so bump
-    /// retry behavior can be observed.
-    /// </summary>
+
+
+
+
+
     private sealed class FailingWriteDistributedCache : IDistributedCache
     {
         public int WriteAttempts { get; private set; }
@@ -57,11 +57,11 @@ public class StockVersionServiceBumpToleranceTests
         var failingCache = new FailingWriteDistributedCache();
         var service = new StockVersionService(failingCache);
 
-        // Must not throw even though the cache write fails on every attempt:
-        // the caller's mutation is already committed (spec-stock-version-108).
+
+
         await service.BumpAsync(StoreId);
 
-        Assert.Equal(3, failingCache.WriteAttempts); // initial attempt + 2 retries
+        Assert.Equal(3, failingCache.WriteAttempts);
     }
 
     [Fact]

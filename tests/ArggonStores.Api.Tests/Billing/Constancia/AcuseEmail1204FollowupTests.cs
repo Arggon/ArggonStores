@@ -27,13 +27,13 @@ public class AcuseEmailComposerSecurityTests
             requestedAtUtc: new DateTime(2026, 11, 9, 15, 0, 0, DateTimeKind.Utc),
             miSuscripcionUrl: "https://example.test/app/billing/subscription");
 
-        // Subject never embeds the store name and must stay a single header line.
+
         Assert.DoesNotContain('\r', rendered.Subject);
         Assert.DoesNotContain('\n', rendered.Subject);
         Assert.DoesNotContain('\u2028', rendered.Subject);
         Assert.Single(rendered.Subject.Split('\n'));
 
-        // Body may have template newlines; store-name CR/LF/U+2028 must not add lines.
+
         Assert.DoesNotContain('\u2028', rendered.TextBody);
         Assert.Equal(
             baseline.TextBody.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Length,

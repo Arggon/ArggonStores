@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.Tenancy;
 
-/// <summary>Unit tests for <see cref="TenantContext"/> (#1006 S1 / ADR-0008 / Security #1019).</summary>
+
 public class TenantContextTests
 {
     private static readonly Guid StoreA = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
@@ -72,7 +72,7 @@ public class TenantContextTests
                 Assert.Throws<InvalidOperationException>(() => _ = tenant.StoreId);
             }
 
-            // Request tenant must be unchanged after temporary platform elevation (Security #1019 P2).
+
             Assert.True(tenant.HasStore);
             Assert.False(tenant.IsPlatform);
             Assert.Equal(StoreA, tenant.StoreId);
@@ -119,7 +119,7 @@ public class TenantContextTests
                 Assert.Equal(StoreA, tenant.StoreId);
             }
 
-            // After event A, ambient is platform again — not StoreA.
+
             Assert.False(tenant.HasStore);
             Assert.True(tenant.IsPlatform);
 

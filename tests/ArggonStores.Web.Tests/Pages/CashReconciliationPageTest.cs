@@ -127,9 +127,9 @@ public class CashReconciliationPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains(expected, cut.Markup));
     }
 
-    // ---- Pagination via shared PagerNav (task-issue-4) ---------------------
-    // Same dual-variant setup as CashShiftsPageTest; cache keys here are the
-    // "cash-pending-reconciliation:{page}:20" built by CashShiftService.
+
+
+
 
     private static CashShiftSummary MakeShift(int page) => new()
     {
@@ -238,8 +238,8 @@ public class CashReconciliationPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cierre Página 1", cut.Markup));
 
         var buttons = cut.FindAll("nav[data-testid='cash-reconciliation-pagination-mobile'] button").ToList();
-        Assert.True(buttons[0].IsDisabled());    // Anterior on page 1
-        Assert.False(buttons[^1].IsDisabled());  // Siguiente enabled
+        Assert.True(buttons[0].IsDisabled());
+        Assert.False(buttons[^1].IsDisabled());
     }
 
     [Fact]
@@ -254,7 +254,7 @@ public class CashReconciliationPageTest : BunitContext
 
         cut.Find("nav[data-testid='cash-reconciliation-pagination-mobile'] button:last-child").Click();
 
-        // Request in flight: nav announces busy, both controls disabled.
+
         cut.Render();
         var nav = cut.Find("nav[data-testid='cash-reconciliation-pagination-mobile']");
         Assert.Equal("true", nav.GetAttribute("aria-busy"));

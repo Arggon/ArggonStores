@@ -1,6 +1,6 @@
 namespace ArggonStores.Application.Export;
 
-/// <summary>Section capping helpers: Take(max+1) signalling and whole-parent child cuts.</summary>
+
 public static class MerchantDataExportCaps
 {
     public static (List<T> Rows, bool Truncated) TakeSection<T>(IReadOnlyList<T> rowsIncludingOverflow, int max)
@@ -11,12 +11,12 @@ public static class MerchantDataExportCaps
         return (rowsIncludingOverflow.Take(max).ToList(), true);
     }
 
-    /// <summary>
-    /// Keeps at most <paramref name="max"/> child rows without splitting a parent.
-    /// Caller must load with Take(max+1) ordered by parent export order. When the
-    /// overflow row shares a parent with the last window row, that parent is dropped
-    /// so it is never half-exported.
-    /// </summary>
+
+
+
+
+
+
     public static (List<T> Rows, bool Truncated) CapChildrenAtParentBoundary<T, TKey>(
         IReadOnlyList<T> rowsIncludingOverflow,
         Func<T, TKey> parentKey,

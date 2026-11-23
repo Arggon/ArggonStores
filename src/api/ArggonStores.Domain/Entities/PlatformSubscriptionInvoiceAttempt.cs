@@ -5,16 +5,16 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Append-only audit of each ARCA issue/consult attempt for a <see cref="PlatformSubscriptionInvoice"/> (#974 M1).
-/// <para>
-/// Idempotency: <see cref="AttemptKey"/> is unique per invoice and is <b>not</b> the MercadoPago
-/// <c>X-Idempotency-Key</c> used by #1168 preapproval PUTs — writers insert with
-/// <c>ON CONFLICT DO NOTHING</c> (never catch 23505).
-/// </para>
-/// XML bodies are sanitized on create (strip WSAA Token/Sign; XXE-safe parse).
-/// Retention: <see cref="RetainUntil"/> = invoice FiscalYearEnd + 10y; purge only via DEFINER helper when flags allow.
-/// </summary>
+
+
+
+
+
+
+
+
+
+
 public sealed class PlatformSubscriptionInvoiceAttempt : ITenantScoped
 {
     public const int AttemptKeyMaxLength = 128;
@@ -26,7 +26,7 @@ public sealed class PlatformSubscriptionInvoiceAttempt : ITenantScoped
     public Guid Id { get; private set; }
     public Guid StoreId { get; private set; }
     public Guid InvoiceId { get; private set; }
-    /// <summary>Stable idempotency key within the invoice (e.g. <c>{cbteNro}:issue:1</c>).</summary>
+
     public string AttemptKey { get; private set; } = string.Empty;
     public long AttemptedCbteNro { get; private set; }
     public PlatformSubscriptionInvoiceAttemptOutcome Outcome { get; private set; }
@@ -91,10 +91,10 @@ public sealed class PlatformSubscriptionInvoiceAttempt : ITenantScoped
         };
     }
 
-    /// <summary>
-    /// Builds a deterministic attempt key separate from #1168's MP idempotency key.
-    /// Format: <c>{cbteNro}:{kind}:{seq}</c> (kind = issue|consult).
-    /// </summary>
+
+
+
+
     public static string BuildAttemptKey(long attemptedCbteNro, string kind, int seq)
     {
         if (attemptedCbteNro <= 0)
@@ -109,9 +109,9 @@ public sealed class PlatformSubscriptionInvoiceAttempt : ITenantScoped
         return $"{attemptedCbteNro}:{normalized}:{seq}";
     }
 
-    /// <summary>
-    /// Persist-safe sanitize: malformed/DTD/oversized → null (Reviewer L-c). Residual Token/Sign still throws.
-    /// </summary>
+
+
+
     private static string? SanitizeXmlOrNull(string? xml) =>
         ArcaXmlSanitizer.TrySanitizeForStore(xml, out var sanitized)
             ? sanitized

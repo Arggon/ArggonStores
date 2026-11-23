@@ -1,9 +1,9 @@
 namespace ArggonStores.Shared.Formatting;
 
-/// <summary>es-AR whole-peso fee display for subscription cards ($19.999).</summary>
+
 public static class SubscriptionFeeFormat
 {
-    /// <summary>Whole pesos with "." thousands: 19999 → "$19.999". B4 floor uses "desde $349.999".</summary>
+
     public static string FormatWhole(decimal amountArs, bool desdePrefix = false)
     {
         var whole = decimal.Truncate(amountArs);

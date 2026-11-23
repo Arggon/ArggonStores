@@ -8,13 +8,13 @@ using Moq;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Unit tests for subject typing in <see cref="RefreshTokenService"/> (task 2.4):
-/// staff tokens carry UserId + SubjectType.Staff, customer tokens carry
-/// CustomerId + SubjectType.Customer, rotation propagates the subject, reuse
-/// detection revokes the whole family scoped to the subject, and customer
-/// families can be revoked independently of staff families.
-/// </summary>
+
+
+
+
+
+
+
 public class RefreshTokenSubjectTypeUnitTests
 {
     private const string RawToken = "raw-token-value";

@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>Merchant withdrawal inbox (#749 MVP): list, accept and disabled flag.</summary>
+
 public class WithdrawalRequestsPageTest : BunitContext
 {
     private readonly Mock<IWithdrawalClient> _client = new();

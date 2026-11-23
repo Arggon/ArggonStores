@@ -7,11 +7,11 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// #1266 Data: Up/Down/Up of <c>20261110002435_AddStoreReceptorProfile974</c> with parent
-/// <c>20261109202237_AddMonotributoTripwireAudits974</c>. CHECKs are NOT VALID
-/// then VALIDATE; violations return SqlState 23514. Down drops receptor profiles.
-/// </summary>
+
+
+
+
+
 [RequiresUnmigratedDatabase]
 public sealed class AddStoreReceptorProfile974MigrationTests
     : IClassFixture<PostgreSqlDatabaseFixture<AddStoreReceptorProfile974MigrationTests>>
@@ -96,7 +96,7 @@ public sealed class AddStoreReceptorProfile974MigrationTests
             "CK_PlatformSubscriptionInvoices_CondicionIvaReceptorId_Positive",
             "PlatformSubscriptionInvoices"));
 
-        // Valid complete profile is accepted.
+
         await ExecAsync(
             """
             UPDATE "Stores"
@@ -152,7 +152,7 @@ public sealed class AddStoreReceptorProfile974MigrationTests
             """,
             storeId);
 
-        // Down drops receptor PII; it cannot be restored from this migration.
+
         await migrator.MigrateAsync(Parent);
         Assert.False(await ColumnExistsAsync("Stores", "ReceptorDocNro"));
         Assert.False(await ColumnExistsAsync("Stores", "ReceptorName"));

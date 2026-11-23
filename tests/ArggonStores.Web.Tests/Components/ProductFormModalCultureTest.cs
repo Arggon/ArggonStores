@@ -3,19 +3,19 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// Regression coverage for bug-decimal-culture-bind-trap-money-inputs on the product form:
-/// the price, tax-rate and stock inputs are HTML number inputs whose DOM value is always
-/// canonical ("." decimal separator, no thousands separators) whatever the browser locale.
-/// Committing "10.5" must create/update with 10.5 (never 105), ambiguous text must be
-/// rejected visibly, and the rendered value attributes must be invariant.
-/// The tax field collects a percentage (21 = 21%) and converts it to the stored
-/// fraction on submit (bug-product-form-tax-rate-percent-trap).
-/// </summary>
-/// <remarks>
-/// Mutates the process-global culture, so it joins the non-parallel
-/// <see cref="CultureSensitiveCollection"/>.
-/// </remarks>
+
+
+
+
+
+
+
+
+
+
+
+
+
 [Collection(nameof(CultureSensitiveCollection))]
 public class ProductFormModalCultureTest : BunitContext
 {
@@ -80,10 +80,10 @@ public class ProductFormModalCultureTest : BunitContext
             cut.Find("#pfm-name").Input("Manzanas");
             cut.Find("#pfm-category").Change(_categoryId.ToString());
             cut.Find("#pfm-price").Input("10.5");
-            // The tax input is a percentage: "10.5" means 10.5%, stored as 0.105.
-            // The persistence column is decimal(18,4) since
-            // bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs, so the
-            // fraction survives storage exactly (decimal(18,2) used to round it to 0.11).
+
+
+
+
             cut.Find("#pfm-tax-rate").Input("10.5");
             Submit(cut);
 
@@ -96,10 +96,10 @@ public class ProductFormModalCultureTest : BunitContext
     [Fact]
     public void TaxPercent_SubPercentEntry_CreatesWithExactFraction()
     {
-        // product-tax-rate-input-141 "Sub-percent entry persists exactly": "0.5" means
-        // 0.5% and converts to the fraction 0.005; the stored scale (decimal(18,4))
-        // carries it without rounding
-        // (bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs).
+
+
+
+
         CreateProductRequest? captured = null;
         _productService
             .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
@@ -120,10 +120,10 @@ public class ProductFormModalCultureTest : BunitContext
     [Fact]
     public void TaxPercent_FinerThanSupportedPrecision_IsRejectedVisibly()
     {
-        // product-tax-rate-input-141 "Finer-than-supported entry is rejected visibly":
-        // "0.005" (three percent fraction digits) cannot survive the stored fraction
-        // scale, so the form rejects it inline instead of letting the column round it
-        // silently (bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs).
+
+
+
+
         var cut = RenderAddForm();
         cut.Find("#pfm-name").Input("Manzanas");
         cut.Find("#pfm-category").Change(_categoryId.ToString());
@@ -149,9 +149,9 @@ public class ProductFormModalCultureTest : BunitContext
             cut.Find("#pfm-name").Input("Manzanas");
             cut.Find("#pfm-category").Change(_categoryId.ToString());
             cut.Find("#pfm-price").Input("5");
-            // Chromium deletes a comma typed into a number input, so a cashier's
-            // "10,5" reaches the DOM as "105" (105%): the percent bound rejects it
-            // instead of persisting a 1.05 fraction.
+
+
+
             cut.Find("#pfm-tax-rate").Input("105");
             Submit(cut);
 
@@ -202,8 +202,8 @@ public class ProductFormModalCultureTest : BunitContext
             cut.Find("#pfm-name").Input("Manzanas");
             cut.Find("#pfm-category").Change(_categoryId.ToString());
 
-            // "1,5" is not a canonical number-input value; an invariant parse with
-            // NumberStyles.Number would read it as 15 and create the product at 15.
+
+
             cut.Find("#pfm-price").Input("1,5");
             Submit(cut);
 

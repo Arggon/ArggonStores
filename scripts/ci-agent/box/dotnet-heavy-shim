@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# dotnet shim for the shared box: routes heavy subcommands through `heavy`
-# (flock on /tmp/heavy-build.lock) so concurrent bots can't OOM the box.
-# Installed as ~/.local/bin/dotnet by install-dotnet-shim.sh. Not installed in
-# the ADO agent image; if heavy or the lock file is absent it is a passthrough.
-#
-# Overrides (tests): DOTNET_SHIM_REAL, DOTNET_SHIM_HEAVY, DOTNET_SHIM_LOCK.
+
+
+
+
+
+
 export MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0 UseSharedCompilation=false
 
 real="${DOTNET_SHIM_REAL:-/workspace/.dotnet/dotnet}"
@@ -12,7 +12,7 @@ heavy="${DOTNET_SHIM_HEAVY:-$HOME/.local/bin/heavy}"
 lock="${DOTNET_SHIM_LOCK:-/tmp/heavy-build.lock}"
 
 if [ ! -x "$real" ]; then
-  # Fall back to the next dotnet on PATH that isn't this shim.
+  
   self="$(readlink -f "${BASH_SOURCE[0]}")"; real=""
   IFS=: read -ra dirs <<<"$PATH"
   for d in "${dirs[@]}"; do
@@ -36,8 +36,8 @@ case "$sub" in
   *) is_heavy=0 ;;
 esac
 
-# Already inside heavy (it exports HEAVY_LOCK_HELD=1): never re-lock. If nobody actually
-# holds the lock, the flag was leaked into this env: warn (cheap non-blocking probe).
+
+
 if [ -n "${HEAVY_LOCK_HELD:-}" ]; then
   if [ "$is_heavy" = 1 ] && [ -e "$lock" ] && command -v flock >/dev/null \
      && flock -n "$lock" true 2>/dev/null; then

@@ -6,17 +6,17 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-/// <summary>
-/// Captures barcode scanner input from HID scanners via the JS module in
-/// js/barcode.js. The module listens to global keydown events and distinguishes
-/// scanner bursts (rapid keystrokes terminated by Enter) from normal human
-/// typing using timing heuristics; scans are captured even when focus is on an
-/// input, textarea or contentEditable element.
-///
-/// Register as Scoped in Program.cs. Subscribe to <see cref="BarcodeScanned"/>
-/// in any page or component that needs to react to scans;
-/// <see cref="ScanSucceeded"/> fires after each successfully decoded scan.
-/// </summary>
+
+
+
+
+
+
+
+
+
+
+
 public class BarcodeScanService : IBarcodeScanService
 {
     private readonly IJSRuntime _js;
@@ -50,8 +50,8 @@ public class BarcodeScanService : IBarcodeScanService
         }
         catch (Exception ex)
         {
-            // Non-fatal: scanning is an optional capability (module may be missing
-            // or the browser may not support the required APIs).
+
+
             _logger.LogWarning(ex, "Failed to start barcode scanner listener");
         }
     }
@@ -71,10 +71,10 @@ public class BarcodeScanService : IBarcodeScanService
         }
     }
 
-    /// <summary>
-    /// Called by the JS interop layer when a barcode is detected.
-    /// Fires BarcodeScanned so pages can handle the scan.
-    /// </summary>
+
+
+
+
     [JSInvokable]
     public void OnBarcodeScanned(string barcode)
     {
@@ -96,15 +96,15 @@ public class BarcodeScanService : IBarcodeScanService
             }
             catch
             {
-                // Deliberate swallow: JS interop is unavailable after teardown; see ASP.NET Core
-                // docs guidance on JSDisconnectedException during disposal.
+
+
             }
         }
 
         if (_module != null)
         {
-            // Deliberate swallow: JS interop is unavailable after teardown; see ASP.NET Core
-            // docs guidance on JSDisconnectedException during disposal.
+
+
             try { await _module.DisposeAsync(); } catch { }
         }
     }

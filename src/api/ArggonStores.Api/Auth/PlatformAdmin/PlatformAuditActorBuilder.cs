@@ -5,12 +5,12 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
-/// <summary>
-/// F12 / F16 — captures the audited actor fields from the validated PlatformAdmin principal
-/// (Entra <c>oid</c>/<c>tid</c>, step-up <c>auth_time</c>/<c>amr</c>/<c>acrs</c>). Shared by every
-/// PlatformAdmin write surface so the insert-only <c>PlatformAudits</c> row is built identically.
-/// Never returns email/name (no PII).
-/// </summary>
+
+
+
+
+
+
 public static class PlatformAuditActorBuilder
 {
     public static PlatformAuditActor Build(ClaimsPrincipal user, HttpContext context)

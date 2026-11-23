@@ -11,19 +11,19 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// Tax kill-switch on the storefront cart state (task-flag-disable-taxes): with
-/// <c>Features:Taxes:Enabled</c> off, <see cref="StorefrontCartState.GetTaxTotal"/>
-/// returns 0, <see cref="StorefrontCartState.GetTotal"/> collapses onto the
-/// subtotal and <see cref="StorefrontCartState.GetEffectiveLineAmount"/> drops the
-/// tax term from the per-line display price — matching what the API charges for
-/// NEW carts. The default-on regime keeps computing IVA.
-/// </summary>
+
+
+
+
+
+
+
+
 public class StorefrontCartStateDisabledTaxesTest
 {
-    // Seeds the in-memory cart directly (the PosQuickAddServiceTest reflection seam):
-    // the assertions below are pure totals computations over MutableItems, so the
-    // server-sync pipeline is deliberately kept out of scope here.
+
+
+
     private static StorefrontCartState CreateCart(bool taxesEnabled, params CartItem[] items)
     {
         var localStorage = new FakeLocalStorageModule();
@@ -89,7 +89,7 @@ public class StorefrontCartStateDisabledTaxesTest
         var line = TaxedLine();
         var cart = CreateCart(taxesEnabled: true, line);
 
-        // Default-on regression: 20.00 subtotal + 21% IVA.
+
         Assert.Equal(4.20m, cart.GetTaxTotal());
         Assert.Equal(24.20m, cart.GetTotal());
         Assert.Equal(24.20m, cart.GetEffectiveLineAmount(line));

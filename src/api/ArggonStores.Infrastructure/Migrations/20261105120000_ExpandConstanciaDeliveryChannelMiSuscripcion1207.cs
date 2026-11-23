@@ -4,14 +4,14 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1207: allow Channel=<c>Mi suscripción</c> on SubscriptionConstanciaDeliveries so the
-    /// durable in-app view can record Delivered MessageType=Constancia without email.
-    /// Expand-only CHECK; flags stay off.
-    /// </summary>
+
+
+
+
+
     public partial class ExpandConstanciaDeliveryChannelMiSuscripcion1207 : Migration
     {
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -25,11 +25,11 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
+
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
-            // Refuse Down when Mi suscripción rows exist (would violate the narrower CHECK).
+
             migrationBuilder.Sql(
                 """
                 DO $$

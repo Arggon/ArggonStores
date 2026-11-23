@@ -4,18 +4,18 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1219 follow-up / Security-Data gate on #1231 (remaining money-path flag-on blocker):
-    /// (1) <c>SubscriptionCharges</c> table-level UPDATE narrowed to the 3 columns the app writes
-    /// (<c>RefundPending</c>, <c>NcPending</c>, <c>UpdatedAt</c>) + BEFORE UPDATE freeze of the
-    /// money/identity columns; (2) BEFORE INSERT guard so a refund attempt must match its parent
-    /// charge (same Store/ProviderPaymentId/derived IdempotencyKey, 0 &lt; AmountArs ≤ charge amount)
-    /// and the charge must be Approved + RefundPending — a forged attempt row can no longer be read
-    /// by the refund sweep. Flags stay off. Reversible Down restores the pre-follow-up grant shape.
-    /// </summary>
+
+
+
+
+
+
+
+
+
     public partial class FreezeChargesAndGuardRefundAttempts1219F : Migration
     {
-        /// <inheritdoc />
+
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -140,7 +140,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
+
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");

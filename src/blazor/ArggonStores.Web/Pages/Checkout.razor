@@ -17,11 +17,11 @@ else
 {
     @if (currentShift == null && !isLoadingShift && !shiftLoadFailed)
     {
-        @* Genuinely closed shift: the load succeeded (or answered 404 — the
-           API's "No open shift found") and there is nothing to sell on. A load
-           FAILURE must never land here: the gate would tell the cashier to
-           open a shift while one may be open on the server
-           (bug-misleading-failure-states). *@
+        
+
+
+
+
         <div class="absolute inset-0 z-40 bg-surface flex flex-col items-center justify-center p-6">
             <div class="flex flex-col items-center text-center max-w-sm">
                 <span class="material-symbols-outlined text-on-surface/20 text-[72px] mb-6">lock</span>
@@ -36,10 +36,10 @@ else
     }
     else if (currentShift == null && !isLoadingShift && shiftLoadFailed)
     {
-        @* Shift load failure (bug-misleading-failure-states): honest recoverable
-           error with "Reintentar" re-running LoadCurrentShift — never the
-           open-shift gate, which would misdirect a cashier whose server shift
-           is open. *@
+        
+
+
+
         <div data-testid="shift-load-failed" class="absolute inset-0 z-40 bg-surface flex flex-col items-center justify-center p-6">
             <div class="flex flex-col items-center text-center max-w-sm">
                 <span class="material-symbols-outlined text-error/60 text-[72px] mb-6" aria-hidden="true">cloud_off</span>
@@ -79,9 +79,9 @@ else
     }
 }
 
-@* One modal for both product unit types: it derives weight-vs-unit from the
-   product itself (PosAddItemModal), so search selection, weight entry and the
-   barcode path all share this single entry point. *@
+
+
+
 <PosAddItemModal Show="showAddModal" Product="selectedProduct" OnConfirm="ConfirmAdd" OnCancel="() => showAddModal = false" />
 
 <CheckoutPaymentModal Show="showPaymentModal" Total="CartState.GetTotal()" CardPaymentEnabled="cardPaymentEnabled" SubmissionFailure="paymentFailure" OnComplete="CompleteSale" OnCancel="() => showPaymentModal = false" OnSelectCard="SelectCard" />

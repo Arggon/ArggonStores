@@ -1,8 +1,8 @@
 namespace ArggonStores.Domain.Enums;
 
-/// <summary>
-/// Per-store operational purge episode state (#1003a / design-1003 §5.1).
-/// </summary>
+
+
+
 public enum OperationalPurgeStatus
 {
     Pending = 0,

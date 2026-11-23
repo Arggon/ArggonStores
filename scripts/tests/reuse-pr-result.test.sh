@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Behaviour tests for scripts/ci/reuse-pr-result.sh, which lets a merge push
-# (master, or dev since task-ci-reuse-pr-result-on-dev-pushes) skip the ci job only
-# when a green PR build already tested the identical tree
-# (task-ci-master-reuse-pr-result). Run from anywhere:
-#   scripts/tests/reuse-pr-result.test.sh        # optional arg: repo root
-#
-# Hermetic: a throwaway git repo (base, PR branch, merge, a same-tree "tested"
-# merge commit and a different-tree one) under mktemp, and a fake `curl` on PATH
-# that replays canned Azure DevOps JSON. No network, no real token. Each case
-# asserts the verdict and exit 0 (the script must never fail the job). The fake
-# curl also asserts the token arrives on stdin (`-K -`), never in argv.
-# Needs bash, git and jq. Deliberately no `set -e`.
+
+
+
+
+
+
+
+
+
+
+
+
 set -uo pipefail
 
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
@@ -27,8 +27,8 @@ repo="$tmp/repo"; mkdir -p "$repo" "$tmp/bin"
 ) >/dev/null 2>&1
 G() { git -C "$repo" "$@"; }
 PRHEAD="$(G rev-parse pr)"
-TESTED="$(G commit-tree "$(G rev-parse 'HEAD^{tree}')" -p HEAD^1 -p "$PRHEAD" -m tested)"   # refs/pull/N/merge
-OTHER="$(G commit-tree "$(G rev-parse 'HEAD^1^{tree}')" -p HEAD^1 -m other)"               # master moved
+TESTED="$(G commit-tree "$(G rev-parse 'HEAD^{tree}')" -p HEAD^1 -p "$PRHEAD" -m tested)"   
+OTHER="$(G commit-tree "$(G rev-parse 'HEAD^1^{tree}')" -p HEAD^1 -m other)"               
 G update-ref refs/keep/tested "$TESTED"; G update-ref refs/keep/other "$OTHER"
 SQUASH="$(G commit-tree "$(G rev-parse 'HEAD^{tree}')" -p HEAD^1 -m squash)"
 G update-ref refs/keep/squash "$SQUASH"
@@ -52,7 +52,7 @@ export SYSTEM_ACCESSTOKEN="$TOKEN" SYSTEM_COLLECTIONURI=https://dev.azure.com/o/
 : >"$CURL_LOG"
 
 TREE="$(G rev-parse 'HEAD^{tree}')"; OTREE="$(G rev-parse 'HEAD^1^{tree}')"
-b() { # id result testedSha prHeadSha targetBranch   (TAGS: JSON array, default the merged tree)
+b() { 
   printf '{"id":%s,"result":"%s","sourceVersion":"%s","tags":%s,"triggerInfo":{"pr.sourceSha":"%s","pr.isFork":"%s"},"parameters":"{\\"system.pullRequest.targetBranch\\":\\"%s\\"}"}' "$1" "$2" "$3" "${TAGS:-[\"tested-tree-$TREE\"]}" "$4" "${FORK:-False}" "$5"; }
 list() { local IFS=,; printf '{"value":[%s]}' "$*"; }
 step() { printf '{"type":"Task","name":"%s","result":"%s"}' "$1" "$2"; }
@@ -60,7 +60,7 @@ tl() { local IFS=,; printf '{"records":[%s]}' "$*"; }
 OK_TL="$(tl "$(step Test succeeded)" "$(step 'Run E2E tests' succeeded)")"
 OK_LIST="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" master)")"
 
-# t NAME EXPECTED   (env overrides set by the caller)
+
 t() {
   local out rc got
   out="$(cd "$repo" && TIMELINE="${TIMELINE:-$OK_TL}" BUILDS="${BUILDS:-$OK_LIST}" bash "$script" 2>&1)"; rc=$?
@@ -84,13 +84,13 @@ BUILDS="$(list "$(b 42 canceled "$TESTED" "$PRHEAD" master)")" t "canceled" fals
 BUILDS="$(list "$(b 42 succeeded "$OTHER" "$PRHEAD" master)")" t "tree differs (master moved)" false
 BUILDS="$(list "$(b 42 succeeded "$TESTED" deadbeef master)")" t "different PR head" false
 BUILDS="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" dev)")" t "PR targeted dev" false
-# task-ci-reuse-pr-result-on-dev-pushes: a dev push reuses a green PR build into dev.
+
 REUSE_TARGET_BRANCH=dev BUILDS="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" dev)")" t "dev push reuses a dev-targeted PR build" true
 REUSE_TARGET_BRANCH=dev BUILDS="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" master)")" t "dev push ignores a master-targeted PR build" false
 REUSE_TARGET_BRANCH=refs/heads/dev BUILDS="$(list "$(b 42 succeeded "$TESTED" "$PRHEAD" dev)")" t "target with refs/heads/ prefix is normalized" true
 REUSE_TARGET_BRANCH=dev BUILDS="$(list "$(b 42 failed "$TESTED" "$PRHEAD" dev)")" t "dev target, latest PR build failed" false
 REUSE_TARGET_BRANCH=dev TL_FAIL=1 t "dev target, timeline API error" false
-# #688: the tested tree comes from the PR build's tag; nothing is fetched.
+
 NOTLOCAL=0000000000000000000000000000000000000000
 BUILDS="$(list "$(b 42 succeeded $NOTLOCAL "$PRHEAD" master)")" t "tested commit not local, tag matches" true
 BUILDS="$(TAGS="[\"tested-tree-$OTREE\"]" list "$(TAGS="[\"tested-tree-$OTREE\"]" b 42 succeeded $NOTLOCAL "$PRHEAD" master)")" t "tag says another tree" false

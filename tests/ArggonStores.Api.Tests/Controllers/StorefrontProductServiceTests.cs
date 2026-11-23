@@ -45,7 +45,7 @@ public class StorefrontProductServiceTests : IClassFixture<PostgreSqlDatabaseFix
         _client.Dispose();
     }
 
-    // ── GetProducts ──────────────────────────────────────────────────
+
 
     [Fact]
     public async Task GetProducts_ReturnsOnlyActiveInStockProducts()
@@ -169,8 +169,8 @@ public class StorefrontProductServiceTests : IClassFixture<PostgreSqlDatabaseFix
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    // bug-issue-82: hostile page values coming from manipulated/shared URLs must
-    // be clamped server-side instead of overflowing the SKIP offset into a 500.
+
+
     [Fact]
     public async Task GetProducts_IntMaxPage_ClampedInsteadOfServerError()
     {
@@ -193,7 +193,7 @@ public class StorefrontProductServiceTests : IClassFixture<PostgreSqlDatabaseFix
         Assert.Equal(0, result.GetProperty("items").GetArrayLength());
     }
 
-    // ── GetProductById ───────────────────────────────────────────────
+
 
     [Fact]
     public async Task GetProductById_ExistingProduct_ReturnsCorrectDto()

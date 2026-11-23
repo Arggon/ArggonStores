@@ -7,10 +7,10 @@ namespace ArggonStores.Infrastructure.Emailing;
 
 public static class EmailServiceCollectionExtensions
 {
-    /// <summary>
-    /// Binds <see cref="EmailOptions"/> and registers <see cref="IEmailSender"/>.
-    /// Default provider is Off (no-op). Log / Smtp are selected when configured.
-    /// </summary>
+
+
+
+
     public static IServiceCollection AddEmailSender(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
@@ -34,7 +34,7 @@ public static class EmailServiceCollectionExtensions
             };
         });
 
-        // Probe: reuse Acs sender when Provider=Acs; otherwise a no-op that fails closed.
+
         services.AddSingleton<IEmailOperationStatusProbe>(sp =>
         {
             var sender = sp.GetRequiredService<IEmailSender>();
@@ -53,7 +53,7 @@ public static class EmailServiceCollectionExtensions
     }
 }
 
-/// <summary>Fails host startup when Email options are inconsistent with the selected provider.</summary>
+
 public sealed class EmailOptionsValidator : IValidateOptions<EmailOptions>
 {
     public ValidateOptionsResult Validate(string? name, EmailOptions options)

@@ -7,7 +7,7 @@ public class EmailAcuseReconcileServiceTests
     [Fact]
     public void CatchBlock_LogsExceptionTypeAndCodeOnly()
     {
-        // Security P3: no exception message / stack in the structured template.
+
         var root = FindRepoRoot();
         var path = Path.Combine(root, "src", "api", "ArggonStores.Api", "Services", "EmailAcuseReconcileService.cs");
         var src = File.ReadAllText(path);

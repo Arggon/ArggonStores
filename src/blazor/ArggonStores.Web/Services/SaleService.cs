@@ -38,8 +38,8 @@ public class SaleService : ISaleService
         RetryCount = 3,
     };
 
-    // Safe to share across calls because QueryOptions properties are init-only
-    // (compiler-enforced immutability) and QueryCacheService only reads them.
+
+
     private static readonly QueryOptions SaleOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(2),
@@ -69,11 +69,11 @@ public class SaleService : ISaleService
     {
         var query = $"?page={page}&pageSize={pageSize}";
         if (!string.IsNullOrEmpty(search)) query += $"&search={Uri.EscapeDataString(search)}";
-        // The "O" format carries the local UTC offset (+00:00 on UTC hosts —
-        // Azure Container Apps, CI runners). A raw '+' in a query string decodes
-        // to a SPACE server-side, so model binding 400s and Sales History shows
-        // its load-error state only on UTC machines (bug-sales-history-400-under-
-        // utc-hosts-unescaped-in-date-query). Escape the whole serialized value.
+
+
+
+
+
         if (fromDate.HasValue) query += $"&fromDate={Uri.EscapeDataString(fromDate.Value.ToString("O"))}";
         if (toDate.HasValue) query += $"&toDate={Uri.EscapeDataString(toDate.Value.ToString("O"))}";
         var key = QueryKeys.Sales(new { page, pageSize, search, fromDate, toDate, storeId = CurrentStoreId });

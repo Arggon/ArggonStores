@@ -144,7 +144,7 @@ public class StoreAccessEvaluatorTests
     [Fact]
     public void T_eval_8_PastDue_InsideReadOnlyFromDay_Full()
     {
-        // Option B (#1032): full until day 15; day 10 is soft messaging only.
+
         var start = Utc(2026, 1, 1);
         var view = StoreSubscriptionView.FromRaw(
             SubscriptionStatus.PastDue,
@@ -174,7 +174,7 @@ public class StoreAccessEvaluatorTests
     [Fact]
     public void T_eval_10_PastDue_AtOrAfterSuspendFromDay_BillingSupportExportOnly()
     {
-        // design-972 / PD3: soft-enforce Suspended caps if gap job lags past day 30.
+
         var start = Utc(2026, 1, 1);
         var view = StoreSubscriptionView.FromRaw(
             SubscriptionStatus.PastDue,

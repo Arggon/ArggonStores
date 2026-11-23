@@ -5,12 +5,12 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Services;
 
-/// <summary>
-/// #973 Slice 4 BackgroundService (not Hangfire). Gated by
-/// <see cref="BillingOptions.SubscriptionsEnabled"/>. ADR-0008-ready: platform sweep pages
-/// StoreIds under keyset OrderBy(StoreId); per-store work runs under <c>RunAs(storeId)</c>
-/// (mirrors <see cref="MercadoPagoOAuthTokenRefreshService"/>).
-/// </summary>
+
+
+
+
+
+
 public sealed class TrialLifecycleGapService : BackgroundService
 {
     public const string PlatformSweepReason = "trial-lifecycle-gap-sweep";
@@ -63,7 +63,7 @@ public sealed class TrialLifecycleGapService : BackgroundService
         }
     }
 
-    /// <summary>One sweep cycle (also used by tests). Keyset-pages candidate StoreIds.</summary>
+
     internal async Task SweepAsync(CancellationToken stoppingToken)
     {
         try

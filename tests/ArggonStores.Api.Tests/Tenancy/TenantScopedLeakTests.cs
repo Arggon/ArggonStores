@@ -9,10 +9,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Tenancy;
 
-/// <summary>
-/// Security P3 on #1038: runtime cross-store leak checks with store A set explicitly
-/// (not the platform / TestingDefault). Store B rows must stay invisible.
-/// </summary>
+
+
+
+
 public class TenantScopedLeakTests : IClassFixture<PostgreSqlDatabaseFixture<TenantScopedLeakTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa10");
@@ -238,8 +238,8 @@ public class TenantScopedLeakTests : IClassFixture<PostgreSqlDatabaseFixture<Ten
         ctx.OrderAttentionHistory.Add(OrderAttentionHistory.Raised(
             orderB, OrderAttentionReason.InMediation, "leak-pay-b", now));
 
-        // MerchantAgreementDocuments survive ResetDatabaseAsync (migration seed).
-        // Reuse the draft-744 Terms es-AR snapshot instead of inserting a duplicate.
+
+
         const string docVersion = "2026-10-28-draft-744";
         const string docSha = "4568fbe09bc31f906fbbdad6cf374acf9e4dc29a21895565051610d5ddfc943e";
         const string docLocale = "es-AR";
