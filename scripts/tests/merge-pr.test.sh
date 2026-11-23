@@ -85,7 +85,7 @@ TOTAL=0
 PASSED=0
 FAILED_CASES=()
 
-mk_case() { 
+mk_case() {
   local name="$1" pr_json="$2" stdout="$3" rc="$4" stderr="$5"
   CASE_DIR="$TMPROOT/cases/$name"
   mkdir -p "$CASE_DIR"
@@ -95,7 +95,7 @@ mk_case() {
   printf '%s' "$stderr" >"$CASE_DIR/checks.stderr"
 }
 
-run() { 
+run() {
   local name="$1" expect="$2"
   shift 2
   TOTAL=$((TOTAL + 1))
@@ -177,16 +177,16 @@ mk_case azp-skipped-harness-on-script "$(pr_open_script)" "$AZP_SKIP_HARNESS" 0 
 mk_case azp-green-harness-on-script "$(pr_open_script)" "$AZP_PASS_HARNESS" 0 ""
 run azp-green-web 0 --check-only
 run azp-red-css-staged 2 --check-only
-run azp-skipped-harness-on-script 2 --check-only 
+run azp-skipped-harness-on-script 2 --check-only
 run azp-green-harness-on-script 0 --check-only
 
 
 mk_case no-checks-tracker "$(pr_open_tracker)" "" 1 "no checks reported on the 'chore/y' branch"
 mk_case no-checks-web "$(pr_open_web)" "" 1 "no checks reported on the 'feat/x' branch"
 mk_case no-checks-script "$(pr_open_script)" "" 1 "no checks reported on the 'feat/g' branch"
-run no-checks-tracker 0 --check-only 
-run no-checks-web 2 --check-only     
-run no-checks-script 2 --check-only  
+run no-checks-tracker 0 --check-only
+run no-checks-web 2 --check-only
+run no-checks-script 2 --check-only
 
 
 
@@ -195,11 +195,11 @@ mk_case red-harness-on-script "$(pr_open_script)" "$HARNESS_FAIL" 0 ""
 mk_case pending-harness-on-script "$(pr_open_script)" "$HARNESS_PENDING" 0 ""
 mk_case green-script-change "$(pr_open_script)" "$HARNESS_PASS_ALL" 0 ""
 mk_case script-unchanged-no-harness "$(pr_open_tracker)" "$NO_CSS" 0 ""
-run harness-never-ran-on-script 2 --check-only 
+run harness-never-ran-on-script 2 --check-only
 run red-harness-on-script 2 --check-only
 run pending-harness-on-script 2 --check-only
 run green-script-change 0 --check-only
-run script-unchanged-no-harness 0 --check-only 
+run script-unchanged-no-harness 0 --check-only
 
 
 mk_case read-500-tracker "$(pr_open_tracker)" "" 1 "HTTP 500: Internal Server Error (https://api.github.com/graphql)"
@@ -211,13 +211,13 @@ run read-500-tracker 3 --check-only
 run read-401-tracker 3 --check-only
 run read-garbage-web 3 --check-only
 run read-empty-web 3 --check-only
-run read-500-tracker 3 
+run read-500-tracker 3
 run read-401-tracker 3
 
 
 run green-web 0
 run green-web 0 --method squash --delete-branch
-run green-script-change 0 
+run green-script-change 0
 
 
 

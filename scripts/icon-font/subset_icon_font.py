@@ -99,8 +99,8 @@ def main():
 
     chars = sorted(set("".join(wanted)))
     opts = subset.Options()
-    opts.layout_features = ["*"]       
-    opts.name_IDs = ["*"]              
+    opts.layout_features = ["*"]
+    opts.name_IDs = ["*"]
     opts.notdef_outline = True
     opts.hinting = False
     opts.desubroutinize = True
@@ -110,7 +110,7 @@ def main():
 
     font = instancer.instantiateVariableFont(font, PINNED_AXES)
     font.flavor = "woff2"
-    font.recalcTimestamp = False      
+    font.recalcTimestamp = False
     buf = io.BytesIO()
     font.save(buf)
     OUT.write_bytes(buf.getvalue())
@@ -131,7 +131,7 @@ def main():
 
 
     for f in (CSS_SRC, INDEX):
-        raw = f.read_bytes()   
+        raw = f.read_bytes()
         f.write_bytes(re.sub(rb"fonts/material-symbols-outlined\.woff2(\?v=[0-9a-f]+)?",
                              f"fonts/material-symbols-outlined.woff2?v={font_sha[:8]}".encode(), raw))
 

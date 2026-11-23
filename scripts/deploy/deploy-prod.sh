@@ -758,7 +758,7 @@ if [ -n "$API_CUSTOM_DOMAIN_VALUE" ]; then
 fi
 
 [ "$API_ROLLOUT" = 0 ] || trap - EXIT
-retire_prev() { 
+retire_prev() {
   scripts/deploy/api-revision-rollout.sh retire "$API_PREV_REVISION" "$API_NEW_REVISION" \
     || ROLLOUT_INCOMPLETE="${ROLLOUT_INCOMPLETE:+$ROLLOUT_INCOMPLETE; }previous revision $API_PREV_REVISION not retired"
 }

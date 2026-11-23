@@ -24,7 +24,7 @@
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '60s';
 SET LOCAL lock_timeout = '2s';
-SET LOCAL search_path = pg_catalog, public, pg_temp;  
+SET LOCAL search_path = pg_catalog, public, pg_temp;
 SHOW search_path;
 DO $rp$
 DECLARE

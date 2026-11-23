@@ -65,7 +65,7 @@ run() { : > "$T/log"; : > "$T/hdr"; rm -f "$T/state"; local input="$1"; shift
   (cd "$ROOT" && printf '%s' "$input" | env -i PATH="/usr/bin:/bin" LOG="$T/log" T_STATE="$T/state" T_HDR="$T/hdr" \
     AZ="$T/bin/az" CURL="$T/bin/curl" SLEEP="$T/bin/sleep" AZURE_RESOURCE_GROUP=rg "$@" scripts/deploy/post-deploy-smoke.sh $ARGS) >"$T/stdout" 2>&1
   local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
-check() { 
+check() {
   local name="$1" want="$2"; shift 2; local rc; rc="$(run "${IN:-}" "$@")"; local good=1
   [ "$rc" = "$want" ] || good=0
   [ -z "${MUST:-}" ] || grep -qE -- "$MUST" "$T/out" || good=0

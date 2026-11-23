@@ -42,7 +42,7 @@ function mapChar(ch) {
 
   const base = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (base && base !== ch) return Array.from(base, mapChar).join('');
-  return '?'; 
+  return '?';
 }
 
 const graphemeSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
@@ -79,7 +79,7 @@ function graphemes(text) {
 export function toPrintable(text) {
   let out = '';
   for (const g of graphemes(String(text).normalize('NFC'))) {
-    if (/^[\x00-\x7F]+$/.test(g)) { out += g; continue; } 
+    if (/^[\x00-\x7F]+$/.test(g)) { out += g; continue; }
     const cps = Array.from(g);
     if (cps.length === 1) { out += mapChar(g); continue; }
 
@@ -152,7 +152,7 @@ function buildBarcode(code) {
   const buf = new Uint8Array(4 + data.length);
   buf[0] = GS;
   buf[1] = 0x6B;
-  buf[2] = 0x49; 
+  buf[2] = 0x49;
   buf[3] = data.length;
   buf.set(data, 4);
   return buf;

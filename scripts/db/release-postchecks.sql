@@ -38,7 +38,7 @@
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '60s';
 SET LOCAL lock_timeout = '2s';
-SET LOCAL search_path = pg_catalog, public, pg_temp;  
+SET LOCAL search_path = pg_catalog, public, pg_temp;
 SHOW search_path;
 DO $rp$
 DECLARE
@@ -46,17 +46,17 @@ DECLARE
   migrator text := current_setting('rp.migrator');
   api text := current_setting('rp.api');
   expected text; last_mig text; fails text[] := '{}'; n bigint; r record;
-  v_edge text; v_set_edge text; v_exec_search_path text; v_app_member text := ''; v_exec_problems text[]; v_msg text;  
+  v_edge text; v_set_edge text; v_exec_search_path text; v_app_member text := ''; v_exec_problems text[]; v_msg text;
   v_admin text := current_setting('rp.admin_set_role'); v_admin_matched text[]; v_api_blocked text[];
 
 
 
     c_dayc_expiry CONSTANT date := DATE '2026-11-26';
   v_db_scripts text := current_setting('rp.db_scripts_login'); v_expiry date; v_today date; v_m57 boolean; v_optb boolean;
-  v_optb_problems text[]; v_optb_lines text[]; v_optb_line text;  
+  v_optb_problems text[]; v_optb_lines text[]; v_optb_line text;
     c_optb_api_login CONSTANT name := 'api_identity-zte5gyclyjcfe';
     c_optb_db_scripts_login CONSTANT name := 'db_scripts_identity-zte5gyclyjcfe';
-  v_optb_keys text[]; v_p07_deferred text[] := '{}'; v_p07_msgs text[] := '{}'; v_test_mode boolean; v_sim boolean; v_i int; v_line text;  
+  v_optb_keys text[]; v_p07_deferred text[] := '{}'; v_p07_msgs text[] := '{}'; v_test_mode boolean; v_sim boolean; v_i int; v_line text;
 BEGIN
   IF phase NOT IN ('dayA','dayB') THEN RAISE EXCEPTION 'phase must be dayA or dayB'; END IF;
 

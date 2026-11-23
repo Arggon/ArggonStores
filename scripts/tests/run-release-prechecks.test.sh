@@ -39,7 +39,7 @@ D3_PASS=$'d3-owner-checks: strict 0\nNOTICE:  D01 tables | PASS | 0 non-migrator
 PP='psql:/tmp/release-prechecks.Ab12Cd/release-postchecks.sql:562: '
 WARN_LINE='WARNING:  strict DEFINER EXECUTE: option B exception requires M57 in __EFMigrationsHistory (absent); inert, azure_pg_admin lines FAIL'
 SP_TABLE=$'BEGIN\nSET\nSET\nSET\n         search_path         \n-----------------------------\n pg_catalog, public, pg_temp\n(1 row)\n'
-post_fixture() { 
+post_fixture() {
   printf '%s' "$SP_TABLE"
   printf '%s\n' "${PP}NOTICE:  INFO P00 phase=dayA user=github-actions-arggonstores now_utc=2026-11-10 22:52:43Z" \
     "${PP}NOTICE:  PASS P01 head=20261024180000_AddAppDbRole rows=45 (expected rows: dayA 45, dayB 107 if prod history == master)" \
@@ -736,10 +736,10 @@ grep -n 'nogo_c ' "$ROOT/scripts/deploy/run-release-prechecks.sh" | grep -v 'nog
 tcalls() {
 # T-CALLS (PR-2 body, corrects #1312's stale body counts): exact psql call sequence per phase.
 { calls_for dayA "PSQL_OUT=$DAYA_OUT"; calls_for dayB "PSQL_OUT=$PASS_OUT"; calls_for dayA-post; calls_for "${DBP[@]#RELEASE_PRECHECKS_PHASE=}"; WARGS=(--validate-stage dayB-preW3); calls_for "${DBV[@]#RELEASE_PRECHECKS_PHASE=}"; WARGS=(); } > "$T/calls"
-exp_calls='dayA=4: GUARD release-prechecks.sql SHOW d3-owner-checks.sql 
-dayB=4: GUARD release-prechecks.sql SHOW d3-owner-checks.sql 
-dayA-post=5: GUARD release-postchecks.sql grant-assertions.sql SHOW d3-owner-checks.sql 
-dayB-post=15: GUARD SHOW GUARD grant-assertions.sql SHOW GUARD check-app-role@3e4ad07a-strict-followup.sql SHOW GUARD release-postchecks.sql GUARD validate-prechecks.sql SHOW GUARD d3-owner-checks.sql 
+exp_calls='dayA=4: GUARD release-prechecks.sql SHOW d3-owner-checks.sql
+dayB=4: GUARD release-prechecks.sql SHOW d3-owner-checks.sql
+dayA-post=5: GUARD release-postchecks.sql grant-assertions.sql SHOW d3-owner-checks.sql
+dayB-post=15: GUARD SHOW GUARD grant-assertions.sql SHOW GUARD check-app-role@3e4ad07a-strict-followup.sql SHOW GUARD release-postchecks.sql GUARD validate-prechecks.sql SHOW GUARD d3-owner-checks.sql
 dayB-validate=8: GUARD rd8-catalog-preview.sql HEAD GUARD validate-prechecks.sql SHOW GUARD d3-owner-checks.sql '
 [ "$(cat "$T/calls")" = "$exp_calls" ] && ok "T-CALLS: exact psql call count and order per phase (dayA 4, dayB 4, dayA-post 5, dayB-post 15, dayB-validate 8)" || ko "T-CALLS: $(tr '\n' '|' < "$T/calls")"
 

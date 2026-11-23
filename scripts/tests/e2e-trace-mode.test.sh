@@ -9,7 +9,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 pass=0; fail=0
-check() { 
+check() {
   if [ "$2" = "$3" ]; then pass=$((pass + 1)); echo "ok   $1"
   else fail=$((fail + 1)); echo "FAIL $1: want '$2', got '$3'"; fi
 }

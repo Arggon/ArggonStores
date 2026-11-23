@@ -86,7 +86,7 @@ document.addEventListener('pointerleave', pointerLost, { passive: true });
 document.documentElement.addEventListener('mouseout', (e) => { if (!e.relatedTarget) pointerLost(); });
 window.addEventListener('blur', pointerLost);
 
-export function setLastPointer(x, y) { lastPointer = { x, y }; pointerGone = false; } 
+export function setLastPointer(x, y) { lastPointer = { x, y }; pointerGone = false; }
 
 
 export function isHeld(el) {

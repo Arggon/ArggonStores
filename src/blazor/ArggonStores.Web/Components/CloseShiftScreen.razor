@@ -303,7 +303,7 @@
             _dialogInterop ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
             if (_disposed)
             {
-                return; 
+                return;
             }
             await _dialogInterop.InvokeVoidAsync("activateDialog", _surfaceRef);
             _dialogActivated = true;

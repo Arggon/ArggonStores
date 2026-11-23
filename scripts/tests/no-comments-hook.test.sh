@@ -40,6 +40,14 @@ if python3 no-comments.py >/dev/null 2>&1; then
 fi
 git reset -q HEAD -- bad.sh
 
+cat > good-pipe.sh <<'EOF'
+#!/usr/bin/env bash
+echo 'a|##vso[x]'
+EOF
+git add good-pipe.sh
+python3 no-comments.py >/dev/null 2>&1 || { echo "FAIL: pipe in quoted string rejected" >&2; exit 1; }
+git reset -q HEAD -- good-pipe.sh
+
 cat > good.css <<'EOF'
 /*! tailwindcss v4.3.3 | MIT License | https://tailwindcss.com */
 a{color:red}

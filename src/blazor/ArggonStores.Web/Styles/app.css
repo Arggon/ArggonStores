@@ -559,8 +559,8 @@ h1, h2, h3, .font-headline {
 }
 
 
-.rounded-card { border-radius: 1.75rem; }   
-.rounded-hero { border-radius: 2rem; }      
+.rounded-card { border-radius: 1.75rem; }
+.rounded-hero { border-radius: 2rem; }
 
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);

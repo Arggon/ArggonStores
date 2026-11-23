@@ -21,7 +21,7 @@ SET LOCAL TimeZone = 'UTC';
 SET LOCAL DateStyle = 'ISO, YMD';
 SET LOCAL IntervalStyle = 'postgres';
 SET LOCAL extra_float_digits = 0;
-SELECT current_setting('server_version') AS server_version, inet_server_addr() AS server, now() AS run_at, current_setting('TimeZone') AS timezone, current_setting('DateStyle') AS datestyle;  
+SELECT current_setting('server_version') AS server_version, inet_server_addr() AS server, now() AS run_at, current_setting('TimeZone') AS timezone, current_setting('DateStyle') AS datestyle;
 
 SELECT count(*) AS migrations, max("MigrationId") AS last_migration FROM "__EFMigrationsHistory";
 

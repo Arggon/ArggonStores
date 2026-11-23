@@ -90,7 +90,7 @@ async function launchChromium() {
     return chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH });
   }
   try {
-    return await chromium.launch({ headless: true }); 
+    return await chromium.launch({ headless: true });
   } catch (err) {
 
     const cache = path.join(os.homedir(), ".cache/ms-playwright");

@@ -91,7 +91,7 @@
             interop ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
             if (disposed)
             {
-                return; 
+                return;
             }
             dotNetRef ??= DotNetObjectReference.Create(this);
             await interop.InvokeVoidAsync("activateDialog", panelRef, dotNetRef);

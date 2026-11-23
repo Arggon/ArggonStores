@@ -17,7 +17,7 @@ start = max(i for i in range(end) if lines[i] == "        - bash: |")
 print("\n".join(l[12:] for l in lines[start + 1:end]).replace("$(Build.Reason)", "${BUILD_REASON}"))
 PY
 pass=0; fail=0
-check() { 
+check() {
   local name="$1" out="$2" rc="$3" erc="$4"; shift 4; local ok=1
   [ "$rc" = "$erc" ] || ok=0
   for pat in "$@"; do
@@ -26,7 +26,7 @@ check() {
   done
   if [ "$ok" = 1 ]; then pass=$((pass+1)); echo "PASS $name"; else fail=$((fail+1)); echo "FAIL $name (rc=$rc)"; echo "$out" | sed 's/^/    /'; fi
 }
-mkrepo() { 
+mkrepo() {
   mkdir -p "$1/scripts/ci"; git -C "$1" init -q -b dev
   git -C "$1" -c user.name=t -c user.email=t@t commit -q --allow-empty -m base
   printf '#!/usr/bin/env bash\n%s\n' "$2" > "$1/scripts/ci/classify-changes.sh"; chmod +x "$1/scripts/ci/classify-changes.sh"
