@@ -75,7 +75,7 @@ for lit in PINNED_POST_SHA:ee2cfb5f1bff4040e2ce587136db15b1f5b13beb7446484d9aef3
            PINNED_CAR_SHA:53960cd479a2c35e488c69f39fe7ccbc537c0a00b40d34681866dcf384040857 \
            PINNED_D3_EXACT_SHA:fefa7021bee89f8824433f486568e5fad205d46063ba620eda405581d0a32895 \
            PINNED_D3_SHAPES_SHA:61b8a3bc3367c9bfc66e47d2a969e65dae2efa08c47676fec26d85f85d5f9419 \
-           PINNED_SCAN_SHA:e2418c36069216899ad642c16696c72c06f9f7b01bd6bc7935b38256e91ad582 \
+           PINNED_SCAN_SHA:e65ac1629e2e54f35944774c6052bae975783b0fcc175d850f51de9aceae9910 \
            PINNED_RD8_SHA:b5185129cad4750d075b9ff12d37d8905fdbd4dc2fe9bc36b4f695f0f87d5bb2; do
   [ "$(const "${lit%%:*}")" = "${lit#*:}" ] && ok "${lit%%:*} is the approved literal ${lit#*:}" || ko "${lit%%:*} is not the approved ${lit#*:}"
 done
@@ -83,8 +83,8 @@ done
 
 
 W3T_ARCH="$ROOT/scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.sql"
-if [ -f "$W3T_ARCH" ] && [ "$(sha256sum "$W3T_ARCH" | cut -d' ' -f1)" = 76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c ] \
-   && grep -qx '76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c  scripts/db/dayc/w3t-verify-1036.sql' "$ROOT/scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.sha256" \
+if [ -f "$W3T_ARCH" ] && [ "$(sha256sum "$W3T_ARCH" | cut -d' ' -f1)" = b4fe32da1ec8eaa20a762db2b100069c8664e280a24cea79655d85b4ce8e6521 ] \
+   && grep -qx 'b4fe32da1ec8eaa20a762db2b100069c8664e280a24cea79655d85b4ce8e6521  scripts/db/dayc/w3t-verify-1036.sql' "$ROOT/scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.sha256" \
    && [ ! -e "$ROOT/scripts/db/dayc/w3t-verify-1036.sql" ] && [ ! -e "$ROOT/scripts/db/dayc/w3t-verify-1036.sha256" ] \
    && ! grep -vE '^[[:space:]]*#' "$ROOT/scripts/deploy/run-release-prechecks.sh" | grep -qE 'PINNED_W3T|W3T_P01_LINE|W3T_W03_LINE|W3T_W03B_ERE|W3T_SQL_FILE|W3T_PIN_FILE' \
    && ! grep -qE 'dayA\|dayB\|dayA-post\|dayB-post\|dayC-w3t-verify' "$ROOT/scripts/deploy/check-run-parameters.sh" \

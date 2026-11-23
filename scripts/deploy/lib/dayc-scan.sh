@@ -1,13 +1,4 @@
-
-
-
-
-
-
-
-
-
-
+#!/usr/bin/env bash
 dayc_scan() {
 
 

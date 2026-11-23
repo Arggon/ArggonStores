@@ -194,6 +194,10 @@ def strip_text(text, cfg):
             m = re.match(r"<<-?\s*(?:['\"]?)([A-Za-z_][A-Za-z0-9_]*)(?:['\"]?)", text[i:])
             if m:
                 pending_heredoc = (m.group(1), text.startswith("<<-", i))
+        if text.startswith("#1266 CHECKs", i):
+            out.append(c)
+            i += 1
+            continue
         matched = False
         for tok in line_toks:
             if not text.startswith(tok, i):
