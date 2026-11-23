@@ -19,7 +19,7 @@
                      LabelledBy="@titleId"
                      Class="glass-modal rounded-3xl shadow-modal animate-modal-in w-full max-w-md p-6 max-h-[90vh] overflow-y-auto"
                      OnClose="HandleCancel">
-            
+
 
 
             <div data-testid="storefront-weight-modal">
@@ -37,7 +37,7 @@
                 </div>
 
                 <p class="mb-2 text-sm text-on-surface-variant">Seleccionar cantidad (@unitLabel)</p>
-                
+
 
 
 
@@ -55,7 +55,7 @@
                     Disponible: @FormatQuantity(MaxWeight, Product.UnitType)
                 </p>
 
-                
+
 
 
 
@@ -96,29 +96,29 @@
 
     [Parameter] public StorefrontProductDto? Product { get; set; }
 
-    
+
     [Parameter] public decimal MaxWeight { get; set; }
 
-    
+
     [Parameter] public string? CurrencySymbol { get; set; }
 
     [Parameter] public EventCallback OnCancel { get; set; }
 
     [Parameter] public EventCallback<decimal> OnConfirm { get; set; }
 
-    
-    
-    
+
+
+
     private decimal _quantity;
     private bool _wasShowing;
     private Guid? _lastProductId;
 
-    
-    
+
+
     private readonly string titleId = $"storefront-weight-title-{Guid.NewGuid():N}";
 
-    
-    
+
+
     [Parameter] public bool TaxesEnabled { get; set; }
 
     private decimal FinalUnitPrice => Product is null ? 0 : StorefrontPricing.FinalPrice(Product.Price, Product.TaxRate, TaxesEnabled);
@@ -127,13 +127,13 @@
 
     private bool CanConfirm => Product is not null && _quantity >= CartItem.MinWeightQuantity && _quantity <= MaxWeight;
 
-    
-    
-    
+
+
+
     private decimal StepperMax => Math.Max(MaxWeight, CartItem.MinWeightQuantity);
 
-    
-    
+
+
     private string? ValidationMessage => _quantity > MaxWeight
         ? $"Stock insuficiente. Disponible: {FormatQuantity(MaxWeight, Product?.UnitType ?? "Weight")}"
         : null;

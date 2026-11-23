@@ -16,13 +16,13 @@ window.scrollReveal = {
         });
     },
 
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
     toCartAside(id) {
         const el = document.getElementById(id);
         if (!el) return;

@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261007194328_AddEcommerceOrderPaymentMethod")]
     partial class AddEcommerceOrderPaymentMethod
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

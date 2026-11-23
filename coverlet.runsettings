@@ -6,7 +6,7 @@
         <Configuration>
           <Format>cobertura</Format>
           <Include>[ArggonStores.Domain]*,[ArggonStores.Application]*</Include>
-          
+
 
           <SingleHit>true</SingleHit>
         </Configuration>

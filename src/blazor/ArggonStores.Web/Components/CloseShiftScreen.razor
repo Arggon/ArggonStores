@@ -22,7 +22,7 @@
 
 @if (isVisible)
 {
-    
+
 
 
 
@@ -177,20 +177,20 @@
     private ElementReference declaredBalanceInputRef;
     private readonly PendingFocus focusDeclaredBalance = new();
 
-    
-    
+
+
     private readonly string titleId = $"close-shift-title-{Guid.NewGuid():N}";
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
+
+
+
     private ElementReference _surfaceRef;
     private IJSObjectReference? _dialogInterop;
     private bool _dialogActivated;
@@ -198,11 +198,11 @@
 
     protected override async Task OnInitializedAsync()
     {
-        
-        
-        
-        
-        
+
+
+
+
+
         _escapeHandle = await KeyboardShortcutService.RegisterAsync(
             new KeyBinding("Escape"),
             _ =>
@@ -224,7 +224,7 @@
         }
         catch
         {
-            
+
         }
     }
 
@@ -242,8 +242,8 @@
     {
         isVisible = true;
         declaredBalance = 0;
-        
-        
+
+
         declaredBalanceInput = Formatting.FormatNumberInput(0m);
         declaredBalanceError = null;
         isLoading = true;
@@ -283,9 +283,9 @@
         await focusDeclaredBalance.RunAsync(declaredBalanceInputRef);
     }
 
-    
-    
-    
+
+
+
     private async Task SyncDialogSemanticsAsync()
     {
         if (_disposed)
@@ -320,7 +320,7 @@
 
     private void HandleKeyDown(KeyboardEventArgs e)
     {
-        
+
         if (e.Key == "Enter" && !isLoading && currentShift != null)
         {
             _ = Submit();
@@ -337,13 +337,13 @@
         {
             try
             {
-                
-                
+
+
                 await _dialogInterop.InvokeVoidAsync("deactivateDialog", _surfaceRef);
             }
             catch (JSDisconnectedException)
             {
-                
+
             }
             _dialogActivated = false;
         }
@@ -355,7 +355,7 @@
             }
             catch (JSDisconnectedException)
             {
-                
+
             }
             _dialogInterop = null;
         }
@@ -380,8 +380,8 @@
         declaredBalanceInput = e.Value?.ToString() ?? "";
         declaredBalanceError = null;
 
-        
-        
+
+
         if (Formatting.TryParseNumberInput(declaredBalanceInput, out var parsed))
         {
             declaredBalance = parsed;

@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261104181000_HardenConstanciaAndPurgeDefinerOwnership1196")]
     partial class HardenConstanciaAndPurgeDefinerOwnership1196
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

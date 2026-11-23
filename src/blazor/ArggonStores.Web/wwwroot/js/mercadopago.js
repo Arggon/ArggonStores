@@ -12,8 +12,8 @@
 (function (global) {
   'use strict';
 
-  
-  
+
+
   var PINNED_SDK_URL = 'https://sdk.mercadopago.com/js/v2';
 
   var mp = {
@@ -24,12 +24,12 @@
     pinnedSdkUrl: PINNED_SDK_URL
   };
 
-  
-  
-  
-  
-  
-  
+
+
+
+
+
+
   mp.setCallbacks = function(dotNetRef, onReadyMethod, onSubmitMethod, onErrorMethod, onBinChangeMethod) {
     mp.dotNetRef = dotNetRef;
     mp.callbacks = {
@@ -40,7 +40,7 @@
     };
   };
 
-  
+
   mp.loadSdk = function () {
     return new Promise(function (resolve, reject) {
       if (window.MercadoPago) {
@@ -51,9 +51,9 @@
 
       var script = document.createElement('script');
       script.src = PINNED_SDK_URL;
-      
-      
-      
+
+
+
       script.onload = function () {
         mp.sdkLoaded = true;
         resolve();
@@ -65,9 +65,9 @@
     });
   };
 
-  
-  
-  
+
+
+
   mp.init = async function (containerId, publicKey, amount, maxInstallments, payerEmail) {
     try {
       await mp.loadSdk();
@@ -133,7 +133,7 @@
     }
   };
 
-  
+
   mp.resolveSubmit = function(success) {
     if (mp._submitResolve) {
       mp._submitResolve(success);
@@ -141,7 +141,7 @@
     }
   };
 
-  
+
   mp.updateAmount = function(newAmount) {
     if (mp.brickController && mp.brickController.update) {
       mp.brickController.update({ amount: newAmount });
@@ -150,7 +150,7 @@
     return { success: false, error: 'Brick not ready' };
   };
 
-  
+
   mp.unmount = function() {
     if (mp.brickController && mp.brickController.unmount) {
       mp.brickController.unmount();

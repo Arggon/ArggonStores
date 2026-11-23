@@ -75,7 +75,7 @@ public class ButtonTest : BunitContext
             new Dictionary<string, object> { ["OnMouseOver"] = "evil()" }));
         Assert.Contains("OnMouseOver", pascal.Message);
 #else
-        
+
         var cut = RenderButton(new Dictionary<string, object>
         {
             ["ONCLICK"] = "evil()",

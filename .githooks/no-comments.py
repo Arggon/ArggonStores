@@ -10,8 +10,8 @@ HELPERS = {
     "dash": dict(line=("--",), block=(("/*", "*/"),), strings=("'", '"', "`"), dollar=True),
     "xml": dict(line=(), block=(("<!--", "-->"),), strings=('"', "'")),
     "razor": dict(line=("//",), block=(("/*", "*/"), ("@*", "*@"), ("<!--", "-->")), strings=('"', "'", "`"), regex=True),
-    "shell": dict(line=("#",), block=(), strings=('"', "'"), hash_rule=True, shebang=True, heredoc=True),
-    "css": dict(line=(), block=(("/*", "*/"),), strings=('"', "'")),
+    "shell": dict(line=("#",), block=(), strings=('"', "'"), hash_rule=True, shebang=True, heredoc=True, hash_separators=True),
+    "css": dict(line=(), block=(("/*", "*/"),), strings=('"', "'"), legal_banners=True),
     "py": dict(line=("#",), block=(), strings=('"', "'"), hash_rule=True, triple=True, shebang=True),
     "ps": dict(line=("#",), block=(("<#", "#>"),), strings=('"', "'"), hash_rule=True),
     "jsonc": dict(line=("//",), block=(("/*", "*/"),), strings=('"',)),
@@ -122,6 +122,18 @@ def strip_text(text, cfg):
                 in_regex = False
             i += 1
             continue
+        if text.startswith(("# arggon:generated template=", "<!-- arggon:generated template="), i):
+            j = text.find("\n", i)
+            j = n if j < 0 else j + 1
+            out.append(text[i:j])
+            i = j
+            continue
+        if cfg.get("legal_banners") and text.startswith("/*!", i):
+            j = text.find("*/", i + 3)
+            j = n - 2 if j < 0 else j
+            out.append(text[i:j + 2])
+            i = j + 2
+            continue
         if cfg.get("shebang") and i == 0 and text.startswith("#!"):
             j = text.find("\n")
             j = n if j < 0 else j + 1
@@ -137,7 +149,8 @@ def strip_text(text, cfg):
             if not text.startswith(tok, i):
                 continue
             if cfg.get("hash_rule") and i > 0 and not text[i - 1].isspace():
-                continue
+                if not (cfg.get("hash_separators") and text[i - 1] in ";&"):
+                    continue
             if tok == "#" and cfg.get("hash_rule") and i > 0 and text[i - 1] in "{$(`:":
                 continue
             j = text.find("\n", i)

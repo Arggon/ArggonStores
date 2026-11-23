@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261028020000_AddProviderPaymentIdUniqueIndex")]
     partial class AddProviderPaymentIdUniqueIndex
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

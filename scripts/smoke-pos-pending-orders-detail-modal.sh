@@ -60,8 +60,8 @@ teardown() {
   if [[ -n "$PG_NAME" ]]; then
     docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
   fi
-  
-  
+
+
   if [[ $status -eq 0 ]]; then
     rm -rf "$LOG_DIR"
   else

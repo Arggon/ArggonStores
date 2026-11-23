@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261104010000_AddStoreSubscriptionBandDowngrade973Pd5")]
     partial class AddStoreSubscriptionBandDowngrade973Pd5
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

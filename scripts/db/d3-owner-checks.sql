@@ -79,7 +79,7 @@ BEGIN
     RAISE EXCEPTION 'migrator role % does not exist', mig;
   END IF;
 
-  
+
   FOR i IN 1..5 LOOP
     SELECT count(*), string_agg(c.relname||'('||pg_get_userbyid(c.relowner)||')', ', ' ORDER BY c.relname)
       INTO v_cnt, v_txt FROM pg_class c
@@ -91,8 +91,8 @@ BEGIN
       SELECT count(*), string_agg(p.oid::regprocedure||'('||pg_get_userbyid(p.proowner)||')', ', ') INTO v_cnt, v_txt
         FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND pg_get_userbyid(p.proowner) <> mig
          AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e')
-         
-         
+
+
          AND (p.prosecdef OR NOT EXISTS (SELECT 1 FROM pg_depend d JOIN pg_range r ON d.refobjid IN (r.rngtypid, r.rngmultitypid)
                           WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.refclassid='pg_type'::regclass AND d.deptype='i'));
     ELSIF i = 5 THEN
@@ -105,13 +105,13 @@ BEGIN
       CASE WHEN v_cnt=0 THEN 'PASS' ELSE 'FAIL' END, coalesce(left(v_txt,400), 'all owned by '||mig), '0 not owned by migrator']];
   END LOOP;
 
-  
+
   SELECT pg_get_userbyid(relowner) INTO v_txt FROM pg_class WHERE oid = to_regclass('public."__EFMigrationsHistory"');
   res := res || ARRAY[['D06 __EFMigrationsHistory owner', CASE WHEN v_txt=mig THEN 'PASS' ELSE 'FAIL' END, coalesce(v_txt,'missing'), mig]];
 
-  
-  
-  
+
+
+
   SELECT pg_get_userbyid(nspowner) INTO schema_owner FROM pg_namespace WHERE nspname='public';
   SELECT pg_get_userbyid(datdba) INTO db_owner FROM pg_database WHERE datname=current_database();
   v_bool := has_schema_privilege(mig,'public','USAGE') AND has_schema_privilege(mig,'public','CREATE')
@@ -124,22 +124,22 @@ BEGIN
       ||', api CREATE='||coalesce((SELECT has_schema_privilege(r.oid,'public','CREATE')::text FROM pg_roles r WHERE r.rolname=api),'n/a'),
     'migrator CREATE=true; no CREATE for PUBLIC/arggon_app']];
 
-  
+
   SELECT rolcreaterole OR rolsuper INTO v_bool FROM pg_roles WHERE rolname=mig;
   SELECT count(*) INTO v_cnt FROM pg_roles WHERE rolname='arggon_app';
   res := res || ARRAY[['D08 migrator CREATEROLE or arggon_app exists', CASE WHEN v_bool OR v_cnt=1 THEN 'PASS' ELSE 'FAIL' END,
     'createrole='||v_bool||', arggon_app exists='||(v_cnt=1), 'either true']];
 
-  
+
   res := res || ARRAY[['D09 migrator CREATE on public', CASE WHEN has_schema_privilege(mig,'public','CREATE') THEN 'PASS' ELSE 'FAIL' END,
     has_schema_privilege(mig,'public','CREATE')::text, 'true']];
 
-  
+
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=api) THEN
     res := res || ARRAY[['D10 api login exists', 'FAIL', api||' not found', 'the API role name as it appears in pg_roles']];
   ELSE
     res := res || ARRAY[['D10 api login is not the migrator', CASE WHEN api<>mig THEN 'PASS' ELSE 'FAIL' END, api, '<> '||mig]];
-    
+
     SELECT count(*), string_agg(DISTINCT owner, ', ') INTO v_cnt, v_txt FROM (
       SELECT pg_get_userbyid(relowner) owner FROM pg_class WHERE relnamespace='public'::regnamespace
       UNION ALL SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE pronamespace='public'::regnamespace
@@ -147,10 +147,10 @@ BEGIN
      WHERE pg_has_role(api, owner, 'MEMBER');
     res := res || ARRAY[['D11 api login owns no object in public (incl. via any membership)', CASE WHEN v_cnt=0 THEN 'PASS' ELSE 'FAIL' END,
       coalesce('inherits/owns via: '||v_txt, 'none'), '0']];
-    
-    
-    
-    
+
+
+
+
     WITH RECURSIVE reach(r) AS (
         SELECT oid FROM pg_roles WHERE rolname=api
         UNION SELECT am.roleid FROM pg_auth_members am JOIN reach ON am.member=reach.r
@@ -167,9 +167,9 @@ BEGIN
       'none (only-via-azure_pg_admin is INFO before PR-B, FAIL with strict)']];
     SELECT pg_has_role(api, mig, 'MEMBER') INTO v_bool;
     res := res || ARRAY[['D12 api login not a member of the migrator', CASE WHEN NOT v_bool THEN 'PASS' ELSE 'FAIL' END, v_bool::text, 'false']];
-    
-    
-    
+
+
+
     SELECT rolsuper INTO v_bool FROM pg_roles WHERE rolname=api;
     v_bool := v_bool OR coalesce((SELECT pg_has_role(api, r.oid, 'MEMBER') FROM pg_roles r WHERE r.rolname='azure_pg_admin'), false);
     res := res || ARRAY[['D13 api login not superuser/azure_pg_admin', CASE WHEN v_bool THEN sev ELSE 'PASS' END,
@@ -179,7 +179,7 @@ BEGIN
      WHERE r.rolname LIKE 'pg\_%' AND r.rolname <> 'pg_database_owner' AND pg_has_role(api, r.oid, 'MEMBER');
     res := res || ARRAY[['S01 api login in no pg_* predefined role', CASE WHEN v_cnt=0 THEN 'PASS' ELSE sev END, coalesce(v_txt,'none'), 'none (MEMBER, recursive)']];
 
-    
+
     SELECT coalesce(string_agg(r.rolname||': '||concat_ws('/', CASE WHEN r.rolsuper AND r.rolname<>api THEN 'SUPERUSER' END,
                      CASE WHEN r.rolcreaterole THEN 'CREATEROLE' END, CASE WHEN r.rolcreatedb THEN 'CREATEDB' END,
                      CASE WHEN r.rolbypassrls THEN 'BYPASSRLS' END, CASE WHEN r.rolreplication THEN 'REPLICATION' END), ', ' ORDER BY r.rolname), '')
@@ -196,8 +196,8 @@ BEGIN
           AND has_schema_privilege(api, n.oid, 'CREATE')));
     res := res || ARRAY[['S03 api login has no CREATE on the database or any schema, no TEMP on the database', CASE WHEN v_txt='' THEN 'PASS' ELSE sev END, coalesce(nullif(v_txt,''),'none'), 'none']];
 
-    
-    
+
+
     SELECT count(*), string_agg(f.sig, ', ') INTO v_cnt, v_txt FROM (
       SELECT regexp_replace(regexp_replace(p.pronamespace::regnamespace::text||'.'||p.proname||'('||oidvectortypes(p.proargtypes)||')',
                             '[[:space:]]+', '', 'g'), '^public[.]', '') AS sig

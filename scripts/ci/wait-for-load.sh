@@ -45,7 +45,7 @@ while :; do
     echo "##vso[task.logissue type=warning]load guard: load per CPU still $per (>= $max) after ${timeout}s; starting tests anyway (#806)"
     exit 0
   fi
-  
+
   step=$((timeout - waited)); [ "$step" -gt "$interval" ] && step="$interval"
   "$sleep_cmd" "$step"
   waited=$((waited + step))

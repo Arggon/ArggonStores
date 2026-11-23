@@ -16,7 +16,7 @@ else
 {
     @if (CustomerSession.RestoreStatus == CustomerSessionRestoreStatus.Failed)
     {
-        
+
 
 
         <div data-testid="account-restore-failed" class="mx-auto mb-4 max-w-md rounded-2xl border border-error/30 bg-error/10 p-6 shadow-md">
@@ -64,7 +64,7 @@ else
 }
 
 @code {
-    
+
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
@@ -77,18 +77,18 @@ else
 
     protected override void OnInitialized()
     {
-        
-        
-        
-        
+
+
+
+
         CustomerSession.OnChange += OnSessionChanged;
     }
 
     protected override async Task OnInitializedAsync()
     {
-        
-        
-        
+
+
+
         await CustomerSession.InitializeAsync();
         bootstrapped = true;
     }
@@ -97,11 +97,11 @@ else
 
     private void OnSessionChanged() => _ = InvokeAsync(StateHasChanged);
 
-    
-    
-    
-    
-    
+
+
+
+
+
     private async Task RetryRestoreAsync()
     {
         if (isRetrying)
@@ -114,7 +114,7 @@ else
         }
         catch (Exception)
         {
-            
+
         }
         finally
         {

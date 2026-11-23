@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261029130157_SeedMerchantAgreementTermsDraft1017")]
     partial class SeedMerchantAgreementTermsDraft1017
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

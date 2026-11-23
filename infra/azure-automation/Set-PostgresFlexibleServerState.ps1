@@ -30,10 +30,10 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $ServerName,
 
-    
+
     [string] $SubscriptionId = '',
 
-    
+
     [int] $StopWindowStartHour = 22,
     [int] $StopWindowEndHour = 9,
     [string] $TimeZoneId = 'America/Argentina/Buenos_Aires',
@@ -45,7 +45,7 @@ $ErrorActionPreference = 'Stop'
 $ApiVersion = '2024-08-01'
 
 function Get-LocalNow {
-    
+
     foreach ($id in @($TimeZoneId, 'Argentina Standard Time')) {
         try {
             $tz = [System.TimeZoneInfo]::FindSystemTimeZoneById($id)
@@ -59,7 +59,7 @@ $now = Get-LocalNow
 Write-Output ("{0} requested for {1}/{2} at {3:yyyy-MM-dd HH:mm} (ART)" -f $Action, $ResourceGroupName, $ServerName, $now)
 
 if ($Action -eq 'Stop' -and -not $Force) {
-    
+
     $inWindow = if ($StopWindowStartHour -lt $StopWindowEndHour) {
         $now.Hour -ge $StopWindowStartHour -and $now.Hour -lt $StopWindowEndHour
     } else {

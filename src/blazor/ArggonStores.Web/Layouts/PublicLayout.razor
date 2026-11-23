@@ -13,7 +13,7 @@
         {
             <a href="/marketplace" class="flex items-center gap-2.5 group min-w-0">
                 <img src="logo.svg" alt="" class="w-7 h-7 text-white shrink-0" />
-                
+
 
                 <span class="text-xl font-extrabold text-white tracking-tight font-headline leading-tight min-w-0 break-words">Arggon<wbr />Stores</span>
             </a>
@@ -29,7 +29,7 @@
             {
                 @if (AuthState.IsAuthenticated)
                 {
-                    
+
 
 
 
@@ -50,7 +50,7 @@
             }
         </nav>
 
-        
+
 
 
 
@@ -66,7 +66,7 @@
 
     @if (_menuOpen || _menuClosing)
     {
-        
+
 
 
 
@@ -122,7 +122,7 @@
 
     <footer class="bg-chrome-dark-hover shrink-0">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 pt-16 pb-8">
-            
+
 
 
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 sm:gap-8">
@@ -201,10 +201,10 @@
     private IJSObjectReference? _jsModule;
     private bool _menuOpen;
     private bool _menuClosing;
-    
-    
-    
-    
+
+
+
+
     private int _menuGeneration;
     private string _drawerAnimation = "animate-drawer-in";
     private string _backdropAnimation = "animate-backdrop-in";
@@ -216,33 +216,33 @@
         _isLoginPage = IsLoginPage(Navigation.Uri);
         _isStoresPage = IsStoresPage(Navigation.Uri);
         Navigation.LocationChanged += OnLocationChanged;
-        
-        
-        
-        
-        
-        
+
+
+
+
+
+
         CustomerSession.OnChange += OnSessionChanged;
-        
-        
-        
-        
-        
-        
+
+
+
+
+
+
         AuthState.OnChange += OnSessionChanged;
     }
 
     protected override async Task OnInitializedAsync()
     {
-        
-        
-        
-        
-        
-        
-        
-        
-        
+
+
+
+
+
+
+
+
+
         await CustomerSession.InitializeAsync();
         await AuthState.InitializeAsync();
     }
@@ -259,9 +259,9 @@
         }
     }
 
-    
-    
-    
+
+
+
     private async Task SignOutAsync()
     {
         await CustomerSession.LogoutAsync();
@@ -289,10 +289,10 @@
         await SyncDrawerSemanticsAsync();
     }
 
-    
-    
-    
-    
+
+
+
+
     private async Task ToggleMenu()
     {
         if (_menuOpen && !_menuClosing)
@@ -307,9 +307,9 @@
 
     private async Task OpenMenu()
     {
-        
-        
-        
+
+
+
         _menuGeneration++;
         _menuClosing = false;
         _menuOpen = true;
@@ -328,42 +328,42 @@
         await Task.Delay(280);
         if (generation != _menuGeneration)
         {
-            
-            
+
+
             return;
         }
         _menuOpen = false;
         _menuClosing = false;
-        
-        
-        
-        
+
+
+
+
         StateHasChanged();
     }
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
+
+
+
+
+
+
     private ElementReference _drawerRef;
     private IJSObjectReference? _drawerInterop;
     private DotNetObjectReference<PublicLayout>? _dotNetRef;
     private bool _drawerActivated;
     private bool _disposed;
 
-    
-    
-    
-    
+
+
+
+
     private async Task SyncDrawerSemanticsAsync()
     {
         if (_disposed)
@@ -397,8 +397,8 @@
         }
     }
 
-    
-    
+
+
     [JSInvokable]
     public async Task OnEscape()
     {
@@ -418,13 +418,13 @@
         {
             try
             {
-                
-                
+
+
                 await _drawerInterop.InvokeVoidAsync("deactivateDialog", _drawerRef);
             }
             catch (JSDisconnectedException)
             {
-                
+
             }
             _drawerActivated = false;
         }
@@ -436,7 +436,7 @@
             }
             catch (JSDisconnectedException)
             {
-                
+
             }
             _drawerInterop = null;
         }
@@ -448,10 +448,10 @@
                 await JSRuntime.InvokeVoidAsync("window.publicHeaderScroll.detach");
                 await _jsModule.DisposeAsync();
             }
-            
-            
-            
-            
+
+
+
+
             catch (JSDisconnectedException) { }
         }
     }

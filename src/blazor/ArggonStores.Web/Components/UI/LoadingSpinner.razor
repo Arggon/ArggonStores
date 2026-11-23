@@ -16,9 +16,9 @@
 
     private Dictionary<string, object> GetSplatAttributes()
     {
-        
-        
-        
+
+
+
         return SplatGuard.Filter(AdditionalAttributes, "LoadingSpinner", Logger);
     }
 
@@ -39,9 +39,9 @@
             _ => "text-current"
         };
 
-        
-        
-        
+
+
+
         var splattedClass = SplatGuard.FindClass(AdditionalAttributes) ?? "";
 
         return $"animate-spin {sizeClass} {colorClass} {Class} {splattedClass}".Trim();

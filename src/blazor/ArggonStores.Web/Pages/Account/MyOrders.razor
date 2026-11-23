@@ -82,16 +82,16 @@
 
     protected override void OnInitialized()
     {
-        
-        
-        
-        
+
+
+
+
         CustomerSession.OnChange += OnSessionChanged;
     }
 
     protected override async Task OnInitializedAsync()
     {
-        
+
         if (!CustomerSession.IsAuthenticated)
             return;
 
@@ -103,8 +103,8 @@
 
     private void OnSessionChanged()
     {
-        
-        
+
+
         if (hasLoadedFirstPage || !CustomerSession.IsAuthenticated)
             return;
 
@@ -138,11 +138,11 @@
         finally
         {
             isLoading = false;
-            
-            
-            
-            
-            
+
+
+
+
+
             StateHasChanged();
         }
     }

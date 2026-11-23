@@ -48,7 +48,7 @@ removed=0
 skipped=0
 for id in "${ids[@]}"; do
   [ -n "$id" ] || continue
-  
+
   meta="$(docker inspect -f '{{.Name}} {{.Config.Image}} {{.Created}}' "$id" 2>/dev/null || true)"
   [ -n "$meta" ] || continue
   name="$(awk '{print $1}' <<<"$meta")"
@@ -64,7 +64,7 @@ for id in "${ids[@]}"; do
   esac
 
   if [ -n "$STALE_HOURS" ]; then
-    
+
     created_epoch="$(date -d "$created" +%s 2>/dev/null || date -j -f '%Y-%m-%dT%H:%M:%S' "${created%%.*}" +%s 2>/dev/null || echo "")"
     if [ -z "$created_epoch" ]; then
       echo "cleanup-testcontainers: skip $id (unparseable Created=$created)"

@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <StaticWebAssetFingerprintingEnabled>false</StaticWebAssetFingerprintingEnabled>
-    
+
 
 
     <WarningsAsErrors>$(WarningsAsErrors);CS8509</WarningsAsErrors>
@@ -27,7 +27,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\shared\ArggonStores.Shared\ArggonStores.Shared.csproj" />
   </ItemGroup>
-  
+
 
 
   <ItemGroup>

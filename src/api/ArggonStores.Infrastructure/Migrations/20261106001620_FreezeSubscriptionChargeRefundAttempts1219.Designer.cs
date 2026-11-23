@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261106001620_FreezeSubscriptionChargeRefundAttempts1219")]
     partial class FreezeSubscriptionChargeRefundAttempts1219
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

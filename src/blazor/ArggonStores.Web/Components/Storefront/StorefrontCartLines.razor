@@ -14,7 +14,7 @@
     @foreach (var item in Lines)
     {
         <div @key="item.ProductId" data-testid="cart-line-@item.ProductId" class="flex flex-col gap-2">
-            
+
 
 
 
@@ -24,11 +24,11 @@
 
             <div class="flex flex-wrap items-center gap-3">
                 <span class="text-2xl">@ProductEmoji.GetEmoji(item.ProductName, GetCartLineCategory(item))</span>
-                
+
 
                 <div class="grow min-w-0 basis-[240px] sm:basis-[8rem]">
                     <p class="text-[0.9375rem] font-medium [overflow-wrap:anywhere]">@item.ProductName</p>
-                    
+
 
 
 
@@ -54,7 +54,7 @@
             </div>
             @if (LineErrors.TryGetValue(item.ProductId, out var lineError))
             {
-                
+
                 <div data-testid="cart-line-error-@item.ProductId" class="flex flex-col gap-2 rounded-xl bg-error/10 px-3 py-2 text-sm text-error">
                     <p>@lineError.DisplayMessage</p>
                     <div class="flex flex-wrap gap-2">

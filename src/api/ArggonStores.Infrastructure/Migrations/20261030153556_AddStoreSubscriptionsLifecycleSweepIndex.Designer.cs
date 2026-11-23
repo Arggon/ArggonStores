@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261030153556_AddStoreSubscriptionsLifecycleSweepIndex")]
     partial class AddStoreSubscriptionsLifecycleSweepIndex
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

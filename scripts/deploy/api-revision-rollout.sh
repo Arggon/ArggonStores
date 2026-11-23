@@ -139,7 +139,7 @@ case "$cmd" in
     count="$(printf '%s' "$names" | grep -c . || true)"
     [ "$count" = 1 ] || err "Container App $APP has $count active revisions at 100% traffic (want exactly 1); zero-percent rollout needs one current revision. Check 'az containerapp ingress traffic show -g $RG -n $APP'."
     rev_ok "$names" || err "Current api revision name has an unexpected shape; refusing to use it."
-    
+
     if active="$(active_revisions)"; then
       n_active="$(printf '%s\n' "$active" | grep -c . || true)"
       [ "$n_active" -le 2 ] || warn "Container App $APP has $n_active active revisions (want at most 2: current + previous during its bake window). Every active revision is publicly reachable on its revision URL even at 0%. Deactivate the extra ones (az containerapp revision deactivate -g $RG -n $APP --revision <name>); the next shift also does it."
@@ -157,8 +157,8 @@ case "$cmd" in
     if [ "$nw" != 0 ] || [ "$pw" != 100 ]; then
       err "Traffic is not split previous=100 / new=0 after aspire deploy (previous $prev=$pw%, new $new=$nw%). Not smoking or shifting anything; to keep the old revision on 100%: $(rollback_cmd "$prev" "$new")"
     fi
-    
-    
+
+
     if pinned_to "$(traffic_json)" "$new"; then
       echo "Label $LABEL already pinned to $new by name" >&2
     else
@@ -188,7 +188,7 @@ case "$cmd" in
     new="${2:-}"; prev="${3:-}"; need_rev "$new" "new revision"; need_rev "$prev" "previous revision"
     [ "$new" != "$prev" ] || { echo "##vso[task.logissue type=error]new and previous revision are the same." >&2; exit 2; }
     refuse() { err "Cutover refused, traffic NOT changed ($prev keeps its traffic): $*"; }
-    
+
     t="$(traffic_json)"
     targets="$(label_targets "$t" | tr -cd 'a-z0-9- ')"
     pinned_to "$t" "$new" || refuse "label $LABEL is not pinned to $new alone (label on: ${targets:-nothing}). Re-run the deploy, or re-pin and re-smoke the label URL first."
@@ -206,11 +206,11 @@ case "$cmd" in
     [ "$nw" = 100 ] && [ "$pw" = 0 ] \
       || err "After the shift the split is new $new=$nw%, previous $prev=$pw% (want 100/0). Restore the old revision with: $(rollback_cmd "$prev" "$new")"
     echo "Traffic shifted: $new=100%, $prev=0% (rollback: $(rollback_cmd "$prev" "$new"))"
-    
+
     incomplete=0
     if active="$(active_revisions)"; then
-      
-      
+
+
       while IFS= read -r r <&3; do
         [ -n "$r" ] || continue
         [ "$r" = "$new" ] || [ "$r" = "$prev" ] && continue
@@ -255,13 +255,13 @@ case "$cmd" in
     [ "$new" != "$prev" ] || { echo "##vso[task.logissue type=error]new and previous revision are the same." >&2; exit 2; }
     nodeact="$prev was NOT deactivated and traffic is unchanged unless this message says the PATCH was sent."
     norerun="Do NOT re-run drop-entry blindly: check by hand (az containerapp ingress traffic show / hostname list -g $RG -n $APP) and decide the next step with the Architect."
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
     if [ -n "${DROP_ENTRY_REVERIFIED:-}${DROP_ENTRY_BEFORE:-}${DROP_ENTRY_BEFORE_SHA:-}" ]; then
       for v in TF_BUILD CI GITHUB_ACTIONS AGENT_ID BUILD_BUILDID SYSTEM_TEAMFOUNDATIONCOLLECTIONURI; do
         [ -z "${!v:-}" ] || { echo "##vso[task.logissue type=error]DROP_ENTRY_REVERIFIED / DROP_ENTRY_BEFORE / DROP_ENTRY_BEFORE_SHA are per-run operator inputs for a manual drop-entry; refused because $v is set (CI or pipeline run, where variables could set them)." >&2; exit 2; }
@@ -283,11 +283,11 @@ case "$cmd" in
     [[ "$id" =~ ^/subscriptions/([0-9a-fA-F-]{36})/resourceGroups/([A-Za-z0-9._()-]{1,90})/providers/Microsoft\.App/containerApps/api$ ]] \
       && [ "$(tr '[:upper:]' '[:lower:]' <<<"${BASH_REMATCH[2]}")" = "$(tr '[:upper:]' '[:lower:]' <<<"$RG")" ] \
       || err "Could not read the resource id of Container App $APP in $RG (or it is in another resource group). $nodeact"
-    
+
     sub="$(tr '[:upper:]' '[:lower:]' <<<"${BASH_REMATCH[1]}")"
     url="https://management.azure.com${id}?api-version=${ACA_API_VERSION}"
-    
-    
+
+
     tmp="$(mktemp -d)"; chmod 700 "$tmp"; trap 'rm -rf "$tmp"' EXIT
     names_only='.properties.configuration.secrets |= (if type == "array" then map({name: .name}) else . end)'
     get_app() { 
@@ -303,7 +303,7 @@ case "$cmd" in
         | jq -S '[.[]? | {name, bindingType, certificateId}] | sort_by(.name)' > "$tmp/$1.hosts" 2>/dev/null \
         || err "Could not list the hostname bindings of $APP. $nodeact"
     }
-    
+
     rest_of() { jq -S '{configuration: (.properties.configuration | del(.ingress.traffic) | .secrets |= (if type == "array" then map({name: .name}) else . end)), template: .properties.template, latestRevisionName: .properties.latestRevisionName}' "$tmp/$1"; }
     traffic_minus() { jq -S --arg p "$prev" '[.properties.configuration.ingress.traffic[]? | select(.revisionName != $p)]' "$tmp/$1"; }
     entries_of() { jq --arg p "$prev" '[.properties.configuration.ingress.traffic[]? | select(.revisionName == $p)] | length' "$tmp/$1"; }
@@ -320,12 +320,12 @@ case "$cmd" in
     }
     doms='[.properties.configuration.ingress.customDomains // [] | .[] | {name, bindingType, certificateId}] | sort_by(.name)'
     proj="{secrets: ([.properties.configuration.secrets[]?.name] | sort), registries: ([.properties.configuration.registries[]? | {server, identity, passwordSecretRef}] | sort_by(.server)), activeRevisionsMode: .properties.configuration.activeRevisionsMode, customDomains: ($doms), containers: ([.properties.template.containers[]? | {name, image, env: ([.env[]? | {name, secretRef}] | sort_by(.name))}] | sort_by(.name)), latestRevisionName: .properties.latestRevisionName}"
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
     hash_leaves() { 
       local line h
       jq -r 'paths(scalars) as $p | ($p | tojson) + "\t" + (getpath($p) | tojson)' "$1" > "$1.leaves" || return 1
@@ -335,7 +335,7 @@ case "$cmd" in
       jq -S -n -R --slurpfile d "$1" 'reduce (inputs | split("\t")) as [$p, $h] ($d[0]; setpath($p | fromjson; "sha256:" + $h))' < "$1.hashed" > "$2"
     }
     state_of() { 
-      
+
       if [ "$2" = minus ]; then traffic_minus "$1.app.json" > "$tmp/st.traffic"; else jq -S '[.properties.configuration.ingress.traffic[]?]' "$tmp/$1.app.json" > "$tmp/st.traffic"; fi \
         && rest_of "$1.app.json" > "$tmp/st.rest" && jq -R . "$tmp/$1.active" | jq -s . > "$tmp/st.active" && printf '%s' "$salt" > "$tmp/st.salt" \
         && jq -n -S --slurpfile rest "$tmp/st.rest" --slurpfile traffic "$tmp/st.traffic" --slurpfile hosts "$tmp/$1.hosts" --slurpfile active "$tmp/st.active" \
@@ -359,53 +359,53 @@ case "$cmd" in
       [ "$c" -le 40 ] || printf '+%s more' "$((c - 40))"
     }
     rest_is_100() { jq -e --arg p "$prev" '([.properties.configuration.ingress.traffic[]? | select(.revisionName != $p) | .weight // 0] | add // 0) == 100' "$tmp/$1" >/dev/null; }
-    
+
     echo "WARNING: no other deploy, pipeline run or ingress/traffic edit on Container App $APP may run while drop-entry runs (the GET and the PATCH use no If-Match/ETag; a parallel change could be overwritten)." >&2
     wait_succeeded "$url" "Before the fallback" "$nodeact"
     snap before
     kept=""; kept_sha=""; salt=""
     n="$(entries_of before.app.json)"
     if [ "$n" = 0 ]; then
-      
-      
-      
-      
+
+
+
+
       rest_is_100 before.app.json || err "No traffic entry names $prev, but the remaining weights do not sum to 100. $norerun $nodeact"
       jq -e --arg n "$new" '[.properties.configuration.ingress.traffic[]? | select(.revisionName == $n)] | length == 1 and .[0].weight == 100' "$tmp/before.app.json" >/dev/null \
         || err "No traffic entry names $prev, but $new is not on exactly one entry at weight 100. $norerun $nodeact"
       crosscheck before.app.json "$norerun $nodeact"
-      
-      
-      
+
+
+
       cmp -s <(jq -S "$proj" "$tmp/before.app.json") <(jq -S "$proj" "$tmp/show.json") \
         || err "Re-run: the configuration/template projection (secret names, registries, revision mode, customDomains, containers, latestRevisionName) differs between the GET at api-version $ACA_API_VERSION and az containerapp show (values not printed). $norerun $nodeact"
       jq -e --arg n "$new" '.properties.latestRevisionName == $n' "$tmp/before.app.json" >/dev/null \
         || err "Re-run: latestRevisionName is not $new (a revision was created since). $norerun $nodeact"
       echo "Re-run: the traffic entry of $prev is already removed (an earlier PATCH was applied). Re-checked now: $prev gone, the rest sums to 100 with $new=100, ingress fields and customDomains match az containerapp show, hostname bindings = customDomains, configuration/template projection = az containerapp show, latestRevisionName = $new. The earlier PATCH's own before/after diff can NOT be repeated here; run 1's kept before-state (DROP_ENTRY_BEFORE) is diffed below before any deactivate." >&2
     else
-      
-      
+
+
       jq -e --arg p "$prev" '[.properties.configuration.ingress.traffic[]? | select(.revisionName == $p)] as $e
           | ($e | length == 1) and ($e[0].weight // 0) == 0 and (($e[0].label // "") == "")' "$tmp/before.app.json" >/dev/null \
         && rest_is_100 before.app.json \
         || err "Assert failed: want exactly one traffic entry naming $prev at weight 0 with no label, and the other weights summing to 100 ($n entries name $prev). PATCH not sent. $nodeact"
-      
-      
+
+
       crosscheck before.app.json "PATCH not sent. $nodeact"
-      
-      
-      
+
+
+
       keep_dir="${DROP_ENTRY_KEEP_DIR:-${HOME:-}/drop-entry-keep}"
       [ "$keep_dir" != /drop-entry-keep ] || err "Set HOME or DROP_ENTRY_KEEP_DIR for the before-state file. PATCH not sent. $nodeact"
       ( umask 077; mkdir -p "$keep_dir" ) && [ -d "$keep_dir" ] && [ ! -L "$keep_dir" ] && [ "$(stat -c %a "$keep_dir")" = 700 ] && [ "$(stat -c %u "$keep_dir")" = "$(id -u)" ] \
         || err "The keep dir for the before-state ($keep_dir, DROP_ENTRY_KEEP_DIR) must be a directory you own with mode 700. PATCH not sent. $nodeact"
-      
+
       keep_real="$(realpath -e -- "$keep_dir" 2>/dev/null || true)"
       [ -n "$keep_real" ] || err "Could not resolve the keep dir $keep_dir. PATCH not sent. $nodeact"
       case "$keep_real/" in /workspace/*) err "The keep dir for the before-state ($keep_dir -> $keep_real) is under /workspace; use one outside any checkout or workspace (default ~/drop-entry-keep). PATCH not sent. $nodeact" ;; esac
-      
-      
-      
+
+
+
       ingit="The keep dir for the before-state ($keep_dir -> $keep_real) is inside a git repository (work tree, .git or bare repo); use one outside any checkout (default ~/drop-entry-keep). PATCH not sent. $nodeact"
       d=""; IFS=/ read -r -a parts <<<"${keep_real#/}"
       [ ! -e /.git ] || err "$ingit"
@@ -416,20 +416,20 @@ case "$cmd" in
       [ "$git_rc" != 0 ] || err "$ingit"
       grep -q 'not a git repository' "$tmp/git.err" \
         || err "git could not tell whether the keep dir $keep_dir ($keep_real) is inside a git repository (git exit $git_rc); refused (fail closed). PATCH not sent. $nodeact"
-      
+
       kept="$keep_real/drop-entry-$prev-$(date -u +%Y%m%dT%H%M%SZ)-$$.json"
       [ ! -e "$kept" ] && [ ! -L "$kept" ] || err "$kept already exists. PATCH not sent. $nodeact"
       salt="$(head -c 32 /dev/urandom | sha256sum | cut -c1-64)"
       [[ "$salt" =~ ^[0-9a-f]{64}$ ]] || err "Could not make a salt for the before-state. PATCH not sent. $nodeact"
       state_of before minus "$tmp/kept.json" || err "Could not build the before-state. PATCH not sent. $nodeact"
       kept_sha="$(sha256sum "$tmp/kept.json" | cut -d' ' -f1)"
-      
-      
+
+
       ( umask 077; set -C; cat "$tmp/kept.json" > "$kept" ) 2>/dev/null && [ -f "$kept" ] && [ ! -L "$kept" ] && chmod 600 "$kept" \
         && [ "$(sha256sum "$kept" | cut -d' ' -f1)" = "$kept_sha" ] \
         || err "Could not create the before-state file $kept exclusively. PATCH not sent. $nodeact"
       echo "Before-state kept (no literal values, every value hashed; content not printed): DROP_ENTRY_BEFORE=$kept DROP_ENTRY_BEFORE_SHA=$kept_sha. Share only this path and sha256 (and any STOP field names) with the Architect, never the file." >&2
-      
+
       jq --arg p "$prev" '{properties: {configuration: {ingress: (.properties.configuration.ingress | .traffic |= map(select(.revisionName != $p)))}}}' "$tmp/before.app.json" > "$tmp/patch.json"
       echo "Removing the traffic entry of $prev (weight 0) with az rest PATCH at api-version $ACA_API_VERSION" >&2
       "$AZ" rest --method patch --url "$url" --body @"$tmp/patch.json" -o none 2>/dev/null \
@@ -442,7 +442,7 @@ case "$cmd" in
       cmp -s "$tmp/before.hosts" "$tmp/after.hosts" || bad="$bad hostname-bindings"
       cmp -s <(traffic_minus before.app.json) <(jq -S '[.properties.configuration.ingress.traffic[]?]' "$tmp/after.app.json") || bad="$bad traffic"
       [ -z "$bad" ] || err "After the PATCH these changed (values not printed):$bad. Stopped (exit 1); $prev was NOT deactivated. $norerun"
-      
+
       crosscheck after.app.json "After the PATCH; $prev was NOT deactivated. $norerun"
       echo "customDomains before: $(jq -r "[$doms | .[].name] | join(\" \")" "$tmp/before.app.json" | tr -cd 'A-Za-z0-9. -' ) | after: $(jq -r "[$doms | .[].name] | join(\" \")" "$tmp/after.app.json" | tr -cd 'A-Za-z0-9. -')" >&2
       echo "PATCH verified: only the traffic entry of $prev was removed (configuration, template, latestRevisionName, active revisions and hostname bindings unchanged)" >&2

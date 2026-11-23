@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261023113524_AddPaymentIdsAndOrderAttention")]
     partial class AddPaymentIdsAndOrderAttention
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261105120000_ExpandConstanciaDeliveryChannelMiSuscripcion1207")]
     partial class ExpandConstanciaDeliveryChannelMiSuscripcion1207
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
 {
 #pragma warning disable 612, 618

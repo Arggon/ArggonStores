@@ -93,16 +93,16 @@
     private MerchantAgreementCurrentVersionsDto? _versions;
     private bool _versionsFailed;
 
-    
-    
-    
-    
+
+
+
+
     internal bool ShouldNoIndex =>
         _versionsFailed
         || _versions is null
         || MerchantAgreementVersionDisplay.IsDraftVersion(_versions.TermsVersion);
 
-    
+
     internal string? RobotsMetaContent => ShouldNoIndex ? "noindex, nofollow" : null;
 
     protected override async Task OnInitializedAsync()
@@ -123,7 +123,7 @@
         }
     }
 
-    
+
     internal static string? ReadEmbeddedAgreement()
     {
         var asm = typeof(App).Assembly;

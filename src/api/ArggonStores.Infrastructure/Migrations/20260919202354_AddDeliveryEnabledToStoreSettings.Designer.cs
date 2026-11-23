@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20260919202354_AddDeliveryEnabledToStoreSettings")]
     partial class AddDeliveryEnabledToStoreSettings
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

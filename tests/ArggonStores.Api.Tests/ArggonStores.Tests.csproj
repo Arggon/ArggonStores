@@ -36,7 +36,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    
+
 
     <None Include="..\..\src\api\ArggonStores.Api\appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>

@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261104130000_AddPlatformSubscriptionInvoiceUnknown974")]
     partial class AddPlatformSubscriptionInvoiceUnknown974
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

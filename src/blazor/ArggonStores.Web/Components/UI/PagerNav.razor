@@ -15,20 +15,20 @@
 
 @if (TotalPages > 1)
 {
-    
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
+
     <nav aria-label="paginación" aria-busy="@(IsBusy ? "true" : "false")"
          class="@GetClasses()" @attributes="GetSplatAttributes()">
         <button type="button" @onclick="OnPreviousClicked" aria-label="Anterior"
                 disabled="@(IsBusy || CurrentPage <= 1)"
                 class="cursor-pointer inline-flex items-center gap-1.5 rounded-full bg-surface-container px-4 py-2 max-sm:px-3 text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40">
-            
+
 
             <span aria-hidden="true" class="material-symbols-outlined text-base">chevron_left</span>
             <span class="hidden sm:inline">Anterior</span>
@@ -50,10 +50,10 @@
 
     [Parameter] public int TotalPages { get; set; }
 
-    
-    
-    
-    
+
+
+
+
     [Parameter] public int? TotalCount { get; set; }
 
     [Parameter] public int? PageSize { get; set; }
@@ -62,33 +62,33 @@
 
     [Parameter] public EventCallback<int> PageChanged { get; set; }
 
-    
-    
-    
-    
-    
+
+
+
+
+
     [Parameter] public string Justify { get; set; } = "center";
 
     [Parameter] public string? Class { get; set; }
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
+
+
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
     [Inject]
     private ILogger<PagerNav> Logger { get; set; } = default!;
 
-    
-    
-    
+
+
+
     private string CounterText
         => TotalCount is int totalCount && PageSize is int pageSize && totalCount > 0 && pageSize > 0
             ? $"Mostrando {(CurrentPage - 1) * pageSize + 1} - {Math.Min(CurrentPage * pageSize, totalCount)} de {totalCount}"
@@ -106,13 +106,13 @@
 
     private Task OnNextClicked() => RequestPage(CurrentPage + 1);
 
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
     private async Task RequestPage(int page)
     {
         if (page < 1 || page > TotalPages || !PageChanged.HasDelegate)
@@ -125,9 +125,9 @@
 
     private Dictionary<string, object> GetSplatAttributes()
     {
-        
-        
-        
+
+
+
         var attributes = new Dictionary<string, object>();
 
         if (AdditionalAttributes is not { Count: > 0 })
@@ -157,13 +157,13 @@
     private void ReportBlockedAttribute(string attributeKey)
     {
 #if DEBUG
-        
-        
+
+
         throw new InvalidOperationException(
             $"PagerNav: the splatted attribute '{attributeKey}' starts with 'on' and is not allowed. " +
             "Inline event handlers must not reach the rendered <nav>; use the PageChanged parameter instead.");
 #else
-        
+
         Logger.LogWarning(
             "PagerNav: the splatted attribute '{AttributeKey}' starts with 'on' and was removed from the rendered <nav>; use the PageChanged parameter instead.",
             attributeKey.ReplaceLineEndings(" "));
@@ -172,19 +172,19 @@
 
     private string GetClasses()
     {
-        
-        
-        
+
+
+
         var baseStyles = $"flex items-center {JustifyClasses} gap-4 flex-wrap max-sm:gap-x-2";
 
-        
-        
+
+
         var customClass = Class ?? "";
         if (AdditionalAttributes != null)
         {
-            
-            
-            
+
+
+
             foreach (var kv in AdditionalAttributes)
             {
                 if (string.Equals(kv.Key, "class", StringComparison.OrdinalIgnoreCase))

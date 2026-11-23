@@ -55,13 +55,13 @@ curl -sf "$swa_host/" | grep -q '<div id="app">' || { echo "Storefront root chec
 curl -sf "$swa_host/_framework/blazor.webassembly.js" -o /dev/null
 curl -sf -o /dev/null "$swa_host/login"
 if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
-  
-  
+
+
   curl -sf "$swa_host/" | grep -qF '<meta name="arggon-canonical-redirect" content="on" />' \
     || { echo "Canonical-host meta not served on the SWA host" >&2; exit 1; }
-  
-  
-  
+
+
+
   echo "== Smoke test public origin"
   apex="${POS_ORIGIN%/}"
   curl -sf --compressed -H "Accept-Encoding: gzip" "$apex/appsettings.Production.json" \
@@ -96,9 +96,9 @@ csp_connect="$(printf '%s\n' "$csp_line" | tr ';' '\n' | grep -i '^[[:space:]]*c
 if printf '%s' "$csp_connect" | grep -Fq -- "$spa_api_origin"; then
   echo "CSP connect-src allows the SPA ApiBaseUrl origin $spa_api_origin"
 else
-  
-  
-  
+
+
+
   case "${spa_api_origin#https://}" in
     *.azurecontainerapps.io)
       if printf '%s' "$csp_connect" | grep -Fq -- 'https://*.azurecontainerapps.io'; then

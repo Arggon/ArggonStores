@@ -20,7 +20,7 @@ DECLARE
   fails text[] := '{}'; n bigint; r record; q text; cols text; pcols text; joincond text; nn_cond text;
 BEGIN
   RAISE NOTICE 'INFO V00 user=% now_utc=%', current_user, to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS"Z"');
-  
+
   SELECT count(*) INTO n FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
    WHERE c.relnamespace='public'::regnamespace AND (NOT i.indisvalid OR NOT i.indisready);
   IF n>0 THEN fails := fails || 'C07 invalid indexes'::text; RAISE NOTICE 'FAIL C07 % invalid/not-ready indexes', n;
@@ -34,7 +34,7 @@ BEGIN
   IF n>0 THEN fails := fails || 'C09 long/idle xacts'::text; RAISE NOTICE 'FAIL C09 % transactions >60s or idle-in-transaction', n;
   ELSE RAISE NOTICE 'PASS C09 no long or idle-in-transaction sessions'; END IF;
 
-  
+
   FOR r IN SELECT k.oid, k.conname, k.contype, k.conrelid, k.confrelid, k.conkey, k.confkey,
                   k.conrelid::regclass AS tbl
              FROM pg_constraint k WHERE k.connamespace='public'::regnamespace AND NOT k.convalidated
@@ -59,7 +59,7 @@ BEGIN
   END LOOP;
   IF NOT FOUND THEN RAISE NOTICE 'INFO VA no NOT VALID constraints present'; END IF;
 
-  
+
   IF to_regclass('public."PaymentTransactions"') IS NOT NULL THEN
     EXECUTE 'SELECT count(*) FROM "PaymentTransactions" pt LEFT JOIN "EcommerceOrders" o ON o."Id"=pt."EcommerceOrderId"
               WHERE o."Id" IS NULL OR o."StoreId" IS NULL' INTO n;
@@ -77,7 +77,7 @@ BEGIN
     ELSE RAISE NOTICE 'INFO VB1c PaymentTransactions.StoreId not created yet (fill-trigger migration / M27 pending)'; END IF;
   END IF;
 
-  
+
   IF EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='"Stores"'::regclass AND attname='ReceptorDocNro' AND NOT attisdropped) THEN
     EXECUTE $q$SELECT count(*) FROM "Stores" WHERE
         ("ReceptorDocNro" IS NOT NULL AND "ReceptorDocNro" !~ '^[0-9]{1,11}$')
@@ -90,7 +90,7 @@ BEGIN
     ELSE RAISE NOTICE 'PASS VB2 Stores satisfy all #1266 CHECKs'; END IF;
   ELSE RAISE NOTICE 'PASS VB2 receptor columns not created yet: 0 violations by construction (all start NULL / 0)'; END IF;
 
-  
+
   FOR r IN SELECT t FROM unnest(ARRAY['OperationalPurgeAuthorizations','PlatformSubscriptionInvoices','PlatformSubscriptionCreditNotes','SubscriptionConstancias']) t LOOP
     IF to_regclass(format('public.%I', r.t)) IS NOT NULL THEN
       EXECUTE format('SELECT count(*) FROM public.%I', r.t) INTO n;

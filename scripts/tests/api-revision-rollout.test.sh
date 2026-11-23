@@ -437,7 +437,7 @@ if grep -Fq 'case "$a" in @*) no "$@" ;; esac' "$T/az-nodeact-mut"; then
       mut_ok=0
     fi
   done
-  
+
   [ "$(wr_mut containerapp show -g @"$ATDIR/rg" -n api)" = 97 ] && [ ! -s "$T/wraplog" ] || mut_ok=0
   [ "$(wr_mut rest --method get --url @"$ATDIR/rg")" = 97 ] && [ ! -s "$T/wraplog" ] || mut_ok=0
   [ "$mut_ok" = 1 ] && ok "rehearsal 7d wrapper P3-3 mutation: removing the @-token check lets standalone @file through to az (option-value @file still refused)" || ko "rehearsal 7d wrapper P3-3 mutation: removing the @-token check must let standalone @file through to az"
@@ -510,7 +510,7 @@ if grep -Fq 'cmd=${a,,}' "$T/az-nodeact-mut-l5" && grep -Fq 'pos="$pos ${a,,}"' 
   if [ "$(wr_mut_l5 ACCOUNT show -g "$RR")" != 0 ] || [ ! -s "$T/wraplog" ]; then mut5=0; fi
   if [ "$(wr_mut_l5 REST --method get --url "$RU/ArggonStoresProd/providers/Microsoft.App/containerApps/api" -g "$RR")" != 0 ] || [ ! -s "$T/wraplog" ]; then mut5=0; fi
   if [ "$(wr_mut_l5 containerapp revision Deactivate -g "$RR" -n api --revision api--r1 -o none)" != 0 ] || [ ! -s "$T/wraplog" ]; then mut5=0; fi
-  
+
   [ "$(wr ACCOUNT show -g "$RR")" = 97 ] && [ ! -s "$T/wraplog" ] || mut5=0
   [ "$(wr containerapp revision Deactivate -g "$RR" -n api --revision api--r1 -o none)" = 1 ] && [ ! -s "$T/wraplog" ] || mut5=0
   [ "$mut5" = 1 ] && ok "rehearsal 7d wrapper L5 mutation: removing lowercase classification lets ACCOUNT/REST/Deactivate through to az (real wrapper still blocks)" || ko "rehearsal 7d wrapper L5 mutation: removing lowercase classification must let mixed-case blocked forms through to az"

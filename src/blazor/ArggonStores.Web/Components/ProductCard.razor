@@ -25,10 +25,10 @@ else
 }
 
 @code {
-    
+
     private RenderFragment CardContent => @<Card Radius="card" Hover="false" Class="h-full p-5 sm:p-8 border-none">
         <article data-testid="storefront-product-@Product.Id" class="h-full">
-            
+
 
 
 
@@ -55,7 +55,7 @@ else
             {
                 <p class="text-sm text-on-surface-variant">@Product.Description</p>
             }
-            
+
 
             @if (Product.Perishable)
             {
@@ -68,7 +68,7 @@ else
             <p class="text-sm font-medium @(Product.InStock ? "text-primary" : "text-on-surface-variant")" data-testid="storefront-stock-@Product.Id">
                 @StorefrontStockLabel.For(Product.InStock ? Product.AvailableStock : 0, Product.UnitType)
             </p>
-            
+
 
 
 
@@ -79,7 +79,7 @@ else
                 <span class="min-w-0 max-w-full text-xl font-bold font-headline text-primary"><span class="whitespace-nowrap">@FormatMoney(StorefrontPricing.FinalPrice(Product.Price, Product.TaxRate, TaxesEnabled), CurrencySymbol)</span><wbr />/@GetUnitLabel(Product.UnitType)</span>
                 @if (Product.InStock)
                 {
-                    
+
 
 
                     <span class="w-full min-w-0 max-w-full sm:w-auto" @onclick:stopPropagation @onclick:preventDefault>

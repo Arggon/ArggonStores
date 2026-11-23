@@ -58,10 +58,10 @@ export function activateDialog(element, dotNetRef) {
   }
   element.__dialogActive = true;
 
-  
-  
-  
-  
+
+
+
+
   const active = document.activeElement;
   const captured =
     active instanceof HTMLElement && !element.contains(active) ? active : lastFocusOutsideDialog;
@@ -75,7 +75,7 @@ export function activateDialog(element, dotNetRef) {
     }
     const focusables = getFocusable(element);
     if (focusables.length === 0) {
-      
+
       e.preventDefault();
       element.focus({ preventScroll: true });
       return;
@@ -84,8 +84,8 @@ export function activateDialog(element, dotNetRef) {
     const last = focusables[focusables.length - 1];
     const current = document.activeElement;
     if (current === element || !element.contains(current)) {
-      
-      
+
+
       e.preventDefault();
       (e.shiftKey ? last : first).focus();
     } else if (e.shiftKey && current === first) {
@@ -111,9 +111,9 @@ export function activateDialog(element, dotNetRef) {
   scrollLockCount += 1;
   document.body.style.overflow = 'hidden';
 
-  
-  
-  
+
+
+
   if (!element.contains(document.activeElement)) {
     element.focus({ preventScroll: true });
   }

@@ -97,23 +97,23 @@ input[type="number"] {
 }
 
 @theme {
-  
+
 
 
   --color-primary: #1a6ce8;
   --color-on-primary: #ffffff;
-  
+
 
   --color-primary-container: #3471d9;
   --color-on-primary-container: #ffffff;
   --color-secondary: #b6171e;
   --color-on-secondary: #ffffff;
   --color-secondary-container: #da3433;
-  
+
 
 
   --color-on-secondary-container: #ffffff;
-  
+
 
 
 
@@ -137,7 +137,7 @@ input[type="number"] {
   --color-on-error: #ffffff;
   --color-primary-fixed: #d8e2ff;
   --color-primary-fixed-dim: #adc7ff;
-  
+
 
 
 
@@ -152,12 +152,12 @@ input[type="number"] {
   --color-chrome-dark-hover: #1e293b;
   --color-chrome-light: #f8fafc;
   --color-on-dark: #ffffff;
-  
+
   --color-on-dark-muted: #94a3b8;
-  
+
   --color-warning-container: #fef3c7;
   --color-on-warning-container: #92400e;
-  
+
 
 
 
@@ -173,7 +173,7 @@ input[type="number"] {
   --radius-2xl: 1rem;
   --radius-3xl: 1.5rem;
   --radius-full: 9999px;
-  
+
   --shadow-sm: 0 2px 8px color-mix(in srgb, var(--color-primary) 6%, transparent);
   --shadow-md: 0 8px 24px color-mix(in srgb, var(--color-primary) 8%, transparent);
   --shadow-lg: 0 16px 40px color-mix(in srgb, var(--color-primary) 10%, transparent);
@@ -183,13 +183,13 @@ input[type="number"] {
   --shadow-card-hover: 0px 24px 60px color-mix(in srgb, var(--color-primary) 12%, transparent);
   --shadow-hero: 0px 24px 60px color-mix(in srgb, var(--color-primary) 16%, transparent);
   --shadow-modal: 0px 30px 60px color-mix(in srgb, var(--color-primary) 15%, transparent);
-  
+
 
 
   --shadow-dark: 0px 8px 32px color-mix(in srgb, var(--color-primary) 8%, transparent), 0px 2px 8px rgba(0, 0, 0, 0.2);
-  
+
   --shadow-glow: 0 8px 24px color-mix(in srgb, var(--color-primary) 30%, transparent);
-  
+
   --background-image-hero-glow: radial-gradient(ellipse at top left, color-mix(in srgb, var(--color-primary) 8%, transparent), transparent 50%);
   --background-image-ambient: radial-gradient(ellipse at top, color-mix(in srgb, var(--color-primary) 8%, transparent), transparent 60%);
   --background-image-ambient-soft: radial-gradient(ellipse at top, color-mix(in srgb, var(--color-primary) 6%, transparent), transparent 60%);
@@ -412,7 +412,7 @@ h1, h2, h3, .font-headline {
   bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
   width: max-content;
   max-width: min(90vw, 28rem);
-  
+
 
   max-height: min(60vh, calc(100vh - 2rem));
   max-height: min(60dvh, calc(100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
@@ -423,7 +423,7 @@ h1, h2, h3, .font-headline {
   translate: -50% 0;
 }
 .toast-placement[popover] {
-  
+
   margin: 0;
   border: 0;
   overflow-x: hidden;
@@ -552,7 +552,7 @@ h1, h2, h3, .font-headline {
     animation: none;
   }
 
-  
+
   html {
     scroll-behavior: auto;
   }

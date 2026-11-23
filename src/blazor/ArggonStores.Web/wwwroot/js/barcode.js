@@ -42,7 +42,7 @@ function playBeep() {
     osc.stop(ctx.currentTime + 0.12);
     setTimeout(() => ctx.close(), 150);
   } catch (_) {
-    
+
   }
 }
 
@@ -71,17 +71,17 @@ function handleKeyDown(e) {
     e.target.tagName === 'TEXTAREA' ||
     e.target.isContentEditable;
 
-  
+
   if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-  
+
   if (e.repeat) return;
 
   if (e.key.length !== 1 && e.key !== 'Enter') return;
 
   const now = Date.now();
 
-  
+
   if (now - lastKeyTime > KEY_GAP_MS) {
     buffer = '';
     leakedChars = 0;
@@ -96,13 +96,13 @@ function handleKeyDown(e) {
   lastKeyTime = now;
 
   if (e.key === 'Enter') {
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
     if (buffer.length >= MIN_LENGTH) {
       e.preventDefault();
       tryDispatch(buffer, now);
@@ -113,17 +113,17 @@ function handleKeyDown(e) {
     return;
   } else if (e.key.length === 1) {
     if (isEditable) {
-      
-      
-      
-      
-      
-      
-      
-      
-      
-      
-      
+
+
+
+
+
+
+
+
+
+
+
       leakedChars++;
     }
     buffer += e.key;
@@ -151,12 +151,12 @@ function revertLeakedChars(e) {
   ) {
     const before = target.value;
     target.value = before.slice(0, Math.max(0, before.length - leakedChars));
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
     if (target.value !== before) {
       target.dispatchEvent(new Event('input', { bubbles: true }));
     }

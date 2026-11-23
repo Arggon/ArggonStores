@@ -3,7 +3,7 @@
 @implements IDisposable
 
 <section id="pos-cart" class="flex h-full flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl">
-    
+
 
 
 
@@ -105,11 +105,11 @@
 </section>
 
 @code {
-    
-    
-    
-    
-    
+
+
+
+
+
     private string liveStatusMessage = string.Empty;
     private string liveAlertMessage = string.Empty;
     private int lastSeenItemCount;
@@ -119,10 +119,10 @@
     {
         CartState.OnChange += HandleCartChanged;
 
-        
-        
-        
-        
+
+
+
+
         lastSeenItemCount = CartState.Items.Count;
         lastSeenTotal = CartState.GetTotal();
     }
@@ -137,9 +137,9 @@
         var newCount = CartState.Items.Count;
         var newTotal = CartState.GetTotal();
 
-        
-        
-        
+
+
+
         var statusMessage = PosCartLiveRegionAnnouncer.ComputeStatusMessage(
             lastSeenItemCount,
             lastSeenTotal,
@@ -149,18 +149,18 @@
         if (statusMessage.Length > 0)
             liveStatusMessage = statusMessage;
 
-        
-        
-        
-        
+
+
+
+
         if (newCount != lastSeenItemCount)
             liveAlertMessage = string.Empty;
 
         lastSeenItemCount = newCount;
         lastSeenTotal = newTotal;
 
-        
-        
+
+
         if (_invalidQuantityProductId is { } invalidId &&
             !CartState.Items.Any(i => i.ProductId == invalidId))
         {
@@ -170,36 +170,36 @@
         StateHasChanged();
     }
 
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
     private string GetDisplayValue(CartItem item) =>
         FormatQuantityInput(item.UnitType == "Weight" ? item.Weight ?? 0m : item.Quantity, item.UnitType);
 
-    
-    
-    
+
+
+
     private Guid? _invalidQuantityProductId;
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     private readonly Dictionary<Guid, int> _quantityDisplayResets = new();
 
     private int QuantityResetVersion(CartItem item) =>
@@ -213,8 +213,8 @@
 
     private bool HasInvalidQuantity(CartItem item) => _invalidQuantityProductId == item.ProductId;
 
-    
-    
+
+
     private void ClearInvalidQuantity(CartItem item)
     {
         if (_invalidQuantityProductId == item.ProductId)
@@ -229,22 +229,22 @@
         return item.Quantity >= CartState.GetStockCap(item);
     }
 
-    
-    
-    
-    
+
+
+
+
     private string GetInputMax(CartItem item) => FormatQuantityValue(CartState.GetStockCap(item));
 
-    
-    
-    
+
+
+
     private async Task Increment(int index)
     {
         var item = CartState.Items[index];
         ClearInvalidQuantity(item);
-        
-        
-        
+
+
+
         liveAlertMessage = string.Empty;
         if (item.UnitType == "Weight")
         {
@@ -263,8 +263,8 @@
     {
         var item = CartState.Items[index];
         ClearInvalidQuantity(item);
-        
-        
+
+
         liveAlertMessage = string.Empty;
         if (item.UnitType == "Weight")
         {
@@ -285,7 +285,7 @@
     {
         if (index < 0 || index >= CartState.Items.Count)
         {
-            
+
             return;
         }
 
@@ -294,10 +294,10 @@
 
         if (string.IsNullOrWhiteSpace(text))
         {
-            
-            
-            
-            
+
+
+
+
             ClearInvalidQuantity(item);
             ResetQuantityInputDisplay(item);
             return;
@@ -305,11 +305,11 @@
 
         if (!TryParseQuantityInput(text, out var val))
         {
-            
-            
-            
-            
-            
+
+
+
+
+
             _invalidQuantityProductId = item.ProductId;
             return;
         }
@@ -322,19 +322,19 @@
             return;
         }
 
-        
-        
-        
-        
-        
-        
-        
+
+
+
+
+
+
+
         if (val > CartState.GetStockCap(item))
         {
             liveAlertMessage = PosCartLiveRegionAnnouncer.StockCapAdjustedMessage;
-            
-            
-            
+
+
+
             ResetQuantityInputDisplay(item);
         }
         else

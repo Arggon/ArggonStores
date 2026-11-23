@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20260825163428_AddStoreMercadoPagoSellerEmail")]
     partial class AddStoreMercadoPagoSellerEmail
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

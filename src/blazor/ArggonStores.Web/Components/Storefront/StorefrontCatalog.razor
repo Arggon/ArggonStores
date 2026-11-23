@@ -14,7 +14,7 @@
                     <h1 class="text-4xl font-headline font-extrabold tracking-tight text-on-dark md:text-6xl lg:text-[4rem]">
                         @(DataPlane.Store?.Name ?? "Productos")
                     </h1>
-                    
+
 
                     @if (!string.IsNullOrWhiteSpace(DataPlane.Store?.FooterMessage))
                     {
@@ -54,7 +54,7 @@
         </section>
 
         <div class="mx-auto max-w-7xl px-4 sm:px-6 py-10 md:px-8 lg:py-14">
-            
+
 
 
 
@@ -68,7 +68,7 @@
             {
             <div class="flex flex-col gap-10 lg:flex-row lg:gap-12">
                 <section class="min-w-0 flex-1">
-                    
+
 
 
 
@@ -90,7 +90,7 @@
                         }
                     </div>
 
-                    
+
 
 
 
@@ -107,7 +107,7 @@
                     }
                     else if (DataPlane.ProductsLoadFailed)
                     {
-                        
+
 
 
 
@@ -128,7 +128,7 @@
                     }
                     else if (DataPlane.Products.Count == 0 && !DataPlane.ProductsLoadFailed)
                     {
-                        
+
 
 
 
@@ -155,10 +155,10 @@
                         {
                             @foreach (var product in DataPlane.Products)
                             {
-                                
 
 
-                                
+
+
 
 
 
@@ -168,14 +168,14 @@
                         }
                     </div>
 
-                    
+
 
 
 
 
                     <PagerNav CurrentPage="DataPlane.CurrentPage" TotalPages="DataPlane.TotalPages" IsBusy="DataPlane.IsLoadingProducts" PageChanged="DataPlane.ChangePage" Class="mt-10" data-testid="storefront-pagination" />
 
-                    
+
 
 
 
@@ -191,7 +191,7 @@
                                      ShowCheckoutForm="@showCheckoutForm"
                                      OnCheckout="HandleCheckout">
                     <CheckoutForm>
-                        
+
 
 
 
@@ -214,7 +214,7 @@
         </div>
     </div>
 
-    
+
 
 
 
@@ -263,7 +263,7 @@
                            OnConfirm="HandleWeightConfirmed"
                            OnCancel="CloseWeightModal" />
 
-    
+
 
 
     <StorefrontToastHost />

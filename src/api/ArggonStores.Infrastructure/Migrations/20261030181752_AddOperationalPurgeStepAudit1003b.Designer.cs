@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261030181752_AddOperationalPurgeStepAudit1003b")]
     partial class AddOperationalPurgeStepAudit1003b
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

@@ -54,8 +54,8 @@ elif [ "$(printf '%s' "$RG" | tr '[:upper:]' '[:lower:]')" = "arggonstoresprod" 
   deploy_mode_why="resource group is the prod RG (ArggonStoresProd)"
 else
   case "$DEPLOY_ENV_VALUE" in
-    
-    
+
+
     dev) DEPLOY_IS_PROD=0; deploy_mode_why="explicit DEPLOY_ENV=dev, no TF_BUILD, non-prod RG" ;;
     local) DEPLOY_IS_PROD=0; deploy_mode_why="explicit DEPLOY_ENV=local, no TF_BUILD, non-prod RG" ;;
     "") deploy_mode_why="DEPLOY_ENV=unset (only DEPLOY_ENV=dev|local selects warnings)" ;;
@@ -105,8 +105,8 @@ if [ "$POS_ORIGIN" = "$SWA_ORIGIN" ]; then
   if swa_bound="$(az staticwebapp hostname list -n arggonstores-pos -g "$RG" --query "[].name" -o tsv 2>/dev/null)"; then
     swa_custom=""
     for h in $(printf '%s' "$swa_bound" | tr '[:upper:]' '[:lower:]'); do
-      
-      
+
+
       case "$h" in
         "$swa_default_host") ;;
         ''|*[!a-z0-9.-]*|.*|*.) echo "##vso[task.logissue type=warning]The SWA custom-domain list returned an entry that is not a host name; it was not checked (value not printed)." ;;
@@ -279,10 +279,10 @@ if bound_hosts="$(az containerapp hostname list -g "$RG" -n api --query "[].name
     rm -f "$hostlist_err"; exit 1
   fi
 else
-  
-  
-  
-  
+
+
+
+
   hostlist_msg="$(head -c 300 "$hostlist_err" | tr '\n' ' ')"
   if [ "$DEPLOY_IS_PROD" != 1 ]; then
     echo "##vso[task.logissue type=warning]Could not list custom domains on Container App api ($hostlist_msg); binding-loss guard skipped (dev/local run)."
@@ -332,8 +332,8 @@ fi
 
 
 if [ "$POS_ORIGIN" != "$SWA_ORIGIN" ]; then
-  
-  
+
+
   scripts/deploy/set-canonical-origin.sh --check "$POS_ORIGIN" "${SWA_ORIGIN#https://}" || {
     echo "##vso[task.logissue type=error]PUBLIC_ORIGIN/SWA host don't match the hard-coded canonical-host.js redirect" >&2; exit 1; }
   echo "== Gate: public origin $POS_ORIGIN serves the SPA over valid HTTPS"
@@ -358,7 +358,7 @@ if [ "$API_ROLLOUT" = 1 ]; then
 fi
 API_NEW_REVISION=""
 if [ "$API_CUTOVER" = 1 ]; then
-  
+
   echo "== Cutover: held revision and its commit (read-only)"
   API_NEW_REVISION="$(scripts/deploy/api-revision-rollout.sh held)"
   [ "$API_NEW_REVISION" != "$API_PREV_REVISION" ] || { echo "##vso[task.logissue type=error]The held revision $API_NEW_REVISION already has 100%: nothing to cut over." >&2; exit 1; }
@@ -372,7 +372,7 @@ fi
 
 if [ "$DRY_RUN" = "1" ]; then
   echo "== DRY RUN: checking resources only"
-  
+
   [ "$API_CUTOVER" = 0 ] || echo "DRY RUN: a real cutover run would re-smoke $API_NEW_REVISION on label rel, shift it to 100% from $API_PREV_REVISION by name, check the public hosts, publish the SPA, then retire $API_PREV_REVISION"
   [ "$API_ROLLOUT" = 0 ] || [ "$API_CUTOVER" = 1 ] || echo "DRY RUN: a real run would add the new api revision at 0% (label rel) beside $API_PREV_REVISION; traffic unchanged; after the label smokes: $([ "$API_SHIFT" = 1 ] && echo 'shift 100% to it, then publish the SPA' || echo "hold at 0% ($API_PREV_REVISION keeps 100%, SPA not published)")"
   az containerapp show -g "$RG" -n api --query "{name:name,fqdn:properties.configuration.ingress.fqdn}" -o json
@@ -380,7 +380,7 @@ if [ "$DRY_RUN" = "1" ]; then
   for v in JWT_SECRET MERCADOPAGO_CLIENT_ID MERCADOPAGO_CLIENT_SECRET MERCADOPAGO_PLATFORM_ACCESS_TOKEN MERCADOPAGO_WEBHOOK_SECRET ADMIN_USERNAME ADMIN_PASSWORD ADMIN_ROLE; do
     [ -n "${!v:-}" ] && echo "  $v: set" || { echo "  $v: MISSING" >&2; exit 1; }
   done
-  
+
   scripts/deploy/apply-migrations.sh list
   echo "DRY RUN OK: nothing deployed"
   exit 0
@@ -391,7 +391,7 @@ fi
 
 
 if [ "$API_CUTOVER" = 1 ]; then
-  
+
   echo "== Apply EF migrations: skipped (cutover: applied by the hold run of this commit)"
   MIGRATIONS_APPLIED=yes
 elif [ "${MIGRATIONS_APPLIED:-}" = "yes" ]; then
@@ -399,7 +399,7 @@ elif [ "${MIGRATIONS_APPLIED:-}" = "yes" ]; then
 else
   scripts/deploy/apply-migrations.sh apply
   MIGRATIONS_APPLIED=yes
-  
+
   if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setvariable variable=MIGRATIONS_APPLIED;isOutput=true]yes"; fi
 fi
 
@@ -440,15 +440,15 @@ echo "== Deploy to Azure (aspire deploy)"
   export Azure__Location="$AZURE_LOCATION"
   export Azure__ResourceGroup="$RG"
   export Parameters__jwt_secret="$JWT_SECRET"
-  
-  
+
+
   export Parameters__mercadopago_client_id="$MERCADOPAGO_CLIENT_ID"
   export Parameters__mercadopago_client_secret="$MERCADOPAGO_CLIENT_SECRET"
-  
-  
-  
-  
-  
+
+
+
+
+
   if [ -z "${MERCADOPAGO_REDIRECT_URI:-}" ] && [ -n "$API_PUBLIC_BASE" ]; then
     MERCADOPAGO_REDIRECT_URI="${API_PUBLIC_BASE}${MP_CALLBACK_PATH}"
   elif [ -z "${MERCADOPAGO_REDIRECT_URI:-}" ]; then
@@ -469,13 +469,13 @@ echo "== Deploy to Azure (aspire deploy)"
   export Parameters__seed_default_password="$ADMIN_PASSWORD"
   export Parameters__seed_default_role="$ADMIN_ROLE"
   export Parameters__pos_origin="$POS_ORIGIN"
-  
-  
-  
-  
-  
-  
-  
+
+
+
+
+
+
+
   tax_param=()
   TAXES_ENABLED="$(arggon_sanitize_optional_env "${TAXES_ENABLED:-}")"
   case "${TAXES_ENABLED:-}" in
@@ -484,16 +484,16 @@ echo "== Deploy to Azure (aspire deploy)"
       echo "Tax kill-switch: Parameters__taxes-enabled=${tax_param[0]#*=}" ;;
     *) echo "Tax kill-switch: TAXES_ENABLED not set; API keeps its current default (taxes on)" ;;
   esac
-  
-  
-  
-  
-  
-  
-  
-  
-  
-  
+
+
+
+
+
+
+
+
+
+
   email_param=()
   EMAIL_PROVIDER="$(arggon_sanitize_optional_env "${EMAIL_PROVIDER:-}")"
   [ -z "$EMAIL_PROVIDER" ] || email_param+=("Parameters__email_provider=$EMAIL_PROVIDER")
@@ -503,8 +503,8 @@ echo "== Deploy to Azure (aspire deploy)"
   [ -z "$EMAIL_FROM_ADDRESS" ] || email_param+=("Parameters__email_from_address=$EMAIL_FROM_ADDRESS")
   EMAIL_FROM_DISPLAY_NAME="$(arggon_sanitize_optional_env "${EMAIL_FROM_DISPLAY_NAME:-}")"
   [ -z "$EMAIL_FROM_DISPLAY_NAME" ] || email_param+=("Parameters__email_from_display_name=$EMAIL_FROM_DISPLAY_NAME")
-  
-  
+
+
   EMAIL_AZURE_CLIENT_ID="$(arggon_sanitize_optional_env "${EMAIL_AZURE_CLIENT_ID:-}")"
   [ -z "$EMAIL_AZURE_CLIENT_ID" ] || email_param+=("Parameters__azure_client_id=$EMAIL_AZURE_CLIENT_ID")
   acuse_email_flag=""
@@ -526,26 +526,26 @@ echo "== Deploy to Azure (aspire deploy)"
   esac
   [ -z "$constancia_email_flag" ] || email_param+=("Parameters__billing_constancia_email_delivery_enabled=$constancia_email_flag")
   [ "${#email_param[@]}" -eq 0 ] || echo "Durable email/billing config: ${#email_param[@]} parameter(s) from the variable group (values not printed)"
-  
-  
+
+
   cors_param=()
   [ -z "$CORS_ADDITIONAL_ORIGINS" ] || cors_param=("Parameters__cors-additional-origins=$CORS_ADDITIONAL_ORIGINS")
-  
-  
+
+
   domain_param=()
   [ -z "$API_CUSTOM_DOMAIN_VALUE" ] || domain_param=("Parameters__api-custom-domain=$API_CUSTOM_DOMAIN_VALUE" "Parameters__api-custom-domain-certificate=$API_CUSTOM_DOMAIN_CERT_VALUE")
   [ -z "$API_PUBLIC_HOST_PARAM" ] || domain_param+=("Parameters__api-public-host=$API_PUBLIC_HOST_PARAM")
-  
+
   rollout_param=()
   [ -z "$API_PREV_REVISION" ] || rollout_param=("Parameters__api-previous-revision=$API_PREV_REVISION" "Parameters__api-release-commit=$RUN_COMMIT")
-  
-  
-  
-  
-  
-  
-  
-  
+
+
+
+
+
+
+
+
   env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
     "Parameters__billing_public_app_base_url=$POS_ORIGIN" \
     Parameters__db_automigrate=false Parameters__db_seeddata=false \
@@ -586,7 +586,7 @@ cors_preflight() {
       echo "Preflight from $cors_origin to $cors_host"
       headers="$(curl -sS -i -X OPTIONS -H "Origin: ${cors_origin}" -H "Access-Control-Request-Method: GET" "https://${cors_host}/")"
       printf '%s\n' "$headers" | grep -qi "^HTTP.* 204" || { printf '%s\n' "$headers"; exit 1; }
-      
+
       acao="$(printf '%s\n' "$headers" | tr -d '\r' | sed -n 's/^[Aa]ccess-[Cc]ontrol-[Aa]llow-[Oo]rigin:[[:space:]]*//p' | head -1)"
       [ "$acao" = "$cors_origin" ] || { echo "CORS preflight on $cors_host: Access-Control-Allow-Origin '$acao' != '$cors_origin'" >&2; printf '%s\n' "$headers"; exit 1; }
     done
@@ -598,7 +598,7 @@ cors_preflight() {
 
 SMOKE_HOST="$API_FQDN"
 if [ "$API_ROLLOUT" = 1 ]; then
-  
+
   export SMOKE_REVISION_AT_ZERO=1
   echo "== Rollout: new api revision is ready (still at 0%)"
   scripts/deploy/post-deploy-smoke.sh revision
@@ -606,10 +606,10 @@ if [ "$API_ROLLOUT" = 1 ]; then
     echo "== Rollout: new revision at 0% with label rel"
     API_NEW_REVISION="$(scripts/deploy/api-revision-rollout.sh label "$API_PREV_REVISION")"
   else
-    
+
     echo "== Cutover: re-smoke the held revision $API_NEW_REVISION on its label URL before the shift"
   fi
-  
+
   SMOKE_HOST="${API_FQDN%%.*}---rel.${API_FQDN#*.}"
   echo "Smoking new revision $API_NEW_REVISION on https://$SMOKE_HOST (previous $API_PREV_REVISION keeps 100%)"
   trap 'rc=$?; [ "$rc" = 0 ] || echo "##vso[task.logissue type=error]New api revision $API_NEW_REVISION failed its smokes on the label URL: traffic NOT shifted, $API_PREV_REVISION keeps 100%. Nothing to roll back (the binding and old revision are untouched)." >&2' EXIT
@@ -717,8 +717,8 @@ scripts/deploy/post-deploy-smoke.sh webhook-reject "$SMOKE_HOST"
 
 if [ "$API_ROLLOUT" = 1 ] && [ "$API_SHIFT" = 0 ]; then
   trap - EXIT; unset SMOKE_REVISION_AT_ZERO
-  
-  
+
+
   echo "== Rollout: label smokes passed; HOLDING at 0% ($API_NEW_REVISION at 0% behind label rel, $API_PREV_REVISION keeps 100%)"
   echo "Label smokes PASSED for $API_NEW_REVISION on https://$SMOKE_HOST (this line is printed only after all of them passed)."
   echo "Held revision $API_NEW_REVISION records release commit $RUN_COMMIT (env ARGGON_RELEASE_COMMIT)."
@@ -735,9 +735,9 @@ if [ "$API_ROLLOUT" = 1 ] && [ "$API_SHIFT" = 1 ]; then
     3) ROLLOUT_INCOMPLETE="older api revisions still active after the shift (see the warnings above)" ;;
     *) exit "$shift_rc" ;;
   esac
-  
-  
-  
+
+
+
   trap 'rc=$?; [ "$rc" = 0 ] || echo "##vso[task.logissue type=error]Public-host smoke failed AFTER the shift ($API_NEW_REVISION has 100%). Roll back now: az containerapp ingress traffic set -g $RG -n api --revision-weight $API_PREV_REVISION=100 $API_NEW_REVISION=0 (runbook Zero-percent API rollout)." >&2' EXIT
   echo "== Rollout: public hosts after the shift"
   curl -sf --max-time 15 "https://${API_FQDN}/health/ready"; echo
@@ -776,7 +776,7 @@ if [ -n "$db_exec" ]; then
 fi
 
 if [ "$API_ROLLOUT" = 1 ] && [ "$API_SHIFT" = 0 ]; then
-  
+
   echo "== Publish WASM POS: SKIPPED (hold at 0%; the apiRevisionRollout=cutover run publishes the SPA after the shift)"
   echo "Hold complete: $API_NEW_REVISION at 0% (label rel), $API_PREV_REVISION keeps 100%, SPA unchanged"
   exit 0
@@ -786,7 +786,7 @@ if [ "$API_ROLLOUT" = 0 ]; then
   SWA_ORIGIN="$SWA_ORIGIN" POS_ORIGIN="$POS_ORIGIN" SPA_API_BASE="$SPA_API_BASE" AZURE_RESOURCE_GROUP="$RG" \
     scripts/deploy/publish-spa.sh
 else
-  
+
   SWA_ORIGIN="$SWA_ORIGIN" POS_ORIGIN="$POS_ORIGIN" SPA_API_BASE="$SPA_API_BASE" AZURE_RESOURCE_GROUP="$RG" \
     scripts/deploy/publish-spa.sh || {
       spa_rc=$?

@@ -28,7 +28,7 @@
         }
         else if (CustomerSession.IsAuthenticated)
         {
-            
+
 
 
 
@@ -49,7 +49,7 @@
             <div class="w-full bg-on-dark/[0.06] backdrop-blur-xl border border-on-dark/10 rounded-3xl px-8 py-10 shadow-dark">
                 <form @onsubmit="HandleSubmit" class="flex flex-col gap-6">
                     <div class="relative flex flex-col">
-                        
+
 
                         <input id="login-username" data-testid="login-username" @bind="identifier" @onfocus="OnInputFocus" type="text" required autofocus placeholder=" "
                                class="floating-input peer w-full bg-transparent border-b border-on-dark/15 pb-3 pt-3 text-on-dark text-base font-body outline-none focus:border-primary transition-colors duration-300" />
@@ -70,7 +70,7 @@
                         }
                     </div>
 
-                    
+
 
 
 
@@ -104,23 +104,23 @@
 </div>
 
 @code {
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
+
+
+
 
     private const string StaffLoginEndpoint = "/api/auth/login";
     private const string RateLimitMessagePrefix = "Demasiados intentos";
-    
-    
-    
-    
+
+
+
+
     private const string ServerErrorMessage = "No se pudo iniciar sesión. Intentá de nuevo.";
 
     private string identifier = string.Empty;
@@ -152,9 +152,9 @@
 
     protected override async Task OnInitializedAsync()
     {
-        
-        
-        
+
+
+
         await CustomerSession.InitializeAsync();
         bootstrapped = true;
     }
@@ -182,7 +182,7 @@
                 if (error is null && await TrySignInCustomerAsync()) return;
             }
 
-            
+
             error ??= "Usuario, email o contraseña inválidos";
             Logger.LogWarning("Unified login rejected for identifier {Identifier}", identifier);
         }
@@ -192,7 +192,7 @@
         }
     }
 
-    
+
     private async Task<bool> TrySignInStaffAsync()
     {
         try
@@ -205,8 +205,8 @@
         }
         catch (ApiException ex) when (ex.StatusCode == 429)
         {
-            
-            
+
+
             Logger.LogWarning(ex, "Unified login rate-limited for identifier {Identifier}", identifier);
             error = string.IsNullOrEmpty(ex.Message)
                 ? "Demasiados intentos. Intentá nuevamente más tarde."
@@ -215,19 +215,19 @@
         }
         catch (ApiException ex) when (ex.StatusCode == 401)
         {
-            
-            
+
+
             Logger.LogWarning(ex, "Staff login rejected for identifier {Identifier}", identifier);
             return false;
         }
         catch (ApiException ex)
         {
-            
-            
-            
-            
-            
-            
+
+
+
+
+
+
             Logger.LogError(ex, "Staff login server error ({StatusCode}) for identifier {Identifier}", ex.StatusCode, identifier);
             error = ServerErrorMessage;
             return false;
@@ -240,7 +240,7 @@
         }
     }
 
-    
+
     private async Task<bool> TrySignInCustomerAsync()
     {
         try
@@ -256,34 +256,34 @@
         }
         catch (CustomerCsrfUnavailableException ex)
         {
-            
-            
-            
-            
+
+
+
+
             Logger.LogWarning(ex, "Customer login could not be verified for identifier {Identifier}", identifier);
             error = ex.Message;
             return false;
         }
         catch (CustomerApiException ex) when (ex.Message.StartsWith(RateLimitMessagePrefix, StringComparison.Ordinal))
         {
-            
+
             Logger.LogWarning("Customer login rate-limited for identifier {Identifier}", identifier);
             error = ex.Message;
             return false;
         }
         catch (CustomerApiException ex) when (ex.StatusCode is >= 500)
         {
-            
-            
-            
+
+
+
             Logger.LogError(ex, "Customer login server error ({StatusCode}) for identifier {Identifier}", ex.StatusCode, identifier);
             error = ServerErrorMessage;
             return false;
         }
         catch (CustomerApiException)
         {
-            
-            
+
+
             Logger.LogWarning("Customer login rejected for identifier {Identifier}", identifier);
             return false;
         }
@@ -295,11 +295,11 @@
         }
     }
 
-    
-    
-    
-    
-    
+
+
+
+
+
     private string ResolvePostSignInTarget()
     {
         var query = QueryHelpers.ParseQuery(new Uri(Navigation.Uri).Query);
@@ -313,10 +313,10 @@
         return AppRoutes.Marketplace;
     }
 
-    
-    
-    
-    
+
+
+
+
     private void OnInputFocus()
     {
         if (!string.IsNullOrEmpty(error))

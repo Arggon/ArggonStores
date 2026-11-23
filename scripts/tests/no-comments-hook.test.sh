@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+cp "$ROOT/.githooks/no-comments.py" "$TMP/no-comments.py"
+cd "$TMP"
+git init -q
+git config user.email test@example.com
+git config user.name test
+
+cat > bad.cs <<'EOF'
+class T { // bad
+}
+EOF
+git add bad.cs
+if python3 no-comments.py >/dev/null 2>&1; then
+    echo "FAIL: C# comment accepted" >&2
+    exit 1
+fi
+git reset -q HEAD -- bad.cs
+
+cat > good.cs <<'EOF'
+public const string Url = """https://example.com/a/b?q=1#frag""";
+EOF
+git add good.cs
+python3 no-comments.py >/dev/null 2>&1 || { echo "FAIL: C# raw-string URL rejected" >&2; exit 1; }
+git reset -q HEAD -- good.cs
+
+cat > bad.sh <<'EOF'
+#!/usr/bin/env bash
+echo hi;# comment
+EOF
+git add bad.sh
+if python3 no-comments.py >/dev/null 2>&1; then
+    echo "FAIL: shell ;# comment accepted" >&2
+    exit 1
+fi
+git reset -q HEAD -- bad.sh
+
+cat > good.css <<'EOF'
+/*! tailwindcss v4.3.3 | MIT License | https://tailwindcss.com */
+a{color:red}
+EOF
+git add good.css
+python3 no-comments.py >/dev/null 2>&1 || { echo "FAIL: legal CSS banner rejected" >&2; exit 1; }
+git reset -q HEAD -- good.css
+
+cat > good.yml <<'EOF'
+# arggon:generated template="github/workflows/arggon.yml"
+key: value
+EOF
+git add good.yml
+python3 no-comments.py >/dev/null 2>&1 || { echo "FAIL: provenance marker rejected" >&2; exit 1; }
+git reset -q HEAD -- good.yml
+
+echo "no-comments hook: accept/reject fixtures passed"
