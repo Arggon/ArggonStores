@@ -277,25 +277,41 @@ def strip_text(text, cfg):
             pending_heredoc = None
         i += 1
     return "".join(out), removed
-def main():
-    raw = subprocess.check_output(["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"])
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    base = None
+    if args:
+        if len(args) != 2 or args[0] != "--diff":
+            print("usage: no-comments.py [--diff <ref>]", file=sys.stderr)
+            return 2
+        base = args[1]
+    if base is None:
+        raw = subprocess.check_output(["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"])
+        prefix = "pre-commit"
+        def read_blob(path):
+            return subprocess.check_output(["git", "show", ":" + path])
+    else:
+        raw = subprocess.check_output(["git", "diff", "--name-only", "--diff-filter=ACMR", "-z", f"{base}..HEAD"])
+        prefix = "no-comments"
+        def read_blob(path):
+            return subprocess.check_output(["git", "show", f"HEAD:{path}"])
     paths = [p for p in raw.decode("utf-8", "replace").split("\0") if p]
     bad = []
     for path in paths:
         cfg = config_for(path)
         if cfg is None:
             continue
-        blob = subprocess.check_output(["git", "show", ":" + path])
-        text = blob.decode("utf-8", "replace")
+        text = read_blob(path).decode("utf-8", "replace")
         _, removed = strip_text(text, cfg)
         if removed:
             bad.append(path)
     if bad:
-        print("pre-commit: comments are forbidden in code; found in:", file=sys.stderr)
+        print(f"{prefix}: comments are forbidden in source code; found in:", file=sys.stderr)
         for path in bad[:20]:
             print("  " + path, file=sys.stderr)
         if len(bad) > 20:
             print(f"  ... and {len(bad) - 20} more", file=sys.stderr)
+        print("Delete each comment. If it carries a constraint, encode it as a type, a check, or a test instead of prose.", file=sys.stderr)
         return 1
     return 0
 if __name__ == "__main__":
