@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261016184042_AddSaleCustomer")]
     partial class AddSaleCustomer
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20260917212859_MakeEcommerceOrderStoreIdRequired")]
     partial class MakeEcommerceOrderStoreIdRequired
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

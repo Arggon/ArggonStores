@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261110013000_BackfillLegacyReceiverCuitMissingHooks1259")]
     partial class BackfillLegacyReceiverCuitMissingHooks1259
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

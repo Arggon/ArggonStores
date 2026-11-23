@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20260820162018_AddCartConcurrencyToken")]
     partial class AddCartConcurrencyToken
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261104160000_AddConstanciaDeliveriesAndEmailSendRecords1005b")]
     partial class AddConstanciaDeliveriesAndEmailSendRecords1005b
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

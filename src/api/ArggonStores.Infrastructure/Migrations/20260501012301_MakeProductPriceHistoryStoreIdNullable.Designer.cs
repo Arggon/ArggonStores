@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20260501012301_MakeProductPriceHistoryStoreIdNullable")]
     partial class MakeProductPriceHistoryStoreIdNullable
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

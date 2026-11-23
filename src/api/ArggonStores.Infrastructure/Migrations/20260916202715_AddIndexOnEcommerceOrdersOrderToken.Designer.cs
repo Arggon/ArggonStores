@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20260916202715_AddIndexOnEcommerceOrdersOrderToken")]
     partial class AddIndexOnEcommerceOrdersOrderToken
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

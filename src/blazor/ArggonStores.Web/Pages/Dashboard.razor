@@ -18,7 +18,7 @@
 
 @if (isLoading)
 {
-    
+
 
 
 
@@ -28,7 +28,7 @@
 }
 else if (statsLoadError != null)
 {
-    
+
 
 
     <div data-testid="dashboard-load-error">
@@ -43,7 +43,7 @@ else if (statsLoadError != null)
 }
 else if (statsLoadFailed)
 {
-    
+
 
 
 
@@ -91,12 +91,12 @@ else if (stats != null)
                         <span class="material-symbols-outlined text-[20px]">sync</span>
                     </div>
                     @{
-                        
-                        
-                        
-                        
-                        
-                        
+
+
+
+
+
+
                         var changeText = Formatting.FormatTurnoverChange(stats.TurnoverRateChange);
                         var changeTrend = changeText.StartsWith('+') ? "up"
                             : changeText.StartsWith('-') ? "down"
@@ -288,7 +288,7 @@ else if (stats != null)
                 </div>
             </div>
 
-            
+
             <div class="bg-surface-container-lowest rounded-2xl shadow-md overflow-hidden flex flex-col transition-all duration-300 lg:col-span-2">
                 <div class="p-4 lg:p-8 border-b border-outline-variant/20">
                     <h2 class="text-lg font-bold font-headline text-on-surface flex items-center gap-2">
@@ -377,20 +377,20 @@ else if (stats != null)
 </div>
 
 @code {
-    
-    
-    
+
+
+
     private bool CanMutateCatalog => StoreAccess.CanMutateCatalog;
 
     private DashboardStatsResponse? stats;
-    
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
+
     private bool isLoading = true;
     private string? statsLoadError;
     private bool statsLoadFailed;
@@ -407,25 +407,25 @@ else if (stats != null)
     protected override async Task OnInitializedAsync()
     {
         await ResolveDisplayZoneAsync();
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
+
+
+
+
+
+
+
+
+
+
         if (AuthState.IsAuthenticated)
         {
             await LoadStatsAsync();
         }
     }
 
-    
-    
-    
+
+
+
     private async Task LoadStatsAsync()
     {
         isLoading = true;
@@ -446,13 +446,13 @@ else if (stats != null)
 
         if (result.IsLoading)
         {
-            
-            
+
+
             return;
         }
 
-        
-        
+
+
         statsLoadFailed = result.IsError || result.Data is null;
         stats = result.Data;
         isLoading = false;
@@ -467,7 +467,7 @@ else if (stats != null)
         }
         catch
         {
-            
+
         }
     }
 

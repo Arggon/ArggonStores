@@ -26,14 +26,14 @@
 
 <RunSettings>
   <RunConfiguration>
-    
+
     <TestSessionTimeout>600000</TestSessionTimeout>
   </RunConfiguration>
   <DataCollectionRunSettings>
     <DataCollectors>
       <DataCollector friendlyName="blame" enabled="True">
         <Configuration>
-          
+
           <HangDumpEnabled>true</HangDumpEnabled>
           <HangDumpTimeout>5</HangDumpTimeout>
           <HangDumpType>Mini</HangDumpType>

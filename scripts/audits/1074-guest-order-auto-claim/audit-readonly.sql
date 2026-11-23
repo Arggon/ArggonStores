@@ -84,13 +84,13 @@ SELECT
         AS email_normalized_match,
     o."CustomerEmail" = lower(trim(both FROM c."Email"))
         AS email_exact_normalized_match_required_by_old_lookup,
-    
+
     FALSE AS customer_has_email_verified_column,
     NULL::boolean AS customer_email_verified,
     o."CreatedAt" AS order_created_at,
     c."CreatedAt" AS customer_created_at,
-    
-    
+
+
     c."CreatedAt" AS claimed_at_proxy,
     o."UpdatedAt" AS order_updated_at,
     o."Status" AS order_status,

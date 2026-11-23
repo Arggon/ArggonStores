@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261112002853_AddNeedsReceptorOpsResolution1266")]
     partial class AddNeedsReceptorOpsResolution1266
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

@@ -20,7 +20,7 @@ PRH=2222222222222222222222222222222222222222
 OTHER=3333333333333333333333333333333333333333
 expect() {
   local name="$1" reason="$2" want="$3" sha="${4-$PRH}" parents="${5-$BASE $PRH}" got
-  
+
   got="$(bash "$classify" "$reason" "$sha" "$parents" | sed '/^format=/d' | tr '\n' ' ' | sed 's/ $//')"
   if [ "$got" = "$want" ]; then pass=$((pass + 1)); echo "ok   $name"
   else fail=$((fail + 1)); echo "FAIL $name: want '$want', got '$got'"; fi

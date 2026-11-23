@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS "StockMovements_757_backup" (
 LOCK TABLE "StockMovements" IN SHARE ROW EXCLUSIVE MODE;
 
 WITH reserved AS (
-  
+
   SELECT substring("Notes" FROM '^Order (.+) reserved$') AS token,
          "ProductId", count(*) AS reserved_rows, sum("Quantity") AS reserved_qty
   FROM "StockMovements"
@@ -76,8 +76,8 @@ WITH reserved AS (
   GROUP BY 1, 2
 ),
 released_orders AS (
-  
-  
+
+
   SELECT DISTINCT substring("Notes" FROM '^Order (.+) reservation released') AS token
   FROM "StockMovements"
   WHERE "StoreId" = :'store_id'::uuid
@@ -98,9 +98,9 @@ sale_groups AS (
   FROM sale_rows GROUP BY 1, 2
 ),
 eligible AS (
-  
-  
-  
+
+
+
   SELECT g.token, g."ProductId"
   FROM sale_groups g
   JOIN reserved r ON r.token = g.token AND r."ProductId" = g."ProductId"

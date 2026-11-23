@@ -72,7 +72,7 @@ async function launchChromium() {
   try {
     return await chromium.launch({ headless: true }); 
   } catch (err) {
-    
+
     const cache = path.join(os.homedir(), ".cache/ms-playwright");
     let newest = null;
     try {
@@ -115,8 +115,8 @@ async function seedAndVerify() {
   const storeId = login.user?.storeId;
   if (!storeId) throw new Error("Login response carried no user.storeId");
 
-  
-  
+
+
   const shift = await api.get("/api/cash/current-shift", { headers: auth });
   if (shift.status() === 204 || shift.status() === 404) { 
     await expectOk(
@@ -133,9 +133,9 @@ async function seedAndVerify() {
   const categoryId = categories[0].id;
 
   const stamp = Date.now();
-  
-  
-  
+
+
+
   const makeProduct = (kind) => ({
     barcode: `SMOKE${stamp}${kind}`,
     name: kind === "bajo"
@@ -150,8 +150,8 @@ async function seedAndVerify() {
 
   const create = (kind) => api.post("/api/products", { headers: auth, data: makeProduct(kind) });
 
-  
-  
+
+
   const sinResp = await create("sin");
   await expectOk(sinResp, "POST /api/products (Sin Stock)");
   const sinStock = { name: makeProduct("sin").name, id: (await sinResp.json()).id };
@@ -159,17 +159,17 @@ async function seedAndVerify() {
   await expectOk(bajoResp, "POST /api/products (Stock Bajo)");
   const stockBajo = { name: makeProduct("bajo").name, id: (await bajoResp.json()).id };
 
-  
-  
-  
+
+
+
   await expectOk(
     await api.put(`/api/stores/${storeId}/inventory/${stockBajo.id}`,
       { headers: auth, data: { stock: 5, minStock: 3 } }),
     `PUT /api/stores/{storeId}/inventory/${stockBajo.id}`,
   );
 
-  
-  
+
+
   const statsResp = await expectOk(
     await api.get("/api/dashboard/stats", { headers: auth }),
     "GET /api/dashboard/stats",
@@ -201,17 +201,17 @@ async function driveBrowser({ login, sinStock, stockBajo }) {
     seededProducts: { sinStock: sinStock.name, stockBajo: stockBajo.name },
   };
   try {
-    
-    
+
+
     await context.addInitScript((token) => {
       if (!localStorage.getItem("pos_refresh_token")) {
         localStorage.setItem("pos_refresh_token", token);
       }
     }, login.refreshToken);
 
-    
-    
-    
+
+
+
     await context.route("**/appsettings.Development.json", (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ApiBaseUrl: `${API_URL}/` }) }));
 
@@ -220,12 +220,12 @@ async function driveBrowser({ login, sinStock, stockBajo }) {
     await page.goto(`${WEB_URL}/inventory`, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await page.waitForSelector("#loading-screen", { state: "detached", timeout: 120_000 });
 
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
     const tableFor = (heading) =>
       page
         .locator("h3", { hasText: heading })
@@ -261,7 +261,7 @@ async function driveBrowser({ login, sinStock, stockBajo }) {
       };
     }
 
-    
+
     const fullShot = path.join(EVIDENCE_DIR, "dashboard-stock-alerts-full.png");
     await page.screenshot({ path: fullShot, fullPage: true });
     result.screenshots.push(fullShot);

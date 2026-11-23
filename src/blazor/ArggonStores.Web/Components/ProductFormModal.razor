@@ -13,7 +13,7 @@
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
          data-testid="product-form-backdrop"
          @onclick="HandleBackdropClick">
-        
+
 
 
         <ModalDialog Open="true"
@@ -39,7 +39,7 @@
             <form @onsubmit="HandleSubmit" class="px-6 py-4 flex flex-col gap-4">
                 <div>
                     <label for="pfm-barcode" class="block text-sm font-medium text-on-surface-variant mb-1">Código de barras</label>
-                    
+
 
                     <input id="pfm-barcode" type="text" @bind="Form.Barcode"
                            aria-invalid="@(HasError(nameof(Form.Barcode)) ? "true" : null)"
@@ -85,7 +85,7 @@
                     }
                 </div>
 
-                
+
 
 
 
@@ -150,7 +150,7 @@
 
                     @if (CanAddImages)
                     {
-                        
+
 
                         <InputFile id="pfm-images"
                                    multiple
@@ -200,7 +200,7 @@
                     </div>
                     @if (FeatureFlags.AreTaxesEnabled)
                     {
-                        
+
 
 
                         <div>
@@ -339,8 +339,8 @@
     private List<CategoryListDto> Categories = new();
     private Dictionary<string, string> Errors = new();
 
-    
-    
+
+
     private readonly List<ImageSlot> imageSlots = new();
     private readonly List<string> imageErrors = new();
     private string? ApiErrorMessage;
@@ -349,11 +349,11 @@
     private decimal originalStock;
     private IAsyncDisposable? _shortcutHandle;
 
-    
-    
+
+
     private bool wasOpen;
 
-    
+
     private readonly string titleId = $"product-form-title-{Guid.NewGuid():N}";
     private ElementReference descriptionButtonRef;
 
@@ -371,13 +371,13 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        
-        
-        
-        
-        
-        
-        
+
+
+
+
+
+
+
         var opening = IsOpen && !wasOpen;
         if (opening)
         {
@@ -413,8 +413,8 @@
                 {
                     UnitType = "Unit",
                     TaxRate = 0,
-                    
-                    
+
+
                     PriceText = Formatting.FormatNumberInput(0m),
                     TaxRatePercentText = Formatting.FormatNumberInput(0m)
                 };
@@ -428,8 +428,8 @@
         }
     }
 
-    
-    
+
+
     private void LoadImageSlots()
     {
         imageSlots.Clear();
@@ -452,8 +452,8 @@
         }
         catch
         {
-            
-            
+
+
             Categories = new();
         }
     }
@@ -478,8 +478,8 @@
             else
             {
                 if (EditingProduct == null) return;
-                
-                
+
+
                 var updateReq = Form.ToUpdateRequest(BuildImageInputs() ?? []);
                 await ProductService.UpdateProductAsync(EditingProduct.Id, updateReq);
                 if (ShowStockInput)
@@ -550,9 +550,9 @@
     private async Task CloseDescriptionSubModal()
     {
         showDescriptionSubModal = false;
-        
-        
-        
+
+
+
         await descriptionButtonRef.FocusAsync();
     }
 
@@ -570,8 +570,8 @@
         _ = HandleClose();
     }
 
-    
-    
+
+
     private bool CanAddImages => imageSlots.Count < ProductImageRules.MaxImagesPerProduct;
 
     private async Task HandleImageSelection(InputFileChangeEventArgs args)
@@ -606,15 +606,15 @@
 
             try
             {
-                
-                
+
+
                 await using var stream = file.OpenReadStream(ProductImageRules.MaxImageBytes);
                 using var buffer = new MemoryStream();
                 await stream.CopyToAsync(buffer);
                 var bytes = buffer.ToArray();
 
-                
-                
+
+
                 var contentType = ProductImageRules.DetectContentType(bytes);
                 if (contentType is null)
                 {
@@ -650,8 +650,8 @@
         imageErrors.Clear();
     }
 
-    
-    
+
+
     private void MakePrimary(int position)
     {
         if (position <= 0 || position >= imageSlots.Count)
@@ -662,8 +662,8 @@
         imageSlots.Insert(0, slot);
     }
 
-    
-    
+
+
     private List<ProductImageInputDto>? BuildImageInputs()
     {
         if (imageSlots.Count == 0)
@@ -676,8 +676,8 @@
             .ToList();
     }
 
-    
-    
+
+
     private sealed class ImageSlot
     {
         public Guid? ExistingId { get; init; }
@@ -695,9 +695,9 @@
     private bool Validate()
     {
         Errors.Clear();
-        
-        
-        
+
+
+
         foreach (var error in ProductValidator.Validate(Form.Name, Form.Description, Form.Barcode, Form.UnitType, 0m))
         {
             var key = error.Field switch
@@ -712,8 +712,8 @@
                 Errors.TryAdd(key, error.Message);
         }
 
-        
-        
+
+
         if (!Formatting.TryParseNumberInput(Form.PriceText, out var price))
             Errors[nameof(Form.Price)] = "Ingresá un precio válido (usá el punto decimal, ej. 10.5)";
         else if (price <= 0)
@@ -721,18 +721,18 @@
         else
             Form.Price = price;
 
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
+
+
+
+
+
+
+
+
+
+
+
+
         if (FeatureFlags.AreTaxesEnabled)
         {
             if (!Formatting.TryParseNumberInput(Form.TaxRatePercentText, out var taxPercent))
@@ -761,9 +761,9 @@
     private bool HasError(string field) => Errors.ContainsKey(field);
     private string GetError(string field) => Errors.TryGetValue(field, out var msg) ? msg : string.Empty;
 
-    
-    
-    
+
+
+
     private bool HasOutOfRangeStoredTaxRate
         => Mode == FormMode.Edit && EditingProduct is not null && !TaxRateSemantics.IsValidFraction(EditingProduct.TaxRate);
 
@@ -782,22 +782,22 @@
         public string Name { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public decimal Price { get; set; }
-        
+
         public string PriceText { get; set; } = string.Empty;
         public string UnitType { get; set; } = "Unit";
-        
+
         public decimal TaxRate { get; set; }
-        
-        
-        
-        
-        
+
+
+
+
+
         public string TaxRatePercentText { get; set; } = string.Empty;
         public string CategoryId { get; set; } = string.Empty;
-        
+
         public bool Perishable { get; set; }
         public decimal Stock { get; set; }
-        
+
         public string StockText { get; set; } = string.Empty;
 
         public CreateProductRequest ToCreateRequest(List<ProductImageInputDto>? images) => new()

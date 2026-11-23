@@ -17,7 +17,7 @@
     }
     <header class="h-12 md:h-14 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
         <div class="flex items-center gap-2.5">
-            
+
 
 
 
@@ -56,12 +56,11 @@
     <div class="flex flex-1 overflow-hidden relative">
         @if (mobileSidebarOpen)
         {
-            
+
 
             <div class="fixed inset-0 z-40 bg-black/50 md:hidden" aria-hidden="true" data-testid="pos-drawer-backdrop" @onclick="CloseMobileSidebar"></div>
         }
 
-        
 
 
 
@@ -72,7 +71,8 @@
 
 
 
-        
+
+
 
 
 
@@ -134,7 +134,7 @@
                 <ChildContent>
                     @if (ShouldSuppressDeniedPosBody)
                     {
-                        
+
 
 
                         <div class="flex flex-col items-center justify-center flex-1 gap-3 p-8 text-on-surface-variant" role="status" data-testid="pos-access-redirecting">
@@ -144,7 +144,7 @@
                     }
                     else if (_accessChecked)
                     {
-                        
+
 
                         <CascadingValue Name="PosDrawerOpen" Value="mobileSidebarOpen">
                             @Body
@@ -155,7 +155,7 @@
         </main>
     </div>
 
-    
+
 
 
 
@@ -169,8 +169,8 @@
     private LoggingErrorBoundary? errorBoundary;
     private ShiftBadgePopover? shiftBadge;
 
-    
-    
+
+
     protected override void OnParametersSet()
     {
         errorBoundary?.Recover();
@@ -188,35 +188,35 @@
         mobileSidebarOpen = false;
     }
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
+
+
     private ElementReference _drawerRef;
     private IJSObjectReference? _drawerInterop;
     private bool _drawerActivated;
     private bool _disposed;
 
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
     private Task OnArrowUp(KeyboardEventArgs args) => QuickAdd.SelectPreviousAsync();
 
     private Task OnArrowDown(KeyboardEventArgs args) => QuickAdd.SelectNextAsync();
 
     private async Task OnDelete(KeyboardEventArgs args) => await QuickAdd.RemoveSelectedAsync();
 
-    
-    
+
+
     private async Task OnCtrlNumber(KeyboardEventArgs args)
         => await QuickAdd.AddByIndexAsync(int.Parse(args.Key));
 
@@ -233,7 +233,7 @@
     protected override async Task OnInitializedAsync()
     {
         await StoreAccess.EnsureLoadedAsync();
-        
+
         if (_disposed)
         {
             return;
@@ -241,12 +241,12 @@
 
         _accessChecked = true;
         Navigation.LocationChanged += OnLocationChanged;
-        
-        
+
+
         StoreAccess.OnChange += OnStoreAccessChanged;
 
-        
-        
+
+
         if (TryRedirectAwayFromDeniedPos())
         {
             return;
@@ -297,11 +297,11 @@
         await SyncDrawerSemanticsAsync();
     }
 
-    
-    
-    
-    
-    
+
+
+
+
+
     private async Task SyncDrawerSemanticsAsync()
     {
         if (_disposed)
@@ -337,22 +337,22 @@
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
-        
-        
-        
+
+
+
         Navigation.LocationChanged -= OnLocationChanged;
         StoreAccess.OnChange -= OnStoreAccessChanged;
         if (_drawerActivated && _drawerInterop is not null)
         {
             try
             {
-                
-                
+
+
                 await _drawerInterop.InvokeVoidAsync("deactivateDialog", _drawerRef);
             }
             catch (JSDisconnectedException)
             {
-                
+
             }
             _drawerActivated = false;
         }
@@ -364,7 +364,7 @@
             }
             catch (JSDisconnectedException)
             {
-                
+
             }
             _drawerInterop = null;
         }
@@ -378,11 +378,11 @@
         await KeyboardShortcutService.StopListeningAsync();
     }
 
-    
-    
-    
-    
-    
+
+
+
+
+
     private void OnAuthStateChanged()
     {
         StateHasChanged();
@@ -393,15 +393,15 @@
         }
     }
 
-    
-    
-    
-    
+
+
+
+
     private bool _redirectedToLogin;
 
-    
-    
-    
+
+
+
     private bool _denyingPosRedirect;
 
     private bool ShouldSuppressDeniedPosBody =>
@@ -454,7 +454,7 @@
             return;
         }
 
-        
+
         if (TryRedirectAwayFromDeniedPos())
         {
             _ = InvokeAsync(StateHasChanged);
@@ -476,8 +476,8 @@
     {
         await AuthState.Logout();
 
-        
-        
+
+
         NavigateToLoginOnce();
     }
 

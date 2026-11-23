@@ -109,7 +109,7 @@ run() {
   [ -s "$merge_log" ] && merged="$(cat "$merge_log")"
 
   [ "$rc" != "$expect" ] && problems="exit $rc != expected $expect"
-  
+
   if [ "$expect" != "0" ] && [ "$merged" != "no" ]; then
     problems="$problems; MERGED WHILE BLOCKED ($merged)"
   fi

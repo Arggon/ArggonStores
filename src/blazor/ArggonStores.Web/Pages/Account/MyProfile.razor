@@ -17,7 +17,7 @@
             <p class="mt-1 text-sm text-on-surface-variant">@CustomerSession.Customer?.Email</p>
         </header>
 
-        
+
         <section class="rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-card">
             <h2 class="font-headline text-lg font-bold text-on-surface">Datos personales</h2>
             <div class="mt-4 flex flex-col gap-3">
@@ -51,7 +51,7 @@
             </div>
         </section>
 
-        
+
         <section class="rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-card">
             <h2 class="font-headline text-lg font-bold text-on-surface">Cambiar contraseña</h2>
             <div class="mt-4 flex flex-col gap-3">
@@ -85,7 +85,7 @@
             </div>
         </section>
 
-        
+
         <section class="rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-card" data-testid="account-addresses">
             <h2 class="font-headline text-lg font-bold text-on-surface">Direcciones guardadas</h2>
 
@@ -139,7 +139,7 @@
             }
 
             <div class="mt-4 border-t border-outline-variant pt-4">
-                
+
 
 
 
@@ -208,7 +208,7 @@
                 </div>
             </div>
         </section>
-        
+
         <section class="rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-card" data-testid="account-data-rights">
             <h2 class="font-headline text-lg font-bold text-on-surface">Mis datos</h2>
             <p class="mt-2 text-sm text-on-surface-variant">
@@ -293,18 +293,18 @@
 
     protected override void OnInitialized()
     {
-        
-        
-        
-        
-        
-        
+
+
+
+
+
+
         CustomerSession.OnChange += OnSessionChanged;
     }
 
     protected override async Task OnInitializedAsync()
     {
-        
+
         if (!CustomerSession.IsAuthenticated)
             return;
 
@@ -316,9 +316,9 @@
 
     private void OnSessionChanged()
     {
-        
-        
-        
+
+
+
         if (hasLoadedProfileData || !CustomerSession.IsAuthenticated)
             return;
 
@@ -328,7 +328,7 @@
 
     private async Task LoadProfileDataAsync()
     {
-        
+
         var customer = CustomerSession.Customer;
         profileName = customer?.FullName ?? string.Empty;
         profilePhone = customer?.Phone ?? string.Empty;
@@ -416,10 +416,10 @@
         finally
         {
             isLoadingAddresses = false;
-            
-            
-            
-            
+
+
+
+
             StateHasChanged();
         }
     }
@@ -449,8 +449,8 @@
         }
         catch (CustomerApiException ex)
         {
-            
-            
+
+
             addressError = ex.Message;
         }
         catch (Exception)
@@ -489,7 +489,7 @@
         addressError = null;
         try
         {
-            
+
             await AddressService.SetDefaultAsync(address.Id);
             await LoadAddressesAsync();
         }
@@ -528,8 +528,8 @@
         City = formCity,
         StateOrProvince = formState,
         PostalCode = string.IsNullOrWhiteSpace(formPostal) ? null : formPostal,
-        
-        
+
+
         IsDefault = editingAddressId is null && formIsDefault
     };
 

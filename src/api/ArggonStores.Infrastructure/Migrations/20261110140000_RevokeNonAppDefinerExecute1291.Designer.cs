@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261110140000_RevokeNonAppDefinerExecute1291")]
     partial class RevokeNonAppDefinerExecute1291
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

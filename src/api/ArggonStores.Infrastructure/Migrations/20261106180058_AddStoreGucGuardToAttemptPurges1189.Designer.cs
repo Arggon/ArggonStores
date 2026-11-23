@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261106180058_AddStoreGucGuardToAttemptPurges1189")]
     partial class AddStoreGucGuardToAttemptPurges1189
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

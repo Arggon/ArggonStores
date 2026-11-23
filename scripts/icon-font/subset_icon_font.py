@@ -85,8 +85,8 @@ def main():
     if missing:
         sys.exit(f"not Material Symbols icon names: {missing}")
 
-    
-    
+
+
     keep = set(wanted)
     rev = {g: chr(c) for c, g in font.getBestCmap().items()}
     for st in ligature_subtables(font):
@@ -127,9 +127,9 @@ def main():
         f"full_sha256={FULL_SHA256}\nnames_sha256={names_sha}\nfont_sha256={font_sha}\n"
         f"font_bytes={len(buf.getvalue())}\nicons={len(check)}\n")
 
-    
-    
-    
+
+
+
     for f in (CSS_SRC, INDEX):
         raw = f.read_bytes()   
         f.write_bytes(re.sub(rb"fonts/material-symbols-outlined\.woff2(\?v=[0-9a-f]+)?",

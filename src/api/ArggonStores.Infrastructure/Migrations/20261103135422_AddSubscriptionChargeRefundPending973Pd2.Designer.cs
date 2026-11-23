@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261103135422_AddSubscriptionChargeRefundPending973Pd2")]
     partial class AddSubscriptionChargeRefundPending973Pd2
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

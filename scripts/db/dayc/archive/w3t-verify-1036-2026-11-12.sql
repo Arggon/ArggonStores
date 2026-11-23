@@ -32,7 +32,7 @@ DECLARE
   v_tbl regclass; v_fn regprocedure; v_head text; v_rows bigint; r record;
 BEGIN
   RAISE NOTICE 'INFO W00 user=% now_utc=%', current_user, pg_catalog.to_char(pg_catalog.now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS"Z"');
-  
+
   IF pg_catalog.to_regclass('public."__EFMigrationsHistory"') IS NULL THEN
     fails := fails || 'W01 no history'::text; RAISE NOTICE 'FAIL W01 __EFMigrationsHistory missing';
   ELSE
@@ -45,7 +45,7 @@ BEGIN
   IF v_tbl IS NULL THEN
     fails := fails || 'W02 table'::text; RAISE NOTICE 'FAIL W02 public."PaymentTransactions" missing';
   ELSE
-    
+
     SELECT t.tgenabled, t.tgisinternal, t.tgtype, t.tgfoid, (t.tgqual IS NULL) AS noqual,
            pg_catalog.cardinality(t.tgattr::int2[]) AS ncols,
            (t.tgfoid = pg_catalog.to_regprocedure('public.payment_transactions_fill_store_id_1036()')) AS fn_ok INTO r
@@ -55,7 +55,7 @@ BEGIN
       fails := fails || 'W02 trigger state'::text;
       RAISE NOTICE 'FAIL W02 trigger % tgenabled=% internal=% tgtype=% fn_ok=% no_when=% columns=%', c_trg, r.tgenabled, r.tgisinternal, r.tgtype, coalesce(r.fn_ok, false), r.noqual, r.ncols;
     ELSE RAISE NOTICE 'PASS W02 trigger % on public."PaymentTransactions" tgenabled=O tgtype=23 no WHEN, no column list, fn=public.%()', c_trg, c_fn; END IF;
-    
+
     SELECT a.attnotnull, pg_catalog.format_type(a.atttypid, a.atttypmod) AS typ INTO r
       FROM pg_catalog.pg_attribute a WHERE a.attrelid = v_tbl AND a.attname = 'StoreId' AND a.attnum > 0 AND NOT a.attisdropped;
     IF NOT FOUND THEN fails := fails || 'W04 column'::text; RAISE NOTICE 'FAIL W04 PaymentTransactions."StoreId" absent';
@@ -63,7 +63,7 @@ BEGIN
       RAISE NOTICE 'FAIL W04 PaymentTransactions."StoreId" type=% notnull=%', r.typ, r.attnotnull;
     ELSE RAISE NOTICE 'PASS W04 PaymentTransactions."StoreId" present, uuid, NULLable'; END IF;
   END IF;
-  
+
   v_fn := pg_catalog.to_regprocedure('public.payment_transactions_fill_store_id_1036()');
   IF v_fn IS NULL THEN fails := fails || 'W03 function'::text; RAISE NOTICE 'FAIL W03 function public.%() absent', c_fn;
   ELSE
@@ -79,7 +79,7 @@ BEGIN
     ELSE RAISE NOTICE 'PASS W03 function public.%() SECURITY INVOKER, returns trigger, plpgsql, search_path pinned, owner=migrator, body md5 %', c_fn, c_body_md5_lf;
       RAISE NOTICE 'INFO W03b body raw md5=% (% form)', r.body_raw, CASE WHEN r.body_raw = c_body_md5_crlf THEN 'CRLF' ELSE 'LF' END; END IF;
   END IF;
-  
+
   SELECT count(*) INTO n FROM (
      SELECT c.relowner AS o FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace s ON s.oid = c.relnamespace
       WHERE s.nspname = 'public' AND c.relkind IN ('r','p','S','v','m')
@@ -90,7 +90,7 @@ BEGIN
    WHERE pg_catalog.pg_get_userbyid(o) <> mig;
   IF n > 0 THEN fails := fails || 'W05 owners'::text; RAISE NOTICE 'FAIL W05 % public objects not owned by migrator', n;
   ELSE RAISE NOTICE 'PASS W05 all public objects owned by migrator'; END IF;
-  
+
   IF pg_catalog.to_regrole('arggon_app') IS NULL THEN fails := fails || 'W06 arggon_app missing'::text;
     RAISE NOTICE 'FAIL W06 arggon_app missing after Day A';
   ELSE
@@ -99,7 +99,7 @@ BEGIN
     IF n > 0 THEN fails := fails || 'W06 arggon_app elevated'::text; RAISE NOTICE 'FAIL W06 arggon_app has LOGIN/elevated attributes';
     ELSE RAISE NOTICE 'PASS W06 arggon_app exists, NOLOGIN, no elevated attrs'; END IF;
   END IF;
-  
+
   IF NOT pg_catalog.has_schema_privilege(mig, 'public', 'CREATE') THEN fails := fails || 'W07 no CREATE on public'::text;
     RAISE NOTICE 'FAIL W07 migrator lacks CREATE on schema public';
   ELSIF pg_catalog.pg_has_role(mig, (SELECT nspowner FROM pg_catalog.pg_namespace WHERE nspname = 'public'), 'USAGE')
@@ -110,17 +110,17 @@ BEGIN
   ELSE fails := fails || 'W07 CREATE only via PUBLIC'::text;
     RAISE NOTICE 'FAIL W07 migrator CREATE on public only via PUBLIC';
   END IF;
-  
+
   SELECT count(*) INTO n FROM pg_catalog.pg_prepared_xacts;
   IF n > 0 THEN fails := fails || 'W08 prepared xacts'::text; RAISE NOTICE 'FAIL W08 % prepared transactions', n;
   ELSE RAISE NOTICE 'PASS W08 no prepared transactions'; END IF;
-  
+
   SELECT count(*) INTO n FROM pg_catalog.pg_trigger tg JOIN pg_catalog.pg_class c ON c.oid = tg.tgrelid
     JOIN pg_catalog.pg_namespace s ON s.oid = c.relnamespace
    WHERE s.nspname = 'public' AND NOT tg.tgisinternal AND tg.tgenabled <> 'O';
   IF n > 0 THEN fails := fails || 'W09 disabled triggers'::text; RAISE NOTICE 'FAIL W09 % user triggers not ENABLED (O)', n;
   ELSE RAISE NOTICE 'PASS W09 all user triggers enabled'; END IF;
-  
+
   SELECT count(*) INTO n FROM pg_catalog.pg_locks WHERE locktype = 'advisory' AND classid = 0 AND objsubid = 1
      AND objid IN (7590001, 7590973, 7591003, 7591080);
   IF n > 0 THEN fails := fails || 'W10 advisory key held'::text; RAISE NOTICE 'FAIL W10 a migration advisory key is held';

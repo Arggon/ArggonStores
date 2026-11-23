@@ -19,7 +19,7 @@
     <div class="mx-auto max-w-5xl px-6 py-10 md:py-14">
         @if (MissingStore)
         {
-            
+
 
 
 
@@ -66,7 +66,7 @@
             </a>
 
             <div class="grid grid-cols-1 gap-10 md:grid-cols-2">
-                
+
 
 
                 <ProductImageCarousel Images="product.Images"
@@ -93,7 +93,7 @@
                         <p class="text-base text-on-surface-variant" data-testid="product-detail-description">@product.Description</p>
                     }
 
-                    
+
 
 
                     @if (product.Perishable)
@@ -131,7 +131,7 @@
                             </Button>
                         </div>
 
-                        
+
 
 
 
@@ -179,15 +179,15 @@
 
     private string Store => StoreQuery ?? string.Empty;
 
-    
-    
-    
-    
-    
+
+
+
+
+
     private bool MissingStore => string.IsNullOrWhiteSpace(StoreQuery);
 
-    
-    
+
+
     private string? CurrencySymbol => null;
 
     private StorefrontProductDto? product;
@@ -195,41 +195,41 @@
     private bool notFound;
     private string? loadError;
 
-    
-    
-    
+
+
+
     private decimal quantity = 1m;
 
-    
-    
+
+
     private decimal Step => IsWeight ? CartItem.MinWeightQuantity : CartItem.UnitQuantityStep;
     private decimal ButtonStep => IsWeight ? 0.5m : 1m;
 
     private bool IsWeight => product?.UnitType == Shared.Cart.CartItem.UnitTypeWeight;
 
-    
-    
-    
+
+
+
     private decimal MaxQuantity => product is null
         ? 0m
         : Math.Max(0, product.AvailableStock - InCartQuantity);
 
-    
-    
-    
+
+
+
     private decimal InCartQuantity => product is null
         ? 0m
         : CartQuantityMath.SumQuantityFor(CartState.Items, Id, product.UnitType);
 
-    
-    
-    
-    
+
+
+
+
     private decimal StepperMax => Math.Max(MaxQuantity, Step);
 
-    
-    
-    
+
+
+
     private bool IsFullyInCart => product is not null
         && product.InStock
         && InCartQuantity > 0
@@ -237,9 +237,9 @@
 
     private bool CanAdd => product is not null && quantity > 0 && quantity <= MaxQuantity;
 
-    
-    
-    
+
+
+
     private readonly CancellationTokenSource disposeCts = new();
 
     public void Dispose()
@@ -254,18 +254,18 @@
         notFound = false;
         loadError = null;
 
-        
-        
-        
+
+
+
         if (MissingStore)
         {
             isLoading = false;
             return;
         }
 
-        
-        
-        
+
+
+
         try
         {
             CartState.SetSubdomain(Store);
@@ -273,7 +273,7 @@
         }
         catch (Exception ex)
         {
-            
+
             Logger.LogWarning(ex, "Cart initialization failed on product detail for {Subdomain}", Store);
         }
 
@@ -281,8 +281,8 @@
         {
             var result = await StorefrontService.GetStorefrontProductAsync(Id, Store, disposeCts.Token);
             product = result.Data;
-            
-            
+
+
             notFound = result.IsError && result.StatusCode == (int)System.Net.HttpStatusCode.NotFound;
             loadError = !notFound && result.IsError
                 ? "No se pudo cargar el producto. Intentá de nuevo más tarde."
@@ -291,7 +291,7 @@
         }
         catch (OperationCanceledException)
         {
-            
+
         }
         catch (Exception ex)
         {
@@ -305,17 +305,17 @@
         {
             quantity = IsWeight ? 0.5m : 1m;
 
-            
-            
-            
-            
-            
-            
-            
-            
-            
-            
-            
+
+
+
+
+
+
+
+
+
+
+
             if (!product.InStock || MaxQuantity <= 0)
             {
                 await CartState.RefreshStockSnapshot(product);
@@ -332,11 +332,11 @@
             return;
         }
 
-        
-        
-        
-        
-        
+
+
+
+
+
         var outcome = await CartState.AddItem(product, quantity);
 
         ToastService.Show(

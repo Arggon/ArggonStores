@@ -8,7 +8,7 @@
 
 @if (Sale != null)
 {
-    
+
 
 
 
@@ -106,10 +106,10 @@
     private string? pdfUrl;
     private bool pdfLoading;
     private string? pdfError;
-    
-    
-    
-    
+
+
+
+
     private string? printError;
     private bool _printBusy;
     private SaleResponse? _lastSale;
@@ -120,25 +120,25 @@
 
     private IAsyncDisposable? _escapeHandle;
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
+
+
+
     private ElementReference _surfaceRef;
     private IJSObjectReference? _dialogInterop;
     private bool _dialogActivated;
     private bool _disposed;
 
-    
-    
-    
-    
+
+
+
+
     private async Task SyncDialogSemanticsAsync()
     {
         if (_disposed)
@@ -280,9 +280,9 @@
         }
         catch (Exception ex)
         {
-            
-            
-            
+
+
+
             printError = ex.Message;
         }
         finally
@@ -301,7 +301,7 @@
             if (storeResult is not null && storeResult.Data is not null)
                 return storeResult.Data;
         }
-        
+
         catch { }
         return DefaultStore();
     }
@@ -322,7 +322,7 @@
             var filename = IsPreview ? "recibo-preview.pdf" : $"recibo-{Sale?.ReceiptNumber}.pdf";
             await module.InvokeVoidAsync("downloadFromBlobUrl", pdfUrl, filename);
         }
-        
+
         catch { }
     }
 
@@ -334,13 +334,13 @@
         {
             try
             {
-                
-                
+
+
                 await _dialogInterop.InvokeVoidAsync("deactivateDialog", _surfaceRef);
             }
             catch (JSDisconnectedException)
             {
-                
+
             }
             _dialogActivated = false;
         }
@@ -352,7 +352,7 @@
             }
             catch (JSDisconnectedException)
             {
-                
+
             }
             _dialogInterop = null;
         }
@@ -367,8 +367,8 @@
                 var module = await GetPdfModuleAsync();
                 await module.InvokeVoidAsync("revokeObjectUrl", pdfUrl);
             }
-            
-            
+
+
             catch { }
         }
     }

@@ -97,10 +97,10 @@ resource communicationService 'Microsoft.Communication/communicationServices@202
   tags: tags
   properties: {
     dataLocation: dataLocation
-    
+
     disableLocalAuth: true
-    
-    
+
+
     linkedDomains: linkDomain ? [
       domain.id
     ] : []

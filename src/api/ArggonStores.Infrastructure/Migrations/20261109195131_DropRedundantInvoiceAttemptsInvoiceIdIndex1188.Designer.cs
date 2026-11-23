@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261109195131_DropRedundantInvoiceAttemptsInvoiceIdIndex1188")]
     partial class DropRedundantInvoiceAttemptsInvoiceIdIndex1188
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

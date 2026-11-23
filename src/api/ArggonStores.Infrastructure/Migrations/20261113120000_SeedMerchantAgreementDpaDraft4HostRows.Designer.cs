@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261113120000_SeedMerchantAgreementDpaDraft4HostRows")]
     partial class SeedMerchantAgreementDpaDraft4HostRows
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

@@ -12,7 +12,7 @@ heavy="${DOTNET_SHIM_HEAVY:-$HOME/.local/bin/heavy}"
 lock="${DOTNET_SHIM_LOCK:-/tmp/heavy-build.lock}"
 
 if [ ! -x "$real" ]; then
-  
+
   self="$(readlink -f "${BASH_SOURCE[0]}")"; real=""
   IFS=: read -ra dirs <<<"$PATH"
   for d in "${dirs[@]}"; do

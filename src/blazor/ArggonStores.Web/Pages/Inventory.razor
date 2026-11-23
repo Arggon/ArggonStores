@@ -11,7 +11,7 @@
             <h1 class="text-lg lg:text-2xl font-bold font-headline text-on-surface">Inventario</h1>
             <p class="text-sm text-on-surface-variant mt-0.5">@(CanMutateCatalog ? "Administrá tus productos y stock" : "Tus productos y stock")</p>
         </div>
-        
+
 
 
 
@@ -83,7 +83,7 @@
                             <span class="font-medium text-on-surface text-sm">@product.Name</span>
                             @if (FeatureFlags.AreTaxesEnabled && !TaxRateSemantics.IsValidFraction(product.TaxRate))
                             {
-                                
+
 
 
 
@@ -103,7 +103,7 @@
                             <span class="block lg:hidden font-mono text-xs text-on-surface-variant">@(product.Barcode ?? "—")</span>
                         </td>
                         <td class="hidden lg:table-cell p-2 lg:p-4 font-mono text-xs text-on-surface-variant">@(product.Barcode ?? "—")</td>
-                        
+
 
 
 
@@ -120,7 +120,7 @@
                         }
                         else
                         {
-                            
+
 
                             <td class="p-2 lg:p-4 text-sm text-on-surface" data-testid="inventory-price-readonly">@FormatMoney(product.Price)</td>
                         }
@@ -156,8 +156,8 @@
                 }
             </tbody>
         </table>
-        
-        
+
+
 
         <PagerNav CurrentPage="DataPlane.CurrentPage" TotalPages="DataPlane.TotalPages" IsBusy="DataPlane.IsBusy" PageChanged="DataPlane.ChangePage"
                   Justify="between"

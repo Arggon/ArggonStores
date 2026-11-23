@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261103190000_ValidatePaymentTransactionStoreId1036")]
     partial class ValidatePaymentTransactionStoreId1036
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

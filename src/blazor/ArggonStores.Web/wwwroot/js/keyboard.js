@@ -49,12 +49,12 @@ function handleKeyDown(e) {
     e.target.tagName === 'TEXTAREA' ||
     e.target.isContentEditable;
 
-  
+
   if (scope === 'pos' && (e.ctrlKey || e.metaKey)) {
     const key = e.key.toLowerCase();
 
-    
-    
+
+
     if (e.shiftKey && e.code.startsWith('Digit')) {
       const num = parseInt(e.code.slice(5));
       if (num >= 1 && num <= 9) {
@@ -64,7 +64,7 @@ function handleKeyDown(e) {
       }
     }
 
-    
+
     if (isEditable) return;
 
     if (key === 'k') {
@@ -84,18 +84,18 @@ function handleKeyDown(e) {
     }
   }
 
-  
+
   if (e.key === 'Escape') {
     e.preventDefault();
     if (dotNetRef) dotNetRef.invokeMethodAsync('OnEscape').catch(() => {});
     return;
   }
 
-  
-  
+
+
   if (scope !== 'pos') return;
 
-  
+
   if (isEditable) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
 

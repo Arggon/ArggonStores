@@ -28,7 +28,7 @@ BEGIN
             USING ERRCODE = 'P0001';
     END IF;
 
-    
+
     migrator_has_create := has_schema_privilege(current_user, 'public', 'CREATE');
     IF NOT migrator_has_create THEN
         RAISE EXCEPTION 'verify-revoke-create-public FAILED: current_user % lacks CREATE on schema public (migrations would break)',

@@ -11,9 +11,9 @@ function intersects(a, b) {
 }
 
 function layoutRect(el) {
-    
-    
-    
+
+
+
     const rect = el.getBoundingClientRect();
     const t = getComputedStyle(el).transform;
     if (!t || t === 'none') return rect;
@@ -41,8 +41,8 @@ let lastPressed = null;
 const remember = (e) => {
     const t = e.target;
     if (t instanceof Element && !t.closest('.toast-placement')) {
-        
-        
+
+
         const focusable = t.closest('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"]), [role="switch"]');
         if (focusable) lastPressed = focusable;
     }
@@ -133,9 +133,9 @@ const nextFrame = () => new Promise(res => requestAnimationFrame(() => res()));
 export async function isHeldAfterEntrance(el) {
     if (isHeld(el)) return true;
     if (!el || !el.isConnected) return false;
-    
-    
-    
+
+
+
     const animating = () => typeof el.getAnimations === 'function'
         && el.getAnimations().some(a => a.pending || a.playState === 'running');
     if (!animating()) {
@@ -190,10 +190,10 @@ export function watchHold(el, dotnetRef) {
     const onMove = (e) => {
         if (e.pointerType === 'touch') return;
         lastPointer = { x: e.clientX, y: e.clientY };
-        
-        
-        
-        
+
+
+
+
         if (!isHeld(el)) release();
     };
     const onOut = (e) => { if (!e.relatedTarget) { pointerLost(); release(); } };
@@ -208,8 +208,8 @@ export function watchHold(el, dotnetRef) {
     document.addEventListener('pointerleave', release);
     document.documentElement.addEventListener('mouseout', onOut);
     window.addEventListener('blur', release);
-    
-    
+
+
     if (!document.hasFocus()) { pointerLost(); release(); }
     return { dispose: stop };
 }
@@ -259,12 +259,12 @@ export function avoidFocused(el) {
         if (!el.isConnected) return;
         const focused = focusTarget(el);
         if (!focused || el.contains(focused)) return;
-        
-        
-        
-        
-        
-        
+
+
+
+
+
+
         if (pointerOverNow(el)) return;
         el.removeAttribute('data-toast-flip');
         const target = focused.getBoundingClientRect();
@@ -282,10 +282,10 @@ export function avoidFocused(el) {
     window.addEventListener('resize', schedule);
     window.addEventListener('scroll', schedule, scrollOpts);
     el.addEventListener('animationend', check);
-    
-    
-    
-    
+
+
+
+
     const onDocOut = (e) => { if (!e.relatedTarget) schedule(); };
     el.addEventListener('mouseleave', schedule);
     el.addEventListener('pointerleave', schedule);
@@ -293,7 +293,7 @@ export function avoidFocused(el) {
     document.documentElement.addEventListener('mouseout', onDocOut);
     window.addEventListener('blur', schedule);
     promote(el);
-    
+
     check();
     schedule();
     return {
@@ -342,10 +342,10 @@ export function watchKeys(el, dotnetRef, urgent) {
         const focused = document.activeElement;
         const inToast = el.contains(focused);
         if (e.key === 'Escape') {
-            
-            
-            
-            
+
+
+
+
             if (!inToast && otherEscOwner(el, focused)) return;
             e.preventDefault();
             e.stopPropagation();

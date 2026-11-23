@@ -15,7 +15,7 @@
     }
 
     <form class="flex flex-col gap-3 rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-md">
-        
+
 
         <label class="flex flex-col gap-1 text-sm text-on-surface">
             <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Nombre completo</span>
@@ -85,9 +85,9 @@
     private string? error;
     private string? successNotice;
 
-    
-    
-    
+
+
+
 
     private async Task RegisterAsync()
     {
@@ -97,7 +97,7 @@
         error = null;
         successNotice = null;
 
-        
+
         if (string.IsNullOrWhiteSpace(fullName))
         {
             error = "El nombre completo es obligatorio.";
@@ -146,8 +146,8 @@
         }
     }
 
-    
-    
+
+
     private static bool IsPasswordStrongEnough(string candidate)
         => candidate.Length >= 8
            && candidate.Any(char.IsLetter)

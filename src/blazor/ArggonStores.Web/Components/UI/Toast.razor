@@ -14,7 +14,7 @@
         <div lang="es" class="ml-1 min-w-0 flex-1 text-sm font-medium break-words hyphens-auto">
             @Message
         </div>
-        
+
         <button type="button" class="toast-close sticky top-0 self-start ml-auto shrink-0 -m-[6px] rounded-lg focus:ring-2 p-[6px] inline-flex h-[44px] w-[44px] items-center justify-center @GetCloseButtonClasses()" @onclick="Close" aria-label="Cerrar" aria-keyshortcuts="Escape" title="Cerrar (Esc)">
             <span class="sr-only">Cerrar</span>
             <svg aria-hidden="true" focusable="false" class="w-[20px] h-[20px]" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
@@ -23,23 +23,23 @@
 }
 
 @code {
-    
+
     public const int DefaultDuration = 5000;
 
     [Parameter] public string Message { get; set; } = "";
     [Parameter] public ToastType Type { get; set; } = ToastType.Info;
     [Parameter] public int Duration { get; set; } = DefaultDuration;
     [Parameter] public EventCallback OnClose { get; set; }
-    
-    
-    
-    
+
+
+
+
     [Parameter] public EventCallback<bool> OnPausedChanged { get; set; }
-    
-    
-    
-    
-    
+
+
+
+
+
     [Parameter] public bool StartPaused { get; set; }
 
     private ElementReference toastElement;
@@ -53,14 +53,14 @@
     private IJSObjectReference? holdWatch;
     private DotNetObjectReference<Toast>? selfRef;
     private ITimer? holdFallbackTimer;
-    
+
     private bool holdUnconfirmed;
-    
+
     private bool hoverConfirmed;
-    
+
     private bool pointerGone;
     private IJSObjectReference? leaveWatch;
-    
+
     public const int StartPausedFallbackMs = 10_000;
     private ITimer? dismissTimer;
     private ITimer? removeTimer;
@@ -71,22 +71,22 @@
     private int remainingMs;
     private string AnimationClass => isVisible ? "animate-toast-in" : "animate-toast-out";
 
-    
-    
-    
-    
+
+
+
+
     private string AriaRole => Type is ToastType.Error or ToastType.Warning ? "alert" : "status";
 
-    
-    
-    
+
+
+
     private string AriaLive => Type is ToastType.Error or ToastType.Warning ? "assertive" : "polite";
 
     protected override void OnInitialized()
     {
-        
-        
-        
+
+
+
         clock = Services.GetService<TimeProvider>() ?? TimeProvider.System;
         Logger = (ILogger?)Services.GetService<ILogger<Toast>>() ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
         if (StartPaused)
@@ -146,10 +146,10 @@
         }
         catch (Exception ex)
         {
-            
-            
-            
-            
+
+
+
+
             Logger.LogWarning(ex, "Toast JS interop failed; releasing any start-paused hold");
             if (isPaused && StartPaused && holdUnconfirmed && !disposed && !isDismissed)
             {
@@ -165,22 +165,22 @@
         dismissTimer = clock.CreateTimer(_ => InvokeAsync(StartDismiss), null, TimeSpan.FromMilliseconds(Math.Max(remainingMs, 0)), Timeout.InfiniteTimeSpan);
     }
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
+
+
     private Task OnMouseEnter() { isHovered = true; hoverConfirmed = true; pointerGone = false; ConfirmHold(); return Pause(); }
     private Task OnMouseLeave() { isHovered = false; hoverConfirmed = false; return Resume(); }
 
-    
-    
-    
-    
+
+
+
+
     private Task OnFocusIn()
     {
         hasFocus = true;
@@ -204,11 +204,11 @@
         await Resume();
     }
 
-    
-    
-    
-    
-    
+
+
+
+
+
     private async Task RecheckUnconfirmedHoldAsync()
     {
         var over = false;
@@ -235,11 +235,11 @@
         if (holdWatch is null) await StartHoldWatchAsync();
     }
 
-    
-    
-    
-    
-    
+
+
+
+
+
     [JSInvokable]
     public async Task PointerLeftWindow()
     {
@@ -258,11 +258,11 @@
 
     private IJSObjectReference? keyWatch;
 
-    
-    
-    
-    
-    
+
+
+
+
+
     private async Task StartKeyWatchAsync()
     {
         if (module is null || keyWatch is not null) return;
@@ -284,11 +284,11 @@
         }
     }
 
-    
+
     private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? CloseFromEscape() : Task.CompletedTask;
 
-    
-    
+
+
     [JSInvokable]
     public Task CloseFromEscape() => disposed || isDismissed || !isVisible ? Task.CompletedTask : Close();
 
@@ -324,7 +324,7 @@
         }
         catch (Exception)
         {
-            
+
         }
     }
 
@@ -341,7 +341,7 @@
         {
             selfRef ??= DotNetObjectReference.Create(this);
             var watch = await module.InvokeAsync<IJSObjectReference?>("watchHold", toastElement, selfRef);
-            
+
             if (disposed || isDismissed || !holdUnconfirmed)
             {
                 await DisposeWatchAsync(watch);
@@ -351,17 +351,17 @@
         }
         catch (Exception ex)
         {
-            
+
             Logger.LogWarning(ex, "Toast watchHold failed");
         }
     }
 
-    
+
     [JSInvokable]
     public Task ReleaseStartHold() => holdUnconfirmed && !disposed && !isDismissed ? ReleaseHold() : Task.CompletedTask;
 
-    
-    
+
+
     private Task OnHoldFallback()
     {
         if (!holdUnconfirmed || disposed || isDismissed || hasFocus) return Task.CompletedTask;
@@ -392,7 +392,7 @@
         }
         catch (Exception)
         {
-            
+
         }
     }
 
@@ -425,7 +425,7 @@
         await StopHoldWatchAsync();
         isHovered = false;
         hoverConfirmed = false;
-        
+
         await Resume();
         StateHasChanged();
     }
@@ -440,7 +440,7 @@
         isPaused = false;
         if (isVisible && Duration > 0)
         {
-            
+
             remainingMs = Math.Max(remainingMs, 1000);
             ArmTimer();
         }
@@ -477,7 +477,7 @@
         }
         finally
         {
-            
+
             var kw = keyWatch;
             keyWatch = null;
             await DisposeWatchAsync(kw);
@@ -536,7 +536,7 @@
         }
         catch (Exception)
         {
-            
+
         }
     }
 
@@ -564,7 +564,7 @@
         }
         catch (Exception)
         {
-            
+
         }
     }
 }

@@ -27,7 +27,7 @@ export function sweepStaleOrderTokens(maxAgeMs) {
         }
       }
     } catch {
-      
+
     }
     if (stale) {
       localStorage.removeItem(key);

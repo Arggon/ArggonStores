@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261103210811_HardenPlatformSubscriptionInvoice974Review")]
     partial class HardenPlatformSubscriptionInvoice974Review
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

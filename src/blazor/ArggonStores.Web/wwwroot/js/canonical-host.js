@@ -17,6 +17,6 @@
         }
         window.location.replace(PUBLIC_ORIGIN + window.location.pathname + window.location.search + window.location.hash);
     } catch (e) {
-        
+
     }
 })();

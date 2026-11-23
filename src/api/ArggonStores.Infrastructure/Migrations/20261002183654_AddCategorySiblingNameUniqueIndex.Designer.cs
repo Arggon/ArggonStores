@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261002183654_AddCategorySiblingNameUniqueIndex")]
     partial class AddCategorySiblingNameUniqueIndex
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

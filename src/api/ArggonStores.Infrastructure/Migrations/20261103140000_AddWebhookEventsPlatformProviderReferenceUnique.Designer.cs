@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261103140000_AddWebhookEventsPlatformProviderReferenceUnique")]
     partial class AddWebhookEventsPlatformProviderReferenceUnique
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

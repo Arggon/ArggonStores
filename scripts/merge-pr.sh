@@ -128,7 +128,7 @@ checks_json="$(cat "$checks_stdout")"
 
 if [ "$checks_exit" -ne 0 ]; then
   if grep -q 'no checks reported' "$checks_stderr"; then
-    
+
     checks_json='[]'
   else
     fail_env "could not read the check rollup of PR '${pr}' (gh pr checks exited ${checks_exit}) —
@@ -174,9 +174,9 @@ fi
 
 echo
 if [ "$(echo "$checks_json" | jq 'length')" -eq 0 ]; then
-  
-  
-  
+
+
+
   echo "checks: NONE reported for this PR — merging with no CI verification."
   echo "  No workflow covers this branch (ArggonManager/docs/runbooks/merge-pr.md,"
   echo "  'Known limits'). Verified by hand that the diff needs no gate."
@@ -214,8 +214,8 @@ $(printf '  %s\n' "$failing")
 A red check is never merged (PR #514 shipped a stale Tailwind bundle this way)."
 fi
 if [ -n "$skipped" ]; then
-  
-  
+
+
   echo "note: skipped by their own job conditions (not failures):"
   printf '  %s\n' "$skipped"
   echo

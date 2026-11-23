@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261111233117_DropSubscriptionConstanciaInsertFill1195")]
     partial class DropSubscriptionConstanciaInsertFill1195
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618

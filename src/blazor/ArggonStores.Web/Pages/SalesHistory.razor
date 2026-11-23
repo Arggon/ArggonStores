@@ -133,7 +133,7 @@
         </div>
     }
 
-    
+
 
 
 
@@ -162,7 +162,7 @@
                 <tbody>
                     @foreach (var sale in filteredSales)
                     {
-                        
+
 
 
 
@@ -187,7 +187,7 @@
                             </td>
                             <td class="p-2 lg:p-4 text-sm font-medium @(sale.Status == "Voided" ? "line-through" : "")">@FormatMoney(sale.Total)</td>
                             <td class="p-2 lg:p-4 text-sm text-on-surface-variant">@FormatCreatedAt(sale.CreatedAt)</td>
-                            
+
 
 
 
@@ -209,7 +209,7 @@
                     }
                 </tbody>
             </table>
-            
+
             @if (totalPages > 1)
             {
                 <PagerNav CurrentPage="currentPage" TotalPages="totalPages"
@@ -222,7 +222,7 @@
         <div class="block lg:hidden flex flex-col gap-3 p-4">
             @foreach (var sale in filteredSales)
             {
-                
+
 
 
 
@@ -248,7 +248,7 @@
                     <span class="text-xs text-on-surface-variant">@FormatCreatedAt(sale.CreatedAt)</span>
                     @if (sale.Status != "Voided")
                     {
-                        
+
 
 
                         <div class="flex items-center gap-2 mt-2 pt-2 border-t border-outline-variant/20" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
@@ -275,7 +275,7 @@
     }
     else if (isLoadingSales)
     {
-        
+
 
         <div data-testid="sales-history-loading" class="flex flex-col items-center justify-center gap-3 py-12 text-on-surface-variant">
             <LoadingSpinner Size="lg" Color="primary" />
@@ -284,7 +284,7 @@
     }
     else if (salesLoadError != null)
     {
-        
+
 
 
 
@@ -300,7 +300,7 @@
     }
     else if (salesLoadFailed)
     {
-        
+
 
 
 
@@ -319,7 +319,7 @@
     }
     else
     {
-        
+
 
         <div class="mt-6 text-center py-12 text-on-surface-variant bg-surface-container-lowest rounded-2xl shadow-md">No hay ventas registradas en este periodo</div>
     }
@@ -327,7 +327,7 @@
 
 @if (selectedSale != null)
 {
-    
+
 
 
 
@@ -410,7 +410,7 @@
                 </div>
                 @if (FeatureFlags.AreTaxesEnabled)
                 {
-                    
+
 
                     <div class="flex justify-between text-sm">
                         <span class="text-on-surface-variant">Impuestos</span>
@@ -433,7 +433,7 @@
                     <span class="text-on-surface">@FormatMoney(selectedSale.ChangeGiven)</span>
                 </div>
             </div>
-            
+
             @if (selectedSale.Status != "Voided" && CanVoidSale)
             {
                 <div class="mt-8 pt-4 border-t border-outline-variant/20">
@@ -450,19 +450,19 @@
 }
 
 @code {
-    
-    
+
+
     private bool CanVoidSale => StoreAccess.CanCreatePosSale;
 
     private List<SaleResponse> sales = new();
     private List<SaleResponse> filteredSales = new();
     private SalesStatsResponse? stats;
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
     private DateTime? fromDate = DateTime.Today.AddDays(-30);
     private DateTime? toDate = DateTime.Today;
     private string searchTerm = "";
@@ -470,13 +470,13 @@
     private int pageSize = 10;
     private int totalPages = 1;
     private bool isLoadingSales;
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
     private string? salesLoadError;
     private bool salesLoadFailed;
     private SaleResponse? selectedSale;
@@ -486,29 +486,29 @@
     private string? reprintError;
     private TimeZoneInfo? displayZone;
 
-    
-    
+
+
     private readonly string saleDetailTitleId = $"sale-detail-title-{Guid.NewGuid():N}";
 
-    
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
+
     private static readonly TimeSpan SearchDebounce = TimeSpan.FromMilliseconds(500);
     private CancellationTokenSource? searchDebounceCts;
     private Task? searchDebounceTask;
     private readonly CancellationTokenSource disposeCts = new();
 
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
     internal Task? SearchDebounceTaskForTests => searchDebounceTask;
 
     private void ScheduleDebouncedSearchLoad()
@@ -529,7 +529,7 @@
         }
         catch (OperationCanceledException)
         {
-            
+
         }
     }
 
@@ -537,9 +537,9 @@
 
     protected override async Task OnInitializedAsync()
     {
-        
-        
-        
+
+
+
         _escapeHandle = await KeyboardShortcutService.RegisterAsync(
             new KeyBinding("Escape"),
             _ =>
@@ -564,7 +564,7 @@
         }
         catch
         {
-            
+
         }
     }
 
@@ -578,10 +578,10 @@
             isLoadingSales = true;
             salesLoadError = null;
             salesLoadFailed = false;
-            
-            
-            
-            
+
+
+
+
             stats = (await SaleService.GetSalesStatsAsync()).Data;
 
             var result = await SaleService.GetSalesAsync(currentPage, pageSize, searchTerm, fromDate, toDate);
@@ -639,13 +639,13 @@
             {
                 await SaleService.VoidSaleAsync(id);
                 await LoadData();
-                
+
                 if (selectedSale != null && selectedSale.Id == id)
                 {
                     selectedSale = (await SaleService.GetSaleAsync(id)).Data;
-                    
-                    
-                    
+
+
+
                     detailLoading = false;
                     detailError = null;
                 }
@@ -657,12 +657,12 @@
         }
     }
 
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
     private async Task HandleRowActivateKeyDown(KeyboardEventArgs e, SaleResponse sale)
     {
         if (KeyActivation.IsActivationKey(e))
@@ -673,19 +673,19 @@
 
     private async Task ShowSaleDetails(SaleResponse sale)
     {
-        
-        
-        
-        
-        
+
+
+
+
+
         selectedSale = sale;
         detailLoading = true;
         detailError = null;
 
         var full = await LoadSaleWithItemsAsync(sale);
 
-        
-        
+
+
         if (selectedSale?.Id != sale.Id)
         {
             return;
@@ -694,9 +694,9 @@
         detailLoading = false;
         if (full is null)
         {
-            
-            
-            
+
+
+
             detailError = "No se pudieron cargar los productos de esta venta.";
         }
         else
@@ -705,10 +705,10 @@
         }
     }
 
-    
-    
-    
-    
+
+
+
+
     private async Task<SaleResponse?> LoadSaleWithItemsAsync(SaleResponse listRow)
     {
         try
@@ -732,11 +732,11 @@
 
     private async Task ReprintReceipt(SaleResponse sale)
     {
-        
-        
-        
-        
-        
+
+
+
+
+
         reprintError = null;
         var full = await LoadSaleWithItemsAsync(sale);
         if (full is null)
@@ -758,11 +758,11 @@
         reprintSale = null;
     }
 
-    
-    
-    
-    
-    
+
+
+
+
+
     private async Task ChangePage(int page)
     {
         if (isLoadingSales || page == currentPage)
@@ -782,8 +782,8 @@
         if (_escapeHandle is not null)
             await _escapeHandle.DisposeAsync();
 
-        
-        
+
+
         searchDebounceCts?.Cancel();
         searchDebounceCts?.Dispose();
         disposeCts.Cancel();

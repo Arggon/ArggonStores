@@ -1,6 +1,6 @@
 @if (Show)
 {
-    
+
 
 
 
@@ -45,8 +45,8 @@
 @implements IAsyncDisposable
 
 @code {
-    
-    
+
+
     private readonly string titleId = $"checkout-card-title-{Guid.NewGuid():N}";
 
     private async Task OnCancelInternal() => await OnCancel.InvokeAsync();

@@ -38,8 +38,8 @@ function mapChar(ch) {
   if (cp < 0x80 || PC858_ENCODE.has(ch)) return ch;
   const mapped = ASCII_FALLBACKS.get(ch);
   if (mapped !== undefined) return mapped;
-  
-  
+
+
   const base = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (base && base !== ch) return Array.from(base, mapChar).join('');
   return '?'; 
@@ -82,7 +82,7 @@ export function toPrintable(text) {
     if (/^[\x00-\x7F]+$/.test(g)) { out += g; continue; } 
     const cps = Array.from(g);
     if (cps.length === 1) { out += mapChar(g); continue; }
-    
+
     const base = Array.from(g.normalize('NFD').replace(/\p{M}/gu, ''));
     out += base.length === 1 && !/\p{Extended_Pictographic}/u.test(base[0]) ? mapChar(base[0]) : '?';
   }
@@ -147,7 +147,7 @@ function buildCashDrawer() {
 }
 
 function buildBarcode(code) {
-  
+
   const data = textEncoder().encode(code);
   const buf = new Uint8Array(4 + data.length);
   buf[0] = GS;
@@ -179,7 +179,7 @@ function formatItemLine(name, qty, total, width = 48) {
   if ((left + right).length <= width - 2) {
     return left + ' '.repeat(width - left.length - right.length) + right;
   }
-  
+
   const avail = width - right.length - qty.toString().length - 3;
   const truncated = name.length > avail ? name.substring(0, avail) + '..' : name;
   const line = `${qty} ${truncated}` + ' '.repeat(Math.max(0, width - `${qty} ${truncated}`.length - right.length)) + right;
@@ -203,7 +203,7 @@ export function buildReceiptCommands(data) {
   chunks.push(buildCodePage());
   chunks.push(buildCashDrawer());
 
-  
+
   chunks.push(buildCenter());
   chunks.push(buildDoubleHeight(true));
   chunks.push(buildText(data.storeName || 'ARGGON STORES'));
@@ -214,19 +214,19 @@ export function buildReceiptCommands(data) {
   if (data.nonFiscalLegend) chunks.push(buildText(data.nonFiscalLegend));
   chunks.push(buildSeparator('='));
 
-  
+
   chunks.push(buildLeft());
   chunks.push(buildText(`Recibo: ${data.receiptNumber || ''}`));
   chunks.push(buildText(`Fecha: ${data.date || ''}`));
   chunks.push(buildText(`Cajero: ${data.cashierName || ''}`));
   chunks.push(buildSeparator('-'));
 
-  
+
   chunks.push(buildBold(true));
   chunks.push(buildText('  Cant  Producto                 Total'));
   chunks.push(buildBold(false));
 
-  
+
   if (data.items) {
     for (const item of data.items) {
       const desc = item.weight ? `${item.name} ${formatQty(item.weight)}kg` : item.name;
@@ -242,7 +242,7 @@ export function buildReceiptCommands(data) {
   chunks.push(buildBold(false));
   chunks.push(buildSeparator('-'));
 
-  
+
   chunks.push(buildText(`Metodo: ${data.paymentMethodLabel || data.paymentMethod || ''}`));
   if (!data.paymentMethod || data.paymentMethod.toLowerCase() === 'cash') {
     chunks.push(buildText(formatLine('Efectivo:', `$${data.cashTendered || '0.00'}`)));
@@ -251,20 +251,20 @@ export function buildReceiptCommands(data) {
 
   chunks.push(buildSeparator('='));
 
-  
+
   if (data.receiptNumber) {
     chunks.push(buildBarcode(data.receiptNumber));
     chunks.push(buildText(' '));
   }
 
-  
+
   chunks.push(buildCenter());
   chunks.push(buildText(data.footerMessage || '¡Gracias por tu compra!'));
 
-  
+
   chunks.push(buildCut());
 
-  
+
   const totalLen = chunks.reduce((sum, c) => sum + c.length, 0);
   const result = new Uint8Array(totalLen);
   let offset = 0;
@@ -318,7 +318,7 @@ export async function printReceipt(device, receiptData) {
     const endpoint = getWriteEndpoint(device);
     if (!endpoint) throw new Error('No se encontró endpoint de escritura');
 
-    
+
     const maxPacket = 64;
     for (let i = 0; i < commands.length; i += maxPacket) {
       const chunk = commands.slice(i, Math.min(i + maxPacket, commands.length));

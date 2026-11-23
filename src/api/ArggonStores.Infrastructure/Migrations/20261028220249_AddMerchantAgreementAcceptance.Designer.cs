@@ -15,7 +15,7 @@ namespace ArggonStores.Infrastructure.Migrations
     [Migration("20261028220249_AddMerchantAgreementAcceptance")]
     partial class AddMerchantAgreementAcceptance
     {
-        
+
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
 {
 #pragma warning disable 612, 618

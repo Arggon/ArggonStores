@@ -15,7 +15,7 @@
 @code {
     private ElementReference element;
 
-    
+
     public ValueTask FocusAsync() => element.FocusAsync();
 
     [Parameter] public RenderFragment? ChildContent { get; set; }
@@ -36,22 +36,22 @@
 
     private Dictionary<string, object> GetSplatAttributes()
     {
-        
-        
-        
-        
+
+
+
+
         return SplatGuard.Filter(AdditionalAttributes, "Button", Logger);
     }
 
     private string GetClasses()
     {
-        
-        
-        
-        
-        
+
+
+
+
+
         var baseStyles = "relative overflow-hidden inline-flex items-center justify-center font-medium rounded-xl btn-spring min-h-[44px] min-w-[44px] cursor-pointer";
-        
+
         var sizeStyles = Size switch
         {
             "sm" => "px-3 text-sm",
@@ -68,13 +68,13 @@
             _ => "bg-primary text-on-primary hover:bg-primary-container active:bg-primary-container active:scale-[0.98] hover:scale-[1.02] hover:-translate-y-0.5"
         };
 
-        
-        
+
+
         var disabledStyles = (Disabled || Loading) ? "opacity-50 disabled:cursor-not-allowed" : "";
-        
-        
-        
-        
+
+
+
+
         var customClass = SplatGuard.FindClass(AdditionalAttributes) ?? "";
 
         return $"{baseStyles} {sizeStyles} {variantStyles} {disabledStyles} {customClass}".Trim();

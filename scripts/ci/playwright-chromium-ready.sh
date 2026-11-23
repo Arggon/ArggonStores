@@ -35,7 +35,7 @@ no() {
   if [ "$VERIFY" = 1 ]; then
     local hint="Run 'playwright install chromium' for this Playwright version"
     [ "${2:-}" = libs ] && hint="Install the Chromium apt deps in the agent image (ado-agent-arggon:1, see runbook)"
-    
+
     local msg; msg="$(tr -d '#;]\r\n' <<<"${1:-unknown}" | sed 's/[ .]*$//')"
     echo "##vso[task.logissue type=error]Chromium not launchable: $msg. $hint."
     exit 1

@@ -1,7 +1,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JSRuntime
 <div id="pos-product-search-root" class="relative w-full" @ref="_rootRef">
-    
+
 
 
 
@@ -34,7 +34,7 @@
     @if (IsPopupOpen)
     {
         <div class="absolute top-full left-0 right-0 z-50 mt-2 max-h-96 overflow-y-auto rounded-2xl bg-surface-container-lowest shadow-card animate-fade-in">
-            
+
 
 
 
@@ -77,7 +77,7 @@
             }
             else if (searchFailed)
             {
-                
+
 
 
 
@@ -116,13 +116,13 @@
     [Parameter]
     public EventCallback<ProductDto> OnWeightRequired { get; set; }
 
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
     [Parameter]
     public EventCallback<ProductDto> OnOutOfStock { get; set; }
 
@@ -141,21 +141,21 @@
     [Inject]
     private IServiceProvider Services { get; set; } = default!;
 
-    
-    
-    
-    
-    
+
+
+
+
+
     private TimeProvider? _resolvedTimeProvider;
     private TimeProvider TimeProvider =>
         _resolvedTimeProvider ??= Services.GetService<TimeProvider>() ?? TimeProvider.System;
 
     private string searchTerm = string.Empty;
     private bool isLoading;
-    
-    
-    
-    
+
+
+
+
     private bool searchFailed;
     private List<ProductDto> products = new();
     private bool showNotFoundToast;
@@ -167,35 +167,35 @@
     private int _searchVersion;
     private int _pendingSearchVersion;
 
-    
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
+
     private SearchDebounceScheduler? searchDebounce;
     private readonly CancellationTokenSource _disposeCts = new();
 
-    
-    
-    
-    
+
+
+
+
     internal Task? SearchDebounceTaskForTests => searchDebounce?.PendingLoad;
 
-    
-    
-    
-    
-    
-    
-    
-    
+
+
+
+
+
+
+
+
     private bool _popupDismissed;
-    
-    
-    
+
+
+
     [CascadingParameter(Name = "PosDrawerOpen")]
     public bool DrawerOpen { get; set; }
 
@@ -210,9 +210,9 @@
 
     protected override void OnParametersSet()
     {
-        
-        
-        
+
+
+
         if (DrawerOpen && !_drawerWasOpen)
         {
             DismissSuggestions();
@@ -225,7 +225,7 @@
         await SyncOutsidePointerAsync();
     }
 
-    
+
     private async Task SyncOutsidePointerAsync()
     {
         if (_disposed) return;
@@ -276,26 +276,26 @@
             if (result?.Data != null)
                 _categories = result.Data;
         }
-        
+
         catch { }
     }
 
     private void OnBarcodeScanned(object? sender, string barcode)
     {
-        
-        
-        
-        
-        
+
+
+
+
+
         ResetSearch();
         _ = InvokeAsync(StateHasChanged);
     }
 
     private void ResetSearch()
     {
-        
-        
-        
+
+
+
         searchDebounce?.CancelPendingLoad();
         _searchVersion++;
         searchTerm = string.Empty;
@@ -306,21 +306,21 @@
         _popupDismissed = false;
     }
 
-    
-    
-    
+
+
+
     private void DismissSuggestions()
     {
         _popupDismissed = true;
-        
-        
+
+
         _selectedResultIndex = -1;
     }
 
-    
-    
-    
-    
+
+
+
+
     private void RestoreSuggestions()
     {
         _popupDismissed = false;
@@ -330,8 +330,8 @@
     {
         searchTerm = e.Value?.ToString() ?? "";
         _selectedResultIndex = -1;
-        
-        
+
+
         _popupDismissed = false;
 
         if (string.IsNullOrWhiteSpace(searchTerm))
@@ -353,11 +353,11 @@
         return Task.CompletedTask;
     }
 
-    
-    
-    
-    
-    
+
+
+
+
+
     private async Task RunDebouncedSearchAsync()
     {
         var capturedVersion = _pendingSearchVersion;
@@ -367,10 +367,10 @@
             if (capturedVersion != _searchVersion) return;
             if (result.IsError || result.Data is null)
             {
-                
-                
-                
-                
+
+
+
+
                 products.Clear();
                 searchFailed = true;
             }
@@ -382,7 +382,7 @@
         }
         catch (Exception ex)
         {
-            
+
             Logger.LogWarning(ex, "Product search failed for term {SearchTerm}", searchTerm);
             if (capturedVersion == _searchVersion)
             {
@@ -400,9 +400,9 @@
         }
     }
 
-    
-    
-    
+
+
+
     private async Task RetrySearchAsync()
     {
         if (string.IsNullOrWhiteSpace(searchTerm))
@@ -417,32 +417,32 @@
 
     private async Task OnCategoryChanged()
     {
-        
-        
-        
-        
+
+
+
+
         await OnSearchChanged(new ChangeEventArgs { Value = searchTerm });
     }
 
     private void HandleSearchKeyDown(KeyboardEventArgs e)
     {
-        
-        
-        
-        
-        
-        
+
+
+
+
+
+
         if (e.Key == "Escape")
         {
             DismissSuggestions();
             return;
         }
 
-        
-        
-        
-        
-        
+
+
+
+
+
         if (!IsPopupOpen) return;
 
         if (products.Count == 0) return;
@@ -467,8 +467,8 @@
         {
             _stockToastVersion++;
             showStockToast = true;
-            
-            
+
+
             await OnOutOfStock.InvokeAsync(product);
             return;
         }
