@@ -1,4 +1,4 @@
-* text=auto eol=crlf
+* text=auto eol=crlf whitespace=cr-at-eol,blank-at-eol,blank-at-eof,space-before-tab
 *.sh text eol=lf
 .githooks/* text eol=lf
 scripts/ci-agent/box/* text eol=lf
