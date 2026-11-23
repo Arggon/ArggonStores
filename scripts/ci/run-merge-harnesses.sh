@@ -31,6 +31,7 @@ else
     "./scripts/tests/merge-pr.test.sh"
     "./scripts/tests/no-comments-hook.test.sh"
     "./scripts/tests/no-comments-diff.test.sh"
+    "./scripts/tests/webhook-replay.test.sh"
     "./scripts/tests/reuse-pr-result.test.sh"
     "./scripts/tests/classify-changes.test.sh"
     "./scripts/tests/playwright-chromium-ready.test.sh"
