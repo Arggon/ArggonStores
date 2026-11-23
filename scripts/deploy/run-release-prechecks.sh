@@ -937,10 +937,6 @@ else
   if [ "$rc" -ne 0 ]; then
     echo "##vso[task.logissue type=error]Release precheck psql exited $rc; precheck stopped." >&2; exit 1
   fi
-  # Security P3-2 (SIGPIPE under pipefail): read the captured output with here-strings, never
-  # `printf ... | grep -q`. grep -q exits on the first match and can kill the writer with SIGPIPE;
-  # with pipefail that surfaces as a spurious "did not print" NO-GO, and on the WARNING check it
-  # would silently skip the stop. A here-string is a single command (trailing newline preserved).
   if grep -qE 'NOTICE:[[:space:]]+FAIL |^FAIL |FAIL C[0-9]' <<<"$out"; then
     echo "##vso[task.logissue type=error]Release precheck reported FAIL; precheck stopped." >&2; exit 1
   fi

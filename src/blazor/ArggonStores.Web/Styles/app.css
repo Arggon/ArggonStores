@@ -119,6 +119,7 @@ input[type="number"] {
   --color-on-warning-container: #92400e;
   --color-success: #a8f0c0;
   --color-on-success: #146c2e;
+  --color-scan-success: #22c55e;
   --font-family-headline: 'Manrope', sans-serif;
   --font-family-body: 'Inter', sans-serif;
   --font-family-label: 'Inter', sans-serif;
@@ -193,23 +194,23 @@ h1, h2, h3, .font-headline {
 
 .glass-search {
   backdrop-filter: blur(20px);
-  background: rgba(224, 227, 229, 0.6);
+  background: color-mix(in srgb, var(--color-surface-variant) 60%, transparent);
 }
 
 .glass-search-dark {
   backdrop-filter: blur(20px);
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--color-surface-container-lowest) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-surface-container-lowest) 10%, transparent);
 }
 
 .glass-modal {
   backdrop-filter: blur(20px);
-  background: rgba(247, 249, 251, 0.94);
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
 }
 
 @supports not (backdrop-filter: blur(1px)) {
   .glass-modal {
-    background: rgb(247, 249, 251);
+    background: var(--color-surface);
   }
 }
 
@@ -222,12 +223,12 @@ h1, h2, h3, .font-headline {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #C1C6D6;
+  background: var(--color-outline-variant);
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #727785;
+  background: var(--color-outline);
 }
 
 @keyframes fade-in {
@@ -240,8 +241,8 @@ h1, h2, h3, .font-headline {
   animation: scanFlash 0.5s ease-out;
 }
 @keyframes scanFlash {
-  0%   { background-color: rgba(34, 197, 94, 0.3); }
-  100% { background-color: rgba(34, 197, 94, 0); }
+  0%   { background-color: color-mix(in srgb, var(--color-scan-success) 30%, transparent); }
+  100% { background-color: color-mix(in srgb, var(--color-scan-success) 0%, transparent); }
 }
 
 @keyframes drawer-in {
@@ -269,7 +270,7 @@ h1, h2, h3, .font-headline {
 .public-header-scrolled {
   background-color: color-mix(in srgb, var(--color-chrome-dark) 80%, transparent) !important;
   backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-surface-container-lowest) 8%, transparent);
 }
 
 @keyframes modal-in {
@@ -304,7 +305,7 @@ h1, h2, h3, .font-headline {
 }
 .animate-shimmer {
   animation: shimmer 2s infinite linear;
-  background: linear-gradient(to right, #f2f4f6 4%, #e6e8ea 25%, #f2f4f6 36%);
+  background: linear-gradient(to right, var(--color-surface-container-low) 4%, var(--color-surface-container-high) 25%, var(--color-surface-container-low) 36%);
   background-size: 1000px 100%;
 }
 
@@ -478,11 +479,11 @@ h1, h2, h3, .font-headline {
   background: transparent;
 }
 #pos-pending-orders-sidebar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: color-mix(in srgb, var(--color-surface-container-lowest) 15%, transparent);
   border-radius: 10px;
 }
 #pos-pending-orders-sidebar::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: color-mix(in srgb, var(--color-surface-container-lowest) 25%, transparent);
 }
 
 @keyframes float-logo {
@@ -519,8 +520,8 @@ h1, h2, h3, .font-headline {
   inset: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+    linear-gradient(color-mix(in srgb, var(--color-surface-container-lowest) 3%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--color-surface-container-lowest) 3%, transparent) 1px, transparent 1px);
   background-size: 40px 40px;
 }
 
