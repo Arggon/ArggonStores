@@ -50,6 +50,14 @@
                       class="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">@OrderStatusDisplay.GetOrderStatusLabel(order.Status)</span>
             </header>
 
+            @if (paymentReturnBanner is { } banner)
+            {
+                <p data-testid="order-payment-return-banner"
+                   data-state="@banner.State"
+                   role="@(banner.State == "rejected" ? "alert" : "status")"
+                   class="@banner.CssClass">@banner.Message</p>
+            }
+
             <section aria-label="Productos" data-testid="order-detail-items"
                      class="rounded-2xl border border-outline-variant bg-surface-container-lowest px-4 py-3 shadow-sm">
                 <ul class="flex flex-col divide-y divide-outline-variant/40">
@@ -153,12 +161,73 @@
 
     [Parameter] public Guid OrderId { get; set; }
 
+    [SupplyParameterFromQuery(Name = "paymentStatus")]
+    public string? PaymentStatusQuery { get; set; }
+
+    private sealed record PaymentReturnBanner(string State, string Message, string CssClass);
+
+    private const string BannerBaseClass = "rounded-2xl border px-4 py-3 text-sm";
+
     private CustomerOrderDetailDto? order;
     private bool isLoading = true;
     private bool hasLoadedOnce;
     private bool isRedirecting;
     private string? loadError;
     private string? payError;
+    private string? paymentReturnHint;
+    private PaymentReturnBanner? paymentReturnBanner;
+
+    private static string? NormalizePaymentReturnHint(string? raw) =>
+        raw?.Trim().ToLowerInvariant() switch
+        {
+            "success" => "success",
+            "pending" => "pending",
+            "failure" => "failure",
+            _ => null
+        };
+
+    private bool IsSettledPaid =>
+        order is not null
+        && (string.Equals(order.Status, "Paid", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(order.Status, "Fulfilled", StringComparison.OrdinalIgnoreCase));
+
+    private void ResolvePaymentReturnBanner()
+    {
+        paymentReturnBanner = null;
+        if (paymentReturnHint is null || order is null)
+        {
+            return;
+        }
+
+        if (IsSettledPaid)
+        {
+            paymentReturnBanner = new PaymentReturnBanner(
+                "approved",
+                "¡Pago aprobado! Registramos el pago de tu pedido.",
+                $"{BannerBaseClass} border-primary/30 bg-primary/5 text-on-surface");
+            return;
+        }
+
+        if (order.PaymentInReview || IsPendingPayment || IsFailedPayment)
+        {
+            paymentReturnBanner = paymentReturnHint switch
+            {
+                "success" => new PaymentReturnBanner(
+                    "confirming",
+                    "Estamos confirmando tu pago con Mercado Pago. Puede tardar unos minutos: actualizá la página en un rato para ver el estado final.",
+                    $"{BannerBaseClass} border-outline-variant bg-surface-container-low text-on-surface-variant"),
+                "pending" => new PaymentReturnBanner(
+                    "pending",
+                    "Tu pago quedó pendiente. Cuando Mercado Pago lo confirme, vas a ver el pedido como pagado.",
+                    $"{BannerBaseClass} border-outline-variant bg-surface-container-low text-on-surface-variant"),
+                "failure" => new PaymentReturnBanner(
+                    "rejected",
+                    "El pago no se completó. Si querés, podés intentarlo de nuevo con «Pagar ahora».",
+                    $"{BannerBaseClass} border-error/30 bg-error/10 text-error"),
+                _ => null
+            };
+        }
+    }
 
     private bool IsPendingPayment =>
         order is not null && PendingPaymentStates.Contains(order.PaymentStatus)
@@ -221,6 +290,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        paymentReturnHint = NormalizePaymentReturnHint(PaymentStatusQuery);
+
         // Security P3 (#898): MP (and our back_urls) leave payment return keys on
         // /account/orders/{id}. Strip the shared set with replace-state so history
         // and referrer do not keep payment_id / preference_id / etc. Reuses the
@@ -266,6 +337,7 @@
         finally
         {
             isLoading = false;
+            ResolvePaymentReturnBanner();
             // Same InvokeAsync render gap as MyOrders (bug-myorders-hard-load-still-stuck):
             // an explicit render clears the loader on every path.
             StateHasChanged();
