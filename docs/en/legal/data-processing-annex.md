@@ -2,7 +2,7 @@
 
 > **Draft — not in force in production.** Subject to review by a licensed Argentine lawyer. Does not publish or bind until Legal reviews it and it is approved for publication.
 >
-> Draft version: `2026-11-13-draft-4`. Last updated: 13/11/2026 (America/Buenos_Aires).
+> Draft version: `2026-11-24-draft-5`. Last updated: 24/11/2026 (America/Buenos_Aires).
 >
 > Annex to the [Merchant Agreement](merchant-agreement.md). Sources: Ley 25.326 art. 25; Decree 1558/2001 art. 25; AAIP Res. 47/2018; AAIP Res. 198/2023.
 

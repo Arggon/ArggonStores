@@ -2,7 +2,7 @@
 
 > **Borrador — no vigente en producción.** Sujeto a revisión de un abogado matriculado. No publica ni vincula hasta que Legal lo revise y se apruebe para publicación.
 >
-> Versión de borrador: `2026-11-13-draft-4`. Última actualización: 13/11/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-11-24-draft-5`. Última actualización: 24/11/2026 (America/Buenos_Aires).
 >
 > Anexo del [Acuerdo con el Comercio](acuerdo-con-el-comercio.md). Norma: Ley 25.326 art. 25; Decreto 1558/2001 art. 25; Res. AAIP 47/2018 (medidas recomendadas); Res. AAIP 198/2023 (cláusulas modelo de transferencia).
 
