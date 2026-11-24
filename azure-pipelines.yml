@@ -111,7 +111,7 @@ stages:
       steps:
         - checkout: self
           fetchDepth: 1
-        - task: NodeTool@0
+        - task: UseNode@1
           inputs:
             versionSpec: 22.x
         - bash: npm ci
@@ -220,7 +220,7 @@ stages:
             fi
             echo "No extraheader in .git/config after checkout."
           displayName: No credential persisted after checkout
-        - task: NodeTool@0
+        - task: UseNode@1
           inputs:
             versionSpec: 22.x
         - bash: npm install -g "arggon-manager@$ARGGON_VERSION"
@@ -635,7 +635,7 @@ stages:
                     inputs:
                       packageType: sdk
                       useGlobalJson: true
-                  - task: NodeTool@0
+                  - task: UseNode@1
                     inputs:
                       versionSpec: 22.x
                   - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
