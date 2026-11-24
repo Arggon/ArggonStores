@@ -113,7 +113,7 @@ stages:
           fetchDepth: 1
         - task: UseNode@1
           inputs:
-            versionSpec: 22.x
+            version: 22.x
         - bash: npm ci
           workingDirectory: src/blazor/ArggonStores.Web
           displayName: Install Blazor web dependencies
@@ -222,7 +222,7 @@ stages:
           displayName: No credential persisted after checkout
         - task: UseNode@1
           inputs:
-            versionSpec: 22.x
+            version: 22.x
         - bash: npm install -g "arggon-manager@$ARGGON_VERSION"
           displayName: Install the headless arggon bin (no model, no MCP)
         - bash: |
@@ -637,7 +637,7 @@ stages:
                       useGlobalJson: true
                   - task: UseNode@1
                     inputs:
-                      versionSpec: 22.x
+                      version: 22.x
                   - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
                     displayName: Install Aspire CLI
                   - ${{ if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'), ne(parameters.validateStage, 'notSet')) }}:
