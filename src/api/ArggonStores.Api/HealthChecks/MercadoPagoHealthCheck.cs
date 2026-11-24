@@ -6,14 +6,6 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace ArggonStores.Api.HealthChecks;
 
-/// <summary>
-/// Per-store aggregate MercadoPago health check. Reports <c>Healthy</c> when no store
-/// has configured MercadoPago credentials (the whole provider behaves as disabled),
-/// <c>Degraded</c> when one or more enabled stores are misconfigured (enabled without a
-/// token, placeholder token, or an undecryptable stored token), and <c>Healthy</c> when
-/// every enabled store is properly configured. A store without credentials never takes
-/// the readiness endpoint down.
-/// </summary>
 public class MercadoPagoHealthCheck : IHealthCheck
 {
     private readonly IServiceScopeFactory _scopeFactory;
@@ -35,7 +27,6 @@ public class MercadoPagoHealthCheck : IHealthCheck
             var dbContext = scope.ServiceProvider.GetRequiredService<PosDbContext>();
             var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
 
-            // The settings query hits the DB too, so it gets the same bound (#829 follow-up).
             var enabledStores = await HealthCheckTimeout.RunAsync(ct => dbContext.StoreSettings
                 .Where(settings => settings.MercadoPagoEnabled == true)
                 .Select(settings => new
@@ -89,8 +80,6 @@ public class MercadoPagoHealthCheck : IHealthCheck
         }
         catch (Exception ex)
         {
-            // Issue #791: no raw exception or provider text in the description; the exception
-            // is attached and logged server-side by the health response writer.
             return HealthCheckResult.Unhealthy("MercadoPago health check failed", ex);
         }
     }

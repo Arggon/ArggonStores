@@ -7,13 +7,6 @@ using ArggonStores.Shared.Products;
 
 namespace ArggonStores.Web.Components.Inventory;
 
-/// <summary>
-/// The inventory page's "Gestionar categorías" modal — the category manager a manager
-/// actually reaches in the running app. Its writes go through the same API rules as the
-/// dedicated category screen, so a refusal must be shown, not swallowed: the copy comes
-/// from the shared <see cref="CategoryFailureMessage"/> (spec category-manager-142), and
-/// a refused write keeps the typed name so it can be corrected and resubmitted.
-/// </summary>
 public partial class InventoryCategoryModal : ComponentBase
 {
     [Inject] private ICategoryService CategoryService { get; set; } = default!;
@@ -29,8 +22,6 @@ public partial class InventoryCategoryModal : ComponentBase
     private string editCategoryName = "";
     private string categoryError = "";
 
-    // Names the dialog: the visible heading is the title of this surface
-    // (same convention as StorefrontWeightModal's titleId).
     private readonly string titleId = $"inventory-category-title-{Guid.NewGuid():N}";
 
     private async Task HandleClose()
@@ -54,8 +45,6 @@ public partial class InventoryCategoryModal : ComponentBase
         }
         catch (Exception ex)
         {
-            // Surfaced, not swallowed: an API refusal (e.g. a duplicate sibling name)
-            // used to leave the manager with a dead button and no explanation.
             Logger.LogWarning(ex, "Failed to create category {CategoryName}", newCategoryName);
             categoryError = CategoryFailureMessage.ForSave(ex);
         }
@@ -114,8 +103,6 @@ public partial class InventoryCategoryModal : ComponentBase
         }
         catch (Exception ex)
         {
-            // A blocked delete (products or subcategories) keeps the row and now says
-            // what has to be moved or removed first.
             Logger.LogWarning(ex, "Failed to delete category {CategoryId}", id);
             categoryError = CategoryFailureMessage.ForDelete(ex);
         }

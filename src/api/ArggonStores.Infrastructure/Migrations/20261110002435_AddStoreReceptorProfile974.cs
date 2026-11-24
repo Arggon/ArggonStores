@@ -5,18 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <inheritdoc />
-    /// <summary>
-    /// #974 / #1266 receptor profile columns + NeedsReceptor support.
-    /// ReceptorProfileVersion is integer NOT NULL DEFAULT 0 (literal constant; metadata-only
-    /// on PG 15/16). Down DROPS the receptor profile columns (CUIT/DNI, name, condition) and
-    /// ReceptorRequeuedAt — stored receptor PII is removed on rollback and cannot be recovered
-    /// from this migration. lock_timeout 5s on Up and Down. CHECKs added NOT VALID then VALIDATE.
-    /// Parent: 20261109202237_AddMonotributoTripwireAudits974 (#1255, re-chained on merge).
-    /// </summary>
     public partial class AddStoreReceptorProfile974 : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -27,7 +17,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
-            // One ALTER for the Stores expand (nullable columns + NOT NULL DEFAULT 0 version).
             migrationBuilder.Sql(
                 """
                 ALTER TABLE "Stores"
@@ -40,15 +29,12 @@ namespace ArggonStores.Infrastructure.Migrations
                     ADD COLUMN "ReceptorUpdatedAt" timestamp with time zone;
                 """);
 
-            // Manual-mode + automated snapshot of CondicionIVAReceptorId (ops / Comprobantes en línea).
             migrationBuilder.AddColumn<int>(
                 name: "CondicionIvaReceptorId",
                 table: "PlatformSubscriptionInvoices",
                 type: "integer",
                 nullable: true);
 
-            // Data M2: CHECKs because TrySaveAsync's ExecuteUpdate bypasses Store.SetReceptorProfile.
-            // NOT VALID (brief ACCESS EXCLUSIVE) then VALIDATE (SHARE UPDATE EXCLUSIVE).
             migrationBuilder.Sql(
                 """
                 ALTER TABLE "Stores"
@@ -90,7 +76,6 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql("""ALTER TABLE "Stores" VALIDATE CONSTRAINT "CK_Stores_ReceptorName_Length";""");
             migrationBuilder.Sql("""ALTER TABLE "Stores" VALIDATE CONSTRAINT "CK_Stores_ReceptorProfile_AllOrNone";""");
 
-            // Data L3: the invoice snapshot is written by SQL paths that skip the entity.
             migrationBuilder.Sql(
                 """
                 ALTER TABLE "PlatformSubscriptionInvoices"
@@ -101,12 +86,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 """ALTER TABLE "PlatformSubscriptionInvoices" VALIDATE CONSTRAINT "CK_PlatformSubscriptionInvoices_CondicionIvaReceptorId_Positive";""");
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // Down drops receptor profiles (CUIT/DNI, name, condition, version) and cannot restore them.
-            // Reviewer N3 / Data L4: refuse when Status=3 hooks or invoice snapshots exist so a
-            // rollback cannot strand NeedsReceptor rows or drop CondicionIvaReceptorId history.
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """

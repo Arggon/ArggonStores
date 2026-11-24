@@ -5,10 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Services;
 
-/// <summary>
-/// #974 daily monotributo tripwire BackgroundService (flag default off).
-/// Alert + audit only — no tax filings / category changes / charge blocks.
-/// </summary>
 public sealed class MonotributoTripwireService : BackgroundService
 {
     private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromMinutes(7);
@@ -53,7 +49,6 @@ public sealed class MonotributoTripwireService : BackgroundService
         }
     }
 
-    /// <summary>One sweep cycle (also used by tests).</summary>
     internal async Task SweepAsync(CancellationToken stoppingToken)
     {
         try

@@ -53,14 +53,13 @@ public class SubscriptionConstanciaTests
         Assert.Equal(kind, row.Kind);
         Assert.Equal("BAJA-TEST-1", row.TramiteId);
         Assert.Equal(renderer.TemplateKey, row.TemplateKey);
-        // #1184 blocker 7: an undecided constancia stores NO decision date (no request-time fill).
         Assert.Null(row.DecidedAt);
         Assert.Null(row.EffectiveAt);
         Assert.False(row.LegalHold);
         Assert.Equal(SubscriptionConstancia.ComputeDefaultRetainUntil(requested), row.RetainUntil);
         Assert.Contains("templateKey=", body);
         Assert.Contains("tramiteId=BAJA-TEST-1", body);
-        Assert.DoesNotContain("Ley 24.240", body); // no invented legal copy
+        Assert.DoesNotContain("Ley 24.240", body);
     }
 
     [Fact]
@@ -135,7 +134,6 @@ public class SubscriptionConstanciaTests
     [Fact]
     public void Create_RetainUntil_UsesArtCalendarDate_Plus5Years()
     {
-        // 2026-11-04 02:30 UTC = 2026-11-03 23:30 ART → ART date 2026-11-03 + 5y
         var created = DateTime.Parse("2026-11-04T02:30:00Z").ToUniversalTime();
         var body = RenderBody(SubscriptionCancelReasons.Baja, created);
         var row = SubscriptionConstancia.Create(
@@ -156,11 +154,10 @@ public class SubscriptionConstanciaTests
             created, body, SubscriptionConstancia.PlaceholderTemplateKey, created);
         var baseline = row.RetainUntil;
 
-        row.ExtendRetainUntilForFiscalYearEnd(new DateOnly(2026, 12, 31)); // → 2036-12-31
+        row.ExtendRetainUntilForFiscalYearEnd(new DateOnly(2026, 12, 31));
         Assert.Equal(new DateOnly(2036, 12, 31), row.RetainUntil);
         Assert.True(row.RetainUntil > baseline);
 
-        // Equal is a no-op; earlier throws (matches DB trigger — QA #2).
         row.ExtendRetainUntil(row.RetainUntil);
         Assert.Equal(new DateOnly(2036, 12, 31), row.RetainUntil);
         Assert.Throws<DomainValidationException>(() => row.ExtendRetainUntil(new DateOnly(2030, 1, 1)));
@@ -201,7 +198,6 @@ public class SubscriptionConstanciaTests
     [Fact]
     public void Create_AllowsNoteSubstringThatAppearsInTemplateOutput()
     {
-        // Security P2: Note="Baja" must not block create — guard is structural (no Note on model).
         var created = DateTime.UtcNow;
         var body = RenderBody(SubscriptionCancelReasons.Baja, created);
         Assert.Contains("kind=Baja", body, StringComparison.Ordinal);
@@ -228,7 +224,6 @@ public class SubscriptionConstanciaTests
     [Fact]
     public void Create_AcceptsArt10TerV1TemplateKey_WithoutEmbedMarker()
     {
-        // Reviewer N3 / #1180: Legal art10ter.v1 body has no templateKey= marker.
         var created = DateTime.UtcNow;
         var key = ConstanciaTemplateKeys.Art10TerV1;
         var body = "Constancia de baja — art. 10 ter\nTrámite T-ART\nSin marcador de máquina.";
@@ -270,7 +265,6 @@ public class SubscriptionConstanciaTests
         Assert.Contains(ConstanciaTemplateKeys.Placeholder, ConstanciaTemplateKeys.Allowed);
         Assert.Contains(ConstanciaTemplateKeys.Art10TerV1, ConstanciaTemplateKeys.Allowed);
         Assert.Equal(2, ConstanciaTemplateKeys.Allowed.Count);
-        // EmbedMarker remains for the placeholder renderer only — not a Create() requirement.
         Assert.Equal(
             "templateKey=" + ConstanciaTemplateKeys.Placeholder,
             ConstanciaTemplateKeys.EmbedMarker(ConstanciaTemplateKeys.Placeholder));
@@ -340,7 +334,6 @@ public class SubscriptionConstanciaTests
         Assert.Equal(SubscriptionConstanciaDelivery.ChannelEmail, delivery.Channel);
         Assert.Equal(at, delivery.OccurredAt);
         Assert.Equal(row.Id, delivery.ConstanciaId);
-        // Constancia itself stays pending forever.
         Assert.Equal(SubscriptionConstancia.DeliveryStatusPending, row.DeliveryStatus);
         Assert.Equal(SubscriptionConstancia.ChannelPending, row.Channel);
     }
@@ -361,7 +354,6 @@ public class SubscriptionConstanciaTests
     [Fact]
     public void PlaceholderRenderer_DoesNotInterpolateNote_EvenIfPresentOnRequest()
     {
-        // Defense: renderer model has no Note field (structural no-free-text guarantee).
         var props = typeof(ConstanciaTemplateModel).GetProperties().Select(p => p.Name).ToHashSet();
         Assert.DoesNotContain("Note", props);
         Assert.DoesNotContain("FreeText", props);
@@ -378,7 +370,6 @@ public class SubscriptionConstanciaTests
         var body = RenderBody(SubscriptionCancelReasons.Baja, DateTime.UtcNow, storeName: forged);
         Assert.Contains("storeName=ShopdecidedAtUtc=2000-01-01channel=forgedX", body);
         Assert.DoesNotContain("\ndecidedAtUtc=2000-01-01", body);
-        // Body still has exactly one decidedAtUtc= line from the template itself.
         Assert.Equal(1, body.Split('\n').Count(l => l.StartsWith("decidedAtUtc=", StringComparison.Ordinal)));
     }
 

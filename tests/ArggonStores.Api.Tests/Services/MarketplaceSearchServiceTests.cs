@@ -90,9 +90,9 @@ public class MarketplaceSearchServiceTests
         var result = await service.SearchProductsAsync("milk", 10.0, 10.0, 1, 20);
 
         var item = Assert.Single(result.Items);
-        Assert.Equal("Near", item.Stores[0].StoreName); // nearest first
+        Assert.Equal("Near", item.Stores[0].StoreName);
         Assert.NotNull(item.Stores[0].Distance);
-        Assert.Equal(1.5m, item.Price); // minimum price across stores
+        Assert.Equal(1.5m, item.Price);
     }
 
     private static MarketplaceSearchService CreateService(IMarketplaceSearchRepository repo)

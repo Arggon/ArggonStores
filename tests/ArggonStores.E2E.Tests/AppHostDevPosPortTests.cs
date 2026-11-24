@@ -5,25 +5,25 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.E2E.Tests;
 
-// Dev POS port single source of truth (bug-pos-dev-port-8080-collision-silently-unhealthy):
-// in local development the Blazor dev-server port comes from ONE knob, Parameters:pos-http-port
-// (default 8080), and every dev-side origin the API needs is derived from it — the API's dev CORS
-// origin, the MercadoPago storefront back_urls base and the OAuth post-login redirect. Before this
-// contract, 8080 was restated in the AppHost + client config, so a foreign listener on 8080 left
-// `pos` Unhealthy with the dashboard URL served by the other app and no way to move the port
-// without editing CORS and the redirect.
-//
-// Publish/deploy is a different story and is covered by AppHostPublishCorsOriginsTests: there the
-// origin is the live Static Web Apps host, supplied as pos-origin, and pos-http-port is ignored.
-//
-// These tests build the AppHost (no containers, no Azure) and read the resolved endpoint/env
-// annotations, so they run without the E2E stack and carry no "E2E" trait. They live in a
-// non-parallel collection because one theory mutates process-global environment variables.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 [Collection(AppHostEnvironmentVariableCollection.Name)]
 public sealed class AppHostDevPosPortTests
 {
-    // The parameters the E2E fixture hands the AppHost; pos-origin is deliberately absent —
-    // local development must not depend on it at all.
+
+
     private static readonly string[] FixtureParameters =
     [
         "Parameters:jwt-secret=e2e-test-secret-0123456789-abcdefghijklmnop",
@@ -44,7 +44,7 @@ public sealed class AppHostDevPosPortTests
     {
         var appHost = await DistributedApplicationTestingBuilder.CreateAsync<Projects.AppHost>(
             [.. FixtureParameters, .. extra]);
-        // BuildAsync allocates the model (endpoints included) without starting resources.
+
         var app = await appHost.BuildAsync();
         return app.Services.GetRequiredService<DistributedApplicationModel>();
     }
@@ -58,8 +58,8 @@ public sealed class AppHostDevPosPortTests
         return endpoint.Port;
     }
 
-    // Resolves the environment a resource would start with, so the API-side env values can be
-    // asserted without launching the API.
+
+
     private static async Task<Dictionary<string, string>> ResolveEnvironmentAsync(
         DistributedApplicationModel model,
         string resourceName)
@@ -117,15 +117,15 @@ public sealed class AppHostDevPosPortTests
         Assert.Equal(
             $"{expectedOrigin}/inventory/store-settings",
             apiEnvironment["MercadoPagoApplication__OAuthFailureRedirectUri"]);
-        // No stale 8080 anywhere the SPA origin is published to the API.
+
         Assert.DoesNotContain(
             apiEnvironment.Values,
             value => value.Contains(":8080", StringComparison.Ordinal));
     }
 
-    // The underscore spelling an operator gets from env vars / deploy scripts must move the port
-    // too: Aspire does not normalize a dashed KEY from the underscore env form, so the AppHost
-    // reads both (verified against the testing builder, not assumed).
+
+
+
     [Theory]
     [InlineData("Parameters__pos-http-port", 8092)]
     [InlineData("Parameters__pos_http_port", 8093)]
@@ -151,7 +151,7 @@ public sealed class AppHostDevPosPortTests
         }
     }
 
-    // Local development must not require pos-origin: that parameter is the deploy-time SWA origin.
+
     [Fact]
     public async Task Dev_DoesNotDeclarePosOriginParameter()
     {
@@ -183,8 +183,8 @@ public sealed class AppHostDevPosPortTests
         Assert.Contains("pos-http-port", inner.Message);
     }
 
-    // The knob is a local-dev seam: publish must not even read it, so a stale or typo'd value
-    // in a developer's environment can never fail or alter a production publish.
+
+
     [Theory]
     [InlineData("not-a-port")]
     [InlineData("0")]
@@ -207,9 +207,9 @@ public sealed class AppHostDevPosPortTests
             await app.RunAsync().WaitAsync(TimeSpan.FromMinutes(3));
 
             var apiBicep = await File.ReadAllTextAsync(Path.Combine(outputPath, "api", "api.bicep"));
-            // No dev port and no dev-derived origin leaked into the published manifest.
+
             Assert.DoesNotContain("pos-http-port", apiBicep, StringComparison.Ordinal);
-            // pos-origin still drives every origin the SPA needs.
+
             Assert.Contains("pos_origin_value", apiBicep, StringComparison.Ordinal);
         }
         finally

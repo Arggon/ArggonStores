@@ -14,12 +14,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Integration tests for per-store public-key exposure (spec
-/// pos-mercadopago-availability — "Payment configuration reports per-store state").
-/// The storefront preference response must carry the owning store's own public key and
-/// never another store's.
-/// </summary>
 public class StorefrontMercadoPagoConfigTests : IClassFixture<PostgreSqlDatabaseFixture<StorefrontMercadoPagoConfigTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<StorefrontMercadoPagoConfigTests> _fixture;

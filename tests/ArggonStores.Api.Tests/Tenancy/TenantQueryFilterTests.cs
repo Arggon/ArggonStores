@@ -10,9 +10,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Tenancy;
 
-/// <summary>
-/// ADR-0008 / #1006 S2: EF HasQueryFilter on ITenantScoped with Testcontainers.
-/// </summary>
 public class TenantQueryFilterTests : IClassFixture<PostgreSqlDatabaseFixture<TenantQueryFilterTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<TenantQueryFilterTests> _fixture;
@@ -123,7 +120,6 @@ public class TenantQueryFilterTests : IClassFixture<PostgreSqlDatabaseFixture<Te
     [Fact]
     public async Task GetStockForProductIdsAsync_AsStoreA_DoesNotReturnStoreB_Rows()
     {
-        // Documents #1034: explicit StoreId + ambient filter = only store A rows.
         var tenant = NewTenant();
         await using var ctx = _fixture.CreateContext(tenant);
         var repo = new StoreInventoryRepository(ctx);
@@ -189,7 +185,6 @@ public class TenantQueryFilterTests : IClassFixture<PostgreSqlDatabaseFixture<Te
     [Fact]
     public async Task EmailSendRecords_AsStoreA_HideStoreB()
     {
-        // Architect H4
         var tenant = NewTenant();
         await using var ctx = _fixture.CreateContext(tenant);
         var now = DateTime.UtcNow;

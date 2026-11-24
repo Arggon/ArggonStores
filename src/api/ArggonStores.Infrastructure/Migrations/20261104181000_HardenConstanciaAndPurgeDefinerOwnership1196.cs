@@ -4,16 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1196 (Architect / Security P3 / QA LOW from #1181) + Security follow-up on attempt
-    /// purge DEFINERs at c49328a8: pin SECURITY DEFINER ownership to the
-    /// <c>purge_authorization_mint</c> owner with no table-owner fallback. Raise when that
-    /// owner is missing or cannot act on the tables the functions touch (avoids 42501 at
-    /// runtime). Same pin for constancia release/audit and attempts_purge_expired. Flags stay off.
-    /// </summary>
     public partial class HardenConstanciaAndPurgeDefinerOwnership1196 : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -125,11 +117,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // Ownership pin is idempotent hardening; Down is a no-op (cannot safely restore
-            // the prior silent table-owner fallback without knowing the previous owner).
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql("-- #1196 Down: ownership pin retained (expand-only hardening).");
         }

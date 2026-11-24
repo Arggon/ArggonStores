@@ -6,16 +6,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// Mid-session silent refresh for the customer session (mirrors the staff
-/// spec-session-persistence-100 contract): a 401 on an authenticated customer call
-/// triggers exactly one single-flight refresh and retries the original request once;
-/// a genuine refresh rejection (401: expired/revoked family) signs the session out to
-/// the guest UX; a CSRF-shaped failure (stale/unavailable antiforgery pair) is retried
-/// once with a fresh token, and a persistent environment failure (CSRF, rate limit,
-/// server error) keeps the session with a recoverable notice instead of a silent
-/// sign-out (task-mid-session-refresh-csrf-signout); guest 401s are never intercepted.
-/// </summary>
 public class CustomerSilentRefreshTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -56,17 +46,9 @@ public class CustomerSilentRefreshTests
         var handler = new StubHandler();
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://api.test/") };
         var logger = Mock.Of<Microsoft.Extensions.Logging.ILogger<CustomerSessionState>>();
-        // These tests exercise the mid-session refresh path (ApplySignIn), not the
-        // bootstrap, so the hint is present but irrelevant. Inline cross-tab lock (no
-        // mutual exclusion): single-tab tests keep the pre-mutex semantics.
         return (new CustomerSessionState(httpClient, JsonOptions, logger, new FakeSessionHint(hasHint: true), new FakeCrossTabLock()), handler);
     }
 
-    /// <summary>
-    /// Pipeline-level fixture: the REAL <see cref="CustomerSessionState"/> behind an
-    /// <see cref="AddressService"/>, so the shared pipeline's session-expired hook and
-    /// its recoverable-failure coupling are exercised end to end.
-    /// </summary>
     private static (AddressService Service, StubHandler Handler, CustomerSessionState State) CreateAddressServiceWithRealState()
     {
         var handler = new StubHandler();
@@ -90,7 +72,7 @@ public class CustomerSilentRefreshTests
         handler.On(HttpMethod.Post, "api/account/refresh", () =>
         {
             if (delayMs > 0)
-                Task.Delay(delayMs).GetAwaiter().GetResult(); // widen the refresh window for the single-flight test
+                Task.Delay(delayMs).GetAwaiter().GetResult();
             return Json(HttpStatusCode.OK, new CustomerRefreshResponse
             {
                 AccessToken = token,
@@ -102,14 +84,13 @@ public class CustomerSilentRefreshTests
     public async Task Authenticated401_RefreshesOnce_RetriesOriginalRequest_WithNewToken()
     {
         var (service, handler, session) = CreateAddressService("stale-token");
-        // First attempt: 401 (stale bearer). Retry: 200 → AddressService returns [].
         handler.On(HttpMethod.Get, "api/account/addresses", () =>
             handler.AddressCalls == 1 ? Empty(HttpStatusCode.Unauthorized) : Empty(HttpStatusCode.OK));
 
         var addresses = await service.GetAddressesAsync();
 
         Assert.NotNull(addresses);
-        Assert.Equal(2, handler.AddressCalls); // original + exactly one retry
+        Assert.Equal(2, handler.AddressCalls);
         Assert.Equal(1, session.RefreshCalls);
         Assert.Equal("fresh-token", session.AccessToken);
         Assert.False(session.SignedOut);
@@ -122,11 +103,11 @@ public class CustomerSilentRefreshTests
         session.RefreshSucceeds = false;
         handler.On(HttpMethod.Get, "api/account/addresses", () => Empty(HttpStatusCode.Unauthorized));
 
-        var addresses = await service.GetAddressesAsync(); // non-success → [] per AddressService contract
+        var addresses = await service.GetAddressesAsync();
 
         Assert.Empty(addresses);
         Assert.Equal(1, session.RefreshCalls);
-        Assert.Equal(1, handler.AddressCalls); // no retry after a failed refresh
+        Assert.Equal(1, handler.AddressCalls);
         Assert.True(session.SignedOut);
         Assert.Null(session.AccessToken);
         Assert.False(session.IsAuthenticated);
@@ -141,8 +122,8 @@ public class CustomerSilentRefreshTests
         var addresses = await service.GetAddressesAsync();
 
         Assert.Empty(addresses);
-        Assert.Equal(2, handler.AddressCalls); // original + one retry
-        Assert.Equal(1, session.RefreshCalls); // never a second refresh
+        Assert.Equal(2, handler.AddressCalls);
+        Assert.Equal(1, session.RefreshCalls);
         Assert.True(session.SignedOut);
     }
 
@@ -166,7 +147,7 @@ public class CustomerSilentRefreshTests
         var (state, handler) = CreateSessionState();
         handler.On(HttpMethod.Get, "api/account/antiforgery/token", () =>
             Json(HttpStatusCode.OK, new AntiforgeryTokenResponse { Token = "csrf", HeaderName = "X-CSRF-TOKEN" }));
-        RouteHappyRefresh(handler, delayMs: 100); // all callers observe the same stale token while the first refresh is in flight
+        RouteHappyRefresh(handler, delayMs: 100);
 
         state.ApplySignIn("stale-token", new CustomerDto { Id = Guid.NewGuid(), Email = "jane@test.com", FullName = "Jane" });
 
@@ -174,7 +155,7 @@ public class CustomerSilentRefreshTests
             .Select(_ => Task.Run(() => state.TrySilentRefreshAsync(CancellationToken.None))));
 
         Assert.All(results, r => Assert.True(r));
-        Assert.Equal(1, handler.RefreshPosts); // single-flight: one HTTP refresh total
+        Assert.Equal(1, handler.RefreshPosts);
         Assert.Equal("renewed-token", state.AccessToken);
         Assert.True(state.IsAuthenticated);
     }
@@ -200,8 +181,6 @@ public class CustomerSilentRefreshTests
         Assert.True(changed);
     }
 
-    // ── CSRF-shaped mid-session refresh failures recover instead of signing out
-    //    (task-mid-session-refresh-csrf-signout) ──
 
     [Fact]
     public async Task MidSessionRefresh_CsrfFetchFailsOnce_RefetchesAndRecovers_WithoutSignOut()
@@ -209,7 +188,7 @@ public class CustomerSilentRefreshTests
         var (state, handler) = CreateSessionState();
         handler.On(HttpMethod.Get, "api/account/antiforgery/token", () =>
             handler.AntiforgeryGets == 1
-                ? Empty(HttpStatusCode.InternalServerError) // one-off hiccup
+                ? Empty(HttpStatusCode.InternalServerError)
                 : Json(HttpStatusCode.OK, new AntiforgeryTokenResponse { Token = "csrf", HeaderName = "X-CSRF-TOKEN" }));
         RouteHappyRefresh(handler);
 
@@ -218,7 +197,7 @@ public class CustomerSilentRefreshTests
         var refreshed = await state.TrySilentRefreshAsync(CancellationToken.None);
 
         Assert.True(refreshed);
-        Assert.Equal(2, handler.AntiforgeryGets); // exactly one fresh-token refetch
+        Assert.Equal(2, handler.AntiforgeryGets);
         Assert.Equal(1, handler.RefreshPosts);
         Assert.Equal("renewed-token", state.AccessToken);
         Assert.True(state.IsAuthenticated);
@@ -232,8 +211,6 @@ public class CustomerSilentRefreshTests
         var (state, handler) = CreateSessionState();
         handler.On(HttpMethod.Get, "api/account/antiforgery/token", () =>
             Json(HttpStatusCode.OK, new AntiforgeryTokenResponse { Token = "csrf", HeaderName = "X-CSRF-TOKEN" }));
-        // First exchange: the antiforgery pair went stale mid-session (the filter's 400).
-        // Retry with a freshly fetched token: 200.
         handler.On(HttpMethod.Post, "api/account/refresh", () =>
             handler.RefreshPosts == 1
                 ? Json(HttpStatusCode.BadRequest, new { error = "Missing or invalid antiforgery token." })
@@ -244,7 +221,7 @@ public class CustomerSilentRefreshTests
         var refreshed = await state.TrySilentRefreshAsync(CancellationToken.None);
 
         Assert.True(refreshed);
-        Assert.Equal(2, handler.RefreshPosts); // exactly one bounded retry — never a loop
+        Assert.Equal(2, handler.RefreshPosts);
         Assert.Equal("renewed-token", state.AccessToken);
         Assert.True(state.IsAuthenticated);
         Assert.Null(state.RestoreError);
@@ -264,16 +241,15 @@ public class CustomerSilentRefreshTests
         var refreshed = await state.TrySilentRefreshAsync(CancellationToken.None);
 
         Assert.False(refreshed);
-        // The session is NOT torn down: the refresh cookie may still be perfectly valid.
         Assert.True(state.IsAuthenticated);
         Assert.Equal("stale-token", state.AccessToken);
         Assert.NotNull(state.Customer);
-        Assert.True(changed); // the recoverable notice is raised, not a sign-out
+        Assert.True(changed);
         Assert.True(state.IsRefreshFailureRecoverable);
         Assert.Equal(CustomerSessionRestoreStatus.Failed, state.RestoreStatus);
         Assert.Equal(CustomerSessionState.DefaultRestoreErrorMessage, state.RestoreError);
-        Assert.Equal(2, handler.AntiforgeryGets); // bounded: one refetch, then stop
-        Assert.Equal(0, handler.RefreshPosts); // the exchange is never sent without a token
+        Assert.Equal(2, handler.AntiforgeryGets);
+        Assert.Equal(0, handler.RefreshPosts);
     }
 
     [Fact]
@@ -290,12 +266,12 @@ public class CustomerSilentRefreshTests
         var refreshed = await state.TrySilentRefreshAsync(CancellationToken.None);
 
         Assert.False(refreshed);
-        Assert.True(state.IsAuthenticated); // recoverable path, not logout
+        Assert.True(state.IsAuthenticated);
         Assert.Equal("stale-token", state.AccessToken);
         Assert.True(state.IsRefreshFailureRecoverable);
         Assert.Equal(CustomerSessionRestoreStatus.Failed, state.RestoreStatus);
         Assert.Equal("Missing or invalid antiforgery token.", state.RestoreError);
-        Assert.Equal(2, handler.RefreshPosts); // first attempt + exactly one retry
+        Assert.Equal(2, handler.RefreshPosts);
         Assert.Equal(2, handler.AntiforgeryGets);
     }
 
@@ -313,14 +289,13 @@ public class CustomerSilentRefreshTests
         var refreshed = await state.TrySilentRefreshAsync(CancellationToken.None);
 
         Assert.False(refreshed);
-        Assert.True(state.IsAuthenticated); // not a session kill
+        Assert.True(state.IsAuthenticated);
         Assert.True(state.IsRefreshFailureRecoverable);
         Assert.Equal(CustomerSessionRestoreStatus.Failed, state.RestoreStatus);
         Assert.Equal("Demasiados intentos. Intentá nuevamente en 45 segundos", state.RestoreError);
-        Assert.Equal(1, handler.RefreshPosts); // 429 is not CSRF-shaped: no immediate retry
+        Assert.Equal(1, handler.RefreshPosts);
     }
 
-    // ── the shared pipeline respects the recoverable classification ──
 
     [Fact]
     public async Task Pipeline_RecoverableRefreshFailure_KeepsTheSessionIntact()
@@ -332,9 +307,9 @@ public class CustomerSilentRefreshTests
 
         var addresses = await service.GetAddressesAsync();
 
-        Assert.Empty(addresses); // the 401 still surfaces its normal error path
-        Assert.Equal(1, handler.AddressCalls); // no retry after a failed refresh
-        Assert.True(state.IsAuthenticated); // the pipeline did NOT sign the customer out
+        Assert.Empty(addresses);
+        Assert.Equal(1, handler.AddressCalls);
+        Assert.True(state.IsAuthenticated);
         Assert.Equal("stale-token", state.AccessToken);
         Assert.True(state.IsRefreshFailureRecoverable);
         Assert.Equal(CustomerSessionRestoreStatus.Failed, state.RestoreStatus);
@@ -353,7 +328,7 @@ public class CustomerSilentRefreshTests
         var addresses = await service.GetAddressesAsync();
 
         Assert.Empty(addresses);
-        Assert.False(state.IsAuthenticated); // genuine rejection still ends the session
+        Assert.False(state.IsAuthenticated);
         Assert.Null(state.AccessToken);
         Assert.Equal(CustomerSessionRestoreStatus.Guest, state.RestoreStatus);
         Assert.False(state.IsRefreshFailureRecoverable);

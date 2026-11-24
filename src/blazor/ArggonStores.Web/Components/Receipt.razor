@@ -8,14 +8,6 @@
 
 @if (Sale != null)
 {
-    @* The receipt is a modal takeover in every context that hosts it (after a
-       sale, preview, pending-orders sidebar, sales-history reprint), so while a
-       sale is shown it follows the ARIA APG dialog pattern (role=dialog +
-       aria-modal, accessible name, focus move-in/return, Tab trap, background
-       scroll lock). The surface only exists while rendered, so the dialog
-       attributes render unconditionally — the protocol's activation mirrors
-       Sale in OnAfterRenderAsync below (task-adopt-modal-dialog-in-remaining-
-       overlays). *@
     <div id="pos-receipt" @ref="_surfaceRef"
          role="dialog"
          aria-modal="true"
@@ -106,10 +98,6 @@
     private string? pdfUrl;
     private bool pdfLoading;
     private string? pdfError;
-    // Print state is deliberately separate from the PDF state above: a thermal
-    // print failure must never replace the receipt PDF view, and the print
-    // retry (receipt-print-retry) re-invokes the print interop, while the PDF
-    // retry (receipt-pdf-retry) reloads the PDF.
     private string? printError;
     private bool _printBusy;
     private SaleResponse? _lastSale;
@@ -120,25 +108,11 @@
 
     private IAsyncDisposable? _escapeHandle;
 
-    // Dialog semantics (task-adopt-modal-dialog-in-remaining-overlays): the
-    // shared js/modalDialog.js module is imported lazily on first shown render
-    // and the activate/deactivate protocol is driven from OnAfterRenderAsync —
-    // activateDialog moves focus into the receipt and remembers the trigger as
-    // the focus-return target, deactivateDialog releases the trap/scroll lock
-    // and returns focus when the sale (or the component) goes away. No
-    // dotNetRef is passed: Escape keeps its single registry binding from
-    // OnInitializedAsync (spec keyboard-navigation-060), so the receipt closes
-    // no matter where focus rests without a duplicate document-level key
-    // listener.
     private ElementReference _surfaceRef;
     private IJSObjectReference? _dialogInterop;
     private bool _dialogActivated;
     private bool _disposed;
 
-    // Keep the modal protocol in step with Sale: activate while the receipt is
-    // shown (hosted forms may then move focus — the PDF view takes none), and
-    // release when Sale is cleared while the component stays mounted (the
-    // sidebar and sales history keep <Receipt> mounted across sales).
     private async Task SyncDialogSemanticsAsync()
     {
         if (_disposed)
@@ -156,7 +130,7 @@
             _dialogInterop ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
             if (_disposed)
             {
-                return; // import resolved after unmount — do not activate
+                return;
             }
             await _dialogInterop.InvokeVoidAsync("activateDialog", _surfaceRef);
             _dialogActivated = true;
@@ -280,9 +254,6 @@
         }
         catch (Exception ex)
         {
-            // Print failures surface in their own banner (receipt-print-error)
-            // with a print-specific retry; the receipt PDF view stays as-is and
-            // pdfError keeps meaning "the PDF could not be loaded/rendered".
             printError = ex.Message;
         }
         finally
@@ -301,7 +272,6 @@
             if (storeResult is not null && storeResult.Data is not null)
                 return storeResult.Data;
         }
-        // Deliberate swallow: receipt falls back to DefaultStore() placeholder when the store lookup fails.
         catch { }
         return DefaultStore();
     }
@@ -322,7 +292,6 @@
             var filename = IsPreview ? "recibo-preview.pdf" : $"recibo-{Sale?.ReceiptNumber}.pdf";
             await module.InvokeVoidAsync("downloadFromBlobUrl", pdfUrl, filename);
         }
-        // Deliberate swallow: PDF download is best-effort; failure must not break the receipt view.
         catch { }
     }
 
@@ -334,13 +303,10 @@
         {
             try
             {
-                // Release the trap/scroll lock and return focus to the trigger
-                // before the receipt's element reference goes away.
                 await _dialogInterop.InvokeVoidAsync("deactivateDialog", _surfaceRef);
             }
             catch (JSDisconnectedException)
             {
-                // Runtime already gone — nothing to release.
             }
             _dialogActivated = false;
         }
@@ -352,7 +318,6 @@
             }
             catch (JSDisconnectedException)
             {
-                // Runtime already gone — nothing to release.
             }
             _dialogInterop = null;
         }
@@ -367,8 +332,6 @@
                 var module = await GetPdfModuleAsync();
                 await module.InvokeVoidAsync("revokeObjectUrl", pdfUrl);
             }
-            // Deliberate swallow: JS interop is unavailable after teardown (JSDisconnectedException);
-            // see ASP.NET Core guidance on JSDisconnectedException during disposal.
             catch { }
         }
     }

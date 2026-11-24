@@ -13,15 +13,8 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing;
 
-/// <summary>
-/// Live platform MP HTTP client (SDK). Gated by <c>Billing:SubscriptionsEnabled</c> at the
-/// command/controller layer; this type still requires a non-empty AccessToken to call MP.
-/// Tests substitute <c>FakePlatformMercadoPagoClient</c> — no live calls in CI.
-/// </summary>
 public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
 {
-    // Security P3: SDK DefaultHttpClient.DefaultHttpTimeout is 30s (read-only). Documented here
-    // so a future SDK bump that changes the default is noticed in review.
     private static readonly TimeSpan ExpectedSdkHttpTimeout = TimeSpan.FromSeconds(30);
 
     private readonly PlatformMercadoPagoOptions _options;
@@ -47,10 +40,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
     {
     }
 
-    /// <summary>
-    /// Test seam (Architect M1): inject a create delegate to assert
-    /// <c>X-Idempotency-Key</c> on <see cref="RequestOptions.CustomHeaders"/> without hitting MP.
-    /// </summary>
     internal PlatformMercadoPagoClient(
         IOptions<PlatformMercadoPagoOptions> options,
         PreapprovalClient preapprovalClient,
@@ -94,7 +83,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             Reason = request.Reason,
             PayerEmail = string.IsNullOrWhiteSpace(request.PayerEmail) ? null : request.PayerEmail.Trim(),
             BackUrl = string.IsNullOrWhiteSpace(request.BackUrl) ? null : request.BackUrl.Trim(),
-            // pending → hosted checkout; owner authorizes on MP's page (ADR-0011).
             Status = "pending",
             AutoRecurring = new PreApprovalAutoRecurringCreateRequest
             {
@@ -105,7 +93,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             },
         };
 
-        // Architect M1 / Reviewer M1 / Security P2-3: stable X-Idempotency-Key so retries collapse at MP.
         var requestOptions = BuildCreateRequestOptions(token, request.IdempotencyKey);
 
         try
@@ -132,7 +119,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
         catch (MercadoPagoApiException ex)
         {
-            // Security P3: never log raw ApiError / response body — status + presence flags only.
             LogCreateFailure(ex, request, includeException: false);
             throw new PlatformMercadoPagoRequestException(
                 "Mercado Pago rejected the preapproval create.",
@@ -152,10 +138,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
     }
 
-    /// <summary>
-    /// Builds SDK <see cref="RequestOptions"/> for preapproval create, including the
-    /// stable <c>X-Idempotency-Key</c> header (Architect M1).
-    /// </summary>
     internal static RequestOptions BuildCreateRequestOptions(string accessToken, string idempotencyKey)
     {
         var requestOptions = new RequestOptions { AccessToken = accessToken };
@@ -183,8 +165,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             }
             catch (NullReferenceException)
             {
-                // mercadopago-sdk 2.11.0 ParseResponse: a 200 JSON-null body
-                // deserializes to a null Preapproval, then setting ApiResponse NREs.
                 snap = null;
             }
             catch (Exception ex)
@@ -197,7 +177,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 throw fault!;
             }
 
-            // Security #1264 P2: null body / empty Id is NOT a 404 — callers must not finalize cancel.
             if (snap is null || string.IsNullOrEmpty(snap.Id))
             {
                 _logger.LogWarning(
@@ -265,8 +244,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
 
         var id = preapprovalId.Trim();
         var token = RequireAccessToken();
-        // Design-972 §2.6 / Slice 5: PUT auto_recurring.transaction_amount from server plan only.
-        // SDK UpdateRequest AutoRecurring exposes TransactionAmount (CurrencyId is create-only).
         var update = new PreapprovalUpdateRequest
         {
             AutoRecurring = new PreApprovalAutoRecurringUpdateRequest
@@ -274,7 +251,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 TransactionAmount = amountArs,
             },
         };
-        // Architect M1: stable X-Idempotency-Key per intended amount.
         var opts = BuildCreateRequestOptions(token, idempotencyKey);
 
         try
@@ -351,8 +327,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             }
             catch (NullReferenceException)
             {
-                // mercadopago-sdk 2.11.0 ParseResponse: a 200 JSON-null body NREs, same as GET.
-                // Map to a retryable upstream fault (502 / mp_unavailable); never fake a cancel.
                 updated = null;
             }
 
@@ -396,11 +370,9 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
         catch (MercadoPagoApiException ex)
         {
-            // Idempotent: already cancelled (or gone) — re-read and accept cancelled/404.
             if (StatusOf(ex) is 400 or 404)
             {
                 var existing = await GetPreapprovalAsync(id, cancellationToken);
-                // Only an explicit NotFound (404) is idempotent-cancelled. Invalid must not fake success.
                 if (existing is PlatformPreapprovalGetResult.NotFound)
                 {
                     return new PlatformPreapprovalSnapshot
@@ -461,8 +433,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             if (snap is null || snap.Id is null)
                 return null;
 
-            // Invoice-level status lives on the authorized_payment resource; nested
-            // payment.status is separate (Architect PD2 matrix — no "declined").
             return new PlatformPaymentSnapshot
             {
                 Id = snap.Id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -508,7 +478,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         if (amountArs is <= 0)
             throw new ArgumentException("Refund amount must be positive when provided.", nameof(amountArs));
 
-        // #1220 / Security P2: live refunds need an explicit second latch (or sandbox).
         if (!_options.UseSandbox && !_options.AllowLiveArrepentimientoRefunds)
         {
             return new PlatformRefundResult
@@ -556,7 +525,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             };
         }
 
-        // List-refunds API errors fail closed (do not prove a zero prior-refund total).
         if (existing.IsUnknown)
         {
             return new PlatformRefundResult
@@ -596,12 +564,9 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             };
         }
 
-        // Nothing in flight: POST charge minus approved. Remaining uses approved only.
         var remaining = PlatformRefundAmountGuard.RemainingRefundableArs(chargeAmount, existing.ApprovedTotalArs);
         if (remaining <= 0m)
         {
-            // Defensive: classify should already have returned AlreadyRefunded when
-            // approved covers the charge. Do not settle from a non-positive remainder.
             return new PlatformRefundResult
             {
                 Outcome = PlatformRefundAmountGuard.ClassifyNonPositiveRemaining(),
@@ -620,8 +585,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
 
             var status = refund.Status ?? "";
             var refundId = refund.Id?.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            // Only an approved POST may settle. authorized / pending / in_process stay Unknown
-            // so the next sweep re-lists with the same idempotency key.
             if (status.Trim().Equals("approved", StringComparison.OrdinalIgnoreCase))
             {
                 return new PlatformRefundResult
@@ -634,7 +597,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 };
             }
 
-            // In-flight / ambiguous MP status — reconcile later; do not re-POST with a new key.
             return new PlatformRefundResult
             {
                 Outcome = PlatformRefundOutcome.Unknown,
@@ -661,7 +623,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         catch (MercadoPagoApiException ex)
         {
             var code = StatusOf(ex);
-            // Idempotent already-refunded / conflict — only Succeeded when total covers the charge.
             if (code is 400 or 409)
             {
                 ExistingRefundSum afterConflict;
@@ -672,8 +633,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
                 }
                 catch (PlatformMercadoPagoUpstreamException transport)
                 {
-                    // Transport on the after-conflict re-read used to escape RefundPaymentAsync
-                    // (sibling catch of the POST try cannot catch from this catch block).
                     var timedOut = transport.InnerException is OperationCanceledException;
                     _logger.LogWarning(
                         timedOut
@@ -770,7 +729,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         string providerPaymentId,
         CancellationToken cancellationToken)
     {
-        // Prefer nested payment.id from authorized_payment when the ledger id is that resource.
         if (long.TryParse(providerPaymentId, out var authorizedId))
         {
             try
@@ -784,8 +742,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             }
             catch (MercadoPagoApiException ex)
             {
-                // Fall through only on 404 — the ledger id may already be a payment id.
-                // 5xx/429 (and other API errors) must not be treated as "use this id".
                 if (StatusOf(ex) != 404)
                 {
                     if (IsRateLimited(ex))
@@ -843,15 +799,12 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             }
             catch (NullReferenceException)
             {
-                // mercadopago-sdk 2.11.0 ParseResponse: a 200 JSON-null body
-                // deserializes to a null list, then setting ApiResponse NREs (same as GET).
                 _logger.LogWarning(
                     "Platform MP list-refunds returned a malformed null body (paymentIdLen={Len})",
                     paymentId.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
                 return ExistingRefundSum.Unknown("mp-list-refunds-malformed");
             }
 
-            // An empty 200 body deserializes to null and is not proof of zero (unlike a 200 `[]`).
             if (list is null)
             {
                 _logger.LogWarning(
@@ -870,7 +823,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             {
                 if (r.Amount is not { } amt || amt <= 0m)
                 {
-                    // A missing or non-positive amount would under-count the prior-refund total.
                     _logger.LogWarning(
                         "Platform MP list-refunds item missing or non-positive amount (paymentIdLen={Len})",
                         paymentId.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
@@ -911,8 +863,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
         catch (MercadoPagoApiException ex)
         {
-            // Fail closed: a list-refunds API error does not prove a zero prior-refund total.
-            // Any status that does not prove "no refunds" must not proceed to a refund POST.
             var errorCode = ListRefundsUnknownErrorCode(ex);
             _logger.LogWarning(
                 "Platform MP list-refunds failed closed (status {StatusCode}, paymentIdLen={Len})",
@@ -939,7 +889,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         PlatformPreapprovalCreateRequest request,
         bool includeException)
     {
-        // Do not pass ex as the exception argument — Message/ApiError may contain payload fragments.
         if (includeException)
         {
             _logger.LogError(
@@ -986,13 +935,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         Excluded,
     }
 
-    /// <summary>
-    /// Count approved and in-flight refunds (pending / in_process / authorized).
-    /// Exclude rejected / cancelled. Any other or missing status is not classifiable.
-    /// Comparison is trimmed and ordinal-ignore-case. AlreadyRefunded requires approved coverage;
-    /// in-flight rows still reduce the remaining POST amount and can yield Unknown.
-    /// </summary>
-    /// <returns><see langword="true"/> when the status is a known countable or excludable value.</returns>
     private static bool TryClassifyRefundStatus(string? status, out RefundStatusClass kind)
     {
         kind = RefundStatusClass.Excluded;
@@ -1049,7 +991,6 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
             return;
         }
 
-        // No date on this row: only used when no date-based pick exists; then max id wins.
         if (latestDate is not null)
             return;
         if (refund.Id is long numeric && (latestNumericId is null || numeric > latestNumericId))
@@ -1099,29 +1040,9 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
     private static PlatformMercadoPagoUpstreamException ToServerError(MercadoPagoApiException ex) =>
         new("MercadoPago returned a server error.", StatusOf(ex), rateLimited: false);
 
-    /// <summary>
-    /// Transport / HttpClient timeout → upstream so callers retry. Caller cancellation
-    /// must not be wrapped.
-    /// </summary>
     private static PlatformMercadoPagoUpstreamException ToTransportFault(Exception ex) =>
         new("Mercado Pago transport or timeout failure.", statusCode: null, rateLimited: false, inner: ex);
 
-    /// <summary>
-    /// Maps SDK-wrapped (and raw) HTTP-layer exceptions to a retryable transport/timeout
-    /// <see cref="PlatformMercadoPagoUpstreamException"/>, or propagates a caller cancel.
-    /// mercadopago-sdk 2.11.0 <c>MercadoPagoClient.SendAsync</c> wraps every HTTP-layer
-    /// exception as <see cref="MercadoPagoException"/> whose <see cref="Exception.InnerException"/>
-    /// is the <see cref="HttpRequestException"/> or <see cref="TaskCanceledException"/>.
-    /// Raw exceptions are accepted as belt-and-braces. Any other inner exception is not mapped
-    /// (the caller rethrows the original unchanged).
-    /// </summary>
-    /// <returns>
-    /// <see langword="true"/> when <paramref name="fault"/> should be thrown as a
-    /// retryable upstream transport/timeout fault.
-    /// </returns>
-    /// <exception cref="OperationCanceledException">
-    /// The caller cancelled <paramref name="cancellationToken"/>. Never wrap this as a transport fault.
-    /// </exception>
     internal static bool TryMapTransport(
         Exception ex,
         CancellationToken cancellationToken,
@@ -1150,21 +1071,11 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         return false;
     }
 
-    /// <summary>
-    /// HttpClient / SDK timeout arrives as <see cref="OperationCanceledException"/>
-    /// (typically <see cref="TaskCanceledException"/>) that is not a cancel of
-    /// <paramref name="cancellationToken"/>. Uses <paramref name="ex"/> so a TCE
-    /// tied to the caller's token is never classified as a timeout.
-    /// </summary>
     private static bool IsHttpClientTimeout(OperationCanceledException ex, CancellationToken cancellationToken)
     {
-        // Caller cancel always wins — a shutdown must not be recorded as exhausted.
         if (cancellationToken.IsCancellationRequested)
             return false;
 
-        // Use ex: a cooperative cancel of the same caller token is not a timeout,
-        // even if the token has not yet flipped (defensive). Default-token or
-        // HttpClient-timeout-CTS exceptions are timeouts.
         var tiedToCaller = cancellationToken.CanBeCanceled
             && ex.CancellationToken == cancellationToken;
         return !tiedToCaller;

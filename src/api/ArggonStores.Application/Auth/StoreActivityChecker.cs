@@ -3,13 +3,6 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace ArggonStores.Application.Auth;
 
-/// <summary>
-/// Answers "is this staff user's store still active?" for login, refresh and every
-/// authenticated request (#928). Results are cached for <see cref="CacheTtl"/> so the
-/// per-request check costs one DB read per store per window; <see cref="Invalidate"/>
-/// drops the entry when a store is deactivated so the cut-off is immediate on this
-/// instance (other instances converge within the TTL).
-/// </summary>
 public interface IStoreActivityChecker
 {
     Task<bool> IsActiveAsync(Guid storeId, CancellationToken cancellationToken = default);
@@ -36,7 +29,6 @@ public sealed class StoreActivityChecker : IStoreActivityChecker
             return active;
 
         var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
-        // A missing store counts as inactive: fail closed.
         active = store is { IsActive: true };
         _cache.Set(key, active, CacheTtl);
         return active;

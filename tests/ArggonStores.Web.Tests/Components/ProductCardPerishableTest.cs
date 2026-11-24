@@ -4,10 +4,6 @@ using Bunit;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// Perishable exemption notice on the storefront product card (#consumer gates):
-/// renders only for Perishable products and states the Disp. 954/2025 art. 3.d basis.
-/// </summary>
 public class ProductCardPerishableTest : BunitContext
 {
     private static StorefrontProductDto Product(bool perishable) => new()

@@ -2,11 +2,6 @@ using ArggonStores.Application.Billing;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-/// <summary>
-/// In-process fake for <see cref="IPlatformMercadoPagoClient"/> (#976b / #973 Slice 3a).
-/// Never calls the network — free-tier / every-PR safe. Script approved / declined
-/// payments and cancelled preapprovals; tracks fetch counts for reconcile assertions.
-/// </summary>
 public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
 {
     private readonly object _gate = new();
@@ -22,48 +17,31 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
     public int GetAuthorizedPaymentCalls { get; private set; }
     public int UpdatePreapprovalAmountCalls { get; private set; }
 
-    /// <summary>When &gt; 0, next UpdatePreapprovalAmountAsync calls throw then decrement.</summary>
     public int FailNextAmountUpdates { get; set; }
 
-    /// <summary>Recorded PUT amounts for R4 / Slice 5 assertions (preapprovalId, amountArs).</summary>
     public List<(string PreapprovalId, decimal AmountArs, string IdempotencyKey)> AmountUpdates { get; } = new();
     public List<string> AmountIdempotencyKeys { get; } = new();
-    /// <summary>When set, next Update throws this (then clears). Prefer typed MP exceptions for retry tests.</summary>
     public Exception? NextAmountUpdateFault { get; set; }
     public int CancelPreapprovalCalls { get; private set; }
     public int RefundPaymentCalls { get; private set; }
     public List<(string ProviderPaymentId, decimal? AmountArs, string IdempotencyKey)> RefundCalls { get; } = new();
     public List<string> RefundIdempotencyKeys { get; } = new();
-    /// <summary>When set, next RefundPaymentAsync returns this outcome (then cleared if FailNextRefunds countdown).</summary>
     public PlatformRefundOutcome NextRefundOutcome { get; set; } = PlatformRefundOutcome.Succeeded;
-    /// <summary>Per-payment refund outcome override (used when a sweep covers mixed results).</summary>
     public Dictionary<string, PlatformRefundOutcome> RefundOutcomeByPaymentId { get; } = new(StringComparer.Ordinal);
     public int FailNextRefunds { get; set; }
     public string? NextRefundId { get; set; }
-    /// <summary>Optional opaque error code when the scripted outcome is Failed or Unknown.</summary>
     public string? NextRefundErrorCode { get; set; }
-    /// <summary>When set, the next RefundPaymentAsync returns this Unknown without POSTing (list-refunds fail-closed).</summary>
     public string? NextListUnknownErrorCode { get; set; }
-    /// <summary>Seeded approved refund totals by payment id.</summary>
     public Dictionary<string, decimal> PriorRefundedTotalByPaymentId { get; } = new(StringComparer.Ordinal);
-    /// <summary>Seeded in-flight refund totals (pending / in_process / authorized) by payment id.</summary>
     public Dictionary<string, decimal> PriorInFlightTotalByPaymentId { get; } = new(StringComparer.Ordinal);
-    /// <summary>How many times the fake actually "POSTed" a refund (not a list-only Unknown/AlreadyRefunded).</summary>
     public int RefundPostCalls { get; private set; }
 
-    /// <summary>When set, next CancelPreapprovalAsync throws this (then clears).</summary>
     public Exception? CancelPreapprovalFault { get; set; }
 
-    /// <summary>
-    /// When set, next <see cref="GetPreapprovalAsync"/> returns this once then clears (#1264).
-    /// Use <see cref="PlatformPreapprovalGetResult.Invalid"/> for empty/malformed Id regression.
-    /// </summary>
     public PlatformPreapprovalGetResult? NextGetResult { get; set; }
 
-    /// <summary>When set, next <see cref="GetPreapprovalAsync"/> throws this (then clears).</summary>
     public Exception? NextGetFault { get; set; }
 
-    /// <summary>Last create request (for T-mp-1 amount assertions).</summary>
     public PlatformPreapprovalCreateRequest? LastCreateRequest { get; private set; }
 
     public IReadOnlyCollection<string> FetchedPaymentIds
@@ -78,7 +56,6 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
         ArgumentNullException.ThrowIfNull(request);
         if (request.Currency is not "ARS")
             throw new ArgumentException("Sandbox platform MP only accepts ARS.", nameof(request));
-        // Mirrors live client: IdempotencyKey is sent as X-Idempotency-Key (Architect M1).
         if (string.IsNullOrWhiteSpace(request.IdempotencyKey))
             throw new ArgumentException("IdempotencyKey is required (maps to X-Idempotency-Key).", nameof(request));
 
@@ -124,7 +101,6 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
             }
             if (!_preapprovals.TryGetValue(preapprovalId, out var snap))
                 return Task.FromResult<PlatformPreapprovalGetResult>(PlatformPreapprovalGetResult.NotFound.Instance);
-            // Empty Id on a seeded row models a malformed MP payload (#1264).
             if (string.IsNullOrEmpty(snap.Id))
                 return Task.FromResult<PlatformPreapprovalGetResult>(PlatformPreapprovalGetResult.Invalid.Instance);
             return Task.FromResult<PlatformPreapprovalGetResult>(
@@ -217,7 +193,6 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
             }
             if (!_preapprovals.TryGetValue(preapprovalId, out var snap))
             {
-                // Idempotent missing → treat as cancelled (mirrors live 404 path).
                 return Task.FromResult(new PlatformPreapprovalSnapshot
                 {
                     Id = preapprovalId,
@@ -232,7 +207,6 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
     }
 
-    /// <summary>Seed a remote preapproval snapshot for GET/cancel bind tests (#745 Security P3).</summary>
 
     public Task<PlatformRefundResult> RefundPaymentAsync(
         string providerPaymentId,
@@ -248,8 +222,6 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
             RefundCalls.Add((providerPaymentId.Trim(), amountArs, idempotencyKey.Trim()));
             RefundIdempotencyKeys.Add(idempotencyKey.Trim());
 
-            // Succeeded / AlreadyRefunded collapse by key (idempotent POST). Unknown
-            // is not cached — the next sweep must re-list against current prior totals.
             var key = idempotencyKey.Trim();
             if (_refundsByKey.TryGetValue(key, out var prior))
                 return Task.FromResult(prior);
@@ -379,7 +351,6 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
     }
 
-    /// <summary>Remove a seeded preapproval so GET returns null (post-cancel 404 recovery).</summary>
     public void RemovePreapproval(string preapprovalId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(preapprovalId);
@@ -387,7 +358,6 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
             _preapprovals.Remove(preapprovalId.Trim());
     }
 
-    /// <summary>Mutate ExternalReference on a seeded preapproval (empty-ref bind tests).</summary>
     public void SetPreapprovalExternalReference(string preapprovalId, string externalReference)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(preapprovalId);
@@ -407,7 +377,6 @@ public sealed class FakePlatformMercadoPagoClient : IPlatformMercadoPagoClient
         }
     }
 
-    /// <summary>Mutate Id on a seeded preapproval (id-mismatch bind tests / empty-Id Invalid).</summary>
     public void SetPreapprovalId(string lookupKey, string id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(lookupKey);

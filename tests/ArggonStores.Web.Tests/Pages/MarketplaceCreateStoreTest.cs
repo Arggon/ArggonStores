@@ -6,9 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Page-wiring coverage for <see cref="CreateStore"/> (#975 multi-step + task-issue-17 guard).
-/// </summary>
 public class MarketplaceCreateStoreTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -74,7 +71,7 @@ public class MarketplaceCreateStoreTest : BunitContext
 
     private void AdvanceToConfirm(IRenderedComponent<CreateStore> cut)
     {
-        cut.Find("button").Click(); // Continuar → step 2
+        cut.Find("button").Click();
         cut.WaitForAssertion(() => Assert.Contains("Tu banda", cut.Markup));
         var buttons = cut.FindAll("button").ToList();
         buttons.Last(b => b.TextContent.Contains("Continuar", StringComparison.Ordinal)).Click();
@@ -90,14 +87,12 @@ public class MarketplaceCreateStoreTest : BunitContext
         Assert.Contains(@"href=""/dpa""", cut.Markup);
         Assert.DoesNotContain(@"href=""/terms""", cut.Markup);
         Assert.DoesNotContain("#1009", cut.Markup);
-        // Re-query after each change — Blazor re-renders invalidate FindAll handles.
         var n = cut.FindAll("input[type=checkbox]").Count;
         Assert.True(n >= 2, $"Expected AcceptTerms/AcceptDpa checkboxes, found {n}");
         for (var i = 0; i < n; i++)
             cut.FindAll("input[type=checkbox]")[i].Change(true);
     }
 
-    // ── Release gate (task-release-merchant-agreement-draft-gate) ──
 
     private void SetupAgreementVersions(bool selfSignupOpen) =>
         _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
@@ -120,10 +115,7 @@ public class MarketplaceCreateStoreTest : BunitContext
         var cut = Render<CreateStore>();
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid=signup-closed]")));
-        // Legal condition 5 (#1299): the h1 states the closed state, and the body makes no
-        // promise that final versions are coming (no "Hasta que…"), with a single "todavía" (N3).
         Assert.Equal("El alta de tiendas todavía no está abierta", cut.Find("h1").TextContent.Trim());
-        // QA #1299 (200% text zoom): whole words wrap; the headline never breaks mid-word.
         Assert.Contains("break-words", cut.Find("h1").ClassList);
         Assert.DoesNotContain("anywhere", cut.Markup);
         Assert.Single(cut.FindAll("h1"));
@@ -135,7 +127,6 @@ public class MarketplaceCreateStoreTest : BunitContext
         Assert.DoesNotContain("todavía son borradores", cut.Markup);
         Assert.Contains(@"href=""/acuerdo""", cut.Markup);
         Assert.Contains(@"href=""/dpa""", cut.Markup);
-        // Designer N4: both new-tab links carry a screen-reader cue.
         foreach (var link in cut.FindAll("[data-testid=signup-closed] a[target=_blank]"))
             Assert.Contains("(se abre en otra pestaña)", link.QuerySelector(".sr-only")?.TextContent);
         Assert.Equal(2, cut.FindAll("[data-testid=signup-closed] a[target=_blank]").Count);
@@ -150,7 +141,6 @@ public class MarketplaceCreateStoreTest : BunitContext
     [Fact]
     public void Render_ShowsClosedNotice_WhenServerOmitsSelfSignupOpen()
     {
-        // An older server without the field deserializes SelfSignupOpen=false: fail-closed.
         _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MerchantAgreementCurrentVersionsDto { TermsVersion = "t", DpaVersion = "d" });
 
@@ -175,8 +165,6 @@ public class MarketplaceCreateStoreTest : BunitContext
     [Fact]
     public void Render_KeepsForm_WhenAgreementVersionsTimesOut()
     {
-        // Reviewer L4 (#1305): an HttpClient timeout is a TaskCanceledException, which is an
-        // OperationCanceledException, but this call has no token so it must keep the form.
         _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new TaskCanceledException());
 
@@ -203,7 +191,6 @@ public class MarketplaceCreateStoreTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid=signup-closed]")));
         Assert.DoesNotContain("cerrado", cut.Find("[data-testid=signup-closed]").TextContent);
-        // Designer N2: the submit button is gone, so focus moves to the notice heading.
         var h1 = cut.Find("h1");
         Assert.Equal("-1", h1.GetAttribute("tabindex"));
         cut.WaitForAssertion(() => JSInterop.VerifyFocusAsyncInvoke());
@@ -212,7 +199,6 @@ public class MarketplaceCreateStoreTest : BunitContext
     [Fact]
     public void Render_ShowsLoadingLine_UntilGateStatusLoads_ThenTheForm()
     {
-        // Designer N1: no first-paint flash of the form (or the notice) while the gate is unknown.
         var pending = new TaskCompletionSource<MerchantAgreementCurrentVersionsDto>(TaskCreationOptions.RunContinuationsAsynchronously);
         _storeService.Setup(s => s.GetAgreementVersionsAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .Returns(pending.Task);

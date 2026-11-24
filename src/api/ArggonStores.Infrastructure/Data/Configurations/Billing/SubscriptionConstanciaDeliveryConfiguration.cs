@@ -46,7 +46,6 @@ public sealed class SubscriptionConstanciaDeliveryConfiguration
             .HasForeignKey(e => e.EmailSendRecordId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // At most one Delivered per (constancia, store, message type) — acuse ≠ constancia.
         entity.HasIndex(e => new { e.ConstanciaId, e.StoreId, e.MessageType })
             .IsUnique()
             .HasFilter("\"Outcome\" = 'Delivered'")

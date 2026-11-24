@@ -29,12 +29,12 @@ public class DashboardRepositoryTests : IClassFixture<PostgreSqlDatabaseFixture<
         var result = await repo.GetDashboardStatsAsync(StoreId, LegacyUtcPeriods());
 
         Assert.Equal(3, result.TotalSkuCount);
-        Assert.Equal(80m, result.InventoryValue);          // 5*10 + 15*2
-        Assert.Equal(1, result.LowStockCount);             // only stock 5 (0 < 5 < 10)
-        Assert.Equal(1, result.OutOfStockCount);           // stock 0
-        Assert.Equal(20m, result.TotalStock);              // 5 + 15 + 0
-        Assert.Equal(3d, result.UnitsSoldCurrentPeriod);   // current sale item qty
-        Assert.Equal(2d, result.UnitsSoldPreviousPeriod);  // previous sale item qty
+        Assert.Equal(80m, result.InventoryValue);
+        Assert.Equal(1, result.LowStockCount);
+        Assert.Equal(1, result.OutOfStockCount);
+        Assert.Equal(20m, result.TotalStock);
+        Assert.Equal(3d, result.UnitsSoldCurrentPeriod);
+        Assert.Equal(2d, result.UnitsSoldPreviousPeriod);
 
         var dairy = result.StockByCategory.Single(c => c.CategoryName == "Dairy");
         Assert.Equal(20m, dairy.TotalStock);
@@ -50,7 +50,6 @@ public class DashboardRepositoryTests : IClassFixture<PostgreSqlDatabaseFixture<
         var repo = new DashboardRepository(context);
         var result = await repo.GetDashboardStatsAsync(null, LegacyUtcPeriods());
 
-        // 2 active products (the inactive one is not counted).
         Assert.Equal(2, result.TotalSkuCount);
     }
 
@@ -64,10 +63,8 @@ public class DashboardRepositoryTests : IClassFixture<PostgreSqlDatabaseFixture<
         var repo = new DashboardRepository(context);
         var alerts = await repo.GetCriticalStockAlertsAsync(StoreId);
 
-        // Store-scoped critical alerts include out-of-stock items (Stock < 10), so
-        // P1 (stock 5) and P3 (stock 0) are both returned, ordered by current stock.
         Assert.Equal(2, alerts.Count);
-        Assert.Equal("P3", alerts[0].ProductName); // lowest stock first
+        Assert.Equal("P3", alerts[0].ProductName);
         var alert = alerts.Single(a => a.ProductName == "P1");
         Assert.Equal("Dairy", alert.CategoryName);
         Assert.Equal(5m, alert.CurrentStock);
@@ -90,9 +87,6 @@ public class DashboardRepositoryTests : IClassFixture<PostgreSqlDatabaseFixture<
         Assert.Equal("System", movement.UserName);
     }
 
-    // The rolling UTC windows the repository falls back to when the store has
-    // no configured timezone — the semantics the seeded now / now−40d sales
-    // were written against.
     private static DashboardTurnoverPeriodsUtc LegacyUtcPeriods() => new()
     {
         NowUtc = DateTime.UtcNow,

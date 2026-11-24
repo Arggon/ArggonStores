@@ -15,9 +15,6 @@ public class PosQuickAddServiceTest
     private readonly Mock<IStockVersionService> _stockVersionService;
     private readonly PosQuickAddService _service;
 
-    // The quick-add cache is keyed per stock version (task-quickadd-cached-dto-stale):
-    // tests mutate this field to simulate the version bump a completed sale, a void
-    // or an inventory update produces.
     private string _stockVersion = "v1";
 
     public PosQuickAddServiceTest()
@@ -37,8 +34,6 @@ public class PosQuickAddServiceTest
             NullLogger<PosQuickAddService>.Instance);
     }
 
-    // Legacy local pinned IVA 21% and stock 100 — every call site passes them
-    // explicitly against the shared fixture (task-issue-36).
     private static ProductDto MakeProduct(string unitType = "Unit")
         => CatalogTestFixtures.MakeProduct(unitType: unitType, taxRate: 0.21m, stock: 100m);
     private void SetupTopSelling(params ProductDto[] products)
@@ -128,10 +123,6 @@ public class PosQuickAddServiceTest
         _cartState.Verify(c => c.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()), Times.Never);
     }
 
-    // Regression (bug-pos-quick-add-bypasses-stock-gate): the hotkeys carry no local
-    // stock check, so the cart's own gate is what refuses an out-of-stock add — and
-    // the refusal must reach the POS page as a notice instead of vanishing, which is
-    // what made the add silent before.
     [Fact]
     public async Task AddByIndexAsync_CartRefusesOutOfStock_RaisesOutOfStockRefused()
     {
@@ -148,12 +139,6 @@ public class PosQuickAddServiceTest
         Assert.Equal(1, raised);
     }
 
-    // The quick-add path needs no up-front snapshot wiring of its own
-    // (task-snapshot-refresh-upfront-paths): it funnels into AddItem, whose refusal
-    // refreshes the stale snapshot inside the cart state. Pinned end to end through
-    // the REAL PosCartState (crafted stale-high line, seeded via the same reflection
-    // seam PosCartStateStockGateTest uses), so a regression that moved the gate out
-    // of AddItem would fail here too.
     [Fact]
     public async Task AddByIndexAsync_RefusedThroughRealCart_RefreshesStaleSnapshot()
     {
@@ -184,8 +169,8 @@ public class PosQuickAddServiceTest
 
         Assert.Equal(1, raised);
         var line = Assert.Single(cart.Items);
-        Assert.Equal(5, line.Quantity); // the refusal never mutates the quantity
-        Assert.Equal(2m, line.Stock);   // but the stale-high snapshot converged
+        Assert.Equal(5, line.Quantity);
+        Assert.Equal(2m, line.Stock);
         Assert.Equal(5m, cart.GetStockCap(line));
     }
 
@@ -205,8 +190,6 @@ public class PosQuickAddServiceTest
         Assert.Equal(0, raised);
     }
 
-    // An index the shortcut cannot map, and a fetch that never produced a product,
-    // are not refusals: no notice for an action that never reached the cart.
     [Theory]
     [InlineData(0)]
     [InlineData(10)]
@@ -221,8 +204,6 @@ public class PosQuickAddServiceTest
         Assert.Equal(0, raised);
     }
 
-    // A throwing listener must not escape into the keyboard-shortcut dispatch: the
-    // spec invariant (pos-quick-add-078) is that no failure reaches the renderer.
     [Fact]
     public async Task AddByIndexAsync_ThrowingListener_DoesNotEscape()
     {
@@ -253,9 +234,6 @@ public class PosQuickAddServiceTest
         _cartState.Verify(c => c.AddItem(second, null, 1), Times.Once);
     }
 
-    // Regression (task-quickadd-cached-dto-stale): a sale completion bumps the
-    // store's stock version, so the next activation must refetch the top-selling
-    // list instead of quoting the session's cached copy.
     [Fact]
     public async Task AddByIndexAsync_StockVersionChangedAfterSale_RefetchesTopSelling()
     {
@@ -267,17 +245,13 @@ public class PosQuickAddServiceTest
             .ReturnsAsync(new QueryResult<List<ProductDto>>(refetchedList, false, false, null, false));
 
         await _service.AddByIndexAsync(1);
-        _stockVersion = "v2"; // what a completed sale (or void, or inventory edit) produces
+        _stockVersion = "v2";
         await _service.AddByIndexAsync(1);
 
         _productService.Verify(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
         _cartState.Verify(c => c.AddItem(refetchedList[0], null, 1), Times.Once);
     }
 
-    // The bug's concrete shape: the cached copy carried stale-LOW stock for a
-    // product that had since been replenished, so the up-front refusal paths kept
-    // refusing it until session end. The add after the refetch must carry the
-    // refetched DTO (fresh stock), never the stale cached one.
     [Fact]
     public async Task AddByIndexAsync_RefetchedList_ReplacesStaleCachedDto()
     {
@@ -295,13 +269,10 @@ public class PosQuickAddServiceTest
         _stockVersion = "v2";
         await _service.AddByIndexAsync(1);
 
-        _cartState.Verify(c => c.AddItem(staleLow, null, 1), Times.Once);      // stale copy not reused
-        _cartState.Verify(c => c.AddItem(replenished, null, 1), Times.Once);   // fresh DTO carried into the cart
+        _cartState.Verify(c => c.AddItem(staleLow, null, 1), Times.Once);
+        _cartState.Verify(c => c.AddItem(replenished, null, 1), Times.Once);
     }
 
-    // A version read that fails must never throw into the keyboard dispatch, and
-    // must not churn the cache: the list keeps serving under the version it was
-    // fetched with (spec pos-quick-add-078, version-read failure scenario).
     [Fact]
     public async Task AddByIndexAsync_VersionReadFailsAfterFetch_KeepsCachedListAndDoesNotThrow()
     {
@@ -319,9 +290,6 @@ public class PosQuickAddServiceTest
         _productService.Verify(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // With nothing cached yet, a failing version read still lets the first fetch
-    // through: the shortcut stays alive instead of being disabled by the
-    // freshness-check failure.
     [Fact]
     public async Task AddByIndexAsync_VersionReadFailsBeforeAnyFetch_StillFetchesList()
     {
@@ -338,11 +306,6 @@ public class PosQuickAddServiceTest
         _cartState.Verify(c => c.AddItem(product, null, 1), Times.Once);
     }
 
-    // Spec pos-quick-add-078, "fetch failure does not poison the cache": the next
-    // activation retries. This was silently broken before the stock-version rework
-    // (task-quickadd-cached-dto-stale): the in-flight guard kept the completed
-    // failed task and replayed its null result on every later activation, so one
-    // network failure disabled quick-add for the whole session.
     [Fact]
     public async Task AddByIndexAsync_FetchFailure_NextActivationRetries()
     {
@@ -352,21 +315,15 @@ public class PosQuickAddServiceTest
             .ThrowsAsync(new HttpRequestException("network down"))
             .ReturnsAsync(new QueryResult<List<ProductDto>>(new List<ProductDto> { product }, false, false, null, false));
 
-        await _service.AddByIndexAsync(1); // fails: no-op
+        await _service.AddByIndexAsync(1);
         _cartState.Verify(c => c.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()), Times.Never);
 
-        await _service.AddByIndexAsync(1); // retries and succeeds
+        await _service.AddByIndexAsync(1);
 
         _productService.Verify(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
         _cartState.Verify(c => c.AddItem(product, null, 1), Times.Once);
     }
 
-    // The REAL failure shape (browser smoke, task-quickadd-cached-dto-stale): the
-    // product service funnels through the query cache, which reports failures as an
-    // IsError result with null data instead of throwing. An IsError result must be
-    // treated exactly like a thrown failure — never cached as an "empty list", or
-    // one failed fetch would silence every quick-add shortcut until the next stock
-    // change.
     [Fact]
     public async Task AddByIndexAsync_ErrorResultNotCachedAsEmpty_NextActivationRetries()
     {
@@ -376,10 +333,10 @@ public class PosQuickAddServiceTest
             .ReturnsAsync(QueryResult<List<ProductDto>>.FromError("top-selling endpoint down"))
             .ReturnsAsync(new QueryResult<List<ProductDto>>(new List<ProductDto> { product }, false, false, null, false));
 
-        await _service.AddByIndexAsync(1); // error result: no-op, nothing cached
+        await _service.AddByIndexAsync(1);
         _cartState.Verify(c => c.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()), Times.Never);
 
-        await _service.AddByIndexAsync(1); // next activation retries and succeeds
+        await _service.AddByIndexAsync(1);
 
         _productService.Verify(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
         _cartState.Verify(c => c.AddItem(product, null, 1), Times.Once);

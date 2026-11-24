@@ -4,18 +4,18 @@ using ArggonStores.Application.Billing.Invoicing;
 
 namespace ArggonStores.Infrastructure.Billing.Invoicing;
 
-/// <summary>
-/// Deterministic PDF stand-in for #974 — emits a minimal valid PDF that embeds CAE + QR
-/// as PDF text operators (no PDF library, no network). Replace when the production
-/// renderer lands. Content-Type is honestly <c>application/pdf</c>.
-/// Legal-required PDF fields belong on the real renderer leaf — not this stub.
-/// </summary>
+
+
+
+
+
+
 public sealed class StubPlatformInvoicePdfRenderer : IPlatformInvoicePdfRenderer
 {
-    /// <summary>
-    /// Per-line cap. A real RG 4892 QR URL is ~350-450 chars; fiscal identity is much shorter.
-    /// Each line is capped independently so the QR cannot evict the CAE.
-    /// </summary>
+
+
+
+
     internal const int MaxPayloadChars = 1024;
 
     public Task<PlatformInvoicePdfResult> RenderAsync(
@@ -28,7 +28,7 @@ public sealed class StubPlatformInvoicePdfRenderer : IPlatformInvoicePdfRenderer
         ArgumentException.ThrowIfNullOrWhiteSpace(request.QrUrl);
         PlatformFacturaCMoney.EnsureArsAmount(request.AmountArs);
 
-        // CAE on its own line, then the QR URL, so a real-length QR cannot push the CAE off the stub.
+
         var fiscal =
             $"CAE {request.Cae} Vto {request.CaeFchVto:yyyy-MM-dd} " +
             $"FACTURA {request.InvoiceLetter} " +
@@ -43,7 +43,7 @@ public sealed class StubPlatformInvoicePdfRenderer : IPlatformInvoicePdfRenderer
             "application/pdf"));
     }
 
-    /// <summary>Minimal PDF 1.4 with one page and one or two ASCII text show-strings.</summary>
+
     internal static byte[] BuildMinimalPdf(string fiscalLine, string? qrLine = null)
     {
         var fiscalEsc = Escape(fiscalLine);

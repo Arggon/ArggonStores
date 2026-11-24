@@ -4,12 +4,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Emailing;
 
-/// <summary>
-/// QA MEDIUM / #1206: AcuseEmailDeliveryEnabled or ConstanciaEmailDeliveryEnabled +
-/// Email:Provider Off/Log must fail host startup outside Development/Testing.
-/// In those environments Off/Log still return non-Delivered outcomes from the sender
-/// adapters (so a flag-on local run cannot record a false Delivered).
-/// </summary>
 public sealed class ConstanciaEmailDeliveryProviderValidator(
     IHostEnvironment environment,
     IOptions<BillingOptions> billing) : IValidateOptions<EmailOptions>

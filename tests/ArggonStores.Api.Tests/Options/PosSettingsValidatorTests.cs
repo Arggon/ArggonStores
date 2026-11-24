@@ -18,7 +18,7 @@ public class PosSettingsValidatorTests
     private static PosSettings SettingsWithFallback(bool enabled) =>
         new()
         {
-#pragma warning disable CS0618 // Type or member is obsolete (rollback fallback, design D6)
+#pragma warning disable CS0618
             MercadoPago = new PosSettings.MercadoPagoSettings { FallbackEnabled = enabled }
 #pragma warning restore CS0618
         };

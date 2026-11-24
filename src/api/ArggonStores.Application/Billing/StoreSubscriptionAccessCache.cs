@@ -28,9 +28,6 @@ public sealed class StoreSubscriptionAccessCache : IStoreSubscriptionAccessCache
         if (_cache.TryGetValue(key, out StoreSubscriptionView? cached))
             return cached;
 
-        // StoreSubscription is ITenantScoped (#1006 S2). Callers (gate, hub, login,
-        // publisher) may run before ambient tenant is set or outside a request —
-        // always arm the looked-up store for the read (same-store re-entry is OK).
         StoreSubscriptionView? view;
         using (_tenant.RunAs(storeId, "store-subscription-access-cache"))
         {

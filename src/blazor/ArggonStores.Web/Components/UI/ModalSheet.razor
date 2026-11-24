@@ -39,14 +39,6 @@
     [Parameter] public string DesktopMaxWidthClass { get; set; } = "md:max-w-lg";
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
-    // One markup tree, two presentations (decision on
-    // task-pos-shift-modals-decide-mobile-sheet-vs-centered-dialog): bottom
-    // sheet on <md (thumb reach, platform convention — the POS runs on phones),
-    // centered dialog on md+ (tablet/desktop, unchanged look). bUnit asserts
-    // both arms of each responsive pair since it cannot emulate a viewport.
-    // Dialog semantics (role/aria-modal/Esc/focus trap/scroll lock) live in
-    // UI/ModalDialog.razor so ModalSheet and custom-presentation dialogs share
-    // one implementation of the js/modalDialog.js protocol.
     private readonly string titleId = $"modal-sheet-title-{Guid.NewGuid():N}";
 
     private string PanelClass =>

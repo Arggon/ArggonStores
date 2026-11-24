@@ -2,12 +2,6 @@ using ArggonStores.Web.Components;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// Shared product-image carousel (spec-product-images-147): primary/first image on
-/// open, previous/next navigation with a counter, clickable thumbnails, no controls
-/// for a single image, host fallback for an empty set, and an index reset when the
-/// image set changes. Selectors are the component's stable data-testid contract.
-/// </summary>
 public class ProductImageCarouselTest : BunitContext
 {
     private const string ProductName = "Manzanas";
@@ -34,7 +28,6 @@ public class ProductImageCarouselTest : BunitContext
         Assert.NotNull(cut.Find("[data-testid='product-carousel-prev']"));
         Assert.NotNull(cut.Find("[data-testid='product-carousel-next']"));
         Assert.Equal(3, cut.FindAll("button[data-testid^='product-carousel-thumb-']").Count);
-        // Cannot go before the first image.
         Assert.True(cut.Find("[data-testid='product-carousel-prev']").HasAttribute("disabled"));
         Assert.False(cut.Find("[data-testid='product-carousel-next']").HasAttribute("disabled"));
     }
@@ -120,8 +113,6 @@ public class ProductImageCarouselTest : BunitContext
     [Fact]
     public void PrimaryFlaggedImage_IsDisplayedInitially()
     {
-        // Tolerant of a set whose primary flag is not on the first entry: the flagged
-        // image is what the carousel opens with.
         var first = ProductImageTestFixtures.MakeImage(0);
         var primary = ProductImageTestFixtures.MakeImage(1, isPrimary: true);
         var third = ProductImageTestFixtures.MakeImage(2);
@@ -166,10 +157,6 @@ public class ProductImageCarouselTest : BunitContext
     [Fact]
     public void CompactLayout_KeepsControlsUsable_InSmallBoxes()
     {
-        // The POS modal's compact header is 256x128: eight regular-size thumbnails
-        // would overflow it and cover the previous/next targets. The compact layout
-        // shrinks the thumbnails, scrolls the strip horizontally and moves the counter
-        // to the top edge so the image band and the navigation stay clear.
         var images = ProductImageTestFixtures.MakeImages(ProductImageRules.MaxImagesPerProduct);
 
         var cut = Render<ProductImageCarousel>(p => p
@@ -187,7 +174,6 @@ public class ProductImageCarouselTest : BunitContext
         Assert.Equal(ProductImageRules.MaxImagesPerProduct, thumbStrip.QuerySelectorAll("button").Length);
         Assert.Contains("h-7", cut.Find("[data-testid='product-carousel-thumb-0']").ClassName);
 
-        // Navigation still works with the compact overlay.
         cut.Find("[data-testid='product-carousel-next']").Click();
         Assert.Equal(images[1].Url, ImageSource(cut));
     }

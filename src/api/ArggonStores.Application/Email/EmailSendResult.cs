@@ -1,14 +1,9 @@
 namespace ArggonStores.Application.Email;
 
-/// <summary>Outcome of an <see cref="IEmailSender.SendAsync"/> call.</summary>
 public sealed class EmailSendResult
 {
     public bool Succeeded { get; init; }
 
-    /// <summary>
-    /// True when the provider returned an ambiguous outcome (timeout, unknown status).
-    /// Callers must record Unknown and must not re-send under the same idempotency key.
-    /// </summary>
     public bool Ambiguous { get; init; }
 
     public string? ProviderMessageId { get; init; }

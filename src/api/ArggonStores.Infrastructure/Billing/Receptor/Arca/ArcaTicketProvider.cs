@@ -3,23 +3,13 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Receptor.Arca;
 
-/// <summary>A WSAA access ticket (Token/Sign) with the instant it stops being usable.</summary>
 public sealed record ArcaAccessTicket(string Token, string Sign, DateTimeOffset ExpiresAt);
 
-/// <summary>Supplies a valid WSAA access ticket, cached and refreshed with a preventive margin.</summary>
 public interface IArcaTicketProvider
 {
     Task<ArcaAccessTicket> GetTicketAsync(CancellationToken cancellationToken = default);
 }
 
-/// <summary>
-/// In-memory, single-flight WSAA ticket cache (design-771 §3 minimal slice). One ticket serves the
-/// process for the configured service; it is refreshed when less than
-/// <see cref="ArcaReceptorOptions.TicketRefreshMarginMinutes"/> remain and capped by
-/// <see cref="ArcaReceptorOptions.TicketMaxLifetimeMinutes"/>. A "ya posee un TA válido" answer
-/// reuses an unexpired cached ticket instead of looping on <c>loginCms</c>. Token/Sign are never
-/// logged.
-/// </summary>
 public sealed class ArcaTicketProvider : IArcaTicketProvider
 {
     private readonly ArcaCmsSigner _signer;
@@ -64,7 +54,6 @@ public sealed class ArcaTicketProvider : IArcaTicketProvider
             now = _time.GetUtcNow();
             lock (_gate)
             {
-                // Another caller refreshed while we waited.
                 if (IsUsable(_cached, now, margin))
                     return _cached!;
             }

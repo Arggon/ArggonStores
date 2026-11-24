@@ -4,22 +4,9 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1259 / #974: one-shot move of legacy Failed + RECEIVER_CUIT_MISSING hooks to
-    /// NeedsReceptor (Status 3) after #1266 landed the state machine. No runtime
-    /// Failed→NeedsReceptor path. Each UPDATE is scoped by hook Id + StoreId. Rows
-    /// with a FiscalDocumentId or a linked PlatformSubscriptionInvoices row (reserved
-    /// CbteNro, CAE, or any invoice) are left Failed. Each moved row gets one
-    /// PlatformAudits record (reason: legacy RECEIVER_CUIT_MISSING backfill). Idempotent:
-    /// already-moved rows (Status 3) are not matched, so a re-apply writes no second
-    /// audit. The procedure is dropped at the end of Up. Down is a documented no-op
-    /// (must not UPDATE hook Status, so #1266's 55000 guard still holds). lock_timeout 5s.
-    /// Parent: 20261110002435_AddStoreReceptorProfile974.
-    /// </summary>
     public partial class BackfillLegacyReceiverCuitMissingHooks1259 : Migration
     {
 
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -107,13 +94,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 """DROP PROCEDURE IF EXISTS public.backfill_legacy_receiver_cuit_missing_hooks_1259(uuid);""");
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // Documented no-op: must not UPDATE hook Status. Status 3 rows (including
-            // those this backfill moved) stay Status 3 so Down of 20261110002435 still
-            // raises 55000. The procedure is already dropped at the end of Up.
-            // PlatformAudits is append-only: Down leaves the backfill rows in place.
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
             migrationBuilder.Sql(
                 """DROP PROCEDURE IF EXISTS public.backfill_legacy_receiver_cuit_missing_hooks_1259(uuid);""");

@@ -10,14 +10,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Tests.Services;
 
-/// <summary>
-/// Unit tests for <see cref="CustomerAccountService"/> (tasks 2.1 and 2.3):
-/// registration with case-insensitive email uniqueness (guest-order claim at register
-/// disabled per #1045), login with lockout counters and generic errors, logout, and
-/// profile get/update.
-/// (The self-service password reset flow is retired — see
-/// spec-customer-accounts-041, Password reset requirement, DEFERRED.)
-/// </summary>
 public class CustomerAccountServiceUnitTests
 {
     private const string ValidPassword = "Passw0rd123";
@@ -95,7 +87,6 @@ public class CustomerAccountServiceUnitTests
         };
     }
 
-    // ── Registration ────────────────────────────────────────────────────────
 
     [Fact]
     public async Task register_creates_customer_with_normalized_email_and_hashed_password()
@@ -131,8 +122,6 @@ public class CustomerAccountServiceUnitTests
     [Fact]
     public async Task register_does_not_touch_order_repository()
     {
-        // #1045/#1053/#1074: registration must not look up or claim guest orders by email.
-        // GetLatestUnclaimedByEmailAsync was removed as dead code after the claim path was deleted.
         var service = CreateService();
         Customer? added = null;
         _customerRepository
@@ -206,7 +195,6 @@ public class CustomerAccountServiceUnitTests
         _refreshTokenService.Verify(r => r.IssueCustomerRefreshTokenAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    // ── Login ───────────────────────────────────────────────────────────────
 
     private Customer SetupCustomer(string passwordHash = "hashed-password", bool isActive = true)
     {
@@ -322,7 +310,6 @@ public class CustomerAccountServiceUnitTests
         Assert.False(result.IsError);
     }
 
-    // ── Logout ──────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task logout_revokes_the_refresh_token_family()
@@ -344,7 +331,6 @@ public class CustomerAccountServiceUnitTests
         _refreshTokenService.Verify(r => r.RevokeFamilyAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // ── Profile ─────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task get_profile_returns_customer_data()

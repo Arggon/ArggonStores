@@ -9,12 +9,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Checkout-form reveal behavior on the storefront (openspec
-/// fix-storefront-checkout-scroll-focus, task 3.1, plus spec-customer-checkout-042
-/// reveal scroll): revealing the checkout form must invoke FocusAsync on the
-/// customer name field AND scroll the form into view.
-/// </summary>
 public class StorefrontCheckoutFocusTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -86,10 +80,6 @@ public class StorefrontCheckoutFocusTest : BunitContext
     [Fact]
     public void RevealCheckoutForm_InvokesScrollIntoViewInterop()
     {
-        // spec-customer-checkout-042 ("Form revealed on mobile viewport"): the
-        // reveal scrolls the form into view through the full page flow (tap
-        // "Finalizar compra" → form mounts). The smooth vs reduced-motion choice
-        // lives in the JS helper and is verified by the visual smoke.
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 

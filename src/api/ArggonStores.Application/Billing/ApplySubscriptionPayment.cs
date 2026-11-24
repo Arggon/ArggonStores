@@ -7,10 +7,6 @@ namespace ArggonStores.Application.Billing;
 
 public interface IApplySubscriptionPayment
 {
-    /// <summary>
-    /// Apply a verified authorized-payment snapshot. Caller inserted the inbox row first
-    /// and holds <c>RunAs(storeId)</c> with an open unit-of-work transaction.
-    /// </summary>
     Task ApplyAuthorizedPaymentAsync(
         StoreSubscription subscription,
         PlatformPaymentSnapshot payment,
@@ -25,7 +21,6 @@ public interface IApplySubscriptionPayment
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>Persists charges / invoice hooks for Slice 3b (implemented in Infrastructure).</summary>
 public interface ISubscriptionBillingLedger
 {
     Task<bool> ChargeExistsAsync(string providerPaymentId, CancellationToken cancellationToken = default);
@@ -33,13 +28,11 @@ public interface ISubscriptionBillingLedger
     Task AddHookAsync(SubscriptionInvoiceHook hook, CancellationToken cancellationToken = default);
     Task SaveAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>#745 arrepentimiento: tracked Approved charges for the subscription (under RunAs).</summary>
     Task<IReadOnlyList<SubscriptionCharge>> ListApprovedChargesForSubscriptionAsync(
         Guid storeSubscriptionId,
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>#973 Slice 3b / PD2 paid-cycle apply — charge + status + hook + event, then Invalidate after commit.</summary>
 public sealed class ApplySubscriptionPayment : IApplySubscriptionPayment
 {
     private readonly ISubscriptionBillingLedger _ledger;
@@ -232,7 +225,7 @@ public sealed class ApplySubscriptionPayment : IApplySubscriptionPayment
         CancellationToken cancellationToken)
     {
         if (subscription.Status == SubscriptionStatus.PastDue)
-            return; // do not set a second GraceStartedAt
+            return;
 
         if (subscription.Status != SubscriptionStatus.Active)
         {

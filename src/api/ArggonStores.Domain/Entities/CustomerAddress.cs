@@ -62,11 +62,6 @@ public class CustomerAddress
 
     public Customer Customer { get; set; } = null!;
 
-    /// <summary>
-    /// Updates the mutable address fields. Ownership and default handling stay with the
-    /// owning <see cref="Customer"/> (the single-default invariant is owned by
-    /// the address-book operations in the application layer).
-    /// </summary>
     public void Update(string label, string line1, string? line2, string city, string stateOrProvince, string? postalCode)
     {
         if (string.IsNullOrWhiteSpace(label))
@@ -97,8 +92,6 @@ public class CustomerAddress
         PostalCode = postalCode;
     }
 
-    /// <summary>Changes the default flag. The one-default invariant across the
-    /// address book is enforced by the address-book operations in the application layer.</summary>
     public void SetDefault(bool isDefault)
     {
         IsDefault = isDefault;

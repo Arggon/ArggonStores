@@ -30,18 +30,13 @@ public readonly record struct MonotributoTripwireEvaluation(
     bool IsAnnualized,
     decimal? MonthsOfHistory);
 
-/// <summary>
-/// Pure threshold math for the #974 monotributo tripwire (two independent tracks: A + K).
-/// </summary>
 public static class MonotributoTripwireEvaluator
 {
     public const decimal DefaultWatchRatio = MonotributoDefaults.WatchRatio;
     public const decimal DefaultUrgentRatio = MonotributoDefaults.UrgentRatio;
 
-    /// <summary>Default recategorization-track cap (categoría A tope, ARCA desde 1/08/2026).</summary>
     public const decimal DefaultRecategorizationCapArs = MonotributoDefaults.RecategorizationCapArs;
 
-    /// <summary>Default regime-exit-track cap (categoría K tope, ARCA desde 1/08/2026).</summary>
     public const decimal DefaultRegimeExitCapArs = MonotributoDefaults.RegimeExitCapArs;
 
     public static MonotributoTripwireLevel Classify(
@@ -86,7 +81,6 @@ public static class MonotributoTripwireEvaluator
         var capArs = decimal.Round(cap.CapArs, 2, MidpointRounding.AwayFromZero);
         var ratio = capArs == 0m ? 0m : decimal.Round(value / capArs, 6, MidpointRounding.AwayFromZero);
 
-        // Projection is soft FYI at watch-or-above — never escalate projection to urgent/breach alone.
         if (isProjection && level != MonotributoTripwireLevel.None)
             level = MonotributoTripwireLevel.Watch;
 

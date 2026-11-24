@@ -11,10 +11,10 @@ public sealed class MonotributoTripwireEvaluatorTests
     [Theory]
     [InlineData(0, MonotributoTripwireLevel.None)]
     [InlineData(8_406_587.31, MonotributoTripwireLevel.None)]
-    [InlineData(8_406_587.32, MonotributoTripwireLevel.Watch)] // 70% of A
+    [InlineData(8_406_587.32, MonotributoTripwireLevel.Watch)]
     [InlineData(10_207_998.87, MonotributoTripwireLevel.Watch)]
-    [InlineData(10_207_998.88, MonotributoTripwireLevel.Urgent)] // 85% of A
-    [InlineData(12_009_410.45, MonotributoTripwireLevel.Urgent)] // at cap — not breach
+    [InlineData(10_207_998.88, MonotributoTripwireLevel.Urgent)]
+    [InlineData(12_009_410.45, MonotributoTripwireLevel.Urgent)]
     [InlineData(12_009_410.46, MonotributoTripwireLevel.Breach)]
     public void Classify_RecategorizationA_Boundaries(decimal value, MonotributoTripwireLevel expected)
     {
@@ -23,8 +23,8 @@ public sealed class MonotributoTripwireEvaluatorTests
 
     [Theory]
     [InlineData(88_627_587.12, MonotributoTripwireLevel.None)]
-    [InlineData(88_627_587.13, MonotributoTripwireLevel.Watch)] // 70% of K
-    [InlineData(107_619_212.94, MonotributoTripwireLevel.Urgent)] // 85% of K
+    [InlineData(88_627_587.13, MonotributoTripwireLevel.Watch)]
+    [InlineData(107_619_212.94, MonotributoTripwireLevel.Urgent)]
     [InlineData(126_610_838.75, MonotributoTripwireLevel.Urgent)]
     [InlineData(126_610_838.76, MonotributoTripwireLevel.Breach)]
     public void Classify_RegimeExitK_Boundaries(decimal value, MonotributoTripwireLevel expected)
@@ -35,7 +35,6 @@ public sealed class MonotributoTripwireEvaluatorTests
     [Fact]
     public void Tracks_AreIndependent_SameValueDifferentCaps()
     {
-        // Between A watch and K watch: A trips, K does not.
         var value = 9_000_000m;
         Assert.Equal(MonotributoTripwireLevel.Watch, MonotributoTripwireEvaluator.Classify(value, CapA));
         Assert.Equal(MonotributoTripwireLevel.None, MonotributoTripwireEvaluator.Classify(value, CapK));

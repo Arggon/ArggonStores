@@ -4,20 +4,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #974 review hardening (Legal M1 / Reviewer M1–M2 / Security P2–P3 on #1162):
-    ///   - ArcaRequestXml / ArcaResponseXml on invoice + NC (fiscal keep-set)
-    ///   - CreditedAmountArs + remaining-balance trigger (sum of non-Rejected NCs ≤ AmountArs)
-    ///   - Issuer CHECK ManualPointOfSale &lt;&gt; AutomatedRecePointOfSale
-    ///   - SECURITY DEFINER mark_authorized helpers (pinned search_path; EXECUTE not PUBLIC)
-    ///   - Column UPDATE revoke on Cae / CaeFchVto / QrJson / QrUrl for arggon_app
-    ///   - BEFORE UPDATE freeze when Status=Authorized (AmountArs, Cae, CbteNro, auth/QR/XML/receiver)
-    ///   - REVOKE ALL … FROM PUBLIC on the three #974 tables
-    /// Expand-only; lock_timeout 5s; reversible Down.
-    /// </summary>
     public partial class HardenPlatformSubscriptionInvoice974Review : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -58,7 +46,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "PlatformFiscalIssuers",
                 sql: "\"ManualPointOfSale\" <> \"AutomatedRecePointOfSale\"");
 
-            // Security P3: explicit nothing-to-PUBLIC on the three #974 tables.
             migrationBuilder.Sql(
                 """
                 REVOKE ALL ON TABLE public."PlatformFiscalIssuers" FROM PUBLIC;
@@ -66,9 +53,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 REVOKE ALL ON TABLE public."PlatformSubscriptionCreditNotes" FROM PUBLIC;
                 """);
 
-            // Reviewer M1: table-wide UPDATE would keep CAE/QR writable (PG column REVOKE is a
-            // no-op under table UPDATE). Re-grant column UPDATE excluding Cae/CaeFchVto/QrJson/QrUrl;
-            // authorize those via DEFINER only.
             migrationBuilder.Sql(
                 """
                 REVOKE UPDATE ON TABLE public."PlatformSubscriptionInvoices" FROM arggon_app;
@@ -205,9 +189,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     uuid, text, date, date, text, text, text, text, text, text, text) TO arggon_app;
                 """);
 
-            // Security P2 / Reviewer M1: freeze fiscal identity/money/CAE/QR/XML after Authorized.
-            // Soft fields allowed: PdfBlobUri, UpdatedAt, LegalHold, FiscalYearEnd, RetainUntil,
-            // Observations, ArcaResultCode, CreditedAmountArs (invoice remaining-balance).
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public.platform_subscription_invoice_freeze_authorized()
@@ -306,7 +287,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     EXECUTE FUNCTION public.platform_subscription_credit_note_freeze_authorized();
                 """);
 
-            // M2: durable remaining-balance — sum of non-Rejected NCs ≤ invoice AmountArs; sync CreditedAmountArs.
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public.platform_subscription_credit_note_recalc_credited()
@@ -387,7 +367,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -412,7 +391,6 @@ namespace ArggonStores.Infrastructure.Migrations
                     uuid, text, date, date, text, text, text, text, text, text, text);
                 """);
 
-            // Restore table-level UPDATE as in AddPlatformSubscriptionInvoice974.
             migrationBuilder.Sql(
                 """
                 REVOKE UPDATE ON TABLE public."PlatformSubscriptionInvoices" FROM arggon_app;

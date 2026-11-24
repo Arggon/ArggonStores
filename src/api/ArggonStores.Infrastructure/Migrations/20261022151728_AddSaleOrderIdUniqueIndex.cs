@@ -5,10 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <inheritdoc />
     public partial class AddSaleOrderIdUniqueIndex : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<Guid>(
@@ -17,8 +15,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 type: "uuid",
                 nullable: true);
 
-            // Backfill: order-converted sales already carry the order id as ExternalId
-            // (unique), so this cannot create duplicates for the new unique index.
             migrationBuilder.Sql(
                 "UPDATE \"Sales\" s SET \"OrderId\" = s.\"ExternalId\" " +
                 "WHERE s.\"Source\" = 'Ecommerce' " +
@@ -32,7 +28,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 filter: "\"OrderId\" IS NOT NULL");
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropIndex(

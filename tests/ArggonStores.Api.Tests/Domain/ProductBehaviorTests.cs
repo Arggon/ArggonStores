@@ -42,7 +42,6 @@ public class ProductBehaviorTests
         Assert.False(product.IsActive);
     }
 
-    // ── Tax-rate bounds are enforced at the entity (bug-tax-rate-bounds-bypassable-at-the-entity-layer) ──
 
     [Theory]
     [InlineData(-0.1)]

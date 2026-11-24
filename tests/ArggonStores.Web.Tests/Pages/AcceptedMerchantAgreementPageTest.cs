@@ -8,7 +8,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>#1064b Manager durable-medium page: label not raw id; body is accepted text.</summary>
 public class AcceptedMerchantAgreementPageTest : BunitContext
 {
     private static readonly Guid StoreId = Guid.Parse("AAAA1064-0000-4000-8000-000000000001");
@@ -52,7 +51,6 @@ public class AcceptedMerchantAgreementPageTest : BunitContext
         Assert.Contains("Texto del acuerdo aceptado.", cut.Markup);
         Assert.DoesNotContain("2026-11-02-draft-3", cut.Find("[data-testid=accepted-agreement-version-label]").TextContent);
         Assert.DoesNotContain("TODO", cut.Markup, StringComparison.OrdinalIgnoreCase);
-        // Blazor text binding must HTML-escape the body (no MarkupString).
         Assert.DoesNotContain("<script>alert(1)</script>", cut.Markup, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("&lt;script&gt;alert(1)&lt;/script&gt;", cut.Markup, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("#1064", cut.Find("[data-testid=accepted-agreement-chrome]").TextContent);

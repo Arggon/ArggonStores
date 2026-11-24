@@ -6,14 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Components.Storefront;
 
-/// <summary>
-/// Saved-address selector for the storefront checkout (openspec
-/// add-customer-checkout-profile, task 2.3). Lists the session customer's saved
-/// addresses; selecting one raises <see cref="OnAddressSelected"/> so the parent fills
-/// the order-local shipping fields. An explicit save action stores the currently entered
-/// address on the customer's profile (cross-store, no store scoping) and refreshes the
-/// list.
-/// </summary>
 public partial class AddressSelector : ComponentBase
 {
     [Inject]
@@ -25,11 +17,9 @@ public partial class AddressSelector : ComponentBase
     [Inject]
     private ILogger<AddressSelector> Logger { get; set; } = default!;
 
-    /// <summary>Address values currently entered in the parent checkout form, used verbatim when saving.</summary>
     [Parameter]
     public CustomerAddressRequest CurrentAddress { get; set; } = new();
 
-    /// <summary>Raised with the chosen saved address so the parent fills its shipping fields.</summary>
     [Parameter]
     public EventCallback<CustomerAddressDto> OnAddressSelected { get; set; }
 
@@ -61,7 +51,6 @@ public partial class AddressSelector : ComponentBase
         }
         catch (Exception ex)
         {
-            // Non-fatal: the shopper can still type an address manually in the checkout form.
             Logger.LogWarning(ex, "Failed to load saved addresses for checkout");
             addresses = [];
         }
@@ -93,8 +82,6 @@ public partial class AddressSelector : ComponentBase
             saveChecked = false;
             saveLabel = "";
 
-            // No client-side SetDefault call: the server forces the first saved address
-            // to be the default (design D2), so the saved payload already reflects it.
         }
         catch (Exception ex)
         {

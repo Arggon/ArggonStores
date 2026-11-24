@@ -4,7 +4,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Tests.Domain;
 
-/// <summary>#1003a Security P2 / Reviewer L1–L2: clear attribution + archive timing guards.</summary>
 public class LegalHoldAndFiscalArchiveGuardTests
 {
     private static Store NewStore(DateTime now) =>

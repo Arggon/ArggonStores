@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# E2E infra monitor (#806). Records container lifecycle events (kill/die/oom/stop) and free memory
-# on the agent's Docker daemon while the e2e suite runs, so an infra kill (like build 277's Postgres
-# SIGKILL) shows up in the job log and the e2e-traces artifact instead of only as API 500s.
-#   e2e-infra-monitor.sh start <dir>   start background recorders
-#   e2e-infra-monitor.sh stop  <dir>   stop them and print a summary (always exits 0)
+
+
+
+
+
 set -u
 cmd="${1:?start|stop}"; dir="${2:?output dir}"
 mkdir -p "$dir"

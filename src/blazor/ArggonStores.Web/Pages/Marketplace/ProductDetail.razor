@@ -6,12 +6,6 @@
 @using ArggonStores.Web.Services.Abstractions
 @using Microsoft.Extensions.Logging
 
-@* Product detail page (task-issue-20, opción B de #297): public detail view for a
-   single storefront product. The store context travels as the `?store=` query param
-   (set by the ProductCard links on the storefront grid) because every storefront API
-   call — including GET by id — is scoped by subdomain (issue #27). Cart adds go
-   through the SAME IStorefrontCartState singleton the storefront grid uses, so the
-   detail page and the catalog share one cart per store. *@
 
 <PageTitle>@(product?.Name ?? "Producto") - ArggonStores</PageTitle>
 
@@ -19,15 +13,6 @@
     <div class="mx-auto max-w-5xl px-6 py-10 md:py-14">
         @if (MissingStore)
         {
-            @* Store-required state (task-product-detail-without-store-context): the
-               detail's GET-by-id is store-scoped (issue #27), so without ?store= —
-               a shared link or stale bookmark — the page cannot resolve ANY product.
-               That must read as "this page needs a store", not as the generic load
-               failure: the same shared EmptyState primitive the not-found branches
-               use (Storefront catalog, StoreDetail) names the missing context and
-               offers the natural path back, the stores listing (StoreDetail's
-               "Volver a tiendas" target). No request is fired (guard in
-               OnParametersSetAsync), so the state renders instantly. *@
             <EmptyState Icon="storefront"
                         Title="Tienda no especificada"
                         Description="No se puede mostrar este producto sin la tienda a la que pertenece. Explorá las tiendas disponibles para continuar.">
@@ -66,9 +51,6 @@
             </a>
 
             <div class="grid grid-cols-1 gap-10 md:grid-cols-2">
-                @* Product images (spec-product-images-147): the shared carousel renders
-                   the ordered set; a product without images keeps the ProductEmoji
-                   placeholder identity the catalog cards use. *@
                 <ProductImageCarousel Images="product.Images"
                                       Alt="@product.Name"
                                       Class="h-72 md:h-96 rounded-3xl bg-surface-container-lowest shadow-md"
@@ -93,9 +75,6 @@
                         <p class="text-base text-on-surface-variant" data-testid="product-detail-description">@product.Description</p>
                     }
 
-                    @* Stock semantics mirror the catalog: InStock drives availability;
-                       for weight products the remaining weight is shown because the
-                       stepper maxes at the addable amount (stock minus in-cart). *@
                     @if (product.Perishable)
                     {
                         <p data-testid="product-detail-perishable"
@@ -131,12 +110,6 @@
                             </Button>
                         </div>
 
-                        @* task-add-already-in-cart-hint-on-product-detail-page: when the
-                           product is in stock but every available unit is already in the
-                           cart, MaxQuantity pins at 0 and Agregar disables silently. The
-                           hint explains why; the Agotado branch above (InStock == false)
-                           keeps covering the plain out-of-stock case, so this only fires
-                           when InCartQuantity > 0. *@
                         @if (IsFullyInCart)
                         {
                             <p class="flex items-center gap-2 text-sm font-medium text-on-surface-variant" data-testid="product-detail-in-cart-hint">
@@ -179,15 +152,8 @@
 
     private string Store => StoreQuery ?? string.Empty;
 
-    // task-product-detail-without-store-context: without ?store= (shared link,
-    // stale bookmark) the store-scoped GET-by-id (issue #27) cannot resolve any
-    // product, so the page short-circuits into the store-required EmptyState
-    // instead of firing a doomed empty-subdomain request that would surface as
-    // the generic load-failure copy.
     private bool MissingStore => string.IsNullOrWhiteSpace(StoreQuery);
 
-    // No store fetch on this page: the detail is a leaf view and PublicStoreDto is not
-    // needed, so the currency symbol falls back to "$" via FormatMoney's overload.
     private string? CurrencySymbol => null;
 
     private StorefrontProductDto? product;
@@ -195,41 +161,23 @@
     private bool notFound;
     private string? loadError;
 
-    // Quantity currently selected in the stepper. Seeded per unit type once the
-    // product loads: 1 unit, or the minimum sellable weight increment (0.5 kg
-    // matches this page's ButtonStep — the storefront surfaces step by 0.1).
     private decimal quantity = 1m;
 
-    // Typed entry snaps to the canonical grid: 0.01 kg for weight (up to 2 decimals),
-    // whole units otherwise; the 0.5/1 button increments stay a convenience preset.
     private decimal Step => IsWeight ? CartItem.MinWeightQuantity : CartItem.UnitQuantityStep;
     private decimal ButtonStep => IsWeight ? 0.5m : 1m;
 
     private bool IsWeight => product?.UnitType == Shared.Cart.CartItem.UnitTypeWeight;
 
-    // Addable ceiling = available stock minus what is already in the cart for this
-    // product (same rule as the storefront weight modal, Storefront.razor.cs
-    // GetWeightMax — via the shared CartQuantityMath sum).
     private decimal MaxQuantity => product is null
         ? 0m
         : Math.Max(0, product.AvailableStock - InCartQuantity);
 
-    // In-cart amount with the storefront semantics (CartQuantityMath: unit-type
-    // filter, negative-line clamp and overflow saturation from bug-issue-48) — the
-    // hint and the ceiling must not be skewed by crafted localStorage cart lines.
     private decimal InCartQuantity => product is null
         ? 0m
         : CartQuantityMath.SumQuantityFor(CartState.Items, Id, product.UnitType);
 
-    // Math.Clamp inside the stepper throws when min > max (same guard as
-    // StorefrontWeightModal.StepperMax): a fully-in-cart product pins MaxQuantity
-    // at 0, so the stepper keeps the valid range [Step, Step] while CanAdd stays
-    // gated on the real ceiling.
     private decimal StepperMax => Math.Max(MaxQuantity, Step);
 
-    // Fully-in-cart condition (task-add-already-in-cart-hint-on-product-detail-page):
-    // the product is in stock, the cart holds some of it, and nothing is left to add
-    // — Agregar disables with no visible reason, which the hint explains.
     private bool IsFullyInCart => product is not null
         && product.InStock
         && InCartQuantity > 0
@@ -237,9 +185,6 @@
 
     private bool CanAdd => product is not null && quantity > 0 && quantity <= MaxQuantity;
 
-    // Same disposal-linked token as Storefront.razor / StoreDetail.razor: the product
-    // fetch is a network await; cancelling on disposal keeps a slow response from
-    // touching page state after Dispose.
     private readonly CancellationTokenSource disposeCts = new();
 
     public void Dispose()
@@ -254,18 +199,12 @@
         notFound = false;
         loadError = null;
 
-        // Store-required short-circuit (task-product-detail-without-store-context):
-        // no ?store= → no product fetch and no cart init; the store-required state
-        // is the whole page.
         if (MissingStore)
         {
             isLoading = false;
             return;
         }
 
-        // Same-cart guarantee (task-issue-20): the cart state is scoped per store via
-        // SetSubdomain + InitializeAsync exactly like Storefront.razor, so adding from
-        // the detail page mutates the same per-store cart.
         try
         {
             CartState.SetSubdomain(Store);
@@ -273,7 +212,6 @@
         }
         catch (Exception ex)
         {
-            // Cart init failure must not block rendering the product detail.
             Logger.LogWarning(ex, "Cart initialization failed on product detail for {Subdomain}", Store);
         }
 
@@ -281,8 +219,6 @@
         {
             var result = await StorefrontService.GetStorefrontProductAsync(Id, Store, disposeCts.Token);
             product = result.Data;
-            // Uniform storefront contract: a 404 here means unknown product OR unknown
-            // store (same as the catalog grid's not-found path) — render the EmptyState.
             notFound = result.IsError && result.StatusCode == (int)System.Net.HttpStatusCode.NotFound;
             loadError = !notFound && result.IsError
                 ? "No se pudo cargar el producto. Intentá de nuevo más tarde."
@@ -291,7 +227,6 @@
         }
         catch (OperationCanceledException)
         {
-            // Cancellation during disposal is expected: leave page state untouched.
         }
         catch (Exception ex)
         {
@@ -305,17 +240,6 @@
         {
             quantity = IsWeight ? 0.5m : 1m;
 
-            // A load that lands blocked by stock — the Agotado branch (InStock false,
-            // no add row at all), or MaxQuantity pinned at 0 (the cart reserves
-            // everything, Agregar disabled) — is an up-front refusal that never
-            // reaches AddItem, so the cart state's own refusal-refresh cannot fire.
-            // The fetch above is the freshest stock data the storefront holds for the
-            // product: converge the cart line's recorded snapshot here
-            // (task-storefront-snapshot-upfront-paths) so the aside's line cap
-            // (StorefrontCartLines' GetCartLineMax) stops advertising stock the
-            // server rejects. No line or an already-fresh snapshot keeps it the
-            // pinned no-op. A load with a live remainder converges nothing: its adds
-            // funnel into AddItem, whose refusal corrects.
             if (!product.InStock || MaxQuantity <= 0)
             {
                 await CartState.RefreshStockSnapshot(product);
@@ -332,11 +256,6 @@
             return;
         }
 
-        // CanAdd is the page's affordance pre-gate; the cart state owns the actual
-        // stock gate (spec storefront-cart-quantity-115), so a typed refusal here
-        // means the available stock shrank between render and commit — the refusal
-        // notice replaces the success one instead of confirming an add that never
-        // happened (same copy as the catalog's refusal).
         var outcome = await CartState.AddItem(product, quantity);
 
         ToastService.Show(

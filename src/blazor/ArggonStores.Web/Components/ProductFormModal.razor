@@ -13,9 +13,6 @@
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
          data-testid="product-form-backdrop"
          @onclick="HandleBackdropClick">
-        @* Standard form dialog, but with its own header/paddings and a nested
-           description sub-modal — compose the semantics half (ModalDialog) and
-           keep the existing presentation instead of the ModalSheet tree. *@
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
                      Class="relative glass-modal rounded-3xl shadow-modal animate-modal-in w-full max-w-lg overflow-y-auto max-h-[90vh]"
@@ -39,8 +36,6 @@
             <form @onsubmit="HandleSubmit" class="px-6 py-4 flex flex-col gap-4">
                 <div>
                     <label for="pfm-barcode" class="block text-sm font-medium text-on-surface-variant mb-1">Código de barras</label>
-                    @* #854 P3-3: no maxlength here, so a too-long pasted barcode is never silently cut into a
-                       different code; the inline error asks the user to check it instead. *@
                     <input id="pfm-barcode" type="text" @bind="Form.Barcode"
                            aria-invalid="@(HasError(nameof(Form.Barcode)) ? "true" : null)"
                            aria-describedby="@(HasError(nameof(Form.Barcode)) ? "pfm-barcode-error" : null)"
@@ -85,10 +80,6 @@
                     }
                 </div>
 
-                @* Product images (spec-product-images-147): ordered set of existing and
-                   locally-selected images; the first one is the primary image. Limits are
-                   the shared ProductImageRules the API enforces, checked here so an
-                   invalid file is rejected visibly before the request. *@
                 <div>
                     <span class="block text-sm font-medium text-on-surface-variant mb-1">
                         Imágenes
@@ -150,8 +141,6 @@
 
                     @if (CanAddImages)
                     {
-                        @* The native file input is visually hidden and opened through the label
-                           (no JS interop); the label is the visible affordance. *@
                         <InputFile id="pfm-images"
                                    multiple
                                    accept="@string.Join(",", ProductImageRules.AllowedContentTypes)"
@@ -200,9 +189,6 @@
                     </div>
                     @if (FeatureFlags.AreTaxesEnabled)
                     {
-                        @* Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled
-                           off the field hides — creates send rate 0, edits keep the loaded
-                           rate untouched (Validate skips the tax block when hidden). *@
                         <div>
                             <label for="pfm-tax-rate" class="block text-sm font-medium text-on-surface-variant mb-1">Tasa de impuesto (%)</label>
                             <input id="pfm-tax-rate" type="number" min="0" max="100" step="0.01" value="@Form.TaxRatePercentText" @oninput="e => Form.TaxRatePercentText = e.Value?.ToString() ?? string.Empty"
@@ -339,8 +325,6 @@
     private List<CategoryListDto> Categories = new();
     private Dictionary<string, string> Errors = new();
 
-    // Ordered image set of the form (spec-product-images-147): persisted images are
-    // kept by id, new local uploads travel as content type + base64. First = primary.
     private readonly List<ImageSlot> imageSlots = new();
     private readonly List<string> imageErrors = new();
     private string? ApiErrorMessage;
@@ -349,11 +333,8 @@
     private decimal originalStock;
     private IAsyncDisposable? _shortcutHandle;
 
-    // Tracks the previous IsOpen so OnParametersSetAsync can detect each
-    // closed→open transition (the category re-fetch trigger).
     private bool wasOpen;
 
-    // Names the dialog: the header heading is the title of this surface.
     private readonly string titleId = $"product-form-title-{Guid.NewGuid():N}";
     private ElementReference descriptionButtonRef;
 
@@ -371,13 +352,6 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        // This modal stays mounted while its page lives on, so the
-        // OnInitializedAsync category load goes stale the moment a category is
-        // created elsewhere (e.g. Gestionar Categorias on the inventory page).
-        // closed->open transition: re-fetch categories so the select reflects the
-        // server without a full page reload
-        // (bug-inventory-new-category-missing-from-product-form), and reload the image
-        // set (the seller's in-progress picks must survive plain parent re-renders).
         var opening = IsOpen && !wasOpen;
         if (opening)
         {
@@ -413,8 +387,6 @@
                 {
                     UnitType = "Unit",
                     TaxRate = 0,
-                    // Canonical DOM text: boxed decimal bindings render "10,5" under a
-                    // comma-decimal locale, which the browser sanitizes to an empty value.
                     PriceText = Formatting.FormatNumberInput(0m),
                     TaxRatePercentText = Formatting.FormatNumberInput(0m)
                 };
@@ -428,8 +400,6 @@
         }
     }
 
-    // Seeds the form's ordered image set from the product being edited (or an empty
-    // set when creating one) on every open, never on a re-render.
     private void LoadImageSlots()
     {
         imageSlots.Clear();
@@ -452,8 +422,6 @@
         }
         catch
         {
-            // Deliberate swallow: category filter list is non-critical in the product form;
-            // degrades to an empty category list while product save remains functional.
             Categories = new();
         }
     }
@@ -478,8 +446,6 @@
             else
             {
                 if (EditingProduct == null) return;
-                // The update always carries the explicit ordered set so kept, removed,
-                // added and reordered images round-trip; an empty list clears them.
                 var updateReq = Form.ToUpdateRequest(BuildImageInputs() ?? []);
                 await ProductService.UpdateProductAsync(EditingProduct.Id, updateReq);
                 if (ShowStockInput)
@@ -550,9 +516,6 @@
     private async Task CloseDescriptionSubModal()
     {
         showDescriptionSubModal = false;
-        // The description sub-modal is not itself a managed dialog, so removing it
-        // would drop focus on the body — outside this dialog's Tab trap. Return it
-        // to the field that opened the sub-modal instead.
         await descriptionButtonRef.FocusAsync();
     }
 
@@ -570,8 +533,6 @@
         _ = HandleClose();
     }
 
-    // Maximum 8 images total: the upload control disappears at the cap and a bulk
-    // selection beyond it is refused with the same message.
     private bool CanAddImages => imageSlots.Count < ProductImageRules.MaxImagesPerProduct;
 
     private async Task HandleImageSelection(InputFileChangeEventArgs args)
@@ -606,15 +567,11 @@
 
             try
             {
-                // The read is capped at the shared per-image size limit; a larger file
-                // throws IOException, handled as the same visible rejection.
                 await using var stream = file.OpenReadStream(ProductImageRules.MaxImageBytes);
                 using var buffer = new MemoryStream();
                 await stream.CopyToAsync(buffer);
                 var bytes = buffer.ToArray();
 
-                // The content type is established from the file signature (the same
-                // ProductImageRules the API applies), never trusted from the browser.
                 var contentType = ProductImageRules.DetectContentType(bytes);
                 if (contentType is null)
                 {
@@ -650,8 +607,6 @@
         imageErrors.Clear();
     }
 
-    // Reordering is expressed as "make primary": the marked image moves to the front
-    // of the ordered set, which is the primary image contract.
     private void MakePrimary(int position)
     {
         if (position <= 0 || position >= imageSlots.Count)
@@ -662,8 +617,6 @@
         imageSlots.Insert(0, slot);
     }
 
-    // Request entries: existing images as { Id }, new uploads as { ContentType,
-    // DataBase64 }. Ordered exactly like the form; null for an empty set on create.
     private List<ProductImageInputDto>? BuildImageInputs()
     {
         if (imageSlots.Count == 0)
@@ -676,8 +629,6 @@
             .ToList();
     }
 
-    // One entry of the form's ordered image set: an image already persisted on the
-    // product (sent back by id) or a new local upload (sent as content type + base64).
     private sealed class ImageSlot
     {
         public Guid? ExistingId { get; init; }
@@ -695,9 +646,6 @@
     private bool Validate()
     {
         Errors.Clear();
-        // #854: the same shared catalog rules the API enforces (required name, lengths, defined
-        // unit), shown with the validator's own copy so there is one source for the text. The
-        // tax rate is checked below as a percentage, so the fraction rule is skipped here.
         foreach (var error in ProductValidator.Validate(Form.Name, Form.Description, Form.Barcode, Form.UnitType, 0m))
         {
             var key = error.Field switch
@@ -712,8 +660,6 @@
                 Errors.TryAdd(key, error.Message);
         }
 
-        // Invariant parse of the number inputs' DOM values: a culture-sensitive parse reads
-        // "10.5" as 105 under a comma-decimal locale (bug-decimal-culture-bind-trap-money-inputs).
         if (!Formatting.TryParseNumberInput(Form.PriceText, out var price))
             Errors[nameof(Form.Price)] = "Ingresá un precio válido (usá el punto decimal, ej. 10.5)";
         else if (price <= 0)
@@ -721,18 +667,6 @@
         else
             Form.Price = price;
 
-        // The input collects a percentage (21 = 21%); the API stores the fraction
-        // (0.21). The range check rejects the comma-sanitized "10,5" → 105 browser
-        // text as well as any other out-of-range entry (bug-product-form-tax-rate-percent-trap).
-        // The precision check keeps sub-percent entry explicit end to end: the input
-        // advertises a 0.01% step and the stored fraction supports exactly two percent
-        // decimals (0.5% = 0.005), so a finer entry ("0.005") is rejected visibly here
-        // instead of being silently rounded by the column scale
-        // (bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs).
-        // Tax kill-switch (task-flag-disable-taxes): with Features:Taxes:Enabled off
-        // the field is hidden, so the whole block is skipped — a create keeps
-        // Form.TaxRate at 0 and an edit keeps the loaded rate untouched (including a
-        // legacy out-of-range one the hidden UI could no longer correct).
         if (FeatureFlags.AreTaxesEnabled)
         {
             if (!Formatting.TryParseNumberInput(Form.TaxRatePercentText, out var taxPercent))
@@ -761,9 +695,6 @@
     private bool HasError(string field) => Errors.ContainsKey(field);
     private string GetError(string field) => Errors.TryGetValue(field, out var msg) ? msg : string.Empty;
 
-    // Legacy rows can hold a fraction outside [0,1] (created before the API bound
-    // existed). Keep the value visible and block saving until it is corrected
-    // instead of silently writing it back (bug-product-form-tax-rate-percent-trap).
     private bool HasOutOfRangeStoredTaxRate
         => Mode == FormMode.Edit && EditingProduct is not null && !TaxRateSemantics.IsValidFraction(EditingProduct.TaxRate);
 
@@ -782,22 +713,13 @@
         public string Name { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public decimal Price { get; set; }
-        /// <summary>Raw text of the price number input; parsed invariantly on submit.</summary>
         public string PriceText { get; set; } = string.Empty;
         public string UnitType { get; set; } = "Unit";
-        /// <summary>Stored tax-rate fraction (0.21 = 21%) sent to the API.</summary>
         public decimal TaxRate { get; set; }
-        /// <summary>
-        /// Raw text of the tax-rate number input, collected as a percentage
-        /// (21 = 21%); parsed invariantly on submit and converted to
-        /// <see cref="TaxRate"/>.
-        /// </summary>
         public string TaxRatePercentText { get; set; } = string.Empty;
         public string CategoryId { get; set; } = string.Empty;
-        /// <summary>True when the product is perishable / not returnable (exemption notice).</summary>
         public bool Perishable { get; set; }
         public decimal Stock { get; set; }
-        /// <summary>Raw text of the stock number input; parsed invariantly on submit.</summary>
         public string StockText { get; set; } = string.Empty;
 
         public CreateProductRequest ToCreateRequest(List<ProductImageInputDto>? images) => new()

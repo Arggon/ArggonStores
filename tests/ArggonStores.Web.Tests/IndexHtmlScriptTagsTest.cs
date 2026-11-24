@@ -2,17 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Web.Tests;
 
-/// <summary>
-/// Deterministic assertions on the <c>&lt;script&gt;</c> tags in
-/// <c>wwwroot/index.html</c> so the regression class behind
-/// bug-receipt-print-classic-script-exports is caught by the regular suite:
-/// an ES module file (top-level <c>export</c>) listed as a CLASSIC
-/// <c>&lt;script&gt;</c> (no <c>type="module"</c>) throws
-/// "SyntaxError: Unexpected token 'export'" at parse time on EVERY page and
-/// never loads — receipt-print.js was broken this way since 86393679 (its C#
-/// consumer, ReceiptPrintService, dynamic-imports the module and never noticed
-/// the static tag was dead).
-/// </summary>
 public class IndexHtmlScriptTagsTest
 {
     private static readonly Regex ScriptTagRegex = new(
@@ -23,17 +12,12 @@ public class IndexHtmlScriptTagsTest
         """^export\s""",
         RegexOptions.Compiled | RegexOptions.Multiline);
 
-    // No trailing \b: the closing quote is followed by '>' (both non-word chars),
-    // so a trailing boundary would never match. Escaped string rather than a raw
-    // literal: the content ends in a quote adjacent to the closing delimiter.
     private static readonly Regex ModuleTypeRegex = new(
         "\\btype=\"module\"",
         RegexOptions.Compiled);
 
     private static string LoadWebRoot()
     {
-        // Same repo-root walk as StaticWebAppConfigTests: works locally and in
-        // CI regardless of the test output layout.
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ArggonStores.slnx")))
         {
@@ -60,7 +44,6 @@ public class IndexHtmlScriptTagsTest
 
         foreach (var (src, attributes) in tags)
         {
-            // Cache-busters (?v=...) are part of the URL, not the on-disk path.
             var pathPart = src.Split('?', 2)[0].Split('#', 2)[0];
             var jsPath = Path.Combine(webRoot, pathPart.Replace('/', Path.DirectorySeparatorChar));
             Assert.True(File.Exists(jsPath), $"index.html references missing file {src}");
@@ -104,10 +87,6 @@ public class IndexHtmlScriptTagsTest
     [Fact]
     public void ModalDialogScript_LoadsAtStartupAsEsModule()
     {
-        // The dialog focus history (returning focus to the trigger on close) only
-        // works while modalDialog.js is evaluated with the app shell: a dialog
-        // whose hosted form auto-focuses a field must not lose the trigger
-        // (bug-hand-rolled-dialogs-missing-semantics).
         var webRoot = LoadWebRoot();
         var indexHtml = File.ReadAllText(Path.Combine(webRoot, "index.html"));
 

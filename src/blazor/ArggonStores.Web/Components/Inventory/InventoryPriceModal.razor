@@ -1,10 +1,5 @@
 @namespace ArggonStores.Web.Components.Inventory
 
-@* Dialog semantics (role=dialog/aria-modal, accessible name, focus move-in/restore,
-   Tab trap, Escape incl. document-level, scroll lock) compose the UI/ModalDialog
-   primitive (task-adopt-modal-dialog-in-remaining-overlays) instead of being
-   hand-rolled; the backdrop keeps its click-to-close. The price input's own
-   Enter/Escape keydown stays — close paths are idempotent. *@
 
 @if (IsOpen && Product != null)
 {

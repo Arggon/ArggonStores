@@ -2,10 +2,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Global platform ARCA issuer for SaaS subscription Factura C / NC C (ADR-0012 / design-974 §8.1).
-/// Not <see cref="Tenancy.ITenantScoped"/> — platform config; app role is SELECT-only.
-/// </summary>
 public sealed class PlatformFiscalIssuer
 {
     private PlatformFiscalIssuer()
@@ -16,16 +12,13 @@ public sealed class PlatformFiscalIssuer
     public string Code { get; private set; } = string.Empty;
     public string Cuit { get; private set; } = string.Empty;
     public string LegalName { get; private set; } = string.Empty;
-    /// <summary>Persist Application enum name: Monotributo / ResponsableInscripto.</summary>
     public string IvaCondition { get; private set; } = string.Empty;
     public string DefaultInvoiceLetter { get; private set; } = "C";
     public int DefaultCbteTipo { get; private set; }
     public int DefaultCreditNoteCbteTipo { get; private set; }
     public int ManualPointOfSale { get; private set; }
     public int AutomatedRecePointOfSale { get; private set; }
-    /// <summary>Persist Application enum name: Homologacion / Production.</summary>
     public string Environment { get; private set; } = string.Empty;
-    /// <summary>Persist Application enum name: ManualComprobantesEnLinea / AutomatedRece.</summary>
     public string IssuingMode { get; private set; } = string.Empty;
     public string? KeyVaultCertName { get; private set; }
     public string? KeyVaultCertVersion { get; private set; }

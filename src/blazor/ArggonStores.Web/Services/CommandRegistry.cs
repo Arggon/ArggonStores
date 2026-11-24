@@ -5,15 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Services;
 
-/// <summary>
-/// Stores prioritized keyboard commands and dispatches key events to the first
-/// executable handler. Handler faults are observed here (spec
-/// keybinding-registry-059): a throwing <c>CanExecute</c> is treated as "not
-/// executable" and dispatch continues with the next candidate; a throwing
-/// handler is logged and the key still counts as consumed — lower-priority
-/// handlers and the legacy per-key event never fire for the same keypress, so
-/// a half-executed action can't be followed by a duplicate one.
-/// </summary>
 public class CommandRegistry
 {
     private readonly ConcurrentDictionary<string, List<IKeyboardCommand>> _bindings = new();
@@ -56,10 +47,6 @@ public class CommandRegistry
         if (!_bindings.TryGetValue(KeyBinding.FromEventArgs(args).ToString(), out var list))
             return false;
 
-        // Snapshot the ordered candidates under the lock, then evaluate outside:
-        // dispatch awaits the winning handler and a lock cannot span an await.
-        // Register/Unregister stay confined to the UI thread, so the snapshot
-        // cannot miss a concurrent mutation in practice.
         List<IKeyboardCommand> candidates;
         lock (list)
         {
@@ -102,9 +89,6 @@ public class CommandRegistry
         }
         catch (Exception ex)
         {
-            // Observed per spec keybinding-registry-059: the fault is logged and
-            // the keypress stays consumed. Raising the level here would double-log
-            // failures that user-initiated handlers already record as errors.
             _logger.LogWarning(
                 ex,
                 "Keyboard command {CommandId} ({KeyBinding}) handler failed",

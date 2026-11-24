@@ -21,16 +21,12 @@ public class MarketplaceClientService : IMarketplaceClientService
         RetryCount = 2,
     };
 
-    // Safe to share across calls because QueryOptions properties are init-only
-    // (compiler-enforced immutability) and QueryCacheService only reads them.
     private static readonly QueryOptions MarketplaceOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(5),
         RetryCount = 2,
     };
 
-    // GET /api/public/stores projects List<StoreSummaryDto> (PublicController.GetAll);
-    // deserialize summaries — PublicStoreDto is the shape of the by-subdomain endpoint only.
     public Task<QueryResult<List<StoreSummaryDto>>> GetPublicStoresAsync(CancellationToken ct = default)
     {
         var key = QueryKeys.PublicStores();

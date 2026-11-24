@@ -22,8 +22,6 @@ public sealed class MerchantAgreementAcceptanceRepository : IMerchantAgreementAc
         Guid storeId,
         CancellationToken cancellationToken = default)
     {
-        // Tenant-scoped: one store's rows are small; pick latest per DocumentType in memory
-        // so EF does not need a window-function translation.
         var rows = await _context.MerchantAgreementAcceptances.AsNoTracking()
             .Where(a => a.StoreId == storeId)
             .OrderByDescending(a => a.AcceptedAtUtc)

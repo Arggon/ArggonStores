@@ -17,7 +17,6 @@
             <p class="mt-1 text-sm text-on-surface-variant">@CustomerSession.Customer?.Email</p>
         </header>
 
-        @* ── Profile data (task 3.1) ── *@
         <section class="rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-card">
             <h2 class="font-headline text-lg font-bold text-on-surface">Datos personales</h2>
             <div class="mt-4 flex flex-col gap-3">
@@ -51,7 +50,6 @@
             </div>
         </section>
 
-        @* ── Password change (task 3.1): other sessions are signed out server-side ── *@
         <section class="rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-card">
             <h2 class="font-headline text-lg font-bold text-on-surface">Cambiar contraseña</h2>
             <div class="mt-4 flex flex-col gap-3">
@@ -85,7 +83,6 @@
             </div>
         </section>
 
-        @* ── Address book (task 3.2) ── *@
         <section class="rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-card" data-testid="account-addresses">
             <h2 class="font-headline text-lg font-bold text-on-surface">Direcciones guardadas</h2>
 
@@ -139,10 +136,6 @@
             }
 
             <div class="mt-4 border-t border-outline-variant pt-4">
-                @* Address form fields use the visible label-wrapper pattern from
-                   StorefrontCheckout (task-issue-63, same defect class as #277/#336):
-                   each input is wrapped in a <label> so it has an accessible name
-                   without relying on placeholder-only text. *@
                 <h3 class="text-sm font-semibold text-on-surface">@(editingAddressId is null ? "Agregar dirección" : "Editar dirección")</h3>
                 <fieldset class="mt-3 grid grid-cols-1 gap-2 border-0 p-0 sm:grid-cols-2">
                     <legend class="sr-only">@(editingAddressId is null ? "Agregar dirección" : "Editar dirección")</legend>
@@ -208,7 +201,6 @@
                 </div>
             </div>
         </section>
-        @* ── Data-subject rights (#742, Ley 25.326 arts. 14-16) ── *@
         <section class="rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-card" data-testid="account-data-rights">
             <h2 class="font-headline text-lg font-bold text-on-surface">Mis datos</h2>
             <p class="mt-2 text-sm text-on-surface-variant">
@@ -293,18 +285,11 @@
 
     protected override void OnInitialized()
     {
-        // bug-issue-59 (task-apply-reactive-session-restoration-pattern-to-myprofile):
-        // on a hard page load the session restoration (refresh → /me) can complete
-        // after this component initialized with IsAuthenticated still false. Without
-        // the subscription the prefill and the address list would never load (the
-        // inline sign-in path depends on it too: this instance is already initialized
-        // when the session is established through the gate).
         CustomerSession.OnChange += OnSessionChanged;
     }
 
     protected override async Task OnInitializedAsync()
     {
-        // Guests only ever see the auth gate; do not hit the API on their behalf.
         if (!CustomerSession.IsAuthenticated)
             return;
 
@@ -316,9 +301,6 @@
 
     private void OnSessionChanged()
     {
-        // Single-load guard: the profile data (prefill + addresses) is fetched exactly
-        // once — either here when the session becomes ready, or in OnInitializedAsync
-        // when it already was.
         if (hasLoadedProfileData || !CustomerSession.IsAuthenticated)
             return;
 
@@ -328,7 +310,6 @@
 
     private async Task LoadProfileDataAsync()
     {
-        // The auth gate has bootstrapped the session by the time this runs.
         var customer = CustomerSession.Customer;
         profileName = customer?.FullName ?? string.Empty;
         profilePhone = customer?.Phone ?? string.Empty;
@@ -416,10 +397,6 @@
         finally
         {
             isLoadingAddresses = false;
-            // Same lesson as MyOrders (bug-myorders-hard-load-still-stuck-after-session-restore):
-            // when the load runs through InvokeAsync (session OnChange handler), the
-            // completion does NOT re-render — an explicit render clears the loader on
-            // every path (success AND error).
             StateHasChanged();
         }
     }
@@ -449,8 +426,6 @@
         }
         catch (CustomerApiException ex)
         {
-            // Server-provided message (e.g. the antiforgery/rate-limit retry hint) —
-            // "no se pudo guardar" alone hides why (bug-storefront-session-budgets-lockout).
             addressError = ex.Message;
         }
         catch (Exception)
@@ -489,7 +464,6 @@
         addressError = null;
         try
         {
-            // The two-phase default switch is server-side; re-listing reflects it.
             await AddressService.SetDefaultAsync(address.Id);
             await LoadAddressesAsync();
         }
@@ -528,8 +502,6 @@
         City = formCity,
         StateOrProvince = formState,
         PostalCode = string.IsNullOrWhiteSpace(formPostal) ? null : formPostal,
-        // Edit keeps the current default flag server-side; only explicit new-address
-        // defaulting is forwarded.
         IsDefault = editingAddressId is null && formIsDefault
     };
 

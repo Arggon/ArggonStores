@@ -22,9 +22,6 @@ public class Product
         bool isActive = true,
         bool perishable = false)
     {
-        // Tax rate is stored as a fraction of 1 (0.21 = 21%); the valid range is
-        // owned by domain-entities-049 and enforced here so no caller can persist
-        // an out-of-range rate, regardless of any service-layer validation.
         ValidateTaxRate(taxRate);
 
         Id = id;
@@ -64,23 +61,12 @@ public class Product
     [JsonInclude]
     public bool IsActive { get; private set; }
 
-    /// <summary>
-    /// Who owns the catalog entry (issue #729). <see cref="OwnerType.Store"/> rows can
-    /// only be edited or deleted by <see cref="OwnerStoreId"/>; <see cref="OwnerType.Platform"/>
-    /// rows (shared by several stores) are read-only for every store.
-    /// </summary>
     [JsonInclude]
     public OwnerType OwnerType { get; private set; } = OwnerType.Platform;
 
-    /// <summary>Owning store; set exactly when <see cref="OwnerType"/> is <see cref="OwnerType.Store"/>.</summary>
     [JsonInclude]
     public Guid? OwnerStoreId { get; private set; }
 
-    /// <summary>
-    /// True when the product is perishable / not returnable (grocery default for fresh goods).
-    /// Drives the buyer-facing "no arrepentimiento" exemption notice (Disp. 954/2025 art. 3.d,
-    /// CCyC art. 1.116); it does not change any payment or order behavior on its own.
-    /// </summary>
     [JsonInclude]
     public bool Perishable { get; private set; }
 
@@ -96,7 +82,6 @@ public class Product
 
     public void Update(string barcode, string name, string? description, UnitType unitType, decimal taxRate, Guid categoryId, bool perishable = false)
     {
-        // Guard before any mutation so a rejected update leaves the entity unchanged.
         ValidateTaxRate(taxRate);
 
         Barcode = barcode;
@@ -115,11 +100,6 @@ public class Product
         OwnerStoreId = storeId;
     }
 
-    /// <summary>
-    /// Deny by default: only a Store-owned row owned by <paramref name="storeId"/> qualifies.
-    /// Platform rows and any unknown owner type are denied to every store.
-    /// Platform-owned catalog edits: see IPlatformCatalogService (#1093 S4).
-    /// </summary>
     public bool IsOwnedBy(Guid storeId) => OwnerType == OwnerType.Store && OwnerStoreId == storeId;
 
     public void ChangeCategory(Guid categoryId)

@@ -7,12 +7,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Billing.Monotributo;
 
-/// <summary>
-/// Projection FYI MRR = sum of current plan AmountArs for Active stores and PastDue stores
-/// still inside the 10-day grace (<see cref="BillingOptions.PastDueGraceDays"/>).
-/// Excludes Trial, ReadOnly, Suspended, Cancelled, and AwaitingPaymentMethod
-/// (Finance repo-doc 2026-11-09). Soft projection only — never the compliance metric.
-/// </summary>
 public sealed class MonotributoPayingMrrQuery : IMonotributoPayingMrrQuery
 {
     private readonly PosDbContext _db;

@@ -5,10 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Services;
 
-/// <summary>
-/// #1005b: 24h acuse Unknown reconcile + Failed retry (BackgroundService).
-/// Gated by <see cref="BillingOptions.AcuseEmailDeliveryEnabled"/> (#1206).
-/// </summary>
 public sealed class EmailAcuseReconcileService : BackgroundService
 {
     private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromMinutes(5);

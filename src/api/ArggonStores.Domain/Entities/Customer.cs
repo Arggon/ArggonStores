@@ -134,12 +134,6 @@ public class Customer
         return FixedTimeHexEquals(PasswordResetTokenHash, tokenHash);
     }
 
-    /// <summary>
-    /// Constant-time comparison of two hex-encoded hashes: both are decoded to bytes and
-    /// compared with <see cref="CryptographicOperations.FixedTimeEquals"/> so the
-    /// comparison does not leak matching-prefix information. Any decode or length
-    /// mismatch simply means "invalid".
-    /// </summary>
     private static bool FixedTimeHexEquals(string left, string right)
     {
         if (left.Length != right.Length)
@@ -168,11 +162,6 @@ public class Customer
         Phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
     }
 
-    /// <summary>
-    /// Erases the account identity for a deletion request (Ley 25.326 art. 16). The row is
-    /// kept as an inactive anonymized tombstone so order/audit references stay valid; no
-    /// personal data and no usable credential survives.
-    /// </summary>
     public void Anonymize()
     {
         Email = $"deleted-{Id:N}@deleted.arggonstores.invalid";
@@ -186,9 +175,4 @@ public class Customer
         PasswordResetTokenExpiresAt = null;
     }
 
-    // NOTE: the address-book invariants (one default address, first address forced
-    // default) are owned by CustomerAccountService in the Application layer, not by
-    // this aggregate: the unique filtered index on the default address forces a
-    // two-phase save (clear the old default, persist, then write the new one) that
-    // cannot be expressed as a single atomic aggregate mutation.
 }

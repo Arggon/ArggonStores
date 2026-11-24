@@ -1,38 +1,38 @@
 #!/bin/bash
-# smoke-pos-pending-orders-detail-modal.sh
-#
-# Repeatable, in-repo smoke for the POS "Pedidos Online" sidebar detail modal
-# (bug-pos-pending-orders-detail-modal-light-background): the modal must render
-# with the app's glass treatment — a blurred scrim (bg-on-surface/40 +
-# backdrop-blur-sm) behind a .glass-modal panel (blur(20px)) — and show the
-# created order's data, closing on a backdrop click.
-#
-# What it does:
-#   1. Boots an ISOLATED stack on free ports (never the fixed 5000/8080):
-#      a throwaway PostgreSQL container (postgres:17-alpine), the API
-#      (dotnet run, AutoMigrate+SeedData on, seed login admin/admin123) and the
-#      Blazor WASM dev server. Nothing outside this worktree is touched; the
-#      container and both process groups are torn down on exit.
-#   2. Drives headless Chromium through the real journey: a GUEST storefront
-#      order (add -> checkout -> Pickup + Efectivo -> confirm, "Pedido Creado"),
-#      a UI sign-in to the POS (admin/admin123), the order's sidebar card and
-#      its "Detalle del Pedido" modal.
-#   3. Asserts in the COMPUTED STYLE that the scrim carries a backdrop blur and
-#      the panel is a glass-modal blur(20px) surface (never the old solid
-#      bg-surface-container-lowest), that the modal shows the created order
-#      (name/email/total/Efectivo) and that the backdrop click closes it.
-#      Screenshots land in the evidence dir.
-#   4. Prints PASS/FAIL and a JSON summary from the driver.
-#
-# Usage:
-#   scripts/smoke-pos-pending-orders-detail-modal.sh
-# Env overrides:
-#   SMOKE_KEEP_STACK=1      keep the stack running after the run (for debugging)
-#   SMOKE_EVIDENCE_DIR=...  screenshot destination (default: the in-repo dir above)
-#   PLAYWRIGHT_CORE_PATH / PLAYWRIGHT_CHROMIUM_PATH  browser tooling overrides
-#
-# Requires: docker (running), dotnet 10 SDK, node (with the Playwright CLI
-# installed — see the driver for the playwright-core lookup).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 set -euo pipefail
 
@@ -60,8 +60,8 @@ teardown() {
   if [[ -n "$PG_NAME" ]]; then
     docker rm -f "$PG_NAME" >/dev/null 2>&1 || true
   fi
-  # Keep the server logs around for failed runs — they are the only record of
-  # a 5xx the API answered during the run.
+
+
   if [[ $status -eq 0 ]]; then
     rm -rf "$LOG_DIR"
   else
@@ -98,7 +98,7 @@ wait_for_url() {
   die "$name did not become ready at $url within ${timeout}s — see $LOG_DIR"
 }
 
-# ── preflight ─────────────────────────────────────────────────────────────────
+
 docker info >/dev/null 2>&1 || die "Docker daemon not running (the smoke boots a throwaway PostgreSQL container)"
 command -v node >/dev/null || die "node not on PATH"
 command -v dotnet >/dev/null || die "dotnet not on PATH"
@@ -117,7 +117,7 @@ WEB_URL="http://localhost:$WEB_PORT"
 
 mkdir -p "$EVIDENCE_DIR"
 
-# ── 1. PostgreSQL ─────────────────────────────────────────────────────────────
+
 PG_NAME="arggonstores-smoke-pos-detail-pg-$$"
 say "Starting throwaway PostgreSQL ($PG_IMAGE) on :$PG_PORT"
 docker run -d --rm --name "$PG_NAME" \
@@ -131,14 +131,14 @@ for i in $(seq 1 60); do
 done
 say "PostgreSQL ready"
 
-# ── 2. API (migrates + seeds on boot, Development environment) ────────────────
-# setsid gives each server its own process group, so teardown kills dotnet run
-# AND its children (the exec'd app) in one shot.
+
+
+
 say "Starting API on :$API_PORT (cold build can take a couple of minutes)"
 cd "$ROOT"
-# Plain-HTTP stack: the antiforgery cookie must not demand Secure (the AppHost
-# sets the same override for its containers; default is Always, which 500s the
-# /api/account antiforgery dance on http).
+
+
+
 setsid env \
   ASPNETCORE_ENVIRONMENT=Development \
   ASPNETCORE_URLS="http://127.0.0.1:$API_PORT" \
@@ -157,7 +157,7 @@ cd - >/dev/null
 
 wait_for_url "$API_URL/health/ready" "API"
 
-# ── 3. Blazor WASM dev server ─────────────────────────────────────────────────
+
 say "Starting Blazor WASM on :$WEB_PORT"
 cd "$ROOT"
 setsid env \
@@ -170,7 +170,7 @@ cd - >/dev/null
 
 wait_for_url "$WEB_URL/" "Web"
 
-# ── 4. Browser journey: guest order -> POS login -> detail modal ─────────────
+
 say "Driving the storefront order -> POS detail-modal journey..."
 if SMOKE_API_URL="$API_URL" \
    SMOKE_WEB_URL="$WEB_URL" \

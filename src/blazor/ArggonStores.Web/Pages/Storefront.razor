@@ -6,13 +6,6 @@
 
 <PageTitle>Tienda - ArggonStores</PageTitle>
 
-@* Orchestrator (spec inventory-component-decomposition-056): this page owns the
-   order-confirmation / payment-return flow (query-param return processing, order
-   token persistence, "Pagar ahora" redirect, reset) and selects the view. The
-   catalog component itself stays mounted below with its view gated by
-   CatalogActive: on a payment-return deep link its background boot must still run
-   exactly once, and after "Crear otro pedido" the catalog must reappear instantly
-   with retained state — both pinned by the Storefront*Test suite. *@
 @if (orderConfirmation != null)
 {
     <StorefrontOrderConfirmation
@@ -28,15 +21,9 @@
 }
 else if (returningFromPayment)
 {
-    @* Unresolvable payment return (bug-storefront-payment-return-fake-success):
-       the return was processed and its params stripped, but no order could be
-       resolved (invalid/unknown orderId, no saved token, failed lookup) — never
-       fabricate a confirmation for it; guide the shopper instead. *@
     <StorefrontOrderNotFound Subdomain="@Subdomain" />
 }
 
-@* The catalog view renders itself only while no confirmation/return is active
-   (CatalogActive is the inverted view-selection condition above). *@
 <StorefrontCatalog CatalogActive="@(orderConfirmation is null && string.IsNullOrEmpty(paymentReturnOrderId))"
                    Subdomain="@Subdomain"
                    OnStoreLoaded="HandleStoreLoaded"

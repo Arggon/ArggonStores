@@ -5,12 +5,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1003b Security P2-1: OperationalPurgeAuthorizations + ConsumedAuthorizationId.
-    /// Create endpoint deferred to follow-up slice 1003b-auth (Gonzalo decision A:
-    /// PlatformAdmin + step-up MFA, ExpiresAt = ApprovedAt + 24h). Expand-only.
-    /// arggon_app: SELECT + UPDATE(ConsumedAt, RunId) only — no INSERT until 1003b-auth.
-    /// </summary>
     public partial class AddOperationalPurgeAuthorizations1003b : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -109,8 +103,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 FOR EACH STATEMENT EXECUTE FUNCTION public."OperationalPurgeAuthorizations_guard"();
                 """);
 
-            // Fail-closed until 1003b-auth: app may SELECT + consume (UPDATE ConsumedAt/RunId only).
-            // No INSERT — minting authorizations is out-of-band / PlatformAdmin endpoint later.
             migrationBuilder.Sql(
                 """
                 DO $$

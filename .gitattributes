@@ -1,4 +1,4 @@
-* text=auto eol=crlf
+* text=auto eol=crlf whitespace=cr-at-eol,blank-at-eol,blank-at-eof,space-before-tab
 *.sh text eol=lf
 .githooks/* text eol=lf
 scripts/ci-agent/box/* text eol=lf
@@ -6,13 +6,6 @@ scripts/ci-agent/box/* text eol=lf
 src/blazor/ArggonStores.Web/wwwroot/css/app.css linguist-generated=true
 src/blazor/ArggonStores.Web/IconFont/all-icon-names.txt linguist-generated=true
 
-# ArggonManager-generated files (`arggon init`) are written with LF, while the
-# repo default above (`* text=auto eol=crlf`) smudges them to CRLF on checkout.
-# The `tasks-validate` drift gate compares the working-tree form
-# (`git status --porcelain`), so a CRLF checkout reports every regenerated file
-# as modified even when its content is byte-identical to the pinned ref — the
-# job failed on every PR (bug-ci-arggon-seam-drift-gate-fails-every-pr). Pin LF
-# on the generated destinations so a fresh checkout and `arggon init` agree.
 .agents/** text eol=lf
 .opencode/** text eol=lf
 opencode.jsonc text eol=lf
@@ -42,14 +35,8 @@ scripts/db/dayc/*.sql text eol=lf
 scripts/db/dayc/*.sha256 text eol=lf
 scripts/db/dayc/*.exact text eol=lf
 scripts/db/dayc/*.shapes text eol=lf
-# Archived release-check kit: the pinned sha256 values are LF digests; the archive must keep the original bytes on any fresh checkout.
 scripts/db/dayc/archive/* text eol=lf
 scripts/tests/fixtures/dayb-post/* text eol=lf
 
-# Merchant Agreement / DPA click-wrap snapshots (#1009 M1):
-# Manifest and seed SHAs are UTF-8 LF digests. The repo default
-# (`* text=auto eol=crlf`) would smudge these to CRLF on Windows
-# checkouts (pc-2), breaking MerchantAgreementDocumentSeed and the
-# composite FK. Pin LF so embed/seed/runtime/drift all hash the same bytes.
 src/api/ArggonStores.Infrastructure/Legal/Published/** text eol=lf
 docs/*/legal/** text eol=lf

@@ -5,9 +5,6 @@
 
 <PageTitle>Anexo A — Encargado de tratamiento (DPA) - ArggonStores</PageTitle>
 
-@* Body is the embedded public annex (docs/es-AR/legal/anexo-encargado-tratamiento.md),
-   same path PublishedLegalSnapshotDriftTests pin against Legal/Published.
-   Draft vs final chrome uses GetAgreementVersionsAsync — never show the raw version id. *@
 <section class="relative overflow-hidden bg-chrome-dark">
     <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient"></div>
 
@@ -96,7 +93,6 @@
         }
     }
 
-    /// <summary>Reads the embedded public annex bytes (same file path the drift tests pin).</summary>
     internal static string? ReadEmbeddedAnnex()
     {
         var asm = typeof(App).Assembly;

@@ -6,14 +6,6 @@ using ArggonStores.Tests.Common;
 
 namespace ArggonStores.Tests.Repositories;
 
-/// <summary>
-/// Regression tests for bug-pagination-underfills-pages-with-price-filter:
-/// the "priceable" filter (a positive configured price) MUST be part of the
-/// repository query BEFORE Skip/Take and before the count, in BOTH the
-/// store-scoped and the unscoped paths, so pages are full and TotalCount
-/// matches what the storefront will actually display
-/// (spec-storefront-catalog-pagination-119 / spec-server-side-pagination-096).
-/// </summary>
 public class StorefrontProductRepositoryPagingTests : IClassFixture<PostgreSqlDatabaseFixture<StorefrontProductRepositoryPagingTests>>
 {
     private readonly PostgreSqlDatabaseFixture<StorefrontProductRepositoryPagingTests> _fixture;
@@ -23,9 +15,6 @@ public class StorefrontProductRepositoryPagingTests : IClassFixture<PostgreSqlDa
         _fixture = fixture;
     }
 
-    // 3 priceable products (Alpha, Bravo, Charlie) + 1 in-stock product without
-    // any configured price (NoPrice). Page size 2 → page 1 must be FULL and
-    // TotalCount must be 3, never 4.
     [Fact]
     public async Task GetActiveWithStockAsync_StoreScoped_PriceFilterAppliesBeforePaging()
     {
@@ -39,7 +28,7 @@ public class StorefrontProductRepositoryPagingTests : IClassFixture<PostgreSqlDa
         var (page2, totalCount2) = await repository.GetActiveWithStockAsync(storeId, 2, 2);
 
         Assert.Equal(3, totalCount1);
-        Assert.Equal(2, page1.Count); // page is full of priceable products
+        Assert.Equal(2, page1.Count);
         Assert.All(page1, p => Assert.NotEqual("NoPrice Product", p.Name));
         Assert.Equal(new[] { "Alpha Product", "Bravo Product" }, page1.Select(p => p.Name));
 
@@ -59,21 +48,13 @@ public class StorefrontProductRepositoryPagingTests : IClassFixture<PostgreSqlDa
 
         var (page1, totalCount) = await repository.GetActiveWithStockAsync(null, 1, 2);
 
-        // Unscoped (marketplace) path: only products with a positive price at
-        // any store count, and the filter runs before Skip/Take.
         Assert.Equal(3, totalCount);
         Assert.Equal(2, page1.Count);
         Assert.All(page1, p => Assert.NotEqual("NoPrice Product", p.Name));
         Assert.Equal(new[] { "Alpha Product", "Bravo Product" }, page1.Select(p => p.Name));
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// Seeds one store with four in-stock, store-linked products: Alpha/Bravo/
-    /// Charlie have positive prices, NoPrice has none. Ordered by name the
-    /// priceable sequence is Alpha, Bravo, Charlie.
-    /// </summary>
     private async Task<Guid> SeedCatalogAsync()
     {
         var now = DateTime.UtcNow;

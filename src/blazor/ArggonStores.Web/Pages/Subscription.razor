@@ -154,12 +154,10 @@
     private bool _actionSucceeded;
     private ElementReference _successHeading;
     private readonly PendingFocus _successFocus = new();
-    // task-974-receptor-doc-required: "Datos para tu factura" + trial → paid 2-step lock.
     private bool _receptorEnabled;
     private bool _receptorAbove = true;
     private bool _receptorStepUnlocked;
     private ReceptorBillingSection? _receptorSection;
-    // Concatenated so IconFontSubsetTest does not treat the ARIA token as a Material Symbol.
     private const string AriaCurrentStep = "st" + "ep";
 
     protected override async Task OnInitializedAsync()
@@ -167,18 +165,14 @@
         ParseView();
         try
         {
-            // #973 §9.2: refresh caps on navigation to billing (recovery may have
-            // changed status server-side without a 403 on this page yet).
             StoreAccess.Invalidate();
             await StoreAccess.EnsureLoadedAsync();
             if (!StoreAccess.SubscriptionsEnabled)
             {
-                // #1067: flag off — empty state only; do not call billing APIs.
                 _sub = null;
                 return;
             }
 
-            // L2: catalog soft-fails in the client; still default the gate off if anything throws.
             try
             {
                 var catalog = await Billing.GetPublishedCatalogAsync();
@@ -201,8 +195,6 @@
                 Receptor.Changed += OnReceptorChanged;
                 await Receptor.EnsureProfileAsync();
                 _receptorEnabled = Receptor.ProfileStatus != ReceptorLoadStatus.Unavailable;
-                // SPEC §2 A: above "Estado de la suscripción" while incomplete or failed, below once
-                // complete. Decided once per page load so a save never remounts the section.
                 _receptorAbove = !Receptor.IsComplete || Receptor.HasPendingFailure;
             }
 
@@ -243,7 +235,6 @@
 
     private void FocusReceptorForm() => _receptorSection?.FocusFirstEmptyField();
 
-    /// <summary>SPEC §6 failed-closed (D6): top-of-page callout; R-16 / R-16-alt after a save in this session.</summary>
     private RenderFragment RenderReceptorFailure() => __builder =>
     {
         if (!_receptorEnabled)
@@ -282,7 +273,6 @@
         var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
         var q = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
         var raw = q.TryGetValue("view", out var v) ? v.ToString() : "status";
-        // Success panels require an in-session POST Ok (_actionSucceeded). Deep-link ?view=baja-ok is not enough.
         if (raw is "baja-ok" or "arrep-ok")
         {
             if (_actionSucceeded && !string.IsNullOrEmpty(_tramiteId))
@@ -490,14 +480,11 @@
     private RenderFragment RenderStateActions() => __builder =>
     {
         var s = _sub!.Status;
-        // Payment lock is Trial / AwaitingPaymentMethod only (M2/F2). Active, PastDue,
-        // ReadOnly, Suspended, Cancelled and any other status are not blocked by the receptor step.
         if (s is "Trial" or "AwaitingPaymentMethod")
         {
             var paymentLocked = _receptorEnabled && StoreAccess.CanUseBilling && !Receptor.IsComplete;
             if (paymentLocked || _receptorStepUnlocked)
             {
-                @* SPEC D2 / §2 B: trial → paid is two steps; payment stays locked until the receptor is saved. *@
                 <ol class="flex flex-wrap gap-2 text-sm min-w-0" data-testid="receptor-stepper">
                     <li class="inline-flex items-center gap-1 rounded-full px-3 py-1 [overflow-wrap:anywhere] @(paymentLocked ? "bg-primary-fixed text-on-primary-fixed font-semibold" : "bg-surface-container-high text-on-surface-variant")"
                         aria-current="@(paymentLocked ? AriaCurrentStep : null)">
@@ -524,7 +511,6 @@
             <div class="flex flex-col sm:flex-row flex-wrap gap-2 min-w-0">
                 @if (paymentLocked)
                 {
-                    @* Focusable + aria-disabled (not HTML disabled) so screen readers learn why (SPEC §9). *@
                     <a role="link" tabindex="0" aria-disabled="true" aria-describedby="receptor-step-help"
                        data-testid="subscription-payment-cta"
                        class="inline-flex items-center justify-center min-h-11 px-4 rounded-xl bg-primary text-on-primary font-medium opacity-60 cursor-not-allowed [overflow-wrap:anywhere]">
@@ -696,7 +682,6 @@
             var result = await request();
             if (result.Ok && !string.IsNullOrWhiteSpace(result.TramiteId))
             {
-                // Disp. 954 art. 5: show código on screen immediately (Legal Q5).
                 _tramiteId = result.TramiteId;
                 _actionSucceeded = true;
                 _view = successView;
@@ -705,7 +690,6 @@
             }
             else if (result.Ok)
             {
-                // Server claimed Ok without código — do not show a false "registrada" panel.
                 _actionError = string.IsNullOrWhiteSpace(result.Message)
                     ? missingCodigoMessage
                     : result.Message;
@@ -718,7 +702,6 @@
             }
             else
             {
-                // not_eligible and other failures stay on confirm with role=alert.
                 _actionError = string.IsNullOrWhiteSpace(result.Message)
                     ? SubscriptionBillingClient.GenericFailureMessage
                     : result.Message;
@@ -733,7 +716,6 @@
     private static string FormatDate(DateTime? utc)
     {
         if (utc is null) return "—";
-        // Display UTC calendar day as dd/MM/yyyy; Manager timezone formatting is owned by IDateTimeZoneService elsewhere.
         var d = DateTime.SpecifyKind(utc.Value, DateTimeKind.Utc);
         return d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
     }

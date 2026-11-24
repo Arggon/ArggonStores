@@ -14,11 +14,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
-/// <summary>
-/// Platform subscription webhooks (#973 Slice 3b / PD2). Distinct from shopper
-/// <see cref="MercadoPagoWebhookController"/>. ADR-0008: HMAC → parse → re-fetch →
-/// bind store via MpPreapprovalId → all writes under <c>RunAs(storeId)</c>.
-/// </summary>
 [ApiController]
 [AllowAnonymous]
 [Route("api/webhooks/mercadopago/subscription")]
@@ -83,7 +78,6 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
-        // 1) HMAC first (ADR-0008 order).
         if (!IsValidSignature(webhookSecret, out var signedTimestamp))
             return Forbid();
 
@@ -95,7 +89,6 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
             return Forbid();
         }
 
-        // 2) Parse topic + resource id only.
         if (!TryParseTopicAndId(rawBody, out var topic, out var resourceId))
             return BadRequest();
 
@@ -110,14 +103,12 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
 
         if (!PlatformSubscriptionWebhookMatrix.AllowlistedTopics.Contains(topic))
         {
-            // T-wh-10: preapproval_plan / payment / anything else → 200 no-op.
             _logger.LogDebug("Platform subscription webhook no-op for non-allowlisted topic {Topic}", topic);
             return Ok();
         }
 
         var now = _clock.GetUtcNow().UtcDateTime;
 
-        // 3) Re-fetch BEFORE opening a write transaction (no lock across MP HTTP).
         if (string.Equals(topic, "subscription_authorized_payment", StringComparison.OrdinalIgnoreCase))
         {
             var payment = await _platformMp.GetAuthorizedPaymentAsync(resourceId, cancellationToken);
@@ -130,7 +121,6 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
             return await ProcessAuthorizedPaymentAsync(payment, rawBody, resourceId, now, cancellationToken);
         }
 
-        // subscription_preapproval
         var get = await _platformMp.GetPreapprovalAsync(resourceId, cancellationToken);
         var preapproval = get.SnapshotOrNull();
         if (preapproval is null)
@@ -160,7 +150,6 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
 
         if (storeId is null)
         {
-            // Unknown preapproval + valid signature → 200 no side effects.
             _logger.LogWarning(
                 "Platform subscription webhook: no store for preapproval (payment {PaymentId})",
                 payment.Id);
@@ -174,7 +163,7 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
                 var inserted = await _inbox.TryInsertPlatformSubscriptionInboxAsync(
                     resourceId, rawBody, nowUtc, ct);
                 if (!inserted)
-                    return false; // duplicate → skip side effects
+                    return false;
 
                 var sub = await _subscriptions.GetTrackedByStoreIdAsync(storeId.Value, ct);
                 if (sub is null)
@@ -325,7 +314,6 @@ public sealed class PlatformMercadoPagoSubscriptionWebhookController : Controlle
                 topic = topicEl.GetString() ?? "";
             else if (root.TryGetProperty("action", out var actionEl) && actionEl.ValueKind == JsonValueKind.String)
             {
-                // e.g. "payment.created" — not used for allowlist; prefer type/topic.
                 topic = actionEl.GetString() ?? "";
             }
 

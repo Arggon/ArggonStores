@@ -1,9 +1,5 @@
 targetScope = 'resourceGroup'
 
-// Production PostgreSQL Flexible Server in Chile Central (ADR-0013). The AppHost references
-// this server with PublishAsExisting; this module is deployed once by
-// docs/runbooks/postgres-chile-migration.md, then owned by that runbook (not by aspire deploy).
-// Skeleton mirrors the old Brazil South server: B1ms, 16, 32 GiB, 7-day backup, no HA, no geo.
 
 @description('Azure region of the server. ADR-0013: production database region is Chile Central.')
 param location string = 'chilecentral'
@@ -75,8 +71,6 @@ resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-0
   }
 }
 
-// Azure services only (same rule Aspire creates for the old server). Microsoft-hosted
-// deploy agents are Azure services; developer workstations are intentionally excluded.
 resource firewallAllowAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = {
   parent: server
   name: 'AllowAllAzureIps'

@@ -64,8 +64,6 @@
                         </div>
 
                         <div class="flex items-center justify-between mt-1">
-                            @* task-pickup-cash-payment: cash pickup orders carry a
-                               distinct "Efectivo" chip next to the status badge. *@
                             <div class="flex items-center gap-1">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
                                     @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
@@ -84,24 +82,12 @@
                         </div>
                     </button>
 
-                    @* task-sidebar-cards-cleanup: cards are pure info cards — the
-                       clickable header above is the only interaction and opens the
-                       detail modal (OpenDetail), which owns every action
-                       (Pagar/Entregar/Imprimir recibo/Cancelar with the in-modal
-                       confirmation flow). The old per-card action footer is gone. *@
                 </div>
             }
         }
     </div>
 </div>
 
-@* bug #689: on phones the sidebar lives inside the POS drawer, whose slide-in
-   translate makes it the containing block for `fixed` descendants — the detail
-   and receipt modals rendered inside the 240px drawer instead of the viewport.
-   Under PosLayout (which cascades PosOverlayOutlet) the overlays are projected
-   into the layout-root SectionOutlet, outside the drawer, so `fixed inset-0`
-   resolves against the viewport at every width. Rendered standalone (no layout,
-   e.g. component tests) they stay inline. *@
 @if (UseOverlayOutlet)
 {
     <SectionContent SectionName="@PosOverlaySection.Name">
@@ -126,20 +112,6 @@ else
 
 @if (showDetailModal && detailOrder is { } order)
 {
-    @* bug #689 Esc NRE: the overlay is projected through a SectionOutlet, so on Escape
-       ModalDialog can re-render its stale ChildContent after CloseDetail nulled
-       detailOrder but before the outlet drops it. Bind the order to a local so
-       a late render reads the captured value instead of the (now null) field. *@
-    @* Dialog semantics (role=dialog/aria-modal, accessible name, focus move-in/restore,
-       Tab trap, Escape incl. document-level, scroll lock) compose the UI/ModalDialog
-       primitive (task-adopt-modal-dialog-in-remaining-overlays); the backdrop keeps its
-       click-to-close and the KeyboardShortcutService Escape binding in the code-behind
-       stays — both paths land on CloseDetail, which is idempotent. *@
-    @* bug-pos-pending-orders-detail-modal-light-background: the panel/backdrop follow
-       the standard centered-modal recipe (bug-modal-style-incongruences, DESIGN.md §9):
-       glass-modal over the blurred /20 scrim, rounded-3xl + shadow-modal +
-       animate-modal-in, and the standard button palette (Pagar/Entregar primary,
-       Imprimir recibo ghost, Cancelar soft-destructive). *@
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in" @onclick="CloseDetail">
         <ModalDialog Open="true"
                      LabelledBy="@detailTitleId"
@@ -189,13 +161,6 @@ else
             </div>
             @if (confirmingAction != null)
             {
-                @* task-sidebar-confirm-in-modal: the confirmation lives inside the
-                   modal, in place of the action row, with the order context
-                   (total + customer) in the prompt. Confirmar runs ExecuteAction
-                   via the code-behind capture (id + status read BEFORE the call,
-                   bug-pending-orders-detail-nre discipline — ExecuteAction closes
-                   the modal and refreshes); Volver returns to the detail view
-                   with the modal still open. *@
                 <div class="mt-6 space-y-3">
                     <p class="text-sm text-on-surface font-medium">@ConfirmPrompt</p>
                     <div class="flex gap-2">

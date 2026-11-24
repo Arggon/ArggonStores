@@ -46,8 +46,6 @@ public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : Playwright
         var completeButton = Page.GetByRole(AriaRole.Button, new() { Name = "Completar venta" });
         await Expect(completeButton).ToBeEnabledAsync();
 
-        // Register before the click: the receipt is a PDF rendered on a canvas, so capture the
-        // created sale's id from the POST /api/sales response to cross-check persistence via API.
         var saleResponseTask = Page.WaitForResponseAsync(
             response => response.Request.Method == "POST" && response.Url.Contains("/api/sales"));
 
@@ -62,8 +60,6 @@ public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : Playwright
         var saleId = createdBody.Value.GetProperty("id").GetGuid();
         Assert.Equal(total, createdBody.Value.GetProperty("total").GetDecimal());
 
-        // The sale must be persisted server-side: fetch it back through the API and assert it is
-        // the specific order just completed (matched by its own id), not any prior persisted one.
         var accessToken = await LoginForAccessTokenAsync();
         using var persistedRequest = new HttpRequestMessage(HttpMethod.Get, $"/api/sales/{saleId}");
         persistedRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
@@ -81,8 +77,6 @@ public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : Playwright
     [Fact]
     public async Task CashCheckout_WithCustomerPickedByKeyboard_LinksSaleToCustomer()
     {
-        // story-pos-customer-picker: Consumidor Final is preselected; the cashier
-        // can search by DNI, pick with Enter, and the sale carries the customer.
         var accessToken = await LoginForAccessTokenAsync();
         var dni = $"30{Random.Shared.Next(100000, 999999)}";
         using var createCustomer = new HttpRequestMessage(HttpMethod.Post, "/api/customers")
@@ -125,22 +119,14 @@ public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : Playwright
 
     private async Task ScanBarcodeAsync(string barcode)
     {
-        // barcode.js only fires for keydowns outside editable fields, and the product-search
-        // input autofocuses on navigation — blur it so the scan reaches the window listener.
         await Page.EvaluateAsync("document.activeElement?.blur()");
 
-        // Give the barcode JS module a moment to attach its window keydown listener after
-        // PosLayout's first render; otherwise the buffered keystrokes would be lost.
         await Page.WaitForTimeoutAsync(500);
 
-        // barcode.js buffers rapid keystrokes (inter-key gap < 50ms) and flushes on Enter.
         await Page.Keyboard.TypeAsync(barcode);
         await Page.Keyboard.PressAsync("Enter");
     }
 
-    // GET /api/sales/{id} requires a Bearer token; log in via the API (same rate-limit
-    // workaround as PlaywrightPageTestBase — loopback is a trusted proxy, so a per-call
-    // X-Forwarded-For gets its own partition).
     private async Task<string> LoginForAccessTokenAsync()
     {
         var forwardedFor = $"10.0.0.{Random.Shared.Next(2, 255)}";

@@ -8,12 +8,6 @@
     <meta name="description" content="Descubrí tiendas locales y comprá en varias desde un solo lugar. ArggonStores, el marketplace de comercios de barrio." />
     <title>ArggonStores — Tu mercado, en un solo lugar</title>
 
-    <!-- Search/social identity (task-arggonstores-com-seo-pwa). This origin must match
-         PUBLIC_ORIGIN in js/canonical-host.js. LIMITATION: the SWA serves this one static
-         shell for every route (no prerender/SSR), so canonical/og:url point at the
-         storefront landing for all public pages; per-route canonical/og:url needs
-         prerender and is a documented follow-up. Keep the script-element set untouched —
-         the payment-page script inventory test pins it exactly. -->
     <link rel="canonical" href="https://arggonstores.com/marketplace" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://arggonstores.com/marketplace" />
@@ -30,9 +24,6 @@
     <meta name="twitter:description" content="Descubrí tiendas locales y comprá en varias desde un solo lugar. ArggonStores, el marketplace de comercios de barrio." />
     <meta name="twitter:image" content="https://arggonstores.com/og-image.png" />
     <base href="/" />
-    <!-- Canonical host redirect switch: empty = off. Set to "on" only by the prod deploy when
-         PUBLIC_ORIGIN is set (scripts/deploy/set-canonical-origin.sh); target and host are
-         hard-coded in js/canonical-host.js. Must stay before every other script. -->
     <meta name="arggon-canonical-redirect" content="" />
     <script src="js/canonical-host.js"></script>
     <link rel="preload" href="fonts/material-symbols-outlined.woff2?v=adced8e0" as="font" type="font/woff2" crossorigin />
@@ -66,11 +57,6 @@
     <script src="js/scrollHeader.js"></script>
     <script src="js/scrollReveal.js"></script>
     <script src="js/mercadopago.js"></script>
-    <!-- ESM modules: loaded here so their top-level consumers work, and so
-         modalDialog.js can track the page's focus history from startup (a dialog
-         whose hosted form auto-focuses a field must still return focus to the
-         trigger when it closes). C# reuses the same module instance via
-         import("./js/modalDialog.js"). -->
     <script src="js/receipt-print.js" type="module"></script>
     <script src="js/date-time.js" type="module"></script>
     <script src="js/modalDialog.js" type="module"></script>

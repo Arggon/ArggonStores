@@ -1,13 +1,5 @@
 @if (Show)
 {
-    @* glass-modal presentation, no standard header, and a deliberately
-       non-dismissable backdrop (a payment in progress — same documented
-       exception as CheckoutPaymentModal): the backdrop div carries no
-       @onclick close. Dialog semantics (role=dialog/aria-modal, accessible
-       name, focus move-in/restore, Tab trap, Escape incl. document-level,
-       scroll lock) compose the UI/ModalDialog primitive
-       (task-adopt-modal-dialog-in-remaining-overlays); the Escape close also
-       stays wired through KeyboardShortcutService. *@
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
         <ModalDialog Open="true"
                      LabelledBy="@titleId"
@@ -45,8 +37,6 @@
 @implements IAsyncDisposable
 
 @code {
-    // Names the dialog: the visible heading is the title of this surface
-    // (same convention as StorefrontWeightModal's titleId).
     private readonly string titleId = $"checkout-card-title-{Guid.NewGuid():N}";
 
     private async Task OnCancelInternal() => await OnCancel.InvokeAsync();

@@ -2,10 +2,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// #974 monotributo tripwire — append-only alert audit (one row per ART day / track / level).
-/// Alert-only: never mutates tax status, category, charges, or invoices.
-/// </summary>
 public sealed class MonotributoTripwireAudit
 {
     private MonotributoTripwireAudit()
@@ -13,19 +9,11 @@ public sealed class MonotributoTripwireAudit
     }
 
     public Guid Id { get; private set; }
-    /// <summary>ART calendar date of the evaluation (idempotency key part).</summary>
     public DateOnly EvaluationDateArt { get; private set; }
-    /// <summary>
-    /// Track key: <c>recategorization</c> / <c>regime-exit</c> /
-    /// <c>annualized-recategorization</c> / <c>annualized-regime-exit</c> /
-    /// <c>projection-recategorization</c> / <c>projection-regime-exit</c>.
-    /// </summary>
     public string Track { get; private set; } = string.Empty;
-    /// <summary><c>none</c> / <c>watch</c> / <c>urgent</c> / <c>breach</c>. <c>none</c> records a clear so a later re-cross can alert.</summary>
     public string Level { get; private set; } = string.Empty;
     public string CapLabel { get; private set; } = string.Empty;
     public decimal CapArs { get; private set; }
-    /// <summary>Metric value that tripped (rolling, annualized, or projected MRR×12).</summary>
     public decimal MetricValueArs { get; private set; }
     public decimal Ratio { get; private set; }
     public DateOnly WindowFromArt { get; private set; }

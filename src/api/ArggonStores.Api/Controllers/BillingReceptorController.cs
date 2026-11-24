@@ -11,13 +11,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
-/// <summary>
-/// #974 receptor (task-974-receptor-doc-required, Designer SPEC rev 3 §8): "Datos para tu factura"
-/// on Mi suscripción. Manager-only and gated by <c>CanUseBilling</c> (not <c>CanMutateCatalog</c>),
-/// so a restricted store can still fix the data that unblocks its invoice. 404 while
-/// <c>Billing:SubscriptionsEnabled</c> is false. ARCA <c>CondicionIVAReceptorId</c> values never
-/// leave the server (AC-23).
-/// </summary>
 [ApiController]
 [Route("api/billing/receptor")]
 [Authorize(Roles = "Manager")]
@@ -33,7 +26,6 @@ public sealed class BillingReceptorController : ControllerBase
         _billing = billing.Value;
     }
 
-    /// <summary>Condición frente al IVA options (allowlisted, ordered). 503 when no source is available.</summary>
     [HttpGet("condition-options")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
     [ProducesResponseType(typeof(ReceptorConditionOptionsDto), StatusCodes.Status200OK)]

@@ -1,10 +1,5 @@
 namespace ArggonStores.Web.Services;
 
-/// <summary>
-/// Curated list of common IANA timezones offered in the store settings selector,
-/// LatAm zones first (spec display-sales-in-user-timezone, task 6.1). Only IANA
-/// identifiers are stored (design D3).
-/// </summary>
 public static class TimezoneCatalog
 {
     public sealed record Option(string Id, string Label);

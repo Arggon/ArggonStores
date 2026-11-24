@@ -11,10 +11,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
-/// <summary>
-/// Tenant-scoped read-only constancia view/download for Mi suscripción (#1207).
-/// Gated by <c>Billing:ConstanciaViewEnabled</c> (default off). Does not send email.
-/// </summary>
 [ApiController]
 [Route("api/billing/subscription/constancias")]
 [Authorize(Roles = "Manager")]
@@ -33,7 +29,6 @@ public sealed class SubscriptionConstanciaController : ControllerBase
         _options = options.Value;
     }
 
-    /// <summary>List this store's constancias (newest first). 404 while the view flag is off.</summary>
     [HttpGet]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
     [ProducesResponseType(typeof(IReadOnlyList<SubscriptionConstanciaSummaryDto>), StatusCodes.Status200OK)]
@@ -50,7 +45,6 @@ public sealed class SubscriptionConstanciaController : ControllerBase
         return Ok(rows);
     }
 
-    /// <summary>Get one constancia including frozen ContentBody. 404 while flag off or not found.</summary>
     [HttpGet("{id:guid}")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
     [ProducesResponseType(typeof(SubscriptionConstanciaDetailDto), StatusCodes.Status200OK)]
@@ -70,10 +64,6 @@ public sealed class SubscriptionConstanciaController : ControllerBase
         return Ok(row);
     }
 
-    /// <summary>
-    /// Download a readable PDF of the frozen constancia (QuestPDF Community).
-    /// Filename uses the trámite id only. Emission date/time is stamped in ART.
-    /// </summary>
     [HttpGet("{id:guid}/download")]
     [StoreAccessAllow(StoreAccessAllowKind.Billing)]
     [Produces("application/pdf")]
@@ -93,7 +83,6 @@ public sealed class SubscriptionConstanciaController : ControllerBase
 
         var issuedArt = ConstanciaDocumentPdf.FormatIssuedAtArt(row.CreatedAt);
         var pdf = ConstanciaDocumentPdf.Render(row.Kind, row.TramiteId, issuedArt, row.ContentBody);
-        // TramiteId is server-issued; strip path separators and control chars for Content-Disposition.
         var safe = string.Concat(row.TramiteId.Select(SanitizeFileNameChar));
         if (string.IsNullOrWhiteSpace(safe))
             safe = row.Id.ToString("N");

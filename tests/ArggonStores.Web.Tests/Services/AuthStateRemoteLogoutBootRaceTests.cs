@@ -7,16 +7,6 @@ using Microsoft.JSInterop.Infrastructure;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// task-remote-logout-stale-shell, boot-race half: the cross-tab broadcast
-/// subscription is live <b>before</b> the boot restore's renewal await, so a
-/// sibling tab's <c>logged-out</c> broadcast can land while
-/// <see cref="AuthState.InitializeAsync"/> is still restoring the session.
-/// Without the remote-logout latch, the restore's own result (User/StoreId)
-/// would resurrect the session right after <c>HandleRemoteLogoutAsync</c>
-/// cleared it — the receiving tab would come up on a half-restored stale
-/// session instead of a clean login redirect.
-/// </summary>
 public class AuthStateRemoteLogoutBootRaceTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -25,11 +15,6 @@ public class AuthStateRemoteLogoutBootRaceTests
         UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Skip
     };
 
-    /// <summary>
-    /// Contract-level race with the token manager faked: the remote logout
-    /// completes while the restore is gated, then the restore result arrives —
-    /// the continuation must discard it (User stays null, storage stays empty).
-    /// </summary>
     [Fact]
     public async Task RemoteLogout_DuringBootRestore_RestoreDoesNotResurrectSession()
     {
@@ -49,8 +34,6 @@ public class AuthStateRemoteLogoutBootRaceTests
             .Callback((string? accessToken, string? refreshToken) =>
                 ((IAuthStateTokenMutator)authStateHolder!).SetTokens(accessToken, refreshToken));
 
-        // Gate the boot restore so the broadcast lands while InitializeAsync is
-        // suspended inside the restore await (subscription already live).
         var restoreGate = new TaskCompletionSource<RefreshResponse?>(TaskCreationOptions.RunContinuationsAsynchronously);
         tokenManager
             .Setup(m => m.RefreshForRestoreAsync(It.IsAny<CancellationToken>()))
@@ -84,7 +67,6 @@ public class AuthStateRemoteLogoutBootRaceTests
             Assert.Null(authState.AccessToken);
             Assert.Null(authState.RefreshToken);
             Assert.False(authState.IsAuthenticated);
-            // The cleared store stays authoritative — no persisted head restored.
             Assert.Null(await authState.GetPersistedRefreshTokenAsync());
 
             tokenManager.Verify(m => m.RevokeCurrentHeadAsync(), Times.Once);
@@ -95,13 +77,6 @@ public class AuthStateRemoteLogoutBootRaceTests
         }
     }
 
-    /// <summary>
-    /// Full production interleaving with the real <see cref="TokenManager"/>
-    /// (AuthLogoutCurrentHeadRaceTests scaffolding): the boot refresh completes
-    /// FIRST (applies the rotated head), the remote logout's lock-held revoke
-    /// then re-resolves and revokes that rotated head, and the restore
-    /// continuation must still not resurrect the cleared session.
-    /// </summary>
     [Fact]
     public async Task RemoteLogout_DuringBootRestore_RealTokenManager_RevokesRotatedHead_AndDoesNotResurrect()
     {
@@ -119,8 +94,6 @@ public class AuthStateRemoteLogoutBootRaceTests
             new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") },
             provider,
             JsonOptions,
-            // Inline (degraded) cross-tab lock: the race under test is decided by
-            // the in-tab single-flight lock, identical when the mutex is absent.
             new FakeCrossTabLock());
         authStateHolder = new AuthState(
             storage,
@@ -135,15 +108,11 @@ public class AuthStateRemoteLogoutBootRaceTests
             var initTask = authState.InitializeAsync();
             await handler.WaitForRequestEnteredAsync();
 
-            // The "logged-out" broadcast lands while the boot refresh is in
-            // flight; its revoke queues on the single-flight lock.
             broadcast.Raise(c => c.OnMessage += null, "logged-out");
 
             handler.ReleaseRequest();
             await initTask;
 
-            // The lock-held revoke hands /api/auth/logout the ROTATED head
-            // (bug-logout-revokes-a-stale-persisted-refresh-head contract).
             await WaitUntil.WaitUntilAsync(
                 () => handler.Snapshot().Any(r => r.RequestUri?.PathAndQuery == "/api/auth/logout"),
                 description: "remote-logout revoke reached /api/auth/logout");
@@ -153,8 +122,6 @@ public class AuthStateRemoteLogoutBootRaceTests
             Assert.Contains("new-refresh", logoutRequest.Body);
             Assert.DoesNotContain("old-head", logoutRequest.Body);
 
-            // The remote-logout clear lands after the revoke; wait for it so the
-            // cleared-session asserts stay deterministic.
             await WaitUntil.WaitUntilAsync(
                 () => authState.AccessToken is null && authState.RefreshToken is null,
                 description: "remote logout cleared the in-memory tokens");
@@ -173,9 +140,6 @@ public class AuthStateRemoteLogoutBootRaceTests
     private static async Task<LocalStorage> CreateStorageWithPersistedHeadAsync(string persistedHead)
     {
         var localStorage = new FakeLocalStorageModule();
-        // The fake fakes only getItem/setItem; wire removeItem so a removal
-        // actually drops the key from the shared in-memory store (the empty
-        // store is the authoritative cleared-session state these tests pin).
         localStorage.Mock
             .Setup(m => m.InvokeAsync<IJSVoidResult>("removeItem", It.IsAny<object?[]?>()))
             .Returns((string _, object?[]? args) =>
@@ -203,11 +167,6 @@ public class AuthStateRemoteLogoutBootRaceTests
         return broadcast;
     }
 
-    /// <summary>
-    /// Records every request and its body (snapshot-safe under concurrent
-    /// completions); gates the FIRST request (the boot refresh) behind a signal
-    /// so the broadcast can be raised while it is in flight.
-    /// </summary>
     private sealed class GatedHandler : HttpMessageHandler
     {
         private readonly object _gate = new();

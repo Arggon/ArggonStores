@@ -18,11 +18,8 @@ public class MarketplaceSearchRepository : IMarketplaceSearchRepository
     public async Task<MarketplacePaginatedResult> SearchAsync(string query, int page, int pageSize, CancellationToken cancellationToken = default)
     {
         var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
-        // Use ILIKE (not LOWER(name) LIKE) on PostgreSQL so the pg_trgm GIN index
-        // (IX_Products_Name_Trgm) is usable.
         var searchPattern = $"%{query}%";
 
-        // Products available in at least one active store with stock > 0 and price > 0.
         var qualifyingProductIds = _context.StoreProducts
             .Join(_context.StoreInventories,
                 sp => new { sp.StoreId, sp.ProductId },
@@ -135,8 +132,6 @@ public class MarketplaceSearchRepository : IMarketplaceSearchRepository
 
     private IQueryable<Product> ApplyNameFilter(IQueryable<Product> query, string searchPattern)
     {
-        // ILIKE translates to PostgreSQL ILIKE so the pg_trgm GIN index
-        // (IX_Products_Name_Trgm) is usable.
         return query.Where(p => EF.Functions.ILike(p.Name, searchPattern));
     }
 }

@@ -36,9 +36,6 @@ public partial class StoreSettings
     [Inject]
     private ILogger<StoreSettings> Logger { get; set; } = default!;
 
-    // 973 S2b follow-up: catalog/write capabilities hide the mutate actions in
-    // read-only states (S2b; Designer PASS #1224). UI only — API StoreAccessGate
-    // remains the source of truth.
     [Inject]
     private IStoreAccessState StoreAccess { get; set; } = default!;
 
@@ -46,8 +43,6 @@ public partial class StoreSettings
 
     private StoreSettingsDto? settings;
     private bool saving;
-    // The save button is disabled while saving, which drops focus to <body>;
-    // restore it once the re-enabled button has rendered (Designer P2 on #712).
     private ArggonStores.Web.Components.UI.Button? saveButton;
     private bool restoreSaveFocus;
     private bool connectingOAuth;
@@ -62,11 +57,7 @@ public partial class StoreSettings
     private string? manualAccessToken;
     private string? manualPublicKey;
     private string? manualMode;
-    // Field-level error for the card-payment switch (rendered under it and
-    // referenced via aria-describedby / aria-invalid).
     private string? formError;
-    // Card-payment switch value as last loaded from the server; the "not linked" check
-    // only applies to an off-to-on change, mirroring the API.
     private bool storedMercadoPagoEnabled;
     private const string GenericSaveErrorToast = "No se pudo guardar. Revisá los errores.";
     private const string MercadoPagoEnabledErrorId = "mp-enabled-error";
@@ -114,10 +105,6 @@ public partial class StoreSettings
         }
     }
 
-    /// <summary>
-    /// Pre-selects the stored timezone; when the store has none, proposes the
-    /// browser-detected zone if it is among the curated options (task 6.1).
-    /// </summary>
     private async Task InitializeTimezoneSelectionAsync()
     {
         validationErrors.Remove(nameof(selectedTimezone));
@@ -134,8 +121,6 @@ public partial class StoreSettings
             var zone = await DateTimeZone.GetTargetZoneAsync(storeId);
             displayZone = zone;
 
-            // With no store override, the fallback chain resolves to the browser zone
-            // (or UTC); propose it only when it is an option in the curated list.
             if (TimezoneCatalog.ContainsId(zone.Id))
             {
                 selectedTimezone = zone.Id;
@@ -143,9 +128,6 @@ public partial class StoreSettings
         }
         catch
         {
-            // Deliberate swallow: timezone detection is best-effort (old browser, JS
-            // interop unavailable, unknown store id) — the form simply stays unconfigured
-            // and the user picks a zone manually. Nothing user-facing failed.
         }
     }
 
@@ -227,8 +209,6 @@ public partial class StoreSettings
             var result = await StoreSettingsService.GetMercadoPagoAuthorizationUrlAsync();
             if (!string.IsNullOrEmpty(result.AuthorizationUrl))
             {
-                // Top-level navigation (not a popup or fetch): the API start endpoint sets the
-                // OAuth nonce cookie as a first-party response, then redirects to MercadoPago.
                 await JSRuntime.InvokeVoidAsync("window.location.assign", result.AuthorizationUrl);
             }
             else
@@ -258,7 +238,6 @@ public partial class StoreSettings
 
         if (!Validate())
         {
-            // The field message is already announced (role=alert); keep the toast generic.
             toastMessage = formError is null ? "Corregí los errores antes de guardar." : GenericSaveErrorToast;
             toastType = ToastType.Error;
             return;
@@ -284,8 +263,6 @@ public partial class StoreSettings
             toastType = ToastType.Success;
             ClearManualForm();
             await LoadSettings();
-            // The saved state is now the baseline for the off-to-on check, even if the
-            // reload fails or returns a stale snapshot.
             storedMercadoPagoEnabled = savedMercadoPagoEnabled;
         }
         catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode
@@ -297,8 +274,6 @@ public partial class StoreSettings
         }
         catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode)
         {
-            // Server-side validation (e.g. invalid timezone): mirror the panel's
-            // inline field-error pattern plus the error toast.
             var message = ExtractValidationError(ex, "timezone") ?? ex.Message;
             validationErrors[nameof(selectedTimezone)] = message;
             toastMessage = message;
@@ -456,10 +431,6 @@ public partial class StoreSettings
         try
         {
             _agreementStatus = await StoreCrudService.GetAgreementAcceptanceAsync(storeId);
-            // Only resolve a display zone when we will format an acceptance date.
-            // Do not call GetTargetZoneAsync merely for the agreement chrome — that
-            // would reintroduce browser-zone probing after a stored timezone was
-            // already selected (see StoredTimezone_PreselectsStoredValue_WithoutProposingDefault).
             if (_agreementStatus?.TermsAcceptedAtUtc is not null && displayZone is null)
             {
                 if (!string.IsNullOrEmpty(selectedTimezone))
@@ -490,7 +461,6 @@ public partial class StoreSettings
         }
     }
 
-    /// <summary>Calendar date of acceptance in the store display zone (DD/MM/yyyy).</summary>
     private string FormatAcceptedDate(DateTimeOffset acceptedAtUtc)
     {
         var zone = displayZone ?? TimeZoneInfo.Utc;

@@ -5,17 +5,10 @@ using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Tests.Billing.Sandbox;
 
-/// <summary>
-/// In-memory subscription builders for the #976 sandbox matrix.
-/// Uses public domain transitions where they exist; sets
-/// <see cref="StoreSubscription.MpPreapprovalId"/> via reflection until
-/// Slice 3 adds BindPreapproval (documented — not a production path).
-/// </summary>
 public static class BillingSandboxFixtures
 {
     public static readonly Guid DefaultStoreId = Guid.Parse("976b0001-0000-4000-8000-000000000001");
 
-    /// <summary>Trial just started (no card).</summary>
     public static StoreSubscription Trial(
         DateTime trialStartedAtUtc,
         Guid? storeId = null,
@@ -25,10 +18,6 @@ public static class BillingSandboxFixtures
             EnsureUtc(trialStartedAtUtc),
             planId ?? SubscriptionPlan.SeedIds.B0);
 
-    /// <summary>
-    /// End-of-trial AwaitingPaymentMethod with EndOfTrialGrace
-    /// (GraceStartedAt = TrialEndsAt). Clocks: 7 / 14 / 90.
-    /// </summary>
     public static StoreSubscription EndOfTrialAwaiting(DateTime trialStartedAtUtc, Guid? storeId = null)
     {
         var sub = Trial(trialStartedAtUtc, storeId);
@@ -36,10 +25,6 @@ public static class BillingSandboxFixtures
         return sub;
     }
 
-    /// <summary>
-    /// Active + primer contrato oneroso (<see cref="StoreSubscription.CurrentPeriodStart"/>)
-    /// + linked preapproval via <see cref="StoreSubscription.LinkMpPreapproval"/> (#745 R3).
-    /// </summary>
     public static StoreSubscription ActivePaidWithPreapproval(
         DateTime trialStartedAtUtc,
         string preapprovalId,
@@ -56,10 +41,6 @@ public static class BillingSandboxFixtures
         return sub;
     }
 
-    /// <summary>
-    /// Active store with a bound sandbox preapproval id.
-    /// MpPreapprovalId set via reflection until Slice 3 BindPreapproval.
-    /// </summary>
     public static StoreSubscription ActiveWithPreapproval(
         DateTime trialStartedAtUtc,
         string preapprovalId,
@@ -73,9 +54,6 @@ public static class BillingSandboxFixtures
         return sub;
     }
 
-    /// <summary>
-    /// Active → PastDue on first decline. Paying clocks (Option B): 10 / 15 / 30 / 90.
-    /// </summary>
     public static StoreSubscription PastDueFromDecline(
         DateTime trialStartedAtUtc,
         DateTime graceStartedAtUtc,
@@ -87,16 +65,13 @@ public static class BillingSandboxFixtures
         return sub;
     }
 
-    /// <summary>Default <see cref="BillingOptions"/> with Gonzalo-approved clocks.</summary>
     public static BillingOptions ApprovedClocks() => new()
     {
         SubscriptionsEnabled = true,
-        // Trial path
         GraceDays = 7,
         SuspendDays = 14,
         RetentionDaysAfterSuspend = 90,
         TrialReminderDaysBeforeEnd = [14, 7, 1],
-        // Paying PastDue Option B
         PastDueGraceDays = 10,
         PastDueReadOnlyFromDay = 15,
         PastDueSuspendFromDay = 30,
@@ -106,10 +81,6 @@ public static class BillingSandboxFixtures
         GmvWindowDays = 90,
     };
 
-    /// <summary>
-    /// Advance an end-of-trial or PastDue subscription through gap clocks
-    /// using the approved day thresholds (domain only — no hosted job).
-    /// </summary>
     public static IReadOnlyList<StoreSubscriptionEvent> DriveGapClocks(
         StoreSubscription sub,
         DateTime nowUtc,
@@ -119,7 +90,6 @@ public static class BillingSandboxFixtures
         EnsureUtc(nowUtc);
         var events = new List<StoreSubscriptionEvent>();
 
-        // Trial path: Awaiting(EndOfTrialGrace) → ReadOnly at +GraceDays (7).
         if (sub.Status == SubscriptionStatus.AwaitingPaymentMethod
             && sub.AccessMode == SubscriptionAccessMode.EndOfTrialGrace
             && sub.GraceStartedAt is { } trialGrace
@@ -128,7 +98,6 @@ public static class BillingSandboxFixtures
             events.Add(sub.EnterReadOnly(nowUtc));
         }
 
-        // Paying PastDue: → ReadOnly at +PastDueReadOnlyFromDay (15).
         if (sub.Status == SubscriptionStatus.PastDue
             && sub.GraceStartedAt is { } pastDueGrace
             && nowUtc >= pastDueGrace.AddDays(options.PastDueReadOnlyFromDay))
@@ -136,7 +105,6 @@ public static class BillingSandboxFixtures
             events.Add(sub.EnterReadOnly(nowUtc));
         }
 
-        // ReadOnly → Suspended (trial +14 from GraceStartedAt; PastDue +30).
         if (sub.Status == SubscriptionStatus.ReadOnly && sub.GraceStartedAt is { } graceForSuspend)
         {
             var suspendDay = sub.GraceKind == SubscriptionGraceKind.PastDue
@@ -146,7 +114,6 @@ public static class BillingSandboxFixtures
                 events.Add(sub.EnterSuspended(nowUtc));
         }
 
-        // Suspended → Cancelled/retention after retention days from SuspendedSince.
         if (sub.Status == SubscriptionStatus.Suspended && sub.SuspendedSince is { } suspendedSince)
         {
             var retentionDays = sub.GraceKind == SubscriptionGraceKind.PastDue

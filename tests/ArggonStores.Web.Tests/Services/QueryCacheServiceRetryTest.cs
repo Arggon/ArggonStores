@@ -5,18 +5,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-// task-issue-8: QueryCacheService.ExecuteWithRetryAsync must not retry
-// deterministic 4xx (400/401/403/404/429) — the first failure surfaces
-// QueryResult{IsError, StatusCode} immediately — while 5xx and network errors
-// keep the full retry budget. StatusCode must reflect the LAST failed attempt:
-// reset to null when a failed attempt is not an ApiException.
 public class QueryCacheServiceRetryTest
 {
     private static QueryCacheService CreateService() =>
         new(new MemoryCache(new MemoryCacheOptions()), NullLogger<QueryCacheService>.Instance);
 
-    // Sub-second retry delay so 5xx/network tests exercise the full retry budget
-    // without 1s/2s real backoff.
     private static readonly QueryOptions FastRetry = new()
     {
         RetryCount = 2,
@@ -65,7 +58,7 @@ public class QueryCacheServiceRetryTest
 
         Assert.True(result.IsError);
         Assert.Equal(500, result.StatusCode);
-        Assert.Equal(3, calls); // initial attempt + 2 retries
+        Assert.Equal(3, calls);
     }
 
     [Fact]
@@ -84,7 +77,7 @@ public class QueryCacheServiceRetryTest
             FastRetry);
 
         Assert.True(result.IsError);
-        Assert.Equal(3, calls); // initial attempt + 2 retries
+        Assert.Equal(3, calls);
     }
 
     [Fact]
@@ -111,9 +104,6 @@ public class QueryCacheServiceRetryTest
         Assert.Equal(2, calls);
     }
 
-    // Mixed failures: an early ApiException(500) followed by a non-HTTP failure.
-    // StatusCode must reflect the LAST attempt (null), not persist the stale 500.
-    // (A deterministic 4xx short-circuits, so a retriable 5xx exercises the reset.)
     [Fact]
     public async Task MixedFailures_HttpThenNonHttp_StatusCodeResetsToNull()
     {
@@ -135,10 +125,9 @@ public class QueryCacheServiceRetryTest
 
         Assert.True(result.IsError);
         Assert.Null(result.StatusCode);
-        Assert.Equal(3, calls); // full retry budget (the 500 and network errors retry)
+        Assert.Equal(3, calls);
     }
 
-    // Non-HTTP failure first, HTTP failure last: the status of the last attempt wins.
     [Fact]
     public async Task MixedFailures_NonHttpThenHttp_StatusCodeIsLastAttempt()
     {
@@ -163,7 +152,6 @@ public class QueryCacheServiceRetryTest
         Assert.Equal(2, calls);
     }
 
-    // Success clears any failed-attempt state: StatusCode stays null on success.
     [Fact]
     public async Task SuccessAfterNoFailures_StatusCodeIsNull()
     {

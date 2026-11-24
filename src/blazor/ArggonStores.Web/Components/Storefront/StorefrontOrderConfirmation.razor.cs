@@ -19,11 +19,6 @@ public partial class StorefrontOrderConfirmation : ComponentBase
     private ElementReference _outcomeHeading;
     private bool _focusOutcomePending;
 
-    /// <summary>
-    /// Pagar ahora: first-time pending checkout, or Failed/Failed retry (#885).
-    /// Never while confirming after an MP return (Designer P1), cash, in-review,
-    /// or MP disabled.
-    /// </summary>
     public bool ShowsPayNow =>
         !PaymentInReview
         && !IsConfirmingPayment
@@ -33,10 +28,6 @@ public partial class StorefrontOrderConfirmation : ComponentBase
         && !IsCashOrder
         && (Store?.MercadoPagoEnabled ?? true);
 
-    /// <summary>
-    /// MP returned the shopper but the webhook has not marked Paid yet — show
-    /// processing copy and Actualizar, never Pagar ahora.
-    /// </summary>
     public bool IsConfirmingPayment =>
         ReturningFromPayment
         && !IsPaidReturn
@@ -63,9 +54,6 @@ public partial class StorefrontOrderConfirmation : ComponentBase
         && OrderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending"
         && IsCashOrder;
 
-    /// <summary>#885: a rejected or cancelled MercadoPago payment (order and payment
-    /// both Failed) can be retried with "Pagar ahora"; the server enforces the retry
-    /// window and never opens a preference for a paid order.</summary>
     private bool IsRetryableFailedPayment =>
         string.Equals(OrderConfirmation?.PaymentStatus, "Failed", StringComparison.OrdinalIgnoreCase)
         && string.Equals(OrderConfirmation?.Status, "Failed", StringComparison.OrdinalIgnoreCase);
@@ -73,8 +61,6 @@ public partial class StorefrontOrderConfirmation : ComponentBase
     private bool IsCashOrder =>
         string.Equals(OrderConfirmation?.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>#885: Mercado Pago is reviewing a payment; the retry is hidden and the
-    /// confirmation explains why.</summary>
     public bool PaymentInReview => OrderConfirmation?.PaymentInReview == true && !IsCashOrder;
 
     public bool AwaitsCoordinatedPayment =>
@@ -85,7 +71,6 @@ public partial class StorefrontOrderConfirmation : ComponentBase
         && OrderConfirmation is not null
         && OrderConfirmation.PaymentStatus?.ToLowerInvariant() == "pending";
 
-    /// <summary>status for paid/pending/confirming/in-review; alert only for hard failure.</summary>
     public string OutcomeRole => IsFailedReturn ? "alert" : "status";
 
     protected override void OnParametersSet()
@@ -110,7 +95,6 @@ public partial class StorefrontOrderConfirmation : ComponentBase
         }
         catch (Exception)
         {
-            // bUnit / element-not-ready: leave focus where it was.
         }
     }
 }

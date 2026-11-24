@@ -42,10 +42,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         }
         catch (PaymentAfterCancellationException ex)
         {
-            // Paid after cancel/expiry (#746, #759): the order stays Cancelled with no sale
-            // and no stock change. The payment is kept as its own PaymentTransaction row and
-            // the ORDER carries the RefundRequired attention flag, so the event itself was
-            // handled: it is Processed, not dead-lettered.
             _logger.LogWarning(
                 "MercadoPago payment {ProviderReference} was approved after order {OrderId} was cancelled or expired; the order stays cancelled and is flagged {AttentionReason}.",
                 webhookEvent.ProviderReference,
@@ -57,8 +53,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         }
         catch (DuplicateProviderPaymentException ex)
         {
-            // #759: the payment id is already recorded on another payment row (global
-            // unique index). Terminal and logged; never a duplicate row.
             var error = $"Rejected: {ex.Message}";
             _logger.LogWarning(
                 "Rejected MercadoPago payment {ProviderReference}: it is already recorded on another payment transaction.",
@@ -113,7 +107,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             return WebhookEventProcessingResult.PermanentFailure(reason);
         }
 
-        // #845: the requeue cap resets only on a new MP-side payment state.
         webhookEvent.RecordProviderState(ProviderStateFingerprint(payment));
 
         _logger.LogInformation(
@@ -131,9 +124,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             return WebhookEventProcessingResult.PermanentFailure(reason);
         }
 
-        // Store-level checks first (id, receiving account, currency): they need only the
-        // MP payment truth and this store's credentials, so a payment that is not this
-        // store's never causes an order lookup at all.
         var storeFailure = await _paymentVerifier.VerifyAgainstStoreAsync(
             storeId, payment, webhookEvent.ProviderReference, cancellationToken);
         if (storeFailure is not null)
@@ -150,16 +140,12 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             return WebhookEventProcessingResult.PermanentFailure(reason);
         }
 
-        // Security #723: the payment truth must belong to THIS store and THIS order.
-        // Any mismatch is a permanent, logged rejection; the order is never touched.
         var verificationFailure = _paymentVerifier.VerifyAgainstOrder(storeId, payment, order);
         if (verificationFailure is not null)
         {
             return await RejectAsync(webhookEvent, orderId, storeId, verificationFailure, cancellationToken);
         }
 
-        // #749: refunds, chargebacks, mediations and partial refunds of a paid order are
-        // handled (not dead-lettered): OrderService decides under the order row lock.
         if (_paymentVerifier.ClassifyReversal(payment, order) is { } reversal)
         {
             _logger.LogInformation(
@@ -176,10 +162,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             return WebhookEventProcessingResult.Processed;
         }
 
-        // An approval for an order that is already paid is no longer short-circuited here
-        // (#759): OrderService decides under the order row lock. The same payment id is an
-        // idempotent no-op (no second sale, stock deduction or row); a different payment id
-        // is kept as its own row and flags the order DoubleCharge.
         _logger.LogInformation(
             "Updating order {OrderId} to payment status {DomainStatus} for {ProviderReference}.",
             orderId,
@@ -217,7 +199,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
 
 
 
-    // Money rounding shared with reconcile via IMercadoPagoPaymentVerifier (#748).
     internal static decimal RoundMoney(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
     private async Task MarkFailedPermanentlyAsync(WebhookEvent webhookEvent, string reason, CancellationToken cancellationToken)
@@ -231,8 +212,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         await SaveOutcomeAsync(webhookEvent, cancellationToken);
     }
 
-    // Classification is type-based only (spec-result-error-handling-092): never
-    // inspect ex.Message, since rewording or localizing copy must not change behavior.
     private static bool IsTransient(Exception ex)
     {
         return ex is HttpRequestException
@@ -241,19 +220,11 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             or DbUpdateException
             or System.Data.Common.DbException
             or InsufficientStockException
-            // Security P2-a (#746): a lost race on the order row is retryable (bounded by
-            // the dispatcher's retry budget), never a permanent drop of a real approval.
             or OrderConcurrencyException
-            // #748b: MP 429 from GetPaymentAsync must retry like other transient transport faults.
             or MercadoPagoRateLimitedException
-            // #1086 / #973 S3a Reviewer: platform MP 5xx must retry like other upstream faults.
             or MercadoPagoServerException;
     }
 
-    /// <summary>
-    /// Security P3-3: a false result means the lease was lost (another worker reclaimed
-    /// the event) and this worker's outcome was discarded; make that visible.
-    /// </summary>
     private static string ProviderStateFingerprint(MercadoPagoPaymentDetails payment)
     {
         var fingerprint = string.Join(

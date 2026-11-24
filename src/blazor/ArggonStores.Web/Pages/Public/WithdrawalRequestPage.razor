@@ -124,9 +124,6 @@ else
                     }
                     <p class="mt-2 text-xs">El reembolso lo ejecuta la tienda en su cuenta de Mercado Pago; la plataforma registra el estado.</p>
 
-                    @* Escalation (design §3 step 8): when the merchant response deadline passed and
-                       the request is still open, show the Merchant's legal identification and the
-                       consumer-authority path. The platform never refunds with its own funds. *@
                     @if (status.IsOverdue)
                     {
                         <div data-testid="withdrawal-escalation" class="mt-4 rounded-2xl border border-error/40 bg-error/5 px-4 py-3">

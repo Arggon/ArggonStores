@@ -49,19 +49,13 @@ public class Sale
         PaymentMethod = paymentMethod ?? PaymentMethod.Cash;
     }
 
-    /// <summary>Unique filtered index on <see cref="OrderId"/>: one sale per e-commerce order.</summary>
     public const string OrderIdUniqueIndexName = "IX_Sales_OrderId";
 
-    /// <summary>Unique index on <see cref="ExternalId"/> (order sales use the order id).</summary>
     public const string ExternalIdUniqueIndexName = "IX_Sales_ExternalId";
 
     public Guid Id { get; private set; }
     public Guid? StoreId { get; private set; }
 
-    /// <summary>
-    /// The e-commerce order this sale was converted from, or null for POS sales.
-    /// Unique, so a paid order can never produce two sales (Security P2-1, #746).
-    /// </summary>
     public Guid? OrderId { get; private set; }
     public Guid ExternalId { get; private set; }
     public string ReceiptNumber { get; private set; } = string.Empty;
@@ -76,11 +70,6 @@ public class Sale
     public DateTime CreatedAt { get; private set; }
     public string? Source { get; private set; }
     public PaymentMethod PaymentMethod { get; private set; }
-    /// <summary>
-    /// Customer from the store's Clientes list, or null for "Consumidor Final"
-    /// (anonymous counter sale). Name/document are snapshotted at sale time so the
-    /// receipt and history stay stable if the customer is later edited or deleted.
-    /// </summary>
     public Guid? CustomerId { get; private set; }
     public string? CustomerName { get; private set; }
     public string? CustomerDocument { get; private set; }

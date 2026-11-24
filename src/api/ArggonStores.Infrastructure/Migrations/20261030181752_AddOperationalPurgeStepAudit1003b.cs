@@ -5,12 +5,6 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1003b: OperationalPurgeStepAudits + Data hardening lows (search_path on
-    /// append-only guard; REVOKE TRUNCATE/REFERENCES/TRIGGER on FiscalArchive*;
-    /// BEFORE TRUNCATE statement triggers on append-only tables).
-    /// Expand-only, reversible Down, lock_timeout 5s.
-    /// </summary>
     public partial class AddOperationalPurgeStepAudit1003b : Migration
     {
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -53,7 +47,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 table: "OperationalPurgeStepAudits",
                 columns: new[] { "StoreId", "At" });
 
-            // Append-only: same pattern as StoreLegalHoldEvents.
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public."OperationalPurgeStepAudits_guard"()
@@ -87,7 +80,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 FOR EACH STATEMENT EXECUTE FUNCTION public."OperationalPurgeStepAudits_guard"();
                 """);
 
-            // Data low: SET search_path on existing legal-hold guard function.
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public."StoreLegalHoldEvents_guard"()
@@ -117,7 +109,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
 
 
-            // Data low: BEFORE TRUNCATE statement triggers on FiscalArchive* (append-only).
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public."FiscalArchive_no_truncate_guard"()
@@ -149,7 +140,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 FOR EACH STATEMENT EXECUTE FUNCTION public."FiscalArchive_no_truncate_guard"();
                 """);
 
-            // Data low: defensive REVOKE TRUNCATE/REFERENCES/TRIGGER on FiscalArchive* + audit.
             migrationBuilder.Sql(
                 """
                 DO $$
@@ -180,7 +170,6 @@ namespace ArggonStores.Infrastructure.Migrations
             migrationBuilder.Sql("""DROP TRIGGER IF EXISTS "trg_OperationalPurgeStepAudits_append_only" ON "OperationalPurgeStepAudits";""");
             migrationBuilder.Sql("""DROP FUNCTION IF EXISTS public."OperationalPurgeStepAudits_guard"();""");
 
-            // Restore prior legal-hold guard body without SET search_path (1003a shape).
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public."StoreLegalHoldEvents_guard"()

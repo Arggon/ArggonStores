@@ -10,7 +10,7 @@ public class StubPlatformInvoicePdfRendererTests
     public async Task RenderAsync_RealLengthQrUrl_KeepsCaeAndQr()
     {
         var renderer = new StubPlatformInvoicePdfRenderer();
-        // Real RG 4892 URL length (~350-450 chars): base host + base64 of the v1 JSON payload.
+
         var built = PlatformArcaQrPayloadBuilder.Build(new PlatformArcaQrPayload(
             Fecha: new DateOnly(2026, 11, 9),
             IssuerCuit: "20111111112",

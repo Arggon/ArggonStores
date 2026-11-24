@@ -8,23 +8,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Infrastructure.MercadoPago;
 
-/// <summary>
-/// PostgreSQL-backed <see cref="IMercadoPagoOAuthStateStore"/>: works across API
-/// replicas, and single use of both the ticket and the state is enforced with one
-/// conditional UPDATE each (no read-then-write race).
-/// <para>
-/// ADR-0008 / #1006 §1.3: this table is an explicit tenant-filter exempt. Callers that
-/// purge or consume across stores must <c>RunAsPlatform</c> on the ambient
-/// <c>ITenantContext</c> before querying (background refresh service already does).
-/// Store-scoped issue/start paths rely on the JWT-set store tenant.
-/// </para>
-/// </summary>
 public sealed class MercadoPagoOAuthStateStore : IMercadoPagoOAuthStateStore
 {
     private const int TokenBytes = 32;
     private const int MaxTokenLength = 128;
 
-    /// <summary>Consumed or expired rows are kept this long (for incident forensics and the issue rate limit), then purged.</summary>
     internal static readonly TimeSpan Retention = TimeSpan.FromDays(1);
 
     private readonly PosDbContext _dbContext;
@@ -42,8 +30,6 @@ public sealed class MercadoPagoOAuthStateStore : IMercadoPagoOAuthStateStore
 
         await PurgeExpiredAsync(cancellationToken);
 
-        // Rate limit per Manager and store (Security P3). Counted in the database, so it
-        // holds across replicas; rows are retained for a day, revoked ones included.
         var windowStart = now - IMercadoPagoOAuthStateStore.IssueWindow;
         var recent = await _dbContext.MercadoPagoOAuthStates
             .CountAsync(s => s.StoreId == storeId && s.UserId == userId && s.CreatedAt > windowStart, cancellationToken);
@@ -52,8 +38,6 @@ public sealed class MercadoPagoOAuthStateStore : IMercadoPagoOAuthStateStore
             return null;
         }
 
-        // One flow in flight per Manager and store: revoke (burn, not delete, so the rate
-        // limit still counts them) earlier unconsumed tickets and states.
         await _dbContext.MercadoPagoOAuthStates
             .Where(s => s.StoreId == storeId && s.UserId == userId && s.ConsumedAt == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.ConsumedAt, now), cancellationToken);
@@ -88,8 +72,6 @@ public sealed class MercadoPagoOAuthStateStore : IMercadoPagoOAuthStateStore
         var nonceHash = Hash(nonce);
         var stateExpiresAt = now.Add(IMercadoPagoOAuthStateStore.Lifetime);
 
-        // Redeem the ticket in one conditional UPDATE: single use, unexpired, and only for
-        // the store it was issued for.
         var redeemed = await _dbContext.MercadoPagoOAuthStates
             .Where(s => s.TicketHash == ticketHash
                 && s.StoreId == storeId
@@ -129,9 +111,6 @@ public sealed class MercadoPagoOAuthStateStore : IMercadoPagoOAuthStateStore
         var hash = Hash(state.Trim());
         var now = _timeProvider.GetUtcNow().UtcDateTime;
 
-        // Burn the state first, in one conditional UPDATE (single use, no TOCTOU). It is
-        // burned even when the browser nonce turns out to be missing or wrong, so a state
-        // delivered to another browser can never be retried.
         var consumed = await _dbContext.MercadoPagoOAuthStates
             .Where(s => s.StateHash == hash && s.ConsumedAt == null && s.ExpiresAt > now)
             .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.ConsumedAt, now), cancellationToken);
@@ -144,7 +123,6 @@ public sealed class MercadoPagoOAuthStateStore : IMercadoPagoOAuthStateStore
             .AsNoTracking()
             .SingleAsync(s => s.StateHash == hash, cancellationToken);
 
-        // No fallback: a missing or mismatched browser nonce is a rejection.
         var browserNonce = browserNonceForStore(row.StoreId);
         if (string.IsNullOrEmpty(browserNonce)
             || browserNonce.Length > MaxTokenLength

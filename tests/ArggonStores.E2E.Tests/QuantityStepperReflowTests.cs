@@ -2,10 +2,6 @@ using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
 
-// Regression coverage for #715: at 200% text the storefront cart line's
-// QuantityStepper painted its unit label ("und") over the + button. The label must
-// sit clear of both buttons, which must keep 44px touch targets. 200% text is
-// simulated by doubling the root font size, as in the other reflow tests.
 [Trait("Category", "E2E")]
 public sealed class QuantityStepperReflowTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
@@ -26,7 +22,6 @@ public sealed class QuantityStepperReflowTests(E2EAppHostFixture fixture) : Play
         await Expect(input).ToBeVisibleAsync(new() { Timeout = timeout });
 
         await Page.AddStyleTagAsync(new() { Content = "html{font-size:200% !important}" });
-        // Wait for layout and any running animations (drawer slide, input spring) to settle before measuring.
         await Page.EvaluateAsync("async () => { await Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }");
 
         var m = await input.EvaluateAsync<double[]>(
@@ -42,8 +37,6 @@ public sealed class QuantityStepperReflowTests(E2EAppHostFixture fixture) : Play
         Assert.True(m[2] >= 44, $"A stepper button shrank to {m[2]}px, below the 44px touch target.");
     }
 
-    // #920: at 360px with 200% text the value was clipped inside the input. The
-    // input's scrollWidth must fit its clientWidth for a 3-digit quantity.
     [Fact]
     public async Task CartLineStepper_At360With200PercentText_ValueIsNotClipped()
     {
@@ -63,8 +56,6 @@ public sealed class QuantityStepperReflowTests(E2EAppHostFixture fixture) : Play
         await Page.AddStyleTagAsync(new() { Content = "html{font-size:200% !important}" });
         await Page.EvaluateAsync("async () => { await Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }");
 
-        // Measure a 3-digit value without committing it (no change/blur), so the
-        // cart quantity is untouched.
         var m = await input.EvaluateAsync<double[]>(
             "i => { i.value = '999'; const st = i.parentElement.parentElement; const [minus, plus] = st.querySelectorAll(':scope > button');" +
             " const pr = plus.getBoundingClientRect(), mr = minus.getBoundingClientRect(), sr = st.getBoundingClientRect();" +
@@ -75,10 +66,6 @@ public sealed class QuantityStepperReflowTests(E2EAppHostFixture fixture) : Play
         Assert.True(m[3] == 0, "The + button spills out of the stepper at 360px with 200% text.");
     }
 
-    // #920 / review L3: "12.345" in the storefront weight modal is the widest value
-    // #920 reported. At 360px with 200% text it must fit inside the input (the
-    // min-w-[calc(6ch+1rem)] floor covers the px-2 padding). Seeded "Bananas" is a
-    // weight product, so its add button opens StorefrontWeightModal.
     [Fact]
     public async Task WeightModalStepper_At360With200PercentText_WidestWeightIsNotClipped()
     {
@@ -101,7 +88,6 @@ public sealed class QuantityStepperReflowTests(E2EAppHostFixture fixture) : Play
         await Page.AddStyleTagAsync(new() { Content = "html{font-size:200% !important}" });
         await Page.EvaluateAsync("async () => { await Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }");
 
-        // Set the value without committing it (no change/blur) and measure.
         var m = await input.EvaluateAsync<double[]>(
             "i => { i.value = '12.345'; const st = i.parentElement.parentElement; const [minus, plus] = st.querySelectorAll(':scope > button');" +
             " const pr = plus.getBoundingClientRect(), mr = minus.getBoundingClientRect(), sr = st.getBoundingClientRect();" +
@@ -112,10 +98,6 @@ public sealed class QuantityStepperReflowTests(E2EAppHostFixture fixture) : Play
         Assert.True(m[3] == 0, "The + button spills out of the stepper at 360px with 200% text.");
     }
 
-    // #930 QA: at 100% text the stepper must keep dev's one-row layout — the value
-    // between −/+ with the unit inline in the 240px stepper (360px), and the value
-    // still between −/+ in the 182px cart-line stepper at 1366px (under the old
-    // 12rem breakpoint it moved above the buttons).
     [Theory]
     [InlineData(360, true)]
     [InlineData(1366, false)]

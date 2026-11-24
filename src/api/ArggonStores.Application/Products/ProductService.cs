@@ -203,19 +203,14 @@ public class ProductService : IProductService
 
     public async Task<ProductDetailDto> CreateAsync(CreateProductRequest request, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
-        // #854: the shared catalog rules (lengths, defined unit, tax 0-1) before anything else.
         ThrowIfInvalid(request.Name, request.Description, request.Barcode, request.UnitType, request.TaxRate);
 
         if (request.Price <= 0)
             throw new DomainValidationException("Price must be greater than zero.");
 
-        // Issue #729: a product created without a store would be Platform-owned and
-        // uneditable by anyone, so a store is required.
         if (storeId is null)
             throw new DomainValidationException("A store is required to create a product.");
 
-        // Decode and validate the ordered image set before persisting anything: a rejected
-        // upload must never leave a product (or its images) behind.
         var images = ProductImageValidator.ValidateCreateImages(request.Images);
 
         var categoryExists = await _categoryRepository.ExistsAsync(request.CategoryId, cancellationToken);
@@ -294,22 +289,15 @@ public class ProductService : IProductService
         if (product is null)
             return null;
 
-        // Issue #729: only the owning store may edit the catalog row, and only while
-        // it is still linked to it. An existing row the caller may not manage is a 403.
-        // An existing product with no caller store is a 403 too; only a missing id is a 404.
         if (storeId is null)
             throw new CatalogOwnershipException(nameof(Product), id);
         await EnsureCanManageAsync(product, storeId.Value, cancellationToken);
 
-        // #854: the shared catalog rules (lengths, defined unit, tax 0-1) before anything else.
         ThrowIfInvalid(request.Name, request.Description, request.Barcode, request.UnitType, request.TaxRate);
 
         if (request.Price <= 0)
             throw new DomainValidationException("Price must be greater than zero.");
 
-        // Ordered image set: null leaves the images untouched, an empty list clears them,
-        // a non-empty list replaces them in carousel order. Decode/validate the whole plan
-        // before mutating the aggregate so a rejected image persists nothing.
         var imageUpdate = request.Images is null
             ? null
             : await PrepareImageUpdateAsync(id, request.Images, cancellationToken);
@@ -378,12 +366,6 @@ public class ProductService : IProductService
         return await GetByIdAsync(id, storeId, cancellationToken);
     }
 
-    /// <summary>
-    /// Deny by default (issue #729): the caller's store must own the product
-    /// (<see cref="OwnerType.Store"/>) and still be actively linked to it (inactive links do not count, matching the backfill). Platform-owned rows,
-    /// other stores' rows and unknown owner types throw <see cref="CatalogOwnershipException"/> (403).
-    /// Platform-owned catalog edits: see IPlatformCatalogService (#1093 S4).
-    /// </summary>
     private async Task EnsureCanManageAsync(Product product, Guid storeId, CancellationToken cancellationToken)
     {
         if (!product.IsOwnedBy(storeId)
@@ -496,10 +478,6 @@ public class ProductService : IProductService
         }).ToList();
     }
 
-    /// <summary>
-    /// Batch-loads the image references of the given products (no bytes) and groups them by
-    /// product id, so list read paths map their images with a single query.
-    /// </summary>
     private async Task<Dictionary<Guid, IReadOnlyList<ProductImageDto>>> GetImagesByProductAsync(
         List<Guid> productIds,
         CancellationToken cancellationToken)
@@ -511,11 +489,6 @@ public class ProductService : IProductService
         return ProductImageMapper.GroupByProduct(images);
     }
 
-    /// <summary>
-    /// Validates the ordered image set of an update request and loads the tracked images it
-    /// will replace. Nothing is mutated here: a rejected request (too many images, bad
-    /// upload, duplicate/foreign id) throws before the product aggregate is touched.
-    /// </summary>
     private async Task<PreparedImageUpdate> PrepareImageUpdateAsync(
         Guid productId,
         List<ProductImageInputDto> requestedImages,
@@ -534,11 +507,6 @@ public class ProductService : IProductService
         return new PreparedImageUpdate(existing, entries);
     }
 
-    /// <summary>
-    /// Applies a validated ordered image set: images missing from the request are deleted,
-    /// kept images are reordered by list position and new uploads are inserted, so the first
-    /// entry becomes the primary image.
-    /// </summary>
     private async Task ApplyImageUpdateAsync(Guid productId, PreparedImageUpdate update, DateTime now, CancellationToken cancellationToken)
     {
         if (update.Entries.Count == 0)
@@ -576,13 +544,8 @@ public class ProductService : IProductService
         }
     }
 
-    /// <summary>Tracked images of a product plus the validated ordered entries that replace them.</summary>
     private sealed record PreparedImageUpdate(List<ProductImage> Existing, List<PlannedProductImageEntry> Entries);
 
-    /// <summary>
-    /// #854: runs the shared <see cref="ProductValidator"/>; the first failing rule becomes a
-    /// 400 (DomainValidationException) with its message.
-    /// </summary>
     private static void ThrowIfInvalid(string? name, string? description, string? barcode, string? unitType, decimal taxRate)
     {
         var errors = ProductValidator.Validate(name, description, barcode, unitType, taxRate);

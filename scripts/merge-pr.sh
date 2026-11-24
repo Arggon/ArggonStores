@@ -1,34 +1,34 @@
 #!/usr/bin/env bash
-# Merge gate for ArggonStores.
-#
-# Why this exists (bug-css-bundle-gate-not-enforced-at-merge): this repository is
-# private and its plan cannot enable branch protection or rulesets —
-#
-#   gh api repos/Arggon/ArggonStores/branches/dev/protection
-#   -> 403 "Upgrade to GitHub Pro or make this repository public to enable this feature."
-#
-# so GitHub has no way to refuse a merge. PR #514 merged with the `css-bundle`
-# drift gate red (merge commit 80623f4c) and PR #515 did the same (456d53b1);
-# the stale Tailwind bundle reached `dev` both times. This script is the gate
-# that replaces the missing server-side one: it refuses to merge while any
-# check on the PR head is failing, cancelled or still pending, it refuses a
-# Blazor-web change whose css-bundle run never happened, it refuses a change
-# to this very script unless a green merge-pr-harness run covers the head
-# (the gate must not merge the PR that broke it), and it fails CLOSED
-# (exit 3) when the check rollup cannot be read at all — an API blip must
-# never be read as "no checks". It merges with `--match-head-commit` so the
-# head cannot move between the check run and the merge.
-#
-# It is a rule made mechanical, not a guarantee: a reviewer who runs plain
-# `gh pr merge` (or the web Merge button) bypasses it. See
-# ArggonManager/docs/runbooks/merge-pr.md for the full procedure.
-#
-# Usage:
-#   scripts/merge-pr.sh [--check-only] [--method merge|squash|rebase]
-#                       [--delete-branch] [--repo OWNER/NAME] <pr>
-#
-# Exit codes: 0 gate passed (merged, or checked under --check-only),
-#             2 blocked by the gate, 3 usage/environment error.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 set -euo pipefail
 
@@ -37,8 +37,8 @@ readonly WEB_PATH_PREFIX="src/blazor/ArggonStores.Web/"
 readonly HARNESS_CHECK="merge-pr-harness"
 readonly MERGE_PR_SCRIPT="scripts/merge-pr.sh"
 
-# Print the header comment (everything up to the first non-comment line), so
-# --help cannot drift out of sync with the block above.
+
+
 usage() {
   awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
 }
@@ -101,24 +101,24 @@ command -v gh >/dev/null 2>&1 || fail_env "'gh' not found in PATH"
 command -v jq >/dev/null 2>&1 || fail_env "'jq' not found in PATH (used to read the check rollup)"
 gh auth status >/dev/null 2>&1 || fail_env "gh is not authenticated (gh auth login)"
 
-# One `gh pr view` for the PR state, its head, and the file list; the check
-# verdicts come from `gh pr checks --json`, which normalizes each check to a
-# bucket (pass/fail/pending/skipping/cancel).
+
+
+
 pr_json="$(gh pr view "$pr" --json number,title,url,state,isDraft,baseRefName,headRefName,headRefOid,files ${repo:+--repo "$repo"})" \
   || fail_env "cannot read PR '$pr'"
 
-# `gh pr checks` normalizes each check to a bucket (pass/fail/pending/skipping/
-# cancel) and that JSON is the source of truth for the verdicts.
-#
-# Reading it fails CLOSED. `gh pr checks` exits 1 for three different things —
-# "no checks reported on the '<branch>' branch" (legitimate: nothing ever ran),
-# and real read failures (HTTP 401/5xx, network) — so the message on stderr is
-# what tells them apart. Anything else exits 3 (environment error) instead of
-# degrading to "no checks": a transient API blip must never be read as an all-clear
-# (that is how #514 and #515 shipped a stale bundle).
+
+
+
+
+
+
+
+
+
 checks_stdout="$(mktemp)"
 checks_stderr="$(mktemp)"
-# shellcheck disable=SC2064  # expand paths now, not at trap time
+
 trap 'rm -f "$checks_stdout" "$checks_stderr"' EXIT
 
 checks_exit=0
@@ -128,7 +128,7 @@ checks_json="$(cat "$checks_stdout")"
 
 if [ "$checks_exit" -ne 0 ]; then
   if grep -q 'no checks reported' "$checks_stderr"; then
-    # No workflow has ever run for this branch: an empty rollup, not an error.
+
     checks_json='[]'
   else
     fail_env "could not read the check rollup of PR '${pr}' (gh pr checks exited ${checks_exit}) —
@@ -151,7 +151,7 @@ url="$(echo "$pr_json" | jq -r '.url')"
 touches_web="$(echo "$pr_json" | jq -r --arg p "$WEB_PATH_PREFIX" \
   '[.files[].path | select(startswith($p))] | length > 0')"
 
-# Exact-path match on purpose: the gate is this one file, not its directory.
+
 touches_merge_gate="$(echo "$pr_json" | jq -r --arg p "$MERGE_PR_SCRIPT" \
   '[.files[].path | select(. == $p)] | length > 0')"
 
@@ -171,12 +171,12 @@ if [ "$is_draft" = "true" ]; then
   blocked "PR #${number} is still a draft."
 fi
 
-# Check table, then the verdict per bucket.
+
 echo
 if [ "$(echo "$checks_json" | jq 'length')" -eq 0 ]; then
-  # Accepted risk, stated out loud: no workflow covers this branch at all, so the
-  # merge is unverified. The alternative — treating "no checks" as a red check —
-  # would deadlock PRs that touch nothing gated; the runbook records the trade-off.
+
+
+
   echo "checks: NONE reported for this PR — merging with no CI verification."
   echo "  No workflow covers this branch (ArggonManager/docs/runbooks/merge-pr.md,"
   echo "  'Known limits'). Verified by hand that the diff needs no gate."
@@ -186,19 +186,19 @@ else
 fi
 echo
 
-# A gated check is found by job name. GitHub Actions reports the bare job name
-# (`css-bundle`); the Azure Pipelines GitHub App (task-ci-trim-free-tier, see
-# ArggonManager/docs/runbooks/azure-pipelines.md) reports check runs as
-# `<pipeline> (<job>)` or `<pipeline> (<stage> <job>)`, e.g.
-# `ArggonStores (css-bundle)`. All three forms match; the first hit wins.
+
+
+
+
+
 check_bucket() {
   echo "$checks_json" | jq -r --arg n "$1" \
     '[.[] | select(.name == $n or (.name | endswith("(" + $n + ")")) or (.name | endswith(" " + $n + ")")))][0].bucket // empty'
 }
 
 not_passing="$(echo "$checks_json" | jq -r '[.[] | select(.bucket != "pass")] | .[] | "\(.bucket) \(.name)"')"
-# `skipping` is a job's own condition (e.g. a deploy job that never runs on a pull
-# request), not a failure: it is reported separately instead of blocking.
+
+
 failing="$(echo "$not_passing" | grep -vE '^(pending|skipping) ' || true)"
 pending="$(echo "$not_passing" | grep '^pending ' || true)"
 skipped="$(echo "$not_passing" | grep '^skipping ' || true)"
@@ -214,18 +214,18 @@ $(printf '  %s\n' "$failing")
 A red check is never merged (PR #514 shipped a stale Tailwind bundle this way)."
 fi
 if [ -n "$skipped" ]; then
-  # Conditional jobs (e.g. a master-only deploy job) report SKIPPED on pull_request and are
-  # not failures; they are listed so a skip is never mistaken for a pass.
+
+
   echo "note: skipped by their own job conditions (not failures):"
   printf '  %s\n' "$skipped"
   echo
 fi
 
-# The drift gate is path-filtered to the Blazor web project, which holds every
-# input the bundle is built from (Styles/app.css, the .razor/.html markup and
-# package-lock.json — verified: no tracked .razor/.html outside that directory).
-# So a web change must always carry a css-bundle run: if it does not, the gate
-# never ran and nothing else would catch a stale bundle.
+
+
+
+
+
 css_bucket="$(check_bucket "$CSS_BUNDLE_CHECK")"
 if [ "$touches_web" = "true" ]; then
   if [ -z "$css_bucket" ]; then
@@ -243,13 +243,13 @@ elif [ -z "$css_bucket" ]; then
   echo "drift gate: no web files changed, so '${CSS_BUNDLE_CHECK}' is path-filtered out (expected)."
 fi
 
-# The gate must not merge the PR that broke it. Any change to
-# scripts/merge-pr.sh has to ride with a green `merge-pr-harness` run on the
-# same head — the gate's behaviour suite (scripts/tests/merge-pr.test.sh),
-# re-run in CI by the merge-pr-harness job of azure-pipelines.yml. Presence is required,
-# not just greenness: the workflow is path-filtered, so a missing check on a
-# gate change means the harness never ran and nothing else would catch a
-# broken gate — not even this same merge.
+
+
+
+
+
+
+
 harness_bucket="$(check_bucket "$HARNESS_CHECK")"
 if [ "$touches_merge_gate" = "true" ]; then
   if [ -z "$harness_bucket" ]; then

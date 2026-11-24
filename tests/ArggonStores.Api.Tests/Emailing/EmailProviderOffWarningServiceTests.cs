@@ -57,8 +57,6 @@ public class EmailProviderOffWarningServiceTests
     [Fact]
     public async Task StartAsync_LogInProduction_DoesNotWarn()
     {
-        // Log is fail-closed by EmailProviderEnvironmentValidator; the warning service
-        // only cares about Off and must not treat Log as warn-only.
         var logger = new ListLogger<EmailProviderOffWarningService>();
         var svc = new EmailProviderOffWarningService(
             Options.Create(new EmailOptions

@@ -2,11 +2,6 @@ using ArggonStores.Web.Services;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// Pure announcement logic for the StorefrontCartAside live region (OpenSpec
-/// structured-error-codes-cart-stock-rejections, task 4.2). No DOM required:
-/// the helper diffs cart state transitions without rendering anything.
-/// </summary>
 public class CartLiveRegionAnnouncerTest
 {
     private static CartLineError InsufficientStock(decimal? serverQuantity = null) =>
@@ -26,8 +21,6 @@ public class CartLiveRegionAnnouncerTest
 
         Assert.Equal(InsufficientStock().DisplayMessage, alert);
         Assert.Equal(ProductId, alertProductId);
-        // A rejection is the assertive channel's event: the polite channel must not
-        // state the opposite of what the server just refused.
         Assert.Equal(string.Empty, status);
     }
 
@@ -64,7 +57,6 @@ public class CartLiveRegionAnnouncerTest
 
         Assert.Equal(CartLiveRegionAnnouncer.QuantityUpdatedMessage, status);
         Assert.Equal(string.Empty, alert);
-        // No error to keep on screen: the caller must clear its announced line.
         Assert.Null(alertProductId);
     }
 
@@ -80,9 +72,6 @@ public class CartLiveRegionAnnouncerTest
         Assert.Equal(string.Empty, status);
     }
 
-    // A rejection landing in the same transition as a cart-size change: both
-    // channels are used, and neither contradicts the other — the count message is
-    // about the cart size, the alert about the refused line.
     [Fact]
     public void CountIncreaseWithNewError_AnnouncesBothChannels()
     {

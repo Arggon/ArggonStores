@@ -7,11 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Public store page (marketplace) shows the merchant legal identification
-/// (Ley 24.240 art. 4; consumer e-commerce gates) from the store's own fiscal
-/// profile — and degrades to the store name without inventing missing fields.
-/// </summary>
 public class StoreDetailLegalIdTest : BunitContext
 {
     private readonly Mock<IMarketplaceClientService> _marketplaceService = new();

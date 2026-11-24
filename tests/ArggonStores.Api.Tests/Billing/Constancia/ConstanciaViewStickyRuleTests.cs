@@ -2,10 +2,6 @@ using ArggonStores.Application.Billing;
 
 namespace ArggonStores.Tests.Billing.Constancia;
 
-/// <summary>
-/// #1207 Legal: once ConstanciaViewEnabled is on, it must never be turned off.
-/// Documented in runbook + BillingOptions; default stays false in appsettings.
-/// </summary>
 public class ConstanciaViewStickyRuleTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -32,13 +28,10 @@ public class ConstanciaViewStickyRuleTests
     }
 
     [Fact]
-    public void BillingOptions_XmlDoc_MentionsStickyRule()
+    public void BillingOptions_ExposesConstanciaViewToggle()
     {
-        var path = Path.Combine(
-            RepoRoot, "src", "api", "ArggonStores.Application", "Billing", "BillingOptions.cs");
-        var text = File.ReadAllText(path);
-        Assert.Contains("Sticky:", text, StringComparison.Ordinal);
-        Assert.Contains("never", text, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("constancia-mi-suscripcion.md", text, StringComparison.Ordinal);
+        var prop = typeof(BillingOptions).GetProperty("ConstanciaViewEnabled");
+        Assert.NotNull(prop);
+        Assert.Equal(typeof(bool), prop!.PropertyType);
     }
 }

@@ -3,11 +3,6 @@ using ArggonStores.Infrastructure.Data;
 
 namespace ArggonStores.Tests.Common;
 
-/// <summary>
-/// Reviewer L5: raw INSERT for Stores when seeding against a pre-LegalHold schema
-/// (migration tests that stop before #1003a). Prefer EF Store entity
-/// once the database is at head.
-/// </summary>
 public static class LegacyStoreSql
 {
     public static Task InsertAsync(

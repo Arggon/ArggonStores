@@ -3,12 +3,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Auth.PlatformAdmin;
 
-/// <summary>
-/// #1093 S4 / F15 — lockout on repeated 401 against the admin audience (per remote IP).
-/// Runs after authentication so status codes reflect real auth outcomes.
-/// Security P2-3 — a validated PlatformAdmin token is never blocked by IP lockout;
-/// only real authentication failures increment the counter.
-/// </summary>
 public sealed class PlatformAdminAuthLockoutMiddleware
 {
     private readonly RequestDelegate _next;
@@ -38,7 +32,6 @@ public sealed class PlatformAdminAuthLockoutMiddleware
 
         var key = "ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
 
-        // Authenticate the admin scheme first so a valid token never hits lockout (P2-3).
         var auth = await context.AuthenticateAsync(PlatformAdminAuthDefaults.AuthenticationScheme);
         if (auth.Succeeded)
         {
@@ -57,7 +50,6 @@ public sealed class PlatformAdminAuthLockoutMiddleware
 
         await _next(context);
 
-        // Count only real authentication failures (401 after the pipeline), never 403/step-up.
         if (context.Response.StatusCode == StatusCodes.Status401Unauthorized)
         {
             tracker.RecordFailure(key, options, logger);

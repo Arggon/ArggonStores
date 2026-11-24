@@ -37,9 +37,6 @@ public class DashboardService : IDashboardService
             ct);
     }
 
-    /// <summary>
-    /// Force refresh dashboard stats (ignores cache).
-    /// </summary>
     public async Task<QueryResult<DashboardStatsResponse>> RefreshStatsAsync(CancellationToken ct = default)
     {
         var version = await _stockVersionService.GetAsync(CurrentStoreId, ct);

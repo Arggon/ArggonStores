@@ -16,15 +16,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// PostgreSQL-backed concurrency test proving that two concurrent storefront
-/// order Paid transitions drawing from the last unit of stock cannot oversell.
-/// Both transitions validate stock against the same single unit, but the
-/// atomic conditional decrement (<see cref="StoreInventoryRepository.TryDeductStockAtomicallyAsync"/>)
-/// serializes on the row lock, so exactly one wins and the loser fails with an
-/// insufficient-stock 400. EF InMemory cannot exercise this race, so the test
-/// runs against a real PostgreSQL instance (shared per-class fixture + factory).
-/// </summary>
 public class OrderPaidStockConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderPaidStockConcurrencyPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("cccccccc-0000-0000-0000-000000000001");
@@ -62,7 +53,6 @@ public class OrderPaidStockConcurrencyPostgreSqlTests : IClassFixture<PostgreSql
         _client.Dispose();
     }
 
-    // ── Tests ────────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task ParallelPaidOrders_YieldExactlyOneDeduction()
@@ -161,7 +151,6 @@ public class OrderPaidStockConcurrencyPostgreSqlTests : IClassFixture<PostgreSql
         }
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
     private void SetAuthorization(Guid userId)
     {

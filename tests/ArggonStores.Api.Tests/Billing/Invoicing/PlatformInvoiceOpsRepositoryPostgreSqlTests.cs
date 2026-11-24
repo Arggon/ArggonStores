@@ -12,11 +12,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
 
-/// <summary>
-/// #1266 ops resolution: <see cref="PlatformInvoiceOpsRepository"/> compare-and-swap semantics
-/// against real PostgreSQL — stale park code and concurrently transitioned hooks must return
-/// <c>false</c> (the service then reports <c>LOST_COMPARE_AND_SWAP</c>) and leave the row untouched.
-/// </summary>
 public class PlatformInvoiceOpsRepositoryPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<PlatformInvoiceOpsRepositoryPostgreSqlTests>>,
         IAsyncLifetime
@@ -85,7 +80,7 @@ public class PlatformInvoiceOpsRepositoryPostgreSqlTests
         var updated = await repository.TryCloseAsNotInvoiceableAsync(
             hookId, StoreId, PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, Now);
 
-        Assert.False(updated); // lost CAS: the hook is Pending, not NeedsReceptor any more
+        Assert.False(updated);
         await using var verify = _fixture.CreateContext();
         var hook = await verify.SubscriptionInvoiceHooks.AsNoTracking().SingleAsync(h => h.Id == hookId);
         Assert.Equal(SubscriptionInvoiceHookStatus.Pending, hook.Status);
@@ -99,7 +94,6 @@ public class PlatformInvoiceOpsRepositoryPostgreSqlTests
 
         await using var context = _fixture.CreateContext();
         var repository = NewRepository(context, out _);
-        // The row is parked OUTSIDE_CBTEFCH_WINDOW; a stale/re-read mismatch must not resolve it.
         var updated = await repository.TryRequeueWithInvoiceDateAsync(
             hookId,
             StoreId,

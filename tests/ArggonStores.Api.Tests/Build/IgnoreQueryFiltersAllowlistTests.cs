@@ -2,14 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Tests.Build;
 
-/// <summary>
-/// ADR-0008 / #1006 S2: every <c>IgnoreQueryFilters(</c> call site under <c>src/</c>
-/// must be on this allowlist. S2 uses <c>RunAsPlatform</c> / <c>IsPlatform</c> for
-/// cross-store reads; the allowlist starts empty and grows only after Architect/Security review.
-/// </summary>
 public class IgnoreQueryFiltersAllowlistTests
 {
-    // Relative to repo root, forward slashes. Keep sorted.
     private static readonly string[] AllowedRelativePaths = [];
 
     private static readonly Regex CallSite = new(

@@ -9,12 +9,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Billing.Receptor;
 
-/// <summary>
-/// #1266: <see cref="ArcaReceptorConditionSource"/> seam semantics — official-ID mapping, AC-23
-/// unmapped drop, fresh cache, last-good cache with <c>Source="cache"</c> after a failed call, and
-/// <c>Unavailable</c> (catalog → 503) when there is no answer and no cache. Hermetic: the real
-/// FEParam client runs against a fake HTTP handler.
-/// </summary>
 public class ArcaReceptorConditionSourceTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 12, 15, 0, 0, TimeSpan.Zero);
@@ -79,9 +73,9 @@ public class ArcaReceptorConditionSourceTests
         var (source, _, _, _) = NewSource(_ => FakeArcaHttpHandler.Soap(FakeArcaSoap.FeParamResponseWithClass(
         [
             (1, "IVA Responsable Inscripto", "A"),
-            (4, "IVA Sujeto Exento", "A/M/C"), // combined classes: C appears as one token
+            (4, "IVA Sujeto Exento", "A/M/C"),
             (5, "Consumidor Final", "C"),
-            (6, "Responsable Monotributo", null), // absent class: accepted (we asked for C)
+            (6, "Responsable Monotributo", null),
         ])));
 
         var result = await source.GetConditionsAsync();
@@ -127,7 +121,7 @@ public class ArcaReceptorConditionSourceTests
         });
 
         var first = await source.GetConditionsAsync();
-        time.Advance(TimeSpan.FromHours(2)); // TTL (1 h) expired → refresh is attempted and fails
+        time.Advance(TimeSpan.FromHours(2));
 
         var second = await source.GetConditionsAsync();
 
@@ -188,7 +182,6 @@ public class ArcaReceptorConditionSourceTests
     public async Task StaleBeyondRetention_ReturnsUnavailable()
     {
         var calls = 0;
-        // Prime a cache with a successful answer, then let it exceed both TTL and retention.
         var (source, _, time, _) = NewSource(_ =>
         {
             calls++;
@@ -228,11 +221,9 @@ public class ArcaReceptorConditionSourceTests
         Assert.False((await source.GetConditionsAsync()).Available);
         Assert.Equal(1, handler.Calls);
 
-        // Immediate retry stays inside the backoff window: no second call.
         Assert.False((await source.GetConditionsAsync()).Available);
         Assert.Equal(1, handler.Calls);
 
-        // After the window a new attempt is allowed.
         time.Advance(TimeSpan.FromSeconds(31));
         Assert.False((await source.GetConditionsAsync()).Available);
         Assert.Equal(2, handler.Calls);
@@ -247,7 +238,7 @@ public class ArcaReceptorConditionSourceTests
         ]);
         var rows = new List<ArcaCondicionIvaReceptorRow>
         {
-            new(5, "Consumidor Final", "C"), // default table suppressed by the override
+            new(5, "Consumidor Final", "C"),
             new(20, "Consumidor Final (contador)", "C"),
             new(1, "IVA Responsable Inscripto", "C"),
         };

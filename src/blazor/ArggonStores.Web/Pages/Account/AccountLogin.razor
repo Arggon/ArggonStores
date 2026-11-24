@@ -2,10 +2,6 @@
 @layout Layouts.PublicLayout
 @inject NavigationManager Navigation
 
-@* Retired customer sign-in URL (spec unified-login-marketplace-header-140): the
-   unified page at /login replaced this route. The edge (staticwebapp.config.json)
-   answers deployed deep links with a 301; this component covers SPA navigation and
-   local development, preserving the query string (returnUrl travels with it). *@
 @code {
     protected override void OnInitialized()
     {

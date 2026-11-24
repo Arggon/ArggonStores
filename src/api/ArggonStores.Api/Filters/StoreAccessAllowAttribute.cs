@@ -1,9 +1,5 @@
 namespace ArggonStores.Api.Filters;
 
-/// <summary>
-/// Tags a controller/action with the capability kind(s) the store access gate requires.
-/// Multiple attributes on one action = OR.
-/// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true, Inherited = true)]
 public sealed class StoreAccessAllowAttribute : Attribute
 {

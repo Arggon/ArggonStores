@@ -6,13 +6,6 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>
-/// Regression test for the checkout payment redirect (OpenSpec refactor-storefront-
-/// checkout-extraction, task 1.2): a successful payment preference carrying an
-/// <c>init_point</c> must trigger a navigation to that URL when the customer presses
-/// "Pagar ahora". Previously the typed response was boxed as <c>object</c> and the
-/// cast discarded the valid <c>init_point</c>, crashing the page.
-/// </summary>
 public class StorefrontPaymentRedirectTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -65,9 +58,6 @@ public class StorefrontPaymentRedirectTest : BunitContext
                 PaymentStatus = "pending",
             });
 
-        // Typed response returned by the mocked service; JSON-level deserialization
-        // (snake_case vs camelCase) is covered by the API contract test on
-        // StorefrontController, which now returns the typed DTO.
         _storefrontService
             .Setup(s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PaymentPreferenceResponse
@@ -86,7 +76,6 @@ public class StorefrontPaymentRedirectTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        // Reveal the inline checkout and fill the required customer fields.
         ClickCheckoutButton(cut);
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='checkout-customer-name']")));
         cut.Find("[data-testid='checkout-customer-name']").Input("Ana Pérez");
@@ -95,12 +84,9 @@ public class StorefrontPaymentRedirectTest : BunitContext
         cut.Find("[data-testid='checkout-shipping-city']").Input("Quito");
         cut.Find("[data-testid='checkout-shipping-state']").Input("Pichincha");
 
-        // Confirm the order → confirmation section with the pay-now action.
         cut.Find("[data-testid='checkout-confirm']").Click();
         cut.WaitForAssertion(() => Assert.Contains("Pagar ahora", cut.Markup));
 
-        // Pressing "Pagar ahora" must navigate to the preference init_point
-        // (force-load, external URL — the regression the smoke test caught).
         cut.FindAll("button").First(b => b.TextContent.Contains("Pagar ahora")).Click();
 
         cut.WaitForAssertion(() => Assert.Contains(InitPoint, Nav.Uri));

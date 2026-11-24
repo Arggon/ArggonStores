@@ -1,9 +1,5 @@
 namespace ArggonStores.Application.Billing.Invoicing;
 
-/// <summary>
-/// Platform SaaS CAE gateway (automated RECE path only). Manual Comprobantes-en-línea bypasses this.
-/// Must not use merchant fiscal ports or store-delegated tickets (ADR-0012).
-/// </summary>
 public interface IPlatformSubscriptionInvoicingGateway
 {
     Task<long> GetLastAuthorizedNumberAsync(

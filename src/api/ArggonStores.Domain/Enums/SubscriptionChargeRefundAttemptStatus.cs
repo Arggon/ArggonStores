@@ -1,6 +1,5 @@
 namespace ArggonStores.Domain.Enums;
 
-/// <summary>#1210 automatic arrepentimiento MP refund attempt state machine.</summary>
 public enum SubscriptionChargeRefundAttemptStatus
 {
     Pending = 0,

@@ -6,11 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components.Billing;
 
-/// <summary>
-/// task-974-receptor-doc-required — "Datos para tu factura" (Designer SPEC rev 3 AC-1…AC-11,
-/// AC-14, AC-19…AC-23). Fixture condition keys/labels are test data; the section renders only
-/// what the API double returns.
-/// </summary>
 public class ReceptorBillingSectionTest : BunitContext
 {
     private readonly FakeReceptorBillingClient _api;
@@ -442,7 +437,6 @@ public class ReceptorBillingSectionTest : BunitContext
     {
         Empty();
         var cut = RenderSection();
-        // Default condition is Consumidor final, so the first empty field is the document number.
         await cut.InvokeAsync(cut.Instance.FocusFirstEmptyField);
         cut.WaitForAssertion(() => Assert.Equal(RefId(cut.Find("#receptor-doc-nro")), LastFocusedRefId()));
 

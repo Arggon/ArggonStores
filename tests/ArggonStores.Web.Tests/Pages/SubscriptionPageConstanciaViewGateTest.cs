@@ -7,7 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-/// <summary>#1207: constancia section hidden unless ConstanciaViewEnabled.</summary>
 public class SubscriptionPageConstanciaViewGateTest : BunitContext
 {
     private readonly Mock<ISubscriptionBillingClient> _billing = new();

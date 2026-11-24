@@ -9,12 +9,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Migrations;
 
-/// <summary>
-/// The read-only psql gate scripts in <c>scripts/db/</c> (D1 prechecks, D3 owner checks) run through
-/// the real <c>psql</c> inside the shared Testcontainers Postgres. Contract: ALL PASS exits 0, any FAIL
-/// raises and psql exits 3. psql is run WITHOUT <c>-v ON_ERROR_STOP=1</c>, so these also prove each
-/// script sets <c>ON_ERROR_STOP</c> itself.
-/// </summary>
 public class DbCheckScriptsTests : IClassFixture<SharedPostgreSqlContainerLease>
 {
     private const string LastBeforeD1 = "20261016184042_AddSaleCustomer";
@@ -49,11 +43,6 @@ public class DbCheckScriptsTests : IClassFixture<SharedPostgreSqlContainerLease>
         }
     }
 
-    /// <summary>
-    /// C14 must scope advisory lock 7590001 to <c>current_database()</c>. pg_locks is cluster-wide,
-    /// so a parallel migrator holding the key in another Testcontainers database used to flake this
-    /// gate (and the C17 cross-DB test that expects ALL PASS). A same-DB holder must still FAIL.
-    /// </summary>
     [Fact]
     public async Task D1Prechecks_C14_IgnoresAdvisoryLockInOtherDatabase_FailsOnSameDatabase()
     {
@@ -163,7 +152,6 @@ public class DbCheckScriptsTests : IClassFixture<SharedPostgreSqlContainerLease>
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var api = "d3api_" + suffix;
         var dbOwner = "d3dbown_" + suffix;
-        // NOINHERIT: MEMBER (not USAGE) must still catch it, since the login can SET ROLE.
         await ExecAsync(db, $"CREATE ROLE {dbOwner} NOLOGIN; CREATE ROLE {api} LOGIN NOINHERIT; GRANT {dbOwner} TO {api}; ALTER DATABASE {db} OWNER TO {dbOwner};");
         try
         {
@@ -196,11 +184,6 @@ public class DbCheckScriptsTests : IClassFixture<SharedPostgreSqlContainerLease>
         }
     }
 
-    /// <summary>
-    /// #949: each least-privilege violation of the API login is INFO by default (exit 0, the API is
-    /// still an Entra admin before PR-B) and FAIL with <c>-v strict=1</c> (exit 3). {api} and {db}
-    /// are replaced with the test role and database.
-    /// </summary>
     [Theory]
     [InlineData(EnsureAzurePgAdmin + " GRANT azure_pg_admin TO {api};", "D13", "")]
     [InlineData("GRANT pg_read_all_data TO {api};", "S01", "")]
@@ -311,10 +294,8 @@ public class DbCheckScriptsTests : IClassFixture<SharedPostgreSqlContainerLease>
         Assert.DoesNotContain("d3-owner-checks: strict", output);
     }
 
-    /// <summary>PUBLIC has TEMP on every new database; strict mode requires it revoked (S03).</summary>
     private static string RevokePublicTemp(string db) => $"REVOKE TEMPORARY ON DATABASE {db} FROM PUBLIC;";
 
-    /// <summary>Creates azure_pg_admin (Azure Flexible Server's admin role) once, race-safe across parallel tests.</summary>
     internal const string EnsureAzurePgAdmin =
         "DO $$BEGIN CREATE ROLE azure_pg_admin NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END$$;";
 

@@ -13,12 +13,10 @@ public class StockMovement
     public Guid? UserId { get; set; }
     public string? Notes { get; set; }
 
-    /// <summary>Order that caused the movement, when there is one (#759).</summary>
     public Guid? EcommerceOrderId { get; set; }
 
     public StockMovementReason Reason { get; set; } = StockMovementReason.Unspecified;
 
-    /// <summary>Name of the partial unique index that backstops a full-order double restore.</summary>
     public const string OrderStockRestoreUniqueIndexName = "IX_StockMovements_EcommerceOrderId_ProductId_Reason";
 
     public Product Product { get; set; } = null!;

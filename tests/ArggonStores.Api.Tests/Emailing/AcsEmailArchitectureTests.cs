@@ -2,10 +2,6 @@ using System.Xml.Linq;
 
 namespace ArggonStores.Tests.Emailing;
 
-/// <summary>
-/// Architect #1176 M2: Application must not reference Azure.Communication.*.
-/// ACS SDK types stay inside Infrastructure Emailing.
-/// </summary>
 public class AcsEmailArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(

@@ -5,13 +5,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #973 Slice 5 / PD5: downgrade hysteresis on StoreSubscriptions + GMV_90 window columns on SubscriptionCharges.
-    /// Expand-only; reversible Down. Flag for Data gate.
-    /// </summary>
     public partial class AddStoreSubscriptionBandDowngrade973Pd5 : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -66,7 +61,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 nullable: true);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");

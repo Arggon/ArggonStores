@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ArggonStores.Api.Controllers;
 
-/// <summary>Clientes: the store's own customer list (manager only, scoped to the caller's store).</summary>
 [ApiController]
 [Route("api/customers")]
 [Authorize]
@@ -31,7 +30,6 @@ public class CustomersController : ControllerBase
         return Ok(await _service.ListAsync(storeId, search, HttpContext.RequestAborted));
     }
 
-    /// <summary>GET /api/customers/lookup?q= : POS customer picker (cashiers too), minimal fields, max 8.</summary>
     [HttpGet("lookup")]
     [Authorize(Roles = "Manager,Cashier")]
     public async Task<ActionResult<List<StoreCustomerLookupDto>>> Lookup([FromQuery] string? q)
@@ -40,7 +38,6 @@ public class CustomersController : ControllerBase
         return Ok(await _service.LookupAsync(storeId, q, HttpContext.RequestAborted));
     }
 
-    /// <summary>GET /api/customers/{id}/history : counter sales + paid online orders, newest first.</summary>
     [HttpGet("{id:guid}/history")]
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<List<StoreCustomerHistoryItem>>> History(Guid id)

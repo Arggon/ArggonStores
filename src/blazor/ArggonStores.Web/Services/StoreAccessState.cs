@@ -6,7 +6,6 @@ namespace ArggonStores.Web.Services;
 
 public sealed class StoreAccessState : IStoreAccessState
 {
-    // #1020 Mi suscripción (Facturación / rights) — recovery CTA for restricted stores.
     public const string DefaultBillingCtaHref = "/inventory/subscription";
 
     private readonly IApiClient _api;
@@ -14,7 +13,6 @@ public sealed class StoreAccessState : IStoreAccessState
     private readonly ILogger _logger;
     private readonly object _gate = new();
 
-    // Generation bumps on Invalidate so an in-flight load cannot mark a superseded snapshot as current.
     private int _generation;
     private int _loadedGeneration = -1;
     private Task? _loadTask;
@@ -115,8 +113,6 @@ public sealed class StoreAccessState : IStoreAccessState
         lock (_gate)
         {
             _generation++;
-            // Drop the parked handle so the next EnsureLoaded starts a fresh fetch.
-            // An in-flight LoadCoreAsync still completes but will not publish a superseded generation.
             _loadTask = null;
         }
     }
@@ -128,12 +124,9 @@ public sealed class StoreAccessState : IStoreAccessState
 
         lock (_gate)
         {
-            // Join an in-flight denied-refresh so concurrent 403s share one Invalidate + one GET.
             if (_deniedRefreshTask is { IsCompleted: false })
                 return _deniedRefreshTask;
 
-            // Bump generation once for this flight (do not call Invalidate() per caller —
-            // that would supersede the in-flight load and leave Loaded=false).
             _generation++;
             _loadTask = null;
 
@@ -168,7 +161,7 @@ public sealed class StoreAccessState : IStoreAccessState
             lock (_gate)
             {
                 if (generation != _generation)
-                    return; // superseded by Invalidate while in flight
+                    return;
 
                 SubscriptionsEnabled = dto.SubscriptionsEnabled;
                 Status = dto.Status;
@@ -190,15 +183,11 @@ public sealed class StoreAccessState : IStoreAccessState
         }
         catch
         {
-            // Fail open in UI only; API remains authoritative.
-            // L3: do not mark loaded on failure so a later EnsureLoadedAsync can retry.
         }
         finally
         {
             lock (_gate)
             {
-                // Clear only a completed parked task. Invalidate may have nulled us already and
-                // a newer load may be parked — do not wipe that newer handle.
                 if (_loadTask?.IsCompleted == true)
                     _loadTask = null;
             }

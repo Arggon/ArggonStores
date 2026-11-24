@@ -3,10 +3,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// A customer a store keeps in its own Clientes list (POS / counter customers).
-/// Belongs to exactly one store; it is not the marketplace login account (<see cref="Customer"/>).
-/// </summary>
 public class StoreCustomer : ITenantScoped
 {
     public const int FullNameMaxLength = 120;

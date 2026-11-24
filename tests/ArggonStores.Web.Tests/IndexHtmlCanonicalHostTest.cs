@@ -2,14 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.Web.Tests;
 
-/// <summary>
-/// #1267 B1 (canonical host redirect, docs/runbooks/public-origin.md): the committed
-/// <c>index.html</c> ships the redirect OFF (empty switch meta, set to "on" only by the prod deploy
-/// via <c>scripts/deploy/set-canonical-origin.sh</c> when PUBLIC_ORIGIN is set), and
-/// <c>js/canonical-host.js</c> runs synchronously before every other script so the redirect
-/// happens before Blazor boots and touches per-origin storage. Security ruling: the target and
-/// the source host are hard-coded in the script; the meta is only a switch.
-/// </summary>
 public class IndexHtmlCanonicalHostTest
 {
     private const string Placeholder = """<meta name="arggon-canonical-redirect" content="" />""";
@@ -68,7 +60,6 @@ public class IndexHtmlCanonicalHostTest
         Assert.Contains("var PUBLIC_ORIGIN = 'https://arggonstores.com';", js);
         Assert.Contains("window.location.hostname !== SWA_DEFAULT_HOST", js);
         Assert.Contains("window.location.replace(PUBLIC_ORIGIN + window.location.pathname + window.location.search + window.location.hash)", js);
-        // The only value read from the page is the switch's presence; never a URL from the DOM.
         Assert.Single(Regex.Matches(js, @"getAttribute\("));
         Assert.Contains("!meta.getAttribute('content')", js);
         Assert.Single(Regex.Matches(js, @"location\.replace\("));

@@ -5,32 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
-/// <summary>
-/// Fail-fast validation for <see cref="PosSettings"/> at options binding.
-///
-/// Currency rules (task-issue-75): <see cref="PosSettings.CurrencySymbol"/> and
-/// <see cref="PosSettings.CurrencyCode"/> are emitted verbatim in the public payload
-/// GET /api/public/stores/{subdomain} and rendered on every storefront price, so an
-/// unbounded or control-character-laden value would propagate to the whole client
-/// render. Rules:
-/// - not empty after trim;
-/// - bounded length (8 chars for the symbol, 3 for the ISO code);
-/// - no control characters.
-/// The currency code must additionally be a 3-letter ISO 4217 alphabetic code.
-///
-/// MercadoPago rollback (#981 / #978): in production-like environments
-/// (<see cref="HostEnvironmentExtensions.IsProductionLike"/> — anything that is not
-/// Development or Testing, including Staging),
-/// <c>PosSettings:MercadoPago:FallbackEnabled</c> must be false. When true, payment
-/// runtime can charge with the platform/global access token (design D6), which would
-/// custody shopper funds outside the merchant account.
-///
-/// ValidateOnStart is enabled in <see cref="PosSettingsOptionsExtensions"/>, so a
-/// bad value aborts startup with a clear message instead of surfacing silently
-/// downstream. Defaults on <see cref="PosSettings"/> ("$" / "ARS", FallbackEnabled
-/// false) pass validation, so environments that do not configure PosSettings
-/// (Testing, integration-test factories) keep working unchanged.
-/// </summary>
 public sealed class PosSettingsValidator : IValidateOptions<PosSettings>
 {
     public const int MaxCurrencySymbolLength = 8;
@@ -65,9 +39,6 @@ public sealed class PosSettingsValidator : IValidateOptions<PosSettings>
             predicateDescription: "3-letter ISO 4217 alphabetic code",
             failures);
 
-        // CS0618: MercadoPago global block is obsolete (per-store OAuth) but kept for
-        // the D6 rollback switch — this check exists so production-like hosts can never
-        // flip it on (same gate as Program.cs MercadoPago credential fail-fast).
 #pragma warning disable CS0618
         if (_environment.IsProductionLike() && options.MercadoPago.FallbackEnabled)
 #pragma warning restore CS0618
@@ -130,11 +101,6 @@ public sealed class PosSettingsValidator : IValidateOptions<PosSettings>
 
 public static class PosSettingsOptionsExtensions
 {
-    /// <summary>
-    /// Registers <see cref="PosSettingsValidator"/> and turns on
-    /// <see cref="OptionsBuilderExtensions.ValidateOnStart{TOptions}(Microsoft.Extensions.Options.OptionsBuilder{TOptions})"/>
-    /// so invalid currency or production-like MercadoPago fallback configuration fails at host startup.
-    /// </summary>
     public static IServiceCollection AddPosSettingsValidation(this IServiceCollection services)
     {
         services.AddSingleton<IValidateOptions<PosSettings>, PosSettingsValidator>();

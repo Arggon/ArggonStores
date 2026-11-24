@@ -1,13 +1,11 @@
 namespace ArggonStores.Shared.Export;
 
-/// <summary>Merchant store operational data dump (Terms / DPA A.8). Secrets never included.</summary>
 public sealed class MerchantDataExportDocument
 {
     public DateTime ExportedAtUtc { get; init; }
     public Guid StoreId { get; init; }
     public string FormatVersion { get; init; } = "4";
 
-    /// <summary>Per-section row counts and truncation flags (JSON + CSV # sections).</summary>
     public List<MerchantDataExportSectionInfo> Sections { get; init; } = [];
 
     public MerchantStoreExportRow Store { get; init; } = new();
@@ -169,10 +167,6 @@ public sealed class MerchantSaleItemExportRow
     public decimal? Weight { get; init; }
 }
 
-/// <summary>
-/// Business fields only. Never includes raw payloads, init-point URLs, tokens, or card PAN.
-/// Card brand / last4 are omitted when the store has no such columns on PaymentTransaction.
-/// </summary>
 public sealed class MerchantPaymentTransactionExportRow
 {
     public Guid Id { get; init; }

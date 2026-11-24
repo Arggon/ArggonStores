@@ -23,8 +23,6 @@ public class OrderService : IOrderService
         RetryCount = 3,
     };
 
-    // Safe to share across calls because QueryOptions properties are init-only
-    // (compiler-enforced immutability) and QueryCacheService only reads them.
     private static readonly QueryOptions OrderDetailOptions = new()
     {
         StaleTime = TimeSpan.FromMinutes(1),
@@ -66,14 +64,12 @@ public class OrderService : IOrderService
 
     public async Task<int> GetAttentionCountAsync(CancellationToken ct = default)
     {
-        // Not cached: the badge must reflect a just-raised or just-resolved flag.
         var result = await _apiClient.GetAsync<OrderAttentionCountDto>("/api/storefront/orders/attention-count", ct);
         return result?.Count ?? 0;
     }
 
     public async Task<List<OrderAttentionHistoryDto>> GetAttentionHistoryAsync(Guid id, CancellationToken ct = default)
     {
-        // Not cached: a resolve or a webhook raise must show up on the next open.
         return await _apiClient.GetAsync<List<OrderAttentionHistoryDto>>($"/api/storefront/orders/{id}/attention-history", ct) ?? [];
     }
 

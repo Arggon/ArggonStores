@@ -6,12 +6,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-/// <summary>
-/// Checkout orchestration for the POS page. Single source of sale-line mapping
-/// for cash sales, card payments, and receipt previews. Delegates persistence
-/// to <see cref="ISaleService"/> (which owns cache invalidation and stock
-/// broadcast) and never invalidates caches or broadcasts itself.
-/// </summary>
 public class CheckoutFacade : ICheckoutFacade
 {
     private readonly ICartState cartState;
@@ -29,7 +23,6 @@ public class CheckoutFacade : ICheckoutFacade
         this.apiClient = apiClient;
     }
 
-    /// <inheritdoc />
     public async Task<CheckoutSaleResult> CompleteCashSaleAsync(decimal cashTendered, string paymentMethod, CancellationToken ct = default)
     {
         var request = new CreateSaleRequest
@@ -51,7 +44,6 @@ public class CheckoutFacade : ICheckoutFacade
             };
         }
 
-        // Clear the cart and refresh the shift only after a successful sale.
         await cartState.ClearCart();
         customerState?.Reset();
         var shiftResult = await cashShiftService.GetCurrentShiftAsync(ct);
@@ -65,7 +57,6 @@ public class CheckoutFacade : ICheckoutFacade
         };
     }
 
-    /// <inheritdoc />
     public async Task<CardPaymentResult> ProcessCardPaymentAsync(CardPaymentInput input, CancellationToken ct = default)
     {
         var request = new CardPaymentRequest
@@ -84,7 +75,6 @@ public class CheckoutFacade : ICheckoutFacade
         var result = await saleService.ProcessCardPaymentAsync(request, ct);
         if (result.Data is { Success: true, Sale: not null } cardResult)
         {
-            // Clear the cart only after a successful payment (mirrors CompleteCashSaleAsync).
             await cartState.ClearCart();
             customerState?.Reset();
             return new CardPaymentResult
@@ -104,7 +94,6 @@ public class CheckoutFacade : ICheckoutFacade
         };
     }
 
-    /// <inheritdoc />
     public async Task<ReceiptPreviewResult> GetReceiptPreviewAsync(ReceiptPreviewContext context, CancellationToken ct = default)
     {
         var request = new CreateSaleRequest
@@ -141,11 +130,9 @@ public class CheckoutFacade : ICheckoutFacade
         return new ReceiptPreviewResult { Success = true, Sale = sale, PdfBytes = pdfBytes };
     }
 
-    /// <inheritdoc />
     public Task<QueryResult<CashShiftResponse>> GetCurrentShiftAsync(CancellationToken ct = default)
         => cashShiftService.GetCurrentShiftAsync(ct);
 
-    /// <summary>Single source of sale-line request mapping for all checkout operations.</summary>
     private static List<SaleItemRequest> MapSaleItems(IReadOnlyList<CartItem> items)
         => items.Select(i => new SaleItemRequest
         {

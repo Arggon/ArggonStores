@@ -7,18 +7,6 @@ using ArggonStores.Infrastructure.Data;
 
 namespace ArggonStores.Tests.Legal;
 
-/// <summary>
-/// Legal #1009 follow-up / Reviewer M1: embedded click-wrap snapshots under
-/// <c>Infrastructure/Legal/Published/</c> must match the publicly rendered
-/// Terms/DPA markdown under <c>docs/{locale}/legal/</c>, byte-for-byte, for the
-/// <b>current</b> Options versions. Superseded manifest entries (prior Terms drafts)
-/// keep their snapshot SHAs pinned against the on-disk Published file so historical
-/// digests cannot drift silently (Data N3 / Security P3).
-/// Hashes are over the raw UTF-8 LF bytes (no <c>\r\n</c> normalization) so they
-/// match the migration seed and
-/// <see cref="MerchantAgreementDocument.ComputeSha256Hex(ReadOnlySpan{byte})"/>.
-/// A text change without bumping version + snapshot + SHA-256 fails this test.
-/// </summary>
 public class PublishedLegalSnapshotDriftTests
 {
     private static string FindRepoRoot()
@@ -95,7 +83,6 @@ public class PublishedLegalSnapshotDriftTests
             var embeddedPath = Path.Combine(publishedDir, file);
             Assert.True(File.Exists(embeddedPath), $"missing embedded snapshot {file}");
 
-            // Raw bytes only — no CRLF normalization. Seed/runtime/manifest must agree.
             var diskBytes = File.ReadAllBytes(embeddedPath);
             var resourceBytes = ReadEmbeddedResourceBytes(file);
 
@@ -115,7 +102,6 @@ public class PublishedLegalSnapshotDriftTests
 
             if (superseded)
             {
-                // Historical draft: pin SHA against Published only; must not be the Options current.
                 Assert.NotEqual(ExpectedOptionsVersion(name), version);
                 supersededCount++;
             }

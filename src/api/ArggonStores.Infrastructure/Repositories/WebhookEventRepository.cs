@@ -22,12 +22,6 @@ public class WebhookEventRepository : IWebhookEventRepository
 
     public async Task<bool> AddAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
     {
-        // #864: a repeated delivery is the common case (every refund re-notifies the same
-        // payment id). Check first so it doesn't hit the unique index, which made EF log an
-        // Error with a full 23505 stack trace each time. The catch below still covers the
-        // race where two deliveries pass the check together.
-        // A null StoreId never collides on the index (NULLs are distinct), so only a
-        // store-scoped event is checked.
         if (webhookEvent.StoreId is Guid storeId)
         {
             var provider = webhookEvent.Provider;
@@ -88,9 +82,6 @@ public class WebhookEventRepository : IWebhookEventRepository
                 return WebhookRequeueResult.Coalesced;
             }
 
-            // #845: past the cap the event is throttled, never dropped (a real refund or
-            // chargeback must still be processed); the processor resets the count when the
-            // MP payment state changes.
             var atCap = stored.RequeueCount >= _requeueOptions.MaxRequeuesPerEvent;
             var interval = atCap ? _requeueOptions.CappedInterval : _requeueOptions.Cooldown;
             var nextCount = atCap ? stored.RequeueCount : stored.RequeueCount + 1;
@@ -112,7 +103,6 @@ public class WebhookEventRepository : IWebhookEventRepository
             WebhookRequeueResult result;
             if (status == WebhookEventStatus.Processing)
             {
-                // Never take over the in-flight lease: flag it; SaveOutcomeAsync requeues.
                 affected = await guarded.ExecuteUpdateAsync(
                     setters => setters
                         .SetProperty(we => we.RequeueRequested, true)
@@ -145,7 +135,6 @@ public class WebhookEventRepository : IWebhookEventRepository
                 return result;
             }
 
-            // A worker changed the row between the read and the write: re-read and decide again.
         }
 
         return WebhookRequeueResult.Contended;
@@ -204,12 +193,6 @@ public class WebhookEventRepository : IWebhookEventRepository
 
     public async Task<bool> SaveOutcomeAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
     {
-        // Security P3 (#759): conditional write. Only the worker still holding the lease
-        // it claimed (Status = Processing AND LockedUntil = claimed) may store the
-        // outcome; if the lease expired and another worker reclaimed the event, this
-        // write matches 0 rows and the newer outcome wins. Safe for an instance
-        // detached by the payment transaction's ChangeTracker.Clear() (#746 round 4):
-        // it is a set-based UPDATE by id, not a tracked SaveChanges.
         var claimed = webhookEvent.ClaimedLeaseUntil;
         if (claimed is null)
         {
@@ -224,18 +207,12 @@ public class WebhookEventRepository : IWebhookEventRepository
         var updatedAt = webhookEvent.UpdatedAt;
         var processedAt = webhookEvent.ProcessedAt;
 
-        // #845: a delivery that arrived while this worker held the lease flagged the row;
-        // a Processed outcome then becomes Pending so the new notification is handled.
-        // A retry (already Pending) or a dead-letter (Failed) outcome just clears the flag.
         var requeue = status == WebhookEventStatus.Processed;
         var saveNow = DateTime.UtcNow;
         DateTime? requeueAt = WebhookEvent.TruncateToMicroseconds(saveNow.Add(_requeueOptions.Cooldown));
         DateTime? cappedRequeueAt = WebhookEvent.TruncateToMicroseconds(saveNow.Add(_requeueOptions.CappedInterval));
         var maxRequeues = _requeueOptions.MaxRequeuesPerEvent;
 
-        // #845: a new MP payment state (fetched from the API, not the unsigned body) resets
-        // the requeue cap; otherwise the stored count (which concurrent deliveries may have
-        // raised) is left alone.
         var stateChanged = webhookEvent.ProviderStateChanged;
         var providerState = webhookEvent.LastProviderState;
 
@@ -259,8 +236,6 @@ public class WebhookEventRepository : IWebhookEventRepository
                     .SetProperty(we => we.LastProviderState, we => providerState ?? we.LastProviderState),
                 cancellationToken);
 
-        // The outcome is in the database (or lost to a newer claim): never let a later
-        // SaveChanges on this context re-write the tracked copy unconditionally.
         var entry = _context.Entry(webhookEvent);
         if (entry.State != EntityState.Detached)
         {
@@ -272,7 +247,6 @@ public class WebhookEventRepository : IWebhookEventRepository
 
     public async Task<IReadOnlyList<WebhookEvent>> ListFailedAsync(Guid storeId, int take, CancellationToken cancellationToken = default)
     {
-        // Store-scoped (#730): store-less events (StoreId null) never match a store.
         return await _context.WebhookEvents
             .AsNoTracking()
             .Where(we => we.Status == WebhookEventStatus.Failed && we.StoreId == storeId)
@@ -283,7 +257,6 @@ public class WebhookEventRepository : IWebhookEventRepository
 
     public async Task<WebhookEvent?> GetByIdForStoreAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default)
     {
-        // Store-scoped (#730): another store's or a store-less event is treated as not found.
         return await _context.WebhookEvents
             .SingleOrDefaultAsync(we => we.Id == id && we.StoreId == storeId, cancellationToken);
     }
@@ -319,13 +292,9 @@ public class WebhookEventRepository : IWebhookEventRepository
         if (string.IsNullOrWhiteSpace(rawPayload))
             throw new ArgumentException("Raw payload is required.", nameof(rawPayload));
 
-        // Provider string must match PlatformSubscriptionWebhookMatrix.Provider.
         const string provider = "MercadoPago.Subscription";
         var id = Guid.NewGuid();
         var reference = providerReference.Trim();
-        // Pending = 0. StoreId NULL so the partial unique (Provider, ProviderReference)
-        // WHERE StoreId IS NULL applies. ON CONFLICT DO NOTHING avoids 23505 aborting
-        // the ambient transaction (Data decision on #973 PD2).
         var rows = await _context.Database.ExecuteSqlInterpolatedAsync(
             $"""
             INSERT INTO "WebhookEvents" ("Id", "Provider", "ProviderReference", "StoreId", "RawPayload", "Status", "RetryCount", "RequeueCount", "CreatedAt")

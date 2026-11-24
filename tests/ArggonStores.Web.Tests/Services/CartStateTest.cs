@@ -10,14 +10,9 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Services;
 
-// Each test owns a fresh LocalStorage instance (instance-scoped JS module cache), so
-// this class no longer shares module state with StorefrontCartStateTest and needs no
-// collection serialization.
 public class CartStateTest
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
-    // Issue #25: the fake module (store + write log + completion signals + optional
-    // gate) was extracted from this class into the reusable FakeLocalStorageModule.
     private readonly FakeLocalStorageModule _localStorage = new();
     private readonly LocalStorage _storage;
     private readonly FakeTimeProvider _fakeTime = new();
@@ -30,21 +25,14 @@ public class CartStateTest
             .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
             .ReturnsAsync(_localStorage.Object);
 
-        // Per-test LocalStorage instance: the JS module cache is instance-scoped, so a
-        // disposed mock from a previous test can no longer leak in (no reflection reset).
         _storage = new LocalStorage(_jsRuntime.Object);
 
         _cartState = new PosCartState(_storage, Mock.Of<ILogger<PosCartState>>(), new TestFeatureFlags(), _fakeTime);
     }
 
-    // Adapter: the shared fixture covers construction; this suite's family
-    // default is IVA 21% (task-issue-36).
     private static ProductDto MakeProduct(Guid? id = null, string unitType = "Unit", decimal price = 10m, decimal taxRate = 0.21m, decimal stock = 100m)
         => CatalogTestFixtures.MakeProduct(id, unitType: unitType, price: price, taxRate: taxRate, stock: stock);
 
-    // Seeds the in-memory cart directly (bypasses InitializeAsync) — the same
-    // reflection seam the existing totals tests use, as a helper for the
-    // crafted-localStorage data tests.
     private void SetItems(List<CartItem> items)
     {
         var field = typeof(CartStateBase<CartItem>).GetField("_items",
@@ -70,10 +58,6 @@ public class CartStateTest
 
         await _cartState.InitializeAsync();
 
-        // Issue #295: synchronize on the loaded state instead of asserting immediately —
-        // the awaited InitializeAsync is the completion signal, and the bounded poll
-        // (TestWait.UntilAsync) makes the assertion deterministic even if loading ever
-        // becomes fire-and-forget.
         await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
         Assert.Single(_cartState.Items);
         Assert.Equal("Item1", _cartState.Items[0].ProductName);
@@ -212,7 +196,6 @@ public class CartStateTest
         var productId = Guid.NewGuid();
         var product = MakeProduct(id: productId, unitType: "Weight", price: 5m, stock: 5m);
         await _cartState.AddItem(product, weight: 3m);
-        // Stock drops to 0 after the first add; the refreshed snapshot carries it into the merge.
         var outOfStock = MakeProduct(id: productId, unitType: "Weight", price: 5m, stock: 0m);
 
         await _cartState.AddItem(outOfStock, weight: 0.5m);
@@ -248,10 +231,6 @@ public class CartStateTest
         Assert.Equal(8m, _cartState.Items[0].Stock);
     }
 
-    // bug-pos-scan-out-of-stock-silent-add: the cart-level available-stock gate
-    // the scanner (and other direct-add paths) consult before adding. It mirrors
-    // the entry modals' rule (pos-stock-validation-081): store stock minus what
-    // the cart already reserves, whole units floored, never negative.
     [Theory]
     [InlineData(1, true)]
     [InlineData(0.5, false)]
@@ -403,14 +382,7 @@ public class CartStateTest
         Assert.Empty(_cartState.Items);
     }
 
-    // ── Grid pre-validation (task-client-side-quantity-step-pre-validation-in-cart) ──
-    // The cart grid's number input commits whatever is typed (the HTML step attribute does
-    // not constrain change events) and persisted carts hydrate unvalidated; the checkout
-    // sale is the only server gate, so off-grid weights (3+ decimals) must be normalized
-    // client-side (task-align-weight-quantities-to-two-decimals: the grid is 0.01 kg).
 
-    // Spec (pos-stock-validation-081): "Typed off-grid cart weight snaps" — committing
-    // 1.555 stores 1.56 (away from zero, the shared stepper convention).
     [Fact]
     public async Task UpdateQuantity_WeightItem_OffGridTypedValue_Snaps()
     {
@@ -422,8 +394,6 @@ public class CartStateTest
         Assert.Equal(1.56m, _cartState.Items[0].Weight);
         Assert.Equal(15.6m, _cartState.Items[0].LineTotal);
 
-        // On-grid values are untouched by the snap: 1.5 stays, and two-decimal weights
-        // like 1.55 are valid under the canonical rule and stay exactly as typed.
         await _cartState.UpdateQuantity(0, 1.5m);
         Assert.Equal(1.5m, _cartState.Items[0].Weight);
 
@@ -431,8 +401,6 @@ public class CartStateTest
         Assert.Equal(1.55m, _cartState.Items[0].Weight);
     }
 
-    // A value below half the grid unit (0.005 kg) snaps to zero and removes the line (the
-    // established zero-quantity convention), instead of storing a weight the sale would reject.
     [Fact]
     public async Task UpdateQuantity_WeightItem_SubGridValue_RemovesLine()
     {
@@ -444,9 +412,6 @@ public class CartStateTest
         Assert.Empty(_cartState.Items);
     }
 
-    // Spec: "Persisted off-grid weight normalizes on restore" — a weight line stored off
-    // the canonical grid (older version or crafted storage) is snapped on load so the
-    // checkout payload can never carry it; on-grid lines load unchanged.
     [Fact]
     public async Task InitializeAsync_OffGridStoredWeight_SnapsToCanonicalGrid()
     {
@@ -468,9 +433,6 @@ public class CartStateTest
         Assert.Equal(2, _cartState.Items[1].Quantity);
     }
 
-    // Spec: "Persisted sub-grid weight is dropped on restore" — a weight below half the
-    // grid unit has no on-grid representation and the line is dropped, mirroring the
-    // storefront load filter's discard of non-positive quantities.
     [Fact]
     public async Task InitializeAsync_SubGridStoredWeight_DropsLine()
     {
@@ -492,14 +454,7 @@ public class CartStateTest
         Assert.Equal(0.5m, _cartState.Items[0].Weight);
     }
 
-    // ── Crafted-line load filter (task-mirror-storefront-crafted-line-load-filter-in-
-    // poscartstate): the POS load drops clearly-invalid persisted lines SILENTLY — the
-    // same product decision as the storefront drop-on-load filter — so negative weights
-    // and quantities never render in Cart.razor or leak into its cap comparisons.
 
-    // Regression (PR #188 review): a crafted negative stored weight used to load as-is
-    // and rendered as a negative quantity in the cart; the line is now dropped while
-    // valid sibling lines load normally.
     [Fact]
     public async Task InitializeAsync_NegativeStoredWeight_DropsLine()
     {
@@ -521,8 +476,6 @@ public class CartStateTest
         Assert.Equal(1.5m, _cartState.Items[0].Weight);
     }
 
-    // Zero and null stored weights have nothing sellable (no POS path persists them):
-    // dropped like the negative case.
     [Fact]
     public async Task InitializeAsync_ZeroOrNullStoredWeight_DropsLines()
     {
@@ -543,8 +496,6 @@ public class CartStateTest
         Assert.Empty(_cartState.Items);
     }
 
-    // A negative stored quantity is clearly invalid (the storefront filter drops
-    // Quantity <= 0): dropped on load, valid lines kept.
     [Fact]
     public async Task InitializeAsync_NegativeStoredQuantity_DropsLine()
     {
@@ -566,7 +517,6 @@ public class CartStateTest
         Assert.Equal(3, _cartState.Items[0].Quantity);
     }
 
-    // A zero stored quantity is dropped (the qty <= 0 removal convention).
     [Fact]
     public async Task InitializeAsync_ZeroStoredQuantity_DropsLine()
     {
@@ -587,8 +537,6 @@ public class CartStateTest
         Assert.Equal("Valid", _cartState.Items[0].ProductName);
     }
 
-    // Storefront parity: a negative unit price renders a negative line total, so the
-    // line is dropped on load instead (positive-price lines are untouched).
     [Fact]
     public async Task InitializeAsync_NegativeStoredUnitPrice_DropsLine()
     {
@@ -609,9 +557,6 @@ public class CartStateTest
         Assert.Equal("Valid", _cartState.Items[0].ProductName);
     }
 
-    // Two-decimal weights are VALID under the canonical rule (task-align-weight-
-    // quantities-to-two-decimals): they load unchanged — the filter must not drop or
-    // alter on-grid values.
     [Fact]
     public async Task InitializeAsync_TwoDecimalStoredWeight_KeptAsIs()
     {
@@ -632,19 +577,7 @@ public class CartStateTest
         Assert.Equal(1.25m, _cartState.Items[0].Weight);
     }
 
-    // ── Crafted-magnitude hydration clamp (bug-pos-hydration-snapto-overflow) ──
-    // The load filter snaps weight lines via CartItem.SnapToGrid, which divides by the
-    // 0.01 weight grid: a crafted weight near decimal.MaxValue overflowed that divide
-    // and the outer catch aborted the WHOLE POS cart load (every line lost, not just
-    // the crafted one). The filter now clamps magnitudes to the shared per-line cap
-    // (CartLimits.MaxQuantityPerLine) BEFORE the snap — the storefront hydration does
-    // the same (PR #556) — so a crafted line survives clamped (editable/removable) and
-    // the rest of the cart hydrates untouched. Legit carts (which the server accepts
-    // and which therefore sit at or below the cap) pass byte-identical.
 
-    // Regression pin: a decimal.MaxValue-adjacent stored weight used to throw inside
-    // SnapToGrid and abort the whole load (cart left empty). It now hydrates clamped
-    // to the cap while the valid weight and unit siblings load intact.
     [Fact]
     public async Task InitializeAsync_NearMaxValueStoredWeight_ClampsLineAndKeepsSiblings()
     {
@@ -662,7 +595,6 @@ public class CartStateTest
 
         await _cartState.InitializeAsync();
 
-        // Pre-fix this asserted empty: the crafted line aborted the load mid-loop.
         await TestWait.UntilAsync(() => _cartState.Items.Count == 3);
         Assert.Equal("Crafted", _cartState.Items[0].ProductName);
         Assert.Equal(CartLimits.MaxQuantityPerLine, _cartState.Items[0].Weight);
@@ -672,9 +604,6 @@ public class CartStateTest
         Assert.Equal(3, _cartState.Items[2].Quantity);
     }
 
-    // The clamp bounds the whole crafted-magnitude class, not just the overflow
-    // threshold: an above-cap weight that the old snap could handle (50000 kg) still
-    // hydrates clamped to the per-line cap instead of rendering verbatim.
     [Fact]
     public async Task InitializeAsync_AboveCapStoredWeight_ClampsToCap()
     {
@@ -694,8 +623,6 @@ public class CartStateTest
         Assert.Equal(CartLimits.MaxQuantityPerLine, _cartState.Items[0].Weight);
     }
 
-    // A negative crafted magnitude (decimal.MinValue) keeps the established
-    // non-positive-weight drop: the line is dropped, the sibling survives.
     [Fact]
     public async Task InitializeAsync_NegativeHugeStoredWeight_DropsLine()
     {
@@ -717,8 +644,6 @@ public class CartStateTest
         Assert.Equal(2m, _cartState.Items[0].Weight);
     }
 
-    // The unit branch clamps too (storefront parity): the 1-unit grid cannot overflow,
-    // but a crafted decimal.MaxValue quantity used to survive the snap verbatim.
     [Fact]
     public async Task InitializeAsync_CraftedMaxValueStoredQuantity_ClampsLine()
     {
@@ -742,8 +667,6 @@ public class CartStateTest
         Assert.Equal(2, _cartState.Items[1].Quantity);
     }
 
-    // Legit carts are byte-identical: on-grid values at or below the cap (including
-    // the cap boundary itself) pass the clamp untouched.
     [Fact]
     public async Task InitializeAsync_LegitCartAtAndBelowCap_KeptByteIdentical()
     {
@@ -998,10 +921,7 @@ public class CartStateTest
         Assert.Equal(24.20m, result);
     }
 
-    // ── Crafted-localStorage money sums (bug-issue-48 class) ──────
 
-    // POS lines hydrate from localStorage unvalidated, so extreme magnitudes must
-    // saturate instead of throwing OverflowException, and negative lines floor at 0.
     [Fact]
     public void GetSubTotal_CraftedLineTotalsNearMaxValue_SaturatesInsteadOfThrowing()
     {
@@ -1042,7 +962,6 @@ public class CartStateTest
 
         var result = _cartState.GetTotal();
 
-        // SubTotal and TaxTotal each saturate at MaxValue; their sum must not throw.
         Assert.Equal(decimal.MaxValue, result);
     }
 
@@ -1134,11 +1053,7 @@ public class CartStateTest
         Assert.Equal(6m, cap);
     }
 
-    // ── Crafted-localStorage stock caps (bug-issue-48 class) ──────
 
-    // Stock hydrates from localStorage unvalidated: negatives must floor the cap at 0
-    // and magnitudes beyond int range saturate (no wrap, no OverflowException from the
-    // guarded cast) so the unit cap stays sane for the UI and castable by callers.
     [Fact]
     public void GetStockCap_UnitItem_CraftedStockNearMaxValue_SaturatesAtIntMax()
     {
@@ -1162,8 +1077,6 @@ public class CartStateTest
     [Fact]
     public void GetStockCap_UnitItem_NegativeStock_KeepsExistingQuantityCap()
     {
-        // The cap is Max(existing quantity, stock): a legacy line already above the
-        // (crafted-negative) stock keeps its quantity as the cap.
         var item = new CartItem { ProductName = "A", UnitType = "Unit", Quantity = 3, Stock = -10m };
 
         var cap = _cartState.GetStockCap(item);
@@ -1181,8 +1094,6 @@ public class CartStateTest
         Assert.Equal(0m, cap);
     }
 
-    // End-to-end through the localStorage surface: a crafted stored Stock must yield a
-    // sane cap after hydration.
     [Fact]
     public async Task InitializeAsync_CraftedStockNearMaxValue_GetStockCapStaysSane()
     {
@@ -1200,13 +1111,6 @@ public class CartStateTest
         Assert.Equal(int.MaxValue, _cartState.GetStockCap(_cartState.Items[0]));
     }
 
-    // A crafted near-MaxValue stored Quantity used to reach the merge's saturating add
-    // and be normalized to int.MaxValue by it. Since AddItem became the stock gate
-    // (bug-pos-quick-add-bypasses-stock-gate) a line whose reservation already equals
-    // the store stock has nothing to add, so the add is refused before the merge:
-    // the crafted value is left untouched and no exception escapes. Normalizing it is
-    // still reachable through UpdateQuantity (asserted below) and through a huge
-    // requested quantity on a line below its cap (PosCartStateStockGateTest).
     [Fact]
     public async Task AddItem_ExistingUnitProduct_CraftedQuantityNearMaxValue_RefusedWithoutThrowing()
     {
@@ -1237,8 +1141,6 @@ public class CartStateTest
         Assert.Equal(decimal.MaxValue, _cartState.Items[0].Weight);
     }
 
-    // A crafted huge UI-supplied quantity must clamp to the stock cap instead of
-    // throwing in the cast (decimal casts throw OverflowException out of range).
     [Fact]
     public async Task UpdateQuantity_UnitItem_CraftedHugeQuantity_ClampsToStockCap()
     {
@@ -1262,14 +1164,7 @@ public class CartStateTest
         Assert.True(changed);
     }
 
-    // ── Concurrent mutations (OpenSpec 227) ────────────────────────
 
-    // Spec: "Cart mutations execute one at a time → Add arrives while persistence is in
-    // flight" + "Persistence matches the final mutation state → Rapid adds produce a
-    // correct stored cart". Local persistence is debounced (design D3, OpenSpec 231):
-    // the mutation gate still serializes the in-memory mutations, and their storage
-    // writes coalesce into ONE write that lands on flush. The gated write seam below
-    // proves the flush itself respects the mutation gate.
     [Fact]
     public async Task AddItem_Concurrent_SecondWaitsForFirst_GatesOnSetItem()
     {
@@ -1280,13 +1175,11 @@ public class CartStateTest
         var second = _cartState.AddItem(product);
         await Task.WhenAll(first, second);
 
-        // Merged in-memory state after the serialized mutations.
         Assert.Single(_cartState.Items);
         Assert.Equal(product.Id, _cartState.Items[0].ProductId);
         Assert.Equal(2, _cartState.Items[0].Quantity);
         Assert.Equal(20m, _cartState.GetSubTotal());
 
-        // No write happened yet (debounced), and the flush parks on the gated write.
         Assert.Empty(_localStorage.SetItemWrites);
         var flush = _cartState.FlushPendingPersistAsync();
         Assert.False(flush.IsCompleted);
@@ -1294,7 +1187,6 @@ public class CartStateTest
         _localStorage.CompleteSetItemGate();
         await flush;
 
-        // The two rapid mutations coalesced into a single write of the final state.
         Assert.Single(_localStorage.SetItemWrites);
         var lastWrite = JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload);
         Assert.Single(lastWrite!);
@@ -1302,11 +1194,6 @@ public class CartStateTest
         Assert.Equal(2, lastWrite[0].Quantity);
     }
 
-    // Spec: "Repeated adds merge into a single cart line → Rapid repeated adds of the
-    // same unit product" + "Same product added from different entry paths". In a unit
-    // test the two entry paths are concurrent AddItem callers racing on the same state
-    // container; serialization forces each add to merge into the single existing line.
-    // The debounced storage write coalesces all of them into one final-state write.
     [Fact]
     public async Task AddItem_RapidConcurrentAdds_MergeIntoSingleLine()
     {
@@ -1322,25 +1209,13 @@ public class CartStateTest
         Assert.Equal(3, _cartState.Items[0].Quantity);
         Assert.Equal(30m, _cartState.GetSubTotal());
 
-        // Drive the debounce deterministically: advance the fake clock past the debounce
-        // delay (the timer callback fires the flush), then await the flush so the write
-        // is guaranteed complete — no wall-clock timing anywhere in the assertion path.
         _fakeTime.Advance(TimeSpan.FromMilliseconds(CartStateBase<CartItem>.DebounceDelayMilliseconds));
-        // Await the write signal (not just FlushPendingPersistAsync, which may return
-        // before the callback-initiated flush finishes): deterministically order the
-        // assertions after the timer-triggered flush has fully completed.
-        // The debounce is driven via _fakeTime, so the write signal list is guaranteed
-        // non-empty here — but state that invariant explicitly before indexing it.
         Assert.NotEmpty(_localStorage.SetItemWriteSignals);
         await _localStorage.SetItemWriteSignals[^1];
         Assert.Single(_localStorage.SetItemWrites);
         Assert.Equal(3, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
 
-    // Spec: "Repeated adds merge into a single cart line → Rapid repeated adds of the
-    // same unit product": the merged quantity stays capped by the stock snapshot even
-    // when the adds arrive concurrently — and the single debounced write stores the
-    // clamped value.
     [Fact]
     public async Task AddItem_RapidConcurrentAdds_ClampQuantityToStock()
     {
@@ -1360,10 +1235,6 @@ public class CartStateTest
         Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
 
-    // Spec: "Repeated adds merge into a single cart line → Rapid repeated adds of the
-    // same weight product" (the "different entry paths" scenario again, as two
-    // concurrent callers): concurrent weight adds accumulate into one weight line, and
-    // the single debounced write stores the merged weight.
     [Fact]
     public async Task AddItem_RapidConcurrentWeightAdds_MergeIntoSingleLine()
     {
@@ -1383,10 +1254,6 @@ public class CartStateTest
         Assert.Equal(0.8m, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Weight);
     }
 
-    // Spec: "Repeated adds merge into a single cart line → Rapid repeated adds of the
-    // same weight product": the accumulated weight is clamped by available stock even
-    // when the adds arrive concurrently — and the single debounced write stores the
-    // clamped value.
     [Fact]
     public async Task AddItem_RapidConcurrentWeightAdds_ClampToStock()
     {
@@ -1405,10 +1272,6 @@ public class CartStateTest
         Assert.Equal(0.7m, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Weight);
     }
 
-    // Design D2/D3 (issue #248), debounce boundary: the debounced write must not fire
-    // before the debounce window elapses, and must fire exactly once — as a single
-    // merged write — the moment it does. Driven entirely through the FakeTimeProvider,
-    // so no real timer or wall-clock delay is involved.
     [Fact]
     public async Task Debounce_NoWriteBeforeDelay_ExactlyOneMergedWriteAfter()
     {
@@ -1416,25 +1279,19 @@ public class CartStateTest
 
         await _cartState.AddItem(product);
         await _cartState.AddItem(product);
-        Assert.Empty(_localStorage.SetItemWrites); // scheduled, but the window has not elapsed
+        Assert.Empty(_localStorage.SetItemWrites);
 
         _fakeTime.Advance(TimeSpan.FromMilliseconds(CartStateBase<CartItem>.DebounceDelayMilliseconds - 1));
-        Assert.Empty(_localStorage.SetItemWrites); // 1 ms short of the boundary: still no write
+        Assert.Empty(_localStorage.SetItemWrites);
 
         _fakeTime.Advance(TimeSpan.FromMilliseconds(1));
-        // Await the write signal so the assertions happen after the timer-callback
-        // flush has fully completed — deterministically, not via sync-JS coincidence.
-        // The debounce is driven via _fakeTime, so the write signal list is guaranteed
-        // non-empty here — but state that invariant explicitly before indexing it.
         Assert.NotEmpty(_localStorage.SetItemWriteSignals);
         await _localStorage.SetItemWriteSignals[^1];
 
-        Assert.Single(_localStorage.SetItemWrites); // exactly one write of the merged final state
+        Assert.Single(_localStorage.SetItemWrites);
         Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
 
-    // Design D3 (OpenSpec 231), flush-on-dispose: a debounced save still pending when the
-    // state container is disposed must execute — the last mutation is never lost.
     [Fact]
     public async Task DisposeAsync_FlushesPendingDebouncedSave()
     {
@@ -1444,17 +1301,14 @@ public class CartStateTest
 
         await cart.AddItem(product);
         await cart.AddItem(product);
-        Assert.Empty(_localStorage.SetItemWrites); // debounced: nothing written yet
+        Assert.Empty(_localStorage.SetItemWrites);
 
         await ((IAsyncDisposable)cart).DisposeAsync();
 
-        Assert.Single(_localStorage.SetItemWrites); // coalesced into the single dispose flush
+        Assert.Single(_localStorage.SetItemWrites);
         Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
 
-    // Design D3 + issue #260: the debounced write itself still logs-and-continues, but an
-    // awaited explicit flush now surfaces the persistence failure to the caller (after the
-    // warning log). The in-memory cart stays usable either way.
     [Fact]
     public async Task FlushPendingPersistAsync_WriteFailure_LogsWarningThrowsOnExplicitFlushAndKeepsCartUsable()
     {
@@ -1474,8 +1328,6 @@ public class CartStateTest
 
         await cart.AddItem(product);
 
-        // Issue #260: the explicit awaited flush rethrows the persistence failure
-        // (JSException wrapped as JSException/AggregateException by interop) to the caller.
         await Assert.ThrowsAnyAsync<Exception>(() => cart.FlushPendingPersistAsync());
 
         logger.Verify(
@@ -1487,7 +1339,6 @@ public class CartStateTest
                 It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
             Times.Once);
 
-        // In-memory cart remains usable; a later mutation still schedules and writes.
         await cart.AddItem(product);
         await ((IAsyncDisposable)cart).DisposeAsync();
 

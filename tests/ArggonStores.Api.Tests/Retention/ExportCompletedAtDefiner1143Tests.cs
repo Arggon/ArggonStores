@@ -4,12 +4,6 @@ using Npgsql;
 
 namespace ArggonStores.Tests.Retention;
 
-/// <summary>
-/// #1143 — StoreOperationalPurgeStates writes only via DEFINER helpers:
-/// deny forge INSERT/UPDATE (export/episode/status), setter+audit once, second no-op,
-/// concurrent one set/one audit, GUC mismatch, episode re-arm, SuspendedAt-rebind denied,
-/// #1140 first-write semantics preserved.
-/// </summary>
 public class ExportCompletedAtDefiner1143Tests
     : IClassFixture<PostgreSqlDatabaseFixture<ExportCompletedAtDefiner1143Tests>>, IAsyncLifetime
 {
@@ -116,7 +110,6 @@ public class ExportCompletedAtDefiner1143Tests
                      0, now(), now());
                 """);
 
-            // Seed a row as owner with NULL export, then deny app UPDATE of the column.
             var suspended = DateTime.UtcNow.AddDays(-40);
             var eligible = suspended.AddDays(90);
             await using (var owner = new NpgsqlConnection(_fixture.ConnectionString))
@@ -180,8 +173,6 @@ public class ExportCompletedAtDefiner1143Tests
     [Fact]
     public async Task AppRole_CannotRebindSuspendedAt_StaleExportStaysInvalid()
     {
-        // Reviewer L2 / M1: stale ExportCompletedAt + UPDATE SuspendedAt to current episode
-        // must be denied; purge gate stays refused without a DEFINER re-arm + fresh export.
         var episode1 = DateTime.UtcNow.AddDays(-100);
         var eligible1 = episode1.AddDays(90);
         var episode2 = DateTime.UtcNow.AddDays(-5);
@@ -227,7 +218,6 @@ public class ExportCompletedAtDefiner1143Tests
                 DateTime.SpecifyKind(episode1, DateTimeKind.Utc).ToString("O")[..19],
                 suspended.ToString("O")[..19]);
             Assert.False(reader.IsDBNull(1));
-            // Episode identity still episode1 — matching against episode2 SuspendedSince fails closed.
             Assert.NotEqual(
                 DateTime.SpecifyKind(episode2, DateTimeKind.Utc).ToString("O")[..19],
                 suspended.ToString("O")[..19]);

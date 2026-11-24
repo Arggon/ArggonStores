@@ -94,7 +94,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
         var (customers, customersTruncated) = MerchantDataExportCaps.TakeSection(customersRaw, max);
         sections.Add(Info("customers", customers.Count, customersTruncated));
 
-        // OrderToken deliberately omitted (capability secret).
         var ordersRaw = await _db.EcommerceOrders.AsNoTracking()
             .Where(o => o.StoreId == storeId)
             .OrderByDescending(o => o.CreatedAt)
@@ -126,7 +125,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
         var (orders, ordersTruncated) = MerchantDataExportCaps.TakeSection(ordersRaw, max);
         sections.Add(Info("orders", orders.Count, ordersTruncated));
 
-        // Order items: subquery against the same capped orders set (no materialised IN).
         List<MerchantOrderItemExportRow> orderItems = [];
         var orderItemsTruncated = false;
         if (orders.Count > 0)
@@ -183,7 +181,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
         var (sales, salesTruncated) = MerchantDataExportCaps.TakeSection(salesRaw, max);
         sections.Add(Info("sales", sales.Count, salesTruncated));
 
-        // Sale items: subquery against capped sales.
         List<MerchantSaleItemExportRow> saleItems = [];
         var saleItemsTruncated = false;
         if (sales.Count > 0)
@@ -215,7 +212,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
         }
         sections.Add(Info("saleItems", saleItems.Count, saleItemsTruncated));
 
-        // Payment transactions: business fields only; subquery on capped orders.
         List<MerchantPaymentTransactionExportRow> paymentTransactions = [];
         var paymentTxTruncated = false;
         if (orders.Count > 0)
@@ -249,7 +245,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
         }
         sections.Add(Info("paymentTransactions", paymentTransactions.Count, paymentTxTruncated));
 
-        // PasswordHash never projected.
         var staffRaw = await _db.Users.AsNoTracking()
             .Where(u => u.StoreId == storeId)
             .OrderBy(u => u.Username)
@@ -268,7 +263,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
         var (staff, staffTruncated) = MerchantDataExportCaps.TakeSection(staffRaw, max);
         sections.Add(Info("staff", staff.Count, staffTruncated));
 
-        // Stock movements: StoreId column (nullable) — SQL = excludes NULL.
         var stockRaw = await _db.StockMovements.AsNoTracking()
             .Where(m => m.StoreId == storeId)
             .OrderByDescending(m => m.CreatedAt)
@@ -318,7 +312,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
         var (cashShifts, cashShiftsTruncated) = MerchantDataExportCaps.TakeSection(cashShiftsRaw, max);
         sections.Add(Info("cashShifts", cashShifts.Count, cashShiftsTruncated));
 
-        // Cash transactions: subquery on capped shifts (no materialised IN list).
         List<MerchantCashTransactionExportRow> cashTxFlat = [];
         var cashTxTruncated = false;
         if (cashShifts.Count > 0)
@@ -428,7 +421,6 @@ public sealed class MerchantDataExportRepository : IMerchantDataExportRepository
                     DeliveryEnabled = settings.DeliveryEnabled,
                     Timezone = settings.Timezone,
                     MercadoPagoEnabled = settings.MercadoPagoEnabled,
-                    // Secrets (AccessToken/RefreshToken/WebhookSecret encrypted) never exported.
                     MercadoPagoConfigured = !string.IsNullOrWhiteSpace(settings.MercadoPagoAccessTokenEncrypted)
                         || !string.IsNullOrWhiteSpace(settings.MercadoPagoRefreshTokenEncrypted),
                     MercadoPagoMode = settings.MercadoPagoMode,

@@ -3,12 +3,6 @@ using ArggonStores.Domain.Tenancy;
 
 namespace ArggonStores.Domain.Entities;
 
-/// <summary>
-/// Append-only delivery outcome for a <see cref="SubscriptionConstancia"/> (#1005b).
-/// Constancia rows stay SELECT/INSERT only; delivery is recorded here, never by UPDATE.
-/// <see cref="MessageType"/> distinguishes click-path acuse from art. 10 ter constancia
-/// so a Delivered acuse does not satisfy the 72h constancia sweep.
-/// </summary>
 public sealed class SubscriptionConstanciaDelivery : ITenantScoped
 {
     public const int ChannelMaxLength = 32;
@@ -17,17 +11,14 @@ public sealed class SubscriptionConstanciaDelivery : ITenantScoped
 
     public const string ChannelEmail = SubscriptionConstancia.ChannelEmail;
 
-    /// <summary>In-app Mi suscripción view (#1207) — clears the 72h Constancia sweep without email.</summary>
     public const string ChannelMiSuscripcion = SubscriptionConstancia.ChannelMiSuscripcion;
 
     public const string OutcomeDelivered = "Delivered";
     public const string OutcomeUnknown = "Unknown";
     public const string OutcomeFailed = "Failed";
 
-    /// <summary>Click-path acuse (Disp. 954 art. 5) — not art. 10 ter.</summary>
     public const string MessageTypeAcuse = "Acuse";
 
-    /// <summary>Art. 10 ter constancia (72h SLA) — email or Mi suscripción view.</summary>
     public const string MessageTypeConstancia = "Constancia";
 
     private SubscriptionConstanciaDelivery()

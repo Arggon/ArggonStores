@@ -7,12 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// Integration tests closing the remaining public-endpoint-caching spec
-/// scenarios: the Cache-Control headers must reflect the configured
-/// Caching:PublicReadSeconds duration (not a hardcoded 60), and cached
-/// entries must expire so the endpoint re-executes after the TTL.
-/// </summary>
 public class PublicReadCachingDurationTests : IClassFixture<PostgreSqlDatabaseFixture<PublicReadCachingDurationTests>>, IAsyncLifetime
 {
     private readonly PostgreSqlDatabaseFixture<PublicReadCachingDurationTests> _fixture;
@@ -32,8 +26,6 @@ public class PublicReadCachingDurationTests : IClassFixture<PostgreSqlDatabaseFi
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        // Non-default duration: the Cache-Control header must
-                        // track this value, not the 60 s default.
                         ["Caching:PublicReadSeconds"] = "120",
                         ["RateLimiting:PublicRead:PermitLimit"] = "1000",
                         ["RateLimiting:PublicRead:WindowSeconds"] = "60"
@@ -66,9 +58,6 @@ public class PublicReadCachingDurationTests : IClassFixture<PostgreSqlDatabaseFi
     [Fact]
     public async Task PublicReads_ConfiguredDuration_ReflectedInCacheControlHeader()
     {
-        // The profile-driven header must track Caching:PublicReadSeconds, not
-        // the 60 s default (spec: "cache headers reflect the configured
-        // duration").
         var response = await _client.GetAsync("/api/public/stores");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

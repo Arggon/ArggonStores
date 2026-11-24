@@ -4,12 +4,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Components.UI;
 
-/// <summary>
-/// Attribute-splat hardening of the UI <see cref="LoadingSpinner"/> (issue #18,
-/// same pattern as #299): on* attributes (an onerror on an SVG being a classic
-/// XSS vector) must never reach the rendered <c>&lt;svg&gt;</c>, and a splatted
-/// <c>class</c> is merged into the computed classes.
-/// </summary>
 public class LoadingSpinnerTest : BunitContext
 {
     public LoadingSpinnerTest()

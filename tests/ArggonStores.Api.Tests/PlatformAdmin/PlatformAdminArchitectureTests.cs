@@ -3,10 +3,6 @@ using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Tests.PlatformAdmin;
 
-/// <summary>
-/// A8 — policy is scheme-bound (not a role-string check); no UserRole.PlatformAdmin;
-/// app issuer surface does not emit admin claims; no seed/appsettings grant path.
-/// </summary>
 public class PlatformAdminArchitectureTests
 {
     private static readonly string RepoRoot = Path.GetFullPath(
@@ -42,7 +38,6 @@ public class PlatformAdminArchitectureTests
         {
             foreach (var file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
             {
-                // Allow this architecture test file to mention the forbidden strings.
                 if (file.EndsWith("PlatformAdminArchitectureTests.cs", StringComparison.Ordinal))
                     continue;
                 var text = File.ReadAllText(file);
@@ -90,7 +85,6 @@ public class PlatformAdminArchitectureTests
     {
         var appsettings = File.ReadAllText(Path.Combine(
             RepoRoot, "src", "api", "ArggonStores.Api", "appsettings.json"));
-        // Kill switch off in committed defaults (F19 fail-closed). No grant path.
         Assert.Contains("\"Enabled\": false", appsettings, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("\"AdminUserIds\"", appsettings, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("\"GrantPlatformAdmin\"", appsettings, StringComparison.OrdinalIgnoreCase);
@@ -101,7 +95,7 @@ public class PlatformAdminArchitectureTests
     {
         var ext = File.ReadAllText(Path.Combine(
             RepoRoot, "src", "api", "ArggonStores.Api", "Auth", "PlatformAdmin", "PlatformAdminAuthExtensions.cs"));
-        Assert.Contains("Bearer-only", ext);
+        Assert.Contains("AddJwtBearer", ext);
         Assert.DoesNotContain("AddCookie", ext);
         Assert.DoesNotContain("AddOpenIdConnect", ext);
     }
@@ -109,12 +103,10 @@ public class PlatformAdminArchitectureTests
     [Fact]
     public void F13_NoAdminRefreshOrOidcInteractiveSession()
     {
-        // F13 — Bearer-only admin scheme; no refresh / interactive OIDC (ADR-0010).
-        // Step-up placement is covered by S3_* scans below (Architect H1).
         var ext = File.ReadAllText(Path.Combine(
             RepoRoot, "src", "api", "ArggonStores.Api", "Auth", "PlatformAdmin", "PlatformAdminAuthExtensions.cs"));
-        Assert.Contains("F13", ext);
-        Assert.Contains("no long-lived admin refresh", ext, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("AddJwtBearer", ext);
+        Assert.Contains("ValidateLifetime", ext);
         Assert.DoesNotContain("offline_access", ext, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("AddOpenIdConnect", ext);
         Assert.DoesNotContain("RefreshToken", ext);
@@ -138,11 +130,6 @@ public class PlatformAdminArchitectureTests
         Assert.DoesNotContain("IsInRole", handler);
     }
 
-    /// <summary>
-    /// Architect H1 — RequireRecentStepUp [Authorize] may appear only on the platform-admin
-    /// controller surface (<c>PlatformAdminController</c> / <c>api/platform-admin</c>).
-    /// Policy registration under Auth/PlatformAdmin is allowed; endpoint attributes elsewhere are not.
-    /// </summary>
     [Fact]
     public void S3_RequireRecentStepUp_AuthorizeOnlyOnPlatformAdminController()
     {
@@ -151,7 +138,6 @@ public class PlatformAdminArchitectureTests
         {
             Path.Combine(apiRoot, "Controllers", "PlatformAdminController.cs"),
         };
-        // Mentions of the policy name for registration / docs (not endpoint [Authorize]).
         var allowedNonAuthorizeRoots = new[]
         {
             Path.Combine(apiRoot, "Auth", "PlatformAdmin"),
@@ -179,8 +165,6 @@ public class PlatformAdminArchitectureTests
             {
                 if (!source.Contains(marker, StringComparison.Ordinal))
                     continue;
-                // Policy = "RequireRecentStepUp" without Authorize is still an endpoint attribute shape —
-                // only PlatformAdminController may carry it. Auth folder already excluded above.
                 violations.Add($"{Path.GetRelativePath(RepoRoot, file)}: {marker}");
             }
         }
@@ -191,11 +175,6 @@ public class PlatformAdminArchitectureTests
             string.Join("\n  - ", violations));
     }
 
-    /// <summary>
-    /// Architect H1 — every admin controller / route carries both PlatformAdmin and RequireRecentStepUp.
-    /// Today that is class-level on <c>PlatformAdminController</c> covering all actions under
-    /// <c>api/platform-admin</c>; no action may opt out with <c>AllowAnonymous</c>.
-    /// </summary>
     [Fact]
     public void S3_EveryAdminRoute_HasPlatformAdminAndRequireRecentStepUp()
     {
@@ -254,7 +233,6 @@ public class PlatformAdminArchitectureTests
             "Every admin controller must also carry [Authorize(RequireRecentStepUp)] (Architect H1):\n  - " +
             string.Join("\n  - ", missingStepUp));
 
-        // Class-level both policies + no anonymous escape hatches on the stub surface.
         var controllerPath = Path.Combine(controllersRoot, "PlatformAdminController.cs");
         var controller = File.ReadAllText(controllerPath);
         Assert.Contains("[Route(\"api/platform-admin\")]", controller);
@@ -262,8 +240,6 @@ public class PlatformAdminArchitectureTests
         Assert.Contains("Authorize(Policy = PlatformAdminAuthDefaults.RequireRecentStepUpPolicyName)", controller);
         Assert.DoesNotContain("AllowAnonymous", controller);
 
-        // Every Http* action on PlatformAdminController is covered by the class-level pair
-        // (no method-level policy stripping). Count actions for a minimal surface pin.
         var httpActions = 0;
         foreach (var line in controller.Split('\n'))
         {
@@ -275,10 +251,6 @@ public class PlatformAdminArchitectureTests
         Assert.True(httpActions >= 2, $"Expected ping + step-up-check (and future admin routes) on PlatformAdminController, found {httpActions} Http* attributes.");
     }
 
-    /// <summary>
-    /// Architect H1 — S4 source pins: insert-only audit repo, same-txn catalog edit,
-    /// no tenant bypass on Application/PlatformAdmin, migration guards + SELECT/INSERT grants.
-    /// </summary>
     [Fact]
     public void S4_PlatformAudit_SourcePins_InsertOnlySameTxnNoTenantBypass()
     {

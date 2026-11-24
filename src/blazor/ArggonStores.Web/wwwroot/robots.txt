@@ -1,4 +1,3 @@
-# arggonstores.com — public storefront. Private app routes stay out of the index.
 User-agent: *
 Allow: /
 

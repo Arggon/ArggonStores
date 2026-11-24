@@ -36,13 +36,9 @@ public class MercadoPagoGateway : IMercadoPagoGateway
         _logger = logger;
     }
 
-    // CS0618 deliberate: the deprecated global block is the legacy public-key source kept
-    // for the rollback path (design D6). Preference/card-payment runtime already resolves
-    // per-store credentials via IStoreMercadoPagoResolver; rewiring this getter to the
-    // per-store public key would change behavior and is out of scope here.
-#pragma warning disable CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
+#pragma warning disable CS0618
     public string GetPublicKey() => _posSettings.MercadoPago.PublicKey ?? string.Empty;
-#pragma warning restore CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
+#pragma warning restore CS0618
 
     public async Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(
         Guid storeId,
@@ -81,8 +77,6 @@ public class MercadoPagoGateway : IMercadoPagoGateway
         ApplyBackUrls(paymentRequest, request);
         if (request.ExpiresAt is { } expiresAt)
         {
-            // The SDK serializes DateTime as yyyy-MM-dd'T'HH:mm:ss.fffK; a UTC kind
-            // gives the explicit "Z" offset MP accepts.
             paymentRequest.Expires = true;
             paymentRequest.ExpirationDateTo = expiresAt.UtcDateTime;
         }
@@ -243,11 +237,6 @@ public class MercadoPagoGateway : IMercadoPagoGateway
             : _posSettings.CurrencyCode.Trim().ToUpperInvariant();
     }
 
-    // MercadoPago rejects payments mixing test and real users (statusDetail 145 /
-    // "Invalid users involved"): the card token is created against the sandbox public
-    // key, so the payer email must also belong to a test user. In sandbox the store's
-    // seller email (a @testuser.com address) is authoritative and the brick-supplied
-    // email is ignored; in prod the brick email (or seller email fallback) is used.
     private static string ResolvePayerEmail(string? payerEmail, StoreMercadoPagoCredentials credentials)
     {
         var isSandboxMode = string.Equals(credentials.Mode, "sandbox", StringComparison.OrdinalIgnoreCase);
@@ -268,14 +257,6 @@ public class MercadoPagoGateway : IMercadoPagoGateway
         return $"{ResolveApiBaseUrl()}/api/webhooks/mercadopago?cliente={storeId}";
     }
 
-    // #884: send the shopper back to the store's order status page after paying.
-    // The base URL comes only from PosSettings:StorefrontBaseUrl (never the request
-    // Host). The return page treats orderId/paymentStatus as navigation hints and
-    // reads the real state from our API with the order token; the webhook stays the
-    // source of truth for payment.
-    // #892: the account "Pagar ahora" flow returns to /account/orders/{id}, which
-    // loads the order for the signed-in customer from our API; paymentStatus is
-    // only a hint there too.
     private void ApplyBackUrls(PreferenceRequest preference, MercadoPagoPreferenceRequest request)
     {
         if (string.IsNullOrWhiteSpace(_posSettings.StorefrontBaseUrl)
@@ -313,7 +294,6 @@ public class MercadoPagoGateway : IMercadoPagoGateway
             Failure = returnPage + "failure"
         };
 
-        // MP rejects auto_return unless back_urls.success is https.
         if (baseUri.Scheme == Uri.UriSchemeHttps)
         {
             preference.AutoReturn = "approved";

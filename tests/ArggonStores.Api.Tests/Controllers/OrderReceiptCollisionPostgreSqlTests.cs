@@ -20,14 +20,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// PostgreSQL-backed tests for the receipt-number collision mitigation in the
-/// ecommerce order-to-sale flow (task-atomic-receipt-allocation-in-ecommerce-order-to-sale-flow):
-/// a same-store order whose COUNT-based receipt number is already taken by a
-/// committed sale must retry with a re-read count and succeed when converting
-/// to Paid, and a persistently contested receipt must surface as HTTP 409
-/// (typed conflict), never a 500.
-/// </summary>
 public class OrderReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderReceiptCollisionPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("eeeeeeee-0000-0000-0000-000000000001");
@@ -68,14 +60,10 @@ public class OrderReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlData
         await _factory.DisposeAsync();
     }
 
-    // ── Tests ────────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task UpdateOrderStatus_ToPaid_ReceiptNumberAlreadyTaken_RetriesWithBumpedNumberAndSucceeds()
     {
-        // Pre-commit a sale holding the receipt number the order-to-sale
-        // conversion's COUNT-based numbering will compute for today (no store
-        // timezone configured → UTC day bucket, sequence = COUNT + 1 = 1).
         var collidingReceipt = $"T001-{DateTime.UtcNow:yyyyMMdd}-0001";
         await SeedSaleWithReceiptAsync(collidingReceipt);
 
@@ -97,8 +85,6 @@ public class OrderReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlData
             using var scope = _factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
 
-            // Both receipts persisted, no duplicates under the unique index,
-            // and the order conversion produced a bumped receipt number.
             var receipts = await db.Sales.Select(s => s.ReceiptNumber).OrderBy(r => r).ToListAsync();
             Assert.Equal(2, receipts.Count);
             Assert.Equal(receipts.Distinct().Count(), receipts.Count);
@@ -108,7 +94,6 @@ public class OrderReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlData
             var sale = await db.Sales.SingleAsync(s => s.ExternalId == orderId);
             Assert.NotEqual(collidingReceipt, sale.ReceiptNumber);
 
-            // Inventory was deducted exactly once despite the retry.
             var inventory = await db.StoreInventories.SingleAsync(si => si.StoreId == StoreId && si.ProductId == ProductId);
             Assert.Equal(9m, inventory.Stock);
         }
@@ -121,10 +106,6 @@ public class OrderReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlData
     [Fact]
     public async Task UpdateOrderStatus_ExhaustedReceiptRetries_Returns409Not500()
     {
-        // Replace IOrderService with a stub that simulates the retry budget
-        // being exhausted (typed ReceiptNumberConflictException) and assert the
-        // storefront order-status endpoint maps it to 409 Conflict instead of
-        // the unhandled 500 path.
         var factory = new ConflictOrderServiceTestFactory(_fixture.ConnectionString);
         using var client = factory.CreateClient();
         var token = GenerateTestToken(ManagerUserId, "Manager", StoreId);
@@ -145,7 +126,6 @@ public class OrderReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlData
         }
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
     private sealed class ConflictOrderServiceTestFactory : IntegrationTestFactory
     {

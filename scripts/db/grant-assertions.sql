@@ -1,11 +1,3 @@
--- grant-assertions.sql — HARD post-deploy grant assertions for arggon_app (Architect memo §2, adopted).
--- Run read-only right after W2 (-v phase=dayA) and right after W4 (-v phase=dayB), BEFORE check-app-role.
--- Compares the live arggon_app ACL (table, column, function, schema, default privileges of the migrator)
--- with the exact set produced by the same migrations on the scratch rehearsal (PG17, dev 498754ab):
--- dayA = 108 entries (head 20261024180000), dayB = 226 entries (head 20261110140000; M56 and M57 add no arggon_app grants; M57 only revokes non-app EXECUTE).
--- ANY missing or extra entry FAILS. This is a stop, never part of the check-app-role expected-failure
--- baseline: it catches IF EXISTS-guarded grants that were silently skipped and over-grants.
--- Regenerate the embedded lists whenever the migration set changes (e.g. the #1036 fill-trigger migration).
 \set ON_ERROR_STOP 1
 \if :{?phase}
 \else
@@ -16,11 +8,11 @@
 \else
   \set migrator 'github-actions-arggonstores'
 \endif
-/* Security P3-7: pin the session search_path BEFORE BEGIN; every pre-BEGIN call is pg_catalog-qualified */ SELECT pg_catalog.set_config('search_path', 'pg_catalog, public, pg_temp', false) AS sp, pg_catalog.set_config('ga.phase', :'phase', false) AS a \gset ga_
+ SELECT pg_catalog.set_config('search_path', 'pg_catalog, public, pg_temp', false) AS sp, pg_catalog.set_config('ga.phase', :'phase', false) AS a \gset ga_
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '60s';
 SET LOCAL lock_timeout = '2s';
-SET LOCAL search_path = pg_catalog, public, pg_temp;  -- Security P3-1: fixed path for every unqualified name (e.g. P01 __EFMigrationsHistory)
+SET LOCAL search_path = pg_catalog, public, pg_temp;
 SHOW search_path;
 WITH expected(kind,obj,col,priv) AS (
   SELECT * FROM (VALUES

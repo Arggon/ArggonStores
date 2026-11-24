@@ -5,19 +5,10 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #745 B2 / #1184 flag-on blocker 7: a pending arrepentimiento must not store a false decision
-    /// date. <c>DecidedAt</c>/<c>EffectiveAt</c> become nullable; the request-time placeholder
-    /// (DecidedAt = EffectiveAt = RequestedAt on the version-1 row) is cleared for rows whose refund
-    /// is still pending (approved charge with RefundPending=true). Decided rows keep their dates and
-    /// the settle-time version-2 row is appended as before. Legal/Architect L1 / Reviewer L-d.
-    /// </summary>
     public partial class ConstanciaDecidedNullable745 : Migration
     {
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // Lock-timeout first: both ALTERs below take ACCESS EXCLUSIVE on a live table.
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
 
             migrationBuilder.AlterColumn<DateTime>(
@@ -36,10 +27,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 oldClrType: typeof(DateTime),
                 oldType: "timestamp with time zone");
 
-            // #1184 blocker 7 (P0 from the Data gate): the temporary #1181 fill trigger would
-            // re-inject RequestedAt into DecidedAt/EffectiveAt on every INSERT, making the nullable
-            // columns inert for new pending rows. Rewrite it to fill RetainUntil only (the app has
-            // supplied RetainUntil since #1181; the fill remains as a safety net for old callers).
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public.subscription_constancia_retention_insert_fill()
@@ -59,10 +46,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 $fn$;
                 """);
 
-            // Clear the request-time placeholder only where the refund is genuinely still pending:
-            // version-1 arrepentimiento rows with DecidedAt = EffectiveAt = RequestedAt AND an
-            // approved charge still flagged RefundPending. Rows decided immediately (no pending
-            // refund) and the settle-time version-2 rows keep their decision timestamps.
             migrationBuilder.Sql(
                 """
                 SET LOCAL lock_timeout = '5s';
@@ -110,10 +93,8 @@ namespace ArggonStores.Infrastructure.Migrations
                 """);
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // Restore the pre-745 placeholder shape before re-imposing NOT NULL.
             migrationBuilder.Sql(
                 """
                 SET LOCAL lock_timeout = '5s';
@@ -124,7 +105,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 WHERE "DecidedAt" IS NULL OR "EffectiveAt" IS NULL;
                 """);
 
-            // Restore the pre-745 fill trigger body so old inserts keep the NOT NULL contract.
             migrationBuilder.Sql(
                 """
                 CREATE OR REPLACE FUNCTION public.subscription_constancia_retention_insert_fill()

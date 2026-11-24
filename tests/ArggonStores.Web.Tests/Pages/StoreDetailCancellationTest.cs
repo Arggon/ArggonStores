@@ -6,10 +6,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-// Issue #55: StoreDetail's store fetch now passes a disposal-linked
-// CancellationToken (same pattern as Storefront.razor, PR #347). Disposal
-// mid-flight cancels the fetch, the OperationCanceledException is captured
-// separately without logging, and no page state is written after Dispose.
 public class StoreDetailCancellationTest : BunitContext
 {
     private readonly Mock<IMarketplaceClientService> _marketplaceService;
@@ -52,13 +48,10 @@ public class StoreDetailCancellationTest : BunitContext
 
         await fetchStarted.Task;
 
-        // Dispose while the fetch is in flight (simulates navigating away).
         cut.Instance.Dispose();
 
         releaseFetch.TrySetResult();
 
-        // The page must not have rendered the error branch (no state written
-        // after disposal) and must not have logged the cancellation.
         Assert.DoesNotContain("Error de carga", cut.Markup);
     }
 
@@ -72,8 +65,6 @@ public class StoreDetailCancellationTest : BunitContext
         var cut = Render<StoreDetail>(parameters => parameters
             .Add(p => p.Subdomain, "mi-tienda"));
 
-        // OnParametersSetAsync completes after the initial render; wait for the
-        // store branch to replace the skeletons.
         await Task.Yield();
         cut.Render();
 

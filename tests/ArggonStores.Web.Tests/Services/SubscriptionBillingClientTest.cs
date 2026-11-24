@@ -5,10 +5,6 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// #745 / Legal: 404/501 → unavailable; 400/429/5xx → generic; 409 codes mapped;
-/// note clamp 500; never Contacto / 24 h / raw JSON.
-/// </summary>
 public class SubscriptionBillingClientTest
 {
     private const string ExactUnavailable = SubscriptionBillingClient.UnavailableMessage;
@@ -74,7 +70,6 @@ public class SubscriptionBillingClientTest
     [Fact]
     public async Task PostAction_ProblemDetailsTitleOnly_404Or501_StillReturnsExactUnavailable()
     {
-        // Legal: 404/501 always surface the approved unavailable string (never English title).
         var api = new Mock<IApiClient>();
         const string body = """{"title":"Not Implemented","status":501}""";
         api.Setup(a => a.PostAsync<SubscriptionActionResultDto>(
@@ -176,17 +171,29 @@ public class SubscriptionBillingClientTest
         await Create(api).RequestBajaAsync(Req(note: longNote));
 
         Assert.NotNull(captured);
-        Assert.Equal(SubscriptionBillingClient.NoteMaxLength, captured!.Note!.Length);
+        Assert.Equal(500, captured!.Note!.Length);
         Assert.Equal(new string('x', 500), captured.Note);
     }
 
     [Fact]
-    public void ClampNote_NullOrShort_Unchanged()
+    public async Task PostAction_NullOrShortNote_PostedUnchanged()
     {
-        var nullNote = new SubscriptionCancelRequest { Reason = "Baja", Note = null };
-        Assert.Same(nullNote, SubscriptionBillingClient.ClampNote(nullNote));
+        SubscriptionCancelRequest? captured = null;
+        var api = new Mock<IApiClient>();
+        api.Setup(a => a.PostAsync<SubscriptionActionResultDto>(
+                It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .Callback<string, object, CancellationToken>((_, body, _) => captured = Assert.IsType<SubscriptionCancelRequest>(body))
+            .ReturnsAsync(new SubscriptionActionResultDto { Ok = true, TramiteId = "TR-1", Message = "ok" });
 
-        var shortNote = new SubscriptionCancelRequest { Reason = "Baja", Note = "hola" };
-        Assert.Equal("hola", SubscriptionBillingClient.ClampNote(shortNote).Note);
+        await Create(api).RequestBajaAsync(Req(note: null));
+
+        Assert.NotNull(captured);
+        Assert.Null(captured!.Note);
+
+        captured = null;
+        await Create(api).RequestBajaAsync(Req(note: "hola"));
+
+        Assert.NotNull(captured);
+        Assert.Equal("hola", captured!.Note);
     }
 }

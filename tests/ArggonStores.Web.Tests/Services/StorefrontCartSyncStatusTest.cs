@@ -6,15 +6,6 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Services;
 
-/// <summary>
-/// Storefront sync-status and failure clears (OpenSpec add-storefront-cart-add-
-/// feedback-and-sync-status, tasks 4.4-4.5): <c>IsSyncing</c> is true while a gated
-/// upsert is in flight and false again once it completes — success OR failure — and
-/// a failed sync still records the line error the banners render (no regression in
-/// StorefrontCartSyncErrorTest behavior).
-/// </summary>
-// Fresh LocalStorage instance per test — instance-scoped JS module cache, no shared
-// static state, no collection serialization needed.
 public class StorefrontCartSyncStatusTest : IDisposable
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
@@ -25,8 +16,6 @@ public class StorefrontCartSyncStatusTest : IDisposable
     private readonly StorefrontCartState _cart;
     private readonly PublicCartDto _serverCart = new() { Id = Guid.NewGuid() };
 
-    // Same concurrency seam as StorefrontCartStateTest: the first upsert parks until
-    // the test releases the gate; _syncStarted fires as soon as the call is reached.
     private TaskCompletionSource? _syncGate;
     private bool _syncGateConsumed;
     private readonly TaskCompletionSource _syncStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -79,7 +68,6 @@ public class StorefrontCartSyncStatusTest : IDisposable
     private void ArmSyncGate() =>
         _syncGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    // Task 4.4: IsSyncing is true only while the upsert cycle runs.
     [Fact]
     public async Task AddItem_WhileUpsertInFlight_IsSyncingTrue_ClearsOnSuccess()
     {
@@ -91,7 +79,6 @@ public class StorefrontCartSyncStatusTest : IDisposable
         var add = _cart.AddItem(MakeStorefrontProduct());
         await _syncStarted.Task;
 
-        // In flight: the sync wrapper holds the flag up.
         Assert.True(_cart.IsSyncing);
 
         _syncGate!.SetResult();
@@ -99,14 +86,10 @@ public class StorefrontCartSyncStatusTest : IDisposable
 
         Assert.False(_cart.IsSyncing);
 
-        // The notifications include the true transition before the final false one.
         Assert.Contains(true, observations);
         Assert.False(observations[^1]);
     }
 
-    // Task 4.5: a failed upsert must also clear IsSyncing (try/finally) while the
-    // line error the banners render still gets recorded — no regression. The
-    // insufficient-stock classification comes only from the ProblemDetails code.
     [Fact]
     public async Task AddItem_UpsertFails_IsSyncingClears_AndLineErrorRecorded()
     {
@@ -136,8 +119,6 @@ public class StorefrontCartSyncStatusTest : IDisposable
             Times.Once);
     }
 
-    // Task 4.5 complement: a generic (non-stock) failure records the sync-failed line
-    // error, IsSyncing still clears, and no error lingers from a previous success.
     [Fact]
     public async Task AddItem_GenericUpsertFailure_IsSyncingClears_WithSyncFailedError()
     {

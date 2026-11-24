@@ -5,25 +5,12 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace ArggonStores.Infrastructure.Migrations
 {
-    /// <summary>
-    /// #1003a retention schema: StoreOperationalPurgeStates (ITenantScoped, platform-owned
-    /// workflow row keyed by StoreId), Stores.LegalHold SoT columns, fiscal archive tables
-    /// for data that exists today (billing charges/events + storefront MP payments via parent
-    /// order). Factura C / credit-note archive deferred until #974 / ADR-0012.
-    /// Expand-only, reversible Down. lock_timeout 5s on transactional DDL.
-    /// Hot-table indexes (Stores.LegalHold, StoreSubscriptions.PurgeEligibility) are built
-    /// CREATE INDEX CONCURRENTLY (suppressTransaction) — distinct from #1080
-    /// IX_StoreSubscriptions_LifecycleSweep (Status, TrialEndsAt). arggon_app grants:
-    /// purge state SELECT/INSERT/UPDATE (no DELETE); archive + StoreLegalHoldEvents
-    /// SELECT/INSERT only (append-only trigger on events). Clear attribution columns on Stores.
-    /// </summary>
     public partial class AddRetentionSchema1003a : Migration
     {
         private const string LegalHoldIndex = "IX_Stores_LegalHold";
         private const string PurgeEligibilityIndex = "IX_StoreSubscriptions_PurgeEligibility";
         private const long AdvisoryLockKey = 7591003;
 
-        /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql("SET LOCAL lock_timeout = '5s';");
@@ -218,7 +205,6 @@ namespace ArggonStores.Infrastructure.Migrations
                         onDelete: ReferentialAction.Restrict);
                 });
 
-            // New empty tables — transactional CreateIndex is fine.
             migrationBuilder.CreateIndex(
                 name: "IX_FiscalArchiveBillingCharges_StoreId_RetainUntil",
                 table: "FiscalArchiveBillingCharges",
@@ -309,7 +295,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 END $$;
                 """);
 
-            // Hot tables may have rows — CREATE INDEX CONCURRENTLY outside the migration txn.
             CreateIndexConcurrently(
                 migrationBuilder,
                 LegalHoldIndex,
@@ -321,7 +306,6 @@ namespace ArggonStores.Infrastructure.Migrations
                 """CREATE INDEX CONCURRENTLY IF NOT EXISTS "IX_StoreSubscriptions_PurgeEligibility" ON "StoreSubscriptions" ("SuspendedSince") WHERE "Status" = 5;""");
         }
 
-        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.Sql(

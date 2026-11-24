@@ -129,7 +129,6 @@ public class PendingOrdersHubAdapterTest
         await WaitUntil.WaitUntilAsync(() => ApiGetCount() == 1,
             description: "GET remains == 1 after post-logout event (refresh skipped)");
 
-        // Only the initial connect refresh; the post-logout event must not trigger a GET.
         VerifyRequestCount(1);
     }
 
@@ -144,8 +143,6 @@ public class PendingOrdersHubAdapterTest
 
         _auth.SetupGet(a => a.IsAuthenticated).Returns(true);
         _auth.Raise(a => a.OnChange += null);
-        // OnAuthChanged may refresh twice (EnsureConnectedAsync + its own refresh),
-        // so settle on >= 1 and keep Times.AtLeastOnce.
         await WaitUntil.WaitUntilAsync(() => HubInvocationCount("StartAsync") == 1 && ApiGetCount() >= 1,
             description: "StartAsync == 1 and GET >= 1 after login");
 

@@ -3,7 +3,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Options;
 
-/// <summary>#845: fails host startup on out-of-bounds webhook requeue limits.</summary>
 public sealed class WebhookRequeueOptionsValidator : IValidateOptions<WebhookRequeueOptions>
 {
     public ValidateOptionsResult Validate(string? name, WebhookRequeueOptions options)

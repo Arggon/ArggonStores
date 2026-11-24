@@ -14,9 +14,7 @@ public sealed class RequestSelfServiceCancelCommand
 {
     public required Guid StoreId { get; init; }
     public Guid? RequestedByUserId { get; init; }
-    /// <summary><see cref="SubscriptionCancelReasons.Baja"/> or <see cref="SubscriptionCancelReasons.Arrepentimiento"/>.</summary>
     public required string Kind { get; init; }
-    /// <summary>Optional Manager note (raw). Handler sanitizes; never logged.</summary>
     public string? Note { get; init; }
 }
 
@@ -36,17 +34,6 @@ public interface IRequestSelfServiceCancelHandler
         CancellationToken cancellationToken = default);
 }
 
-/// <summary>
-/// One command for botón de baja / arrepentimiento (#745): cancel platform MP preapproval,
-/// <c>CancelByBaja</c>/<c>CancelByArrepentimiento</c>, event, request-log + acuse (HandledAt),
-/// and (arrepentimiento) mark approved charges refund-pending.
-/// <para>
-/// Lock scope (Reviewer M2 / Data append-only): short FOR UPDATE eligibility txn → commit →
-/// MP GET+cancel outside the DB transaction → short finalize txn that re-checks and INSERTs
-/// the append-only request log (no UPDATE on request rows). Retry-safe: MP cancel is
-/// idempotent; finalize re-locks; same-kind Cancelled replay returns the stored tramiteId.
-/// </para>
-/// </summary>
 public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelHandler
 {
     public static readonly TimeSpan ArrepentimientoWindow = TimeSpan.FromDays(10);
@@ -116,14 +103,12 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         if (!TrySanitizeNote(command.Note, out var note, out var noteError))
             return noteError!;
 
-        // Phase 1 — short lock: eligibility / idempotent replay only (no outbound HTTP).
         var gate = await _unitOfWork.ExecuteInTransactionAsync(
             ct => AssessEligibilityAsync(command.StoreId, kind, ct),
             cancellationToken);
         if (gate.EarlyExit is not null)
             return gate.EarlyExit;
 
-        // Phase 2 — MP outside any DB transaction (Reviewer M2). Security P3: GET + bind check first.
         if (!string.IsNullOrWhiteSpace(gate.MpPreapprovalId))
         {
             var bind = await VerifyAndCancelPreapprovalAsync(
@@ -136,7 +121,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 return bind;
         }
 
-        // Phase 3 — short lock: re-check, mutate subscription, INSERT append-only request log.
         return await _unitOfWork.ExecuteInTransactionAsync(
             ct => FinalizeCancelAsync(
                 command.StoreId,
@@ -231,7 +215,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 "Mercado Pago rechazó la cancelación. Probá de nuevo en unos minutos.");
         }
 
-        // Security P3: empty expected ref must never bind (two empty strings must not match).
         if (string.IsNullOrWhiteSpace(expectedExternalReference))
         {
             return BindMismatch(
@@ -247,11 +230,9 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                     : 0);
         }
 
-        // Closed hierarchy: Invalid | NotFound | Found. No leftover default branch.
         switch (getResult)
         {
             case PlatformPreapprovalGetResult.Invalid:
-                // Security #1264 P2: empty/malformed Id is NOT proof MP stopped billing — keep pending.
                 _logger.LogWarning(
                     "Self-service cancel MP GET empty/malformed preapproval snapshot; keeping cancel pending store={StoreId} kind={Kind} preapprovalLen={Len}",
                     storeId,
@@ -262,7 +243,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                     "No se pudo cancelar la suscripción en Mercado Pago. Probá de nuevo en unos minutos.");
 
             case PlatformPreapprovalGetResult.NotFound:
-                // Explicit 404 only — prior MP cancel may remove the resource; finalize locally without Cancel.
                 _logger.LogWarning(
                     "Self-service cancel finalizing without MP cancel store={StoreId} kind={Kind} preapprovalLen={Len} mp={Mp}",
                     storeId,
@@ -288,7 +268,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                         remoteRefLen: remoteRef.Length);
                 }
 
-                // Already cancelled at MP (id match) — skip Cancel; finalize locally.
                 if (string.Equals(remote.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
                 {
                     _logger.LogWarning(
@@ -300,7 +279,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                     return null;
                 }
 
-                // Live remote: require non-empty ExternalReference bind before Cancel.
                 var refOk = !string.IsNullOrEmpty(remoteRef)
                     && string.Equals(remoteRef, expectedExternalReference, StringComparison.Ordinal);
                 if (!refOk)
@@ -392,7 +370,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 "No hay una suscripción activa para esta tienda.");
         }
 
-        // Race / recovery: another request (or prior finalize) already completed same kind.
         if (sub.Status == SubscriptionStatus.Cancelled
             && string.Equals(sub.CancelReason, kind, StringComparison.Ordinal))
         {
@@ -430,7 +407,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         }
         catch (DomainValidationException)
         {
-            // Security P3: never surface English domain text on the cancel race.
             return new RequestSelfServiceCancelResult.Conflict(
                 SelfServiceCancelErrorCodes.NotEligible,
                 "La suscripción ya está cancelada.");
@@ -447,13 +423,9 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 charge.MarkRefundPending(now);
         }
 
-        // Legal: IsRefundDecided from refund status only (always true for baja; false while any
-        // approved charge remains RefundPending). Never from stored DecidedAt/EffectiveAt.
         var isRefundDecided = ConstanciaArt10TerEmailGate.IsRefundDecided(kind, approvedCharges);
 
         var tramiteId = NewTramiteId(kind, now);
-        // Note is stored plain text; intentionally never passed to the logger.
-        // Append-only INSERT (Data M1 / Reviewer M2): no UPDATE path on this table.
         var requestLog = SubscriptionCancellationRequest.Create(
             storeId,
             sub.Id,
@@ -465,13 +437,8 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             mpPreapprovalId ?? sub.MpPreapprovalId);
         await _cancelRequests.AddAsync(requestLog, cancellationToken);
 
-        // #745 B2 / #1005b: constancia record + Legal #1173 renderer.
-        // Channel stays Pendiente until EmailConstanciaDelivery marks Delivered (flag off by default).
         var store = await _stores.GetByIdAsync(storeId, cancellationToken);
         var storeName = store?.Name ?? string.Empty;
-        // When undecided, omit DecidedAt/EffectiveAt from the template and store NULL (#745 B2 /
-        // #1184 blocker 7); IsReady blocks constancia email until the refund settles and the
-        // settle-time version-2 constancia carries the real decision dates.
         var isArrepentimiento = kind == SubscriptionCancelReasons.Arrepentimiento;
         DateTime? decidedForTemplate = isRefundDecided ? now : null;
         DateTime? effectiveForTemplate = isRefundDecided ? now : null;
@@ -491,10 +458,8 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
             KindIsBaja = kind == SubscriptionCancelReasons.Baja,
             KindIsArrepentimiento = isArrepentimiento,
             IsRefundDecided = isRefundDecided,
-            // Persist without delivery row until EmailConstanciaDelivery succeeds.
             HasDeliveryChannel = false,
         });
-        // Legal: ContentBody is template-only — never interpolate Manager Note free text.
         var constancia = SubscriptionConstancia.Create(
             storeId,
             sub.Id,
@@ -512,8 +477,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         _accessCache.Invalidate(storeId);
 
-        // #1207: when ConstanciaViewEnabled, record Mi suscripción Delivered (clears 72h sweep).
-        // Independent of ConstanciaEmailDeliveryEnabled / acuse email.
         try
         {
             await _constanciaViewDelivery.MarkAvailableAsync(constancia, cancellationToken);
@@ -529,10 +492,8 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
                 constancia.Id);
         }
 
-        // L4: baja/constancia already committed — delivery failures must not fail the user response.
         try
         {
-            // Acuse delivery is gated by Billing:AcuseEmailDeliveryEnabled (default off; #1206).
             await _constanciaDelivery.DeliverAsync(constancia, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -561,8 +522,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         StoreSubscription sub,
         DateTime nowUtc)
     {
-        // Primer contrato oneroso ≈ CurrentPeriodStart (set on first paid activation).
-        // Trial / unpaid → not eligible for arrepentimiento (UI steers to baja).
         if (sub.CurrentPeriodStart is not { } start)
         {
             return new RequestSelfServiceCancelResult.Conflict(
@@ -610,9 +569,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
         return null;
     }
 
-    /// <summary>
-    /// Trim, reject if longer than 500 after trim, strip control chars, store plain text.
-    /// </summary>
     internal static bool TrySanitizeNote(
         string? raw,
         out string? note,
@@ -648,7 +604,6 @@ public sealed class RequestSelfServiceCancelHandler : IRequestSelfServiceCancelH
     private static string NewTramiteId(string kind, DateTime nowUtc)
     {
         var prefix = kind == SubscriptionCancelReasons.Arrepentimiento ? "ARR" : "BAJA";
-        // Non-empty, ≤64: PREFIX-yyyyMMdd-<12 hex>
         var suffix = Guid.NewGuid().ToString("N")[..12];
         return $"{prefix}-{nowUtc:yyyyMMdd}-{suffix}";
     }

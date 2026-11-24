@@ -26,7 +26,7 @@ public class ProductRepository : Repository<Product>, IProductRepository
     private const string CatalogCacheKey = "cache:products:catalog";
     private const string AllCacheKey = "cache:products:all";
 
-    private const int MaxWriteAttempts = 3; // initial attempt + 2 retries
+    private const int MaxWriteAttempts = 3;
     private static readonly TimeSpan WriteRetryBaseDelay = TimeSpan.FromMilliseconds(50);
 
     public ProductRepository(PosDbContext context, IDistributedCache cache, ILogger<ProductRepository>? logger = null) : base(context)
@@ -35,11 +35,6 @@ public class ProductRepository : Repository<Product>, IProductRepository
         _logger = logger ?? NullLogger<ProductRepository>.Instance;
     }
 
-    /// <summary>
-    /// Fail-open cache read (specs/catalog-caching-028): when the distributed cache
-    /// is unavailable (connection failure, timeout, Redis outage) the read degrades
-    /// to the database source of truth instead of failing the request.
-    /// </summary>
     private async Task<string?> TryGetStringAsync(string key, CancellationToken cancellationToken)
     {
         try
@@ -53,14 +48,6 @@ public class ProductRepository : Repository<Product>, IProductRepository
         }
     }
 
-    /// <summary>
-    /// Best-effort cache write (task-cache-write-paths-unguarded-stale-up-to-ttl-on-failure):
-    /// consistent with the fail-open read pattern (specs/catalog-caching-028), a cache
-    /// outage must not fail a request whose database work already succeeded. Retries a
-    /// bounded number of times, then logs an alert-worthy Error — the entry will not be
-    /// cached, so subsequent reads keep hitting the database until the next successful
-    /// write (entry TTL 60 seconds).
-    /// </summary>
     private async Task TrySetAsync(string key, string value, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
@@ -89,14 +76,6 @@ public class ProductRepository : Repository<Product>, IProductRepository
         }
     }
 
-    /// <summary>
-    /// Best-effort cache invalidation (task-cache-write-paths-unguarded-stale-up-to-ttl-on-failure):
-    /// callers invalidate only after their product mutation has committed, so throwing here
-    /// would fail an already-committed operation without un-staling the cache either way.
-    /// Retries a bounded number of times, then logs an alert-worthy Error: clients may serve
-    /// stale catalog data until the entries expire (60 seconds TTL) or the next successful
-    /// invalidation.
-    /// </summary>
     private async Task TryRemoveAsync(string key, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
@@ -129,7 +108,6 @@ public class ProductRepository : Repository<Product>, IProductRepository
     {
         var today = DateTime.UtcNow.Date;
 
-        // Top selling products from today's sales
         var topProductIds = await _context.SaleItems
             .Where(si => si.Sale.CreatedAt >= today && si.Sale.StoreId == storeId)
             .GroupBy(si => si.ProductId)
@@ -153,7 +131,6 @@ public class ProductRepository : Repository<Product>, IProductRepository
                 .Where(p => p != null)!);
         }
 
-        // Fill remaining slots with fallback products (lowest IDs linked to this store)
         if (result.Count < count)
         {
             var existingIds = result.Select(p => p.Id).ToHashSet();
@@ -193,13 +170,6 @@ public class ProductRepository : Repository<Product>, IProductRepository
             .ToListAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// Store-scoped, lightweight projection (issue #51): only <c>Id</c> and
-    /// <c>UnitType</c> are selected (no aggregate materialization), and the
-    /// result is restricted to active products linked to the store through an
-    /// active <c>StoreProduct</c>, mirroring the upsert path's availability
-    /// semantics.
-    /// </summary>
     public async Task<List<ProductUnitType>> GetUnitTypesByProductIdsAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default)
     {
         if (productIds.Count == 0)
@@ -252,10 +222,6 @@ public class ProductRepository : Repository<Product>, IProductRepository
 
     public async Task<(List<Product> Items, int TotalCount)> GetCatalogPaginatedAsync(int page, int pageSize, CancellationToken cancellationToken = default)
     {
-        // Design decision (openspec specs/catalog-caching + design D5): the catalog is a
-        // global, rarely-changing list that is already cached in full. Paginating from the
-        // cached list avoids a per-page DB load; acceptable while the global catalog stays
-        // small. Revisit with a server-side paging query if the catalog grows large.
         var catalog = await GetCatalogAsync(cancellationToken);
         var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
 

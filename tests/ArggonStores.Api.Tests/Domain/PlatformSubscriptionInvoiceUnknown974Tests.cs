@@ -4,7 +4,6 @@ using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Tests.Domain;
 
-/// <summary>#974 Unknown-state domain guards (invoice + credit note).</summary>
 public class PlatformSubscriptionInvoiceUnknown974Tests
 {
     private static (DateOnly fyEnd, DateOnly retain, DateTime now) ArchiveClock()
@@ -49,9 +48,7 @@ public class PlatformSubscriptionInvoiceUnknown974Tests
     {
         var (fyEnd, retain, now) = ArchiveClock();
         var inv = NewInvoice(now, fyEnd, retain);
-        // Force Requesting without going through AssignNumber is not possible; AssignNumber sets number.
         inv.AssignNumber(11, 1, 42, now);
-        // Simulate illegal state via Reject then cannot MarkUnknown from Rejected
         inv.MarkRejected("R", "clear-r", now);
         var ex = Assert.Throws<DomainValidationException>(() => inv.MarkUnknown("x", now));
         Assert.Contains("Requesting", ex.Message, StringComparison.OrdinalIgnoreCase);
@@ -102,7 +99,7 @@ public class PlatformSubscriptionInvoiceUnknown974Tests
         inv.MarkRejected("never-received", "arca never saw it", now);
 
         Assert.Equal(PlatformSubscriptionInvoiceStatus.Rejected, inv.Status);
-        Assert.Null(inv.CbteNro); // Gonzalo M1 / A5 gap-free: release for re-issue
+        Assert.Null(inv.CbteNro);
     }
 
     [Fact]

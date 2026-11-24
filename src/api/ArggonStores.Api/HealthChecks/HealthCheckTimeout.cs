@@ -1,11 +1,5 @@
 namespace ArggonStores.Api.HealthChecks;
 
-/// <summary>
-/// #829 follow-up: bounds DB-backed health checks. A hung PostgreSQL (accepts TCP, never
-/// answers) made /health/ready take ~24s. The token passed to the check is linked to a
-/// short timeout, and <see cref="Task.WaitAsync(CancellationToken)"/> stops waiting even
-/// if the driver ignores cancellation (e.g. while it opens the connection).
-/// </summary>
 internal static class HealthCheckTimeout
 {
     public static readonly TimeSpan Database = TimeSpan.FromSeconds(3);

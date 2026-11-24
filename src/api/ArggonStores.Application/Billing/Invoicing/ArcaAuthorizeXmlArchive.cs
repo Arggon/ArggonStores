@@ -6,12 +6,12 @@ using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Application.Billing.Invoicing;
 
-/// <summary>
-/// #1256 Security: archive-side sanitize for authorize XML.
-/// DOCTYPE/DTD/parse failures are handled by the typed FECAE parser (Unknown path) for the response.
-/// Request XML is not typed-parsed; sanitize failures → null XML + audit marker (never the body).
-/// The marker is logged only — it is not written to ARCA Observations.
-/// </summary>
+
+
+
+
+
+
 public static class ArcaAuthorizeXmlArchive
 {
     public const string MarkerPrefix = "XmlSanitizeFailed";
@@ -37,7 +37,7 @@ public static class ArcaAuthorizeXmlArchive
             var sha = Sha256Hex(rawXml);
             var reason = ClassifySanitizeFailure(ex);
             var marker = $"{MarkerPrefix};reason={reason};field={field};sha256={sha}";
-            // Alert-worthy Error — never log body / Token / Sign values.
+
             logger.LogError(
                 "ARCA {Field} XML sanitize failed for invoice {InvoiceId} (reason={Reason}); persisting null XML with audit marker (raw body not logged, sha256={Sha256})",
                 field,
@@ -48,10 +48,10 @@ public static class ArcaAuthorizeXmlArchive
         }
     }
 
-    /// <summary>
-    /// Map the sanitizer's <see cref="XmlException"/> to a stable audit reason.
-    /// A DOCTYPE, oversized, PI or malformed request must not be labelled ResidualTokenSign.
-    /// </summary>
+
+
+
+
     public static string ClassifySanitizeFailure(XmlException ex)
     {
         ArgumentNullException.ThrowIfNull(ex);
@@ -69,7 +69,7 @@ public static class ArcaAuthorizeXmlArchive
         return ReasonMalformed;
     }
 
-    /// <summary>Store-side defense: never throw; never persist unsanitized XML.</summary>
+
     public static string? SanitizeOrNullForStore(string? xml, ILogger logger, string field, Guid invoiceId)
     {
         if (string.IsNullOrWhiteSpace(xml))

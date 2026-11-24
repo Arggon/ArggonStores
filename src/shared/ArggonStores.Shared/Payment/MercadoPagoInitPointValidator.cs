@@ -1,10 +1,5 @@
 namespace ArggonStores.Shared.Payment;
 
-/// <summary>
-/// Defense in depth for Mercado Pago hosted-checkout URLs (#973 S3a Security P3 / task-issue-42).
-/// Host must be an exact allowlisted apex or end with a known MP country-portal suffix.
-/// Lookalike hosts and query-string domain mentions are rejected.
-/// </summary>
 public static class MercadoPagoInitPointValidator
 {
     private static readonly string[] AllowedHostSuffixes =

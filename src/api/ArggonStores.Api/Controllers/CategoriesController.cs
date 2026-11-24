@@ -21,9 +21,6 @@ public class CategoriesController : ControllerBase
         _logger = logger;
     }
 
-    /// <summary>
-    /// GET /api/categories
-    /// </summary>
     [HttpGet]
     public async Task<ActionResult<List<CategoryListDto>>> GetCategories()
     {
@@ -31,9 +28,6 @@ public class CategoriesController : ControllerBase
         return Ok(result);
     }
 
-    /// <summary>
-    /// POST /api/categories
-    /// </summary>
     [HttpPost]
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<CategoryListDto>> CreateCategory([FromBody] CreateCategoryRequest request)
@@ -51,18 +45,11 @@ public class CategoriesController : ControllerBase
         }
         catch (Exception ex)
         {
-            // Unexpected failures no longer echo the exception message: this used to
-            // answer BadRequest(ex.Message) for everything, which surfaced .NET and
-            // ADO.NET text (a null dereference, a constraint name) as if it were
-            // actionable copy. Log it and answer with the sanitized 500 shape.
             _logger.LogError(ex, "Error creating category");
             return StatusCode(StatusCodes.Status500InternalServerError);
         }
     }
 
-    /// <summary>
-    /// GET /api/categories/{id}
-    /// </summary>
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<CategoryListDto>> GetCategoryById(Guid id)
     {
@@ -73,9 +60,6 @@ public class CategoriesController : ControllerBase
         return Ok(category);
     }
 
-    /// <summary>
-    /// PUT /api/categories/{id}
-    /// </summary>
     [HttpPut("{id:guid}")]
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<CategoryListDto>> UpdateCategory(Guid id, [FromBody] UpdateCategoryRequest request)
@@ -105,9 +89,6 @@ public class CategoriesController : ControllerBase
         }
     }
 
-    /// <summary>
-    /// DELETE /api/categories/{id}
-    /// </summary>
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult> DeleteCategory(Guid id)
@@ -136,13 +117,6 @@ public class CategoriesController : ControllerBase
         }
     }
 
-    /// <summary>
-    /// Maps an expected category rule failure to its status code from the typed error
-    /// code, never from the message text: a duplicate sibling name is a state conflict
-    /// (409, as spec result-error-handling-092 maps conflicts), every other category
-    /// rule failure is a bad request (400). The ProblemDetails `code` extension is the
-    /// stable, machine-readable identifier the Blazor manager keys its copy off.
-    /// </summary>
     private ActionResult Rejected(CategoryOperationException ex, string operation)
     {
         var statusCode = ex.ErrorCode == CategoryErrorCodes.DuplicateName

@@ -14,14 +14,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>
-/// PostgreSQL-backed concurrency tests for the cash shift open/close flow.
-/// EF InMemory does not enforce the unique partial index
-/// <c>IX_CashShifts_CashierId_StoreId</c> nor the xmin optimistic concurrency
-/// token, so the "exactly one open / exactly one close" guarantees must be
-/// proven against a real PostgreSQL instance (shared per-class fixture +
-/// factory).
-/// </summary>
 public class CashShiftConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<CashShiftConcurrencyPostgreSqlTests>>, IAsyncLifetime
 {
     private const int ParallelRequestCount = 5;
@@ -57,7 +49,6 @@ public class CashShiftConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
         _client.Dispose();
     }
 
-    // ── Tests ────────────────────────────────────────────────────────────────
 
     [Fact]
     public async Task ParallelOpenShifts_YieldsExactlyOneOpenShift()
@@ -156,7 +147,6 @@ public class CashShiftConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatab
         }
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
 
     private async Task<HttpResponseMessage> PostStartShiftAsync(decimal openingBalance, string token)
     {

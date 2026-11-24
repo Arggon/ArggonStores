@@ -4,11 +4,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Emailing;
 
-/// <summary>
-/// ACS-backed <see cref="IEmailSender"/>. Selected when <c>Email:Provider=Acs</c>.
-/// Retries only on 429/5xx for the initial send; never re-sends on an ambiguous result.
-/// Azure SDK types do not cross this adapter.
-/// </summary>
 public sealed class AcsEmailSender : IEmailSender, IEmailOperationStatusProbe
 {
     private const int MaxAttempts = 3;

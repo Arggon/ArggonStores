@@ -3,17 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// Storefront mobile cart bar (task-mobile-cart-discoverability-at-390): the
-/// sticky "Ver carrito" affordance that makes the cart reachable below lg, where
-/// the aside renders after the whole grid and the only add-to-cart cue was the
-/// transient toast. Presence/absence rules: the bar renders exactly while the
-/// cart has lines (appears with the first add via the cart state container — no
-/// add-event wiring), hides again when the cart empties, and its markup carries
-/// the sticky + lg:hidden contract. The action: "Ver carrito" scrolls to and
-/// focuses the cart aside through <c>window.scrollReveal.toCartAside</c> with
-/// the aside's element id.
-/// </summary>
 public class StorefrontMobileCartBarTest : BunitContext
 {
     private readonly Mock<IStorefrontCartState> _cartState = new();
@@ -24,8 +13,6 @@ public class StorefrontMobileCartBarTest : BunitContext
         _cartState.Setup(c => c.Items).Returns(() => _items.AsReadOnly());
         _cartState.Setup(c => c.GetTotal()).Returns(() => _items.Sum(i => i.UnitPrice * i.Quantity));
         Services.AddSingleton(_cartState.Object);
-        // Strict: the bar touches JS only through the "Ver carrito" action, so
-        // the exact invocation below is assertable without Loose-mode noise.
         JSInterop.Mode = JSRuntimeMode.Strict;
     }
 
@@ -42,7 +29,6 @@ public class StorefrontMobileCartBarTest : BunitContext
     private IRenderedComponent<StorefrontMobileCartBar> RenderBar(string? currency = "$") =>
         Render<StorefrontMobileCartBar>(p => p.Add(c => c.CurrencySymbol, currency));
 
-    // ── presence rules ──
 
     [Fact]
     public void Bar_IsNotRendered_WhenCartIsEmpty()
@@ -71,9 +57,6 @@ public class StorefrontMobileCartBarTest : BunitContext
         var cut = RenderBar();
         Assert.Empty(cut.FindAll("[data-testid='storefront-mobile-cart-bar']"));
 
-        // The add path lives in the catalog (toast-worker territory); the bar
-        // only follows the cart state container, so raising OnChange after the
-        // state grew is exactly what a real add does to it.
         _items.Add(MakeLine());
         _cartState.Raise(c => c.OnChange += null);
 
@@ -96,8 +79,6 @@ public class StorefrontMobileCartBarTest : BunitContext
             Assert.Empty(cut.FindAll("[data-testid='storefront-mobile-cart-bar']")));
     }
 
-    // ── markup contract (bUnit has no layout engine — same style as
-    //    StorefrontCartAsideStickyColumnTest) ──
 
     [Fact]
     public void Bar_IsSticky_AndMobileOnly()
@@ -110,7 +91,6 @@ public class StorefrontMobileCartBarTest : BunitContext
         Assert.Contains("lg:hidden", classes);
     }
 
-    // ── the action ──
 
     [Fact]
     public void ViewCart_InvokesScrollRevealToCartAside_WithTheAsideElementId()
@@ -127,8 +107,6 @@ public class StorefrontMobileCartBarTest : BunitContext
     [Fact]
     public void AsideElementId_MatchesTheCartAsideMarkupContract()
     {
-        // Guard against drift between the bar's scroll target and the aside
-        // element the discoverability integration test pins on the real aside.
         Assert.Equal("storefront-cart", StorefrontMobileCartBar.CartAsideElementId);
     }
 }

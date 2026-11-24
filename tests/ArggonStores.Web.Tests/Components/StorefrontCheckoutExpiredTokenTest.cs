@@ -9,16 +9,6 @@ using Moq;
 
 namespace ArggonStores.Web.Tests.Components;
 
-/// <summary>
-/// Expired customer token at storefront checkout
-/// (task-checkout-expired-token-guest-fallback): the raw-header customer order call
-/// does not participate in the session's reactive 401 recovery, and the API's
-/// [AllowAnonymous] storefront order endpoint answers an expired bearer with a
-/// silently guest-stamped order rather than a 401. An authenticated checkout must
-/// therefore renew the session proactively (TrySilentRefreshAsync) and, when the
-/// renewal fails, demand an EXPLICIT choice — never degrade to a guest order on its
-/// own. Companion suite to StorefrontCheckoutTest, which pins the healthy paths.
-/// </summary>
 public class StorefrontCheckoutExpiredTokenTest : BunitContext
 {
     private readonly Mock<IStorefrontService> _storefrontService = new();
@@ -54,16 +44,12 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
                 Name = "Mi Tienda",
                 Subdomain = "mi-tienda",
                 DeliveryEnabled = true,
-                MercadoPagoEnabled = false // keep these suites off the payment-preference stub
+                MercadoPagoEnabled = false
             }, isStale: false));
 
         Services.AddSingleton(_storefrontService.Object);
         Services.AddSingleton(_cartState.Object);
         Services.AddSingleton(_marketplaceClient.Object);
-        // The customer session is registered per-test (each scenario drives its own
-        // FakeCustomerSession); re-registering after replacing the field is what the
-        // component resolves (last registration wins).
-        // AddressSelector (rendered when IsAuthenticated) injects these itself.
         Services.AddSingleton(Mock.Of<IAddressService>());
     }
 
@@ -78,9 +64,6 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
             p.Add(c => c.AccountsBaseUrl, accountsBaseUrl);
         });
 
-    // The checkout form defaults to Delivery (which would demand shipping fields);
-    // every scenario here submits a Pickup order so validation reaches the
-    // token-recovery step under test.
     private static void SwitchToPickup(IRenderedComponent<StorefrontCheckout> cut) =>
         cut.Find("[data-testid='checkout-fulfillment']").Change("Pickup");
 
@@ -94,7 +77,6 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
         SwitchToPickup(cut);
         cut.Find("[data-testid='checkout-confirm']").Click();
 
-        // The explicit state, not a silent guest order and not the generic order error.
         cut.WaitForAssertion(() => Assert.Contains(
             StorefrontCheckout.SessionExpiredMessage,
             cut.Find("[data-testid='checkout-session-expired']").TextContent));
@@ -105,10 +87,7 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
         _storefrontService.Verify(
             s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Never);
-        // Genuine 401-shaped recovery failure ends the session (sibling contract),
-        // but the order was still not placed without the shopper's say-so.
         Assert.True(_customerSession.SignedOut);
-        // The submission guard is released: the shopper can act on the state.
         Assert.False(cut.Find("[data-testid='checkout-confirm']").HasAttribute("disabled"));
     }
 
@@ -126,8 +105,6 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
         SwitchToPickup(cut);
         cut.Find("[data-testid='checkout-confirm']").Click();
 
-        // Same explicit gate for the recoverable classification (session kept,
-        // un-renewed token): sending the stale bearer would still silently degrade.
         cut.WaitForAssertion(() => Assert.Contains(
             StorefrontCheckout.SessionExpiredMessage,
             cut.Find("[data-testid='checkout-session-expired']").TextContent));
@@ -140,9 +117,6 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
         Assert.False(_customerSession.SignedOut);
         Assert.True(_customerSession.IsRefreshFailureRecoverable);
 
-        // The explicit state survives the parent re-renders that the recoverable
-        // failure's own OnChange notification triggers: the session is KEPT holding
-        // the same stale token, which must not read as "healthy again".
         cut.Render();
         Assert.Contains(
             StorefrontCheckout.SessionExpiredMessage,
@@ -170,14 +144,12 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
         cut.Find("[data-testid='checkout-confirm']").Click();
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='checkout-session-expired']")));
 
-        // The explicit acceptance swaps the alert for the neutral pending note.
         cut.Find("[data-testid='checkout-guest-confirm']").Click();
         Assert.Null(cut.FindAll("[data-testid='checkout-session-expired']").FirstOrDefault());
         Assert.Contains(
             StorefrontCheckout.GuestConfirmedMessage,
             cut.Find("[data-testid='checkout-guest-note']").TextContent);
 
-        // Confirming now places the guest order — the shopper's explicit choice.
         cut.Find("[data-testid='checkout-confirm']").Click();
         cut.WaitForAssertion(() => Assert.NotNull(raised));
         _storefrontService.Verify(
@@ -200,10 +172,6 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='checkout-session-expired']")));
         cut.Find("[data-testid='checkout-guest-confirm']").Click();
 
-        // The session recovers (renewal succeeds again) while the form stays open:
-        // the pending guest choice must not outlive the failure that forced it. Both
-        // sides of the real rotation are simulated — the session holds a renewed
-        // token (ApplySignIn) and the catalog re-renders the checkout with it.
         _customerSession.RefreshSucceeds = true;
         _customerSession.ApplySignIn("new-token", new ArggonStores.Shared.Auth.CustomerDto { Id = Guid.NewGuid(), Email = "ana@test.com", FullName = "Ana" });
         cut.Render(p =>

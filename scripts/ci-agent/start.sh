@@ -1,8 +1,8 @@
 #!/bin/bash
-# Agent container entrypoint. Never prints AZP_TOKEN and never puts it in argv (visible in
-# host `ps`): curl reads it from a config on stdin, config.sh from VSTS_AGENT_INPUT_TOKEN
-# (the agent reads VSTS_AGENT_INPUT_<ARG>), set only for that one command. Both are unset
-# before run.sh, so pipeline jobs don't inherit the PAT.
+
+
+
+
 set -e
 : "${AZP_URL:?}" "${AZP_TOKEN:?}"
 AZP_POOL="${AZP_POOL:-Default}"; AZP_AGENT_NAME="${AZP_AGENT_NAME:-$(hostname)}"

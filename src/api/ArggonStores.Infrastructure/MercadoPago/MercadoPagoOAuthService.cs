@@ -21,14 +21,6 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.MercadoPago;
 
-/// <summary>
-/// Marketplace OAuth onboarding and token rotation for per-store MercadoPago
-/// credentials (design D2). Uses the platform-wide
-/// <see cref="MercadoPagoApplicationSettings"/> app credentials to build seller
-/// authorization URLs, exchange authorization codes, and refresh tokens.
-/// Persisted secrets (AccessToken / RefreshToken) are encrypted via
-/// <see cref="IStoreCredentialProtector"/> and never leave the service boundary.
-/// </summary>
 public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
 {
     private const string ProdMode = "prod";
@@ -52,7 +44,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
     private readonly IDbExceptionInspector _dbExceptionInspector;
     private readonly ILogger<MercadoPagoOAuthService> _logger;
 
-    /// <summary>#1049 / #1054: same copy for the app-level cross-store refusal and the 23505 race loser.</summary>
     private const string CrossStoreMpAccountConflictDescription =
         "Esta cuenta de Mercado Pago ya está vinculada a otra tienda. Desvinculala allá o usá otra cuenta de Mercado Pago.";
 
@@ -87,19 +78,12 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             return Error.Failure(description: "MercadoPagoApplication:ClientId no está configurado.");
         }
 
-        // MercadoPago requires the redirect_uri to be a static URL that matches
-        // exactly the Redirect URL registered for the app. Any per-store value is
-        // carried back through the OAuth `state` parameter, never embedded in the
-        // redirect_uri (the docs reject URLs that do not match the configuration).
         var redirectUri = app.RedirectUri;
         if (string.IsNullOrWhiteSpace(redirectUri))
         {
             return Error.Failure(description: "MercadoPagoApplication:RedirectUri no está configurado.");
         }
 
-        // The SDK resolves the seller country via GET /users/me using the
-        // platform account access token; pass it explicitly so we never rely on
-        // the global static MercadoPagoConfig.AccessToken.
         var requestOptions = string.IsNullOrWhiteSpace(app.AccessToken)
             ? new RequestOptions()
             : new RequestOptions { AccessToken = app.AccessToken };
@@ -126,10 +110,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             return Error.Failure(description: "No se pudo generar la URL de autorización de Mercado Pago.");
         }
 
-        // The SDK's GetAuthorizationURLAsync does not support a `state` parameter.
-        // Append the opaque, single-use state issued by IMercadoPagoOAuthStateStore
-        // (Security #724); MercadoPago echoes it back on the callback, where it is
-        // consumed to recover the store. Never put the raw storeId here.
         authorizationUrl = AppendState(authorizationUrl, state);
 
         return new MercadoPagoOAuthAuthorizationUrlDto { AuthorizationUrl = authorizationUrl };
@@ -151,8 +131,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             return Error.Failure(description: "Las credenciales de la aplicación de Mercado Pago no están configuradas.");
         }
 
-        // Static redirect_uri matching the app's registered Redirect URL (see
-        // GetAuthorizationUrlAsync); the storeId comes from the `state` parameter.
         var redirectUri = app.RedirectUri;
         if (string.IsNullOrWhiteSpace(redirectUri))
         {
@@ -193,11 +171,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         var userId = credential.UserId == 0 ? string.Empty : credential.UserId.ToString();
         var mode = credential.LiveMode ? ProdMode : SandboxMode;
 
-        // Security #752: refuse linking an MP user_id that already belongs to another store.
-        // Same-store re-link (token refresh / re-authorize) is allowed. Log ids only - never tokens.
-        // S2 (#1038 / #1049): StoreSettings is ITenantScoped; under the target store's
-        // RunAs (or an unset tenant) the other store's row is invisible / throws. Narrow
-        // platform select of StoreId only — never full settings.
         if (!string.IsNullOrEmpty(userId))
         {
             Guid? conflictingStoreId;
@@ -220,16 +193,9 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             }
         }
 
-        // Resolve the seller's email/nickname (GET /users/me) so the gateway can send a valid
-        // test/real payer when the request does not carry a PayerEmail. In sandbox the
-        // seller email is a @testuser.com address (a valid test payer); in prod it is the
-        // seller's real email. Failure is non-blocking — the email is only a payer fallback.
-        // Nickname is audit-only (#752); never log access/refresh tokens.
         var sellerProfile = await GetSellerProfileAsync(credential.AccessToken, cancellationToken);
         var sellerEmail = sellerProfile.Email;
 
-        // Anonymous OAuth callback has no middleware tenant; StoreSettings is ITenantScoped.
-        // storeId comes from the consumed state — never RunAsPlatform for this persist.
         using (_tenantContext.RunAs(storeId, "mercadopago-oauth-callback"))
         {
             var settings = await _dbContext.StoreSettings
@@ -259,8 +225,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
             catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolationOn(
                 ex, StoreSettings.MercadoPagoUserIdUniqueIndexName))
             {
-                // #1054: race loser lost to UX_StoreSettings_MercadoPagoUserId after both
-                // stores passed the #1049 app check. Same Conflict copy as the app refusal.
                 _logger.LogWarning(
                     ex,
                     "Refused MercadoPago OAuth link (unique index): MP user {MercadoPagoUserId} race for store {StoreId}.",
@@ -295,14 +259,8 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
                 Error: "MercadoPagoApplication:ClientSecret no está configurado.");
         }
 
-        // Caller (token refresh hosted service) already RunAs(storeId); nested same-store
-        // RunAs is allowed and keeps this path safe if invoked without a tenant.
         using (_tenantContext.RunAs(storeId, "mercadopago-oauth-refresh"))
         {
-            // Single-flight per store: the SELECT ... FOR UPDATE row lock on the
-            // store settings row prevents concurrent rotations from racing on a
-            // stale refresh token. The rotated tokens are persisted atomically
-            // within the same transaction.
             await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
 
             var settings = await _dbContext.StoreSettings
@@ -332,9 +290,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
                     Error: "No se pudo descifrar el refresh token.");
             }
 
-            // The SDK forwards RequestOptions.AccessToken as the client_secret in
-            // the refresh request; pass the marketplace app's client secret so the
-            // platform can rotate the seller token (never the global static).
             var requestOptions = new RequestOptions { AccessToken = app.ClientSecret };
 
             OAuthTokenResult credential;
@@ -410,13 +365,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         }
     }
 
-    // ── Credential acquisition (SDK or REST test_token) ───────────────────────
-    //
-    // The SDK (mercadopago-sdk 2.11.0) does not expose the `test_token` parameter
-    // required to obtain sandbox credentials, so when MercadoPagoApplication:
-    // UseTestToken is true (local/dev) the code exchange and refresh go through
-    // the official REST endpoint POST /oauth/token with test_token=true. Both
-    // paths normalize to OAuthTokenResult so persistence is shared.
 
     private async Task<OAuthTokenResult> ExchangeAsync(
         MercadoPagoApplicationSettings app,
@@ -489,8 +437,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         OAuthTokenRequest request,
         CancellationToken cancellationToken)
     {
-        // Do not dispose the injected HttpClient — it may be shared across calls
-        // (e.g. the seller email lookup that runs right after this exchange).
         var ownsClient = _httpClient is null;
         var http = _httpClient ?? new HttpClient();
         try
@@ -535,7 +481,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
 
     private async Task<SellerProfile> GetSellerProfileAsync(string accessToken, CancellationToken cancellationToken)
     {
-        // Do not dispose the injected HttpClient — it is shared with the OAuth exchange.
         var ownsClient = _httpClient is null;
         var http = _httpClient ?? new HttpClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.mercadopago.com/users/me");
@@ -627,7 +572,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         return $"{authorizationUrl}{separator}state={Uri.EscapeDataString(state)}";
     }
 
-    /// <summary>Normalized OAuth credential shared by the SDK and REST paths.</summary>
     private sealed record OAuthTokenResult(
         string AccessToken,
         string RefreshToken,
@@ -635,7 +579,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         long UserId,
         bool LiveMode);
 
-    /// <summary>Request body for POST /oauth/token (serialized as snake_case).</summary>
     private sealed class OAuthTokenRequest
     {
         public string ClientId { get; set; } = string.Empty;
@@ -647,7 +590,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         public string TestToken { get; set; } = "false";
     }
 
-    /// <summary>Response shape for POST /oauth/token (serialized as snake_case).</summary>
     private sealed class OAuthTokenResponse
     {
         public string? AccessToken { get; set; }
@@ -657,10 +599,6 @@ public sealed class MercadoPagoOAuthService : IMercadoPagoOAuthService
         public bool LiveMode { get; set; }
     }
 
-    /// <summary>
-    /// Signals a failed OAuth token acquisition (SDK or REST) with the HTTP status
-    /// and error code so the caller can decide whether re-authorization is needed.
-    /// </summary>
     private sealed class OAuthTokenAcquisitionException : Exception
     {
         public int? StatusCode { get; }

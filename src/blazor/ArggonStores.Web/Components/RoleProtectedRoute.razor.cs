@@ -13,7 +13,7 @@ public partial class RoleProtectedRoute : ComponentBase
     public string RequiredRole { get; set; } = string.Empty;
 
     [Parameter]
-    public string RedirectTo { get; set; } = "/pos"; // POS moved off the root (task-root-opens-marketplace)
+    public string RedirectTo { get; set; } = "/pos";
 
     [Inject]
     private IAuthState AuthState { get; set; } = default!;

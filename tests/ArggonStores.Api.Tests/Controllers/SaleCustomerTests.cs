@@ -21,7 +21,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-/// <summary>story-pos-customer-picker: POS sales linked to a StoreCustomer (null = Consumidor Final).</summary>
 public class SaleCustomerTests : IClassFixture<PostgreSqlDatabaseFixture<SaleCustomerTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
@@ -146,7 +145,6 @@ public class SaleCustomerTests : IClassFixture<PostgreSqlDatabaseFixture<SaleCus
         Assert.Single(byName!);
         Assert.Empty((await _client.GetFromJsonAsync<List<StoreCustomerLookupDto>>("/api/customers/lookup?q=otro"))!);
         Assert.Empty((await _client.GetFromJsonAsync<List<StoreCustomerLookupDto>>("/api/customers/lookup?q=l"))!);
-        // Full list and history stay manager-only.
         Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync($"/api/customers/{CustomerAId}/history")).StatusCode);
     }
 

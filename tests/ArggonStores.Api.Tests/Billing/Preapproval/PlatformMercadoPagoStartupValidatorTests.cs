@@ -8,7 +8,6 @@ using Moq;
 
 namespace ArggonStores.Tests.Billing.Preapproval;
 
-/// <summary>#973 Slice 3a T-mp-3 / Security P2-2 — Production + flag on rejects missing/sandbox secrets.</summary>
 public class PlatformMercadoPagoStartupValidatorTests
 {
     [Fact]
@@ -31,7 +30,7 @@ public class PlatformMercadoPagoStartupValidatorTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.StartAsync(CancellationToken.None));
         Assert.Contains("AccessToken", ex.Message, StringComparison.Ordinal);
         Assert.Contains("WebhookSecret", ex.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("APP_USR-", ex.Message, StringComparison.Ordinal); // no secret values
+        Assert.DoesNotContain("APP_USR-", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

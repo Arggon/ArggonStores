@@ -3,10 +3,10 @@ using ArggonStores.Application.Billing.Invoicing;
 
 namespace ArggonStores.Infrastructure.Billing.Invoicing;
 
-/// <summary>
-/// Process-local PDF blob stand-in for #974 PDF/QR persistence. Not durable across
-/// restarts and never talks to Azure — swap for a real blob adapter later.
-/// </summary>
+
+
+
+
 public sealed class InMemoryPlatformInvoicePdfBlobStore : IPlatformInvoicePdfBlobStore
 {
     private readonly ConcurrentDictionary<Guid, (byte[] Bytes, string ContentType)> _blobs = new();
@@ -41,7 +41,7 @@ public sealed class InMemoryPlatformInvoicePdfBlobStore : IPlatformInvoicePdfBlo
             throw new ArgumentException("Content type is required.", nameof(contentType));
 
         _blobs[invoiceId] = (pdfBytes, contentType.Trim());
-        // Opaque key — DEFINER stores it on PdfBlobUri (max 1024).
+
         return Task.FromResult($"memory://platform-invoices/{invoiceId:D}.pdf");
     }
 }
