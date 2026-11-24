@@ -57,6 +57,7 @@ else
     "./scripts/tests/pipeline-agent-demands.test.sh"
     "./scripts/tests/cleanup-testcontainers.test.sh"
     "./scripts/tests/e2e-trace-mode.test.sh"
+    "./scripts/tests/coverage-trx-publish.test.sh"
     "./scripts/tests/merge-harness-runner.test.sh"
     "./scripts/tests/run-host-network-image.test.sh"
     "./scripts/tests/dotnet-heavy-shim.test.sh"

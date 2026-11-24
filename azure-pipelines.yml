@@ -352,8 +352,8 @@ stages:
             set -euo pipefail
             find tests -type d -name TestResults -prune -exec rm -rf {} +
             trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"
-            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --logger "trx;LogFileName=$trx/api.trx"
-            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --logger "trx;LogFileName=$trx/web.trx"
+            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$trx" --logger "trx;LogFileName=$trx/api.trx"
+            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$trx" --logger "trx;LogFileName=$trx/web.trx"
           displayName: Test
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
@@ -363,6 +363,9 @@ stages:
           condition: always()
           env:
             BUILD_BUILDID: $(Build.BuildId)
+        - bash: scripts/ci/trim-missing-trx-attachments.sh "$(Agent.TempDirectory)/trx"
+          displayName: Drop absent TRX coverage attachments
+          condition: and(succeededOrFailed(), ne(variables['diff.tests'], 'false'))
         - task: PublishTestResults@2
           displayName: Publish Api + Web test results (TRX)
           condition: and(succeededOrFailed(), ne(variables['diff.tests'], 'false'))
@@ -379,6 +382,7 @@ stages:
             set -euo pipefail
             python3 - <<'PY'
             import glob
+            import os
             import sys
             import xml.etree.ElementTree as ET
 
@@ -391,6 +395,9 @@ stages:
                 return class_name == assembly or class_name.startswith(assembly + ".")
 
             reports = sorted(glob.glob("**/TestResults/*/coverage.cobertura.xml", recursive=True))
+            results_dir = os.environ.get("COVERAGE_RESULTS_DIR", "")
+            if results_dir:
+                reports += sorted(glob.glob(os.path.join(results_dir, "*/coverage.cobertura.xml")))
             if not reports:
                 print("ERROR: no coverage.cobertura.xml reports found", file=sys.stderr)
                 sys.exit(1)
@@ -428,6 +435,8 @@ stages:
             PY
           displayName: Coverage gate
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+          env:
+            COVERAGE_RESULTS_DIR: $(Agent.TempDirectory)/trx
         - bash: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
           displayName: Format
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), eq(variables['diff.format'], 'true'))
