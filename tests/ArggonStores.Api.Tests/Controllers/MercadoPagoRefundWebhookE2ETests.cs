@@ -368,6 +368,46 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
     }
 
     [Fact]
+    public async Task ChunkedBody_ExactlyAtMaxBodyBytes_Returns200_AndStoresEvent()
+    {
+        var response = await PostAsync(ChunkedContent(ExactBody(WebhookRequeuePolicy.MaxBodyBytes)));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await using var context = _fixture.CreateContext();
+        Assert.True(await context.WebhookEvents.AnyAsync(e => e.ProviderReference == PaymentId));
+    }
+
+    [Fact]
+    public async Task ChunkedBody_OneByteOverMaxBodyBytes_Returns413_AndStoresNothing()
+    {
+        var response = await PostAsync(ChunkedContent(ExactBody(WebhookRequeuePolicy.MaxBodyBytes + 1)));
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        await using var context = _fixture.CreateContext();
+        Assert.False(await context.WebhookEvents.AnyAsync(e => e.ProviderReference == PaymentId));
+    }
+
+    [Fact]
+    public async Task ContentLengthBody_ExactlyAtMaxBodyBytes_Returns200_AndStoresEvent()
+    {
+        var response = await PostAsync(ExactBody(WebhookRequeuePolicy.MaxBodyBytes));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await using var context = _fixture.CreateContext();
+        Assert.True(await context.WebhookEvents.AnyAsync(e => e.ProviderReference == PaymentId));
+    }
+
+    [Fact]
+    public async Task ContentLengthBody_OneByteOverMaxBodyBytes_Returns413_AndStoresNothing()
+    {
+        var response = await PostAsync(ExactBody(WebhookRequeuePolicy.MaxBodyBytes + 1));
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        await using var context = _fixture.CreateContext();
+        Assert.False(await context.WebhookEvents.AnyAsync(e => e.ProviderReference == PaymentId));
+    }
+
+    [Fact]
     public async Task NewDelivery_ForFailedEvent_LeavesItFailed()
     {
         Assert.Equal(HttpStatusCode.OK, (await PostAsync(NextBody("payment.created"))).StatusCode);
@@ -553,6 +593,16 @@ public class MercadoPagoRefundWebhookE2ETests : IClassFixture<PostgreSqlDatabase
     {
         var id = Interlocked.Increment(ref _notificationId);
         return $"{{\"id\":{id},\"topic\":\"payment\",\"action\":\"{action}\",\"data\":{{\"id\":\"{PaymentId}\"}}}}";
+    }
+
+    private string ExactBody(int totalBytes)
+    {
+        var body = NextBody("payment.created");
+        var padding = totalBytes - Encoding.UTF8.GetByteCount(body);
+        Assert.True(padding >= 0);
+        var exactBody = body.Insert(1, new string(' ', padding));
+        Assert.Equal(totalBytes, Encoding.UTF8.GetByteCount(exactBody));
+        return exactBody;
     }
 
     private static HttpContent ChunkedContent(string body)
