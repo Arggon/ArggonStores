@@ -8,6 +8,7 @@ using ArggonStores.Web.Services.Abstractions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Web.Services;
 
@@ -154,7 +155,7 @@ public class ApiClient(
                 ? storeId
                 : null;
         }
-        catch (Exception)
+        catch (SecurityTokenMalformedException)
         {
             return null;
         }
