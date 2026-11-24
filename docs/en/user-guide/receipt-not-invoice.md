@@ -11,7 +11,7 @@ The top of the receipt shows whatever store details you entered in **Mi tienda**
 Today the app doesn't issue electronic invoices and doesn't connect to ARCA. TODO: update this chapter once ARCA integration ships.
 
 ## How to invoice meanwhile
-From November 1, 2026, as a general rule, every sale you make in Argentina must be backed by an electronic comprobante or a fiscal controller, whether you're a responsable inscripto, exento or monotributista (including monotributo social and promovido), under RG 5893/2026. If you're not subject to VAT ("no alcanzado"), the electronic comprobante requirement starts March 1, 2027. Paper invoice books are only a contingency fallback. The POS receipt doesn't replace that comprobante.
+From November 1, 2026, as a general rule, every sale you make in Argentina must be backed by an electronic comprobante or a fiscal controller, whether you're a responsable inscripto, exento or monotributista (including monotributo social and promovido), under RG 5893/2026. If you're not subject to VAT ("no alcanzado"), the electronic comprobante requirement starts March 1, 2027. Until February 28, 2027, taxpayers not subject to VAT must keep issuing under the previous regime (RG 100); the exceptional regime applies from March 1, 2027 under RG 5893/2026. The POS receipt doesn't replace that comprobante.
 
 Use ARCA's own tools. According to ARCA, the options include:
 - **Comprobantes en línea**: a clave fiscal service that issues invoices, credit notes and debit notes, among other comprobantes.

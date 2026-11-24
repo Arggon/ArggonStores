@@ -11,7 +11,7 @@ Arriba del recibo aparecen los datos de tu tienda que hayas cargado en **Mi tien
 Hoy la app no emite facturas electrónicas ni se conecta con ARCA. TODO: actualizar este capítulo cuando exista la integración con ARCA.
 
 ## Cómo facturar mientras tanto
-Desde el 1 de noviembre de 2026, como regla general, todas tus ventas en el país tienen que estar respaldadas por un comprobante electrónico o por un controlador fiscal, seas responsable inscripto, exento o monotributista (incluido el monotributo social y el promovido), según la RG 5893/2026. Si no estás alcanzado por el IVA, la obligación de emitir comprobantes electrónicos empieza el 1 de marzo de 2027. Los talonarios en papel quedan solo para contingencias. El ticket del POS no reemplaza ese comprobante.
+Desde el 1 de noviembre de 2026, como regla general, todas tus ventas en el país tienen que estar respaldadas por un comprobante electrónico o por un controlador fiscal, seas responsable inscripto, exento o monotributista (incluido el monotributo social y el promovido), según la RG 5893/2026. Si no estás alcanzado por el IVA, la obligación de emitir comprobantes electrónicos empieza el 1 de marzo de 2027. Hasta el 28/2/2027, quienes no estén alcanzados por el IVA deben seguir emitiendo con la modalidad anterior (RG 100); la modalidad excepcional rige desde el 1/3/2027, según la RG 5893/2026. El ticket del POS no reemplaza ese comprobante.
 
 Usá las herramientas oficiales de ARCA. Según ARCA, algunas opciones son:
 - **Comprobantes en línea**: un servicio con clave fiscal para emitir facturas, notas de crédito y notas de débito, entre otros comprobantes.
