@@ -3,7 +3,7 @@
 > Estado: primera versión (issue #902). Describe solo lo que hace el código en `dev`. Lo que no verificamos queda como **TODO**.
 > Versión en inglés: [docs/en/api-reference/README.md](../../en/api-reference/README.md).
 
-Esta referencia es un **mapa de endpoints** agrupado por controlador: método, ruta, autenticación, rol, alcance de tienda y límite de solicitudes. Las formas exactas de cada DTO quedan para una segunda pasada (ver [Pendientes](#pendientes)). Si tenés el entorno de desarrollo levantado, Swagger UI está disponible solo en Development (`src/api/ArggonStores.Api/Program.cs:597-600`).
+Esta referencia es un **mapa de endpoints** agrupado por controlador: método, ruta, autenticación, rol, alcance de tienda y límite de solicitudes. Las formas de pedido y respuesta, con sus códigos de estado, están en [Formas de DTO y códigos de estado](#formas-de-dto-y-códigos-de-estado). Si tenés el entorno de desarrollo levantado, Swagger UI está disponible solo en Development (`src/api/ArggonStores.Api/Program.cs:597-600`).
 
 ## Cómo leer las tablas
 
@@ -128,7 +128,7 @@ Sin `[RequireStore]`. TODO: confirmar si las categorías son globales o por tien
 
 | Método | Ruta | Rol / alcance | Límite | Línea |
 |---|---|---|---|---|
-| GET | /api/stores | Manager; devuelve solo tu propia tienda (lista de un elemento). 403 si tu token no tiene tienda, 401 si tu tienda está inactiva o ya no existe | — | :63-69 |
+| GET | /api/stores | Manager; devuelve solo tu propia tienda (lista de un elemento). 403 si tu token no tiene tienda, 404 si tu tienda ya no existe | — | :63-69 |
 | GET | /api/stores/{id} | staff, `id` = tu tienda | — | :71-73 |
 | GET | /api/stores/{id}/settings | staff, `id` = tu tienda | — | :82-84 |
 | PUT | /api/stores/{id}/settings | Manager, `id` = tu tienda | — | :95-98 |
@@ -171,7 +171,7 @@ Sin `[RequireStore]`. TODO: confirmar si las categorías son globales o por tien
 | POST | /api/storefront/orders/{id}/attention/resolve | Manager | — | :519-521 |
 | PUT | /api/storefront/orders/{id}/status | Manager, Cashier | — | :560-562 |
 
-Sin `[RequireStore]` en el controlador. TODO: documentar cómo se resuelve la tienda (subdominio vía `SubdomainMiddleware` o claim) y el header del token de pedido.
+Sin `[RequireStore]` en el controlador. La tienda se resuelve desde `subdomain` y el token de pedido viaja en `X-Order-Token` (ver [Formas de DTO y códigos de estado](#formas-de-dto-y-códigos-de-estado)). TODO: confirmar el alcance de `SubdomainMiddleware` cuando el token ya trae una tienda.
 
 ## Público y marketplace
 
@@ -215,8 +215,192 @@ Todos por IP salvo StorefrontPaymentPreference. Los valores por defecto se puede
 | AuthenticatedApi | 100 cada 15 min (fija) | :103-104 |
 | Webhook | 100 cada 60 s (deslizante) | :114-115 |
 
+## Formas de DTO y códigos de estado
+
+Esta sección complementa el mapa de endpoints. `Pedido` es el tipo del cuerpo JSON. "Sin cuerpo" indica que el endpoint no lee un body. Los parámetros de query se resumen como `query`. `Respuesta` es el tipo del cuerpo cuando el endpoint devuelve JSON. `Éxito` y `Errores` son los códigos que devuelve el controlador. Los 401, 403 y 429 generales no se repiten en cada fila. Mirá [Errores](#errores) y [Límites de solicitudes](#límites-de-solicitudes). El cuerpo de los errores de dominio sigue el mapeo de [Errores](#errores).
+
+`PaginatedResponse<T>` (`src/shared/ArggonStores.Shared/Products/Product.cs:56`) trae `Items`, `Page`, `PageSize`, `TotalCount` y `TotalPages`. Los tipos viven en `src/shared/ArggonStores.Shared`, salvo `ShiftQueryParameters` y `SelectProductsRequest` (`src/api/ArggonStores.Application/Stores/`) y `FeaturesConfigResponse` (`FeaturesConfigController.cs:30`).
+
+### AuthController
+
+| Endpoint | Pedido | Respuesta | Éxito | Errores |
+|---|---|---|---|---|
+| POST /api/auth/login | `LoginRequest` (`Username`, `Password`) | `LoginResponse` (`AccessToken`, `RefreshToken`, `User: UserDto`) | 200 | 401; 403 `ProblemDetails` con `code` de `StoreAccessDeniedException` |
+| POST /api/auth/refresh | `RefreshRequest` (`RefreshToken`) | `RefreshResponse` (mismos campos que `LoginResponse`) | 200 | 401 refresh inválido, usuario inactivo o tienda inactiva; 403 para Cashier sin acceso |
+| POST /api/auth/logout | `LogoutRequest` (`RefreshToken`) | sin cuerpo | 200 | — |
+
+### AccountController
+
+Los endpoints con `[ValidateCustomerAntiforgery]` devuelven 400 con `{ "error": "Missing or invalid antiforgery token." }` cuando falta el token. Aplica a `register`, `login`, `refresh`, `logout`, `profile`, `change-password` y las mutaciones de `addresses`.
+
+| Endpoint | Pedido | Respuesta | Éxito | Errores |
+|---|---|---|---|---|
+| POST /api/account/register | `CustomerRegisterRequest` (`Email`, `Password`, `FullName`, `Phone?`) | `CustomerAuthResponse` (`AccessToken`, `Customer: CustomerDto`) | 200 | 400 validación; 409 conflicto |
+| POST /api/account/login | `CustomerLoginRequest` (`Email`, `Password`) | `CustomerAuthResponse` | 200 | 401 credenciales inválidas |
+| GET /api/account/antiforgery/token | sin cuerpo | `AntiforgeryTokenResponse` (`Token`, `HeaderName`) | 200 | — |
+| POST /api/account/refresh | sin cuerpo o `CustomerRefreshRequest` (`RefreshToken?`); también lee la cookie | `CustomerRefreshResponse` (`AccessToken`, `Customer`) | 200 | 401 refresh inválido, con `{ "error": "Invalid refresh token" }` |
+| POST /api/account/logout | sin cuerpo | sin cuerpo | 200 | — |
+| GET /api/account/me | sin cuerpo | `CustomerDto` | 200 | 401 `{ "error": "Invalid customer session." }` |
+| PUT /api/account/profile | `CustomerProfileUpdateRequest` (`FullName`, `Phone?`) | `CustomerDto` | 200 | 401 sesión inválida; 400 validación |
+| POST /api/account/change-password | `CustomerChangePasswordRequest` (`CurrentPassword`, `NewPassword`) | `CustomerMessageResponse` (`Message`) | 200 | 401 sesión inválida; 400 contraseña actual incorrecta |
+| GET /api/account/addresses | sin cuerpo | `IReadOnlyList<CustomerAddressDto>` | 200 | 401 sesión inválida |
+| POST /api/account/addresses | `CustomerAddressRequest` (`Label`, `Line1`, `Line2?`, `City`, `StateOrProvince`, `PostalCode?`, `IsDefault`) | `CustomerAddressDto` | 201 | 401; 400 validación o límite de direcciones |
+| PUT /api/account/addresses/{id} | `CustomerAddressRequest` | `CustomerAddressDto` | 200 | 401; 400; 404 |
+| DELETE /api/account/addresses/{id} | sin cuerpo | `CustomerMessageResponse` (`Message = "OK"`) | 200 | 401; 404 |
+| PUT /api/account/addresses/{id}/default | sin cuerpo | `CustomerMessageResponse` (`Message = "OK"`) | 200 | 401; 404 |
+| GET /api/account/orders?page=1&pageSize=20 | sin cuerpo | `PaginatedResponse<CustomerOrderDto>` | 200 | 401 sesión inválida |
+| GET /api/account/orders/{orderId} | sin cuerpo | `CustomerOrderDetailDto` (incluye `Items: EcommerceOrderItemDto` y `PaymentInReview`) | 200 | 401; 404 |
+| POST /api/account/orders/{orderId}/payment-preference | sin cuerpo | `PaymentPreferenceResponse` | 200 | 401; 404; 400 si el pedido ya no se puede pagar |
+
+### CashController
+
+| Endpoint | Pedido | Respuesta | Éxito | Errores |
+|---|---|---|---|---|
+| POST /api/cash/start-shift | `StartShiftRequest` (`OpeningBalance`, `Notes?`) | `CashShiftResponse` | 201 | 400 "Store not found" o dominio de caja |
+| POST /api/cash/end-shift | `EndShiftRequest` (`ClosingBalance`, `Notes?`) | `CashShiftResponse` | 200 | 400 dominio de caja |
+| POST /api/cash/pay-in | `PayInRequest` (`Amount`, `Notes?`) | `CashTransactionResponse` | 201 | 400 "Store not found" o dominio de caja |
+| POST /api/cash/pay-out | `PayOutRequest` (`Amount`, `Notes?`) | `CashTransactionResponse` | 201 | 400 "Store not found" o dominio de caja |
+| GET /api/cash/current-shift | sin cuerpo | `CashShiftResponse` | 200 con turno, 204 sin turno | 400 "Store not found" |
+| GET /api/cash/shifts | `query`: `ShiftQueryParameters` (`Page`, `PageSize`, `CashierId?`, `From?`, `To?`) | `PaginatedResponse<CashShiftSummary>` | 200 | 400 "Store not found" |
+| GET /api/cash/shifts/pending-reconciliation | `query`: `ShiftQueryParameters` | `PaginatedResponse<CashShiftSummary>` | 200 | 400 "Store not found" |
+| POST /api/cash/shifts/{id}/approve | sin cuerpo | `CashShiftSummary` | 200 | 400 "Store not found"; 401 sin usuario |
+| POST /api/cash/shifts/{id}/adjust | `AdjustShiftRequest` (`NewClosingBalance`, `Note?`) | `CashShiftSummary` | 200 | 400 "Store not found"; 401 sin usuario |
+| GET /api/cash/shifts/{id}/report | sin cuerpo | `CashShiftReport` (`Shift`, `Summary`, `Transactions`) | 200 | 400; 401 sin usuario; 403 otro cajero; 404 sin turno |
+
+### SalesController
+
+| Endpoint | Pedido | Respuesta | Éxito | Errores |
+|---|---|---|---|---|
+| POST /api/sales | `CreateSaleRequest` (`ExternalId`, `Items: SaleItemRequest[]`, `CashTendered`, `PaymentMethod`, `CustomerId?`) | `SaleResponse` | 201 nueva, 200 si `ExternalId` ya existe | 400 sin tienda, sin cajero o validación; 403; 409 conflicto de número de recibo |
+| GET /api/sales | `query`: `search?`, `page`, `pageSize`, `fromDate?`, `toDate?` | `PaginatedResponse<SaleResponse>` | 200 | 403 sin tienda |
+| GET /api/sales/stats | sin cuerpo | `SalesStatsResponse` | 200 | 403 sin tienda |
+| GET /api/sales/{id} | sin cuerpo | `SaleResponse` | 200 | 403; 404 |
+| GET /api/sales/{id}/receipt (PDF) | sin cuerpo | `application/pdf` (`recibo-{ReceiptNumber}.pdf`) | 200 | 403; 404 |
+| POST /api/sales/receipt-preview (PDF) | `CreateSaleRequest` | `application/pdf` (`recibo-preview.pdf`) | 200 | 400; 401 sin cajero; 403 |
+| GET /api/sales/by-external-id/{externalId} | sin cuerpo | `SaleResponse` | 200 | 403; 404 |
+| POST /api/sales/{id}/void | sin cuerpo | `SaleResponse` | 200 | 400; 401; 403; 404 |
+| POST /api/sales/card-payment | `CardPaymentRequest` (`Token`, `PaymentMethodId`, `Installments`, `IssuerId?`, `PayerEmail?`, `Amount`, `ExternalId`, `Items`, `CustomerId?`) | `CardPaymentResponse` (`Success`, `Sale?`, `PaymentId?`, `StatusDetail?`, `ErrorMessage?`) | 200 | 400; 401; 403; 409; 422 `ProblemDetails` con `paymentId` y `statusDetail`; 503 Mercado Pago no disponible |
+| POST /api/sales/payment-preference | `PaymentPreferenceRequest` (`Amount`, `ExternalReference?`) | `PaymentPreferenceResponse` (`InitPoint`, `PreferenceId`, `PublicKey`) | 200 | 400; 401; 403; 503 |
+| GET /api/sales/mercadopago-config | sin cuerpo | `MercadoPagoConfig` (`Enabled`, `PublicKey`) | 200 | 403 sin tienda |
+
+`SaleResponse` incluye `ReceiptNumber`, `CashTendered`, `ChangeGiven`, `CashierName`, `Status`, `Source?` y `PaymentMethod` (por defecto `Cash`). `PaymentMethod` en `CardPaymentRequest` es el ID del método de Mercado Pago, no el de la venta.
+
+### ProductsController
+
+| Endpoint | Pedido | Respuesta | Éxito | Errores |
+|---|---|---|---|---|
+| GET /api/products | `query`: `search?`, `page`, `pageSize`, `categoryId?`, `includeInactive` | `PaginatedResponse<ProductDto>` | 200 | 403 sin tienda |
+| GET /api/products/barcode/{barcode} | sin cuerpo | `ProductDto` | 200 | 403; 404 |
+| GET /api/products/{id} | sin cuerpo | `ProductDetailDto` | 200 | 403; 404 |
+| POST /api/products | `CreateProductRequest` (`Barcode`, `Name`, `Price`, `UnitType`, `TaxRate`, `CategoryId`, `Perishable`, `Images?`) | `ProductDetailDto` | 201 | 400; 403 |
+| PUT /api/products/{id} | `UpdateProductRequest` (mismos campos que `CreateProductRequest`) | `ProductDetailDto` | 200 | 400; 403; 404 |
+| DELETE /api/products/{id} | sin cuerpo | sin cuerpo | 204 | 403; 404 |
+| GET /api/products/top-selling | sin cuerpo | `List<ProductDto>` (9 productos) | 200 | 403 sin tienda |
+| GET /api/products/catalog?page&pageSize | `query`: `page`, `pageSize` | `PaginatedResponse<ProductCatalogDto>` | 200 | — |
+
+`Images` usa `ProductImageInputDto` (`Id?`, `ContentType?`, `DataBase64?`): la imagen viaja en base64 dentro del JSON, no como `multipart/form-data`.
+
+### CategoriesController
+
+| Endpoint | Pedido | Respuesta | Éxito | Errores |
+|---|---|---|---|---|
+| GET /api/categories | sin cuerpo | `List<CategoryListDto>` (`ParentName?`, `ProductCount`) | 200 | — |
+| POST /api/categories | `CreateCategoryRequest` (`Name`, `ParentCategoryId?`) | `CategoryListDto` | 201 | 400; 403 sin tienda; 409 nombre duplicado; 500 |
+| GET /api/categories/{id} | sin cuerpo | `CategoryListDto` | 200 | 404 |
+| PUT /api/categories/{id} | `UpdateCategoryRequest` (`Name`, `ParentCategoryId?`) | `CategoryListDto` | 200 | 400; 403; 404; 409; 500 |
+| DELETE /api/categories/{id} | sin cuerpo | sin cuerpo | 204 | 400; 403; 404; 409; 500 |
+
+### CustomersController
+
+| Endpoint | Pedido | Respuesta | Éxito | Errores |
+|---|---|---|---|---|
+| GET /api/customers?search= | `query`: `search?` | `List<StoreCustomerDto>` (incluye `OrderCount`, `CounterSaleCount`, `TotalSpent`) | 200 | 403 sin tienda |
+| GET /api/customers/lookup?q= | `query`: `q?` | `List<StoreCustomerLookupDto>` | 200 | 403 sin tienda |
+| GET /api/customers/{id}/history | sin cuerpo | `List<StoreCustomerHistoryItem>` | 200 | 403; 404 |
+| GET /api/customers/{id} | sin cuerpo | `StoreCustomerDto` | 200 | 403; 404 |
+| POST /api/customers | `SaveStoreCustomerRequest` (`FullName`, `DocumentNumber?`, `Email?`, `Phone?`, `Notes?`) | `StoreCustomerDto` | 201 | 400 o 409 `ProblemDetails`; 403 sin tienda |
+| PUT /api/customers/{id} | `SaveStoreCustomerRequest` | `StoreCustomerDto` | 200 | 400 o 409 `ProblemDetails`; 403; 404 |
+| DELETE /api/customers/{id} | sin cuerpo | sin cuerpo | 204 | 403; 404 |
+
+### Panel y reportes
+
+| Endpoint | Pedido | Respuesta | Éxito | Errores |
+|---|---|---|---|---|
+| GET /api/dashboard/stats | sin cuerpo | `DashboardStatsResponse` (`TotalSkuCount`, `InventoryValue`, alertas y movimientos) | 200 | 403; 500 |
+| GET /api/reports?from&to | `query`: `from?`, `to?` (`DateOnly`) | `StoreReportResponse` (`SalesByDay`, `TopProducts`, `CashShifts`) | 200 | 400 rango inválido; 500 |
+
+### StoresController
+
+| Endpoint | Pedido | Respuesta | Éxito | Errores |
+|---|---|---|---|---|
+| GET /api/stores | sin cuerpo | `List<StoreSummaryDto>` (un elemento) | 200 | 403 sin tienda; 404 tienda inexistente |
+| GET /api/stores/{id} | sin cuerpo | `StoreDto` (incluye `Cuit`, `LegalName`, `IvaCondition`, `GrossIncomeNumber`, `ActivityStartDate`) | 200 | 404 |
+| GET /api/stores/{id}/settings | sin cuerpo | `StoreSettingsDto` | 200 | 400 o 404 según dominio |
+| PUT /api/stores/{id}/settings | `UpdateStoreSettingsRequest` (flags y credenciales de Mercado Pago) | `StoreSettingsDto` | 200 | 400 o 404 según dominio |
+| GET /api/stores/{id}/settings/mercadopago/oauth/authorize | sin cuerpo | `MercadoPagoOAuthAuthorizationUrlDto` (`AuthorizationUrl`) | 200 | 403; 429 al emitir ticket (con `Retry-After`) |
+| GET /api/stores/{id}/settings/mercadopago/oauth/start?ticket= | `query`: `ticket?` | sin cuerpo, redirección | 302 | — |
+| GET /api/stores/settings/mercadopago/oauth/callback | `query`: `state?`, `code?`, `error?`, `error_description?` | sin cuerpo, redirección con `?oauth=success` o `?oauth=error` | 302 | — |
+| GET /api/stores/subdomain/{subdomain} | sin cuerpo | `StoreDto` | 200 | 404 si no es tu tienda |
+| GET /api/stores/agreement-versions?locale= | `query`: `locale?` | `MerchantAgreementCurrentVersionsDto` (incluye `TermsSha256`, `DpaSha256` y `selfSignupOpen`) | 200 | 400 locale inválido |
+| POST /api/stores/{id}/agreement-acceptance | `AcceptMerchantAgreementDto` (`AcceptTerms`, `AcceptDpa`, `Locale?`) | `MerchantAgreementAcceptanceStatusDto` | 200 | 400 `MerchantAgreement.AcceptanceClosed` u otra validación; 404 |
+| POST /api/stores/register | `CreateStoreDto` (`Name`, `Address` requeridos; datos fiscales opcionales) | `RegisterStoreResponseDto` (`StoreId`, `UserId`) | 201 | 400 `MerchantAgreement.SelfSignupClosed` u otra validación; 409 |
+| PUT /api/stores/{id} | `UpdateStoreDto` (campos opcionales) | `StoreDto` | 200 | 400 o 404 según dominio |
+| DELETE /api/stores/{id} | sin cuerpo | sin cuerpo | 204 | 404 |
+| GET /api/stores/{storeId}/version | sin cuerpo | `{ "stockVersion": <string> }` | 200 | — |
+| GET /api/stores/{storeId}/products | sin cuerpo | `List<ProductDto>` | 200 | 400 o 404 según dominio |
+| POST /api/stores/{storeId}/products | `SelectProductsRequest` (`ProductIds: List<Guid>`) | `List<ProductDto>` | 200 | 400 o 404 según dominio |
+| DELETE /api/stores/{storeId}/products/{productId} | sin cuerpo | sin cuerpo | 204 | 404 |
+| GET /api/stores/{storeId}/inventory | sin cuerpo | `List<InventoryDto>` | 200 | — |
+| GET /api/stores/{storeId}/inventory/{productId} | sin cuerpo | `InventoryDto` | 200 | 404 |
+| PUT /api/stores/{storeId}/inventory/{productId} | `UpdateInventoryDto` (`Stock`, `MinStock`) | `InventoryDto` | 200 | 400 o 404 según dominio |
+| PUT /api/stores/{storeId}/products/{productId}/price | `UpdateStoreProductPriceRequest` (`Price`) | `StoreProductPriceDto` | 200 | 400 o 404 según dominio |
+| GET /api/stores/{storeId}/products/{productId}/price-history | sin cuerpo | `List<PriceHistoryDto>` | 200 | — |
+
+### StorefrontController
+
+`X-Order-Token` es el header del token de pedido. El subdominio se resuelve con `query` en el controlador. Cuando falta o no coincide con el tenant, devuelve 400. Cuando la tienda no existe o está inactiva, devuelve 404.
+
+| Endpoint | Pedido | Respuesta | Éxito | Errores |
+|---|---|---|---|---|
+| GET /api/storefront/products?subdomain= | `query`: `subdomain`, `search?`, `page`, `pageSize` (24), `categoryId?` | `PaginatedResponse<StorefrontProductDto>` (incluye `AvailableStock`, `InStock`, `Images`) | 200 | 400; 404 tienda no activa |
+| GET /api/storefront/products/{id}?subdomain= | sin cuerpo | `StorefrontProductDto` | 200 | 400; 404 producto o tienda |
+| GET /api/storefront/categories?subdomain= | sin cuerpo | `List<StorefrontCategoryDto>` | 200 | 400; 404 |
+| GET /api/storefront/carts/{id}?subdomain= | sin cuerpo | `PublicCartDto` (`Items: EcommerceCartItemDto`) | 200 | 400; 404 |
+| POST /api/storefront/carts | `CreateOrUpdateCartRequest` (`CartId?`, `CustomerEmail?`, `Items: CartLineRequest[]`) | `PublicCartDto` | 201 nueva, 200 existente | 400; 404 |
+| DELETE /api/storefront/carts/{id}?subdomain= | sin cuerpo | sin cuerpo | 204 | 400; 404 |
+| POST /api/storefront/orders?subdomain= | `CreateOrderRequest` (`CartId`, `CustomerName`, `CustomerEmail`, `CustomerPhone?`, `FulfillmentMethod`, `PaymentMethod`, dirección y `Notes?`) | `AnonymousOrderResponseDto` (`Id`, `OrderToken`, `Status`, `PaymentStatus`, `Total`, `CreatedAt`) | 201 | 400; 401; 404; 409 |
+| GET /api/storefront/orders/status | header `X-Order-Token` | `PublicOrderDto` | 200 | 400 header ausente; 404 token desconocido |
+| POST /api/storefront/orders/{orderId}/payment-preference | header `X-Order-Token` | `PaymentPreferenceResponse` | 200 | 400 token ausente, token ajeno o ID distinto |
+| GET /api/storefront/orders | `query`: `page`, `pageSize` | `PaginatedResponse<EcommerceOrderDto>` | 200 | 403 sin tienda |
+| GET /api/storefront/orders/{id} | sin cuerpo | `EcommerceOrderDto` | 200 | 403; 404 |
+| GET /api/storefront/orders/attention-count | sin cuerpo | `OrderAttentionCountDto` (`Count`) | 200 | 403 sin tienda |
+| GET /api/storefront/orders/{id}/attention-history | sin cuerpo | `List<OrderAttentionHistoryDto>` | 200 | 403; 404 |
+| POST /api/storefront/orders/{id}/attention/resolve | `ResolveAttentionRequest` (`ExpectedReason`, `ExpectedRaisedAt?`, `StockRestores?`) | `EcommerceOrderDto` | 200 | 400 razón inválida o dominio; 403; 404; 409 |
+| PUT /api/storefront/orders/{id}/status | `UpdateOrderStatusRequest` (`Status`) | `EcommerceOrderDto` | 200 | 400; 403; 404; 409 |
+
+`EcommerceOrderDto` incluye `OrderToken`, `PaymentInReview`, datos de envío, `Items: EcommerceOrderItemDto` y, cuando hay, `Payments: OrderPaymentDto`.
+
+### Público y marketplace
+
+| Endpoint | Pedido | Respuesta | Éxito | Errores |
+|---|---|---|---|---|
+| GET /api/public/stores | sin cuerpo | `List<StoreSummaryDto>` | 200 | — |
+| GET /api/public/stores/{subdomain} | sin cuerpo | `PublicStoreDto` (campos públicos, sin datos fiscales) | 200 | 404 |
+| GET /api/marketplace/search?query&lat&lng&page=1&pageSize=20 | `query`: `query`, `lat?`, `lng?`, `page`, `pageSize` | `PaginatedResponse<SearchResult>` (`Stores: StoreProductResult[]`) | 200 | 400 sin `query` |
+| GET /api/marketplace/products/{productId}/stores | sin cuerpo | `List<StoreProductResult>` (`Stock`, `Price`, `Distance?`) | 200 | — |
+| GET /api/config/features | sin cuerpo | `FeaturesConfigResponse` (`TaxesEnabled`, `WithdrawalRequestsEnabled`) | 200 | — |
+
+### Webhooks de Mercado Pago
+
+| Endpoint | Pedido | Respuesta | Éxito | Errores |
+|---|---|---|---|---|
+| POST /api/webhooks/mercadopago | JSON crudo, parseado a `MercadoPagoWebhookNotification` (`Topic?`, `Action?`, `PaymentId?`, `UserId?`); sin DTO público | sin cuerpo | 200, también para notificaciones ignoradas | 400 JSON malformado; 403 firma inválida, vencida o `data.id` distinto; 413 cuerpo mayor a 64 KB; 503 tienda o `WebhookSecret` no resueltos |
+| GET /api/webhooks/events/failed?take= | `query`: `take` (1..200, por defecto 50) | `List<FailedWebhookEventResponse>` (`Provider`, `ProviderReference`, `RetryCount`, `LastError`, `CreatedAt`, `UpdatedAt`) | 200 | 403 sin tienda |
+| POST /api/webhooks/events/{id}/requeue | sin cuerpo | sin cuerpo | 200 | 403 sin tienda; 404; 409 si el evento no está `Failed` |
+
+`FailedWebhookEventResponse` es un record privado de `WebhookEventsAdminController.cs:97`.
+
 ## Pendientes
 
-- TODO: formas de los DTO de pedido/respuesta por endpoint (en `src/shared` y `src/api/.../Contracts`). Evaluar generarlas desde OpenAPI/Swagger en vez de escribirlas a mano (pregunta abierta del issue #902).
-- TODO: códigos de estado por endpoint más allá del mapeo general.
+- Las formas y los estados por endpoint están en [Formas de DTO y códigos de estado](#formas-de-dto-y-códigos-de-estado). Generarlas desde OpenAPI/Swagger sigue abierto (issue #902).
 - TODO: colección de Postman en `postman/`: confirmar si está al día.
