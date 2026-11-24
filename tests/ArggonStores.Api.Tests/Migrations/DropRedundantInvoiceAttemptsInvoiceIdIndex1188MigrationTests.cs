@@ -68,6 +68,29 @@ public sealed class DropRedundantInvoiceAttemptsInvoiceIdIndex1188MigrationTests
     }
 
     [Fact]
+    public async Task Down_RebuildsAnInvalidLeftoverSingle()
+    {
+        await using var context = _fixture.CreateContext();
+        var migrator = context.GetService<IMigrator>();
+
+        await context.Database.EnsureDeletedAsync();
+        await context.Database.MigrateAsync();
+        Assert.Null(await IndexIsValidAsync(Single));
+        Assert.True(await IndexIsValidAsync(Composite));
+
+        await ExecAsync($"""CREATE INDEX "{Single}" ON public."PlatformSubscriptionInvoiceAttempts" ("StoreId");""");
+        await ExecAsync($"""UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'public."{Single}"'::regclass;""");
+        Assert.False(await IndexIsValidAsync(Single));
+
+        await migrator.MigrateAsync(Before1188);
+
+        Assert.True(await IndexIsValidAsync(Single));
+        Assert.Contains("(\"InvoiceId\")", await IndexDefinitionAsync(Single), StringComparison.Ordinal);
+        Assert.Null(await IndexIsValidAsync(Composite));
+        Assert.Null(await IndexIsValidAsync("PlatSubInvAtt_InvoiceId_inv1188"));
+    }
+
+    [Fact]
     public async Task AtHead_EveryModelIndexOnInvoiceAttemptsExistsInDb()
     {
         await using var context = _fixture.CreateContext();
