@@ -2,6 +2,19 @@
 
 
 set -uo pipefail
+
+if [ -z "${ADO_SAFE_HARNESS_CHILD:-}" ]; then
+  _ado_f=(); [[ $- == *e* ]] && _ado_f+=(-e); [ -o pipefail ] && _ado_f+=(-o pipefail)
+  _ado_cap="$(mktemp)"
+  ADO_SAFE_HARNESS_CHILD=1 bash "${_ado_f[@]}" "${BASH_SOURCE[0]}" "$@" > "$_ado_cap" 2>&1 && _ado_rc=0 || _ado_rc=$?
+  sed -e 's/##vso/#\\#vso/Ig' -e 's/##\[/#\\#[/g' "$_ado_cap"
+  if grep -qiE '##vso\[|##\[' "$_ado_cap"; then
+    echo "FAIL meta: this suite printed a raw ADO logging command prefix (shown neutralized above)"; _ado_rc=1
+  else
+    echo "ok   meta: no raw ##vso[ or ##[ in this suite's output" | sed -e 's/##vso/#\\#vso/g' -e 's/##\[/#\\#[/g'
+  fi
+  rm -f "$_ado_cap"; exit "$_ado_rc"
+fi
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 sut="$root/scripts/ci/playwright-chromium-ready.sh"
 pass=0; fail=0

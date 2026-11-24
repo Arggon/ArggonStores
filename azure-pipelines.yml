@@ -283,8 +283,9 @@ stages:
         - bash: arggon validate --json
           displayName: Validate the tracker
         - bash: |
-            arggon doctor --json
-            arggon list --json
+            set -o pipefail
+            arggon doctor --json 2>&1 | sed -e 's/##vso/#\\#vso/Ig' -e 's/##\[/#\\#[/g'
+            arggon list --json 2>&1 | sed -e 's/##vso/#\\#vso/Ig' -e 's/##\[/#\\#[/g'
           displayName: Diagnostics (report-only)
         - bash: |
             echo "Tracker/docs-only PR (diff.tests=false): build and tests are"
