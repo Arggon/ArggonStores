@@ -165,6 +165,65 @@ public class ApiClientTest
     }
 
     [Fact]
+    public async Task AuthenticatedPostAsync_401_RefreshedTokenForOtherStore_DoesNotResendBody()
+    {
+        var storeA = Guid.NewGuid().ToString();
+        var storeB = Guid.NewGuid().ToString();
+        const string bodyMarker = "\"amount\":42";
+
+        _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                MakeRefreshJson(BuildStoreToken(storeB), "new-refresh-token", storeB),
+                System.Text.Encoding.UTF8,
+                "application/json")
+        });
+
+        _authState.AccessToken = BuildStoreToken(storeA);
+        _authState.RefreshToken = "valid-refresh-token";
+
+        await Assert.ThrowsAsync<OperationCanceledException>(
+            () => _apiClient.PostAsync<object>("/test", new { amount = 42 }));
+
+        Assert.Single(_handler.Requests, r => r.RequestUri?.PathAndQuery == "/test");
+        Assert.Single(_handler.RequestBodies, b => b?.Contains(bodyMarker) == true);
+        Assert.Contains(_handler.Requests, r => r.RequestUri?.PathAndQuery == "/api/auth/refresh");
+        Assert.Equal(1, _authState.LogoutCount);
+        Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, _navigation.NavigatedTo);
+    }
+
+    [Fact]
+    public async Task AuthenticatedPostAsync_401_RefreshedTokenForSameStore_RetriesBody()
+    {
+        var store = Guid.NewGuid().ToString();
+        const string bodyMarker = "\"amount\":42";
+
+        _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                MakeRefreshJson(BuildStoreToken(store), "new-refresh-token", store),
+                System.Text.Encoding.UTF8,
+                "application/json")
+        });
+        _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{\"data\":\"retried\"}", System.Text.Encoding.UTF8, "application/json")
+        });
+
+        _authState.AccessToken = BuildStoreToken(store);
+        _authState.RefreshToken = "valid-refresh-token";
+
+        var result = await _apiClient.PostAsync<JsonObject>("/test", new { amount = 42 });
+
+        Assert.Equal("retried", result["data"]?.ToString());
+        Assert.Equal(2, _handler.Requests.Count(r => r.RequestUri?.PathAndQuery == "/test"));
+        Assert.Equal(2, _handler.RequestBodies.Count(b => b?.Contains(bodyMarker) == true));
+        Assert.Equal(0, _authState.LogoutCount);
+    }
+
+    [Fact]
     public async Task AuthenticatedGetAsync_401_RefreshFails_LogoutAndRedirect()
     {
         _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.Unauthorized));
@@ -572,7 +631,7 @@ public class ApiClientTest
         Assert.Equal("new-refresh-token", _authState.RefreshToken);
     }
 
-    private string MakeRefreshJson(string accessToken, string refreshToken)
+    private string MakeRefreshJson(string accessToken, string refreshToken, string? storeId = null)
     {
         var obj = new
         {
@@ -581,7 +640,7 @@ public class ApiClientTest
             user = new
             {
                 id = _testUser.Id.ToString(),
-                storeId = (string?)null,
+                storeId,
                 username = _testUser.Username,
                 fullName = _testUser.FullName,
                 role = _testUser.Role
@@ -589,6 +648,19 @@ public class ApiClientTest
         };
         return JsonSerializer.Serialize(obj);
     }
+
+    private static string BuildStoreToken(string storeId)
+    {
+        var header = Base64UrlEncode("{\"alg\":\"none\",\"typ\":\"JWT\"}");
+        var payload = Base64UrlEncode($"{{\"StoreId\":\"{storeId}\"}}");
+        return $"{header}.{payload}.signature";
+    }
+
+    private static string Base64UrlEncode(string value) =>
+        Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(value))
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
 
     private class MockHttpMessageHandler : HttpMessageHandler
     {

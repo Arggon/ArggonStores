@@ -7,6 +7,8 @@ using ArggonStores.Web.Models;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Web.Services;
 
@@ -20,6 +22,7 @@ public class ApiClient(
 ) : IApiClient
 {
     private int _accessDeniedRefreshDepth;
+    private static readonly JsonWebTokenHandler JwtHandler = new();
 
     public async Task<T> GetAsync<T>(string endpoint, CancellationToken ct = default)
     {
@@ -95,6 +98,7 @@ public class ApiClient(
 
     private async Task<HttpResponseMessage> SendAuthenticatedAsync(HttpMethod method, string endpoint, HttpContent? content, CancellationToken ct)
     {
+        var tokenStore = ReadTokenStore(authState.AccessToken);
         var request = CreateRequest(method, endpoint, content);
         AttachToken(request);
         var response = await http.SendAsync(request, ct);
@@ -104,6 +108,11 @@ public class ApiClient(
             var refreshed = await TryRefreshAsync();
             if (refreshed)
             {
+                if (!string.Equals(tokenStore, ReadTokenStore(authState.AccessToken), StringComparison.Ordinal))
+                {
+                    await HandleSessionExpiredAsync();
+                }
+
                 request = CreateRequest(method, endpoint, content);
                 AttachToken(request);
                 response = await http.SendAsync(request, ct);
@@ -132,6 +141,24 @@ public class ApiClient(
     private async Task<bool> TryRefreshAsync()
     {
         return await tokenManager.RefreshAsync();
+    }
+
+    private static string? ReadTokenStore(string? accessToken)
+    {
+        if (string.IsNullOrEmpty(accessToken))
+            return null;
+
+        try
+        {
+            return JwtHandler.ReadJsonWebToken(accessToken)
+                .TryGetPayloadValue<string>("StoreId", out var storeId)
+                ? storeId
+                : null;
+        }
+        catch (SecurityTokenMalformedException)
+        {
+            return null;
+        }
     }
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, string endpoint, HttpContent? content) =>
