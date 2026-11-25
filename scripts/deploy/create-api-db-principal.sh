@@ -30,6 +30,10 @@ SELECT rolname, rolsuper, rolcreaterole, rolinherit FROM pg_roles WHERE rolname 
 SQL
 
 psql -X -v ON_ERROR_STOP=1 -h "$host" -U "$PGUSER" -d stores <<SQL
-GRANT $APP_ROLE TO "$LOGIN";
-SELECT pg_has_role('$LOGIN', '$APP_ROLE', 'MEMBER') AS app_member;
+GRANT $APP_ROLE TO "$LOGIN" WITH INHERIT TRUE;
+SELECT m.inherit_option, m.set_option, m.admin_option
+FROM pg_auth_members m
+JOIN pg_roles r ON r.oid = m.member
+JOIN pg_roles g ON g.oid = m.roleid
+WHERE r.rolname = '$LOGIN' AND g.rolname = '$APP_ROLE';
 SQL
