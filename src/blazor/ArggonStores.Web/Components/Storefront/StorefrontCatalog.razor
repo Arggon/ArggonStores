@@ -109,9 +109,9 @@
                     <div class="grid grid-cols-1 gap-6 md:grid-cols-[repeat(auto-fill,minmax(min(100%,max(14rem,calc((100%_-_1.5rem)/2_-_1px))),1fr))] xl:grid-cols-[repeat(auto-fill,minmax(min(100%,max(14rem,calc((100%_-_3rem)/3_-_1px))),1fr))]">
                         @if (DataPlane.Products != null)
                         {
-                            @foreach (var product in DataPlane.Products)
+                            @foreach (var (product, index) in DataPlane.Products.Select((product, index) => (product, index)))
                             {
-                                <ProductCard @key="product.Id" Product="product" TaxesEnabled="@CartState.AreTaxesEnabled" OnAddToCart="HandleAddClick" CurrencySymbol="@CurrencySymbol" Href="@($"/product/{product.Id}?store={Subdomain}")" />
+                                <ProductCard @key="product.Id" Product="product" TaxesEnabled="@CartState.AreTaxesEnabled" OnAddToCart="HandleAddClick" CurrencySymbol="@CurrencySymbol" Href="@($"/product/{product.Id}?store={Subdomain}")" HighPriority="@(index == 0)" />
                             }
                         }
                     </div>

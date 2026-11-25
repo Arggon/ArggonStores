@@ -232,10 +232,35 @@ public class ProductCardTest : BunitContext
         Assert.Equal(images[0].Url, image.GetAttribute("src"));
         Assert.Equal(product.Name, image.GetAttribute("alt"));
         Assert.Equal("lazy", image.GetAttribute("loading"));
+        Assert.Null(image.GetAttribute("fetchpriority"));
         Assert.Contains("h-full", image.ClassName);
         Assert.Contains("w-full", image.ClassName);
         Assert.Contains("object-cover", image.ClassName);
         Assert.DoesNotContain(ProductEmoji.GetEmoji(product.Name, product.CategoryName), cut.Markup);
+    }
+
+    [Fact]
+    public void WithHighPriority_RendersPrimaryImageEagerWithHighFetchPriority()
+    {
+        var images = ProductImageTestFixtures.MakeImages(3);
+        var product = Product("Manzanas", 15.5m, "Weight") with { Images = images };
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.OnAddToCart, _ => { })
+            .Add(c => c.HighPriority, true));
+
+        var media = cut.Find($"[data-testid='storefront-product-media-{product.Id}']");
+        Assert.Contains("aspect-[4/3]", media.ClassName);
+
+        var image = cut.Find($"img[data-testid='storefront-product-image-{product.Id}']");
+        Assert.Equal(images[0].Url, image.GetAttribute("src"));
+        Assert.Equal(product.Name, image.GetAttribute("alt"));
+        Assert.Equal("eager", image.GetAttribute("loading"));
+        Assert.Equal("high", image.GetAttribute("fetchpriority"));
+        Assert.Contains("h-full", image.ClassName);
+        Assert.Contains("w-full", image.ClassName);
+        Assert.Contains("object-cover", image.ClassName);
     }
 
     [Fact]
