@@ -9,6 +9,10 @@ parameters:
     displayName: 'Dry run only: list pending prod migrations and run the gates, deploy nothing'
     type: boolean
     default: false
+  - name: createApiDbPrincipal
+    displayName: 'Create the API Entra DB principal in the postgres database and grant arggon_app in stores (PR-B)'
+    type: boolean
+    default: false
   - name: apiRevisionRollout
     displayName: 'API rollout: off (new revision gets 100%), labeled (new revision at 0%, label rel, hold) or cutover (shift a held revision of this commit, then the SPA)'
     type: string
@@ -681,6 +685,20 @@ stages:
                         NEW_SERVER: $[variables['PG_SERVER']]
                         PG_DATABASE: stores
                         MIGRATE_ONLY: '${{ parameters.migrateOnly }}'
+                  - ${{ if eq(parameters.createApiDbPrincipal, true) }}:
+                    - task: AzureCLI@2
+                      name: createApiDbPrincipal
+                      displayName: 'Create API DB principal (postgres) and grant arggon_app (stores)'
+                      inputs:
+                        azureSubscription: arggonstores-prod-azure
+                        scriptType: bash
+                        scriptLocation: scriptPath
+                        scriptPath: scripts/deploy/create-api-db-principal.sh
+                      env:
+                        AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                        PG_SERVER: $[variables['PG_SERVER']]
+                        API_DB_LOGIN: 'api_db_identity-zte5gyclyjcfe'
+                        API_DB_APP_ROLE: 'arggon_app'
                   - task: AzureCLI@2
                     name: pendingMigrations
                     displayName: 'Gate: pending prod migrations (dry-run list, read-only)'
