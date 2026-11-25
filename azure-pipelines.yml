@@ -625,6 +625,7 @@ stages:
                       EXPECTED_MIGRATOR: 'github-actions-arggonstores'
                       EXPECTED_MIGRATOR_OID: 'fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
                       EXPECTED_API_LOGIN: 'api_identity-zte5gyclyjcfe'
+                      EXPECTED_APP_MEMBER_EXECUTE: 'api_db_identity-zte5gyclyjcfe'
       - ${{ if ne(parameters.releasePrechecksOnly, true) }}:
         - deployment: deploy
           displayName: deploy
