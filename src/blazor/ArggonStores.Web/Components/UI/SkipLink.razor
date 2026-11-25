@@ -7,7 +7,14 @@
 @code {
     private IJSObjectReference? _module;
 
-    private string Target => $"{new Uri(Navigation.Uri).AbsolutePath}#main";
+    private string Target
+    {
+        get
+        {
+            var uri = new Uri(Navigation.Uri);
+            return $"{uri.AbsolutePath}{uri.Query}#main";
+        }
+    }
 
     private async Task FocusMainAsync()
     {

@@ -24,6 +24,21 @@ public sealed class SkipLinkAndAnnouncementE2ETests(E2EAppHostFixture fixture) :
     }
 
     [Fact]
+    public async Task StorefrontWithQueryAndFragment_SkipLink_PreservesPathAndQuery()
+    {
+        await ConfigureApiBaseUrlAsync();
+        await Page.GotoAsync(StoreUrl + "?page=2&q=manzanas#viejo");
+        await WaitForBlazorInteractiveAsync();
+        await Expect(Page.GetByTestId("storefront-search")).ToBeVisibleAsync(new() { Timeout = TimeoutMs });
+
+        var before = new Uri(Page.Url);
+        Assert.Equal("?page=2&q=manzanas", before.Query);
+        Assert.Equal("#viejo", before.Fragment);
+
+        await AssertSkipLinkContractAsync();
+    }
+
+    [Fact]
     public async Task PosAndManager_SkipLink_ContractHoldsAfterApiSignIn()
     {
         await ConfigureApiBaseUrlAsync();
@@ -74,12 +89,13 @@ public sealed class SkipLinkAndAnnouncementE2ETests(E2EAppHostFixture fixture) :
 
     private async Task AssertSkipLinkContractAsync()
     {
+        var beforeUri = new Uri(Page.Url);
+        var expectedHref = $"{beforeUri.AbsolutePath}{beforeUri.Query}#main";
+
         var skip = Page.GetByTestId("skip-to-main");
         await Expect(skip).ToHaveCountAsync(1);
         var href = await skip.GetAttributeAsync("href");
-        Assert.NotNull(href);
-        Assert.StartsWith("/", href);
-        Assert.EndsWith("#main", href);
+        Assert.Equal(expectedHref, href);
         Assert.Equal("Saltar al contenido principal", (await skip.TextContentAsync())?.Trim());
 
         var hiddenPosition = await skip.EvaluateAsync<string>("e => getComputedStyle(e).position");
@@ -114,5 +130,10 @@ public sealed class SkipLinkAndAnnouncementE2ETests(E2EAppHostFixture fixture) :
         Assert.Equal("-1", await main.GetAttributeAsync("tabindex"));
         await Page.Keyboard.PressAsync("Enter");
         await Expect(main).ToBeFocusedAsync(new() { Timeout = TimeoutMs });
+
+        var afterUri = new Uri(Page.Url);
+        Assert.Equal(beforeUri.AbsolutePath, afterUri.AbsolutePath);
+        Assert.Equal(beforeUri.Query, afterUri.Query);
+        Assert.Equal("#main", afterUri.Fragment);
     }
 }
