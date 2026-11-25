@@ -304,23 +304,16 @@ stages:
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         - bash: |
             set -euo pipefail
-            export PATH="$HOME/.dotnet/tools:$PATH"
-            version="$(aspire --version 2>/dev/null || true)"
-            case "$version" in
-              "$ASPIRE_CLI_VERSION"*) ;;
-              *)
-                if [ -n "$version" ]; then
-                  dotnet tool update -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" --allow-downgrade
-                else
-                  dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION"
-                fi
-                ;;
-            esac
+            curl -sSL https://aspire.dev/install.sh | bash -s -- --version "$ASPIRE_CLI_VERSION" --skip-path -i "$HOME/.aspire/bin"
+            export PATH="$HOME/.aspire/bin:$PATH"
             version="$(aspire --version)"
             printf 'Aspire CLI version: %s\n' "$version"
             case "$version" in "$ASPIRE_CLI_VERSION"*) ;; *) echo "Expected Aspire CLI $ASPIRE_CLI_VERSION" >&2; exit 1 ;; esac
-            echo "##vso[task.prependpath]$HOME/.dotnet/tools"
-          displayName: Install Aspire CLI $(ASPIRE_CLI_VERSION)
+            grep -q '"source":"script"' "$HOME/.aspire/bin/.aspire-install.json"
+            doctor="$(aspire doctor --format Json)"
+            grep -q '"name": "dcp-ephemeral-certificate"' <<<"$doctor"
+            echo "##vso[task.prependpath]$HOME/.aspire/bin"
+          displayName: Install Aspire CLI $(ASPIRE_CLI_VERSION) with DCP bundle
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         - task: Cache@2
           displayName: Cache NuGet packages (hosted agents only)
@@ -672,8 +665,16 @@ stages:
                   - task: UseNode@1
                     inputs:
                       version: 22.x
-                  - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
-                    displayName: Install Aspire CLI
+                  - bash: |
+                      set -euo pipefail
+                      curl -sSL https://aspire.dev/install.sh | bash -s -- --version "$ASPIRE_CLI_VERSION" --skip-path -i "$HOME/.aspire/bin"
+                      export PATH="$HOME/.aspire/bin:$PATH"
+                      version="$(aspire --version)"
+                      printf 'Aspire CLI version: %s\n' "$version"
+                      case "$version" in "$ASPIRE_CLI_VERSION"*) ;; *) echo "Expected Aspire CLI $ASPIRE_CLI_VERSION" >&2; exit 1 ;; esac
+                      grep -q '"source":"script"' "$HOME/.aspire/bin/.aspire-install.json"
+                      echo "##vso[task.prependpath]$HOME/.aspire/bin"
+                    displayName: Install Aspire CLI $(ASPIRE_CLI_VERSION) with DCP bundle
                   - ${{ if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'), ne(parameters.validateStage, 'notSet')) }}:
                     - bash: scripts/deploy/check-run-parameters.sh
                       name: runParameters
