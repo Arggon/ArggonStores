@@ -8,10 +8,12 @@ Grocery POS + e-commerce monorepo: .NET 10 API (Clean Architecture + Aspire), Bl
 | ---------------------- | ------- | ------------------------------------------------------------------------------------------ |
 | **.NET SDK**           | 10.0+   | [dotnet.microsoft.com](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)            |
 | **Docker Desktop**     | Última  | [docker.com](https://www.docker.com/products/docker-desktop/) — habilitar integración WSL2 |
-| **Aspire CLI**         | 13.5.0  | `dotnet tool install -g aspire.cli --version 13.5.0`                                       |
+| **Aspire CLI**         | 17.0.0  | `curl -sSL https://aspire.dev/install.sh \| bash -s -- --version 17.0.0 --skip-path -i "$HOME/.aspire/bin"` |
 | **Node.js** (opcional) | 22+     | Solo si modificás Tailwind CSS                                                             |
 
 > **Importante:** Docker Desktop debe estar **abierto y funcionando** antes de ejecutar cualquier comando Aspire. Si ves contenedores como `unhealthy`, probablemente Docker no está corriendo.
+
+> Aspire 17.0.0 (2026-11-25): AppHost usa `Microsoft.NET.Sdk` con `Aspire.Hosting.AppHost`/`Aspire.Hosting.Dotnet` 17.0.0 y `AspireUseCliBundle=true`; la CLI debe coincidir con el SDK e instalarse con el script oficial (el paquete `dotnet tool` no incluye el bundle DCP que el AppHost necesita). Agregá `$HOME/.aspire/bin` al PATH. La integración cliente `Aspire.Azure.Npgsql.EntityFrameworkCore.PostgreSQL` se queda en 13.6.5 (última estable; NuGet no publica 17.0.0 estable para ese paquete) y se revisará en el próximo bump.
 
 ---
 

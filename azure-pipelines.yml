@@ -17,6 +17,10 @@ parameters:
     displayName: 'Run only the PR-B strict app-role and D3 gates (read-only, skips the stale release kit)'
     type: boolean
     default: false
+  - name: revokeAppAppendOnly
+    displayName: 'Revoke UPDATE/DELETE/TRUNCATE/INSERT on append-only tables from arggon_app (PR-B)'
+    type: boolean
+    default: false
   - name: apiRevisionRollout
     displayName: 'API rollout: off (new revision gets 100%), labeled (new revision at 0%, label rel, hold) or cutover (shift a held revision of this commit, then the SPA)'
     type: string
@@ -106,6 +110,7 @@ variables:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
   ARGGON_VERSION: "0.10.0"
+  ASPIRE_CLI_VERSION: "17.0.0"
 
 stages:
   - stage: ci
@@ -304,6 +309,23 @@ stages:
           inputs:
             packageType: sdk
             useGlobalJson: true
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        - bash: |
+            set -euo pipefail
+            curl -sSL https://aspire.dev/install.sh | bash -s -- --version "$ASPIRE_CLI_VERSION" --skip-path -i "$HOME/.aspire/bin"
+            export PATH="$HOME/.aspire/bin:$PATH"
+            version="$(aspire --version)"
+            printf 'Aspire CLI version: %s\n' "$version"
+            case "$version" in "$ASPIRE_CLI_VERSION"*) ;; *) echo "Expected Aspire CLI $ASPIRE_CLI_VERSION" >&2; exit 1 ;; esac
+            grep -q '"source":"script"' "$HOME/.aspire/bin/.aspire-install.json"
+            doctor="$(aspire doctor --format Json)"
+            grep -q '"name": "dcp-ephemeral-certificate"' <<<"$doctor"
+            : "${AGENT_WORKFOLDER:?AGENT_WORKFOLDER not set}"
+            rm -rf "$AGENT_WORKFOLDER/aspire-bundle"
+            cp -aL "$HOME/.aspire/bundle" "$AGENT_WORKFOLDER/aspire-bundle"
+            test -x "$AGENT_WORKFOLDER/aspire-bundle/dcp/dcp"
+            echo "##vso[task.prependpath]$HOME/.aspire/bin"
+          displayName: Install Aspire CLI $(ASPIRE_CLI_VERSION) with DCP bundle
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         - task: Cache@2
           displayName: Cache NuGet packages (hosted agents only)
@@ -507,6 +529,7 @@ stages:
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
           env:
             E2E_TRACE_REQUESTED: $(E2E_TRACE)
+            ASPIRE_DCP_PATH: $(Agent.WorkFolder)/aspire-bundle/dcp
         - bash: docker rm -f "e2e-$(Build.BuildId)-$(System.JobAttempt)" >/dev/null 2>&1 || true
           displayName: Remove e2e host-network sibling
           condition: always()
@@ -551,8 +574,6 @@ stages:
       - group: arggonstores-prod
       - name: DEPLOY_DRY_RUN
         value: '0'
-      - name: ASPIRE_CLI_VERSION
-        value: '13.5.0'
       - name: DEPLOY_MIGRATION_COMMAND_TIMEOUT
         value: $[ coalesce(variables['MIGRATION_COMMAND_TIMEOUT'], '900') ]
     jobs:
@@ -672,8 +693,16 @@ stages:
                 - task: UseNode@1
                   inputs:
                     version: 22.x
-                - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
-                  displayName: Install Aspire CLI
+                - bash: |
+                    set -euo pipefail
+                    curl -sSL https://aspire.dev/install.sh | bash -s -- --version "$ASPIRE_CLI_VERSION" --skip-path -i "$HOME/.aspire/bin"
+                    export PATH="$HOME/.aspire/bin:$PATH"
+                    version="$(aspire --version)"
+                    printf 'Aspire CLI version: %s\n' "$version"
+                    case "$version" in "$ASPIRE_CLI_VERSION"*) ;; *) echo "Expected Aspire CLI $ASPIRE_CLI_VERSION" >&2; exit 1 ;; esac
+                    grep -q '"source":"script"' "$HOME/.aspire/bin/.aspire-install.json"
+                    echo "##vso[task.prependpath]$HOME/.aspire/bin"
+                  displayName: Install Aspire CLI $(ASPIRE_CLI_VERSION) with DCP bundle
                 - ${{ if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'), ne(parameters.validateStage, 'notSet')) }}:
                   - bash: scripts/deploy/check-run-parameters.sh
                     name: runParameters
@@ -718,6 +747,19 @@ stages:
                       PG_SERVER: $[variables['PG_SERVER']]
                       API_DB_LOGIN: 'api_db_identity-zte5gyclyjcfe'
                       API_DB_APP_ROLE: 'arggon_app'
+                - ${{ if eq(parameters.revokeAppAppendOnly, true) }}:
+                  - task: AzureCLI@2
+                    name: revokeAppAppendOnly
+                    displayName: 'Revoke app-role write privileges on append-only tables'
+                    inputs:
+                      azureSubscription: arggonstores-prod-azure
+                      scriptType: bash
+                      scriptLocation: scriptPath
+                      scriptPath: scripts/deploy/revoke-app-append-only.sh
+                    env:
+                      AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                      PG_SERVER: $[variables['PG_SERVER']]
+                      MIGRATOR: 'github-actions-arggonstores'
                 - task: AzureCLI@2
                   name: pendingMigrations
                   displayName: 'Gate: pending prod migrations (dry-run list, read-only)'

@@ -355,7 +355,7 @@ postgres.ConfigureInfrastructure(infra =>
 
 
 
-var api = builder.AddProject<Projects.ArggonStores_Api>("api")
+var api = builder.AddDotnetProject("api", "../../src/api/ArggonStores.Api/ArggonStores.Api.csproj")
     .WithHttpEndpoint(name: "http", port: 5000)
     .WithReference(storesDb)
     .WaitFor(storesDb)
@@ -526,7 +526,7 @@ if (builder.ExecutionContext.IsPublishMode)
 
 
 
-var pos = builder.AddProject<Projects.ArggonStores_Web>("pos")
+var pos = builder.AddDotnetProject("pos", "../../src/blazor/ArggonStores.Web/ArggonStores.Web.csproj")
 
 
 
@@ -570,7 +570,7 @@ else
 
 
 
-var dbScripts = builder.AddProject<Projects.ArggonStores_DbScripts>("db-scripts")
+var dbScripts = builder.AddDotnetProject("db-scripts", "../../scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj")
     .WithReference(storesDb)
     .WaitFor(storesDb)
     .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
