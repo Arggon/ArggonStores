@@ -136,7 +136,7 @@ refusing to merge on an unknown state; re-run once the API answers.
 $(sed 's/^/  /' "$checks_stderr")"
   fi
 fi
-echo "$checks_json" | jq -e 'type == "array"' >/dev/null 2>&1 || fail_env "could not parse the check rollup of PR '${pr}' (gh pr checks exited ${checks_exit}) —
+[ -n "$checks_json" ] && printf '%s' "$checks_json" | jq -e 'type == "array"' >/dev/null 2>&1 || fail_env "could not parse the check rollup of PR '${pr}' (gh pr checks exited ${checks_exit}) —
 refusing to merge on an unknown state: $(printf '%.120s' "$checks_json")"
 
 number="$(echo "$pr_json" | jq -r '.number')"

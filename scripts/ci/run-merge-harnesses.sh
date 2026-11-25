@@ -38,6 +38,7 @@ else
     "./scripts/tests/playwright-chromium-ready.test.sh"
     "./scripts/tests/ci-agent-scripts.test.sh"
     "./scripts/tests/ci-diff-step.test.sh"
+    "./scripts/tests/ci-local-workflow.test.sh"
     "./scripts/tests/apply-migrations.test.sh"
     "./scripts/tests/check-table-owners.test.sh"
 

@@ -96,6 +96,21 @@ npm run build:css        # one-shot build
 npm run watch:css        # watch mode for development
 ```
 
+### Local CI
+
+`.github/workflows/ci-local.yml` mirrors the Azure Pipelines `ci` checks for local use. It is `workflow_dispatch`-only: it never posts PR checks and never deploys, so Azure Pipelines stays the merge gate and the only prod deploy path.
+
+With `act` (Docker required; install once with `mise use -g act@0.2.98`):
+
+```bash
+act workflow_dispatch -W .github/workflows/ci-local.yml
+act workflow_dispatch -W .github/workflows/ci-local.yml --input include_e2e=true
+```
+
+Run `act` from a full clone, not an `arggon` worktree: a worktree's `.git` file points at a gitdir outside the mounted workspace, so the git-based harness checks fail with `fatal: not a git repository: (null)`.
+
+With a local self-hosted runner, register it at repository level, set the repository variable `CI_LOCAL_RUNNER` to `self-hosted`, then dispatch with `gh workflow run ci-local.yml` (add `-f include_e2e=true` for E2E). The default run does build, API + Web tests, the coverage gate, format, the merge-harness battery, Tailwind freshness and tracker validation. E2E additionally needs Docker and Playwright Chromium; it runs directly on the host, so a local runner is the reliable way to use it.
+
 ## Workflow: from work item to PR
 
 1. **Pick work from the tracker** — `arggon list --status todo --json` (or
