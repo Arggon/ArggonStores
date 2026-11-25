@@ -13,6 +13,10 @@ parameters:
     displayName: 'Create the API Entra DB principal in the postgres database and grant arggon_app in stores (PR-B)'
     type: boolean
     default: false
+  - name: strictAppRoleGate
+    displayName: 'Run only the PR-B strict app-role and D3 gates (read-only, skips the stale release kit)'
+    type: boolean
+    default: false
   - name: apiRevisionRollout
     displayName: 'API rollout: off (new revision gets 100%), labeled (new revision at 0%, label rel, hold) or cutover (shift a held revision of this commit, then the SPA)'
     type: string
@@ -585,67 +589,82 @@ stages:
                       API_PREV_BAKE_MINUTES: '${{ parameters.apiPrevBakeMinutes }}'
                       API_SECURITY_FIX: '${{ parameters.apiSecurityFix }}'
                       BUILD_SOURCEBRANCH: $(Build.SourceBranch)
-                  - task: AzureCLI@2
-                    name: releasePrechecks
-                    displayName: 'Gate: release checks as the migrator (read-only; prechecks dayA/dayB, dayA-post, dayB-post or dayB-validate)'
-                    inputs:
-                      azureSubscription: arggonstores-prod-azure
-                      scriptType: bash
-                      scriptLocation: inlineScript
-                      inlineScript: |
-                        command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
-                        scripts/deploy/run-release-prechecks.sh --validate-stage '${{ parameters.validateStage }}'
-                    env:
-                      AZURE_RESOURCE_GROUP: 'ArggonStoresProd'
-                      RELEASE_PRECHECKS_PHASE: '${{ parameters.releasePrechecksPhase }}'
-                      PG_SERVER: 'postgres-cl-arggonstores'
-                      PG_DATABASE: 'stores'
-                      PGHOST: ''
-                      PGHOSTADDR: ''
-                      PGPORT: ''
-                      PGSERVICE: ''
-                      PGSERVICEFILE: ''
-                      PGSYSCONFDIR: ''
-                      PGDATABASE: ''
-                      PGUSER: ''
-                      PGSSLCERT: ''
-                      PGSSLKEY: ''
-                      PGSSLMODE: 'verify-full'
-                      PGSSLROOTCERT: 'system'
-                      AZ: 'az'
-                      PSQL: 'psql'
-                      SQL_FILE: 'scripts/db/release-prechecks.sql'
-                      PIN_FILE: 'scripts/db/release-prechecks.sha256'
-                      D3_SQL_FILE: 'scripts/db/d3-owner-checks.sql'
-                      D3_PIN_FILE: 'scripts/db/d3-owner-checks.sha256'
-                      POST_SQL_FILE: 'scripts/db/release-postchecks.sql'
-                      POST_PIN_FILE: 'scripts/db/release-postchecks.sha256'
-                      GA_SQL_FILE: 'scripts/db/grant-assertions.sql'
-                      GA_PIN_FILE: 'scripts/db/grant-assertions.sha256'
-                      CAR_SQL_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql'
-                      CAR_PIN_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sha256'
-                      VALIDATE_SQL_FILE: 'scripts/db/dayc/validate-prechecks.sql'
-                      VALIDATE_PIN_FILE: 'scripts/db/dayc/validate-prechecks.sha256'
-                      EXPECTED_MIGRATOR: 'github-actions-arggonstores'
-                      EXPECTED_MIGRATOR_OID: 'fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
-                      EXPECTED_API_LOGIN: 'api_identity-zte5gyclyjcfe'
-                      EXPECTED_APP_MEMBER_EXECUTE: 'api_db_identity-zte5gyclyjcfe'
-      - ${{ if ne(parameters.releasePrechecksOnly, true) }}:
-        - deployment: deploy
-          displayName: deploy
-          environment: production
-          pool:
-            vmImage: ubuntu-24.04
-          timeoutInMinutes: 55
-          strategy:
-            runOnce:
-              deploy:
-                steps:
-                  - checkout: self
-                    fetchDepth: 1
-                  - bash: scripts/deploy/check-run-commit.sh
-                    name: runCommit
-                    displayName: 'Gate: checkout is BUILD_SOURCEVERSION (every prod run)'
+                  - ${{ if eq(parameters.strictAppRoleGate, true) }}:
+                    - task: AzureCLI@2
+                      name: strictAppRoleGate
+                      displayName: 'Gate: PR-B strict app-role and D3 checks (read-only)'
+                      inputs:
+                        azureSubscription: arggonstores-prod-azure
+                        scriptType: bash
+                        scriptLocation: scriptPath
+                        scriptPath: scripts/deploy/check-prb-app-role.sh
+                      env:
+                        AZURE_RESOURCE_GROUP: 'ArggonStoresProd'
+                        PG_SERVER: $[variables['PG_SERVER']]
+                        MIGRATOR: 'github-actions-arggonstores'
+                        API_LOGIN: 'api_db_identity-zte5gyclyjcfe'
+                  - ${{ if ne(parameters.strictAppRoleGate, true) }}:
+                    - task: AzureCLI@2
+                      name: releasePrechecks
+                      displayName: 'Gate: release checks as the migrator (read-only; prechecks dayA/dayB, dayA-post, dayB-post or dayB-validate)'
+                      inputs:
+                        azureSubscription: arggonstores-prod-azure
+                        scriptType: bash
+                        scriptLocation: inlineScript
+                        inlineScript: |
+                          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
+                          scripts/deploy/run-release-prechecks.sh --validate-stage '${{ parameters.validateStage }}'
+                      env:
+                        AZURE_RESOURCE_GROUP: 'ArggonStoresProd'
+                        RELEASE_PRECHECKS_PHASE: '${{ parameters.releasePrechecksPhase }}'
+                        PG_SERVER: 'postgres-cl-arggonstores'
+                        PG_DATABASE: 'stores'
+                        PGHOST: ''
+                        PGHOSTADDR: ''
+                        PGPORT: ''
+                        PGSERVICE: ''
+                        PGSERVICEFILE: ''
+                        PGSYSCONFDIR: ''
+                        PGDATABASE: ''
+                        PGUSER: ''
+                        PGSSLCERT: ''
+                        PGSSLKEY: ''
+                        PGSSLMODE: 'verify-full'
+                        PGSSLROOTCERT: 'system'
+                        AZ: 'az'
+                        PSQL: 'psql'
+                        SQL_FILE: 'scripts/db/release-prechecks.sql'
+                        PIN_FILE: 'scripts/db/release-prechecks.sha256'
+                        D3_SQL_FILE: 'scripts/db/d3-owner-checks.sql'
+                        D3_PIN_FILE: 'scripts/db/d3-owner-checks.sha256'
+                        POST_SQL_FILE: 'scripts/db/release-postchecks.sql'
+                        POST_PIN_FILE: 'scripts/db/release-postchecks.sha256'
+                        GA_SQL_FILE: 'scripts/db/grant-assertions.sql'
+                        GA_PIN_FILE: 'scripts/db/grant-assertions.sha256'
+                        CAR_SQL_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sql'
+                        CAR_PIN_FILE: 'scripts/db/dayc/check-app-role@3e4ad07a-strict-followup.sha256'
+                        VALIDATE_SQL_FILE: 'scripts/db/dayc/validate-prechecks.sql'
+                        VALIDATE_PIN_FILE: 'scripts/db/dayc/validate-prechecks.sha256'
+                        EXPECTED_MIGRATOR: 'github-actions-arggonstores'
+                        EXPECTED_MIGRATOR_OID: 'fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
+                        EXPECTED_API_LOGIN: 'api_identity-zte5gyclyjcfe'
+                        EXPECTED_APP_MEMBER_EXECUTE: 'api_db_identity-zte5gyclyjcfe'
+        - ${{ if ne(parameters.releasePrechecksOnly, true) }}:
+          - deployment: deploy
+            displayName: deploy
+            environment: production
+            pool:
+              vmImage: ubuntu-24.04
+            timeoutInMinutes: 55
+            strategy:
+              runOnce:
+                deploy:
+                  steps:
+                    - checkout: self
+                      fetchDepth: 1
+                    - bash: scripts/deploy/check-run-commit.sh
+                      name: runCommit
+                      displayName: 'Gate: checkout is BUILD_SOURCEVERSION (every prod run)'
                   - task: UseDotNet@2
                     inputs:
                       packageType: sdk
