@@ -55,6 +55,17 @@ public class ProductPickerTest : BunitContext
     }
 
     [Fact]
+    public void Open_IconOnlyCloseButton_AndSearchInput_HaveAccessibleNames()
+    {
+        var cut = RenderOpen();
+
+        var close = cut.Find("button[aria-label='Cerrar']");
+        Assert.Equal("close", close.QuerySelector("span.material-symbols-outlined")?.TextContent.Trim());
+        var search = cut.Find("input[placeholder='Buscar por nombre o código de barras...']");
+        Assert.Equal("Buscar por nombre o código de barras", search.GetAttribute("aria-label"));
+    }
+
+    [Fact]
     public void Open_LoadsCatalog_AndRendersProducts()
     {
         var cut = RenderOpen();

@@ -1,71 +1,73 @@
 
-@if (string.IsNullOrEmpty(Href))
-{
-    @CardContent
-}
-else
-{
-    <a href="@Href" data-testid="storefront-product-link-@Product.Id" class="block h-full rounded-card transition-transform duration-200 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Ver detalle de @Product.Name">
-        @CardContent
-    </a>
-}
+<Card Radius="card" Hover="false" Class="@CardClasses">
+    <article data-testid="storefront-product-@Product.Id" class="grid h-full grid-cols-1 gap-y-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-x-3">
+        @if (string.IsNullOrEmpty(Href))
+        {
+            @ProductDetails
+        }
+        else
+        {
+            <a href="@Href" data-testid="storefront-product-link-@Product.Id" class="col-span-1 block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:col-span-2" aria-label="Ver detalle de @Product.Name">
+                @ProductDetails
+            </a>
+        }
+        <span class="min-w-0 max-w-full text-xl font-bold font-headline text-primary"><span class="whitespace-nowrap">@FormatMoney(StorefrontPricing.FinalPrice(Product.Price, Product.TaxRate, TaxesEnabled), CurrencySymbol)</span><wbr />/@GetUnitLabel(Product.UnitType)</span>
+        @if (Product.InStock)
+        {
+            <Button Variant="primary" class="w-full max-w-full whitespace-normal max-sm:px-3 sm:w-auto" data-testid="@($"storefront-add-{Product.Id}")" OnClick="() => OnAddToCart.InvokeAsync(Product)">
+                <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
+                Agregar
+            </Button>
+        }
+        else
+        {
+            <span class="flex items-center gap-2 rounded-xl bg-surface-container-high px-4 py-2 text-sm font-semibold text-on-surface-variant">
+                <span class="material-symbols-outlined" style="font-size: 1rem;">block</span>
+                Agotado
+            </span>
+        }
+    </article>
+</Card>
 
 @code {
-    private RenderFragment CardContent => @<Card Radius="card" Hover="false" Class="h-full p-5 sm:p-8 border-none">
-        <article data-testid="storefront-product-@Product.Id" class="h-full">
-            <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
-                 data-testid="storefront-product-media-@Product.Id">
-                @if (PrimaryImage is not null)
-                {
-                    <img src="@PrimaryImage.Url"
-                         alt="@Product.Name"
-                         loading="@(HighPriority ? "eager" : "lazy")"
-                         fetchpriority="@(HighPriority ? "high" : null)"
-                         data-testid="storefront-product-image-@Product.Id"
-                         class="h-full w-full object-cover" />
-                }
-                else
-                {
-                    <div class="flex h-full w-full items-center justify-center text-5xl">
-                        @ProductEmoji.GetEmoji(Product.Name, Product.CategoryName)
-                    </div>
-                }
-            </div>
-            <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
-            @if (!string.IsNullOrWhiteSpace(Product.Description))
+    private string CardClasses => string.IsNullOrEmpty(Href)
+        ? "h-full p-5 sm:p-8 border-none"
+        : "h-full p-5 sm:p-8 border-none transition-transform duration-200 hover:-translate-y-1";
+
+    private RenderFragment ProductDetails => @<div>
+        <div class="mb-4 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-surface-container"
+             data-testid="storefront-product-media-@Product.Id">
+            @if (PrimaryImage is not null)
             {
-                <p class="text-sm text-on-surface-variant">@Product.Description</p>
+                <img src="@PrimaryImage.Url"
+                     alt="@Product.Name"
+                     loading="@(HighPriority ? "eager" : "lazy")"
+                     fetchpriority="@(HighPriority ? "high" : null)"
+                     data-testid="storefront-product-image-@Product.Id"
+                     class="h-full w-full object-cover" />
             }
-            @if (Product.Perishable)
+            else
             {
-                <p data-testid="storefront-perishable-@Product.Id"
-                   class="text-xs text-on-surface-variant/80 flex items-center gap-1">
-                    <span class="material-symbols-outlined text-sm text-on-surface-variant/70">info</span>
-                    Producto perecedero: no aplica el derecho de arrepentimiento (Disp. 954/2025 art. 3.d).
-                </p>
+                <div class="flex h-full w-full items-center justify-center text-5xl">
+                    @ProductEmoji.GetEmoji(Product.Name, Product.CategoryName)
+                </div>
             }
-            <p class="text-sm font-medium @(Product.InStock ? "text-primary" : "text-on-surface-variant")" data-testid="storefront-stock-@Product.Id">
-                @StorefrontStockLabel.For(Product.InStock ? Product.AvailableStock : 0, Product.UnitType)
+        </div>
+        <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
+        @if (!string.IsNullOrWhiteSpace(Product.Description))
+        {
+            <p class="text-sm text-on-surface-variant">@Product.Description</p>
+        }
+        @if (Product.Perishable)
+        {
+            <p data-testid="storefront-perishable-@Product.Id"
+               class="text-xs text-on-surface-variant/80 flex items-center gap-1">
+                <span class="material-symbols-outlined text-sm text-on-surface-variant/70">info</span>
+                Producto perecedero: no aplica el derecho de arrepentimiento (Disp. 954/2025 art. 3.d).
             </p>
-            <div class="mt-4 flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                <span class="min-w-0 max-w-full text-xl font-bold font-headline text-primary"><span class="whitespace-nowrap">@FormatMoney(StorefrontPricing.FinalPrice(Product.Price, Product.TaxRate, TaxesEnabled), CurrencySymbol)</span><wbr />/@GetUnitLabel(Product.UnitType)</span>
-                @if (Product.InStock)
-                {
-                    <span class="w-full min-w-0 max-w-full sm:w-auto" @onclick:stopPropagation @onclick:preventDefault>
-                        <Button Variant="primary" class="w-full max-w-full whitespace-normal max-sm:px-3 sm:w-auto" data-testid="@($"storefront-add-{Product.Id}")" OnClick="() => OnAddToCart.InvokeAsync(Product)">
-                            <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
-                            Agregar
-                        </Button>
-                    </span>
-                }
-                else
-                {
-                    <span class="flex items-center gap-2 rounded-xl bg-surface-container-high px-4 py-2 text-sm font-semibold text-on-surface-variant">
-                        <span class="material-symbols-outlined" style="font-size: 1rem;">block</span>
-                        Agotado
-                    </span>
-                }
-            </div>
-        </article>
-    </Card>;
+        }
+        <p class="text-sm font-medium @(Product.InStock ? "text-primary" : "text-on-surface-variant")" data-testid="storefront-stock-@Product.Id">
+            @StorefrontStockLabel.For(Product.InStock ? Product.AvailableStock : 0, Product.UnitType)
+        </p>
+    </div>;
 }

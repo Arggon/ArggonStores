@@ -170,7 +170,7 @@ public class ProductCardTest : BunitContext
     }
 
     [Fact]
-    public void WithHref_WrapsCardInAnchor_PointingAtDetailRoute()
+    public void WithHref_RendersLinkAndAddButtonAsFocusableSiblings()
     {
         var product = Product("Pan", 4.9m, "Unit");
         var href = $"/product/{product.Id}?store=mi-tienda";
@@ -180,8 +180,17 @@ public class ProductCardTest : BunitContext
             .Add(c => c.OnAddToCart, _ => { })
             .Add(c => c.Href, href));
 
-        var link = cut.Find($"a[href='{href}']");
-        Assert.NotNull(link.QuerySelector($"article[data-testid='storefront-product-{product.Id}']"));
+        var link = cut.Find($"a[data-testid='storefront-product-link-{product.Id}']");
+        var addBtn = cut.Find($"button[data-testid='storefront-add-{product.Id}']");
+
+        Assert.Equal(href, link.GetAttribute("href"));
+        Assert.Equal("Ver detalle de Pan", link.GetAttribute("aria-label"));
+        Assert.Same(link.ParentElement, addBtn.ParentElement);
+        Assert.Null(link.QuerySelector("button"));
+        Assert.Null(link.GetAttribute("tabindex"));
+        Assert.Null(addBtn.GetAttribute("tabindex"));
+        Assert.Equal("button", addBtn.GetAttribute("type"));
+        Assert.NotNull(cut.Find($"article[data-testid='storefront-product-{product.Id}']"));
     }
 
     [Fact]
