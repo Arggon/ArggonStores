@@ -316,6 +316,10 @@ stages:
             grep -q '"source":"script"' "$HOME/.aspire/bin/.aspire-install.json"
             doctor="$(aspire doctor --format Json)"
             grep -q '"name": "dcp-ephemeral-certificate"' <<<"$doctor"
+            : "${AGENT_WORKFOLDER:?AGENT_WORKFOLDER not set}"
+            rm -rf "$AGENT_WORKFOLDER/aspire-bundle"
+            cp -aL "$HOME/.aspire/bundle" "$AGENT_WORKFOLDER/aspire-bundle"
+            test -x "$AGENT_WORKFOLDER/aspire-bundle/dcp/dcp"
             echo "##vso[task.prependpath]$HOME/.aspire/bin"
           displayName: Install Aspire CLI $(ASPIRE_CLI_VERSION) with DCP bundle
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
@@ -521,6 +525,7 @@ stages:
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
           env:
             E2E_TRACE_REQUESTED: $(E2E_TRACE)
+            ASPIRE_DCP_PATH: $(Agent.BuildDirectory)/aspire-bundle/dcp
         - bash: docker rm -f "e2e-$(Build.BuildId)-$(System.JobAttempt)" >/dev/null 2>&1 || true
           displayName: Remove e2e host-network sibling
           condition: always()
