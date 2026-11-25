@@ -1,7 +1,7 @@
 <div @ref="checkoutFormContainer" data-testid="checkout-form" class="flex flex-col gap-3 scroll-mt-24">
     @if (!string.IsNullOrEmpty(errorMessage))
     {
-        <p class="mb-1 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">@errorMessage</p>
+        <p data-testid="checkout-error" role="alert" class="mb-1 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">@errorMessage</p>
     }
 
     @if (sessionExpired)

@@ -1,6 +1,7 @@
 using ArggonStores.Shared.Auth;
 using ArggonStores.Web.Layouts;
 using ArggonStores.Web.Services.Abstractions;
+using Bunit.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 
@@ -49,6 +50,26 @@ public class PublicLayoutTest : BunitContext
             FullName = fullName,
             Email = email
         });
+    }
+
+    [Fact]
+    public void SkipLink_IsFirstFocusableElement_TargetsFocusableMain()
+    {
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+        Services.GetRequiredService<BunitNavigationManager>().NavigateTo("/storefront/principal?page=2&q=manzanas#viejo");
+
+        var cut = Render<PublicLayout>();
+
+        var skip = cut.Find("[data-testid='skip-to-main']");
+        Assert.Equal("skip-to-main", cut.FindAll("a[href], button, input, select, textarea, [tabindex]")[0].GetAttribute("data-testid"));
+        Assert.Equal("/storefront/principal?page=2&q=manzanas#main", skip.GetAttribute("href"));
+        Assert.Equal("Saltar al contenido principal", skip.TextContent.Trim());
+        Assert.Contains("skip-link", skip.ClassList);
+        Assert.Contains("visually-hidden", skip.ClassList);
+
+        var main = cut.Find("#main");
+        Assert.Equal("main", main.TagName.ToLowerInvariant());
+        Assert.Equal("-1", main.GetAttribute("tabindex"));
     }
 
     [Fact]

@@ -53,6 +53,7 @@ else
     "./scripts/tests/release-check-pins.test.sh"
     "./scripts/tests/deploy-gates-yaml.test.sh"
     "./scripts/tests/deploy-env-guard.test.sh"
+    "./scripts/tests/deploy-local.test.sh"
     "./scripts/tests/post-deploy-smoke.test.sh"
     "./scripts/tests/api-revision-rollout.test.sh"
     "./scripts/tests/wait-for-load.test.sh"
