@@ -145,8 +145,9 @@ pinned api-version and the PATCH on the deactivated `api--r1`, whose traffic ent
 The fallback is the helper's `drop-entry <prev> <new>` subcommand, so the rehearsal runs the same
 code as prod (Architect H3/H6/N4, Security P3-2). It GETs and PATCHes with `az rest` at
 `ACA_API_VERSION`, which is the api-version the deploy Bicep uses for `Microsoft.App/containerApps`
-(`2025-10-02-preview`, written by Aspire.Hosting.Azure.AppContainers 13.5.0 in
-`api-containerapp.module.bicep`). Before the PATCH it checks that the GET at that version has every
+(`2025-10-02-preview`, written by Aspire.Hosting.Azure.AppContainers 17.0.0 in
+`api/api.bicep`, re-verified 2026-11-25; the client integration stays at 13.6.5 because NuGet
+has no stable 17.0.0 for it). Before the PATCH it checks that the GET at that version has every
 non-empty ingress field that `az containerapp show` returns, and the same `customDomains`. It asserts
 the entry (exactly one entry names `<prev>`, at weight 0 and with no label, and the other weights
 sum to 100). Otherwise it exits 1 and sends no PATCH. Each wait is capped at 60 checks 5 s apart

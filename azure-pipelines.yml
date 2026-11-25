@@ -102,6 +102,7 @@ variables:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
   ARGGON_VERSION: "0.10.0"
+  ASPIRE_CLI_VERSION: "17.0.0"
 
 stages:
   - stage: ci
@@ -300,6 +301,26 @@ stages:
           inputs:
             packageType: sdk
             useGlobalJson: true
+          condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+        - bash: |
+            set -euo pipefail
+            export PATH="$HOME/.dotnet/tools:$PATH"
+            version="$(aspire --version 2>/dev/null || true)"
+            case "$version" in
+              "$ASPIRE_CLI_VERSION"*) ;;
+              *)
+                if [ -n "$version" ]; then
+                  dotnet tool update -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" --allow-downgrade
+                else
+                  dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION"
+                fi
+                ;;
+            esac
+            version="$(aspire --version)"
+            printf 'Aspire CLI version: %s\n' "$version"
+            case "$version" in "$ASPIRE_CLI_VERSION"*) ;; *) echo "Expected Aspire CLI $ASPIRE_CLI_VERSION" >&2; exit 1 ;; esac
+            echo "##vso[task.prependpath]$HOME/.dotnet/tools"
+          displayName: Install Aspire CLI $(ASPIRE_CLI_VERSION)
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
         - task: Cache@2
           displayName: Cache NuGet packages (hosted agents only)
@@ -547,8 +568,6 @@ stages:
       - group: arggonstores-prod
       - name: DEPLOY_DRY_RUN
         value: '0'
-      - name: ASPIRE_CLI_VERSION
-        value: '13.5.0'
       - name: DEPLOY_MIGRATION_COMMAND_TIMEOUT
         value: $[ coalesce(variables['MIGRATION_COMMAND_TIMEOUT'], '900') ]
     jobs:
