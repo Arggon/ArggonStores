@@ -170,6 +170,35 @@ public class StorefrontPageTest : BunitContext
     }
 
     [Fact]
+    public void FirstCatalogCard_IsEagerHighPriority_OthersStayLazyWithoutFetchPriority()
+    {
+        var products = new[] { "Manzanas", "Plátanos", "Naranjas" }
+            .Select(name =>
+            {
+                var product = StorefrontTestFixtures.MakeProduct(name: name);
+                return product with { Images = ProductImageTestFixtures.MakeImages(1) };
+            })
+            .ToArray();
+        _storefrontService.SetupProducts(products);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() =>
+            Assert.Equal(3, cut.FindAll("img[data-testid^='storefront-product-image-']").Count));
+
+        var images = cut.FindAll("img[data-testid^='storefront-product-image-']");
+        Assert.Equal($"storefront-product-image-{products[0].Id}", images[0].GetAttribute("data-testid"));
+        Assert.Equal("eager", images[0].GetAttribute("loading"));
+        Assert.Equal("high", images[0].GetAttribute("fetchpriority"));
+
+        Assert.All(images.Skip(1), image =>
+        {
+            Assert.Equal("lazy", image.GetAttribute("loading"));
+            Assert.Null(image.GetAttribute("fetchpriority"));
+        });
+        Assert.Single(cut.FindAll("img[fetchpriority='high']"));
+    }
+
+    [Fact]
     public void AddToCart_InvokesCartSyncService()
     {
         var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas");

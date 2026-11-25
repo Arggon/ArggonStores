@@ -41,7 +41,8 @@
             {
                 <img src="@PrimaryImage.Url"
                      alt="@Product.Name"
-                     loading="lazy"
+                     loading="@(HighPriority ? "eager" : "lazy")"
+                     fetchpriority="@(HighPriority ? "high" : null)"
                      data-testid="storefront-product-image-@Product.Id"
                      class="h-full w-full object-cover" />
             }

@@ -20,6 +20,9 @@ public partial class ProductCard
     [Parameter]
     public bool TaxesEnabled { get; set; }
 
+    [Parameter]
+    public bool HighPriority { get; set; }
+
     private ProductImageDto? PrimaryImage
     {
         get
