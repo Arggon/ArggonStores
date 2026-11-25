@@ -86,6 +86,15 @@ public class CloseShiftScreenTest : BunitContext
     }
 
     [Fact]
+    public async Task Show_IconOnlyCloseButton_HasSpanishAccessibleName()
+    {
+        var cut = await RenderAndShowAsync();
+
+        var close = cut.Find("button[aria-label='Cerrar']");
+        Assert.Equal("close", close.QuerySelector("span.material-symbols-outlined")?.TextContent.Trim());
+    }
+
+    [Fact]
     public async Task Show_ResolvesTargetZone_WithCurrentStoreId()
     {
         await RenderAndShowAsync();

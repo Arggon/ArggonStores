@@ -147,6 +147,15 @@ public class InventoryPageTest : BunitContext
         navigationManager.NavigateTo(uri);
     }
 
+    [Fact]
+    public void SearchInput_HasAccessibleNameBeyondPlaceholder()
+    {
+        var cut = Render<Inventory>();
+
+        var search = cut.Find("input[placeholder='Buscar por nombre o código...']");
+        Assert.Equal("Buscar productos", search.GetAttribute("aria-label"));
+    }
+
     private void OpenStockModalForFirstProduct(IRenderedComponent<Inventory> cut)
     {
         cut.FindAll("tbody tr")[0].Children[3].Click();
