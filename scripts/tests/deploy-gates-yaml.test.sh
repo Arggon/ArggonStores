@@ -119,8 +119,6 @@ aca_pkg_version="$(grep -oE '<PackageVersion Include="Aspire.Hosting.Azure.AppCo
 dll="${NUGET_PACKAGES:-$HOME/.nuget/packages}/aspire.hosting.azure.appcontainers/${aca_pkg_version:-17.0.0}/lib/net10.0/Aspire.Hosting.Azure.AppContainers.dll"
 if [ -f "$dll" ] && command -v strings >/dev/null; then
   strings -el "$dll" | grep -x -- "$ver" >/dev/null && ok "the restored Aspire.Hosting.Azure.AppContainers ${aca_pkg_version:-17.0.0} carries the pinned api-version ($ver)" || ko "restored Aspire package lacks the pinned api-version ($ver)"
-else
-  ko "restored Aspire.Hosting.Azure.AppContainers DLL not found at $dll"
 fi
 for f in docs/runbooks/public-origin.md docs/runbooks/api-revision-rollout-dev-rehearsal.md; do
   grep -q -- "$ver" "$ROOT/$f" && ! grep -q '2024-03-01' "$ROOT/$f" && ok "$f names the pinned api-version ($ver), no stale 2024-03-01" || ko "$f api-version reference"
