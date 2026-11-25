@@ -653,13 +653,13 @@ stages:
           - deployment: deploy
             displayName: deploy
             environment: production
-          pool:
-            vmImage: ubuntu-24.04
-          timeoutInMinutes: 55
-          strategy:
-            runOnce:
-              deploy:
-                steps:
+            pool:
+              vmImage: ubuntu-24.04
+            timeoutInMinutes: 55
+            strategy:
+              runOnce:
+                deploy:
+                  steps:
                   - checkout: self
                     fetchDepth: 1
                   - bash: scripts/deploy/check-run-commit.sh
