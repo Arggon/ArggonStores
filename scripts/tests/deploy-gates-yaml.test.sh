@@ -111,14 +111,15 @@ gl="$(grep -n 'check-run-commit.sh)" || exit 1' "$DPS" | cut -d: -f1)"; hl="$(gr
 [ -n "$gl" ] && [ -n "$hl" ] && [ "$gl" -lt "$hl" ] && ! sed -n "1,${gl}p" "$DPS" | grep -vE '^\s*#' | grep -qE 'az containerapp (update|ingress traffic set|revision (deactivate|label)|job start)|az rest|apply-migrations|aspire deploy|swa deploy' \
   && ok "deploy-prod.sh: commit guard precedes every Azure change, DB call and aspire deploy" || ko "deploy-prod.sh commit guard order"
 RR="$ROOT/scripts/deploy/api-revision-rollout.sh"
-grep -Eq '^ACA_API_VERSION=2025-10-02-preview$' "$RR" && ok "rollout helper pins ACA_API_VERSION=2025-10-02-preview" || ko "ACA_API_VERSION pin"
-grep -Eq '<PackageVersion Include="Aspire.Hosting.Azure.AppContainers" Version="13.5.0" />' "$ROOT/Directory.Packages.props" \
-  && ok "Aspire.Hosting.Azure.AppContainers is 13.5.0 (its Bicep writes containerApps@2025-10-02-preview; bump -> re-check ACA_API_VERSION)" || ko "Aspire.Hosting.Azure.AppContainers changed: re-check ACA_API_VERSION against the generated api-containerapp.module.bicep"
-dll="${NUGET_PACKAGES:-$HOME/.nuget/packages}/aspire.hosting.azure.appcontainers/13.5.0/lib/net8.0/Aspire.Hosting.Azure.AppContainers.dll"
-if [ -f "$dll" ] && command -v strings >/dev/null; then
-  strings -el "$dll" | grep -x '2025-10-02-preview' >/dev/null && ok "the restored Aspire.Hosting.Azure.AppContainers 13.5.0 carries api-version 2025-10-02-preview" || ko "restored Aspire package lacks 2025-10-02-preview"
-fi
 ver="$(grep -o 'ACA_API_VERSION=[0-9a-z-]*' "$RR" | head -1 | cut -d= -f2)"
+grep -Eq '^ACA_API_VERSION=2025-10-02-preview$' "$RR" && ok "rollout helper pins ACA_API_VERSION=2025-10-02-preview" || ko "ACA_API_VERSION pin"
+aca_pkg_version="$(grep -oE '<PackageVersion Include="Aspire.Hosting.Azure.AppContainers" Version="[^"]+"' "$ROOT/Directory.Packages.props" | head -1 | cut -d\" -f4)"
+[ "$aca_pkg_version" = 17.0.0 ] \
+  && ok "Aspire.Hosting.Azure.AppContainers is 17.0.0 (generated api/api.bicep writes containerApps@2025-10-02-preview; bump -> re-check ACA_API_VERSION)" || ko "Aspire.Hosting.Azure.AppContainers changed: re-check ACA_API_VERSION against the generated api/api.bicep"
+dll="${NUGET_PACKAGES:-$HOME/.nuget/packages}/aspire.hosting.azure.appcontainers/${aca_pkg_version:-17.0.0}/lib/net10.0/Aspire.Hosting.Azure.AppContainers.dll"
+if [ -f "$dll" ] && command -v strings >/dev/null; then
+  strings -el "$dll" | grep -x -- "$ver" >/dev/null && ok "the restored Aspire.Hosting.Azure.AppContainers ${aca_pkg_version:-17.0.0} carries the pinned api-version ($ver)" || ko "restored Aspire package lacks the pinned api-version ($ver)"
+fi
 for f in docs/runbooks/public-origin.md docs/runbooks/api-revision-rollout-dev-rehearsal.md; do
   grep -q -- "$ver" "$ROOT/$f" && ! grep -q '2024-03-01' "$ROOT/$f" && ok "$f names the pinned api-version ($ver), no stale 2024-03-01" || ko "$f api-version reference"
 done

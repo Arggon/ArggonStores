@@ -24,9 +24,12 @@ for tool in az dotnet jq curl npm; do
 done
 if ! command -v aspire >/dev/null; then
   : "${ASPIRE_CLI_VERSION:?ASPIRE_CLI_VERSION must be set (azure-pipelines.yml deploy stage)}"
-  echo "== Install Aspire CLI $ASPIRE_CLI_VERSION (not on PATH)"
-  dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION"
-  export PATH="$HOME/.dotnet/tools:$PATH"
+  echo "== Install Aspire CLI $ASPIRE_CLI_VERSION with its DCP bundle (not on PATH)"
+  curl -sSL https://aspire.dev/install.sh | bash -s -- --version "$ASPIRE_CLI_VERSION" --skip-path -i "$HOME/.aspire/bin"
+  export PATH="$HOME/.aspire/bin:$PATH"
+  version="$(aspire --version)"
+  case "$version" in "$ASPIRE_CLI_VERSION"*) ;; *) echo "Expected Aspire CLI $ASPIRE_CLI_VERSION" >&2; exit 1 ;; esac
+  grep -q '"source":"script"' "$HOME/.aspire/bin/.aspire-install.json"
 fi
 
 echo "== Confirm Azure identity"
