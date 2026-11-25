@@ -649,170 +649,170 @@ stages:
                         EXPECTED_MIGRATOR_OID: 'fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
                         EXPECTED_API_LOGIN: 'api_identity-zte5gyclyjcfe'
                         EXPECTED_APP_MEMBER_EXECUTE: 'api_db_identity-zte5gyclyjcfe'
-        - ${{ if ne(parameters.releasePrechecksOnly, true) }}:
-          - deployment: deploy
-            displayName: deploy
-            environment: production
-            pool:
-              vmImage: ubuntu-24.04
-            timeoutInMinutes: 55
-            strategy:
-              runOnce:
-                deploy:
-                  steps:
-                  - checkout: self
-                    fetchDepth: 1
-                  - bash: scripts/deploy/check-run-commit.sh
-                    name: runCommit
-                    displayName: 'Gate: checkout is BUILD_SOURCEVERSION (every prod run)'
-                  - task: UseDotNet@2
-                    inputs:
-                      packageType: sdk
-                      useGlobalJson: true
-                  - task: UseNode@1
-                    inputs:
-                      version: 22.x
-                  - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
-                    displayName: Install Aspire CLI
-                  - ${{ if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'), ne(parameters.validateStage, 'notSet')) }}:
-                    - bash: scripts/deploy/check-run-parameters.sh
-                      name: runParameters
-                      displayName: 'Validate release-prep run parameters'
-                      env:
-                        MIGRATE_ONLY: ${{ parameters.migrateOnly }}
-                        MIGRATION_DRY_RUN: ${{ parameters.migrationDryRun }}
-                        MIGRATIONS_APPLIED_ACK: ${{ parameters.migrationsApplied }}
-                        MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
-                        MIGRATION_COMMAND_TIMEOUT_OVERRIDE: '${{ parameters.migrationCommandTimeout }}'
-                        VALIDATE_STAGE: '${{ parameters.validateStage }}'
-                  - ${{ if and(eq(parameters.migrateOnly, true), or(ne(parameters.apiRevisionRollout, 'off'), eq(parameters.apiTrafficShift, true), ne(parameters.apiPrevBakeMinutes, '10'), eq(parameters.apiSecurityFix, true))) }}:
-                    - bash: echo "##vso[task.logissue type=warning]migrateOnly=true ignores apiRevisionRollout, apiTrafficShift, apiPrevBakeMinutes and apiSecurityFix (no aspire deploy, no API revision or traffic change in this run)."
-                      name: migrateOnlyRolloutWarning
-                      displayName: 'Warn: migrateOnly ignores the API rollout parameters'
-                  - ${{ if eq(parameters.postgresCutover, true) }}:
-                    - task: AzureCLI@2
-                      name: postgresCutover
-                      displayName: 'Cutover window: freeze API + dump/restore prod DB to Chile Central (ADR-0013)'
-                      inputs:
-                        azureSubscription: arggonstores-prod-azure
-                        scriptType: bash
-                        scriptLocation: scriptPath
-                        scriptPath: scripts/deploy/postgres-cutover.sh
-                      env:
-                        AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
-                        OLD_SERVER: postgres-zte5gyclyjcfe
-                        NEW_SERVER: $[variables['PG_SERVER']]
-                        PG_DATABASE: stores
-                        MIGRATE_ONLY: '${{ parameters.migrateOnly }}'
-                  - ${{ if eq(parameters.createApiDbPrincipal, true) }}:
-                    - task: AzureCLI@2
-                      name: createApiDbPrincipal
-                      displayName: 'Create API DB principal (postgres) and grant arggon_app (stores)'
-                      inputs:
-                        azureSubscription: arggonstores-prod-azure
-                        scriptType: bash
-                        scriptLocation: scriptPath
-                        scriptPath: scripts/deploy/create-api-db-principal.sh
-                      env:
-                        AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
-                        PG_SERVER: $[variables['PG_SERVER']]
-                        API_DB_LOGIN: 'api_db_identity-zte5gyclyjcfe'
-                        API_DB_APP_ROLE: 'arggon_app'
+      - ${{ if ne(parameters.releasePrechecksOnly, true) }}:
+        - deployment: deploy
+          displayName: deploy
+          environment: production
+          pool:
+            vmImage: ubuntu-24.04
+          timeoutInMinutes: 55
+          strategy:
+            runOnce:
+              deploy:
+                steps:
+                - checkout: self
+                  fetchDepth: 1
+                - bash: scripts/deploy/check-run-commit.sh
+                  name: runCommit
+                  displayName: 'Gate: checkout is BUILD_SOURCEVERSION (every prod run)'
+                - task: UseDotNet@2
+                  inputs:
+                    packageType: sdk
+                    useGlobalJson: true
+                - task: UseNode@1
+                  inputs:
+                    version: 22.x
+                - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
+                  displayName: Install Aspire CLI
+                - ${{ if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'), ne(parameters.validateStage, 'notSet')) }}:
+                  - bash: scripts/deploy/check-run-parameters.sh
+                    name: runParameters
+                    displayName: 'Validate release-prep run parameters'
+                    env:
+                      MIGRATE_ONLY: ${{ parameters.migrateOnly }}
+                      MIGRATION_DRY_RUN: ${{ parameters.migrationDryRun }}
+                      MIGRATIONS_APPLIED_ACK: ${{ parameters.migrationsApplied }}
+                      MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
+                      MIGRATION_COMMAND_TIMEOUT_OVERRIDE: '${{ parameters.migrationCommandTimeout }}'
+                      VALIDATE_STAGE: '${{ parameters.validateStage }}'
+                - ${{ if and(eq(parameters.migrateOnly, true), or(ne(parameters.apiRevisionRollout, 'off'), eq(parameters.apiTrafficShift, true), ne(parameters.apiPrevBakeMinutes, '10'), eq(parameters.apiSecurityFix, true))) }}:
+                  - bash: echo "##vso[task.logissue type=warning]migrateOnly=true ignores apiRevisionRollout, apiTrafficShift, apiPrevBakeMinutes and apiSecurityFix (no aspire deploy, no API revision or traffic change in this run)."
+                    name: migrateOnlyRolloutWarning
+                    displayName: 'Warn: migrateOnly ignores the API rollout parameters'
+                - ${{ if eq(parameters.postgresCutover, true) }}:
                   - task: AzureCLI@2
-                    name: pendingMigrations
-                    displayName: 'Gate: pending prod migrations (dry-run list, read-only)'
+                    name: postgresCutover
+                    displayName: 'Cutover window: freeze API + dump/restore prod DB to Chile Central (ADR-0013)'
                     inputs:
                       azureSubscription: arggonstores-prod-azure
                       scriptType: bash
                       scriptLocation: scriptPath
-                      scriptPath: scripts/deploy/apply-migrations.sh
-                      arguments: list
+                      scriptPath: scripts/deploy/postgres-cutover.sh
+                    env:
+                      AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                      OLD_SERVER: postgres-zte5gyclyjcfe
+                      NEW_SERVER: $[variables['PG_SERVER']]
+                      PG_DATABASE: stores
+                      MIGRATE_ONLY: '${{ parameters.migrateOnly }}'
+                - ${{ if eq(parameters.createApiDbPrincipal, true) }}:
+                  - task: AzureCLI@2
+                    name: createApiDbPrincipal
+                    displayName: 'Create API DB principal (postgres) and grant arggon_app (stores)'
+                    inputs:
+                      azureSubscription: arggonstores-prod-azure
+                      scriptType: bash
+                      scriptLocation: scriptPath
+                      scriptPath: scripts/deploy/create-api-db-principal.sh
                     env:
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
                       PG_SERVER: $[variables['PG_SERVER']]
-                      EXPECTED_PENDING: $(EXPECTED_PENDING)
-                      EXPECTED_LAST_APPLIED: $(EXPECTED_LAST_APPLIED)
-                      MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
+                      API_DB_LOGIN: 'api_db_identity-zte5gyclyjcfe'
+                      API_DB_APP_ROLE: 'arggon_app'
+                - task: AzureCLI@2
+                  name: pendingMigrations
+                  displayName: 'Gate: pending prod migrations (dry-run list, read-only)'
+                  inputs:
+                    azureSubscription: arggonstores-prod-azure
+                    scriptType: bash
+                    scriptLocation: scriptPath
+                    scriptPath: scripts/deploy/apply-migrations.sh
+                    arguments: list
+                  env:
+                    AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                    PG_SERVER: $[variables['PG_SERVER']]
+                    EXPECTED_PENDING: $(EXPECTED_PENDING)
+                    EXPECTED_LAST_APPLIED: $(EXPECTED_LAST_APPLIED)
+                    MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
+                - task: AzureCLI@2
+                  name: tableOwners
+                  displayName: 'Gate: prod table owners = migrator (read-only)'
+                  inputs:
+                    azureSubscription: arggonstores-prod-azure
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
+                      scripts/deploy/check-table-owners.sh
+                  env:
+                    AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                    PG_SERVER: $[variables['PG_SERVER']]
+                - ${{ if eq(parameters.migrateOnly, true) }}:
                   - task: AzureCLI@2
-                    name: tableOwners
-                    displayName: 'Gate: prod table owners = migrator (read-only)'
+                    name: migrateOnlyApply
+                    displayName: 'Migrate only: apply migrations to the target and verify (no deploy)'
                     inputs:
                       azureSubscription: arggonstores-prod-azure
                       scriptType: bash
                       scriptLocation: inlineScript
                       inlineScript: |
-                        command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
-                        scripts/deploy/check-table-owners.sh
+                        set -euo pipefail
+                        scripts/deploy/apply-migrations.sh apply
+                        scripts/deploy/apply-migrations.sh verify
                     env:
                       AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
                       PG_SERVER: $[variables['PG_SERVER']]
-                  - ${{ if eq(parameters.migrateOnly, true) }}:
-                    - task: AzureCLI@2
-                      name: migrateOnlyApply
-                      displayName: 'Migrate only: apply migrations to the target and verify (no deploy)'
-                      inputs:
-                        azureSubscription: arggonstores-prod-azure
-                        scriptType: bash
-                        scriptLocation: inlineScript
-                        inlineScript: |
-                          set -euo pipefail
-                          scripts/deploy/apply-migrations.sh apply
-                          scripts/deploy/apply-migrations.sh verify
-                      env:
-                        AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
-                        PG_SERVER: $[variables['PG_SERVER']]
-                        MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
-                        ${{ if eq(parameters.migrationCommandTimeout, 'default') }}:
-                          MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)
-                        ${{ else }}:
-                          MIGRATION_COMMAND_TIMEOUT: '${{ parameters.migrationCommandTimeout }}'
-                  - task: AzureCLI@2
-                    name: deployProd
-                    displayName: Deploy, smoke-test and publish the POS
-                    ${{ if eq(parameters.migrateOnly, true) }}:
-                      condition: false
-                    inputs:
-                      azureSubscription: arggonstores-prod-azure
-                      scriptType: bash
-                      scriptLocation: scriptPath
-                      scriptPath: scripts/deploy/deploy-prod.sh
-                    env:
-                      AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
-                      AZURE_LOCATION: $(AZURE_LOCATION)
-                      AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
-                      PG_SERVER: $[variables['PG_SERVER']]
-                      POSTGRES_EXISTING_SERVER: $[variables['POSTGRES_EXISTING_SERVER']]
-                      ADMIN_ROLE: $(ADMIN_ROLE)
-                      MERCADOPAGO_REDIRECT_URI: $(MERCADOPAGO_REDIRECT_URI)
-                      JWT_SECRET: $(JWT_SECRET)
-                      MERCADOPAGO_CLIENT_ID: $(MERCADOPAGO_CLIENT_ID)
-                      MERCADOPAGO_CLIENT_SECRET: $(MERCADOPAGO_CLIENT_SECRET)
-                      MERCADOPAGO_PLATFORM_ACCESS_TOKEN: $(MERCADOPAGO_PLATFORM_ACCESS_TOKEN)
-                      MERCADOPAGO_WEBHOOK_SECRET: $(MERCADOPAGO_WEBHOOK_SECRET)
-                      ADMIN_USERNAME: $(ADMIN_USERNAME)
-                      ADMIN_PASSWORD: $(ADMIN_PASSWORD)
-                      ${{ if eq(parameters.migrationDryRun, true) }}:
-                        DRY_RUN: '1'
-                      ${{ else }}:
-                        DRY_RUN: $(DEPLOY_DRY_RUN)
-                      ASPIRE_CLI_VERSION: $(ASPIRE_CLI_VERSION)
+                      MIGRATION_TARGET: '${{ parameters.migrationTarget }}'
                       ${{ if eq(parameters.migrationCommandTimeout, 'default') }}:
                         MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)
                       ${{ else }}:
                         MIGRATION_COMMAND_TIMEOUT: '${{ parameters.migrationCommandTimeout }}'
-                      TAXES_ENABLED: $(TAXES_ENABLED)
-                      EMAIL_PROVIDER: $(EMAIL_PROVIDER)
-                      EMAIL_ACS_ENDPOINT: $(EMAIL_ACS_ENDPOINT)
-                      EMAIL_FROM_ADDRESS: $(EMAIL_FROM_ADDRESS)
-                      EMAIL_FROM_DISPLAY_NAME: $(EMAIL_FROM_DISPLAY_NAME)
-                      EMAIL_AZURE_CLIENT_ID: $(AZURE_CLIENT_ID)
-                      BILLING_ACUSE_EMAIL_DELIVERY_ENABLED: $(BILLING_ACUSE_EMAIL_DELIVERY_ENABLED)
-                      BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED: $(BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED)
-                      API_REVISION_ROLLOUT: '${{ parameters.apiRevisionRollout }}'
-                      API_TRAFFIC_SHIFT: '${{ parameters.apiTrafficShift }}'
-                      API_PREV_BAKE_MINUTES: '${{ parameters.apiPrevBakeMinutes }}'
-                      API_SECURITY_FIX: '${{ parameters.apiSecurityFix }}'
-                      ${{ if eq(parameters.migrationsApplied, true) }}:
-                        MIGRATIONS_APPLIED: 'yes'
-                      ${{ else }}:
-                        MIGRATIONS_APPLIED: 'no'
+                - task: AzureCLI@2
+                  name: deployProd
+                  displayName: Deploy, smoke-test and publish the POS
+                  ${{ if eq(parameters.migrateOnly, true) }}:
+                    condition: false
+                  inputs:
+                    azureSubscription: arggonstores-prod-azure
+                    scriptType: bash
+                    scriptLocation: scriptPath
+                    scriptPath: scripts/deploy/deploy-prod.sh
+                  env:
+                    AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
+                    AZURE_LOCATION: $(AZURE_LOCATION)
+                    AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                    PG_SERVER: $[variables['PG_SERVER']]
+                    POSTGRES_EXISTING_SERVER: $[variables['POSTGRES_EXISTING_SERVER']]
+                    ADMIN_ROLE: $(ADMIN_ROLE)
+                    MERCADOPAGO_REDIRECT_URI: $(MERCADOPAGO_REDIRECT_URI)
+                    JWT_SECRET: $(JWT_SECRET)
+                    MERCADOPAGO_CLIENT_ID: $(MERCADOPAGO_CLIENT_ID)
+                    MERCADOPAGO_CLIENT_SECRET: $(MERCADOPAGO_CLIENT_SECRET)
+                    MERCADOPAGO_PLATFORM_ACCESS_TOKEN: $(MERCADOPAGO_PLATFORM_ACCESS_TOKEN)
+                    MERCADOPAGO_WEBHOOK_SECRET: $(MERCADOPAGO_WEBHOOK_SECRET)
+                    ADMIN_USERNAME: $(ADMIN_USERNAME)
+                    ADMIN_PASSWORD: $(ADMIN_PASSWORD)
+                    ${{ if eq(parameters.migrationDryRun, true) }}:
+                      DRY_RUN: '1'
+                    ${{ else }}:
+                      DRY_RUN: $(DEPLOY_DRY_RUN)
+                    ASPIRE_CLI_VERSION: $(ASPIRE_CLI_VERSION)
+                    ${{ if eq(parameters.migrationCommandTimeout, 'default') }}:
+                      MIGRATION_COMMAND_TIMEOUT: $(DEPLOY_MIGRATION_COMMAND_TIMEOUT)
+                    ${{ else }}:
+                      MIGRATION_COMMAND_TIMEOUT: '${{ parameters.migrationCommandTimeout }}'
+                    TAXES_ENABLED: $(TAXES_ENABLED)
+                    EMAIL_PROVIDER: $(EMAIL_PROVIDER)
+                    EMAIL_ACS_ENDPOINT: $(EMAIL_ACS_ENDPOINT)
+                    EMAIL_FROM_ADDRESS: $(EMAIL_FROM_ADDRESS)
+                    EMAIL_FROM_DISPLAY_NAME: $(EMAIL_FROM_DISPLAY_NAME)
+                    EMAIL_AZURE_CLIENT_ID: $(AZURE_CLIENT_ID)
+                    BILLING_ACUSE_EMAIL_DELIVERY_ENABLED: $(BILLING_ACUSE_EMAIL_DELIVERY_ENABLED)
+                    BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED: $(BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED)
+                    API_REVISION_ROLLOUT: '${{ parameters.apiRevisionRollout }}'
+                    API_TRAFFIC_SHIFT: '${{ parameters.apiTrafficShift }}'
+                    API_PREV_BAKE_MINUTES: '${{ parameters.apiPrevBakeMinutes }}'
+                    API_SECURITY_FIX: '${{ parameters.apiSecurityFix }}'
+                    ${{ if eq(parameters.migrationsApplied, true) }}:
+                      MIGRATIONS_APPLIED: 'yes'
+                    ${{ else }}:
+                      MIGRATIONS_APPLIED: 'no'
