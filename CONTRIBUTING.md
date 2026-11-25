@@ -111,6 +111,17 @@ Run `act` from a full clone, not an `arggon` worktree: a worktree's `.git` file 
 
 With a local self-hosted runner, register it at repository level, set the repository variable `CI_LOCAL_RUNNER` to `self-hosted`, then dispatch with `gh workflow run ci-local.yml` (add `-f include_e2e=true` for E2E). The default run does build, API + Web tests, the coverage gate, format, the merge-harness battery, Tailwind freshness and tracker validation. E2E additionally needs Docker and Playwright Chromium; it runs directly on the host, so a local runner is the reliable way to use it.
 
+The canonical entrypoint for a full local run is `scripts/ci/run-local-ci.sh`. It runs the same gates as Azure Pipelines — credential check, committed-seam drift, `arggon validate`, build, API + Web tests with coverlet, the inline coverage gate, `dotnet format`, the merge-harness battery and Tailwind freshness — and writes an atomic manifest keyed to the PR head SHA and tree:
+
+```bash
+scripts/ci/run-local-ci.sh --pr 148
+scripts/ci/run-local-ci.sh --pr 148 --include-e2e
+```
+
+The manifest lands in `artifacts/local-ci/<head-sha>/manifest.json` (override the base directory with `--out <dir>`). It records every step's status and duration, the dotnet/Aspire/Node versions, host load and the tree SHA, plus `result=pass|fail`; any failing step means a non-zero exit and `result=fail` in the manifest. Check out the PR head on a clean tree first — a stale head or local edits fail closed before any step runs. E2E is opt-in via `--include-e2e` and still needs Docker and Playwright Chromium. You can validate a manifest with `scripts/ci/run-local-ci.sh --verify-manifest <path>`, which rejects malformed JSON, a missing result, a head/tree mismatch or a red run.
+
+`ci-local.yml` stays dispatch-only; the shell entrypoint is the source of truth for local verification and the manifest is what the merge gate consumes.
+
 ## Workflow: from work item to PR
 
 1. **Pick work from the tracker** — `arggon list --status todo --json` (or
