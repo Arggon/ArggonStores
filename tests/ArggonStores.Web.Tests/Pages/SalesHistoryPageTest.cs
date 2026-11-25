@@ -101,6 +101,15 @@ public class SalesHistoryPageTest : BunitContext
     }
 
     [Fact]
+    public void SearchInput_HasAccessibleNameBeyondPlaceholder()
+    {
+        var cut = Render<SalesHistory>();
+
+        var search = cut.Find("input[placeholder='Buscar por recibo o cajero...']");
+        Assert.Equal("Buscar por recibo o cajero", search.GetAttribute("aria-label"));
+    }
+
+    [Fact]
     public void PosDenied_HidesVoidActions_KeepsReprint()
     {
         _storeAccess.SetupGet(a => a.CanCreatePosSale).Returns(false);

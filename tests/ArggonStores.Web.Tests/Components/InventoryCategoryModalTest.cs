@@ -40,6 +40,24 @@ public class InventoryCategoryModalTest : BunitContext
     }
 
     [Fact]
+    public void Open_Inputs_HaveAccessibleNamesBeyondTheirPlaceholders()
+    {
+        var categories = MakeCategories();
+        var cut = Render<InventoryCategoryModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Categories, categories));
+
+        var newName = cut.Find("[data-testid='category-modal-name']");
+        Assert.Equal("Nombre de la nueva categoría", newName.GetAttribute("aria-label"));
+        Assert.Equal("Nueva categoría...", newName.GetAttribute("placeholder"));
+
+        cut.FindAll("[data-testid='category-modal-edit']").First().Click();
+
+        var editName = cut.Find("input[autofocus]");
+        Assert.Equal($"Editar nombre de {categories[0].Name}", editName.GetAttribute("aria-label"));
+    }
+
+    [Fact]
     public void DisplaysCategoryList()
     {
         var cut = Render<InventoryCategoryModal>(p => p

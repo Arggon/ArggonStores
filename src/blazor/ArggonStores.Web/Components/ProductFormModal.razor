@@ -21,7 +21,7 @@
                 <h2 id="@titleId" class="text-lg font-bold text-on-surface font-headline">
                     @(Mode == FormMode.Add ? "Agregar producto" : "Editar producto")
                 </h2>
-                <button type="button" @onclick="HandleClose" class="p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors">
+                <button type="button" @onclick="HandleClose" aria-label="Cerrar" class="p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors">
                     <span class="material-symbols-outlined text-[20px]">close</span>
                 </button>
             </div>

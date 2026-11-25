@@ -126,6 +126,19 @@ public class StorefrontPageTest : BunitContext
     }
 
     [Fact]
+    public void SearchInput_HasAccessibleNameBeyondPlaceholder()
+    {
+        _storefrontService.SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='storefront-search']")));
+
+        var search = cut.Find("[data-testid='storefront-search']");
+        Assert.Equal("Buscar productos", search.GetAttribute("aria-label"));
+        Assert.Equal("Buscar productos...", search.GetAttribute("placeholder"));
+    }
+
+    [Fact]
     public void ProductPriceLabels_CompositeMoneyAndUnitFormat()
     {
         var weight = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 15.5m, unitType: "Weight", taxRate: 0.21m);
