@@ -525,7 +525,7 @@ stages:
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
           env:
             E2E_TRACE_REQUESTED: $(E2E_TRACE)
-            ASPIRE_DCP_PATH: $(Agent.BuildDirectory)/aspire-bundle/dcp
+            ASPIRE_DCP_PATH: $(Agent.WorkFolder)/aspire-bundle/dcp
         - bash: docker rm -f "e2e-$(Build.BuildId)-$(System.JobAttempt)" >/dev/null 2>&1 || true
           displayName: Remove e2e host-network sibling
           condition: always()
