@@ -11,6 +11,7 @@
 @using Microsoft.AspNetCore.Components.Sections
 
 <div id="layout-pos" class="flex flex-col h-screen bg-surface overflow-hidden">
+    <a href="#main" class="skip-link visually-hidden" data-testid="skip-to-main">Saltar al contenido principal</a>
     @if (_showScanFlash)
     {
         <div class="fixed inset-0 z-[100] pointer-events-none scan-flash"></div>
@@ -87,7 +88,7 @@
             </div>
         </aside>
 
-        <main class="relative flex-1 bg-surface p-2 md:p-6 lg:p-8 flex flex-col gap-4 md:gap-6 overflow-hidden overflow-y-auto animate-fade-in">
+        <main id="main" tabindex="-1" class="relative flex-1 bg-surface p-2 md:p-6 lg:p-8 flex flex-col gap-4 md:gap-6 overflow-hidden overflow-y-auto animate-fade-in">
             <LoggingErrorBoundary @ref="errorBoundary">
                 <ErrorContent>
                     <div class="flex flex-col items-center justify-center flex-1 gap-4 p-8 rounded-xl bg-error-container text-on-error">

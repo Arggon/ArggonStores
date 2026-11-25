@@ -79,7 +79,7 @@
                     }
                     else if (!string.IsNullOrEmpty(DataPlane.ProductsLoadError))
                     {
-                        <p class="text-sm text-error">@DataPlane.ProductsLoadError</p>
+                        <p data-testid="storefront-catalog-error" role="alert" class="text-sm text-error">@DataPlane.ProductsLoadError</p>
                     }
                     else if (DataPlane.ProductsLoadFailed)
                     {

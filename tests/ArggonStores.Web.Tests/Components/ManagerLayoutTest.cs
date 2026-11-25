@@ -305,6 +305,26 @@ public class ManagerLayoutTest : BunitContext
     private const string DrawerToggle = "[data-testid='manager-drawer-toggle']";
 
     [Fact]
+    public void SkipLink_IsFirstFocusableElement_TargetsFocusableMain()
+    {
+        RegisterServices(KeyboardMock());
+
+        var cut = Render<ManagerLayout>();
+
+        var skip = cut.Find("[data-testid='skip-to-main']");
+        Assert.Equal("skip-to-main", cut.FindAll("a[href], button, input, select, textarea, [tabindex]")[0].GetAttribute("data-testid"));
+        Assert.Equal("#main", skip.GetAttribute("href"));
+        Assert.Equal("Saltar al contenido principal", skip.TextContent.Trim());
+        Assert.Contains("skip-link", skip.ClassList);
+        Assert.Contains("visually-hidden", skip.ClassList);
+        Assert.NotNull(skip.Closest("#layout-manager"));
+
+        var main = cut.Find("#main");
+        Assert.Equal("main", main.TagName.ToLowerInvariant());
+        Assert.Equal("-1", main.GetAttribute("tabindex"));
+    }
+
+    [Fact]
     public void Sidebar_StaticSwitch_IsContainerQuery_NotViewportMediaQuery()
     {
         RegisterServices(KeyboardMock());

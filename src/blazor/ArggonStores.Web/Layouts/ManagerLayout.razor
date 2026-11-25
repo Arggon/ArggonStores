@@ -12,6 +12,7 @@
 @inject IReceptorBillingState Receptor
 
 <div id="layout-manager" class="@@container flex flex-col h-screen bg-surface overflow-hidden">
+    <a href="#main" class="skip-link visually-hidden" data-testid="skip-to-main">Saltar al contenido principal</a>
     <header class="h-12 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
         <div class="flex items-center gap-2.5">
             <button class="flex @@3xl:hidden p-1.5 rounded-lg hover:bg-chrome-dark-hover text-white transition-colors" type="button"
@@ -142,7 +143,7 @@
             </div>
         </aside>
 
-        <main class="flex-1 bg-surface overflow-auto animate-fade-in p-2 lg:p-8">
+        <main id="main" tabindex="-1" class="flex-1 bg-surface overflow-auto animate-fade-in p-2 lg:p-8">
             @Body
         </main>
     </div>

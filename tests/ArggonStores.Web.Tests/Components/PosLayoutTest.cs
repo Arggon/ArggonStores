@@ -188,6 +188,26 @@ public class PosLayoutTest : BunitContext
         Assert.Contains("-translate-x-full", className);
     }
 
+    [Fact]
+    public void SkipLink_IsFirstFocusableElement_TargetsFocusableMain()
+    {
+        RegisterServices();
+
+        var cut = Render<PosLayout>();
+
+        var skip = cut.Find("[data-testid='skip-to-main']");
+        Assert.Equal("skip-to-main", cut.FindAll("a[href], button, input, select, textarea, [tabindex]")[0].GetAttribute("data-testid"));
+        Assert.Equal("#main", skip.GetAttribute("href"));
+        Assert.Equal("Saltar al contenido principal", skip.TextContent.Trim());
+        Assert.Contains("skip-link", skip.ClassList);
+        Assert.Contains("visually-hidden", skip.ClassList);
+        Assert.NotNull(skip.Closest("#layout-pos"));
+
+        var main = cut.Find("#main");
+        Assert.Equal("main", main.TagName.ToLowerInvariant());
+        Assert.Equal("-1", main.GetAttribute("tabindex"));
+    }
+
     private const string DrawerToggle = "[data-testid='pos-drawer-toggle']";
     private const string DrawerBackdrop = "[data-testid='pos-drawer-backdrop']";
 

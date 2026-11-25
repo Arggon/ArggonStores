@@ -135,6 +135,7 @@ public class AccountPagesTest : BunitContext
         SetupGuest();
         var cut = Render<MyProfile>();
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-auth-gate']")));
+        Assert.Empty(cut.FindAll("[data-testid='account-login-error']"));
 
         _accountClient
             .Setup(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()))
@@ -147,6 +148,7 @@ public class AccountPagesTest : BunitContext
         cut.WaitForAssertion(() => Assert.Equal(
             "Email o contraseña incorrectos.",
             cut.Find("[data-testid='account-login-error']").TextContent.Trim()));
+        Assert.Equal("alert", cut.Find("[data-testid='account-login-error']").GetAttribute("role"));
         Assert.Empty(cut.FindAll("[data-testid='account-profile-page']"));
     }
 

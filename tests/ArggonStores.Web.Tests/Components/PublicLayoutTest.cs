@@ -52,6 +52,25 @@ public class PublicLayoutTest : BunitContext
     }
 
     [Fact]
+    public void SkipLink_IsFirstFocusableElement_TargetsFocusableMain()
+    {
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+
+        var skip = cut.Find("[data-testid='skip-to-main']");
+        Assert.Equal("skip-to-main", cut.FindAll("a[href], button, input, select, textarea, [tabindex]")[0].GetAttribute("data-testid"));
+        Assert.Equal("#main", skip.GetAttribute("href"));
+        Assert.Equal("Saltar al contenido principal", skip.TextContent.Trim());
+        Assert.Contains("skip-link", skip.ClassList);
+        Assert.Contains("visually-hidden", skip.ClassList);
+
+        var main = cut.Find("#main");
+        Assert.Equal("main", main.TagName.ToLowerInvariant());
+        Assert.Equal("-1", main.GetAttribute("tabindex"));
+    }
+
+    [Fact]
     public void MarketplaceEnabled_RendersMarketplaceLinks()
     {
         Services.AddSingleton(FlagMock(enabled: true).Object);
