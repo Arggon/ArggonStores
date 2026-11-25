@@ -17,6 +17,10 @@ parameters:
     displayName: 'Run only the PR-B strict app-role and D3 gates (read-only, skips the stale release kit)'
     type: boolean
     default: false
+  - name: revokeAppAppendOnly
+    displayName: 'Revoke UPDATE/DELETE/TRUNCATE/INSERT on append-only tables from arggon_app (PR-B)'
+    type: boolean
+    default: false
   - name: apiRevisionRollout
     displayName: 'API rollout: off (new revision gets 100%), labeled (new revision at 0%, label rel, hold) or cutover (shift a held revision of this commit, then the SPA)'
     type: string
@@ -718,6 +722,19 @@ stages:
                       PG_SERVER: $[variables['PG_SERVER']]
                       API_DB_LOGIN: 'api_db_identity-zte5gyclyjcfe'
                       API_DB_APP_ROLE: 'arggon_app'
+                - ${{ if eq(parameters.revokeAppAppendOnly, true) }}:
+                  - task: AzureCLI@2
+                    name: revokeAppAppendOnly
+                    displayName: 'Revoke app-role write privileges on append-only tables'
+                    inputs:
+                      azureSubscription: arggonstores-prod-azure
+                      scriptType: bash
+                      scriptLocation: scriptPath
+                      scriptPath: scripts/deploy/revoke-app-append-only.sh
+                    env:
+                      AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                      PG_SERVER: $[variables['PG_SERVER']]
+                      MIGRATOR: 'github-actions-arggonstores'
                 - task: AzureCLI@2
                   name: pendingMigrations
                   displayName: 'Gate: pending prod migrations (dry-run list, read-only)'
