@@ -29,6 +29,11 @@ mount_src() {
 work_src="$(mount_src "$work")" || { echo "run-host-network: $work is not a mount of $HOSTNAME" >&2; exit 1; }
 sock_src="$(mount_src /var/run/docker.sock)" || { echo "run-host-network: docker socket is not a mount of $HOSTNAME" >&2; exit 1; }
 image="$(docker inspect -f '{{.Config.Image}}' "$HOSTNAME")"
+aspire_bundle="${HOME:-}/.aspire/bundle"
+bundle_mount=()
+if [ -d "$aspire_bundle" ]; then
+  bundle_mount=(-v "$aspire_bundle:$aspire_bundle:ro")
+fi
 
 
 
@@ -57,5 +62,5 @@ while IFS= read -r n; do envargs+=(-e "$n"); done < <(
 name="${RUN_HOST_NETWORK_NAME:-run-host-network-$$}"
 echo "run-host-network: agent network '$mode'; running in host-network sibling '$name' ($sibling_image)"
 exec docker run --rm --init --name "$name" --network host \
-  -v "$work_src:$work" -v "$sock_src:/var/run/docker.sock" \
+  -v "$work_src:$work" -v "$sock_src:/var/run/docker.sock" "${bundle_mount[@]}" \
   -w "$PWD" "${envargs[@]}" --entrypoint "" "$sibling_image" "$@"
