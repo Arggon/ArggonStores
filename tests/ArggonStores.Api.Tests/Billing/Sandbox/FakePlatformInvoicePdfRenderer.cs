@@ -7,10 +7,13 @@ public sealed class FakePlatformInvoicePdfRenderer : IPlatformInvoicePdfRenderer
 {
     public int RenderCalls { get; private set; }
     public PlatformInvoicePdfRequest? LastRequest { get; private set; }
+    public bool ThrowOnCancel { get; set; }
 
     public Task<PlatformInvoicePdfResult> RenderAsync(
         PlatformInvoicePdfRequest request, CancellationToken cancellationToken = default)
     {
+        if (ThrowOnCancel && cancellationToken.IsCancellationRequested)
+            throw new OperationCanceledException(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.Cae);

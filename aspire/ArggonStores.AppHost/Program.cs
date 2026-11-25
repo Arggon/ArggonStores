@@ -3,35 +3,97 @@ using Aspire.Hosting.Azure;
 using Aspire.Hosting.Azure.AppContainers;
 using Azure.Provisioning;
 using Azure.Provisioning.AppContainers;
+using Azure.Provisioning.Expressions;
+using Azure.Provisioning.PostgreSql;
+using Azure.Provisioning.Resources;
 using System.Text.RegularExpressions;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
+
+
+const int DefaultPosDevPort = 8080;
+
+
+
+
+
+
 var jwtSecret = builder.AddParameter("jwt-secret", secret: true);
+
+
+
 var mercadopagoClientId = builder.AddParameter("mercadopago-client-id", secret: true);
 var mercadopagoClientSecret = builder.AddParameter("mercadopago-client-secret", secret: true);
 var mercadopagoRedirectUri = builder.AddParameter("mercadopago-redirect-uri");
 var mercadopagoPlatformAccessToken = builder.AddParameter("mercadopago-platform-access-token", secret: true);
+
+
+
+
 var mercadopagoWebhookSecret = builder.AddParameter("mercadopago-webhook-secret", secret: true);
+
+
+
+
+
+
 var mercadopagoGlobalFallback = builder.AddParameter("mercadopago-global-fallback");
+
+
+
+
+
+
+
+
 var dataProtectionBlobUri = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:dataprotection-blob-uri"])
     ? builder.AddParameter("dataprotection-blob-uri")
     : null;
 var dataProtectionKeyVaultKeyId = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:dataprotection-keyvault-key-id"])
     ? builder.AddParameter("dataprotection-keyvault-key-id")
     : null;
+
+
+
+
+
+
+
 var forwardedHeadersKnownNetwork = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:forwarded-headers-known-networks"])
     ? builder.AddParameter("forwarded-headers-known-networks")
     : null;
+
+
+
+
+
+
+
+
 var taxesEnabled = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:taxes-enabled"])
     ? builder.AddParameter("taxes-enabled")
     : null;
+
+
+
+
+
 var billingPublicAppBaseUrlValue =
     builder.Configuration["Parameters:billing_public_app_base_url"]
     ?? builder.Configuration["Parameters:billing-public-app-base-url"];
 var billingPublicAppBaseUrl = !string.IsNullOrWhiteSpace(billingPublicAppBaseUrlValue)
     ? builder.AddParameter("billing-public-app-base-url")
     : null;
+
+
+
+
+
+
+
+
+
 var emailProvider = OptionalParameter("email-provider");
 var emailAcsEndpoint = OptionalParameter("email-acs-endpoint");
 var emailFromAddress = OptionalParameter("email-from-address");
@@ -46,9 +108,34 @@ IResourceBuilder<ParameterResource>? OptionalParameter(string name)
         ?? builder.Configuration[$"Parameters:{name.Replace('-', '_')}"];
     return string.IsNullOrWhiteSpace(value) ? null : builder.AddParameter(name);
 }
+
+
+
+
+
+
+
 var corsAdditionalOrigins = ParseCorsAdditionalOrigins(
     builder.Configuration["Parameters:cors-additional-origins"],
     allowHttpLoopback: !builder.ExecutionContext.IsPublishMode);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 var apiCustomDomainValue = builder.Configuration["Parameters:api-custom-domain"];
 var apiCustomDomainCertificateValue = builder.Configuration["Parameters:api-custom-domain-certificate"];
 var apiPublicHostValue = builder.Configuration["Parameters:api-public-host"];
@@ -89,6 +176,14 @@ if (!string.IsNullOrEmpty(apiPublicHostValue)
         "the Container App's *.azurecontainerapps.io host (keep-binding rollback).");
 }
 
+
+
+
+
+
+
+
+
 const string ApiRolloutLabel = "rel";
 var apiPreviousRevisionValue = builder.Configuration["Parameters:api-previous-revision"];
 IResourceBuilder<ParameterResource>? apiPreviousRevision = null;
@@ -103,6 +198,11 @@ if (!string.IsNullOrEmpty(apiPreviousRevisionValue))
 
     apiPreviousRevision = builder.AddParameter("api-previous-revision");
 }
+
+
+
+
+
 
 var apiReleaseCommitValue = builder.Configuration["Parameters:api-release-commit"];
 IResourceBuilder<ParameterResource>? apiReleaseCommit = null;
@@ -126,37 +226,156 @@ if (!string.IsNullOrEmpty(apiReleaseCommitValue))
 var seedDefaultPassword = builder.AddParameter("seed-default-password", secret: true);
 var seedDefaultUsername = builder.AddParameter("seed-default-username");
 var seedDefaultRole = builder.AddParameter("seed-default-role");
+
+
+
 var dbAutoMigrate = builder.AddParameter("db-automigrate");
 var dbSeedData = builder.AddParameter("db-seeddata");
-var posOrigin = builder.AddParameter("pos-origin");
+
+
+
+
+
+
+
+
+
+
+
+
+
+var useDeployTimeOrigin = builder.ExecutionContext.IsPublishMode
+    || builder.Environment.EnvironmentName != "Development";
+
+
+
+
+
+
+
+
+var posDevPort = useDeployTimeOrigin
+    ? DefaultPosDevPort
+    : ParsePosHttpPort(
+        builder.Configuration["Parameters:pos-http-port"]
+        ?? builder.Configuration["Parameters:pos_http_port"]);
+
+
+var useDerivedDevPosOrigin = !useDeployTimeOrigin;
+var posDevOrigin = $"http://localhost:{posDevPort}";
+var posOrigin = useDeployTimeOrigin
+    ? builder.AddParameter("pos-origin")
+    : null;
+
+
+
+
 var posScheme = builder.Environment.EnvironmentName == "Development" ? "http" : "https";
+
+
+
+
+
+
 var mercadopagoUseTestToken = "false";
+
+
+
 
 var postgres = builder.AddAzurePostgresFlexibleServer("postgres")
     .RunAsContainer(container => container
         .WithDataVolume()
         .WithPgAdmin());
+
+
+
+
+
 var postgresExistingServerValue = builder.Configuration["Parameters:postgres-existing-server"];
-if (builder.ExecutionContext.IsPublishMode && !string.IsNullOrWhiteSpace(postgresExistingServerValue))
+var postgresIsExisting = builder.ExecutionContext.IsPublishMode && !string.IsNullOrWhiteSpace(postgresExistingServerValue);
+if (postgresIsExisting)
 {
-    if (!Regex.IsMatch(postgresExistingServerValue, "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$"))
+    if (!Regex.IsMatch(postgresExistingServerValue!, "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$"))
     {
         throw new InvalidOperationException(
             "Parameters:postgres-existing-server must be an Azure PostgreSQL Flexible Server name (lowercase letters, digits and '-').");
     }
 
-    postgres.PublishAsExisting(postgresExistingServerValue, resourceGroup: null);
+    postgres.PublishAsExisting(postgresExistingServerValue!, resourceGroup: null);
 }
 
 var storesDb = postgres.AddDatabase("stores-db", "stores");
+
+
+
+
+
+
+
+
+
+
+postgres.ClearDefaultRoleAssignments();
+
+
+
+
+var apiDbIdentity = builder.AddAzureUserAssignedIdentity("api-db-identity");
+
+
+
+
+
+
+
+
+
+var apiLegacyIdentity = builder.AddAzureUserAssignedIdentity("api-identity");
+
+
+
+
+
+
+postgres.ConfigureInfrastructure(infra =>
+{
+    var server = infra.GetProvisionableResources().OfType<PostgreSqlFlexibleServer>().Single();
+    var legacyPrincipalId = apiLegacyIdentity.Resource.PrincipalId.AsProvisioningParameter(infra);
+    var legacyPrincipalName = apiLegacyIdentity.Resource.PrincipalName.AsProvisioningParameter(infra);
+    infra.Add(new PostgreSqlFlexibleServerActiveDirectoryAdministrator("api_identity_pg_admin_soak")
+    {
+        Parent = server,
+        Name = legacyPrincipalId,
+        PrincipalType = PostgreSqlFlexibleServerPrincipalType.ServicePrincipal,
+        PrincipalName = legacyPrincipalName,
+        TenantId = BicepFunction.GetSubscription().TenantId,
+    });
+});
+
+
+
 
 var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithHttpEndpoint(name: "http", port: 5000)
     .WithReference(storesDb)
     .WaitFor(storesDb)
+
+
+    .WithAzureUserAssignedIdentity(apiDbIdentity)
     .WithHttpHealthCheck("/health/ready")
     .PublishAsAzureContainerApp((infra, containerApp) =>
     {
+
+
+        var legacyIdentityId = apiLegacyIdentity.Resource.Id.AsProvisioningParameter(infra);
+        containerApp.Identity.UserAssignedIdentities[
+            BicepFunction.Interpolate($"{legacyIdentityId}").Compile().ToString()] = new UserAssignedIdentityDetails();
+
+
+
+
+
+
         containerApp.Template.Scale = new ContainerAppScale
         {
             MinReplicas = 1,
@@ -167,6 +386,10 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
         {
             containerApp.ConfigureCustomDomain(apiCustomDomain, apiCustomDomainCertificate);
         }
+
+
+
+
 
         if (apiPreviousRevision is not null)
         {
@@ -184,6 +407,11 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
             });
         }
 
+
+
+
+
+
         if (azureClientId is not null)
         {
             var env = containerApp.Template.Containers[0].Value!.Env;
@@ -197,7 +425,10 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
             }
         }
     })
+
     .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
+
+
     .WithEnvironment("Jwt__Secret", jwtSecret)
     .WithEnvironment("SEED_DEFAULT_USERNAME", seedDefaultUsername)
     .WithEnvironment("SEED_DEFAULT_PASSWORD", seedDefaultPassword)
@@ -208,23 +439,49 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithEnvironment("MercadoPagoApplication__ClientId", mercadopagoClientId)
     .WithEnvironment("MercadoPagoApplication__ClientSecret", mercadopagoClientSecret)
     .WithEnvironment("MercadoPagoApplication__RedirectUri", mercadopagoRedirectUri)
+
     .WithEnvironment("MercadoPagoApplication__AccessToken", mercadopagoPlatformAccessToken)
     .WithEnvironment("MercadoPagoApplication__UseTestToken", mercadopagoUseTestToken)
     .WithEnvironment("PosSettings__MercadoPago__WebhookSecret", mercadopagoWebhookSecret)
+
+
+
+
     .WithEnvironment("PlatformMercadoPago__AccessToken", mercadopagoPlatformAccessToken)
     .WithEnvironment("PlatformMercadoPago__WebhookSecret", mercadopagoWebhookSecret)
+
+
+
     .WithEnvironment(context =>
     {
-        var rawOrigin = posOrigin.Resource.Value ?? string.Empty;
-        var origin = rawOrigin.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-            ? rawOrigin["http://".Length..]
-            : rawOrigin.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-                ? rawOrigin["https://".Length..]
-                : rawOrigin.TrimEnd('/');
-        context.EnvironmentVariables["MercadoPagoApplication__OAuthSuccessRedirectUri"] = $"{posScheme}://{origin}/inventory/store-settings";
-        context.EnvironmentVariables["MercadoPagoApplication__OAuthFailureRedirectUri"] = $"{posScheme}://{origin}/inventory/store-settings";
+        string originWithScheme;
+        if (posOrigin is not null)
+        {
+
+
+
+            var rawOrigin = posOrigin.Resource.Value ?? string.Empty;
+            var host = rawOrigin.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                ? rawOrigin["http://".Length..]
+                : rawOrigin.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                    ? rawOrigin["https://".Length..]
+                    : rawOrigin.TrimEnd('/');
+            originWithScheme = $"{posScheme}://{host}";
+        }
+        else
+        {
+
+
+
+            originWithScheme = posDevOrigin;
+        }
+
+        context.EnvironmentVariables["MercadoPagoApplication__OAuthSuccessRedirectUri"] = $"{originWithScheme}/inventory/store-settings";
+        context.EnvironmentVariables["MercadoPagoApplication__OAuthFailureRedirectUri"] = $"{originWithScheme}/inventory/store-settings";
     })
     .WithExternalHttpEndpoints();
+
+
 
 if (dataProtectionBlobUri is not null)
 {
@@ -241,28 +498,63 @@ if (forwardedHeadersKnownNetwork is not null)
     api.WithEnvironment("ForwardedHeaders__KnownNetworks__0", forwardedHeadersKnownNetwork);
 }
 
+
+
+
+
 if (builder.ExecutionContext.IsPublishMode)
 {
     api.WithEnvironment("PosSettings__CurrencyCode", "ARS");
+
+
+
+
+
+
+
+    var apiDbConnection = ReferenceExpression.Create(
+        $"{storesDb.Resource.ConnectionStringExpression};Username={apiDbIdentity.Resource.PrincipalName}");
+    api.WithEnvironment("ConnectionStrings__DefaultConnection", apiDbConnection);
+    api.WithEnvironment("ConnectionStrings__stores-db", apiDbConnection);
 }
 
+
+
+
+
+
+
+
+
 var pos = builder.AddProject<Projects.ArggonStores_Web>("pos")
-    .WithHttpEndpoint(name: "http", port: 8080)
+
+
+
+    .WithHttpEndpoint(name: "http", port: posDevPort)
     .WithReference(api)
     .WaitFor(api)
     .WithHttpHealthCheck("/")
     .WithExternalHttpEndpoints()
     .ExcludeFromManifest();
 
+
+
+
+
 if (taxesEnabled is not null)
 {
     api.WithEnvironment("Features__Taxes__Enabled", taxesEnabled);
 }
 
+
+
 if (billingPublicAppBaseUrl is not null)
 {
     api.WithEnvironment("Billing__PublicAppBaseUrl", billingPublicAppBaseUrl);
 }
+
+
+
 
 if (apiCustomDomainIsPublic)
 {
@@ -273,6 +565,11 @@ else
     api.WithEnvironment("ARGGONSTORES_API_BASE_URL", api.GetEndpoint("http"));
 }
 
+
+
+
+
+
 var dbScripts = builder.AddProject<Projects.ArggonStores_DbScripts>("db-scripts")
     .WithReference(storesDb)
     .WaitFor(storesDb)
@@ -281,6 +578,19 @@ var dbScripts = builder.AddProject<Projects.ArggonStores_DbScripts>("db-scripts"
     {
         job.Configuration.TriggerType = ContainerAppJobTriggerType.Manual;
     });
+
+
+
+
+
+
+
+dbScripts.WithAnnotation(new RoleAssignmentAnnotation(postgres.Resource, new HashSet<RoleDefinition>()));
+
+
+
+
+
 if (!builder.ExecutionContext.IsPublishMode
     && builder.Environment.EnvironmentName == "Development")
 {
@@ -298,6 +608,11 @@ if (!builder.ExecutionContext.IsPublishMode
     api.WithEnvironment("Email__Smtp__UseStartTls", "false");
     api.WaitFor(mailpit);
 }
+
+
+
+
+
 
 if (emailProvider is not null)
 {
@@ -334,15 +649,48 @@ if (billingConstanciaEmailDeliveryEnabled is not null)
     api.WithEnvironment("Billing__ConstanciaEmailDeliveryEnabled", billingConstanciaEmailDeliveryEnabled);
 }
 
+
+
 api.WithEnvironment("Reconcile__Enabled", "false");
 api.WithEnvironment("Reconcile__PeriodMinutes", "15");
 api.WithEnvironment("Reconcile__InitialDelaySeconds", "60");
-api.WithEnvironment("Cors__AllowedOrigins__0", posOrigin);
+
+
+
+
+if (useDerivedDevPosOrigin)
+{
+    api.WithEnvironment("Cors__AllowedOrigins__0", posDevOrigin);
+}
+else if (posOrigin is not null)
+{
+    api.WithEnvironment("Cors__AllowedOrigins__0", posOrigin);
+}
+else
+{
+    throw new InvalidOperationException("Cors__AllowedOrigins__0: no POS origin available outside local development.");
+}
 for (var i = 0; i < corsAdditionalOrigins.Count; i++)
 {
     api.WithEnvironment($"Cors__AllowedOrigins__{i + 1}", corsAdditionalOrigins[i]);
 }
-api.WithEnvironment("PosSettings__StorefrontBaseUrl", posOrigin);
+
+
+if (useDerivedDevPosOrigin)
+{
+    api.WithEnvironment("PosSettings__StorefrontBaseUrl", posDevOrigin);
+}
+else if (posOrigin is not null)
+{
+    api.WithEnvironment("PosSettings__StorefrontBaseUrl", posOrigin);
+}
+else
+{
+    throw new InvalidOperationException("PosSettings__StorefrontBaseUrl: no POS origin available outside local development.");
+}
+
+
+
 if (apiReleaseCommit is not null)
 {
     api.WithEnvironment("ARGGON_RELEASE_COMMIT", apiReleaseCommit);
@@ -354,6 +702,10 @@ if (builder.Environment.EnvironmentName != "Development")
 }
 else
 {
+
+
+
+
     api.WithEnvironment("Antiforgery__CookieSecurePolicy", "None");
 }
 
@@ -361,13 +713,41 @@ builder.AddAzureContainerAppEnvironment("aca-env");
 
 builder.Build().Run();
 
+
+
 static bool IsApiRevisionName(string value) =>
     value.Length <= 64 && Regex.IsMatch(value, "^api--[a-z0-9]+(-[a-z0-9]+)*$");
+
 
 static bool IsNormalizedHostName(string value) =>
     value == value.Trim().ToLowerInvariant()
     && Uri.CheckHostName(value) == UriHostNameType.Dns
     && value.Contains('.', StringComparison.Ordinal);
+
+
+
+
+
+static int ParsePosHttpPort(string? raw)
+{
+    if (string.IsNullOrWhiteSpace(raw))
+    {
+        return DefaultPosDevPort;
+    }
+
+    if (!int.TryParse(raw.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port)
+        || port < 1 || port > 65535)
+    {
+        throw new InvalidOperationException(
+            $"Parameters:pos-http-port value '{raw}' is not a valid TCP port. " +
+            $"Use an integer from 1 to 65535 (default {DefaultPosDevPort}).");
+    }
+
+    return port;
+}
+
+
+
 
 static IReadOnlyList<string> ParseCorsAdditionalOrigins(string? raw, bool allowHttpLoopback)
 {

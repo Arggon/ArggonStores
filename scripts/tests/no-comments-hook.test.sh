@@ -48,6 +48,28 @@ EOF
 git add good-pipe-unquoted.sh
 python3 no-comments.py >/dev/null 2>&1 || { echo "FAIL: unquoted pipe separator rejected" >&2; exit 1; }
 git reset -q HEAD -- good-pipe-unquoted.sh
+cat > bad-after-sed-regex.sh <<'EOF'
+#!/usr/bin/env bash
+sed -n "/<<'WRAP'\$/,/^WRAP\$/p" file
+# a comment after a quoted heredoc-looking pattern
+echo hi
+EOF
+git add bad-after-sed-regex.sh
+if python3 no-comments.py >/dev/null 2>&1; then
+    echo "FAIL: comment after a quoted heredoc pattern accepted" >&2
+    exit 1
+fi
+git reset -q HEAD -- bad-after-sed-regex.sh
+cat > good-heredoc-data.sh <<'EOF'
+#!/usr/bin/env bash
+cat > out <<'DATA'
+# this line is data in a heredoc
+DATA
+echo ok
+EOF
+git add good-heredoc-data.sh
+python3 no-comments.py >/dev/null 2>&1 || { echo "FAIL: heredoc data rejected as a comment" >&2; exit 1; }
+git reset -q HEAD -- good-heredoc-data.sh
 cat > good.css <<'EOF'
 /*! tailwindcss v4.3.3 | MIT License | https://tailwindcss.com */
 a{color:red}

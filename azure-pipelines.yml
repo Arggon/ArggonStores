@@ -111,9 +111,9 @@ stages:
       steps:
         - checkout: self
           fetchDepth: 1
-        - task: NodeTool@0
+        - task: UseNode@1
           inputs:
-            versionSpec: 22.x
+            version: 22.x
         - bash: npm ci
           workingDirectory: src/blazor/ArggonStores.Web
           displayName: Install Blazor web dependencies
@@ -147,7 +147,7 @@ stages:
       timeoutInMinutes: 5
       steps:
         - checkout: self
-          fetchDepth: 1
+          fetchDepth: 2
         - bash: scripts/ci/run-merge-harnesses.sh
           displayName: Run the merge harness battery (hermetic; parallel, 4 jobs)
           timeoutInMinutes: 4
@@ -220,9 +220,9 @@ stages:
             fi
             echo "No extraheader in .git/config after checkout."
           displayName: No credential persisted after checkout
-        - task: NodeTool@0
+        - task: UseNode@1
           inputs:
-            versionSpec: 22.x
+            version: 22.x
         - bash: npm install -g "arggon-manager@$ARGGON_VERSION"
           displayName: Install the headless arggon bin (no model, no MCP)
         - bash: |
@@ -283,8 +283,9 @@ stages:
         - bash: arggon validate --json
           displayName: Validate the tracker
         - bash: |
-            arggon doctor --json
-            arggon list --json
+            set -o pipefail
+            arggon doctor --json 2>&1 | sed -e 's/##vso/#\\#vso/Ig' -e 's/##\[/#\\#[/g'
+            arggon list --json 2>&1 | sed -e 's/##vso/#\\#vso/Ig' -e 's/##\[/#\\#[/g'
           displayName: Diagnostics (report-only)
         - bash: |
             echo "Tracker/docs-only PR (diff.tests=false): build and tests are"
@@ -352,8 +353,8 @@ stages:
             set -euo pipefail
             find tests -type d -name TestResults -prune -exec rm -rf {} +
             trx="$(Agent.TempDirectory)/trx"; rm -rf "$trx"; mkdir -p "$trx"
-            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --logger "trx;LogFileName=$trx/api.trx"
-            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --logger "trx;LogFileName=$trx/web.trx"
+            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$trx" --logger "trx;LogFileName=$trx/api.trx"
+            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$trx" --logger "trx;LogFileName=$trx/web.trx"
           displayName: Test
           retryCountOnTaskFailure: 1
           timeoutInMinutes: 20
@@ -363,6 +364,9 @@ stages:
           condition: always()
           env:
             BUILD_BUILDID: $(Build.BuildId)
+        - bash: scripts/ci/trim-missing-trx-attachments.sh "$(Agent.TempDirectory)/trx"
+          displayName: Drop absent TRX coverage attachments
+          condition: and(succeededOrFailed(), ne(variables['diff.tests'], 'false'))
         - task: PublishTestResults@2
           displayName: Publish Api + Web test results (TRX)
           condition: and(succeededOrFailed(), ne(variables['diff.tests'], 'false'))
@@ -379,6 +383,7 @@ stages:
             set -euo pipefail
             python3 - <<'PY'
             import glob
+            import os
             import sys
             import xml.etree.ElementTree as ET
 
@@ -391,6 +396,9 @@ stages:
                 return class_name == assembly or class_name.startswith(assembly + ".")
 
             reports = sorted(glob.glob("**/TestResults/*/coverage.cobertura.xml", recursive=True))
+            results_dir = os.environ.get("COVERAGE_RESULTS_DIR", "")
+            if results_dir:
+                reports += sorted(glob.glob(os.path.join(results_dir, "*/coverage.cobertura.xml")))
             if not reports:
                 print("ERROR: no coverage.cobertura.xml reports found", file=sys.stderr)
                 sys.exit(1)
@@ -428,6 +436,8 @@ stages:
             PY
           displayName: Coverage gate
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'))
+          env:
+            COVERAGE_RESULTS_DIR: $(Agent.TempDirectory)/trx
         - bash: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
           displayName: Format
           condition: and(succeeded(), ne(variables['diff.tests'], 'false'), eq(variables['diff.format'], 'true'))
@@ -615,6 +625,7 @@ stages:
                       EXPECTED_MIGRATOR: 'github-actions-arggonstores'
                       EXPECTED_MIGRATOR_OID: 'fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
                       EXPECTED_API_LOGIN: 'api_identity-zte5gyclyjcfe'
+                      EXPECTED_APP_MEMBER_EXECUTE: 'api_db_identity-zte5gyclyjcfe'
       - ${{ if ne(parameters.releasePrechecksOnly, true) }}:
         - deployment: deploy
           displayName: deploy
@@ -635,9 +646,9 @@ stages:
                     inputs:
                       packageType: sdk
                       useGlobalJson: true
-                  - task: NodeTool@0
+                  - task: UseNode@1
                     inputs:
-                      versionSpec: 22.x
+                      version: 22.x
                   - bash: dotnet tool install -g Aspire.Cli --version "$ASPIRE_CLI_VERSION" && echo "##vso[task.prependpath]$HOME/.dotnet/tools"
                     displayName: Install Aspire CLI
                   - ${{ if or(eq(parameters.migrateOnly, true), ne(parameters.migrationTarget, 'latest'), ne(parameters.migrationCommandTimeout, 'default'), ne(parameters.validateStage, 'notSet')) }}:

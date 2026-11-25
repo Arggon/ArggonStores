@@ -271,6 +271,7 @@ MUST='AZ is pinned for CI and was overridden' MUSTNOT='get-access-token' check_c
 MUST='PSQL is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: PSQL override is refused" 2 "PSQL=$T/bin/psql"
 MUST='EXPECTED_MIGRATOR_OID is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: EXPECTED_MIGRATOR_OID override is refused" 2 EXPECTED_MIGRATOR_OID=d4b73e9d-0000-0000-0000-000000000000
 MUST='EXPECTED_MIGRATOR is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: EXPECTED_MIGRATOR override is refused" 2 EXPECTED_MIGRATOR=api_identity-zte5gyclyjcfe
+MUST='EXPECTED_APP_MEMBER_EXECUTE is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: EXPECTED_APP_MEMBER_EXECUTE override is refused" 2 EXPECTED_APP_MEMBER_EXECUTE=api_identity-zte5gyclyjcfe
 MUST='PIN_FILE is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: PIN_FILE override is refused" 2 "PIN_FILE=$T/bad.sha256"
 MUST='PGHOSTADDR is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: PGHOSTADDR override is refused" 2 PGHOSTADDR=203.0.113.9
 MUST='PGSSLMODE is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: PGSSLMODE override is refused" 2 PGSSLMODE=require
@@ -503,6 +504,10 @@ grep -qE '^psql call d3-owner-checks\.sql rc=0 elapsed_ms=[0-9]+$' "$T/stdout" &
 if grep -E '^psql .*-f [^ ]*/(grant-assertions|check-app-role@3e4ad07a-strict-followup|release-postchecks)\.sql' "$T/log" | grep -qE 'admin_set_role|api_login|db_scripts_login'; then
   ko "dayB-post (T-B-NO-ADMINSETROLE): GA/CAR/P07 argv carries admin_set_role/api_login/db_scripts_login"
 else ok "dayB-post (T-B-NO-ADMINSETROLE): GA/CAR/P07 get -v migrator only"; fi
+car_argv="$(grep -E -- '^psql .*-f [^ ]*/check-app-role@3e4ad07a-strict-followup\.sql' "$T/log")"
+[ "$(grep -cF -- '-v app_member_execute=api_db_identity-zte5gyclyjcfe' <<<"$car_argv")" = 1 ] \
+  && ok "dayB-post (T-B-APP-MEMBER): CAR gets -v app_member_execute=api_db_identity-zte5gyclyjcfe" \
+  || ko "dayB-post (T-B-APP-MEMBER) CAR argv: $car_argv"
 [ "$(grep -c '^psql ' "$T/log")" = 15 ] && ! grep -v '^ENV_' "$T/log" | grep -q "$MARK" && [ "$(grep -c "^ENV_PGPASSWORD=$TOKEN " "$T/log")" = 15 ] \
   && ok "dayB-post (T-B-ARGV): token in no argv of the 15 psql calls, only in PGPASSWORD" || ko "T-B-ARGV"
 

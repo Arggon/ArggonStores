@@ -4,10 +4,17 @@ using System.Text.RegularExpressions;
 
 namespace ArggonStores.E2E.Tests;
 
+
+
+
+
+
+
 public sealed class AppHostPublishEmailBillingConfigTests : IDisposable
 {
     private readonly string _outputPath =
         Path.Combine(Path.GetTempPath(), "arggon-apphost-email-billing-" + Guid.NewGuid().ToString("N"));
+
 
     private static readonly string[] DurableKeys =
     [
@@ -44,6 +51,8 @@ public sealed class AppHostPublishEmailBillingConfigTests : IDisposable
     [Fact]
     public async Task Publish_WithDurableEmailBillingConfig_InjectsTheEnvVars()
     {
+
+
         var parameters = AppHostPublishAutoMigrateTests.ProdDeployParameters;
         Assert.Contains("Parameters:email_provider=x", parameters);
         Assert.Contains("Parameters:email_acs_endpoint=x", parameters);
@@ -76,13 +85,18 @@ public sealed class AppHostPublishEmailBillingConfigTests : IDisposable
         Assert.DoesNotContain("Email__", flat);
         Assert.DoesNotContain("Billing__AcuseEmailDeliveryEnabled", flat);
         Assert.DoesNotContain("Billing__ConstanciaEmailDeliveryEnabled", flat);
-        Assert.Contains("name: 'AZURE_CLIENT_ID' value: api_identity_outputs_clientid", flat);
+
+
+
+        Assert.Contains("name: 'AZURE_CLIENT_ID' value: api_db_identity_outputs_clientid", flat);
         Assert.DoesNotContain("azure_client_id_value", flat);
     }
 
     [Fact]
     public async Task Publish_WithDashedParameterSpellings_AlsoInjects()
     {
+
+
         var flat = await PublishApiBicepAsync(
         [
             .. WithoutDurableParameters(AppHostPublishAutoMigrateTests.ProdDeployParameters),

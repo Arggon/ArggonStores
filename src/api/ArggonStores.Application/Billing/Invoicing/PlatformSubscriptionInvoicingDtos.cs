@@ -24,7 +24,11 @@ public sealed record PlatformCaeRequestResult(
     string? Cae,
     DateOnly? CaeFchVto,
     string? ResultCode,
-    string? Observations);
+    string? Observations,
+
+    string? RequestXml = null,
+
+    string? ResponseXml = null);
 
 public sealed record PlatformComprobanteConsultResult(
     int PtoVta,

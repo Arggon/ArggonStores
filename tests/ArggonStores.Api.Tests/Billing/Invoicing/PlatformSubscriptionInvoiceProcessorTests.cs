@@ -1,16 +1,26 @@
+using System.Xml;
 using ArggonStores.Application.Billing;
 using ArggonStores.Application.Billing.Receptor;
 using ArggonStores.Application.Billing.Invoicing;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
+using ArggonStores.Domain.Fiscal;
 using ArggonStores.Tests.Billing.Sandbox;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
+using ArggonStores.Tests.Fiscal;
 
 namespace ArggonStores.Tests.Billing.Invoicing;
+
+
+
+
+
 
 public class PlatformSubscriptionInvoiceProcessorTests
 {
@@ -62,9 +72,12 @@ public class PlatformSubscriptionInvoiceProcessorTests
         FakePlatformSubscriptionInvoiceOutbox Outbox,
         FakeInvoiceStore Store,
         RecordingGateway Gateway,
-        FakePlatformFiscalIssuerResolver Resolver) NewHarness(
+        FakePlatformFiscalIssuerResolver Resolver,
+        FakePlatformInvoicePdfRenderer PdfRenderer,
+        FakePlatformInvoicePdfBlobStore PdfStore) NewHarness(
             PlatformIssuingMode mode,
             PlatformSubscriptionInvoiceContext? context = null,
+            ILogger<PlatformSubscriptionInvoiceProcessor>? logger = null,
             DateTime? now = null)
     {
         var outbox = new FakePlatformSubscriptionInvoiceOutbox();
@@ -72,15 +85,19 @@ public class PlatformSubscriptionInvoiceProcessorTests
         var gateway = new RecordingGateway();
         var resolver = new FakePlatformFiscalIssuerResolver();
         resolver.SetActive(NewIssuer(mode));
+        var pdfRenderer = new FakePlatformInvoicePdfRenderer();
+        var pdfStore = new FakePlatformInvoicePdfBlobStore();
         var processor = new PlatformSubscriptionInvoiceProcessor(
             outbox,
             store,
             resolver,
             Options.Create(new BillingOptions()),
             new FakeTimeProvider(now ?? Now),
-            NullLogger<PlatformSubscriptionInvoiceProcessor>.Instance,
-            gateway);
-        return (processor, outbox, store, gateway, resolver);
+            logger ?? NullLogger<PlatformSubscriptionInvoiceProcessor>.Instance,
+            gateway,
+            pdfRenderer,
+            pdfStore);
+        return (processor, outbox, store, gateway, resolver, pdfRenderer, pdfStore);
     }
 
     private static async Task<PlatformSubscriptionInvoiceHookClaim> EnqueueAndClaimAsync(
@@ -96,7 +113,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task ManualMode_ParksPendingManualInvoice_AndNeverCallsGateway()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.ManualComprobantesEnLinea);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
@@ -110,12 +127,14 @@ public class PlatformSubscriptionInvoiceProcessorTests
         Assert.Null(invoice.CbteNro);
         Assert.Equal(0, gateway.RequestCaeCalls);
         Assert.Equal(0, gateway.GetLastAuthorizedCalls);
+
         Assert.Equal("Pending", outbox.Snapshot().Single().Status);
     }
 
     [Fact]
     public async Task ManualMode_WorksWithoutGatewayAdapter()
     {
+
         var claim = NewClaim();
         var outbox = new FakePlatformSubscriptionInvoiceOutbox();
         var store = new FakeInvoiceStore(NewContext());
@@ -166,7 +185,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task ManualMode_ExistingInvoice_IsIdempotent_AndDoesNotIssueAgain()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.ManualComprobantesEnLinea);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
         await processor.ProcessAsync(claimed);
@@ -182,7 +201,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_CallsGatewayOnce_WithAmountFromClaimedHook()
     {
         var claim = NewClaim(amountArs: 1234.56m);
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
@@ -190,6 +209,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
 
         Assert.Equal(PlatformInvoicingProcessOutcome.Issued, outcome);
         var request = Assert.Single(gateway.Requests);
+
         Assert.Equal(claim.AmountArs, request.ImpTotal);
         Assert.Equal(PlatformFacturaCMoney.FacturaCCbteTipo, request.CbteTipo);
         Assert.Equal(2, request.PtoVta);
@@ -202,8 +222,26 @@ public class PlatformSubscriptionInvoiceProcessorTests
         Assert.NotNull(store.Authorization);
         Assert.Equal(claim.HookId, invoice.SubscriptionInvoiceHookId);
 
+
         Assert.False(string.IsNullOrWhiteSpace(store.Authorization!.QrJson));
         Assert.False(string.IsNullOrWhiteSpace(store.Authorization.QrUrl));
+        Assert.StartsWith(
+            PlatformArcaQrPayloadBuilder.DefaultQrBaseUrl.TrimEnd('/'),
+            store.Authorization.QrUrl!,
+            StringComparison.Ordinal);
+
+        Assert.Equal(1, pdfRenderer.RenderCalls);
+        Assert.Equal(1, pdfStore.PersistedBlobCount);
+        Assert.False(string.IsNullOrWhiteSpace(store.Authorization.PdfBlobUri));
+        Assert.StartsWith("fake://platform-invoices/", store.Authorization.PdfBlobUri, StringComparison.Ordinal);
+        Assert.Contains("FECAESolicitar", store.Authorization.ArcaRequestXml!, StringComparison.Ordinal);
+        Assert.Contains("FECAESolicitarResponse", store.Authorization.ArcaResponseXml!, StringComparison.Ordinal);
+        Assert.Contains("CAE", store.Authorization.ArcaResponseXml!, StringComparison.Ordinal);
+
+        Assert.Equal("80", invoice.ReceiverDocTipo);
+        Assert.Equal(IssuerCuit, invoice.ReceiverDocNro);
+        Assert.Equal(new DateOnly(2026, 12, 31), invoice.FiscalYearEnd);
+        Assert.Equal(new DateOnly(2036, 12, 31), invoice.RetainUntil);
 
         var snapshot = outbox.Snapshot().Single();
         Assert.Equal("Issued", snapshot.Status);
@@ -214,11 +252,13 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_SecondWorkerAfterLeaseExpiry_DoesNotIssueTwice()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, resolver) =
+        var (processor, outbox, store, gateway, resolver, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
         await processor.ProcessAsync(claimed);
         Assert.Equal(1, gateway.RequestCaeCalls);
+
+
 
         var secondOutbox = new FakePlatformSubscriptionInvoiceOutbox();
         secondOutbox.Enqueue(claim);
@@ -243,7 +283,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_ConcurrentWorkerWonInsert_DoesNotCallGateway()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         store.TryAddResult = false;
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
@@ -259,7 +299,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_GatewayThrows_MarksHookFailedAndInvoiceUnknown_WithoutThrowing()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         gateway.ThrowOnRequest = true;
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
@@ -281,7 +321,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_Rejected_MarksRejected_ReleasesNumber_AndWritesAttempt()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         gateway.Outcome = PlatformCaeOutcome.Rejected;
         gateway.ResultCode = "R";
@@ -304,7 +344,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_ExplicitUnknown_KeepsNumber_ForReconcile()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         gateway.Outcome = PlatformCaeOutcome.Unknown;
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
@@ -322,8 +362,9 @@ public class PlatformSubscriptionInvoiceProcessorTests
     [Fact]
     public async Task AutomatedMode_SendsCondicionIvaReceptorId_OnTheCaeRequest()
     {
+
         var claim = NewClaim();
-        var (processor, outbox, _, gateway, _) = NewHarness(PlatformIssuingMode.AutomatedRece);
+        var (processor, outbox, _, gateway, _, _, _) = NewHarness(PlatformIssuingMode.AutomatedRece);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
         Assert.Equal(PlatformInvoicingProcessOutcome.Issued, await processor.ProcessAsync(claimed));
@@ -336,7 +377,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task DniReceiver_IssuesWithDocTipo96()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) = NewHarness(
+        var (processor, outbox, store, gateway, _, _, _) = NewHarness(
             PlatformIssuingMode.AutomatedRece,
             context: NewContext() with
             {
@@ -361,7 +402,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task ReceiverWithoutCondicionIvaReceptorId_FailsClosed_InBothModes(PlatformIssuingMode mode)
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) = NewHarness(
+        var (processor, outbox, store, gateway, _, _, _) = NewHarness(
             mode,
             context: NewContext() with
             {
@@ -385,7 +426,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task MissingReceiver_FailsClosed_WithoutGatewayCall()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) = NewHarness(
+        var (processor, outbox, store, gateway, _, _, _) = NewHarness(
             PlatformIssuingMode.AutomatedRece,
             context: NewContext() with { Receiver = null });
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
@@ -407,7 +448,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task MissingIssuer_FailsClosed_WithoutGatewayCall()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, resolver) =
+        var (processor, outbox, store, gateway, resolver, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         resolver.Clear(PlatformFiscalEnvironment.Homologacion);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
@@ -426,9 +467,11 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task InvalidAmountFromClaim_FailsClosed_WithoutGatewayCall()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+
         var tampered = claimed with { AmountArs = 0m };
 
         var outcome = await processor.ProcessAsync(tampered);
@@ -445,12 +488,14 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task SlowGateway_DoesNotBlock_ChargeApplyPath()
     {
         var claim = NewClaim();
-        var (processor, outbox, _, gateway, _) = NewHarness(PlatformIssuingMode.AutomatedRece);
+        var (processor, outbox, _, gateway, _, _, _) = NewHarness(PlatformIssuingMode.AutomatedRece);
         gateway.BlockRequests = true;
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
         var worker = processor.ProcessAsync(claimed);
         await gateway.WaitUntilRequestStartedAsync(TimeSpan.FromSeconds(5));
+
+
 
         var ledger = new Mock<ISubscriptionBillingLedger>();
         SubscriptionInvoiceHook? appendedHook = null;
@@ -489,6 +534,199 @@ public class PlatformSubscriptionInvoiceProcessorTests
         Assert.Equal(PlatformInvoicingProcessOutcome.Issued, outcome);
     }
 
+
+    [Fact]
+    public async Task AutomatedMode_StripsTokenSignElements_PersistsSanitizedArchive()
+    {
+
+        var claim = NewClaim(amountArs: 500.00m);
+        var (processor, outbox, store, gateway, _, _, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece);
+        gateway.RequestXmlOverride =
+            "<FECAESolicitar><Token>WSAA-TOKEN-SECRET</Token><Sign>WSAA-SIGN-SECRET</Sign>"
+            + "<FeCAEReq><FeCabReq><CantReg>1</CantReg><PtoVta>2</PtoVta><CbteTipo>11</CbteTipo></FeCabReq>"
+            + "<FeDetReq><FECAEDetRequest><Concepto>2</Concepto><DocTipo>80</DocTipo>"
+            + "<DocNro>20111111112</DocNro><CbteDesde>1</CbteDesde><CbteHasta>1</CbteHasta>"
+            + "<CbteFch>20261109</CbteFch><ImpTotal>500.00</ImpTotal></FECAEDetRequest></FeDetReq>"
+            + "</FeCAEReq></FECAESolicitar>";
+        gateway.ResponseXmlOverride = ArcaFecaeSolicitarResponseXml.BuildAuthorized(
+            issuerCuit: "20111111112",
+            ptoVta: 2,
+            cbteTipo: 11,
+            cbteNro: 1,
+            docTipo: 80,
+            docNro: 20111111112L,
+            concepto: 2,
+            cbteFch: new DateOnly(2026, 11, 9),
+            cae: "12345678901234",
+            caeFchVto: new DateOnly(2026, 11, 16),
+            detExtraInnerXml: "<Token>WSAA-TOKEN-SECRET</Token><Sign>WSAA-SIGN-SECRET</Sign>");
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        var outcome = await processor.ProcessAsync(claimed);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Issued, outcome);
+        var auth = store.Authorization!;
+        Assert.Equal("12345678901234", auth.Cae);
+        Assert.False(string.IsNullOrWhiteSpace(auth.ArcaRequestXml));
+        Assert.False(string.IsNullOrWhiteSpace(auth.ArcaResponseXml));
+        Assert.False(ArcaXmlSanitizer.ContainsSecretTags(auth.ArcaRequestXml));
+        Assert.False(ArcaXmlSanitizer.ContainsSecretTags(auth.ArcaResponseXml));
+        Assert.DoesNotContain("WSAA-TOKEN-SECRET", auth.ArcaRequestXml!, StringComparison.Ordinal);
+        Assert.DoesNotContain("WSAA-SIGN-SECRET", auth.ArcaResponseXml!, StringComparison.Ordinal);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Authorized, store.Invoices.Single().Status);
+    }
+
+    [Fact]
+    public async Task AutomatedMode_ResidualTokenSignAfterParse_PersistsCaeWithNullXmlAndMarker()
+    {
+
+        var claim = NewClaim(amountArs: 500.00m);
+        var logger = new CollectingLogger<PlatformSubscriptionInvoiceProcessor>();
+        var (processor, outbox, store, gateway, _, _, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece, logger: logger);
+        gateway.ResponseXmlOverride = ArcaFecaeSolicitarResponseXml.BuildAuthorized(
+            issuerCuit: "20111111112",
+            ptoVta: 2,
+            cbteTipo: 11,
+            cbteNro: 1,
+            docTipo: 80,
+            docNro: 20111111112L,
+            concepto: 2,
+            cbteFch: new DateOnly(2026, 11, 9),
+            cae: "12345678901234",
+            caeFchVto: new DateOnly(2026, 11, 16),
+            detExtraInnerXml: "<Obs><Observaciones><Code>10000</Code><Msg>&lt;Token&gt;SECRET&lt;/Token&gt;</Msg></Observaciones></Obs>");
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        var outcome = await processor.ProcessAsync(claimed);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Issued, outcome);
+        var auth = store.Authorization!;
+        Assert.Equal("12345678901234", auth.Cae);
+        Assert.Null(auth.ArcaResponseXml);
+
+        Assert.True(string.IsNullOrEmpty(auth.Observations)
+            || (!auth.Observations.Contains(ArcaAuthorizeXmlArchive.MarkerPrefix, StringComparison.Ordinal)
+                && !auth.Observations.Contains(ArcaAuthorizeXmlArchive.ReasonResidualTokenSign, StringComparison.Ordinal)));
+        Assert.DoesNotContain("SECRET", auth.Observations ?? "", StringComparison.Ordinal);
+        Assert.Contains(logger.Entries, e =>
+            e.Level == LogLevel.Error
+            && e.Message.Contains(ArcaAuthorizeXmlArchive.ReasonResidualTokenSign, StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Entries, e => e.Message.Contains("SECRET", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AutomatedMode_FieldMismatch_MarksUnknown_WithoutCae()
+    {
+        var claim = NewClaim(amountArs: 500.00m);
+        var (processor, outbox, store, gateway, _, _, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece);
+        gateway.ResponseXmlOverride = ArcaFecaeSolicitarResponseXml.BuildAuthorized(
+            issuerCuit: "20111111112",
+            ptoVta: 2,
+            cbteTipo: 11,
+            cbteNro: 99,
+            docTipo: 80,
+            docNro: 20111111112L,
+            concepto: 2,
+            cbteFch: new DateOnly(2026, 11, 9),
+            cae: "12345678901234",
+            caeFchVto: new DateOnly(2026, 11, 16));
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        var outcome = await processor.ProcessAsync(claimed);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Unknown, outcome);
+        Assert.Null(store.Authorization);
+        var invoice = Assert.Single(store.Invoices);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Unknown, invoice.Status);
+        Assert.Null(invoice.Cae);
+        Assert.NotNull(invoice.CbteNro);
+    }
+
+    [Fact]
+    public async Task AutomatedMode_PdfRenderCancellation_PropagatesStoppingToken()
+    {
+        var claim = NewClaim();
+        var (processor, outbox, store, gateway, _, pdfRenderer, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece);
+        pdfRenderer.ThrowOnCancel = true;
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => processor.ProcessAsync(claimed, cts.Token));
+        Assert.Null(store.Authorization);
+    }
+
+    [Fact]
+    public async Task AutomatedMode_DoctypeResponseXml_MarksUnknown_WithoutCae()
+    {
+
+        var claim = NewClaim();
+        var (processor, outbox, store, gateway, _, _, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece);
+        gateway.ResponseXmlOverride =
+            "<!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>"
+            + ArcaFecaeSolicitarResponseXml.OfficialEjemplo1;
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        var outcome = await processor.ProcessAsync(claimed);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Unknown, outcome);
+        Assert.Null(store.Authorization);
+        var invoice = Assert.Single(store.Invoices);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Unknown, invoice.Status);
+        Assert.Null(invoice.Cae);
+        Assert.NotNull(invoice.CbteNro);
+
+        var guard = UnknownReconcileXmlGuard.RecordConsult(
+            invoice, "<FECompConsultar><Resultado>A</Resultado></FECompConsultar>",
+            NullLogger<object>.Instance, Now);
+        Assert.False(guard.Unparseable);
+        Assert.NotNull(invoice.LastConsultedAt);
+    }
+
+    [Fact]
+    public async Task AutomatedMode_PersistsImmutableQrPdfAndArcaXmlArchive()
+    {
+        var claim = NewClaim(amountArs: 999.99m);
+        var (processor, outbox, store, _, _, pdfRenderer, pdfStore) =
+            NewHarness(PlatformIssuingMode.AutomatedRece);
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        await processor.ProcessAsync(claimed);
+
+        var auth = store.Authorization!;
+        Assert.False(string.IsNullOrWhiteSpace(auth.QrJson));
+        Assert.False(string.IsNullOrWhiteSpace(auth.QrUrl));
+        Assert.False(string.IsNullOrWhiteSpace(auth.PdfBlobUri));
+        Assert.False(string.IsNullOrWhiteSpace(auth.ArcaRequestXml));
+        Assert.False(string.IsNullOrWhiteSpace(auth.ArcaResponseXml));
+        Assert.Equal(1, pdfRenderer.RenderCalls);
+        Assert.Equal(1, pdfStore.PersistedBlobCount);
+        Assert.NotNull(pdfRenderer.LastRequest);
+        Assert.Equal(auth.Cae, pdfRenderer.LastRequest!.Cae);
+        Assert.Equal(auth.QrUrl, pdfRenderer.LastRequest.QrUrl);
+        Assert.Equal(claim.AmountArs, pdfRenderer.LastRequest.AmountArs);
+        Assert.Equal(80, pdfRenderer.LastRequest.ReceiverDocTipo);
+
+        var invoice = Assert.Single(store.Invoices);
+        Assert.Equal(auth.QrJson, invoice.QrJson);
+        Assert.Equal(auth.PdfBlobUri, invoice.PdfBlobUri);
+        Assert.Throws<DomainValidationException>(() =>
+            invoice.MarkAuthorized(
+                "99999999999999",
+                new DateOnly(2026, 12, 1),
+                new DateOnly(2026, 11, 6),
+                qrJson: "{}",
+                qrUrl: "https://evil.example/qr",
+                utcNow: Now));
+    }
+
+
     [Fact]
     public async Task AutoIssue_BumpsCbteFch_ToLastAuthorizedDate_WhenInsideWindow()
     {
@@ -496,7 +734,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
         var now = new DateTime(2026, 11, 18, 15, 0, 0, DateTimeKind.Utc);
         var lastAuth = new DateOnly(2026, 11, 12);
         var claim = NewClaim(createdAtUtc: hookCreated);
-        var (processor, outbox, store, gateway, _) = NewHarness(PlatformIssuingMode.AutomatedRece, now: now);
+        var (processor, outbox, store, gateway, _, _, _) = NewHarness(PlatformIssuingMode.AutomatedRece, now: now);
         store.LastAuthorizedCbteFch = lastAuth;
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
@@ -509,11 +747,13 @@ public class PlatformSubscriptionInvoiceProcessorTests
     [Fact]
     public async Task AutoIssue_TreatsAuditedInvoiceDateOverride_AsTheCbteFchBasis()
     {
+
+
         var hookCreated = new DateTime(2026, 11, 3, 15, 0, 0, DateTimeKind.Utc);
         var now = new DateTime(2026, 11, 23, 15, 0, 0, DateTimeKind.Utc);
         var overrideDate = PlatformCbteFchWindow.ToIssueDate(now);
         var claim = NewClaim(createdAtUtc: hookCreated, invoiceDateOverride: overrideDate);
-        var (processor, outbox, store, gateway, _) = NewHarness(PlatformIssuingMode.AutomatedRece, now: now);
+        var (processor, outbox, store, gateway, _, _, _) = NewHarness(PlatformIssuingMode.AutomatedRece, now: now);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
         Assert.Equal(overrideDate, claimed.InvoiceDateOverride);
 
@@ -531,7 +771,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
         var now = new DateTime(2026, 11, 23, 15, 0, 0, DateTimeKind.Utc);
         var lastAuth = new DateOnly(2026, 11, 12);
         var claim = NewClaim(createdAtUtc: hookCreated);
-        var (processor, outbox, store, gateway, _) = NewHarness(PlatformIssuingMode.AutomatedRece, now: now);
+        var (processor, outbox, store, gateway, _, _, _) = NewHarness(PlatformIssuingMode.AutomatedRece, now: now);
         store.LastAuthorizedCbteFch = lastAuth;
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
@@ -547,10 +787,12 @@ public class PlatformSubscriptionInvoiceProcessorTests
     [Fact]
     public async Task AutoIssue_WindowUsesArtDate_UtcMidnightEdgeParks()
     {
+
+
         var hookCreated = new DateTime(2026, 11, 10, 2, 30, 0, DateTimeKind.Utc);
         var now = new DateTime(2026, 11, 20, 3, 30, 0, DateTimeKind.Utc);
         var claim = NewClaim(createdAtUtc: hookCreated);
-        var (processor, outbox, store, gateway, _) = NewHarness(PlatformIssuingMode.AutomatedRece, now: now);
+        var (processor, outbox, store, gateway, _, _, _) = NewHarness(PlatformIssuingMode.AutomatedRece, now: now);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
         Assert.Equal(PlatformInvoicingProcessOutcome.ParkedForReview, await processor.ProcessAsync(claimed));
@@ -564,7 +806,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task ManualMode_SnapshotsCondicionIvaReceptorId()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _) =
+        var (processor, outbox, store, gateway, _, _, _) =
             NewHarness(PlatformIssuingMode.ManualComprobantesEnLinea);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
@@ -620,6 +862,9 @@ public class PlatformSubscriptionInvoiceProcessorTests
                 authorization.QrJson,
                 authorization.QrUrl,
                 Now,
+                pdfBlobUri: authorization.PdfBlobUri,
+                arcaRequestXml: authorization.ArcaRequestXml,
+                arcaResponseXml: authorization.ArcaResponseXml,
                 arcaResultCode: authorization.ArcaResultCode,
                 observations: authorization.Observations);
             return Task.CompletedTask;
@@ -663,6 +908,111 @@ public class PlatformSubscriptionInvoiceProcessorTests
             Task.FromResult(LastAuthorizedCbteFch);
     }
 
+
+    [Fact]
+    public async Task AutomatedMode_NonFourteenDigitCae_MarksUnknown_WithoutCae()
+    {
+
+        var claim = NewClaim(amountArs: 500.00m);
+        var (processor, outbox, store, gateway, _, _, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece);
+        gateway.ResponseXmlOverride = ArcaFecaeSolicitarResponseXml.BuildAuthorized(
+            issuerCuit: "20111111112",
+            ptoVta: 2,
+            cbteTipo: 11,
+            cbteNro: 1,
+            docTipo: 80,
+            docNro: 20111111112L,
+            concepto: 2,
+            cbteFch: new DateOnly(2026, 11, 9),
+            cae: "1234567890123",
+            caeFchVto: new DateOnly(2026, 11, 16));
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        var outcome = await processor.ProcessAsync(claimed);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Unknown, outcome);
+        Assert.Null(store.Authorization);
+        var invoice = Assert.Single(store.Invoices);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Unknown, invoice.Status);
+        Assert.Null(invoice.Cae);
+        Assert.NotNull(invoice.CbteNro);
+    }
+
+    [Fact]
+    public async Task AutomatedMode_GatewayCaeDisagreesWithParsed_MarksUnknown_WithoutCae()
+    {
+        var claim = NewClaim(amountArs: 500.00m);
+        var (processor, outbox, store, gateway, _, _, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece);
+        gateway.CaeOverride = "99999999999999";
+        gateway.ResponseXmlOverride = ArcaFecaeSolicitarResponseXml.BuildAuthorized(
+            issuerCuit: "20111111112",
+            ptoVta: 2,
+            cbteTipo: 11,
+            cbteNro: 1,
+            docTipo: 80,
+            docNro: 20111111112L,
+            concepto: 2,
+            cbteFch: new DateOnly(2026, 11, 9),
+            cae: "12345678901234",
+            caeFchVto: new DateOnly(2026, 11, 16));
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        var outcome = await processor.ProcessAsync(claimed);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Unknown, outcome);
+        Assert.Null(store.Authorization);
+        var invoice = Assert.Single(store.Invoices);
+        Assert.Equal(PlatformSubscriptionInvoiceStatus.Unknown, invoice.Status);
+        Assert.Null(invoice.Cae);
+        Assert.NotNull(invoice.CbteNro);
+    }
+
+    [Fact]
+    public async Task AutomatedMode_DoctypeRequestXml_PersistsCae_LogsDtdReason_LeavesObservationsClean()
+    {
+        var claim = NewClaim(amountArs: 500.00m);
+        var logger = new CollectingLogger<PlatformSubscriptionInvoiceProcessor>();
+        var (processor, outbox, store, gateway, _, _, _) =
+            NewHarness(PlatformIssuingMode.AutomatedRece, logger: logger);
+        gateway.RequestXmlOverride =
+            """<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><FECAESolicitar><CbteTipo>11</CbteTipo></FECAESolicitar>""";
+        var claimed = await EnqueueAndClaimAsync(outbox, claim);
+
+        var outcome = await processor.ProcessAsync(claimed);
+
+        Assert.Equal(PlatformInvoicingProcessOutcome.Issued, outcome);
+        var auth = store.Authorization!;
+        Assert.Equal("12345678901234", auth.Cae);
+        Assert.Null(auth.ArcaRequestXml);
+        Assert.False(string.IsNullOrWhiteSpace(auth.ArcaResponseXml));
+        Assert.True(string.IsNullOrEmpty(auth.Observations)
+            || !auth.Observations.Contains(ArcaAuthorizeXmlArchive.MarkerPrefix, StringComparison.Ordinal));
+        Assert.Contains(logger.Entries, e =>
+            e.Level == LogLevel.Error
+            && e.Message.Contains(ArcaAuthorizeXmlArchive.ReasonDtdProhibited, StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Entries, e =>
+            e.Message.Contains(ArcaAuthorizeXmlArchive.ReasonResidualTokenSign, StringComparison.Ordinal));
+    }
+
+    private sealed class CollectingLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            Entries.Add((logLevel, formatter(state, exception)));
+        }
+    }
+
+
     private sealed class RecordingGateway : IPlatformSubscriptionInvoicingGateway
     {
         private readonly TaskCompletionSource _requestStarted =
@@ -672,6 +1022,9 @@ public class PlatformSubscriptionInvoiceProcessorTests
 
         public PlatformCaeOutcome Outcome { get; set; } = PlatformCaeOutcome.Authorized;
         public string? ResultCode { get; set; }
+        public string? RequestXmlOverride { get; set; }
+        public string? ResponseXmlOverride { get; set; }
+        public string? CaeOverride { get; set; }
         public bool ThrowOnRequest { get; set; }
         public bool BlockRequests { get; set; }
         public int GetLastAuthorizedCalls { get; private set; }
@@ -705,10 +1058,12 @@ public class PlatformSubscriptionInvoiceProcessorTests
             {
                 PlatformCaeOutcome.Authorized => new PlatformCaeRequestResult(
                     PlatformCaeOutcome.Authorized,
-                    "12345678901234",
+                    CaeOverride ?? "12345678901234",
                     new DateOnly(2026, 11, 16),
                     ResultCode ?? "A",
-                    null),
+                    null,
+                    RequestXml: RequestXmlOverride ?? BuildMatchingRequestXml(request),
+                    ResponseXml: ResponseXmlOverride ?? BuildMatchingResponseXml(request, "12345678901234", new DateOnly(2026, 11, 16))),
                 PlatformCaeOutcome.Rejected => new PlatformCaeRequestResult(
                     PlatformCaeOutcome.Rejected,
                     null,
@@ -734,6 +1089,13 @@ public class PlatformSubscriptionInvoiceProcessorTests
 
         public Task WaitUntilRequestStartedAsync(TimeSpan timeout) =>
             _requestStarted.Task.WaitAsync(timeout);
+
+
+        private static string BuildMatchingRequestXml(PlatformCaeRequest request) =>
+            ArcaFecaeSolicitarResponseXml.BuildRequest(request);
+
+        private static string BuildMatchingResponseXml(PlatformCaeRequest request, string cae, DateOnly vto) =>
+            ArcaFecaeSolicitarResponseXml.BuildAuthorized(request, cae, vto);
 
         public void ReleaseBlockedRequests() => _release.TrySetResult();
     }

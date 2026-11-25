@@ -193,6 +193,7 @@ EXPECTED_SESSION_SEARCH_PATH=''
 PINNED_EXPECTED_MIGRATOR='github-actions-arggonstores'
 PINNED_EXPECTED_MIGRATOR_OID='fc7e6736-ad57-4d7d-b6b5-b9a68029d9bc'
 PINNED_EXPECTED_API_LOGIN='api_identity-zte5gyclyjcfe'
+PINNED_EXPECTED_APP_MEMBER_EXECUTE='api_db_identity-zte5gyclyjcfe'
 D3_DAYB_POST_API_LOGIN="$PINNED_EXPECTED_API_LOGIN"
 
 AZ="${AZ:-$PINNED_AZ}"; PSQL="${PSQL:-$PINNED_PSQL}"
@@ -216,6 +217,7 @@ RD8_PIN_FILE="${RD8_PIN_FILE:-$PINNED_RD8_PIN_FILE}"
 EXPECTED_MIGRATOR="${EXPECTED_MIGRATOR:-$PINNED_EXPECTED_MIGRATOR}"
 EXPECTED_MIGRATOR_OID="${EXPECTED_MIGRATOR_OID:-$PINNED_EXPECTED_MIGRATOR_OID}"
 EXPECTED_API_LOGIN="${EXPECTED_API_LOGIN:-$PINNED_EXPECTED_API_LOGIN}"
+EXPECTED_APP_MEMBER_EXECUTE="${EXPECTED_APP_MEMBER_EXECUTE:-$PINNED_EXPECTED_APP_MEMBER_EXECUTE}"
 phase="${RELEASE_PRECHECKS_PHASE:-}"
 
 validate_stage=""
@@ -255,6 +257,7 @@ if [ -n "${TF_BUILD:-}" ]; then
   [ "$EXPECTED_MIGRATOR" = "$PINNED_EXPECTED_MIGRATOR" ] || refuse_override EXPECTED_MIGRATOR
   [ "$EXPECTED_MIGRATOR_OID" = "$PINNED_EXPECTED_MIGRATOR_OID" ] || refuse_override EXPECTED_MIGRATOR_OID
   [ "$EXPECTED_API_LOGIN" = "$PINNED_EXPECTED_API_LOGIN" ] || refuse_override EXPECTED_API_LOGIN
+  [ "$EXPECTED_APP_MEMBER_EXECUTE" = "$PINNED_EXPECTED_APP_MEMBER_EXECUTE" ] || refuse_override EXPECTED_APP_MEMBER_EXECUTE
   for v in PGHOST PGHOSTADDR PGPORT PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGDATABASE PGUSER PGSSLCERT PGSSLKEY; do
     [ -z "${!v:-}" ] || refuse_override "$v"
   done
@@ -751,7 +754,7 @@ elif [ "$phase" = dayB-post ]; then
   car_t0=$SECONDS
   session_guard
   set +e
-  car_raw="$(run_psql --pgoptions-extra "$CAR_SESSION_PGOPTIONS" -v migrator="$EXPECTED_MIGRATOR" -f "$CAR_COPY")"
+  car_raw="$(run_psql --pgoptions-extra "$CAR_SESSION_PGOPTIONS" -v migrator="$EXPECTED_MIGRATOR" -v app_member_execute="$EXPECTED_APP_MEMBER_EXECUTE" -f "$CAR_COPY")"
   car_rc=$?
   set -e
   echo "check-app-role took $((SECONDS - car_t0))s (statement_timeout=60s)" | neutralize
@@ -937,10 +940,6 @@ else
   if [ "$rc" -ne 0 ]; then
     echo "##vso[task.logissue type=error]Release precheck psql exited $rc; precheck stopped." >&2; exit 1
   fi
-  # Security P3-2 (SIGPIPE under pipefail): read the captured output with here-strings, never
-  # `printf ... | grep -q`. grep -q exits on the first match and can kill the writer with SIGPIPE;
-  # with pipefail that surfaces as a spurious "did not print" NO-GO, and on the WARNING check it
-  # would silently skip the stop. A here-string is a single command (trailing newline preserved).
   if grep -qE 'NOTICE:[[:space:]]+FAIL |^FAIL |FAIL C[0-9]' <<<"$out"; then
     echo "##vso[task.logissue type=error]Release precheck reported FAIL; precheck stopped." >&2; exit 1
   fi

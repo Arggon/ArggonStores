@@ -29,6 +29,10 @@ if [ "$#" -gt 0 ]; then
 else
   entries=(
     "./scripts/tests/merge-pr.test.sh"
+    "./scripts/tests/no-comments-hook.test.sh"
+    "./scripts/tests/no-comments-diff.test.sh"
+    "./scripts/tests/webhook-replay.test.sh"
+    "./scripts/tests/sigpipe-stops.test.sh"
     "./scripts/tests/reuse-pr-result.test.sh"
     "./scripts/tests/classify-changes.test.sh"
     "./scripts/tests/playwright-chromium-ready.test.sh"
@@ -53,6 +57,7 @@ else
     "./scripts/tests/pipeline-agent-demands.test.sh"
     "./scripts/tests/cleanup-testcontainers.test.sh"
     "./scripts/tests/e2e-trace-mode.test.sh"
+    "./scripts/tests/coverage-trx-publish.test.sh"
     "./scripts/tests/merge-harness-runner.test.sh"
     "./scripts/tests/run-host-network-image.test.sh"
     "./scripts/tests/dotnet-heavy-shim.test.sh"

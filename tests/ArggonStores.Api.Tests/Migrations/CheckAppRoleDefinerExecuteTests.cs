@@ -1022,6 +1022,34 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
         });
     }
 
+    private const string NewApiName = "api_db_identity-zte5gyclyjcfe";
+
+    [Fact]
+    public async Task OptionB_Live_ApiLoginUnset_NewAppMember_Passes()
+    {
+        var db = await DatabaseAsync();
+        await WithOptionBAsync(db, [NewApiName], $"GRANT arggon_app TO {D(NewApiName)}; REVOKE azure_pg_admin FROM {D(NewApiName)};", "", m57: true, async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"{OptB()} {Named(NewApiName)}");
+            Assert.True(exit == 0, output);
+            Assert.Contains($"strict DEFINER EXECUTE: accepted app member {D(NewApiName)} (direct inheriting membership in arggon_app only", output);
+            Assert.DoesNotContain("is executable by", output);
+        });
+    }
+
+    [Fact]
+    public async Task OptionB_Live_ApiLoginUnset_DifferentAppMember_Fails()
+    {
+        var db = await DatabaseAsync();
+        await WithOptionBAsync(db, [NewApiName], $"GRANT arggon_app TO {D(NewApiName)}; REVOKE azure_pg_admin FROM {D(NewApiName)};", "", m57: true, async () =>
+        {
+            var (exit, output) = await RunCheckAsync(db, $"{OptB()} {Named(ApiName)}");
+            Assert.True(exit == 3, output);
+            Assert.Contains($"is executable by {D(NewApiName)} via SET ROLE membership {D(NewApiName)} -> arggon_app", output);
+            Assert.DoesNotContain($"accepted app member {D(NewApiName)}", output);
+        });
+    }
+
     [Fact]
     public async Task OptionB_WrongName_AnotherAzurePgAdminMember_Fails_EvenWhenNamed()
     {

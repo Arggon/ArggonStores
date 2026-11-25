@@ -701,7 +701,7 @@ BEGIN
     FOREACH v_optb_line IN ARRAY v_optb_lines LOOP
         RAISE NOTICE 'strict DEFINER EXECUTE: % (expires c_dayc_expiry %)', v_optb_line, v_expiry;
     END LOOP;
-    IF v_api <> '' AND v_api <> c_optb_api_login THEN
+    IF v_expiry IS NOT NULL AND v_today <= v_expiry AND v_api <> '' AND v_api <> c_optb_api_login THEN
         v_exec_problems := v_exec_problems || format('-v api_login=%I differs from c_optb_api_login=%I (option B L1 is hard-coded; change both in a Security-gated commit)', v_api, c_optb_api_login);
     END IF;
     IF v_db_scripts <> '' AND v_db_scripts <> c_optb_db_scripts_login THEN

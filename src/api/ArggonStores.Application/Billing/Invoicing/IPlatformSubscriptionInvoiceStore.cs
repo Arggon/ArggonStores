@@ -67,4 +67,10 @@ public sealed record PlatformInvoiceAuthorization(
     string? QrJson,
     string? QrUrl,
     string? ArcaResultCode,
-    string? Observations);
+    string? Observations,
+
+    string? PdfBlobUri = null,
+
+    string? ArcaRequestXml = null,
+
+    string? ArcaResponseXml = null);

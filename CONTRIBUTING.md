@@ -80,7 +80,9 @@ aspire start
 ```
 
 This starts the PostgreSQL and pgAdmin containers, the API on port 5000, and
-the Blazor frontend on port 8080. On first startup the API runs EF Core
+the Blazor frontend on port 8080 (override the POS dev port with
+`Parameters__pos_http_port=<port>`, e.g. `8090`, when another local stack already
+owns 8080 — see the dev POS port note in `AGENTS.md`). On first startup the API runs EF Core
 migrations and seeds demo data (login `admin` / `admin123`). The Aspire
 dashboard provides logs, traces, and resource state.
 

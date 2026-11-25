@@ -58,6 +58,36 @@ public class PlatformInvoicingArchitectureTests
     }
 
     [Fact]
+    public void Program_WiresInMemoryPdfBlobStore_NotAzureAdapter()
+    {
+
+
+        var program = Path.Combine(RepoRoot, "src", "api", "ArggonStores.Api", "Program.cs");
+        Assert.True(File.Exists(program), $"Missing {program}");
+        var text = File.ReadAllText(program);
+        Assert.Contains("InMemoryPlatformInvoicePdfBlobStore", text, StringComparison.Ordinal);
+        Assert.Contains("StubPlatformInvoicePdfRenderer", text, StringComparison.Ordinal);
+        Assert.Contains("IsDevelopment()", text, StringComparison.Ordinal);
+        Assert.Contains("IsEnvironment(\"Testing\")", text, StringComparison.Ordinal);
+
+        var gatedIdx = text.IndexOf(
+            "if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment(\"Testing\"))",
+            StringComparison.Ordinal);
+        Assert.True(gatedIdx >= 0, "Dev/Testing gate for PDF DI is missing");
+        var memIdx = text.IndexOf("InMemoryPlatformInvoicePdfBlobStore", gatedIdx, StringComparison.Ordinal);
+        Assert.True(memIdx > gatedIdx, "InMemory blob store must be registered inside the Dev/Testing gate");
+        Assert.DoesNotContain("AzurePlatformInvoicePdf", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("BlobServiceClient", text, StringComparison.Ordinal);
+
+        var infraDir = Path.Combine(
+            RepoRoot, "src", "api", "ArggonStores.Infrastructure", "Billing", "Invoicing");
+        var infraFiles = Directory.EnumerateFiles(infraDir, "*.cs").Select(Path.GetFileName).ToHashSet();
+        Assert.Contains("InMemoryPlatformInvoicePdfBlobStore.cs", infraFiles);
+        Assert.Contains("StubPlatformInvoicePdfRenderer.cs", infraFiles);
+        Assert.DoesNotContain("AzurePlatformInvoicePdfBlobStore.cs", infraFiles);
+    }
+
+    [Fact]
     public void SandboxFakes_Exist_ForHomologacionMatrix()
     {
         var sandbox = Path.Combine(RepoRoot, "tests", "ArggonStores.Api.Tests", "Billing", "Sandbox");
@@ -65,5 +95,6 @@ public class PlatformInvoicingArchitectureTests
         Assert.True(File.Exists(Path.Combine(sandbox, "FakePlatformFiscalIssuerResolver.cs")));
         Assert.True(File.Exists(Path.Combine(sandbox, "FakePlatformSubscriptionInvoiceOutbox.cs")));
         Assert.True(File.Exists(Path.Combine(sandbox, "FakePlatformInvoicePdfRenderer.cs")));
+        Assert.True(File.Exists(Path.Combine(sandbox, "FakePlatformInvoicePdfBlobStore.cs")));
     }
 }

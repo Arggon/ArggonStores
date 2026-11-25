@@ -280,6 +280,12 @@ pending_re='^[[:space:]]*['\''"]?EXPECTED_(PENDING|LAST_APPLIED)['\''"]?[[:space
 ! grep -qE "$pending_re" <<<"$blk"   && ok "releasePrechecks job maps no EXPECTED_PENDING / EXPECTED_LAST_APPLIED"   || ko "releasePrechecks job must not map EXPECTED_PENDING or EXPECTED_LAST_APPLIED"
 _p36_insert="$(grep -n "EXPECTED_API_LOGIN:" <<<"$blk" | head -1 | cut -d: -f1)"
 [ -n "$_p36_insert" ] && ok "P3-6 plant anchor is the releasePrechecks EXPECTED_API_LOGIN pin" || ko "P3-6 plant anchor missing EXPECTED_API_LOGIN in releasePrechecks"
+grep -qF "EXPECTED_APP_MEMBER_EXECUTE: 'api_db_identity-zte5gyclyjcfe'" <<<"$blk" \
+  && ok "releasePrechecks maps EXPECTED_APP_MEMBER_EXECUTE to the new API identity" \
+  || ko "releasePrechecks EXPECTED_APP_MEMBER_EXECUTE pin missing"
+grep -qF "EXPECTED_API_LOGIN: 'api_identity-zte5gyclyjcfe'" <<<"$blk" \
+  && ok "releasePrechecks keeps the legacy EXPECTED_API_LOGIN pin" \
+  || ko "releasePrechecks legacy EXPECTED_API_LOGIN pin changed"
 _p36_check() {
   local label="$1" line="$2" planted
   planted="$(awk -v n="$_p36_insert" -v pl="$line" 'NR==n{print; print pl; next}1' <<<"$blk")"

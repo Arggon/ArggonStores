@@ -43,6 +43,41 @@ def config_for(path):
         return None
     key = BY_EXT.get(ext)
     return HELPERS[key] if key else None
+def heredoc_marker(text):
+    quote = None
+    i = 0
+    while i < len(text) - 1:
+        c = text[i]
+        if c == "\\" and quote:
+            i += 2
+            continue
+        if quote:
+            if c == quote:
+                quote = None
+            i += 1
+            continue
+        if c in ("'", '"'):
+            quote = c
+            i += 1
+            continue
+        if text.startswith("<<<", i):
+            i += 3
+            continue
+        if text.startswith("<<", i):
+            j = i + 2
+            if j < len(text) and text[j] == "-":
+                j += 1
+            while j < len(text) and text[j] in " \t":
+                j += 1
+            if j < len(text) and text[j] in ("'", '"'):
+                j += 1
+            match = re.match(r"[A-Za-z_][A-Za-z0-9_]*", text[j:])
+            if match:
+                return match.group(0)
+            i = j
+            continue
+        i += 1
+    return None
 def strip_shell(text):
     out = []
     removed = 0
@@ -86,10 +121,9 @@ def strip_shell(text):
             i += 1
         head = "".join(res)
         if not comment:
-            for m in re.finditer(r"<<-?\s*(?:['\"]?)([A-Za-z_][A-Za-z0-9_]*)", head):
-                if not head.startswith("<<<", m.start()):
-                    heredoc = m.group(1)
-                    break
+            marker = heredoc_marker(head)
+            if marker:
+                heredoc = marker
         kept = head.rstrip(" \t") + eol if comment else head + eol
         removed += len(body) - len(kept.rstrip("\r\n"))
         out.append(kept)
@@ -277,25 +311,41 @@ def strip_text(text, cfg):
             pending_heredoc = None
         i += 1
     return "".join(out), removed
-def main():
-    raw = subprocess.check_output(["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"])
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    base = None
+    if args:
+        if len(args) != 2 or args[0] != "--diff":
+            print("usage: no-comments.py [--diff <ref>]", file=sys.stderr)
+            return 2
+        base = args[1]
+    if base is None:
+        raw = subprocess.check_output(["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"])
+        prefix = "pre-commit"
+        def read_blob(path):
+            return subprocess.check_output(["git", "show", ":" + path])
+    else:
+        raw = subprocess.check_output(["git", "diff", "--name-only", "--diff-filter=ACMR", "-z", f"{base}..HEAD"])
+        prefix = "no-comments"
+        def read_blob(path):
+            return subprocess.check_output(["git", "show", f"HEAD:{path}"])
     paths = [p for p in raw.decode("utf-8", "replace").split("\0") if p]
     bad = []
     for path in paths:
         cfg = config_for(path)
         if cfg is None:
             continue
-        blob = subprocess.check_output(["git", "show", ":" + path])
-        text = blob.decode("utf-8", "replace")
+        text = read_blob(path).decode("utf-8", "replace")
         _, removed = strip_text(text, cfg)
         if removed:
             bad.append(path)
     if bad:
-        print("pre-commit: comments are forbidden in code; found in:", file=sys.stderr)
+        print(f"{prefix}: comments are forbidden in source code; found in:", file=sys.stderr)
         for path in bad[:20]:
             print("  " + path, file=sys.stderr)
         if len(bad) > 20:
             print(f"  ... and {len(bad) - 20} more", file=sys.stderr)
+        print("Delete each comment. If it carries a constraint, encode it as a type, a check, or a test instead of prose.", file=sys.stderr)
         return 1
     return 0
 if __name__ == "__main__":

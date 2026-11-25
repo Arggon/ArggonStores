@@ -1,13 +1,20 @@
 using ArggonStores.Application.Billing.Invoicing;
 using ArggonStores.Application.Billing.Receptor;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Fiscal;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Infrastructure.Billing.Invoicing;
+
+
+
+
 
 public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvoiceStore
 {
@@ -18,19 +25,22 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
     private readonly IReceptorConditionCatalog _conditions;
     private readonly IOptionsMonitor<BillingReceptorOptions> _receptorOptions;
     private readonly TimeProvider _timeProvider;
+    private readonly ILogger<PlatformSubscriptionInvoiceStore> _logger;
 
     public PlatformSubscriptionInvoiceStore(
         PosDbContext db,
         IReceptorProfileRepository receptors,
         IReceptorConditionCatalog conditions,
         IOptionsMonitor<BillingReceptorOptions> receptorOptions,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ILogger<PlatformSubscriptionInvoiceStore>? logger = null)
     {
         _db = db;
         _receptors = receptors;
         _conditions = conditions;
         _receptorOptions = receptorOptions;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _logger = logger ?? NullLogger<PlatformSubscriptionInvoiceStore>.Instance;
     }
 
     public Task<PlatformSubscriptionInvoice?> FindByHookIdAsync(
@@ -57,6 +67,9 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
             .Where(s => s.Id == storeSubscriptionId && s.StoreId == storeId)
             .Select(s => new { s.CurrentPeriodStart, s.CurrentPeriodEnd })
             .FirstOrDefaultAsync(cancellationToken);
+
+
+
 
         var profile = await _receptors.GetAsync(storeId, cancellationToken);
         var conditions = await _conditions.GetAsync(cancellationToken);
@@ -94,6 +107,15 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
     {
         ArgumentNullException.ThrowIfNull(authorization);
 
+
+
+        var arcaRequestXml = ArcaAuthorizeXmlArchive.SanitizeOrNullForStore(
+            authorization.ArcaRequestXml, _logger, "ArcaRequestXml", invoiceId);
+        var arcaResponseXml = ArcaAuthorizeXmlArchive.SanitizeOrNullForStore(
+            authorization.ArcaResponseXml, _logger, "ArcaResponseXml", invoiceId);
+
+
+
         await _db.Database.ExecuteSqlInterpolatedAsync(
             $"""
             SELECT public.platform_subscription_invoice_mark_authorized(
@@ -103,9 +125,9 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
                 {authorization.CbteFch},
                 {authorization.QrJson},
                 {authorization.QrUrl},
-                {(string?)null},
-                {(string?)null},
-                {(string?)null},
+                {authorization.PdfBlobUri},
+                {arcaRequestXml},
+                {arcaResponseXml},
                 {authorization.ArcaResultCode},
                 {Truncate(authorization.Observations)})
             """,
@@ -120,6 +142,8 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(attempt);
+
+
 
         return _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
@@ -159,6 +183,7 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
         PlatformSubscriptionInvoiceAttempt attempt,
         CancellationToken cancellationToken)
     {
+
         await _db.Database.ExecuteSqlInterpolatedAsync(
             $"""
             INSERT INTO "PlatformSubscriptionInvoiceAttempts"
@@ -182,6 +207,9 @@ public sealed class PlatformSubscriptionInvoiceStore : IPlatformSubscriptionInvo
         int cbteTipo,
         CancellationToken cancellationToken = default)
     {
+
+
+
         var authorized = (int)PlatformSubscriptionInvoiceStatus.Authorized;
         var dates = await _db.Database
             .SqlQuery<DateOnly>(

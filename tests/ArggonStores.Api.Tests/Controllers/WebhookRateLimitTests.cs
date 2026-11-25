@@ -109,6 +109,33 @@ public class WebhookRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Web
         Assert.Equal(HttpStatusCode.TooManyRequests, sameIpResponse.StatusCode);
     }
 
+    [Fact]
+    public async Task Webhook_UnauthenticatedRequests_AreRateLimited()
+    {
+        for (var i = 0; i < PermitLimit; i++)
+        {
+            var response = await SendUnsignedWebhookAsync("203.0.113.54", paymentId: $"9006-{i}");
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        }
+
+        var limited = await SendUnsignedWebhookAsync("203.0.113.54", paymentId: "9006-over");
+        await RateLimitAssertions.AssertTooManyRequestsAsync(limited, assertErrorField: true);
+    }
+
+    private Task<HttpResponseMessage> SendUnsignedWebhookAsync(string clientIp, string paymentId)
+    {
+        var body = $"{{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{{\"id\":\"{paymentId}\"}}}}";
+        var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"/api/webhooks/mercadopago?data.id={paymentId}&cliente={StoreId}")
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json")
+        };
+        request.Headers.Add("X-Forwarded-For", clientIp);
+
+        return _client.SendAsync(request);
+    }
+
     private async Task<HttpResponseMessage> SendSignedWebhookAsync(string clientIp, string paymentId)
     {
         var body = $"{{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{{\"id\":\"{paymentId}\"}}}}";

@@ -189,6 +189,42 @@ internal static class MerchantAgreementDocumentSeed
         }
     }
 
+    private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] DpaDraft5 =
+    [
+        (new Guid("cf2aecd2-0073-4985-8b8b-cac98c757f88"), 2, "es-AR", "2026-11-24-draft-5", "e066581b59a981982e77c5fd5b217f1d27d5c310317227335dd7819a1112ec49", "es-AR_dpa_2026-11-24-draft-5.md"),
+        (new Guid("f884776b-ccd5-41eb-997b-341ae51702d9"), 2, "en", "2026-11-24-draft-5", "69852cb3bdede4288b04f2bee57c9b406c0b13ff803d0f5bf1475a7dd72cbb61", "en_dpa_2026-11-24-draft-5.md"),
+    ];
+
+    private static readonly DateTime PublishedAtUtcDpaDraft5 = new(2026, 11, 24, 15, 0, 0, DateTimeKind.Utc);
+
+    public static void InsertDpaDraft5(MigrationBuilder migrationBuilder)
+    {
+        var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
+        foreach (var row in DpaDraft5)
+        {
+            var resourceName = asm.GetManifestResourceNames()
+                .Single(n => n.EndsWith(row.File, StringComparison.Ordinal));
+            using var stream = asm.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {row.File}");
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var actual = MerchantAgreementDocument.ComputeSha256Hex(bytes);
+            if (!string.Equals(actual, row.Sha256, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
+            }
+
+            var body = Encoding.UTF8.GetString(bytes);
+
+            migrationBuilder.InsertData(
+                table: "MerchantAgreementDocuments",
+                columns: ["Id", "DocumentType", "Version", "Locale", "Sha256", "BodyText", "PublishedAtUtc"],
+                values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtcDpaDraft5]);
+        }
+    }
+
     private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] TermsDraft4 =
     [
         (new Guid("8afa2c92-6a74-49e2-8476-2aa0585459dc"), 1, "es-AR", "2026-11-14-draft-4", "e0bb7a2bfc555e1fec19cedd877273a390e1877cbd8b84de78eb2b02cd05e36a", "es-AR_terms_2026-11-14-draft-4.md"),
