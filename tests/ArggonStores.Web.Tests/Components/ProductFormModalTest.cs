@@ -91,6 +91,21 @@ public class ProductFormModalTest : BunitContext
     }
 
     [Fact]
+    public void Shown_IconOnlyControls_HaveSpanishAccessibleNames()
+    {
+        var product = MakeProduct(images: ProductImageTestFixtures.MakeImages(2));
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Edit)
+            .Add(c => c.EditingProduct, product));
+
+        var close = Cut.Find("button[aria-label='Cerrar']");
+        Assert.Equal("close", close.QuerySelector("span.material-symbols-outlined")?.TextContent.Trim());
+        Assert.Equal("Quitar imagen 1", Cut.Find("[data-testid='pfm-image-remove-0']").GetAttribute("aria-label"));
+        Assert.Equal("Quitar imagen 2", Cut.Find("[data-testid='pfm-image-remove-1']").GetAttribute("aria-label"));
+    }
+
+    [Fact]
     public void Escape_ClosesDialog()
     {
         var closed = false;

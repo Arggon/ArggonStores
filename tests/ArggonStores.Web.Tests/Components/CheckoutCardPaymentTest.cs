@@ -55,6 +55,15 @@ public class CheckoutCardPaymentTest : BunitContext
     }
 
     [Fact]
+    public void Shown_IconOnlyCloseButton_HasSpanishAccessibleName()
+    {
+        var cut = RenderCut();
+
+        var close = cut.Find("button[aria-label='Cerrar']");
+        Assert.Equal("close", close.QuerySelector("span.material-symbols-outlined")?.TextContent.Trim());
+    }
+
+    [Fact]
     public async Task SuccessfulPayment_InvokesOnSuccess_AndResolvesSubmitTrue()
     {
         var sale = new SaleResponse { Id = Guid.NewGuid(), ReceiptNumber = "0001-000124" };

@@ -36,6 +36,23 @@ public class CartTest : BunitContext
     }
 
     [Fact]
+    public void CartWithItems_QuantityInputs_HaveAccessibleNames()
+    {
+        var item = MakePosItem(name: "Manzanas");
+        var cartState = new Mock<ICartState>();
+        cartState.SetupGet(x => x.Items).Returns(new List<CartItem> { item }.AsReadOnly());
+        cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
+
+        var inputs = cut.FindAll("input[type='number']");
+        Assert.Equal(2, inputs.Count);
+        Assert.All(inputs, input => Assert.Equal($"Cantidad de {item.ProductName}", input.GetAttribute("aria-label")));
+    }
+
+    [Fact]
     public void UnitItem_ShowsCorrectSummary()
     {
         var items = new List<CartItem> { MakePosItem(price: 10m, qty: 3) }.AsReadOnly();

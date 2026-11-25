@@ -17,7 +17,7 @@
                     <h2 id="@titleId" class="text-xl font-bold text-on-surface font-headline">Catálogo global de productos</h2>
                     <p class="text-sm text-on-surface-variant mt-0.5">Seleccioná productos para agregar a tu inventario</p>
                 </div>
-                <button type="button" @onclick="OnClose" class="p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors">
+                <button type="button" @onclick="OnClose" aria-label="Cerrar" class="p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors">
                     <span class="material-symbols-outlined text-[20px]">close</span>
                 </button>
             </div>
@@ -26,6 +26,7 @@
                 <div class="relative">
                     <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant">search</span>
                     <input type="text"
+                           aria-label="Buscar por nombre o código de barras"
                            placeholder="Buscar por nombre o código de barras..."
                            @bind="searchTerm"
                            @bind:event="oninput"
