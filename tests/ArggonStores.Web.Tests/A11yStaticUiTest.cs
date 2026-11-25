@@ -48,7 +48,7 @@ public class A11yStaticUiTest
 
         Assert.Contains("role=\"alert\"", errorUi);
         Assert.DoesNotContain("An unhandled error has occurred", html, StringComparison.Ordinal);
-        Assert.Contains("Ocurrió un error inesperado.", html, StringComparison.Ordinal);
+        Assert.Contains("No se pudo cargar la aplicación.", html, StringComparison.Ordinal);
         Assert.Contains("<a href=\".\"", html, StringComparison.Ordinal);
         Assert.Contains(">Recargar</a>", html, StringComparison.Ordinal);
     }
