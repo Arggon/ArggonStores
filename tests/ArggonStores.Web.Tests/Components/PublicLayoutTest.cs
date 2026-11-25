@@ -60,7 +60,11 @@ public class PublicLayoutTest : BunitContext
 
         var skip = cut.Find("[data-testid='skip-to-main']");
         Assert.Equal("skip-to-main", cut.FindAll("a[href], button, input, select, textarea, [tabindex]")[0].GetAttribute("data-testid"));
-        Assert.Equal("#main", skip.GetAttribute("href"));
+        var href = skip.GetAttribute("href");
+        Assert.NotNull(href);
+        Assert.StartsWith("/", href);
+        Assert.EndsWith("#main", href);
+        Assert.NotEqual("#main", href);
         Assert.Equal("Saltar al contenido principal", skip.TextContent.Trim());
         Assert.Contains("skip-link", skip.ClassList);
         Assert.Contains("visually-hidden", skip.ClassList);
