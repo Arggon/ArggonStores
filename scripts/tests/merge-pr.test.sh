@@ -37,6 +37,10 @@ set -uo pipefail
 
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 GATE="$ROOT/scripts/merge-pr.sh"
+HEAD_WEB='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+HEAD_STALE='3333333333333333333333333333333333333333'
+TREE_OK='1111111111111111111111111111111111111111'
+TREE_STALE='2222222222222222222222222222222222222222'
 
 if [ ! -x "$GATE" ]; then
   echo "merge-pr.test.sh: $GATE is missing or not executable" >&2
@@ -75,6 +79,10 @@ case "$1 $2" in
     printf '%s\n' "$*" >>"$MERGE_LOG"
     exit 0
     ;;
+  api\ *)
+    cat "$CASE_DIR/tree.json"
+    exit 0
+    ;;
 esac
 echo "fake gh: unhandled: $*" >&2
 exit 1
@@ -93,6 +101,16 @@ mk_case() {
   printf '%s' "$stdout" >"$CASE_DIR/checks.stdout"
   printf '%s\n' "$rc" >"$CASE_DIR/checks.exit"
   printf '%s' "$stderr" >"$CASE_DIR/checks.stderr"
+  printf '{"tree":{"sha":"%s"}}\n' "$TREE_OK" >"$CASE_DIR/tree.json"
+}
+
+mk_local_manifest() {
+  local name="$1" head="$2" tree="$3" result="${4:-pass}"
+  local dir="$TMPROOT/cases/$name/repo/artifacts/local-ci/$head"
+  mkdir -p "$dir"
+  printf '{"schemaVersion":1,"head":"%s","tree":"%s","branch":"dev","result":"%s","steps":[{"name":"build","status":"pass","durationSec":42}],"toolVersions":{"dotnet":"10.0.100"},"e2e":"skipped","createdAt":"2026-11-25T20:00:00Z"}\n' \
+    "$head" "$tree" "$result" >"$dir/manifest.json"
+  printf 'artifacts/local-ci/%s/manifest.json' "$head"
 }
 
 run() {
@@ -100,11 +118,15 @@ run() {
   shift 2
   TOTAL=$((TOTAL + 1))
 
+  local gate_link="$TMPROOT/cases/$name/repo/scripts/merge-pr.sh"
+  mkdir -p "$(dirname "$gate_link")"
+  ln -sf "$GATE" "$gate_link"
+
   local merge_log="$TMPROOT/merge.log"
   : >"$merge_log"
   local out rc merged="no" problems=""
   out="$(CASE_DIR="$TMPROOT/cases/$name" MERGE_LOG="$merge_log" \
-    PATH="$SHIM_DIR:$PATH" "$GATE" "$@" 900 2>&1)"
+    PATH="$SHIM_DIR:$PATH" "$gate_link" "$@" 900 2>&1)"
   rc=$?
   [ -s "$merge_log" ] && merged="$(cat "$merge_log")"
 
@@ -200,6 +222,46 @@ run red-harness-on-script 2 --check-only
 run pending-harness-on-script 2 --check-only
 run green-script-change 0 --check-only
 run script-unchanged-no-harness 0 --check-only
+
+
+mk_case local-match "$(pr_open_web)" "$PASS_ALL" 0 ""
+local_match_path="$(mk_local_manifest local-match "$HEAD_WEB" "$TREE_OK")"
+run local-match 0 --check-only --check-local "$local_match_path"
+run local-match 0 --check-local "$local_match_path"
+
+mk_case local-stale-head "$(pr_open_web)" "$PASS_ALL" 0 ""
+local_stale_head_path="$(mk_local_manifest local-stale-head "$HEAD_STALE" "$TREE_OK")"
+run local-stale-head 2 --check-only --check-local "$local_stale_head_path"
+
+mk_case local-stale-tree "$(pr_open_web)" "$PASS_ALL" 0 ""
+local_stale_tree_path="$(mk_local_manifest local-stale-tree "$HEAD_WEB" "$TREE_STALE")"
+printf '{"tree":{"sha":"%s"}}\n' "$TREE_OK" >"$TMPROOT/cases/local-stale-tree/tree.json"
+run local-stale-tree 2 --check-only --check-local "$local_stale_tree_path"
+
+mk_case local-red "$(pr_open_web)" "$PASS_ALL" 0 ""
+local_red_path="$(mk_local_manifest local-red "$HEAD_WEB" "$TREE_OK" fail)"
+run local-red 2 --check-only --check-local "$local_red_path"
+
+mk_case local-failed-step "$(pr_open_web)" "$PASS_ALL" 0 ""
+local_failed_step_path="$(mk_local_manifest local-failed-step "$HEAD_WEB" "$TREE_OK")"
+local_failed_step_file="$TMPROOT/cases/local-failed-step/repo/$local_failed_step_path"
+jq '.steps[0].status = "fail"' "$local_failed_step_file" >"$local_failed_step_file.new"
+mv "$local_failed_step_file.new" "$local_failed_step_file"
+run local-failed-step 2 --check-only --check-local "$local_failed_step_path"
+
+mk_case local-missing "$(pr_open_web)" "$PASS_ALL" 0 ""
+run local-missing 2 --check-only --check-local "artifacts/local-ci/$HEAD_WEB/manifest.json"
+
+mk_case local-malformed "$(pr_open_web)" "$PASS_ALL" 0 ""
+local_malformed_path="$(mk_local_manifest local-malformed "$HEAD_WEB" "$TREE_OK")"
+printf 'not json at all\n' >"$TMPROOT/cases/local-malformed/repo/$local_malformed_path"
+run local-malformed 3 --check-only --check-local "$local_malformed_path"
+
+mk_case local-outside "$(pr_open_web)" "$PASS_ALL" 0 ""
+mkdir -p "$TMPROOT/outside"
+printf '{"schemaVersion":1,"head":"%s","tree":"%s","result":"pass"}\n' "$HEAD_WEB" "$TREE_OK" >"$TMPROOT/outside/manifest.json"
+run local-outside 3 --check-only --check-local "$TMPROOT/outside/manifest.json"
+run local-outside 3 --check-only --check-local "../../../outside/manifest.json"
 
 
 mk_case read-500-tracker "$(pr_open_tracker)" "" 1 "HTTP 500: Internal Server Error (https://api.github.com/graphql)"
