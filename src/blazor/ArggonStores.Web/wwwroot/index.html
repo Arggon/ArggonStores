@@ -36,7 +36,7 @@
 
 <body>
     <div id="app">
-        <div id="loading-screen" class="flex items-center justify-center h-screen bg-surface">
+        <div id="loading-screen" role="status" aria-live="polite" class="flex items-center justify-center h-screen bg-surface">
             <div class="animate-fade-in text-center">
                 <svg class="w-16 h-16 mx-auto mb-4 text-primary animate-pulse" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M10 80C8 34 56 2 112 26C60 8 16 40 18 80ZM108 24L116 18L112 30Z" fill="currentColor"/>
@@ -49,9 +49,9 @@
         </div>
     </div>
 
-<div id="blazor-error-ui" class="hidden fixed bottom-0 left-0 right-0 bg-error text-white p-4 z-50">
-        An unhandled error has occurred.
-        <a href="." class="underline ml-2">Reload</a>
+<div id="blazor-error-ui" role="alert" class="hidden fixed bottom-0 left-0 right-0 bg-error text-white p-4 z-50">
+        No se pudo cargar la aplicación.
+        <a href="." class="underline ml-2">Recargar</a>
     </div>
     <script src="_framework/blazor.webassembly.js"></script>
     <script src="js/scrollHeader.js"></script>

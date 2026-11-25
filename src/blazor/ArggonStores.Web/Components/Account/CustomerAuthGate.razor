@@ -43,7 +43,7 @@ else
 
             @if (!string.IsNullOrEmpty(error))
             {
-                <p data-testid="account-login-error" class="rounded-xl bg-error/10 px-3 py-2 text-sm text-error">@error</p>
+                <p data-testid="account-login-error" role="alert" class="rounded-xl bg-error/10 px-3 py-2 text-sm text-error">@error</p>
             }
 
             <button type="button" data-testid="account-login-submit" @onclick="SignInAsync" disabled="@isSigningIn"

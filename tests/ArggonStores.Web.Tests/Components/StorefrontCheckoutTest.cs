@@ -133,12 +133,16 @@ public class StorefrontCheckoutTest : BunitContext
     public void MissingCustomerNameOrEmail_ShowsInlineError()
     {
         var cut = RenderCheckout();
+        Assert.Empty(cut.FindAll("[data-testid='checkout-error']"));
 
         cut.Find("[data-testid='checkout-confirm']").Click();
 
         cut.WaitForAssertion(() => Assert.Contains(
             "El nombre y email del cliente son requeridos.",
             cut.Find("[data-testid='checkout-form']").TextContent));
+        var error = cut.Find("[data-testid='checkout-error']");
+        Assert.Equal("alert", error.GetAttribute("role"));
+        Assert.Contains("El nombre y email del cliente son requeridos.", error.TextContent);
     }
 
     [Fact]
