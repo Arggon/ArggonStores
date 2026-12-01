@@ -14,7 +14,7 @@
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.3",
     "autoprefixer": "^10.5.0",
-    "postcss": "^8.5.25",
+    "postcss": "^8.5.34",
     "tailwindcss": "^4.2.4"
   },
   "dependencies": {
