@@ -1,1 +1,11 @@
 blank_issues_enabled: true
+contact_links:
+  - name: GitHub Discussions (Self-Hosting, Q&A & Ideas)
+    url: https://github.com/Arggon/ArggonStores/discussions
+    about: Ask questions about self-hosting, federation, POS setup, or propose ideas.
+  - name: Security Vulnerability Report (Private)
+    url: https://github.com/Arggon/ArggonStores/security/advisories/new
+    about: Report a security issue privately via GitHub Security Advisories.
+  - name: Commercial Licensing, White-Label & Distributors
+    url: https://github.com/Arggon/ArggonStores/blob/master/COMMERCIAL-LICENSE.md
+    about: Inquiries about commercial licensing (outside AGPL-3.0), white-label deployments, or distributor partnerships.
