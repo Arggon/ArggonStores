@@ -96,7 +96,12 @@
             @foreach (var store in stores.Take(5))
             {
                 var isFirst = stores.IndexOf(store) == 0;
-                <a href="/marketplace/stores/@store.Subdomain"
+                var storeHref = store.IsFederated && !string.IsNullOrWhiteSpace(store.ExternalStorefrontUrl)
+                    ? store.ExternalStorefrontUrl
+                    : $"/marketplace/stores/{store.Subdomain}";
+                <a href="@storeHref"
+                   target="@(store.IsFederated ? "_blank" : null)"
+                   rel="@(store.IsFederated ? "noopener" : null)"
                    class="group bg-surface-container-lowest rounded-3xl @(isFirst ? "p-10 md:p-12 lg:row-span-2" : "p-8") shadow-card hover:shadow-card-hover hover:-translate-y-1 card-spring flex flex-col">
                     <div class="@(isFirst ? "w-18 h-18" : "w-14 h-14") rounded-full bg-primary/6 flex items-center justify-center mb-5">
                         <span class="material-symbols-outlined @(isFirst ? "text-3xl" : "text-2xl") text-primary">store</span>
@@ -178,7 +183,7 @@
         </p>
         <a href="/marketplace/start-selling"
            class="inline-flex items-center gap-2.5 px-8 py-4 rounded-full bg-gradient-to-br from-primary to-primary-container text-on-dark font-bold text-lg transition-all duration-300 hover:-translate-y-1 hover:scale-[1.03] hover:shadow-xl">
-            Crear mi tienda: 3 meses gratis
+            Crear mi tienda sin costo
             <span class="material-symbols-outlined text-xl">arrow_forward</span>
         </a>
     </div>

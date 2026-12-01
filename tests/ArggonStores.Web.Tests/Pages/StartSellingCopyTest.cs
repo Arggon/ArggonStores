@@ -5,26 +5,16 @@ namespace ArggonStores.Web.Tests.Pages;
 public class StartSellingCopyTest : BunitContext
 {
     [Fact]
-    public void PricingBenefit_DescribesTieredMonthlySubscription()
+    public void PricingBenefit_DescribesFreeOpenSourceModel()
     {
         var cut = Render<StartSelling>();
 
-        Assert.Contains("Suscripción mensual", cut.Markup);
-        Assert.Contains("Planes mensuales en ARS según tu volumen de ventas", cut.Markup);
+        Assert.Contains("Gratis y Open Source", cut.Markup);
+        Assert.Contains("AGPL-3.0", cut.Markup);
         Assert.Contains("Sin comisión por venta", cut.Markup);
         Assert.DoesNotContain("[PRECIO_PLAN]", cut.Markup);
-    }
-
-    [Fact]
-    public void FreeWording_IsTheThreeMonthTrial()
-    {
-        var cut = Render<StartSelling>();
-
-        Assert.Contains("3 meses gratis", cut.Markup);
-        Assert.DoesNotContain("Crear mi tienda Gratis", cut.Markup);
-        var gratis = System.Text.RegularExpressions.Regex.Matches(cut.Markup, "gratis", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count;
-        var trial = System.Text.RegularExpressions.Regex.Matches(cut.Markup, "3 meses gratis", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Count;
-        Assert.Equal(trial, gratis);
+        Assert.DoesNotContain("3 meses gratis", cut.Markup);
+        Assert.DoesNotContain("Suscripción mensual", cut.Markup);
     }
 
     [Fact]

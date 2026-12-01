@@ -59,13 +59,16 @@ public class PlansPageTest : BunitContext
     }
 
     [Fact]
-    public void Hides_TrialPromise_WhenBillingOff()
+    public void Shows_FreeOpenSourceAndCommercialModel_WhenBillingOff()
     {
         SetupCatalog(subscriptionsEnabled: false);
         var cut = Render<Plans>();
         cut.WaitForAssertion(() => Assert.Contains("Crear tienda", cut.Markup));
         Assert.DoesNotContain("Empezar 3 meses gratis", cut.Markup);
-        Assert.Contains("cuando la facturación de suscripción está habilitada", cut.Markup);
+        Assert.Contains("Nube oficial gratis", cut.Markup);
+        Assert.Contains("Self-Hosting federado", cut.Markup);
+        Assert.Contains("Licencia comercial y socios", cut.Markup);
+        Assert.Contains("AGPL-3.0", cut.Markup);
         Assert.DoesNotContain("BOTÓN DE BAJA DE SERVICIO", cut.Markup);
         Assert.DoesNotContain("BOTÓN DE ARREPENTIMIENTO", cut.Markup);
     }
