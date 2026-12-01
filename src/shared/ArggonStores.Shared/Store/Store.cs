@@ -34,6 +34,8 @@ public record StoreSummaryDto
     public string? Address { get; init; }
     public string Subdomain { get; init; } = string.Empty;
     public bool IsActive { get; init; }
+    public bool IsFederated { get; init; }
+    public string? ExternalStorefrontUrl { get; init; }
 }
 
 public record PublicStoreDto
@@ -137,6 +139,8 @@ public record StoreProductResult
     public decimal Stock { get; init; }
     public decimal Price { get; init; }
     public double? Distance { get; init; }
+    public bool IsFederated { get; init; }
+    public string? ExternalStorefrontUrl { get; init; }
 }
 
 public record MerchantAgreementCurrentVersionsDto

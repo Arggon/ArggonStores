@@ -23,6 +23,9 @@ public static class AppRoutes
     public static string MarketplaceStore(string subdomain) =>
         $"{MarketplaceStores}/{subdomain}";
 
+    public static string Storefront(string subdomain) =>
+        $"storefront/{subdomain}";
+
     public const string AccountRegister = "account/register";
 
     public const string AccountProfile = "account/profile";

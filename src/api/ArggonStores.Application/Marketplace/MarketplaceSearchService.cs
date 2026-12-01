@@ -1,4 +1,5 @@
 using ArggonStores.Application.Common;
+using ArggonStores.Application.Federation;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Shared.Products;
@@ -10,13 +11,16 @@ public class MarketplaceSearchService : IMarketplaceSearchService
 {
     private readonly IMarketplaceSearchRepository _searchRepository;
     private readonly ITenantContext _tenantContext;
+    private readonly IFederationDirectoryService? _federationDirectoryService;
 
     public MarketplaceSearchService(
         IMarketplaceSearchRepository searchRepository,
-        ITenantContext tenantContext)
+        ITenantContext tenantContext,
+        IFederationDirectoryService? federationDirectoryService = null)
     {
         _searchRepository = searchRepository;
         _tenantContext = tenantContext;
+        _federationDirectoryService = federationDirectoryService;
     }
 
     public async Task<PaginatedResponse<SearchResult>> SearchProductsAsync(string? query, double? lat, double? lng, int page = 1, int pageSize = 20, CancellationToken cancellationToken = default)
@@ -68,12 +72,23 @@ public class MarketplaceSearchService : IMarketplaceSearchService
             };
         }).ToList();
 
+        var totalCount = result.TotalCount;
+
+        if (_federationDirectoryService is not null)
+        {
+            var federatedResults = await _federationDirectoryService.SearchFederatedProductsAsync(query, lat, lng, cancellationToken);
+            if (federatedResults.Count > 0)
+            {
+                MergeFederatedResults(items, federatedResults, lat, lng, normalizedPageSize, ref totalCount);
+            }
+        }
+
         return new PaginatedResponse<SearchResult>
         {
             Items = items,
             Page = normalizedPage,
             PageSize = normalizedPageSize,
-            TotalCount = result.TotalCount
+            TotalCount = totalCount
         };
     }
 
@@ -95,6 +110,44 @@ public class MarketplaceSearchService : IMarketplaceSearchService
                 Price = sp.Price
             })
             .ToList();
+    }
+
+    private static void MergeFederatedResults(
+        List<SearchResult> items,
+        List<SearchResult> federatedResults,
+        double? lat,
+        double? lng,
+        int pageSize,
+        ref int totalCount)
+    {
+        foreach (var federated in federatedResults)
+        {
+            var matchIndex = items.FindIndex(existing =>
+                (!string.IsNullOrWhiteSpace(existing.Barcode)
+                    && !string.IsNullOrWhiteSpace(federated.Barcode)
+                    && string.Equals(existing.Barcode, federated.Barcode, StringComparison.OrdinalIgnoreCase))
+                || string.Equals(existing.ProductName, federated.ProductName, StringComparison.OrdinalIgnoreCase));
+
+            if (matchIndex >= 0)
+            {
+                var existing = items[matchIndex];
+                var mergedStores = existing.Stores.Concat(federated.Stores).ToList();
+                if (lat.HasValue && lng.HasValue)
+                    mergedStores = mergedStores.OrderBy(s => s.Distance).ToList();
+
+                items[matchIndex] = existing with
+                {
+                    Price = mergedStores.Min(s => s.Price),
+                    Stores = mergedStores
+                };
+            }
+            else
+            {
+                totalCount++;
+                if (items.Count < pageSize)
+                    items.Add(federated);
+            }
+        }
     }
 
     private double CalculateDistance(double lat1, double lng1, double lat2, double lng2)

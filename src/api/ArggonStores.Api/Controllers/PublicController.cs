@@ -1,3 +1,5 @@
+using ArggonStores.Application.Common;
+using ArggonStores.Application.Federation;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Api.Filters;
@@ -23,19 +25,25 @@ public class PublicController : ControllerBase
     private readonly PosSettings _posSettings;
     private readonly ITenantContext _tenantContext;
     private readonly ILogger<PublicController> _logger;
+    private readonly IFederationDirectoryService? _federationDirectoryService;
+    private readonly IDeploymentModePolicy? _deploymentModePolicy;
 
     public PublicController(
         IStoreService storeService,
         IStoreSettingsService storeSettingsService,
         IOptions<PosSettings> posSettings,
         ITenantContext tenantContext,
-        ILogger<PublicController> logger)
+        ILogger<PublicController> logger,
+        IFederationDirectoryService? federationDirectoryService = null,
+        IDeploymentModePolicy? deploymentModePolicy = null)
     {
         _storeService = storeService;
         _storeSettingsService = storeSettingsService;
         _posSettings = posSettings.Value;
         _tenantContext = tenantContext;
         _logger = logger;
+        _federationDirectoryService = federationDirectoryService;
+        _deploymentModePolicy = deploymentModePolicy;
     }
 
     [HttpGet("{subdomain}")]
@@ -67,6 +75,20 @@ public class PublicController : ControllerBase
     public async Task<ActionResult<List<StoreSummaryDto>>> GetAll()
     {
         var stores = await _storeService.GetActiveStoresAsync(HttpContext.RequestAborted);
+
+        var marketplaceEnabled = _deploymentModePolicy?.IsMarketplaceEnabled ?? true;
+        if (marketplaceEnabled && _federationDirectoryService is not null)
+        {
+            var federatedStores = await _federationDirectoryService.GetActiveFederatedStoresAsync(HttpContext.RequestAborted);
+            if (federatedStores.Count > 0)
+            {
+                stores = stores
+                    .Concat(federatedStores)
+                    .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+        }
+
         return Ok(stores);
     }
 }

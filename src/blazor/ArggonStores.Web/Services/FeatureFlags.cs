@@ -13,7 +13,13 @@ public class FeatureFlags : IFeatureFlags
     }
 
     public bool IsMarketplaceEnabled =>
-        _configuration.GetValue<bool?>("Features:Marketplace:Enabled") ?? true;
+        _configuration.GetValue<bool?>("Features:Marketplace:Enabled") ?? !IsSelfHosted;
+
+    public bool IsStorefrontEnabled =>
+        _configuration.GetValue<bool?>("Features:Storefront:Enabled") ?? true;
+
+    public bool IsSelfHosted =>
+        string.Equals(_configuration["Deployment:Mode"], "SelfHosted", StringComparison.OrdinalIgnoreCase);
 
     public bool AreTaxesEnabled =>
         _configuration.GetValue<bool?>("Features:Taxes:Enabled") ?? true;

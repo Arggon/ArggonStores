@@ -546,6 +546,14 @@ builder.Services.AddScoped<IStoreService, StoreService>();
 builder.Services.AddScoped<IStoreProductService, StoreProductService>();
 builder.Services.AddScoped<IStoreInventoryService, StoreInventoryService>();
 builder.Services.AddScoped<IMarketplaceSearchService, MarketplaceSearchService>();
+builder.Services.Configure<ArggonStores.Application.Federation.CloudFederationOptions>(
+    builder.Configuration.GetSection(ArggonStores.Application.Federation.CloudFederationOptions.SectionName));
+builder.Services.AddScoped<ArggonStores.Application.Federation.IFederationDirectoryService, ArggonStores.Application.Federation.FederationDirectoryService>();
+builder.Services.AddScoped<ArggonStores.Application.Federation.ICloudFederationSyncCoordinator, ArggonStores.Application.Federation.CloudFederationSyncCoordinator>();
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddHostedService<ArggonStores.Api.Services.CloudFederationSyncService>();
+}
 builder.Services.AddScoped<IStoreProductPriceService, StoreProductPriceService>();
 builder.Services.AddScoped<ICashShiftService, CashShiftService>();
 builder.Services.AddScoped<IStoreSettingsService, StoreSettingsService>();

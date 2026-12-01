@@ -170,6 +170,28 @@ public class ManagerLayoutTest : BunitContext
     }
 
     [Fact]
+    public void SelfHosted_MarketplaceDisabled_StorefrontEnabled_LinksDirectlyToStorefront()
+    {
+        var flags = new Mock<IFeatureFlags>();
+        flags.SetupGet(x => x.IsMarketplaceEnabled).Returns(false);
+        flags.SetupGet(x => x.IsStorefrontEnabled).Returns(true);
+        flags.SetupGet(x => x.IsSelfHosted).Returns(true);
+
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(flags.Object);
+        Services.AddSingleton(KeyboardMock().Object);
+        Services.AddSingleton(StoreAccessMock().Object);
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.Empty(cut.FindAll("a[href*=\"/marketplace\"]"));
+        var link = Assert.Single(cut.FindAll($"a[href=\"/storefront/{Subdomain}\"]"));
+        Assert.Contains("Ver tienda online", link.TextContent);
+    }
+
+    [Fact]
     public void MarketplaceEnabled_WithoutSubdomain_OmitsVerEcommerceLink()
     {
         Services.AddSingleton(AuthMock().Object);

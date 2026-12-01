@@ -1,3 +1,4 @@
+
 using System;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +17,7 @@ namespace ArggonStores.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.11")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
@@ -618,6 +619,135 @@ namespace ArggonStores.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_EmailSendRecords_Status", "\"Status\" IN ('Succeeded','Failed','Unknown')");
                         });
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.FederatedCatalogItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Barcode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("ExternalProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FederatedStoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("Stock")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("numeric(18,3)");
+
+                    b.Property<string>("UnitType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Barcode")
+                        .HasFilter("\"Barcode\" IS NOT NULL");
+
+                    b.HasIndex("FederatedStoreId", "ExternalProductId")
+                        .IsUnique();
+
+                    b.ToTable("FederatedCatalogItems");
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.FederatedStore", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ApiKeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Hours")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("InstanceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("LastHeartbeatUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("LogoUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("PublicStorefrontUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("RegisteredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StoreName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Subdomain")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstanceId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "LastHeartbeatUtc");
+
+                    b.ToTable("FederatedStores");
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.FiscalArchiveBillingCharge", b =>
@@ -2782,6 +2912,24 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
+                    b.Property<string>("FederationApiKeyEncrypted")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid?>("FederationInstanceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FederationLastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("FederationLastSyncedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FederationPublicStorefrontUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<string>("MercadoPagoAccessTokenEncrypted")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
@@ -3802,6 +3950,17 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.FederatedCatalogItem", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.FederatedStore", "FederatedStore")
+                        .WithMany("CatalogItems")
+                        .HasForeignKey("FederatedStoreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("FederatedStore");
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.FiscalArchiveBillingCharge", b =>
                 {
                     b.HasOne("ArggonStores.Domain.Entities.Store", null)
@@ -4381,6 +4540,11 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Navigation("Items");
 
                     b.Navigation("PaymentTransactions");
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.FederatedStore", b =>
+                {
+                    b.Navigation("CatalogItems");
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.Product", b =>

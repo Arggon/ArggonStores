@@ -1,0 +1,74 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-arggonstores}
+      POSTGRES_USER: ${POSTGRES_USER:-arggonstores}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_strong_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-arggonstores} -d ${POSTGRES_DB:-arggonstores}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    image: ${API_IMAGE:-ghcr.io/arggon/arggonstores-api:latest}
+    build:
+      context: .
+      dockerfile: src/api/ArggonStores.Api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-5000}:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-arggonstores};Username=${POSTGRES_USER:-arggonstores};Password=${POSTGRES_PASSWORD:-changeme_strong_password}
+      Jwt__Secret: ${JWT_SECRET:?Set JWT_SECRET in .env (minimum 32 chars)}
+      Jwt__Issuer: ArggonStores
+      Jwt__Audience: ArggonStores
+      Cors__AllowedOrigins__0: ${PUBLIC_WEB_ORIGIN:-http://localhost:8080}
+      Database__AutoMigrate: "true"
+      Database__SeedData: "${SEED_DEMO_DATA:-false}"
+      DataProtection__FileSystemPath: /var/lib/arggonstores/dataprotection-keys
+      Deployment__Mode: SelfHosted
+      Features__Marketplace__Enabled: "false"
+      Features__Storefront__Enabled: "true"
+      Billing__SubscriptionsEnabled: "false"
+      CloudFederation__Enabled: "true"
+      CloudFederation__Endpoint: ${CLOUD_FEDERATION_ENDPOINT:-https://api.arggonstores.com}
+      CloudFederation__PublicStorefrontUrl: ${PUBLIC_STOREFRONT_URL:-}
+      CloudFederation__SyncIntervalMinutes: ${CLOUD_FEDERATION_SYNC_INTERVAL_MINUTES:-15}
+      PosSettings__StorefrontBaseUrl: ${PUBLIC_WEB_ORIGIN:-http://localhost:8080}
+    volumes:
+      - dataprotection_keys:/var/lib/arggonstores/dataprotection-keys
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health/live || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  web:
+    image: ${WEB_IMAGE:-ghcr.io/arggon/arggonstores-web:latest}
+    build:
+      context: .
+      dockerfile: src/blazor/ArggonStores.Web/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_started
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    environment:
+      API_BASE_URL: ${PUBLIC_API_URL:-http://localhost:5000}
+      DEPLOYMENT_MODE: SelfHosted
+      MARKETPLACE_ENABLED: "false"
+      STOREFRONT_ENABLED: "true"
+
+volumes:
+  postgres_data:
+  dataprotection_keys:

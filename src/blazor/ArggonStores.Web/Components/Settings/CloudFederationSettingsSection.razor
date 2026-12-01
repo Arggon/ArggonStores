@@ -1,0 +1,125 @@
+@using ArggonStores.Shared.Federation
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider Services
+
+@if (_visible)
+{
+    <div class="mt-6" data-testid="cloud-federation-section">
+        <Card Hover="false">
+            <div class="p-4 sm:p-6 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-4">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="material-symbols-outlined text-primary shrink-0">sync</span>
+                        <div class="min-w-0 break-words">
+                            <h2 class="text-base font-semibold text-on-surface">Registro en la nube oficial (arggonstores.com)</h2>
+                            <p class="text-sm text-on-surface-variant">Conectá tu instancia self-hosted para figurar en el marketplace oficial y sincronizar tu catálogo público.</p>
+                        </div>
+                    </div>
+                    @if (_status is not null)
+                    {
+                        <Badge Variant="@(_status.IsRegistered && string.IsNullOrEmpty(_status.LastError) ? "success" : "warning")">
+                            @(_status.IsRegistered && string.IsNullOrEmpty(_status.LastError) ? "Registrada" : "Pendiente")
+                        </Badge>
+                    }
+                </div>
+
+                @if (_loading)
+                {
+                    <div class="flex items-center gap-2 text-sm text-on-surface-variant">
+                        <LoadingSpinner />
+                        <span>Consultando estado de federación…</span>
+                    </div>
+                }
+                else if (_status is not null)
+                {
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                        <div>
+                            <span class="text-on-surface-variant block">Servidor oficial</span>
+                            <span class="font-mono text-on-surface break-all">@_status.CloudEndpoint</span>
+                        </div>
+                        <div>
+                            <span class="text-on-surface-variant block">ID de instancia</span>
+                            <span class="font-mono text-on-surface break-all">@(_status.InstanceId?.ToString() ?? "Sin registrar")</span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col gap-1 max-w-xl">
+                        <label for="federation-storefront-url" class="text-sm text-on-surface-variant">URL pública de tu tienda online (Storefront)</label>
+                        <input id="federation-storefront-url"
+                               type="url"
+                               class="rounded-xl bg-surface-container-low px-4 py-3 text-sm font-body text-on-surface focus:outline-none focus:ring-2 focus:ring-primary"
+                               placeholder="https://tienda.midominio.com/storefront/mi-tienda"
+                               @bind="_publicStorefrontUrl" />
+                    </div>
+
+                    @if (_status.LastSyncedAtUtc is { } syncedAt)
+                    {
+                        <p class="text-xs text-on-surface-variant">Última sincronización: @syncedAt.ToLocalTime().ToString("g")</p>
+                    }
+
+                    @if (!string.IsNullOrWhiteSpace(_status.LastError))
+                    {
+                        <p class="text-sm text-error" role="alert">@_status.LastError</p>
+                    }
+
+                    <div>
+                        <Button Variant="gradient" Size="md" Loading="_syncing" OnClick="SyncNowAsync">
+                            Registrar / Sincronizar ahora
+                        </Button>
+                    </div>
+                }
+            </div>
+        </Card>
+    </div>
+}
+
+@code {
+    private IFederationClient? _client;
+    private FederationStatusDto? _status;
+    private string _publicStorefrontUrl = string.Empty;
+    private bool _visible;
+    private bool _loading;
+    private bool _syncing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var flags = Services.GetService<IFeatureFlags>();
+        _client = Services.GetService<IFederationClient>();
+
+        if (flags is null || !flags.IsSelfHosted || _client is null)
+            return;
+
+        _visible = true;
+        _loading = true;
+        try
+        {
+            _status = await _client.GetStatusAsync();
+            _publicStorefrontUrl = _status?.PublicStorefrontUrl ?? string.Empty;
+        }
+        catch (Exception)
+        {
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SyncNowAsync()
+    {
+        if (_client is null || _syncing)
+            return;
+
+        _syncing = true;
+        try
+        {
+            _status = await _client.TriggerSyncAsync(_publicStorefrontUrl);
+            if (!string.IsNullOrWhiteSpace(_status?.PublicStorefrontUrl))
+                _publicStorefrontUrl = _status.PublicStorefrontUrl;
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+}
