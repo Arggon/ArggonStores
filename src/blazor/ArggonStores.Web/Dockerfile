@@ -21,7 +21,7 @@ COPY --from=css /web/wwwroot/css/app.css src/blazor/ArggonStores.Web/wwwroot/css
 
 RUN dotnet publish src/blazor/ArggonStores.Web/ArggonStores.Web.csproj -c Release -o /app/publish --no-restore
 
-FROM nginx:1.27-alpine AS final
+FROM nginx:1.31-alpine AS final
 COPY src/blazor/ArggonStores.Web/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY src/blazor/ArggonStores.Web/docker/entrypoint.sh /docker-entrypoint.d/40-arggonstores-config.sh
 COPY --from=build /app/publish/wwwroot /usr/share/nginx/html
