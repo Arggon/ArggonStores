@@ -15,6 +15,7 @@ The repository is a single .NET solution, `ArggonStores.slnx`, at the root — i
 - `src/blazor/ArggonStores.Web/` — Blazor WASM frontend (POS + Storefront + Marketplace).
 - `src/shared/ArggonStores.Shared/` — canonical DTOs shared by API and Blazor. Do not duplicate DTOs in frontend `Models/` folders.
 - `tests/` — `ArggonStores.Api.Tests` (xUnit + WebApplicationFactory + Testcontainers PostgreSQL), `ArggonStores.Web.Tests` (bUnit + Moq), and `ArggonStores.E2E.Tests` (Playwright).
+- `scripts/ArggonStores.DbScripts/` — database utility and backfill project included in `ArggonStores.slnx`.
 - `docs/` — user documentation, security notes, runbooks, and public ADRs (`docs/adr/`). `DESIGN.md` holds design tokens.
 
 ## Getting Started
@@ -43,6 +44,12 @@ For Tailwind CSS changes (from `src/blazor/ArggonStores.Web`):
 ```bash
 npm ci
 npm run build:css
+```
+
+The canonical entrypoint for a full local run (reproducing the CI build, format, tests, and harness gates with a verifiable manifest) is:
+
+```bash
+bash scripts/ci/run-local-ci.sh
 ```
 
 Enable the pre-commit hook once per clone:
@@ -76,6 +83,6 @@ Commits follow Conventional Commits in the imperative mood:
 ## Code Style & Rules
 
 - **No comments in source code:** do not add comments (`//`, `/* */`, `#`, `<!-- -->`, `@* *@`) in source files; `.githooks/no-comments.py` enforces this in CI and pre-commit.
-- **Line endings:** CRLF for text files (`.gitattributes` normalizes this), LF for `*.sh` scripts.
+- **Line endings:** `.gitattributes` enforces LF for `*.sh`, root markdown/config files, `.github/`, `.githooks/`, `scripts/db/**`, and legal docs (`docs/*/legal/**`, `Legal/Published/**`), and normalizes other text files to CRLF.
 - **Formatting:** `.editorconfig` enforced by `dotnet format --verify-no-changes`.
 - **Code of Conduct:** all participants must follow [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).

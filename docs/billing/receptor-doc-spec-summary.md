@@ -1,5 +1,7 @@
 # Receptor document fields — SPEC summary (task-974-receptor-doc-required)
 
+> **Status update (ADR-0017, 2026-12-01):** the store-subscription billing this spec describes is **switched off** (`Billing:SubscriptionsEnabled = false`); the official cloud is free for merchants. The receptor profile, the API-served IVA condition options and the fail-closed `RECEIVER_CUIT_MISSING` rule are retained for future B2B distributor/brand invoicing.
+
 **Source:** Product Designer SPEC **rev 4** (2026-11-09), box path `/workspace/arggonstores-ux/task974-receptor-doc/SPEC.md` (plus `SOURCES.md`, `evidence/`). This file is a concise board/repo summary only — the box SPEC is the full source of truth.
 
 **Status:** DRAFT design summary. Pending contador sign-off on fiscal mappings marked below. **Deadline: 2026-12-01** — from that date ARCA WSFEv1 rejects CAE requests without `CondicionIVAReceptorId` (error 10246; WSFEv1 manual v4.8 changelog).

@@ -6,10 +6,10 @@ retired check's bytes and pin stay auditable.
 
 ## `w3t-verify-1036-2026-11-12.{sql,sha256}` — `dayC-w3t-verify` phase, RETIRED 2026-11-13
 
-- Original live path: `scripts/db/dayc/w3t-verify-1036.sql` (repo file sha256
-  `76e2075b31d86507e6d0ebcd25a4a8e77b676f7f69549adaf8004d41aec9656c`, unchanged by the archive
-  moves; the `.sha256` file is kept byte-identical, so its path field still names the pre-archive
-  path — it is a historical record, never checked with `sha256sum -c` from this directory).
+- Original live path: `scripts/db/dayc/w3t-verify-1036.sql` (current archived repo file sha256
+  `b4fe32da1ec8eaa20a762db2b100069c8664e280a24cea79655d85b4ce8e6521`, matching
+  `w3t-verify-1036-2026-11-12.sha256`; its path field still names the pre-archive path — it is a
+  historical record, never checked with `sha256sum -c` from this directory).
 - **Why the date suffix:** a plain `git mv` to `archive/w3t-verify-1036.sql` left an already-checked-out
   CI workspace with the old CRLF bytes (the pre-fix `.gitattributes` smudged `archive/*` to CRLF; an
   attribute-only change does not rewrite an already-checked-out file, and git saw the CRLF copy as

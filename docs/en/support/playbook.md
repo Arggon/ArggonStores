@@ -1,10 +1,10 @@
 # Support playbook (draft)
 
-> English mirror of [`docs/es-AR/soporte/playbook-soporte.md`](../../es-AR/soporte/playbook-soporte.md) (source of truth). Based on `dev` (70353abe). Items marked **TODO** need Gonzalo's confirmation. For day-to-day use, see the [user guide](../user-guide/README.md).
+> English mirror of [`docs/es-AR/soporte/playbook-soporte.md`](../../es-AR/soporte/playbook-soporte.md) (source of truth). Based on `master`. Items marked **TODO** need the platform owner's confirmation. For day-to-day use, see the [user guide](../user-guide/README.md).
 
 This playbook is for whoever answers questions from stores that use ArggonStores. Each case says what to ask, what to check and when to escalate to engineering.
 
-TODO (Gonzalo): support channels, hours, response times and the production domain. Don't invent them; until they're confirmed, don't promise timelines.
+TODO: support channels, hours, response times and the production domain. Don't invent them; until they're confirmed, don't promise timelines.
 
 ## 1. Before you start: what to ask for
 Always ask for:
@@ -70,7 +70,7 @@ No need to escalate unless the message shows with the option off.
 ### 3.5 A card sale was voided and the customer didn't get a refund
 **Cause:** voiding a sale in **Ventas** returns the stock and, for cash, records it in the shift, but it **doesn't refund anything in Mercado Pago**.
 
-**What to do:** the Manager has to refund the payment from their Mercado Pago account. TODO (Gonzalo): confirm the recommended procedure.
+**What to do:** the Manager has to refund the payment from their Mercado Pago account. TODO: confirm the recommended procedure.
 
 ### 3.6 Orders that need attention
 In **Pedidos**, the **Necesita atención** button shows orders with a flag. The app **doesn't move money**: each case is resolved in Mercado Pago, then the Manager taps **Marcar como resuelto**.
@@ -95,6 +95,6 @@ If the steps above don't solve it:
 2. Title: what happens, in one line (for example, "Paid order stays Pendiente de pago").
 3. In the body: store (subdomain), role, screen, exact message, order or receipt number, Mercado Pago payment number, date and time **with the time zone**, and which steps of this playbook you already tried.
 4. **No personal data** or credentials.
-5. The product team triages it, prioritizes it and moves it to the `ArggonManager/` board.
+5. The product team triages it, prioritizes it and schedules it for engineering.
 
 For security problems, don't open a public issue: follow [`SECURITY.md`](../../../SECURITY.md).

@@ -29,7 +29,7 @@ Editá `.env` con tus valores:
 - `JWT_SECRET`: secreto aleatorio de al menos 32 caracteres (`openssl rand -base64 48`).
 - `PUBLIC_WEB_ORIGIN`: origen HTTPS público de tu frontend (ej. `https://tienda.midominio.com`).
 - `PUBLIC_API_URL`: URL HTTPS pública de tu API (ej. `https://api.tienda.midominio.com`).
-- `PUBLIC_STOREFRONT_URL`: URL pública base de tu tienda online (ej. `https://tienda.midominio.com`). La API construye automáticamente `https://tienda.midominio.com/storefront/<subdominio>`.
+- `PUBLIC_STOREFRONT_URL`: URL pública base de tu tienda online (ej. `https://tienda.midominio.com`; la API construye automáticamente `https://tienda.midominio.com/storefront/<subdominio>`). También podés sobrescribir la URL completa del storefront desde `/inventory/store-settings` (por ej. `https://tienda.midominio.com/storefront/mi-tienda`).
 - `CLOUD_FEDERATION_ENDPOINT`: mantener `https://api.arggonstores.com`.
 
 ## 3. Levantar los servicios

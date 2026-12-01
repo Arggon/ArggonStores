@@ -1,9 +1,9 @@
 # Referencia de la API HTTP de ArggonStores
 
-> Estado: primera versión (issue #902). Describe solo lo que hace el código en `dev`. Lo que no verificamos queda como **TODO**.
+> Estado: actualizado a `master`. Describe solo lo que hace el código hoy.
 > Versión en inglés: [docs/en/api-reference/README.md](../../en/api-reference/README.md).
 
-Esta referencia es un **mapa de endpoints** agrupado por controlador: método, ruta, autenticación, rol, alcance de tienda y límite de solicitudes. Las formas de pedido y respuesta, con sus códigos de estado, están en [Formas de DTO y códigos de estado](#formas-de-dto-y-códigos-de-estado). Si tenés el entorno de desarrollo levantado, Swagger UI está disponible solo en Development (`src/api/ArggonStores.Api/Program.cs:597-600`).
+Esta referencia es un **mapa de endpoints** agrupado por controlador: método, ruta, autenticación, rol, alcance de tienda y límite de solicitudes. Las formas de pedido y respuesta, con sus códigos de estado, están en [Formas de DTO y códigos de estado](#formas-de-dto-y-códigos-de-estado). Si tenés el entorno de desarrollo levantado, Swagger UI está disponible solo en Development (`src/api/ArggonStores.Api/Program.cs`).
 
 ## Cómo leer las tablas
 
@@ -33,8 +33,10 @@ Esta referencia es un **mapa de endpoints** agrupado por controlador: método, r
 | GET | /api/account/antiforgery/token | anónimo | Antiforgery | :82-85 |
 | POST | /api/account/refresh | anónimo | SessionRefresh | :110-114 |
 | POST | /api/account/logout | cliente | Login | :138-142 |
-| GET | /api/account/me | cliente | AuthenticatedApi | :152-155 |
-| PUT | /api/account/profile | cliente | AuthenticatedApi | :164-168 |
+| GET | /api/account/me | cliente | AuthenticatedApi | :130 |
+| GET | /api/account/me/export | cliente | AuthenticatedApi | :142 |
+| DELETE | /api/account/me | cliente | AuthenticatedApi | :161 |
+| PUT | /api/account/profile | cliente | AuthenticatedApi | :178 |
 | POST | /api/account/change-password | cliente | AuthenticatedApi | :192-196 |
 | GET | /api/account/addresses | cliente | AuthenticatedApi | :211-214 |
 | POST | /api/account/addresses | cliente | AuthenticatedApi | :223-227 |
@@ -136,8 +138,10 @@ Sin `[RequireStore]`. TODO: confirmar si las categorías son globales o por tien
 | GET | /api/stores/{id}/settings/mercadopago/oauth/start?ticket= | anónimo (usa ticket) | PublicRead | :165-168 |
 | GET | /api/stores/settings/mercadopago/oauth/callback | anónimo | PublicRead | :196-199 |
 | GET | /api/stores/subdomain/{subdomain} | staff; subdomain must resolve to **your** store (404 when missing/inactive/not-yours — no existence oracle; full StoreDto incl. fiscal). Public fields: GET /api/public/stores/{subdomain} | AuthenticatedApi | :404 |
-| GET | /api/stores/agreement-versions?locale= | anónimo; versiones vigentes del Acuerdo y del DPA más `selfSignupOpen` (bool, `MerchantAgreement:Published`) | PublicRead | :336 |
-| POST | /api/stores/{id}/agreement-acceptance | Manager, `id` = tu tienda. **Cerrado mientras `MerchantAgreement:Published` esté apagado** (por defecto): 400 `MerchantAgreement.AcceptanceClosed`, no registra nada | AuthenticatedApi | :390-398 |
+| GET | /api/stores/agreement-versions?locale= | anónimo; versiones vigentes del Acuerdo y del DPA más `selfSignupOpen` (bool, `MerchantAgreement:Published`) | PublicRead | :271 |
+| GET | /api/stores/{id}/agreement-acceptance | Manager, `id` = tu tienda; estado de aceptación vigente del comercio | AuthenticatedApi | :289 |
+| GET | /api/stores/{id}/agreement-acceptance/terms | Manager, `id` = tu tienda; texto y versión aceptados | AuthenticatedApi | :298 |
+| POST | /api/stores/{id}/agreement-acceptance | Manager, `id` = tu tienda. **Cerrado mientras `MerchantAgreement:Published` esté apagado** (por defecto): 400 `MerchantAgreement.AcceptanceClosed`, no registra nada | AuthenticatedApi | :312 |
 | POST | /api/stores/register | anónimo (alta de tienda). **Cerrado mientras `MerchantAgreement:Published` esté apagado** (por defecto): 400 `MerchantAgreement.SelfSignupClosed`, no escribe nada. Ver `docs/runbooks/merchant-agreement-published-gate.md` | Register | :443-446 |
 | PUT | /api/stores/{id} | Manager, `id` = tu tienda | — | :294-297 |
 | DELETE | /api/stores/{id} | Manager, `id` = tu tienda | — | :309-312 |
@@ -173,23 +177,82 @@ Sin `[RequireStore]`. TODO: confirmar si las categorías son globales o por tien
 
 Sin `[RequireStore]` en el controlador. La tienda se resuelve desde `subdomain` y el token de pedido viaja en `X-Order-Token` (ver [Formas de DTO y códigos de estado](#formas-de-dto-y-códigos-de-estado)). TODO: confirmar el alcance de `SubdomainMiddleware` cuando el token ya trae una tienda.
 
-## Público y marketplace
+## Público, imágenes, marketplace y federación
 
-| Método | Ruta | Auth | Límite | Archivo:línea |
+| Método | Ruta | Auth | Límite | Controlador |
 |---|---|---|---|---|
-| GET | /api/public/stores | anónimo (con caché) | PublicRead | PublicController.cs:18,58-62 |
-| GET | /api/public/stores/{subdomain} | anónimo (con caché) | PublicRead | PublicController.cs:18,38-39 |
-| GET | /api/marketplace/search?query&lat&lng&page=1&pageSize=20 | anónimo; 400 si falta `query` | PublicRead | MarketplaceController.cs:26-40 |
-| GET | /api/marketplace/products/{productId}/stores | staff | — | MarketplaceController.cs:43-48 |
-| GET | /api/config/features | anónimo | — | FeaturesConfigController.cs:16-29 |
+| GET | /api/public/stores | anónimo (con caché) | PublicRead | `PublicController` |
+| GET | /api/public/stores/{subdomain} | anónimo (con caché) | PublicRead | `PublicController` |
+| GET | /api/product-images/{imageId} | anónimo (inmutable, caché agresiva) | — | `ProductImagesController` |
+| GET | /api/marketplace/search?query&lat&lng&page=1&pageSize=20 | anónimo (`[RequireMarketplaceEnabled]`); 400 si falta `query` | PublicRead | `MarketplaceController` |
+| GET | /api/marketplace/products/{productId}/stores | staff (`[RequireMarketplaceEnabled]`) | — | `MarketplaceController` |
+| GET | /api/config/features | anónimo | — | `FeaturesConfigController` |
+| POST | /api/federation/register | anónimo (`[RequireMarketplaceEnabled]`); registra instancia self-hosted | Register | `FederationController` |
+| PUT | /api/federation/stores/{instanceId}/catalog | anónimo + header `X-Federation-Key` (`[RequireMarketplaceEnabled]`) | Webhook | `FederationController` |
+| GET | /api/federation/catalog/master?page=1&pageSize=100 | anónimo (`[RequireMarketplaceEnabled]`) | PublicRead | `FederationController` |
+| GET | /api/federation/status | Manager + `[RequireStore]` | — | `FederationController` |
+| POST | /api/federation/sync | Manager + `[RequireStore]` | — | `FederationController` |
+
+## Botón de arrepentimiento — `WithdrawalController` (`src/api/ArggonStores.Api/Controllers/WithdrawalController.cs`)
+
+Todos los endpoints responden **404** si `Storefront:WithdrawalRequestsEnabled` está desactivado.
+
+| Método | Ruta | Auth | Límite |
+|---|---|---|---|
+| POST | /api/storefront/withdrawal-requests | anónimo (requiere pedido válido) | PublicRead |
+| GET | /api/storefront/withdrawal-requests/{orderId} | anónimo | PublicRead |
+| GET | /api/storefront/withdrawal-requests/merchant | Manager, Cashier | — |
+| POST | /api/storefront/withdrawal-requests/merchant/{id}/accept | Manager, Cashier | — |
+| POST | /api/storefront/withdrawal-requests/merchant/{id}/reject | Manager, Cashier | — |
+| POST | /api/storefront/withdrawal-requests/merchant/{id}/refunded | Manager, Cashier | — |
+
+## Exportación de datos del comercio — `MerchantDataExportController`
+
+| Método | Ruta | Auth | Límite |
+|---|---|---|---|
+| GET | /api/export/merchant | Manager + `[RequireStore]` | DataExport |
+
+## Administración de plataforma — `PlatformAdminController` (`src/api/ArggonStores.Api/Controllers/PlatformAdminController.cs`)
+
+Requiere políticas `PlatformAdmin` (Microsoft Entra grupo asignado) y `RequireRecentStepUp` (ver [`docs/runbooks/platformadmin-entra.md`](../../runbooks/platformadmin-entra.md)).
+
+| Método | Ruta | Uso |
+|---|---|---|
+| GET | /api/platform-admin/ping | Health/auth check de PlatformAdmin |
+| POST | /api/platform-admin/step-up-check | Verifica step-up reciente |
+| PUT | /api/platform-admin/products/{id} | Edita producto del catálogo maestro de plataforma |
+| POST | /api/platform-admin/stores/{storeId}/operational-purge-authorizations | Autoriza depuración operativa de una tienda |
+| GET | /api/platform-admin/billing/invoice-hooks/needs-receptor | Lista hooks de factura estacionados (`Billing:PlatformInvoiceOpsEnabled`) |
+| POST | /api/platform-admin/billing/invoice-hooks/{hookId}/requeue-with-date | Reencola hook con fecha (`Billing:PlatformInvoiceOpsEnabled`) |
+| POST | /api/platform-admin/billing/invoice-hooks/{hookId}/close-not-invoiceable | Cierra hook como no facturable (`Billing:PlatformInvoiceOpsEnabled`) |
+
+## Facturación y suscripciones (desactivado para comercios — ADR-0017)
+
+`Billing:SubscriptionsEnabled` es **`false`** por defecto en el modelo Open Source gratuito para comercios. Estos controladores permanecen en el código para reutilización B2B (distribuidores y marcas):
+
+| Método | Ruta | Auth | Controlador |
+|---|---|---|---|
+| GET | /api/public/billing/plans | anónimo (`PublicRead`); devuelve `SubscriptionsEnabled = false` | `PublicBillingController` |
+| GET | /api/billing/access | Manager + `[RequireStore]` | `BillingController` |
+| GET | /api/billing/subscription | Manager + `[RequireStore]` | `BillingController` |
+| POST | /api/billing/resubscribe-stub | Manager + `[RequireStore]` | `BillingController` |
+| POST | /api/billing/subscription/baja | Manager + `[RequireStore]` | `BillingController` |
+| POST | /api/billing/subscription/arrepentimiento | Manager + `[RequireStore]` | `BillingController` |
+| POST | /api/billing/preapproval/start | Manager + `[RequireStore]` | `BillingController` |
+| GET | /api/billing/receptor/condition-options | Manager + `[RequireStore]` | `BillingReceptorController` |
+| GET / PUT | /api/billing/receptor | Manager + `[RequireStore]` | `BillingReceptorController` |
+| GET | /api/billing/subscription/constancias | Manager + `[RequireStore]` (`AuthenticatedApi`) | `SubscriptionConstanciaController` |
+| GET | /api/billing/subscription/constancias/{id} | Manager + `[RequireStore]` (`AuthenticatedApi`) | `SubscriptionConstanciaController` |
+| GET | /api/billing/subscription/constancias/{id}/download | Manager + `[RequireStore]` (`AuthenticatedApi`) | `SubscriptionConstanciaController` |
 
 ## Webhooks de Mercado Pago
 
-| Método | Ruta | Auth | Límite | Archivo:línea |
+| Método | Ruta | Auth | Límite | Controlador |
 |---|---|---|---|---|
-| POST | /api/webhooks/mercadopago | anónimo, validado por firma; cuerpo máx. 64 KB (413) | Webhook | MercadoPagoWebhookController.cs:15-63 |
-| GET | /api/webhooks/events/failed?take= | Manager + `[RequireStore]` | — | WebhookEventsAdminController.cs:12-31 |
-| POST | /api/webhooks/events/{id}/requeue | Manager + `[RequireStore]` | — | WebhookEventsAdminController.cs:12-14,61-62 |
+| POST | /api/webhooks/mercadopago | anónimo, validado por firma; cuerpo máx. 64 KB (413) | Webhook | `MercadoPagoWebhookController` |
+| POST | /api/webhooks/mercadopago/subscription | anónimo, validado por firma (suscripciones plataforma) | Webhook | `PlatformMercadoPagoSubscriptionWebhookController` |
+| GET | /api/webhooks/events/failed?take= | Manager + `[RequireStore]` | — | `WebhookEventsAdminController` |
+| POST | /api/webhooks/events/{id}/requeue | Manager + `[RequireStore]` | — | `WebhookEventsAdminController` |
 
 ## Errores
 
@@ -388,7 +451,7 @@ Los endpoints con `[ValidateCustomerAntiforgery]` devuelven 400 con `{ "error": 
 | GET /api/public/stores/{subdomain} | sin cuerpo | `PublicStoreDto` (campos públicos, sin datos fiscales) | 200 | 404 |
 | GET /api/marketplace/search?query&lat&lng&page=1&pageSize=20 | `query`: `query`, `lat?`, `lng?`, `page`, `pageSize` | `PaginatedResponse<SearchResult>` (`Stores: StoreProductResult[]`) | 200 | 400 sin `query` |
 | GET /api/marketplace/products/{productId}/stores | sin cuerpo | `List<StoreProductResult>` (`Stock`, `Price`, `Distance?`) | 200 | — |
-| GET /api/config/features | sin cuerpo | `FeaturesConfigResponse` (`TaxesEnabled`, `WithdrawalRequestsEnabled`) | 200 | — |
+| GET /api/config/features | sin cuerpo | `FeaturesConfigResponse` (`TaxesEnabled`, `WithdrawalRequestsEnabled`, `MarketplaceEnabled`, `StorefrontEnabled`, `DeploymentMode`) | 200 | — |
 
 ### Webhooks de Mercado Pago
 

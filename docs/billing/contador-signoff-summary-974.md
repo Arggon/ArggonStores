@@ -1,5 +1,7 @@
 # DRAFT — Resumen de sign-off Factura C / NC (#974)
 
+> **Estado (ADR-0017, 2026-12-01):** el esquema de cuotas SaaS a comercios está **desactivado** (`Billing:SubscriptionsEnabled = false`). Este resumen se conserva como referencia para la facturación B2B a distribuidores/marcas.
+
 **Estado: DRAFT — no enviar.** Esperá OK de Gonzalo antes de mandar nada.  
 **CUIT / esquema:** monotributo → Factura C por cuotas SaaS que cobra la plataforma a los dueños de tienda.  
 **Fecha borrador:** 3 de noviembre de 2026 (America/Buenos_Aires).

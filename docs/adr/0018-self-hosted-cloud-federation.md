@@ -16,7 +16,7 @@ Self-hosted deployments let stores run their own POS, backoffice, and online sto
 ## Decision
 
 1. **Explicit deployment mode & decoupled feature flags:**
-   - Introduce `DeploymentOptions` (`Deployment:Mode` = `Cloud` | `SelfHosted`, `Features:Marketplace:Enabled`, `Features:Storefront:Enabled`).
+   - Introduce `DeploymentMode` and `IDeploymentModePolicy` / `ConfiguredDeploymentModePolicy` (`Deployment:Mode` = `Cloud` | `SelfHosted`, `Features:Marketplace:Enabled`, `Features:Storefront:Enabled`).
    - In `SelfHosted` mode, `MarketplaceEnabled` defaults to `false` and `StorefrontEnabled` defaults to `true`.
    - `GET /api/config/features` exposes `marketplaceEnabled`, `storefrontEnabled`, and `deploymentMode` so Blazor WASM derives its routing/navigation state from the API.
    - `Storefront.razor` is decoupled from `[MarketplaceRoute]` and uses `[StorefrontRoute]`; `ManagerLayout.razor` links directly to `/storefront/{subdomain}` when `IsStorefrontEnabled` is true and `IsMarketplaceEnabled` is false; `MarketplaceController` returns `404` when Marketplace is disabled.
@@ -29,8 +29,8 @@ Self-hosted deployments let stores run their own POS, backoffice, and online sto
      - Active federated stores (recent heartbeat) appear alongside cloud stores in product search and store listings, carrying `IsFederated = true` and `ExternalStorefrontUrl` so buyers navigate directly to the merchant's self-hosted storefront.
    - **Self-hosted client & resilience:**
      - `CloudFederationOptions` configures `Endpoint` (default `https://api.arggonstores.com`), `PublicStorefrontUrl`, and `SyncIntervalMinutes`.
-     - `CloudFederationRegistrationService` registers the local store on store creation or settings update, storing `FederationInstanceId` and encrypted `FederationApiKeyEncrypted` on `StoreSettings` via `IStoreCredentialProtector`.
-     - `CloudFederationSyncService` runs in the background to push public catalog deltas/heartbeats. If the cloud endpoint is unreachable, POS and local storefront continue operating offline without interruption and retry automatically.
+     - `CloudFederationSyncCoordinator` handles registration and catalog synchronization (invoked periodically by `CloudFederationSyncService` and on-demand via `POST /api/federation/sync`), storing `FederationInstanceId` and encrypted `FederationApiKeyEncrypted` on `StoreSettings` via `IStoreCredentialProtector`.
+     - `CloudFederationSyncService` runs in the background to push public catalog snapshots/heartbeats. If the cloud endpoint is unreachable, POS and local storefront continue operating offline without interruption and retry automatically.
 3. **Self-hosted packaging without Azure dependencies:**
    - `DataProtection:FileSystemPath` persists Data Protection keys to a local volume when Azure Blob/Key Vault are not configured.
    - `docker-compose.yml` + Dockerfiles (`src/api/ArggonStores.Api/Dockerfile`, `src/blazor/ArggonStores.Web/Dockerfile`) ship with `Deployment__Mode=SelfHosted`, `Features__Marketplace__Enabled=false`, `Features__Storefront__Enabled=true`, and `CloudFederation__Endpoint=https://api.arggonstores.com`.

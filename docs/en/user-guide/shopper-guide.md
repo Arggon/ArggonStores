@@ -55,4 +55,4 @@ On the order page (**Estado del pedido**):
 
 **Crear otro pedido** takes you back to the catalog.
 
-TODO: withdrawal button ("botón de arrepentimiento", #740) isn't built yet.
+**Withdrawal button.** The online store footer has the **BOTÓN DE ARREPENTIMIENTO** link, also reachable from the order detail under **Mis pedidos**. It only appears when the store has the feature switched on (`Storefront:WithdrawalRequestsEnabled`); without it the link is hidden and the endpoints return 404. When used, the app checks that the order is paid and within the withdrawal window; if eligible it issues a **claim code** to track the request, and the merchant sees it in their requests inbox.

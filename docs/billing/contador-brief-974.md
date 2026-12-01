@@ -1,5 +1,7 @@
 # Brief para el contador — Factura C de suscripciones ArggonStores (#974)
 
+> **Estado (ADR-0017, 2026-12-01):** las suscripciones mensuales a comercios quedaron **desactivadas** (`Billing:SubscriptionsEnabled = false`): la nube oficial es gratuita para comercios adheridos y no se factura cuota SaaS a tiendas. Este brief se conserva como **referencia histórica y base para la facturación B2B a distribuidores/marcas** (que reutiliza el mismo dominio de facturación y las mismas preguntas fiscales). Las confirmaciones del contador siguen pendientes y serán necesarias antes de emitir cualquier comprobante en producción.
+
 **Para:** Contador matriculado (Argentina)  
 **De:** Gonzalo (ArggonStores)  
 **Fecha:** 3 de noviembre de 2026  

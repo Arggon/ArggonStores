@@ -1,7 +1,6 @@
 # PostgreSQL production migration: Brazil South -> Chile Central (ADR-0013)
 
-**Decision record:** [`ArggonManager/docs/adr/0013-prod-postgres-chile-central.md`](../../ArggonManager/docs/adr/0013-prod-postgres-chile-central.md).
-**Task:** `task-postgres-chile-migrate`. **Owner:** DevOps, with Gonzalo at the approval prompts.
+**Scope:** Hosted cloud production database migration (Brazil South → Chile Central) using `infra/postgres-chile/main.bicep`. **Owner:** DevOps, with explicit platform-owner approval at each cutover gate.
 
 Merging the PR that introduced this page does **not** move data and leaves today's behaviour
 unchanged (the AppHost parameter and the pipeline variables are optional). Execute this runbook in

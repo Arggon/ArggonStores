@@ -1,5 +1,7 @@
 # Monotributo tripwire (task-974)
 
+> **Estado (ADR-0017, 2026-12-01):** con `Billing:SubscriptionsEnabled = false` no se emiten cuotas SaaS a comercios, por lo que el tripwire no recibe facturas de suscripción. El servicio sigue desplegado y aplicará cuando se active la facturación B2B a distribuidores/marcas bajo el mismo CUIT monotributista.
+
 **Owner of thresholds:** ArggonStores Finance · **Tax interpretation:** Legal + contador · **Updated:** 2026-11-09 (ART)
 Nothing here is tax advice. The tripwire only alerts; the contador decides recategorization and any regime exit.
 

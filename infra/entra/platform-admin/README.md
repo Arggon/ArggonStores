@@ -4,8 +4,8 @@ Checked-in **templates and runbook only**. Does **not** create anything in the E
 
 | | |
 |---|---|
-| Spec | [ADR-0010](../../../ArggonManager/docs/adr/0010-catalog-product-ownership.md) (F1–F13) |
-| Plan | [design-729-slice-plan.md](../../../ArggonManager/docs/design/design-729-slice-plan.md) § S2 |
+| Spec | ADR-0010 PlatformAdmin authorization model (F1–F13) |
+| API surface | `src/api/ArggonStores.Api/Controllers/PlatformAdminController.cs` |
 | Runbook | [`docs/runbooks/platformadmin-entra.md`](../../../docs/runbooks/platformadmin-entra.md) |
 
 ## Authz model (complete — ApplicationGroup claim)

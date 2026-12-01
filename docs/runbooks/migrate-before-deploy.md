@@ -4,10 +4,9 @@
 > with the 22:00–09:00 ART stop. See `docs/runbooks/postgres-chile-migration.md` for the cutover
 > record and `task-postgres-chile-cutover`.
 
-> **Policy:** when, how often and with which gates prod deploys happen is set by the
-> [production deploy policy](../../ArggonManager/docs/runbooks/prod-deploy-strategy.md)
-> (release manifest, backups/PITR, migration split D1/D2/D3, rollback). This page covers the
-> mechanics of applying migrations.
+> **Policy:** production deploy cadence, release manifests, backups/PITR, migration split
+> (D1/D2/D3) and rollback are governed by the platform's production deploy policy. This page
+> covers the mechanics of applying migrations.
 
 Prod no longer runs EF migrations at API startup: `scripts/deploy/deploy-prod.sh` passes
 `Parameters__db_automigrate=false`. Several replicas could race on startup, and a long
@@ -74,7 +73,7 @@ SELECT pg_has_role(current_user, pg_get_userbyid(
 After migrate, run `psql "$CONN" -X -v ON_ERROR_STOP=1 -v migrator=github-actions-arggonstores -f scripts/db/check-app-role.sql`
 as a **non-superuser**. On Day C after M57, do not use that repo copy: run the kit's pinned files as in the #1291 hard stop below (RELEASE-PLAN.md W4 07:50 hard stop). `-v migrator` is required whenever the migrator holds Postgres 16's
 implicit ADMIN-only membership in `arggon_app` (it created the role); only that exact
-membership of that role is accepted (see `ArggonManager/docs/runbooks/app-db-role.md` step 3). It also fails
+membership of that role is accepted (see `scripts/db/check-app-role.sql`). It also fails
 when any role besides `arggon_app` or the owner can EXECUTE a SECURITY DEFINER helper, and prints
 the path (including `SET ROLE` memberships). Don't pass `-v app_member_execute=<role>` in prod
 before PR-B; PR-B's release sets it to the API login's exact name under Security's gate (see the
@@ -343,9 +342,8 @@ The job still uses the `production` environment, so it is gated by check **2** (
 approval), check **12** (branch control, `refs/heads/master` only) and check **15** (exclusive
 lock). Those are the environment checks (older docs that said 13/14/15 for this trio were
 stale). The approval card still reads "Approve the ArggonStores production deploy (master)." —
-on a prechecks-only run that card is for the read-only kit precheck, not a deploy. Service
-connection and variable group approvals, if still configured (checks 13 and 14 in
-[azure-deploy.md](../../ArggonManager/docs/azure-deploy.md)), may also prompt.
+on a prechecks-only run that card is for the read-only kit precheck, not a deploy. Service connection and variable group approvals, if still configured (checks 13 and 14 in
+Azure DevOps production approvals), may also prompt.
 
 `check-run-parameters.sh` refuses `releasePrechecksOnly` together with any migrate or deploy
 flag (`migrateOnly`, `migrationDryRun`, `migrationsApplied`, a non-`latest` target, a timeout

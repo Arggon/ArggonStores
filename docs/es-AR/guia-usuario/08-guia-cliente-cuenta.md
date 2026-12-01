@@ -54,5 +54,9 @@ Tocá un pedido para ver el detalle: los productos, **Subtotal**, **Impuestos**,
 
 TODO: el estado **Borrador** existe en el código, pero no está confirmado cuándo lo ve un cliente.
 
-## 6. Pendiente
-- TODO: exportar tus datos o borrar tu cuenta (#742). Todavía no existe en la app.
+## 6. Exportar tus datos o eliminar tu cuenta
+
+En **Mi perfil** hay dos secciones al final:
+
+- **Exportar mis datos:** descarga un archivo con tus datos (cuenta, direcciones y pedidos). Si falla, aparece "No pudimos descargar tus datos. Intentá de nuevo.".
+- **Eliminar mi cuenta:** pide confirmar la contraseña y, al tocar **Eliminar mi cuenta definitivamente**, borra la cuenta de forma permanente. Si falla, aparece "No pudimos eliminar la cuenta. Intentá de nuevo.".

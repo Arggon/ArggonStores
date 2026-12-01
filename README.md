@@ -61,13 +61,18 @@ cd ArggonStores
 dotnet tool restore
 dotnet restore ArggonStores.slnx
 
-dotnet user-secrets --project aspire/ArggonStores.AppHost set "JWT_SECRET" "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired"
+# Parámetros requeridos por aspire/ArggonStores.AppHost (ver AppHost/Program.cs)
+dotnet user-secrets --project aspire/ArggonStores.AppHost set "Parameters:jwt-secret" "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired"
+dotnet user-secrets --project aspire/ArggonStores.AppHost set "Parameters:db-automigrate" "true"
+dotnet user-secrets --project aspire/ArggonStores.AppHost set "Parameters:db-seeddata" "true"
+dotnet user-secrets --project aspire/ArggonStores.AppHost set "Parameters:seed-default-username" "admin"
+dotnet user-secrets --project aspire/ArggonStores.AppHost set "Parameters:seed-default-password" "admin123"
 aspire start
 ```
 
-En la primera ejecución de desarrollo, la API aplica migraciones de EF Core y siembra datos de demostración:
+En la primera ejecución de desarrollo (con `db-automigrate=true` y `db-seeddata=true`), la API aplica migraciones de EF Core y siembra datos de demostración:
 
-- **Usuario demo POS/Manager:** `admin` / `admin123`
+- **Usuario demo POS/Manager:** el configurado en `Parameters:seed-default-username` / `Parameters:seed-default-password` (no hay credenciales de Manager hardcodeadas en `DataSeeder.cs`).
 - **Cliente demo Storefront:** `cliente@test.com` / `Cliente123`
 
 ### Comandos principales
@@ -89,11 +94,11 @@ Cada tienda conecta su propia cuenta de Mercado Pago (vía OAuth o credenciales 
 Para pruebas en sandbox:
 
 1. Creá usuarios de prueba (vendedor y comprador) en [Mercado Pago Developers](https://www.mercadopago.com.ar/developers/panel/app).
-2. En desarrollo local, configurá credenciales `TEST-`:
+2. En desarrollo local, configurá credenciales `TEST-` en la configuración de la API (`src/api/ArggonStores.Api`) o variables de entorno (`MERCADOPAGO_ACCESS_TOKEN` / `MERCADOPAGO_PUBLIC_KEY`), y para OAuth de plataforma los parámetros `Parameters:mercadopago-*` en `aspire/ArggonStores.AppHost`:
 
 ```bash
-dotnet user-secrets --project aspire/ArggonStores.AppHost set "MERCADOPAGO_ACCESS_TOKEN" "TEST-..."
-dotnet user-secrets --project aspire/ArggonStores.AppHost set "MERCADOPAGO_PUBLIC_KEY" "TEST-..."
+dotnet user-secrets --project src/api/ArggonStores.Api set "PosSettings:MercadoPago:AccessToken" "TEST-..."
+dotnet user-secrets --project src/api/ArggonStores.Api set "PosSettings:MercadoPago:PublicKey" "TEST-..."
 ```
 
 ---

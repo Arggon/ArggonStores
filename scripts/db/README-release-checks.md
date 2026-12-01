@@ -40,18 +40,18 @@ Rules:
 The `releasePrechecksPhase` values `dayB-post` and `dayB-validate` also run pinned check files
 through `scripts/deploy/run-release-prechecks.sh`. `dayC-w3t-verify` is **retired** (2026-11-13):
 the #1036 bridge is dropped in production and its SQL + pin are archived under
-`scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.{sql,sha256}` (file sha `76e2075b…`; the archived
+`scripts/db/dayc/archive/w3t-verify-1036-2026-11-12.{sql,sha256}` (file sha `b4fe32da…`; the archived
 files keep the original bytes and the `.sha256` line still names the pre-archive path). Each one has a `.sha256` file
 and a hard-coded `PINNED_*_SHA` constant, both checked on the private 0700 copy before any token:
 
 | File | sha256 | Phase |
 |---|---|---|
-| `dayc/check-app-role@3e4ad07a-strict-followup.sql` | `fa3c6c86…` | dayB-post |
-| `dayc/validate-prechecks.sql` | `d63c482a…` | dayB-post, dayB-validate |
+| `dayc/check-app-role@3e4ad07a-strict-followup.sql` | `53960cd4…` | dayB-post |
+| `dayc/validate-prechecks.sql` | `3b46b9b2…` | dayB-post, dayB-validate |
 | `dayc/d3-owner-checks.dayB-post.shapes` / `.exact` | `61b8a3bc…` / `fefa7021…` | dayB-post |
-| `dayc/rd8-catalog-preview.sql` (R-D8 / G-8, read-only SELECT, `public.`-qualified) | `ef935ff1…` | dayB-validate |
+| `dayc/rd8-catalog-preview.sql` (R-D8 / G-8, read-only SELECT, `public.`-qualified) | `b5185129…` | dayB-validate |
 
-Three of these plus `deploy/lib/dayc-scan.sh` (`25b01237…`) are **not** in the
+Three of these plus `deploy/lib/dayc-scan.sh` (`e65ac162…`) are **not** in the
 FINAL-KIT-SET-20261110-2135 kit; the release-commit kit manifest refresh must list them too. The
 `dayc/` files are LF via `.gitattributes`. `scripts/tests/release-check-pins.test.sh` asserts the
 hard-coded constants literally, so any re-pin is a visible test edit plus a new gate.

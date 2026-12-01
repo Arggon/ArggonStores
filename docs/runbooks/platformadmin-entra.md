@@ -1,8 +1,7 @@
 # PlatformAdmin Entra (#1093 S2 / S2-apply)
 
 Templates: [`infra/entra/platform-admin/`](../../infra/entra/platform-admin/).
-Spec: [ADR-0010 PlatformAdmin amendment](../../ArggonManager/docs/adr/0010-catalog-product-ownership.md).
-Plan: [design-729-slice-plan.md](../../ArggonManager/docs/design/design-729-slice-plan.md).
+Spec: ADR-0010 PlatformAdmin amendment (see `PlatformAdminController.cs` and `infra/entra/platform-admin/README.md`).
 
 ## Status
 
@@ -174,8 +173,8 @@ AuditLogs
 
 ## Related
 
-- S2-apply task: `ArggonManager/platform-admin/.../task-1093-s2-apply-entra.md`
-- Email SMTP staging gate (unrelated): #1100
+- Templates & Graph payloads: [`infra/entra/platform-admin/README.md`](../../infra/entra/platform-admin/README.md)
+- API surface: `src/api/ArggonStores.Api/Controllers/PlatformAdminController.cs`
 
 ## F5 / H2 — step-up claims on admin access tokens (`auth_time`, `amr`, `acrs`)
 

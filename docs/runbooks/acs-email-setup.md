@@ -142,9 +142,7 @@ Only after **PR #1180 has merged** (required step; see the gate above).
 
 **Durable path: set the `arggonstores-prod` variable group, then deploy.** `aspire deploy`
 re-declares the API Container App env from the Aspire AppHost, so the AppHost is authoritative
-and a value set with `az containerapp update` is wiped by the next deploy
-([wipe statement](../../ArggonManager/docs/runbooks/payment-prod-verification.md): "A setting
-changed only with `az containerapp update` is wiped by the next deploy"). Do **not** edit the
+and a value set with `az containerapp update` is wiped by the next deploy. Do **not** edit the
 Container App env by hand. Set these non-secret variables in the **`arggonstores-prod`**
 variable group (Azure DevOps → Pipelines → Library) and run the pipeline's `deployProd` step
 (`deploy-prod.sh` forwards only the variables that are set; the AppHost injects only those, so

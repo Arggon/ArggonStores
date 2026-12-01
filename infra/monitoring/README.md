@@ -59,4 +59,4 @@ az deployment group create -g "$RG" -f infra/monitoring/mp-reconcile-alerts.bice
      periodMinutes=15 enableHeartbeatAlert=true enableDoubleChargeAlert=true
 ```
 
-Runbook: [`ArggonManager/docs/runbooks/mp-order-reconcile.md`](../../ArggonManager/docs/runbooks/mp-order-reconcile.md).
+Runbook: [`docs/runbooks/mp-order-reconcile.md`](../../docs/runbooks/mp-order-reconcile.md).

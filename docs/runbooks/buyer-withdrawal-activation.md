@@ -50,6 +50,5 @@
 
 ## Related
 
-- Design: `ArggonManager/docs/design/design-buyer-withdrawal-flow.md`
-- Tracker: `task-buyer-withdrawal-flow-mvp`, `task-legal-consumer-ecommerce-gates`
-- Backend: PR #1371 · UI: PR #1374
+- Backend controller: `src/api/ArggonStores.Api/Controllers/WithdrawalController.cs`
+- Public feature config: `GET /api/config/features` (`Storefront:WithdrawalRequestsEnabled`)

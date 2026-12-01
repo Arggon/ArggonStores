@@ -54,5 +54,9 @@ Tap an order for its detail: products, **Subtotal**, **Impuestos**, **Total**, *
 
 TODO: the **Borrador** status exists in the code, but it's unconfirmed when a shopper sees it.
 
-## 6. Pending
-- TODO: export your data or delete your account (#742). Not built yet.
+## 6. Export your data or delete your account
+
+At the bottom of **Mi perfil** there are two sections:
+
+- **Exportar mis datos**: downloads a file with your data (account, addresses and orders). If it fails, you see "No pudimos descargar tus datos. Intentá de nuevo.".
+- **Eliminar mi cuenta**: asks you to confirm your password and, after tapping **Eliminar mi cuenta definitivamente**, permanently deletes the account. If it fails, you see "No pudimos eliminar la cuenta. Intentá de nuevo.".

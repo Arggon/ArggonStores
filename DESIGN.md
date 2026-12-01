@@ -85,25 +85,27 @@ Maintain a minimum clear space equal to the wheel radius (≈ 25% of logo height
 
 ### Tinted Shadows
 
-All shadows use a blue tint (`rgba(26, 111, 255, α)`) instead of pure gray. This keeps the interface feeling alive and connected to the primary brand color. Implemented as Tailwind v4 `@theme` tokens (`--shadow-*`) with the tint derived from `--color-primary` via `color-mix`, so utilities are generated natively and support state variants (e.g., `hover:shadow-card-hover`).
+All shadows use a blue tint derived from `--color-primary` (`#1a6ce8`) via `color-mix` instead of pure gray. This keeps the interface feeling alive and connected to the primary brand color. Implemented as Tailwind v4 `@theme` tokens (`--shadow-*`) in `src/blazor/ArggonStores.Web/Styles/app.css`, so utilities are generated natively and support state variants (e.g., `hover:shadow-card-hover`).
 
 ```css
-/* Scale */
-.shadow-sm           { box-shadow: 0  2px  8px  rgba(26, 111, 255, 0.06); }
-.shadow-md           { box-shadow: 0  8px  24px rgba(26, 111, 255, 0.08); }
-.shadow-lg           { box-shadow: 0 16px  40px rgba(26, 111, 255, 0.10); }
-.shadow-xl           { box-shadow: 0 24px  60px rgba(26, 111, 255, 0.12); }
-.shadow-card-soft    { box-shadow: 0  4px 24px rgba(26, 111, 255, 0.07); }
-.shadow-card         { box-shadow: 0 20px 40px rgba(26, 111, 255, 0.06); }
-.shadow-card-hover   { box-shadow: 0 24px 60px rgba(26, 111, 255, 0.12); }
-.shadow-hero         { box-shadow: 0 24px 60px rgba(26, 111, 255, 0.16); }
-.shadow-modal        { box-shadow: 0 30px 60px rgba(26, 111, 255, 0.15); }
+/* Scale (Styles/app.css @theme) */
+--shadow-sm:         0  2px  8px  color-mix(in srgb, var(--color-primary)  6%, transparent);
+--shadow-md:         0  8px 24px  color-mix(in srgb, var(--color-primary)  8%, transparent);
+--shadow-lg:         0 16px 40px  color-mix(in srgb, var(--color-primary) 10%, transparent);
+--shadow-xl:         0 24px 60px  color-mix(in srgb, var(--color-primary) 12%, transparent);
+--shadow-card-soft:  0  4px 24px  color-mix(in srgb, var(--color-primary)  7%, transparent);
+--shadow-card:       0 20px 40px  color-mix(in srgb, var(--color-primary)  6%, transparent);
+--shadow-card-hover: 0 24px 60px  color-mix(in srgb, var(--color-primary) 12%, transparent);
+--shadow-hero:       0 24px 60px  color-mix(in srgb, var(--color-primary) 16%, transparent);
+--shadow-modal:      0 30px 60px  color-mix(in srgb, var(--color-primary) 15%, transparent);
+--shadow-glow:       0  0px 30px  color-mix(in srgb, var(--color-primary) 20%, transparent);
 
 /* Dark-surface elevation: tinted ambient layer + neutral dark occlusion layer */
-.shadow-dark         { box-shadow: 0  8px 32px rgba(26, 111, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.2); }
+--shadow-dark:       0  8px 32px  color-mix(in srgb, var(--color-primary)  8%, transparent),
+                     0  2px  8px  rgba(0, 0, 0, 0.2);
 ```
 
-**Dark surfaces (`chrome-dark`):** blue-tinted shadows alone have no contrast on dark chrome, so single-layer tinted utilities flatten there. Floating surfaces on dark backgrounds (login card, glass panels) MUST use `shadow-dark`, whose second occlusion layer (`rgba(0, 0, 0, 0.2)`) restores perceived depth. Added in `task-issue-72`: the #323 token migration had collapsed the login card's original two-layer shadow (`0 8px 32px rgba(26,111,255,0.08), 0 2px 8px rgba(0,0,0,0.2)`) into the single-layer `shadow-md`.
+**Dark surfaces (`chrome-dark`):** blue-tinted shadows alone have no contrast on dark chrome, so single-layer tinted utilities flatten there. Floating surfaces on dark backgrounds (login card, glass panels) MUST use `shadow-dark`, whose second occlusion layer (`rgba(0, 0, 0, 0.2)`) restores perceived depth.
 
 **Reserved tokens:** `shadow-hero` is reserved for the storefront hero surface (dark hero banner on `/`). Its only usage was dropped when the storefront page rewrite replaced the hero card; re-apply it when that surface is restyled rather than reaching for `shadow-xl`/`shadow-modal`.
 
@@ -125,7 +127,9 @@ A dual-font strategy: **Manrope** for editorial headlines and numeric display, *
 
 | Context | Letter-spacing |
 |---------|---------------|
-| Display / large headlines | `-0.02em` |
+| Display XL (`text-display-xl`) | `-0.03em` |
+| Display LG / MD (`text-display-lg`, `text-display-md`) | `-0.02em` |
+| Display SM (`text-display-sm`) | `-0.01em` |
 | Body text | `normal` (0) |
 | Labels (e.g., "Tax", "Subtotal") | `0.05em` |
 
@@ -161,32 +165,34 @@ Used for floating search bars, modals, and the scrolled public header. Always co
 
 ```css
 /* Light glass (search, modals) */
-.glass-modal {
+.glass-search {
   backdrop-filter: blur(20px);
-  background: rgba(247, 249, 251, 0.94);
+  background: color-mix(in srgb, var(--color-surface) 80%, transparent);
 }
 
-/* Engines/renderers without backdrop-filter (Pedidos QA P3) showed the table
-   behind a modal sharply: fall back to an opaque surface so the panel never
-   becomes see-through. Same rule ships in Styles/app.css. */
+.glass-modal {
+  backdrop-filter: blur(20px);
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+}
+
 @supports not (backdrop-filter: blur(1px)) {
   .glass-modal {
-    background: rgb(247, 249, 251);
+    background: var(--color-surface);
   }
 }
 
 /* Dark glass (header on dark chrome) */
 .glass-search-dark {
   backdrop-filter: blur(20px);
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--color-on-dark) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-on-dark) 10%, transparent);
 }
 
 /* Scrolled public header */
 .public-header-scrolled {
-  background-color: color-mix(in srgb, var(--color-chrome-dark) 80%, transparent);
+  background-color: color-mix(in srgb, var(--color-chrome-dark) 80%, transparent) !important;
   backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-on-dark) 8%, transparent);
 }
 ```
 
@@ -196,7 +202,7 @@ Modal glass is deliberately near-opaque (0.94): at 20px blur a lighter panel sti
 
 ## 5. Motion
 
-All motion uses spring-physics cubic-bezier curves — no linear or plain `ease`. This gives every interaction a physical, tactile quality.
+Interactive UI transitions (modals, sheets, drawers, buttons, cards, focus rings) use spring-physics cubic-bezier curves to give every interaction a physical, tactile quality. Non-interactive ambient/feedback animations (fade-ins, backdrop fades, shimmer, scan flash, background drift) use standard CSS easing (`ease-out`, `ease-in-out`, `linear`) as defined in `Styles/app.css`.
 
 ### Spring Bezier Tokens
 
@@ -256,7 +262,7 @@ The public header transitions from transparent to a dark glass effect when scrol
 
 ### PWA
 
-A `manifest.json` in `wwwroot/` enables install-to-homescreen. The logo SVG is used as the app icon.
+A `manifest.json` in `wwwroot/` enables install-to-homescreen using `favicon.svg`, `icon-192.png`, and `icon-512.png` as app icons.
 
 ---
 
@@ -351,7 +357,7 @@ Shadows are reserved for interactive floating elements (modals, popups, the cart
 - Use opaque 1px borders for sectioning.
 - Use generic drop shadows — follow the tinted shadow scale.
 - Mix weights within a single price string.
-- Use linear or plain `ease` timing — use spring beziers.
+- Use linear or plain `ease` timing on interactive controls (modals, drawers, buttons, cards) — use spring beziers.
 - Place the logo on busy backgrounds without a scrim.
 
 ---

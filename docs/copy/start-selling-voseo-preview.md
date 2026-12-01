@@ -1,8 +1,8 @@
-# /marketplace/start-selling: voseo preview
+# /marketplace/start-selling: voseo preview (archivo histórico)
 
-Preview only: the page still uses tú. This table lists every Spanish string on the page
-(`src/blazor/ArggonStores.Web/Pages/Marketplace/StartSelling.razor`), with the current tú copy next to a
-proposed voseo version. Strings without a verb in tú form stay the same.
+> **Archivado / superado (2026-12-01):** `src/blazor/ArggonStores.Web/Pages/Marketplace/StartSelling.razor` ya usa voseo y refleja el modelo **gratuito para comercios y Open Source AGPL-3.0** ([ADR-0017](../adr/0017-open-source-free-merchant-model.md), [ADR-0018](../adr/0018-self-hosted-cloud-federation.md)). Las menciones de abajo a prueba de 3 meses y planes mensuales en ARS corresponden al borrador previo y no aplican al producto actual.
+
+Preview histórico original (`tú` → `voseo`):
 
 | # | Line | Current (tú) | Proposed (voseo) |
 |---|------|--------------|------------------|

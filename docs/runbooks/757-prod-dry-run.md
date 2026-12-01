@@ -11,9 +11,8 @@
 > `Ecommerce Order {token}` duplicates; keep reservation rows) unless Gonzalo picks
 > Option 2 or 3 on [#757](https://github.com/Arggon/ArggonStores/issues/757).
 
-Board: [`task-757-historical-backfill`](../../ArggonManager/qa-hardening/epic-qa-hardening/story-qa-bug-hunt/task-757-historical-backfill.md)
-· parent bug [`bug-stock-movement-double-count`](../../ArggonManager/qa-hardening/epic-qa-hardening/story-qa-bug-hunt/bug-stock-movement-double-count.md).
-Scripts (on `dev`):
+Reference: issue [#757](https://github.com/Arggon/ArggonStores/issues/757) (historical StockMovement double-count backfill).
+Scripts:
 
 - `scripts/ArggonStores.DbScripts/sql/757-stock-movement-double-count.dry-run.sql` — **READ ONLY**
 - `scripts/ArggonStores.DbScripts/sql/757-stock-movement-double-count.backfill.sql` — writes only after a manual `COMMIT` (not this runbook)

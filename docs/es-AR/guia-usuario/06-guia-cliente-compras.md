@@ -55,4 +55,4 @@ En la página del pedido (**Estado del pedido**):
 
 **Crear otro pedido** vuelve al catálogo.
 
-TODO: botón de arrepentimiento (#740), todavía no existe en la app.
+**Botón de arrepentimiento.** El pie de la tienda online tiene el enlace **BOTÓN DE ARREPENTIMIENTO**, también disponible desde el detalle del pedido en **Mis pedidos**. Solo aparece si la tienda tiene la función activada (`Storefront:WithdrawalRequestsEnabled`): en una tienda sin la función, el enlace no se muestra y los endpoints responden 404. Al usarlo, la app valida que el pedido esté pagado y dentro del plazo; si corresponde, entrega un **código de reclamo** para seguir el trámite, y el comercio lo ve en su bandeja de solicitudes.

@@ -1,10 +1,10 @@
 # Playbook de soporte (borrador)
 
-> Basado en el código de `dev` (70353abe). Lo marcado **TODO** falta que Gonzalo lo confirme. Para el uso del día a día, mirá la [guía de usuario](../guia-usuario/indice.md).
+> Basado en el código de `master`. Lo marcado **TODO** falta que el dueño de la plataforma lo confirme. Para el uso del día a día, mirá la [guía de usuario](../guia-usuario/indice.md).
 
 Este playbook es para quien atiende consultas de tiendas que usan ArggonStores. Cada caso dice qué preguntar, qué revisar y cuándo escalar a ingeniería.
 
-TODO (Gonzalo): canales de atención, horarios, tiempos de respuesta y dominio de producción. No los inventes: hasta que estén confirmados, no prometas plazos.
+TODO: canales de atención, horarios, tiempos de respuesta y dominio de producción. No los inventes: hasta que estén confirmados, no prometas plazos.
 
 ## 1. Antes de empezar: qué datos pedir
 Pedí siempre:
@@ -70,7 +70,7 @@ No hace falta escalar, salvo que el mensaje aparezca con la opción desactivada.
 ### 3.5 Se anuló una venta con tarjeta y el cliente no recibió la devolución
 **Causa:** anular una venta en **Ventas** devuelve el stock y, si fue en efectivo, lo registra en el turno, pero **no hace ningún reembolso en Mercado Pago**.
 
-**Qué hacer:** el Manager tiene que devolver el pago desde su cuenta de Mercado Pago. TODO (Gonzalo): confirmar el procedimiento recomendado.
+**Qué hacer:** el Manager tiene que devolver el pago desde su cuenta de Mercado Pago. TODO: confirmar el procedimiento recomendado.
 
 ### 3.6 Pedidos que necesitan atención
 En **Pedidos**, el botón **Necesita atención** muestra pedidos con una alerta. La app **no devuelve plata**: cada caso se resuelve en Mercado Pago y después se toca **Marcar como resuelto**.
@@ -95,6 +95,6 @@ Si el caso no se resuelve con los pasos de arriba:
 2. Título: qué pasa, en una línea (por ejemplo, "Pedido pagado sigue Pendiente de pago").
 3. En el cuerpo poné: tienda (subdominio), rol, pantalla, mensaje exacto, número de pedido o recibo, número de pago de Mercado Pago, fecha y hora **con zona horaria**, y qué pasos de este playbook ya probaste.
 4. **Sin datos personales** ni credenciales.
-5. El equipo de producto lo revisa, lo prioriza y lo pasa al tablero de `ArggonManager/`.
+5. El equipo de producto lo revisa, lo prioriza y lo agenda para ingeniería.
 
 Para problemas de seguridad, no abras un issue público: seguí [`SECURITY.md`](../../../SECURITY.md).
