@@ -4,7 +4,7 @@ Thank you for contributing to **ArggonStores**, an open-source (AGPL-3.0 + Comme
 
 ## Contributor License Agreement (CLA)
 
-Because ArggonStores is dual-licensed under [GNU AGPL-3.0](LICENSE) and a [Commercial License](COMMERCIAL-LICENSE.md), every external contributor must sign our [Contributor License Agreement (`CLA.md`)](CLA.md) before a pull request can be merged. The automated CLA bot on GitHub will guide you when you open your first pull request.
+Because ArggonStores is dual-licensed under [GNU AGPL-3.0](LICENSE) and a [Commercial License](COMMERCIAL-LICENSE.md), every external contributor must sign our [Contributor License Agreement (`CLA.md`)](CLA.md) before a pull request can be merged. The automated CLA assistant on GitHub will guide you when you open your first pull request.
 
 ## Project Layout
 
@@ -15,8 +15,7 @@ The repository is a single .NET solution, `ArggonStores.slnx`, at the root — i
 - `src/blazor/ArggonStores.Web/` — Blazor WASM frontend (POS + Storefront + Marketplace).
 - `src/shared/ArggonStores.Shared/` — canonical DTOs shared by API and Blazor. Do not duplicate DTOs in frontend `Models/` folders.
 - `tests/` — `ArggonStores.Api.Tests` (xUnit + WebApplicationFactory + Testcontainers PostgreSQL), `ArggonStores.Web.Tests` (bUnit + Moq), and `ArggonStores.E2E.Tests` (Playwright).
-- `ArggonManager/` — maintainer specs, ADRs, engineering standards, and in-tree tracker items. `DESIGN.md` holds design tokens.
-- `docs/` — end-user documentation (`docs/es-AR/` and `docs/en/`).
+- `docs/` — user documentation, security notes, runbooks, and public ADRs (`docs/adr/`). `DESIGN.md` holds design tokens.
 
 ## Getting Started
 
@@ -54,14 +53,12 @@ git config core.hooksPath .githooks
 
 ## Pull Request Workflow
 
-1. **Find or open an issue / discussion:**
-   - External contributors: open a [GitHub Issue](https://github.com/Arggon/ArggonStores/issues) (bug report or feature request) or join [GitHub Discussions](https://github.com/Arggon/ArggonStores/discussions). Look for `good first issue` and `help wanted` labels.
-   - Maintainers using the in-tree tracker: `arggon next --json`, `arggon update <id> --status in_progress --assignee <login>`, and `arggon branch <id>`.
-2. **Branch naming:** identify the issue or work item in the branch name, using either `arggon branch <item-id>` or `{devName}/issue-<N>-<slug>`.
-3. **Small, atomic PRs targeting `dev`:** feature pull requests target `dev`; releases promote `dev` to `master`. Fill out `.github/PULL_REQUEST_TEMPLATE.md`.
-4. **Required checks (GitHub Rulesets + CI):**
-   - `.github/workflows/ci.yml` must pass: Tailwind bundle freshness, `no-comments` check, `dotnet build`, `dotnet format --verify-no-changes`, API + Web tests, and coverage gates.
-   - `.github/workflows/cla.yml` must pass (signed CLA).
+1. Open or pick a [GitHub Issue](https://github.com/Arggon/ArggonStores/issues) (look for `good first issue` and `help wanted`) or start a topic in [GitHub Discussions](https://github.com/Arggon/ArggonStores/discussions).
+2. Create a topic branch (e.g., `feat/issue-123-short-slug` or `fix/issue-456-short-slug`).
+3. Keep pull requests focused and atomic, targeting `dev`. Fill out `.github/PULL_REQUEST_TEMPLATE.md`.
+4. Required checks:
+   - `.github/workflows/ci.yml` (Tailwind bundle freshness, `no-comments`, `dotnet build`, `dotnet format --verify-no-changes`, API + Web tests, coverage gates).
+   - `.github/workflows/cla.yml` (signed CLA).
    - Code owner approval (`CODEOWNERS`).
 
 ## Commit Conventions
@@ -75,8 +72,6 @@ Commits follow Conventional Commits in the imperative mood:
 - `test:` — tests only
 - `refactor:` — a code change with no behavior change
 - `perf:` — a performance improvement
-
-Examples: `feat(api): add federated store registration`, `fix(web): link storefront directly in self-hosted mode`.
 
 ## Code Style & Rules
 

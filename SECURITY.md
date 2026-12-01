@@ -1,4 +1,3 @@
-<!-- arggon:generated template="SECURITY.md" -->
 # Security Policy
 
 ## Supported versions
