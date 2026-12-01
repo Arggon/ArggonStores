@@ -30,8 +30,6 @@ jobs:
           branch: master
           path-to-document: https://github.com/Arggon/ArggonStores/blob/master/CLA.md
           allowlist: dependabot[bot],github-actions[bot]
-          remote-organization-name: Arggon
-          remote-repository-name: ArggonStores
           create-file-commit-message: "chore(cla): create signature store"
           signed-commit-message: "chore(cla): record signature for $contributorName"
           custom-notsigned-prcomment: "Thank you for your pull request! Because ArggonStores is dual-licensed (AGPL-3.0 + Commercial), please read [CLA.md](https://github.com/Arggon/ArggonStores/blob/master/CLA.md) and comment `I have read the CLA Document and I hereby sign the CLA` to proceed."
