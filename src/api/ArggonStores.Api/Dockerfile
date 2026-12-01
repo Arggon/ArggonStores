@@ -18,7 +18,7 @@ COPY docs/legal/ docs/legal/
 
 RUN dotnet publish src/api/ArggonStores.Api/ArggonStores.Api.csproj -c Release -o /app/publish --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS final
 WORKDIR /app
 
 RUN mkdir -p /var/lib/arggonstores/dataprotection-keys && chown -R app:app /var/lib/arggonstores
