@@ -7,6 +7,7 @@
 @inject IAuthState AuthState
 
 <div class="flex flex-col min-h-screen bg-surface">
+    <SkipLink />
     <header @ref="_headerRef"
             class="sticky top-0 z-40 min-h-16 py-2 bg-chrome-dark flex items-center justify-between gap-2 px-4 sm:px-6 shrink-0 min-w-0 transition-all duration-300">
         @if (FeatureFlags.IsMarketplaceEnabled)
@@ -21,7 +22,7 @@
             @if (FeatureFlags.IsMarketplaceEnabled && !_isStoresPage)
             {
                 <a href="/marketplace/stores" class="text-sm text-white/60 hover:text-white transition-colors px-3 py-2">Tiendas</a>
-                <a href="/marketplace/planes" class="text-sm text-white/60 hover:text-white transition-colors px-3 py-2">Planes</a>
+                <a href="/marketplace/planes" class="text-sm text-white/60 hover:text-white transition-colors px-3 py-2">Open Source</a>
             }
             @if (!_isLoginPage)
             {
@@ -69,7 +70,7 @@
                     {
                         <a href="/marketplace" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Inicio</a>
                         <a href="/marketplace/stores" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Tiendas</a>
-                        <a href="/marketplace/planes" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Planes</a>
+                        <a href="/marketplace/planes" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Open Source</a>
                     }
                     <div class="my-2 border-t border-white/8"></div>
                     @if (!_isLoginPage)
@@ -95,7 +96,7 @@
         </div>
     }
 
-    <main class="flex-1 min-w-0 bg-surface">
+    <main id="main" tabindex="-1" class="flex-1 min-w-0 bg-surface">
         @Body
     </main>
 

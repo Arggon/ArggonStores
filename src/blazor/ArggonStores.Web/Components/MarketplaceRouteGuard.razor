@@ -18,9 +18,15 @@
 
     protected override void OnParametersSet()
     {
-        _isBlocked = !FeatureFlags.IsMarketplaceEnabled &&
-                     RouteData is not null &&
-                     RouteData.PageType.IsDefined(typeof(MarketplaceRouteAttribute), false);
+        var isMarketplaceBlocked = !FeatureFlags.IsMarketplaceEnabled &&
+                                   RouteData is not null &&
+                                   RouteData.PageType.IsDefined(typeof(MarketplaceRouteAttribute), false);
+
+        var isStorefrontBlocked = !FeatureFlags.IsStorefrontEnabled &&
+                                  RouteData is not null &&
+                                  RouteData.PageType.IsDefined(typeof(StorefrontRouteAttribute), false);
+
+        _isBlocked = isMarketplaceBlocked || isStorefrontBlocked;
 
         if (_isBlocked && !_hasNavigated)
         {

@@ -1,0 +1,254 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using ArggonStores.Application.Common;
+using ArggonStores.Application.Federation;
+using ArggonStores.Application.Marketplace;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Extensions;
+using ArggonStores.Shared.Federation;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Moq;
+
+namespace ArggonStores.Tests.Federation;
+
+public sealed class FederationTests
+{
+    [Theory]
+    [InlineData("https://tienda.ejemplo.com/storefront/almacen", false, true)]
+    [InlineData("http://tienda.ejemplo.com/storefront/almacen", false, false)]
+    [InlineData("https://localhost/storefront/almacen", false, false)]
+    [InlineData("https://127.0.0.1/storefront/almacen", false, false)]
+    [InlineData("https://192.168.1.10/storefront/almacen", false, false)]
+    [InlineData("https://10.0.0.5/storefront/almacen", false, false)]
+    [InlineData("https://user:pass@tienda.ejemplo.com", false, false)]
+    [InlineData("http://localhost:8080/storefront/almacen", true, true)]
+    public void FederatedUrlValidator_EnforcesHttpsAndPublicHost(string url, bool allowPrivate, bool expectedValid)
+    {
+        var valid = FederatedUrlValidator.TryValidateStorefrontUrl(url, allowPrivate, out var normalized, out _);
+
+        Assert.Equal(expectedValid, valid);
+        if (expectedValid)
+            Assert.False(string.IsNullOrWhiteSpace(normalized));
+    }
+
+    [Fact]
+    public void DeploymentModePolicy_SelfHosted_DisablesMarketplace_KeepsStorefrontEnabled()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Deployment:Mode"] = "SelfHosted"
+            })
+            .Build();
+
+        var policy = new ConfiguredDeploymentModePolicy(config);
+
+        Assert.Equal(DeploymentMode.SelfHosted, policy.Mode);
+        Assert.False(policy.IsMarketplaceEnabled);
+        Assert.True(policy.IsStorefrontEnabled);
+    }
+
+    [Fact]
+    public async Task SelfHostedApi_FeaturesAndMarketplaceGuard_ExposeCorrectContract()
+    {
+        using var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Testing");
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Database=unused;Username=unused;Password=unused",
+                        ["Deployment:Mode"] = "SelfHosted"
+                    });
+                });
+            });
+        using var client = factory.CreateClient();
+
+        var featuresResponse = await client.GetAsync("/api/config/features");
+        Assert.Equal(HttpStatusCode.OK, featuresResponse.StatusCode);
+        var features = await featuresResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(features.GetProperty("marketplaceEnabled").GetBoolean());
+        Assert.True(features.GetProperty("storefrontEnabled").GetBoolean());
+        Assert.Equal("SelfHosted", features.GetProperty("deploymentMode").GetString());
+
+        var searchResponse = await client.GetAsync("/api/marketplace/search?query=leche");
+        Assert.Equal(HttpStatusCode.NotFound, searchResponse.StatusCode);
+
+        var registerResponse = await client.PostAsJsonAsync("/api/federation/register", new RegisterFederatedStoreRequest
+        {
+            StoreName = "Almacén Sur",
+            Subdomain = "almacen-sur",
+            PublicStorefrontUrl = "https://sur.ejemplo.com/storefront/almacen-sur",
+            Address = "Av. Mitre 100"
+        });
+        Assert.Equal(HttpStatusCode.NotFound, registerResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task DirectoryService_RegisterSyncAndSearch_HashesApiKeyAndMergesInMarketplace()
+    {
+        FederatedStore? stored = null;
+        var storedItems = new List<FederatedCatalogItem>();
+
+        var repo = new Mock<IFederatedStoreRepository>();
+        repo.Setup(r => r.AddAsync(It.IsAny<FederatedStore>(), It.IsAny<CancellationToken>()))
+            .Callback<FederatedStore, CancellationToken>((s, _) => stored = s)
+            .Returns(Task.CompletedTask);
+        repo.Setup(r => r.GetByInstanceIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid id, CancellationToken _) => stored is not null && stored.InstanceId == id ? stored : null);
+        repo.Setup(r => r.ReplaceCatalogItemsAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyList<FederatedCatalogItem>>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, IReadOnlyList<FederatedCatalogItem>, CancellationToken>((_, items, _) =>
+            {
+                storedItems = items.ToList();
+                foreach (var item in storedItems)
+                {
+                    typeof(FederatedCatalogItem).GetProperty(nameof(FederatedCatalogItem.FederatedStore))!
+                        .SetValue(item, stored);
+                }
+            })
+            .Returns(Task.CompletedTask);
+        repo.Setup(r => r.GetActiveStoresAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => stored is not null ? [stored] : []);
+        repo.Setup(r => r.SearchActiveCatalogAsync(It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string q, DateTime _, CancellationToken _) =>
+                storedItems.Where(i => i.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList());
+
+        var uow = new Mock<IUnitOfWork>();
+        uow.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        var tenant = new Mock<ITenantContext>();
+        var productRepo = new Mock<IProductRepository>();
+        var imageRepo = new Mock<IProductImageRepository>();
+
+        var service = new FederationDirectoryService(
+            repo.Object,
+            productRepo.Object,
+            imageRepo.Object,
+            uow.Object,
+            tenant.Object,
+            Options.Create(new CloudFederationOptions()),
+            TimeProvider.System);
+
+        var registration = await service.RegisterAsync(new RegisterFederatedStoreRequest
+        {
+            StoreName = "Almacén Federación",
+            Subdomain = "almacen-fed",
+            PublicStorefrontUrl = "https://fed.ejemplo.com/storefront/almacen-fed",
+            Address = "San Martín 250"
+        });
+
+        Assert.NotNull(stored);
+        Assert.NotEqual(Guid.Empty, registration.InstanceId);
+        Assert.False(string.IsNullOrWhiteSpace(registration.ApiKey));
+        Assert.NotEqual(registration.ApiKey, stored!.ApiKeyHash);
+
+        var badAuth = await service.SyncCatalogAsync(
+            registration.InstanceId,
+            "wrong-key",
+            new SyncFederatedCatalogRequest { Items = [] });
+        Assert.Equal(FederationSyncOutcome.Unauthorized, badAuth.Outcome);
+
+        var okSync = await service.SyncCatalogAsync(
+            registration.InstanceId,
+            registration.ApiKey,
+            new SyncFederatedCatalogRequest
+            {
+                Items =
+                [
+                    new FederatedCatalogItemDto
+                    {
+                        ExternalProductId = Guid.NewGuid(),
+                        Name = "Yerba Mate 1kg",
+                        Barcode = "7790001000011",
+                        UnitType = "Unit",
+                        Price = 4500m,
+                        Stock = 12m,
+                        IsActive = true
+                    }
+                ]
+            });
+
+        Assert.Equal(FederationSyncOutcome.Ok, okSync.Outcome);
+        Assert.Equal(1, okSync.Response!.SyncedCount);
+
+        var activeStores = await service.GetActiveFederatedStoresAsync();
+        var activeStore = Assert.Single(activeStores);
+        Assert.True(activeStore.IsFederated);
+        Assert.Equal("https://fed.ejemplo.com/storefront/almacen-fed", activeStore.ExternalStorefrontUrl);
+
+        var marketplaceRepo = new Mock<IMarketplaceSearchRepository>();
+        marketplaceRepo.Setup(r => r.SearchAsync("Yerba", 1, 20, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MarketplacePaginatedResult { Items = [], TotalCount = 0 });
+        tenant.Setup(t => t.RunAsPlatform(It.IsAny<string>())).Returns(Mock.Of<IDisposable>());
+
+        var marketplaceService = new MarketplaceSearchService(marketplaceRepo.Object, tenant.Object, service);
+        var search = await marketplaceService.SearchProductsAsync("Yerba", null, null, 1, 20);
+
+        var hit = Assert.Single(search.Items);
+        Assert.Equal("Yerba Mate 1kg", hit.ProductName);
+        var storeHit = Assert.Single(hit.Stores);
+        Assert.True(storeHit.IsFederated);
+        Assert.Equal("https://fed.ejemplo.com/storefront/almacen-fed", storeHit.ExternalStorefrontUrl);
+    }
+
+    [Fact]
+    public async Task SyncCoordinator_CloudOffline_RecordsErrorWithoutBreakingLocalOperations()
+    {
+        var storeId = Guid.NewGuid();
+        var store = new Store(storeId, "Despensa Local", "Belgrano 10", null, null, null, null, null, null, "despensa-local", DateTime.UtcNow);
+        var settings = new StoreSettings(Guid.NewGuid(), storeId);
+
+        var storeRepo = new Mock<IStoreRepository>();
+        storeRepo.Setup(r => r.GetByIdAsync(storeId, It.IsAny<CancellationToken>())).ReturnsAsync(store);
+
+        var settingsRepo = new Mock<IStoreSettingsRepository>();
+        settingsRepo.Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>())).ReturnsAsync(settings);
+
+        var client = new Mock<ICloudFederationClient>();
+        client.Setup(c => c.RegisterStoreAsync(It.IsAny<string>(), It.IsAny<RegisterFederatedStoreRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Cloud unreachable"));
+
+        var uow = new Mock<IUnitOfWork>();
+        uow.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var tenant = new Mock<ITenantContext>();
+        tenant.Setup(t => t.RunAs(storeId, It.IsAny<string>())).Returns(Mock.Of<IDisposable>());
+
+        var policy = new Mock<IDeploymentModePolicy>();
+        policy.SetupGet(p => p.Mode).Returns(DeploymentMode.SelfHosted);
+
+        var coordinator = new CloudFederationSyncCoordinator(
+            storeRepo.Object,
+            settingsRepo.Object,
+            Mock.Of<IStorefrontProductRepository>(),
+            Mock.Of<IStoreInventoryRepository>(),
+            Mock.Of<IStoreProductPriceRepository>(),
+            Mock.Of<IStoreCredentialProtector>(),
+            client.Object,
+            uow.Object,
+            tenant.Object,
+            policy.Object,
+            Options.Create(new CloudFederationOptions
+            {
+                Endpoint = "https://api.arggonstores.com",
+                PublicStorefrontUrl = "https://local.ejemplo.com"
+            }),
+            TimeProvider.System,
+            NullLogger<CloudFederationSyncCoordinator>.Instance);
+
+        var status = await coordinator.RegisterOrSyncStoreAsync(storeId);
+
+        Assert.True(status.IsSelfHosted);
+        Assert.False(status.IsRegistered);
+        Assert.Contains("Cloud unreachable", status.LastError);
+    }
+}

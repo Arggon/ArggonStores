@@ -26,7 +26,7 @@
                             type="text"
                             value="@DataPlane.SearchTerm"
                             @oninput="DataPlane.HandleSearchInput"
-                            placeholder="Buscar productos..." data-testid="storefront-search"
+                            placeholder="Buscar productos..." aria-label="Buscar productos" data-testid="storefront-search"
                             class="flex-1 min-w-0 bg-transparent text-on-dark placeholder-on-dark/50 outline-none text-base"
                         />
                     </div>
@@ -79,7 +79,7 @@
                     }
                     else if (!string.IsNullOrEmpty(DataPlane.ProductsLoadError))
                     {
-                        <p class="text-sm text-error">@DataPlane.ProductsLoadError</p>
+                        <p data-testid="storefront-catalog-error" role="alert" class="text-sm text-error">@DataPlane.ProductsLoadError</p>
                     }
                     else if (DataPlane.ProductsLoadFailed)
                     {
@@ -109,9 +109,9 @@
                     <div class="grid grid-cols-1 gap-6 md:grid-cols-[repeat(auto-fill,minmax(min(100%,max(14rem,calc((100%_-_1.5rem)/2_-_1px))),1fr))] xl:grid-cols-[repeat(auto-fill,minmax(min(100%,max(14rem,calc((100%_-_3rem)/3_-_1px))),1fr))]">
                         @if (DataPlane.Products != null)
                         {
-                            @foreach (var product in DataPlane.Products)
+                            @foreach (var (product, index) in DataPlane.Products.Select((product, index) => (product, index)))
                             {
-                                <ProductCard @key="product.Id" Product="product" TaxesEnabled="@CartState.AreTaxesEnabled" OnAddToCart="HandleAddClick" CurrencySymbol="@CurrencySymbol" Href="@($"/product/{product.Id}?store={Subdomain}")" />
+                                <ProductCard @key="product.Id" Product="product" TaxesEnabled="@CartState.AreTaxesEnabled" OnAddToCart="HandleAddClick" CurrencySymbol="@CurrencySymbol" Href="@($"/product/{product.Id}?store={Subdomain}")" HighPriority="@(index == 0)" />
                             }
                         }
                     </div>

@@ -143,6 +143,25 @@ public class StorefrontNotFoundStateTest : BunitContext
     }
 
     [Fact]
+    public void ProductsLoadException_ErrorIsAnnounced_ListLiveRegionStaysPolite()
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("catálogo no disponible"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='storefront-catalog-error']")));
+
+        var error = cut.Find("[data-testid='storefront-catalog-error']");
+        Assert.Equal("alert", error.GetAttribute("role"));
+        Assert.Contains("No se pudieron cargar los productos", error.TextContent);
+
+        var liveRegion = cut.Find("[data-testid='product-list-live-region']");
+        Assert.Equal("polite", liveRegion.GetAttribute("aria-live"));
+        Assert.Equal("true", liveRegion.GetAttribute("aria-atomic"));
+    }
+
+    [Fact]
     public void ProductsErrorState_RetryButton_ReloadsProductsAndRestoresGrid()
     {
         SetupProductsError(500);

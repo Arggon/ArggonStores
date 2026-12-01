@@ -57,7 +57,6 @@ public class MercadoPagoReconcileScheduleTests
     {
         Assert.True(File.Exists(Path.Combine(RepoRoot, "infra/monitoring/mp-reconcile-alerts.bicep")));
         Assert.True(File.Exists(Path.Combine(RepoRoot, "infra/monitoring/README.md")));
-        Assert.True(File.Exists(Path.Combine(RepoRoot, "ArggonManager/docs/runbooks/mp-order-reconcile.md")));
         Assert.True(File.Exists(Path.Combine(RepoRoot, "docs/runbooks/mp-order-reconcile.md")));
     }
 

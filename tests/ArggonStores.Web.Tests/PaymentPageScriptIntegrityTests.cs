@@ -76,7 +76,7 @@ public class PaymentPageScriptIntegrityTests
         var (root, _) = LocatePaths();
         var inventory = Path.Combine(
             root.FullName,
-            "ArggonManager", "docs", "security", "payment-page-scripts.md");
+            "docs", "security", "payment-page-scripts.md");
         Assert.True(File.Exists(inventory), $"Missing payment script inventory at {inventory}");
 
         var text = File.ReadAllText(inventory);

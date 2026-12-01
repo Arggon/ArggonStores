@@ -36,7 +36,7 @@
     else
     {
         <h1 class="font-headline text-2xl sm:text-3xl font-extrabold tracking-tight mb-1 break-words">Creá tu tienda</h1>
-        <p class="text-sm text-on-surface-variant mb-6 break-words">Alta de cuenta y tienda. Después ves las bandas de fee y confirmás el alta.</p>
+        <p class="text-sm text-on-surface-variant mb-6 break-words">@(_subscriptionsEnabled ? "Alta de cuenta y tienda. Después ves las bandas de fee y confirmás el alta." : "Alta de cuenta y tienda sin costo mensual ni comisión por venta.")</p>
 
         <ol class="flex items-center gap-1 sm:gap-2 mb-6 min-w-0 overflow-x-hidden" aria-label="Pasos del alta">
             @for (var i = 1; i <= 3; i++)
@@ -108,25 +108,34 @@
         else if (_step == 2)
         {
             <div class="bg-surface-container-lowest rounded-2xl shadow-lg border border-outline-variant/15 p-6 sm:p-8 space-y-4 min-w-0">
-                <h2 class="font-headline text-xl font-bold tracking-tight break-words">Tu banda</h2>
-                <p class="text-sm text-on-surface break-words">No tenés que elegir nada. Empezás en B0 y la banda se mueve sola según el promedio de 90 días de ventas pagadas.</p>
-                @if (_plans.Count > 0)
+                @if (_subscriptionsEnabled)
                 {
-                    <ul class="space-y-3">
-                        @foreach (var p in _plans)
-                        {
-                            <li class="rounded-xl border border-outline-variant/30 p-4 min-w-0 @(p.Code == "B0" ? "ring-2 ring-primary" : "")">
-                                <p class="font-semibold break-words">Banda @p.Code · @p.DisplayName</p>
-                                <FacturaCPriceBlock AmountArs="p.AmountArs" DesdePrefix="@(!p.IsSelfServe)" ShowFacturaLine="false" />
-                            </li>
-                        }
-                    </ul>
+                    <h2 class="font-headline text-xl font-bold tracking-tight break-words">Tu banda</h2>
+                    <p class="text-sm text-on-surface break-words">No tenés que elegir nada. Empezás en B0 y la banda se mueve sola según el promedio de 90 días de ventas pagadas.</p>
+                    @if (_plans.Count > 0)
+                    {
+                        <ul class="space-y-3">
+                            @foreach (var p in _plans)
+                            {
+                                <li class="rounded-xl border border-outline-variant/30 p-4 min-w-0 @(p.Code == "B0" ? "ring-2 ring-primary" : "")">
+                                    <p class="font-semibold break-words">Banda @p.Code · @p.DisplayName</p>
+                                    <FacturaCPriceBlock AmountArs="p.AmountArs" DesdePrefix="@(!p.IsSelfServe)" ShowFacturaLine="false" />
+                                </li>
+                            }
+                        </ul>
+                    }
+                    else
+                    {
+                        <p class="text-sm text-on-surface-variant" role="status">No pudimos cargar las bandas publicadas. Podés continuar y ver el fee en Confirmación cuando el servidor responda.</p>
+                    }
+                    <p class="text-xs text-on-surface-variant break-words">Los precios son finales (régimen Factura C). Emisión electrónica de comprobantes de la suscripción: próximamente. Indexación trimestral por IPC INDEC con aviso de 30 días.</p>
                 }
                 else
                 {
-                    <p class="text-sm text-on-surface-variant" role="status">No pudimos cargar las bandas publicadas. Podés continuar y ver el fee en Confirmación cuando el servidor responda.</p>
+                    <h2 class="font-headline text-xl font-bold tracking-tight break-words">Plan gratuito para comercios</h2>
+                    <p class="text-sm text-on-surface break-words">ArggonStores es 100% gratis para comercios adheridos: incluye POS, inventario, caja, reportes, tienda online con Mercado Pago y presencia en el marketplace oficial sin mensualidad ni comisión por venta.</p>
+                    <p class="text-xs text-on-surface-variant break-words">También podés auto-hospedar tu propia instancia Open Source (AGPL-3.0) y vincularla al marketplace oficial.</p>
                 }
-                <p class="text-xs text-on-surface-variant break-words">Los precios son finales (régimen Factura C). Emisión electrónica de comprobantes de la suscripción: próximamente. Indexación trimestral por IPC INDEC con aviso de 30 días.</p>
                 <div class="flex flex-wrap gap-2 pt-2">
                     <Button Variant="secondary" Size="lg" OnClick="() => _step = 1" class="rounded-xl">Volver</Button>
                     <Button Variant="gradient" Size="lg" OnClick="GoToConfirm" class="rounded-xl">Continuar</Button>
@@ -149,21 +158,20 @@
                             @:Empezás una prueba de 3 meses sin tarjeta. Al terminar te pedimos Mercado Pago para el fee de tu banda. No hay cobro automático sin tu consentimiento. Cómo cancelar está en los Términos.
                         }
                     </p>
+                    @if (_b0 is { } b0)
+                    {
+                        <FacturaCPriceBlock AmountArs="b0.AmountArs" />
+                    }
+                    else
+                    {
+                        <p class="text-sm text-on-surface-variant" role="status">No hay fee B0 publicado en el servidor todavía. El monto se muestra cuando el catálogo responde.</p>
+                    }
                 }
                 else
                 {
                     <p class="text-sm text-on-surface break-words">
-                        Vas a crear la tienda y la cuenta de administrador. La prueba gratis de 3 meses se activa cuando la facturación de suscripción esté habilitada en el servidor.
+                        Vas a crear tu tienda y tu cuenta de administrador en ArggonStores sin costo mensual ni comisión por venta.
                     </p>
-                }
-
-                @if (_b0 is { } b0)
-                {
-                    <FacturaCPriceBlock AmountArs="b0.AmountArs" />
-                }
-                else
-                {
-                    <p class="text-sm text-on-surface-variant" role="status">No hay fee B0 publicado en el servidor todavía. El monto se muestra cuando el catálogo responde.</p>
                 }
 
                 @if (_selfServiceCancelEnabled)

@@ -42,7 +42,7 @@
         <div class="flex gap-3">
             <div class="relative flex-1">
                 <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px]">search</span>
-                <input type="text" placeholder="Buscar por nombre o código..." @bind="DataPlane.SearchTerm" @bind:event="oninput" @bind:after="DataPlane.HandleSearchInput" class="w-full pl-10 pr-4 py-2.5 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30" />
+                <input type="text" placeholder="Buscar por nombre o código..." aria-label="Buscar productos" @bind="DataPlane.SearchTerm" @bind:event="oninput" @bind:after="DataPlane.HandleSearchInput" class="w-full pl-10 pr-4 py-2.5 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30" />
             </div>
             <div class="w-64">
                 <select aria-label="Filtrar por categoría" @bind="DataPlane.SelectedCategoryId" @bind:after="DataPlane.OnCategoryChanged" class="w-full px-4 py-2.5 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30">

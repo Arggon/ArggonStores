@@ -62,6 +62,7 @@ method="merge"
 delete_branch=false
 repo=""
 pr=""
+manifest=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -72,6 +73,11 @@ while [ "$#" -gt 0 ]; do
       shift
       ;;
     --delete-branch) delete_branch=true ;;
+    --check-local)
+      [ "$#" -ge 2 ] || fail_env "--check-local needs a manifest path"
+      manifest="$2"
+      shift
+      ;;
     --repo)
       [ "$#" -ge 2 ] || fail_env "--repo needs a value"
       repo="$2"
@@ -97,6 +103,55 @@ case "$method" in
   merge | squash | rebase) ;;
   *) fail_env "--method must be merge, squash or rebase" ;;
 esac
+
+normalize_path() {
+  local value="$1" part
+  local -a segments=() parts=()
+  local IFS='/'
+  read -r -a segments <<<"$value"
+  for part in "${segments[@]}"; do
+    case "$part" in
+      "" | .) ;;
+      ..)
+        if [ "${#parts[@]}" -gt 0 ]; then
+          unset "parts[$(( ${#parts[@]} - 1 ))]"
+        fi
+        ;;
+      *) parts+=("$part") ;;
+    esac
+  done
+  if [ "${#parts[@]}" -eq 0 ]; then
+    printf '/\n'
+    return
+  fi
+  printf '/%s\n' "${parts[*]}"
+}
+
+script_path="$0"
+case "$script_path" in
+  */*) ;;
+  *) script_path="$(command -v -- "$script_path")" ;;
+esac
+repo_root="$(cd -- "$(dirname -- "$script_path")/.." && pwd -P)"
+
+manifest_path=""
+if [ -n "$manifest" ]; then
+  case "$manifest" in
+    /*) manifest_path="$manifest" ;;
+    *) manifest_path="$repo_root/$manifest" ;;
+  esac
+  manifest_path="$(normalize_path "$manifest_path")"
+  manifest_dir="$(dirname -- "$manifest_path")"
+  if [ -d "$manifest_dir" ]; then
+    manifest_path="$(cd -- "$manifest_dir" && pwd -P)/$(basename -- "$manifest_path")"
+  fi
+  case "$manifest_path" in
+    "$repo_root"/*) ;;
+    *) fail_env "--check-local must point inside ${repo_root}: $manifest" ;;
+  esac
+  [ ! -L "$manifest_path" ] || fail_env "--check-local must point at a regular file, not a symlink: $manifest"
+fi
+
 command -v gh >/dev/null 2>&1 || fail_env "'gh' not found in PATH"
 command -v jq >/dev/null 2>&1 || fail_env "'jq' not found in PATH (used to read the check rollup)"
 gh auth status >/dev/null 2>&1 || fail_env "gh is not authenticated (gh auth login)"
@@ -136,7 +191,7 @@ refusing to merge on an unknown state; re-run once the API answers.
 $(sed 's/^/  /' "$checks_stderr")"
   fi
 fi
-echo "$checks_json" | jq -e 'type == "array"' >/dev/null 2>&1 || fail_env "could not parse the check rollup of PR '${pr}' (gh pr checks exited ${checks_exit}) —
+[ -n "$checks_json" ] && printf '%s' "$checks_json" | jq -e 'type == "array"' >/dev/null 2>&1 || fail_env "could not parse the check rollup of PR '${pr}' (gh pr checks exited ${checks_exit}) —
 refusing to merge on an unknown state: $(printf '%.120s' "$checks_json")"
 
 number="$(echo "$pr_json" | jq -r '.number')"
@@ -147,6 +202,53 @@ base="$(echo "$pr_json" | jq -r '.baseRefName')"
 head_branch="$(echo "$pr_json" | jq -r '.headRefName')"
 head_sha="$(echo "$pr_json" | jq -r '.headRefOid')"
 url="$(echo "$pr_json" | jq -r '.url')"
+
+gh_api_commit() {
+  if [ -n "$repo" ]; then
+    GH_REPO="$repo" gh api "repos/{owner}/{repo}/git/commits/$1"
+  else
+    gh api "repos/{owner}/{repo}/git/commits/$1"
+  fi
+}
+
+if [ -n "$manifest" ]; then
+  [ -f "$manifest_path" ] || blocked "local CI manifest is missing for PR #${number} at ${head_sha:0:8}:
+  ${manifest_path}
+Run scripts/ci/run-local-ci.sh --pr ${number}, then re-run this gate."
+
+  manifest_json="$(cat "$manifest_path")"
+  printf '%s' "$manifest_json" | jq -e '
+    type == "object"
+    and .schemaVersion == 1
+    and (.head | type == "string" and length > 0)
+    and (.tree | type == "string" and length > 0)
+    and (.branch | type == "string")
+    and (.result | type == "string")
+    and (.steps | type == "array" and all(.[]; type == "object" and (.status | type == "string")))
+    and (.toolVersions | type == "object")
+    and (.e2e | type == "string")
+    and (.createdAt | type == "string")
+  ' >/dev/null 2>&1 || fail_env "local CI manifest is malformed (schemaVersion, head, tree, branch, result, steps, toolVersions, e2e and createdAt are required): ${manifest_path}"
+
+  manifest_head="$(printf '%s' "$manifest_json" | jq -r '.head')"
+  manifest_tree="$(printf '%s' "$manifest_json" | jq -r '.tree')"
+  manifest_result="$(printf '%s' "$manifest_json" | jq -r '.result')"
+  manifest_red_steps="$(printf '%s' "$manifest_json" | jq -r '[.steps[] | select(.status == "fail")] | length')"
+  manifest_e2e="$(printf '%s' "$manifest_json" | jq -r '.e2e')"
+
+  [ "$manifest_result" = "pass" ] || blocked "local CI manifest result is '${manifest_result}', not 'pass' for PR #${number}: ${manifest_path}"
+  [ "$manifest_red_steps" = "0" ] && [ "$manifest_e2e" != "fail" ] \
+    || blocked "local CI manifest contains a failed step or a failed E2E run for PR #${number}: ${manifest_path}"
+  [ "$manifest_head" = "$head_sha" ] || blocked "local CI manifest is stale: head ${manifest_head:0:8} does not match PR head ${head_sha:0:8} for PR #${number}: ${manifest_path}"
+
+  tree_json="$(gh_api_commit "$head_sha")" \
+    || fail_env "cannot read the PR head tree for PR #${number}; refusing to trust the manifest without a tree match"
+  pr_tree="$(printf '%s' "$tree_json" | jq -r '.tree.sha // empty')"
+  [ -n "$pr_tree" ] || fail_env "the PR head tree could not be read for PR #${number}"
+  [ "$manifest_tree" = "$pr_tree" ] || blocked "local CI manifest is stale: tree ${manifest_tree:0:8} does not match PR tree ${pr_tree:0:8} for PR #${number}: ${manifest_path}"
+
+  echo "local gate: manifest matches PR #${number} head ${head_sha:0:8} / tree ${pr_tree:0:8} (result=pass)."
+fi
 
 touches_web="$(echo "$pr_json" | jq -r --arg p "$WEB_PATH_PREFIX" \
   '[.files[].path | select(startswith($p))] | length > 0')"

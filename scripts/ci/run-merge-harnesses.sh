@@ -38,6 +38,8 @@ else
     "./scripts/tests/playwright-chromium-ready.test.sh"
     "./scripts/tests/ci-agent-scripts.test.sh"
     "./scripts/tests/ci-diff-step.test.sh"
+    "./scripts/tests/ci-local-workflow.test.sh"
+    "./scripts/tests/local-ci-entrypoint.test.sh"
     "./scripts/tests/apply-migrations.test.sh"
     "./scripts/tests/check-table-owners.test.sh"
 
@@ -51,6 +53,7 @@ else
     "./scripts/tests/release-check-pins.test.sh"
     "./scripts/tests/deploy-gates-yaml.test.sh"
     "./scripts/tests/deploy-env-guard.test.sh"
+    "./scripts/tests/deploy-local.test.sh"
     "./scripts/tests/post-deploy-smoke.test.sh"
     "./scripts/tests/api-revision-rollout.test.sh"
     "./scripts/tests/wait-for-load.test.sh"

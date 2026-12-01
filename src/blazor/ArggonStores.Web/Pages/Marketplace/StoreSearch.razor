@@ -83,7 +83,12 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 stagger-children">
                 @foreach (var store in FilteredStores)
                 {
-                    <a href="/marketplace/stores/@store.Subdomain"
+                    var storeHref = store.IsFederated && !string.IsNullOrWhiteSpace(store.ExternalStorefrontUrl)
+                        ? store.ExternalStorefrontUrl
+                        : $"/marketplace/stores/{store.Subdomain}";
+                    <a href="@storeHref"
+                       target="@(store.IsFederated ? "_blank" : null)"
+                       rel="@(store.IsFederated ? "noopener" : null)"
                        class="group bg-surface-container-lowest rounded-2xl p-6 shadow-card hover:shadow-card-hover hover:-translate-y-1 card-spring flex flex-col">
                         <div class="w-14 h-14 rounded-full bg-primary/6 flex items-center justify-center mb-4">
                             <span class="material-symbols-outlined text-2xl text-primary">store</span>
@@ -174,12 +179,17 @@
                             <div class="space-y-2.5">
                                 @foreach (var store in product.Stores)
                                 {
+                                    var productStoreHref = store.IsFederated && !string.IsNullOrWhiteSpace(store.ExternalStorefrontUrl)
+                                        ? store.ExternalStorefrontUrl
+                                        : $"/marketplace/stores/{store.Subdomain}";
                                     <div class="flex items-center justify-between gap-4 rounded-xl bg-surface-container-low px-4 py-3 hover:bg-surface-container-high transition-colors">
                                         <div>
                                             <div class="font-medium text-on-surface text-sm">@store.StoreName</div>
                                             <div class="text-xs text-on-surface-variant mt-0.5">@MoneyFormat.Format(store.Price) · Stock: @Formatting.FormatQuantityValue(store.Stock)</div>
                                         </div>
-                                        <a href="/marketplace/stores/@store.Subdomain"
+                                        <a href="@productStoreHref"
+                                           target="@(store.IsFederated ? "_blank" : null)"
+                                           rel="@(store.IsFederated ? "noopener" : null)"
                                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-xs font-semibold hover:bg-primary/20 transition-colors group">
                                             Ver tienda
                                             <span class="material-symbols-outlined text-sm group-hover:translate-x-0.5 transition-transform">arrow_forward</span>

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ArggonStores.Application.Auth;
 using ArggonStores.Application.Common;
+using ArggonStores.Application.Federation;
 using ArggonStores.Application.MercadoPago;
 using ArggonStores.Application.Payments;
 using ArggonStores.Domain.Abstractions;
@@ -9,6 +10,7 @@ using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Auth;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Infrastructure.Federation;
 using ArggonStores.Infrastructure.MercadoPago;
 using ArggonStores.Infrastructure.Payments;
 using ArggonStores.Infrastructure.Repositories;
@@ -76,6 +78,11 @@ public static class ServiceCollectionExtensions
         services.AddEmailSender(configuration);
 
         services.AddSingleton<ITaxPolicy, ConfiguredTaxPolicy>();
+        services.AddSingleton<IDeploymentModePolicy, ConfiguredDeploymentModePolicy>();
+        services.AddHttpClient<ICloudFederationClient, HttpCloudFederationClient>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(15);
+        });
 
         return services;
     }
@@ -103,9 +110,15 @@ public static class ServiceCollectionExtensions
         var dataProtectionSection = configuration.GetSection("DataProtection");
 
         var dataProtectionBlobUri = dataProtectionSection["AzureBlobStorage:Uri"];
+        var dataProtectionFileSystemPath = dataProtectionSection["FileSystemPath"];
         if (!string.IsNullOrWhiteSpace(dataProtectionBlobUri))
         {
             dataProtection.PersistKeysToAzureBlobStorage(new Uri(dataProtectionBlobUri), new DefaultAzureCredential());
+        }
+        else if (!string.IsNullOrWhiteSpace(dataProtectionFileSystemPath))
+        {
+            Directory.CreateDirectory(dataProtectionFileSystemPath);
+            dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionFileSystemPath));
         }
 
         var dataProtectionKeyIdentifier = dataProtectionSection["AzureKeyVault:KeyIdentifier"];
@@ -161,6 +174,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IStockMovementRepository, StockMovementRepository>();
         services.AddScoped<IDashboardRepository, DashboardRepository>();
         services.AddScoped<IMarketplaceSearchRepository, MarketplaceSearchRepository>();
+        services.AddScoped<IFederatedStoreRepository, FederatedStoreRepository>();
         services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
         services.AddScoped<ISaleItemRepository, SaleItemRepository>();
         services.AddScoped<ICashShiftRepository, CashShiftRepository>();

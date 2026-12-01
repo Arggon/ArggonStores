@@ -1,0 +1,32 @@
+@implements IAsyncDisposable
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<a href="@Target" class="skip-link visually-hidden" data-testid="skip-to-main" @onclick="FocusMainAsync">Saltar al contenido principal</a>
+
+@code {
+    private IJSObjectReference? _module;
+
+    private string Target
+    {
+        get
+        {
+            var uri = new Uri(Navigation.Uri);
+            return $"{uri.AbsolutePath}{uri.Query}#main";
+        }
+    }
+
+    private async Task FocusMainAsync()
+    {
+        _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/skipLink.js");
+        await _module.InvokeVoidAsync("focusMain");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is not null)
+        {
+            await _module.DisposeAsync();
+        }
+    }
+}

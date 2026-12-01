@@ -57,6 +57,34 @@ try
             ["Features:WithdrawalRequests:Enabled"] = withdrawalEnabledElement.GetBoolean() ? "true" : "false"
         });
     }
+
+    if (features.RootElement.TryGetProperty("marketplaceEnabled", out var marketplaceEnabledElement)
+        && marketplaceEnabledElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+    {
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Features:Marketplace:Enabled"] = marketplaceEnabledElement.GetBoolean() ? "true" : "false"
+        });
+    }
+
+    if (features.RootElement.TryGetProperty("storefrontEnabled", out var storefrontEnabledElement)
+        && storefrontEnabledElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+    {
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Features:Storefront:Enabled"] = storefrontEnabledElement.GetBoolean() ? "true" : "false"
+        });
+    }
+
+    if (features.RootElement.TryGetProperty("deploymentMode", out var deploymentModeElement)
+        && deploymentModeElement.ValueKind == JsonValueKind.String
+        && !string.IsNullOrWhiteSpace(deploymentModeElement.GetString()))
+    {
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Deployment:Mode"] = deploymentModeElement.GetString()
+        });
+    }
 }
 catch (HttpRequestException)
 {
@@ -118,6 +146,7 @@ builder.Services.AddScoped<IPosCustomerState, PosCustomerState>();
 builder.Services.AddScoped<ICheckoutFacade, CheckoutFacade>();
 builder.Services.AddScoped<IShiftActionService, ShiftActionService>();
 builder.Services.AddScoped<IStoreSettingsService, StoreSettingsService>();
+builder.Services.AddScoped<IFederationClient, FederationClient>();
 builder.Services.AddScoped<IDateTimeZoneService, DateTimeZoneService>();
 builder.Services.AddScoped<IReceiptPrintService, ReceiptPrintService>();
 builder.Services.AddSingleton<IToastService, ToastService>();

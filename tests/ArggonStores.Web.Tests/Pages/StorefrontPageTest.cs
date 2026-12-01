@@ -126,6 +126,19 @@ public class StorefrontPageTest : BunitContext
     }
 
     [Fact]
+    public void SearchInput_HasAccessibleNameBeyondPlaceholder()
+    {
+        _storefrontService.SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='storefront-search']")));
+
+        var search = cut.Find("[data-testid='storefront-search']");
+        Assert.Equal("Buscar productos", search.GetAttribute("aria-label"));
+        Assert.Equal("Buscar productos...", search.GetAttribute("placeholder"));
+    }
+
+    [Fact]
     public void ProductPriceLabels_CompositeMoneyAndUnitFormat()
     {
         var weight = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 15.5m, unitType: "Weight", taxRate: 0.21m);
@@ -154,6 +167,35 @@ public class StorefrontPageTest : BunitContext
         Assert.Contains("Mi Tienda", cut.Markup);
         Assert.Contains("$2,83", cut.Markup);
         Assert.Equal(2, cut.FindAll("article").Count);
+    }
+
+    [Fact]
+    public void FirstCatalogCard_IsEagerHighPriority_OthersStayLazyWithoutFetchPriority()
+    {
+        var products = new[] { "Manzanas", "Plátanos", "Naranjas" }
+            .Select(name =>
+            {
+                var product = StorefrontTestFixtures.MakeProduct(name: name);
+                return product with { Images = ProductImageTestFixtures.MakeImages(1) };
+            })
+            .ToArray();
+        _storefrontService.SetupProducts(products);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() =>
+            Assert.Equal(3, cut.FindAll("img[data-testid^='storefront-product-image-']").Count));
+
+        var images = cut.FindAll("img[data-testid^='storefront-product-image-']");
+        Assert.Equal($"storefront-product-image-{products[0].Id}", images[0].GetAttribute("data-testid"));
+        Assert.Equal("eager", images[0].GetAttribute("loading"));
+        Assert.Equal("high", images[0].GetAttribute("fetchpriority"));
+
+        Assert.All(images.Skip(1), image =>
+        {
+            Assert.Equal("lazy", image.GetAttribute("loading"));
+            Assert.Null(image.GetAttribute("fetchpriority"));
+        });
+        Assert.Single(cut.FindAll("img[fetchpriority='high']"));
     }
 
     [Fact]

@@ -186,7 +186,9 @@ public sealed class ProductImagesJourneyTests(E2EAppHostFixture fixture) : Playw
         await Expect(listingImage).ToHaveCountAsync(1, new() { Timeout = Timeout });
         await Expect(listingImage).ToHaveAttributeAsync("src", primaryImageUrl, new() { Timeout = Timeout });
         Assert.Equal(productName, await listingImage.GetAttributeAsync("alt"));
-        Assert.Equal("lazy", await listingImage.GetAttributeAsync("loading"));
+        var listingLoading = await listingImage.GetAttributeAsync("loading");
+        var listingFetchPriority = await listingImage.GetAttributeAsync("fetchpriority");
+        Assert.Equal(listingLoading == "eager" ? "high" : null, listingFetchPriority);
         await listingImage.ScrollIntoViewIfNeededAsync();
         await WaitForImageLoadedAsync($"[data-testid='storefront-product-image-{productId}']");
         Assert.True(

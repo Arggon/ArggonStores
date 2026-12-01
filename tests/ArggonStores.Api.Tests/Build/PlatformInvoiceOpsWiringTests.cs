@@ -71,7 +71,6 @@ public class PlatformInvoiceOpsWiringTests
 
     [Theory]
     [InlineData("docs/runbooks/platform-invoice-parked-hooks.md")]
-    [InlineData("ArggonManager/docs/runbooks/platform-invoice-parked-hooks.md")]
     public void Runbook_Exists(string relativePath)
     {
         Assert.True(File.Exists(Path.Combine(RepoRoot, relativePath.Replace('/', Path.DirectorySeparatorChar))));

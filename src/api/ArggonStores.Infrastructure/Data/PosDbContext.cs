@@ -7,6 +7,7 @@ using ArggonStores.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using ArggonStores.Infrastructure.Data.Configurations.Billing;
+using ArggonStores.Infrastructure.Data.Configurations.Federation;
 using ArggonStores.Infrastructure.Data.Configurations.Retention;
 using ArggonStores.Infrastructure.Data.Configurations.PlatformAdmin;
 
@@ -86,6 +87,8 @@ public class PosDbContext : DbContext
     public DbSet<OperationalPurgeAuthorization> OperationalPurgeAuthorizations => Set<OperationalPurgeAuthorization>();
     public DbSet<PlatformAudit> PlatformAudits => Set<PlatformAudit>();
     public DbSet<MonotributoTripwireAudit> MonotributoTripwireAudits => Set<MonotributoTripwireAudit>();
+    public DbSet<FederatedStore> FederatedStores => Set<FederatedStore>();
+    public DbSet<FederatedCatalogItem> FederatedCatalogItems => Set<FederatedCatalogItem>();
 
     internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
         price => price.Value,
@@ -1214,6 +1217,24 @@ public class PosDbContext : DbContext
             entity.Property(x => x.MercadoPagoAuthorizedAt)
                 .IsRequired(false);
 
+            entity.Property(x => x.FederationInstanceId)
+                .IsRequired(false);
+
+            entity.Property(x => x.FederationApiKeyEncrypted)
+                .IsRequired(false)
+                .HasMaxLength(2000);
+
+            entity.Property(x => x.FederationPublicStorefrontUrl)
+                .IsRequired(false)
+                .HasMaxLength(500);
+
+            entity.Property(x => x.FederationLastSyncedAtUtc)
+                .IsRequired(false);
+
+            entity.Property(x => x.FederationLastError)
+                .IsRequired(false)
+                .HasMaxLength(500);
+
             entity.HasIndex(x => x.StoreId)
                 .IsUnique();
 
@@ -1426,6 +1447,8 @@ public class PosDbContext : DbContext
         modelBuilder.ApplyConfiguration(new OperationalPurgeAuthorizationConfiguration());
         modelBuilder.ApplyConfiguration(new PlatformAuditConfiguration());
         modelBuilder.ApplyConfiguration(new MonotributoTripwireAuditConfiguration());
+        modelBuilder.ApplyConfiguration(new FederatedStoreConfiguration());
+        modelBuilder.ApplyConfiguration(new FederatedCatalogItemConfiguration());
 
         ApplyTenantQueryFilters(modelBuilder);
     }

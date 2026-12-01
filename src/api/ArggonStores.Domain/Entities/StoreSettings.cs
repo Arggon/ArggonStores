@@ -39,6 +39,12 @@ public class StoreSettings : ITenantScoped
     public DateTime? MercadoPagoUpdatedAt { get; private set; }
     public DateTime? MercadoPagoAuthorizedAt { get; private set; }
 
+    public Guid? FederationInstanceId { get; private set; }
+    public string? FederationApiKeyEncrypted { get; private set; }
+    public string? FederationPublicStorefrontUrl { get; private set; }
+    public DateTime? FederationLastSyncedAtUtc { get; private set; }
+    public string? FederationLastError { get; private set; }
+
     public const string MercadoPagoUserIdUniqueIndexName = "UX_StoreSettings_MercadoPagoUserId";
 
 
@@ -83,6 +89,36 @@ public class StoreSettings : ITenantScoped
         MercadoPagoSellerEmail = sellerEmail;
         MercadoPagoAuthorizedAt = authorizedAt;
         MercadoPagoUpdatedAt = DateTime.UtcNow;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void UpdateFederationCredentials(Guid instanceId, string apiKeyEncrypted, string publicStorefrontUrl)
+    {
+        FederationInstanceId = instanceId;
+        FederationApiKeyEncrypted = apiKeyEncrypted;
+        FederationPublicStorefrontUrl = publicStorefrontUrl;
+        FederationLastError = null;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void UpdateFederationPublicStorefrontUrl(string? publicStorefrontUrl)
+    {
+        FederationPublicStorefrontUrl = string.IsNullOrWhiteSpace(publicStorefrontUrl)
+            ? null
+            : publicStorefrontUrl.Trim();
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void RecordFederationSyncSuccess(DateTime syncedAtUtc)
+    {
+        FederationLastSyncedAtUtc = syncedAtUtc;
+        FederationLastError = null;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void RecordFederationSyncFailure(string error)
+    {
+        FederationLastError = error.Length > 500 ? error[..500] : error;
         UpdatedAt = DateTime.UtcNow;
     }
 }

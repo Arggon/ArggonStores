@@ -12,6 +12,7 @@
 @inject IReceptorBillingState Receptor
 
 <div id="layout-manager" class="@@container flex flex-col h-screen bg-surface overflow-hidden">
+    <SkipLink />
     <header class="h-12 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
         <div class="flex items-center gap-2.5">
             <button class="flex @@3xl:hidden p-1.5 rounded-lg hover:bg-chrome-dark-hover text-white transition-colors" type="button"
@@ -32,9 +33,12 @@
             </span>
         </div>
         <div class="flex items-center gap-2">
-            @if (_storeSubdomain is not null && FeatureFlags.IsMarketplaceEnabled)
+            @if (_storeSubdomain is not null && (FeatureFlags.IsMarketplaceEnabled || FeatureFlags.IsStorefrontEnabled))
             {
-                <a href="/marketplace/stores/@_storeSubdomain" class="hidden rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/80 transition-colors hover:bg-white/10 sm:inline-flex">
+                var storefrontHref = FeatureFlags.IsMarketplaceEnabled
+                    ? $"/marketplace/stores/{_storeSubdomain}"
+                    : $"/storefront/{_storeSubdomain}";
+                <a href="@storefrontHref" class="hidden rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/80 transition-colors hover:bg-white/10 sm:inline-flex">
                     Ver tienda online
                 </a>
             }
@@ -142,7 +146,7 @@
             </div>
         </aside>
 
-        <main class="flex-1 bg-surface overflow-auto animate-fade-in p-2 lg:p-8">
+        <main id="main" tabindex="-1" class="flex-1 bg-surface overflow-auto animate-fade-in p-2 lg:p-8">
             @Body
         </main>
     </div>

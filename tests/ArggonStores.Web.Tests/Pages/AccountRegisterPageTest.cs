@@ -84,6 +84,22 @@ public class AccountRegisterPageTest : BunitContext
     }
 
     [Fact]
+    public void Error_IsAnnounced_OnlyWhenNonEmpty()
+    {
+        var cut = Render<AccountRegister>();
+        Assert.Empty(cut.FindAll("[data-testid='account-register-error']"));
+
+        FillValidForm(cut);
+        cut.Find("[data-testid='account-register-password']").Input("short");
+        cut.Find("[data-testid='account-register-password-confirm']").Input("short");
+        cut.Find("[data-testid='account-register-submit']").Click();
+
+        var error = cut.Find("[data-testid='account-register-error']");
+        Assert.Equal("alert", error.GetAttribute("role"));
+        Assert.Contains("al menos 8 caracteres", error.TextContent);
+    }
+
+    [Fact]
     public void MismatchedPasswordConfirmation_ShowsClientError()
     {
         var cut = Render<AccountRegister>();

@@ -1,0 +1,30 @@
+{
+  "name": "ArggonStores (.NET 10 + Blazor WASM + Docker)",
+  "image": "mcr.microsoft.com/devcontainers/dotnet:1-10.0-noble",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "forwardPorts": [5000, 8080, 5432],
+  "portsAttributes": {
+    "5000": {
+      "label": "ArggonStores API"
+    },
+    "8080": {
+      "label": "ArggonStores Web (POS + Storefront)"
+    }
+  },
+  "postCreateCommand": "dotnet tool restore && dotnet restore ArggonStores.slnx && npm --prefix src/blazor/ArggonStores.Web ci",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-dotnettools.csdevkit",
+        "bradlc.vscode-tailwindcss",
+        "ms-azuretools.vscode-docker"
+      ]
+    }
+  }
+}

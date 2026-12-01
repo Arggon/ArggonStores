@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - dev
+      - master
+  pull_request:
+    branches:
+      - dev
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/blazor/ArggonStores.Web/package-lock.json
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Check Tailwind CSS bundle freshness
+        run: |
+          set -euo pipefail
+          npm --prefix src/blazor/ArggonStores.Web ci
+          npm --prefix src/blazor/ArggonStores.Web run build:css
+          git diff --exit-code -- src/blazor/ArggonStores.Web/wwwroot/css/app.css
+
+      - name: Check no-comments policy
+        if: github.event_name == 'pull_request'
+        run: python3 .githooks/no-comments.py --diff "${{ github.event.pull_request.base.sha }}"
+
+      - name: Restore and Build
+        run: dotnet build ArggonStores.slnx
+
+      - name: Verify formatting
+        run: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
+
+      - name: Run API and Web tests with coverage
+        env:
+          RESULTS_DIR: ${{ runner.temp }}/trx
+        run: |
+          set -euo pipefail
+          rm -rf "$RESULTS_DIR"
+          mkdir -p "$RESULTS_DIR"
+          dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$RESULTS_DIR" --logger "trx;LogFileName=$RESULTS_DIR/api.trx"
+          dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$RESULTS_DIR" --logger "trx;LogFileName=$RESULTS_DIR/web.trx"
+
+      - name: Enforce coverage gate
+        env:
+          COVERAGE_RESULTS_DIR: ${{ runner.temp }}/trx
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          ASSEMBLIES = {
+              "ArggonStores.Domain": 0.70,
+              "ArggonStores.Application": 0.50,
+          }
+
+          def belongs_to_assembly(class_name, assembly):
+              return class_name == assembly or class_name.startswith(assembly + ".")
+
+          reports = sorted(glob.glob(os.path.join(os.environ["COVERAGE_RESULTS_DIR"], "*/coverage.cobertura.xml")))
+          if not reports:
+              print("ERROR: no coverage.cobertura.xml reports found", file=sys.stderr)
+              sys.exit(1)
+
+          totals = {assembly: {"covered": 0, "valid": 0} for assembly in ASSEMBLIES}
+          for report in reports:
+              root = ET.parse(report).getroot()
+              for cls in root.iter("class"):
+                  class_name = cls.get("name") or ""
+                  for assembly in ASSEMBLIES:
+                      if belongs_to_assembly(class_name, assembly):
+                          lines = cls.find("lines")
+                          class_lines = list(lines) if lines is not None else []
+                          totals[assembly]["covered"] += sum(
+                              1 for line in class_lines if int(line.get("hits") or 0) > 0
+                          )
+                          totals[assembly]["valid"] += len(class_lines)
+                          break
+
+          failed = False
+          for assembly, minimum in ASSEMBLIES.items():
+              covered = totals[assembly]["covered"]
+              valid = totals[assembly]["valid"]
+              if valid == 0:
+                  print(f"ERROR: no lines measured for {assembly}", file=sys.stderr)
+                  failed = True
+                  continue
+              rate = covered / valid
+              print(f"{assembly}: {rate:.2%} ({covered}/{valid}) minimum {minimum:.0%}")
+              if rate < minimum:
+                  failed = True
+          if failed:
+              sys.exit(1)
+          PY
