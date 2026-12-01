@@ -24,4 +24,4 @@ Incluí / Include:
 Para licencias comerciales fuera de AGPL-3.0, despliegues marca blanca, integración de distribuidores/marcas o soporte con SLA:
 
 - **Contacto comercial:** `commercial@arggonstores.com` (ver [`COMMERCIAL-LICENSE.md`](COMMERCIAL-LICENSE.md))
-- **Patrocinios corporativos:** [GitHub Sponsors](https://github.com/sponsors/Arggon)
+- **Patrocinios corporativos y socios:** [arggonstores.com/marketplace/planes](https://arggonstores.com/marketplace/planes)

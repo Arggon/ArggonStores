@@ -4,7 +4,6 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Commercial License](https://img.shields.io/badge/License-Commercial-green.svg)](COMMERCIAL-LICENSE.md)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Arggon/ArggonStores/badge)](https://scorecard.dev/viewer/?uri=github.com/Arggon/ArggonStores)
-[![GitHub Sponsors](https://img.shields.io/github/sponsors/Arggon?label=Sponsor)](https://github.com/sponsors/Arggon)
 
 **ArggonStores** es una plataforma Open Source de **Punto de Venta (POS) + Tienda Online (E-Commerce) + Marketplace vecinal** diseñada para almacenes, autoservicios, verdulerías y comercios de cercanía. Construida con **.NET 10** (Clean Architecture + Aspire) y **Blazor WebAssembly**.
 

@@ -27,11 +27,11 @@ Meanwhile, ArggonStores' durable strategic asset is its **unified retail network
 3. **Zero-merchant-fee monetization pillars:**
    - **Payment gateway partner/referral rebates** (e.g., Mercado Pago Partner, MODO, Nave, Payway, Getnet) with zero surcharge to merchants and zero custody of merchant funds.
    - **Commercial / white-label / OEM licenses** under dual licensing.
-   - **Corporate GitHub Sponsors** (`.github/FUNDING.yml`) and enterprise support.
+   - **Corporate sponsorships & enterprise support** (custom funding link via `.github/FUNDING.yml` and direct agreements; GitHub Sponsors via Stripe is not available for Argentina accounts).
    - **POS hardware & logistics partner programs** (ESC/POS thermal printers, barcode scanners, scales, local couriers).
    - **B2B Distributors & CPG Brands (ADR-0010):** live price lists, 1-click B2B restock ordering, co-funded marketplace promotions, and strictly aggregated/anonymized market insights. Existing `Application/Billing/` and `Infrastructure/Billing/` code is retained (gated off for merchants) for future reuse on B2B distributor/brand invoicing.
 4. **Full GitHub Open Source platform leverage:**
-   - Free public GitHub Actions CI (`.github/workflows/ci.yml`), GHCR multi-arch container publishing with Build Provenance Attestations (`.github/workflows/release.yml`), CodeQL SAST (`.github/workflows/codeql.yml`), OpenSSF Scorecard (`.github/workflows/scorecard.yml`), Dependabot (`.github/dependabot.yml`), GitHub Sponsors (`.github/FUNDING.yml`), GitHub Codespaces (`.devcontainer/devcontainer.json`), GitHub Discussions, Rulesets, and Private Vulnerability Reporting (`SECURITY.md`).
+   - Free public GitHub Actions CI (`.github/workflows/ci.yml`), GHCR multi-arch container publishing with Build Provenance Attestations (`.github/workflows/release.yml`), CodeQL SAST (`.github/workflows/codeql.yml`), OpenSSF Scorecard (`.github/workflows/scorecard.yml`), Dependabot (`.github/dependabot.yml`), custom funding links (`.github/FUNDING.yml`), GitHub Codespaces (`.devcontainer/devcontainer.json`), GitHub Discussions, Rulesets, and Private Vulnerability Reporting (`SECURITY.md`).
 
 ## Consequences
 
