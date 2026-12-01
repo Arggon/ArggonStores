@@ -18,7 +18,7 @@
     "tailwindcss": "^4.2.4"
   },
   "dependencies": {
-    "pdfjs-dist": "^6.2.108"
+    "pdfjs-dist": "^6.5.438"
   },
   "overrides": {
     "@parcel/watcher": "^2.6.0"
