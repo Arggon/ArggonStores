@@ -13,7 +13,7 @@
   "description": "",
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.3",
-    "autoprefixer": "^10.5.0",
+    "autoprefixer": "^10.7.1",
     "postcss": "^8.5.34",
     "tailwindcss": "^4.3.5"
   },
