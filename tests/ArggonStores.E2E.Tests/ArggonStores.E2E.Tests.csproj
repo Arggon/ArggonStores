@@ -27,4 +27,4 @@
     <ProjectReference Include="..\..\aspire\ArggonStores.AppHost\AppHost.csproj" />
   </ItemGroup>
 
-</Project>
+</Project>
