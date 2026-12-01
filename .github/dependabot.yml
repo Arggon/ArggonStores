@@ -8,6 +8,15 @@ updates:
     labels:
       - dependencies
       - dotnet
+    ignore:
+      - dependency-name: "dotnet-ef"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: "/src/blazor/ArggonStores.Web"
@@ -26,6 +35,11 @@ updates:
     labels:
       - dependencies
       - docker
+    ignore:
+      - dependency-name: "mcr.microsoft.com/dotnet/sdk"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "mcr.microsoft.com/dotnet/aspnet"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: docker
     directory: "/src/blazor/ArggonStores.Web"
@@ -35,6 +49,9 @@ updates:
     labels:
       - dependencies
       - docker
+    ignore:
+      - dependency-name: "mcr.microsoft.com/dotnet/sdk"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: "/"

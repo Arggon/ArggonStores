@@ -1,0 +1,118 @@
+name: Task
+description: A small, isolated, specific unit of work that someone will pick up from the project board.
+title: "[area] Imperative summary of the change"
+labels: ["kind:task"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A task must be **small** (XS: up to 2 hours, S: up to 1 day, M: 2-3 days at most), **isolated** (one area, dependencies stated) and **specific** (files, steps, acceptance criteria, a command to verify). If you cannot fill in every field, the task is not ready: open a GitHub Discussion instead.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: One area per task. If two are needed, split the task.
+      options:
+        - API
+        - Web
+        - Database
+        - Infra
+        - Security
+        - Docs
+        - Tests
+        - Dependencies
+        - Project
+    validations:
+      required: true
+  - type: dropdown
+    id: level
+    attributes:
+      label: Level
+      description: Starter means a new engineer can do it on day one without prior knowledge of the codebase.
+      options:
+        - Starter
+        - Intermediate
+        - Advanced
+    validations:
+      required: true
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      options:
+        - XS (up to 2 hours)
+        - S (up to 1 day)
+        - M (2-3 days, the maximum)
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: The problem, with evidence (numbers, paths, a reproduction). One to three sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: scope_in
+    attributes:
+      label: In scope
+      description: Bullet list of exactly what changes.
+      placeholder: |
+        - `path/to/file.cs`: what changes in it
+    validations:
+      required: true
+  - type: textarea
+    id: scope_out
+    attributes:
+      label: Out of scope
+      description: What this task deliberately does not touch, and where that work lives if it exists.
+      placeholder: |
+        - Production code
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where to look
+      description: Files, folders and docs someone new must read first, with paths.
+      placeholder: |
+        - `src/api/ArggonStores.Application/Orders/OrderService.cs`
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: Numbered, concrete. Someone new should be able to follow them in order.
+      placeholder: |
+        1. Reproduce with ...
+        2. Change ...
+        3. Run ...
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Checkbox list. Each item must be objectively checkable.
+      placeholder: |
+        - [ ] `dotnet build` prints no warning for `path/to/file.cs`
+        - [ ] The affected tests pass
+    validations:
+      required: true
+  - type: textarea
+    id: verify
+    attributes:
+      label: How to verify
+      description: The command or procedure that proves the acceptance criteria, in a code block.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: Issues that must land first, access or decisions needed, or "None".
+      placeholder: None
+    validations:
+      required: true
