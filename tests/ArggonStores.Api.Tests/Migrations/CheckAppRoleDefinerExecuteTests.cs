@@ -670,7 +670,7 @@ public class CheckAppRoleDefinerExecuteTests : IClassFixture<IsolatedPostgreSqlC
     public async Task ApiLogin_Or_DbScriptsLogin_Mismatch_Fails()
     {
         var db = await DatabaseAsync();
-        var (exit, output) = await RunCheckAsync(db, $"{Api("dex_wrong_api")} -v db_scripts_login=dex_wrong_dbs");
+        var (exit, output) = await RunCheckAsync(db, $"{OptB()} {Api("dex_wrong_api")} -v db_scripts_login=dex_wrong_dbs");
         Assert.True(exit == 3, output);
         Assert.Contains($"-v api_login=dex_wrong_api differs from c_optb_api_login={D(ApiName)} (option B L1 is hard-coded; change both in a Security-gated commit)", output);
         Assert.Contains($"-v db_scripts_login=dex_wrong_dbs differs from c_optb_db_scripts_login={D(DbsName)} (option B L2 is hard-coded; change both in a Security-gated commit)", output);
