@@ -16,6 +16,7 @@ RUN dotnet restore src/blazor/ArggonStores.Web/ArggonStores.Web.csproj
 
 COPY src/shared/ArggonStores.Shared/ src/shared/ArggonStores.Shared/
 COPY src/blazor/ArggonStores.Web/ src/blazor/ArggonStores.Web/
+COPY docs/es-AR/legal/ docs/es-AR/legal/
 COPY --from=css /web/wwwroot/css/app.css src/blazor/ArggonStores.Web/wwwroot/css/app.css
 
 RUN dotnet publish src/blazor/ArggonStores.Web/ArggonStores.Web.csproj -c Release -o /app/publish --no-restore

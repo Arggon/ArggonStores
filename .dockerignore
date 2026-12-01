@@ -11,4 +11,7 @@ obj
 **/.sisyphus
 **/.opencode
 **/*.md
+!docs/legal/*.md
+!docs/es-AR/legal/*.md
+!src/api/ArggonStores.Infrastructure/Legal/Published/*.md
 !src/api/**/*.csproj

@@ -14,6 +14,7 @@ RUN dotnet restore src/api/ArggonStores.Api/ArggonStores.Api.csproj
 COPY aspire/ArggonStores.ServiceDefaults/ aspire/ArggonStores.ServiceDefaults/
 COPY src/shared/ArggonStores.Shared/ src/shared/ArggonStores.Shared/
 COPY src/api/ src/api/
+COPY docs/legal/ docs/legal/
 
 RUN dotnet publish src/api/ArggonStores.Api/ArggonStores.Api.csproj -c Release -o /app/publish --no-restore
 
