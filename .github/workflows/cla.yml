@@ -27,9 +27,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           path-to-signatures: signatures/cla.json
-          branch: master
+          branch: cla-signatures
           path-to-document: https://github.com/Arggon/ArggonStores/blob/master/CLA.md
-          allowlist: dependabot[bot],github-actions[bot]
+          allowlist: dependabot[bot],github-actions[bot],Arggon
           create-file-commit-message: "chore(cla): create signature store"
           signed-commit-message: "chore(cla): record signature for $contributorName"
           custom-notsigned-prcomment: "Thank you for your pull request! Because ArggonStores is dual-licensed (AGPL-3.0 + Commercial), please read [CLA.md](https://github.com/Arggon/ArggonStores/blob/master/CLA.md) and comment `I have read the CLA Document and I hereby sign the CLA` to proceed."
