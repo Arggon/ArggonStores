@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The self-hosting `docker-compose.yml` started an API that refused to boot for lack of trusted proxies (`ForwardedHeaders`).
 - The Web image ignored `MARKETPLACE_ENABLED` because the committed `appsettings.Production.json` overrode the generated settings, and cached the unversioned `/_framework/` files for a year.
+- `db-scripts` passed `statement_timeout` to PostgreSQL as a bare number, which PostgreSQL reads in milliseconds, so a migration step that took longer than a second could be cancelled. It is now passed with its unit, in seconds.
 
 ### Security
 

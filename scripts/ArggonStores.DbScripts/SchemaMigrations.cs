@@ -92,10 +92,7 @@ internal sealed partial class SchemaMigrations
 
         output.WriteLine($"Applying {toApply.Count} migration(s), each in its own transaction (lock timeout {options.LockTimeout}, command timeout {options.CommandTimeoutSeconds}s)...");
 
-        db.Database.SetCommandTimeout(TimeSpan.FromSeconds(options.CommandTimeoutSeconds));
-        await db.Database.OpenConnectionAsync();
-        await db.Database.ExecuteSqlAsync(
-            $"SELECT set_config('lock_timeout', {options.LockTimeout}, false), set_config('statement_timeout', {options.CommandTimeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)}, false)");
+        await ApplyTimeoutsAsync(db, options.LockTimeout, options.CommandTimeoutSeconds);
         await db.Database.MigrateAsync(options.Target);
 
         var after = await ReadAsync(db);
@@ -110,6 +107,15 @@ internal sealed partial class SchemaMigrations
 
         output.WriteLine($"OK: applied {toApply.Count} migration(s); last applied {after.LastApplied}.");
         return 0;
+    }
+
+    internal static async Task ApplyTimeoutsAsync(PosDbContext db, string lockTimeout, int commandTimeoutSeconds)
+    {
+        db.Database.SetCommandTimeout(TimeSpan.FromSeconds(commandTimeoutSeconds));
+        await db.Database.OpenConnectionAsync();
+        var statementTimeout = commandTimeoutSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) + "s";
+        await db.Database.ExecuteSqlAsync(
+            $"SELECT set_config('lock_timeout', {lockTimeout}, false), set_config('statement_timeout', {statementTimeout}, false)");
     }
 
     internal static async Task<SchemaState> ReadAsync(PosDbContext db)
