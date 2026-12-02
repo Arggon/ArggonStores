@@ -14,6 +14,8 @@ if ! token="$(az account get-access-token --resource-type oss-rdbms --query acce
   echo "##vso[task.logissue type=error]Could not get an Entra token for Postgres; principal creation stopped." >&2
   exit 3
 fi
+mask() { if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setsecret]$1"; elif [ "${GITHUB_ACTIONS:-}" = "true" ]; then echo "::add-mask::$1"; fi; }
+mask "$token"
 
 host="$PG_SERVER.postgres.database.azure.com"
 export PGPASSWORD="$token" PGSSLMODE=verify-full PGSSLROOTCERT=system PGCONNECT_TIMEOUT=20

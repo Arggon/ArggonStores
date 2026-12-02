@@ -328,7 +328,7 @@ esac
 
 command -v "$PSQL" >/dev/null || { echo "##vso[task.logissue type=error]psql not found on this agent (install postgresql-client)." >&2; exit 1; }
 neutralize() { sed -u 's/##\([vV][sS][oO]\)/#~#\1/g; s/##\[/#~#[/g'; }
-mask() { if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setsecret]$1"; fi; }
+mask() { if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setsecret]$1"; elif [ "${GITHUB_ACTIONS:-}" = "true" ]; then echo "::add-mask::$1"; fi; }
 
 
 
@@ -489,13 +489,23 @@ if [ "$user" != "$EXPECTED_MIGRATOR" ]; then
 fi
 echo "== Release checks phase=$phase on $PG_SERVER/$PG_DATABASE as $user (read-only)" | neutralize
 
+now_ms() {
+  local up frac
+  if read -r up _ 2>/dev/null < /proc/uptime; then
+    frac="${up#*.}00"
+    printf '%s%s0' "${up%.*}" "${frac:0:2}"
+  else
+    date +%s%3N
+  fi
+}
+
 run_psql() {
   # Optional leading flags (any order, each at most once):
   #   --short-timeouts (session guard, SHOW search_path; Security P3-2): statement_timeout=120s, lock_timeout=2s.
   #   --pgoptions-extra '<-c ...>' (Security D2(a), PR-2): appends session settings for that one call.
   # There is one run_psql (never fork it), so the env -u list and the token handling cannot drift.
   local pgopt='-c default_transaction_read_only=on' t0
-  t0="$(date +%s%3N)"
+  t0="$(now_ms)"
   while :; do
     case "${1:-}" in
       --short-timeouts) pgopt="$pgopt -c statement_timeout=120s -c lock_timeout=2s"; shift ;;
@@ -516,7 +526,7 @@ run_psql() {
     "$PSQL" -X -v ON_ERROR_STOP=1 "$@" \
       -h "$PG_SERVER.postgres.database.azure.com" -p 5432 -U "$user" -d "$PG_DATABASE" 2>&1
   local rc=$? t1 a f="" prev=""
-  t1="$(date +%s%3N)"
+  t1="$(now_ms)"
   # Fixed-format elapsed time on stderr (the job log, not the captured stream). Only the -f basename
   # is named, and the wrapper chooses those paths (its kitdir copies); no psql output is interpolated.
   for a in "$@"; do [ "$prev" != -f ] || f="$(basename -- "$a")"; prev="$a"; done

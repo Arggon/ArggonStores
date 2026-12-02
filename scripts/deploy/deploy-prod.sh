@@ -7,7 +7,13 @@
 
 set -euo pipefail
 : "${AZURE_RESOURCE_GROUP:?}" "${AZURE_SUBSCRIPTION_ID:?}" "${AZURE_LOCATION:?}"
+: "${API_IMAGE_TAG:?API_IMAGE_TAG must be set: the tag of the pre-built ghcr.io/arggon/arggonstores-api and arggonstores-db-scripts images (never latest)}"
 DRY_RUN="${DRY_RUN:-0}"
+case "$API_IMAGE_TAG" in
+  latest | "" | *[!A-Za-z0-9_.-]* | [!A-Za-z0-9_]*)
+    echo "##vso[task.logissue type=error]API_IMAGE_TAG must be an immutable image tag such as sha-<commit> or 1.2.3, got: ${API_IMAGE_TAG}" >&2; exit 1 ;;
+esac
+[ "${#API_IMAGE_TAG}" -le 128 ] || { echo "##vso[task.logissue type=error]API_IMAGE_TAG is longer than 128 characters" >&2; exit 1; }
 RG="$AZURE_RESOURCE_GROUP"
 
 
@@ -417,6 +423,11 @@ echo "Migration pre-flight: MIGRATIONS_APPLIED=yes acknowledged"
 
 scripts/deploy/apply-migrations.sh verify
 
+if [ "${MIGRATE_ONLY:-0}" = 1 ]; then
+  echo "== Migrate only: migrations applied and verified; stopping before aspire deploy"
+  exit 0
+fi
+
 db_exec=""
 if [ "$API_CUTOVER" = 0 ]; then
 
@@ -552,6 +563,7 @@ echo "== Deploy to Azure (aspire deploy)"
   env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
     "Parameters__billing_public_app_base_url=$POS_ORIGIN" \
     Parameters__db_automigrate=false Parameters__db_seeddata=false \
+    "Parameters__api-image-tag=$API_IMAGE_TAG" \
     "${tax_param[@]}" "${email_param[@]}" "${cors_param[@]}" "${domain_param[@]}" "${rollout_param[@]}" "${postgres_param[@]}" \
     aspire deploy --environment production --non-interactive
 )

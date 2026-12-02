@@ -501,6 +501,17 @@ n_car="$(grep -c 'ENV_PGOPTIONS=-c default_transaction_read_only=on -c statement
 grep -qE '^psql call d3-owner-checks\.sql rc=0 elapsed_ms=[0-9]+$' "$T/stdout" && grep -qE '^psql call grant-assertions\.sql rc=0 elapsed_ms=[0-9]+$' "$T/stdout" \
   && [ "$(grep -cE '^psql call (inline|[A-Za-z0-9@._-]+\.sql) rc=[0-9]+ elapsed_ms=[0-9]+$' "$T/stdout")" = 15 ] \
   && ok "dayB-post: elapsed time logged per psql call, fixed format (15 calls)" || ko "dayB-post elapsed log"
+if [ -r /proc/uptime ]; then
+  mkdir -p "$T/bin-clock"
+  printf '#!/bin/sh\nn="$(cat "%s/clock.n" 2>/dev/null || echo 0)"\nn=$((n + 1))\necho "$n" > "%s/clock.n"\necho $((1760000000000 - n * 1000))\n' "$T" "$T" > "$T/bin-clock/date"
+  chmod +x "$T/bin-clock/date"
+  clock_rc="$(run "${DBP[@]}" "PATH=$T/bin-clock:/usr/bin:/bin")"
+  if [ "$clock_rc" = 0 ] && [ "$(grep -cE '^psql call [A-Za-z0-9@._-]+ rc=0 elapsed_ms=[0-9]+$' "$T/stdout")" = 15 ]; then
+    ok "dayB-post: psql call times survive a wall clock that steps backwards (date stub going back 1s per call)"
+  else
+    ko "dayB-post: psql call times depend on the wall clock (exit $clock_rc)"
+  fi
+fi
 if grep -E '^psql .*-f [^ ]*/(grant-assertions|check-app-role@3e4ad07a-strict-followup|release-postchecks)\.sql' "$T/log" | grep -qE 'admin_set_role|api_login|db_scripts_login'; then
   ko "dayB-post (T-B-NO-ADMINSETROLE): GA/CAR/P07 argv carries admin_set_role/api_login/db_scripts_login"
 else ok "dayB-post (T-B-NO-ADMINSETROLE): GA/CAR/P07 get -v migrator only"; fi

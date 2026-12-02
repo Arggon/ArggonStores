@@ -22,7 +22,7 @@ command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install 
 
 [[ "$NEW_SERVER" =~ ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ ]] || { echo "##vso[task.logissue type=error]NEW_SERVER is not a server name: '$NEW_SERVER'" >&2; exit 1; }
 
-mask() { echo "##vso[task.setsecret]$1"; }
+mask() { if [ "${TF_BUILD:-}" = "True" ]; then echo "##vso[task.setsecret]$1"; elif [ "${GITHUB_ACTIONS:-}" = "true" ]; then echo "::add-mask::$1"; fi; }
 token="$(az account get-access-token --resource-type oss-rdbms --query accessToken -o tsv)"
 [ -n "$token" ] || { echo "##vso[task.logissue type=error]No Entra token for Postgres" >&2; exit 1; }
 mask "$token"

@@ -32,10 +32,11 @@ cat > "$REPO/scripts/deploy/gate.sh" <<'SH'
 #!/usr/bin/env bash
 name="$(basename "$0" .sh)"
 printf 'gate:%s %s\n' "$name" "$*" >> "$LOG"
-printf 'ENV DRY_RUN=%s AZURE_RESOURCE_GROUP=%s PG_SERVER=%s PG_DATABASE=%s POSTGRES_EXISTING_SERVER=%s MIGRATIONS_APPLIED=%s API_REVISION_ROLLOUT=%s API_TRAFFIC_SHIFT=%s API_PREV_BAKE_MINUTES=%s API_SECURITY_FIX=%s RELEASE_PRECHECKS_PHASE=%s PGSSLMODE=%s PGSSLROOTCERT=%s SQL_FILE=%s EXPECTED_PENDING=%s EXPECTED_LAST_APPLIED=%s TF_BUILD=%s\n' \
+printf 'ENV DRY_RUN=%s AZURE_RESOURCE_GROUP=%s PG_SERVER=%s PG_DATABASE=%s POSTGRES_EXISTING_SERVER=%s MIGRATIONS_APPLIED=%s API_REVISION_ROLLOUT=%s API_TRAFFIC_SHIFT=%s API_PREV_BAKE_MINUTES=%s API_SECURITY_FIX=%s RELEASE_PRECHECKS_PHASE=%s PGSSLMODE=%s PGSSLROOTCERT=%s SQL_FILE=%s EXPECTED_PENDING=%s EXPECTED_LAST_APPLIED=%s TF_BUILD=%s GITHUB_ACTIONS=%s CI=%s VALIDATE_STAGE=%s RELEASE_PRECHECKS_ONLY=%s MIGRATE_ONLY=%s API_IMAGE_TAG=%s BUILD_SOURCEVERSION=%s\n' \
   "${DRY_RUN-<unset>}" "${AZURE_RESOURCE_GROUP-<unset>}" "${PG_SERVER-<unset>}" "${PG_DATABASE-<unset>}" "${POSTGRES_EXISTING_SERVER-<unset>}" \
   "${MIGRATIONS_APPLIED-<unset>}" "${API_REVISION_ROLLOUT-<unset>}" "${API_TRAFFIC_SHIFT-<unset>}" "${API_PREV_BAKE_MINUTES-<unset>}" "${API_SECURITY_FIX-<unset>}" \
-  "${RELEASE_PRECHECKS_PHASE-<unset>}" "${PGSSLMODE-<unset>}" "${PGSSLROOTCERT-<unset>}" "${SQL_FILE-<unset>}" "${EXPECTED_PENDING-<unset>}" "${EXPECTED_LAST_APPLIED-<unset>}" "${TF_BUILD-<unset>}" >> "$LOG"
+  "${RELEASE_PRECHECKS_PHASE-<unset>}" "${PGSSLMODE-<unset>}" "${PGSSLROOTCERT-<unset>}" "${SQL_FILE-<unset>}" "${EXPECTED_PENDING-<unset>}" "${EXPECTED_LAST_APPLIED-<unset>}" "${TF_BUILD-<unset>}" \
+  "${GITHUB_ACTIONS-<unset>}" "${CI-<unset>}" "${VALIDATE_STAGE-<unset>}" "${RELEASE_PRECHECKS_ONLY-<unset>}" "${MIGRATE_ONLY-<unset>}" "${API_IMAGE_TAG-<unset>}" "${BUILD_SOURCEVERSION-<unset>}" >> "$LOG"
 [ "${FAIL_GATE:-}" = "$name" ] && exit 9
 if [ "$name" = deploy-prod ]; then
   if [ "$DRY_RUN" = 1 ]; then printf 'DRYRUN_STOP\n' >> "$LOG"; else printf 'MUTATION aspire deploy\n' >> "$LOG"; fi
@@ -77,6 +78,7 @@ ADMIN_PASSWORD=HARNESS_ADMIN_PASSWORD
 ADMIN_ROLE=Admin
 EXPECTED_PENDING=20261125000000_AddHarnessMigration
 EXPECTED_LAST_APPLIED=20261124000000_PreviousHarnessMigration
+API_IMAGE_TAG=sha-1111111111111111111111111111111111111111
 EOF
 chmod 600 "$ENVFILE"
 
@@ -89,6 +91,23 @@ run_case() {
   local rc=$?
   cat "$T/stdout" "$T/log" > "$T/out"
   echo "$rc"
+}
+
+run_flags() {
+  local flags="$1"; shift
+  local args=("$WRAPPER" --env-file "$ENVFILE" $flags)
+  : > "$T/log"
+  ( cd "$T" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" ARGGON_DEPLOY_ROOT="$REPO" "$@" bash "${args[@]}" ) > "$T/stdout" 2>&1
+  local rc=$?
+  cat "$T/stdout" "$T/log" > "$T/out"
+  echo "$rc"
+}
+
+check_flags() {
+  local label="$1" want="$2" flags="$3"; shift 3
+  local rc
+  rc="$(run_flags "$flags" "$@")"
+  if [ "$rc" = "$want" ]; then ok "$label (exit $rc)"; else ko "$label (exit $rc, want $want)"; fi
 }
 
 check() {
@@ -174,6 +193,64 @@ check "a failing gate stops the deploy" 9 0 FAIL_GATE=apply-migrations
 assert has 'gate:apply-migrations list'
 if has 'gate:deploy-prod'; then ko "deploy-prod ran after a failing gate"; else ok "deploy-prod never ran after a failing gate"; fi
 if has 'MUTATION'; then ko "a failing gate still mutated Azure"; else ok "a failing gate mutated nothing"; fi
+
+sed 's/^API_IMAGE_TAG=.*/API_IMAGE_TAG=/' "$ENVFILE" > "$T/empty-tag.env"
+chmod 600 "$T/empty-tag.env"
+ENVFILE="$T/empty-tag.env"
+check "an empty API_IMAGE_TAG in the env file is refused" 1 0
+assert has 'API_IMAGE_TAG is missing'
+ENVFILE="$T/prod.env"
+grep -v '^API_IMAGE_TAG=' "$ENVFILE" > "$T/no-tag.env"
+chmod 600 "$T/no-tag.env"
+ENVFILE="$T/no-tag.env"
+check "a missing API_IMAGE_TAG in the env file is refused" 1 0
+assert has 'API_IMAGE_TAG is missing'
+ENVFILE="$T/prod.env"
+
+check_flags "--prechecks-only stops after the release prechecks" 0 "--dry-run --prechecks-only"
+assert has 'gate:run-release-prechecks'
+if has 'gate:check-prb-app-role'; then ko "prechecks-only ran past the prechecks"; else ok "prechecks-only ran no gate after the prechecks"; fi
+if has 'MUTATION'; then ko "prechecks-only mutated something"; else ok "prechecks-only mutated nothing"; fi
+
+check_flags "an unknown prechecks phase is refused" 1 "--dry-run --prechecks-only --prechecks-phase dayZ"
+assert has '--prechecks-phase must be'
+check_flags "an unknown validate stage is refused" 1 "--dry-run --prechecks-only --prechecks-phase dayB-validate --validate-stage dayZ"
+assert has '--validate-stage must be'
+check_flags "prechecks-only and migrate-only together are refused" 1 "--migrate-only --prechecks-only"
+assert has 'mutually exclusive'
+check_flags "dayB-validate with a validate stage reaches the parameter gate" 0 "--dry-run --prechecks-only --prechecks-phase dayB-validate --validate-stage dayC-run0"
+assert has 'VALIDATE_STAGE=dayC-run0'
+
+check_flags "--migrate-only reaches deploy-prod.sh with MIGRATE_ONLY=1" 0 "--migrate-only"
+assert has 'MIGRATE_ONLY=1'
+assert has 'gate:deploy-prod'
+if grep -qE 'apply-migrations\.sh apply' "$WRAPPER"; then ko "the wrapper applies migrations itself"; else ok "the wrapper leaves migrations to deploy-prod.sh"; fi
+
+check_flags "--ci keeps the GitHub Actions markers for the gates" 0 "--dry-run --ci" GITHUB_ACTIONS=true
+assert has 'GITHUB_ACTIONS=true'
+check_flags "without --ci the GitHub Actions marker is cleared" 0 "--dry-run" GITHUB_ACTIONS=true
+assert has 'GITHUB_ACTIONS=<unset>'
+check_flags "an unknown flag is refused" 2 "--dry-run --deploy-everything"
+
+git -C "$REPO" commit -q --allow-empty -m older
+older="$(git -C "$REPO" rev-parse HEAD)"
+git -C "$REPO" update-ref refs/remotes/origin/master "$older"
+git -C "$REPO" commit -q --allow-empty -m newer
+git -C "$REPO" update-ref refs/remotes/origin/master "$(git -C "$REPO" rev-parse HEAD)"
+git -C "$REPO" checkout -q --detach "$older"
+check_flags "a detached HEAD without --allow-commit is refused" 1 "--dry-run"
+assert has '--allow-commit <sha> for a specific commit'
+check_flags "--allow-commit deploys a commit that is on origin/master" 0 "--dry-run --allow-commit $older"
+assert has "BUILD_SOURCEVERSION=$older"
+if has 'gate:deploy-prod'; then ok "the allowed commit ran every gate"; else ko "the allowed commit stopped before deploy-prod"; fi
+git -C "$REPO" checkout -q master
+git -C "$REPO" commit -q --allow-empty -m aside
+aside="$(git -C "$REPO" rev-parse HEAD)"
+git -C "$REPO" reset -q --hard origin/master
+git -C "$REPO" checkout -q --detach "$aside"
+check_flags "--allow-commit refuses a commit that is not on origin/master" 1 "--dry-run --allow-commit $aside"
+assert has 'is not on origin/master'
+git -C "$REPO" checkout -q master
 
 grep -v 'JWT_SECRET\|MERCADOPAGO_CLIENT_SECRET' "$ENVFILE" > "$T/missing.env"
 chmod 600 "$T/missing.env"

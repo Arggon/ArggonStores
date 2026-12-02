@@ -822,6 +822,7 @@ stages:
                     AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
                     AZURE_LOCATION: $(AZURE_LOCATION)
                     AZURE_RESOURCE_GROUP: $(AZURE_RESOURCE_GROUP)
+                    API_IMAGE_TAG: sha-$(Build.SourceVersion)
                     PG_SERVER: $[variables['PG_SERVER']]
                     POSTGRES_EXISTING_SERVER: $[variables['POSTGRES_EXISTING_SERVER']]
                     ADMIN_ROLE: $(ADMIN_ROLE)

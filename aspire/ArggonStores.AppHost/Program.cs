@@ -185,6 +185,7 @@ if (!string.IsNullOrEmpty(apiPublicHostValue)
 
 
 const string ApiRolloutLabel = "rel";
+const string ApiContainerAppsApiVersion = "2025-10-02-preview";
 var apiPreviousRevisionValue = builder.Configuration["Parameters:api-previous-revision"];
 IResourceBuilder<ParameterResource>? apiPreviousRevision = null;
 if (!string.IsNullOrEmpty(apiPreviousRevisionValue))
@@ -222,6 +223,20 @@ if (!string.IsNullOrEmpty(apiReleaseCommitValue))
 
     apiReleaseCommit = builder.AddParameter("api-release-commit");
 }
+
+const string ApiImageRepository = "ghcr.io/arggon/arggonstores-api";
+const string DbScriptsImageRepository = "ghcr.io/arggon/arggonstores-db-scripts";
+var apiImageTagValue = builder.Configuration["Parameters:api-image-tag"];
+var deployPrebuiltImages = builder.ExecutionContext.IsPublishMode;
+if (deployPrebuiltImages && !IsContainerImageTag(apiImageTagValue))
+{
+    throw new InvalidOperationException(
+        "Parameters:api-image-tag must be the tag of the pre-built images " +
+        $"{ApiImageRepository} and {DbScriptsImageRepository}; publish mode never builds from source.");
+}
+
+static bool IsContainerImageTag(string? value) =>
+    value is { Length: > 0 and <= 128 } && Regex.IsMatch(value, "^[A-Za-z0-9_][A-Za-z0-9_.-]*$");
 
 var seedDefaultPassword = builder.AddParameter("seed-default-password", secret: true);
 var seedDefaultUsername = builder.AddParameter("seed-default-username");
@@ -355,78 +370,100 @@ postgres.ConfigureInfrastructure(infra =>
 
 
 
-var api = builder.AddDotnetProject("api", "../../src/api/ArggonStores.Api/ArggonStores.Api.csproj")
-    .WithHttpEndpoint(name: "http", port: 5000)
-    .WithReference(storesDb)
-    .WaitFor(storesDb)
+IResourceBuilder<IResourceWithEnvironment> api;
+IResourceBuilder<IResourceWithEndpoints> apiEndpoints;
+IResourceBuilder<Aspire.Hosting.Dotnet.DotnetProjectResource>? apiProject = null;
+if (deployPrebuiltImages)
+{
+    var apiContainer = builder.AddContainer("api", ApiImageRepository, apiImageTagValue!)
+        .WithHttpEndpoint(name: "http", targetPort: 8080)
+        .WithReference(storesDb)
+        .WaitFor(storesDb)
+        .WithAzureUserAssignedIdentity(apiDbIdentity)
+        .WithHttpHealthCheck("/health/ready")
+        .PublishAsAzureContainerApp(ConfigureApiContainerApp);
+    api = apiContainer;
+    apiEndpoints = apiContainer;
+}
+else
+{
+    apiProject = builder.AddDotnetProject("api", "../../src/api/ArggonStores.Api/ArggonStores.Api.csproj")
+        .WithHttpEndpoint(name: "http", port: 5000)
+        .WithReference(storesDb)
+        .WaitFor(storesDb)
+        .WithAzureUserAssignedIdentity(apiDbIdentity)
+        .WithHttpHealthCheck("/health/ready")
+        .PublishAsAzureContainerApp(ConfigureApiContainerApp);
+    api = apiProject;
+    apiEndpoints = apiProject;
+}
+
+void ConfigureApiContainerApp(AzureResourceInfrastructure infra, ContainerApp containerApp)
+{
+    containerApp.ResourceVersion = ApiContainerAppsApiVersion;
 
 
-    .WithAzureUserAssignedIdentity(apiDbIdentity)
-    .WithHttpHealthCheck("/health/ready")
-    .PublishAsAzureContainerApp((infra, containerApp) =>
+
+    var legacyIdentityId = apiLegacyIdentity.Resource.Id.AsProvisioningParameter(infra);
+    containerApp.Identity.UserAssignedIdentities[
+        BicepFunction.Interpolate($"{legacyIdentityId}").Compile().ToString()] = new UserAssignedIdentityDetails();
+
+
+
+
+
+
+    containerApp.Template.Scale = new ContainerAppScale
     {
+        MinReplicas = 1,
+        MaxReplicas = 10,
+    };
+
+    if (apiCustomDomain is not null && apiCustomDomainCertificate is not null)
+    {
+        containerApp.ConfigureCustomDomain(apiCustomDomain, apiCustomDomainCertificate);
+    }
 
 
-        var legacyIdentityId = apiLegacyIdentity.Resource.Id.AsProvisioningParameter(infra);
-        containerApp.Identity.UserAssignedIdentities[
-            BicepFunction.Interpolate($"{legacyIdentityId}").Compile().ToString()] = new UserAssignedIdentityDetails();
 
 
 
-
-
-
-        containerApp.Template.Scale = new ContainerAppScale
+    if (apiPreviousRevision is not null)
+    {
+        containerApp.Configuration.ActiveRevisionsMode = ContainerAppActiveRevisionsMode.Multiple;
+        containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
         {
-            MinReplicas = 1,
-            MaxReplicas = 10,
-        };
-
-        if (apiCustomDomain is not null && apiCustomDomainCertificate is not null)
+            RevisionName = apiPreviousRevision.AsProvisioningParameter(infra),
+            Weight = 100,
+        });
+        containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
         {
-            containerApp.ConfigureCustomDomain(apiCustomDomain, apiCustomDomainCertificate);
-        }
+            IsLatestRevision = true,
+            Weight = 0,
+            Label = ApiRolloutLabel,
+        });
+    }
 
 
 
 
 
-        if (apiPreviousRevision is not null)
+
+    if (azureClientId is not null)
+    {
+        var env = containerApp.Template.Containers[0].Value!.Env;
+        for (var i = env.Count - 1; i >= 0; i--)
         {
-            containerApp.Configuration.ActiveRevisionsMode = ContainerAppActiveRevisionsMode.Multiple;
-            containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
+            if (env[i].Value?.Name is IBicepValue { LiteralValue: "AZURE_CLIENT_ID" })
             {
-                RevisionName = apiPreviousRevision.AsProvisioningParameter(infra),
-                Weight = 100,
-            });
-            containerApp.Configuration.Ingress.Traffic.Add(new ContainerAppRevisionTrafficWeight
-            {
-                IsLatestRevision = true,
-                Weight = 0,
-                Label = ApiRolloutLabel,
-            });
-        }
-
-
-
-
-
-
-        if (azureClientId is not null)
-        {
-            var env = containerApp.Template.Containers[0].Value!.Env;
-            for (var i = env.Count - 1; i >= 0; i--)
-            {
-                if (env[i].Value?.Name is IBicepValue { LiteralValue: "AZURE_CLIENT_ID" })
-                {
-                    env.RemoveAt(i);
-                    break;
-                }
+                env.RemoveAt(i);
+                break;
             }
         }
-    })
+    }
+}
 
-    .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
+api.WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
 
 
     .WithEnvironment("Jwt__Secret", jwtSecret)
@@ -478,8 +515,9 @@ var api = builder.AddDotnetProject("api", "../../src/api/ArggonStores.Api/Arggon
 
         context.EnvironmentVariables["MercadoPagoApplication__OAuthSuccessRedirectUri"] = $"{originWithScheme}/inventory/store-settings";
         context.EnvironmentVariables["MercadoPagoApplication__OAuthFailureRedirectUri"] = $"{originWithScheme}/inventory/store-settings";
-    })
-    .WithExternalHttpEndpoints();
+    });
+
+apiEndpoints.WithExternalHttpEndpoints();
 
 
 
@@ -527,13 +565,13 @@ if (builder.ExecutionContext.IsPublishMode)
 
 
 var pos = builder.AddDotnetProject("pos", "../../src/blazor/ArggonStores.Web/ArggonStores.Web.csproj")
-
-
-
-    .WithHttpEndpoint(name: "http", port: posDevPort)
-    .WithReference(api)
-    .WaitFor(api)
-    .WithHttpHealthCheck("/")
+    .WithHttpEndpoint(name: "http", port: posDevPort);
+if (apiProject is not null)
+{
+    pos = pos.WithReference(apiProject)
+        .WaitFor(apiProject);
+}
+pos = pos.WithHttpHealthCheck("/")
     .WithExternalHttpEndpoints()
     .ExcludeFromManifest();
 
@@ -562,7 +600,7 @@ if (apiCustomDomainIsPublic)
 }
 else
 {
-    api.WithEnvironment("ARGGONSTORES_API_BASE_URL", api.GetEndpoint("http"));
+    api.WithEnvironment("ARGGONSTORES_API_BASE_URL", apiEndpoints.GetEndpoint("http"));
 }
 
 
@@ -570,14 +608,30 @@ else
 
 
 
-var dbScripts = builder.AddDotnetProject("db-scripts", "../../scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj")
-    .WithReference(storesDb)
-    .WaitFor(storesDb)
-    .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
-    .PublishAsAzureContainerAppJob((_, job) =>
-    {
-        job.Configuration.TriggerType = ContainerAppJobTriggerType.Manual;
-    });
+IResourceBuilder<IResource> dbScripts;
+if (deployPrebuiltImages)
+{
+    var dbScriptsContainer = builder.AddContainer("db-scripts", DbScriptsImageRepository, apiImageTagValue!)
+        .WithReference(storesDb)
+        .WaitFor(storesDb)
+        .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
+        .PublishAsAzureContainerAppJob(ConfigureDbScriptsJob);
+    dbScripts = dbScriptsContainer;
+}
+else
+{
+    var dbScriptsProject = builder.AddDotnetProject("db-scripts", "../../scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj")
+        .WithReference(storesDb)
+        .WaitFor(storesDb)
+        .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
+        .PublishAsAzureContainerAppJob(ConfigureDbScriptsJob);
+    dbScripts = dbScriptsProject;
+}
+
+void ConfigureDbScriptsJob(AzureResourceInfrastructure infra, ContainerAppJob job)
+{
+    job.Configuration.TriggerType = ContainerAppJobTriggerType.Manual;
+}
 
 
 
@@ -606,7 +660,7 @@ if (!builder.ExecutionContext.IsPublishMode
     api.WithEnvironment("Email__Smtp__Host", smtpEndpoint.Property(EndpointProperty.Host));
     api.WithEnvironment("Email__Smtp__Port", smtpEndpoint.Property(EndpointProperty.Port));
     api.WithEnvironment("Email__Smtp__UseStartTls", "false");
-    api.WaitFor(mailpit);
+    apiProject?.WaitFor(mailpit);
 }
 
 

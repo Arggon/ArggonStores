@@ -41,3 +41,22 @@ It verifies that `HEAD` matches the pull request head, runs the same battery and
 1. Add the step to `ci.yml` (or a script under `scripts/ci/` plus its test under `scripts/tests/`, which the `merge-harnesses` job runs automatically).
 2. Pin any new action by SHA.
 3. If the check must block merges, add its job name to the "Protect master and dev" ruleset.
+
+## Container images
+
+`.github/workflows/release.yml` publishes three multi-arch images (`linux/amd64`, `linux/arm64`) to GitHub Container Registry with an SBOM, build provenance and a provenance attestation:
+
+| Image | Dockerfile |
+|---|---|
+| `ghcr.io/arggon/arggonstores-api` | `src/api/ArggonStores.Api/Dockerfile` |
+| `ghcr.io/arggon/arggonstores-web` | `src/blazor/ArggonStores.Web/Dockerfile` |
+| `ghcr.io/arggon/arggonstores-db-scripts` | `scripts/ArggonStores.DbScripts/Dockerfile` |
+
+Tags depend on what triggered the run:
+
+| Trigger | Tags |
+|---|---|
+| Push to `master`, or a manual run | `sha-<full commit sha>` |
+| Push of a `v*.*.*` tag | `sha-<full commit sha>`, `1.x.y`, `1.x`, `latest` |
+
+`sha-…` tags are immutable and are what production deploys: `aspire deploy` never builds from source. In publish mode the AppHost declares `api` and `db-scripts` as containers of those images at the tag given by `Parameters:api-image-tag` (`scripts/deploy/deploy-prod.sh` passes `API_IMAGE_TAG`), so the cloud runs the same attested artifact that self-hosters pull. `latest` only moves with a release tag, which is what `docker-compose.yml` uses by default.
