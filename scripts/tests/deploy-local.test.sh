@@ -294,6 +294,16 @@ check "missing required env key is refused" 1 0
 assert has 'JWT_SECRET is missing'
 ENVFILE="$T/prod.env"
 
+grep -v '^EXPECTED_' "$ENVFILE" > "$T/no-expected.env"
+chmod 600 "$T/no-expected.env"
+ENVFILE="$T/no-expected.env"
+check "a dry-run may run without the expected migration list" 0 1
+assert has 'DRYRUN_STOP'
+check "a run that can change production must state the expected migrations" 1 0
+assert has 'EXPECTED_PENDING is missing'
+if grep -q '^gate:' "$T/log"; then ko "gates ran without the expected migration list"; else ok "no gate ran without the expected migration list"; fi
+ENVFILE="$T/prod.env"
+
 cp "$ENVFILE" "$T/injected.env"
 printf 'TF_BUILD=True\nBUILD_SOURCEVERSION=%s\nPOSTGRES_EXISTING_SERVER=evil.example\nPATH=/evil\n' "$(git -C "$REPO" rev-parse HEAD)" >> "$T/injected.env"
 chmod 600 "$T/injected.env"
