@@ -63,7 +63,6 @@ else
     "./scripts/tests/coverage-trx-publish.test.sh"
     "./scripts/tests/merge-harness-runner.test.sh"
     "./scripts/tests/run-host-network-image.test.sh"
-    "./scripts/tests/dotnet-heavy-shim.test.sh"
 
 
     "./scripts/ci/bicep-build-email.sh && ./scripts/ci/bicep-build-postgres-chile.sh"

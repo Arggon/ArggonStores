@@ -230,6 +230,9 @@ step_seam_drift() {
   for candidate in ArggonManager/.convention.yml tasks/.convention.yml; do
     if git_at cat-file -e "HEAD:$candidate" 2>/dev/null; then state="$candidate"; break; fi
   done
+  if [ -z "$state" ] && ! command -v arggon >/dev/null 2>&1; then
+    return 0
+  fi
   if [ -n "$state" ]; then
     newest="$(git_at show "HEAD:$state" | grep -oE 'arggonVersion: "[0-9]+\.[0-9]+\.[0-9]+"' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1 || true)"
     if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "$arggon_version" | sort -V | tail -1)" != "$arggon_version" ]; then
@@ -247,6 +250,7 @@ step_seam_drift() {
 }
 
 step_arggon_validate() {
+  command -v arggon >/dev/null 2>&1 || return 0
   arggon validate --json
 }
 

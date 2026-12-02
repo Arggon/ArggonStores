@@ -49,8 +49,10 @@ npm run build:css
 The canonical entrypoint for a full local run (reproducing the CI build, format, tests, and harness gates with a verifiable manifest) is:
 
 ```bash
-bash scripts/ci/run-local-ci.sh
+bash scripts/ci/run-local-ci.sh --pr <number> [--include-e2e]
 ```
+
+It requires the checkout to be at the head of that pull request.
 
 Enable the pre-commit hook once per clone:
 
@@ -63,8 +65,8 @@ git config core.hooksPath .githooks
 1. Pick an open task from the project (see [Working with the GitHub Project](#working-with-the-github-project)); `good first issue` marks tasks doable on day one. No task fits? Start a topic in [GitHub Discussions](https://github.com/Arggon/ArggonStores/discussions) first.
 2. Create a topic branch (e.g., `feat/issue-123-short-slug` or `fix/issue-456-short-slug`).
 3. Keep pull requests focused and atomic, targeting `dev`. Fill out `.github/PULL_REQUEST_TEMPLATE.md`.
-4. Required checks:
-   - `.github/workflows/ci.yml` (Tailwind bundle freshness, `no-comments`, `dotnet build`, `dotnet format --verify-no-changes`, API + Web tests, coverage gates).
+4. Required checks (see [`docs/runbooks/ci-github-actions.md`](docs/runbooks/ci-github-actions.md)):
+   - `.github/workflows/ci.yml`, job `build-and-test` (Tailwind bundle freshness, `no-comments`, `dotnet build`, `dotnet format --verify-no-changes`, Static Web App header assertions, API + Web tests, coverage gates). The same workflow also runs `merge-harnesses` (the shell test battery) and `e2e` (Playwright).
    - `.github/workflows/cla.yml` (signed CLA).
    - Code owner approval (`CODEOWNERS`).
 

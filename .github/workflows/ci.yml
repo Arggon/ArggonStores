@@ -19,6 +19,7 @@ concurrency:
 
 env:
   CI: "true"
+  BUILD_BUILDID: ${{ github.run_id }}
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
 
@@ -27,20 +28,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: src/blazor/ArggonStores.Web/package-lock.json
 
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'Directory.Build.props', '**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
 
       - name: Check Tailwind CSS bundle freshness
         run: |
@@ -59,15 +68,73 @@ jobs:
       - name: Verify formatting
         run: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
 
+      - name: Assert Static Web App served headers
+        run: |
+          set -euo pipefail
+          npx -y @azure/static-web-apps-cli@2.0.10 start src/blazor/ArggonStores.Web/wwwroot --port 4280 >/tmp/swa.log 2>&1 &
+          swa_pid=$!
+          trap 'kill "$swa_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for _ in $(seq 1 120); do
+            if curl -sf -o /dev/null http://localhost:4280/; then ready=1; break; fi
+            sleep 1
+          done
+          if [ "$ready" != "1" ]; then
+            echo "SWA emulator did not become ready:" >&2
+            cat /tmp/swa.log >&2
+            exit 1
+          fi
+          csp="$(curl -sS -D - -o /dev/null http://localhost:4280/ | tr -d '\r' | grep -i '^content-security-policy:' || true)"
+          for directive in "default-src 'self'" "'wasm-unsafe-eval'" "https://sdk.mercadopago.com" "https://http2.mlstatic.com" "https://*.mercadopago.com" "connect-src 'self'"; do
+            if ! printf '%s' "$csp" | grep -qF "$directive"; then
+              echo "CSP served for / is missing '$directive':" >&2
+              printf '%s\n' "$csp" >&2
+              exit 1
+            fi
+          done
+          cache="$(curl -sS -D - -o /dev/null http://localhost:4280/fonts/inter-latin.woff2 | tr -d '\r' | grep -i '^cache-control:' || true)"
+          for token in "public" "max-age=31536000" "immutable"; do
+            if ! printf '%s' "$cache" | grep -qiF "$token"; then
+              echo "Cache-Control served for /fonts/* is missing '$token':" >&2
+              printf '%s\n' "$cache" >&2
+              exit 1
+            fi
+          done
+          echo "SWA served headers OK (CSP on /, immutable Cache-Control on /fonts/*)"
+
       - name: Run API and Web tests with coverage
         env:
           RESULTS_DIR: ${{ runner.temp }}/trx
         run: |
           set -euo pipefail
+          find tests -type d -name TestResults -prune -exec rm -rf {} +
           rm -rf "$RESULTS_DIR"
           mkdir -p "$RESULTS_DIR"
           dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$RESULTS_DIR" --logger "trx;LogFileName=$RESULTS_DIR/api.trx"
           dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --no-build --no-restore --settings coverlet.runsettings --results-directory "$RESULTS_DIR" --logger "trx;LogFileName=$RESULTS_DIR/web.trx"
+
+      - name: Remove Api.Tests Testcontainers
+        if: always()
+        run: bash scripts/ci/cleanup-testcontainers.sh
+
+      - name: Drop absent TRX coverage attachments
+        if: always()
+        env:
+          RESULTS_DIR: ${{ runner.temp }}/trx
+        run: |
+          set -euo pipefail
+          if [ -d "$RESULTS_DIR" ]; then
+            bash scripts/ci/trim-missing-trx-attachments.sh "$RESULTS_DIR"
+          fi
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: test-results
+          path: ${{ runner.temp }}/trx
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Enforce coverage gate
         env:
@@ -108,17 +175,117 @@ jobs:
                           break
 
           failed = False
+          summary = ["## Coverage gate", "", "| Assembly | Line coverage | Minimum | Result |", "|---|---|---|---|"]
           for assembly, minimum in ASSEMBLIES.items():
               covered = totals[assembly]["covered"]
               valid = totals[assembly]["valid"]
               if valid == 0:
                   print(f"ERROR: no lines measured for {assembly}", file=sys.stderr)
                   failed = True
+                  summary.append(f"| {assembly} | no lines measured | {minimum:.0%} | FAIL |")
                   continue
               rate = covered / valid
-              print(f"{assembly}: {rate:.2%} ({covered}/{valid}) minimum {minimum:.0%}")
+              result = "FAIL" if rate < minimum else "PASS"
+              print(f"{result}: {assembly}: {rate:.2%} ({covered}/{valid}) minimum {minimum:.0%}")
+              summary.append(f"| {assembly} | {rate:.2%} ({covered}/{valid}) | {minimum:.0%} | {result} |")
               if rate < minimum:
                   failed = True
+          step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if step_summary:
+              with open(step_summary, "a", encoding="utf-8") as handle:
+                  handle.write("\n".join(summary) + "\n")
           if failed:
               sys.exit(1)
           PY
+
+  merge-harnesses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run the merge harness battery
+        run: bash scripts/ci/run-merge-harnesses.sh
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/blazor/ArggonStores.Web/package-lock.json
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'Directory.Build.props', '**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('Directory.Packages.props') }}
+
+      - name: Install Aspire CLI 17.0.0
+        run: |
+          set -euo pipefail
+          curl -sSL https://aspire.dev/install.sh | bash -s -- --version 17.0.0 --skip-path -i "$HOME/.aspire/bin"
+          "$HOME/.aspire/bin/aspire" --version | grep -q '^17\.0\.0'
+
+      - name: Restore and Build
+        run: dotnet build ArggonStores.slnx
+
+      - name: Install Playwright chromium
+        run: |
+          set -euo pipefail
+          pw=tests/ArggonStores.E2E.Tests/bin/Debug/net10.0
+          pwsh "$pw/playwright.ps1" install --with-deps chromium
+          scripts/ci/playwright-chromium-ready.sh --verify-libs "$pw/.playwright/package/browsers.json" "$PLAYWRIGHT_BROWSERS_PATH"
+
+      - name: Run E2E tests
+        run: |
+          set -euo pipefail
+          docker pull postgres:18.3
+          find tests -type d -name TestResults -prune -exec rm -rf {} +
+          results="$RUNNER_TEMP/trx-e2e"
+          mkdir -p "$results"
+          trace="$(scripts/ci/e2e-trace-mode.sh "$RUNNER_TEMP/e2e-trace.marker")"
+          rc=0
+          E2E_TRACE="$trace" dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$results/e2e.trx" || rc=$?
+          if [ "$rc" -ne 0 ] && [ "$trace" = 0 ]; then
+            echo "E2E failed without traces; retrying once with traces enabled"
+            trace="$(scripts/ci/e2e-trace-mode.sh "$RUNNER_TEMP/e2e-trace.marker")"
+            rc=0
+            E2E_TRACE="$trace" dotnet test tests/ArggonStores.E2E.Tests --no-build --logger "trx;LogFileName=$results/e2e.trx" || rc=$?
+          fi
+          exit "$rc"
+
+      - name: Upload E2E traces
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: e2e-traces
+          path: |
+            ${{ runner.temp }}/trx-e2e
+            **/trace*.zip
+            **/TestResults/
+          if-no-files-found: ignore
+          retention-days: 14
