@@ -120,7 +120,7 @@ check_file "pipeline drops absent attachments before publish" "$root/azure-pipel
   'displayName: Drop absent TRX coverage attachments' \
   'COVERAGE_RESULTS_DIR: $(Agent.TempDirectory)/trx' \
   'os.path.join(results_dir, "*/coverage.cobertura.xml")'
-check_file "runbook documents expected coverage files" "$root/ArggonManager/docs/runbooks/azure-pipelines.md" \
+check_file "runbook documents expected coverage files" "$root/docs/runbooks/ci-github-actions.md" \
   'coverage.cobertura.xml' 'trim-missing-trx-attachments.sh' 'E2E'
 
 mkdir -p "$tmp/cov-results/api-guid" "$tmp/cov-results/web-guid" "$tmp/gate-run"

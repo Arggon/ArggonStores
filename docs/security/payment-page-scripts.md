@@ -15,7 +15,7 @@ SAQ A posture: PAN/CVV never touch our DOM or servers; card data stays in MP-con
 
 1. **Any change** to payment-page scripts, the MP SDK pin, or CSP `script-src` / `frame-src` / `connect-src` for Mercado Pago **must** update this inventory in the same PR.
 2. Security reviews PRs that touch those paths (label `security` / `area:payments`).
-3. CI enforces the pin and CSP allowlist via `PaymentPageScriptIntegrityTests` and the existing SWA header smoke in `azure-pipelines.yml`. A failing test is a merge blocker.
+3. CI enforces the pin and CSP allowlist via `PaymentPageScriptIntegrityTests` and the existing SWA header smoke in `.github/workflows/ci.yml` (`build-and-test` job, "Assert Static Web App served headers"). A failing test is a merge blocker.
 4. Do not add a new third-party script origin without a Security sign-off and an inventory row.
 5. **2026-11-12 — `bug-pos-production-mercado-pago-card-brick-blocked-by-csp`:** the Card Brick failed in production because this inventory/CSP only allowed `https://sdk.mercadopago.com`; added `https://http2.mlstatic.com` (Brick bundle/chunks/i18n/logos) and the MP vendor connect/frame origins listed below. `script-src` stays closed and free of `'unsafe-inline'`/`'unsafe-eval'`; Security review is required before merge.
 
@@ -65,7 +65,7 @@ Defined in `wwwroot/staticwebapp.config.json` `globalHeaders.Content-Security-Po
 | Control | Where |
 |---|---|
 | Config-as-code CSP | `staticwebapp.config.json`; asserted by `StaticWebAppConfigTests` and `PaymentPageScriptIntegrityTests` |
-| Served-header smoke | `azure-pipelines.yml` SWA emulator curl checks CSP includes `https://sdk.mercadopago.com`, `https://http2.mlstatic.com` and `https://*.mercadopago.com` |
+| Served-header smoke | `.github/workflows/ci.yml` SWA emulator curl checks CSP includes `https://sdk.mercadopago.com`, `https://http2.mlstatic.com` and `https://*.mercadopago.com` |
 | SDK pin + inventory match | `PaymentPageScriptIntegrityTests` asserts `mercadopago.js` pin, CSP allowlist shape (including a closed `script-src` set with no `'unsafe-inline'`), `index.html` script set, and that this inventory file exists |
 | CSP `report-uri` / `report-to` | **Not enabled.** SWA has no first-party report collector; adding a sink without ownership would drop reports on the floor. Revisit when a reporting endpoint exists. |
 
