@@ -32,11 +32,11 @@ cat > "$REPO/scripts/deploy/gate.sh" <<'SH'
 #!/usr/bin/env bash
 name="$(basename "$0" .sh)"
 printf 'gate:%s %s\n' "$name" "$*" >> "$LOG"
-printf 'ENV DRY_RUN=%s AZURE_RESOURCE_GROUP=%s PG_SERVER=%s PG_DATABASE=%s POSTGRES_EXISTING_SERVER=%s MIGRATIONS_APPLIED=%s API_REVISION_ROLLOUT=%s API_TRAFFIC_SHIFT=%s API_PREV_BAKE_MINUTES=%s API_SECURITY_FIX=%s RELEASE_PRECHECKS_PHASE=%s PGSSLMODE=%s PGSSLROOTCERT=%s SQL_FILE=%s EXPECTED_PENDING=%s EXPECTED_LAST_APPLIED=%s TF_BUILD=%s GITHUB_ACTIONS=%s CI=%s VALIDATE_STAGE=%s RELEASE_PRECHECKS_ONLY=%s MIGRATE_ONLY=%s API_IMAGE_TAG=%s BUILD_SOURCEVERSION=%s BUILD_SOURCEBRANCH=%s\n' \
+printf 'ENV DRY_RUN=%s AZURE_RESOURCE_GROUP=%s PG_SERVER=%s PG_DATABASE=%s POSTGRES_EXISTING_SERVER=%s MIGRATIONS_APPLIED=%s API_REVISION_ROLLOUT=%s API_TRAFFIC_SHIFT=%s API_PREV_BAKE_MINUTES=%s API_SECURITY_FIX=%s RELEASE_PRECHECKS_PHASE=%s PGSSLMODE=%s PGSSLROOTCERT=%s SQL_FILE=%s EXPECTED_PENDING=%s EXPECTED_LAST_APPLIED=%s TF_BUILD=%s GITHUB_ACTIONS=%s CI=%s VALIDATE_STAGE=%s RELEASE_PRECHECKS_ONLY=%s MIGRATE_ONLY=%s API_IMAGE_TAG=%s BUILD_SOURCEVERSION=%s BUILD_SOURCEBRANCH=%s DATAPROTECTION_BLOB_URI=%s\n' \
   "${DRY_RUN-<unset>}" "${AZURE_RESOURCE_GROUP-<unset>}" "${PG_SERVER-<unset>}" "${PG_DATABASE-<unset>}" "${POSTGRES_EXISTING_SERVER-<unset>}" \
   "${MIGRATIONS_APPLIED-<unset>}" "${API_REVISION_ROLLOUT-<unset>}" "${API_TRAFFIC_SHIFT-<unset>}" "${API_PREV_BAKE_MINUTES-<unset>}" "${API_SECURITY_FIX-<unset>}" \
   "${RELEASE_PRECHECKS_PHASE-<unset>}" "${PGSSLMODE-<unset>}" "${PGSSLROOTCERT-<unset>}" "${SQL_FILE-<unset>}" "${EXPECTED_PENDING-<unset>}" "${EXPECTED_LAST_APPLIED-<unset>}" "${TF_BUILD-<unset>}" \
-  "${GITHUB_ACTIONS-<unset>}" "${CI-<unset>}" "${VALIDATE_STAGE-<unset>}" "${RELEASE_PRECHECKS_ONLY-<unset>}" "${MIGRATE_ONLY-<unset>}" "${API_IMAGE_TAG-<unset>}" "${BUILD_SOURCEVERSION-<unset>}" "${BUILD_SOURCEBRANCH-<unset>}" >> "$LOG"
+  "${GITHUB_ACTIONS-<unset>}" "${CI-<unset>}" "${VALIDATE_STAGE-<unset>}" "${RELEASE_PRECHECKS_ONLY-<unset>}" "${MIGRATE_ONLY-<unset>}" "${API_IMAGE_TAG-<unset>}" "${BUILD_SOURCEVERSION-<unset>}" "${BUILD_SOURCEBRANCH-<unset>}" "${DATAPROTECTION_BLOB_URI-<unset>}" >> "$LOG"
 [ "${FAIL_GATE:-}" = "$name" ] && exit 9
 if [ "$name" = deploy-prod ]; then
   if [ "$DRY_RUN" = 1 ]; then printf 'DRYRUN_STOP\n' >> "$LOG"; else printf 'MUTATION aspire deploy\n' >> "$LOG"; fi
@@ -79,6 +79,7 @@ ADMIN_ROLE=Admin
 EXPECTED_PENDING=20261125000000_AddHarnessMigration
 EXPECTED_LAST_APPLIED=20261124000000_PreviousHarnessMigration
 API_IMAGE_TAG=sha-1111111111111111111111111111111111111111
+DATAPROTECTION_BLOB_URI=https://stkeys.blob.core.windows.net/dataprotection-keys
 EOF
 chmod 600 "$ENVFILE"
 
@@ -139,6 +140,7 @@ assert has 'RELEASE_PRECHECKS_PHASE=dayB PGSSLMODE=verify-full PGSSLROOTCERT=sys
 assert has 'EXPECTED_PENDING=20261125000000_AddHarnessMigration'
 assert has 'TF_BUILD=<unset>'
 assert has 'BUILD_SOURCEBRANCH=refs/heads/master'
+assert has 'DATAPROTECTION_BLOB_URI=https://stkeys.blob.core.windows.net/dataprotection-keys'
 assert has 'SQL_FILE=scripts/db/release-prechecks.sql'
 if has_re 'HARNESS_SECRET_MARK|HARNESS_MP_SECRET|HARNESS_MP_TOKEN|HARNESS_WEBHOOK|HARNESS_ADMIN_PASSWORD'; then ko "env-file secrets leaked into output"; else ok "env-file secrets never printed"; fi
 
@@ -206,6 +208,12 @@ chmod 600 "$T/no-tag.env"
 ENVFILE="$T/no-tag.env"
 check "a missing API_IMAGE_TAG in the env file is refused" 1 0
 assert has 'API_IMAGE_TAG is missing'
+ENVFILE="$T/prod.env"
+grep -v '^DATAPROTECTION_BLOB_URI=' "$ENVFILE" > "$T/no-keystore.env"
+chmod 600 "$T/no-keystore.env"
+ENVFILE="$T/no-keystore.env"
+check "a missing DATAPROTECTION_BLOB_URI in the env file is refused" 1 0
+assert has 'DATAPROTECTION_BLOB_URI is missing'
 ENVFILE="$T/prod.env"
 
 check_flags "--prechecks-only stops after the release prechecks" 0 "--dry-run --prechecks-only"
