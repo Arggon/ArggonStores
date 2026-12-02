@@ -60,3 +60,7 @@ Tags depend on what triggered the run:
 | Push of a `v*.*.*` tag | `sha-<full commit sha>`, `1.x.y`, `1.x`, `latest` |
 
 `sha-…` tags are immutable and are what production deploys: `aspire deploy` never builds from source. In publish mode the AppHost declares `api` and `db-scripts` as containers of those images at the tag given by `Parameters:api-image-tag` (`scripts/deploy/deploy-prod.sh` passes `API_IMAGE_TAG`), so the cloud runs the same attested artifact that self-hosters pull. `latest` only moves with a release tag, which is what `docker-compose.yml` uses by default.
+
+## Production deploy
+
+`.github/workflows/deploy.yml` deploys those images on demand, from `master`, with an approval on the `production` environment. The procedure is in [deploy-github-actions.md](deploy-github-actions.md).

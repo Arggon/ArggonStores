@@ -32,11 +32,11 @@ cat > "$REPO/scripts/deploy/gate.sh" <<'SH'
 #!/usr/bin/env bash
 name="$(basename "$0" .sh)"
 printf 'gate:%s %s\n' "$name" "$*" >> "$LOG"
-printf 'ENV DRY_RUN=%s AZURE_RESOURCE_GROUP=%s PG_SERVER=%s PG_DATABASE=%s POSTGRES_EXISTING_SERVER=%s MIGRATIONS_APPLIED=%s API_REVISION_ROLLOUT=%s API_TRAFFIC_SHIFT=%s API_PREV_BAKE_MINUTES=%s API_SECURITY_FIX=%s RELEASE_PRECHECKS_PHASE=%s PGSSLMODE=%s PGSSLROOTCERT=%s SQL_FILE=%s EXPECTED_PENDING=%s EXPECTED_LAST_APPLIED=%s TF_BUILD=%s GITHUB_ACTIONS=%s CI=%s VALIDATE_STAGE=%s RELEASE_PRECHECKS_ONLY=%s MIGRATE_ONLY=%s API_IMAGE_TAG=%s BUILD_SOURCEVERSION=%s\n' \
+printf 'ENV DRY_RUN=%s AZURE_RESOURCE_GROUP=%s PG_SERVER=%s PG_DATABASE=%s POSTGRES_EXISTING_SERVER=%s MIGRATIONS_APPLIED=%s API_REVISION_ROLLOUT=%s API_TRAFFIC_SHIFT=%s API_PREV_BAKE_MINUTES=%s API_SECURITY_FIX=%s RELEASE_PRECHECKS_PHASE=%s PGSSLMODE=%s PGSSLROOTCERT=%s SQL_FILE=%s EXPECTED_PENDING=%s EXPECTED_LAST_APPLIED=%s TF_BUILD=%s GITHUB_ACTIONS=%s CI=%s VALIDATE_STAGE=%s RELEASE_PRECHECKS_ONLY=%s MIGRATE_ONLY=%s API_IMAGE_TAG=%s BUILD_SOURCEVERSION=%s BUILD_SOURCEBRANCH=%s\n' \
   "${DRY_RUN-<unset>}" "${AZURE_RESOURCE_GROUP-<unset>}" "${PG_SERVER-<unset>}" "${PG_DATABASE-<unset>}" "${POSTGRES_EXISTING_SERVER-<unset>}" \
   "${MIGRATIONS_APPLIED-<unset>}" "${API_REVISION_ROLLOUT-<unset>}" "${API_TRAFFIC_SHIFT-<unset>}" "${API_PREV_BAKE_MINUTES-<unset>}" "${API_SECURITY_FIX-<unset>}" \
   "${RELEASE_PRECHECKS_PHASE-<unset>}" "${PGSSLMODE-<unset>}" "${PGSSLROOTCERT-<unset>}" "${SQL_FILE-<unset>}" "${EXPECTED_PENDING-<unset>}" "${EXPECTED_LAST_APPLIED-<unset>}" "${TF_BUILD-<unset>}" \
-  "${GITHUB_ACTIONS-<unset>}" "${CI-<unset>}" "${VALIDATE_STAGE-<unset>}" "${RELEASE_PRECHECKS_ONLY-<unset>}" "${MIGRATE_ONLY-<unset>}" "${API_IMAGE_TAG-<unset>}" "${BUILD_SOURCEVERSION-<unset>}" >> "$LOG"
+  "${GITHUB_ACTIONS-<unset>}" "${CI-<unset>}" "${VALIDATE_STAGE-<unset>}" "${RELEASE_PRECHECKS_ONLY-<unset>}" "${MIGRATE_ONLY-<unset>}" "${API_IMAGE_TAG-<unset>}" "${BUILD_SOURCEVERSION-<unset>}" "${BUILD_SOURCEBRANCH-<unset>}" >> "$LOG"
 [ "${FAIL_GATE:-}" = "$name" ] && exit 9
 if [ "$name" = deploy-prod ]; then
   if [ "$DRY_RUN" = 1 ]; then printf 'DRYRUN_STOP\n' >> "$LOG"; else printf 'MUTATION aspire deploy\n' >> "$LOG"; fi
@@ -138,6 +138,7 @@ assert has 'API_REVISION_ROLLOUT=off API_TRAFFIC_SHIFT=false API_PREV_BAKE_MINUT
 assert has 'RELEASE_PRECHECKS_PHASE=dayB PGSSLMODE=verify-full PGSSLROOTCERT=system'
 assert has 'EXPECTED_PENDING=20261125000000_AddHarnessMigration'
 assert has 'TF_BUILD=<unset>'
+assert has 'BUILD_SOURCEBRANCH=refs/heads/master'
 assert has 'SQL_FILE=scripts/db/release-prechecks.sql'
 if has_re 'HARNESS_SECRET_MARK|HARNESS_MP_SECRET|HARNESS_MP_TOKEN|HARNESS_WEBHOOK|HARNESS_ADMIN_PASSWORD'; then ko "env-file secrets leaked into output"; else ok "env-file secrets never printed"; fi
 
@@ -209,6 +210,7 @@ ENVFILE="$T/prod.env"
 
 check_flags "--prechecks-only stops after the release prechecks" 0 "--dry-run --prechecks-only"
 assert has 'gate:run-release-prechecks'
+assert has 'RELEASE_PRECHECKS_ONLY=true'
 if has 'gate:check-prb-app-role'; then ko "prechecks-only ran past the prechecks"; else ok "prechecks-only ran no gate after the prechecks"; fi
 if has 'MUTATION'; then ko "prechecks-only mutated something"; else ok "prechecks-only mutated nothing"; fi
 
@@ -221,11 +223,16 @@ assert has 'mutually exclusive'
 check_flags "dayB-validate with a validate stage reaches the parameter gate" 0 "--dry-run --prechecks-only --prechecks-phase dayB-validate --validate-stage dayC-run0"
 assert has 'VALIDATE_STAGE=dayC-run0'
 
-check_flags "--migrate-only reaches deploy-prod.sh with MIGRATE_ONLY=1" 0 "--migrate-only"
-assert has 'MIGRATE_ONLY=1'
+check_flags "--migrate-only reaches deploy-prod.sh with MIGRATE_ONLY=true" 0 "--migrate-only"
+assert has 'MIGRATE_ONLY=true'
+assert has 'RELEASE_PRECHECKS_ONLY=false'
 assert has 'gate:deploy-prod'
 if grep -qE 'apply-migrations\.sh apply' "$WRAPPER"; then ko "the wrapper applies migrations itself"; else ok "the wrapper leaves migrations to deploy-prod.sh"; fi
 
+check_flags "a branch claimed by the caller is replaced by the verified one" 0 "--dry-run" BUILD_SOURCEBRANCH=refs/heads/dev
+assert has 'BUILD_SOURCEBRANCH=refs/heads/master'
+check_flags "a commit claimed by the caller is dropped" 0 "--dry-run" BUILD_SOURCEVERSION=1111111111111111111111111111111111111111
+assert has 'BUILD_SOURCEVERSION=<unset> BUILD_SOURCEBRANCH=refs/heads/master'
 check_flags "--ci keeps the GitHub Actions markers for the gates" 0 "--dry-run --ci" GITHUB_ACTIONS=true
 assert has 'GITHUB_ACTIONS=true'
 check_flags "without --ci the GitHub Actions marker is cleared" 0 "--dry-run" GITHUB_ACTIONS=true
@@ -242,6 +249,7 @@ check_flags "a detached HEAD without --allow-commit is refused" 1 "--dry-run"
 assert has '--allow-commit <sha> for a specific commit'
 check_flags "--allow-commit deploys a commit that is on origin/master" 0 "--dry-run --allow-commit $older"
 assert has "BUILD_SOURCEVERSION=$older"
+assert has 'BUILD_SOURCEBRANCH=refs/heads/master'
 if has 'gate:deploy-prod'; then ok "the allowed commit ran every gate"; else ko "the allowed commit stopped before deploy-prod"; fi
 git -C "$REPO" checkout -q master
 git -C "$REPO" commit -q --allow-empty -m aside
@@ -252,11 +260,48 @@ check_flags "--allow-commit refuses a commit that is not on origin/master" 1 "--
 assert has 'is not on origin/master'
 git -C "$REPO" checkout -q master
 
+rm "$REPO/scripts/deploy/check-run-parameters.sh"
+cp "$ROOT/scripts/deploy/check-run-parameters.sh" "$REPO/scripts/deploy/"
+git -C "$REPO" add scripts/deploy/check-run-parameters.sh
+git -C "$REPO" commit -q -m real-parameter-gate
+pinned="$(git -C "$REPO" rev-parse HEAD)"
+git -C "$REPO" update-ref refs/remotes/origin/master "$pinned"
+cp "$ENVFILE" "$T/rollout-prechecks.env"
+printf 'API_REVISION_ROLLOUT=labeled\n' >> "$T/rollout-prechecks.env"
+chmod 600 "$T/rollout-prechecks.env"
+ENVFILE="$T/rollout-prechecks.env"
+check_flags "the real parameter gate refuses prechecks-only with a rollout flag" 2 "--ci --allow-commit $pinned --dry-run --prechecks-only" GITHUB_ACTIONS=true
+assert has 'cannot be combined with an API rollout flag'
+if grep -q 'gate:run-release-prechecks' "$T/log"; then ko "the release prechecks ran after the real parameter gate refused"; else ok "no release prechecks ran after the real parameter gate refused"; fi
+ENVFILE="$T/prod.env"
+check_flags "the real parameter gate accepts prechecks-only from GitHub Actions" 0 "--ci --allow-commit $pinned --dry-run --prechecks-only" GITHUB_ACTIONS=true
+assert has 'Run parameters OK: releasePrechecksOnly=true, phase=dayB, branch=refs/heads/master'
+assert has 'gate:run-release-prechecks'
+if grep -q 'gate:check-prb-app-role' "$T/log"; then ko "prechecks-only ran past the prechecks under the real gate"; else ok "prechecks-only stopped after the prechecks under the real gate"; fi
+check_flags "the real parameter gate refuses a migration target outside migrate-only" 2 "--ci --allow-commit $pinned --dry-run --migration-target 20260101000000_NoSuchMigration"
+assert has 'migrationTarget is only allowed with migrateOnly'
+check_flags "the real parameter gate refuses an unknown migration target" 2 "--ci --allow-commit $pinned --migrate-only --migration-target 20260101000000_NoSuchMigration"
+assert has 'migrationTarget is not a migration in this commit'
+check_flags "the real parameter gate accepts migrate-only" 0 "--ci --allow-commit $pinned --migrate-only" GITHUB_ACTIONS=true
+assert has 'Run parameters OK: migrateOnly=true, target=latest'
+assert has 'gate:deploy-prod'
+assert has 'MIGRATE_ONLY=true'
+
 grep -v 'JWT_SECRET\|MERCADOPAGO_CLIENT_SECRET' "$ENVFILE" > "$T/missing.env"
 chmod 600 "$T/missing.env"
 ENVFILE="$T/missing.env"
 check "missing required env key is refused" 1 0
 assert has 'JWT_SECRET is missing'
+ENVFILE="$T/prod.env"
+
+grep -v '^EXPECTED_' "$ENVFILE" > "$T/no-expected.env"
+chmod 600 "$T/no-expected.env"
+ENVFILE="$T/no-expected.env"
+check "a dry-run may run without the expected migration list" 0 1
+assert has 'DRYRUN_STOP'
+check "a run that can change production must state the expected migrations" 1 0
+assert has 'EXPECTED_PENDING is missing'
+if grep -q '^gate:' "$T/log"; then ko "gates ran without the expected migration list"; else ok "no gate ran without the expected migration list"; fi
 ENVFILE="$T/prod.env"
 
 cp "$ENVFILE" "$T/injected.env"

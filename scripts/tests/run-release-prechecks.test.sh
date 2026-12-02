@@ -145,7 +145,7 @@ ro_baseline() {
 }
 run_ci() {
   : > "$T/log"; rm -f "$T/log.n" "$T/log.g"
-  (cd "${RUNROOT:-$ROOT}" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log"     AZURE_RESOURCE_GROUP=ArggonStoresProd RELEASE_PRECHECKS_PHASE=dayB     PSQL_OUT="$PASS_OUT" PSQL_OUT2="$D3_PASS" POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" TF_BUILD=True "$@"     scripts/deploy/run-release-prechecks.sh ${WARGS[@]+"${WARGS[@]}"}) >"$T/stdout" 2>&1
+  (cd "${RUNROOT:-$ROOT}" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log"     AZURE_RESOURCE_GROUP=ArggonStoresProd RELEASE_PRECHECKS_PHASE=dayB     PSQL_OUT="$PASS_OUT" PSQL_OUT2="$D3_PASS" POST_OUT="$POST_PASS" GA_OUT="$GA_PASS" ${CI_MARKER:-TF_BUILD=True} "$@"     scripts/deploy/run-release-prechecks.sh ${WARGS[@]+"${WARGS[@]}"}) >"$T/stdout" 2>&1
   local rc=$?
   cat "$T/stdout" "$T/log" > "$T/out"
   echo $rc
@@ -276,6 +276,11 @@ MUST='PIN_FILE is pinned for CI and was overridden' MUSTNOT='get-access-token' c
 MUST='PGHOSTADDR is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: PGHOSTADDR override is refused" 2 PGHOSTADDR=203.0.113.9
 MUST='PGSSLMODE is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: PGSSLMODE override is refused" 2 PGSSLMODE=require
 MUST='AZURE_RESOURCE_GROUP is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "TF_BUILD: AZURE_RESOURCE_GROUP override is refused" 2 AZURE_RESOURCE_GROUP=rg
+CI_MARKER=GITHUB_ACTIONS=true MUST='PG_SERVER is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "GITHUB_ACTIONS: PG_SERVER override is refused" 2 PG_SERVER=postgres-other-srv
+CI_MARKER=GITHUB_ACTIONS=true MUST='AZURE_RESOURCE_GROUP is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "GITHUB_ACTIONS: AZURE_RESOURCE_GROUP override is refused" 2 AZURE_RESOURCE_GROUP=rg
+CI_MARKER=GITHUB_ACTIONS=true MUST='PGSSLMODE is pinned for CI and was overridden' MUSTNOT='get-access-token' check_ci "GITHUB_ACTIONS: PGSSLMODE override is refused" 2 PGSSLMODE=require
+rc="$(CI_MARKER=GITHUB_ACTIONS=true run_ci)"
+[ "$rc" = 0 ] && ok "GITHUB_ACTIONS: dayB passes with the pinned defaults" || ko "GITHUB_ACTIONS dayB with the pinned defaults (exit $rc)"
 
 MUST='release-prechecks.sql copy does not match its sha256 pin' MUSTNOT='get-access-token'   check "tampered copy is refused before any token" 2 "PATH=$T/cpbin:/usr/bin:/bin"
 }

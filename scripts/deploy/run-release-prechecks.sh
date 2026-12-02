@@ -234,7 +234,7 @@ refuse_override() {
 }
 
 
-if [ -n "${TF_BUILD:-}" ]; then
+if [ -n "${TF_BUILD:-}" ] || [ "${GITHUB_ACTIONS:-}" = true ]; then
   [ "$AZ" = "$PINNED_AZ" ] || refuse_override AZ
   [ "$PSQL" = "$PINNED_PSQL" ] || refuse_override PSQL
   [ "$PG_SERVER" = "$PINNED_PG_SERVER" ] || refuse_override PG_SERVER

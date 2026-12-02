@@ -1,0 +1,262 @@
+name: Deploy production
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dry-run performs read-only checks only; prechecks-only and migrate-only stop after their step; deploy runs the full script
+        type: choice
+        options:
+          - dry-run
+          - prechecks-only
+          - migrate-only
+          - deploy
+        default: dry-run
+      commit:
+        description: Full sha of the commit on master to deploy. Defaults to the head of master. A cutover must name the commit that is being held at 0%. The images deployed are the sha-<commit> ones.
+        type: string
+        required: false
+      api_revision_rollout:
+        description: Used by deploy and dry-run only. off gives the new revision 100% at once; labeled holds it at 0% under label rel after the smokes; cutover shifts the held revision to 100%
+        type: choice
+        options:
+          - off
+          - labeled
+          - cutover
+        default: labeled
+      api_traffic_shift:
+        description: Shift the new revision to 100% right after its label smokes (labeled mode). Leave off to hold and cut over in a second run.
+        type: boolean
+        default: false
+      api_prev_bake_minutes:
+        description: Minutes the previous revision stays active after the shift
+        type: choice
+        options:
+          - "0"
+          - "5"
+          - "10"
+          - "15"
+        default: "10"
+      api_security_fix:
+        description: Deactivate the previous revision immediately instead of baking
+        type: boolean
+        default: false
+      migrations_applied:
+        description: Deploy mode only. Acknowledge that pending migrations were already applied by hand (migrate-before-deploy.md)
+        type: boolean
+        default: false
+      prechecks_phase:
+        type: choice
+        options:
+          - dayB
+          - dayA
+          - dayA-post
+          - dayB-post
+          - dayB-validate
+        default: dayB
+      validate_stage:
+        description: Required when prechecks_phase is dayB-validate
+        type: choice
+        options:
+          - notSet
+          - dayB-preW3
+          - dayB-postW3
+          - dayC-run0
+        default: notSet
+      migration_target:
+        description: Migration id (20261022142715_Name) or latest; only used by migrate-only
+        type: string
+        default: latest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  CI: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+      attestations: read
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
+      PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
+      API_CUSTOM_DOMAIN: ${{ vars.API_CUSTOM_DOMAIN }}
+      API_CUSTOM_DOMAIN_CERTIFICATE: ${{ vars.API_CUSTOM_DOMAIN_CERTIFICATE }}
+      API_CUSTOM_DOMAIN_REMOVE: ${{ vars.API_CUSTOM_DOMAIN_REMOVE }}
+      API_PUBLIC_HOST: ${{ vars.API_PUBLIC_HOST }}
+      TAXES_ENABLED: ${{ vars.TAXES_ENABLED }}
+      EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
+      EMAIL_ACS_ENDPOINT: ${{ vars.EMAIL_ACS_ENDPOINT }}
+      EMAIL_FROM_ADDRESS: ${{ vars.EMAIL_FROM_ADDRESS }}
+      EMAIL_FROM_DISPLAY_NAME: ${{ vars.EMAIL_FROM_DISPLAY_NAME }}
+      EMAIL_AZURE_CLIENT_ID: ${{ vars.EMAIL_AZURE_CLIENT_ID }}
+      BILLING_ACUSE_EMAIL_DELIVERY_ENABLED: ${{ vars.BILLING_ACUSE_EMAIL_DELIVERY_ENABLED }}
+      BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED: ${{ vars.BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED }}
+      EXPECTED_PENDING: ${{ vars.EXPECTED_PENDING }}
+      EXPECTED_LAST_APPLIED: ${{ vars.EXPECTED_LAST_APPLIED }}
+      MIGRATION_COMMAND_TIMEOUT: ${{ vars.MIGRATION_COMMAND_TIMEOUT }}
+      MIGRATION_LOCK_TIMEOUT: ${{ vars.MIGRATION_LOCK_TIMEOUT }}
+      JWT_SECRET: ${{ secrets.JWT_SECRET }}
+      MERCADOPAGO_CLIENT_ID: ${{ secrets.MERCADOPAGO_CLIENT_ID }}
+      MERCADOPAGO_CLIENT_SECRET: ${{ secrets.MERCADOPAGO_CLIENT_SECRET }}
+      MERCADOPAGO_PLATFORM_ACCESS_TOKEN: ${{ secrets.MERCADOPAGO_PLATFORM_ACCESS_TOKEN }}
+      MERCADOPAGO_WEBHOOK_SECRET: ${{ secrets.MERCADOPAGO_WEBHOOK_SECRET }}
+      MERCADOPAGO_REDIRECT_URI: ${{ vars.MERCADOPAGO_REDIRECT_URI }}
+      ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+      ADMIN_ROLE: ${{ secrets.ADMIN_ROLE }}
+      DEPLOY_COMMIT: ${{ inputs.commit }}
+      DEPLOY_MODE: ${{ inputs.mode }}
+      DEPLOY_ROLLOUT: ${{ inputs.api_revision_rollout }}
+      DEPLOY_TRAFFIC_SHIFT: ${{ inputs.api_traffic_shift }}
+      DEPLOY_BAKE: ${{ inputs.api_prev_bake_minutes }}
+      DEPLOY_SECURITY_FIX: ${{ inputs.api_security_fix }}
+      DEPLOY_MIGRATIONS_APPLIED: ${{ inputs.migrations_applied }}
+      DEPLOY_PRECHECKS_PHASE: ${{ inputs.prechecks_phase }}
+      DEPLOY_VALIDATE_STAGE: ${{ inputs.validate_stage }}
+      DEPLOY_MIGRATION_TARGET: ${{ inputs.migration_target }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Refuse a run this workflow cannot do
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = "refs/heads/master" ] || { echo "This workflow only runs on master (got $GITHUB_REF)"; exit 1; }
+          if [ "$DEPLOY_ROLLOUT" != labeled ] && [ "$DEPLOY_TRAFFIC_SHIFT" = true ]; then
+            echo "api_traffic_shift only applies to api_revision_rollout=labeled"
+            exit 1
+          fi
+          if [ "$DEPLOY_MODE" = migrate-only ] && [ "$DEPLOY_MIGRATIONS_APPLIED" = true ]; then
+            echo "migrate-only applies the migrations itself; migrations_applied acknowledges migrations applied by hand"
+            exit 1
+          fi
+
+      - name: Check out the commit to deploy
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve the commit and the image tag
+        run: |
+          set -euo pipefail
+          git fetch -q origin master
+          commit="$(git rev-parse HEAD)"
+          if [ -n "${DEPLOY_COMMIT:-}" ]; then
+            [ "$commit" = "$DEPLOY_COMMIT" ] || { echo "Checked out $commit but the run asked for $DEPLOY_COMMIT"; exit 1; }
+          fi
+          git merge-base --is-ancestor "$commit" refs/remotes/origin/master || { echo "$commit is not on master"; exit 1; }
+          tag="sha-$commit"
+          {
+            echo "commit=$commit"
+            echo "tag=$tag"
+          } >> "$GITHUB_ENV"
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+
+      - name: Verify the published images and their provenance
+        run: |
+          set -euo pipefail
+          {
+            echo "## Deploy target"
+            echo
+            echo "- Commit: \`$commit\`"
+            echo "- Mode: \`$DEPLOY_MODE\`"
+            echo
+            echo "| Image | Digest | Provenance |"
+            echo "|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for image in arggonstores-api arggonstores-db-scripts; do
+            subject="ghcr.io/arggon/$image"
+            digest="$(docker buildx imagetools inspect "$subject:$tag" --format '{{json .Manifest}}' | jq -r .digest)"
+            [ -n "$digest" ] && [ "$digest" != null ] || { echo "Could not resolve $subject:$tag"; exit 1; }
+            attestations="$(gh attestation verify "oci://$subject@$digest" --repo "$GITHUB_REPOSITORY" --format json)" || { echo "No valid attestation for $subject@$digest"; exit 1; }
+            built="$(jq -r --arg commit "$commit" '[.[] | .verificationResult.statement | select(.predicateType == "https://slsa.dev/provenance/v1") | select(.predicate.buildDefinition.externalParameters.workflow.path == ".github/workflows/release.yml") | select([.predicate.buildDefinition.resolvedDependencies[]?.digest.gitCommit] | index($commit) != null)] | length' <<<"$attestations")"
+            [ "${built:-0}" -ge 1 ] || { echo "$subject@$digest has no provenance from release.yml at commit $commit"; exit 1; }
+            echo "$subject@$digest" >> "$RUNNER_TEMP/images.txt"
+            echo "| \`$image\` | \`$digest\` | release.yml at \`$commit\` |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Log in to Azure
+        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Write the deploy environment file
+        run: |
+          set -euo pipefail
+          umask 077
+          envfile="$RUNNER_TEMP/arggonstores-prod.env"
+          : > "$envfile"
+          for key in AZURE_SUBSCRIPTION_ID AZURE_LOCATION JWT_SECRET MERCADOPAGO_CLIENT_ID MERCADOPAGO_CLIENT_SECRET MERCADOPAGO_PLATFORM_ACCESS_TOKEN MERCADOPAGO_WEBHOOK_SECRET MERCADOPAGO_REDIRECT_URI ADMIN_USERNAME ADMIN_PASSWORD ADMIN_ROLE PUBLIC_ORIGIN API_CUSTOM_DOMAIN API_CUSTOM_DOMAIN_CERTIFICATE API_CUSTOM_DOMAIN_REMOVE API_PUBLIC_HOST TAXES_ENABLED EMAIL_PROVIDER EMAIL_ACS_ENDPOINT EMAIL_FROM_ADDRESS EMAIL_FROM_DISPLAY_NAME EMAIL_AZURE_CLIENT_ID BILLING_ACUSE_EMAIL_DELIVERY_ENABLED BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED EXPECTED_PENDING EXPECTED_LAST_APPLIED MIGRATION_COMMAND_TIMEOUT MIGRATION_LOCK_TIMEOUT; do
+            value="${!key:-}"
+            [ -n "$value" ] || continue
+            case "$value" in *[![:print:]]*) echo "$key has non-printable characters"; exit 1 ;; esac
+            printf '%s=%s\n' "$key" "$value" >> "$envfile"
+          done
+          printf 'API_IMAGE_TAG=%s\n' "$tag" >> "$envfile"
+          case "$DEPLOY_MODE" in
+            deploy | dry-run)
+              printf 'API_REVISION_ROLLOUT=%s\n' "$DEPLOY_ROLLOUT" >> "$envfile"
+              printf 'API_TRAFFIC_SHIFT=%s\n' "$DEPLOY_TRAFFIC_SHIFT" >> "$envfile"
+              printf 'API_PREV_BAKE_MINUTES=%s\n' "$DEPLOY_BAKE" >> "$envfile"
+              printf 'API_SECURITY_FIX=%s\n' "$DEPLOY_SECURITY_FIX" >> "$envfile" ;;
+          esac
+          printf 'MIGRATIONS_APPLIED=%s\n' "$([ "$DEPLOY_MIGRATIONS_APPLIED" = true ] && echo yes || echo no)" >> "$envfile"
+          printf '%s\n' "$envfile" >> "$GITHUB_ENV"
+
+      - name: Make sure the PostgreSQL client is present
+        run: command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null; }
+
+      - name: Run the deploy
+        run: |
+          set -euo pipefail
+          flags=(--env-file "$RUNNER_TEMP/arggonstores-prod.env" --ci --allow-commit "$commit")
+          case "$DEPLOY_MODE" in
+            dry-run) flags+=(--dry-run) ;;
+            prechecks-only) flags+=(--dry-run --prechecks-only --prechecks-phase "$DEPLOY_PRECHECKS_PHASE" --validate-stage "$DEPLOY_VALIDATE_STAGE") ;;
+            migrate-only) flags+=(--migrate-only --migration-target "$DEPLOY_MIGRATION_TARGET") ;;
+            deploy) ;;
+          esac
+          bash scripts/deploy/deploy-local.sh "${flags[@]}"
+
+      - name: Summary
+        if: always()
+        run: |
+          set -uo pipefail
+          rg=ArggonStoresProd
+          {
+            echo
+            echo "## After the run"
+            echo
+            echo '```'
+            echo "Active revisions and traffic:"
+            az containerapp ingress traffic show -g "$rg" -n api -o table 2>&1 || true
+            echo
+            echo "Image of the api Container App:"
+            az containerapp show -g "$rg" -n api --query "properties.template.containers[0].image" -o tsv 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY" || true
