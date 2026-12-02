@@ -376,15 +376,16 @@ rm -f "$T/images.env"
 release verify-images "$sha" "$T/images.env" > "$out" 2>&1
 if [ "$?" = 0 ]; then ok "verify-images succeeds with a provenance of this commit"; else ko "verify-images failed: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
 aaaa="$(printf 'a%.0s' $(seq 1 64))"
-expected="API=ghcr.io/Arggon/arggonstores-api@sha256:$aaaa
-WEB=ghcr.io/Arggon/arggonstores-web@sha256:$aaaa
-DB_SCRIPTS=ghcr.io/Arggon/arggonstores-db-scripts@sha256:$aaaa
-BACKUP=ghcr.io/Arggon/arggonstores-backup@sha256:$aaaa"
+expected="API=ghcr.io/arggon/arggonstores-api@sha256:$aaaa
+WEB=ghcr.io/arggon/arggonstores-web@sha256:$aaaa
+DB_SCRIPTS=ghcr.io/arggon/arggonstores-db-scripts@sha256:$aaaa
+BACKUP=ghcr.io/arggon/arggonstores-backup@sha256:$aaaa"
 [ "$(cat "$T/images.env")" = "$expected" ] && ok "verify-images writes the four references by digest" || ko "images.env: $(cut -c1-80 "$T/images.env" | tr '\n' '|')"
+if grep -q "ghcr.io/Arggon/" "$LOG"; then ko "verify-images kept the owner in capitals and no registry would accept that name"; else ok "verify-images names the images with the owner in lower case"; fi
 [ "$(stat -c %a "$T/images.env")" = 600 ] && ok "images.env is 0600" || ko "images.env mode $(stat -c %a "$T/images.env")"
 for image in arggonstores-api arggonstores-web arggonstores-db-scripts arggonstores-backup; do
-  has "docker buildx imagetools inspect ghcr.io/Arggon/$image:sha-$sha --format {{json .Manifest}}" "verify-images resolves $image at the commit tag"
-  has "gh attestation verify oci://ghcr.io/Arggon/$image@sha256:$aaaa --repo Arggon/ArggonStores --format json" "verify-images checks the attestation of $image"
+  has "docker buildx imagetools inspect ghcr.io/arggon/$image:sha-$sha --format {{json .Manifest}}" "verify-images resolves $image at the commit tag"
+  has "gh attestation verify oci://ghcr.io/arggon/$image@sha256:$aaaa --repo Arggon/ArggonStores --format json" "verify-images checks the attestation of $image"
 done
 for foreign in commit workflow; do
   case "$foreign" in commit) statement "$(printf '%040d' 8)" ;; workflow) statement "$sha" .github/workflows/other.yml ;; esac > "$T/attestations.json"

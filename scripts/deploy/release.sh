@@ -53,9 +53,10 @@ require_commit() {
 }
 
 verify_images() {
-  local commit="${1:-}" out="${2:-}" image subject digest attestations built key
+  local commit="${1:-}" out="${2:-}" image subject digest attestations built key owner
   require_commit "$commit"
   [ -n "$out" ] || usage
+  owner="$(printf '%s' "${GITHUB_REPOSITORY_OWNER:?}" | tr '[:upper:]' '[:lower:]')"
   umask 077
   : > "$out"
   for image in arggonstores-api arggonstores-web arggonstores-db-scripts arggonstores-backup; do
@@ -65,7 +66,7 @@ verify_images() {
       arggonstores-db-scripts) key=DB_SCRIPTS ;;
       *) key=BACKUP ;;
     esac
-    subject="ghcr.io/${GITHUB_REPOSITORY_OWNER:?}/${image}"
+    subject="ghcr.io/$owner/$image"
     digest="$($BUILDX imagetools inspect "$subject:sha-$commit" --format '{{json .Manifest}}' | "$JQ" -r .digest)"
     [ -n "$digest" ] && [ "$digest" != null ] || die "could not resolve $subject:sha-$commit"
     attestations="$("$GH" attestation verify "oci://$subject@$digest" --repo "${GITHUB_REPOSITORY:?}" --format json)" || die "no valid attestation for $subject@$digest"
