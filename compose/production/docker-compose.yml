@@ -176,6 +176,16 @@ services:
       - backups:/backups
       - dataprotection_keys:/keys:ro
       - ${STACK_DIR:?}/secrets/backup-age-identity:/run/secrets/backup-age-identity:ro
+    user: "0:0"
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=536870912,mode=1777
     networks:
       - edge
       - data

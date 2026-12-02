@@ -131,6 +131,13 @@ check("backup restores as the migrator role",
       backup["environment"].get("PGUSER") == "arggonstores_owner" and backup["environment"].get("RESTORE_OWNER_ROLE") == "arggonstores_owner")
 check("the restore flags are never part of the stack configuration",
       not {"RESTORE_CLEAN", "RESTORE_NO_PRIVILEGES"} & set(backup["environment"]))
+check("the backup container runs as root to read the keys of the API", backup.get("user") == "0:0")
+check("the backup container drops every capability", backup.get("cap_drop") == ["ALL"])
+check("the backup container keeps only the capability that reaches the files of other users", backup.get("cap_add") == ["DAC_OVERRIDE"])
+check("the backup container cannot gain privileges", backup.get("security_opt") == ["no-new-privileges:true"])
+check("the backup container runs on a read-only filesystem", backup.get("read_only") is True)
+check("the backup container only writes to the backups volume and a tmpfs",
+      [volume["target"] for volume in backup["volumes"] if not volume.get("read_only")] == ["/backups"] and [entry.partition(":")[0] for entry in backup.get("tmpfs", [])] == ["/tmp"])
 
 not_set_in_production = {
     "Billing__SubscriptionsEnabled", "CloudFederation__Enabled", "CloudFederation__Endpoint",
@@ -198,7 +205,7 @@ check("a restore keeps the privileges and the live objects unless asked",
 check("verify restores into a scratch database", 'createdb "$scratch"' in script and 'dropdb --if-exists "$scratch"' in script)
 dockerfile = read("backup.Dockerfile")
 check("the backup image is the postgres major with age and rclone", "FROM postgres:16-bookworm" in dockerfile and "age rclone" in dockerfile)
-check("the backup image runs without root", "USER postgres" in dockerfile)
+check("the backup image leaves the user to the stack", "USER " not in dockerfile)
 
 print()
 print(f"production-stack: {passed} passed, {failed} failed")

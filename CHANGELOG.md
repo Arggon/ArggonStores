@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The API refuses to start outside Development and Testing without a persistent Data Protection key ring.
 - The production stack connects with two PostgreSQL roles of its own: `arggonstores_owner` migrates and owns the schema, `arggonstores_app` runs the API with the `arggon_app` grants only. Neither is the superuser of the instance.
+- The backup container reads the Data Protection keys, which the API keeps readable by their owner only, so it runs with every capability dropped except the one that reaches them, on a read-only filesystem and without new privileges; the `age` identity stays `0400` and belongs to the deploy user, so nothing in the stack needs root on the host after `provision-host.sh`.
 
 ## [1.0.0] - 2026-12-01
 
