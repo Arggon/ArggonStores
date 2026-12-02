@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `scripts/deploy/stack.sh` drives an installed stack on its host: `init`, `seed`, `plan`, `stage`, `cutover`, `rollback`, `retire`, `backup`, `restore-verify`, `doctor` and `sql`. `stage` deploys the idle colour by digest after a backup and the migrations the release expects; the edge configuration and the upstreams that record it change together, and a configuration Caddy rejects leaves the live colour untouched.
 - `scripts/deploy/release.sh` runs from the release runner: it resolves the four images by digest, checks their build provenance, ships the stack tooling and the API settings over SSH, and runs the deploy smokes on the staged and on the live hosts; `poll-start` and `poll-stop` record every failed request to the live hosts while the stack changes.
 - `scripts/deploy/provision-host.sh` prepares an Ubuntu or Debian host: Docker with the Compose plugin, bounded container logs, unattended upgrades, the stack directory, the daily backup timer and a firewall that only leaves ssh, HTTP and HTTPS open; `--plan` prints every command without running it.
+- CI job `stack` builds the four images and drives the real stack over ssh on the runner: install, stage, smokes, cutover, rollback under the request poller, backup, restore verification and doctor.
+- Harness `scripts/tests/stack-scripts.test.sh` checks `stack.sh`, `release.sh` and `provision-host.sh` against fake `docker`, `ssh`, `curl` and `gh`.
 
 ### Changed
 

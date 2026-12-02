@@ -1,0 +1,497 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+pass=0
+fail=0
+T="$(mktemp -d)"
+trap 'rm -rf "$T"' EXIT
+export T
+LOG="$T/calls.log"
+export LOG
+: > "$LOG"
+
+ok() { pass=$((pass + 1)); echo "ok   $*"; }
+ko() { fail=$((fail + 1)); echo "FAIL $*"; }
+has() { grep -qF -- "$1" "$LOG" && ok "$2" || ko "$2 (missing: $1)"; }
+lacks() { grep -qF -- "$1" "$LOG" && ko "$2 (found: $1)" || ok "$2"; }
+reset_log() { : > "$LOG"; }
+refuses() {
+  local label="$1" pattern="$2" rc
+  shift 2
+  "$@" > "$out" 2>&1
+  rc=$?
+  if [ "$rc" = 0 ]; then ko "$label was accepted"
+  elif grep -q -- "$pattern" "$out"; then ok "$label"
+  else ko "$label (rc=$rc): $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+}
+
+for tool in envsubst jq tar; do
+  command -v "$tool" > /dev/null || { echo "stack-scripts: $tool is required" >&2; exit 1; }
+done
+mkdir -p "$T/bin"
+
+cat > "$T/bin/docker" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "docker $*" >> "$LOG"
+args="$*"
+h() { printf "$1%.0s" $(seq 1 64); }
+case "$args" in
+  "compose version --short") echo 2.39.0 ;;
+  "compose version") echo "Docker Compose version v2.39.0" ;;
+  info) ;;
+  "info -f "*) echo "$T" ;;
+  "buildx imagetools inspect"*) echo "{\"digest\":\"sha256:$(h a)\"}" ;;
+  inspect*)
+    name="${@: -1}"
+    case "$*" in
+      *State.Running*) echo true ;;
+      *{{.Image}}*) echo "sha256:$(h b)" ;;
+      *)
+        service="${name#arggonstores-}"
+        service="${service%-1}"
+        state="$(awk -v s="$service" '$1 == s {print $2, $3}' "$T/state" 2>/dev/null)"
+        if [ -z "$state" ]; then echo; echo "Error: No such object: $name" >&2; exit 1; fi
+        echo "$state" ;;
+    esac ;;
+  image\ ls*)
+    printf 'sha256:%s localhost:5000/arggonstores-web sha256:%s\n' "$(h 2)" "$(h 5)"
+    printf 'sha256:%s localhost:5000/arggonstores-db-scripts sha256:%s\n' "$(h 3)" "$(h 6)"
+    printf 'sha256:%s localhost:5000/arggonstores-api sha256:%s\n' "$(h b)" "$(h 7)"
+    printf 'sha256:%s docker.io/library/nginx sha256:%s\n' "$(h c)" "$(h d)"
+    printf 'sha256:%s localhost:5000/arggonstores-api sha256:%s\n' "$(h e)" "$(h 1)" ;;
+  'ps -q -f name=^arggonstores-postgres-1$') echo cafe ;;
+  "ps -aq") echo deadbeef ;;
+  rm\ * | image\ rm*) ;;
+  compose\ *)
+    case "$args" in
+      *" config --quiet") ;;
+      *"count(*) FROM pg_roles"*) echo 3 ;;
+      *psql*)
+        [ "${FAKE_OWNERS:-}" = 1 ] && echo someone.Else
+        case "$args" in *"psql -X -v ON_ERROR_STOP=1"*) cat > "$T/sql-stdin" ;; esac ;;
+      *"exec -T edge caddy validate --config -"*) cat > "$T/candidate"; exit "${FAKE_VALIDATE_RC:-0}" ;;
+      *"exec -T edge caddy reload"*) echo reload >> "$T/reloads"; exit "${FAKE_RELOAD_RC:-0}" ;;
+      *"run --rm --no-deps migrate verify")
+        if [ -n "${FAKE_VERIFY_RC:-}" ]; then echo "FAILED: 2 migration(s) are pending: B, C."; echo "Nothing was changed."; exit "$FAKE_VERIFY_RC"; fi ;;
+      *"run --rm --no-deps migrate list")
+        printf 'head: H\nlast-applied: %s\napplied: A\n' "${FAKE_LAST_APPLIED:-A}"
+        if [ -n "${FAKE_VERIFY_RC:-}" ]; then printf 'pending: B\npending: C\npending-count: 2\n'; else printf 'pending: none\npending-count: 0\n'; fi ;;
+      *"run --rm --no-deps migrate migrate"*) exit "${FAKE_MIGRATE_RC:-0}" ;;
+      *"--entrypoint sh backup"*) echo /backups/db-test.age ;;
+      *"run --rm --no-deps backup dump") echo "backup: wrote /backups/db-test.age (1.2M)" ;;
+    esac ;;
+esac
+exit 0
+SH
+
+cat > "$T/bin/openssl" <<'SH'
+#!/usr/bin/env bash
+n=$(( $(cat "$T/rand" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$T/rand"
+printf '%s%x\n' "$(printf 'f%.0s' $(seq 1 44))" "$n"
+SH
+
+cat > "$T/bin/age-keygen" <<'SH'
+#!/usr/bin/env bash
+case "$1" in
+  -o) printf 'AGE-SECRET-KEY-1TEST\n' > "$2"; echo "Public key: age1testrecipient" >&2 ;;
+  -i) echo "Public key: age1testrecipient" >&2 ;;
+esac
+SH
+
+cat > "$T/bin/ssh" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "ssh $*" >> "$LOG"
+case "$*" in
+  *"tar -C "*) cat > "$T/ship.tar" ;;
+  *"cat > "*) cat > "$T/app.env" ;;
+esac
+exit "${FAKE_SSH_RC:-0}"
+SH
+
+cat > "$T/bin/curl" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "curl $*" >> "$LOG"
+out=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o) out="$2" ;;
+    --data-binary) [ "$2" = @- ] && cat > "$T/login-body" ;;
+  esac
+  shift
+done
+if [ -n "$out" ] && [ "$out" != /dev/null ]; then printf '{"accessToken":"token-1"}\n' > "$out"; fi
+if [ -n "${FAKE_POLL_FAIL:-}" ] && [ ! -f "$T/failed-once" ]; then touch "$T/failed-once"; echo 502; exit 0; fi
+echo 200
+SH
+
+cat > "$T/bin/gh" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "gh $*" >> "$LOG"
+cat "$T/attestations.json"
+SH
+
+cat > "$T/bin/smoke.sh" <<'SH'
+#!/usr/bin/env bash
+printf 'smoke %s swa=%s\n' "$*" "${SMOKE_SWA_FQDN:-}" >> "$LOG"
+if [ "$1" = auth-read ]; then cat > "$T/auth-token"; fi
+SH
+case "$(uname -m)" in
+  aarch64 | arm64) arch=arm64 ;;
+  *) arch=amd64 ;;
+esac
+printf '#!/usr/bin/env bash\necho %s\n' "$arch" > "$T/bin/dpkg"
+cat > "$T/bin/release" <<SH
+#!/usr/bin/env bash
+exec bash "$root/scripts/deploy/release.sh" "\$@"
+SH
+cat > "$T/bin/provision" <<SH
+#!/usr/bin/env bash
+export RELEASE="\${RELEASE:-$root}" PROVISION_OS_RELEASE="\${PROVISION_OS_RELEASE:-$T/os-release}" SSH_USER="\${SSH_USER:-deploy}"
+exec bash "$root/scripts/deploy/provision-host.sh" "\$@"
+SH
+chmod 755 "$T/bin"/*
+
+export PATH="$T/bin:$PATH"
+export SSH=ssh CURL=curl GH=gh SMOKE_SCRIPT="$T/bin/smoke.sh"
+export GITHUB_REPOSITORY=Arggon/ArggonStores GITHUB_REPOSITORY_OWNER=Arggon
+export DEPLOY_HOST=stack.example.com DEPLOY_SSH_USER=deploy DEPLOY_STACK_DIR=/opt/arggonstores
+export PUBLIC_ORIGIN=https://arggonstores.com PUBLIC_API_ORIGIN=https://api.arggonstores.com
+export STAGED_ORIGIN=https://rel.arggonstores.com STAGED_API_ORIGIN=https://rel.api.arggonstores.com
+export ADMIN_USERNAME=admin ADMIN_PASSWORD='p w d$1'
+stack() { AGE_KEYGEN="$T/bin/age-keygen" OPENSSL="$T/bin/openssl" ACME_EMAIL="${ACME_EMAIL:-ops@arggonstores.com}" STACK_DIR="$T/stack" bash "$root/scripts/deploy/stack.sh" "$@"; }
+digest() { printf 'localhost:5000/arggonstores-%s@sha256:%s' "$1" "$(printf "${2}%.0s" $(seq 1 64))"; }
+all_healthy() { printf 'api-blue running healthy\nweb-blue running healthy\napi-green running healthy\nweb-green running healthy\nedge running healthy\n' > "$T/state"; }
+upstreams() { tr -d '\r' < "$T/stack/env/stack.env" | grep -E '^(API_UPSTREAM|WEB_UPSTREAM|STAGED_API_UPSTREAM|STAGED_WEB_UPSTREAM)=' | sort | paste -sd' ' -; }
+edge_hash() { tr -d '\r' < "$T/stack/edge/Caddyfile" | sha256sum; }
+out="$(mktemp)"
+API="$(digest api 1)"
+WEB="$(digest web 2)"
+: > "$T/state"
+green_upstreams="API_UPSTREAM=api-green:8080 STAGED_API_UPSTREAM=api-green:8080 STAGED_WEB_UPSTREAM=web-green:8080 WEB_UPSTREAM=web-green:8080"
+
+echo "== stack.sh init"
+stack init > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "init succeeds"; else ko "init: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+[ "$(stat -c %a "$T/stack/env/stack.env")" = 600 ] && ok "the env file is 0600" || ko "the env file mode is $(stat -c %a "$T/stack/env/stack.env")"
+[ "$(stat -c %a "$T/stack/env/app.env")" = 600 ] && ok "the API settings file is created empty and 0600" || ko "the API settings file mode is $(stat -c %a "$T/stack/env/app.env")"
+[ "$(stat -c %a "$T/stack/secrets/backup-age-identity")" = 400 ] && ok "the backup identity is created 0400" || ko "the backup identity mode is $(stat -c %a "$T/stack/secrets/backup-age-identity")"
+grep -qx "STACK_DIR=$T/stack" "$T/stack/env/stack.env" && ok "STACK_DIR points at this directory" || ko "STACK_DIR in the env file"
+grep -qx "APP_ENV_FILE=$T/stack/env/app.env" "$T/stack/env/stack.env" && ok "APP_ENV_FILE points at this directory" || ko "APP_ENV_FILE in the env file"
+[ "$(grep -c 'PASSWORD=f' "$T/stack/env/stack.env")" = 3 ] && ok "the three database passwords were generated" || ko "the database passwords were not generated"
+[ "$(grep 'PASSWORD=f' "$T/stack/env/stack.env" | sed 's/.*\(.\)$/\1/' | tr -d '\n')" = 123 ] && ok "the three passwords differ" || ko "the passwords repeat: $(grep 'PASSWORD=f' "$T/stack/env/stack.env" | tr '\n' ' ')"
+grep -qx 'BACKUP_AGE_RECIPIENT=age1testrecipient' "$T/stack/env/stack.env" && ok "the recipient of the new identity lands in the env file" || ko "the recipient is missing"
+grep -qx 'ACME_EMAIL=ops@arggonstores.com' "$T/stack/env/stack.env" && ok "the ACME email is set" || ko "ACME_EMAIL"
+[ "$(grep -c 'replace-with' "$T/stack/env/stack.env")" = 0 ] && ok "no example password is left" || ko "an example password is left in the env file"
+grep -q '^email ops@arggonstores.com$' "$T/stack/edge/Caddyfile" && ok "the edge is rendered with the ACME email" || ko "the edge was not rendered at init"
+[ "$(upstreams)" = "API_UPSTREAM=api-blue:8080 STAGED_API_UPSTREAM=api-blue:8080 STAGED_WEB_UPSTREAM=web-blue:8080 WEB_UPSTREAM=web-blue:8080" ] && ok "nothing is staged after init" || ko "the upstreams after init: $(upstreams)"
+first_pw="$(grep '^POSTGRES_APP_PASSWORD=' "$T/stack/env/stack.env")"
+stack init > "$out" 2>&1 && ok "a second init succeeds" || ko "a second init failed"
+[ "$(grep '^POSTGRES_APP_PASSWORD=' "$T/stack/env/stack.env")" = "$first_pw" ] && ok "a second init keeps the passwords" || ko "a second init changed a password"
+STACK_DIR="$T/stack-internal" STACK_TLS=internal ACME_EMAIL=ops@arggonstores.com bash "$root/scripts/deploy/stack.sh" init > "$out" 2>&1
+grep -qx 'local_certs' "$T/stack-internal/edge/Caddyfile" && ok "STACK_TLS=internal renders local_certs" || ko "STACK_TLS=internal was not honoured"
+refuses "init refuses a relative STACK_DIR" "absolute path" env STACK_DIR=relative/path bash "$root/scripts/deploy/stack.sh" init
+
+echo "== stack.sh stage"
+reset_log
+refuses "an image by tag is refused before docker runs" "deployed by digest" stack stage --api "localhost:5000/arggonstores-api:tag" --web "$WEB"
+[ ! -s "$LOG" ] && ok "nothing reached docker for the image by tag" || ko "docker ran for the image by tag"
+stack stage --api "$API" --web "$WEB" --expect-pending a > "$out" 2>&1
+[ "$?" = 2 ] && ok "one expectation without the other is a usage error" || ko "the expectations were accepted half given"
+reset_log
+refuses "the first stage without a backup image is refused" "no backup image yet" stack stage --api "$API" --web "$WEB"
+[ ! -s "$LOG" ] && ok "nothing reached docker without a backup image" || ko "docker ran without a backup image"
+reset_log
+stack stage --api "$API" --web "$WEB" --dbscripts "$(digest db-scripts 3)" --backup "$(digest backup 4)" > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "stage succeeds"; else ko "stage failed: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
+grep -q '^stack: live=blue; staging green$' "$out" && ok "stage reports the live colour and the one it stages" || ko "stage output: $(tr '\n' '|' < "$out" | cut -c1-160)"
+has "compose -p arggonstores -f $root/compose/production/docker-compose.yml --env-file $T/stack/env/stack.env --profile blue --profile green --profile ops pull --quiet api-green web-green migrate backup" "stage pulls the idle colour and the one-shot images"
+has "up -d --wait --no-deps postgres edge" "stage boots postgres and the edge"
+has "run --rm --no-deps backup dump" "stage takes a backup before touching the schema"
+has "run --rm --no-deps migrate verify" "stage verifies the schema when no expectation is given"
+has "exec -T postgres psql -X -U arggonstores_owner -d stores -At -c SELECT tableowner" "stage checks the table owners as the migrator"
+has "up -d --wait --no-deps api-green web-green" "stage starts the idle colour"
+has "caddy validate --config - --adapter caddyfile" "stage validates the new edge configuration before loading it"
+has "caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile" "stage reloads the edge"
+lacks "stop api-blue" "stage never stops the live colour"
+lacks "migrate migrate" "stage does not migrate when the schema already matches"
+grep -qx "API_IMAGE_GREEN=$API" "$T/stack/env/stack.env" && ok "the idle API image is recorded" || ko "API_IMAGE_GREEN"
+grep -qx "WEB_IMAGE_GREEN=$WEB" "$T/stack/env/stack.env" && ok "the idle Web image is recorded" || ko "WEB_IMAGE_GREEN"
+grep -qx "DBSCRIPTS_IMAGE=$(digest db-scripts 3)" "$T/stack/env/stack.env" && ok "the db-scripts image is recorded" || ko "DBSCRIPTS_IMAGE"
+grep -qx "BACKUP_IMAGE=$(digest backup 4)" "$T/stack/env/stack.env" && ok "the backup image is recorded" || ko "BACKUP_IMAGE"
+[ "$(upstreams)" = "API_UPSTREAM=api-blue:8080 STAGED_API_UPSTREAM=api-green:8080 STAGED_WEB_UPSTREAM=web-green:8080 WEB_UPSTREAM=web-blue:8080" ] && ok "the live colour did not change and the staged hosts point at the idle colour" || ko "the upstreams after stage: $(upstreams)"
+if grep -q "reverse_proxy api-blue:8080" "$T/stack/edge/Caddyfile" && grep -q "reverse_proxy api-green:8080" "$T/stack/edge/Caddyfile" && grep -q "reverse_proxy web-green:8080" "$T/stack/edge/Caddyfile"; then ok "the edge routes the live hosts to blue and the staged hosts to green"; else ko "the rendered edge routes"; fi
+grep -Eq "^$(date -u +%Y-%m-%d)T[0-9:]+Z stage green api=111111111111 web=222222222222$" "$T/stack/state/history.log" && ok "the stage is written to the history" || ko "the history line: $(tail -n 1 "$T/stack/state/history.log")"
+reset_log
+stack stage --api "$API" --web "$WEB" --expect-pending a,b --expect-last-applied none --target b > "$out" 2>&1
+if [ "$?" = 0 ]; then has "run --rm --no-deps migrate migrate --expect-pending a,b --expect-last-applied none --target b" "stage applies the migrations with the expectation"; else ko "stage with expectations failed: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+lacks "migrate verify" "stage does not verify when it is told what to migrate"
+reset_log
+FAKE_VERIFY_RC=3 stack stage --api "$API" --web "$WEB" > "$out" 2>&1
+if [ "$?" != 0 ]; then lacks "up -d --wait --no-deps api-" "stage stops before starting a colour when the schema does not match"; else ko "stage went on after a failed verify"; fi
+grep -q '^stack: pending: B$' "$out" && grep -q "stage again with --expect-pending" "$out" && ok "stage lists what is pending and how to continue" || ko "stage does not explain a failed verify: $(tr '\n' '|' < "$out" | cut -c1-200)"
+reset_log
+FAKE_MIGRATE_RC=3 stack stage --api "$API" --web "$WEB" --expect-pending a --expect-last-applied z > "$out" 2>&1
+if [ "$?" != 0 ]; then lacks "up -d --wait --no-deps api-" "a failed migration stops the stage"; else ko "stage went on after a failed migration"; fi
+lacks "caddy reload" "a failed migration leaves the edge alone"
+reset_log
+FAKE_OWNERS=1 stack stage --api "$API" --web "$WEB" > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "not own: someone.Else" "$out"; then lacks "up -d --wait --no-deps api-" "a table the migrator does not own stops the stage"; else ko "the owner check did not stop the stage"; fi
+
+echo "== stack.sh cutover and rollback"
+all_healthy
+reset_log
+stack cutover > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "cutover succeeds"; else ko "cutover failed: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
+[ "$(upstreams)" = "$green_upstreams" ] && ok "green is live and the staged hosts follow it" || ko "the upstreams after cutover: $(upstreams)"
+has "stop api-blue web-blue" "cutover stops the previous colour"
+lacks "rm -sf" "cutover keeps the previous colour for a rollback"
+grep -q "cutover blue -> green" "$T/stack/state/history.log" && ok "the cutover is written to the history" || ko "the cutover is not in the history"
+grep -q "reverse_proxy api-green:8080" "$T/stack/edge/Caddyfile" && ! grep -q "reverse_proxy api-blue:8080" "$T/stack/edge/Caddyfile" && ok "the edge routes every host to green" || ko "the edge after cutover"
+refuses "a cutover without a staged colour is refused before docker runs" "nothing is staged" stack cutover
+printf 'api-blue running healthy\nweb-blue running healthy\napi-green absent absent\nweb-green running healthy\nedge running healthy\n' > "$T/state"
+sed -i 's#^API_UPSTREAM=.*#API_UPSTREAM=api-blue:8080#; s#^WEB_UPSTREAM=.*#WEB_UPSTREAM=web-blue:8080#' "$T/stack/env/stack.env"
+reset_log
+refuses "cutover refuses an unhealthy staged colour" "api-green is 'absent absent'" stack cutover
+lacks "caddy reload" "cutover leaves the edge alone when the staged colour is unhealthy"
+lacks "stop api-blue" "cutover leaves the live colour running when the staged colour is unhealthy"
+all_healthy
+reset_log
+stack rollback green > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "rollback succeeds"; else ko "rollback failed: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
+has "up -d --wait --no-deps api-green web-green" "rollback starts the target colour"
+[ "$(upstreams)" = "$green_upstreams" ] && ok "green is live after the rollback" || ko "the upstreams after rollback: $(upstreams)"
+has "stop api-blue web-blue" "rollback stops the colour it left"
+lacks "migrate migrate" "rollback never touches the migrations"
+grep -q "rollback blue -> green" "$T/stack/state/history.log" && ok "the rollback is written to the history" || ko "the rollback is not in the history"
+refuses "rolling back to the live colour is refused" "already live" stack rollback green
+stack rollback purple > "$out" 2>&1
+[ "$?" = 2 ] && ok "rollback to an unknown colour is a usage error" || ko "rollback to an unknown colour"
+
+echo "== the edge and the env file change together or not at all"
+before="$(edge_hash)"
+reset_log
+FAKE_VALIDATE_RC=1 stack rollback blue > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "Caddy rejected" "$out"; then ok "a rejected configuration stops the change"; else ko "a rejected configuration"; fi
+lacks "caddy reload" "no reload happens when Caddy rejects"
+[ "$(edge_hash)" = "$before" ] && ok "the edge file keeps the running configuration" || ko "the edge file was replaced"
+[ "$(upstreams)" = "$green_upstreams" ] && ok "the env file keeps the running colours" || ko "the env file changed although the edge refused: $(upstreams)"
+: > "$T/reloads"
+reset_log
+FAKE_RELOAD_RC=1 stack rollback blue > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "could not reload" "$out"; then ok "a failed reload is reported"; else ko "a failed reload"; fi
+[ "$(wc -l < "$T/reloads")" = 2 ] && ok "the previous configuration is put back and reloaded" || ko "the reload sequence after a failure ($(wc -l < "$T/reloads") reloads)"
+[ "$(edge_hash)" = "$before" ] && ok "the edge file holds the running configuration again" || ko "the edge file was not restored"
+[ "$(upstreams)" = "$green_upstreams" ] && ok "the env file holds the running colours again" || ko "the env file was not restored: $(upstreams)"
+
+echo "== plan, doctor, retire and sql on the live green"
+printf 'api-green running healthy\nweb-green running healthy\napi-blue exited\nweb-blue exited\nedge running healthy\n' > "$T/state"
+reset_log
+stack plan > "$out" 2>&1
+if [ "$?" = 0 ] && grep -q '^stack: live=green (running healthy / running healthy); staged=green$' "$out" && grep -q '^stack: the next stage targets blue$' "$out" && grep -q '^stack: schema: head: H last-applied: A pending-count: 0$' "$out"; then ok "plan summarises colours, images and schema"; else ko "plan output: $(tr '\n' '|' < "$out" | cut -c1-260)"; fi
+lacks "caddy reload" "plan changes nothing"
+reset_log
+stack doctor > "$out" 2>&1
+if [ "$?" = 0 ] && ! grep -q '^FAIL' "$out"; then ok "doctor passes on a healthy stack"; else ko "doctor: $(grep '^FAIL' "$out" | tr '\n' ' ' | cut -c1-240)"; fi
+printf 'api-green running healthy\nweb-green running healthy\n' > "$T/state"
+reset_log
+stack doctor > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^FAIL  the edge is '"'"'absent absent'"'"'$' "$out"; then ok "doctor fails when the edge is down"; else ko "doctor should fail when the edge is down: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+printf 'api-green running healthy\nweb-green running healthy\nedge running healthy\n' > "$T/state"
+sed -i 's#^STAGED_API_UPSTREAM=.*#STAGED_API_UPSTREAM=api-blue:8080#' "$T/stack/env/stack.env"
+refuses "retire refuses to remove a staged colour" "is staged and waiting" stack retire
+sed -i 's#^STAGED_API_UPSTREAM=.*#STAGED_API_UPSTREAM=api-green:8080#' "$T/stack/env/stack.env"
+reset_log
+stack retire > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "retire succeeds"; else ko "retire failed: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+has "rm -sf api-blue web-blue" "retire removes the idle colour"
+has "docker image rm localhost:5000/arggonstores-web@sha256:$(printf '5%.0s' $(seq 1 64))" "retire prunes an old Web image"
+has "docker image rm localhost:5000/arggonstores-db-scripts@sha256:$(printf '6%.0s' $(seq 1 64))" "retire prunes an old db-scripts image"
+lacks "image rm localhost:5000/arggonstores-api@" "retire keeps the recorded images and the ones a container uses"
+lacks "image rm docker.io/library/nginx" "retire never touches images that are not ours"
+grep -q "retire blue" "$T/stack/state/history.log" && ok "the retire is written to the history" || ko "the retire is not in the history"
+printf 'SELECT 1;\r\n' > "$T/kit.sql"
+reset_log
+stack sql "$T/kit.sql" > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "sql runs a kit"; else ko "sql (rc=$?): $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+has "psql -X -v ON_ERROR_STOP=1 -U arggonstores_owner -d stores" "sql runs the kit as the migrator"
+[ "$(cat "$T/sql-stdin" 2>/dev/null)" = "SELECT 1;" ] && ok "sql strips the carriage returns before psql sees the kit" || ko "what psql received: $(od -c "$T/sql-stdin" 2>/dev/null | head -n 2 | tr '\n' ' ')"
+refuses "sql refuses a missing file" "does not exist" stack sql "$T/missing.sql"
+stack > "$out" 2>&1
+[ "$?" = 2 ] && ok "stack.sh without a command prints the usage" || ko "stack.sh without a command"
+stack frobnicate > "$out" 2>&1
+[ "$?" = 2 ] && ok "stack.sh with an unknown command prints the usage" || ko "stack.sh with an unknown command"
+
+echo "== release.sh over ssh"
+reset_log
+release remote stage --api "$API" --web "$WEB" --expect-pending a,b --expect-last-applied none > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "remote runs stack.sh on the host"; else ko "remote failed: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+has "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -p 22 deploy@stack.example.com" "remote connects in batch mode with strict host key checking"
+has "STACK_DIR='/opt/arggonstores' STACK_TLS='acme' bash '/opt/arggonstores/current/stack.sh' stage --api $API --web $WEB --expect-pending a\,b --expect-last-applied none" "remote passes the arguments to stack.sh on the host"
+lacks " -i " "no key file is passed when none is configured"
+: > "$T/deploy_key"
+: > "$T/known_hosts"
+reset_log
+DEPLOY_SSH_KEY_FILE="$T/deploy_key" DEPLOY_KNOWN_HOSTS_FILE="$T/known_hosts" DEPLOY_SSH_PORT=2222 STACK_TLS=internal AGE_KEYGEN=/opt/age-keygen release remote plan > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "remote honours the key, the port and the certificate mode"; else ko "remote with a key failed: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+has "-o ConnectTimeout=20 -p 2222 -i $T/deploy_key -o UserKnownHostsFile=$T/known_hosts deploy@stack.example.com" "remote uses the key, the known hosts file and the port when configured"
+has "STACK_TLS='internal' AGE_KEYGEN='/opt/age-keygen'" "remote forwards the certificate mode and the key generator"
+refuses "an unreadable key file stops before connecting" "not readable" env DEPLOY_SSH_KEY_FILE=/missing release remote plan
+refuses "a relative stack directory is refused" "absolute path" env DEPLOY_STACK_DIR=relative/path release remote plan
+refuses "a missing host is refused" "DEPLOY_HOST" env DEPLOY_HOST= release remote plan
+refuses "a host name with shell characters is refused" "not a host name" env 'DEPLOY_HOST=h;rm -rf /' release remote plan
+refuses "an unknown certificate mode is refused" "STACK_TLS is" env STACK_TLS=maybe release remote plan
+release remote > "$out" 2>&1
+[ "$?" = 2 ] && ok "remote without arguments prints the usage" || ko "remote without arguments"
+
+reset_log
+release ship abc123 > "$out" 2>&1
+if [ "$?" != 0 ] && [ ! -s "$LOG" ]; then ok "ship refuses a commit that is not a full sha before connecting"; else ko "ship with a bad commit"; fi
+sha="$(printf '%040d' 9)"
+release ship "$sha" > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "ship succeeds"; else ko "ship failed: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+has 'mkdir -p "$d"; tar -C "$d" -xf -; ln -sfn "$d" '"'"'/opt/arggonstores/current'"'" "ship extracts the release and switches current"
+has "releases/$sha" "ship installs under the commit"
+if [ -s "$T/ship.tar" ]; then
+  members="$(tar -tf "$T/ship.tar" | sort | tr '\n' ' ')"
+  for member in stack.sh compose/docker-compose.yml compose/Caddyfile.template compose/.env.example compose/app.env.example compose/postgres-init/10-roles.sh compose/systemd/arggonstores-backup.service compose/systemd/arggonstores-backup.timer; do
+    case " $members " in *" $member "*) ok "ship carries $member" ;; *) ko "ship is missing $member" ;; esac
+  done
+  case "$members" in *scripts/*|*compose/production*) ko "ship carries files outside stack.sh and compose/" ;; *) ok "ship carries only stack.sh and compose/" ;; esac
+else
+  ko "ship sent nothing through ssh"
+fi
+printf 'Jwt__Secret=s3cret\n' | release app-env > "$out" 2>&1
+if [ "$?" = 0 ] && [ "$(cat "$T/app.env" 2>/dev/null)" = "Jwt__Secret=s3cret" ]; then ok "app-env sends the settings through stdin"; else ko "app-env"; fi
+has "umask 077; mkdir -p '/opt/arggonstores/env' && cat > '/opt/arggonstores/env/app.env'" "app-env writes the file with a private umask"
+lacks "s3cret" "the settings never appear on the ssh command line"
+
+echo "== release.sh verify-images"
+sha="$(printf '%040d' 9)"
+statement() { jq -cn --arg commit "$1" --arg workflow "${2:-.github/workflows/release.yml}" '[{verificationResult:{statement:{predicateType:"https://slsa.dev/provenance/v1",predicate:{buildDefinition:{externalParameters:{workflow:{path:$workflow}},resolvedDependencies:[{digest:{gitCommit:$commit}}]}}}}}]'; }
+reset_log
+statement "$sha" > "$T/attestations.json"
+rm -f "$T/images.env"
+release verify-images "$sha" "$T/images.env" > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "verify-images succeeds with a provenance of this commit"; else ko "verify-images failed: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+aaaa="$(printf 'a%.0s' $(seq 1 64))"
+expected="API=ghcr.io/Arggon/arggonstores-api@sha256:$aaaa
+WEB=ghcr.io/Arggon/arggonstores-web@sha256:$aaaa
+DB_SCRIPTS=ghcr.io/Arggon/arggonstores-db-scripts@sha256:$aaaa
+BACKUP=ghcr.io/Arggon/arggonstores-backup@sha256:$aaaa"
+[ "$(cat "$T/images.env")" = "$expected" ] && ok "verify-images writes the four references by digest" || ko "images.env: $(cut -c1-80 "$T/images.env" | tr '\n' '|')"
+[ "$(stat -c %a "$T/images.env")" = 600 ] && ok "images.env is 0600" || ko "images.env mode $(stat -c %a "$T/images.env")"
+for image in arggonstores-api arggonstores-web arggonstores-db-scripts arggonstores-backup; do
+  has "docker buildx imagetools inspect ghcr.io/Arggon/$image:sha-$sha --format {{json .Manifest}}" "verify-images resolves $image at the commit tag"
+  has "gh attestation verify oci://ghcr.io/Arggon/$image@sha256:$aaaa --repo Arggon/ArggonStores --format json" "verify-images checks the attestation of $image"
+done
+for foreign in commit workflow; do
+  case "$foreign" in commit) statement "$(printf '%040d' 8)" ;; workflow) statement "$sha" .github/workflows/other.yml ;; esac > "$T/attestations.json"
+  rm -f "$T/images.env"
+  release verify-images "$sha" "$T/images.env" > "$out" 2>&1
+  if [ "$?" != 0 ] && [ ! -s "$T/images.env" ]; then ok "a provenance of another $foreign stops verify-images before writing"; else ko "verify-images accepted a foreign $foreign"; fi
+done
+release verify-images abc "$T/images.env" > "$out" 2>&1
+[ "$?" != 0 ] && ok "verify-images refuses a short commit" || ko "verify-images with a short commit"
+
+echo "== release.sh smoke"
+reset_log
+release smoke live > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "smoke live succeeds"; else ko "smoke live failed: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
+has "curl -sS --max-time 20 -o /dev/null -w %{http_code} https://arggonstores.com/" "smoke fetches the site"
+has "-X POST -H Content-Type: application/json --data-binary @- https://api.arggonstores.com/api/auth/login" "smoke logs in on the API host with the credentials on stdin"
+[ "$(jq -c . "$T/login-body" 2>/dev/null)" = '{"username":"admin","password":"p w d$1"}' ] && ok "the admin credentials reach the login body" || ko "the login body: $(head -c 120 "$T/login-body" 2>/dev/null)"
+lacks "p w d" "the admin password never appears on a command line"
+lacks "token-1" "the access token never appears on a command line"
+has "smoke hsts api.arggonstores.com /health swa=arggonstores.com" "smoke checks HSTS on the API and the site together"
+has "smoke auth-read api.arggonstores.com swa=" "smoke reads as the admin"
+[ "$(cat "$T/auth-token")" = "token-1" ] && ok "the access token reaches auth-read through stdin" || ko "the token did not reach auth-read"
+has "smoke anon-api api.arggonstores.com swa=" "smoke checks the anonymous rejection"
+has "smoke ready-mp api.arggonstores.com swa=" "smoke checks the payment readiness"
+has "smoke oauth-callback api.arggonstores.com swa=" "smoke checks the OAuth callback"
+has "smoke webhook-reject api.arggonstores.com swa=" "smoke checks the unsigned webhook"
+reset_log
+release smoke staged > "$out" 2>&1
+if [ "$?" = 0 ]; then has "smoke anon-api rel.api.arggonstores.com swa=" "smoke staged targets the staged hosts"; else ko "smoke staged failed"; fi
+release smoke elsewhere > "$out" 2>&1
+[ "$?" = 2 ] && ok "smoke with an unknown target prints the usage" || ko "smoke with an unknown target"
+if ADMIN_PASSWORD='' release smoke live > "$out" 2>&1; then ko "smoke ran without the admin password"; else ok "smoke refuses to run without the admin password"; fi
+
+echo "== release.sh poll and dry-run"
+rm -f "$T/failed-once"
+reset_log
+release poll-start "$T/poll.log" > "$out" 2>&1 &
+wait $!
+[ "$?" = 0 ] && ok "poll-start returns without waiting for the poller" || ko "poll-start did not return"
+sleep 2
+release poll-stop "$T/poll.log" > "$out" 2>&1
+if [ "$?" = 0 ] && grep -q "no request to the live hosts failed" "$out"; then ok "poll-stop passes when every request succeeded"; else ko "poll-stop on success: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+has "curl -s -o /dev/null --max-time 5 -w %{http_code} https://arggonstores.com/" "the poller probes the site"
+has "curl -s -o /dev/null --max-time 5 -w %{http_code} https://api.arggonstores.com/health/live" "the poller probes the API liveness"
+rm -f "$T/failed-once"
+reset_log
+FAKE_POLL_FAIL=1 release poll-start "$T/poll.log" > "$out" 2>&1 &
+wait $!
+sleep 2
+release poll-stop "$T/poll.log" > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q " 502 https://arggonstores.com/" "$out"; then ok "poll-stop fails listing the failed requests"; else ko "poll-stop on failure: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+release poll-stop "$T/nowhere.log" > "$out" 2>&1
+[ "$?" = 2 ] && ok "poll-stop without a started poller prints the usage" || ko "poll-stop without a poller"
+release dry-run abc "$T/images.env" > "$out" 2>&1
+[ "$?" != 0 ] && ok "dry-run refuses a short commit" || ko "dry-run with a short commit"
+reset_log
+printf 'API=%s\n' "$API" > "$T/images.env"
+release dry-run "$sha" "$T/images.env" > "$out" 2>&1
+if [ "$?" = 0 ] && grep -q "^release: commit $sha$" "$out" && grep -q "^API=$API$" "$out"; then ok "dry-run reports the commit and the images"; else ko "dry-run: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+has "bash '/opt/arggonstores/current/stack.sh' plan" "dry-run ends with stack.sh plan on the host"
+
+echo "== provision-host.sh"
+printf 'NAME="Ubuntu"\nID=ubuntu\nVERSION_CODENAME=noble\n' > "$T/os-release"
+printf 'ID=almalinux\n' > "$T/os-release-other"
+refuses "provision without SSH_USER is refused" "SSH_USER" env -u SSH_USER -u RELEASE bash "$root/scripts/deploy/provision-host.sh" --plan
+if [ "$(id -u)" = 0 ]; then
+  echo "skip provisioning without root is not checked: this harness runs as root"
+else
+  refuses "provision refuses to run without root" "run as root" env -u RELEASE SSH_USER=deploy bash "$root/scripts/deploy/provision-host.sh"
+fi
+SSH_PORT=2222 provision --plan > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "provision --plan succeeds from a checkout"; else ko "provision --plan: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
+plan_has() { grep -qF -- "$1" "$out" && ok "$2" || ko "$2 (missing: $1)"; }
+plan_lacks() { grep -qF -- "$1" "$out" && ko "$2 (found: $1)" || ok "$2"; }
+plan_has "apt-get update -qq" "provision refreshes the package lists"
+plan_has "apt-get install -y -qq ca-certificates curl gnupg gettext-base age openssl jq ufw unattended-upgrades" "provision installs the tools the stack needs"
+plan_has "curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc" "provision trusts Docker's ubuntu repository"
+plan_has "write /etc/apt/sources.list.d/docker.list (0644) <<EOF" "provision writes the Docker repository"
+plan_has "deb [arch=$arch signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" "provision pins the repository to the codename and the architecture"
+plan_has "apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin" "provision installs Docker with the compose plugin"
+plan_has "systemctl enable --now docker" "provision starts Docker at boot"
+plan_has "usermod -aG docker deploy" "provision lets the deploy user run docker"
+plan_has '"max-size": "10m", "max-file": "5"' "provision bounds the docker logs when the daemon has no settings"
+plan_has "systemctl restart docker" "provision restarts the daemon when it wrote its settings"
+plan_has "install -d -o deploy -g deploy -m 0750 /opt/arggonstores" "provision creates the stack directory for the deploy user"
+plan_has "sudo -u deploy env STACK_DIR=/opt/arggonstores STACK_TLS=acme PATH=" "provision initialises the stack directory as the deploy user"
+plan_has "bash $root/scripts/deploy/stack.sh init" "provision runs stack.sh init from the release"
+plan_has "chmod 0400 /opt/arggonstores/secrets/backup-age-identity" "provision keeps the backup identity private"
+plan_has "write /etc/systemd/system/arggonstores-backup.service (0644) <<EOF" "provision installs the backup unit"
+plan_has "ExecStart=/usr/bin/env bash /opt/arggonstores/current/stack.sh backup" "the backup unit points at the installed stack"
+plan_has "Environment=STACK_DIR=/opt/arggonstores" "the backup unit tells stack.sh where the stack lives"
+plan_has "OnCalendar=*-*-* 03:30:00 UTC" "the backup runs daily"
+plan_has "systemctl enable --now arggonstores-backup.timer" "provision enables the backup timer"
+plan_has "ufw default deny incoming" "provision closes everything else"
+plan_has "ufw limit 2222/tcp" "provision keeps ssh open on its real port"
+plan_has "ufw allow 80/tcp" "provision opens HTTP"
+plan_has "ufw allow 443/tcp" "provision opens HTTPS"
+plan_has "ufw allow 443/udp" "provision opens HTTP/3"
+plan_has "ufw --force enable" "provision enables the firewall"
+plan_lacks "@STACK_DIR@" "the unit placeholder is replaced"
+STACK_TLS=internal ACME_EMAIL=ops@arggonstores.com provision --plan > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "provision forwards the certificate mode and the ACME email to stack.sh init"; else ko "provision --plan with STACK_TLS: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+plan_has "STACK_TLS=internal ACME_EMAIL=ops@arggonstores.com PATH=" "provision forwards the certificate mode and the ACME email to stack.sh init"
+refuses "provision refuses other distributions" "only Ubuntu and Debian" env PROVISION_OS_RELEASE="$T/os-release-other" "$T/bin/provision" --plan
+refuses "provision refuses a user name with shell characters" "not a user name" env 'SSH_USER=deploy;rm' "$T/bin/provision" --plan
+refuses "provision prints the usage for an unknown option" "usage:" "$T/bin/provision" --plan --now
+
+echo
+echo "stack-scripts: $pass passed, $fail failed"
+[ "$fail" = 0 ]
