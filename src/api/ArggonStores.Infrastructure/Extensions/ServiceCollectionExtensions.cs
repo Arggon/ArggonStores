@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using ArggonStores.Application.Auth;
 using ArggonStores.Application.Common;
 using ArggonStores.Application.Federation;
@@ -43,8 +44,8 @@ public static class ServiceCollectionExtensions
                     "Connection string 'DefaultConnection' not found.");
 
             var poolSection = configuration.GetSection("Database:ConnectionPool");
-            var maxPoolSize = poolSection.GetValue<int>("MaxPoolSize", 80);
-            var minPoolSize = poolSection.GetValue<int>("MinPoolSize", 5);
+            var maxPoolSize = poolSection.GetValue<int>("MaxPoolSize", 20);
+            var minPoolSize = poolSection.GetValue<int>("MinPoolSize", 1);
             var connectionLifetime = poolSection.GetValue<int>("ConnectionLifetimeSeconds", 600);
             var pruningInterval = poolSection.GetValue<int>("ConnectionPruningIntervalSeconds", 30);
             var commandTimeout = poolSection.GetValue<int>("CommandTimeoutSeconds", 60);
@@ -107,10 +108,15 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ArggonStores.Application.Orders.IWithdrawalService, ArggonStores.Application.Orders.WithdrawalService>();
 
         var dataProtection = services.AddDataProtection();
-        var dataProtectionSection = configuration.GetSection("DataProtection");
+        var dataProtectionSection = configuration.GetSection(DataProtectionStoreOptions.SectionName);
+        var dataProtectionOptions = dataProtectionSection.Get<DataProtectionStoreOptions>() ?? new DataProtectionStoreOptions();
+        services.AddOptions<DataProtectionStoreOptions>()
+            .Bind(dataProtectionSection)
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<DataProtectionStoreOptions>, DataProtectionStoreValidator>();
 
-        var dataProtectionBlobUri = dataProtectionSection["AzureBlobStorage:Uri"];
-        var dataProtectionFileSystemPath = dataProtectionSection["FileSystemPath"];
+        var dataProtectionBlobUri = dataProtectionOptions.AzureBlobStorage?.Uri;
+        var dataProtectionFileSystemPath = dataProtectionOptions.FileSystemPath;
         if (!string.IsNullOrWhiteSpace(dataProtectionBlobUri))
         {
             dataProtection.PersistKeysToAzureBlobStorage(new Uri(dataProtectionBlobUri), new DefaultAzureCredential());
@@ -121,7 +127,7 @@ public static class ServiceCollectionExtensions
             dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionFileSystemPath));
         }
 
-        var dataProtectionKeyIdentifier = dataProtectionSection["AzureKeyVault:KeyIdentifier"];
+        var dataProtectionKeyIdentifier = dataProtectionOptions.AzureKeyVault?.KeyIdentifier;
         if (!string.IsNullOrWhiteSpace(dataProtectionKeyIdentifier))
         {
             dataProtection.ProtectKeysWithAzureKeyVault(new Uri(dataProtectionKeyIdentifier), new DefaultAzureCredential());
