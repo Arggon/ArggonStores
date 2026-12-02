@@ -213,8 +213,6 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 75
-    env:
-      PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -254,6 +252,8 @@ jobs:
         run: dotnet build ArggonStores.slnx
 
       - name: Install Playwright chromium
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
         run: |
           set -euo pipefail
           pw=tests/ArggonStores.E2E.Tests/bin/Debug/net10.0
@@ -261,6 +261,8 @@ jobs:
           scripts/ci/playwright-chromium-ready.sh --verify-libs "$pw/.playwright/package/browsers.json" "$PLAYWRIGHT_BROWSERS_PATH"
 
       - name: Run E2E tests
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
         run: |
           set -euo pipefail
           docker pull postgres:18.3
