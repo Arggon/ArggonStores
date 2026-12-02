@@ -35,7 +35,7 @@ token="$(az staticwebapp secrets list -n arggonstores-pos -g "$RG" --query "prop
 
 
 
-if [ "${TF_BUILD:-}" = True ]; then printf '##vso[task.setsecret]%s\n' "$token"; fi
+if [ "${TF_BUILD:-}" = True ]; then printf '##vso[task.setsecret]%s\n' "$token"; elif [ "${GITHUB_ACTIONS:-}" = "true" ]; then printf '::add-mask::%s\n' "$token"; fi
 
 
 SWA_CLI_DEPLOYMENT_TOKEN="$token" swa deploy "$OUT/wwwroot" --env production

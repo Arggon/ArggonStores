@@ -39,6 +39,7 @@ else
     "./scripts/tests/ci-agent-scripts.test.sh"
     "./scripts/tests/ci-diff-step.test.sh"
     "./scripts/tests/ci-local-workflow.test.sh"
+    "./scripts/tests/release-images-workflow.test.sh"
     "./scripts/tests/local-ci-entrypoint.test.sh"
     "./scripts/tests/apply-migrations.test.sh"
     "./scripts/tests/check-table-owners.test.sh"
