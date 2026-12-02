@@ -46,12 +46,57 @@ public class DbScriptsHostTests
     public void Commands_TenantScopes_ArePinned()
     {
         Assert.Equal(
-            ["backfill-payment-ids", "check-missing-store-prices"],
+            ["backfill-payment-ids", "check-missing-store-prices", "list", "migrate", "verify"],
             DbScriptsHost.Commands.Keys.Order(StringComparer.Ordinal));
         Assert.Null(DbScriptsHost.Commands["backfill-payment-ids"].PlatformReason);
+        Assert.All(["list", "migrate", "verify"], name => Assert.Null(DbScriptsHost.Commands[name].PlatformReason));
         Assert.Equal(
             DbScriptsHost.CheckMissingStorePricesPlatformReason,
             DbScriptsHost.Commands["check-missing-store-prices"].PlatformReason);
+    }
+
+    [Fact]
+    public async Task RunAsync_WithoutCommand_ListsEveryCommandAndTheMigrationOptions()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = await DbScriptsHost.RunAsync([], output, error);
+
+        Assert.Equal(0, exitCode);
+        var usage = output.ToString();
+        Assert.All(["backfill-payment-ids", "check-missing-store-prices", "list", "migrate", "verify"],
+            name => Assert.Contains($"  {name}", usage, StringComparison.Ordinal));
+        Assert.Contains(SchemaMigrations.Usage, usage, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RunAsync_MigrateWithoutExpectations_Returns2_WithoutBuildingHost()
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = await DbScriptsHost.RunAsync(["migrate"], output, error, UseConnection(UnreachableConnection));
+
+        Assert.Equal(2, exitCode);
+        Assert.Contains("migrate requires --expect-pending", error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("migrate requires --expect-last-applied", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("--lock-timeout", "5minutes")]
+    [InlineData("--command-timeout", "0")]
+    [InlineData("--expect-pending", "not-a-migration")]
+    [InlineData("--expect-last-applied", "'; DROP")]
+    public async Task RunAsync_MigrateWithInvalidOptions_Returns2(string option, string value)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        var exitCode = await DbScriptsHost.RunAsync(["migrate", "--expect-pending", "none", "--expect-last-applied", "none", option, value], output, error, UseConnection(UnreachableConnection));
+
+        Assert.Equal(2, exitCode);
+        Assert.Contains($"{option} must be", error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

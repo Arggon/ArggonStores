@@ -19,7 +19,7 @@ COPY docs/legal/ docs/legal/
 
 RUN dotnet publish scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj -c Release -o /app/publish --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS final
 WORKDIR /app
 
 COPY --from=build /app/publish ./

@@ -24,7 +24,10 @@ internal static class DbScriptsHost
             ["check-missing-store-prices"] = new(
                 (db, _, output, _) => CheckMissingStorePrices.RunAsync(db, output),
                 CheckMissingStorePricesPlatformReason),
-            ["backfill-payment-ids"] = new(BackfillPaymentIds.RunAsync, PlatformReason: null)
+            ["backfill-payment-ids"] = new(BackfillPaymentIds.RunAsync, PlatformReason: null),
+            ["list"] = new(SchemaMigrations.ListAsync, PlatformReason: null),
+            ["migrate"] = new(SchemaMigrations.MigrateAsync, PlatformReason: null),
+            ["verify"] = new(SchemaMigrations.VerifyAsync, PlatformReason: null)
         };
 
     internal static Task<int> RunAsync(
@@ -38,8 +41,12 @@ internal static class DbScriptsHost
         {
             output.WriteLine("Usage: dotnet run -- <command>");
             output.WriteLine("Commands:");
-            foreach (var key in Commands.Keys.OrderBy(n => n, StringComparer.Ordinal))
-                output.WriteLine($"  {key}");
+            output.WriteLine("  backfill-payment-ids");
+            output.WriteLine("  check-missing-store-prices");
+            output.WriteLine("  list    prints the applied and pending migrations");
+            output.WriteLine("  migrate applies the pending migrations after checking what the database is expected to be missing");
+            output.WriteLine("  verify  fails when a migration is pending or the last applied one is not the expected");
+            output.WriteLine(SchemaMigrations.Usage);
             return Task.FromResult(0);
         }
 
