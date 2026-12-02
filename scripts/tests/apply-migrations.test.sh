@@ -263,6 +263,7 @@ SWAH=lively-rock-0b3899b0f.7.azurestaticapps.net
 DP_HEAD="$(git -C "$ROOT" rev-parse HEAD)"
 dp() { : > "$T/log"; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" EF_BUNDLE_DIR="$T" ${DPSV-BUILD_SOURCEVERSION=$DP_HEAD} \
   AZURE_RESOURCE_GROUP=rg AZURE_SUBSCRIPTION_ID=s AZURE_LOCATION=l API_IMAGE_TAG=sha-0123456789abcdef0123456789abcdef01234567 MERCADOPAGO_REDIRECT_URI=https://x/api/stores/settings/mercadopago/oauth/callback \
+  DATAPROTECTION_BLOB_URI=https://stkeys.blob.core.windows.net/dataprotection-keys \
   JWT_SECRET=j MERCADOPAGO_CLIENT_ID=a MERCADOPAGO_CLIENT_SECRET=b MERCADOPAGO_PLATFORM_ACCESS_TOKEN=c MERCADOPAGO_WEBHOOK_SECRET=d ADMIN_USERNAME=e ADMIN_PASSWORD=f ADMIN_ROLE=g \
   ${DPENV-DEPLOY_ENV=local} "LIST_STDOUT=$LAST" "$@" bash scripts/deploy/deploy-prod.sh) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
 rc=$(dp MIGRATIONS_APPLIED=no); check "deploy: bundle ok -> gate passes on its own, aspire reached" 42 "$rc" 'EF migrations applied' 'MIGRATIONS_APPLIED is not'

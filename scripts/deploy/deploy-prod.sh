@@ -14,6 +14,11 @@ case "$API_IMAGE_TAG" in
     echo "##vso[task.logissue type=error]API_IMAGE_TAG must be an immutable image tag such as sha-<commit> or 1.2.3, got: ${API_IMAGE_TAG}" >&2; exit 1 ;;
 esac
 [ "${#API_IMAGE_TAG}" -le 128 ] || { echo "##vso[task.logissue type=error]API_IMAGE_TAG is longer than 128 characters" >&2; exit 1; }
+: "${DATAPROTECTION_BLOB_URI:?DATAPROTECTION_BLOB_URI must be set: the https://<account>.blob.core.windows.net/<container> where the API persists its Data Protection key ring}"
+if ! [[ "$DATAPROTECTION_BLOB_URI" =~ ^https://[a-z0-9]{3,24}\.blob\.core\.windows\.net/[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ ]]; then
+  echo "##vso[task.logissue type=error]DATAPROTECTION_BLOB_URI must be the container URL https://<account>.blob.core.windows.net/<container>, without a blob path or a SAS token" >&2; exit 1
+fi
+API_DB_IDENTITY="${API_DB_IDENTITY:-api_db_identity-zte5gyclyjcfe}"
 RG="$AZURE_RESOURCE_GROUP"
 
 
@@ -379,6 +384,21 @@ if [ "$API_CUTOVER" = 1 ]; then
   echo "Held revision $API_NEW_REVISION was deployed from this run's commit $RUN_COMMIT; previous $API_PREV_REVISION keeps 100% until the shift"
 fi
 
+dataprotection_store_check() {
+  local account scope principal roles
+  account="${DATAPROTECTION_BLOB_URI#https://}"; account="${account%%.*}"
+  scope="$(az storage account show -g "$RG" -n "$account" --query id -o tsv)" \
+    || { echo "##vso[task.logissue type=error]DATAPROTECTION_BLOB_URI names the storage account $account, which was not found in $RG; stopped." >&2; exit 1; }
+  principal="$(az identity show -g "$RG" -n "$API_DB_IDENTITY" --query principalId -o tsv)" \
+    || { echo "##vso[task.logissue type=error]The identity of the API ($API_DB_IDENTITY) was not found in $RG; stopped." >&2; exit 1; }
+  roles="$(az role assignment list --assignee-object-id "$principal" --all \
+    --query "[?starts_with('$scope', scope) && contains(['Storage Blob Data Contributor', 'Storage Blob Data Owner'], roleDefinitionName)].roleDefinitionName" -o tsv | sort -u | tr '\n' ' ')" \
+    || { echo "##vso[task.logissue type=error]The role assignments of $API_DB_IDENTITY on $account could not be read; stopped." >&2; exit 1; }
+  [ -n "${roles// /}" ] || { echo "##vso[task.logissue type=error]$API_DB_IDENTITY has neither Storage Blob Data Contributor nor Storage Blob Data Owner on $account: the new revision could not read the Data Protection key ring and no store could decrypt its MercadoPago credentials. stopped." >&2; exit 1; }
+  echo "Data Protection key ring: $DATAPROTECTION_BLOB_URI ($API_DB_IDENTITY: ${roles% })"
+}
+dataprotection_store_check
+
 if [ "$DRY_RUN" = "1" ]; then
   echo "== DRY RUN: checking resources only"
 
@@ -564,7 +584,7 @@ echo "== Deploy to Azure (aspire deploy)"
   env "Parameters__forwarded-headers-known-networks=10.0.0.0/8" \
     "Parameters__billing_public_app_base_url=$POS_ORIGIN" \
     Parameters__db_automigrate=false Parameters__db_seeddata=false \
-    "Parameters__api-image-tag=$API_IMAGE_TAG" \
+    "Parameters__api-image-tag=$API_IMAGE_TAG" "Parameters__dataprotection-blob-uri=$DATAPROTECTION_BLOB_URI" \
     "${tax_param[@]}" "${email_param[@]}" "${cors_param[@]}" "${domain_param[@]}" "${rollout_param[@]}" "${postgres_param[@]}" \
     aspire deploy --environment production --non-interactive
 )

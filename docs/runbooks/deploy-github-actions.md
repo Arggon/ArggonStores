@@ -11,7 +11,7 @@ The workflow never touches Azure by itself. It logs in, writes the environment f
 3. For the `api` and `db-scripts` images, resolves the digest of the `sha-<commit>` tag and verifies it with `gh attestation verify`. The run stops unless the digest has SLSA provenance produced by `release.yml` from exactly that commit. The digests go to the job summary.
 4. Logs in to Azure with the federated identity of the `production` environment. There is no client secret.
 5. Writes a `0600` environment file with the repository variables, the environment secrets and the image tag. Secrets reach the job only as environment variables and are never written to the log; runtime tokens are masked with `::add-mask::`.
-6. Runs `deploy-local.sh`: run commit gate, run parameters gate, release prechecks, PR-B app-role checks, pending migrations gate, table owners gate, then `deploy-prod.sh` for the selected mode.
+6. Runs `deploy-local.sh`: run commit gate, run parameters gate, release prechecks, PR-B app-role checks, pending migrations gate, table owners gate, the Data Protection key store check, then `deploy-prod.sh` for the selected mode. The key store check runs before the first change of the run.
 
 ## Modes
 
@@ -41,6 +41,31 @@ Each dispatch waits for the approval of the `production` environment before any 
 
 Run every mode while the production database is up. The automation account `aa-arggonstores-ops` stops `postgres-cl-arggonstores` every day at 22:00 and starts it at 09:00, Argentina time; the gates read the database and the API cannot pass its readiness check while it is stopped.
 
+## The Data Protection key ring
+
+The API encrypts the MercadoPago credentials of every store with ASP.NET Core Data Protection before saving them to `StoreSettings`. The keys of that protection are the key ring. Without a configured store the key ring lives in the memory of the process: a new revision, a restart or a second replica gets a new ring, and what the previous ring protected can no longer be decrypted. Those stores cannot charge with MercadoPago until they link their account again.
+
+`DATAPROTECTION_BLOB_URI` is the blob container where the API persists its key ring (`Parameters:dataprotection-blob-uri` in the AppHost, `DataProtection__AzureBlobStorage__Uri` in the API). Every deploy requires it, and the dry-run reports it:
+
+```
+Data Protection key ring: https://<account>.blob.core.windows.net/dataprotection-keys (api_db_identity-…: Storage Blob Data Contributor)
+```
+
+`deploy-prod.sh` stops before the first change of a run when the value is not a container URL, when the storage account does not exist in the resource group, or when the identity the API uses for Azure (`api_db_identity-…`, the `AZURE_CLIENT_ID` of the Container App) has neither `Storage Blob Data Contributor` nor `Storage Blob Data Owner` on that account.
+
+To set up the store, from an account that already has a blob data role on it:
+
+```bash
+az storage account create -g ArggonStoresProd -n <account> -l <location> --sku Standard_ZRS --https-only --allow-shared-key-access false
+az storage container create --account-name <account> -n dataprotection-keys --auth-mode login
+az role assignment create --assignee-object-id <object id of api_db_identity> --assignee-principal-type ServicePrincipal \
+  --role "Storage Blob Data Contributor" --scope "$(az storage account show -g ArggonStoresProd -n <account> --query id -o tsv)"
+```
+
+Then set the repository variable `DATAPROTECTION_BLOB_URI` to `https://<account>.blob.core.windows.net/dataprotection-keys`.
+
+The first revision deployed with the store writes its new keys there. A revision that cannot decrypt the stored credentials never receives traffic: the label smokes of the hold include `/health/ready`, which reports `mercado_pago` as degraded when a store's access token cannot be decrypted. A key ring that only existed in memory and is gone cannot be recovered; the affected stores link MercadoPago again from their store settings.
+
 ## Aborting a hold
 
 The hold run prints the names of both revisions and this command:
@@ -69,7 +94,7 @@ Repository settings, not code:
 |---|---|
 | Environment `production` | Required reviewers: the maintainers. Deployment branches and tags: `master` only |
 | Federated credential | On the application of the deploy service principal (`github-actions-arggonstores`): issuer `https://token.actions.githubusercontent.com`, subject `repo:Arggon/ArggonStores:environment:production`, audience `api://AzureADTokenExchange` |
-| Variables | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_LOCATION`, `PUBLIC_ORIGIN`, `API_CUSTOM_DOMAIN`, `API_CUSTOM_DOMAIN_CERTIFICATE`, `API_PUBLIC_HOST`, `TAXES_ENABLED`, `EMAIL_PROVIDER`, `EMAIL_ACS_ENDPOINT`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_DISPLAY_NAME`, `EMAIL_AZURE_CLIENT_ID`, `BILLING_ACUSE_EMAIL_DELIVERY_ENABLED`, `BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED`, `EXPECTED_PENDING`, `EXPECTED_LAST_APPLIED`, `MIGRATION_COMMAND_TIMEOUT`, `MIGRATION_LOCK_TIMEOUT`, `MERCADOPAGO_REDIRECT_URI` |
+| Variables | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_LOCATION`, `PUBLIC_ORIGIN`, `API_CUSTOM_DOMAIN`, `API_CUSTOM_DOMAIN_CERTIFICATE`, `API_PUBLIC_HOST`, `DATAPROTECTION_BLOB_URI`, `TAXES_ENABLED`, `EMAIL_PROVIDER`, `EMAIL_ACS_ENDPOINT`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_DISPLAY_NAME`, `EMAIL_AZURE_CLIENT_ID`, `BILLING_ACUSE_EMAIL_DELIVERY_ENABLED`, `BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED`, `EXPECTED_PENDING`, `EXPECTED_LAST_APPLIED`, `MIGRATION_COMMAND_TIMEOUT`, `MIGRATION_LOCK_TIMEOUT`, `MERCADOPAGO_REDIRECT_URI` |
 | Secrets | `JWT_SECRET`, `MERCADOPAGO_CLIENT_ID`, `MERCADOPAGO_CLIENT_SECRET`, `MERCADOPAGO_PLATFORM_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_ROLE` |
 
 `AZURE_CLIENT_ID` is the application (client) id of the deploy service principal, the one the federated credential belongs to. `EMAIL_AZURE_CLIENT_ID` is the application id of the API's identity for Azure Communication Services mail; in the Azure Pipelines variable group that value was stored under the name `AZURE_CLIENT_ID`. They are different values.
@@ -84,6 +109,7 @@ An empty variable is left out of the environment file, so the scripts apply thei
 |---|---|
 | Before `Run the deploy` | The step message. Images that are not published yet, a provenance that does not match the commit, or a login failure (the federated credential subject must name this repository and the `production` environment) |
 | Inside `Run the deploy`, before `Deploy: deploy-prod.sh` | A gate refused. Nothing was changed in production; the message says which value to fix |
+| Inside `deploy-prod.sh`, before the migrations | The key store check refused: `DATAPROTECTION_BLOB_URI` is not a container URL, its storage account is missing, or the identity of the API has no blob data role on it. Nothing was changed |
 | Inside `deploy-prod.sh` | Nothing is changed before the migrations step. After the shift, the log prints the exact traffic command to roll back |
 | After a failed step | The job summary shows the active revisions, their traffic and the image of the `api` Container App |
 
@@ -95,5 +121,6 @@ Messages that start with `##vso[` are the logging commands of the old pipeline. 
 - The approval comes from the `production` environment in GitHub, the login from OIDC.
 - The API and the `db-scripts` job are deployed from the attested images of the commit; the pipeline built the API from source on every deploy.
 - The run parameters `migrationCommandTimeout` and `migrationDryRun`, and the one-off operations (`postgresCutover`, `createApiDbPrincipal`, `revokeAppAppendOnly`, `strictAppRoleGate`) were not ported. They stay available in `azure-pipelines.yml` until that pipeline is retired.
+- `azure-pipelines.yml` does not set `DATAPROTECTION_BLOB_URI`, so its `deployProd` stage stops at the first check of the wrapper. A deploy has to persist the Data Protection key ring; the pipeline is retired before that setting is added to it.
 
 Until the first GitHub deploy has been validated, `azure-pipelines.yml` keeps its `deployProd` stage. Do not run both against production at the same time: the deploy lock of `deploy-local.sh` is per machine and does not span the two systems.

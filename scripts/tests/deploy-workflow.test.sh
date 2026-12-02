@@ -54,6 +54,8 @@ check "logs in to Azure with a federated identity" 1 "$(n 'uses: azure/login@[0-
 check "never uses a client secret for Azure" 0 "$(n '^ +creds:')"
 check "every action is pinned by sha" 0 "$(n 'uses: [^ ]+@v[0-9]')"
 check "secrets reach the job only as environment variables" 0 "$(lines | grep 'secrets\.' | grep -vcE '^ +[A-Z_]+: \$\{\{ secrets\.[A-Z_]+ \}\}$' || true)"
+check "the Data Protection key store is a repository variable" 1 "$(n '^      DATAPROTECTION_BLOB_URI: \$\{\{ vars\.DATAPROTECTION_BLOB_URI \}\}$')"
+check "the key store reaches the deploy environment file" 1 "$(nf 'DATAPROTECTION_BLOB_URI EXPECTED_PENDING')"
 
 check "all mutations go through deploy-local.sh" 1 "$(nf 'bash scripts/deploy/deploy-local.sh')"
 check "no mutating Azure command in the workflow" 0 "$(n '^\s+az [a-z-]+ [a-z-]+ (update|set|create|delete|start|stop|deactivate)')"

@@ -48,6 +48,10 @@ case "\$q" in
   "account get-access-token"*) echo "$TOKEN"; exit 0 ;;
   "postgres flexible-server microsoft-entra-admin list"*) echo arggonstores-prod-deploy; exit 0 ;;
   "account show"*) echo '{}'; exit 0 ;;
+  "storage account show -g rg -n stkeys"*) echo /subscriptions/s/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/stkeys; exit 0 ;;
+  "storage account show"*) exit 3 ;;
+  "identity show -g rg -n "*) echo "\${KEYSTORE_PRINCIPAL-api-db-oid}"; exit 0 ;;
+  "role assignment list --assignee-object-id "*) [ -n "\${KEYSTORE_ROLE-1}" ] || exit 0; echo "Storage Blob Data Contributor"; exit 0 ;;
   "staticwebapp secrets list"*) echo fake-swa-key; exit 0 ;;
   "staticwebapp show"*) echo "$SWAH"; exit 0 ;;
   "staticwebapp hostname list"*) exit 0 ;;
@@ -133,7 +137,7 @@ case "$1 $2 $3" in
 esac
 exit 0
 SH
-printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__(api-previous-revision|api-release-commit|api-custom-domain)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\n: > "$STATE/deployed"\nexit 0\n' > "$T/bin/aspire"
+printf '#!/usr/bin/env bash\necho "ASPIRE_DEPLOY $*" >> "$LOG"\nenv | grep -E "^Parameters__(api-previous-revision|api-release-commit|api-custom-domain|dataprotection-blob-uri)=" | sed "s/^/ASPIRE_ENV /" >> "$LOG"\n: > "$STATE/deployed"\nexit 0\n' > "$T/bin/aspire"
 for t in npm sleep; do printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOG"\n' "$t" > "$T/bin/$t"; done
 
 printf '#!/usr/bin/env bash\necho "swa $* TOKEN_ENV=${SWA_CLI_DEPLOYMENT_TOKEN:+set}" >> "$LOG"\n' > "$T/bin/swa"
@@ -222,6 +226,7 @@ rk() { : > "$T/log"; kb_back; (cd "$ROOT" && _x env -i PATH="$T/bin:/usr/bin:/bi
 dp() { reset; (cd "$ROOT" && env -i PATH="$T/bin:/usr/bin:/bin" LOG="$T/log" STATE="$T/state" TMPDIR="$T/tmp" \
   LBL_HOST="$LBL" FQDN_HOST="$FQDN" LIST_STDOUT="$LAST" DEPLOY_ENV=local MIGRATIONS_APPLIED=yes SMOKE_POLL_SECONDS=0 \
   AZURE_RESOURCE_GROUP=rg AZURE_SUBSCRIPTION_ID=s AZURE_LOCATION=l API_IMAGE_TAG=sha-0123456789abcdef0123456789abcdef01234567 MERCADOPAGO_REDIRECT_URI= \
+  DATAPROTECTION_BLOB_URI=https://stkeys.blob.core.windows.net/dataprotection-keys \
   JWT_SECRET=j MERCADOPAGO_CLIENT_ID=a MERCADOPAGO_CLIENT_SECRET=b MERCADOPAGO_PLATFORM_ACCESS_TOKEN=c MERCADOPAGO_WEBHOOK_SECRET=d ADMIN_USERNAME=e ADMIN_PASSWORD=f ADMIN_ROLE=g \
   "$@" bash scripts/deploy/deploy-prod.sh) >"$T/stdout" 2>&1; local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
 
@@ -758,6 +763,7 @@ rc=$(rr "retire $OLD $NEW" PRE_NEW_W=100 PRE_OLD_W=0 DEACT_EXIT=1); check "retir
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True); check "flow: label smokes pass -> traffic shifted, SPA publish reached" 43 "$rc" "Traffic shifted: $NEW=100%, $OLD=0%"
 check "flow: AppHost gets api-previous-revision = the revision at 100% before the deploy" 43 "$rc" "^ASPIRE_ENV Parameters__api-previous-revision=$OLD\$"
 check "flow (S7): AppHost gets api-release-commit = this run's commit (recorded on the new revision)" 43 "$rc" "^ASPIRE_ENV Parameters__api-release-commit=$HEAD_SHA\$"
+check "flow: AppHost gets dataprotection-blob-uri = the container of the Data Protection key ring" 43 "$rc" "^ASPIRE_ENV Parameters__dataprotection-blob-uri=https://stkeys.blob.core.windows.net/dataprotection-keys\$"
 check "flow (S8): SPA publish fails after the shift -> prints the retire command for the still-active previous revision" 43 "$rc" "SPA publish failed AFTER the API shift.*retire it with AZURE_RESOURCE_GROUP=rg scripts/deploy/api-revision-rollout.sh retire $OLD $NEW"
 [ "$(first 'revision list')" -lt "$(first 'ASPIRE_DEPLOY')" ] && ok "flow: current revision read before aspire deploy" || ko "flow: current revision read before aspire deploy"
 check "flow: API smokes hit the label URL" 43 "$rc" "^curl POST https://$LBL/api/auth/login\$"
@@ -783,6 +789,11 @@ rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True POST_SHIFT_FAIL=1); 
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True "CURRENT=$OLD api--0000040"); check "flow: current revision ambiguous -> stops before migrations and aspire" 1 "$rc" 'has 2 active revisions' 'ASPIRE_DEPLOY|migrations list'
 rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True DRY_RUN=1); check "flow: DRY_RUN reads the current revision but never changes traffic" 0 "$rc" "DRY RUN: a real run would add the new api revision at 0% \\(label rel\\) beside $OLD" '^az containerapp (ingress traffic set|revision label add)|ASPIRE_DEPLOY'
 rc=$(dp API_REVISION_ROLLOUT=yes); check "flow: unknown API_REVISION_ROLLOUT -> stops before anything changes" 1 "$rc" "API_REVISION_ROLLOUT must be 'labeled', 'cutover' or 'off'" 'ASPIRE_DEPLOY|revision list'
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True DATAPROTECTION_BLOB_URI=); check "key store: unset -> stops before anything changes" 1 "$rc" 'DATAPROTECTION_BLOB_URI must be set' '^az |ASPIRE_DEPLOY'
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True 'DATAPROTECTION_BLOB_URI=https://stkeys.blob.core.windows.net/keys?sv=1'); check "key store: a SAS token in the URL -> stops before anything changes" 1 "$rc" 'DATAPROTECTION_BLOB_URI must be the container URL' '^az |ASPIRE_DEPLOY'
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True DATAPROTECTION_BLOB_URI=https://stkeys.blob.core.windows.net/dataprotection-keys/key-1.xml); check "key store: a blob path in the URL -> stops before anything changes" 1 "$rc" 'DATAPROTECTION_BLOB_URI must be the container URL' '^az |ASPIRE_DEPLOY'
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True KEYSTORE_ROLE=); check "key store: API identity without a blob data role -> stops before migrations and aspire" 1 "$rc" 'has neither Storage Blob Data Contributor nor Storage Blob Data Owner' 'ASPIRE_DEPLOY|migrations list'
+rc=$(dp API_REVISION_ROLLOUT=labeled API_TRAFFIC_SHIFT=True DATAPROTECTION_BLOB_URI=https://otheracct.blob.core.windows.net/dataprotection-keys); check "key store: unknown storage account -> stops before migrations and aspire" 1 "$rc" 'storage account otheracct, which was not found' 'ASPIRE_DEPLOY|migrations list'
 for off in "" off '$(API_REVISION_ROLLOUT)'; do
   rc=$(dp "API_REVISION_ROLLOUT=$off"); check "flow: rollout '$off' -> direct: no revision lookup, no traffic change, smokes on the FQDN" 43 "$rc" "^curl POST https://$FQDN/api/auth/login\$" "api-previous-revision|^az containerapp (revision list|ingress traffic|revision label add)|https://$LBL"
 done
