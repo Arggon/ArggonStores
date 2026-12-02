@@ -1,0 +1,45 @@
+{
+	email ${ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	header -Server
+	log {
+		output stdout
+		format console
+	}
+}
+
+${SITE_ADDRESS} {
+	import common
+	reverse_proxy ${WEB_UPSTREAM}
+}
+
+${API_ADDRESS} {
+	import common
+	reverse_proxy ${API_UPSTREAM} {
+		health_uri /health/live
+		health_interval 15s
+		health_timeout 5s
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 300s
+		}
+	}
+}
+
+${REL_SITE_ADDRESS} {
+	import common
+	reverse_proxy ${STAGED_WEB_UPSTREAM}
+}
+
+${REL_API_ADDRESS} {
+	import common
+	reverse_proxy ${STAGED_API_UPSTREAM} {
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 300s
+		}
+	}
+}

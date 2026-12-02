@@ -1,0 +1,193 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-api: &api
+  restart: unless-stopped
+  logging: *default-logging
+  env_file:
+    - ${APP_ENV_FILE:?}
+  environment:
+    ASPNETCORE_ENVIRONMENT: Production
+    ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:?};Username=arggonstores_app;Password=${POSTGRES_APP_PASSWORD:?}
+    ForwardedHeaders__KnownNetworks__0: 172.16.0.0/12
+    Database__AutoMigrate: "false"
+    Database__SeedData: "false"
+    DataProtection__FileSystemPath: /var/lib/arggonstores/dataprotection-keys
+  volumes:
+    - dataprotection_keys:/var/lib/arggonstores/dataprotection-keys
+  networks:
+    - edge
+    - data
+  deploy:
+    resources:
+      limits:
+        memory: ${API_MEMORY_LIMIT:-1g}
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health/live"]
+    interval: 15s
+    timeout: 5s
+    retries: 5
+    start_period: 90s
+
+x-web: &web
+  restart: unless-stopped
+  logging: *default-logging
+  environment:
+    API_BASE_URL: ${PUBLIC_API_URL:?}
+    DEPLOYMENT_MODE: Cloud
+    MARKETPLACE_ENABLED: "true"
+    STOREFRONT_ENABLED: "true"
+  networks:
+    - edge
+  deploy:
+    resources:
+      limits:
+        memory: ${WEB_MEMORY_LIMIT:-128m}
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/appsettings.json"]
+    interval: 15s
+    timeout: 5s
+    retries: 3
+
+services:
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ${STACK_DIR:?}/edge/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - edge
+    deploy:
+      resources:
+        limits:
+          memory: ${EDGE_MEMORY_LIMIT:-128m}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  postgres:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - max_connections=50
+      - -c
+      - wal_compression=zstd
+      - -c
+      - log_min_duration_statement=1000
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - data
+    deploy:
+      resources:
+        limits:
+          memory: ${POSTGRES_MEMORY_LIMIT:-1g}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  api-blue:
+    <<: *api
+    image: ${API_IMAGE_BLUE:?}
+    profiles:
+      - blue
+
+  api-green:
+    <<: *api
+    image: ${API_IMAGE_GREEN:?}
+    profiles:
+      - green
+
+  web-blue:
+    <<: *web
+    image: ${WEB_IMAGE_BLUE:?}
+    profiles:
+      - blue
+
+  web-green:
+    <<: *web
+    image: ${WEB_IMAGE_GREEN:?}
+    profiles:
+      - green
+
+  migrate:
+    image: ${DBSCRIPTS_IMAGE:?}
+    profiles:
+      - ops
+    restart: "no"
+    logging: *default-logging
+    environment:
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:?};Username=arggonstores_owner;Password=${POSTGRES_OWNER_PASSWORD:?}
+    command:
+      - list
+    networks:
+      - data
+
+  backup:
+    image: ${BACKUP_IMAGE:?}
+    profiles:
+      - ops
+    restart: "no"
+    logging: *default-logging
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:?}
+      PGUSER: arggonstores_owner
+      PGPASSWORD: ${POSTGRES_OWNER_PASSWORD:?}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?}
+      BACKUP_LOCAL_RETENTION_DAYS: ${BACKUP_LOCAL_RETENTION_DAYS:-7}
+      BACKUP_REMOTE_RETENTION_DAYS: ${BACKUP_REMOTE_RETENTION_DAYS:-30}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-arggonstores}
+      RCLONE_CONFIG_S3_TYPE: s3
+      RCLONE_CONFIG_S3_PROVIDER: ${BACKUP_S3_PROVIDER:-Other}
+      RCLONE_CONFIG_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-http://127.0.0.1:1}
+      RCLONE_CONFIG_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-unset}
+      RCLONE_CONFIG_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-unset}
+      RESTORE_OWNER_ROLE: arggonstores_owner
+    volumes:
+      - backups:/backups
+      - dataprotection_keys:/keys:ro
+      - ${STACK_DIR:?}/secrets/backup-age-identity:/run/secrets/backup-age-identity:ro
+    networks:
+      - edge
+      - data
+
+networks:
+  edge: {}
+  data:
+    internal: true
+
+volumes:
+  pgdata:
+  backups:
+  caddy_data:
+  caddy_config:
+  dataprotection_keys:

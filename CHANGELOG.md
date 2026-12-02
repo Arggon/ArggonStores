@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `db-scripts` image: `migrate`, `list` and `verify` commands apply the schema migrations of a Compose stack; `migrate` refuses to run until the pending and the last applied migrations match what the release expects, and never reverts.
 - Web image: nginx serves the Content-Security-Policy, HSTS, `X-Robots-Tag`, cache and redirect rules of `staticwebapp.config.json`, with the API origin taken from `API_BASE_URL` and extra origins from `CSP_EXTRA_ORIGINS`.
+- Production Compose stack under `compose/production/`: a Caddy edge with automatic TLS, blue and green API and Web colours, PostgreSQL 16, one-shot `migrate` and `backup` services, a shared Data Protection key ring and memory limits per service.
+- `arggonstores-backup` image: `pg_dump` backups encrypted with `age`, upload to any S3-compatible storage with `rclone`, and restore verification.
+- Harness `scripts/tests/production-stack.test.sh` checks the stack configuration, its parity with the self-hosting base, and the rendered Caddyfile with `caddy validate`.
 
 ### Changed
 
@@ -24,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Security
 
 - The API refuses to start outside Development and Testing without a persistent Data Protection key ring.
+- The production stack connects with two PostgreSQL roles of its own: `arggonstores_owner` migrates and owns the schema, `arggonstores_app` runs the API with the `arggon_app` grants only. Neither is the superuser of the instance.
 
 ## [1.0.0] - 2026-12-01
 
