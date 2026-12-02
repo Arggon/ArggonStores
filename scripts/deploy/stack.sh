@@ -1,0 +1,439 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+STACK_DIR="${STACK_DIR:-/opt/arggonstores}"
+PROJECT="${STACK_PROJECT:-arggonstores}"
+self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -d "$self/compose" ]; then base="$self/compose"; else base="$(cd "$self/../../compose/production" && pwd)"; fi
+stack_file="$base/docker-compose.yml"
+template="$base/Caddyfile.template"
+env_file="$STACK_DIR/env/stack.env"
+app_env_file="$STACK_DIR/env/app.env"
+identity_file="$STACK_DIR/secrets/backup-age-identity"
+edge_dir="$STACK_DIR/edge"
+edge_file="$edge_dir/Caddyfile"
+history_file="$STACK_DIR/state/history.log"
+compose=(docker compose)
+if [ -n "${COMPOSE:-}" ]; then read -r -a compose <<<"$COMPOSE"; fi
+AGE_KEYGEN="${AGE_KEYGEN:-age-keygen}"
+OPENSSL="${OPENSSL:-openssl}"
+
+usage() {
+  cat >&2 <<'USAGE'
+usage: stack.sh init | seed | doctor | plan | backup | restore-verify | retire | cutover | rollback [blue|green]
+                     | sql <file.sql>
+                     | stage --api <name@sha256:...> --web <name@sha256:...> [--dbscripts <name@sha256:...>]
+                             [--backup <name@sha256:...>]
+                             [--expect-pending <id,...|none> --expect-last-applied <id|none> [--target <id>]]
+USAGE
+  exit 2
+}
+
+die() { echo "stack: $*" >&2; exit 1; }
+say() { echo "stack: $*"; }
+usage_or_die() { [ "$#" -gt 0 ] || usage; }
+
+c() { "${compose[@]}" -p "$PROJECT" -f "$stack_file" --env-file "$env_file" "$@"; }
+
+env_get() {
+  [ -f "$env_file" ] || return 0
+  tr -d '\r' < "$env_file" | awk -v k="$1" 'index($0, k"=")==1 {print substr($0, length(k)+2)}' | tail -n 1
+}
+
+env_set() {
+  local tmp
+  [ -d "$STACK_DIR/env" ] || die "$STACK_DIR/env does not exist; run init first"
+  tmp="$(mktemp "$STACK_DIR/env/.stack.XXXXXX")"
+  if [ -f "$env_file" ] && tr -d '\r' < "$env_file" | grep -q "^$1="; then
+    tr -d '\r' < "$env_file" | awk -v k="$1" -v v="$2" 'index($0, k"=")==1 {print k"=" v; next} {print}' > "$tmp"
+  else
+    { [ -f "$env_file" ] && tr -d '\r' < "$env_file"; printf '%s=%s\n' "$1" "$2"; } > "$tmp"
+  fi
+  chmod 600 "$tmp"
+  mv -f "$tmp" "$env_file"
+}
+
+history() {
+  mkdir -p "$STACK_DIR/state"
+  printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >> "$history_file"
+}
+
+upper() { printf '%s' "$1" | tr '[:lower:]' '[:upper:]'; }
+
+colour_of() {
+  case "$1" in
+    api-blue:8080 | web-blue:8080) echo blue ;;
+    api-green:8080 | web-green:8080) echo green ;;
+    *) return 1 ;;
+  esac
+}
+
+other() { if [ "$1" = blue ]; then echo green; else echo blue; fi; }
+
+live_colour() {
+  local colour
+  colour="$(colour_of "$(env_get API_UPSTREAM)")" || die "API_UPSTREAM in $env_file is not the upstream of a colour"
+  echo "$colour"
+}
+
+colour_in_env() { colour_of "$(env_get "$1")" || echo "$2"; }
+
+staged_colour() { colour_in_env STAGED_API_UPSTREAM "$1"; }
+
+status_of() {
+  local status
+  status="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$PROJECT-$1-1" 2>/dev/null | tr -d '\r' | grep . || true)"
+  echo "${status:-absent absent}"
+}
+
+require_healthy() {
+  local status
+  status="$(status_of "$1")"
+  [ "$status" = "running healthy" ] || die "$1 is '$status', want 'running healthy'"
+}
+
+short() { printf '%s' "$1" | sed -E 's/^.*@sha256:([0-9a-f]{12}).*/\1/'; }
+
+digest_ref_re='^[a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64}$'
+
+render_edge() {
+  local live="$1" staged="$2" options
+  if [ "$(env_get STACK_TLS)" = internal ]; then options=local_certs; else options="email $(env_get ACME_EMAIL)"; fi
+  CADDY_GLOBAL_OPTIONS="$options" SITE_ADDRESS="$(env_get SITE_ADDRESS)" API_ADDRESS="$(env_get API_ADDRESS)" \
+    REL_SITE_ADDRESS="$(env_get REL_SITE_ADDRESS)" REL_API_ADDRESS="$(env_get REL_API_ADDRESS)" \
+    API_UPSTREAM="api-$live:8080" WEB_UPSTREAM="web-$live:8080" STAGED_API_UPSTREAM="api-$staged:8080" STAGED_WEB_UPSTREAM="web-$staged:8080" \
+    envsubst '$CADDY_GLOBAL_OPTIONS $SITE_ADDRESS $API_ADDRESS $REL_SITE_ADDRESS $REL_API_ADDRESS $API_UPSTREAM $WEB_UPSTREAM $STAGED_API_UPSTREAM $STAGED_WEB_UPSTREAM' \
+    < <(tr -d '\r' < "$template")
+}
+
+set_upstreams() {
+  env_set API_UPSTREAM "api-$1:8080"
+  env_set WEB_UPSTREAM "web-$1:8080"
+  env_set STAGED_API_UPSTREAM "api-$2:8080"
+  env_set STAGED_WEB_UPSTREAM "web-$2:8080"
+}
+
+apply_edge() {
+  local live="$1" staged="$2" old_live old_staged candidate previous
+  old_live="$(colour_in_env API_UPSTREAM "$live")"
+  old_staged="$(colour_in_env STAGED_API_UPSTREAM "$staged")"
+  mkdir -p "$edge_dir"
+  [ -s "$edge_file" ] || { : > "$edge_file"; chmod 644 "$edge_file"; }
+  candidate="$(mktemp "$edge_dir/.candidate.XXXXXX")"
+  previous="$(mktemp "$edge_dir/.previous.XXXXXX")"
+  cp "$edge_file" "$previous"
+  render_edge "$live" "$staged" > "$candidate"
+  if ! c exec -T edge caddy validate --config - --adapter caddyfile < "$candidate" > /dev/null 2>&1; then
+    rm -f "$candidate" "$previous"
+    die "Caddy rejected the new edge configuration; the running one is kept"
+  fi
+  cat "$candidate" > "$edge_file"
+  set_upstreams "$live" "$staged"
+  if ! c exec -T edge caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile > /dev/null 2>&1; then
+    cat "$previous" > "$edge_file"
+    set_upstreams "$old_live" "$old_staged"
+    c exec -T edge caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile > /dev/null 2>&1 || true
+    rm -f "$candidate" "$previous"
+    die "Caddy could not reload; the previous edge configuration was restored"
+  fi
+  rm -f "$candidate" "$previous"
+}
+
+migrate() { c --profile ops run --rm --no-deps migrate "$@"; }
+
+schema_summary() {
+  migrate list 2>/dev/null | tr -d '\r' | grep -E '^(head|last-applied|pending-count):' | paste -sd' ' - || true
+}
+
+owner_check() {
+  local rows
+  rows="$(c exec -T postgres psql -X -U arggonstores_owner -d "$(env_get POSTGRES_DB)" -At \
+    -c "SELECT tableowner || '.' || tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> current_user AND NOT pg_has_role(current_user, tableowner, 'MEMBER')" \
+    | tr -d '\r')"
+  [ -z "$rows" ] || die "tables in public that the migrator does not own: $(printf '%s' "$rows" | paste -sd' ' -)"
+}
+
+new_secret() { "$OPENSSL" rand -hex 24; }
+
+init() {
+  local identity_recipient key
+  case "$STACK_DIR" in /*[A-Za-z0-9._/-]*) ;; *) die "STACK_DIR must be an absolute path of letters, digits, '.', '_', '-' and '/': '$STACK_DIR'" ;; esac
+  mkdir -p "$STACK_DIR/env" "$edge_dir" "$STACK_DIR/secrets" "$STACK_DIR/state" "$STACK_DIR/releases"
+  chmod 700 "$STACK_DIR/env" "$STACK_DIR/secrets"
+  if [ ! -s "$identity_file" ]; then
+    identity_recipient="$("$AGE_KEYGEN" -o "$identity_file" 2>&1 | tr -d '\r' | sed -n 's/^Public key: //p')"
+    [ -n "$identity_recipient" ] || die "could not create the backup identity in $identity_file"
+    chmod 400 "$identity_file"
+    say "created the backup identity; keep a copy of $identity_file outside this host"
+  else
+    identity_recipient="$("$AGE_KEYGEN" -i "$identity_file" 2>&1 | tr -d '\r' | sed -n 's/^Public key: //p')"
+  fi
+  if [ ! -s "$env_file" ]; then
+    umask 077
+    tr -d '\r' < "$base/.env.example" | sed \
+      -e "s#^STACK_DIR=.*#STACK_DIR=$STACK_DIR#" \
+      -e "s#^APP_ENV_FILE=.*#APP_ENV_FILE=$app_env_file#" \
+      -e "s#^POSTGRES_PASSWORD=.*#POSTGRES_PASSWORD=$(new_secret)#" \
+      -e "s#^POSTGRES_OWNER_PASSWORD=.*#POSTGRES_OWNER_PASSWORD=$(new_secret)#" \
+      -e "s#^POSTGRES_APP_PASSWORD=.*#POSTGRES_APP_PASSWORD=$(new_secret)#" > "$env_file"
+    say "wrote $env_file with new database passwords; back it up"
+  fi
+  for key in SITE_ADDRESS API_ADDRESS REL_SITE_ADDRESS REL_API_ADDRESS PUBLIC_API_URL ACME_EMAIL STACK_TLS; do
+    if [ -n "${!key:-}" ] && [ "$(env_get "$key")" != "${!key}" ]; then env_set "$key" "${!key}"; fi
+  done
+  if [ "$(env_get BACKUP_AGE_RECIPIENT)" != "$identity_recipient" ]; then env_set BACKUP_AGE_RECIPIENT "$identity_recipient"; fi
+  if [ ! -e "$app_env_file" ]; then umask 077; : > "$app_env_file"; fi
+  if [ ! -s "$edge_file" ]; then
+    render_edge "$(live_colour)" "$(staged_colour "$(live_colour)")" > "$edge_file"
+    chmod 644 "$edge_file"
+  fi
+  say "ready: $STACK_DIR"
+}
+
+boot() { c up -d --wait --no-deps postgres edge > /dev/null; }
+
+seed() {
+  local live idle name="$PROJECT-seed" attempt
+  require_env
+  live="$(live_colour)"
+  idle="$(other "$live")"
+  docker rm -f "$name" > /dev/null 2>&1 || true
+  c --profile "$idle" run -d --rm --no-deps --name "$name" -e Database__SeedData=true "api-$idle" > /dev/null
+  for attempt in $(seq 1 90); do
+    if docker exec "$name" wget -qO- http://127.0.0.1:8080/health/live 2>/dev/null | grep -q '"Healthy"'; then
+      docker rm -f "$name" > /dev/null
+      history "seed"
+      say "the default store, its users and the demo data are in place"
+      return 0
+    fi
+    if [ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null)" != true ]; then break; fi
+    sleep 2
+  done
+  docker logs "$name" 2>&1 | tr -d '\r' | tail -n 20 >&2 || true
+  docker rm -f "$name" > /dev/null 2>&1 || true
+  die "the seeding API did not get healthy; SEED_DEFAULT_PASSWORD must be in the API settings"
+}
+
+backup() {
+  require_env
+  boot
+  c --profile ops run --rm --no-deps backup dump
+  c --profile ops run --rm --no-deps backup sync
+  c --profile ops run --rm --no-deps backup prune
+}
+
+require_env() { [ -f "$env_file" ] || die "$env_file does not exist; run init first"; }
+
+stage() {
+  local api="" web="" dbscripts="" backup="" expect_pending="" expect_last="" target="" live idle image migrate_args=()
+  usage_or_die "$@"
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --api) api="${2:-}"; shift 2 ;;
+      --web) web="${2:-}"; shift 2 ;;
+      --dbscripts) dbscripts="${2:-}"; shift 2 ;;
+      --backup) backup="${2:-}"; shift 2 ;;
+      --expect-pending) expect_pending="${2:-}"; shift 2 ;;
+      --expect-last-applied) expect_last="${2:-}"; shift 2 ;;
+      --target) target="${2:-}"; shift 2 ;;
+      *) usage ;;
+    esac
+  done
+  for image in "$api" "$web" "${dbscripts:-}" "${backup:-}"; do
+    [ -n "$image" ] || continue
+    printf '%s' "$image" | grep -Eq "$digest_ref_re" || die "images are deployed by digest (name@sha256:<64 hex>), got '$image'"
+  done
+  if [ -z "$expect_pending" ] && [ -n "$expect_last" ] || [ -n "$expect_pending" ] && [ -z "$expect_last" ]; then usage; fi
+  require_env
+  live="$(live_colour)"
+  idle="$(other "$live")"
+  say "live=$live; staging $idle"
+  [ -z "$dbscripts" ] || env_set DBSCRIPTS_IMAGE "$dbscripts"
+  [ -z "$backup" ] || env_set BACKUP_IMAGE "$backup"
+  printf '%s' "$(env_get BACKUP_IMAGE)" | grep -Eq "$digest_ref_re" || die "there is no backup image yet; stage with --backup <name@sha256:...>"
+  env_set "API_IMAGE_$(upper "$idle")" "$api"
+  env_set "WEB_IMAGE_$(upper "$idle")" "$web"
+  c --profile "$live" --profile "$idle" --profile ops pull --quiet "api-$idle" "web-$idle" migrate backup
+  boot
+  c --profile ops run --rm --no-deps backup dump
+  if [ -n "$expect_pending" ]; then
+    migrate_args=(migrate --expect-pending "$expect_pending" --expect-last-applied "$expect_last")
+    [ -z "$target" ] || migrate_args+=(--target "$target")
+    migrate "${migrate_args[@]}" || die "the migrations were not applied; the live colour was not touched"
+  else
+    if ! migrate verify; then
+      migrate list 2>/dev/null | tr -d '\r' | grep -E '^(head|last-applied|pending):' | sed 's/^/stack: /' || true
+      die "the schema is not what this build expects; stage again with --expect-pending <ids|none> --expect-last-applied <id|none>"
+    fi
+  fi
+  owner_check || die "the migrations were applied but an object is not owned by the migrator; the live colour was not touched"
+  c --profile "$live" --profile "$idle" up -d --wait --no-deps "api-$idle" "web-$idle" > /dev/null
+  apply_edge "$live" "$idle"
+  history "stage $idle api=$(short "$api") web=$(short "$web")"
+  say "staged on $idle; smoke https://$(env_get REL_SITE_ADDRESS) and https://$(env_get REL_API_ADDRESS), then run cutover"
+}
+
+cutover() {
+  local live staged previous
+  require_env
+  live="$(live_colour)"
+  staged="$(staged_colour "$live")"
+  [ "$staged" != "$live" ] || die "nothing is staged: $live is live and the staged hosts point at it"
+  require_healthy "api-$staged"
+  require_healthy "web-$staged"
+  previous="$live"
+  apply_edge "$staged" "$staged"
+  c --profile "$previous" stop "api-$previous" "web-$previous" > /dev/null 2>&1 || true
+  history "cutover $previous -> $staged"
+  say "live=$staged (was $previous); rollback with: stack.sh rollback $previous"
+}
+
+rollback() {
+  local live target
+  require_env
+  live="$(live_colour)"
+  target="${1:-$(other "$live")}"
+  case "$target" in blue | green) ;; *) usage ;; esac
+  [ "$#" -le 1 ] || usage
+  [ "$target" != "$live" ] || die "$live is already live"
+  say "leaving $live for $target; migrations are never reverted ($(schema_summary))"
+  c --profile "$live" --profile "$target" up -d --wait --no-deps "api-$target" "web-$target" > /dev/null
+  apply_edge "$target" "$target"
+  c --profile "$live" stop "api-$live" "web-$live" > /dev/null 2>&1 || true
+  history "rollback $live -> $target"
+  say "live=$target"
+}
+
+retire() {
+  local live idle refs=() ref repo id digest keep=" " in_use
+  require_env
+  live="$(live_colour)"
+  idle="$(other "$live")"
+  [ "$(staged_colour "$live")" != "$idle" ] || die "$idle is staged and waiting for a cutover or a rollback"
+  c --profile "$idle" rm -sf "api-$idle" "web-$idle" > /dev/null 2>&1 || true
+  for ref in API_IMAGE_BLUE API_IMAGE_GREEN WEB_IMAGE_BLUE WEB_IMAGE_GREEN DBSCRIPTS_IMAGE BACKUP_IMAGE; do
+    ref="$(env_get "$ref")"
+    printf '%s' "$ref" | grep -Eq "$digest_ref_re" || continue
+    keep+="$ref "
+    refs+=("${ref%@*}")
+  done
+  in_use="$(docker ps -aq | xargs -r docker inspect -f '{{.Image}}' | sed 's/^/ /')"
+  docker image ls --no-trunc --format '{{.ID}} {{.Repository}} {{.Digest}}' | while read -r id repo digest; do
+    case "$digest" in '' | '<none>') continue ;; esac
+    case " ${refs[*]-} " in *" $repo "*) ;; *) continue ;; esac
+    ref="$repo@$digest"
+    case "$keep" in *" $ref "*) continue ;; esac
+    case "$in_use" in *" $id"*) continue ;; esac
+    docker image rm "$ref" > /dev/null 2>&1 || true
+    say "removed $repo@$(short "$ref")"
+  done
+  history "retire $idle"
+}
+
+sql() {
+  usage_or_die "$@"
+  [ -f "$1" ] || die "$1 does not exist"
+  require_env
+  c exec -T postgres psql -X -v ON_ERROR_STOP=1 -U arggonstores_owner -d "$(env_get POSTGRES_DB)" < <(tr -d '\r' < "$1")
+}
+
+plan() {
+  local live
+  require_env
+  live="$(live_colour)"
+  say "live=$live ($(status_of "api-$live") / $(status_of "web-$live")); staged=$(staged_colour "$live")"
+  for ref in API_IMAGE_BLUE WEB_IMAGE_BLUE API_IMAGE_GREEN WEB_IMAGE_GREEN DBSCRIPTS_IMAGE BACKUP_IMAGE; do
+    say "$ref=$(short "$(env_get "$ref")")"
+  done
+  say "schema: $(schema_summary)"
+  [ -f "$history_file" ] && tail -n 5 "$history_file" | sed 's/^/stack: history /'
+  say "the next stage targets $(other "$live")"
+}
+
+doctor() {
+  local failures=0 key value live
+  check() {
+    if [ "$1" = ok ]; then echo "ok    $2"
+    elif [ "$1" = warn ]; then echo "warn  $2"
+    else echo "FAIL  $2"; failures=$((failures + 1)); fi
+  }
+  docker compose version > /dev/null 2>&1 && check ok "docker compose $(docker compose version --short)" || check fail "docker compose is not available"
+  docker info > /dev/null 2>&1 && check ok "docker daemon" || check fail "the docker daemon is not reachable"
+  for tool in envsubst curl; do command -v "$tool" > /dev/null && check ok "$tool" || check fail "$tool is not installed"; done
+  if [ -f "$env_file" ]; then
+    check ok "env file present ($(stat -c %a "$env_file"))"
+    [ "$(stat -c %a "$env_file")" = 600 ] || check warn "env file mode is $(stat -c %a "$env_file"), want 600"
+    for key in STACK_DIR POSTGRES_DB POSTGRES_PASSWORD POSTGRES_OWNER_PASSWORD POSTGRES_APP_PASSWORD BACKUP_AGE_RECIPIENT SITE_ADDRESS API_ADDRESS REL_SITE_ADDRESS REL_API_ADDRESS PUBLIC_API_URL; do
+      [ -n "$(env_get "$key")" ] || check fail "$key is empty in the env file"
+    done
+    [ "$(env_get STACK_DIR)" = "$STACK_DIR" ] || check fail "STACK_DIR in the env file is '$(env_get STACK_DIR)', this is '$STACK_DIR'"
+    if [ "$(env_get STACK_TLS)" = internal ]; then check warn "internal certificates: never on a public host"; else [ -n "$(env_get ACME_EMAIL)" ] && check ok "ACME email" || check fail "ACME_EMAIL is empty"; fi
+    c config --quiet > /dev/null 2>&1 && check ok "the stack file renders" || check fail "docker compose config rejects the stack"
+  else
+    check fail "$env_file is missing; run init first"
+  fi
+  if [ -f "$app_env_file" ]; then
+    check ok "app env present ($(stat -c %a "$app_env_file"))"
+    grep -qx 'Jwt__Secret=.\+' <(tr -d '\r' < "$app_env_file") && check ok "the API settings file has a JWT secret" || check warn "the API settings file has no JWT secret yet"
+  else
+    check warn "$app_env_file is missing until the first release"
+  fi
+  if [ -s "$identity_file" ]; then
+    value="$(stat -c %a "$identity_file")"
+    [ "$value" = 400 ] && check ok "the backup identity is 0400" || check warn "the backup identity is mode $value, want 400"
+  else
+    check fail "$identity_file is missing; run init"
+  fi
+  if printf '%s' "$(docker ps -q -f "name=^$PROJECT-postgres-1$")" | grep -q .; then
+    check ok "postgres is up"
+    live="$(live_colour)"
+    if [ "$(status_of "api-$live")" = "running healthy" ]; then
+      check ok "the live colour $live is healthy"
+    else
+      check warn "the live colour $live is '$(status_of "api-$live")'; no release is live yet or it is starting"
+    fi
+    if [ "$(status_of edge)" = "running healthy" ]; then check ok "the edge is healthy"; else check fail "the edge is '$(status_of edge)'"; fi
+    if diff <(render_edge "$live" "$(staged_colour "$live")") <(tr -d '\r' < "$edge_file" 2>/dev/null) > /dev/null 2>&1; then
+      check ok "the edge configuration matches the env file"
+    else
+      check fail "the edge configuration differs from what the env file would render; run stage or rollback"
+    fi
+    value="$(c exec -T postgres psql -X -U postgres -d "$(env_get POSTGRES_DB)" -At -c "SELECT count(*) FROM pg_roles WHERE rolname IN ('arggonstores_owner', 'arggon_app', 'arggonstores_app')" 2>/dev/null | tr -d '\r')"
+    [ "$value" = 3 ] && check ok "the three database roles exist" || check fail "expected 3 database roles, found '${value:-0}'"
+    value="$(schema_summary)"
+    case "$value" in *"pending-count: 0"*) check ok "schema $value" ;; *) check fail "schema ${value:-unknown: the db-scripts image could not list it}" ;; esac
+    printf '%s' "$(c --profile ops run --rm --no-deps --entrypoint sh backup -c 'ls -1t /backups/db-*.age 2>/dev/null | head -n 1' 2>/dev/null | tr -d '\r' | tail -n 1)" | grep -q . \
+      && check ok "a backup exists" || check warn "no backup yet; run backup"
+  else
+    check warn "postgres is not up; run: docker compose … up -d --wait postgres edge"
+  fi
+  value="$(df -Pk "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null | tr -d '\r')" 2>/dev/null | awk 'NR==2 {print int($4 / 1048576)}')"
+  [ -n "$value" ] && [ "$value" -ge 5 ] && check ok "free disk for docker: ${value} GiB" || check fail "less than 5 GiB free for docker (${value:-unknown} GiB)"
+  if [ -d /run/systemd/system ] && command -v systemctl > /dev/null; then
+    systemctl is-enabled arggonstores-backup.timer > /dev/null 2>&1 && check ok "the backup timer is enabled" || check warn "the backup timer is not enabled; run provision-host.sh"
+  fi
+  [ "$failures" = 0 ] && say "doctor found no blocking problem" || die "doctor found $failures blocking problem(s)"
+}
+
+restore_verify() {
+  require_env
+  boot
+  c --profile ops run --rm --no-deps backup verify
+}
+
+cmd="${1:-}"
+[ "$#" -gt 0 ] && shift
+case "$cmd" in
+  init) init ;;
+  seed) seed ;;
+  doctor) doctor ;;
+  plan) plan ;;
+  stage) stage "$@" ;;
+  cutover) cutover ;;
+  rollback) rollback "$@" ;;
+  retire) retire ;;
+  backup) backup ;;
+  restore-verify) restore_verify ;;
+  sql) sql "$@" ;;
+  *) usage ;;
+esac

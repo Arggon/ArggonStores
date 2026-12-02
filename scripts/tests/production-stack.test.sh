@@ -26,13 +26,14 @@ JWT_SECRET=harness-only-value-with-more-than-32-characters docker compose -p bas
   config --format json > "$tmp/base.json" 2> "$tmp/base.err" \
   || { echo "FAIL docker compose config rejects the self-hosting base: $(head -n 3 "$tmp/base.err")"; exit 1; }
 
-caddy_vars='${ACME_EMAIL} ${SITE_ADDRESS} ${API_ADDRESS} ${REL_SITE_ADDRESS} ${REL_API_ADDRESS} ${WEB_UPSTREAM} ${API_UPSTREAM} ${STAGED_WEB_UPSTREAM} ${STAGED_API_UPSTREAM}'
+caddy_vars='${CADDY_GLOBAL_OPTIONS} ${SITE_ADDRESS} ${API_ADDRESS} ${REL_SITE_ADDRESS} ${REL_API_ADDRESS} ${WEB_UPSTREAM} ${API_UPSTREAM} ${STAGED_WEB_UPSTREAM} ${STAGED_API_UPSTREAM}'
 echo "skipped" > "$tmp/caddy.status"
 if command -v envsubst >/dev/null 2>&1; then
   (
     set -a
     . <(grep -E '^(ACME_EMAIL|SITE_ADDRESS|API_ADDRESS|REL_SITE_ADDRESS|REL_API_ADDRESS|WEB_UPSTREAM|API_UPSTREAM|STAGED_WEB_UPSTREAM|STAGED_API_UPSTREAM)=' "$tmp/stack.env")
     set +a
+    export CADDY_GLOBAL_OPTIONS="email $ACME_EMAIL"
     tr -d '\r' < "$stack/Caddyfile.template" | envsubst "$caddy_vars"
   ) > "$tmp/Caddyfile"
   if [ -z "${SKIP_CADDY_VALIDATE:-}" ]; then
@@ -163,7 +164,7 @@ missing = sorted(set(base["services"]["api"]["environment"]) - production_keys -
 check("every self-hosting API setting exists in production or is listed as not set there", not missing, ", ".join(missing))
 
 composed = read("docker-compose.yml") + read("Caddyfile.template")
-referenced = set(re.findall(r"\$\{([A-Z][A-Z0-9_]*)", composed))
+referenced = set(re.findall(r"\$\{([A-Z][A-Z0-9_]*)", composed)) - {"CADDY_GLOBAL_OPTIONS"}
 listed = {line.partition("=")[0] for line in read(".env.example").splitlines() if line.strip()}
 unlisted = sorted(referenced - listed)
 check(".env.example lists every variable the stack references", not unlisted, ", ".join(unlisted))
@@ -174,6 +175,9 @@ for address in ("SITE_ADDRESS", "API_ADDRESS", "REL_SITE_ADDRESS", "REL_API_ADDR
     check(f"the edge serves ${{{address}}}", f"${{{address}}} {{" in caddy)
 check("the staged hosts point at the staged colour", "${STAGED_API_UPSTREAM}" in caddy and "${STAGED_WEB_UPSTREAM}" in caddy)
 check("the API upstream is health checked", "health_uri /health/live" in caddy)
+check("the renderer derives the edge options from STACK_TLS and ACME_EMAIL",
+      "${CADDY_GLOBAL_OPTIONS}" in caddy and "email " not in caddy and "CADDY_GLOBAL_OPTIONS=" not in read(".env.example"))
+check("the stack chooses between ACME and internal certificates", read(".env.example").count("STACK_TLS=") == 1)
 rendered = open(sys.argv[4], encoding="utf-8").read()
 check("the rendered Caddyfile has no variable left", not re.search(r"\$\{[A-Z_]+\}", rendered), rendered[:120])
 check("the edge reaches the colours inside the network", "reverse_proxy api-blue:8080" in rendered and "reverse_proxy web-blue:8080" in rendered)

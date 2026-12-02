@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Production Compose stack under `compose/production/`: a Caddy edge with automatic TLS, blue and green API and Web colours, PostgreSQL 16, one-shot `migrate` and `backup` services, a shared Data Protection key ring and memory limits per service.
 - `arggonstores-backup` image: `pg_dump` backups encrypted with `age`, upload to any S3-compatible storage with `rclone`, and restore verification.
 - Harness `scripts/tests/production-stack.test.sh` checks the stack configuration, its parity with the self-hosting base, and the rendered Caddyfile with `caddy validate`.
+- `scripts/deploy/stack.sh` drives an installed stack on its host: `init`, `seed`, `plan`, `stage`, `cutover`, `rollback`, `retire`, `backup`, `restore-verify`, `doctor` and `sql`. `stage` deploys the idle colour by digest after a backup and the migrations the release expects; the edge configuration and the upstreams that record it change together, and a configuration Caddy rejects leaves the live colour untouched.
+- `scripts/deploy/release.sh` runs from the release runner: it resolves the four images by digest, checks their build provenance, ships the stack tooling and the API settings over SSH, and runs the deploy smokes on the staged and on the live hosts; `poll-start` and `poll-stop` record every failed request to the live hosts while the stack changes.
+- `scripts/deploy/provision-host.sh` prepares an Ubuntu or Debian host: Docker with the Compose plugin, bounded container logs, unattended upgrades, the stack directory, the daily backup timer and a firewall that only leaves ssh, HTTP and HTTPS open; `--plan` prints every command without running it.
 
 ### Changed
 
