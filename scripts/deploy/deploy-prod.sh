@@ -423,10 +423,11 @@ echo "Migration pre-flight: MIGRATIONS_APPLIED=yes acknowledged"
 
 scripts/deploy/apply-migrations.sh verify
 
-if [ "${MIGRATE_ONLY:-0}" = 1 ]; then
-  echo "== Migrate only: migrations applied and verified; stopping before aspire deploy"
-  exit 0
-fi
+case "${MIGRATE_ONLY:-false}" in
+  true | True | TRUE)
+    echo "== Migrate only: migrations applied and verified; stopping before aspire deploy"
+    exit 0 ;;
+esac
 
 db_exec=""
 if [ "$API_CUTOVER" = 0 ]; then
@@ -737,7 +738,7 @@ if [ "$API_ROLLOUT" = 1 ] && [ "$API_SHIFT" = 0 ]; then
   echo "== Rollout: label smokes passed; HOLDING at 0% ($API_NEW_REVISION at 0% behind label rel, $API_PREV_REVISION keeps 100%)"
   echo "Label smokes PASSED for $API_NEW_REVISION on https://$SMOKE_HOST (this line is printed only after all of them passed)."
   echo "Held revision $API_NEW_REVISION records release commit $RUN_COMMIT (env ARGGON_RELEASE_COMMIT)."
-  echo "Cutover (separate go/no-go #2, not done by this run): queue a manual master run of THIS commit $RUN_COMMIT with apiRevisionRollout=cutover (apiTrafficShift=false; apiPrevBakeMinutes=$API_BAKE_MIN, apiSecurityFix=$([ "$API_SECURITY" = 1 ] && echo true || echo false)). It refuses unless the held revision was deployed from that commit, re-smokes $API_NEW_REVISION on label rel, shifts by name ($API_PREV_REVISION -> 0%), checks the public hosts, then publishes the SPA built in that run. Pin the commit when queuing (Run pipeline > Commit, or the Runs API resources.repositories.self.version; runbook \"Queuing at the held commit\"); if master moved and the pin is not honoured, the cutover refuses with nothing changed. No workstation cutover."
+  echo "Cutover (separate go/no-go #2, not done by this run): queue a manual master run of THIS commit $RUN_COMMIT with apiRevisionRollout=cutover (apiTrafficShift=false; apiPrevBakeMinutes=$API_BAKE_MIN, apiSecurityFix=$([ "$API_SECURITY" = 1 ] && echo true || echo false)). Dispatch the Deploy production workflow (docs/runbooks/deploy-github-actions.md) with mode=deploy, api_revision_rollout=cutover, api_traffic_shift=false and commit=$RUN_COMMIT. It refuses unless the held revision was deployed from that commit, re-smokes $API_NEW_REVISION on label rel, shifts by name ($API_PREV_REVISION -> 0%), checks the public hosts, then publishes the SPA built in that run. No workstation cutover."
   echo "Abort the hold instead (no cutover): AZURE_RESOURCE_GROUP=$RG scripts/deploy/api-revision-rollout.sh abort $API_NEW_REVISION $API_PREV_REVISION"
 fi
 ROLLOUT_INCOMPLETE=""

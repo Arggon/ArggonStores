@@ -59,6 +59,7 @@ expect "pipeline file runs everything"            $R "web=true gate=true tests=t
 expect "rename out of src/ (both sides) runs"     $R "web=false gate=false tests=true" < <(printf '%s\n' ArggonManager/moved.cs src/api/moved.cs)
 expect "scripts/ci change runs harness"           $R "web=false gate=true tests=true" < <(echo scripts/ci/classify-changes.sh)
 expect "local CI workflow runs harness"           $R "web=false gate=true tests=true" < <(echo .github/workflows/ci-local.yml)
+expect "deploy workflow runs harness"              $R "web=false gate=true tests=true" < <(echo .github/workflows/deploy.yml)
 expect "manual build of a board-only change"      Manual "web=false gate=false tests=true" < <(board 3)
 expect "master push of a board-only change"       IndividualCI "web=false gate=false tests=true" < <(board 3)
 

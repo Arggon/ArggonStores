@@ -90,11 +90,12 @@ export PG_DATABASE=stores
 export POSTGRES_EXISTING_SERVER="$PROD_PG_SERVER"
 export ASPIRE_CLI_VERSION="$PINNED_ASPIRE_VERSION"
 export DRY_RUN="$dry_run"
-export MIGRATE_ONLY="$migrate_only"
+export MIGRATE_ONLY="$([ "$migrate_only" = 1 ] && echo true || echo false)"
 export MIGRATION_DRY_RUN=false
-export RELEASE_PRECHECKS_ONLY="$prechecks_only"
+export RELEASE_PRECHECKS_ONLY="$([ "$prechecks_only" = 1 ] && echo true || echo false)"
 export VALIDATE_STAGE="$validate_stage"
 export MIGRATION_TARGET="$migration_target"
+export RELEASE_PRECHECKS_PHASE="$PRECHECKS_PHASE"
 export API_REVISION_ROLLOUT="${API_REVISION_ROLLOUT:-off}"
 export API_TRAFFIC_SHIFT="${API_TRAFFIC_SHIFT:-false}"
 export API_PREV_BAKE_MINUTES="${API_PREV_BAKE_MINUTES:-10}"
@@ -116,6 +117,7 @@ else
   [ "$branch" = master ] || fail "local deploy requires the master branch (got ${branch:-detached HEAD}); use --allow-commit <sha> for a specific commit of origin/master"
   [ "$head_sha" = "$origin_sha" ] || fail "HEAD ($head_sha) is not origin/master (${origin_sha:-missing}); fetch origin and re-check first"
 fi
+export BUILD_SOURCEBRANCH=refs/heads/master
 [ -z "$(git status --porcelain --untracked-files=all)" ] || fail "working tree must be clean before a local deploy"
 
 exec 9>"$LOCK_FILE" || fail "cannot open $LOCK_FILE"
