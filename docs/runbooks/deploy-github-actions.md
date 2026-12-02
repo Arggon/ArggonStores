@@ -39,6 +39,8 @@ The rollout inputs (`api_revision_rollout`, `api_traffic_shift`, `api_prev_bake_
 
 Each dispatch waits for the approval of the `production` environment before any step runs.
 
+Run every mode while the production database is up. The automation account `aa-arggonstores-ops` stops `postgres-cl-arggonstores` every day at 22:00 and starts it at 09:00, Argentina time; the gates read the database and the API cannot pass its readiness check while it is stopped.
+
 ## Aborting a hold
 
 The hold run prints the names of both revisions and this command:
