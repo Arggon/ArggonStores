@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `db-scripts` image: `migrate`, `list` and `verify` commands apply the schema migrations of a Compose stack; `migrate` refuses to run until the pending and the last applied migrations match what the release expects, and never reverts.
+- Web image: nginx serves the Content-Security-Policy, HSTS, `X-Robots-Tag`, cache and redirect rules of `staticwebapp.config.json`, with the API origin taken from `API_BASE_URL` and extra origins from `CSP_EXTRA_ORIGINS`.
+
+### Changed
+
+- API and `db-scripts` images use the `noble-chiseled-extra` base and Workstation GC (`DOTNET_gcServer=0`); the Npgsql connection pool defaults to 20 connections.
+- `docker-compose.yml` trusts the Docker networks for forwarded headers, checks the API health without a shell, and limits memory and log growth per service.
+
+### Fixed
+
+- The self-hosting `docker-compose.yml` started an API that refused to boot for lack of trusted proxies (`ForwardedHeaders`).
+- The Web image ignored `MARKETPLACE_ENABLED` because the committed `appsettings.Production.json` overrode the generated settings, and cached the unversioned `/_framework/` files for a year.
+
+### Security
+
+- The API refuses to start outside Development and Testing without a persistent Data Protection key ring.
+
 ## [1.0.0] - 2026-12-01
 
 ### Added

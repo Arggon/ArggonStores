@@ -16,16 +16,24 @@ COPY src/shared/ArggonStores.Shared/ src/shared/ArggonStores.Shared/
 COPY src/api/ src/api/
 COPY docs/legal/ docs/legal/
 
-RUN dotnet publish src/api/ArggonStores.Api/ArggonStores.Api.csproj -c Release -o /app/publish --no-restore
+RUN dotnet publish src/api/ArggonStores.Api/ArggonStores.Api.csproj -c Release -o /app/publish --no-restore \
+    && mkdir -p /var/lib/arggonstores/dataprotection-keys
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM busybox:musl AS healthcheck
+RUN mkdir /healthcheck \
+    && cp /bin/busybox /healthcheck/busybox \
+    && ln -s /usr/bin/busybox /healthcheck/wget
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS final
 WORKDIR /app
 
-RUN mkdir -p /var/lib/arggonstores/dataprotection-keys && chown -R app:app /var/lib/arggonstores
 COPY --from=build /app/publish ./
+COPY --from=build --chown=app:app /var/lib/arggonstores /var/lib/arggonstores
+COPY --from=healthcheck /healthcheck/ /usr/bin/
 
 USER app
-ENV ASPNETCORE_URLS=http://+:8080
+ENV ASPNETCORE_URLS=http://+:8080 \
+    DOTNET_gcServer=0
 EXPOSE 8080
 
 ENTRYPOINT ["dotnet", "ArggonStores.Api.dll"]
