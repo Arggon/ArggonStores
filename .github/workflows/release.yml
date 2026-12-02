@@ -32,6 +32,9 @@ jobs:
           - name: db-scripts
             dockerfile: scripts/ArggonStores.DbScripts/Dockerfile
             image: arggonstores-db-scripts
+          - name: backup
+            dockerfile: compose/production/backup.Dockerfile
+            image: arggonstores-backup
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

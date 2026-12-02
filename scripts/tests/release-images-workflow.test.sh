@@ -22,11 +22,13 @@ check "semver tags only on release tags" 2 "$(grep -Ec "type=semver,.*enable=\\\
 check "latest only on release tags" 1 "$(grep -Ec "type=raw,value=latest,enable=\\\$\{\{ startsWith\(github.ref, 'refs/tags/v'\) \}\}" "$workflow")"
 check "latest is never published from a branch" 0 "$(count 'is_default_branch')"
 
-for image in api web db-scripts; do
+for image in api web db-scripts backup; do
   check "image arggonstores-$image is built" 1 "$(grep -Fc "image: arggonstores-$image" "$workflow")"
 done
 check "db-scripts has a Dockerfile" 1 "$([ -f "$root/scripts/ArggonStores.DbScripts/Dockerfile" ] && echo 1 || echo 0)"
 check "db-scripts Dockerfile is referenced" 1 "$(grep -Fc 'dockerfile: scripts/ArggonStores.DbScripts/Dockerfile' "$workflow")"
+check "backup has a Dockerfile" 1 "$([ -f "$root/compose/production/backup.Dockerfile" ] && echo 1 || echo 0)"
+check "backup Dockerfile is referenced" 1 "$(grep -Fc 'dockerfile: compose/production/backup.Dockerfile' "$workflow")"
 
 check "images are multi-arch" 1 "$(grep -Fc 'platforms: linux/amd64,linux/arm64' "$workflow")"
 check "images carry an SBOM" 1 "$(grep -Ec '^\s+sbom: true' "$workflow")"
