@@ -1,13 +1,24 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-arggonstores}
       POSTGRES_USER: ${POSTGRES_USER:-arggonstores}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_strong_password}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    deploy:
+      resources:
+        limits:
+          memory: ${POSTGRES_MEMORY_LIMIT:-1g}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-arggonstores} -d ${POSTGRES_DB:-arggonstores}"]
       interval: 10s
@@ -20,6 +31,7 @@ services:
       context: .
       dockerfile: src/api/ArggonStores.Api/Dockerfile
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       postgres:
         condition: service_healthy
@@ -32,6 +44,7 @@ services:
       Jwt__Issuer: ArggonStores
       Jwt__Audience: ArggonStores
       Cors__AllowedOrigins__0: ${PUBLIC_WEB_ORIGIN:-http://localhost:8080}
+      ForwardedHeaders__KnownNetworks__0: ${FORWARDED_HEADERS_KNOWN_NETWORKS:-172.16.0.0/12}
       Database__AutoMigrate: "true"
       Database__SeedData: "${SEED_DEMO_DATA:-false}"
       DataProtection__FileSystemPath: /var/lib/arggonstores/dataprotection-keys
@@ -46,11 +59,16 @@ services:
       PosSettings__StorefrontBaseUrl: ${PUBLIC_WEB_ORIGIN:-http://localhost:8080}
     volumes:
       - dataprotection_keys:/var/lib/arggonstores/dataprotection-keys
+    deploy:
+      resources:
+        limits:
+          memory: ${API_MEMORY_LIMIT:-1g}
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/health/live || exit 1"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health/live"]
       interval: 15s
       timeout: 5s
       retries: 5
+      start_period: 60s
 
   web:
     image: ${WEB_IMAGE:-ghcr.io/arggon/arggonstores-web:latest}
@@ -58,6 +76,7 @@ services:
       context: .
       dockerfile: src/blazor/ArggonStores.Web/Dockerfile
     restart: unless-stopped
+    logging: *default-logging
     depends_on:
       api:
         condition: service_started
@@ -68,6 +87,15 @@ services:
       DEPLOYMENT_MODE: SelfHosted
       MARKETPLACE_ENABLED: "false"
       STOREFRONT_ENABLED: "true"
+    deploy:
+      resources:
+        limits:
+          memory: ${WEB_MEMORY_LIMIT:-128m}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/appsettings.json"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
 
 volumes:
   postgres_data:

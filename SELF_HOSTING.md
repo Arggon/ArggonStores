@@ -30,7 +30,10 @@ Editá `.env` con tus valores:
 - `PUBLIC_WEB_ORIGIN`: origen HTTPS público de tu frontend (ej. `https://tienda.midominio.com`).
 - `PUBLIC_API_URL`: URL HTTPS pública de tu API (ej. `https://api.tienda.midominio.com`).
 - `PUBLIC_STOREFRONT_URL`: URL pública base de tu tienda online (ej. `https://tienda.midominio.com`; la API construye automáticamente `https://tienda.midominio.com/storefront/<subdominio>`). También podés sobrescribir la URL completa del storefront desde `/inventory/store-settings` (por ej. `https://tienda.midominio.com/storefront/mi-tienda`).
+- `FORWARDED_HEADERS_KNOWN_NETWORKS`: redes cuyas cabeceras `X-Forwarded-For` y `X-Forwarded-Proto` la API acepta como confiables. Por defecto `172.16.0.0/12`, las redes de Docker: tu proxy inverso llega al contenedor desde ahí. Si exponés la API directamente a internet sin proxy, configurá `FORWARDED_HEADERS_KNOWN_NETWORKS` vacío y agregá `ForwardedHeaders__AllowMissingKnownProxies=true` al servicio `api`; la API se niega a arrancar sin una de las dos cosas.
 - `CLOUD_FEDERATION_ENDPOINT`: mantener `https://api.arggonstores.com`.
+
+El web envía la misma `Content-Security-Policy` que la nube oficial. Toma el origen de la API de `PUBLIC_API_URL`; si tu storefront carga imágenes o llama a otros orígenes, agregalos al servicio `web` en `CSP_EXTRA_ORIGINS` (separados por espacios, cada uno con su esquema).
 
 ## 3. Levantar los servicios
 
