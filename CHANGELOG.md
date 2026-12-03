@@ -40,9 +40,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `js/canonical-host.js` redirects any non-canonical origin to the canonical origin while its switch is on; the Static Web Apps default host is gone and the switch ships off.
 - `scripts/deploy/post-deploy-smoke.sh` keeps the provider-neutral checks (`auth-read`, `anon-api`, `ready-mp`, `oauth-callback`, `webhook-reject`, `hsts`) without the Azure DevOps markers, and `SMOKE_SWA_FQDN` became `SMOKE_SITE_FQDN`.
 - The AppHost runs local development on the plain Aspire PostgreSQL resource with the same data volume, pgAdmin and database names.
+- The API and `db-scripts` authenticate to PostgreSQL with passwords only (`Aspire.Npgsql.EntityFrameworkCore.PostgreSQL` and `EnrichNpgsqlDbContext`), keeping the retry strategy, `PosDbContext` health check and Npgsql telemetry without Microsoft Entra ID database authentication.
+- Data Protection persists keys solely via `DataProtection:FileSystemPath` (keeping the startup guard outside Development and Testing), and outbound transactional email supports `Off`, `Smtp` (plus `Log` in Development and Testing).
 
 ### Removed
 
+- Azure Communication Services email transport (`AcsEmailSender`, `AzureAcsEmailTransport`, `IAcsEmailTransport`, `Email:Provider=Acs`, `Azure.Communication.Email`, `infra/email/`, `scripts/ci/bicep-build-email.sh`, and runbooks `acs-email-setup.md` and `acs-email-deploy-pack.md`).
+- Data Protection in Azure Blob Storage and Azure Key Vault (`Azure.Extensions.AspNetCore.DataProtection.Blobs`, `Azure.Extensions.AspNetCore.DataProtection.Keys`, `Azure.Identity`, `DataProtection:AzureBlobStorage`, `DataProtection:AzureKeyVault`).
+- Microsoft Entra ID PostgreSQL authentication (`Aspire.Azure.Npgsql.EntityFrameworkCore.PostgreSQL`) and the AppHost parameters `azure-client-id`, `email-acs-endpoint`, `dataprotection-blob-uri` and `dataprotection-keyvault-key-id`.
 - `azure-pipelines.yml`, the Azure DevOps self-hosted agent (`scripts/ci-agent/`) and the helpers only the pipeline ran (`scripts/ci/run-host-network.sh`, `host-network-sibling.Dockerfile`, `e2e-infra-monitor.sh`, `reuse-pr-result.sh`).
 - The Azure Container Apps publishing model of the AppHost (the prebuilt image contract, the custom domain, the zero-percent rollout, the user-assigned identities and role assignments, the Entra administrator, `PublishAsExisting`, `AddAzureContainerAppEnvironment`) with the packages `Aspire.Hosting.Azure.PostgreSQL` and `Aspire.Hosting.Azure.AppContainers` and the publish-mode E2E tests.
 - Azure Static Web Apps: `staticwebapp.config.json`, the emulator step of CI and the SWA default host of the canonical redirect.

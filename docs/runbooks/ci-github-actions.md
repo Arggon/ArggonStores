@@ -11,7 +11,7 @@ The repository's continuous integration runs entirely on GitHub-hosted runners (
 | Job | What it runs | Typical duration |
 |---|---|---|
 | `build-and-test` | Tailwind bundle freshness, no-comments policy (pull requests), `dotnet build`, `dotnet format --verify-no-changes`, API + Web tests with coverage, coverage gate | 10–15 min |
-| `merge-harnesses` | `scripts/ci/run-merge-harnesses.sh`: the shell and Python test battery for the deploy scripts, CI scripts and SQL kits, including the Bicep build and lint of `infra/email/acs-email.bicep` | 3–6 min |
+| `merge-harnesses` | `scripts/ci/run-merge-harnesses.sh`: the shell and Python test battery for the deploy scripts, CI scripts and SQL kits | 3–6 min |
 | `e2e` | `tests/ArggonStores.E2E.Tests`: the Aspire AppHost with a PostgreSQL container, Playwright (Chromium) against the real app | 10–25 min |
 | `stack` | Builds the four images and drives the real Compose stack on the runner over a local sshd: install, stage, smokes, cutover, rollback under the request poller, backup, restore verification and doctor | 20–40 min |
 

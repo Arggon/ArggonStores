@@ -49,7 +49,7 @@ O para compilar localmente desde el código fuente:
 docker compose up -d --build
 ```
 
-Las migraciones de base de datos se aplican automáticamente (`Database__AutoMigrate=true`) y las claves de cifrado de credenciales (Mercado Pago y clave de federación) se persisten en el volumen `dataprotection_keys` sin requerir Azure ni Key Vault.
+Las migraciones de base de datos se aplican automáticamente (`Database__AutoMigrate=true`) y las claves de cifrado de credenciales (Mercado Pago y clave de federación) se persisten en el volumen `dataprotection_keys`.
 
 ## 4. Verificar el registro en la nube oficial
 

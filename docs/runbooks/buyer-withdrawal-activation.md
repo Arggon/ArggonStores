@@ -24,7 +24,7 @@
       `Address` complete for active stores (the escalation block falls back to the store name when
       empty — never invent data).
 - [ ] **Merchant notification**: today the request appears in the in-app inbox; the email notice is
-      pending ACS (#1005). Decide: activate with in-app-only and a banner, or wait for ACS.
+      pending transactional SMTP email (#1005). Decide: activate with in-app-only and a banner, or wait for SMTP email.
 - [ ] **Support staffing**: someone monitors the inbox and answers within the 72 h operational window
       during business hours (9–18 ART, per `/contact`).
 - [ ] **Exemptions**: perishable/personalized products documented for merchants (help center copy is
@@ -34,8 +34,8 @@
 
 ## How to activate
 
-1. Set the API configuration `Storefront__WithdrawalRequestsEnabled=true` (variable group
-   `arggonstores-prod` / AppHost parameter). The API exposes it via `/api/config/features`, and the
+1. Set the API configuration `Storefront__WithdrawalRequestsEnabled=true` in `/opt/arggonstores/env/app.env`
+   on the host (or via the Compose deployment workflow). The API exposes it via `/api/config/features`, and the
    WASM boot layers `Features:WithdrawalRequests:Enabled`, which reveals the footer button, the
    order-detail link and the merchant page.
 2. Deploy through the normal release path (master → production pipeline). **This feature is part of

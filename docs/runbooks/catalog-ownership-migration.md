@@ -15,10 +15,10 @@ The migration runs in one transaction and holds `ACCESS EXCLUSIVE` on `Products`
 
 ### Running `dotnet ef` with the timeout
 
-`dotnet ef` needs the connection in `ConnectionStrings__DefaultConnection` (the same setting the API reads). Passing `--connection` alone is not enough (QA on #799). Placeholders only; take the password from Key Vault and never paste it into notes or chat:
+`dotnet ef` needs the connection in `ConnectionStrings__DefaultConnection` (the same setting the API reads). Passing `--connection` alone is not enough (QA on #799). Placeholders only; read the password from the host secrets file (`/opt/arggonstores/env/stack.env`) and never paste it into notes or chat:
 
 ```bash
-export ConnectionStrings__DefaultConnection='Host=<db-host>;Database=<db>;Username=<user>;Password=<from Key Vault>;SSL Mode=Require;Command Timeout=0;Options=-c lock_timeout=5s'
+export ConnectionStrings__DefaultConnection='Host=<db-host>;Database=<db>;Username=<user>;Password=<from host secrets>;SSL Mode=Require;Command Timeout=0;Options=-c lock_timeout=5s'
 dotnet ef database update \
   --project src/api/ArggonStores.Infrastructure \
   --startup-project src/api/ArggonStores.Api \

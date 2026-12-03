@@ -26,11 +26,11 @@ The job does two things:
 The job uses `ConnectionStrings__DefaultConnection`, the same setting as the API. Set it explicitly in the shell you run from and check the host before doing anything:
 
 ```bash
-export ConnectionStrings__DefaultConnection='Host=<prod-host>;Database=<db>;Username=<user>;Password=<from Key Vault>;SSL Mode=Require;Command Timeout=0;Options=-c lock_timeout=5s'
+export ConnectionStrings__DefaultConnection='Host=<prod-host>;Database=<db>;Username=<user>;Password=<from host secrets>;SSL Mode=Require;Command Timeout=0;Options=-c lock_timeout=5s'
 psql "host=<prod-host> dbname=<db> user=<user> sslmode=require" -v ON_ERROR_STOP=1 -c 'select current_database(), inet_server_addr(), now();'
 ```
 
-Never paste the password on the command line in shared terminals. Read it from Key Vault into the variable.
+Never paste the password on the command line in shared terminals. Read it from the host secrets file (`/opt/arggonstores/env/stack.env`) into the variable.
 
 ## 1. Backup, and verify it finished (C3)
 
@@ -42,7 +42,7 @@ pg_restore --list "$DUMP" | grep -c 'TABLE DATA'       # non-zero
 pg_restore --list "$DUMP" | grep '"PaymentTransactions"'
 ```
 
-If you use Azure Flexible Server backups instead, record the restore point time and confirm the latest automated backup is listed as completed in the portal.
+On the production Compose stack, you can also run `stack.sh backup` and `stack.sh restore-verify` before proceeding (`docs/runbooks/deploy-stack.md`).
 
 ## 2. Apply the migrations as a separate step (Data B1, #734, #786)
 
