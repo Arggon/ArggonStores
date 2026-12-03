@@ -314,6 +314,24 @@ if [ "$?" = 0 ]; then
 else ko "restore latest: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
 grep -q "restore db-test.age" "$T/stack/state/history.log" && ok "a restore from the backups is written to the history" || ko "the restore of the latest dump is not in the history"
 [ "$(grep -c '^.* restore db-1\.' "$T/stack/state/history.log")" = 2 ] && ok "restore is written to the history" || ko "restore was not written to the history"
+printf '1; 1259 16564 TABLE public Stores owner\n; 2; 1259 16570 TABLE public Users owner\n3; 0 0 ACL public TABLE Stores owner\n' > "$T/db-1.list"
+reset_log
+refuses "restore refuses a relative list" "the list must be an absolute path" stack restore --list db-1.list "$T/db-1.dump"
+refuses "restore refuses a list that is not there" "$T/missing.list does not exist" stack restore --list "$T/missing.list" "$T/db-1.dump"
+printf '; 1; 1259 16564 TABLE public Stores owner\n' > "$T/none.list"
+refuses "restore refuses a list that names no entry" "names no entry of the dump" stack restore --list "$T/none.list" "$T/db-1.dump"
+refuses "restore refuses a list named like the dump" "must not have the same name" stack restore --list "$T/other/db-1.dump" "$T/db-1.dump"
+lacks "restore-file" "a refused list runs nothing"
+reset_log
+stack restore --clean --list "$T/db-1.list" "$T/db-1.dump" > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "restore runs with a list"; else ko "restore with a list: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+has "-v $T/db-1.dump:/restore/db-1.dump:ro -v $T/db-1.list:/restore/db-1.list:ro backup restore-file /restore/db-1.dump /restore/db-1.list" "restore mounts the list read-only and hands it to the restore"
+grep -q "restore db-1.dump with a list of 2 entries" "$T/stack/state/history.log" && ok "a restore with a list is written to the history with its size" || ko "the restore with a list is not in the history"
+reset_log
+stack restore --list "$T/db-1.list" latest > "$out" 2>&1
+if [ "$?" = 0 ]; then has "-v arggonstores_backups:/restore:ro -v $T/db-1.list:/restore/db-1.list:ro backup restore-file /restore/db-test.age /restore/db-1.list" "a list goes with the latest dump as well"; else ko "restore latest with a list: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+refuses "a list needs its path" "usage: stack.sh" stack restore --list
+refuses "a list comes once" "usage: stack.sh" stack restore --list "$T/db-1.list" --list "$T/db-1.list" "$T/db-1.dump"
 
 echo "== stack.sh stop and start"
 all_healthy

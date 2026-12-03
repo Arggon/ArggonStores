@@ -23,7 +23,7 @@ usage() {
 usage: stack.sh init | seed | doctor | plan | backup | restore-verify | retire | cutover | rollback [blue|green]
                      | sql <file.sql>
                      | pending --dbscripts <name@sha256:...>
-                     | restore [--clean] [--no-privileges] <latest | db-*.age | /path/db-*.age | /path/file.dump>
+                     | restore [--clean] [--no-privileges] [--list /path/file.list] <latest | db-*.age | /path/db-*.age | /path/file.dump>
                      | stop | start
                      | discard
                      | stage --api <name@sha256:...> --web <name@sha256:...> [--dbscripts <name@sha256:...>]
@@ -500,16 +500,24 @@ start() {
 }
 
 restore() {
-  local file="" name="" args=() colour mount=()
+  local file="" list="" name="" listname="" entries="" args=() colour mount=()
   usage_or_die "$@"
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --clean | --no-privileges) args+=(-e "RESTORE_$(printf '%s' "${1#--}" | tr '[:lower:]-' '[:upper:]_')=1"); shift ;;
+      --list) [ -z "$list" ] && [ "$#" -gt 1 ] || usage; list="$2"; shift 2 ;;
       -*) usage ;;
       *) [ -z "$file" ] || usage; file="$1"; shift ;;
     esac
   done
-  [ -n "$file" ] || die "restore needs the dump to restore: restore [--clean] [--no-privileges] <latest | db-*.age | /path/db-*.age | /path/file.dump>"
+  [ -n "$file" ] || die "restore needs the dump to restore: restore [--clean] [--no-privileges] [--list /path/file.list] <latest | db-*.age | /path/db-*.age | /path/file.dump>"
+  if [ -n "$list" ]; then
+    case "$list" in /*) ;; *) die "the list must be an absolute path: $list" ;; esac
+    [ "$(basename "$list")" != "$(basename "$file")" ] || die "the list and the dump must not have the same name"
+    [ -f "$list" ] || die "$list does not exist"
+    entries="$(grep -c '^[0-9]' "$list" || true)"
+    [ "$entries" -gt 0 ] || die "$list names no entry of the dump: a line starts with the number of an entry, and a line that starts with a semicolon is a comment"
+  fi
   case "$file" in
     /*.age | /*.dump)
       [ -f "$file" ] || die "$file does not exist"
@@ -528,9 +536,16 @@ restore() {
     [ -n "$file" ] || die "no dump was found in the backups of the stack; run backup first"
   fi
   name="$(basename "$file")"
-  c --profile ops run --rm --no-deps "${args[@]}" "${mount[@]}" backup restore-file "/restore/$name"
-  history "restore $name"
-  say "restored $name; run doctor, then stage a release"
+  if [ -n "$list" ]; then
+    listname="$(basename "$list")"
+    c --profile ops run --rm --no-deps "${args[@]}" "${mount[@]}" -v "$list:/restore/$listname:ro" backup restore-file "/restore/$name" "/restore/$listname"
+    history "restore $name with a list of $entries entries"
+    say "restored $name with a list of $entries entries; run doctor, then stage a release"
+  else
+    c --profile ops run --rm --no-deps "${args[@]}" "${mount[@]}" backup restore-file "/restore/$name"
+    history "restore $name"
+    say "restored $name; run doctor, then stage a release"
+  fi
 }
 
 cmd="${1:-}"

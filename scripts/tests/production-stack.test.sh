@@ -206,6 +206,10 @@ check("a restore never takes the owners of the dump", "--no-owner --role" in scr
 check("a restore keeps the privileges and the live objects unless asked",
       '"${RESTORE_NO_PRIVILEGES:-0}" = "1" ] && options+=(--no-privileges)' in script
       and '"${RESTORE_CLEAN:-0}" = "1" ] && options+=(--clean --if-exists)' in script)
+check("a restore is one transaction, so a failure leaves the database as it was",
+      '--role "${RESTORE_OWNER_ROLE:?}" --single-transaction' in script)
+check("a restore can take the list of the entries to put back",
+      '[ -n "$list" ] && options+=(--use-list="$list")' in script and 'restore_file "${2:-}" "${3:-}"' in script)
 check("verify restores into a scratch database", 'createdb "$scratch"' in script and 'dropdb --if-exists "$scratch"' in script)
 dockerfile = read("backup.Dockerfile")
 check("the backup image is the postgres major with age and rclone", "FROM postgres:16-bookworm" in dockerfile and "age rclone" in dockerfile)

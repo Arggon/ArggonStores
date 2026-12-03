@@ -54,6 +54,8 @@ ssh_stack() {
   ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$DEPLOY_KNOWN_HOSTS_FILE" -i "$DEPLOY_SSH_KEY_FILE" -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_USER@$DEPLOY_HOST" "$@"
 }
 noise='/^ Container\|^ Volume\|^ Network\|^ Image /d'
+compose_cmd="cd '$STACK_DIR/current/compose' && docker compose -p '$PROJECT' --profile blue --profile green --profile ops --env-file '$STACK_DIR/env/stack.env'"
+sql_count() { printf '%s\n' "$1" | ssh_stack "$compose_cmd exec -T postgres sh -c 'psql -X -U postgres -d \"\$POSTGRES_DB\" -At -f -'" 2>/dev/null | tr -d '\r'; }
 remote() { bash "$repo/scripts/deploy/release.sh" remote "$@" 2>&1 | sed "$noise" | tr -d '\r'; }
 release() { bash "$repo/scripts/deploy/release.sh" "$@" 2>&1 | sed "$noise" | tr -d '\r'; }
 host_state() { ssh_stack "cd '$STACK_DIR/current/compose' && docker compose -p '$PROJECT' --profile blue --profile green --profile ops --env-file '$STACK_DIR/env/stack.env' ps -a --format '{{.Service}} {{.State}}'" 2>/dev/null | sort | tr '\n' ';'; }
@@ -256,6 +258,8 @@ check $? "backup"
 grep -q "^backup: wrote /backups/db-" "$work/backup.log" && ok "a dump was written" || ko "no dump"
 remote restore-verify > "$work/verify.log"
 check $? "restore-verify: $(grep -o 'restore-verify: OK.*' "$work/verify.log" | cut -c1-80)"
+comments="$(sql_count "SELECT count(*) FROM pg_description d JOIN pg_class c ON c.oid = d.objoid WHERE c.relnamespace = 'public'::regnamespace")"
+[ "$comments" -gt 0 ] && ok "the schema carries $comments comments, which a list can leave out of a restore" || ko "the schema carries no comments"
 code="$(ssh_stack "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/")"
 [ "$code" = 308 ] && ok "plain HTTP only redirects to HTTPS" || ko "plain HTTP answered $code, want 308"
 docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' | grep "$PROJECT-" | sed 's/^/stack-exercise: memory /'
@@ -281,6 +285,41 @@ check $? "smokes on the live hosts after the restore"
 remote doctor > "$work/doctor2.log"
 rc=$?
 [ "$rc" = 0 ] && [ -z "$(grep '^FAIL' "$work/doctor2.log")" ] && ok "doctor finds no blocking problem after the restore" || ko "doctor after the restore: $(grep '^FAIL' "$work/doctor2.log" | tr '\n' ' ' | cut -c1-200)"
+
+step "a list chooses what a restore puts back, and a restore that fails changes nothing"
+ssh_stack "$compose_cmd exec -T postgres sh -c 'pg_dump -U arggonstores_owner -d \"\$POSTGRES_DB\" --format=custom'" > "$work/plain.dump" 2> "$work/plain.err"
+rc=$?
+if [ "$rc" = 0 ] && [ -s "$work/plain.dump" ]; then ok "a plain dump of the database was written on the host"; else ko "the plain dump failed: $(tail -n 2 "$work/plain.err" | tr '\n' ' ' | cut -c1-200)"; fi
+ssh_stack "docker run --rm -v '$work/plain.dump:/d.dump:ro' --entrypoint pg_restore '$BACKUP' --list /d.dump" > "$work/plain.list" 2> "$work/list.err"
+check $? "the backup image lists the entries of the dump"
+total="$(grep -c '^[0-9]' "$work/plain.list")"
+notes="$(grep -c ' COMMENT ' "$work/plain.list" || true)"
+tables="$(grep -c ' TABLE public ' "$work/plain.list" || true)"
+if [ "$total" -gt 0 ] && [ "$tables" -gt 0 ] && [ "$notes" -gt 0 ]; then ok "the dump has $total entries, among them $tables tables and $notes comments"; else ko "the list has $total entries, $tables tables and $notes comments"; fi
+tr -d '\r' < "$work/plain.list" | grep -v ' COMMENT ' > "$work/no-comments.list"
+tr -d '\r' < "$work/plain.list" | grep -v ' TABLE public Stores ' > "$work/no-stores.list"
+stores="$(sql_count 'SELECT count(*) FROM "Stores"')"
+triggers="$(sql_count 'SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal')"
+remote stop > "$work/stop2.log"
+check $? "stack.sh stop"
+remote restore --clean --list "$work/no-stores.list" "$work/plain.dump" > "$work/restore-broken.log"
+refused $? "$work/restore-broken.log" "is duplicated" "a restore whose list keeps the table Stores, and with it its rows, fails when its primary key comes back"
+if [ "$(sql_count 'SELECT count(*) FROM "Stores"')" = "$stores" ] && [ "$(sql_count 'SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal')" = "$triggers" ]; then ok "the failed restore left the database as it was"; else ko "the failed restore changed the database: stores=$(sql_count 'SELECT count(*) FROM "Stores"') triggers=$(sql_count 'SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal')"; fi
+: > "$work/empty.list"
+remote restore --list "$work/empty.list" "$work/plain.dump" > "$work/restore-empty.log"
+refused $? "$work/restore-empty.log" "names no entry" "restore refuses a list that names no entry"
+remote restore --clean --list "$work/no-comments.list" "$work/plain.dump" > "$work/restore-list.log"
+check $? "stack.sh restore --clean with a list"
+grep -qF "restored plain.dump with a list of $((total - notes)) entries" "$work/restore-list.log" && ok "the restore says how many entries its list names" || ko "the restore said: $(tail -n 1 "$work/restore-list.log" | cut -c1-140)"
+if [ "$(sql_count "SELECT count(*) FROM pg_description d JOIN pg_class c ON c.oid = d.objoid WHERE c.relnamespace = 'public'::regnamespace")" = 0 ]; then ok "the comments were left out"; else ko "the comments came back with a list that leaves them out"; fi
+[ "$(sql_count 'SELECT count(*) FROM "Stores"')" = "$stores" ] && ok "the data came back with the list" || ko "the stores did not come back"
+remote restore --clean "$work/plain.dump" > "$work/restore-plain.log"
+check $? "stack.sh restore --clean without a list"
+[ "$(sql_count "SELECT count(*) FROM pg_description d JOIN pg_class c ON c.oid = d.objoid WHERE c.relnamespace = 'public'::regnamespace")" = "$comments" ] && ok "without the list the comments come back" || ko "the comments did not come back"
+remote start > "$work/start2.log"
+check $? "stack.sh start"
+release smoke live > "$work/smoke6.log"
+check $? "smokes on the live hosts after the restores"
 
 step "teardown"
 ssh_stack "cd '$STACK_DIR/current/compose' && docker compose -p '$PROJECT' --profile blue --profile green --profile ops --env-file '$STACK_DIR/env/stack.env' down -v --remove-orphans" > "$work/down.log" 2>&1
