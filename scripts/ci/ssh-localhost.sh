@@ -13,7 +13,24 @@ chmod 700 "$dir"
 [ -f "$dir/deploy_key" ] || ssh-keygen -q -t ed25519 -N '' -f "$dir/deploy_key"
 cp "$dir/deploy_key.pub" "$dir/authorized_keys"
 chmod 600 "$dir/authorized_keys"
-"$sshd" -D -p "$port" -h "$dir/host_ed25519" -o "AuthorizedKeysFile=$dir/authorized_keys" -o PidFile="$dir/sshd.pid" > "$dir/sshd.log" 2>&1 < /dev/null &
+cat > "$dir/sshd_config" <<CONF
+Port $port
+ListenAddress 127.0.0.1
+HostKey $dir/host_ed25519
+AuthorizedKeysFile $dir/authorized_keys
+PidFile $dir/sshd.pid
+StrictModes no
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+AllowTcpForwarding no
+AllowAgentForwarding no
+X11Forwarding no
+UsePAM no
+CONF
+if [ ! -d /run/sshd ] && [ "$(id -u)" != 0 ] && command -v sudo > /dev/null; then sudo mkdir -p /run/sshd; fi
+"$sshd" -D -f "$dir/sshd_config" > "$dir/sshd.log" 2>&1 < /dev/null &
 for _ in $(seq 1 40); do
   ssh-keyscan -p "$port" -t ed25519 127.0.0.1 2>/dev/null > "$dir/known_hosts" || true
   [ -s "$dir/known_hosts" ] && break
