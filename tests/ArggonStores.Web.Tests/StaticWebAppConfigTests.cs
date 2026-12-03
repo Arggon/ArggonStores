@@ -13,8 +13,8 @@ public class StaticWebAppConfigTests
         }
 
         Assert.NotNull(dir);
-        var path = Path.Combine(dir!.FullName, "src", "blazor", "ArggonStores.Web", "wwwroot", "staticwebapp.config.json");
-        Assert.True(File.Exists(path), $"staticwebapp.config.json not found at {path}");
+        var path = Path.Combine(dir!.FullName, "tests", "ArggonStores.Web.Tests", "Fixtures", "web-served-headers.json");
+        Assert.True(File.Exists(path), $"web-served-headers.json not found at {path}");
 
         using var doc = JsonDocument.Parse(File.ReadAllText(path));
         return doc.RootElement.Clone();
@@ -26,10 +26,10 @@ public class StaticWebAppConfigTests
         var config = LoadConfig();
         Assert.True(
             config.TryGetProperty("globalHeaders", out var globalHeaders),
-            "globalHeaders are missing from staticwebapp.config.json");
+            "globalHeaders are missing from web-served-headers.json");
         Assert.True(
             globalHeaders.TryGetProperty("Content-Security-Policy", out var csp),
-            "globalHeaders.Content-Security-Policy is missing from staticwebapp.config.json");
+            "globalHeaders.Content-Security-Policy is missing from web-served-headers.json");
 
         var value = csp.GetString();
         Assert.False(string.IsNullOrWhiteSpace(value), "Content-Security-Policy must not be empty");
@@ -56,7 +56,6 @@ public class StaticWebAppConfigTests
             .Single(d => d.StartsWith("img-src", StringComparison.Ordinal));
 
         Assert.Contains("https://api.arggonstores.com", imgSrc);
-        Assert.Contains("https://*.azurecontainerapps.io", imgSrc);
         Assert.Contains("data:", imgSrc);
         Assert.DoesNotContain("https:", imgSrc.Replace("https://", string.Empty, StringComparison.Ordinal));
     }
@@ -107,13 +106,13 @@ public class StaticWebAppConfigTests
     }
 
     [Fact]
-    public void GlobalHeaders_DoNotDeclareHsts_EdgeEnforcesIt()
+    public void GlobalHeaders_DoNotDeclareHsts_NginxSendsIt()
     {
         var config = LoadConfig();
         Assert.True(config.TryGetProperty("globalHeaders", out var globalHeaders));
         Assert.False(
             globalHeaders.TryGetProperty("Strict-Transport-Security", out _),
-            "Do not set Strict-Transport-Security in staticwebapp.config.json; the SWA edge already sends it.");
+            "Do not declare Strict-Transport-Security in the served headers fixture; the web image's nginx template already sends it.");
     }
 
     [Fact]

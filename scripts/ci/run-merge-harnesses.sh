@@ -36,6 +36,7 @@ else
     "./scripts/tests/classify-changes.test.sh"
     "./scripts/tests/playwright-chromium-ready.test.sh"
     "./scripts/tests/ci-local-workflow.test.sh"
+    "./scripts/tests/canonical-host.test.sh"
     "./scripts/tests/release-images-workflow.test.sh"
     "./scripts/tests/production-stack.test.sh"
     "./scripts/tests/stack-scripts.test.sh"

@@ -5,8 +5,6 @@ namespace ArggonStores.Web.Tests;
 
 public class NginxTemplateParityTests
 {
-    private const string TransitionalWildcard = "https://*.azurecontainerapps.io";
-
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -23,7 +21,17 @@ public class NginxTemplateParityTests
 
     private static JsonElement LoadStaticWebAppConfig()
     {
-        using var doc = JsonDocument.Parse(File.ReadAllText(WebPath("wwwroot", "staticwebapp.config.json")));
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ArggonStores.slnx")))
+        {
+            dir = dir.Parent;
+        }
+
+        Assert.NotNull(dir);
+        var path = Path.Combine(dir!.FullName, "tests", "ArggonStores.Web.Tests", "Fixtures", "web-served-headers.json");
+        Assert.True(File.Exists(path), $"web-served-headers.json not found at {path}");
+
+        using var doc = JsonDocument.Parse(File.ReadAllText(path));
         return doc.RootElement.Clone();
     }
 
@@ -56,8 +64,7 @@ public class NginxTemplateParityTests
     public void SecuritySnippet_RendersTheProductionContentSecurityPolicy()
     {
         var config = LoadStaticWebAppConfig();
-        var expected = config.GetProperty("globalHeaders").GetProperty("Content-Security-Policy").GetString()!
-            .Replace($" {TransitionalWildcard}", string.Empty, StringComparison.Ordinal);
+        var expected = config.GetProperty("globalHeaders").GetProperty("Content-Security-Policy").GetString();
 
         var rendered = RenderedCsp(RenderSecuritySnippet("https://api.arggonstores.com", extraOrigins: ""));
 
