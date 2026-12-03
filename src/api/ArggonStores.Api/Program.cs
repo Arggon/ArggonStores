@@ -681,7 +681,7 @@ if (ArcaReceptorRegistration.IsEnabledButUnconfigured(builder.Configuration))
 {
     app.Logger.LogWarning(
         "Billing:Receptor:Arca:Enabled=true but the CUIT/certificate are not configured; " +
-        "keeping ConfigSeedReceptorConditionSource (fail-closed). Wire the Key Vault references first.");
+        "keeping ConfigSeedReceptorConditionSource (fail-closed). Configure the CUIT and certificate settings first.");
 }
 
 if (EmailDeliveryConfigWarning.Find(builder.Configuration) is { } emailDeliveryGap)
