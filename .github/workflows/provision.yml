@@ -1,0 +1,137 @@
+name: Provision the production host
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: Host name of the fresh Ubuntu or Debian host. Its ssh must accept PROVISION_SSH_KEY for provision_user.
+        type: string
+        required: true
+      provision_user:
+        description: User that prepares the host. root, or a user with passwordless sudo.
+        type: string
+        default: root
+      ssh_port:
+        description: Port of the ssh server of the host
+        type: string
+        default: "22"
+      tls:
+        description: acme obtains the certificates from Let's Encrypt; internal issues them on the host itself and is only for rehearsals behind another TLS terminator
+        type: choice
+        options:
+          - acme
+          - internal
+        default: acme
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-host
+  cancel-in-progress: false
+
+env:
+  CI: "true"
+  PROVISION_HOST: ${{ inputs.host }}
+  PROVISION_SSH_USER: ${{ inputs.provision_user }}
+  PROVISION_SSH_PORT: ${{ inputs.ssh_port }}
+  STACK_TLS: ${{ inputs.tls }}
+  ACME_EMAIL: ${{ vars.ACME_EMAIL }}
+  PROVISION_SSH_KEY: ${{ secrets.PROVISION_SSH_KEY }}
+  PROVISION_KNOWN_HOSTS: ${{ secrets.PROVISION_KNOWN_HOSTS }}
+  DEPLOY_SSH_USER: ${{ vars.DEPLOY_SSH_USER }}
+  DEPLOY_SSH_PORT: ${{ vars.DEPLOY_SSH_PORT }}
+  DEPLOY_SSH_PUBLIC_KEY: ${{ vars.DEPLOY_SSH_PUBLIC_KEY }}
+  DEPLOY_STACK_DIR: ${{ vars.DEPLOY_STACK_DIR }}
+  PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
+  PUBLIC_API_ORIGIN: ${{ vars.PUBLIC_API_ORIGIN }}
+  STAGED_ORIGIN: ${{ vars.STAGED_ORIGIN }}
+  STAGED_API_ORIGIN: ${{ vars.STAGED_API_ORIGIN }}
+  DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+  DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+  DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+
+jobs:
+  provision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - name: Refuse a run this workflow cannot do
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = "refs/heads/master" ] || { echo "This workflow only runs on master (got $GITHUB_REF)"; exit 1; }
+          [ -n "$DEPLOY_SSH_USER" ] || { echo "DEPLOY_SSH_USER is not set on the production environment"; exit 1; }
+          [ -n "$DEPLOY_SSH_PUBLIC_KEY" ] || { echo "DEPLOY_SSH_PUBLIC_KEY is not set on the production environment; the deploy user needs a key to deploy"; exit 1; }
+          [ -n "$DEPLOY_HOST" ] || { echo "DEPLOY_HOST is not set on the production environment"; exit 1; }
+          printf '%s' "$PROVISION_HOST" | grep -Eq '^[A-Za-z0-9.-]+$' || { echo "host is not a host name"; exit 1; }
+          printf '%s' "$PROVISION_SSH_USER" | grep -Eq '^[a-z_][a-z0-9_-]*$' || { echo "provision_user is not a user name"; exit 1; }
+          printf '%s' "$PROVISION_SSH_PORT" | grep -Eq '^[0-9]+$' || { echo "ssh_port is not a port"; exit 1; }
+
+      - name: Check out the tooling
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Write the keys and the known hosts
+        run: |
+          set -euo pipefail
+          umask 077
+          for key in PROVISION_SSH_KEY PROVISION_KNOWN_HOSTS DEPLOY_SSH_KEY DEPLOY_KNOWN_HOSTS; do
+            [ -n "${!key}" ] || { echo "$key is not set on the production environment"; exit 1; }
+            printf '%s\n' "${!key}" > "$RUNNER_TEMP/$key"
+          done
+          {
+            echo "PROVISION_SSH_KEY_FILE=$RUNNER_TEMP/PROVISION_SSH_KEY"
+            echo "PROVISION_KNOWN_HOSTS_FILE=$RUNNER_TEMP/PROVISION_KNOWN_HOSTS"
+            echo "DEPLOY_SSH_KEY_FILE=$RUNNER_TEMP/DEPLOY_SSH_KEY"
+            echo "DEPLOY_KNOWN_HOSTS_FILE=$RUNNER_TEMP/DEPLOY_KNOWN_HOSTS"
+          } >> "$GITHUB_ENV"
+
+      - name: Ship the tooling to the host
+        run: |
+          set -euo pipefail
+          tar -cf - scripts/deploy/provision-host.sh scripts/deploy/stack.sh compose/production \
+            | ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+                -o "UserKnownHostsFile=$PROVISION_KNOWN_HOSTS_FILE" -i "$PROVISION_SSH_KEY_FILE" -p "$PROVISION_SSH_PORT" \
+                "$PROVISION_SSH_USER@$PROVISION_HOST" 'if [ "$(id -u)" = 0 ]; then set --; else set -- sudo -n; fi; d=/opt/arggonstores-provision; "$@" mkdir -p "$d"; "$@" tar -C "$d" -xf -'
+
+      - name: Prepare the host
+        run: |
+          set -euo pipefail
+          forwarded=("STACK_DIR=${DEPLOY_STACK_DIR:-/opt/arggonstores}" "SSH_USER=$DEPLOY_SSH_USER" "STACK_TLS=$STACK_TLS" "DEPLOY_SSH_PUBLIC_KEY=$DEPLOY_SSH_PUBLIC_KEY" RELEASE=/opt/arggonstores-provision)
+          if [ -n "${ACME_EMAIL:-}" ]; then forwarded+=("ACME_EMAIL=$ACME_EMAIL"); fi
+          forwarded_args=""
+          for item in "${forwarded[@]}"; do forwarded_args="$forwarded_args $(printf '%q' "$item")"; done
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+              -o "UserKnownHostsFile=$PROVISION_KNOWN_HOSTS_FILE" -i "$PROVISION_SSH_KEY_FILE" -p "$PROVISION_SSH_PORT" \
+              "$PROVISION_SSH_USER@$PROVISION_HOST" \
+              "if [ \"\$(id -u)\" = 0 ]; then exec env$forwarded_args bash /opt/arggonstores-provision/scripts/deploy/provision-host.sh; else exec sudo -n env$forwarded_args bash /opt/arggonstores-provision/scripts/deploy/provision-host.sh; fi"
+
+      - name: Check the host as the deploy user
+        run: |
+          set -euo pipefail
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+              -o "UserKnownHostsFile=$DEPLOY_KNOWN_HOSTS_FILE" -i "$DEPLOY_SSH_KEY_FILE" -p "${DEPLOY_SSH_PORT:-22}" \
+              "$DEPLOY_SSH_USER@$PROVISION_HOST" "docker compose version && test -f '${DEPLOY_STACK_DIR:-/opt/arggonstores}/env/stack.env' && echo 'the deploy user reaches docker and the stack directory'"
+          if ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+              -o "UserKnownHostsFile=$DEPLOY_KNOWN_HOSTS_FILE" -i "$DEPLOY_SSH_KEY_FILE" -p "${DEPLOY_SSH_PORT:-22}" \
+              "$DEPLOY_SSH_USER@$PROVISION_HOST" "test -e '${DEPLOY_STACK_DIR:-/opt/arggonstores}/current/stack.sh'"; then
+            DEPLOY_HOST="$PROVISION_HOST" bash scripts/deploy/release.sh remote doctor
+          else
+            echo "no release is installed yet; the first run of deploy.yml installs one"
+          fi
+
+      - name: Summary
+        if: always()
+        run: |
+          set -uo pipefail
+          {
+            echo "## Host after the run"
+            echo
+            echo '```'
+            DEPLOY_HOST="${PROVISION_HOST:-$DEPLOY_HOST}" bash scripts/deploy/release.sh remote plan 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
