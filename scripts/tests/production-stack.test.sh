@@ -26,13 +26,14 @@ JWT_SECRET=harness-only-value-with-more-than-32-characters docker compose -p bas
   config --format json > "$tmp/base.json" 2> "$tmp/base.err" \
   || { echo "FAIL docker compose config rejects the self-hosting base: $(head -n 3 "$tmp/base.err")"; exit 1; }
 
-caddy_vars='${ACME_EMAIL} ${SITE_ADDRESS} ${API_ADDRESS} ${REL_SITE_ADDRESS} ${REL_API_ADDRESS} ${WEB_UPSTREAM} ${API_UPSTREAM} ${STAGED_WEB_UPSTREAM} ${STAGED_API_UPSTREAM}'
+caddy_vars='${CADDY_GLOBAL_OPTIONS} ${SITE_ADDRESS} ${API_ADDRESS} ${REL_SITE_ADDRESS} ${REL_API_ADDRESS} ${WEB_UPSTREAM} ${API_UPSTREAM} ${STAGED_WEB_UPSTREAM} ${STAGED_API_UPSTREAM}'
 echo "skipped" > "$tmp/caddy.status"
 if command -v envsubst >/dev/null 2>&1; then
   (
     set -a
     . <(grep -E '^(ACME_EMAIL|SITE_ADDRESS|API_ADDRESS|REL_SITE_ADDRESS|REL_API_ADDRESS|WEB_UPSTREAM|API_UPSTREAM|STAGED_WEB_UPSTREAM|STAGED_API_UPSTREAM)=' "$tmp/stack.env")
     set +a
+    export CADDY_GLOBAL_OPTIONS="email $ACME_EMAIL"
     tr -d '\r' < "$stack/Caddyfile.template" | envsubst "$caddy_vars"
   ) > "$tmp/Caddyfile"
   if [ -z "${SKIP_CADDY_VALIDATE:-}" ]; then
@@ -131,6 +132,13 @@ check("backup restores as the migrator role",
       backup["environment"].get("PGUSER") == "arggonstores_owner" and backup["environment"].get("RESTORE_OWNER_ROLE") == "arggonstores_owner")
 check("the restore flags are never part of the stack configuration",
       not {"RESTORE_CLEAN", "RESTORE_NO_PRIVILEGES"} & set(backup["environment"]))
+check("the backup container runs as root to read the keys of the API", backup.get("user") == "0:0")
+check("the backup container drops every capability", backup.get("cap_drop") == ["ALL"])
+check("the backup container keeps only the capability that reaches the files of other users", backup.get("cap_add") == ["DAC_OVERRIDE"])
+check("the backup container cannot gain privileges", backup.get("security_opt") == ["no-new-privileges:true"])
+check("the backup container runs on a read-only filesystem", backup.get("read_only") is True)
+check("the backup container only writes to the backups volume and a tmpfs",
+      [volume["target"] for volume in backup["volumes"] if not volume.get("read_only")] == ["/backups"] and [entry.partition(":")[0] for entry in backup.get("tmpfs", [])] == ["/tmp"])
 
 not_set_in_production = {
     "Billing__SubscriptionsEnabled", "CloudFederation__Enabled", "CloudFederation__Endpoint",
@@ -156,7 +164,7 @@ missing = sorted(set(base["services"]["api"]["environment"]) - production_keys -
 check("every self-hosting API setting exists in production or is listed as not set there", not missing, ", ".join(missing))
 
 composed = read("docker-compose.yml") + read("Caddyfile.template")
-referenced = set(re.findall(r"\$\{([A-Z][A-Z0-9_]*)", composed))
+referenced = set(re.findall(r"\$\{([A-Z][A-Z0-9_]*)", composed)) - {"CADDY_GLOBAL_OPTIONS"}
 listed = {line.partition("=")[0] for line in read(".env.example").splitlines() if line.strip()}
 unlisted = sorted(referenced - listed)
 check(".env.example lists every variable the stack references", not unlisted, ", ".join(unlisted))
@@ -167,6 +175,9 @@ for address in ("SITE_ADDRESS", "API_ADDRESS", "REL_SITE_ADDRESS", "REL_API_ADDR
     check(f"the edge serves ${{{address}}}", f"${{{address}}} {{" in caddy)
 check("the staged hosts point at the staged colour", "${STAGED_API_UPSTREAM}" in caddy and "${STAGED_WEB_UPSTREAM}" in caddy)
 check("the API upstream is health checked", "health_uri /health/live" in caddy)
+check("the renderer derives the edge options from STACK_TLS and ACME_EMAIL",
+      "${CADDY_GLOBAL_OPTIONS}" in caddy and "email " not in caddy and "CADDY_GLOBAL_OPTIONS=" not in read(".env.example"))
+check("the stack chooses between ACME and internal certificates", read(".env.example").count("STACK_TLS=") == 1)
 rendered = open(sys.argv[4], encoding="utf-8").read()
 check("the rendered Caddyfile has no variable left", not re.search(r"\$\{[A-Z_]+\}", rendered), rendered[:120])
 check("the edge reaches the colours inside the network", "reverse_proxy api-blue:8080" in rendered and "reverse_proxy web-blue:8080" in rendered)
@@ -198,7 +209,7 @@ check("a restore keeps the privileges and the live objects unless asked",
 check("verify restores into a scratch database", 'createdb "$scratch"' in script and 'dropdb --if-exists "$scratch"' in script)
 dockerfile = read("backup.Dockerfile")
 check("the backup image is the postgres major with age and rclone", "FROM postgres:16-bookworm" in dockerfile and "age rclone" in dockerfile)
-check("the backup image runs without root", "USER postgres" in dockerfile)
+check("the backup image leaves the user to the stack", "USER " not in dockerfile)
 
 print()
 print(f"production-stack: {passed} passed, {failed} failed")

@@ -13,6 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Production Compose stack under `compose/production/`: a Caddy edge with automatic TLS, blue and green API and Web colours, PostgreSQL 16, one-shot `migrate` and `backup` services, a shared Data Protection key ring and memory limits per service.
 - `arggonstores-backup` image: `pg_dump` backups encrypted with `age`, upload to any S3-compatible storage with `rclone`, and restore verification.
 - Harness `scripts/tests/production-stack.test.sh` checks the stack configuration, its parity with the self-hosting base, and the rendered Caddyfile with `caddy validate`.
+- `scripts/deploy/stack.sh` drives an installed stack on its host: `init`, `seed`, `plan`, `stage`, `cutover`, `rollback`, `retire`, `backup`, `restore-verify`, `doctor` and `sql`. `stage` deploys the idle colour by digest after a backup and the migrations the release expects; the edge configuration and the upstreams that record it change together, and a configuration Caddy rejects leaves the live colour untouched.
+- `scripts/deploy/release.sh` runs from the release runner: it resolves the four images by digest, checks their build provenance, ships the stack tooling and the API settings over SSH, and runs the deploy smokes on the staged and on the live hosts; `poll-start` and `poll-stop` record every failed request to the live hosts while the stack changes.
+- `scripts/deploy/provision-host.sh` prepares an Ubuntu or Debian host: Docker with the Compose plugin, bounded container logs, unattended upgrades, the stack directory, the daily backup timer and a firewall that only leaves ssh, HTTP and HTTPS open; `--plan` prints every command without running it.
+- CI job `stack` builds the four images and drives the real stack over ssh on the runner: install, stage, smokes, cutover, rollback under the request poller, backup, restore verification and doctor.
+- Harness `scripts/tests/stack-scripts.test.sh` checks `stack.sh`, `release.sh` and `provision-host.sh` against fake `docker`, `ssh`, `curl` and `gh`.
 
 ### Changed
 
@@ -23,11 +28,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The self-hosting `docker-compose.yml` started an API that refused to boot for lack of trusted proxies (`ForwardedHeaders`).
 - The Web image ignored `MARKETPLACE_ENABLED` because the committed `appsettings.Production.json` overrode the generated settings, and cached the unversioned `/_framework/` files for a year.
+- `db-scripts` passed `statement_timeout` to PostgreSQL as a bare number, which PostgreSQL reads in milliseconds, so a migration step that took longer than a second could be cancelled. It is now passed with its unit, in seconds.
 
 ### Security
 
 - The API refuses to start outside Development and Testing without a persistent Data Protection key ring.
 - The production stack connects with two PostgreSQL roles of its own: `arggonstores_owner` migrates and owns the schema, `arggonstores_app` runs the API with the `arggon_app` grants only. Neither is the superuser of the instance.
+- The backup container reads the Data Protection keys, which the API keeps readable by their owner only, so it runs with every capability dropped except the one that reaches them, on a read-only filesystem and without new privileges; the `age` identity stays `0400` and belongs to the deploy user, so nothing in the stack needs root on the host after `provision-host.sh`.
 
 ## [1.0.0] - 2026-12-01
 

@@ -41,6 +41,7 @@ else
     "./scripts/tests/ci-local-workflow.test.sh"
     "./scripts/tests/release-images-workflow.test.sh"
     "./scripts/tests/production-stack.test.sh"
+    "./scripts/tests/stack-scripts.test.sh"
     "./scripts/tests/deploy-workflow.test.sh"
     "./scripts/tests/local-ci-entrypoint.test.sh"
     "./scripts/tests/apply-migrations.test.sh"

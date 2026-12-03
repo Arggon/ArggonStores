@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+set -euo pipefail
+set +x
+
+SSH="${SSH:-ssh}"
+CURL="${CURL:-curl}"
+GH="${GH:-gh}"
+BUILDX="${BUILDX:-docker buildx}"
+JQ="${JQ:-jq}"
+SMOKE_SCRIPT="${SMOKE_SCRIPT:-}"
+DEPLOY_HOST="${DEPLOY_HOST:-}"
+DEPLOY_SSH_USER="${DEPLOY_SSH_USER:-}"
+DEPLOY_SSH_PORT="${DEPLOY_SSH_PORT:-22}"
+DEPLOY_SSH_KEY_FILE="${DEPLOY_SSH_KEY_FILE:-}"
+DEPLOY_KNOWN_HOSTS_FILE="${DEPLOY_KNOWN_HOSTS_FILE:-}"
+DEPLOY_STACK_DIR="${DEPLOY_STACK_DIR:-/opt/arggonstores}"
+self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(cd "$self/../.." && pwd)"
+[ -n "$SMOKE_SCRIPT" ] || SMOKE_SCRIPT="$self/post-deploy-smoke.sh"
+
+usage() {
+  cat >&2 <<'USAGE'
+usage: release.sh verify-images <commit> <images.env>
+               | ship <commit> | app-env < app.env | remote <stack.sh arguments...>
+               | dry-run <commit> <images.env> | smoke <staged|live>
+               | poll-start <file> | poll-stop <file>
+USAGE
+  exit 2
+}
+
+die() { echo "release: $*" >&2; exit 1; }
+say() { echo "release: $*"; }
+
+require_host() {
+  [ -n "$DEPLOY_HOST" ] && [ -n "$DEPLOY_SSH_USER" ] || die "DEPLOY_HOST and DEPLOY_SSH_USER must be set"
+  printf '%s' "$DEPLOY_HOST" | grep -Eq '^[A-Za-z0-9.-]+$' || die "DEPLOY_HOST is not a host name"
+  printf '%s' "$DEPLOY_SSH_USER" | grep -Eq '^[a-z_][a-z0-9_-]*$' || die "DEPLOY_SSH_USER is not a user name"
+  printf '%s' "$DEPLOY_STACK_DIR" | grep -Eq '^/[A-Za-z0-9._/-]+$' || die "DEPLOY_STACK_DIR must be an absolute path"
+  printf '%s' "$DEPLOY_SSH_PORT" | grep -Eq '^[0-9]+$' || die "DEPLOY_SSH_PORT is not a port"
+  [ -z "$DEPLOY_SSH_KEY_FILE" ] || [ -r "$DEPLOY_SSH_KEY_FILE" ] || die "the SSH key file is not readable"
+  [ -z "$DEPLOY_KNOWN_HOSTS_FILE" ] || [ -r "$DEPLOY_KNOWN_HOSTS_FILE" ] || die "the known hosts file is not readable"
+}
+
+ssh_cmd() {
+  local -a options=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -p "$DEPLOY_SSH_PORT")
+  [ -z "$DEPLOY_SSH_KEY_FILE" ] || options+=(-i "$DEPLOY_SSH_KEY_FILE")
+  [ -z "$DEPLOY_KNOWN_HOSTS_FILE" ] || options+=(-o "UserKnownHostsFile=$DEPLOY_KNOWN_HOSTS_FILE")
+  "$SSH" "${options[@]}" "$DEPLOY_SSH_USER@$DEPLOY_HOST" "$@"
+}
+
+require_commit() {
+  printf '%s' "$1" | grep -Eq '^[0-9a-f]{40}$' || die "the commit must be the full sha of a commit on master"
+}
+
+verify_images() {
+  local commit="${1:-}" out="${2:-}" image subject digest attestations built key owner
+  require_commit "$commit"
+  [ -n "$out" ] || usage
+  owner="$(printf '%s' "${GITHUB_REPOSITORY_OWNER:?}" | tr '[:upper:]' '[:lower:]')"
+  umask 077
+  : > "$out"
+  for image in arggonstores-api arggonstores-web arggonstores-db-scripts arggonstores-backup; do
+    case "$image" in
+      arggonstores-api) key=API ;;
+      arggonstores-web) key=WEB ;;
+      arggonstores-db-scripts) key=DB_SCRIPTS ;;
+      *) key=BACKUP ;;
+    esac
+    subject="ghcr.io/$owner/$image"
+    digest="$($BUILDX imagetools inspect "$subject:sha-$commit" --format '{{json .Manifest}}' | "$JQ" -r .digest)"
+    [ -n "$digest" ] && [ "$digest" != null ] || die "could not resolve $subject:sha-$commit"
+    attestations="$("$GH" attestation verify "oci://$subject@$digest" --repo "${GITHUB_REPOSITORY:?}" --format json)" || die "no valid attestation for $subject@$digest"
+    built="$(printf '%s' "$attestations" | "$JQ" -r --arg commit "$commit" '[.[] | .verificationResult.statement | select(.predicateType == "https://slsa.dev/provenance/v1") | select(.predicate.buildDefinition.externalParameters.workflow.path == ".github/workflows/release.yml") | select([.predicate.buildDefinition.resolvedDependencies[]?.digest.gitCommit] | index($commit) != null)] | length')"
+    [ "${built:-0}" -ge 1 ] || die "$subject@$digest has no provenance from release.yml at commit $commit"
+    printf '%s=%s\n' "$key" "$subject@$digest" >> "$out"
+    say "$image $subject@$digest provenance verified"
+  done
+}
+
+ship() {
+  local commit="${1:-}"
+  require_commit "$commit"
+  require_host
+  tar -C "$root" --transform='s#^scripts/deploy/stack.sh$#stack.sh#' --transform='s#^compose/production#compose#' \
+    -cf - scripts/deploy/stack.sh compose/production \
+    | ssh_cmd "set -e; d='$DEPLOY_STACK_DIR/releases/$commit'; mkdir -p \"\$d\"; tar -C \"\$d\" -xf -; ln -sfn \"\$d\" '$DEPLOY_STACK_DIR/current'"
+  say "shipped $commit to $DEPLOY_HOST"
+}
+
+app_env() {
+  require_host
+  ssh_cmd "umask 077; mkdir -p '$DEPLOY_STACK_DIR/env' && cat > '$DEPLOY_STACK_DIR/env/app.env'"
+  say "the API settings were written on $DEPLOY_HOST"
+}
+
+remote() {
+  require_host
+  [ "$#" -gt 0 ] || usage
+  tls="${STACK_TLS:-acme}"
+  case "$tls" in
+    acme | internal) ;;
+    *) die "STACK_TLS is 'acme' or 'internal'" ;;
+  esac
+  forwarded="STACK_DIR='$DEPLOY_STACK_DIR' STACK_TLS='$tls'"
+  if [ -n "${AGE_KEYGEN:-}" ]; then
+    printf '%s' "$AGE_KEYGEN" | grep -Eq '^/[A-Za-z0-9._/-]+$' || die "AGE_KEYGEN must be an absolute path"
+    forwarded="$forwarded AGE_KEYGEN='$AGE_KEYGEN'"
+  fi
+  ssh_cmd "$forwarded bash '$DEPLOY_STACK_DIR/current/stack.sh' $(printf '%q ' "$@")"
+}
+
+dry_run() {
+  local commit="${1:-}" images="${2:-}"
+  require_commit "$commit"
+  [ -f "$images" ] || die "$images does not exist; run verify-images first"
+  require_host
+  say "commit $commit"
+  grep -E '^[A-Z_]+=' "$images"
+  remote plan
+}
+
+host_of() {
+  local value="${1#https://}"
+  printf '%s' "$value" | grep -Eq '^[A-Za-z0-9.-]+$' || die "an origin is not a host name: '$1'"
+  echo "$value"
+}
+
+smoke() {
+  local target="${1:-}" site api code body out token
+  case "$target" in
+    live) site="$(host_of "${PUBLIC_ORIGIN:?}")"; api="$(host_of "${PUBLIC_API_ORIGIN:?}")" ;;
+    staged) site="$(host_of "${STAGED_ORIGIN:?}")"; api="$(host_of "${STAGED_API_ORIGIN:?}")" ;;
+    *) usage ;;
+  esac
+  code="$("$CURL" -sS --max-time 20 -o /dev/null -w '%{http_code}' "https://$site/")"
+  [ "$code" = 200 ] || die "GET https://$site/ returned HTTP $code, want 200"
+  out="$(mktemp)"
+  trap 'rm -f "${out:-}"' EXIT
+  body="$("$JQ" -cn --arg username "${ADMIN_USERNAME:?}" --arg password "${ADMIN_PASSWORD:?}" '{username: $username, password: $password}')"
+  code="$("$CURL" -sS --max-time 20 -o "$out" -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data-binary @- "https://$api/api/auth/login" <<<"$body")"
+  [ "$code" = 200 ] || die "admin login on https://$api returned HTTP $code"
+  token="$("$JQ" -r '.accessToken // empty' "$out")"
+  [ -n "$token" ] || die "admin login on https://$api returned no accessToken"
+  bash "$SMOKE_SCRIPT" auth-read "$api" <<<"$token"
+  rm -f "$out"
+  bash "$SMOKE_SCRIPT" anon-api "$api"
+  SMOKE_SWA_FQDN="$site" bash "$SMOKE_SCRIPT" hsts "$api" /health
+  bash "$SMOKE_SCRIPT" ready-mp "$api"
+  bash "$SMOKE_SCRIPT" oauth-callback "$api"
+  bash "$SMOKE_SCRIPT" webhook-reject "$api"
+  say "smokes passed on $target"
+}
+
+poll_start() {
+  local file="${1:-}" url
+  [ -n "$file" ] || usage
+  : > "$file"
+  (
+    while :; do
+      for url in "https://$(host_of "${PUBLIC_ORIGIN:?}")/" "https://$(host_of "${PUBLIC_API_ORIGIN:?}")/health/live"; do
+        code="$("$CURL" -s -o /dev/null --max-time 5 -w '%{http_code}' "$url" || true)"
+        [ "$code" = 200 ] || printf '%s %s %s\n' "$(date -u +%H:%M:%S)" "$code" "$url" >> "$file"
+      done
+      sleep 0.5
+    done
+  ) > /dev/null 2>&1 < /dev/null &
+  echo $! > "$file.pid"
+  say "polling the live hosts; stop with poll-stop"
+}
+
+poll_stop() {
+  local file="${1:-}" pid
+  [ -n "$file" ] && [ -f "$file.pid" ] || usage
+  pid="$(cat "$file.pid")"
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  rm -f "$file.pid"
+  if [ -s "$file" ]; then
+    cat "$file"
+    die "the live hosts failed $(grep -c . "$file") request(s) while the stack changed"
+  fi
+  say "no request to the live hosts failed"
+}
+
+cmd="${1:-}"
+[ "$#" -gt 0 ] && shift
+case "$cmd" in
+  verify-images) verify_images "$@" ;;
+  ship) ship "$@" ;;
+  app-env) app_env ;;
+  remote) remote "$@" ;;
+  dry-run) dry_run "$@" ;;
+  smoke) smoke "$@" ;;
+  poll-start) poll_start "$@" ;;
+  poll-stop) poll_stop "$@" ;;
+  *) usage ;;
+esac
