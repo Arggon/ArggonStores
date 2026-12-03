@@ -82,7 +82,7 @@ public class ManifestAssetsTest
             Assert.True(
                 File.Exists(path),
                 $"manifest.json declares icon '{src}' but the file is missing at {path} " +
-                "(the SWA fallback would serve index.html as text/html)");
+                "(the SPA fallback would serve index.html as text/html)");
 
             var type = icon.GetProperty("type").GetString();
             if (type == "image/png")
