@@ -156,15 +156,13 @@ those in Development, so an unset entry leaves `Email__Provider=Off` and the fla
 | `BILLING_ACUSE_EMAIL_DELIVERY_ENABLED` | `Billing__AcuseEmailDeliveryEnabled` | `true` only after the #1204 items below |
 | `BILLING_CONSTANCIA_EMAIL_DELIVERY_ENABLED` | `Billing__ConstanciaEmailDeliveryEnabled` | `false` until #1184 + counsel |
 
-`Billing__PublicAppBaseUrl` is already wired from `POS_ORIGIN` by the AppHost; it is not a
-variable-group value. Then send a smoke email to a team inbox and check the headers for SPF,
-DKIM and DMARC=pass. After the deploy, read the values back (they must match the group) and
-deploy once more to confirm they survive:
+`Billing__PublicAppBaseUrl` is already wired from `POS_ORIGIN` by the stack's `app.env`; it is
+not one of these variables. Then send a smoke email to a team inbox and check the headers for SPF,
+DKIM and DMARC=pass. After the release, read the values back (they must match `app.env` on the
+host) and release once more to confirm they survive:
 
 ```bash
-az containerapp show -g ArggonStoresProd -n api \
-  --query "properties.template.containers[].env[]" -o json \
-  | jq -r '.[] | select(.name | test("^(Email__|Billing__|AZURE_CLIENT_ID)")) | "\(.name)=\(.value)"'
+grep -E '^(Email__|Billing__|AZURE_CLIENT_ID)' /opt/arggonstores/env/app.env
 ```
 
 The API also logs a startup warning naming any missing email keys when a Billing email flag is
