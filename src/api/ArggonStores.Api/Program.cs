@@ -341,7 +341,7 @@ builder.Services.AddInfrastructure(
 
 if (!builder.Environment.IsEnvironment("Testing"))
 {
-    builder.EnrichAzureNpgsqlDbContext<PosDbContext>();
+    builder.EnrichNpgsqlDbContext<PosDbContext>();
 }
 
 var jwtSecret = builder.Configuration["Jwt:Secret"];
