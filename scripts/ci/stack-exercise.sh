@@ -320,6 +320,17 @@ remote start > "$work/start2.log"
 check $? "stack.sh start"
 release smoke live > "$work/smoke6.log"
 check $? "smokes on the live hosts after the restores"
+printf 'REVOKE SELECT ON TABLE public."PlatformFiscalIssuers" FROM arggon_app;\n' > "$work/unreadable.sql"
+remote sql "$work/unreadable.sql" > "$work/unreadable.log"
+check $? "a grant is taken from the API role"
+remote doctor > "$work/doctor3.log"
+if [ "$?" != 0 ] && grep -q '^FAIL  1 table(s) cannot be read by the API role: PlatformFiscalIssuers$' "$work/doctor3.log"; then ok "doctor names the table the API role cannot read"; else ko "doctor with an unreadable table: $(grep '^FAIL' "$work/doctor3.log" | tr '\n' ' ' | cut -c1-200)"; fi
+printf 'GRANT SELECT ON TABLE public."PlatformFiscalIssuers" TO arggon_app;\n' > "$work/readable.sql"
+remote sql "$work/readable.sql" > "$work/readable.log"
+check $? "the grant is given back"
+remote doctor > "$work/doctor4.log"
+rc=$?
+[ "$rc" = 0 ] && [ -z "$(grep '^FAIL' "$work/doctor4.log")" ] && ok "doctor finds no blocking problem once the API role reads every table" || ko "doctor after the grant came back: $(grep '^FAIL' "$work/doctor4.log" | tr '\n' ' ' | cut -c1-200)"
 
 step "teardown"
 ssh_stack "cd '$STACK_DIR/current/compose' && docker compose -p '$PROJECT' --profile blue --profile green --profile ops --env-file '$STACK_DIR/env/stack.env' down -v --remove-orphans" > "$work/down.log" 2>&1

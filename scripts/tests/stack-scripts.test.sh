@@ -67,6 +67,8 @@ case "$args" in
     case "$args" in
       *" config --quiet") ;;
       *"count(*) FROM pg_roles"*) echo 3 ;;
+      *"pg_default_acl"*) echo "${FAKE_GRANTS:-0|1}" ;;
+      *"string_agg(c.relname"*) echo "${FAKE_UNREADABLE:-}" ;;
       *psql*)
         [ "${FAKE_OWNERS:-}" = 1 ] && echo someone.Else
         case "$args" in *"psql -X -v ON_ERROR_STOP=1"*) cat > "$T/sql-stdin" ;; esac ;;
@@ -449,6 +451,16 @@ grep -q '^stack: rollback target=blue$' "$out" && ok "plan shows the colour to r
 reset_log
 stack doctor > "$out" 2>&1
 if [ "$?" = 0 ] && ! grep -q '^FAIL' "$out"; then ok "doctor passes on a healthy stack"; else ko "doctor: $(grep '^FAIL' "$out" | tr '\n' ' ' | cut -c1-240)"; fi
+grep -q '^ok    the API role can read every table$' "$out" && grep -q '^ok    the tables the owner creates come with grants for the API role$' "$out" && ok "doctor checks the grants of the API role" || ko "doctor did not report the grants: $(grep -i 'API role' "$out" | tr '\n' '|' | cut -c1-200)"
+reset_log
+FAKE_GRANTS="2|1" FAKE_UNREADABLE="Categories, Products" stack doctor > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^FAIL  2 table(s) cannot be read by the API role: Categories, Products$' "$out" && ! grep -q '^FAIL  arggonstores_owner grants' "$out"; then ok "doctor names the tables the API role cannot read"; else ko "doctor with unreadable tables: $(grep '^FAIL' "$out" | tr '\n' ' ' | cut -c1-240)"; fi
+reset_log
+FAKE_GRANTS="1|0" stack doctor > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^FAIL  1 table(s) cannot be read by the API role: unknown$' "$out" && grep -q '^FAIL  arggonstores_owner grants nothing by default in public' "$out"; then ok "doctor fails on both grants problems at once"; else ko "doctor with no default privileges: $(grep '^FAIL' "$out" | tr '\n' ' ' | cut -c1-240)"; fi
+reset_log
+FAKE_GRANTS="x" stack doctor > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^FAIL  the grants of the API role could not be read$' "$out"; then ok "doctor fails when the grants cannot be read"; else ko "doctor with an unreadable grant state: $(grep '^FAIL' "$out" | tr '\n' ' ' | cut -c1-240)"; fi
 printf 'api-green running healthy\nweb-green running healthy\n' > "$T/state"
 reset_log
 stack doctor > "$out" 2>&1

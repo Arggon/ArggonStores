@@ -413,7 +413,7 @@ plan() {
 }
 
 doctor() {
-  local failures=0 key value live
+  local failures=0 key value live names
   check() {
     if [ "$1" = ok ]; then echo "ok    $2"
     elif [ "$1" = warn ]; then echo "warn  $2"
@@ -462,6 +462,22 @@ doctor() {
     fi
     value="$(c exec -T postgres psql -X -U postgres -d "$(env_get POSTGRES_DB)" -At -c "SELECT count(*) FROM pg_roles WHERE rolname IN ('arggonstores_owner', 'arggon_app', 'arggonstores_app')" 2>/dev/null | tr -d '\r')"
     [ "$value" = 3 ] && check ok "the three database roles exist" || check fail "expected 3 database roles, found '${value:-0}'"
+    value="$(c exec -T postgres psql -X -U postgres -d "$(env_get POSTGRES_DB)" -At -F '|' -c "SELECT (SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND NOT has_table_privilege('arggon_app', c.oid, 'SELECT')), (SELECT count(*) FROM pg_default_acl d WHERE d.defaclrole = 'arggonstores_owner'::regrole AND d.defaclnamespace = 'public'::regnamespace AND d.defaclobjtype = 'r' AND EXISTS (SELECT 1 FROM aclexplode(d.defaclacl) x WHERE x.grantee = 'arggon_app'::regrole))" 2>/dev/null | tr -d '\r')"
+    if printf '%s' "$value" | grep -Eq '^[0-9]+\|[0-9]+$'; then
+      if [ "${value%%|*}" = 0 ]; then
+        check ok "the API role can read every table"
+      else
+        names="$(c exec -T postgres psql -X -U postgres -d "$(env_get POSTGRES_DB)" -At -c "SELECT string_agg(c.relname, ', ' ORDER BY c.relname) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND NOT has_table_privilege('arggon_app', c.oid, 'SELECT')" 2>/dev/null | tr -d '\r')"
+        check fail "${value%%|*} table(s) cannot be read by the API role: ${names:-unknown}"
+      fi
+      if [ "${value##*|}" = 0 ]; then
+        check fail "arggonstores_owner grants nothing by default in public: the tables the next migration creates cannot be read by the API role"
+      else
+        check ok "the tables the owner creates come with grants for the API role"
+      fi
+    else
+      check fail "the grants of the API role could not be read"
+    fi
     value="$(schema_summary)"
     case "$value" in *"pending-count: 0"*) check ok "schema $value" ;; *) check fail "schema ${value:-unknown: the db-scripts image could not list it}" ;; esac
     printf '%s' "$(c --profile ops run --rm --no-deps --entrypoint sh backup -c 'ls -1t /backups/db-*.age 2>/dev/null | head -n 1' 2>/dev/null | tr -d '\r' | tail -n 1)" | grep -q . \
