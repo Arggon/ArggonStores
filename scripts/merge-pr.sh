@@ -333,11 +333,11 @@ if [ "$touches_web" = "true" ]; then
   if [ -z "$css_bucket" ]; then
     blocked "this PR changes ${WEB_PATH_PREFIX}** but no '${CSS_BUNDLE_CHECK}' check ran —
 the drift gate never ran, so a stale Tailwind bundle would merge undetected.
-Check the workflow path filter and re-run it (Azure Pipelines: re-run the PR build, or mark the PR ready for review)."
+Check the workflow path filter and re-run it."
   fi
   if [ "$css_bucket" != "pass" ]; then
     blocked "the '${CSS_BUNDLE_CHECK}' drift gate is '${css_bucket}' on this head —
-regenerate the bundle and push it (see azure-pipelines.yml):
+regenerate the bundle and push it:
   cd src/blazor/ArggonStores.Web && npm ci && npm run build:css"
   fi
   echo "drift gate: ${CSS_BUNDLE_CHECK} passed for a web change."
@@ -357,7 +357,7 @@ if [ "$touches_merge_gate" = "true" ]; then
   if [ -z "$harness_bucket" ]; then
     blocked "this PR changes ${MERGE_PR_SCRIPT} but no '${HARNESS_CHECK}' check ran on this head —
 the gate's behaviour harness never ran, so this very change would merge unverified.
-Check the workflow path filter and re-run it (Azure Pipelines: re-run the PR build, or mark the PR ready for review)."
+Check the workflow path filter and re-run it."
   fi
   if [ "$harness_bucket" != "pass" ]; then
     blocked "the '${HARNESS_CHECK}' behaviour harness is '${harness_bucket}' on this head —
@@ -382,9 +382,4 @@ if [ "$delete_branch" = "true" ]; then
   merge_flags+=("--delete-branch")
 fi
 gh pr merge "$number" "${merge_flags[@]}" ${repo:+--repo "$repo"}
-echo "merge-pr: merged. (PR CI runs on Azure Pipelines for the PR head only since"
-echo "  task-ci-trim-free-tier — there is no base-branch rerun; a master merge runs CI only;"
-echo "  prod deploys only from a manual run on master, checks 2/12/13/14/15 still apply"
-echo "  (environment production: 2 Approval, 12 Branch control master, 15 ExclusiveLock;"
-echo "  service connection arggonstores-prod-azure: 13 Approval, plus Branch control 4;"
-echo "  variable group arggonstores-prod: 14 Approval, plus Branch control 6), #966.)"
+echo "merge-pr: merged."

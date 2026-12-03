@@ -572,11 +572,13 @@ public class SelfSignupGateConfigTests
             .Select(f => Path.GetRelativePath(RepoRoot, f).Replace(Path.DirectorySeparatorChar, '/'))
             .ToList();
 
-        Assert.Contains("azure-pipelines.yml", relative);
+        Assert.Contains(".github/workflows/deploy.yml", relative);
+        Assert.Contains("scripts/deploy/stack.sh", relative);
         Assert.Contains("src/api/ArggonStores.Api/Properties/launchSettings.json", relative);
         Assert.Contains(relative, f => f.StartsWith("scripts/deploy/", StringComparison.Ordinal));
         Assert.Contains(relative, f => f.StartsWith(".github/", StringComparison.Ordinal));
         Assert.Contains(relative, f => f.StartsWith("infra/", StringComparison.Ordinal));
+        Assert.DoesNotContain(relative, f => f.Equals("azure-pipelines.yml", StringComparison.Ordinal));
     }
 
     [Theory]
