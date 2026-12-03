@@ -21,7 +21,8 @@ root="$(cd "$self/../.." && pwd)"
 usage() {
   cat >&2 <<'USAGE'
 usage: release.sh verify-images <commit> <images.env>
-               | ship <commit> | app-env < app.env | remote <stack.sh arguments...>
+               | ship <commit> [keep] | pending <commit> <images.env> | app-env < app.env
+               | remote <stack.sh arguments...>
                | dry-run <commit> <images.env> | smoke <staged|live>
                | poll-start <file> | poll-stop <file>
 USAGE
@@ -78,13 +79,20 @@ verify_images() {
 }
 
 ship() {
-  local commit="${1:-}"
+  local commit="${1:-}" mode="${2:-switch}" remote_cmd
   require_commit "$commit"
+  case "$mode" in switch | keep) ;; *) usage ;; esac
+  [ "$#" -le 2 ] || usage
   require_host
+  remote_cmd="set -e; d='$DEPLOY_STACK_DIR/releases/$commit'; mkdir -p \"\$d\"; tar -C \"\$d\" -xf -"
+  if [ "$mode" = keep ]; then
+    remote_cmd="$remote_cmd; [ -e '$DEPLOY_STACK_DIR/current' ] || ln -sfn \"\$d\" '$DEPLOY_STACK_DIR/current'"
+  else
+    remote_cmd="$remote_cmd; ln -sfn \"\$d\" '$DEPLOY_STACK_DIR/current'"
+  fi
   tar -C "$root" --transform='s#^scripts/deploy/stack.sh$#stack.sh#' --transform='s#^compose/production#compose#' \
-    -cf - scripts/deploy/stack.sh compose/production \
-    | ssh_cmd "set -e; d='$DEPLOY_STACK_DIR/releases/$commit'; mkdir -p \"\$d\"; tar -C \"\$d\" -xf -; ln -sfn \"\$d\" '$DEPLOY_STACK_DIR/current'"
-  say "shipped $commit to $DEPLOY_HOST"
+    -cf - scripts/deploy/stack.sh compose/production | ssh_cmd "$remote_cmd"
+  if [ "$mode" = keep ]; then say "shipped $commit to $DEPLOY_HOST without replacing current"; else say "shipped $commit to $DEPLOY_HOST"; fi
 }
 
 app_env() {
@@ -93,30 +101,57 @@ app_env() {
   say "the API settings were written on $DEPLOY_HOST"
 }
 
-remote() {
-  require_host
-  [ "$#" -gt 0 ] || usage
-  tls="${STACK_TLS:-acme}"
+forwarded_env() {
+  local tls="${STACK_TLS:-acme}"
   case "$tls" in
     acme | internal) ;;
     *) die "STACK_TLS is 'acme' or 'internal'" ;;
   esac
   forwarded="STACK_DIR='$DEPLOY_STACK_DIR' STACK_TLS='$tls'"
+  if [ -n "${STACK_PROJECT:-}" ]; then
+    printf '%s' "$STACK_PROJECT" | grep -Eq '^[a-z0-9][a-z0-9_-]*$' || die "STACK_PROJECT is a compose project name: digits, lower case letters, '_' and '-'"
+    forwarded="$forwarded STACK_PROJECT='$STACK_PROJECT'"
+  fi
   if [ -n "${AGE_KEYGEN:-}" ]; then
     printf '%s' "$AGE_KEYGEN" | grep -Eq '^/[A-Za-z0-9._/-]+$' || die "AGE_KEYGEN must be an absolute path"
     forwarded="$forwarded AGE_KEYGEN='$AGE_KEYGEN'"
   fi
+}
+
+remote() {
+  require_host
+  [ "$#" -gt 0 ] || usage
+  forwarded_env
   ssh_cmd "$forwarded bash '$DEPLOY_STACK_DIR/current/stack.sh' $(printf '%q ' "$@")"
+}
+
+dbscripts_of() {
+  local value
+  value="$(sed -n 's/^DB_SCRIPTS=//p' "$1" | tail -n 1 | tr -d '\r')"
+  [ -n "$value" ] || die "$1 has no DB_SCRIPTS; run verify-images first"
+  printf '%s' "$value"
+}
+
+pending() {
+  local commit="${1:-}" images="${2:-}"
+  require_commit "$commit"
+  [ -f "$images" ] || die "the images file is needed; run verify-images first"
+  require_host
+  forwarded_env
+  ssh_cmd "$forwarded bash '$DEPLOY_STACK_DIR/releases/$commit/stack.sh' pending --dbscripts $(printf '%q ' "$(dbscripts_of "$images")")"
 }
 
 dry_run() {
   local commit="${1:-}" images="${2:-}"
   require_commit "$commit"
-  [ -f "$images" ] || die "$images does not exist; run verify-images first"
+  [ -f "$images" ] || die "the images file is needed; run verify-images first"
+  dbscripts_of "$images" > /dev/null
   require_host
   say "commit $commit"
   grep -E '^[A-Z_]+=' "$images"
-  remote plan
+  ship "$commit" keep
+  pending "$commit" "$images"
+  if ssh_cmd "test -e '$DEPLOY_STACK_DIR/current/stack.sh'"; then remote plan; else say "nothing is installed on $DEPLOY_HOST yet"; fi
 }
 
 host_of() {
@@ -134,6 +169,12 @@ smoke() {
   esac
   code="$("$CURL" -sS --max-time 20 -o /dev/null -w '%{http_code}' "https://$site/")"
   [ "$code" = 200 ] || die "GET https://$site/ returned HTTP $code, want 200"
+  for attempt in $(seq 1 30); do
+    code="$("$CURL" -s -o /dev/null --max-time 10 -w '%{http_code}' "https://$api/health/ready" || true)"
+    [ "$code" = 200 ] && break
+    sleep 2
+  done
+  [ "$code" = 200 ] || die "GET https://$api/health/ready returned HTTP $code after $((attempt * 2)) seconds"
   out="$(mktemp)"
   trap 'rm -f "${out:-}"' EXIT
   body="$("$JQ" -cn --arg username "${ADMIN_USERNAME:?}" --arg password "${ADMIN_PASSWORD:?}" '{username: $username, password: $password}')"
@@ -189,6 +230,7 @@ case "$cmd" in
   ship) ship "$@" ;;
   app-env) app_env ;;
   remote) remote "$@" ;;
+  pending) pending "$@" ;;
   dry-run) dry_run "$@" ;;
   smoke) smoke "$@" ;;
   poll-start) poll_start "$@" ;;

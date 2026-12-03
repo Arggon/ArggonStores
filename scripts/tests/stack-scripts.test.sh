@@ -171,6 +171,7 @@ API="$(digest api 1)"
 WEB="$(digest web 2)"
 : > "$T/state"
 green_upstreams="API_UPSTREAM=api-green:8080 STAGED_API_UPSTREAM=api-green:8080 STAGED_WEB_UPSTREAM=web-green:8080 WEB_UPSTREAM=web-green:8080"
+blue_upstreams="API_UPSTREAM=api-blue:8080 STAGED_API_UPSTREAM=api-blue:8080 STAGED_WEB_UPSTREAM=web-blue:8080 WEB_UPSTREAM=web-blue:8080"
 
 echo "== stack.sh init"
 stack init > "$out" 2>&1
@@ -248,8 +249,100 @@ reset_log
 FAKE_OWNERS=1 stack stage --api "$API" --web "$WEB" > "$out" 2>&1
 if [ "$?" != 0 ] && grep -q "not own: someone.Else" "$out"; then lacks "up -d --wait --no-deps api-" "a table the migrator does not own stops the stage"; else ko "the owner check did not stop the stage"; fi
 
+echo "== stack.sh pending"
+pending_img="$(digest db-scripts 3)"
+env_before="$(sha256sum < "$T/stack/env/stack.env")"
+reset_log
+stack pending > "$out" 2>&1
+if [ "$?" = 2 ] && [ ! -s "$LOG" ]; then ok "pending without arguments prints the usage without touching docker"; else ko "pending without arguments"; fi
+stack pending --dbscripts api:latest > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "images are deployed by digest" "$out" && [ ! -s "$LOG" ]; then ok "pending refuses an image that is not by digest"; else ko "pending with a tag"; fi
+reset_log
+state_without_postgres="$(grep -v "^postgres " "$T/state")"
+printf "%s\npostgres running healthy\n" "$state_without_postgres" > "$T/state"
+FAKE_VERIFY_RC=2 stack pending --dbscripts "$pending_img" > "$out" 2>&1
+if [ "$?" = 0 ] && grep -qx "stack: expect: --expect-pending B,C --expect-last-applied A" "$out" && grep -qx "stack: pending: C" "$out"; then ok "pending prints the expectations of the next stage"; else ko "pending with migrations to apply: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+has "run --rm --no-deps migrate list" "pending lists the migrations"
+has "--env-file $T/stack/env/stack.env --env-file $T/stack/env/.pending." "pending passes the db-scripts image of the commit without touching stack.env"
+lacks "up -d --wait --no-deps postgres" "pending does not start a database that is running"
+lacks "migrate migrate" "pending never applies a migration"
+reset_log
+stack pending --dbscripts "$pending_img" > "$out" 2>&1
+if [ "$?" = 0 ] && grep -q "the schema is what this build expects" "$out"; then ok "pending says when nothing is to be applied"; else ko "pending with nothing to apply: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+lacks "migrate list" "pending stops at verify when the schema is the expected one"
+[ "$(find "$T/stack/env" -name '.pending.*' | wc -l)" = 0 ] && ok "pending removes its override file" || ko "pending left its override file"
+[ "$(sha256sum < "$T/stack/env/stack.env")" = "$env_before" ] && ok "pending leaves stack.env as it was" || ko "pending changed stack.env"
+printf "%s\n" "$state_without_postgres" > "$T/state"
+reset_log
+stack pending --dbscripts "$pending_img" > "$out" 2>&1
+if [ "$?" = 0 ]; then has "up -d --wait --no-deps postgres" "pending starts the database when it is down"; else ko "pending with the database down: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+
+
+echo "== stack.sh restore"
+: > "$T/db-1.age"
+: > "$T/db-1.dump"
+reset_log
+stack restore > "$out" 2>&1
+if [ "$?" = 2 ] && [ ! -s "$LOG" ]; then ok "restore without a file prints the usage"; else ko "restore without a file"; fi
+stack restore dumps/db-1.age > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "a dump is latest" "$out" && [ ! -s "$LOG" ]; then ok "restore refuses a path that is neither a dump of the stack nor absolute, before touching docker"; else ko "restore with a relative path"; fi
+stack restore /nowhere/db.age > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "does not exist" "$out" && [ ! -s "$LOG" ]; then ok "restore refuses a file that is not there"; else ko "restore with a missing file"; fi
+all_healthy
+reset_log
+stack restore "$T/db-1.age" > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "api-blue is running" "$out"; then ok "restore refuses while an API is running"; else ko "restore with a running API: $(tr '\n' '|' < "$out" | cut -c1-160)"; fi
+lacks "restore-file" "a refused restore runs nothing"
+printf 'api-green exited\nweb-green exited\napi-blue exited\nweb-blue exited\npostgres running healthy\n' > "$T/state"
+reset_log
+stack restore --clean "$T/db-1.age" > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "restore runs with no API up"; else ko "restore: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+has "run --rm --no-deps -e RESTORE_CLEAN=1 -v $T/db-1.age:/restore/db-1.age:ro backup restore-file /restore/db-1.age" "restore mounts the dump read-only and restores it as the owner"
+lacks "RESTORE_NO_PRIVILEGES" "restore keeps the privileges unless told otherwise"
+reset_log
+stack restore --no-privileges "$T/db-1.dump" > "$out" 2>&1
+if [ "$?" = 0 ]; then has "-e RESTORE_NO_PRIVILEGES=1 -v $T/db-1.dump:/restore/db-1.dump:ro backup restore-file /restore/db-1.dump" "restore can drop the privileges"; else ko "restore --no-privileges: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+lacks "RESTORE_CLEAN" "restore does not drop objects unless told to"
+reset_log
+stack restore db-7.age > "$out" 2>&1
+if [ "$?" = 0 ]; then has "run --rm --no-deps -v arggonstores_backups:/restore:ro backup restore-file /restore/db-7.age" "restore takes the name of a dump of the stack from the backups of the stack"; else ko "restore by name: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+reset_log
+stack restore --clean latest > "$out" 2>&1
+if [ "$?" = 0 ]; then
+  has "--entrypoint sh backup -c ls -1t /backups/db-*.age 2>/dev/null | head -n 1" "restore latest looks for the newest dump in the backups"
+  has "-e RESTORE_CLEAN=1 -v arggonstores_backups:/restore:ro backup restore-file /restore/db-test.age" "restore latest restores the newest dump"
+else ko "restore latest: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+grep -q "restore db-test.age" "$T/stack/state/history.log" && ok "a restore from the backups is written to the history" || ko "the restore of the latest dump is not in the history"
+[ "$(grep -c '^.* restore db-1\.' "$T/stack/state/history.log")" = 2 ] && ok "restore is written to the history" || ko "restore was not written to the history"
+
+echo "== stack.sh stop and start"
+all_healthy
+reset_log
+stack stop > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "stop succeeds"; else ko "stop: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+has "stop api-blue web-blue api-green web-green" "stop stops the API and the Web of both colours"
+lacks "rm -sf" "stop keeps the containers"
+printf 'api-blue exited\nweb-blue exited\napi-green exited\nweb-green exited\npostgres running healthy\n' > "$T/state"
+reset_log
+stack restore db-1.age > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "restore runs once everything is stopped"; else ko "restore after stop: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+reset_log
+stack start > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "start succeeds"; else ko "start: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+has "up -d --wait --no-deps postgres edge" "start makes sure PostgreSQL and the edge are up"
+has "up -d --wait --no-deps api-blue web-blue" "start starts the live colour"
+all_healthy
+
+
 echo "== stack.sh cutover and rollback"
 all_healthy
+reset_log
+refuses "a rollback never promotes the colour that is staged" "staged and waiting for its cutover" stack rollback
+refuses "a rollback by name never promotes the colour that is staged" "staged and waiting for its cutover" stack rollback green
+refuses "retire refuses while a colour is staged" "discard to abandon it" stack retire
+sed -i 's#^STAGED_API_UPSTREAM=.*#STAGED_API_UPSTREAM=api-blue:8080#; s#^STAGED_WEB_UPSTREAM=.*#STAGED_WEB_UPSTREAM=web-blue:8080#' "$T/stack/env/stack.env"
+refuses "a rollback is refused while nothing was live before" "nothing to roll back to" stack rollback green
+sed -i 's#^STAGED_API_UPSTREAM=.*#STAGED_API_UPSTREAM=api-green:8080#; s#^STAGED_WEB_UPSTREAM=.*#STAGED_WEB_UPSTREAM=web-green:8080#' "$T/stack/env/stack.env"
 reset_log
 stack cutover > "$out" 2>&1
 if [ "$?" = 0 ]; then ok "cutover succeeds"; else ko "cutover failed: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
@@ -257,26 +350,60 @@ if [ "$?" = 0 ]; then ok "cutover succeeds"; else ko "cutover failed: $(tail -n 
 has "stop api-blue web-blue" "cutover stops the previous colour"
 lacks "rm -sf" "cutover keeps the previous colour for a rollback"
 grep -q "cutover blue -> green" "$T/stack/state/history.log" && ok "the cutover is written to the history" || ko "the cutover is not in the history"
+grep -q "^ROLLBACK_TO=blue$" "$T/stack/env/stack.env" && ok "the cutover records the colour to roll back to" || ko "ROLLBACK_TO after the cutover: $(grep ^ROLLBACK_TO "$T/stack/env/stack.env")"
 grep -q "reverse_proxy api-green:8080" "$T/stack/edge/Caddyfile" && ! grep -q "reverse_proxy api-blue:8080" "$T/stack/edge/Caddyfile" && ok "the edge routes every host to green" || ko "the edge after cutover"
 refuses "a cutover without a staged colour is refused before docker runs" "nothing is staged" stack cutover
-printf 'api-blue running healthy\nweb-blue running healthy\napi-green absent absent\nweb-green running healthy\nedge running healthy\n' > "$T/state"
 sed -i 's#^API_UPSTREAM=.*#API_UPSTREAM=api-blue:8080#; s#^WEB_UPSTREAM=.*#WEB_UPSTREAM=web-blue:8080#' "$T/stack/env/stack.env"
+printf 'api-blue running healthy\nweb-blue running healthy\napi-green absent absent\nweb-green running healthy\nedge running healthy\n' > "$T/state"
 reset_log
 refuses "cutover refuses an unhealthy staged colour" "api-green is 'absent absent'" stack cutover
 lacks "caddy reload" "cutover leaves the edge alone when the staged colour is unhealthy"
 lacks "stop api-blue" "cutover leaves the live colour running when the staged colour is unhealthy"
+sed -i 's#^API_UPSTREAM=.*#API_UPSTREAM=api-green:8080#; s#^WEB_UPSTREAM=.*#WEB_UPSTREAM=web-green:8080#' "$T/stack/env/stack.env"
 all_healthy
 reset_log
-stack rollback green > "$out" 2>&1
-if [ "$?" = 0 ]; then ok "rollback succeeds"; else ko "rollback failed: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
-has "up -d --wait --no-deps api-green web-green" "rollback starts the target colour"
-[ "$(upstreams)" = "$green_upstreams" ] && ok "green is live after the rollback" || ko "the upstreams after rollback: $(upstreams)"
-has "stop api-blue web-blue" "rollback stops the colour it left"
+stack rollback > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "rollback returns to the colour that was live before the cutover"; else ko "rollback failed: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
+has "up -d --wait --no-deps api-blue web-blue" "rollback starts the colour that was live before"
+[ "$(upstreams)" = "$blue_upstreams" ] && ok "blue is live and the staged hosts follow it after the rollback" || ko "the upstreams after rollback: $(upstreams)"
+has "stop api-green web-green" "rollback stops the colour it left"
 lacks "migrate migrate" "rollback never touches the migrations"
-grep -q "rollback blue -> green" "$T/stack/state/history.log" && ok "the rollback is written to the history" || ko "the rollback is not in the history"
-refuses "rolling back to the live colour is refused" "already live" stack rollback green
+grep -q "rollback green -> blue" "$T/stack/state/history.log" && ok "the rollback is written to the history" || ko "the rollback is not in the history"
+grep -q "^ROLLBACK_TO=green$" "$T/stack/env/stack.env" && ok "the rollback records the colour it left" || ko "ROLLBACK_TO after the rollback: $(grep ^ROLLBACK_TO "$T/stack/env/stack.env")"
+refuses "rolling back to the live colour is refused" "already live" stack rollback blue
 stack rollback purple > "$out" 2>&1
 [ "$?" = 2 ] && ok "rollback to an unknown colour is a usage error" || ko "rollback to an unknown colour"
+sed -i 's#^ROLLBACK_TO=.*#ROLLBACK_TO=blue#' "$T/stack/env/stack.env"
+refuses "a rollback to a colour that was not live before is refused" "is not the colour that was live before" stack rollback green
+sed -i 's#^ROLLBACK_TO=.*#ROLLBACK_TO=green#' "$T/stack/env/stack.env"
+reset_log
+stack rollback green > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "a rollback can return to the colour it just left"; else ko "rollback back to green: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
+[ "$(upstreams)" = "$green_upstreams" ] && ok "green is live again" || ko "the upstreams after the second rollback: $(upstreams)"
+grep -q "^ROLLBACK_TO=blue$" "$T/stack/env/stack.env" && ok "the colour just left is the new rollback target" || ko "ROLLBACK_TO after the second rollback: $(grep ^ROLLBACK_TO "$T/stack/env/stack.env")"
+printf 'api-blue running healthy\nweb-blue running healthy\napi-green absent absent\nweb-green absent absent\nedge running healthy\n' > "$T/state"
+sed -i 's#^STAGED_API_UPSTREAM=.*#STAGED_API_UPSTREAM=api-blue:8080#; s#^STAGED_WEB_UPSTREAM=.*#STAGED_WEB_UPSTREAM=web-blue:8080#' "$T/stack/env/stack.env"
+reset_log
+stack cutover > "$out" 2>&1
+if [ "$?" = 0 ] && grep -q "^ROLLBACK_TO=$" "$T/stack/env/stack.env" && grep -q "nothing was live before" "$out"; then ok "a cutover over a colour that never ran records no rollback target"; else ko "a cutover with nothing live: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+lacks "stop api-green" "a cutover does not stop a colour that was not running"
+grep -q "cutover none -> blue" "$T/stack/state/history.log" && ok "the history says that nothing was live before" || ko "the history does not say that nothing was live"
+sed -i 's#^API_UPSTREAM=.*#API_UPSTREAM=api-green:8080#; s#^WEB_UPSTREAM=.*#WEB_UPSTREAM=web-green:8080#; s#^ROLLBACK_TO=.*#ROLLBACK_TO=blue#' "$T/stack/env/stack.env"
+all_healthy
+reset_log
+stack discard > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "discard abandons a staged colour"; else ko "discard: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
+has "stop api-blue web-blue" "discard stops the staged colour"
+[ "$(upstreams)" = "$green_upstreams" ] && ok "the staged hosts point at the live colour again after a discard" || ko "the upstreams after discard: $(upstreams)"
+lacks "stop api-green" "discard leaves the live colour running"
+lacks "migrate migrate" "discard never touches the migrations"
+grep -q "discard blue" "$T/stack/state/history.log" && ok "the discard is written to the history" || ko "the discard is not in the history"
+reset_log
+stack discard > "$out" 2>&1
+if [ "$?" = 0 ] && grep -q "nothing is staged" "$out"; then ok "discard without a staged colour succeeds and says so"; else ko "discard without a stage: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
+lacks "stop api-" "discard without a staged colour stops nothing"
+lacks "caddy reload" "discard without a staged colour leaves the edge alone"
+
 
 echo "== the edge and the env file change together or not at all"
 before="$(edge_hash)"
@@ -300,6 +427,7 @@ reset_log
 stack plan > "$out" 2>&1
 if [ "$?" = 0 ] && grep -q '^stack: live=green (running healthy / running healthy); staged=green$' "$out" && grep -q '^stack: the next stage targets blue$' "$out" && grep -q '^stack: schema: head: H last-applied: A pending-count: 0$' "$out"; then ok "plan summarises colours, images and schema"; else ko "plan output: $(tr '\n' '|' < "$out" | cut -c1-260)"; fi
 lacks "caddy reload" "plan changes nothing"
+grep -q '^stack: rollback target=blue$' "$out" && ok "plan shows the colour to roll back to" || ko "plan does not show the rollback target"
 reset_log
 stack doctor > "$out" 2>&1
 if [ "$?" = 0 ] && ! grep -q '^FAIL' "$out"; then ok "doctor passes on a healthy stack"; else ko "doctor: $(grep '^FAIL' "$out" | tr '\n' ' ' | cut -c1-240)"; fi
@@ -320,6 +448,9 @@ has "docker image rm localhost:5000/arggonstores-db-scripts@sha256:$(printf '6%.
 lacks "image rm localhost:5000/arggonstores-api@" "retire keeps the recorded images and the ones a container uses"
 lacks "image rm docker.io/library/nginx" "retire never touches images that are not ours"
 grep -q "retire blue" "$T/stack/state/history.log" && ok "the retire is written to the history" || ko "the retire is not in the history"
+reset_log
+stack stage --api "$API" --web "$WEB" > "$out" 2>&1
+if [ "$?" = 0 ] && grep -q '^ROLLBACK_TO=$' "$T/stack/env/stack.env"; then ok "a stage forgets the rollback target whose release it replaces"; else ko "ROLLBACK_TO after a stage: $(grep ^ROLLBACK_TO "$T/stack/env/stack.env")"; fi
 printf 'SELECT 1;\r\n' > "$T/kit.sql"
 reset_log
 stack sql "$T/kit.sql" > "$out" 2>&1
@@ -346,6 +477,10 @@ DEPLOY_SSH_KEY_FILE="$T/deploy_key" DEPLOY_KNOWN_HOSTS_FILE="$T/known_hosts" DEP
 if [ "$?" = 0 ]; then ok "remote honours the key, the port and the certificate mode"; else ko "remote with a key failed: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
 has "-o ConnectTimeout=20 -p 2222 -i $T/deploy_key -o UserKnownHostsFile=$T/known_hosts deploy@stack.example.com" "remote uses the key, the known hosts file and the port when configured"
 has "STACK_TLS='internal' AGE_KEYGEN='/opt/age-keygen'" "remote forwards the certificate mode and the key generator"
+reset_log
+STACK_PROJECT=rehearsal release remote plan > "$out" 2>&1
+has "STACK_DIR='/opt/arggonstores' STACK_TLS='acme' STACK_PROJECT='rehearsal' bash" "remote forwards the compose project name when one is given"
+refuses "a compose project name is checked before connecting" "compose project name" env STACK_PROJECT='Bad Name' release remote plan
 refuses "an unreadable key file stops before connecting" "not readable" env DEPLOY_SSH_KEY_FILE=/missing release remote plan
 refuses "a relative stack directory is refused" "absolute path" env DEPLOY_STACK_DIR=relative/path release remote plan
 refuses "a missing host is refused" "DEPLOY_HOST" env DEPLOY_HOST= release remote plan
@@ -410,6 +545,8 @@ reset_log
 release smoke live > "$out" 2>&1
 if [ "$?" = 0 ]; then ok "smoke live succeeds"; else ko "smoke live failed: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
 has "curl -sS --max-time 20 -o /dev/null -w %{http_code} https://arggonstores.com/" "smoke fetches the site"
+has "curl -s -o /dev/null --max-time 10 -w %{http_code} https://api.arggonstores.com/health/ready" "smoke waits for the readiness of the API"
+if [ "$(grep -nF -- "/health/ready" "$LOG" | head -n 1 | cut -d: -f1)" -lt "$(grep -nF -- "/api/auth/login" "$LOG" | head -n 1 | cut -d: -f1)" ]; then ok "smoke waits for the readiness before it logs in"; else ko "smoke logs in before the API is ready"; fi
 has "-X POST -H Content-Type: application/json --data-binary @- https://api.arggonstores.com/api/auth/login" "smoke logs in on the API host with the credentials on stdin"
 [ "$(jq -c . "$T/login-body" 2>/dev/null)" = '{"username":"admin","password":"p w d$1"}' ] && ok "the admin credentials reach the login body" || ko "the login body: $(head -c 120 "$T/login-body" 2>/dev/null)"
 lacks "p w d" "the admin password never appears on a command line"
@@ -453,8 +590,21 @@ release dry-run abc "$T/images.env" > "$out" 2>&1
 reset_log
 printf 'API=%s\n' "$API" > "$T/images.env"
 release dry-run "$sha" "$T/images.env" > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "has no DB_SCRIPTS" "$out" && [ ! -s "$LOG" ]; then ok "dry-run refuses an images file without the db-scripts image before connecting"; else ko "dry-run without DB_SCRIPTS: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+reset_log
+DB="$(digest db-scripts 3)"
+printf 'API=%s\nDB_SCRIPTS=%s\n' "$API" "$DB" > "$T/images.env"
+release dry-run "$sha" "$T/images.env" > "$out" 2>&1
 if [ "$?" = 0 ] && grep -q "^release: commit $sha$" "$out" && grep -q "^API=$API$" "$out"; then ok "dry-run reports the commit and the images"; else ko "dry-run: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
 has "bash '/opt/arggonstores/current/stack.sh' plan" "dry-run ends with stack.sh plan on the host"
+has "bash '/opt/arggonstores/releases/$sha/stack.sh' pending --dbscripts $DB" "dry-run lists the migrations the commit would apply with its own db-scripts image"
+has "xf -; [ -e '/opt/arggonstores/current' ] || ln -sfn" "dry-run ships the tooling and only names current when the host has none"
+if grep -q "without replacing current" "$out"; then ok "dry-run says that current was not replaced"; else ko "dry-run does not say that current was left alone"; fi
+release ship "$sha" keep > "$out" 2>&1
+if [ "$?" = 0 ] && grep -q "without replacing current" "$out"; then ok "ship keep leaves the release that is live alone"; else ko "ship keep: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+lacks "xf -; ln -sfn" "ship keep never replaces current"
+release ship "$sha" later > "$out" 2>&1
+[ "$?" = 2 ] && ok "ship with an unknown mode prints the usage" || ko "ship with an unknown mode"
 
 echo "== provision-host.sh"
 printf 'NAME="Ubuntu"\nID=ubuntu\nVERSION_CODENAME=noble\n' > "$T/os-release"
@@ -498,6 +648,21 @@ plan_lacks "@STACK_DIR@" "the unit placeholder is replaced"
 STACK_TLS=internal ACME_EMAIL=ops@arggonstores.com provision --plan > "$out" 2>&1
 if [ "$?" = 0 ]; then ok "provision forwards the certificate mode and the ACME email to stack.sh init"; else ko "provision --plan with STACK_TLS: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
 plan_has "STACK_TLS=internal ACME_EMAIL=ops@arggonstores.com PATH=" "provision forwards the certificate mode and the ACME email to stack.sh init"
+plan_lacks "authorized_keys" "provision writes no key for the deploy user unless one is given"
+key='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyValue0123456789 deploy@runner'
+SSH_USER=arggon DEPLOY_SSH_PUBLIC_KEY="$key" provision --plan > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "provision --plan succeeds with the key of the deploy user"; else ko "provision --plan with a key: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+plan_has "useradd --create-home --shell /bin/bash arggon" "provision creates the deploy user when the host does not have it"
+plan_has "install -d -o arggon -g arggon -m 0700 /home/arggon/.ssh" "provision creates the ssh directory of the deploy user"
+plan_has "write /home/arggon/.ssh/authorized_keys (0600) <<EOF" "provision installs the key of the deploy user"
+plan_has "$key" "the plan shows the key of the deploy user"
+plan_has "chown arggon:arggon /home/arggon/.ssh/authorized_keys" "the key of the deploy user belongs to the deploy user"
+plan_has "sudo -u arggon env STACK_DIR=/opt/arggonstores STACK_TLS=acme PATH=" "provision initialises the stack directory as the given user"
+SSH_USER=arggon DEPLOY_SSH_PUBLIC_KEY="restrict $key" provision --plan > "$out" 2>&1
+if [ "$?" = 0 ] && grep -qF "write /home/arggon/.ssh/authorized_keys (0600) <<EOF" "$out"; then ok "provision accepts a key that carries options"; else ko "provision with an optioned key: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+refuses "provision refuses a public key with a second line" "not an ssh public key" env SSH_USER=arggon DEPLOY_SSH_PUBLIC_KEY="$key
+ssh-rsa $key" "$T/bin/provision" --plan
+refuses "provision refuses text that is not a public key" "not an ssh public key" env SSH_USER=arggon DEPLOY_SSH_PUBLIC_KEY="the administrator of this host" "$T/bin/provision" --plan
 refuses "provision refuses other distributions" "only Ubuntu and Debian" env PROVISION_OS_RELEASE="$T/os-release-other" "$T/bin/provision" --plan
 refuses "provision refuses a user name with shell characters" "not a user name" env 'SSH_USER=deploy;rm' "$T/bin/provision" --plan
 refuses "provision prints the usage for an unknown option" "usage:" "$T/bin/provision" --plan --now

@@ -4,13 +4,16 @@ set +x
 
 STACK_DIR="${STACK_DIR:-/opt/arggonstores}"
 SSH_USER="${SSH_USER:-}"
+DEPLOY_SSH_PUBLIC_KEY="${DEPLOY_SSH_PUBLIC_KEY:-}"
 RELEASE="${RELEASE:-}"
 self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 plan=0
 
 usage() {
   cat >&2 <<'USAGE'
-usage: sudo -E SSH_USER=<deploy user> [STACK_DIR=/opt/arggonstores] [RELEASE=<dir with stack.sh>] bash provision-host.sh [--plan]
+usage: sudo -E SSH_USER=<deploy user> DEPLOY_SSH_PUBLIC_KEY=<ssh public key of the deploy user> \
+            [STACK_DIR=/opt/arggonstores] [STACK_TLS=acme|internal] [ACME_EMAIL=<address>] [RELEASE=<dir with stack.sh>] \
+            bash provision-host.sh [--plan]
 USAGE
   exit 2
 }
@@ -39,6 +42,10 @@ done
 [ -n "$SSH_USER" ] || die "SSH_USER must name the user that deploys"
 printf '%s' "$SSH_USER" | grep -Eq '^[a-z_][a-z0-9_-]*$' || die "SSH_USER is not a user name"
 printf '%s' "$STACK_DIR" | grep -Eq '^/[A-Za-z0-9._/-]+$' || die "STACK_DIR must be an absolute path"
+if [ -n "$DEPLOY_SSH_PUBLIC_KEY" ]; then
+  key_pattern='^(([a-z0-9-]+(="[^"[:cntrl:]]*")?,)*[a-z0-9-]+(="[^"[:cntrl:]]*")? )?(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,3}( [A-Za-z0-9._@+ -]+)?$'
+  [[ "$DEPLOY_SSH_PUBLIC_KEY" =~ $key_pattern ]] || die "DEPLOY_SSH_PUBLIC_KEY is not an ssh public key"
+fi
 if [ -z "$RELEASE" ]; then
   if [ -d "$self/compose" ]; then RELEASE="$self"; else RELEASE="$(cd "$self/../.." && pwd)"; fi
 fi
@@ -82,7 +89,19 @@ if [ "$plan" = 1 ] || ! apt-cache policy docker-ce 2>/dev/null | grep -q cat /et
 fi
 run apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 run systemctl enable --now docker
+if id -u "$SSH_USER" > /dev/null 2>&1; then
+  home="$(getent passwd "$SSH_USER" | cut -d: -f6)"
+else
+  run useradd --create-home --shell /bin/bash "$SSH_USER"
+  if [ "$plan" = 1 ]; then home="/home/$SSH_USER"; else home="$(getent passwd "$SSH_USER" | cut -d: -f6)"; fi
+fi
 run usermod -aG docker "$SSH_USER"
+if [ -n "$DEPLOY_SSH_PUBLIC_KEY" ]; then
+  run install -d -o "$SSH_USER" -g "$SSH_USER" -m 0700 "$home/.ssh"
+  write "$home/.ssh/authorized_keys" "$DEPLOY_SSH_PUBLIC_KEY
+" 0600
+  run chown "$SSH_USER:$SSH_USER" "$home/.ssh/authorized_keys"
+fi
 
 if [ "$plan" = 1 ] || [ ! -f /etc/docker/daemon.json ]; then
   wrote_daemon=1
@@ -124,4 +143,5 @@ run ufw allow 443/udp
 run ufw --force enable
 
 say "ready: docker, the stack directory $STACK_DIR, the backup timer and the firewall (ssh $ssh_port, 80 and 443)"
-say "next: point the DNS at this host, then ship a release and run stack.sh doctor as $SSH_USER"
+if [ -n "$DEPLOY_SSH_PUBLIC_KEY" ]; then say "next: the deploy user $SSH_USER accepts the given key over ssh; drop the key used to provision from root once a release works"; fi
+say "next: point the DNS at this host, ship a release and run stack.sh doctor as $SSH_USER"
