@@ -161,12 +161,13 @@ init() {
   mkdir -p "$STACK_DIR/env" "$edge_dir" "$STACK_DIR/secrets" "$STACK_DIR/state" "$STACK_DIR/releases"
   chmod 700 "$STACK_DIR/env" "$STACK_DIR/secrets"
   if [ ! -s "$identity_file" ]; then
-    identity_recipient="$("$AGE_KEYGEN" -o "$identity_file" 2>&1 | tr -d '\r' | sed -n 's/^Public key: //p')"
+    identity_recipient="$("$AGE_KEYGEN" -o "$identity_file" 2>&1 | tr -d '\r' | sed -n 's/^Public key: //p' || true)"
     [ -n "$identity_recipient" ] || die "could not create the backup identity in $identity_file"
     chmod 400 "$identity_file"
     say "created the backup identity; keep a copy of $identity_file outside this host"
   else
-    identity_recipient="$("$AGE_KEYGEN" -i "$identity_file" 2>&1 | tr -d '\r' | sed -n 's/^Public key: //p')"
+    identity_recipient="$("$AGE_KEYGEN" -y "$identity_file" 2>/dev/null | tr -d '\r' | sed -n 's/^\(age1[A-Za-z0-9]*\)$/\1/p' || true)"
+    [ -n "$identity_recipient" ] || die "could not read the backup identity in $identity_file"
   fi
   if [ ! -s "$env_file" ]; then
     umask 077

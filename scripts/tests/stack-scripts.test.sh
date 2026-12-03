@@ -96,7 +96,8 @@ cat > "$T/bin/age-keygen" <<'SH'
 #!/usr/bin/env bash
 case "$1" in
   -o) printf 'AGE-SECRET-KEY-1TEST\n' > "$2"; echo "Public key: age1testrecipient" >&2 ;;
-  -i) echo "Public key: age1testrecipient" >&2 ;;
+  -y) grep -q '^AGE-SECRET-KEY-1' "$2" && echo age1testrecipient ;;
+  *) echo "flag provided but not defined: $1" >&2; exit 2 ;;
 esac
 SH
 
@@ -189,6 +190,14 @@ grep -q '^email ops@arggonstores.com$' "$T/stack/edge/Caddyfile" && ok "the edge
 first_pw="$(grep '^POSTGRES_APP_PASSWORD=' "$T/stack/env/stack.env")"
 stack init > "$out" 2>&1 && ok "a second init succeeds" || ko "a second init failed"
 [ "$(grep '^POSTGRES_APP_PASSWORD=' "$T/stack/env/stack.env")" = "$first_pw" ] && ok "a second init keeps the passwords" || ko "a second init changed a password"
+grep -qx 'BACKUP_AGE_RECIPIENT=age1testrecipient' "$T/stack/env/stack.env" && ok "a second init reads the identity it finds and keeps the recipient" || ko "a second init changed the recipient: $(grep '^BACKUP_AGE_RECIPIENT=' "$T/stack/env/stack.env")"
+cp "$T/stack/secrets/backup-age-identity" "$T/identity.copy"
+chmod u+w "$T/stack/secrets/backup-age-identity"
+printf 'not a key\n' > "$T/stack/secrets/backup-age-identity"
+refuses "init stops when the backup identity cannot be read" "could not read the backup identity" stack init
+grep -qx 'BACKUP_AGE_RECIPIENT=age1testrecipient' "$T/stack/env/stack.env" && ok "an unreadable identity never empties the recipient" || ko "an unreadable identity emptied the recipient"
+cat "$T/identity.copy" > "$T/stack/secrets/backup-age-identity"
+chmod 400 "$T/stack/secrets/backup-age-identity"
 STACK_DIR="$T/stack-internal" STACK_TLS=internal ACME_EMAIL=ops@arggonstores.com bash "$root/scripts/deploy/stack.sh" init > "$out" 2>&1
 grep -qx 'local_certs' "$T/stack-internal/edge/Caddyfile" && ok "STACK_TLS=internal renders local_certs" || ko "STACK_TLS=internal was not honoured"
 refuses "init refuses a relative STACK_DIR" "absolute path" env STACK_DIR=relative/path bash "$root/scripts/deploy/stack.sh" init
