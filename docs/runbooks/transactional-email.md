@@ -47,7 +47,7 @@ approves a paid provider:
    (`mail.arggonstores.com` or similar) with SPF + DKIM; publish DMARC.
 2. Create an API key with **Mail Send** only. Store it in Key Vault as the SMTP
    password (SendGrid SMTP username is the literal `apikey`).
-3. Set Container Apps / staging env (no repo values):
+3. Set the staging / production env (no repo values):
 
    ```text
    Email__Provider=Smtp

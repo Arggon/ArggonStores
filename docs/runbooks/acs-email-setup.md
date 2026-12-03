@@ -140,13 +140,11 @@ handles quota requests during the retirement period case by case.
 
 Only after **PR #1180 has merged** (required step; see the gate above).
 
-**Durable path: set the `arggonstores-prod` variable group, then deploy.** `aspire deploy`
-re-declares the API Container App env from the Aspire AppHost, so the AppHost is authoritative
-and a value set with `az containerapp update` is wiped by the next deploy. Do **not** edit the
-Container App env by hand. Set these non-secret variables in the **`arggonstores-prod`**
-variable group (Azure DevOps → Pipelines → Library) and run the pipeline's `deployProd` step
-(`deploy-prod.sh` forwards only the variables that are set; the AppHost injects only those, so
-an unset group leaves `Email__Provider=Off` and the flags off):
+**Durable path: set the API settings of the host, then release.** The stack's `app.env`
+(`scripts/deploy/app-env.sh` writes it; the next release applies it) is authoritative for these
+settings. Set these non-secret variables in the **`app.env`** of the production host
+(`scripts/deploy/app-env.sh` forwards only the variables that are set; the AppHost injects only
+those in Development, so an unset entry leaves `Email__Provider=Off` and the flags off):
 
 | Variable group variable | API env var | Value |
 |---|---|---|
@@ -170,10 +168,10 @@ az containerapp show -g ArggonStoresProd -n api \
 ```
 
 The API also logs a startup warning naming any missing email keys when a Billing email flag is
-on (it never logs values and does not fail startup), so a half-configured group is visible in
-the Container App logs.
+on (it never logs values and does not fail startup), so a half-configured settings file is
+visible in the API container logs.
 
-- [ ] **`Billing__PublicAppBaseUrl` = the public origin (apex)** — `https://arggonstores.com` — before enabling `Billing__AcuseEmailDeliveryEnabled`, `Billing__ConstanciaEmailDeliveryEnabled` or `Billing__ConstanciaViewEnabled`. `deploy-prod.sh` wires it from `POS_ORIGIN`; **before the apex cutover it resolves to the SWA default host**, so read it back after the cutover deploy and confirm it equals the apex. An empty value emits a root-relative link that breaks in email. Re-read it after the deploy (`az containerapp show -g ArggonStoresProd -n api --query "properties.template.containers[].env[]" -o json | jq -r '.[] | select(.name=="Billing__PublicAppBaseUrl") | .value'`). Do not use the SWA default host or the Container App FQDN as the final value: the apex is canonical, `www` + `http` are 301s to it, and the SWA-host → apex move is a client-side redirect only.
+- [ ] **`Billing__PublicAppBaseUrl` = the public origin (apex)** — `https://arggonstores.com` — before enabling `Billing__AcuseEmailDeliveryEnabled`, `Billing__ConstanciaEmailDeliveryEnabled` or `Billing__ConstanciaViewEnabled`. The stack wires it from `POS_ORIGIN` in the `app.env` of the host; it has been the apex since the 2026-11-12 cutover. An empty value emits a root-relative link that breaks in email. Re-read it after the release from `app.env` (`grep '^Billing__PublicAppBaseUrl=' /opt/arggonstores/env/app.env`). Do not use any other host as the final value: the apex is canonical, `www` + `http` are 301s to it.
 
 To start sending the Disp. 954 art. 5 cancel **acuse** (código de trámite) in prod,
 set `BILLING_ACUSE_EMAIL_DELIVERY_ENABLED=true` in the variable group and deploy — only
@@ -193,7 +191,7 @@ constancia sender and its #1204 blockers land (#1206).
 
 ## Rollback
 
-Set `EMAIL_PROVIDER=Off` in the `arggonstores-prod` variable group and deploy: the AppHost is
-authoritative for the Container App env and a manual `az containerapp update` is wiped by the
-next deploy. To switch back to `Acs`, the #1180 gate above must still hold. Removing the
-resources is a separate, destructive step that needs Gonzalo's OK.
+Set `EMAIL_PROVIDER=Off` in the `app.env` of the production host and release: the settings file
+of the stack is authoritative and the next release applies it. To switch back to `Acs`, the
+#1180 gate above must still hold. Removing the resources is a separate, destructive step that
+needs Gonzalo's OK.

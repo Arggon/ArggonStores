@@ -20,7 +20,7 @@
 
 ## Failed hooks after #1259 (merged)
 
-#1259 **merged** and removed `RequeueFailedAsync`. There is **no** ops requeue hatch and **no** manual SQL. Legacy `RECEIVER_CUIT_MISSING` hooks were backfilled to NeedsReceptor (migration `20261110013000`). Other Failed hooks stay Failed. Receptor promotion (`NeedsReceptor` → `Pending` when back inside the window) or the manual CAE runbook covers recovery. See `docs/runbooks/migrate-before-deploy.md`.
+#1259 **merged** and removed `RequeueFailedAsync`. There is **no** ops requeue hatch and **no** manual SQL. Legacy `RECEIVER_CUIT_MISSING` hooks were backfilled to NeedsReceptor (migration `20261110013000`). Other Failed hooks stay Failed. Receptor promotion (`NeedsReceptor` → `Pending` when back inside the window) or the manual CAE runbook covers recovery. The deploy-window read-backs that used to live in `migrate-before-deploy.md` were retired with the Azure deployment; the gate scans live in `SelfSignupGateConfigTests` and `scripts/tests/deploy-gates-yaml.test.sh`.
 
 ## Crash / Unknown
 

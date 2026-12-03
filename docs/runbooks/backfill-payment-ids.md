@@ -68,7 +68,7 @@ dotnet ef migrations list -p src/api/ArggonStores.Infrastructure -s src/api/Argg
 >
 > - [ ] Gonzalo's OK for step 2 received (date/who): ________
 > - [ ] Backup verified
-> - [ ] Deploy run with `MIGRATIONS_APPLIED=yes` (skips the pipeline's automatic apply, #821) only after this step succeeded ([migrate-before-deploy.md](migrate-before-deploy.md))
+> - [ ] Deploy run that stages this commit only after this step succeeded (the stack stage applies what it expects; [deploy-stack.md](deploy-stack.md))
 
 Then apply:
 
@@ -76,11 +76,11 @@ Then apply:
 ./efbundle-759 --connection "$ConnectionStrings__DefaultConnection"
 ```
 
-`Command Timeout=0` matters (#799 QA P2): with Npgsql's default 30s, `CREATE INDEX CONCURRENTLY` waiting on older transactions is cancelled and leaves an INVALID index. The design-time factory honors an explicit `Command Timeout` (#826) and defaults to none, so keep `0` in the string for this manual run; the automated deploy bounds it at 900s instead (see [migrate-before-deploy.md#timeouts](migrate-before-deploy.md#timeouts)). `Options=-c lock_timeout=5s` is the session default; step 2 still sets `0` itself before each `CREATE INDEX CONCURRENTLY`. `dotnet ef` and the bundle both build the context through `PosDbContextFactory`, which needs `ConnectionStrings__DefaultConnection` set even when `--connection` is passed (#799 QA P3): keep the export above in the same shell.
+`Command Timeout=0` matters (#799 QA P2): with Npgsql's default 30s, `CREATE INDEX CONCURRENTLY` waiting on older transactions is cancelled and leaves an INVALID index. The design-time factory honors an explicit `Command Timeout` (#826) and defaults to none, so keep `0` in the string for this manual run; the automated deploy bounds it instead (the db-scripts image of the stack; [deploy-stack.md](deploy-stack.md)). `Options=-c lock_timeout=5s` is the session default; step 2 still sets `0` itself before each `CREATE INDEX CONCURRENTLY`. `dotnet ef` and the bundle both build the context through `PosDbContextFactory`, which needs `ConnectionStrings__DefaultConnection` set even when `--connection` is passed (#799 QA P3): keep the export above in the same shell.
 
 Fallback, if no bundle is available: `dotnet ef database update -p src/api/ArggonStores.Infrastructure -s src/api/ArggonStores.Api --connection "$ConnectionStrings__DefaultConnection"`.
 
-**Automigrate is off in prod** (#734, #808): `scripts/deploy/deploy-prod.sh` passes `db_automigrate=false`, so the app never migrates on startup. The deploy itself (#820, #821) builds the migrations bundle from the deployed commit and runs `scripts/deploy/apply-migrations.sh apply` before rolling out, **unless** it is run with the `migrationsApplied` runtime parameter (`MIGRATIONS_APPLIED=yes`). After the manual apply in this step, run the deploy with `MIGRATIONS_APPLIED=yes` so it skips that automatic apply (without it the pipeline would apply pending migrations itself; none should be left, but keep it explicit). See [migrate-before-deploy.md](migrate-before-deploy.md).
+**Automigrate is off in prod** (#734, #808), so the app never migrates on startup. The stack stage runs the `migrate` command of the commit's db-scripts image before the colour starts, and refuses until the pending and last-applied migrations match what the release expects (`scripts/deploy/stack.sh`, #820/#821). After the manual apply in this step, stage the commit normally: the stage verifies the schema and finds nothing pending. See [deploy-stack.md](deploy-stack.md).
 
 The #759 migrations are:
 
@@ -130,7 +130,7 @@ It backfills, checks for duplicates again, then builds and verifies all four ind
 - Re-running is safe: zero rows are updated and valid indexes are kept.
 - Exit codes: 0 success, 3 duplicates found, 1 other failure.
 
-Then roll out the new app version. Its startup auto-migrate is off in prod (`db_automigrate=false`, #808); deploy it per [migrate-before-deploy.md](migrate-before-deploy.md).
+Then roll out the new app version. Its startup auto-migrate is off in prod (`db_automigrate=false`, #808); deploy it per [deploy-stack.md](deploy-stack.md).
 
 Manual SQL against prod: always use `psql -v ON_ERROR_STOP=1 -1 -f <file>` (no `-1` for `CONCURRENTLY` statements).
 

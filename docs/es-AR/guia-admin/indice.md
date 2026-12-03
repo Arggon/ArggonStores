@@ -75,7 +75,6 @@ TODO: cómo revisa la plataforma los eventos sin tienda.
 
 No se repiten acá. Seguí los runbooks:
 
-- [Migraciones antes de un deploy a prod](../../runbooks/migrate-before-deploy.md)
 - [Migración de propiedad del catálogo](../../runbooks/catalog-ownership-migration.md)
 - [Backfill de números de pago](../../runbooks/backfill-payment-ids.md)
 - [Playbook de soporte](../soporte/playbook-soporte.md)

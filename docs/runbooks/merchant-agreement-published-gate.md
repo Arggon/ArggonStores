@@ -8,7 +8,7 @@ Source: Legal on #1299 (conditions 1, 2 and 4, and M1), leaf
 | | |
 |---|---|
 | Config key | `MerchantAgreement:Published` |
-| Env var (api Container App) | `MerchantAgreement__Published` |
+| Env var (the API) | `MerchantAgreement__Published` |
 | Default | `false` (key absent = closed) |
 | Type | bool: `true` or `false`, any case. **Absent means closed.** An empty value is not absent: it, like `1`, `yes` or any other non-bool, fails the API at startup (`ValidateOnStart`, Security P2-1), so that revision never takes traffic. To close, remove the setting or set `false`; never set it to empty. |
 | Replaced key | `MerchantAgreement:SelfSignupEnabled` (from #1299). It is **no longer read**: setting it opens nothing. If it is present (any value, even empty), the API logs one startup Warning naming the key (never the value) so it can be removed. |
@@ -31,7 +31,7 @@ gate: the server refuses on its own.
 
 Standing rules while the versions are drafts: no re-accept UI, and no acceptance of a draft
 through any endpoint. Never commit `true` in any `appsettings*.json`, `infra/`, `aspire/`,
-`azure-pipelines*.yml`, `scripts/`, `.github/` or `launchSettings.json` file.
+`scripts/`, `.github/` or `launchSettings.json` file.
 `SelfSignupGateConfigTests` fails the build if one of those files **sets** the key or the legacy
 `SelfSignupEnabled` name (any case, `:` or `__` form: an assignment, an env-list `name:` entry,
 `WithEnvironment("KEY", v)`, `X["KEY"] = v`, `--KEY v`, a nested JSON/YAML key — including a
@@ -53,8 +53,9 @@ The switch is turned on **only** after all of these, in this order:
    by Legal, Reviewer, Security and QA and merged with Gonzalo's OK.
 3. **Gonzalo's explicit OK** to open self-signup and acceptance, relayed by Agent Lead in the
    task. No agent flips it on its own reading of a review or a PR.
-4. DevOps sets `MerchantAgreement__Published=true` on the prod api Container App as a reviewed
-   prod config change (Gonzalo's OK via Agent Lead covers it), not as a committed default.
+4. DevOps sets `MerchantAgreement__Published=true` in the API settings of the production host
+   (`app.env` of the stack, applied by the next release) as a reviewed prod config change
+   (Gonzalo's OK via Agent Lead covers it), not as a committed default.
 
 Turning it back off (closing) needs no approval chain: removing the env var or setting it to
 `false` fails closed. Report it to Agent Lead.
@@ -71,8 +72,8 @@ Before:
       prints.
 
 Flip:
-- [ ] Set `MerchantAgreement__Published=true` on the api Container App (new revision).
-- [ ] The revision starts healthy (an empty or non-bool value would fail startup).
+- [ ] Set `MerchantAgreement__Published=true` in the API settings of the production host and release.
+- [ ] The API starts healthy (an empty or non-bool value would fail startup).
 
 After, both paths:
 - [ ] **Signup:** `GET /api/stores/agreement-versions` returns `"selfSignupOpen": true`,
@@ -92,10 +93,11 @@ deploy) and can be repeated any time the gate is closed. Step 5 runs on Day C af
 migration `20261028220249_AddMerchantAgreementAcceptance` has been applied in prod; it
 is not a Day B precheck.
 
-1. (G-7) `MerchantAgreement__Published` is **absent or exactly `false`** on the api Container App
-   (match the name case-insensitively; config keys ignore case). This is the gate. Also read back
-   the legacy `MerchantAgreement__SelfSignupEnabled`: it must be absent or `false` too, as
-   `docs/runbooks/public-origin.md` requires, until the running image is one that ignores it.
+1. (G-7) `MerchantAgreement__Published` is **absent or exactly `false`** in the API settings of
+   the production host (match the name case-insensitively; config keys ignore case). This is the
+   gate. Also read back the legacy `MerchantAgreement__SelfSignupEnabled`: it must be absent or
+   `false` too, as `docs/runbooks/public-origin.md` requires, until the running image is one that
+   ignores it.
 2. `GET /api/stores/agreement-versions?locale=es-AR` returns `"selfSignupOpen": false` (a JSON
    bool).
 3. `POST /api/stores/register` returns 400 with `code: "MerchantAgreement.SelfSignupClosed"`. Use
@@ -120,8 +122,8 @@ is not a Day B precheck.
    ROLLBACK;
    ```
 
-Admin provisioning: `scripts/deploy/deploy-prod.sh` does **not** use self-signup. Its Day C admin
-step is login-only: it never POSTs `/api/stores/register`, never sends `acceptTerms`/`acceptDpa`,
-never sets or toggles either gate key, and stops the deploy if the admin login fails (#1303,
-`docs/runbooks/public-origin.md`). A missing admin is provisioned through an approved ops path that
+Admin provisioning: the stack release (`scripts/deploy/release.sh`) does **not** use self-signup.
+Its smoke is login-only: it never POSTs `/api/stores/register`, never sends
+`acceptTerms`/`acceptDpa`, never sets or toggles either gate key, and the release fails if the
+admin login fails (#1303). A missing admin is provisioned through an approved ops path that
 records no draft acceptance and leaves this switch off.
