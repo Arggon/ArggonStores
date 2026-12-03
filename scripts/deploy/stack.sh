@@ -22,8 +22,9 @@ usage() {
   cat >&2 <<'USAGE'
 usage: stack.sh init | seed | doctor | plan | backup | restore-verify | retire | cutover | rollback [blue|green]
                      | sql <file.sql>
+                     | backup-image <name@sha256:...>
                      | pending --dbscripts <name@sha256:...>
-                     | restore [--clean] [--no-privileges] <latest | db-*.age | /path/db-*.age | /path/file.dump>
+                     | restore [--clean] [--no-privileges] [--list /path/file.list] <latest | db-*.age | /path/db-*.age | /path/file.dump>
                      | stop | start
                      | discard
                      | stage --api <name@sha256:...> --web <name@sha256:...> [--dbscripts <name@sha256:...>]
@@ -220,7 +221,7 @@ seed() {
 }
 
 backup() {
-  require_env
+  require_backup_image
   boot
   c --profile ops run --rm --no-deps backup dump
   c --profile ops run --rm --no-deps backup sync
@@ -228,6 +229,11 @@ backup() {
 }
 
 require_env() { [ -f "$env_file" ] || die "$env_file does not exist; run init first"; }
+
+require_backup_image() {
+  require_env
+  printf '%s' "$(env_get BACKUP_IMAGE)" | grep -Eq "$digest_ref_re" || die "there is no backup image on this host yet: run a dry run of deploy.yml for the commit, or record it with: stack.sh backup-image <name@sha256:...>"
+}
 
 stage() {
   local api="" web="" dbscripts="" backup="" expect_pending="" expect_last="" target="" live idle image migrate_args=()
@@ -413,7 +419,7 @@ plan() {
 }
 
 doctor() {
-  local failures=0 key value live
+  local failures=0 key value live names
   check() {
     if [ "$1" = ok ]; then echo "ok    $2"
     elif [ "$1" = warn ]; then echo "warn  $2"
@@ -462,6 +468,22 @@ doctor() {
     fi
     value="$(c exec -T postgres psql -X -U postgres -d "$(env_get POSTGRES_DB)" -At -c "SELECT count(*) FROM pg_roles WHERE rolname IN ('arggonstores_owner', 'arggon_app', 'arggonstores_app')" 2>/dev/null | tr -d '\r')"
     [ "$value" = 3 ] && check ok "the three database roles exist" || check fail "expected 3 database roles, found '${value:-0}'"
+    value="$(c exec -T postgres psql -X -U postgres -d "$(env_get POSTGRES_DB)" -At -F '|' -c "SELECT (SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND NOT has_table_privilege('arggon_app', c.oid, 'SELECT')), (SELECT count(*) FROM pg_default_acl d WHERE d.defaclrole = 'arggonstores_owner'::regrole AND d.defaclnamespace = 'public'::regnamespace AND d.defaclobjtype = 'r' AND EXISTS (SELECT 1 FROM aclexplode(d.defaclacl) x WHERE x.grantee = 'arggon_app'::regrole))" 2>/dev/null | tr -d '\r')"
+    if printf '%s' "$value" | grep -Eq '^[0-9]+\|[0-9]+$'; then
+      if [ "${value%%|*}" = 0 ]; then
+        check ok "the API role can read every table"
+      else
+        names="$(c exec -T postgres psql -X -U postgres -d "$(env_get POSTGRES_DB)" -At -c "SELECT string_agg(c.relname, ', ' ORDER BY c.relname) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND NOT has_table_privilege('arggon_app', c.oid, 'SELECT')" 2>/dev/null | tr -d '\r')"
+        check fail "${value%%|*} table(s) cannot be read by the API role: ${names:-unknown}"
+      fi
+      if [ "${value##*|}" = 0 ]; then
+        check fail "arggonstores_owner grants nothing by default in public: the tables the next migration creates cannot be read by the API role"
+      else
+        check ok "the tables the owner creates come with grants for the API role"
+      fi
+    else
+      check fail "the grants of the API role could not be read"
+    fi
     value="$(schema_summary)"
     case "$value" in *"pending-count: 0"*) check ok "schema $value" ;; *) check fail "schema ${value:-unknown: the db-scripts image could not list it}" ;; esac
     printf '%s' "$(c --profile ops run --rm --no-deps --entrypoint sh backup -c 'ls -1t /backups/db-*.age 2>/dev/null | head -n 1' 2>/dev/null | tr -d '\r' | tail -n 1)" | grep -q . \
@@ -478,7 +500,7 @@ doctor() {
 }
 
 restore_verify() {
-  require_env
+  require_backup_image
   boot
   c --profile ops run --rm --no-deps backup verify
 }
@@ -500,16 +522,24 @@ start() {
 }
 
 restore() {
-  local file="" name="" args=() colour mount=()
+  local file="" list="" name="" listname="" entries="" args=() colour mount=()
   usage_or_die "$@"
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --clean | --no-privileges) args+=(-e "RESTORE_$(printf '%s' "${1#--}" | tr '[:lower:]-' '[:upper:]_')=1"); shift ;;
+      --list) [ -z "$list" ] && [ "$#" -gt 1 ] || usage; list="$2"; shift 2 ;;
       -*) usage ;;
       *) [ -z "$file" ] || usage; file="$1"; shift ;;
     esac
   done
-  [ -n "$file" ] || die "restore needs the dump to restore: restore [--clean] [--no-privileges] <latest | db-*.age | /path/db-*.age | /path/file.dump>"
+  [ -n "$file" ] || die "restore needs the dump to restore: restore [--clean] [--no-privileges] [--list /path/file.list] <latest | db-*.age | /path/db-*.age | /path/file.dump>"
+  if [ -n "$list" ]; then
+    case "$list" in /*) ;; *) die "the list must be an absolute path: $list" ;; esac
+    [ "$(basename "$list")" != "$(basename "$file")" ] || die "the list and the dump must not have the same name"
+    [ -f "$list" ] || die "$list does not exist"
+    entries="$(grep -c '^[0-9]' "$list" || true)"
+    [ "$entries" -gt 0 ] || die "$list names no entry of the dump: a line starts with the number of an entry, and a line that starts with a semicolon is a comment"
+  fi
   case "$file" in
     /*.age | /*.dump)
       [ -f "$file" ] || die "$file does not exist"
@@ -518,7 +548,7 @@ restore() {
     latest | db-*.age) mount=(-v "${PROJECT}_backups:/restore:ro") ;;
     *) die "a dump is latest, the name of a dump of this stack (db-*.age), or an absolute path that ends in .age or .dump" ;;
   esac
-  require_env
+  require_backup_image
   for colour in blue green; do
     case "$(status_of "api-$colour")" in running*) die "api-$colour is running; restore only into a database that no API is using" ;; esac
   done
@@ -528,9 +558,26 @@ restore() {
     [ -n "$file" ] || die "no dump was found in the backups of the stack; run backup first"
   fi
   name="$(basename "$file")"
-  c --profile ops run --rm --no-deps "${args[@]}" "${mount[@]}" backup restore-file "/restore/$name"
-  history "restore $name"
-  say "restored $name; run doctor, then stage a release"
+  if [ -n "$list" ]; then
+    listname="$(basename "$list")"
+    c --profile ops run --rm --no-deps "${args[@]}" "${mount[@]}" -v "$list:/restore/$listname:ro" backup restore-file "/restore/$name" "/restore/$listname"
+    history "restore $name with a list of $entries entries"
+    say "restored $name with a list of $entries entries; run doctor, then stage a release"
+  else
+    c --profile ops run --rm --no-deps "${args[@]}" "${mount[@]}" backup restore-file "/restore/$name"
+    history "restore $name"
+    say "restored $name; run doctor, then stage a release"
+  fi
+}
+
+backup_image() {
+  usage_or_die "$@"
+  [ "$#" = 1 ] || usage
+  printf '%s' "$1" | grep -Eq "$digest_ref_re" || die "the backup image is deployed by digest (name@sha256:<64 hex>), got '$1'"
+  require_env
+  env_set BACKUP_IMAGE "$1"
+  history "backup-image"
+  say "the backups and the restores of this host use $1"
 }
 
 cmd="${1:-}"
@@ -549,6 +596,7 @@ case "$cmd" in
   backup) backup ;;
   restore-verify) restore_verify ;;
   restore) restore "$@" ;;
+  backup-image) backup_image "$@" ;;
   stop) stop ;;
   start) start ;;
   sql) sql "$@" ;;

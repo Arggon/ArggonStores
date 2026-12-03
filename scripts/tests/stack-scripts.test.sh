@@ -67,6 +67,8 @@ case "$args" in
     case "$args" in
       *" config --quiet") ;;
       *"count(*) FROM pg_roles"*) echo 3 ;;
+      *"pg_default_acl"*) echo "${FAKE_GRANTS:-0|1}" ;;
+      *"string_agg(c.relname"*) echo "${FAKE_UNREADABLE:-}" ;;
       *psql*)
         [ "${FAKE_OWNERS:-}" = 1 ] && echo someone.Else
         case "$args" in *"psql -X -v ON_ERROR_STOP=1"*) cat > "$T/sql-stdin" ;; esac ;;
@@ -202,6 +204,11 @@ chmod 400 "$T/stack/secrets/backup-age-identity"
 STACK_DIR="$T/stack-internal" STACK_TLS=internal ACME_EMAIL=ops@arggonstores.com bash "$root/scripts/deploy/stack.sh" init > "$out" 2>&1
 grep -qx 'local_certs' "$T/stack-internal/edge/Caddyfile" && ok "STACK_TLS=internal renders local_certs" || ko "STACK_TLS=internal was not honoured"
 refuses "init refuses a relative STACK_DIR" "absolute path" env STACK_DIR=relative/path bash "$root/scripts/deploy/stack.sh" init
+reset_log
+refuses "backup refuses before a backup image is recorded" "there is no backup image on this host yet" stack backup
+refuses "restore-verify refuses before a backup image is recorded" "there is no backup image on this host yet" stack restore-verify
+refuses "restore refuses before a backup image is recorded" "there is no backup image on this host yet" stack restore --clean latest
+lacks "run --rm" "nothing of the backup ran without a backup image"
 
 echo "== stack.sh stage"
 reset_log
@@ -212,6 +219,18 @@ stack stage --api "$API" --web "$WEB" --expect-pending a > "$out" 2>&1
 reset_log
 refuses "the first stage without a backup image is refused" "no backup image yet" stack stage --api "$API" --web "$WEB"
 [ ! -s "$LOG" ] && ok "nothing reached docker without a backup image" || ko "docker ran without a backup image"
+refuses "backup-image refuses an image by tag" "deployed by digest" stack backup-image localhost:5000/arggonstores-backup:tag
+stack backup-image > "$out" 2>&1
+[ "$?" = 2 ] && ok "backup-image without an image prints the usage" || ko "backup-image without an image"
+reset_log
+stack backup-image "$(digest backup 9)" > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "backup-image records the image"; else ko "backup-image: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+grep -qx "BACKUP_IMAGE=$(digest backup 9)" "$T/stack/env/stack.env" && ok "the backup image is in the env file" || ko "BACKUP_IMAGE was not recorded: $(grep '^BACKUP_IMAGE=' "$T/stack/env/stack.env")"
+grep -q "backup-image" "$T/stack/state/history.log" && ok "recording the backup image is written to the history" || ko "the recorded backup image is not in the history"
+[ -z "$(cat "$LOG")" ] && ok "recording a backup image runs nothing" || ko "recording a backup image ran: $(head -n 1 "$LOG" | cut -c1-120)"
+reset_log
+stack backup > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "backup runs once the image is recorded"; has "run --rm --no-deps backup dump" "backup dumps with the recorded image"; else ko "backup with a recorded image: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
 reset_log
 stack stage --api "$API" --web "$WEB" --dbscripts "$(digest db-scripts 3)" --backup "$(digest backup 4)" > "$out" 2>&1
 if [ "$?" = 0 ]; then ok "stage succeeds"; else ko "stage failed: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
@@ -314,6 +333,24 @@ if [ "$?" = 0 ]; then
 else ko "restore latest: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
 grep -q "restore db-test.age" "$T/stack/state/history.log" && ok "a restore from the backups is written to the history" || ko "the restore of the latest dump is not in the history"
 [ "$(grep -c '^.* restore db-1\.' "$T/stack/state/history.log")" = 2 ] && ok "restore is written to the history" || ko "restore was not written to the history"
+printf '1; 1259 16564 TABLE public Stores owner\n; 2; 1259 16570 TABLE public Users owner\n3; 0 0 ACL public TABLE Stores owner\n' > "$T/db-1.list"
+reset_log
+refuses "restore refuses a relative list" "the list must be an absolute path" stack restore --list db-1.list "$T/db-1.dump"
+refuses "restore refuses a list that is not there" "$T/missing.list does not exist" stack restore --list "$T/missing.list" "$T/db-1.dump"
+printf '; 1; 1259 16564 TABLE public Stores owner\n' > "$T/none.list"
+refuses "restore refuses a list that names no entry" "names no entry of the dump" stack restore --list "$T/none.list" "$T/db-1.dump"
+refuses "restore refuses a list named like the dump" "must not have the same name" stack restore --list "$T/other/db-1.dump" "$T/db-1.dump"
+lacks "restore-file" "a refused list runs nothing"
+reset_log
+stack restore --clean --list "$T/db-1.list" "$T/db-1.dump" > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "restore runs with a list"; else ko "restore with a list: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+has "-v $T/db-1.dump:/restore/db-1.dump:ro -v $T/db-1.list:/restore/db-1.list:ro backup restore-file /restore/db-1.dump /restore/db-1.list" "restore mounts the list read-only and hands it to the restore"
+grep -q "restore db-1.dump with a list of 2 entries" "$T/stack/state/history.log" && ok "a restore with a list is written to the history with its size" || ko "the restore with a list is not in the history"
+reset_log
+stack restore --list "$T/db-1.list" latest > "$out" 2>&1
+if [ "$?" = 0 ]; then has "-v arggonstores_backups:/restore:ro -v $T/db-1.list:/restore/db-1.list:ro backup restore-file /restore/db-test.age /restore/db-1.list" "a list goes with the latest dump as well"; else ko "restore latest with a list: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+refuses "a list needs its path" "usage: stack.sh" stack restore --list
+refuses "a list comes once" "usage: stack.sh" stack restore --list "$T/db-1.list" --list "$T/db-1.list" "$T/db-1.dump"
 
 echo "== stack.sh stop and start"
 all_healthy
@@ -431,6 +468,16 @@ grep -q '^stack: rollback target=blue$' "$out" && ok "plan shows the colour to r
 reset_log
 stack doctor > "$out" 2>&1
 if [ "$?" = 0 ] && ! grep -q '^FAIL' "$out"; then ok "doctor passes on a healthy stack"; else ko "doctor: $(grep '^FAIL' "$out" | tr '\n' ' ' | cut -c1-240)"; fi
+grep -q '^ok    the API role can read every table$' "$out" && grep -q '^ok    the tables the owner creates come with grants for the API role$' "$out" && ok "doctor checks the grants of the API role" || ko "doctor did not report the grants: $(grep -i 'API role' "$out" | tr '\n' '|' | cut -c1-200)"
+reset_log
+FAKE_GRANTS="2|1" FAKE_UNREADABLE="Categories, Products" stack doctor > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^FAIL  2 table(s) cannot be read by the API role: Categories, Products$' "$out" && ! grep -q '^FAIL  arggonstores_owner grants' "$out"; then ok "doctor names the tables the API role cannot read"; else ko "doctor with unreadable tables: $(grep '^FAIL' "$out" | tr '\n' ' ' | cut -c1-240)"; fi
+reset_log
+FAKE_GRANTS="1|0" stack doctor > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^FAIL  1 table(s) cannot be read by the API role: unknown$' "$out" && grep -q '^FAIL  arggonstores_owner grants nothing by default in public' "$out"; then ok "doctor fails on both grants problems at once"; else ko "doctor with no default privileges: $(grep '^FAIL' "$out" | tr '\n' ' ' | cut -c1-240)"; fi
+reset_log
+FAKE_GRANTS="x" stack doctor > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^FAIL  the grants of the API role could not be read$' "$out"; then ok "doctor fails when the grants cannot be read"; else ko "doctor with an unreadable grant state: $(grep '^FAIL' "$out" | tr '\n' ' ' | cut -c1-240)"; fi
 printf 'api-green running healthy\nweb-green running healthy\n' > "$T/state"
 reset_log
 stack doctor > "$out" 2>&1
@@ -595,7 +642,13 @@ reset_log
 DB="$(digest db-scripts 3)"
 printf 'API=%s\nDB_SCRIPTS=%s\n' "$API" "$DB" > "$T/images.env"
 release dry-run "$sha" "$T/images.env" > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "has no BACKUP" "$out" && [ ! -s "$LOG" ]; then ok "dry-run refuses an images file without the backup image before connecting"; else ko "dry-run without BACKUP: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+reset_log
+BACKUP="$(digest backup 4)"
+printf 'API=%s\nDB_SCRIPTS=%s\nBACKUP=%s\n' "$API" "$DB" "$BACKUP" > "$T/images.env"
+release dry-run "$sha" "$T/images.env" > "$out" 2>&1
 if [ "$?" = 0 ] && grep -q "^release: commit $sha$" "$out" && grep -q "^API=$API$" "$out"; then ok "dry-run reports the commit and the images"; else ko "dry-run: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+has "bash '/opt/arggonstores/current/stack.sh' backup-image $BACKUP" "dry-run records the backup image of the commit on the host"
 has "bash '/opt/arggonstores/current/stack.sh' plan" "dry-run ends with stack.sh plan on the host"
 has "bash '/opt/arggonstores/releases/$sha/stack.sh' pending --dbscripts $DB" "dry-run lists the migrations the commit would apply with its own db-scripts image"
 has "xf -; [ -e '/opt/arggonstores/current' ] || ln -sfn" "dry-run ships the tooling and only names current when the host has none"
