@@ -37,6 +37,7 @@ The stack runs two colours, `blue` and `green`, each one an API and a Web contai
 | `discard` | Stops a staged colour that will not be cut over and points the staged host names at the live colour again. With nothing staged it changes nothing |
 | `pending` | Lists the migrations a commit would apply and prints the expectations its `stage` needs. It starts PostgreSQL when it is down and changes nothing else |
 | `stop`, `start` | Stop and start the API and the Web of the live colour, around a restore |
+| `backup-image` | Records the backup image of a commit, by digest, on a host that has staged nothing yet. `backup` and `restore` need it, and a dry run records it |
 
 A stage replaces the release that the idle colour held, so it clears the rollback target as soon as it starts. After a failed or a discarded stage there is nothing to roll back to: the way back to the previous release is to release its commit again.
 
@@ -141,7 +142,7 @@ BACKUP_S3_SECRET_ACCESS_KEY=<key>
 ## Releasing
 
 1. Merge to `master` and wait for the **Release Container Images** run of that commit. Until `sha-<commit>` exists, a run of `deploy.yml` stops at the image verification.
-2. Dispatch **Deploy production** with `mode=dry-run` and the commit. The run verifies the images, writes the tooling of the commit under `releases/<commit>` and lists the migrations the commit would apply. On a host that has no release yet it also points `current` at that tooling. Nothing that serves traffic changes. The summary ends with a line such as:
+2. Dispatch **Deploy production** with `mode=dry-run` and the commit. The run verifies the images, writes the tooling of the commit under `releases/<commit>`, lists the migrations the commit would apply and records its backup image. On a host that has no release yet it also points `current` at that tooling. Nothing that serves traffic changes. The summary ends with a line such as:
 
    ```text
    stack: expect: --expect-pending 20261201151754_AddFederatedStoresAndSettings --expect-last-applied 20261124142535_SeedMerchantAgreementDpaDraft5LegalValidation
@@ -185,12 +186,14 @@ ssh -i deploy_key -p 22 <deploy user>@<host> 'STACK_DIR=/opt/arggonstores bash /
 
 `latest` is the newest dump in the backups of the stack, `db-<stamp>.age` names one of them, and a path on the host works as well. The Data Protection keys are not in a dump: what the API protected after the dump was written stays readable, because the keys never left their volume. Run `doctor` afterwards, and a login.
 
+A restore runs in one transaction: when it fails, the database is left as it was. `--list /path/file.list` restores only the entries the list names: `pg_restore --list` writes that list for a dump, and a line that starts with a semicolon is left out.
+
 ### Restoring onto a new host
 
 1. Provision the host as above, with the host names still pointing at the old one.
 2. Put the dump on the host, in the home of the deploy user for example, having copied it from the storage with `rclone` or from the old host.
 3. Put the copy of the identity of the old host in `secrets/backup-age-identity`, `0400` and owned by the deploy user: the dumps are encrypted for the identity of the host that wrote them. Copy the `BACKUP_AGE_RECIPIENT` line of the old `stack.env` over the new one as well, so that the dumps written from now on stay readable with the same key.
-4. Restore it. `restore` refuses while an API is running, and `--clean` drops the objects that are already there: on a host that has just been provisioned the database is empty, so leave it out. `current` does not exist until a run of `deploy.yml` put the tooling there, so run a dry run first.
+4. Restore it. `restore` refuses while an API is running, and `--clean` drops the objects that are already there: on a host that has just been provisioned the database is empty, so leave it out. `current` does not exist until a run of `deploy.yml` put the tooling there, and `restore` needs the backup image of the commit, so run a dry run first: it provides both. Restore before the first release of the host: `--clean` drops only what the dump contains, and whatever a newer release added stays in the way of the next release.
 
    ```bash
    ssh -i deploy_key -p 22 <deploy user>@<host> 'STACK_DIR=/opt/arggonstores bash /opt/arggonstores/current/stack.sh' restore /home/<deploy user>/db-<stamp>.age
@@ -198,7 +201,45 @@ ssh -i deploy_key -p 22 <deploy user>@<host> 'STACK_DIR=/opt/arggonstores bash /
 
 5. Dispatch a release. Its first `stage` checks that the schema is what the commit expects.
 
-`--no-privileges` restores the data without the grants of the dump. Only use it for a dump that was not written by this stack, and check the grants afterwards with `scripts/db/grant-assertions.sql`.
+### A dump written by another server
+
+A dump carries the grants of the server that wrote it. `restore` keeps them and gives the objects to `arggonstores_owner`, so the API role keeps reading only what it read there. A server of another kind also puts roles of its own in a dump, and the restore stops at the first statement that names a role that does not exist here.
+
+1. Take the dump with the tools of the major version of the stack, in the custom format and with its privileges. The `postgres:16-bookworm` image has `pg_dump` 16, and the stack cannot read an archive written by a newer major version. That image ships without the certificates of the system, so when the old server verifies TLS, mount the ones of the host:
+
+   ```bash
+   docker run --rm --network host -e PGPASSWORD -e PGHOST -e PGUSER -e PGDATABASE \
+     -e PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt \
+     -v /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro -v "$PWD:/dump" postgres:16-bookworm \
+     pg_dump --format=custom --file /dump/db.dump
+   ```
+
+2. List the entries of the dump and the roles they name:
+
+   ```bash
+   docker run --rm -v "$PWD:/dump:ro" --entrypoint pg_restore postgres:16-bookworm --list /dump/db.dump > db.list
+   docker run --rm -v "$PWD:/dump:ro" --entrypoint pg_restore postgres:16-bookworm --no-owner -f - /dump/db.dump \
+     | grep -oE 'TO "?[a-z_0-9.@-]+"?|FOR ROLE "?[a-z_0-9.@-]+"?' | sort | uniq -c
+   ```
+
+   `arggonstores_owner`, `arggon_app` and `arggonstores_app` are the roles of the stack. Remove from `db.list` every entry that names another role: usually the one that creates the schema `public` (`SCHEMA - public`), the grants on the catalogs of the old server (`ACL pg_catalog`) and the default privileges of its migrator (`DEFAULT ACL`). Keep the entries that grant to `arggon_app`.
+
+3. Copy the dump and the list to the host, and restore with both:
+
+   ```bash
+   ssh -i deploy_key -p 22 <deploy user>@<host> 'STACK_DIR=/opt/arggonstores bash /opt/arggonstores/current/stack.sh' restore --clean --list /home/<deploy user>/db.list /home/<deploy user>/db.dump
+   ```
+
+4. Give `arggonstores_owner` the default privileges the dump gave to its own migrator: the two `ALTER DEFAULT PRIVILEGES` lines of the dump with the role replaced, in a file for `stack.sh sql`. Without them the tables of the next migration cannot be read by the API.
+
+   ```sql
+   ALTER DEFAULT PRIVILEGES FOR ROLE arggonstores_owner IN SCHEMA public GRANT SELECT,USAGE ON SEQUENCES TO arggon_app;
+   ALTER DEFAULT PRIVILEGES FOR ROLE arggonstores_owner IN SCHEMA public GRANT SELECT,INSERT ON TABLES TO arggon_app;
+   ```
+
+5. Run `doctor`. It fails when the API role cannot read a table, and when the owner grants nothing by default in `public`.
+
+`--no-privileges` restores the data without the grants of the dump. Only use it for a dump whose grants mean nothing here, and write the grants again with `stack.sh sql` before a release: `doctor` fails while the API role cannot read a table.
 
 ## When a run fails
 

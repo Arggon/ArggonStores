@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `scripts/deploy/stack.sh` gains `pending`, which lists the migrations a commit would apply without touching the stack; `discard`, which stops a staged colour that will not go live; `restore`, which puts a dump back into the database and refuses while an API is running; and `stop` and `start`, which stop and start the live colour around a restore.
 - `scripts/deploy/release.sh` gains `dry-run` and `pending`, and `ship` can leave the release that `current` names in place.
 - ADR-0019 and the runbook `docs/runbooks/deploy-stack.md` describe the deployment and how to operate it.
+- `stack.sh restore` takes `--list`, so a dump written by another server can be restored without the entries that name its roles, and `doctor` checks that the API role can read every table and that the owner grants by default in `public`. The runbook describes how to bring such a dump.
 - Harness `scripts/tests/deploy-workflow.test.sh` checks both workflows step by step.
 
 ### Changed
@@ -32,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `docker-compose.yml` trusts the Docker networks for forwarded headers, checks the API health without a shell, and limits memory and log growth per service.
 - `stack.sh rollback` only returns to the colour that the last cutover recorded, and a cutover over a colour that never ran records none: a staged release is never promoted by a rollback. A stage clears that target as soon as it starts.
 - CI job `stack` also exercises `pending`, the dry run, the rollbacks refused while a colour is staged, `discard`, a second `init` and a restore on the same host.
+- A restore runs in one transaction: when it fails, the database is left as it was. CI job `stack` also exercises a restore with a list, a restore that fails and the checks of `doctor` on the grants.
 - `CONTRIBUTING.md`, `ARCHITECTURE.md` and `README.md` point at the stack deployment.
 
 ### Removed
@@ -46,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `release.sh` named the images with the owner of the repository as GitHub spells it, which the container registry rejects; the names are in lower case now.
 - `stack.sh init` read an existing backup identity with an option that `age-keygen` does not have, so a second `init` on a host would have emptied the backup recipient.
 - The sshd of the CI exercise read the configuration of the runner, which it cannot as an unprivileged user; it starts with a configuration of its own now.
+- `backup`, `restore` and `restore-verify` could not run on a host that had staged nothing yet, because the backup image was never recorded before the first `stage`. `stack.sh backup-image` records it, a dry run records it for its commit, and the three commands say so while it is missing.
 
 ### Security
 
