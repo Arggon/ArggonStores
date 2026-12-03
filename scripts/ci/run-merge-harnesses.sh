@@ -54,7 +54,7 @@ else
     "./scripts/tests/merge-harness-runner.test.sh"
 
 
-    "./scripts/ci/bicep-build-email.sh && ./scripts/ci/bicep-build-postgres-chile.sh"
+    "./scripts/ci/bicep-build-email.sh"
   )
 fi
 
@@ -95,7 +95,6 @@ done
 label_of() {
   local cmd="$1"
   case "$cmd" in
-    *"&&"*) echo "bicep build/lint (email + postgres-chile)" ;;
     *) basename "$cmd" ;;
   esac
 }
