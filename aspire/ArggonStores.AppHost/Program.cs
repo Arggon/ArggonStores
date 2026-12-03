@@ -81,7 +81,6 @@ var billingPublicAppBaseUrl = !string.IsNullOrWhiteSpace(billingPublicAppBaseUrl
 
 
 var emailProvider = OptionalParameter("email-provider");
-var emailAcsEndpoint = OptionalParameter("email-acs-endpoint");
 var emailFromAddress = OptionalParameter("email-from-address");
 var emailFromDisplayName = OptionalParameter("email-from-display-name");
 var azureClientId = OptionalParameter("azure-client-id");
@@ -344,11 +343,6 @@ if (builder.Environment.EnvironmentName == "Development")
 if (emailProvider is not null)
 {
     api.WithEnvironment("Email__Provider", emailProvider);
-}
-
-if (emailAcsEndpoint is not null)
-{
-    api.WithEnvironment("Email__Acs__Endpoint", emailAcsEndpoint);
 }
 
 if (emailFromAddress is not null)

@@ -101,7 +101,7 @@ public sealed class EmailAcuseReconcileTracker : IEmailAcuseReconcileTracker
                 }
                 else if (!probe.Ambiguous && !string.IsNullOrWhiteSpace(probe.Error))
                 {
-                    record.ApplyOutcome(EmailSendRecord.StatusFailed, now, record.ProviderMessageId, "acs-failed");
+                    record.ApplyOutcome(EmailSendRecord.StatusFailed, now, record.ProviderMessageId, "send-failed");
                     await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                     touched++;
                 }

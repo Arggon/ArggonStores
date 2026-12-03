@@ -25,7 +25,6 @@ public static class EmailServiceCollectionExtensions
             {
                 EmailProvider.Smtp => ActivatorUtilities.CreateInstance<SmtpEmailSender>(sp),
                 EmailProvider.Log => ActivatorUtilities.CreateInstance<LoggingEmailSender>(sp),
-                EmailProvider.Acs => CreateAcsSender(sp),
                 _ => ActivatorUtilities.CreateInstance<NoOpEmailSender>(sp),
             };
         });
@@ -39,12 +38,6 @@ public static class EmailServiceCollectionExtensions
         });
 
         return services;
-    }
-
-    private static AcsEmailSender CreateAcsSender(IServiceProvider sp)
-    {
-        var transport = ActivatorUtilities.CreateInstance<AzureAcsEmailTransport>(sp);
-        return ActivatorUtilities.CreateInstance<AcsEmailSender>(sp, transport);
     }
 }
 

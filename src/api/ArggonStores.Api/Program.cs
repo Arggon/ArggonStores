@@ -688,8 +688,7 @@ if (EmailDeliveryConfigWarning.Find(builder.Configuration) is { } emailDeliveryG
 {
     app.Logger.LogWarning(
         "Billing email delivery is enabled ({EnabledFlags}) but the email configuration is incomplete: " +
-        "missing {MissingKeys}. Acuse/constancia email will not be delivered until these are set in the " +
-        "arggonstores-prod variable group and deployed (the Aspire AppHost is authoritative).",
+        "missing {MissingKeys}. Acuse/constancia email will not be delivered until these are configured.",
         string.Join(", ", emailDeliveryGap.EnabledFlags),
         string.Join(", ", emailDeliveryGap.MissingKeys));
 }
