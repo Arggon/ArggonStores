@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: dry-run verifies the images, ships the tooling of the commit without switching to it, lists the migrations the commit would apply and prints the plan of the stack; release stages the commit on the idle colour, applies the migrations it expects, smokes the staged hosts and waits for the approval to cut over; rollback returns to the other colour and never touches the schema
+        description: dry-run verifies the images, ships the tooling of the commit without switching to it, lists the migrations the commit would apply, records its backup image and prints the plan of the stack; release stages the commit on the idle colour, applies the migrations it expects, smokes the staged hosts and waits for the approval to cut over; rollback returns to the other colour and never touches the schema
         type: choice
         options:
           - dry-run

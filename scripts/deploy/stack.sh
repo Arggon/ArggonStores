@@ -22,6 +22,7 @@ usage() {
   cat >&2 <<'USAGE'
 usage: stack.sh init | seed | doctor | plan | backup | restore-verify | retire | cutover | rollback [blue|green]
                      | sql <file.sql>
+                     | backup-image <name@sha256:...>
                      | pending --dbscripts <name@sha256:...>
                      | restore [--clean] [--no-privileges] [--list /path/file.list] <latest | db-*.age | /path/db-*.age | /path/file.dump>
                      | stop | start
@@ -220,7 +221,7 @@ seed() {
 }
 
 backup() {
-  require_env
+  require_backup_image
   boot
   c --profile ops run --rm --no-deps backup dump
   c --profile ops run --rm --no-deps backup sync
@@ -228,6 +229,11 @@ backup() {
 }
 
 require_env() { [ -f "$env_file" ] || die "$env_file does not exist; run init first"; }
+
+require_backup_image() {
+  require_env
+  printf '%s' "$(env_get BACKUP_IMAGE)" | grep -Eq "$digest_ref_re" || die "there is no backup image on this host yet: run a dry run of deploy.yml for the commit, or record it with: stack.sh backup-image <name@sha256:...>"
+}
 
 stage() {
   local api="" web="" dbscripts="" backup="" expect_pending="" expect_last="" target="" live idle image migrate_args=()
@@ -494,7 +500,7 @@ doctor() {
 }
 
 restore_verify() {
-  require_env
+  require_backup_image
   boot
   c --profile ops run --rm --no-deps backup verify
 }
@@ -542,7 +548,7 @@ restore() {
     latest | db-*.age) mount=(-v "${PROJECT}_backups:/restore:ro") ;;
     *) die "a dump is latest, the name of a dump of this stack (db-*.age), or an absolute path that ends in .age or .dump" ;;
   esac
-  require_env
+  require_backup_image
   for colour in blue green; do
     case "$(status_of "api-$colour")" in running*) die "api-$colour is running; restore only into a database that no API is using" ;; esac
   done
@@ -564,6 +570,16 @@ restore() {
   fi
 }
 
+backup_image() {
+  usage_or_die "$@"
+  [ "$#" = 1 ] || usage
+  printf '%s' "$1" | grep -Eq "$digest_ref_re" || die "the backup image is deployed by digest (name@sha256:<64 hex>), got '$1'"
+  require_env
+  env_set BACKUP_IMAGE "$1"
+  history "backup-image"
+  say "the backups and the restores of this host use $1"
+}
+
 cmd="${1:-}"
 [ "$#" -gt 0 ] && shift
 case "$cmd" in
@@ -580,6 +596,7 @@ case "$cmd" in
   backup) backup ;;
   restore-verify) restore_verify ;;
   restore) restore "$@" ;;
+  backup-image) backup_image "$@" ;;
   stop) stop ;;
   start) start ;;
   sql) sql "$@" ;;

@@ -132,6 +132,13 @@ dbscripts_of() {
   printf '%s' "$value"
 }
 
+backup_of() {
+  local value
+  value="$(sed -n 's/^BACKUP=//p' "$1" | tail -n 1 | tr -d '\r')"
+  [ -n "$value" ] || die "$1 has no BACKUP; run verify-images first"
+  printf '%s' "$value"
+}
+
 pending() {
   local commit="${1:-}" images="${2:-}"
   require_commit "$commit"
@@ -146,11 +153,13 @@ dry_run() {
   require_commit "$commit"
   [ -f "$images" ] || die "the images file is needed; run verify-images first"
   dbscripts_of "$images" > /dev/null
+  backup_of "$images" > /dev/null
   require_host
   say "commit $commit"
   grep -E '^[A-Z_]+=' "$images"
   ship "$commit" keep
   pending "$commit" "$images"
+  remote backup-image "$(backup_of "$images")"
   if ssh_cmd "test -e '$DEPLOY_STACK_DIR/current/stack.sh'"; then remote plan; else say "nothing is installed on $DEPLOY_HOST yet"; fi
 }
 

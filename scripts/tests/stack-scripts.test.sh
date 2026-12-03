@@ -204,6 +204,11 @@ chmod 400 "$T/stack/secrets/backup-age-identity"
 STACK_DIR="$T/stack-internal" STACK_TLS=internal ACME_EMAIL=ops@arggonstores.com bash "$root/scripts/deploy/stack.sh" init > "$out" 2>&1
 grep -qx 'local_certs' "$T/stack-internal/edge/Caddyfile" && ok "STACK_TLS=internal renders local_certs" || ko "STACK_TLS=internal was not honoured"
 refuses "init refuses a relative STACK_DIR" "absolute path" env STACK_DIR=relative/path bash "$root/scripts/deploy/stack.sh" init
+reset_log
+refuses "backup refuses before a backup image is recorded" "there is no backup image on this host yet" stack backup
+refuses "restore-verify refuses before a backup image is recorded" "there is no backup image on this host yet" stack restore-verify
+refuses "restore refuses before a backup image is recorded" "there is no backup image on this host yet" stack restore --clean latest
+lacks "run --rm" "nothing of the backup ran without a backup image"
 
 echo "== stack.sh stage"
 reset_log
@@ -214,6 +219,18 @@ stack stage --api "$API" --web "$WEB" --expect-pending a > "$out" 2>&1
 reset_log
 refuses "the first stage without a backup image is refused" "no backup image yet" stack stage --api "$API" --web "$WEB"
 [ ! -s "$LOG" ] && ok "nothing reached docker without a backup image" || ko "docker ran without a backup image"
+refuses "backup-image refuses an image by tag" "deployed by digest" stack backup-image localhost:5000/arggonstores-backup:tag
+stack backup-image > "$out" 2>&1
+[ "$?" = 2 ] && ok "backup-image without an image prints the usage" || ko "backup-image without an image"
+reset_log
+stack backup-image "$(digest backup 9)" > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "backup-image records the image"; else ko "backup-image: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+grep -qx "BACKUP_IMAGE=$(digest backup 9)" "$T/stack/env/stack.env" && ok "the backup image is in the env file" || ko "BACKUP_IMAGE was not recorded: $(grep '^BACKUP_IMAGE=' "$T/stack/env/stack.env")"
+grep -q "backup-image" "$T/stack/state/history.log" && ok "recording the backup image is written to the history" || ko "the recorded backup image is not in the history"
+[ -z "$(cat "$LOG")" ] && ok "recording a backup image runs nothing" || ko "recording a backup image ran: $(head -n 1 "$LOG" | cut -c1-120)"
+reset_log
+stack backup > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "backup runs once the image is recorded"; has "run --rm --no-deps backup dump" "backup dumps with the recorded image"; else ko "backup with a recorded image: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
 reset_log
 stack stage --api "$API" --web "$WEB" --dbscripts "$(digest db-scripts 3)" --backup "$(digest backup 4)" > "$out" 2>&1
 if [ "$?" = 0 ]; then ok "stage succeeds"; else ko "stage failed: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
@@ -625,7 +642,13 @@ reset_log
 DB="$(digest db-scripts 3)"
 printf 'API=%s\nDB_SCRIPTS=%s\n' "$API" "$DB" > "$T/images.env"
 release dry-run "$sha" "$T/images.env" > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "has no BACKUP" "$out" && [ ! -s "$LOG" ]; then ok "dry-run refuses an images file without the backup image before connecting"; else ko "dry-run without BACKUP: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+reset_log
+BACKUP="$(digest backup 4)"
+printf 'API=%s\nDB_SCRIPTS=%s\nBACKUP=%s\n' "$API" "$DB" "$BACKUP" > "$T/images.env"
+release dry-run "$sha" "$T/images.env" > "$out" 2>&1
 if [ "$?" = 0 ] && grep -q "^release: commit $sha$" "$out" && grep -q "^API=$API$" "$out"; then ok "dry-run reports the commit and the images"; else ko "dry-run: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+has "bash '/opt/arggonstores/current/stack.sh' backup-image $BACKUP" "dry-run records the backup image of the commit on the host"
 has "bash '/opt/arggonstores/current/stack.sh' plan" "dry-run ends with stack.sh plan on the host"
 has "bash '/opt/arggonstores/releases/$sha/stack.sh' pending --dbscripts $DB" "dry-run lists the migrations the commit would apply with its own db-scripts image"
 has "xf -; [ -e '/opt/arggonstores/current' ] || ln -sfn" "dry-run ships the tooling and only names current when the host has none"

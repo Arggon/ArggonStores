@@ -60,6 +60,7 @@ remote() { bash "$repo/scripts/deploy/release.sh" remote "$@" 2>&1 | sed "$noise
 release() { bash "$repo/scripts/deploy/release.sh" "$@" 2>&1 | sed "$noise" | tr -d '\r'; }
 host_state() { ssh_stack "cd '$STACK_DIR/current/compose' && docker compose -p '$PROJECT' --profile blue --profile green --profile ops --env-file '$STACK_DIR/env/stack.env' ps -a --format '{{.Service}} {{.State}}'" 2>/dev/null | sort | tr '\n' ';'; }
 env_hash() { ssh_stack "sha256sum < '$STACK_DIR/env/stack.env'"; }
+env_hash_sans_backup() { ssh_stack "grep -v '^BACKUP_IMAGE=' '$STACK_DIR/env/stack.env' | sha256sum"; }
 edge_hash() { ssh_stack "tr -d '\r' < '$STACK_DIR/edge/Caddyfile' | sha256sum"; }
 current_release() { ssh_stack "readlink '$STACK_DIR/current'"; }
 no_colour() {
@@ -98,6 +99,7 @@ check $? "stack.sh init a second time"
 
 step "pending lists the migrations of the commit and changes nothing"
 env_before="$(env_hash)"
+env_sans_backup="$(env_hash_sans_backup)"
 release pending "$commit" "$images" > "$work/pending.log"
 check $? "release.sh pending"
 expect="$(grep '^stack: expect: ' "$work/pending.log" | sed 's/^stack: expect: //')"
@@ -137,7 +139,16 @@ grep -qF "shipped $commit to $DEPLOY_HOST without replacing current" "$work/dry-
 [ "$(grep '^stack: expect: ' "$work/dry-run.log" | tail -n 1)" = "stack: expect: $expect" ] && ok "the dry run prints the expectations of the commit" || ko "the dry run printed: $(grep '^stack: expect:' "$work/dry-run.log" | cut -c1-160)"
 grep -q '^stack: the next stage targets green' "$work/dry-run.log" && ok "the dry run prints the plan of the release that current names" || ko "the dry run printed no plan: $(tail -n 3 "$work/dry-run.log" | tr '\n' ' ' | cut -c1-200)"
 no_colour "the dry run started no colour"
-[ "$(env_hash)" = "$env_before" ] && ok "the dry run leaves stack.env as it was" || ko "the dry run changed stack.env"
+[ "$(env_hash_sans_backup)" = "$env_sans_backup" ] && ok "the dry run leaves stack.env as it was, but for the backup image" || ko "the dry run changed more than the backup image in stack.env"
+[ "$(ssh_stack "grep '^BACKUP_IMAGE=' '$STACK_DIR/env/stack.env'")" = "BACKUP_IMAGE=$BACKUP" ] && ok "the dry run records the backup image of the commit" || ko "the dry run did not record the backup image"
+
+step "a fresh host backs up and restores before its first release"
+remote backup > "$work/fresh-backup.log"
+check $? "backup before any release"
+grep -q "^backup: wrote /backups/db-" "$work/fresh-backup.log" && ok "a dump of the empty database was written" || ko "no dump was written before the first release"
+remote restore --clean latest > "$work/fresh-restore.log"
+check $? "stack.sh restore --clean latest before any release"
+no_colour "the backup and the restore started no colour"
 release ship "$commit" > "$work/ship.log"
 check $? "release.sh ship points current at the commit again"
 [ "$(current_release)" = "$STACK_DIR/releases/$commit" ] && ok "current points at the commit again" || ko "current points at $(current_release)"
