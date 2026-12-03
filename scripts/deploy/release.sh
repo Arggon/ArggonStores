@@ -194,7 +194,7 @@ smoke() {
   bash "$SMOKE_SCRIPT" auth-read "$api" <<<"$token"
   rm -f "$out"
   bash "$SMOKE_SCRIPT" anon-api "$api"
-  SMOKE_SWA_FQDN="$site" bash "$SMOKE_SCRIPT" hsts "$api" /health
+  SMOKE_SITE_FQDN="$site" bash "$SMOKE_SCRIPT" hsts "$api" /health
   bash "$SMOKE_SCRIPT" ready-mp "$api"
   bash "$SMOKE_SCRIPT" oauth-callback "$api"
   bash "$SMOKE_SCRIPT" webhook-reject "$api"
