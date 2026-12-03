@@ -1,0 +1,226 @@
+# Deploy the official cloud with the Compose stack
+
+The official cloud is the production Compose stack under [`compose/production/`](../../compose/production/), running on a Linux host with Docker (ADR-0019). Two workflows in GitHub Actions drive it. Both are started by hand, run from `master` only, and wait for the approval of the `production` environment before any step runs:
+
+- **Provision the production host** ([`provision.yml`](../../.github/workflows/provision.yml)) prepares a fresh host. It runs once per host.
+- **Deploy production** ([`deploy.yml`](../../.github/workflows/deploy.yml)) takes a commit of `master` to the host in three modes: `dry-run`, `release` and `rollback`.
+
+The stack takes nothing from a cloud provider: Caddy obtains the TLS certificates, PostgreSQL runs next to the API, and the backups go to any S3-compatible storage. Moving to another provider is provisioning another host and restoring a backup there.
+
+## What lives on the host
+
+Everything is under `DEPLOY_STACK_DIR`, `/opt/arggonstores` unless the variable says otherwise, and belongs to the deploy user:
+
+| Path | Content |
+|---|---|
+| `releases/<commit>/` | `stack.sh` and `compose/` exactly as that commit had them |
+| `current` | Link to the release that is live; the workflows and the backup timer run `current/stack.sh` |
+| `env/stack.env` | The settings of the stack and the three database passwords that `init` generated; `0600` |
+| `env/app.env` | The settings of the API, written by every release; `0600` |
+| `secrets/backup-age-identity` | The `age` identity that decrypts the backups; `0400` |
+| `edge/Caddyfile` | The configuration of the edge, rendered from `stack.env` |
+| `state/history.log` | One line per stage, cutover, rollback, discard, seed and restore |
+
+`env/stack.env` is the source of truth of the stack: which image each colour runs, where the edge routes, the database passwords. `stack.sh` changes it; nothing else does, except the backup settings described below.
+
+Nothing needs root on the host after provisioning. The deploy key opens the session of the deploy user, and that user belongs to the `docker` group, which on that host is as much as root: keep the key in the `production` environment and nowhere else.
+
+## Colours, stage and rollback
+
+The stack runs two colours, `blue` and `green`, each one an API and a Web container. One is live: `arggonstores.com` and `api.arggonstores.com` route to it. The other is idle until a release stages on it, and `rel.arggonstores.com` and `rel.api.arggonstores.com` route to whatever is staged.
+
+| Operation | What changes |
+|---|---|
+| `stage` | Deploys a commit on the idle colour by digest, after a backup and the migrations the release expects. The staged host names point at it. The live colour does not move |
+| `cutover` | Routes every host name to the staged colour, stops the previous one and records it as the rollback target |
+| `rollback` | Starts the colour that was live before the last cutover and routes to it. It never reverts a migration, and it refuses a colour that was only staged |
+| `discard` | Stops a staged colour that will not be cut over and points the staged host names at the live colour again. With nothing staged it changes nothing |
+| `pending` | Lists the migrations a commit would apply and prints the expectations its `stage` needs. It starts PostgreSQL when it is down and changes nothing else |
+| `stop`, `start` | Stop and start the API and the Web of the live colour, around a restore |
+
+A stage replaces the release that the idle colour held, so it clears the rollback target as soon as it starts. After a failed or a discarded stage there is nothing to roll back to: the way back to the previous release is to release its commit again.
+
+## Before the first run
+
+### The host
+
+- Ubuntu 24.04 LTS or Debian, `amd64` or `arm64`. Two vCPUs and 4 GB of memory are more than enough: one running colour idles at about 210 MiB. Leave 20 GB of disk for the images, the backups and their retention.
+- Reachable from the Internet on its ssh port, on 80 and 443 TCP and on 443 UDP. Provisioning closes everything else.
+- The four host names of the official cloud resolving to its address, without a proxy in front: `arggonstores.com`, `api.arggonstores.com`, `rel.arggonstores.com` and `rel.api.arggonstores.com`. Let's Encrypt has to reach the edge to issue the certificates. `www` is redirected to the apex at the DNS provider and never reaches the host.
+
+### Two ssh keys
+
+One key provisions the host and one deploys on it. Generate both off the host, without a passphrase, and keep each private half only where it is used:
+
+```bash
+ssh-keygen -t ed25519 -f provision_key -N '' -C 'arggonstores provision'
+ssh-keygen -t ed25519 -f deploy_key -N '' -C 'arggonstores deploy'
+```
+
+The provisioning key opens the session of `root`, or of a user with passwordless sudo, on the fresh host: add its public half when the host is created, or from the console of the provider. The deploy key never touches root: `provision.yml` puts its public half in `authorized_keys` of the deploy user.
+
+Record the host keys of the host, so that every connection checks them:
+
+```bash
+ssh-keyscan -p <ssh port> -t ed25519,ecdsa,rsa <host> > known_hosts
+ssh-keygen -lf known_hosts
+```
+
+Compare the fingerprints with the ones the provider shows before going on. `PROVISION_KNOWN_HOSTS` and `DEPLOY_KNOWN_HOSTS` can be the same file: one host, the same keys.
+
+### Settings of the `production` environment
+
+| Name | Kind | Content |
+|---|---|---|
+| `DEPLOY_HOST` | Variable | Host name or address of the host |
+| `DEPLOY_SSH_USER` | Variable | Name of the deploy user; provisioning creates it when the host does not have it |
+| `DEPLOY_SSH_PORT` | Variable | Ssh port of the host; `22` when empty |
+| `DEPLOY_STACK_DIR` | Variable | Where the stack lives; `/opt/arggonstores` when empty |
+| `STACK_TLS` | Variable | `acme`, or empty, obtains the certificates from Let's Encrypt. `internal` issues them on the host itself and is only for a rehearsal behind another TLS terminator |
+| `ACME_EMAIL` | Variable | Address Let's Encrypt writes to about the certificates |
+| `DEPLOY_SSH_PUBLIC_KEY` | Variable | Public half of the deploy key |
+| `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS` | Secrets | Private half of the deploy key, and the host keys in the format of `known_hosts` |
+| `PROVISION_SSH_KEY`, `PROVISION_KNOWN_HOSTS` | Secrets | The same two for the provisioning key; they are no longer needed once the host runs |
+| `PUBLIC_ORIGIN`, `PUBLIC_API_ORIGIN` | Variables | `https://arggonstores.com` and `https://api.arggonstores.com` |
+| `STAGED_ORIGIN`, `STAGED_API_ORIGIN` | Variables | `https://rel.arggonstores.com` and `https://rel.api.arggonstores.com` |
+| `JWT_SECRET`, `MERCADOPAGO_CLIENT_ID`, `MERCADOPAGO_CLIENT_SECRET`, `MERCADOPAGO_PLATFORM_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_ROLE` | Secrets | The settings of the API, the same ones the previous deployment used |
+| `MERCADOPAGO_REDIRECT_URI`, `TAXES_ENABLED` | Variables | Optional. The redirect of the Mercado Pago link is derived from `PUBLIC_API_ORIGIN` when empty; `TAXES_ENABLED` accepts `true` or `false` in any case |
+| `EMAIL_PROVIDER`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_DISPLAY_NAME`, `EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USERNAME` | Variables | Optional. `EMAIL_PROVIDER` is `Off` or `Smtp`; with `Smtp` the host, the port and the username go to the API and STARTTLS is turned on |
+| `EMAIL_SMTP_PASSWORD` | Secret | The password of the SMTP account, when `EMAIL_PROVIDER` is `Smtp` |
+
+Set them without a value ever reaching the screen or the history of a shell:
+
+```bash
+gh secret set PROVISION_SSH_KEY --env production < provision_key
+gh secret set PROVISION_KNOWN_HOSTS --env production < known_hosts
+gh secret set DEPLOY_SSH_KEY --env production < deploy_key
+gh secret set DEPLOY_KNOWN_HOSTS --env production < known_hosts
+gh variable set DEPLOY_SSH_PUBLIC_KEY --env production < deploy_key.pub
+gh variable set DEPLOY_HOST --env production --body '<host>'
+gh variable set DEPLOY_SSH_USER --env production --body '<deploy user>'
+```
+
+The database passwords are not settings of the environment: `stack.sh init` generates them on the host. The environment `production` keeps its required reviewers and its restriction to `master`; it needs no federated credential any more.
+
+## Provisioning a host
+
+1. Create the host, put the provisioning key in place and point the four host names at it.
+2. Set the settings above.
+3. Dispatch **Provision the production host** with the host, `provision_user` (`root`, or a user with passwordless sudo), its ssh port and `tls=acme`.
+4. Approve the run on the `production` environment.
+
+The run installs Docker with the Compose plugin, bounds the container logs, turns on the unattended upgrades, creates the deploy user with its key, initialises the stack directory with its database passwords and its backup identity, installs the daily backup timer and enables a firewall that only leaves ssh, HTTP and HTTPS open. It ends by checking the host as the deploy user.
+
+Then, off the host and into a password manager, copy the two files that no backup contains: the database passwords and the identity that decrypts the backups.
+
+```bash
+ssh -i deploy_key -p 22 <deploy user>@<host> 'cat /opt/arggonstores/env/stack.env' > stack.env.copy
+ssh -i deploy_key -p 22 <deploy user>@<host> 'cat /opt/arggonstores/secrets/backup-age-identity' > backup-age-identity.copy
+chmod 600 stack.env.copy backup-age-identity.copy
+```
+
+Remove the provisioning key from `root` once a release works, and delete `PROVISION_SSH_KEY` and `PROVISION_KNOWN_HOSTS` from the environment.
+
+Provisioning is for a fresh host. Running it again on a live host upgrades packages and may restart Docker, which restarts every container: do it in a maintenance window, or not at all.
+
+### Backups off the host
+
+A backup is written on the host before it goes anywhere. To keep a copy elsewhere, add these lines to `env/stack.env` on the host with the editor of your choice, as the deploy user:
+
+```text
+BACKUP_S3_BUCKET=<bucket>
+BACKUP_S3_PREFIX=arggonstores
+BACKUP_S3_PROVIDER=Other
+BACKUP_S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com
+BACKUP_S3_ACCESS_KEY_ID=<key id>
+BACKUP_S3_SECRET_ACCESS_KEY=<key>
+```
+
+`BACKUP_S3_PROVIDER` and `BACKUP_S3_ENDPOINT` are the ones `rclone` uses for its `s3` backend, so any S3-compatible service works. Without `BACKUP_S3_BUCKET` the dumps stay on the host. The timer runs at 03:30 UTC, the dumps stay seven days on the host and thirty days off it.
+
+## Releasing
+
+1. Merge to `master` and wait for the **Release Container Images** run of that commit. Until `sha-<commit>` exists, a run of `deploy.yml` stops at the image verification.
+2. Dispatch **Deploy production** with `mode=dry-run` and the commit. The run verifies the images, writes the tooling of the commit under `releases/<commit>` and lists the migrations the commit would apply. On a host that has no release yet it also points `current` at that tooling. Nothing that serves traffic changes. The summary ends with a line such as:
+
+   ```text
+   stack: expect: --expect-pending 20261201151754_AddFederatedStoresAndSettings --expect-last-applied 20261124142535_SeedMerchantAgreementDpaDraft5LegalValidation
+   ```
+
+3. Dispatch `mode=release` with the same commit and both values: `expected_pending` and `expected_last_applied`. A schema that needs nothing reads `--expect-pending none`. The `stage` job ships the tooling, writes the settings of the API, stages the commit on the idle colour and smokes it on the `rel.` host names.
+4. Approve the `cutover` job on the `production` environment. It cuts over under a poller that records every failed request to the live hosts, then smokes the live hosts.
+5. Verify from outside: `https://arggonstores.com`, `https://api.arggonstores.com/health/ready`, a login in the POS and the storefront.
+
+`seed=true` in a release runs `stack.sh seed` once the commit is staged: the default store, its users and the demo data. It is for a host that has no data yet; never on a host that already has its data.
+
+If a release does not get through the `stage` job, the colour it staged is discarded: its containers stop and the `rel.` host names point at the live colour again. The live colour never moved. The containers of the discarded colour stay on the host, stopped, for `docker logs`. When the run failed before a colour was staged, there is nothing to discard and the step says so.
+
+### When the expectations are not given
+
+A release without the expectations is refused by `stage` when the commit has migrations to apply: it prints the pending ones and the last applied one and changes nothing live. Take both values from that message and dispatch again. That is the same pair the dry run prints, one step earlier.
+
+## Rolling back
+
+Dispatch `mode=rollback`. It returns to the colour that was live before the last cutover, under the same poller and the same smokes. `rollback_colour` names the colour to return to and has to be that one; `auto` takes it. The schema is never reverted: a rollback is for a release that misbehaves with the schema it found, not for a migration that went wrong.
+
+There is nothing to roll back to when no cutover happened yet, when the first cutover had nothing live before it, or when a later stage began replacing the release that the other colour held. A colour that is only staged is never promoted by a rollback.
+
+## Backups and restore
+
+Backups run before every stage and from the timer of the host. `restore-verify` restores the latest dump into a scratch database, counts its tables and stores, and drops it:
+
+```bash
+ssh -i deploy_key -p 22 <deploy user>@<host> 'STACK_DIR=/opt/arggonstores bash /opt/arggonstores/current/stack.sh' restore-verify
+```
+
+### Restoring on the same host
+
+`restore` puts a dump back into the database. It refuses while an API is running, so stop the live colour first, and `--clean` drops what the database already has:
+
+```bash
+ssh -i deploy_key -p 22 <deploy user>@<host> 'STACK_DIR=/opt/arggonstores bash /opt/arggonstores/current/stack.sh' stop
+ssh -i deploy_key -p 22 <deploy user>@<host> 'STACK_DIR=/opt/arggonstores bash /opt/arggonstores/current/stack.sh' restore --clean latest
+ssh -i deploy_key -p 22 <deploy user>@<host> 'STACK_DIR=/opt/arggonstores bash /opt/arggonstores/current/stack.sh' start
+```
+
+`latest` is the newest dump in the backups of the stack, `db-<stamp>.age` names one of them, and a path on the host works as well. The Data Protection keys are not in a dump: what the API protected after the dump was written stays readable, because the keys never left their volume. Run `doctor` afterwards, and a login.
+
+### Restoring onto a new host
+
+1. Provision the host as above, with the host names still pointing at the old one.
+2. Put the dump on the host, in the home of the deploy user for example, having copied it from the storage with `rclone` or from the old host.
+3. Put the copy of the identity of the old host in `secrets/backup-age-identity`, `0400` and owned by the deploy user: the dumps are encrypted for the identity of the host that wrote them. Copy the `BACKUP_AGE_RECIPIENT` line of the old `stack.env` over the new one as well, so that the dumps written from now on stay readable with the same key.
+4. Restore it. `restore` refuses while an API is running, and `--clean` drops the objects that are already there: on a host that has just been provisioned the database is empty, so leave it out. `current` does not exist until a run of `deploy.yml` put the tooling there, so run a dry run first.
+
+   ```bash
+   ssh -i deploy_key -p 22 <deploy user>@<host> 'STACK_DIR=/opt/arggonstores bash /opt/arggonstores/current/stack.sh' restore /home/<deploy user>/db-<stamp>.age
+   ```
+
+5. Dispatch a release. Its first `stage` checks that the schema is what the commit expects.
+
+`--no-privileges` restores the data without the grants of the dump. Only use it for a dump that was not written by this stack, and check the grants afterwards with `scripts/db/grant-assertions.sql`.
+
+## When a run fails
+
+| Where | Look at |
+|---|---|
+| Refuse a run this workflow cannot do | The message: the run is not on `master`, or only one of the two expectations was given |
+| Resolve the commit to deploy | The commit is not on `master`, or it is not the one that was asked for |
+| Verify the published images and their provenance | The release of that commit has not published its images yet, or the digest has no provenance from `release.yml` at that commit |
+| Print the plan of the stack | Nothing that serves traffic changed. If the migrations could not be listed, PostgreSQL is not running: on a new host, provision it first |
+| Stage the commit on the idle colour | The live colour was not touched. The log says whether a backup, a pull, a migration or a health check failed; a schema that is not what the commit expects prints the values of the next run |
+| Smoke the staged hosts | The new colour answers on the `rel.` host names but failed a smoke. The stage is discarded and the live colour never moved; the run log has the answer that failed |
+| Cut over under a poller on the live hosts | If the cutover itself refused, nothing moved. After it, the log lists every failed request to the live hosts: roll back with `mode=rollback` |
+| Discard the stage when the release did not get there | Its own message says whether a colour was discarded or nothing was staged. When it could not discard, run `stack.sh discard` on the host |
+
+After every run, the summary of the job shows the plan of the stack: which colour is live, the colour to roll back to, the image of each colour, the state of the schema and the last lines of the history.
+
+On the host, `stack.sh doctor` checks the same things and more:
+
+```bash
+ssh -i deploy_key -p 22 <deploy user>@<host> 'STACK_DIR=/opt/arggonstores bash /opt/arggonstores/current/stack.sh' doctor
+```
+
+## What is not here any more
+
+The previous deployment (Container Apps, Static Web Apps, the Azure database, `azure-pipelines.yml` and the `deploy*` scripts of `scripts/deploy/`) is retired with the Azure services it deployed; ADR-0019 gives the order. Until that code is gone, do not run it against production: the stack and the Container Apps would both answer for the same host names.

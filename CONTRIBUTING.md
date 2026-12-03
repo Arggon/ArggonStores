@@ -72,7 +72,7 @@ git config core.hooksPath .githooks
 
 ## Releases and Deploys
 
-Production is deployed from GitHub Actions on demand, from `master` only, after an approval on the `production` environment. It always runs the container images that CI published for the commit. The procedure is in [`docs/runbooks/deploy-github-actions.md`](docs/runbooks/deploy-github-actions.md).
+Production is a Docker Compose stack on a Linux host, under [`compose/production/`](compose/production/). It is deployed from GitHub Actions on demand, from `master` only: `deploy.yml` verifies the container images that CI published for the commit, stages the commit on the idle colour and waits for the approval on the `production` environment before the cutover. The procedure is in [`docs/runbooks/deploy-stack.md`](docs/runbooks/deploy-stack.md).
 
 ## Commit Conventions
 

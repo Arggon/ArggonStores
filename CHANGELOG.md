@@ -18,17 +18,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `scripts/deploy/provision-host.sh` prepares an Ubuntu or Debian host: Docker with the Compose plugin, bounded container logs, unattended upgrades, the stack directory, the daily backup timer and a firewall that only leaves ssh, HTTP and HTTPS open; `--plan` prints every command without running it.
 - CI job `stack` builds the four images and drives the real stack over ssh on the runner: install, stage, smokes, cutover, rollback under the request poller, backup, restore verification and doctor.
 - Harness `scripts/tests/stack-scripts.test.sh` checks `stack.sh`, `release.sh` and `provision-host.sh` against fake `docker`, `ssh`, `curl` and `gh`.
+- `.github/workflows/deploy.yml` deploys over SSH in three modes. `dry-run` verifies the images of a commit, ships its tooling without switching to it and lists the migrations it would apply. `release` stages the idle colour, applies the migrations the run expects, smokes the staged hosts, waits for the approval of the `production` environment before the cutover, and discards the stage when it does not get there. `rollback` returns to the colour that was live before the last cutover.
+- `.github/workflows/provision.yml` runs `provision-host.sh` on a fresh host over SSH and ends by checking the host as the deploy user.
+- `scripts/deploy/app-env.sh` writes the settings of the `production` environment into the API settings file of the host.
+- `scripts/deploy/stack.sh` gains `pending`, which lists the migrations a commit would apply without touching the stack; `discard`, which stops a staged colour that will not go live; `restore`, which puts a dump back into the database and refuses while an API is running; and `stop` and `start`, which stop and start the live colour around a restore.
+- `scripts/deploy/release.sh` gains `dry-run` and `pending`, and `ship` can leave the release that `current` names in place.
+- ADR-0019 and the runbook `docs/runbooks/deploy-stack.md` describe the deployment and how to operate it.
+- Harness `scripts/tests/deploy-workflow.test.sh` checks both workflows step by step.
 
 ### Changed
 
 - API and `db-scripts` images use the `noble-chiseled-extra` base and Workstation GC (`DOTNET_gcServer=0`); the Npgsql connection pool defaults to 20 connections.
 - `docker-compose.yml` trusts the Docker networks for forwarded headers, checks the API health without a shell, and limits memory and log growth per service.
+- `stack.sh rollback` only returns to the colour that the last cutover recorded, and a cutover over a colour that never ran records none: a staged release is never promoted by a rollback. A stage clears that target as soon as it starts.
+- CI job `stack` also exercises `pending`, the dry run, the rollbacks refused while a colour is staged, `discard`, a second `init` and a restore on the same host.
+- `CONTRIBUTING.md`, `ARCHITECTURE.md` and `README.md` point at the stack deployment.
+
+### Removed
+
+- Runbook `docs/runbooks/deploy-github-actions.md`, replaced by `docs/runbooks/deploy-stack.md`.
 
 ### Fixed
 
 - The self-hosting `docker-compose.yml` started an API that refused to boot for lack of trusted proxies (`ForwardedHeaders`).
 - The Web image ignored `MARKETPLACE_ENABLED` because the committed `appsettings.Production.json` overrode the generated settings, and cached the unversioned `/_framework/` files for a year.
 - `db-scripts` passed `statement_timeout` to PostgreSQL as a bare number, which PostgreSQL reads in milliseconds, so a migration step that took longer than a second could be cancelled. It is now passed with its unit, in seconds.
+- `release.sh` named the images with the owner of the repository as GitHub spells it, which the container registry rejects; the names are in lower case now.
+- `stack.sh init` read an existing backup identity with an option that `age-keygen` does not have, so a second `init` on a host would have emptied the backup recipient.
+- The sshd of the CI exercise read the configuration of the runner, which it cannot as an unprivileged user; it starts with a configuration of its own now.
 
 ### Security
 
