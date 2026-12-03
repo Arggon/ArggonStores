@@ -107,6 +107,7 @@ dotnet user-secrets --project src/api/ArggonStores.Api set "PosSettings:MercadoP
 
 - **Guía de contribución y CLA:** [`CONTRIBUTING.md`](CONTRIBUTING.md) y [`CLA.md`](CLA.md)
 - **Self-Hosting y Federación:** [`SELF_HOSTING.md`](SELF_HOSTING.md)
+- **Deploy de la nube oficial (stack de Compose):** [`docs/runbooks/deploy-stack.md`](docs/runbooks/deploy-stack.md)
 - **Seguridad:** [`SECURITY.md`](SECURITY.md) (reporte privado vía GitHub Security Advisories)
 - **Soporte y Comunidad:** [`SUPPORT.md`](SUPPORT.md) y [GitHub Discussions](https://github.com/Arggon/ArggonStores/discussions)
 - **Licencia Open Source:** [GNU AGPL-3.0](LICENSE)

@@ -22,6 +22,10 @@ usage() {
   cat >&2 <<'USAGE'
 usage: stack.sh init | seed | doctor | plan | backup | restore-verify | retire | cutover | rollback [blue|green]
                      | sql <file.sql>
+                     | pending --dbscripts <name@sha256:...>
+                     | restore [--clean] [--no-privileges] <latest | db-*.age | /path/db-*.age | /path/file.dump>
+                     | stop | start
+                     | discard
                      | stage --api <name@sha256:...> --web <name@sha256:...> [--dbscripts <name@sha256:...>]
                              [--backup <name@sha256:...>]
                              [--expect-pending <id,...|none> --expect-last-applied <id|none> [--target <id>]]
@@ -94,7 +98,7 @@ require_healthy() {
 
 short() { printf '%s' "$1" | sed -E 's/^.*@sha256:([0-9a-f]{12}).*/\1/'; }
 
-digest_ref_re='^[a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64}$'
+digest_ref_re='^[A-Za-z0-9][A-Za-z0-9._:/-]*@sha256:[0-9a-f]{64}$'
 
 render_edge() {
   local live="$1" staged="$2" options
@@ -161,12 +165,13 @@ init() {
   mkdir -p "$STACK_DIR/env" "$edge_dir" "$STACK_DIR/secrets" "$STACK_DIR/state" "$STACK_DIR/releases"
   chmod 700 "$STACK_DIR/env" "$STACK_DIR/secrets"
   if [ ! -s "$identity_file" ]; then
-    identity_recipient="$("$AGE_KEYGEN" -o "$identity_file" 2>&1 | tr -d '\r' | sed -n 's/^Public key: //p')"
+    identity_recipient="$("$AGE_KEYGEN" -o "$identity_file" 2>&1 | tr -d '\r' | sed -n 's/^Public key: //p' || true)"
     [ -n "$identity_recipient" ] || die "could not create the backup identity in $identity_file"
     chmod 400 "$identity_file"
     say "created the backup identity; keep a copy of $identity_file outside this host"
   else
-    identity_recipient="$("$AGE_KEYGEN" -i "$identity_file" 2>&1 | tr -d '\r' | sed -n 's/^Public key: //p')"
+    identity_recipient="$("$AGE_KEYGEN" -y "$identity_file" 2>/dev/null | tr -d '\r' | sed -n 's/^\(age1[A-Za-z0-9]*\)$/\1/p' || true)"
+    [ -n "$identity_recipient" ] || die "could not read the backup identity in $identity_file"
   fi
   if [ ! -s "$env_file" ]; then
     umask 077
@@ -253,6 +258,7 @@ stage() {
   printf '%s' "$(env_get BACKUP_IMAGE)" | grep -Eq "$digest_ref_re" || die "there is no backup image yet; stage with --backup <name@sha256:...>"
   env_set "API_IMAGE_$(upper "$idle")" "$api"
   env_set "WEB_IMAGE_$(upper "$idle")" "$web"
+  env_set ROLLBACK_TO ""
   c --profile "$live" --profile "$idle" --profile ops pull --quiet "api-$idle" "web-$idle" migrate backup
   boot
   c --profile ops run --rm --no-deps backup dump
@@ -270,7 +276,38 @@ stage() {
   c --profile "$live" --profile "$idle" up -d --wait --no-deps "api-$idle" "web-$idle" > /dev/null
   apply_edge "$live" "$idle"
   history "stage $idle api=$(short "$api") web=$(short "$web")"
-  say "staged on $idle; smoke https://$(env_get REL_SITE_ADDRESS) and https://$(env_get REL_API_ADDRESS), then run cutover"
+  say "staged on $idle; smoke https://$(env_get REL_SITE_ADDRESS) and https://$(env_get REL_API_ADDRESS), then run cutover, or discard to abandon it"
+}
+
+pending() {
+  local dbscripts="" override list last ids
+  usage_or_die "$@"
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --dbscripts) dbscripts="${2:-}"; shift 2 ;;
+      *) usage ;;
+    esac
+  done
+  [ -n "$dbscripts" ] || die "pending needs --dbscripts <name@sha256:...>"
+  printf '%s' "$dbscripts" | grep -Eq "$digest_ref_re" || die "images are deployed by digest (name@sha256:<64 hex>), got '$dbscripts'"
+  require_env
+  case "$(status_of postgres)" in running*) ;; *) c up -d --wait --no-deps postgres > /dev/null ;; esac
+  override="$(mktemp "$STACK_DIR/env/.pending.XXXXXX")"
+  trap 'rm -f "${override:-}"' EXIT
+  printf 'DBSCRIPTS_IMAGE=%s\n' "$dbscripts" > "$override"
+  with_image() { "${compose[@]}" -p "$PROJECT" -f "$stack_file" --env-file "$env_file" --env-file "$override" --profile ops run --rm --no-deps migrate "$@"; }
+  if with_image verify > /dev/null 2>&1; then
+    say "the schema is what this build expects; stage needs no expectations"
+    rm -f "$override"
+    return 0
+  fi
+  if ! list="$(with_image list 2>/dev/null | tr -d '\r')"; then die "the migrations could not be listed; is the database up?"; fi
+  printf '%s\n' "$list" | grep -E '^(head|last-applied|pending):' | sed 's/^/stack: /'
+  last="$(printf '%s\n' "$list" | sed -n 's/^last-applied: //p')"
+  ids="$(printf '%s\n' "$list" | sed -n 's/^pending: //p' | paste -sd, -)"
+  [ -n "$last" ] || die "the list printed no last-applied line"
+  say "expect: --expect-pending ${ids:-none} --expect-last-applied $last"
+  rm -f "$override"
 }
 
 cutover() {
@@ -281,11 +318,17 @@ cutover() {
   [ "$staged" != "$live" ] || die "nothing is staged: $live is live and the staged hosts point at it"
   require_healthy "api-$staged"
   require_healthy "web-$staged"
-  previous="$live"
+  previous=""
+  case "$(status_of "api-$live")" in running*) previous="$live" ;; esac
   apply_edge "$staged" "$staged"
-  c --profile "$previous" stop "api-$previous" "web-$previous" > /dev/null 2>&1 || true
-  history "cutover $previous -> $staged"
-  say "live=$staged (was $previous); rollback with: stack.sh rollback $previous"
+  env_set ROLLBACK_TO "$previous"
+  if [ -n "$previous" ]; then
+    c --profile "$previous" stop "api-$previous" "web-$previous" > /dev/null 2>&1 || true
+    say "live=$staged (was $previous); rollback with: stack.sh rollback $previous"
+  else
+    say "live=$staged; nothing was live before it, so there is nothing to roll back to yet"
+  fi
+  history "cutover ${previous:-none} -> $staged"
 }
 
 rollback() {
@@ -296,12 +339,30 @@ rollback() {
   case "$target" in blue | green) ;; *) usage ;; esac
   [ "$#" -le 1 ] || usage
   [ "$target" != "$live" ] || die "$live is already live"
+  if [ "$(staged_colour "$live")" = "$target" ]; then
+    die "$target is staged and waiting for its cutover; a rollback never promotes a staged release. Run cutover to make it live, or discard to abandon it"
+  fi
+  [ -n "$(env_get ROLLBACK_TO)" ] || die "nothing to roll back to: no colour was live before $live, or the release it held was replaced by a stage"
+  [ "$target" = "$(env_get ROLLBACK_TO)" ] || die "$target is not the colour that was live before $live; that is $(env_get ROLLBACK_TO)"
   say "leaving $live for $target; migrations are never reverted ($(schema_summary))"
   c --profile "$live" --profile "$target" up -d --wait --no-deps "api-$target" "web-$target" > /dev/null
   apply_edge "$target" "$target"
+  env_set ROLLBACK_TO "$live"
   c --profile "$live" stop "api-$live" "web-$live" > /dev/null 2>&1 || true
   history "rollback $live -> $target"
   say "live=$target"
+}
+
+discard() {
+  local live staged
+  require_env
+  live="$(live_colour)"
+  staged="$(staged_colour "$live")"
+  if [ "$staged" = "$live" ]; then say "nothing is staged: $live is live and the staged hosts point at it"; return 0; fi
+  c --profile "$staged" stop "api-$staged" "web-$staged" > /dev/null 2>&1 || true
+  apply_edge "$live" "$live"
+  history "discard $staged"
+  say "discarded the $staged stage; $live is live and nothing is staged"
 }
 
 retire() {
@@ -309,7 +370,7 @@ retire() {
   require_env
   live="$(live_colour)"
   idle="$(other "$live")"
-  [ "$(staged_colour "$live")" != "$idle" ] || die "$idle is staged and waiting for a cutover or a rollback"
+  [ "$(staged_colour "$live")" != "$idle" ] || die "$idle is staged and waiting for its cutover; run cutover, or discard to abandon it"
   c --profile "$idle" rm -sf "api-$idle" "web-$idle" > /dev/null 2>&1 || true
   for ref in API_IMAGE_BLUE API_IMAGE_GREEN WEB_IMAGE_BLUE WEB_IMAGE_GREEN DBSCRIPTS_IMAGE BACKUP_IMAGE; do
     ref="$(env_get "$ref")"
@@ -347,6 +408,7 @@ plan() {
   done
   say "schema: $(schema_summary)"
   [ -f "$history_file" ] && tail -n 5 "$history_file" | sed 's/^/stack: history /'
+  say "rollback target=$(env_get ROLLBACK_TO | sed '/^$/s//none/')"
   say "the next stage targets $(other "$live")"
 }
 
@@ -421,6 +483,56 @@ restore_verify() {
   c --profile ops run --rm --no-deps backup verify
 }
 
+stop() {
+  require_env
+  c --profile blue --profile green stop api-blue web-blue api-green web-green > /dev/null
+  say "stopped every API and Web; the edge answers errors until start"
+}
+
+start() {
+  local live
+  require_env
+  live="$(live_colour)"
+  boot
+  c --profile "$live" up -d --wait --no-deps "api-$live" "web-$live" > /dev/null
+  history "start $live"
+  say "live=$live ($(status_of "api-$live"))"
+}
+
+restore() {
+  local file="" name="" args=() colour mount=()
+  usage_or_die "$@"
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --clean | --no-privileges) args+=(-e "RESTORE_$(printf '%s' "${1#--}" | tr '[:lower:]-' '[:upper:]_')=1"); shift ;;
+      -*) usage ;;
+      *) [ -z "$file" ] || usage; file="$1"; shift ;;
+    esac
+  done
+  [ -n "$file" ] || die "restore needs the dump to restore: restore [--clean] [--no-privileges] <latest | db-*.age | /path/db-*.age | /path/file.dump>"
+  case "$file" in
+    /*.age | /*.dump)
+      [ -f "$file" ] || die "$file does not exist"
+      mount=(-v "$file:/restore/$(basename "$file"):ro")
+      ;;
+    latest | db-*.age) mount=(-v "${PROJECT}_backups:/restore:ro") ;;
+    *) die "a dump is latest, the name of a dump of this stack (db-*.age), or an absolute path that ends in .age or .dump" ;;
+  esac
+  require_env
+  for colour in blue green; do
+    case "$(status_of "api-$colour")" in running*) die "api-$colour is running; restore only into a database that no API is using" ;; esac
+  done
+  case "$(status_of postgres)" in running*) ;; *) c up -d --wait --no-deps postgres > /dev/null ;; esac
+  if [ "$file" = latest ]; then
+    file="$(c --profile ops run --rm --no-deps --entrypoint sh backup -c 'ls -1t /backups/db-*.age 2>/dev/null | head -n 1' | tr -d '\r' | tail -n 1)"
+    [ -n "$file" ] || die "no dump was found in the backups of the stack; run backup first"
+  fi
+  name="$(basename "$file")"
+  c --profile ops run --rm --no-deps "${args[@]}" "${mount[@]}" backup restore-file "/restore/$name"
+  history "restore $name"
+  say "restored $name; run doctor, then stage a release"
+}
+
 cmd="${1:-}"
 [ "$#" -gt 0 ] && shift
 case "$cmd" in
@@ -429,11 +541,16 @@ case "$cmd" in
   doctor) doctor ;;
   plan) plan ;;
   stage) stage "$@" ;;
+  pending) pending "$@" ;;
   cutover) cutover ;;
   rollback) rollback "$@" ;;
+  discard) discard ;;
   retire) retire ;;
   backup) backup ;;
   restore-verify) restore_verify ;;
+  restore) restore "$@" ;;
+  stop) stop ;;
+  start) start ;;
   sql) sql "$@" ;;
   *) usage ;;
 esac
