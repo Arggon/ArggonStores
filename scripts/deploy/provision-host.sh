@@ -13,6 +13,7 @@ usage() {
   cat >&2 <<'USAGE'
 usage: sudo -E SSH_USER=<deploy user> DEPLOY_SSH_PUBLIC_KEY=<ssh public key of the deploy user> \
             [STACK_DIR=/opt/arggonstores] [STACK_TLS=acme|internal] [ACME_EMAIL=<address>] [RELEASE=<dir with stack.sh>] \
+            [SSH_PASSWORD_AUTH=yes keeps the password logins of the host]
             bash provision-host.sh [--plan]
 USAGE
   exit 2
@@ -46,6 +47,10 @@ if [ -n "$DEPLOY_SSH_PUBLIC_KEY" ]; then
   key_pattern='^(([a-z0-9-]+(="[^"[:cntrl:]]*")?,)*[a-z0-9-]+(="[^"[:cntrl:]]*")? )?(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) [A-Za-z0-9+/]+={0,3}( [A-Za-z0-9._@+ -]+)?$'
   [[ "$DEPLOY_SSH_PUBLIC_KEY" =~ $key_pattern ]] || die "DEPLOY_SSH_PUBLIC_KEY is not an ssh public key"
 fi
+case "${SSH_PASSWORD_AUTH:-no}" in
+  no | yes) ;;
+  *) die "SSH_PASSWORD_AUTH is 'no' or 'yes'" ;;
+esac
 if [ -z "$RELEASE" ]; then
   if [ -d "$self/compose" ]; then RELEASE="$self"; else RELEASE="$(cd "$self/../.." && pwd)"; fi
 fi
@@ -142,6 +147,25 @@ run ufw allow 443/tcp
 run ufw allow 443/udp
 run ufw --force enable
 
+if [ "${SSH_PASSWORD_AUTH:-no}" = no ]; then
+  run install -d -m 0755 /etc/ssh/sshd_config.d
+  write /etc/ssh/sshd_config.d/00-arggonstores.conf 'PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+'
+  run sshd -t
+  if [ "$plan" = 0 ]; then
+    sshd_value() { sshd -T | awk -v name="$1" '$1 == name { print $2; exit }'; }
+    [ "$(sshd_value passwordauthentication)" = no ] || die "sshd would still accept passwords: a setting of this host comes before sshd_config.d"
+    case "$(sshd_value permitrootlogin)" in
+      prohibit-password | without-password | no) ;;
+      *) die "sshd would still let root in with a password: a setting of this host comes before sshd_config.d" ;;
+    esac
+  fi
+  run systemctl reload-or-restart ssh.service
+fi
+
 say "ready: docker, the stack directory $STACK_DIR, the backup timer and the firewall (ssh $ssh_port, 80 and 443)"
+if [ "${SSH_PASSWORD_AUTH:-no}" = no ]; then say "ssh accepts keys only; root keeps its key until the one used to provision is removed"; fi
 if [ -n "$DEPLOY_SSH_PUBLIC_KEY" ]; then say "next: the deploy user $SSH_USER accepts the given key over ssh; drop the key used to provision from root once a release works"; fi
 say "next: point the DNS at this host, ship a release and run stack.sh doctor as $SSH_USER"

@@ -93,9 +93,21 @@ public class NginxTemplateParityTests
     {
         var snippet = File.ReadAllText(WebPath("docker", "templates", "security.conf.template"));
 
-        Assert.Contains("add_header Referrer-Policy \"same-origin\"", snippet, StringComparison.Ordinal);
+        Assert.Contains("add_header Referrer-Policy \"strict-origin\" always;", snippet, StringComparison.Ordinal);
         Assert.Contains("add_header X-Content-Type-Options \"nosniff\"", snippet, StringComparison.Ordinal);
         Assert.Contains("add_header Strict-Transport-Security \"max-age=10886400; includeSubDomains; preload\"", snippet, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SecuritySnippet_LetsTheBrowserTellTheApiTheOriginOfTheStore()
+    {
+        var snippet = File.ReadAllText(WebPath("docker", "templates", "security.conf.template"));
+        var policy = Regex.Match(snippet, "add_header Referrer-Policy \"(?<policy>[^\"]+)\"");
+
+        Assert.True(policy.Success, "the security snippet must add the Referrer-Policy header");
+        var value = policy.Groups["policy"].Value;
+        Assert.NotEqual("same-origin", value, StringComparer.OrdinalIgnoreCase);
+        Assert.NotEqual("no-referrer", value, StringComparer.OrdinalIgnoreCase);
     }
 
     [Fact]
