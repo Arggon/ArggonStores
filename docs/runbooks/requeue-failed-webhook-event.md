@@ -30,5 +30,6 @@ You need a Manager token for **the store that owns the event** (since #837 the a
 
 ## Notes
 
+- A card payment of the point of sale is not an order. When Mercado Pago notifies it, the event ends as processed, so it never reaches this list. When its `lastError` starts with `Review required`, Mercado Pago reported a refund, a chargeback, a mediation or a partial refund of that sale's payment, and the webhook left the sale as it was: review the sale with the store and decide what to do with it. Requeuing the event only fails again.
 - Requeuing is safe to repeat: order transitions are idempotent under the order row lock, and stock is restored at most once.
 - On prod, run it only with the Manager's (or Gonzalo's) OK for that store.

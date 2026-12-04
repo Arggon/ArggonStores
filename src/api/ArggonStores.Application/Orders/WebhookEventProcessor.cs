@@ -12,6 +12,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
 {
     private readonly IMercadoPagoPaymentReader _paymentReader;
     private readonly IOrderService _orderService;
+    private readonly ISaleRepository _saleRepository;
     private readonly IWebhookEventRepository _webhookEventRepository;
     private readonly IMercadoPagoPaymentVerifier _paymentVerifier;
     private readonly ILogger<WebhookEventProcessor> _logger;
@@ -19,12 +20,14 @@ public class WebhookEventProcessor : IWebhookEventProcessor
     public WebhookEventProcessor(
         IMercadoPagoPaymentReader paymentReader,
         IOrderService orderService,
+        ISaleRepository saleRepository,
         IWebhookEventRepository webhookEventRepository,
         IMercadoPagoPaymentVerifier paymentVerifier,
         ILogger<WebhookEventProcessor> logger)
     {
         _paymentReader = paymentReader;
         _orderService = orderService;
+        _saleRepository = saleRepository;
         _webhookEventRepository = webhookEventRepository;
         _paymentVerifier = paymentVerifier;
         _logger = logger;
@@ -135,9 +138,7 @@ public class WebhookEventProcessor : IWebhookEventProcessor
 
         if (order is null)
         {
-            var reason = $"MercadoPago payment references unknown order {orderId}.";
-            await MarkFailedPermanentlyAsync(webhookEvent, reason, cancellationToken);
-            return WebhookEventProcessingResult.PermanentFailure(reason);
+            return await ProcessPointOfSalePaymentAsync(webhookEvent, storeId, orderId, payment, cancellationToken);
         }
 
         var verificationFailure = _paymentVerifier.VerifyAgainstOrder(storeId, payment, order);
@@ -176,6 +177,65 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         _logger.LogInformation(
             "MercadoPago webhook event processed for {ProviderReference}.",
             webhookEvent.ProviderReference);
+
+        return WebhookEventProcessingResult.Processed;
+    }
+
+    private async Task<WebhookEventProcessingResult> ProcessPointOfSalePaymentAsync(
+        WebhookEvent webhookEvent,
+        Guid storeId,
+        Guid externalId,
+        MercadoPagoPaymentDetails payment,
+        CancellationToken cancellationToken)
+    {
+        var sale = await _saleRepository.GetByExternalIdAsync(externalId, cancellationToken);
+
+        if (sale is null)
+        {
+            var reason = $"MercadoPago payment references unknown order {externalId}.";
+            await MarkFailedPermanentlyAsync(webhookEvent, reason, cancellationToken);
+            return WebhookEventProcessingResult.PermanentFailure(reason);
+        }
+
+        if (_paymentVerifier.VerifyAgainstSale(storeId, payment, sale) is { } saleFailure)
+        {
+            _logger.LogWarning(
+                "Rejected MercadoPago payment {ProviderReference} for the point-of-sale sale {SaleId} of store {StoreId}: {Reason}",
+                webhookEvent.ProviderReference,
+                sale.Id,
+                storeId,
+                saleFailure);
+            var rejected = $"Rejected: {saleFailure}";
+            await MarkFailedPermanentlyAsync(webhookEvent, rejected, cancellationToken);
+            return WebhookEventProcessingResult.PermanentFailure(rejected);
+        }
+
+        if (_paymentVerifier.ClassifyReversal(payment, sale) is { } reversal)
+        {
+            var reason = $"Review required: MercadoPago reported {reversal} for the card payment of the point-of-sale sale {sale.Id}; the webhook does not change the sale.";
+            _logger.LogWarning(
+                "AUDIT sale-payment-reversed: sale {SaleId} store {StoreId} raised {Reversal} for MercadoPago payment {ProviderPaymentId} at {At:o}; provider status {ProviderStatus} ({ProviderStatusDetail}), amount refunded {AmountRefunded}. The sale is left as it is until somebody reviews it.",
+                sale.Id,
+                storeId,
+                reversal,
+                webhookEvent.ProviderReference,
+                DateTime.UtcNow,
+                payment.Status,
+                payment.StatusDetail,
+                payment.TransactionAmountRefunded?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "0");
+            await MarkFailedPermanentlyAsync(webhookEvent, reason, cancellationToken);
+            return WebhookEventProcessingResult.PermanentFailure(reason);
+        }
+
+        _logger.LogInformation(
+            "MercadoPago payment {ProviderReference} belongs to the point-of-sale sale {SaleId} of store {StoreId} and is {ProviderStatus}; the point of sale completed it when it created the payment.",
+            webhookEvent.ProviderReference,
+            sale.Id,
+            storeId,
+            payment.Status);
+
+        webhookEvent.MarkProcessed();
+        await SaveOutcomeAsync(webhookEvent, cancellationToken);
 
         return WebhookEventProcessingResult.Processed;
     }

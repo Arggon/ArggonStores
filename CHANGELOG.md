@@ -66,6 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - The self-hosting `docker-compose.yml` started an API that refused to boot for lack of trusted proxies (`ForwardedHeaders`).
+- The webhooks of Mercado Pago for the card payments of the point of sale end as processed. They went to the dead letter with `references unknown order`, because the processor only resolved orders of the storefront. A refund, a chargeback, a mediation or a partial refund of such a payment is kept in the dead letter with `Review required` and logged as `AUDIT sale-payment-reversed`: the webhook never changes the sale.
 - The Web image ignored `MARKETPLACE_ENABLED` because the committed `appsettings.Production.json` overrode the generated settings, and cached the unversioned `/_framework/` files for a year.
 - `db-scripts` passed `statement_timeout` to PostgreSQL as a bare number, which PostgreSQL reads in milliseconds, so a migration step that took longer than a second could be cancelled. It is now passed with its unit, in seconds.
 - `release.sh` named the images with the owner of the repository as GitHub spells it, which the container registry rejects; the names are in lower case now.
