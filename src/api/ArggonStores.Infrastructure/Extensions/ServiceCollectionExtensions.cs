@@ -51,7 +51,8 @@ public static class ServiceCollectionExtensions
             var maxRetryCount = poolSection.GetValue<int>("MaxRetryCount", 3);
             var maxRetryDelay = poolSection.GetValue<int>("MaxRetryDelaySeconds", 10);
 
-            var connBuilder = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            var connBuilder = new NpgsqlConnectionStringBuilder(
+                NpgsqlConnectionStrings.DisableGssEncryptionUnlessAsked(baseConnectionString))
             {
                 MaxPoolSize = maxPoolSize,
                 MinPoolSize = minPoolSize,

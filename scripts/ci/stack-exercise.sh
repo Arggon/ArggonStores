@@ -192,6 +192,7 @@ release poll-stop "$work/poll-first.log" > "$work/poll-first-stop.log"
 check $? "the first cutover passes under the poller: $(tail -n 1 "$work/poll-first-stop.log")"
 release smoke live > "$work/smoke1.log"
 check $? "smokes on the live hosts"
+[ "$(docker logs "$PROJECT-api-green-1" 2>&1 | grep -c libgssapi_krb5)" = 0 ] && ok "the API does not look for the GSSAPI library at its first connection" || ko "the API printed the GSSAPI library line at its first connection"
 docker inspect "$PROJECT-seed" > /dev/null 2>&1 && ko "the seeding container is still around" || ok "the seeding container is gone"
 
 step "a staged colour is never a rollback target"
