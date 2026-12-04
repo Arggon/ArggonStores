@@ -84,7 +84,7 @@ Compare the fingerprints with the ones the provider shows before going on. `PROV
 | `PROVISION_SSH_KEY`, `PROVISION_KNOWN_HOSTS` | Secrets | The same two for the provisioning key; they are no longer needed once the host runs |
 | `PUBLIC_ORIGIN`, `PUBLIC_API_ORIGIN` | Variables | `https://arggonstores.com` and `https://api.arggonstores.com` |
 | `STAGED_ORIGIN`, `STAGED_API_ORIGIN` | Variables | `https://rel.arggonstores.com` and `https://rel.api.arggonstores.com` |
-| `JWT_SECRET`, `MERCADOPAGO_CLIENT_ID`, `MERCADOPAGO_CLIENT_SECRET`, `MERCADOPAGO_PLATFORM_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_ROLE` | Secrets | The settings of the API, the same ones the previous deployment used |
+| `JWT_SECRET`, `MERCADOPAGO_CLIENT_ID`, `MERCADOPAGO_CLIENT_SECRET`, `MERCADOPAGO_APPLICATION_ACCESS_TOKEN`, `MERCADOPAGO_PLATFORM_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `PLATFORM_MERCADOPAGO_WEBHOOK_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_ROLE` | Secrets | The settings of the API. `app-env.sh` writes them into `env/app.env` and refuses to finish while a setting that `app.env.example` leaves blank is still blank |
 | `MERCADOPAGO_REDIRECT_URI`, `TAXES_ENABLED` | Variables | Optional. The redirect of the Mercado Pago link is derived from `PUBLIC_API_ORIGIN` when empty; `TAXES_ENABLED` accepts `true` or `false` in any case |
 | `EMAIL_PROVIDER`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_DISPLAY_NAME`, `EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USERNAME` | Variables | Optional. `EMAIL_PROVIDER` is `Off` or `Smtp`; with `Smtp` the host, the port and the username go to the API and STARTTLS is turned on |
 | `EMAIL_SMTP_PASSWORD` | Secret | The password of the SMTP account, when `EMAIL_PROVIDER` is `Smtp` |

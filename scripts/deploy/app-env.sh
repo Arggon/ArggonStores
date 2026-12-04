@@ -18,8 +18,9 @@ die() { echo "app-env: $*" >&2; exit 1; }
 [ "$#" -le 1 ] || usage
 [ -r "$example" ] || die "$example was not found"
 
-required=(JWT_SECRET MERCADOPAGO_CLIENT_ID MERCADOPAGO_CLIENT_SECRET MERCADOPAGO_PLATFORM_ACCESS_TOKEN
-  MERCADOPAGO_WEBHOOK_SECRET ADMIN_USERNAME ADMIN_PASSWORD ADMIN_ROLE)
+required=(JWT_SECRET MERCADOPAGO_CLIENT_ID MERCADOPAGO_CLIENT_SECRET MERCADOPAGO_APPLICATION_ACCESS_TOKEN
+  MERCADOPAGO_PLATFORM_ACCESS_TOKEN MERCADOPAGO_WEBHOOK_SECRET PLATFORM_MERCADOPAGO_WEBHOOK_SECRET
+  ADMIN_USERNAME ADMIN_PASSWORD ADMIN_ROLE)
 optional=(MERCADOPAGO_REDIRECT_URI TAXES_ENABLED PUBLIC_ORIGIN PUBLIC_API_ORIGIN STAGED_ORIGIN EMAIL_PROVIDER
   EMAIL_FROM_ADDRESS EMAIL_FROM_DISPLAY_NAME EMAIL_SMTP_HOST EMAIL_SMTP_PORT EMAIL_SMTP_USERNAME EMAIL_SMTP_PASSWORD)
 for key in "${required[@]}"; do
@@ -65,7 +66,9 @@ api_origin=https://api.arggonstores.com
 set_key Jwt__Secret "$JWT_SECRET"
 set_key MercadoPagoApplication__ClientId "$MERCADOPAGO_CLIENT_ID"
 set_key MercadoPagoApplication__ClientSecret "$MERCADOPAGO_CLIENT_SECRET"
+set_key MercadoPagoApplication__AccessToken "$MERCADOPAGO_APPLICATION_ACCESS_TOKEN"
 set_key PlatformMercadoPago__AccessToken "$MERCADOPAGO_PLATFORM_ACCESS_TOKEN"
+set_key PlatformMercadoPago__WebhookSecret "$PLATFORM_MERCADOPAGO_WEBHOOK_SECRET"
 set_key PosSettings__MercadoPago__WebhookSecret "$MERCADOPAGO_WEBHOOK_SECRET"
 set_key SEED_DEFAULT_USERNAME "$ADMIN_USERNAME"
 set_key SEED_DEFAULT_PASSWORD "$ADMIN_PASSWORD"
@@ -93,7 +96,8 @@ fi
 [ -z "${EMAIL_SMTP_USERNAME:-}" ] || set_key Email__Smtp__UseStartTls true
 [ -z "$commit" ] || set_key ARGGON_RELEASE_COMMIT "$commit"
 
-if grep -qE '^(Jwt__Secret|MercadoPagoApplication__ClientId|MercadoPagoApplication__ClientSecret|PlatformMercadoPago__AccessToken|PosSettings__MercadoPago__WebhookSecret|SEED_DEFAULT_USERNAME|SEED_DEFAULT_PASSWORD|SEED_DEFAULT_ROLE|ARGGONSTORES_API_BASE_URL)=$' "$file"; then
-  die "a required setting was left empty"
-fi
+blank="$(tr -d '\r' < "$example" | sed -n -E 's/^([A-Za-z0-9_]+)=$/\1/p' | sed '/^ARGGON_RELEASE_COMMIT$/d' | paste -sd'|' -)"
+[ -n "$blank" ] || die "no setting of the example is blank, so nothing tells which values the release must bring"
+still="$(grep -E "^($blank)=$" "$file" | sed -E 's/=$//' | paste -sd' ' - || true)"
+[ -z "$still" ] || die "a setting the example leaves blank is still blank: $still"
 cat "$file"
