@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - ADR-0019 and the runbook `docs/runbooks/deploy-stack.md` describe the deployment and how to operate it.
 - `stack.sh restore` takes `--list`, so a dump written by another server can be restored without the entries that name its roles, and `doctor` checks that the API role can read every table and that the owner grants by default in `public`. The runbook describes how to bring such a dump.
 - Harness `scripts/tests/deploy-workflow.test.sh` checks both workflows step by step.
+- `scripts/deploy/release.sh fetch-backups [--max-age <hours>] <directory>` copies the backups of a host to another computer over ssh: it brings the files that are missing or changed in one stream, checks each one against the checksum that `stack.sh backup-list` reports, and fails when the newest dump is older than the given number of hours. `stack.sh` gains `backup-list` and `backup-tar`, and the runbook shows the daily timer.
 
 ### Changed
 

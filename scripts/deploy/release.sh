@@ -25,6 +25,7 @@ usage: release.sh verify-images <commit> <images.env>
                | remote <stack.sh arguments...>
                | dry-run <commit> <images.env> | smoke <staged|live>
                | poll-start <file> | poll-stop <file>
+               | fetch-backups [--max-age <hours>] <directory>
 USAGE
   exit 2
 }
@@ -123,6 +124,68 @@ remote() {
   [ "$#" -gt 0 ] || usage
   forwarded_env
   ssh_cmd "$forwarded bash '$DEPLOY_STACK_DIR/current/stack.sh' $(printf '%q ' "$@")"
+}
+
+fetch_backups() {
+  local dir="" max_age=0 name size sha manifest newest="" stamp epoch age incoming="" rc=0 why
+  declare -A sha_of size_of
+  local wanted=() skipped=0 fetched=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --max-age)
+        [ "$#" -gt 1 ] && [ "$max_age" = 0 ] || usage
+        printf '%s' "$2" | grep -Eq '^[1-9][0-9]*$' || die "--max-age is a number of hours above zero"
+        max_age="$2"; shift 2 ;;
+      -*) usage ;;
+      *) [ -z "$dir" ] || usage; dir="$1"; shift ;;
+    esac
+  done
+  [ -n "$dir" ] || die "fetch-backups needs the directory that keeps the copies"
+  require_host
+  umask 077
+  mkdir -p "$dir"
+  chmod 700 "$dir"
+  manifest="$(remote backup-list)"
+  while IFS=$'\t' read -r name size sha; do
+    [ -n "$name" ] || continue
+    printf '%s' "$name" | grep -Eq '^(db|keys)-[0-9]{8}T[0-9]{6}Z\.age$' || die "$name is not a backup of this stack"
+    printf '%s' "$sha" | grep -Eq '^[0-9a-f]{64}$' || die "$name came without its checksum"
+    printf '%s' "$size" | grep -Eq '^[0-9]+$' || die "$name came without its size"
+    case "$name" in
+      db-*) if [[ "$name" > "$newest" ]]; then newest="$name"; fi ;;
+    esac
+    if [ -f "$dir/$name" ] && [ "$(sha256sum < "$dir/$name" | cut -d' ' -f1)" = "$sha" ]; then
+      skipped=$((skipped + 1))
+    else
+      sha_of["$name"]="$sha"
+      size_of["$name"]="$size"
+      wanted+=("$name")
+    fi
+  done <<< "$manifest"
+  [ -n "$newest" ] || die "the host keeps no dump yet"
+  if [ "$max_age" -gt 0 ]; then
+    stamp="${newest#db-}"
+    stamp="${stamp%.age}"
+    epoch="$(date -u -d "${stamp:0:4}-${stamp:4:2}-${stamp:6:2}T${stamp:9:2}:${stamp:11:2}:${stamp:13:2}Z" +%s)" || die "cannot read the date of $newest"
+    age=$(( ($(date +%s) - epoch) / 3600 ))
+    [ "$age" -le "$max_age" ] || die "the newest dump on the host is ${age}h old ($newest): the nightly backup of the host is not running"
+  fi
+  if [ "${#wanted[@]}" -gt 0 ]; then
+    incoming="$dir/.incoming.$$"
+    rm -rf "$incoming"
+    mkdir -m 700 "$incoming"
+    remote backup-tar "${wanted[@]}" | tar -xf - -C "$incoming" || { rm -rf "$incoming"; die "the backups did not arrive from $DEPLOY_HOST"; }
+    for name in "${wanted[@]}"; do
+      if [ ! -f "$incoming/$name" ]; then rm -rf "$incoming"; die "$name did not arrive; it was not kept"; fi
+      if [ "$(stat -c %s "$incoming/$name")" != "${size_of[$name]}" ]; then rm -rf "$incoming"; die "$name arrived with another size; it was not kept"; fi
+      if [ "$(sha256sum < "$incoming/$name" | cut -d' ' -f1)" != "${sha_of[$name]}" ]; then rm -rf "$incoming"; die "$name arrived damaged; it was not kept"; fi
+      chmod 600 "$incoming/$name"
+      mv -f "$incoming/$name" "$dir/$name"
+      fetched=$((fetched + 1))
+    done
+    rm -rf "$incoming"
+  fi
+  say "copied $fetched file(s) to $dir, $skipped were already there; the newest dump is $newest"
 }
 
 dbscripts_of() {
@@ -303,5 +366,6 @@ case "$cmd" in
   smoke) smoke "$@" ;;
   poll-start) poll_start "$@" ;;
   poll-stop) poll_stop "$@" ;;
+  fetch-backups) fetch_backups "$@" ;;
   *) usage ;;
 esac

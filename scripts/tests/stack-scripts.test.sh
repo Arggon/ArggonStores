@@ -107,6 +107,15 @@ cat > "$T/bin/ssh" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "ssh $*" >> "$LOG"
 case "$*" in
+  *"stack.sh' backup-list"*) [ -z "${FAKE_SSH_MANIFEST:-}" ] || printf '%s' "$FAKE_SSH_MANIFEST"; exit 0 ;;
+  *"stack.sh' backup-tar "*)
+    rest="${*##*backup-tar }"
+    names=""
+    for name in $rest; do
+      case " ${FAKE_SSH_TAR_SKIP:-} " in *" $name "*) ;; *) names="$names$name " ;; esac
+    done
+    tar -cf - -C "$FAKE_SSH_BACKUP_DIR" $names
+    exit 0 ;;
   *"tar -C "*) cat > "$T/ship.tar" ;;
   *"cat > "*) cat > "$T/app.env" ;;
 esac
@@ -233,6 +242,17 @@ grep -q "backup-image" "$T/stack/state/history.log" && ok "recording the backup 
 reset_log
 stack backup > "$out" 2>&1
 if [ "$?" = 0 ]; then ok "backup runs once the image is recorded"; has "run --rm --no-deps backup dump" "backup dumps with the recorded image"; else ko "backup with a recorded image: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+reset_log
+stack backup-list > "$out" 2>&1
+if [ "$?" = 0 ]; then has "--entrypoint sh backup -c cd /backups && for f in *.age" "backup-list reads the backups of the volume through the backup image"; else ko "backup-list: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+reset_log
+stack backup-tar db-1.age keys-1.age > "$out" 2>&1
+if [ "$?" = 0 ]; then has "--entrypoint sh backup -c cd /backups && tar -cf - -- db-1.age keys-1.age" "backup-tar writes one stream with the named backups"; else ko "backup-tar: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+reset_log
+refuses "backup-tar refuses a name that is not a backup" "is not the name of a backup" stack backup-tar ../etc/passwd
+lacks "tar -cf" "nothing is streamed for a name that is refused"
+stack backup-tar > "$out" 2>&1
+[ "$?" = 2 ] && ok "backup-tar without names prints the usage" || ko "backup-tar without names"
 reset_log
 stack stage --api "$API" --web "$WEB" --dbscripts "$(digest db-scripts 3)" --backup "$(digest backup 4)" > "$out" 2>&1
 if [ "$?" = 0 ]; then ok "stage succeeds"; else ko "stage failed: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
@@ -677,6 +697,61 @@ release poll-stop "$T/nowhere.log" > "$out" 2>&1
 [ "$?" = 2 ] && ok "poll-stop without a started poller prints the usage" || ko "poll-stop without a poller"
 release dry-run abc "$T/images.env" > "$out" 2>&1
 [ "$?" != 0 ] && ok "dry-run refuses a short commit" || ko "dry-run with a short commit"
+
+echo "== release.sh fetch-backups"
+now="$(date -u +%Y%m%dT%H%M%SZ)"
+old="$(date -u -d '2 days ago' +%Y%m%dT%H%M%SZ)"
+rm -rf "$T/host-backups" "$T/my-backups" "$T/their-backups"
+mkdir -p "$T/host-backups"
+printf 'dump now' > "$T/host-backups/db-$now.age"
+printf 'keys now' > "$T/host-backups/keys-$now.age"
+printf 'dump old' > "$T/host-backups/db-$old.age"
+printf 'keys old' > "$T/host-backups/keys-$old.age"
+manifest="$(cd "$T/host-backups" && for f in *.age; do printf '%s\t%s\t%s\n' "$f" "$(stat -c %s "$f")" "$(sha256sum < "$f" | cut -d' ' -f1)"; done)"
+export FAKE_SSH_MANIFEST="$manifest" FAKE_SSH_BACKUP_DIR="$T/host-backups"
+release fetch-backups > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "needs the directory" "$out"; then ok "fetch-backups without a directory is refused"; else ko "fetch-backups without a directory: $(tail -n 1 "$out")"; fi
+release fetch-backups --max-age 0 "$T/my-backups" > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "above zero" "$out"; then ok "fetch-backups refuses an age of zero hours"; else ko "fetch-backups with --max-age 0: $(tail -n 1 "$out")"; fi
+refuses "fetch-backups refuses a missing host" "DEPLOY_HOST" env DEPLOY_HOST= release fetch-backups "$T/my-backups"
+[ ! -e "$T/my-backups" ] && ok "a refused fetch-backups creates nothing" || ko "a refused fetch-backups created the directory"
+reset_log
+release fetch-backups "$T/my-backups" > "$out" 2>&1
+if [ "$?" = 0 ] && [ "$(ls "$T/my-backups" | wc -l)" = 4 ] && cmp -s "$T/host-backups/db-$now.age" "$T/my-backups/db-$now.age" && grep -q "copied 4 file(s)" "$out"; then ok "fetch-backups copies every backup of the host"; else ko "fetch-backups: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+[ "$(stat -c %a "$T/my-backups")" = 700 ] && [ "$(stat -c %a "$T/my-backups/db-$now.age")" = 600 ] && ok "the copies and their directory are private" || ko "the copies or their directory are not private"
+has "stack.sh' backup-list" "fetch-backups asks the host for the list of the backups"
+has "stack.sh' backup-tar db-$old.age db-$now.age keys-$old.age keys-$now.age" "fetch-backups brings every missing file in one stream"
+reset_log
+release fetch-backups "$T/my-backups" > "$out" 2>&1
+if [ "$?" = 0 ] && grep -qF "copied 0 file(s) to $T/my-backups, 4 were already there" "$out"; then ok "a second fetch-backups brings nothing"; else ko "a second fetch-backups (exit $?): $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+lacks "backup-tar" "a second fetch-backups asks for no file"
+rm -f "$T/my-backups/db-$now.age"
+printf 'broken' > "$T/my-backups/keys-$old.age"
+reset_log
+release fetch-backups "$T/my-backups" > "$out" 2>&1
+if [ "$?" = 0 ] && grep -q "copied 2 file(s)" "$out" && cmp -s "$T/host-backups/keys-$old.age" "$T/my-backups/keys-$old.age"; then ok "a missing file and a changed file are brought again"; has "stack.sh' backup-tar db-$now.age keys-$old.age" "only the missing file and the changed file are asked for"; else ko "fetch-backups with a missing and a changed file: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+reset_log
+FAKE_SSH_TAR_SKIP="keys-$now.age" release fetch-backups "$T/their-backups" > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "keys-$now.age did not arrive" "$out" && [ ! -e "$T/their-backups/keys-$now.age" ] && [ ! -e "$T/their-backups/.incoming."* ]; then ok "a file that did not arrive fails the run and leaves nothing behind"; else ko "fetch-backups with a file that did not arrive: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+reset_log
+rm -rf "$T/their-backups"
+tampered="$(printf '%s\n' "$manifest" | awk -F'\t' -v n="keys-$now.age" '$1 == n { print $1 "\t" $2 "\t" substr($3, 1, 62) "00"; next } { print }')"
+FAKE_SSH_MANIFEST="$tampered" release fetch-backups "$T/their-backups" > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "keys-$now.age arrived damaged" "$out" && [ ! -e "$T/their-backups/keys-$now.age" ] && [ -e "$T/their-backups/db-$old.age" ]; then ok "a file that does not match its checksum is not kept, and the whole ones stay"; else ko "fetch-backups with a damaged file: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+reset_log
+rm -rf "$T/their-backups"
+FAKE_SSH_MANIFEST="$(printf '%s\n' "$manifest" | grep -v -- "-$now.age")" release fetch-backups --max-age 30 "$T/their-backups" > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "the newest dump on the host is 4[0-9]h old (db-$old.age)" "$out" && [ ! -e "$T/their-backups/db-$old.age" ]; then ok "fetch-backups fails when the newest dump is older than the given age, and copies nothing"; else ko "fetch-backups with an old dump: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+reset_log
+rm -rf "$T/their-backups"
+release fetch-backups --max-age 30 "$T/their-backups" > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "fetch-backups passes the age with a fresh dump"; else ko "fetch-backups with a fresh dump and --max-age: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+reset_log
+rm -rf "$T/their-backups"
+FAKE_SSH_MANIFEST="$(printf '%s\n' "$manifest"; printf 'evil.sh\t12\t%s\n' "$(h a)")" release fetch-backups "$T/their-backups" > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "evil.sh is not a backup" "$out"; then ok "a name of the manifest that is not a backup is refused"; else ko "fetch-backups with a name that is not a backup: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+lacks "backup-tar" "nothing is asked for a manifest with a name that is not a backup"
+unset FAKE_SSH_MANIFEST FAKE_SSH_BACKUP_DIR FAKE_SSH_TAR_SKIP
 reset_log
 printf 'API=%s\n' "$API" > "$T/images.env"
 release dry-run "$sha" "$T/images.env" > "$out" 2>&1

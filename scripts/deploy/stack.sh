@@ -23,6 +23,7 @@ usage() {
 usage: stack.sh init | seed | doctor | plan | backup | restore-verify | retire | cutover | rollback [blue|green]
                      | sql <file.sql>
                      | backup-image <name@sha256:...>
+                     | backup-list | backup-tar <name.age>...
                      | pending --dbscripts <name@sha256:...>
                      | restore [--clean] [--no-privileges] [--list /path/file.list] <latest | db-*.age | /path/db-*.age | /path/file.dump>
                      | stop | start
@@ -226,6 +227,21 @@ backup() {
   c --profile ops run --rm --no-deps backup dump
   c --profile ops run --rm --no-deps backup sync
   c --profile ops run --rm --no-deps backup prune
+}
+
+backup_list() {
+  require_backup_image
+  c --profile ops run --rm --no-deps -T --entrypoint sh backup -c 'cd /backups && for f in *.age; do [ -f "$f" ] || continue; printf "%s\t%s\t%s\n" "$f" "$(stat -c %s "$f")" "$(sha256sum "$f" | cut -d" " -f1)"; done'
+}
+
+backup_tar() {
+  local name
+  usage_or_die "$@"
+  for name in "$@"; do
+    printf '%s' "$name" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*\.age$' || die "$name is not the name of a backup of this stack"
+  done
+  require_backup_image
+  c --profile ops run --rm --no-deps -T --entrypoint sh backup -c "cd /backups && tar -cf - -- $*"
 }
 
 require_env() { [ -f "$env_file" ] || die "$env_file does not exist; run init first"; }
@@ -594,6 +610,8 @@ case "$cmd" in
   discard) discard ;;
   retire) retire ;;
   backup) backup ;;
+  backup-list) backup_list ;;
+  backup-tar) backup_tar "$@" ;;
   restore-verify) restore_verify ;;
   restore) restore "$@" ;;
   backup-image) backup_image "$@" ;;
