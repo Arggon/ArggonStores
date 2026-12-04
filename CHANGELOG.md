@@ -65,6 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- The API, `db-scripts` and the design-time factory connect with `GSS Encryption Mode=Disable` when the connection string authenticates with a password and does not name the mode. Since Npgsql 10.0 the default is `Prefer`, so the first connection of every start tried GSSAPI and printed `Cannot load library libgssapi_krb5.so.2` on an image without Kerberos. A connection string that names the mode keeps its choice, which is what a database authenticated with Kerberos needs. The CI job `stack` fails when the line appears.
 - The self-hosting `docker-compose.yml` started an API that refused to boot for lack of trusted proxies (`ForwardedHeaders`).
 - The Web image ignored `MARKETPLACE_ENABLED` because the committed `appsettings.Production.json` overrode the generated settings, and cached the unversioned `/_framework/` files for a year.
 - `db-scripts` passed `statement_timeout` to PostgreSQL as a bare number, which PostgreSQL reads in milliseconds, so a migration step that took longer than a second could be cancelled. It is now passed with its unit, in seconds.
