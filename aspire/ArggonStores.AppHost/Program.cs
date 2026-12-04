@@ -32,24 +32,6 @@ var mercadopagoWebhookSecret = builder.AddParameter("mercadopago-webhook-secret"
 
 var mercadopagoGlobalFallback = builder.AddParameter("mercadopago-global-fallback");
 
-
-
-
-
-
-
-
-var dataProtectionBlobUri = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:dataprotection-blob-uri"])
-    ? builder.AddParameter("dataprotection-blob-uri")
-    : null;
-var dataProtectionKeyVaultKeyId = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:dataprotection-keyvault-key-id"])
-    ? builder.AddParameter("dataprotection-keyvault-key-id")
-    : null;
-
-
-
-
-
 var forwardedHeadersKnownNetwork = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:forwarded-headers-known-networks"])
     ? builder.AddParameter("forwarded-headers-known-networks")
     : null;
@@ -81,10 +63,8 @@ var billingPublicAppBaseUrl = !string.IsNullOrWhiteSpace(billingPublicAppBaseUrl
 
 
 var emailProvider = OptionalParameter("email-provider");
-var emailAcsEndpoint = OptionalParameter("email-acs-endpoint");
 var emailFromAddress = OptionalParameter("email-from-address");
 var emailFromDisplayName = OptionalParameter("email-from-display-name");
-var azureClientId = OptionalParameter("azure-client-id");
 var billingAcuseEmailDeliveryEnabled = OptionalParameter("billing-acuse-email-delivery-enabled");
 var billingConstanciaEmailDeliveryEnabled = OptionalParameter("billing-constancia-email-delivery-enabled");
 
@@ -253,19 +233,6 @@ api.WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.Co
 
 apiEndpoints.WithExternalHttpEndpoints();
 
-
-
-
-if (dataProtectionBlobUri is not null)
-{
-    api.WithEnvironment("DataProtection__AzureBlobStorage__Uri", dataProtectionBlobUri);
-}
-
-if (dataProtectionKeyVaultKeyId is not null)
-{
-    api.WithEnvironment("DataProtection__AzureKeyVault__KeyIdentifier", dataProtectionKeyVaultKeyId);
-}
-
 if (forwardedHeadersKnownNetwork is not null)
 {
     api.WithEnvironment("ForwardedHeaders__KnownNetworks__0", forwardedHeadersKnownNetwork);
@@ -346,11 +313,6 @@ if (emailProvider is not null)
     api.WithEnvironment("Email__Provider", emailProvider);
 }
 
-if (emailAcsEndpoint is not null)
-{
-    api.WithEnvironment("Email__Acs__Endpoint", emailAcsEndpoint);
-}
-
 if (emailFromAddress is not null)
 {
     api.WithEnvironment("Email__FromAddress", emailFromAddress);
@@ -359,11 +321,6 @@ if (emailFromAddress is not null)
 if (emailFromDisplayName is not null)
 {
     api.WithEnvironment("Email__FromDisplayName", emailFromDisplayName);
-}
-
-if (azureClientId is not null)
-{
-    api.WithEnvironment("AZURE_CLIENT_ID", azureClientId);
 }
 
 if (billingAcuseEmailDeliveryEnabled is not null)

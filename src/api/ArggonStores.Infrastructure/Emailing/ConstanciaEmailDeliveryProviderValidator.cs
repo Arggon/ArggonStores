@@ -28,7 +28,7 @@ public sealed class ConstanciaEmailDeliveryProviderValidator(
 
         return ValidateOptionsResult.Fail(
             string.Join(" and ", flags)
-            + " require Email:Provider=Acs (or Smtp) outside Development/Testing; "
+            + " require Email:Provider=Smtp outside Development/Testing; "
             + $"Off/Log are not allowed (current Provider={options.Provider}, Environment={environment.EnvironmentName}).");
     }
 }

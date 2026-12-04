@@ -13,7 +13,7 @@ selected by `Email:Provider`.
 | `Smtp` | `SmtpEmailSender` | Real SMTP relay (SendGrid recommended) or the Aspire Mailpit container in local AppHost. |
 
 Config section: `Email` (`Email__*` env vars). Secrets (`Email__Smtp__Password`)
-come from env / Key Vault — never commit real credentials.
+come from the GitHub `production` environment / `/opt/arggonstores/env/app.env` — never commit real credentials.
 
 ## Local development
 
@@ -35,19 +35,16 @@ container (`axllent/mailpit`) and points the API at it:
   `Email__Smtp__Port` from the container endpoint, `UseStartTls=false`,
   no username/password (Mailpit accepts anonymous SMTP)
 
-Mailpit is **dev-only**: gated on `!IsPublishMode` + Development and
-`ExcludeFromManifest`, so it never ships to ACA.
+Mailpit is **dev-only**: gated on Development and `ExcludeFromManifest`, so it never ships to production.
 
-## Plugging in SendGrid later (recommended production path)
+## Plugging in an SMTP relay (production path)
 
-Do **not** create the account or spend money from this prep PR. When Gonzalo
-approves a paid provider:
+When an outbound SMTP provider is approved for production:
 
-1. Create a Twilio SendGrid account; verify a sending domain
+1. Create an account with an SMTP relay (for example SendGrid, Amazon SES SMTP or Brevo); verify a sending domain
    (`mail.arggonstores.com` or similar) with SPF + DKIM; publish DMARC.
-2. Create an API key with **Mail Send** only. Store it in Key Vault as the SMTP
-   password (SendGrid SMTP username is the literal `apikey`).
-3. Set the staging / production env (no repo values):
+2. Create an SMTP credential / API key with **Mail Send** only and store it in the GitHub `production` environment (`EMAIL_SMTP_PASSWORD`, written into `/opt/arggonstores/env/app.env` by `scripts/deploy/app-env.sh`).
+3. Set the production env (no repo values):
 
    ```text
    Email__Provider=Smtp
@@ -57,22 +54,18 @@ approves a paid provider:
    Email__Smtp__Port=587
    Email__Smtp__UseStartTls=true
    Email__Smtp__Username=apikey
-   Email__Smtp__Password=<Key Vault reference>
+   Email__Smtp__Password=<from production environment secret>
    ```
 
 4. Update DPA §A.6 (sub-processor) and Privacy From-address with merchant prior
    notice before sending production traffic.
-5. Smoke: trigger a trial reminder in staging; confirm delivery + SendGrid
-   activity. Keep `Email:Provider=Off` (or unset) on any environment that must
-   not send.
+5. Smoke: trigger a test send in staging; confirm delivery + relay activity.
+   Keep `Email:Provider=Off` (or unset) on any environment that must not send.
 
 ### Alternatives via the same Smtp provider
 
-Amazon SES SMTP, Brevo, or any STARTTLS SMTP relay works with the same
-`Email:Provider=Smtp` shape — only Host/Port/Username/Password change. Prefer
-SendGrid unless cost or Azure-billing constraints force SES/Brevo.
-
-**Update (Gonzalo decision, 2026-11-04): ACS Email chosen for prod** despite the 2028-09-30 retirement. See [acs-email-setup.md](acs-email-setup.md); `Email:Provider=Acs` arrives in a separate app PR.
+Amazon SES SMTP, Brevo, SendGrid, or any STARTTLS SMTP relay works with the same
+`Email:Provider=Smtp` shape — only Host/Port/Username/Password change.
 
 ## Billing delivery flags (#1206)
 
@@ -80,7 +73,7 @@ Two independent flags (both default `false` in `appsettings.json`; no prod overr
 
 | Flag | Gates | Prod enablement |
 |---|---|---|
-| `Billing:AcuseEmailDeliveryEnabled` | Cancel acuse send (`EmailConstanciaDelivery`), 24h `EmailAcuseReconcileTracker` / `EmailAcuseReconcileService` | May turn on once ACS is live and the [#1204](https://github.com/Arggon/ArggonStores/issues/1204) checklist for acuse is met (domain verified, `Email__Provider=Acs` + managed identity, Legal/counsel + Gonzalo OK, EmailMetrics monitoring). Does **not** require the art. 10 ter constancia sender. |
+| `Billing:AcuseEmailDeliveryEnabled` | Cancel acuse send (`EmailConstanciaDelivery`), 24h `EmailAcuseReconcileTracker` / `EmailAcuseReconcileService` | May turn on once an SMTP relay is live and the [#1204](https://github.com/Arggon/ArggonStores/issues/1204) checklist for acuse is met (domain verified, `Email__Provider=Smtp`, Legal/counsel + Gonzalo OK, EmailMetrics monitoring). Does **not** require the art. 10 ter constancia sender. |
 | `Billing:ConstanciaEmailDeliveryEnabled` | Future art. 10 ter constancia email path (`ConstanciaArt10TerEmailGate`) | Stays **off** until #1184 + counsel and the remaining #1204 items that apply to constancia (nullable DecidedAt/EffectiveAt, refund-decided from ledger, etc.). |
 
 Startup (`ConstanciaEmailDeliveryProviderValidator`): either flag `true` with `Email:Provider` Off/Log outside Development/Testing aborts the host. Off/Log adapters still return non-Delivered outcomes, so a local flag-on run cannot record a false Delivered.
@@ -88,5 +81,5 @@ Startup (`ConstanciaEmailDeliveryProviderValidator`): either flag `true` with `E
 ## Out of scope (follow-ups)
 
 - Templates / Hangfire workers for 14/7/1 trial and purge warnings (#975+)
-- Real SendGrid account, Key Vault secret, staging smoke
+- Production SMTP relay account, secret wiring in `production`, and staging smoke
 - DPA §A.6 row until a provider is contracted

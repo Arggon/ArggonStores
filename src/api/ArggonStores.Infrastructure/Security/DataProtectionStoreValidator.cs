@@ -15,7 +15,7 @@ public sealed class DataProtectionStoreValidator(IHostEnvironment environment) :
 
         return ValidateOptionsResult.Fail(
             "DataProtection needs a persistent key ring outside Development/Testing: set DataProtection:FileSystemPath"
-            + " to a directory on a persistent volume, or DataProtection:AzureBlobStorage:Uri. Without one the keys live"
+            + " to a directory on a persistent volume. Without one the keys live"
             + " only in this process, and every restart or new replica loses the MercadoPago credentials of every store"
             + $" (Environment={environment.EnvironmentName}).");
     }

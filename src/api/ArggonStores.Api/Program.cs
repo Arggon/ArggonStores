@@ -341,7 +341,7 @@ builder.Services.AddInfrastructure(
 
 if (!builder.Environment.IsEnvironment("Testing"))
 {
-    builder.EnrichAzureNpgsqlDbContext<PosDbContext>();
+    builder.EnrichNpgsqlDbContext<PosDbContext>();
 }
 
 var jwtSecret = builder.Configuration["Jwt:Secret"];
@@ -665,15 +665,6 @@ builder.Services.AddHsts(options =>
 });
 
 
-if (builder.Environment.IsEnvironment("Testing")
-    && (Environment.GetEnvironmentVariable("CONTAINER_APP_NAME") is { Length: > 0 }
-        || Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME") is { Length: > 0 }
-        || Environment.GetEnvironmentVariable("CONTAINER_APP_HOSTNAME") is { Length: > 0 }))
-{
-    throw new InvalidOperationException(
-        "ASPNETCORE_ENVIRONMENT=Testing is not allowed on Azure Container Apps / App Service. " +
-        "The Testing environment enables diagnostic endpoints and relaxed auth for integration tests only.");
-}
 
 var app = builder.Build();
 
@@ -681,15 +672,14 @@ if (ArcaReceptorRegistration.IsEnabledButUnconfigured(builder.Configuration))
 {
     app.Logger.LogWarning(
         "Billing:Receptor:Arca:Enabled=true but the CUIT/certificate are not configured; " +
-        "keeping ConfigSeedReceptorConditionSource (fail-closed). Wire the Key Vault references first.");
+        "keeping ConfigSeedReceptorConditionSource (fail-closed). Configure the CUIT and certificate settings first.");
 }
 
 if (EmailDeliveryConfigWarning.Find(builder.Configuration) is { } emailDeliveryGap)
 {
     app.Logger.LogWarning(
         "Billing email delivery is enabled ({EnabledFlags}) but the email configuration is incomplete: " +
-        "missing {MissingKeys}. Acuse/constancia email will not be delivered until these are set in the " +
-        "arggonstores-prod variable group and deployed (the Aspire AppHost is authoritative).",
+        "missing {MissingKeys}. Acuse/constancia email will not be delivered until these are configured.",
         string.Join(", ", emailDeliveryGap.EnabledFlags),
         string.Join(", ", emailDeliveryGap.MissingKeys));
 }

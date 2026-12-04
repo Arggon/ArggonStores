@@ -119,7 +119,7 @@ internal static class DbScriptsHost
             throw new InvalidOperationException(MissingConnectionStringMessage);
 
         builder.Services.AddNpgsql<PosDbContext>(connectionString);
-        builder.EnrichAzureNpgsqlDbContext<PosDbContext>();
+        builder.EnrichNpgsqlDbContext<PosDbContext>();
         builder.Services.AddTenantContext();
         configureServices?.Invoke(builder.Services);
         return builder.Build();

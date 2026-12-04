@@ -33,7 +33,7 @@ ArggonStores/
     api/
       ArggonStores.Domain/             # Pure domain model (entities, Money, rules; zero project refs)
       ArggonStores.Application/        # Feature services/use cases, federation, billing, legal
-      ArggonStores.Infrastructure/     # EF Core + Npgsql, migrations, MP/ACS/federation adapters
+      ArggonStores.Infrastructure/     # EF Core + Npgsql, migrations, MP/SMTP/federation adapters
       ArggonStores.Api/                # Composition root, 26 controllers, SignalR hub, hosted services, Dockerfile
     blazor/
       ArggonStores.Web/                # Blazor WASM SPA (POS, Manager, Storefront, Marketplace), Tailwind v4, Dockerfile
@@ -46,7 +46,7 @@ ArggonStores/
   scripts/
     ArggonStores.DbScripts/            # C# + SQL DB maintenance/backfill utilities (in ArggonStores.slnx)
     ci/ db/ deploy/ tests/             # Local CI, release pre/post SQL checks, deploy gates, shell tests
-  infra/                               # Azure Bicep templates (ACS Email, Entra PlatformAdmin)
+  infra/                               # Microsoft Entra Bicep templates for PlatformAdmin
   formal/                              # Python state-space model checkers (sale-void-stock, webhook-replay)
   docs/                                # Public ADRs (docs/adr/), runbooks, bilingual user/admin/API guides, legal, security
   .github/                             # CI, Release Container Images (GHCR), CodeQL, Scorecard, CLA, Dependabot

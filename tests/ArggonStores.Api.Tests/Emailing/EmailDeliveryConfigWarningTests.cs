@@ -46,35 +46,7 @@ public class EmailDeliveryConfigWarningTests
     }
 
     [Fact]
-    public void AcsProviderWithoutEndpoint_NamesAcsEndpointOnly()
-    {
-        var gap = EmailDeliveryConfigWarning.Find(Config(
-            ("Email:Provider", "Acs"),
-            ("Email:FromAddress", "noreply@example.test"),
-            ("Billing:AcuseEmailDeliveryEnabled", "true"),
-            ("Billing:ConstanciaEmailDeliveryEnabled", "true")));
-
-        Assert.NotNull(gap);
-        Assert.Equal(
-            ["Billing:AcuseEmailDeliveryEnabled", "Billing:ConstanciaEmailDeliveryEnabled"],
-            gap.EnabledFlags);
-        Assert.Equal(["Email:Acs:Endpoint"], gap.MissingKeys);
-    }
-
-    [Fact]
-    public void AcsProviderFullyConfigured_ReturnsNull()
-    {
-        var gap = EmailDeliveryConfigWarning.Find(Config(
-            ("Email:Provider", "Acs"),
-            ("Email:FromAddress", "noreply@example.test"),
-            ("Email:Acs:Endpoint", "https://acs.example.test"),
-            ("Billing:AcuseEmailDeliveryEnabled", "true")));
-
-        Assert.Null(gap);
-    }
-
-    [Fact]
-    public void SmtpProviderDoesNotNeedAcsEndpoint()
+    public void SmtpProviderWithFromAddress_ReturnsNull()
     {
         var gap = EmailDeliveryConfigWarning.Find(Config(
             ("Email:Provider", "Smtp"),

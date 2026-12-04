@@ -41,7 +41,7 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                     "a***@e***.com",
                     EmailSendRecord.StatusFailed,
                     now.AddMinutes(-30 - i),
-                    errorCode: "acs-failed"));
+                    errorCode: "send-failed"));
                 seed.EmailSendRecords.Add(EmailSendRecord.Create(
                     storeId,
                     $"{bas}:retry-1",
@@ -49,7 +49,7 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                     "a***@e***.com",
                     EmailSendRecord.StatusFailed,
                     now.AddMinutes(-20 - i),
-                    errorCode: "acs-failed"));
+                    errorCode: "send-failed"));
                 seed.EmailSendRecords.Add(EmailSendRecord.Create(
                     storeId,
                     $"{bas}:retry-5",
@@ -67,7 +67,7 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                 "l***@e***.com",
                 EmailSendRecord.StatusFailed,
                 now.AddMinutes(-1),
-                errorCode: "acs-failed"));
+                errorCode: "send-failed"));
 
             await seed.SaveChangesAsync();
         }
@@ -109,7 +109,7 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                 "l***@e***.com",
                 EmailSendRecord.StatusFailed,
                 now.AddHours(-6),
-                errorCode: "acs-failed"));
+                errorCode: "send-failed"));
 
             for (var i = 0; i < 100; i++)
             {
@@ -121,7 +121,7 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                     "r***@e***.com",
                     EmailSendRecord.StatusFailed,
                     now.AddMinutes(-90 - i),
-                    errorCode: "acs-failed"));
+                    errorCode: "send-failed"));
                 seed.EmailSendRecords.Add(EmailSendRecord.Create(
                     storeId,
                     $"{bas}:retry-1",
@@ -166,14 +166,14 @@ public class EmailSendRecordRepositoryPostgreSqlTests
 
             seed.EmailSendRecords.Add(EmailSendRecord.Create(
                 storeId, "acuse:TRAMITE-EXPIRED:Baja", AcuseEmailTemplates.MessageType,
-                "x***@e***.com", EmailSendRecord.StatusFailed, now.AddHours(-40), errorCode: "acs-failed"));
+                "x***@e***.com", EmailSendRecord.StatusFailed, now.AddHours(-40), errorCode: "send-failed"));
             seed.EmailSendRecords.Add(EmailSendRecord.Create(
                 storeId, "acuse:TRAMITE-EXPIRED:Baja:retry-1", AcuseEmailTemplates.MessageType,
-                "x***@e***.com", EmailSendRecord.StatusFailed, now.AddHours(-30), errorCode: "acs-failed"));
+                "x***@e***.com", EmailSendRecord.StatusFailed, now.AddHours(-30), errorCode: "send-failed"));
 
             seed.EmailSendRecords.Add(EmailSendRecord.Create(
                 storeId, "acuse:TRAMITE-WINDOW-LIVE:Baja", AcuseEmailTemplates.MessageType,
-                "w***@e***.com", EmailSendRecord.StatusFailed, now.AddHours(-2), errorCode: "acs-failed"));
+                "w***@e***.com", EmailSendRecord.StatusFailed, now.AddHours(-2), errorCode: "send-failed"));
 
             await seed.SaveChangesAsync();
         }
@@ -282,7 +282,7 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                 "u***@e***.com",
                 EmailSendRecord.StatusFailed,
                 now.AddMinutes(-30),
-                errorCode: "acs-failed"));
+                errorCode: "send-failed"));
             seed.EmailSendRecords.Add(EmailSendRecord.Create(
                 storeId,
                 $"{bas}:retry-1",
@@ -299,7 +299,7 @@ public class EmailSendRecordRepositoryPostgreSqlTests
                 "l***@e***.com",
                 EmailSendRecord.StatusFailed,
                 now.AddMinutes(-1),
-                errorCode: "acs-failed"));
+                errorCode: "send-failed"));
 
             await seed.SaveChangesAsync();
         }

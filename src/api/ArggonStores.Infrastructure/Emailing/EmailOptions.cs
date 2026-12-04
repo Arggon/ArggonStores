@@ -12,8 +12,6 @@ public sealed class EmailOptions
 
     public SmtpEmailOptions Smtp { get; set; } = new();
 
-    public AcsEmailOptions Acs { get; set; } = new();
-
     public IReadOnlyList<string> Validate()
     {
         var failures = new List<string>();
@@ -65,16 +63,6 @@ public sealed class EmailOptions
             }
         }
 
-        if (Provider == EmailProvider.Acs)
-        {
-            if (string.IsNullOrWhiteSpace(Acs.Endpoint)
-                || !Uri.TryCreate(Acs.Endpoint, UriKind.Absolute, out var endpoint)
-                || endpoint.Scheme != Uri.UriSchemeHttps)
-            {
-                failures.Add($"{SectionName}:Acs:Endpoint must be an absolute https URI when Provider is Acs.");
-            }
-        }
-
         return failures;
     }
 }
@@ -86,8 +74,6 @@ public enum EmailProvider
     Smtp = 1,
 
     Log = 2,
-
-    Acs = 3,
 }
 
 public sealed class SmtpEmailOptions
@@ -100,9 +86,4 @@ public sealed class SmtpEmailOptions
     public string? Password { get; set; }
 
     public int TimeoutSeconds { get; set; } = 30;
-}
-
-public sealed class AcsEmailOptions
-{
-    public string Endpoint { get; set; } = string.Empty;
 }

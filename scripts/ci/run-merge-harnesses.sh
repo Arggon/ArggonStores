@@ -52,9 +52,6 @@ else
     "./scripts/tests/e2e-trace-mode.test.sh"
     "./scripts/tests/coverage-trx-publish.test.sh"
     "./scripts/tests/merge-harness-runner.test.sh"
-
-
-    "./scripts/ci/bicep-build-email.sh"
   )
 fi
 

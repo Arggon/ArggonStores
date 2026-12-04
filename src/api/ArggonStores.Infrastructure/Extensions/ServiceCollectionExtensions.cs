@@ -17,7 +17,6 @@ using ArggonStores.Infrastructure.Payments;
 using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Infrastructure.Emailing;
 using ArggonStores.Infrastructure.Security;
-using Azure.Identity;
 using MercadoPago.Client.OAuth;
 using MercadoPago.Client.Payment;
 using MercadoPago.Client.Preference;
@@ -115,22 +114,11 @@ public static class ServiceCollectionExtensions
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<DataProtectionStoreOptions>, DataProtectionStoreValidator>();
 
-        var dataProtectionBlobUri = dataProtectionOptions.AzureBlobStorage?.Uri;
         var dataProtectionFileSystemPath = dataProtectionOptions.FileSystemPath;
-        if (!string.IsNullOrWhiteSpace(dataProtectionBlobUri))
-        {
-            dataProtection.PersistKeysToAzureBlobStorage(new Uri(dataProtectionBlobUri), new DefaultAzureCredential());
-        }
-        else if (!string.IsNullOrWhiteSpace(dataProtectionFileSystemPath))
+        if (!string.IsNullOrWhiteSpace(dataProtectionFileSystemPath))
         {
             Directory.CreateDirectory(dataProtectionFileSystemPath);
             dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionFileSystemPath));
-        }
-
-        var dataProtectionKeyIdentifier = dataProtectionOptions.AzureKeyVault?.KeyIdentifier;
-        if (!string.IsNullOrWhiteSpace(dataProtectionKeyIdentifier))
-        {
-            dataProtection.ProtectKeysWithAzureKeyVault(new Uri(dataProtectionKeyIdentifier), new DefaultAzureCredential());
         }
 
         services.AddSingleton<IStoreCredentialProtector, DataProtectionCredentialProtector>();
