@@ -49,6 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `stack.sh init` read an existing backup identity with an option that `age-keygen` does not have, so a second `init` on a host would have emptied the backup recipient.
 - The sshd of the CI exercise read the configuration of the runner, which it cannot as an unprivileged user; it starts with a configuration of its own now.
 - `backup`, `restore` and `restore-verify` could not run on a host that had staged nothing yet, because the backup image was never recorded before the first `stage`. `stack.sh backup-image` records it, a dry run records it for its commit, and the three commands say so while it is missing.
+- The Web image answered `Referrer-Policy: same-origin`, which keeps the browser from sending the API the origin of the store, so connecting a Mercado Pago account from the store settings always failed on a site served by it: the API only starts that connection when the request carries that origin in `Origin` or `Referer`. The policy is `strict-origin` now: the origin travels and the path of the page does not.
 
 ### Security
 
