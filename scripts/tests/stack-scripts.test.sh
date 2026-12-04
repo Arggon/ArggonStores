@@ -125,7 +125,8 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 if [ -n "$out" ] && [ "$out" != /dev/null ]; then printf '{"accessToken":"token-1"}\n' > "$out"; fi
-if [ -n "${FAKE_POLL_FAIL:-}" ] && [ ! -f "$T/failed-once" ]; then touch "$T/failed-once"; echo 502; exit 0; fi
+printf '%s\n' "$(( $(cat "$T/curl-calls" 2>/dev/null || echo 0) + 1 ))" > "$T/curl-calls"
+case " ${FAKE_POLL_FAIL_AT:-} " in *" $(cat "$T/curl-calls") "*) echo 502; exit 0 ;; esac
 echo 200
 SH
 
@@ -613,23 +614,33 @@ release smoke elsewhere > "$out" 2>&1
 if ADMIN_PASSWORD='' release smoke live > "$out" 2>&1; then ko "smoke ran without the admin password"; else ok "smoke refuses to run without the admin password"; fi
 
 echo "== release.sh poll and dry-run"
-rm -f "$T/failed-once"
+rm -f "$T/curl-calls"
 reset_log
 release poll-start "$T/poll.log" > "$out" 2>&1 &
 wait $!
 [ "$?" = 0 ] && ok "poll-start returns without waiting for the poller" || ko "poll-start did not return"
+grep -q "were not answering before the change" "$out" && ko "poll-start reports a failure where there was none: $(tail -n 1 "$out")" || ok "poll-start says nothing about failures when the live hosts answer"
 sleep 2
 release poll-stop "$T/poll.log" > "$out" 2>&1
 if [ "$?" = 0 ] && grep -q "no request to the live hosts failed" "$out"; then ok "poll-stop passes when every request succeeded"; else ko "poll-stop on success: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
 has "curl -s -o /dev/null --max-time 5 -w %{http_code} https://arggonstores.com/" "the poller probes the site"
 has "curl -s -o /dev/null --max-time 5 -w %{http_code} https://api.arggonstores.com/health/live" "the poller probes the API liveness"
-rm -f "$T/failed-once"
+rm -f "$T/curl-calls"
 reset_log
-FAKE_POLL_FAIL=1 release poll-start "$T/poll.log" > "$out" 2>&1 &
+FAKE_POLL_FAIL_AT=3 release poll-start "$T/poll.log" > "$out" 2>&1 &
 wait $!
 sleep 2
 release poll-stop "$T/poll.log" > "$out" 2>&1
 if [ "$?" != 0 ] && grep -q " 502 https://arggonstores.com/" "$out"; then ok "poll-stop fails listing the failed requests"; else ko "poll-stop on failure: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+[ ! -e "$T/poll.log.failing" ] && ok "poll-stop removes its note of the hosts that failed before the change" || ko "poll-stop left the note of the failing hosts behind"
+rm -f "$T/curl-calls"
+reset_log
+FAKE_POLL_FAIL_AT="1 4" release poll-start "$T/poll.log" > "$out" 2>&1 &
+wait $!
+if grep -q "were not answering before the change" "$out" && grep -q "502 https://arggonstores.com/" "$out"; then ok "poll-start names the live hosts that do not answer before the change"; else ko "poll-start with a host that fails: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+sleep 2
+release poll-stop "$T/poll.log" > "$out" 2>&1
+if [ "$?" = 0 ] && grep -q "were failing before it" "$out" && grep -q " 502 https://api.arggonstores.com/health/live" "$out"; then ok "poll-stop passes when the live hosts were already failing, and lists what failed"; else ko "poll-stop with hosts that were failing: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
 release poll-stop "$T/nowhere.log" > "$out" 2>&1
 [ "$?" = 2 ] && ok "poll-stop without a started poller prints the usage" || ko "poll-stop without a poller"
 release dry-run abc "$T/images.env" > "$out" 2>&1
@@ -697,7 +708,19 @@ plan_has "ufw allow 80/tcp" "provision opens HTTP"
 plan_has "ufw allow 443/tcp" "provision opens HTTPS"
 plan_has "ufw allow 443/udp" "provision opens HTTP/3"
 plan_has "ufw --force enable" "provision enables the firewall"
+plan_has "write /etc/ssh/sshd_config.d/00-arggonstores.conf (0644) <<EOF" "provision closes ssh to passwords"
+plan_has "PasswordAuthentication no" "ssh no longer takes a password"
+plan_has "KbdInteractiveAuthentication no" "ssh no longer asks for one through PAM"
+plan_has "PermitRootLogin prohibit-password" "root keeps its key and loses the password"
+plan_has "sshd -t" "provision validates the ssh configuration before applying it"
+plan_has "systemctl reload-or-restart ssh.service" "provision applies the ssh configuration without dropping its own session"
+grep -qF -- 'prohibit-password | without-password | no) ;;' "$root/scripts/deploy/provision-host.sh" && ok "the check of sshd reads the name sshd -T gives to prohibit-password" || ko "the check of sshd would stop on a host that is closed to passwords: sshd -T prints without-password"
 plan_lacks "@STACK_DIR@" "the unit placeholder is replaced"
+SSH_PASSWORD_AUTH=yes provision --plan > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "provision --plan succeeds keeping the password logins"; else ko "provision --plan with SSH_PASSWORD_AUTH: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+plan_lacks "sshd_config.d" "provision leaves ssh alone when the password logins are kept"
+plan_lacks "reload-or-restart ssh.service" "provision does not reload ssh when the password logins are kept"
+refuses "provision refuses a value of SSH_PASSWORD_AUTH it cannot read" "SSH_PASSWORD_AUTH" env SSH_PASSWORD_AUTH=maybe provision --plan
 STACK_TLS=internal ACME_EMAIL=ops@arggonstores.com provision --plan > "$out" 2>&1
 if [ "$?" = 0 ]; then ok "provision forwards the certificate mode and the ACME email to stack.sh init"; else ko "provision --plan with STACK_TLS: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
 plan_has "STACK_TLS=internal ACME_EMAIL=ops@arggonstores.com PATH=" "provision forwards the certificate mode and the ACME email to stack.sh init"

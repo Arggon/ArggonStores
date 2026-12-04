@@ -201,13 +201,22 @@ smoke() {
   say "smokes passed on $target"
 }
 
+live_urls() {
+  printf '%s\n' "https://$(host_of "${PUBLIC_ORIGIN:?}")/" "https://$(host_of "${PUBLIC_API_ORIGIN:?}")/health/live"
+}
+
 poll_start() {
-  local file="${1:-}" url
+  local file="${1:-}" url code
   [ -n "$file" ] || usage
   : > "$file"
+  : > "$file.failing"
+  for url in $(live_urls); do
+    code="$("$CURL" -s -o /dev/null --max-time 5 -w '%{http_code}' "$url" || true)"
+    [ "$code" = 200 ] || printf '%s %s\n' "$code" "$url" >> "$file.failing"
+  done
   (
     while :; do
-      for url in "https://$(host_of "${PUBLIC_ORIGIN:?}")/" "https://$(host_of "${PUBLIC_API_ORIGIN:?}")/health/live"; do
+      for url in $(live_urls); do
         code="$("$CURL" -s -o /dev/null --max-time 5 -w '%{http_code}' "$url" || true)"
         [ "$code" = 200 ] || printf '%s %s %s\n' "$(date -u +%H:%M:%S)" "$code" "$url" >> "$file"
       done
@@ -216,18 +225,25 @@ poll_start() {
   ) > /dev/null 2>&1 < /dev/null &
   echo $! > "$file.pid"
   say "polling the live hosts; stop with poll-stop"
+  if [ -s "$file.failing" ]; then say "the live hosts were not answering before the change; their failures will be listed, and will not fail the run: $(tr '\n' ';' < "$file.failing" | sed 's/;\$//')"; fi
 }
 
 poll_stop() {
-  local file="${1:-}" pid
+  local file="${1:-}" pid failing=""
   [ -n "$file" ] && [ -f "$file.pid" ] || usage
   pid="$(cat "$file.pid")"
   kill "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
   rm -f "$file.pid"
+  [ -s "$file.failing" ] && failing=1
+  rm -f "$file.failing"
   if [ -s "$file" ]; then
     cat "$file"
-    die "the live hosts failed $(grep -c . "$file") request(s) while the stack changed"
+    if [ -n "$failing" ]; then
+      say "the live hosts failed $(grep -c . "$file") request(s) while the stack changed, and they were failing before it; the smokes on the live hosts tell whether they answer now"
+    else
+      die "the live hosts failed $(grep -c . "$file") request(s) while the stack changed"
+    fi
   fi
   say "no request to the live hosts failed"
 }
