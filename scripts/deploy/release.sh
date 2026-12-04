@@ -205,7 +205,7 @@ live_urls() {
   printf '%s\n' "https://$(host_of "${PUBLIC_ORIGIN:?}")/" "https://$(host_of "${PUBLIC_API_ORIGIN:?}")/health/live"
 }
 
-poll_probe() {
+poll_once() {
   local url="$1" out code why
   out="$("$CURL" -s -o /dev/null --max-time 5 -w '%{http_code} %{exitcode} %{errormsg}' "$url" 2>/dev/null || true)"
   code="${out%% *}"
@@ -225,18 +225,37 @@ poll_probe() {
   return 1
 }
 
+poll_probe() {
+  local url="$1" first="" second="" rc=0
+  first="$(poll_once "$url")" || rc=$?
+  [ "$rc" = 0 ] && return 0
+  case "$first" in
+    000*) ;;
+    *) printf '%s' "$first"; return 1 ;;
+  esac
+  rc=0; second="$(poll_once "$url")" || rc=$?
+  if [ "$rc" = 0 ]; then printf '%s' "$first"; return 2; fi
+  printf '%s, again %s' "$first" "$second"
+  return 1
+}
+
 poll_start() {
-  local file="${1:-}" url why
+  local file="${1:-}" url why rc=0
   [ -n "$file" ] || usage
   : > "$file"
   : > "$file.failing"
   for url in $(live_urls); do
-    if ! why="$(poll_probe "$url")"; then printf '%s %s\n' "$why" "$url" >> "$file.failing"; fi
+    rc=0; why="$(poll_probe "$url")" || rc=$?
+    [ "$rc" = 1 ] && printf '%s %s\n' "$why" "$url" >> "$file.failing"
   done
   (
     while :; do
       for url in $(live_urls); do
-        if ! why="$(poll_probe "$url")"; then printf '%s %s %s\n' "$(date -u +%H:%M:%S)" "$why" "$url" >> "$file"; fi
+        rc=0; why="$(poll_probe "$url")" || rc=$?
+        case "$rc" in
+          2) printf '%s retried %s, then 200 %s\n' "$(date -u +%H:%M:%S)" "$why" "$url" >> "$file" ;;
+          1) printf '%s %s %s\n' "$(date -u +%H:%M:%S)" "$why" "$url" >> "$file" ;;
+        esac
       done
       sleep 0.5
     done
@@ -247,7 +266,7 @@ poll_start() {
 }
 
 poll_stop() {
-  local file="${1:-}" pid failing=""
+  local file="${1:-}" pid failing="" hard retried
   [ -n "$file" ] && [ -f "$file.pid" ] || usage
   pid="$(cat "$file.pid")"
   kill "$pid" 2>/dev/null || true
@@ -257,10 +276,16 @@ poll_stop() {
   rm -f "$file.failing"
   if [ -s "$file" ]; then
     cat "$file"
-    if [ -n "$failing" ]; then
-      say "the live hosts failed $(grep -c . "$file") request(s) while the stack changed, and they were failing before it; the smokes on the live hosts tell whether they answer now"
-    else
-      die "the live hosts failed $(grep -c . "$file") request(s) while the stack changed"
+    hard="$(grep -c -v ' retried 000 ' "$file" || true)"
+    retried="$(grep -c ' retried 000 ' "$file" || true)"
+    if [ "$hard" -gt 0 ]; then
+      if [ -n "$failing" ]; then
+        say "the live hosts failed $hard request(s) while the stack changed, and they were failing before it; the smokes on the live hosts tell whether they answer now"
+      else
+        die "the live hosts failed $hard request(s) while the stack changed"
+      fi
+    elif [ "$retried" -gt 0 ]; then
+      say "warning: $retried request(s) to the live hosts got no answer and answered at once when sent again, while the stack changed; Caddy drops a few connections at a reload that changes the server, an open issue: https://github.com/caddyserver/caddy/issues/8461"
     fi
   fi
   say "no request to the live hosts failed"

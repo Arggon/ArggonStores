@@ -634,16 +634,33 @@ sleep 2
 release poll-stop "$T/poll.log" > "$out" 2>&1
 if [ "$?" != 0 ] && grep -q " 502 https://arggonstores.com/" "$out"; then ok "poll-stop fails listing the failed requests"; else ko "poll-stop on failure: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
 [ ! -e "$T/poll.log.failing" ] && ok "poll-stop removes its note of the hosts that failed before the change" || ko "poll-stop left the note of the failing hosts behind"
+[ "$(sed -n 's/^curl .*\(https[^ ]*\)$/\1/p' "$LOG" | sed -n '3p;4p' | sort -u | wc -l)" = 2 ] && ok "an HTTP error is not sent again" || ko "an HTTP error was sent again"
 rm -f "$T/curl-calls"
 reset_log
 FAKE_POLL_REFUSE_AT=5 release poll-start "$T/poll.log" > "$out" 2>&1 &
 wait $!
 sleep 2
 release poll-stop "$T/poll.log" > "$out" 2>&1
-if [ "$?" != 0 ] && grep -q " 000 (curl exit 7 Failed to connect to arggonstores.com port 443: Connection refused) https://arggonstores.com/" "$out"; then ok "poll-stop says why a request got no answer"; else ko "poll-stop on a refused connection: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+if [ "$?" = 0 ] && grep -q "warning: 1 request(s) to the live hosts got no answer and answered at once when sent again" "$out" && grep -q "retried 000 (curl exit 7 Failed to connect to arggonstores.com port 443: Connection refused), then 200 https://" "$out"; then ok "a request that gets no answer and answers on the retry passes with a warning"; else ko "poll on a request that answers on the retry: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+grep -q "caddyserver/caddy/issues/8461" "$out" && ok "the warning names the issue of Caddy" || ko "the warning does not name the issue of Caddy"
+[ "$(sed -n 's/^curl .*\(https[^ ]*\)$/\1/p' "$LOG" | sed -n '5p;6p' | sort -u | wc -l)" = 1 ] && ok "the retry sends the same request at once" || ko "the retry is not the same request at once"
 rm -f "$T/curl-calls"
 reset_log
-FAKE_POLL_REFUSE_AT=2 release poll-start "$T/poll.log" > "$T/poll-start.out" 2>&1 &
+FAKE_POLL_REFUSE_AT="5 6" release poll-start "$T/poll.log" > "$out" 2>&1 &
+wait $!
+sleep 2
+release poll-stop "$T/poll.log" > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "000 (curl exit 7 Failed to connect to arggonstores.com port 443: Connection refused), again 000 (curl exit 7 Failed to connect to arggonstores.com port 443: Connection refused) https://arggonstores.com/" "$out"; then ok "a request that gets no answer twice fails, and the line says both attempts"; else ko "poll-stop on two requests with no answer: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+rm -f "$T/curl-calls"
+reset_log
+FAKE_POLL_REFUSE_AT=5 FAKE_POLL_FAIL_AT=6 release poll-start "$T/poll.log" > "$out" 2>&1 &
+wait $!
+sleep 2
+release poll-stop "$T/poll.log" > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q " 000 (curl exit 7 Failed to connect to arggonstores.com port 443: Connection refused), again 502 https://" "$out"; then ok "a retry that answers with an error fails the job"; else ko "poll-stop on a retry that answers with an error: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+rm -f "$T/curl-calls"
+reset_log
+FAKE_POLL_REFUSE_AT="2 3" release poll-start "$T/poll.log" > "$T/poll-start.out" 2>&1 &
 wait $!
 sleep 2
 release poll-stop "$T/poll.log" > "$out" 2>&1
