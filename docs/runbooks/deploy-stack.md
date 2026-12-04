@@ -110,7 +110,7 @@ The database passwords are not settings of the environment: `stack.sh init` gene
 3. Dispatch **Provision the production host** with the host, `provision_user` (`root`, or a user with passwordless sudo), its ssh port and `tls=acme`.
 4. Approve the run on the `production` environment.
 
-The run installs Docker with the Compose plugin, bounds the container logs, turns on the unattended upgrades, creates the deploy user with its key, initialises the stack directory with its database passwords and its backup identity, installs the daily backup timer and enables a firewall that only leaves ssh, HTTP and HTTPS open. It ends by checking the host as the deploy user.
+The run installs Docker with the Compose plugin, bounds the container logs, turns on the unattended upgrades, creates the deploy user with its key, initialises the stack directory with its database passwords and its backup identity, installs the daily backup timer, enables a firewall that only leaves ssh, HTTP and HTTPS open, and closes ssh to passwords: from then on every login is by key, and `root` only by the key that provisioned it. It ends by checking the host as the deploy user.
 
 Then, off the host and into a password manager, copy the two files that no backup contains: the database passwords and the identity that decrypts the backups.
 
@@ -121,6 +121,10 @@ chmod 600 stack.env.copy backup-age-identity.copy
 ```
 
 Remove the provisioning key from `root` once a release works, and delete `PROVISION_SSH_KEY` and `PROVISION_KNOWN_HOSTS` from the environment.
+
+With that key gone, nothing goes in as `root` over ssh. The console of the provider, with the password of `root`, is the way in when the host itself is the problem: keep that password in the password manager too. Provisioning closes ssh to passwords on purpose. A host that must keep them is provisioned by hand with `SSH_PASSWORD_AUTH=yes`; the workflow never does that.
+
+The firewall refuses the sixth ssh connection from one address within thirty seconds. The workflows stay below it; by hand, reuse one session instead of opening many.
 
 Provisioning is for a fresh host. Running it again on a live host upgrades packages and may restart Docker, which restarts every container: do it in a maintenance window, or not at all.
 

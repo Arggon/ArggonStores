@@ -697,7 +697,19 @@ plan_has "ufw allow 80/tcp" "provision opens HTTP"
 plan_has "ufw allow 443/tcp" "provision opens HTTPS"
 plan_has "ufw allow 443/udp" "provision opens HTTP/3"
 plan_has "ufw --force enable" "provision enables the firewall"
+plan_has "write /etc/ssh/sshd_config.d/00-arggonstores.conf (0644) <<EOF" "provision closes ssh to passwords"
+plan_has "PasswordAuthentication no" "ssh no longer takes a password"
+plan_has "KbdInteractiveAuthentication no" "ssh no longer asks for one through PAM"
+plan_has "PermitRootLogin prohibit-password" "root keeps its key and loses the password"
+plan_has "sshd -t" "provision validates the ssh configuration before applying it"
+plan_has "systemctl reload-or-restart ssh.service" "provision applies the ssh configuration without dropping its own session"
+grep -qF -- 'prohibit-password | without-password | no) ;;' "$root/scripts/deploy/provision-host.sh" && ok "the check of sshd reads the name sshd -T gives to prohibit-password" || ko "the check of sshd would stop on a host that is closed to passwords: sshd -T prints without-password"
 plan_lacks "@STACK_DIR@" "the unit placeholder is replaced"
+SSH_PASSWORD_AUTH=yes provision --plan > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "provision --plan succeeds keeping the password logins"; else ko "provision --plan with SSH_PASSWORD_AUTH: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+plan_lacks "sshd_config.d" "provision leaves ssh alone when the password logins are kept"
+plan_lacks "reload-or-restart ssh.service" "provision does not reload ssh when the password logins are kept"
+refuses "provision refuses a value of SSH_PASSWORD_AUTH it cannot read" "SSH_PASSWORD_AUTH" env SSH_PASSWORD_AUTH=maybe provision --plan
 STACK_TLS=internal ACME_EMAIL=ops@arggonstores.com provision --plan > "$out" 2>&1
 if [ "$?" = 0 ]; then ok "provision forwards the certificate mode and the ACME email to stack.sh init"; else ko "provision --plan with STACK_TLS: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
 plan_has "STACK_TLS=internal ACME_EMAIL=ops@arggonstores.com PATH=" "provision forwards the certificate mode and the ACME email to stack.sh init"
