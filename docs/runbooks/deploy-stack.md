@@ -153,7 +153,7 @@ BACKUP_S3_SECRET_ACCESS_KEY=<key>
    ```
 
 3. Dispatch `mode=release` with the same commit and both values: `expected_pending` and `expected_last_applied`. A schema that needs nothing reads `--expect-pending none`. The `stage` job ships the tooling, writes the settings of the API, stages the commit on the idle colour and smokes it on the `rel.` host names.
-4. Approve the `cutover` job on the `production` environment. It cuts over under a poller that records every failed request to the live hosts, then smokes the live hosts. A failed request fails the job, unless the live hosts were already failing before the cutover, as on the first cutover of a host: then the log says so and the smokes decide.
+4. Approve the `cutover` job on the `production` environment. It cuts over under a poller that records every failed request to the live hosts, with the exit code and the message of curl when a request gets no answer, then smokes the live hosts. A failed request fails the job, unless the live hosts were already failing before the cutover, as on the first cutover of a host: then the log says so and the smokes decide.
 5. Verify from outside: `https://arggonstores.com`, `https://api.arggonstores.com/health/ready`, a login in the POS and the storefront.
 
 `seed=true` in a release runs `stack.sh seed` once the commit is staged: the default store, its users and the demo data. It is for a host that has no data yet; never on a host that already has its data.

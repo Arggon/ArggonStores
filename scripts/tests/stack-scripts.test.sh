@@ -127,6 +127,7 @@ done
 if [ -n "$out" ] && [ "$out" != /dev/null ]; then printf '{"accessToken":"token-1"}\n' > "$out"; fi
 printf '%s\n' "$(( $(cat "$T/curl-calls" 2>/dev/null || echo 0) + 1 ))" > "$T/curl-calls"
 case " ${FAKE_POLL_FAIL_AT:-} " in *" $(cat "$T/curl-calls") "*) echo 502; exit 0 ;; esac
+case " ${FAKE_POLL_REFUSE_AT:-} " in *" $(cat "$T/curl-calls") "*) echo '000 7 Failed to connect to arggonstores.com port 443: Connection refused'; exit 7 ;; esac
 echo 200
 SH
 
@@ -623,8 +624,8 @@ grep -q "were not answering before the change" "$out" && ko "poll-start reports 
 sleep 2
 release poll-stop "$T/poll.log" > "$out" 2>&1
 if [ "$?" = 0 ] && grep -q "no request to the live hosts failed" "$out"; then ok "poll-stop passes when every request succeeded"; else ko "poll-stop on success: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
-has "curl -s -o /dev/null --max-time 5 -w %{http_code} https://arggonstores.com/" "the poller probes the site"
-has "curl -s -o /dev/null --max-time 5 -w %{http_code} https://api.arggonstores.com/health/live" "the poller probes the API liveness"
+has "curl -s -o /dev/null --max-time 5 -w %{http_code} %{exitcode} %{errormsg} https://arggonstores.com/" "the poller probes the site"
+has "curl -s -o /dev/null --max-time 5 -w %{http_code} %{exitcode} %{errormsg} https://api.arggonstores.com/health/live" "the poller probes the API liveness, and asks curl for its exit code"
 rm -f "$T/curl-calls"
 reset_log
 FAKE_POLL_FAIL_AT=3 release poll-start "$T/poll.log" > "$out" 2>&1 &
@@ -633,6 +634,20 @@ sleep 2
 release poll-stop "$T/poll.log" > "$out" 2>&1
 if [ "$?" != 0 ] && grep -q " 502 https://arggonstores.com/" "$out"; then ok "poll-stop fails listing the failed requests"; else ko "poll-stop on failure: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
 [ ! -e "$T/poll.log.failing" ] && ok "poll-stop removes its note of the hosts that failed before the change" || ko "poll-stop left the note of the failing hosts behind"
+rm -f "$T/curl-calls"
+reset_log
+FAKE_POLL_REFUSE_AT=5 release poll-start "$T/poll.log" > "$out" 2>&1 &
+wait $!
+sleep 2
+release poll-stop "$T/poll.log" > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q " 000 (curl exit 7 Failed to connect to arggonstores.com port 443: Connection refused) https://arggonstores.com/" "$out"; then ok "poll-stop says why a request got no answer"; else ko "poll-stop on a refused connection: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+rm -f "$T/curl-calls"
+reset_log
+FAKE_POLL_REFUSE_AT=2 release poll-start "$T/poll.log" > "$T/poll-start.out" 2>&1 &
+wait $!
+sleep 2
+release poll-stop "$T/poll.log" > "$out" 2>&1
+if [ "$?" = 0 ] && grep -q "000 (curl exit 7 Failed to connect" "$T/poll-start.out"; then ok "a host that refuses connections before the change is named with the reason, and does not fail the run"; else ko "poll with a host refusing connections before the change: $(tail -n 2 "$T/poll-start.out" | tr '\n' ' ')"; fi
 rm -f "$T/curl-calls"
 reset_log
 FAKE_POLL_FAIL_AT="1 4" release poll-start "$T/poll.log" > "$out" 2>&1 &
