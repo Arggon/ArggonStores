@@ -178,6 +178,46 @@ Backups run before every stage and from the timer of the host. `restore-verify` 
 ssh -i deploy_key -p 22 <deploy user>@<host> 'STACK_DIR=/opt/arggonstores bash /opt/arggonstores/current/stack.sh' restore-verify
 ```
 
+### A copy on another computer
+
+Without S3-compatible storage, `release.sh fetch-backups` copies the dumps of a host to a directory of another computer over ssh, with the key and the known hosts of the deploy user. It brings only the files that are missing or changed, checks the size and the checksum of each one against what the host reports, and keeps the copies readable by their owner only. It opens two ssh connections, below the limit of the firewall:
+
+```bash
+DEPLOY_HOST=<host> DEPLOY_SSH_USER=<deploy user> DEPLOY_SSH_KEY_FILE=<absolute path to the key> DEPLOY_KNOWN_HOSTS_FILE=<absolute path to known_hosts> \
+  bash scripts/deploy/release.sh fetch-backups --max-age 30 <absolute path of the directory>
+```
+
+`--max-age` makes the command fail when the newest dump on the host is older than that many hours, so a daily timer also tells when the backup of the host stops running. On a computer with systemd, two files under `~/.config/systemd/user/` run it every day. The timer:
+
+```ini
+[Unit]
+Description=Daily copy of the ArggonStores backups
+
+[Timer]
+OnCalendar=*-*-* 14:20:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+The service, `arggonstores-fetch-backups.service`, with the absolute paths of that computer:
+
+```ini
+[Unit]
+Description=Copy the ArggonStores backups from the host
+
+[Service]
+Type=oneshot
+Environment=DEPLOY_HOST=<host>
+Environment=DEPLOY_SSH_USER=<deploy user>
+Environment=DEPLOY_SSH_KEY_FILE=%h/.local/share/arggonstores-deploy/deploy_key
+Environment=DEPLOY_KNOWN_HOSTS_FILE=%h/.local/share/arggonstores-deploy/known_hosts
+ExecStart=<checkout of master>/scripts/deploy/release.sh fetch-backups --max-age 30 %h/.local/share/arggonstores-backups
+```
+
+The timer starts with `systemctl --user enable --now arggonstores-fetch-backups.timer`. The dumps stay on the host for `BACKUP_LOCAL_RETENTION_DAYS` days, seven by default: raise it in `env/stack.env` when the other computer may be off for longer than that. Nothing expires on the computer that keeps the copies.
+
 ### Restoring on the same host
 
 `restore` puts a dump back into the database. It refuses while an API is running, so stop the live colour first, and `--clean` drops what the database already has:
