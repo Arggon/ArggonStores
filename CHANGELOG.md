@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A restore runs in one transaction: when it fails, the database is left as it was. CI job `stack` also exercises a restore with a list, a restore that fails and the checks of `doctor` on the grants.
 - `CONTRIBUTING.md`, `ARCHITECTURE.md` and `README.md` point at the stack deployment.
 - `scripts/deploy/app-env.sh` refuses to finish while a setting that `app.env.example` leaves blank is still blank, so a value added to the example cannot be forgotten on the environment.
+- The poller of a cutover writes the exit code and the message of curl next to every request that gets no answer. It needs curl 7.75 or newer on the runner.
 
 - The CSP, routes and fallback of the web are owned by the nginx templates and pinned by the served-headers fixture `tests/ArggonStores.Web.Tests/Fixtures/web-served-headers.json`; the parity tests compare the rendered policy without stripping anything, and the transitional `https://*.azurecontainerapps.io` wildcard left `img-src` and `connect-src`.
 - `js/canonical-host.js` redirects any non-canonical origin to the canonical origin while its switch is on; the Static Web Apps default host is gone and the switch ships off.

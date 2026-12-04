@@ -205,20 +205,38 @@ live_urls() {
   printf '%s\n' "https://$(host_of "${PUBLIC_ORIGIN:?}")/" "https://$(host_of "${PUBLIC_API_ORIGIN:?}")/health/live"
 }
 
+poll_probe() {
+  local url="$1" out code why
+  out="$("$CURL" -s -o /dev/null --max-time 5 -w '%{http_code} %{exitcode} %{errormsg}' "$url" 2>/dev/null || true)"
+  code="${out%% *}"
+  why="curl did not say why"
+  case "$out" in
+    "") code=000 ;;
+    *" "*) code="${out%% *}"; why="${out#* }" ;;
+  esac
+  case "$why" in
+    '%{exitcode}'*) why="this curl does not report why" ;;
+  esac
+  case "$code" in
+    200) return 0 ;;
+    000) printf '%s (curl exit %s)' "$code" "$why" ;;
+    *) printf '%s' "$code" ;;
+  esac
+  return 1
+}
+
 poll_start() {
-  local file="${1:-}" url code
+  local file="${1:-}" url why
   [ -n "$file" ] || usage
   : > "$file"
   : > "$file.failing"
   for url in $(live_urls); do
-    code="$("$CURL" -s -o /dev/null --max-time 5 -w '%{http_code}' "$url" || true)"
-    [ "$code" = 200 ] || printf '%s %s\n' "$code" "$url" >> "$file.failing"
+    if ! why="$(poll_probe "$url")"; then printf '%s %s\n' "$why" "$url" >> "$file.failing"; fi
   done
   (
     while :; do
       for url in $(live_urls); do
-        code="$("$CURL" -s -o /dev/null --max-time 5 -w '%{http_code}' "$url" || true)"
-        [ "$code" = 200 ] || printf '%s %s %s\n' "$(date -u +%H:%M:%S)" "$code" "$url" >> "$file"
+        if ! why="$(poll_probe "$url")"; then printf '%s %s %s\n' "$(date -u +%H:%M:%S)" "$why" "$url" >> "$file"; fi
       done
       sleep 0.5
     done
