@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - CI job `stack` also exercises `pending`, the dry run, the rollbacks refused while a colour is staged, `discard`, a second `init` and a restore on the same host.
 - A restore runs in one transaction: when it fails, the database is left as it was. CI job `stack` also exercises a restore with a list, a restore that fails and the checks of `doctor` on the grants.
 - `CONTRIBUTING.md`, `ARCHITECTURE.md` and `README.md` point at the stack deployment.
+- `scripts/deploy/app-env.sh` refuses to finish while a setting that `app.env.example` leaves blank is still blank, so a value added to the example cannot be forgotten on the environment.
 
 ### Removed
 
@@ -50,6 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The sshd of the CI exercise read the configuration of the runner, which it cannot as an unprivileged user; it starts with a configuration of its own now.
 - `backup`, `restore` and `restore-verify` could not run on a host that had staged nothing yet, because the backup image was never recorded before the first `stage`. `stack.sh backup-image` records it, a dry run records it for its commit, and the three commands say so while it is missing.
 - The Web image answered `Referrer-Policy: same-origin`, which keeps the browser from sending the API the origin of the store, so connecting a Mercado Pago account from the store settings always failed on a site served by it: the API only starts that connection when the request carries that origin in `Origin` or `Referer`. The policy is `strict-origin` now: the origin travels and the path of the page does not.
+- The release wrote the API settings of the host without `MercadoPagoApplication:AccessToken` and `PlatformMercadoPago:WebhookSecret`. With no token to name the application, the API of Mercado Pago answered 403 to the request for its authorization URL, and no account could be connected from the store settings.
 
 ### Security
 

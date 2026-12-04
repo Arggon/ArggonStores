@@ -81,7 +81,7 @@ check "the order is verify, ship, settings, stage, smoke" "1 1 1 1" "$(v=$(line_
 for name in stage cutover rollback; do
   block="$(job "$deploy" "$name")"
   check "$name writes the deploy key under a private umask" 1 "$(printf '%s\n' "$block" | awk '/umask 077$/{ private = 1 } /> "\$RUNNER_TEMP\/deploy_key"$/{ if (private) ok = 1 } END { print (ok ? 1 : 0) }')"
-  check "$name never puts a secret on a command line" 0 "$(printf '%s\n' "$block" | grep -cE '(ssh|release.sh|app-env.sh).*\$(DEPLOY_SSH_KEY|JWT_SECRET|ADMIN_PASSWORD|MERCADOPAGO_[A-Z_]+|EMAIL_SMTP_PASSWORD)')"
+  check "$name never puts a secret on a command line" 0 "$(printf '%s\n' "$block" | grep -cE '(ssh|release.sh|app-env.sh).*\$(DEPLOY_SSH_KEY|JWT_SECRET|ADMIN_PASSWORD|MERCADOPAGO_[A-Z_]+|PLATFORM_MERCADOPAGO_WEBHOOK_SECRET|EMAIL_SMTP_PASSWORD)')"
 done
 
 check "the cutover runs under a poller" 1 "$(printf '%s\n' "$cutover" | grep -cF "trap 'bash scripts/deploy/release.sh poll-stop \"\$RUNNER_TEMP/poll.log\"' EXIT")"
@@ -98,6 +98,8 @@ check "every action is pinned by sha" 0 "$(n "$deploy" 'uses: [^ ]+@v[0-9]')"
 check "the only action is the pinned checkout" 3 "$(n "$deploy" 'uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262$')"
 check "secrets reach the jobs only as environment variables" 0 "$(lines "$deploy" | grep 'secrets\.' | grep -vcE "$secrets_line" || true)"
 check "the deploy key is a secret of the environment" 1 "$(n "$deploy" '^  DEPLOY_SSH_KEY: \$\{\{ secrets\.DEPLOY_SSH_KEY \}\}$')"
+check "the token of the Mercado Pago application is a secret of the environment" 1 "$(n "$deploy" '^  MERCADOPAGO_APPLICATION_ACCESS_TOKEN: \$\{\{ secrets\.MERCADOPAGO_APPLICATION_ACCESS_TOKEN \}\}$')"
+check "the webhook secret of the platform is a secret of the environment" 1 "$(n "$deploy" '^  PLATFORM_MERCADOPAGO_WEBHOOK_SECRET: \$\{\{ secrets\.PLATFORM_MERCADOPAGO_WEBHOOK_SECRET \}\}$')"
 check "no Azure command or login" 0 "$(( $(n "$deploy" '^ +az ') + $(n "$deploy" 'azure/login') ))"
 check "no command tracing" 0 "$(n "$deploy" 'set -[a-z]*x')"
 check "no yaml comment" 0 "$(n "$deploy" '^ *# ')"
@@ -138,7 +140,7 @@ check "no command tracing" 0 "$(n "$provision" 'set -[a-z]*x')"
 check "no yaml comment" 0 "$(n "$provision" '^ *# ')"
 
 echo "== app-env.sh"
-base=(JWT_SECRET=harness-only-value-with-more-than-32-characters MERCADOPAGO_CLIENT_ID=1234 MERCADOPAGO_CLIENT_SECRET=cs MERCADOPAGO_PLATFORM_ACCESS_TOKEN=pt MERCADOPAGO_WEBHOOK_SECRET=wh ADMIN_USERNAME=admin ADMIN_PASSWORD=pw ADMIN_ROLE=manager)
+base=(JWT_SECRET=harness-only-value-with-more-than-32-characters MERCADOPAGO_CLIENT_ID=1234 MERCADOPAGO_CLIENT_SECRET=cs MERCADOPAGO_APPLICATION_ACCESS_TOKEN=at MERCADOPAGO_PLATFORM_ACCESS_TOKEN=pt MERCADOPAGO_WEBHOOK_SECRET=wh PLATFORM_MERCADOPAGO_WEBHOOK_SECRET=pwhs ADMIN_USERNAME=admin ADMIN_PASSWORD=pw ADMIN_ROLE=manager)
 extra=()
 app_env() { env -i PATH="$PATH" APP_ENV_EXAMPLE="$root/compose/production/app.env.example" "${base[@]}" "$@" bash "$root/scripts/deploy/app-env.sh" "${extra[@]}"; }
 refused() {
@@ -151,10 +153,12 @@ refused() {
 count() { printf '%s\n' "$out" | grep -cF -- "$1" || true; }
 
 out="$(app_env)"
-check "builds the settings from the eight secrets" 0 "$?"
+check "builds the settings from the ten secrets" 0 "$?"
 check "maps the JWT secret" 1 "$(count 'Jwt__Secret=harness-only-value-with-more-than-32-characters')"
 check "maps the MercadoPago application" 1 "$(count 'MercadoPagoApplication__ClientId=1234')"
+check "maps the token of the application" 1 "$(count 'MercadoPagoApplication__AccessToken=at')"
 check "maps the platform token" 1 "$(count 'PlatformMercadoPago__AccessToken=pt')"
+check "maps the webhook secret of the platform" 1 "$(count 'PlatformMercadoPago__WebhookSecret=pwhs')"
 check "maps the webhook secret" 1 "$(count 'PosSettings__MercadoPago__WebhookSecret=wh')"
 check "maps the seed account" 1 "$(count 'SEED_DEFAULT_ROLE=manager')"
 check "keeps the public origins of the example" 1 "$(count 'Cors__AllowedOrigins__0=https://arggonstores.com')"
@@ -191,6 +195,8 @@ for key in "${!base[@]}"; do
   base=("${saved[@]}")
 done
 refused "refuses a JWT secret shorter than 32 characters" "shorter than 32" JWT_SECRET=marker-jwt-1
+printf 'ARGGONSTORES_API_BASE_URL=https://api.example.org\nJwt__Secret=\nNewSetting=\n' > "$tmp/example.env"
+refused "refuses a setting the example leaves blank when nothing brings it" "still blank: NewSetting" APP_ENV_EXAMPLE="$tmp/example.env"
 refused "refuses a value with a line break" "non-printable" ADMIN_PASSWORD="$(printf 'first\nsecond')"
 refused "refuses the Azure email transport" "EMAIL_PROVIDER is 'Off' or 'Smtp'" EMAIL_PROVIDER=Acs
 refused "refuses an origin that is not https" "must be an https origin" PUBLIC_ORIGIN=http://example.org
