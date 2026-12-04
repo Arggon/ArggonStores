@@ -70,13 +70,27 @@ public sealed class MercadoPagoPaymentVerifier : IMercadoPagoPaymentVerifier
             return $"order belongs to another store ({order.StoreId}).";
         }
 
-        if (payment.TransactionAmount is not { } amount
-            || RoundMoney(amount) != RoundMoney(order.Total))
+        return AmountDoesNotEqual(payment, order.Total, "order total");
+    }
+
+    public string? VerifyAgainstSale(Guid storeId, MercadoPagoPaymentDetails payment, Sale sale)
+    {
+        if (sale.StoreId != storeId)
         {
-            return $"payment amount {payment.TransactionAmount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "(none)"} does not equal order total {order.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)}.";
+            return $"sale belongs to another store ({sale.StoreId}).";
         }
 
-        return null;
+        return AmountDoesNotEqual(payment, sale.Total, "sale total");
+    }
+
+    private string? AmountDoesNotEqual(MercadoPagoPaymentDetails payment, decimal expected, string expectedName)
+    {
+        if (payment.TransactionAmount is { } amount && RoundMoney(amount) == RoundMoney(expected))
+        {
+            return null;
+        }
+
+        return $"payment amount {payment.TransactionAmount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "(none)"} does not equal {expectedName} {expected.ToString(System.Globalization.CultureInfo.InvariantCulture)}.";
     }
 
     public bool TryMapPaymentStatus(string? mercadoPagoStatus, out PaymentStatus paymentStatus)
@@ -107,15 +121,24 @@ public sealed class MercadoPagoPaymentVerifier : IMercadoPagoPaymentVerifier
 
     public PaymentReversal? ClassifyReversal(MercadoPagoPaymentDetails payment, EcommerceOrder order)
     {
-        var status = payment.Status?.Trim().ToLowerInvariant();
         var orderWasPaid = order.Status is EcommerceOrderStatus.Paid or EcommerceOrderStatus.Fulfilled or EcommerceOrderStatus.Refunded;
+
+        return ClassifyReversal(payment, orderWasPaid);
+    }
+
+    public PaymentReversal? ClassifyReversal(MercadoPagoPaymentDetails payment, Sale sale) =>
+        ClassifyReversal(payment, sale.Status == SaleStatus.Completed);
+
+    private static PaymentReversal? ClassifyReversal(MercadoPagoPaymentDetails payment, bool wasPaid)
+    {
+        var status = payment.Status?.Trim().ToLowerInvariant();
 
         return status switch
         {
             "refunded" => PaymentReversal.Refunded,
             "charged_back" => PaymentReversal.ChargedBack,
-            "in_mediation" when orderWasPaid => PaymentReversal.InMediation,
-            "approved" when orderWasPaid && payment.TransactionAmountRefunded > 0m => PaymentReversal.PartialRefund,
+            "in_mediation" when wasPaid => PaymentReversal.InMediation,
+            "approved" when wasPaid && payment.TransactionAmountRefunded > 0m => PaymentReversal.PartialRefund,
             _ => null
         };
     }
