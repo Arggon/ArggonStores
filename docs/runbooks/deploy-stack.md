@@ -153,7 +153,7 @@ BACKUP_S3_SECRET_ACCESS_KEY=<key>
    ```
 
 3. Dispatch `mode=release` with the same commit and both values: `expected_pending` and `expected_last_applied`. A schema that needs nothing reads `--expect-pending none`. The `stage` job ships the tooling, writes the settings of the API, stages the commit on the idle colour and smokes it on the `rel.` host names.
-4. Approve the `cutover` job on the `production` environment. It cuts over under a poller that records every failed request to the live hosts, then smokes the live hosts.
+4. Approve the `cutover` job on the `production` environment. It cuts over under a poller that records every failed request to the live hosts, then smokes the live hosts. A failed request fails the job, unless the live hosts were already failing before the cutover, as on the first cutover of a host: then the log says so and the smokes decide.
 5. Verify from outside: `https://arggonstores.com`, `https://api.arggonstores.com/health/ready`, a login in the POS and the storefront.
 
 `seed=true` in a release runs `stack.sh seed` once the commit is staged: the default store, its users and the demo data. It is for a host that has no data yet; never on a host that already has its data.
@@ -205,6 +205,8 @@ A restore runs in one transaction: when it fails, the database is left as it was
 
 5. Dispatch a release. Its first `stage` checks that the schema is what the commit expects.
 
+When this host replaces one that is live, the order matters. Stop the API of the old host before taking the dump, so that nothing is written after it, and point the live names at the new host before dispatching the release. The edge starts with the first `stage` and asks at once for the certificates of every name it serves, and a validation from Let's Encrypt only passes when the name leads to this host. Let's Encrypt also limits the failed validations per name and hour, so a rehearsal whose live names still point at the old host ends with the edge stopped; the release that cuts over starts it again. Wait until the public resolvers give the new address of the live names, which takes as long as their records say a cached answer may live, before dispatching: a smoke that still reaches the old host fails there.
+
 ### A dump written by another server
 
 A dump carries the grants of the server that wrote it. `restore` keeps them and gives the objects to `arggonstores_owner`, so the API role keeps reading only what it read there. A server of another kind also puts roles of its own in a dump, and the restore stops at the first statement that names a role that does not exist here.
@@ -226,7 +228,7 @@ A dump carries the grants of the server that wrote it. `restore` keeps them and 
      | grep -oE 'TO "?[a-z_0-9.@-]+"?|FOR ROLE "?[a-z_0-9.@-]+"?' | sort | uniq -c
    ```
 
-   `arggonstores_owner`, `arggon_app` and `arggonstores_app` are the roles of the stack. Remove from `db.list` every entry that names another role: usually the one that creates the schema `public` (`SCHEMA - public`), the grants on the catalogs of the old server (`ACL pg_catalog`) and the default privileges of its migrator (`DEFAULT ACL`). Keep the entries that grant to `arggon_app`.
+   `arggonstores_owner`, `arggon_app` and `arggonstores_app` are the roles of the stack. Remove from `db.list` every entry that names another role: usually the one that creates the schema `public` (`SCHEMA - public`), the grants on the catalogs of the old server (`ACL pg_catalog`) and the default privileges of its migrator (`DEFAULT ACL`). Keep the entries that grant to `arggon_app`. In a list, the last word of an `ACL` entry is the owner of the object, not the role that receives the grant: `ACL public TABLE "Products" <old migrator>` is a grant to `arggon_app` and stays. To see the statements of one entry, write it alone to standard output with `pg_restore --no-owner --file=- --use-list=<a list with that entry alone> db.dump`; never do it with a `TABLE DATA` entry, which writes its rows.
 
 3. Copy the dump and the list to the host, and restore with both:
 
@@ -255,7 +257,7 @@ A dump carries the grants of the server that wrote it. `restore` keeps them and 
 | Print the plan of the stack | Nothing that serves traffic changed. If the migrations could not be listed, PostgreSQL is not running: on a new host, provision it first |
 | Stage the commit on the idle colour | The live colour was not touched. The log says whether a backup, a pull, a migration or a health check failed; a schema that is not what the commit expects prints the values of the next run |
 | Smoke the staged hosts | The new colour answers on the `rel.` host names but failed a smoke. The stage is discarded and the live colour never moved; the run log has the answer that failed |
-| Cut over under a poller on the live hosts | If the cutover itself refused, nothing moved. After it, the log lists every failed request to the live hosts: roll back with `mode=rollback` |
+| Cut over under a poller on the live hosts | If the cutover itself refused, nothing moved. After it, the log lists every failed request to the live hosts: roll back with `mode=rollback`. When the live hosts were already failing before the cutover, the log says so and the job goes on: the smokes decide |
 | Discard the stage when the release did not get there | Its own message says whether a colour was discarded or nothing was staged. When it could not discard, run `stack.sh discard` on the host |
 
 After every run, the summary of the job shows the plan of the stack: which colour is live, the colour to roll back to, the image of each colour, the state of the schema and the last lines of the history.
