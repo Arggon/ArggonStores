@@ -13,8 +13,8 @@ public class StaticWebAppSeoConfigTests
         }
 
         Assert.NotNull(dir);
-        var path = Path.Combine(dir!.FullName, "src", "blazor", "ArggonStores.Web", "wwwroot", "staticwebapp.config.json");
-        Assert.True(File.Exists(path), $"staticwebapp.config.json not found at {path}");
+        var path = Path.Combine(dir!.FullName, "tests", "ArggonStores.Web.Tests", "Fixtures", "web-served-headers.json");
+        Assert.True(File.Exists(path), $"web-served-headers.json not found at {path}");
 
         using var doc = JsonDocument.Parse(File.ReadAllText(path));
         return doc.RootElement.Clone();
@@ -56,7 +56,7 @@ public class StaticWebAppSeoConfigTests
 
             Assert.False(
                 route.ValueKind == JsonValueKind.Undefined,
-                $"no '{routePattern}' route is configured in staticwebapp.config.json");
+                $"no '{routePattern}' route is configured in web-served-headers.json");
             Assert.True(route.TryGetProperty("headers", out var headers), $"'{routePattern}' must set response headers");
             Assert.True(headers.TryGetProperty("X-Robots-Tag", out var robots), $"'{routePattern}' must set X-Robots-Tag");
             Assert.Contains("noindex", robots.GetString()!, StringComparison.Ordinal);

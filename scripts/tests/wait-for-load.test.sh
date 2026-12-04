@@ -41,7 +41,7 @@ run 400 "300 200 12"
 check "waits until load drops, logs each sample" '[ $rc = 0 ] && [ $sleeps = 3 ] && [ "$(grep -c "load guard: load1=" <<<"$out")" = 4 ] && grep -q "load1=12 .*waited=45s -> ok" <<<"$out"'
 
 run 580 "$(yes 580 | head -n 100 | tr '\n' ' ')"
-check "bounded: gives up after timeout, exit 0, warns" '[ $rc = 0 ] && [ $sleeps = 40 ] && grep -q "##vso\[task.logissue type=warning\]load guard" <<<"$out"'
+check "bounded: gives up after timeout, exit 0, warns" '[ $rc = 0 ] && [ $sleeps = 40 ] && grep -q "load guard: load per CPU still .*starting tests anyway" <<<"$out"'
 
 run 580 "$(yes 580 | head -n 100 | tr '\n' ' ')" LOAD_GUARD_TIMEOUT_SEC=30
 check "custom timeout honoured" '[ $rc = 0 ] && [ $sleeps = 2 ]'
@@ -64,7 +64,7 @@ out="$(LOAD_GUARD_TIMEOUT_SEC=0 LOAD_GUARD_MAX_PER_CPU=1000000 bash "$guard" 2>&
 check "real /proc/loadavg smoke" '[ $rc = 0 ] && grep -q "load guard: load1=" <<<"$out"'
 
 run 400 "" LOAD_GUARD_MAX_PER_CPU=abc
-check "non-numeric threshold warns and falls back to 3.0" '[ $rc = 0 ] && grep -q "warning\]load guard: invalid LOAD_GUARD_MAX_PER_CPU=.abc.; using 3.0" <<<"$out" && grep -q "threshold=3.0 " <<<"$out"'
+check "non-numeric threshold warns and falls back to 3.0" '[ $rc = 0 ] && grep -q "load guard: invalid LOAD_GUARD_MAX_PER_CPU=.abc.; using 3.0" <<<"$out" && grep -q "threshold=3.0 " <<<"$out"'
 
 run 4 "" LOAD_GUARD_MAX_PER_CPU=0
 check "zero threshold warns and falls back to 3.0" '[ $rc = 0 ] && [ $sleeps = 0 ] && grep -q "invalid LOAD_GUARD_MAX_PER_CPU=.0." <<<"$out" && grep -q "threshold=3.0 .*-> ok" <<<"$out"'

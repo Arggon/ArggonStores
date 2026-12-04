@@ -52,13 +52,13 @@ public class IndexHtmlCanonicalHostTest
     }
 
     [Fact]
-    public void CanonicalHostScript_HardCodesTheTargetAndTheExactSwaHost_AndUsesTheMetaOnlyAsASwitch()
+    public void CanonicalHostScript_HardCodesTheTarget_AndUsesTheMetaOnlyAsASwitch()
     {
         var js = File.ReadAllText(Path.Combine(LoadWebRoot(), "js", "canonical-host.js"));
 
-        Assert.Contains("var SWA_DEFAULT_HOST = 'lively-rock-0b3899b0f.7.azurestaticapps.net';", js);
+        Assert.DoesNotContain("azurestaticapps", js, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("var PUBLIC_ORIGIN = 'https://arggonstores.com';", js);
-        Assert.Contains("window.location.hostname !== SWA_DEFAULT_HOST", js);
+        Assert.Contains("window.location.origin === PUBLIC_ORIGIN", js);
         Assert.Contains("window.location.replace(PUBLIC_ORIGIN + window.location.pathname + window.location.search + window.location.hash)", js);
         Assert.Single(Regex.Matches(js, @"getAttribute\("));
         Assert.Contains("!meta.getAttribute('content')", js);

@@ -155,11 +155,6 @@ RELEASE_OK='[{"bucket":"pass","name":"ci","state":"SUCCESS","workflow":"ci","lin
 HARNESS_PASS_ALL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pass","name":"merge-pr-harness","state":"SUCCESS","workflow":"merge-pr-harness","link":"l"}]'
 HARNESS_FAIL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"fail","name":"merge-pr-harness","state":"FAILURE","workflow":"merge-pr-harness","link":"l"}]'
 HARNESS_PENDING='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pending","name":"merge-pr-harness","state":"","workflow":"merge-pr-harness","link":"l"}]'
-AZP_PASS_WEB='[{"bucket":"pass","name":"ArggonStores","state":"SUCCESS","workflow":"","link":"l"},{"bucket":"pass","name":"ArggonStores (tasks-validate)","state":"SUCCESS","workflow":"","link":"l"},{"bucket":"pass","name":"ArggonStores (css-bundle)","state":"SUCCESS","workflow":"","link":"l"}]'
-AZP_FAIL_WEB='[{"bucket":"fail","name":"ArggonStores","state":"FAILURE","workflow":"","link":"l"},{"bucket":"fail","name":"ArggonStores (Checks css-bundle)","state":"FAILURE","workflow":"","link":"l"}]'
-AZP_SKIP_HARNESS='[{"bucket":"pass","name":"ArggonStores","state":"SUCCESS","workflow":"","link":"l"},{"bucket":"skipping","name":"ArggonStores (merge-pr-harness)","state":"SKIPPED","workflow":"","link":"l"}]'
-AZP_PASS_HARNESS='[{"bucket":"pass","name":"ArggonStores","state":"SUCCESS","workflow":"","link":"l"},{"bucket":"pass","name":"ArggonStores (merge-pr-harness)","state":"SUCCESS","workflow":"","link":"l"}]'
-
 pr_open_web() {
   printf '{"number":900,"title":"web change","url":"u","state":"OPEN","isDraft":false,"baseRefName":"dev","headRefName":"feat/x","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","files":[{"path":"src/blazor/ArggonStores.Web/Pages/Inventory.razor"}]}'
 }
@@ -191,16 +186,6 @@ run green-web 0 --check-only
 run red-tracker-only 2 --check-only
 run release-with-skips 0 --check-only
 run draft 2 --check-only
-
-
-mk_case azp-green-web "$(pr_open_web)" "$AZP_PASS_WEB" 0 ""
-mk_case azp-red-css-staged "$(pr_open_web)" "$AZP_FAIL_WEB" 0 ""
-mk_case azp-skipped-harness-on-script "$(pr_open_script)" "$AZP_SKIP_HARNESS" 0 ""
-mk_case azp-green-harness-on-script "$(pr_open_script)" "$AZP_PASS_HARNESS" 0 ""
-run azp-green-web 0 --check-only
-run azp-red-css-staged 2 --check-only
-run azp-skipped-harness-on-script 2 --check-only
-run azp-green-harness-on-script 0 --check-only
 
 
 mk_case no-checks-tracker "$(pr_open_tracker)" "" 1 "no checks reported on the 'chore/y' branch"
@@ -285,15 +270,12 @@ run green-script-change 0
 
 
 TOTAL=$((TOTAL + 1))
-if grep -q 'checks 2/12/13/14/15 still apply' "$GATE" \
-  && grep -q 'environment production: 2 Approval, 12 Branch control master, 15 ExclusiveLock' "$GATE" \
-  && grep -q 'service connection arggonstores-prod-azure: 13 Approval, plus Branch control 4' "$GATE" \
-  && grep -q 'variable group arggonstores-prod: 14 Approval, plus Branch control 6' "$GATE"; then
-  printf '\n=== stale-env-check-ids (static) ===\n  PASS\n'
-  PASSED=$((PASSED + 1))
+if grep -qE 'Azure|azure-pipelines|arggonstores-prod-azure|arggonstores-prod:' "$GATE"; then
+  printf '\n=== no-azure-text (static) ===\n  FAIL: merge-pr.sh still names the retired Azure DevOps pipeline, its service connection or its variable group\n'
+  FAILED_CASES+=("no-azure-text")
 else
-  printf '\n=== stale-env-check-ids (static) ===\n  FAIL: merge-pr.sh must split checks 2/12/13/14/15 by resource (environment production 2 Approval / 12 Branch control master / 15 ExclusiveLock; service connection arggonstores-prod-azure 13 Approval plus Branch control 4; variable group arggonstores-prod 14 Approval plus Branch control 6)\n'
-  FAILED_CASES+=("stale-env-check-ids")
+  printf '\n=== no-azure-text (static) ===\n  PASS\n'
+  PASSED=$((PASSED + 1))
 fi
 
 printf '\nmerge-pr.test.sh: %d cases, %d passed, %d failed\n' "$TOTAL" "$PASSED" "$((${#FAILED_CASES[@]}))"

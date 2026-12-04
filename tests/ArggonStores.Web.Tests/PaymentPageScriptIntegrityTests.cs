@@ -46,14 +46,14 @@ public class PaymentPageScriptIntegrityTests
     {
         var path = Path.Combine(
             root.FullName,
-            "src", "blazor", "ArggonStores.Web", "wwwroot", "staticwebapp.config.json");
+            "tests", "ArggonStores.Web.Tests", "Fixtures", "web-served-headers.json");
         using var doc = JsonDocument.Parse(File.ReadAllText(path));
         Assert.True(
             doc.RootElement.TryGetProperty("globalHeaders", out var headers),
-            "globalHeaders missing from staticwebapp.config.json");
+            "globalHeaders missing from web-served-headers.json");
         Assert.True(
             headers.TryGetProperty("Content-Security-Policy", out var csp),
-            "Content-Security-Policy missing from staticwebapp.config.json");
+            "Content-Security-Policy missing from web-served-headers.json");
         var value = csp.GetString();
         Assert.False(string.IsNullOrWhiteSpace(value));
         return value!;
@@ -133,7 +133,6 @@ public class PaymentPageScriptIntegrityTests
         var connectSrc = Directive(csp, "connect-src");
         Assert.Contains("'self'", connectSrc);
         Assert.Contains("https://api.arggonstores.com", connectSrc);
-        Assert.Contains("https://*.azurecontainerapps.io", connectSrc);
         Assert.Contains("https://api.mercadopago.com", connectSrc);
         Assert.Contains("https://*.mercadopago.com", connectSrc);
         Assert.Contains("https://http2.mlstatic.com", connectSrc);

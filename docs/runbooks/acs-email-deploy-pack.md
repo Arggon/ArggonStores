@@ -11,7 +11,7 @@
 | Item | Value |
 |---|---|
 | Resource group | `ArggonStoresProd` (brazilsouth) |
-| API Container App | `api`, user-assigned identity `api_identity-zte5gyclyjcfe` |
+| API host | the Compose stack's `api` service on the production host (the ACA identity of the previous deployment is retired) |
 | Log Analytics workspace | `acaenvlaw-zte5gyclyjcfe`: **brazilsouth**, retention **30 days** (satisfies the step 1.5 region and retention checks; still confirm at apply time) |
 | Action group | none found in the subscription: create one (separate OK) before `enableAlerts=true` |
 

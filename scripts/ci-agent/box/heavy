@@ -1,6 +1,0 @@
-#!/bin/bash
-export MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0 UseSharedCompilation=false
-export PATH="/workspace/.dotnet:$PATH" DOTNET_ROOT=/workspace/.dotnet
-if [ -n "$HEAVY_LOCK_HELD" ]; then exec "$@"; fi
-export HEAVY_LOCK_HELD=1
-exec flock /tmp/heavy-build.lock nice -n 10 "$@"

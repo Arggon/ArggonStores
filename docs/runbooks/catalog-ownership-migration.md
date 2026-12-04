@@ -30,7 +30,7 @@ unset ConnectionStrings__DefaultConnection
 
 ### REQUIRED for the automated D2 deploy
 
-This migration ships in the D2 release. Before the D2 deploy, Gonzalo sets `MIGRATION_COMMAND_TIMEOUT=0` in variable group `arggonstores-prod`, verifies it, and deletes it right after D2 (back to 900). Follow the set / verify / delete / verify steps in [migrate-before-deploy.md#timeouts](migrate-before-deploy.md#timeouts). If the migration hangs, find it in `pg_stat_activity`, run `pg_cancel_backend(pid)`, and re-run (same section, "If a migration is stuck").
+This migration shipped in the D2 release; its timeout was handled by hand on the Azure deployment, whose runbook is retired. If a migration hangs on the stack, find it in `pg_stat_activity`, run `pg_cancel_backend(pid)`, and re-run after fixing the blocker (`docs/runbooks/deploy-stack.md` covers the stage that applies it).
 
 ## Ownership rules applied by the backfill
 

@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `db-scripts` image: `migrate`, `list` and `verify` commands apply the schema migrations of a Compose stack; `migrate` refuses to run until the pending and the last applied migrations match what the release expects, and never reverts.
-- Web image: nginx serves the Content-Security-Policy, HSTS, `X-Robots-Tag`, cache and redirect rules of `staticwebapp.config.json`, with the API origin taken from `API_BASE_URL` and extra origins from `CSP_EXTRA_ORIGINS`.
+- Web image: nginx serves the Content-Security-Policy, HSTS, `X-Robots-Tag`, cache and redirect rules pinned by the served-headers fixture of the web tests (the former `staticwebapp.config.json`), with the API origin taken from `API_BASE_URL` and extra origins from `CSP_EXTRA_ORIGINS`.
 - Production Compose stack under `compose/production/`: a Caddy edge with automatic TLS, blue and green API and Web colours, PostgreSQL 16, one-shot `migrate` and `backup` services, a shared Data Protection key ring and memory limits per service.
 - `arggonstores-backup` image: `pg_dump` backups encrypted with `age`, upload to any S3-compatible storage with `rclone`, and restore verification.
 - Harness `scripts/tests/production-stack.test.sh` checks the stack configuration, its parity with the self-hosting base, and the rendered Caddyfile with `caddy validate`.
@@ -37,8 +37,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `CONTRIBUTING.md`, `ARCHITECTURE.md` and `README.md` point at the stack deployment.
 - `scripts/deploy/app-env.sh` refuses to finish while a setting that `app.env.example` leaves blank is still blank, so a value added to the example cannot be forgotten on the environment.
 
+- The CSP, routes and fallback of the web are owned by the nginx templates and pinned by the served-headers fixture `tests/ArggonStores.Web.Tests/Fixtures/web-served-headers.json`; the parity tests compare the rendered policy without stripping anything, and the transitional `https://*.azurecontainerapps.io` wildcard left `img-src` and `connect-src`.
+- `js/canonical-host.js` redirects any non-canonical origin to the canonical origin while its switch is on; the Static Web Apps default host is gone and the switch ships off.
+- `scripts/deploy/post-deploy-smoke.sh` keeps the provider-neutral checks (`auth-read`, `anon-api`, `ready-mp`, `oauth-callback`, `webhook-reject`, `hsts`) without the Azure DevOps markers, and `SMOKE_SWA_FQDN` became `SMOKE_SITE_FQDN`.
+- The AppHost runs local development on the plain Aspire PostgreSQL resource with the same data volume, pgAdmin and database names.
+
 ### Removed
 
+- `azure-pipelines.yml`, the Azure DevOps self-hosted agent (`scripts/ci-agent/`) and the helpers only the pipeline ran (`scripts/ci/run-host-network.sh`, `host-network-sibling.Dockerfile`, `e2e-infra-monitor.sh`, `reuse-pr-result.sh`).
+- The Azure Container Apps publishing model of the AppHost (the prebuilt image contract, the custom domain, the zero-percent rollout, the user-assigned identities and role assignments, the Entra administrator, `PublishAsExisting`, `AddAzureContainerAppEnvironment`) with the packages `Aspire.Hosting.Azure.PostgreSQL` and `Aspire.Hosting.Azure.AppContainers` and the publish-mode E2E tests.
+- Azure Static Web Apps: `staticwebapp.config.json`, the emulator step of CI and the SWA default host of the canonical redirect.
+- The scripts of the old deployment: `deploy-prod.sh`, `deploy-local.sh`, `apply-migrations.sh`, `run-release-prechecks.sh`, `api-revision-rollout.sh`, `postgres-cutover.sh`, `check-prb-app-role.sh`, `create-api-db-principal.sh`, `revoke-app-append-only.sh`, `check-table-owners.sh`, `check-run-commit.sh`, `check-run-parameters.sh`, `publish-spa.sh`, `set-canonical-origin.sh`, `lib/dayc-scan.sh` and `lib/optional-env.sh`, with their harnesses.
+- The Azure-only subcommands (`db-scripts`, `revision`, `fallback-off`) of `post-deploy-smoke.sh`.
+- `infra/azure-automation/`, `infra/postgres-chile/` with `scripts/ci/bicep-build-postgres-chile.sh`, and the never applied `infra/monitoring/` alert rules.
+- Runbooks `migrate-before-deploy.md`, `api-revision-rollout-dev-rehearsal.md`, `757-prod-dry-run.md` and `postgres-chile-migration.md`.
+- The SQL kits only the release-prechecks runner consumed (`release-prechecks.sql`, `release-postchecks.sql`, `scripts/db/dayc/`).
+- The harnesses of the retired files (`apply-migrations`, `api-revision-rollout`, `run-release-prechecks`, `deploy-local`, `deploy-env-guard`, `check-table-owners`, `ci-agent-scripts`, `dotnet-heavy-shim`, `dayc-scan-parity`, `pipeline-agent-demands`, `run-host-network-image`, `ci-diff-step`, `reuse-pr-result` tests).
 - Runbook `docs/runbooks/deploy-github-actions.md`, replaced by `docs/runbooks/deploy-stack.md`.
 
 ### Fixed

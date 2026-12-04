@@ -911,8 +911,8 @@ public sealed class PlatformMercadoPagoClient : IPlatformMercadoPagoClient
         {
             throw new InvalidOperationException(
                 "PlatformMercadoPago:AccessToken is not configured. Set AppHost user-secret " +
-                "Parameters:mercadopago-platform-access-token or env MERCADOPAGO_PLATFORM_ACCESS_TOKEN " +
-                "(ADO group arggonstores-prod). Never commit the value. " +
+                "Parameters:mercadopago-platform-access-token or env MERCADOPAGO_PLATFORM_ACCESS_TOKEN. " +
+                "Never commit the value. " +
                 "Do not reuse MercadoPagoApplication:AccessToken (OAuth marketplace app token).");
         }
 

@@ -106,20 +106,19 @@ check "missing coverage is skipped without a publisher warning" "$out" "$rc" 0 \
 check_file "missing attachment entry is dropped, results remain" "$trx/api.trx" \
   'testName="ApiTest.Passes"' '!CollectorDataEntries' '!coverage.cobertura.xml'
 
-python3 - "$root/azure-pipelines.yml" > "$tmp/test-step.sh" <<'PY'
+python3 - "$root/.github/workflows/ci.yml" > "$tmp/test-step.sh" <<'PY'
 import sys
 lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
-end = lines.index("          displayName: Test")
-start = max(i for i in range(end) if lines[i] == "        - bash: |")
-print("\n".join(l[12:] for l in lines[start + 1:end]))
+end = lines.index("      - name: Drop absent TRX coverage attachments")
+start = max(i for i in range(end) if lines[i] == "        run: |")
+print("\n".join(l[10:] for l in lines[start + 1:end] if l.startswith("          ")))
 PY
-count="$(grep -cF -- '--results-directory "$trx"' "$tmp/test-step.sh" || true)"
+count="$(grep -cF -- '--results-directory "$RESULTS_DIR"' "$tmp/test-step.sh" || true)"
 check "both Api and Web test runs share the TRX results directory" "$count" 0 0 "2"
-check_file "pipeline drops absent attachments before publish" "$root/azure-pipelines.yml" \
-  'scripts/ci/trim-missing-trx-attachments.sh "$(Agent.TempDirectory)/trx"' \
-  'displayName: Drop absent TRX coverage attachments' \
-  'COVERAGE_RESULTS_DIR: $(Agent.TempDirectory)/trx' \
-  'os.path.join(results_dir, "*/coverage.cobertura.xml")'
+check_file "workflow drops absent attachments before publish" "$root/.github/workflows/ci.yml" \
+  'scripts/ci/trim-missing-trx-attachments.sh' \
+  'name: Drop absent TRX coverage attachments' \
+  'COVERAGE_RESULTS_DIR: ${{ runner.temp }}/trx'
 check_file "runbook documents expected coverage files" "$root/docs/runbooks/ci-github-actions.md" \
   'coverage.cobertura.xml' 'trim-missing-trx-attachments.sh' 'E2E'
 
@@ -149,16 +148,23 @@ cat > "$tmp/cov-results/web-guid/coverage.cobertura.xml" <<'XML'
   </packages>
 </coverage>
 XML
-python3 - "$root/azure-pipelines.yml" > "$tmp/gate.sh" <<'PY'
+python3 - "$root/.github/workflows/ci.yml" > "$tmp/gate.sh" <<'PY'
 import sys
 lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
-end = lines.index("          displayName: Coverage gate")
-start = max(i for i in range(end) if lines[i] == "        - bash: |")
-print("\n".join(l[12:] for l in lines[start + 1:end]))
+name = lines.index("      - name: Enforce coverage gate")
+start = next(i for i in range(name, len(lines)) if lines[i] == "        run: |")
+body = []
+for l in lines[start + 1:]:
+    if not l.startswith("          ") and l.strip():
+        break
+    body.append(l[10:] if l.strip() else "")
+    if l.strip() == "PY":
+        break
+print("\n".join(body))
 PY
 (cd "$tmp/gate-run" && COVERAGE_RESULTS_DIR="$tmp/cov-results" bash "$tmp/gate.sh") > "$tmp/gate.log" 2>&1; gate_rc=$?
 check "gate still sees both Api and Web reports from the TRX results root" "$(cat "$tmp/gate.log")" "$gate_rc" 0 \
-  'PASS: ArggonStores.Domain line coverage' 'PASS: ArggonStores.Application line coverage' '!ERROR'
+  'PASS: ArggonStores.Domain:' 'PASS: ArggonStores.Application:' '!ERROR'
 
 echo "coverage-trx-publish: $pass passed, $fail failed"
 [ "$fail" = 0 ]

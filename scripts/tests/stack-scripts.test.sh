@@ -138,7 +138,7 @@ SH
 
 cat > "$T/bin/smoke.sh" <<'SH'
 #!/usr/bin/env bash
-printf 'smoke %s swa=%s\n' "$*" "${SMOKE_SWA_FQDN:-}" >> "$LOG"
+printf 'smoke %s site=%s\n' "$*" "${SMOKE_SITE_FQDN:-}" >> "$LOG"
 if [ "$1" = auth-read ]; then cat > "$T/auth-token"; fi
 SH
 case "$(uname -m)" in
@@ -599,16 +599,16 @@ has "-X POST -H Content-Type: application/json --data-binary @- https://api.argg
 [ "$(jq -c . "$T/login-body" 2>/dev/null)" = '{"username":"admin","password":"p w d$1"}' ] && ok "the admin credentials reach the login body" || ko "the login body: $(head -c 120 "$T/login-body" 2>/dev/null)"
 lacks "p w d" "the admin password never appears on a command line"
 lacks "token-1" "the access token never appears on a command line"
-has "smoke hsts api.arggonstores.com /health swa=arggonstores.com" "smoke checks HSTS on the API and the site together"
-has "smoke auth-read api.arggonstores.com swa=" "smoke reads as the admin"
+has "smoke hsts api.arggonstores.com /health site=arggonstores.com" "smoke checks HSTS on the API and the site together"
+has "smoke auth-read api.arggonstores.com site=" "smoke reads as the admin"
 [ "$(cat "$T/auth-token")" = "token-1" ] && ok "the access token reaches auth-read through stdin" || ko "the token did not reach auth-read"
-has "smoke anon-api api.arggonstores.com swa=" "smoke checks the anonymous rejection"
-has "smoke ready-mp api.arggonstores.com swa=" "smoke checks the payment readiness"
-has "smoke oauth-callback api.arggonstores.com swa=" "smoke checks the OAuth callback"
-has "smoke webhook-reject api.arggonstores.com swa=" "smoke checks the unsigned webhook"
+has "smoke anon-api api.arggonstores.com site=" "smoke checks the anonymous rejection"
+has "smoke ready-mp api.arggonstores.com site=" "smoke checks the payment readiness"
+has "smoke oauth-callback api.arggonstores.com site=" "smoke checks the OAuth callback"
+has "smoke webhook-reject api.arggonstores.com site=" "smoke checks the unsigned webhook"
 reset_log
 release smoke staged > "$out" 2>&1
-if [ "$?" = 0 ]; then has "smoke anon-api rel.api.arggonstores.com swa=" "smoke staged targets the staged hosts"; else ko "smoke staged failed"; fi
+if [ "$?" = 0 ]; then has "smoke anon-api rel.api.arggonstores.com site=" "smoke staged targets the staged hosts"; else ko "smoke staged failed"; fi
 release smoke elsewhere > "$out" 2>&1
 [ "$?" = 2 ] && ok "smoke with an unknown target prints the usage" || ko "smoke with an unknown target"
 if ADMIN_PASSWORD='' release smoke live > "$out" 2>&1; then ko "smoke ran without the admin password"; else ok "smoke refuses to run without the admin password"; fi
