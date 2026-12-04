@@ -125,7 +125,8 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 if [ -n "$out" ] && [ "$out" != /dev/null ]; then printf '{"accessToken":"token-1"}\n' > "$out"; fi
-if [ -n "${FAKE_POLL_FAIL:-}" ] && [ ! -f "$T/failed-once" ]; then touch "$T/failed-once"; echo 502; exit 0; fi
+printf '%s\n' "$(( $(cat "$T/curl-calls" 2>/dev/null || echo 0) + 1 ))" > "$T/curl-calls"
+case " ${FAKE_POLL_FAIL_AT:-} " in *" $(cat "$T/curl-calls") "*) echo 502; exit 0 ;; esac
 echo 200
 SH
 
@@ -613,23 +614,33 @@ release smoke elsewhere > "$out" 2>&1
 if ADMIN_PASSWORD='' release smoke live > "$out" 2>&1; then ko "smoke ran without the admin password"; else ok "smoke refuses to run without the admin password"; fi
 
 echo "== release.sh poll and dry-run"
-rm -f "$T/failed-once"
+rm -f "$T/curl-calls"
 reset_log
 release poll-start "$T/poll.log" > "$out" 2>&1 &
 wait $!
 [ "$?" = 0 ] && ok "poll-start returns without waiting for the poller" || ko "poll-start did not return"
+grep -q "were not answering before the change" "$out" && ko "poll-start reports a failure where there was none: $(tail -n 1 "$out")" || ok "poll-start says nothing about failures when the live hosts answer"
 sleep 2
 release poll-stop "$T/poll.log" > "$out" 2>&1
 if [ "$?" = 0 ] && grep -q "no request to the live hosts failed" "$out"; then ok "poll-stop passes when every request succeeded"; else ko "poll-stop on success: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
 has "curl -s -o /dev/null --max-time 5 -w %{http_code} https://arggonstores.com/" "the poller probes the site"
 has "curl -s -o /dev/null --max-time 5 -w %{http_code} https://api.arggonstores.com/health/live" "the poller probes the API liveness"
-rm -f "$T/failed-once"
+rm -f "$T/curl-calls"
 reset_log
-FAKE_POLL_FAIL=1 release poll-start "$T/poll.log" > "$out" 2>&1 &
+FAKE_POLL_FAIL_AT=3 release poll-start "$T/poll.log" > "$out" 2>&1 &
 wait $!
 sleep 2
 release poll-stop "$T/poll.log" > "$out" 2>&1
 if [ "$?" != 0 ] && grep -q " 502 https://arggonstores.com/" "$out"; then ok "poll-stop fails listing the failed requests"; else ko "poll-stop on failure: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+[ ! -e "$T/poll.log.failing" ] && ok "poll-stop removes its note of the hosts that failed before the change" || ko "poll-stop left the note of the failing hosts behind"
+rm -f "$T/curl-calls"
+reset_log
+FAKE_POLL_FAIL_AT="1 4" release poll-start "$T/poll.log" > "$out" 2>&1 &
+wait $!
+if grep -q "were not answering before the change" "$out" && grep -q "502 https://arggonstores.com/" "$out"; then ok "poll-start names the live hosts that do not answer before the change"; else ko "poll-start with a host that fails: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+sleep 2
+release poll-stop "$T/poll.log" > "$out" 2>&1
+if [ "$?" = 0 ] && grep -q "were failing before it" "$out" && grep -q " 502 https://api.arggonstores.com/health/live" "$out"; then ok "poll-stop passes when the live hosts were already failing, and lists what failed"; else ko "poll-stop with hosts that were failing: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
 release poll-stop "$T/nowhere.log" > "$out" 2>&1
 [ "$?" = 2 ] && ok "poll-stop without a started poller prints the usage" || ko "poll-stop without a poller"
 release dry-run abc "$T/images.env" > "$out" 2>&1
