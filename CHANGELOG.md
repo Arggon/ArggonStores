@@ -31,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- `/privacy`, the Anexo A (DPA) and the legal documents of both locales describe the hosting in force: one Hostinger server in Campinas (Brazil), backups encrypted with `age` and kept 30 days on the server, logs kept on the server, no e-mail sending, and Data Protection keys that are not encrypted at rest. The DPA is published as version `2026-12-05-draft-6`, which supersedes `2026-11-24-draft-5`. The adoption of the Argentine model clauses with Hostinger is stated as pending. The legal texts identify the CUIT holder as a natural person registered as a sole trader.
 - `release.sh poll-start` and `poll-stop`: a request to the live hosts that gets no answer is sent again at once. When every retry answers, the `cutover` and `rollback` jobs end with a warning instead of a failure, because Caddy drops a few connections at a reload that changes the server ([caddyserver/caddy#8461](https://github.com/caddyserver/caddy/issues/8461)). An HTTP error, or a second request with no answer, still fails the job.
 - API and `db-scripts` images use the `noble-chiseled-extra` base and Workstation GC (`DOTNET_gcServer=0`); the Npgsql connection pool defaults to 20 connections.
 - `docker-compose.yml` trusts the Docker networks for forwarded headers, checks the API health without a shell, and limits memory and log growth per service.
