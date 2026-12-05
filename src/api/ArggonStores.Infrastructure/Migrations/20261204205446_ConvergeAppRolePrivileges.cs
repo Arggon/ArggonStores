@@ -140,6 +140,15 @@ namespace ArggonStores.Infrastructure.Migrations
                 TO arggon_app;
             """,
             """
+            DO $$
+            BEGIN
+                IF to_regclass('public."MercadoPagoReconcileStates"') IS NOT NULL THEN
+                    GRANT SELECT, INSERT, UPDATE ON TABLE public."MercadoPagoReconcileStates" TO arggon_app;
+                END IF;
+            END
+            $$;
+            """,
+            """
             GRANT UPDATE ("ErrorCode", "ProviderMessageId", "Status", "UpdatedAt")
                 ON TABLE public."EmailSendRecords" TO arggon_app;
             GRANT UPDATE ("ConsumedAt", "RunId") ON TABLE public."OperationalPurgeAuthorizations" TO arggon_app;

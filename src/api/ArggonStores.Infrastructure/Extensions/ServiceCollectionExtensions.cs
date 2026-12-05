@@ -4,6 +4,7 @@ using ArggonStores.Application.Auth;
 using ArggonStores.Application.Common;
 using ArggonStores.Application.Federation;
 using ArggonStores.Application.MercadoPago;
+using ArggonStores.Application.Orders;
 using ArggonStores.Application.Payments;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Tenancy;
@@ -150,6 +151,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IMonotributoTripwireAuditRepository, MonotributoTripwireAuditRepository>();
         services.AddScoped<ISaleRepository, SaleRepository>();
         services.AddScoped<IOrderRepository, OrderRepository>();
+        services.AddScoped<IMercadoPagoReconcileStateStore, MercadoPagoReconcileStateStore>();
         services.AddScoped<IStoreRepository, StoreRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
