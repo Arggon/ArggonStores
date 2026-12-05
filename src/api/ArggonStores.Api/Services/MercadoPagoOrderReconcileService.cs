@@ -134,6 +134,13 @@ public sealed class MercadoPagoOrderReconcileService : BackgroundService
             LastSweepUnixGauge.Record(_timeProvider.GetUtcNow().ToUnixTimeSeconds());
 
             SweepCounter.Add(1, new KeyValuePair<string, object?>("result", "ok"));
+            await RecordAsync(
+                (stateStore, ct) => stateStore.RecordOkAsync(
+                    _timeProvider.GetUtcNow().UtcDateTime,
+                    MercadoPagoReconcileAlertRules.MadeNoProgress(candidates, reconciled, failed),
+                    ct),
+                correlationId,
+                stoppingToken);
             _logger.LogInformation(
                 "MP reconcile sweep {CorrelationId} finished for {StoreCount} store(s) candidates={Candidates} reconciled={Reconciled} failed={Failed} dryRun={DryRun}",
                 correlationId, storeIds.Count, candidates, reconciled, failed, opts.DryRun);
@@ -143,6 +150,26 @@ public sealed class MercadoPagoOrderReconcileService : BackgroundService
             SweepCounter.Add(1, new KeyValuePair<string, object?>("result", "error"));
             Failed.Add(1, new KeyValuePair<string, object?>("reason", "sweep"));
             _logger.LogError(ex, "MP reconcile sweep {CorrelationId} failed", correlationId);
+            await RecordAsync(
+                (stateStore, ct) => stateStore.RecordErrorAsync(_timeProvider.GetUtcNow().UtcDateTime, ct),
+                correlationId,
+                stoppingToken);
+        }
+    }
+
+    private async Task RecordAsync(
+        Func<IMercadoPagoReconcileStateStore, CancellationToken, Task> record,
+        string correlationId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var stateScope = _scopeFactory.CreateScope();
+            await record(stateScope.ServiceProvider.GetRequiredService<IMercadoPagoReconcileStateStore>(), cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "MP reconcile sweep {CorrelationId} could not record its state", correlationId);
         }
     }
 }
