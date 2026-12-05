@@ -152,6 +152,9 @@ if (!builder.Environment.IsEnvironment("Testing"))
     builder.Services.AddHostedService<PaymentIndexesStartupCheck>();
 }
 
+builder.Services.AddSingleton(ProcessStartTime.OfCurrentProcess());
+builder.Services.AddSingleton<ReconcileHealthEndpoint>();
+
 builder.Services.AddHealthChecks()
     .AddCheck<PostgreSqlHealthCheck>("PostgreSQL", timeout: TimeSpan.FromSeconds(4))
     .AddCheck<MercadoPagoHealthCheck>("mercado_pago", timeout: TimeSpan.FromSeconds(4))
@@ -754,6 +757,10 @@ app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks
     Predicate = check => check.Name is "api" or "PostgreSQL" or "mercado_pago" or "payment_indexes" or "pos",
     ResponseWriter = WriteSanitizedResponse
 });
+
+app.MapMethods("/health/reconcile", ["GET", "HEAD"],
+        (ReconcileHealthEndpoint endpoint, HttpContext context) => endpoint.WriteAsync(context))
+    .AllowAnonymous();
 
 if (app.Environment.IsEnvironment("Testing"))
 {

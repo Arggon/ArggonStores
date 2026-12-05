@@ -1,6 +1,5 @@
 using ArggonStores.Api.Services;
 using ArggonStores.Application.Orders;
-using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Infrastructure.Tenancy;
@@ -38,14 +37,8 @@ public sealed class MercadoPagoReconcileSweepStateTests
         await _fixture.ResetDatabaseAsync();
         await using var context = _fixture.CreateContext();
         await context.Database.ExecuteSqlRawAsync("""DELETE FROM "MercadoPagoReconcileStates";""");
-        var now = DateTime.UtcNow;
-        context.Stores.Add(new Store(
-            FirstStoreId, "Drifting Store", "1 Flag St", null, null, null, null, null, null, "sweep-state-130-a", now));
-        context.Stores.Add(new Store(
-            SecondStoreId, "Reconciling Store", "2 Flag St", null, null, null, null, null, null, "sweep-state-130-b", now));
-        context.StoreSettings.Add(EnabledSettings(FirstStoreId));
-        context.StoreSettings.Add(EnabledSettings(SecondStoreId));
-        await context.SaveChangesAsync();
+        await ReconcileSeed.AddEnabledStoreAsync(context, FirstStoreId);
+        await ReconcileSeed.AddEnabledStoreAsync(context, SecondStoreId);
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -183,21 +176,6 @@ public sealed class MercadoPagoReconcileSweepStateTests
                 Paid = paid,
                 MpErrors = mpErrors
             });
-
-    private static StoreSettings EnabledSettings(Guid storeId)
-    {
-        var settings = new StoreSettings(Guid.NewGuid(), storeId);
-        settings.UpdateMercadoPagoCredentials(
-            enabled: true,
-            accessTokenEncrypted: "encrypted-token",
-            publicKey: "APP_USR-public-key",
-            webhookSecretEncrypted: null,
-            mode: "prod",
-            collectorId: null,
-            userId: null,
-            refreshTokenEncrypted: null);
-        return settings;
-    }
 
     private sealed class NullLease : IAsyncDisposable
     {
