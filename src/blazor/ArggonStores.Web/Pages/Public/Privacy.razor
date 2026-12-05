@@ -29,8 +29,8 @@
                 No publica ni vincula hasta que Legal lo revise y se apruebe para publicación.
             </p>
             <p>
-                Versión de borrador: <span class="font-medium text-on-surface">2026-11-14-draft-2</span>.
-                Última actualización del borrador: <span class="font-medium text-on-surface">14/11/2026</span>
+                Versión de borrador: <span class="font-medium text-on-surface">2026-12-05-draft-3</span>.
+                Última actualización del borrador: <span class="font-medium text-on-surface">05/12/2026</span>
                 (America/Buenos_Aires).
             </p>
         </div>
@@ -46,8 +46,9 @@
             </p>
             <ul class="flex flex-col gap-2 text-base text-on-surface-variant leading-relaxed">
                 <li>
-                    Los datos de identificación del responsable (nombre, CUIT, domicilio) y el n.º de inscripción AAIP
-                    se publicarán en esta página tan pronto como estén disponibles.
+                    El responsable es una persona humana, responsable monotributista, con CUIT
+                    <strong class="text-on-surface">20-37956533-7</strong>. Su nombre y apellido, su domicilio y el
+                    n.º de inscripción AAIP se publicarán en esta página tan pronto como estén disponibles.
                 </li>
                 <li>
                     <strong class="text-on-surface">Canal para ejercer derechos (ARCO):</strong>
@@ -128,24 +129,34 @@
                 <li class="flex items-start gap-2.5 min-w-0">
                     <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
                     <span class="min-w-0 break-words">
-                        <strong class="text-on-surface">Microsoft Azure (hosting):</strong> infraestructura en
-                        <strong class="text-on-surface">Brazil South</strong> (aplicación y contenedores) y
-                        <strong class="text-on-surface">Chile Central</strong> (base PostgreSQL de producción;
-                        no hay región Azure en Argentina). Ninguno de esos países figura en la lista argentina de
+                        <strong class="text-on-surface">Hostinger (alojamiento):</strong> un servidor Linux alquilado a
+                        Hostinger International Ltd. (Chipre), con centro de datos en
+                        <strong class="text-on-surface">Campinas (Brasil)</strong>. Ahí corren, en contenedores, la tienda / POS,
+                        la API y la base de datos PostgreSQL de producción. Brasil no figura en la lista argentina de
                         países con nivel adecuado de protección. La transferencia internacional (Ley 25.326 art. 12)
-                        se cubre con cláusulas contractuales tipo
+                        se prevé cubrir con cláusulas contractuales tipo
                         <strong class="text-on-surface">Disp. DNPDP 60-E/2016 Anexo II</strong> y/o
-                        <strong class="text-on-surface">Res. AAIP 198/2023</strong>, junto al DPA de Microsoft,
-                        una vez ejecutadas por el abogado.
+                        <strong class="text-on-surface">Res. AAIP 198/2023 o 188/2026</strong>, junto al acuerdo de tratamiento de datos
+                        de Hostinger. Adoptar esas cláusulas con el proveedor está
+                        <strong class="text-on-surface">pendiente</strong> y sujeto a revisión legal.
                         <strong class="text-on-surface">Clientes finales del Comercio</strong> (POS / storefront):
-                        la cadena es El Comercio (responsable) → ArggonStores (encargado, Anexo A) → Microsoft Azure
+                        la cadena es El Comercio (responsable) → ArggonStores (encargado, Anexo A) → Hostinger
                         (subencargado autorizado en el Anexo A); el Comercio autoriza esa ruta vía el DPA.
                         <strong class="text-on-surface">Bases propias de la Plataforma</strong> (compradores del
                         marketplace, personal de tienda, facturación SaaS): el titular del CUIT (responsable) transfiere
-                        a Azure bajo las cláusulas / DPA de Microsoft de la Plataforma; el Anexo A del Comercio
+                        a Hostinger bajo las cláusulas de transferencia y el acuerdo de tratamiento de datos de la Plataforma;
+                        el Anexo A del Comercio
                         <strong class="text-on-surface">no</strong> cubre por sí solo esa ruta.
-                        El backup geo-redundante de PostgreSQL en producción
-                        <strong class="text-on-surface">no está habilitado</strong>.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <strong class="text-on-surface">Respaldos y registros:</strong>
+                        los respaldos cifrados de la base y de las claves se conservan
+                        <strong class="text-on-surface">30 días en el mismo servidor</strong>, sin envío automático a otro
+                        almacenamiento; ArggonStores guarda además una copia cifrada en Argentina. Los registros de los
+                        contenedores quedan en ese servidor, con tamaño acotado.
                     </span>
                 </li>
                 <li class="flex items-start gap-2.5 min-w-0">
@@ -155,8 +166,17 @@
                         reenvía los mensajes enviados a <code>hola@@arggonstores.com</code> /
                         <code>security@@arggonstores.com</code> a la casilla operativa; Cloudflare actúa como
                         subencargado de ese servicio (EE. UU.).
-                        Aplica el mismo criterio de transferencia que Azure; el Anexo A lo incluye como subencargado
-                        (draft-4) y el aviso de nuevos subencargados ya está previsto.
+                        Aplica el mismo criterio de transferencia que el alojamiento; el Anexo A lo incluye como subencargado
+                        y el aviso de nuevos subencargados ya está previsto.
+                    </span>
+                </li>
+                <li class="flex items-start gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <span class="min-w-0 break-words">
+                        <strong class="text-on-surface">Microsoft Entra ID (inicio de sesión de los administradores):</strong>
+                        los administradores de la plataforma inician sesión con una cuenta de Microsoft, que trata
+                        los datos de esas cuentas (nombre, correo y grupo). No aloja la Plataforma ni trata
+                        datos de clientes del Comercio.
                     </span>
                 </li>
             </ul>
@@ -285,7 +305,7 @@
             <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">7. Cambios en esta política</h2>
             <p class="text-base text-on-surface-variant leading-relaxed break-words">
                 Publicaremos aquí cualquier actualización de esta política, indicando la fecha de entrada en vigencia.
-                Última actualización (borrador): <span class="font-medium text-on-surface">14/11/2026</span>.
+                Última actualización (borrador): <span class="font-medium text-on-surface">05/12/2026</span>.
                 La publicación en producción requiere que Legal revise y se apruebe para publicación.
             </p>
         </article>
