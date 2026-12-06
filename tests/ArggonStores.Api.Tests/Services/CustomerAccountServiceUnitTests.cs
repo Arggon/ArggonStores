@@ -55,6 +55,7 @@ public class CustomerAccountServiceUnitTests
             _orderRepository.Object,
             Mock.Of<ArggonStores.Domain.Abstractions.IStoreRepository>(),
             Mock.Of<ArggonStores.Domain.Abstractions.ICartRepository>(),
+            Mock.Of<ArggonStores.Domain.Abstractions.IWithdrawalRequestRepository>(),
             _passwordHasher.Object,
             _tokenGenerator.Object,
             _refreshTokenService.Object,

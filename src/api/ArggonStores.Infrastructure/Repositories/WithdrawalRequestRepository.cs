@@ -59,4 +59,15 @@ public class WithdrawalRequestRepository : Repository<OrderWithdrawalRequest>, I
             .OrderByDescending(w => w.RequestedAt)
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<List<OrderWithdrawalRequest>> GetByCustomerForExportAsync(
+        Guid customerId, CancellationToken cancellationToken = default)
+    {
+        return await _context.OrderWithdrawalRequests
+            .AsNoTracking()
+            .Where(w => _context.EcommerceOrders.Any(o => o.Id == w.OrderId && o.CustomerId == customerId))
+            .OrderByDescending(w => w.RequestedAt)
+            .ToListAsync(cancellationToken);
+    }
+
 }

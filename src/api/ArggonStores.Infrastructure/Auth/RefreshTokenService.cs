@@ -129,6 +129,11 @@ public class RefreshTokenService : IRefreshTokenService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<RefreshToken>> GetSessionsForCustomerAsync(Guid customerId, CancellationToken cancellationToken = default)
+    {
+        return await _refreshTokenRepository.GetByCustomerAsync(customerId, cancellationToken);
+    }
+
     private async Task<IssuedRefreshToken> IssueAsync(Action<RefreshToken> configureSubject, string? deviceFingerprint, CancellationToken cancellationToken)
     {
         var rawToken = GenerateRawToken();
