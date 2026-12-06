@@ -233,6 +233,7 @@ boot() { c up -d --wait --no-deps postgres edge > /dev/null; }
 seed() {
   local live idle name="$PROJECT-seed" attempt
   require_env
+  require_certificate
   live="$(live_colour)"
   idle="$(other "$live")"
   docker rm -f "$name" > /dev/null 2>&1 || true
@@ -254,6 +255,7 @@ seed() {
 
 backup() {
   require_backup_image
+  require_certificate
   boot
   c --profile ops run --rm --no-deps backup dump
   c --profile ops run --rm --no-deps backup sync
@@ -262,6 +264,7 @@ backup() {
 
 backup_list() {
   require_backup_image
+  require_certificate
   c --profile ops run --rm --no-deps -T --entrypoint sh backup -c 'cd /backups && for f in *.age; do [ -f "$f" ] || continue; printf "%s\t%s\t%s\n" "$f" "$(stat -c %s "$f")" "$(sha256sum "$f" | cut -d" " -f1)"; done'
 }
 
@@ -272,14 +275,15 @@ backup_tar() {
     printf '%s' "$name" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*\.age$' || die "$name is not the name of a backup of this stack"
   done
   require_backup_image
+  require_certificate
   c --profile ops run --rm --no-deps -T --entrypoint sh backup -c "cd /backups && tar -cf - -- $*"
 }
 
 require_env() { [ -f "$env_file" ] || die "$env_file does not exist; run init first"; }
 
 require_certificate() {
-  [ -f "$certificate_file" ] && [ -s "$certificate_file" ] || die "there is no certificate for the Data Protection key ring in $certificate_dir, so the API would start writing keys in the clear: run init first, then stage again"
-  [ -n "$(env_get DATA_PROTECTION_CERT_PASSWORD)" ] || die "there is no DATA_PROTECTION_CERT_PASSWORD in $env_file for the Data Protection certificate: run init first, then stage again"
+  [ -n "$(env_get DATA_PROTECTION_CERT_PASSWORD)" ] || die "there is no DATA_PROTECTION_CERT_PASSWORD in $env_file for the Data Protection certificate, and nothing of the stack can run without it: run init first, then try again"
+  [ -f "$certificate_file" ] && [ -s "$certificate_file" ] || die "there is no certificate for the Data Protection key ring in $certificate_dir, so the API would start writing keys in the clear: run init first, then try again"
 }
 
 require_backup_image() {
@@ -350,6 +354,7 @@ pending() {
   [ -n "$dbscripts" ] || die "pending needs --dbscripts <name@sha256:...>"
   printf '%s' "$dbscripts" | grep -Eq "$digest_ref_re" || die "images are deployed by digest (name@sha256:<64 hex>), got '$dbscripts'"
   require_env
+  require_certificate
   case "$(status_of postgres)" in running*) ;; *) c up -d --wait --no-deps postgres > /dev/null ;; esac
   override="$(mktemp "$STACK_DIR/env/.pending.XXXXXX")"
   trap 'rm -f "${override:-}"' EXIT
@@ -372,6 +377,7 @@ pending() {
 cutover() {
   local live staged previous
   require_env
+  require_certificate
   live="$(live_colour)"
   staged="$(staged_colour "$live")"
   [ "$staged" != "$live" ] || die "nothing is staged: $live is live and the staged hosts point at it"
@@ -398,6 +404,7 @@ rollback() {
   case "$target" in blue | green) ;; *) usage ;; esac
   [ "$#" -le 1 ] || usage
   [ "$target" != "$live" ] || die "$live is already live"
+  require_certificate
   if [ "$(staged_colour "$live")" = "$target" ]; then
     die "$target is staged and waiting for its cutover; a rollback never promotes a staged release. Run cutover to make it live, or discard to abandon it"
   fi
@@ -415,6 +422,7 @@ rollback() {
 discard() {
   local live staged
   require_env
+  require_certificate
   live="$(live_colour)"
   staged="$(staged_colour "$live")"
   if [ "$staged" = "$live" ]; then say "nothing is staged: $live is live and the staged hosts point at it"; return 0; fi
@@ -427,6 +435,7 @@ discard() {
 retire() {
   local live idle refs=() ref repo id digest keep=" " in_use
   require_env
+  require_certificate
   live="$(live_colour)"
   idle="$(other "$live")"
   [ "$(staged_colour "$live")" != "$idle" ] || die "$idle is staged and waiting for its cutover; run cutover, or discard to abandon it"
@@ -454,6 +463,7 @@ sql() {
   usage_or_die "$@"
   [ -f "$1" ] || die "$1 does not exist"
   require_env
+  require_certificate
   c exec -T postgres psql -X -v ON_ERROR_STOP=1 -U arggonstores_owner -d "$(env_get POSTGRES_DB)" < <(tr -d '\r' < "$1")
 }
 
@@ -562,12 +572,14 @@ doctor() {
 
 restore_verify() {
   require_backup_image
+  require_certificate
   boot
   c --profile ops run --rm --no-deps backup verify
 }
 
 stop() {
   require_env
+  require_certificate
   c --profile blue --profile green stop api-blue web-blue api-green web-green > /dev/null
   say "stopped every API and Web; the edge answers errors until start"
 }
@@ -575,6 +587,7 @@ stop() {
 start() {
   local live
   require_env
+  require_certificate
   live="$(live_colour)"
   boot
   c --profile "$live" up -d --wait --no-deps "api-$live" "web-$live" > /dev/null
@@ -594,6 +607,7 @@ restore() {
     esac
   done
   [ -n "$file" ] || die "restore needs the dump to restore: restore [--clean] [--no-privileges] [--list /path/file.list] <latest | db-*.age | /path/db-*.age | /path/file.dump>"
+  require_certificate
   if [ -n "$list" ]; then
     case "$list" in /*) ;; *) die "the list must be an absolute path: $list" ;; esac
     [ "$(basename "$list")" != "$(basename "$file")" ] || die "the list and the dump must not have the same name"

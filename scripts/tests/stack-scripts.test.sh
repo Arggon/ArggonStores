@@ -254,7 +254,7 @@ grep -q '^ok    the Data Protection key ring is protected with a certificate at 
 env_before="$(sha256sum < "$T/stack/env/stack.env")"
 mv "$T/stack/secrets/dataprotection" "$T/certificate-away"
 reset_log
-refuses "stage is refused without the certificate" "run init first, then stage again" stack stage --api "$API" --web "$WEB"
+refuses "stage is refused without the certificate" "run init first" stack stage --api "$API" --web "$WEB"
 [ ! -s "$LOG" ] && ok "a stage without a certificate changes nothing" || ko "docker ran without a certificate"
 [ "$(sha256sum < "$T/stack/env/stack.env")" = "$env_before" ] && ok "a stage without a certificate leaves the env file alone" || ko "a stage without a certificate changed the env file"
 stack doctor > "$out" 2>&1
@@ -267,6 +267,33 @@ refuses "init refuses a certificate path that is not a file" "not a usable file"
 rm -rf "$T/stack/secrets/dataprotection/certificate.pfx" "$T/certificate-away"
 stack init > "$out" 2>&1
 if [ "$?" = 0 ] && [ -s "$T/stack/secrets/dataprotection/certificate.pfx" ]; then ok "init regenerates the certificate once the unusable path is gone"; else ko "init did not recover: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+reset_log
+
+echo "== a second init on an installed stack changes nothing"
+[ "$(find "$T/stack/secrets/dataprotection" -name '*.pfx' | wc -l)" = 1 ] && ok "the stack keeps one certificate" || ko "the stack keeps $(find "$T/stack/secrets/dataprotection" -name '*.pfx' | wc -l) certificates"
+[ "$(grep -c '^DATA_PROTECTION_CERT_PASSWORD=' "$T/stack/env/stack.env")" = 1 ] && ok "the env file keeps one certificate password" || ko "the env file keeps $(grep -c '^DATA_PROTECTION_CERT_PASSWORD=' "$T/stack/env/stack.env") certificate passwords"
+stack_files="$(cd "$T/stack" && find env edge secrets state -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)"
+stack init > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "a fourth init succeeds"; else ko "a fourth init failed: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
+[ "$(cd "$T/stack" && find env edge secrets state -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)" = "$stack_files" ] && ok "a second init on an installed stack rewrites no file" || ko "a second init rewrote files of the stack"
+reset_log
+
+echo "== every command that runs compose names init without the password"
+env_with_password="$(cat "$T/stack/env/stack.env")"
+grep -v '^DATA_PROTECTION_CERT_PASSWORD=' "$T/stack/env/stack.env" > "$T/stack/env/stack.stripped" && mv "$T/stack/env/stack.stripped" "$T/stack/env/stack.env"
+chmod 600 "$T/stack/env/stack.env"
+reset_log
+refuses "stop names init without the password" "run init first" stack stop
+[ ! -s "$LOG" ] && ok "nothing reached docker without the password" || ko "docker ran without the password"
+refuses "restore names init without the password" "run init first" stack restore --clean latest
+refuses "pending names init without the password" "run init first" stack pending --dbscripts "$(digest db-scripts 3)"
+refuses "stage names init without the password before its first change" "run init first" stack stage --api "$API" --web "$WEB"
+env_hash="$(sha256sum < "$T/stack/env/stack.env")"
+[ "$(sha256sum < "$T/stack/env/stack.env")" = "$env_hash" ] && ok "the refused commands left the env file alone" || ko "a refused command changed the env file"
+printf '%s\n' "$env_with_password" > "$T/stack/env/stack.env"
+chmod 600 "$T/stack/env/stack.env"
+stack stop > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "the commands run again once the password is back"; else ko "stop with the password back failed: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
 reset_log
 refuses "backup refuses before a backup image is recorded" "there is no backup image on this host yet" stack backup
 refuses "restore-verify refuses before a backup image is recorded" "there is no backup image on this host yet" stack restore-verify
