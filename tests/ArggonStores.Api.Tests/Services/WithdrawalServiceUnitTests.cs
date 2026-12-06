@@ -17,7 +17,7 @@ public class WithdrawalServiceUnitTests
     private readonly Mock<IStoreRepository> _stores = new();
     private readonly Mock<IUnitOfWork> _unitOfWork = new();
     private readonly Mock<ITenantContext> _tenant = new();
-    private readonly WithdrawalOptions _options = new() { WithdrawalRequestsEnabled = true };
+    private readonly WithdrawalOptions _options = new();
 
     public WithdrawalServiceUnitTests()
     {
@@ -275,5 +275,33 @@ public class WithdrawalServiceUnitTests
         Assert.Equal(ErrorOr.ErrorType.NotFound, wrong.FirstError.Type);
         Assert.False(right.IsError);
         Assert.Equal("Requested", right.Value.Status);
+    }
+
+    [Fact]
+    public async Task Create_when_the_channel_is_disabled_returns_not_found_without_looking_up_orders()
+    {
+        _options.WithdrawalRequestsEnabled = false;
+
+        var result = await CreateService().CreateAsync(new WithdrawalRequestCreateRequest
+        {
+            OrderId = Guid.NewGuid(),
+            Email = "buyer@test.com"
+        });
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorOr.ErrorType.NotFound, result.FirstError.Type);
+        _orders.Verify(o => o.GetByIdForWithdrawalAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        _withdrawals.Verify(w => w.AddAsync(It.IsAny<OrderWithdrawalRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetPublicStatus_when_the_channel_is_disabled_returns_not_found()
+    {
+        _options.WithdrawalRequestsEnabled = false;
+
+        var result = await CreateService().GetPublicStatusAsync(Guid.NewGuid(), "ABCD2345");
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorOr.ErrorType.NotFound, result.FirstError.Type);
     }
 }

@@ -4,7 +4,7 @@ public sealed class WithdrawalOptions
 {
     public const string SectionName = "Storefront";
 
-    public bool WithdrawalRequestsEnabled { get; set; }
+    public bool WithdrawalRequestsEnabled { get; set; } = true;
 
     public int WithdrawalWindowDays { get; set; } = 10;
 

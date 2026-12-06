@@ -25,5 +25,5 @@ public class FeatureFlags : IFeatureFlags
         _configuration.GetValue<bool?>("Features:Taxes:Enabled") ?? true;
 
     public bool IsWithdrawalRequestsEnabled =>
-        _configuration.GetValue<bool?>("Features:WithdrawalRequests:Enabled") ?? false;
+        _configuration.GetValue<bool?>("Features:WithdrawalRequests:Enabled") ?? true;
 }
