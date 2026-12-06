@@ -2,7 +2,7 @@
 
 > **Draft — not in force in production.** Framework text for data subjects (shoppers, store staff and, where applicable, the Merchant as a person). Subject to licensed Argentine lawyer review. Complements `/privacy` and the [inventory](personal-data-inventory.md).
 >
-> Draft version: `2026-10-28-draft-741`. Last updated: 29/10/2026 (America/Buenos_Aires).
+> Draft version: `2026-10-28-draft-741`. Last updated: 05/12/2026 (America/Buenos_Aires).
 
 **This is not legal advice.** Spanish text in `docs/es-AR/legal/aviso-consentimiento-y-derechos.md` is authoritative on conflict.
 
@@ -12,7 +12,7 @@
 
 The controller of ArggonStores' **own** databases (marketplace shopper accounts, store staff accounts, store and SaaS subscription data) is the **holder of the ArggonStores CUIT**.
 
-- Legal name, CUIT and domicile: *TODO (CUIT holder, #739/#741) — to be completed before publication.*
+- CUIT holder: a natural person registered as a sole trader in the simplified tax regime (monotributista). CUIT: **20-37956533-7**. Full name: **Gonzalo Matias Argañaraz**. Domicile: **Manuel Mujica Lainez 1293, piso 1, La Calera (CP 5151), Córdoba**.
 - National Database Registry (AAIP) number: *TODO (#741) — administrative filing by the CUIT holder via TAD; do not invent a number.*
 - Rights channel: `/contact` (a privacy email will be published when available).
 
@@ -46,7 +46,7 @@ Refusal to supply required data prevents completing registration, an order, or s
 2. accepts the [Terms of Service](/terms) (contractual relationship);
 3. **only if** a purpose requires specific consent (e.g. Platform marketing or an international transfer based solely on consent), ticks a **separate**, unchecked box with that purpose's text.
 
-Purposes necessary to provide the service and meet legal duties are disclosed in `/privacy` and are not conditioned on a single generic “consent”. ArggonStores does **not** seek Platform marketing consent toward Merchant customers today (Annex A). A single “I accept Privacy and Terms” tick must **not** be the sole art. 5 consent for the Brazil South (application/containers) and Chile Central (database, ADR-0013) transfers.
+Purposes necessary to provide the service and meet legal duties are disclosed in `/privacy` and are not conditioned on a single generic “consent”. ArggonStores does **not** seek Platform marketing consent toward Merchant customers today (Annex A). A single “I accept Privacy and Terms” tick must **not** be the sole art. 5 consent for the transfer to the hosting in Campinas (Brazil; ADR-0019).
 
 3.3. Consent for other purposes (e.g. Platform marketing to the Merchant's customers) is **not** sought today; Annex A states those data are not used for unrelated Platform marketing.
 
@@ -70,11 +70,12 @@ Merchant data export promised in Terms still has **no endpoint/UI on `dev`** (#1
 
 - **Stores** involved in an order (data needed to fulfil it).
 - **Mercado Pago** (payments and subscription preapproval); no PAN/CVV on ArggonStores infra.
-- **Microsoft Azure**, production regions **Brazil South** (application/containers) and **Chile Central** (PostgreSQL database, ADR-0013). Neither Brazil nor Chile is an AAIP adequate country. The art. 12 transfer is covered by contractual clauses under Disp. **60-E/2016** Annex II and/or AAIP Res. **198/2023**, plus Microsoft's DPA, once executed by counsel (**TODO lawyer / prod blocker:** execute; if the contract differs from the model, present to AAIP within 30 calendar days).
-  - **Merchant end-customers** (POS / storefront): Merchant (controller) → ArggonStores (processor, Annex A) → Azure Brazil South (application/containers) / Chile Central (database) (sub-processor); the Merchant authorizes that path via the DPA.
-  - **Platform-own databases** (marketplace shoppers, store staff, SaaS billing): the CUIT holder (controller) transfers to Azure under the Platform's own clauses / Microsoft DPA; the Merchant Annex A does **not** by itself cover that path.
+- **Hostinger** (Hostinger International Ltd., Cyprus), data centre in **Campinas (Brazil)**: hosting of the edge, the web, the API and the PostgreSQL database (ADR-0019). Brazil is not an AAIP adequate country. The art. 12 transfer is intended to be covered by contractual clauses under Disp. **60-E/2016** Annex II and/or AAIP Res. **198/2023** or **188/2026**, plus Hostinger's data processing terms. Counsel must review those clauses and ArggonStores must adopt them with the provider (**TODO lawyer / prod blocker:** adopt them; if the contract differs from the model, present to AAIP within 30 calendar days).
+  - **Merchant end-customers** (POS / storefront): Merchant (controller) → ArggonStores (processor, Annex A) → Hostinger, Campinas (sub-processor); the Merchant authorizes that path via the DPA.
+  - **Platform-own databases** (marketplace shoppers, store staff, SaaS billing): the CUIT holder (controller) transfers to Hostinger under the Platform's transfer clauses and data processing terms; the Merchant Annex A does **not** by itself cover that path.
+- **Microsoft Entra ID**: sign-in of the platform administrators. It processes the data of those accounts (name, email and group); it does not process data entrusted by the Merchant and does not host the Platform.
 
-See the [inventory](personal-data-inventory.md). Geo-redundant backup: **not enabled** (#940).
+See the [inventory](personal-data-inventory.md). There is no automatic backup outside the server: encrypted backups are kept for 30 days on the server and ArggonStores also keeps an encrypted copy in Argentina.
 
 ---
 
@@ -97,4 +98,4 @@ More information: https://www.argentina.gob.ar/aaip/datospersonales
 
 ## 8. Status
 
-Draft until lawyer review, AAIP registration (#741), CUIT-holder identity (#739) and the product TODOs above ship.
+Draft until lawyer review, AAIP registration (#741) and the product TODOs above ship.

@@ -2,9 +2,9 @@
 
 > **Borrador — no vigente en producción.** Sujeto a revisión de un abogado matriculado. No publica ni vincula hasta que Legal lo revise y se apruebe para publicación.
 >
-> Versión de borrador: `2026-11-24-draft-5`. Última actualización: 24/11/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-12-05-draft-6`. Última actualización: 05/12/2026 (America/Buenos_Aires).
 >
-> Anexo del [Acuerdo con el Comercio](acuerdo-con-el-comercio.md). Norma: Ley 25.326 art. 25; Decreto 1558/2001 art. 25; Res. AAIP 47/2018 (medidas recomendadas); Res. AAIP 198/2023 (cláusulas modelo de transferencia).
+> Anexo del [Acuerdo con el Comercio](acuerdo-con-el-comercio.md). Norma: Ley 25.326 art. 25; Decreto 1558/2001 art. 25; Res. AAIP 47/2018 (medidas recomendadas); Res. AAIP 198/2023 y Res. AAIP 188/2026 (cláusulas modelo de transferencia).
 
 **Esto no constituye asesoramiento legal.**
 
@@ -13,9 +13,9 @@
 ## A.1 Identificación del encargado
 
 - **Encargado:** ArggonStores (titular del CUIT de la plataforma).
-  - Razón social / nombre: *Se completará antes de la publicación.*
-  - CUIT: *Se completará antes de la publicación.*
-  - Domicilio: *Se completará antes de la publicación.*
+  - Titular del CUIT: persona humana, responsable monotributista. Nombre y apellido: **Gonzalo Matias Argañaraz**.
+  - CUIT: **20-37956533-7**.
+  - Domicilio: **Manuel Mujica Lainez 1293, piso 1, La Calera (CP 5151), Córdoba**.
   - Firmante: *Se completará antes de la publicación.*
   - Inscripción AAIP: *Se completará antes de la publicación.*
 - **Responsable (respecto de los datos del presente Anexo):** El Comercio.
@@ -59,12 +59,13 @@ El detalle campo a campo de qué es obligatorio u opcional para el deber de info
 
 5.1. ArggonStores aplicará medidas técnicas y organizativas de seguridad. Las obligaciones de seguridad del **art. 9** de la Ley 25.326 incumben también al encargado (Decreto 1558/2001 art. 25 lit. b)). La Res. AAIP 47/2018 aporta un catálogo **recomendado** (referencial); no sustituye el deber legal. El estado de implementación se describe con honestidad en la tabla siguiente y no afirma cumplimiento pleno:
 
-| Medida | Estado (verificado 31/10/2026) |
+| Medida | Estado (verificado 31/10/2026, salvo las filas que indican otra fecha) |
 |---|---|
 | Aislamiento de datos por tienda | Cada consulta se limita a la tienda del Comercio; el refuerzo adicional de aislamiento a nivel de base de datos sigue en mejora continua |
 | Sin datos de tarjeta en infraestructura propia | Los pagos corren por Mercado Pago (redirección o tokenización); ArggonStores guarda identificadores de operación y montos, no el número de tarjeta ni el código de seguridad |
 | Cookies de sesión con flags HttpOnly y Secure | Aplicadas a las sesiones de comprador y de personal (detalle en `/privacy`) |
-| Secretos y certificados de la plataforma | Custodia prevista en un servicio de secretos del proveedor de nube; el despliegue productivo se confirma antes de la publicación |
+| Secretos y certificados de la plataforma | Los secretos están en archivos de entorno del servidor de producción, legibles por el usuario de despliegue y por los contenedores que los usan; los certificados TLS los emite Let's Encrypt y los guarda el borde en un volumen del servidor. No se usa un servicio de secretos externo (verificado 05/12/2026) |
+| Claves de protección de datos en reposo | Guardadas en un volumen del servidor de producción, sin cifrar en reposo; cifrarlas en reposo está pendiente (verificado 05/12/2026) |
 | Registros de auditoría | Parciales (avisos de pago, vinculación de cuenta de cobro); el inventario de registros exigibles se completa en el plan de seguridad |
 | Separación de entornos | Desarrollo, integración continua y producción separados por los procesos de despliegue |
 
@@ -76,42 +77,41 @@ El detalle campo a campo de qué es obligatorio u opcional para el deber de info
 
 ## A.6 Subencargados
 
-> **TODO (abogado): aprobar antes de publicar — esta revisión es un borrador y NO está aprobada legalmente.** Cambio técnico de esta revisión: la fila de Microsoft Azure nombra los sitios públicos `arggonstores.com` y `api.arggonstores.com`; se agrega Cloudflare Email Routing como subencargado y la tabla de transferencias internacionales del §A.7.
+> **TODO (abogado): aprobar antes de publicar — esta revisión es un borrador y NO está aprobada legalmente.** Cambio técnico de esta revisión: el alojamiento pasa a un servidor de Hostinger en Campinas (Brasil), el texto dice el estado real de las claves en reposo, los respaldos, los registros y el correo, y el §A.7 pasa a describir la transferencia a Brasil.
 
 El Comercio autoriza los siguientes subencargados actuales:
 
 | Subencargado | Función | Ubicación / nota |
 |---|---|---|
 | **Mercado Pago** (MercadoLibre) | Procesamiento de pagos de compradores hacia la cuenta del Comercio; vinculación por tienda; avisos de pago | Argentina / infraestructura de Mercado Pago. ArggonStores no almacena número de tarjeta ni código de seguridad. |
-| **Microsoft Azure** | Alojamiento (aplicación, base de datos y contenedores). Sitios públicos: **https://arggonstores.com** (tienda / POS, Azure Static Web Apps) y **https://api.arggonstores.com** (API pública, Azure Container Apps); el hostname interno de Container Apps (`*.brazilsouth.azurecontainerapps.io`) es solo un detalle técnico. Regiones de producción: **Brazil South** (Brasil) para la aplicación/contenedores y **Chile Central** (Chile) para la base de datos PostgreSQL (ADR-0013) | Ni Brasil ni Chile figuran en la lista argentina de países con nivel adecuado. Transferencia internacional (art. 12): cláusulas de la Res. AAIP 198/2023 y/o de la Disp. 60-E/2016 Anexo II, junto al acuerdo de tratamiento de datos de Microsoft aplicable al alojamiento. La aceptación de este Anexo por El Comercio no reemplaza esas cláusulas. |
+| **Hostinger** (Hostinger International Ltd., Chipre) | Alojamiento del borde, la web, la API y la base de datos PostgreSQL 16, todos en contenedores. Sitios públicos: **https://arggonstores.com** (tienda / POS) y **https://api.arggonstores.com** (API pública). Un servidor Linux alquilado a Hostinger, en su centro de datos de **Campinas (Brasil)** (ADR-0019). El alojamiento cambió de proveedor el 4/12/2026 | Brasil no figura en la lista argentina de países con nivel adecuado. Transferencia internacional (art. 12): la del §A.7, junto al acuerdo de tratamiento de datos de Hostinger aplicable al alojamiento. La aceptación de este Anexo por El Comercio no reemplaza las cláusulas que el §A.7 declara pendientes. |
 | **Cloudflare** (Email Routing) | Recepción y reenvío del correo de los alias públicos `hola@arggonstores.com` y `security@arggonstores.com` (no se usa para correo de compradores) | Estados Unidos / infraestructura de Cloudflare. Transferencia internacional (art. 12): cláusulas de la Res. AAIP 198/2023 y/o de la Disp. 60-E/2016 Anexo II, junto con los términos de tratamiento de datos de Cloudflare aplicables al servicio. La aceptación de este Anexo por El Comercio no reemplaza esas cláusulas. |
 
 Si en el futuro ArggonStores incorpora un proveedor de correo transaccional u otro subencargado materialmente nuevo, lo agregará a esta lista con el aviso previo de este apartado.
 
-Hoy no hay envío de correo transaccional habilitado. Cuando se habilite (ACS/Microsoft) se incorporará como subencargado con el aviso previo de este apartado.
+Hoy no hay envío de correo transaccional habilitado y el proveedor no fue elegido. Cuando se habilite, el proveedor de correo se incorporará como subencargado con el aviso previo de este apartado.
 
-ArggonStores avisará al Comercio **por correo electrónico** a la dirección registrada —y, mientras el canal de envío transaccional no esté habilitado, mediante **aviso destacado en la aplicación**—, con una antelación de **al menos quince (15) días corridos**, antes de incorporar un subencargado materialmente nuevo, con derecho a oponerse por motivos fundados en protección de datos. Si El Comercio se opone de forma fundada y no hay alternativa razonable, podrá darse de baja sin recargo conforme a los Términos.
+ArggonStores avisará al Comercio **por correo electrónico** a la dirección registrada —y, mientras el canal de envío transaccional no esté habilitado, mediante **aviso destacado en la aplicación**—, con una antelación de **al menos quince (15) días corridos**, antes de incorporar un subencargado materialmente nuevo, con derecho a oponerse por motivos fundados en protección de datos. Si El Comercio se opone de forma fundada y no hay alternativa razonable, podrá darse de baja sin recargo conforme a los Términos. El cambio de alojamiento del 4/12/2026 no llevó ese aviso previo: al producirse, este Anexo era un borrador sin aceptaciones registradas y el canal de correo transaccional no estaba habilitado.
 
 ---
 
 ## A.7 Transferencias internacionales
 
-7.1. El alojamiento en Azure (Brazil South para la aplicación/contenedores; Chile Central para la base de datos PostgreSQL desde ADR-0013) implica transferencia internacional de los datos del encargo.
+7.1. El alojamiento en un servidor de Hostinger en Campinas (Brasil; ADR-0019) implica transferencia internacional de los datos del encargo. La entidad contratada, Hostinger International Ltd., tiene su domicilio en Chipre; el tratamiento se hace en ese centro de datos.
 
-7.2. Mecanismos previstos (provisionales, sujetos a revisión profesional antes de la publicación): (a) cláusulas contractuales tipo de la **Disp. DNPDP 60-E/2016 Anexo II** (prestación de servicios) y/o cláusulas modelo de la **Res. AAIP 198/2023** (que no derogan la Disp. 60-E/2016); (b) acuerdo de tratamiento de datos de Microsoft aplicable al alojamiento; (c) términos de tratamiento de datos de Cloudflare aplicables a Email Routing (EE.UU.). La aceptación de este Anexo por El Comercio no basta por sí sola: el art. 12 de la Ley 25.326 admite transferencia a países no adecuados solo por las excepciones tasadas, no por la aceptación del anexo.
+7.2. Mecanismos previstos (provisionales, sujetos a revisión profesional antes de la publicación): (a) cláusulas contractuales tipo de la **Disp. DNPDP 60-E/2016 Anexo II** (prestación de servicios) y/o cláusulas modelo de la **Res. AAIP 198/2023** (que no derogan la Disp. 60-E/2016) o de la **Res. AAIP 188/2026** (cláusulas del Convenio 108 del Consejo de Europa); (b) acuerdo de tratamiento de datos de Hostinger aplicable al alojamiento; (c) términos de tratamiento de datos de Cloudflare aplicables a Email Routing (EE.UU.). La aceptación de este Anexo por El Comercio no basta por sí sola: el art. 12 de la Ley 25.326 admite transferencia a países no adecuados solo por las excepciones tasadas, no por la aceptación del anexo.
 
-7.2 bis. La adopción/firma de las cláusulas modelo con cada importador y, si correspondiera, su presentación ante la AAIP (Disp. 60-E/2016 art. 2) es un paso pendiente de revisión profesional.
+7.2 bis. La adopción/firma de las cláusulas modelo con cada importador y, si correspondiera, su presentación ante la AAIP (Disp. 60-E/2016 art. 2) es un paso pendiente de revisión profesional. Al 05/12/2026 el acuerdo de tratamiento de datos de Hostinger incorpora las cláusulas contractuales tipo de la Unión Europea (Decisión 2021/914) y no incluye las cláusulas modelo argentinas.
 
 7.2 ter. Destinos y mecanismo previsto:
 
 | País destino | Proveedor / servicio | Mecanismo previsto |
 |---|---|---|
-| **Brasil** | Microsoft Azure — aplicación y contenedores | Disp. DNPDP 60-E/2016 Anexo II y/o Res. AAIP 198/2023 + acuerdo de tratamiento de Microsoft |
-| **Chile** | Microsoft Azure — base de datos PostgreSQL | ídem |
+| **Brasil** | Hostinger — borde, web, aplicación, base de datos PostgreSQL, respaldos y registros | Disp. DNPDP 60-E/2016 Anexo II y/o Res. AAIP 198/2023 o 188/2026 + acuerdo de tratamiento de datos de Hostinger |
 | **Estados Unidos** | Cloudflare Email Routing (`hola@`/`security@`) | Res. AAIP 198/2023 y/o Disp. 60-E/2016 Anexo II + términos de Cloudflare |
-| *(futuro)* Estados Unidos | ACS / correo transaccional Microsoft | a definir antes de habilitarlo |
+| *(futuro)* a definir | Proveedor de correo transaccional, cuando se habilite | a definir antes de habilitarlo |
 
-7.3. El respaldo geográficamente redundante de la base de datos en producción **no está habilitado**. La aplicación/contenedores permanecen en **Brazil South**; la base de datos PostgreSQL está en **Chile Central** (ADR-0013). Si en el futuro se habilita un respaldo geográfico, deberá listarse aquí antes de activarlo y avisarse a El Comercio como cambio de subencargado o de transferencia.
+7.3. No hay respaldo automático fuera del servidor. Los respaldos de la base de datos y de las claves se cifran con `age` y se conservan **treinta (30) días en el mismo servidor**; no se envían a otro almacenamiento. ArggonStores guarda además una **copia cifrada fuera del servidor, en Argentina, en un equipo bajo su control**. Los registros (logs) de los contenedores permanecen en el servidor, con tamaño acotado, y no se envían a ningún servicio externo. Si en el futuro se habilita un respaldo en otra ubicación o un servicio externo de registros, deberá listarse aquí antes de activarlo y avisarse a El Comercio como cambio de subencargado o de transferencia.
 
 ---
 

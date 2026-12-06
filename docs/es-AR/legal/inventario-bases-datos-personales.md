@@ -2,11 +2,11 @@
 
 > **Borrador — no vigente en producción.** Inventario técnico para la inscripción AAIP (#741) y el deber de información (art. 6). Sujeto a revisión de abogado. No sustituye la declaración jurada ante la AAIP.
 >
-> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 13/11/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 05/12/2026 (America/Buenos_Aires).
 >
 > Fuente: modelo EF Core `PosDbContext` + entidades en `src/api/ArggonStores.Domain/Entities/` y snapshot `PosDbContextModelSnapshot.cs` en `dev` @ este PR. Alojamientos: ver §Ubicación.
 
-**Esto no constituye asesoramiento legal.** El n.º de inscripción AAIP y el titular del CUIT siguen **TODO (#741 / #739)**.
+**Esto no constituye asesoramiento legal.** El titular del CUIT es Gonzalo Matias Argañaraz, persona humana, responsable monotributista (CUIT 20-37956533-7). El n.º de inscripción AAIP sigue **TODO (#741)**.
 
 ---
 
@@ -14,13 +14,14 @@
 
 | Recurso | Evidencia en repo | Región / nota |
 |---|---|---|
-| PostgreSQL Flexible Server (única BD de aplicación) | `PosDbContext`; [`docs/runbooks/postgres-chile-migration.md`](../../runbooks/postgres-chile-migration.md); `infra/postgres-chile/main.bicep` | **Chile Central** (`ArggonStoresProd`, ADR-0013). Chile **no** está en la lista argentina de países con nivel adecuado → transferencia internacional (art. 12), misma mecánica que antes (la aplicación/contenedores siguen en Brazil South). |
-| Azure Container Apps (API) + Azure Static Web Apps (Web / POS) | Sitios públicos: **https://api.arggonstores.com** (API pública, Azure Container Apps) y **https://arggonstores.com** (tienda / POS, Azure Static Web Apps). Detalle técnico: el hostname interno de la API es `*.brazilsouth.azurecontainerapps.io`. | Brazil South (API / contenedores) |
-| Backup geo-redundante Postgres | Política #940 / `prod-deploy-strategy.md` | **Deshabilitado** («geo-redundant backup off»). No hay geo-restore a South Central US. |
+| PostgreSQL 16 (única BD de aplicación) | `PosDbContext`; `compose/production/docker-compose.yml`; [`docs/runbooks/deploy-stack.md`](../../runbooks/deploy-stack.md) | **Campinas (Brasil)**, en un contenedor del servidor de producción de Hostinger (ADR-0019). Brasil **no** está en la lista argentina de países con nivel adecuado → transferencia internacional (art. 12). |
+| Servidor Linux de Hostinger: borde (Caddy), web y API en contenedores | Sitios públicos: **https://api.arggonstores.com** (API pública) y **https://arggonstores.com** (tienda / POS). Stack de producción: `compose/production/` | Campinas (Brasil). El alojamiento cambió de proveedor el 4/12/2026. |
+| Respaldo de la base de datos y de las claves de Data Protection | `compose/production/backup/`; [`docs/runbooks/deploy-stack.md`](../../runbooks/deploy-stack.md) | Cifrados con `age`, **30 días en el mismo servidor**; sin envío automático a otro almacenamiento. ArggonStores guarda además una copia cifrada en Argentina, en un equipo bajo su control. |
 | Mercado Pago | OAuth / Checkout / preapproval; sin PAN/CVV en infra propia | Infraestructura de Mercado Pago (subencargado / destinatario) |
-| Logs de ACS Email → Log Analytics (#1005, **aún no desplegado**; solo si `enableDiagnostics=true`) | `infra/email/acs-email.bicep`; `docs/runbooks/acs-email-setup.md` | Contiene **direcciones de email de destinatarios** + estado de entrega (`ACSEmailSendMailOperational`, `ACSEmailStatusUpdateOperational`). Región = la del workspace existente (**debe confirmarse que sea Brazil South, u otra región aprobada y documentada, antes de habilitar**). Retención: la del workspace, objetivo **30 días** (**TODO:** confirmar antes de habilitar). Acceso: solo administradores de plataforma (Log Analytics Reader en el workspace / RG); sin acceso de la app ni del Comercio. ACS (Microsoft) pasa a ser subencargado (DPA §A.6). |
+| Registros (logs) de los contenedores | `scripts/deploy/provision-host.sh` (rotación y tamaño acotados) | Permanecen en el servidor; no se envían a un servicio externo. Correo transaccional: **sin envío habilitado**; el proveedor no fue elegido (#98) y se inventaría aquí antes de habilitarlo. |
+| Microsoft Entra ID | `docs/runbooks/platformadmin-entra.md`; esquema de autenticación `PlatformAdmin` de la API | Inicio de sesión de los administradores de la plataforma. Trata los datos de esas cuentas (nombre, correo y grupo); no contiene datos del Comercio ni aloja la Plataforma. |
 
-**TODO (infra):** confirmar si logs de Application Insights / Log Analytics u otros sinks de Azure retienen PII fuera de Brazil South.
+**Resuelto (4/12/2026):** ya no hay servicios externos de registros ni de telemetría; los registros quedan en el servidor. **TODO (infra):** revisar qué datos personales pueden contener esos registros y los respaldos del servidor.
 
 ---
 
@@ -53,8 +54,8 @@
 | `StoreSubscriptionEvents` | Eventos ligados a `StoreId` / suscripción | Comercio | **Responsable** | Auditoría de suscripción | Contrato / deber de traza | **TODO:** retención de eventos no fijada en código | |
 | `SubscriptionCancellationRequests` | `Note?` (texto libre Manager ≤500), `RequestedByUserId?`, `TramiteId`, `StoreId` | Manager del comercio | **Responsable** | Acuse Disp. 954/2025 art. 5 / log de baja-arrepentimiento (#745) | Contrato / deber legal (hipótesis) | **Excluida del purge operativo de 90 días** (#745 B2 / Legal); destrucción solo por ruta auditada de retención larga junto con la constancia | Nunca loguear `Note`; nunca copiar `Note` al `ContentBody` de la constancia; UI admin futura debe HTML-encode al mostrar |
 | `SubscriptionConstancias` | `TramiteId`, `StoreId`, `ContentBody` (solo salida de plantilla), `Kind`, canal/estado, `DecidedAt`, `EffectiveAt`, `RetainUntil`, `LegalHold` | Manager del comercio (vía baja) — el contacto del consumidor es `RequestedByUserId` del pedido de baja ligado | **Responsable** | Constancia fehaciente Ley 24.240 art. 10 ter (#745 B2) | Deber legal (hipótesis) | **RetainUntil** = ART(`CreatedAt`)+5 años; solo puede moverse más tarde a GREATEST con FYE fiscal +10 años; **LegalHold** bloquea destrucción; **excluida del purge operativo de 90 días** | Hechos de entrega → #1180 SubscriptionConstanciaDeliveries (#1005 + counsel); `ContentBody` solo plantilla controlada — nunca el `Note` del Manager; no inventar prosa legal en logs; contacto enmascarado al cablear entrega |
-| `SubscriptionConstanciaDeliveries` | `ConstanciaId`, `StoreId`, `Channel`, `Outcome`, `MessageType`, `OccurredAt`, `EmailSendRecordId` opcional | Resultados de entrega append-only (acuse / constancia); sin email en claro | Billing / ACS | Retención alineada a la constancia; solo SELECT/INSERT |
-| `EmailSendRecords` | `StoreId`, `IdempotencyKey`, `MessageType`, `MaskedTo`, `Status`, `ProviderMessageId`, `ErrorCode` | Solo destinatario enmascarado — nunca cuerpo ni email en claro | Ledger de envíos ACS (#1005b) | Operacional; app role sin DELETE/TRUNCATE |
+| `SubscriptionConstanciaDeliveries` | `ConstanciaId`, `StoreId`, `Channel`, `Outcome`, `MessageType`, `OccurredAt`, `EmailSendRecordId` opcional | Manager del comercio (el mismo titular que la constancia ligada) | **Responsable** | Resultados de entrega del acuse y de la constancia (append-only), por correo o por la vista «Mi suscripción» | Deber legal (hipótesis), el de la constancia (Ley 24.240 art. 10 ter) | Alineada a la constancia ligada; solo SELECT/INSERT para el rol de aplicación | Sin email en claro; cuando el canal es correo, referencia a `EmailSendRecords` |
+| `EmailSendRecords` | `StoreId`, `IdempotencyKey`, `MessageType`, `MaskedTo`, `Status`, `ProviderMessageId`, `ErrorCode` | Destinatario del correo, sólo como dirección enmascarada | **Responsable** | Registro de envíos de correo transaccional (idempotencia y estado de entrega) | Contrato / deber de traza (hipótesis) | Operacional; sin DELETE ni TRUNCATE para el rol de aplicación; **TODO:** plazo de conservación no fijado en código | Nunca cuerpo ni email en claro; el envío de correo no está habilitado (#98) |
 | `SubscriptionCharges` | `AmountArs`, `ProviderPaymentId?`, `StoreId` | Comercio | **Responsable** | Cobros de cuota | Contrato / fiscal | Archivo fiscal 10 años (política) | |
 | `SubscriptionInvoiceHooks` | `AuthorizedPaymentId`, montos, `StoreId` | Comercio | **Responsable** | Enganche a Factura C plataforma | Obligación fiscal (hipótesis) | Archivo fiscal 10 años | Emisión ARCA plataforma aún en curso (#739+) |
 | `PlatformSubscriptionInvoices` / `PlatformSubscriptionCreditNotes` | `DocNro` (CUIT/DNI receptor), `ReceiverName?`, `ReceiverIvaCondition?`, XML fiscal (`Arca*Xml`, `LastConsultResponseXml`), CAE | Comercio (receptor de Factura C / NC plataforma) | **Responsable** | Factura C / NC plataforma (**ARCA** destinatario) | Ley 25.326 art. 5 inc. 2 b) (obligación legal) + fiscal (Ley 11.683 / RG ARCA) | FYE+10a (CCyC 328, Ley 11.683 art. 56, Dec. 1397/79 art. 48) | Tenant-scoped; XML sanitizado antes de guardar (quitar Token/Sign WSAA; `DtdProcessing.Prohibit`); nunca exponer XML en APIs de tenant |
@@ -94,7 +95,7 @@ Catálogo **recomendado** (no sustituto del art. 9). Estado honesto en el [Anexo
 4. No hay proveedor de email transaccional verificado (#1005) — avisos ARCO/borrado dependen de él.
 5. `WebhookEvents.RawPayload` puede retener PII sin política de purga.
 6. Export/delete de comprador marketplace incompleto (#742).
-7. N.º AAIP y titular CUIT: **TODO (#741 / #739)**.
+7. N.º AAIP: **TODO (#741)**. Titular del CUIT: definido (#739: Gonzalo Matias Argañaraz, persona humana, responsable monotributista, CUIT `20-37956533-7`, domicilio Manuel Mujica Lainez 1293, piso 1, La Calera (CP 5151), Córdoba).
 
 ---
 
