@@ -133,10 +133,16 @@ public class CustomerAccountServicePrivacyTests
     {
         var customer = CustomerWithAddresses();
         var order = OrderFor(Guid.NewGuid());
+        var withdrawal = new OrderWithdrawalRequest(
+            Guid.NewGuid(), order.StoreId, order.Id, "Shopper Test", "shopper@example.com",
+            "ABCD2345", DateTime.UtcNow, TimeSpan.FromHours(48), "Cambie de opinion");
+
         _customers.Setup(c => c.GetWithAddressesAsync(customer.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(customer);
         _orders.Setup(o => o.GetByCustomerForAnonymizationAsync(customer.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync([order]);
+        _withdrawals.Setup(w => w.GetByCustomerForAnonymizationAsync(customer.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([withdrawal]);
         _hasher.Setup(h => h.Verify("Secret123", "hashed-password")).Returns(true);
         _unitOfWork.Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
             .Returns((Func<CancellationToken, Task<bool>> op, CancellationToken ct) => op(ct));
@@ -159,9 +165,13 @@ public class CustomerAccountServicePrivacyTests
         Assert.StartsWith("deleted-", order.CustomerEmail);
         Assert.Null(order.OrderToken);
         Assert.Null(order.ShippingAddressLine1);
+        Assert.Equal("Cliente eliminado", withdrawal.BuyerName);
+        Assert.StartsWith("deleted-", withdrawal.BuyerEmail);
+        Assert.Null(withdrawal.Reason);
+        Assert.Equal("ABCD2345", withdrawal.ClaimCode);
         _customers.Verify(c => c.RemoveAddressesAsync(customer.Id, It.IsAny<CancellationToken>()), Times.Once);
         _carts.Verify(c => c.AnonymizeCustomerCartsAsync(customer.Id, It.IsAny<CancellationToken>()), Times.Once);
-        _refreshTokens.Verify(r => r.RevokeAllForCustomerAsync(customer.Id, It.IsAny<CancellationToken>()), Times.Once);
+        _refreshTokens.Verify(r => r.ForgetCustomerSessionsAsync(customer.Id, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

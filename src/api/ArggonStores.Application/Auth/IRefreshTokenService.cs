@@ -22,4 +22,5 @@ public interface IRefreshTokenService
 
     Task<IReadOnlyList<RefreshToken>> GetSessionsForCustomerAsync(Guid customerId, CancellationToken cancellationToken = default);
 
+    Task ForgetCustomerSessionsAsync(Guid customerId, CancellationToken cancellationToken = default);
 }

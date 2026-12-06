@@ -134,6 +134,13 @@ public class RefreshTokenService : IRefreshTokenService
         return await _refreshTokenRepository.GetByCustomerAsync(customerId, cancellationToken);
     }
 
+    public async Task ForgetCustomerSessionsAsync(Guid customerId, CancellationToken cancellationToken = default)
+    {
+        await _refreshTokenRepository.RevokeAllForCustomerAsync(customerId, cancellationToken);
+        await _refreshTokenRepository.ForgetDeviceFingerprintsForCustomerAsync(customerId, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
     private async Task<IssuedRefreshToken> IssueAsync(Action<RefreshToken> configureSubject, string? deviceFingerprint, CancellationToken cancellationToken)
     {
         var rawToken = GenerateRawToken();

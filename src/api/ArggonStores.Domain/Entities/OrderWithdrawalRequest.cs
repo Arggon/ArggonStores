@@ -124,4 +124,12 @@ public class OrderWithdrawalRequest : ITenantScoped
         if (!IsOpen)
             throw new DomainValidationException("The withdrawal request is no longer open.");
     }
+
+    public void AnonymizeBuyer(DateTime now)
+    {
+        BuyerName = "Cliente eliminado";
+        BuyerEmail = $"deleted-{Id:N}@deleted.arggonstores.invalid";
+        Reason = null;
+        UpdatedAt = now;
+    }
 }

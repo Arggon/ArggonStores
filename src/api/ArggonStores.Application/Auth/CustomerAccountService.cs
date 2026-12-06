@@ -711,9 +711,11 @@ public class CustomerAccountService : ICustomerAccountService
             return Error.Validation("Customer.Confirmation", "Escribí el email de la cuenta para confirmar la eliminación.");
 
         List<EcommerceOrder> orders;
+        List<OrderWithdrawalRequest> withdrawalRequests;
         using (_tenantContext.RunAsPlatform("customer-account-delete"))
         {
             orders = await _orderRepository.GetByCustomerForAnonymizationAsync(customerId, cancellationToken);
+            withdrawalRequests = await _withdrawalRepository.GetByCustomerForAnonymizationAsync(customerId, cancellationToken);
         }
 
         if (orders.Any(o => o.Status is EcommerceOrderStatus.PendingPayment or EcommerceOrderStatus.Paid))
@@ -729,6 +731,11 @@ public class CustomerAccountService : ICustomerAccountService
                 order.AnonymizeCustomerData();
             }
 
+            foreach (var withdrawal in withdrawalRequests)
+            {
+                withdrawal.AnonymizeBuyer(DateTime.UtcNow);
+            }
+
             await _customerRepository.RemoveAddressesAsync(customerId, ct);
 
             using (_tenantContext.RunAsPlatform("customer-account-delete"))
@@ -740,7 +747,7 @@ public class CustomerAccountService : ICustomerAccountService
             return true;
         }, cancellationToken);
 
-        await _refreshTokenService.RevokeAllForCustomerAsync(customerId, cancellationToken);
+        await _refreshTokenService.ForgetCustomerSessionsAsync(customerId, cancellationToken);
 
         _logger.LogInformation("Customer account deleted and anonymized (CustomerId {CustomerId}).", customerId);
         return Result.Success;
