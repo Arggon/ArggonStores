@@ -48,7 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The AppHost runs local development on the plain Aspire PostgreSQL resource with the same data volume, pgAdmin and database names.
 - The API and `db-scripts` authenticate to PostgreSQL with passwords only (`Aspire.Npgsql.EntityFrameworkCore.PostgreSQL` and `EnrichNpgsqlDbContext`), keeping the retry strategy, `PosDbContext` health check and Npgsql telemetry without Microsoft Entra ID database authentication.
 - Data Protection persists keys solely via `DataProtection:FileSystemPath` (keeping the startup guard outside Development and Testing), and outbound transactional email supports `Off`, `Smtp` (plus `Log` in Development and Testing).
-
+- Shopper data export and deletion cover the whole personal data set: the JSON export (schema v2) adds order payment transactions, saved carts, withdrawal requests and sessions, and deletion also anonymizes the buyer data of withdrawal requests and forgets the device fingerprints of the customer's refresh tokens.
 ### Removed
 
 - Azure Communication Services email transport (`AcsEmailSender`, `AzureAcsEmailTransport`, `IAcsEmailTransport`, `Email:Provider=Acs`, `Azure.Communication.Email`, `infra/email/`, `scripts/ci/bicep-build-email.sh`, and runbooks `acs-email-setup.md` and `acs-email-deploy-pack.md`).

@@ -19,4 +19,8 @@ public interface IRefreshTokenService
     Task RevokeAllForCustomerAsync(Guid customerId, CancellationToken cancellationToken = default);
 
     Task RevokeAllForCustomerExceptFamilyAsync(Guid customerId, string rawKeepToken, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<RefreshToken>> GetSessionsForCustomerAsync(Guid customerId, CancellationToken cancellationToken = default);
+
+    Task ForgetCustomerSessionsAsync(Guid customerId, CancellationToken cancellationToken = default);
 }

@@ -31,6 +31,7 @@ public class CustomerAccountService : ICustomerAccountService
     private readonly ICustomerRepository _customerRepository;
     private readonly IOrderRepository _orderRepository;
     private readonly ICartRepository _cartRepository;
+    private readonly IWithdrawalRequestRepository _withdrawalRepository;
     private readonly IStoreRepository _storeRepository;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenGenerator _tokenGenerator;
@@ -45,6 +46,7 @@ public class CustomerAccountService : ICustomerAccountService
         IOrderRepository orderRepository,
         IStoreRepository storeRepository,
         ICartRepository cartRepository,
+        IWithdrawalRequestRepository withdrawalRepository,
         IPasswordHasher passwordHasher,
         ITokenGenerator tokenGenerator,
         IRefreshTokenService refreshTokenService,
@@ -57,6 +59,7 @@ public class CustomerAccountService : ICustomerAccountService
         _orderRepository = orderRepository;
         _storeRepository = storeRepository;
         _cartRepository = cartRepository;
+        _withdrawalRepository = withdrawalRepository;
         _passwordHasher = passwordHasher;
         _tokenGenerator = tokenGenerator;
         _refreshTokenService = refreshTokenService;
@@ -565,13 +568,23 @@ public class CustomerAccountService : ICustomerAccountService
             return Error.NotFound("Customer.NotFound", "Customer not found.");
 
         List<EcommerceOrder> orders;
+        List<EcommerceCart> carts;
+        List<OrderWithdrawalRequest> withdrawalRequests;
         using (_tenantContext.RunAsPlatform("customer-data-export"))
         {
             orders = await _orderRepository.GetByCustomerForExportAsync(customerId, cancellationToken);
+            carts = await _cartRepository.GetByCustomerForExportAsync(customerId, cancellationToken);
+            withdrawalRequests = await _withdrawalRepository.GetByCustomerForExportAsync(customerId, cancellationToken);
         }
 
+        var sessions = await _refreshTokenService.GetSessionsForCustomerAsync(customerId, cancellationToken);
+
+        var storeIds = orders.Select(o => o.StoreId)
+            .Concat(carts.Select(c => c.StoreId))
+            .Concat(withdrawalRequests.Select(w => w.StoreId))
+            .Distinct();
         var storesById = new Dictionary<Guid, Store>();
-        foreach (var storeId in orders.Select(o => o.StoreId).Distinct())
+        foreach (var storeId in storeIds)
         {
             var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
             if (store is not null)
@@ -630,7 +643,55 @@ public class CustomerAccountService : ICustomerAccountService
                     Quantity = i.Quantity,
                     UnitPrice = i.UnitPrice,
                     LineTotal = i.LineTotal
+                }).ToList(),
+                Payments = o.PaymentTransactions
+                    .OrderBy(t => t.CreatedAt)
+                    .Select(t => new CustomerDataExportPaymentDto
+                    {
+                        Provider = t.Provider,
+                        ProviderPaymentId = t.ProviderPaymentId,
+                        Status = t.Status.ToString(),
+                        Amount = t.Amount,
+                        RefundedAmount = t.RefundedAmount,
+                        CreatedAt = t.CreatedAt,
+                        CompletedAt = t.CompletedAt
+                    }).ToList()
+            }).ToList(),
+            Carts = carts.Select(c => new CustomerDataExportCartDto
+            {
+                StoreId = c.StoreId,
+                StoreName = storesById.TryGetValue(c.StoreId, out var cartStore) ? cartStore.Name : string.Empty,
+                CreatedAt = c.CreatedAt,
+                UpdatedAt = c.UpdatedAt,
+                Items = c.Items.Select(i => new CustomerDataExportCartItemDto
+                {
+                    ProductName = i.ProductName,
+                    Quantity = i.Quantity,
+                    UnitPrice = i.UnitPrice,
+                    LineTotal = i.LineTotal
                 }).ToList()
+            }).ToList(),
+            WithdrawalRequests = withdrawalRequests.Select(w => new CustomerDataExportWithdrawalRequestDto
+            {
+                OrderId = w.OrderId,
+                StoreName = storesById.TryGetValue(w.StoreId, out var withdrawalStore) ? withdrawalStore.Name : string.Empty,
+                Status = w.Status.ToString(),
+                BuyerName = w.BuyerName,
+                BuyerEmail = w.BuyerEmail,
+                ClaimCode = w.ClaimCode,
+                Reason = w.Reason,
+                RejectionReason = w.RejectionReason,
+                RequestedAt = w.RequestedAt,
+                MerchantResponseDeadlineAt = w.MerchantResponseDeadlineAt,
+                ResolvedAt = w.ResolvedAt,
+                RefundedAmount = w.RefundedAmount
+            }).ToList(),
+            Sessions = sessions.Select(s => new CustomerDataExportSessionDto
+            {
+                DeviceFingerprint = s.DeviceFingerprint,
+                CreatedAt = s.CreatedAt,
+                ExpiresAt = s.ExpiresAt,
+                RevokedAt = s.RevokedAt
             }).ToList()
         };
     }
@@ -650,9 +711,11 @@ public class CustomerAccountService : ICustomerAccountService
             return Error.Validation("Customer.Confirmation", "Escribí el email de la cuenta para confirmar la eliminación.");
 
         List<EcommerceOrder> orders;
+        List<OrderWithdrawalRequest> withdrawalRequests;
         using (_tenantContext.RunAsPlatform("customer-account-delete"))
         {
             orders = await _orderRepository.GetByCustomerForAnonymizationAsync(customerId, cancellationToken);
+            withdrawalRequests = await _withdrawalRepository.GetByCustomerForAnonymizationAsync(customerId, cancellationToken);
         }
 
         if (orders.Any(o => o.Status is EcommerceOrderStatus.PendingPayment or EcommerceOrderStatus.Paid))
@@ -668,6 +731,11 @@ public class CustomerAccountService : ICustomerAccountService
                 order.AnonymizeCustomerData();
             }
 
+            foreach (var withdrawal in withdrawalRequests)
+            {
+                withdrawal.AnonymizeBuyer(DateTime.UtcNow);
+            }
+
             await _customerRepository.RemoveAddressesAsync(customerId, ct);
 
             using (_tenantContext.RunAsPlatform("customer-account-delete"))
@@ -679,7 +747,7 @@ public class CustomerAccountService : ICustomerAccountService
             return true;
         }, cancellationToken);
 
-        await _refreshTokenService.RevokeAllForCustomerAsync(customerId, cancellationToken);
+        await _refreshTokenService.ForgetCustomerSessionsAsync(customerId, cancellationToken);
 
         _logger.LogInformation("Customer account deleted and anonymized (CustomerId {CustomerId}).", customerId);
         return Result.Success;

@@ -57,6 +57,16 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
                 .SetProperty(c => c.UpdatedAt, now), cancellationToken);
     }
 
+    public async Task<List<EcommerceCart>> GetByCustomerForExportAsync(Guid customerId, CancellationToken cancellationToken = default)
+    {
+        return await _context.EcommerceCarts
+            .AsNoTracking()
+            .Include(c => c.Items)
+            .Where(c => c.CustomerId == customerId)
+            .OrderByDescending(c => c.UpdatedAt)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<bool> TryUpdateWithVersionAsync(
         Guid cartId,
         uint expectedVersion,

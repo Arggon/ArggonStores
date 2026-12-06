@@ -204,7 +204,8 @@
         <section class="rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-card" data-testid="account-data-rights">
             <h2 class="font-headline text-lg font-bold text-on-surface">Mis datos</h2>
             <p class="mt-2 text-sm text-on-surface-variant">
-                Podés descargar una copia de tus datos personales (cuenta, direcciones y pedidos) en formato JSON.
+                Podés descargar una copia de tus datos personales en formato JSON: tu cuenta, tus direcciones,
+                tus pedidos con sus pagos, tus carritos guardados, tus solicitudes de arrepentimiento y tus sesiones.
             </p>
             @if (!string.IsNullOrEmpty(exportError))
             {
@@ -219,8 +220,10 @@
         <section class="rounded-2xl border border-error/40 bg-error/5 p-6 shadow-card" data-testid="account-delete">
             <h2 class="font-headline text-lg font-bold text-on-surface">Eliminar mi cuenta</h2>
             <p class="mt-2 text-sm text-on-surface-variant">
-                Se eliminan tu cuenta, tus direcciones y los datos de contacto de tus pedidos. Los registros de compra se
-                conservan de forma anonimizada por obligaciones legales y fiscales. No podés tener pedidos en curso.
+                Se eliminan tu cuenta, tus direcciones y los datos de contacto de tus pedidos y solicitudes de
+                arrepentimiento. También se cierran todas tus sesiones y se borra la huella de tus dispositivos.
+                Los registros de compra se conservan de forma anonimizada por obligaciones legales y fiscales.
+                No podés tener pedidos en curso.
             </p>
             <div class="mt-3 flex flex-col gap-2">
                 <label class="flex flex-col gap-1 text-sm text-on-surface">

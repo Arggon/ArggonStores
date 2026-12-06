@@ -17,6 +17,7 @@ public class CustomerAccountServicePrivacyTests
     private readonly Mock<IOrderRepository> _orders = new();
     private readonly Mock<IStoreRepository> _stores = new();
     private readonly Mock<ICartRepository> _carts = new();
+    private readonly Mock<IWithdrawalRequestRepository> _withdrawals = new();
     private readonly Mock<IPasswordHasher> _hasher = new();
     private readonly Mock<IRefreshTokenService> _refreshTokens = new();
     private readonly Mock<IUnitOfWork> _unitOfWork = new();
@@ -26,6 +27,7 @@ public class CustomerAccountServicePrivacyTests
         _orders.Object,
         _stores.Object,
         _carts.Object,
+        _withdrawals.Object,
         _hasher.Object,
         Mock.Of<ITokenGenerator>(),
         _refreshTokens.Object,
@@ -74,8 +76,20 @@ public class CustomerAccountServicePrivacyTests
 
         _customers.Setup(c => c.GetWithAddressesAsync(customer.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(customer);
+        var payment = new PaymentTransaction(
+            Guid.NewGuid(), storeId, order.Id, "mercadopago", 11.3m, PaymentStatus.Paid,
+            DateTime.UtcNow, completedAt: DateTime.UtcNow);
+        payment.RecordProviderPayment("123456789", PaymentStatus.Paid, "approved", DateTime.UtcNow);
+        order.PaymentTransactions.Add(payment);
+
         _orders.Setup(o => o.GetByCustomerForExportAsync(customer.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync([order]);
+        _carts.Setup(c => c.GetByCustomerForExportAsync(customer.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        _withdrawals.Setup(w => w.GetByCustomerForExportAsync(customer.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        _refreshTokens.Setup(r => r.GetSessionsForCustomerAsync(customer.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
         _stores.Setup(s => s.GetByIdAsync(storeId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Store?)null);
 
@@ -95,6 +109,14 @@ public class CustomerAccountServicePrivacyTests
         Assert.Equal("Manzanas", item.ProductName);
         Assert.Equal(4m, item.Quantity);
         Assert.Equal(11.3m, item.LineTotal);
+        var exportedPayment = Assert.Single(exportedOrder.Payments);
+        Assert.Equal("mercadopago", exportedPayment.Provider);
+        Assert.Equal("123456789", exportedPayment.ProviderPaymentId);
+        Assert.Equal("Paid", exportedPayment.Status);
+        Assert.Equal(11.3m, exportedPayment.Amount);
+        Assert.Empty(export.Carts);
+        Assert.Empty(export.WithdrawalRequests);
+        Assert.Empty(export.Sessions);
     }
 
     [Fact]
@@ -111,11 +133,16 @@ public class CustomerAccountServicePrivacyTests
     {
         var customer = CustomerWithAddresses();
         var order = OrderFor(Guid.NewGuid());
+        var withdrawal = new OrderWithdrawalRequest(
+            Guid.NewGuid(), order.StoreId, order.Id, "Shopper Test", "shopper@example.com",
+            "ABCD2345", DateTime.UtcNow, TimeSpan.FromHours(48), "Cambie de opinion");
 
         _customers.Setup(c => c.GetWithAddressesAsync(customer.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(customer);
         _orders.Setup(o => o.GetByCustomerForAnonymizationAsync(customer.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync([order]);
+        _withdrawals.Setup(w => w.GetByCustomerForAnonymizationAsync(customer.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([withdrawal]);
         _hasher.Setup(h => h.Verify("Secret123", "hashed-password")).Returns(true);
         _unitOfWork.Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
             .Returns((Func<CancellationToken, Task<bool>> op, CancellationToken ct) => op(ct));
@@ -138,9 +165,13 @@ public class CustomerAccountServicePrivacyTests
         Assert.StartsWith("deleted-", order.CustomerEmail);
         Assert.Null(order.OrderToken);
         Assert.Null(order.ShippingAddressLine1);
+        Assert.Equal("Cliente eliminado", withdrawal.BuyerName);
+        Assert.StartsWith("deleted-", withdrawal.BuyerEmail);
+        Assert.Null(withdrawal.Reason);
+        Assert.Equal("ABCD2345", withdrawal.ClaimCode);
         _customers.Verify(c => c.RemoveAddressesAsync(customer.Id, It.IsAny<CancellationToken>()), Times.Once);
         _carts.Verify(c => c.AnonymizeCustomerCartsAsync(customer.Id, It.IsAny<CancellationToken>()), Times.Once);
-        _refreshTokens.Verify(r => r.RevokeAllForCustomerAsync(customer.Id, It.IsAny<CancellationToken>()), Times.Once);
+        _refreshTokens.Verify(r => r.ForgetCustomerSessionsAsync(customer.Id, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
