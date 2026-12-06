@@ -197,11 +197,11 @@ docker inspect "$PROJECT-seed" > /dev/null 2>&1 && ko "the seeding container is 
 
 step "the key ring is protected with the certificate at rest"
 ring_script='f=$(ls -1t /keys/key-*.xml 2>/dev/null | head -n 1); [ -n "$f" ] || exit 3; if grep -q masterKey "$f"; then echo plaintext; else grep -q encryptedSecret "$f" && echo encrypted; fi'
-ring="$(ssh_stack "docker run --rm --network none -v '$PROJECT_dataprotection_keys:/keys:ro' --entrypoint sh '$BACKUP' -c '$ring_script'")"
+ring="$(ssh_stack "docker run --rm --network none -v '${PROJECT}_dataprotection_keys:/keys:ro' --entrypoint sh '$BACKUP' -c '$ring_script'")"
 rc=$?
 if [ "$rc" = 0 ] && [ "$ring" = encrypted ]; then ok "the newest key of the ring is encrypted with the certificate"; else ko "the key ring is not protected (rc=$rc): $ring"; fi
 keys_script='ls -1 /keys/key-*.xml | wc -l'
-keys_files="$(ssh_stack "docker run --rm --network none -v '$PROJECT_dataprotection_keys:/keys:ro' --entrypoint sh '$BACKUP' -c '$keys_script'")"
+keys_files="$(ssh_stack "docker run --rm --network none -v '${PROJECT}_dataprotection_keys:/keys:ro' --entrypoint sh '$BACKUP' -c '$keys_script'")"
 case "$keys_files" in *[!0-9\ ]*) ko "the ring could not be listed: $keys_files" ;; 0) ko "the ring has no key file on the shared volume" ;; *) ok "the ring has $keys_files key file(s) on the shared volume" ;; esac
 
 step "a staged colour is never a rollback target"
