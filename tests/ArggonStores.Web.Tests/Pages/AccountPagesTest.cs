@@ -86,6 +86,10 @@ public class AccountPagesTest : BunitContext
             Assert.NotNull(cut.Find("[data-testid='delete-password']"));
             Assert.NotNull(cut.Find("[data-testid='delete-confirmation']"));
             Assert.NotNull(cut.Find("[data-testid='delete-account']"));
+            Assert.Contains("arrepentimiento", cut.Find("[data-testid='account-data-rights']").TextContent, StringComparison.Ordinal);
+            Assert.Contains("sesiones", cut.Find("[data-testid='account-data-rights']").TextContent, StringComparison.Ordinal);
+            Assert.Contains("arrepentimiento", cut.Find("[data-testid='account-delete']").TextContent, StringComparison.Ordinal);
+            Assert.Contains("huella de tus dispositivos", cut.Find("[data-testid='account-delete']").TextContent, StringComparison.Ordinal);
         });
     }
 
