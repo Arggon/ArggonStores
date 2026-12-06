@@ -2,7 +2,7 @@
 
 > **Borrador — no vigente en producción.** Este documento es un texto marco informativo y está **sujeto a revisión de un abogado matriculado**. No publica ni vincula hasta que Legal lo revise y se apruebe para publicación.
 >
-> Versión de borrador: `2026-11-14-draft-4`. Última actualización del borrador: 14/11/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-12-05-draft-5`. Última actualización del borrador: 05/12/2026 (America/Buenos_Aires).
 >
 > El Anexo A (encargado de tratamiento) se publica en `/dpa`.
 
@@ -13,8 +13,8 @@
 ## Partes
 
 1. **ArggonStores** (la "Plataforma"): el prestador del servicio SaaS / marketplace, identificado como el titular del CUIT de la plataforma.
-   - **Razón social / nombre:** *Se completará antes de la publicación.*
-   - **CUIT:** *Se completará antes de la publicación.*
+   - **Titular del CUIT:** persona humana, responsable monotributista. **Nombre y apellido:** *Se completará antes de la publicación.*
+   - **CUIT:** **20-37956533-7**.
    - **Domicilio legal:** *Se completará antes de la publicación.*
    - **Firmante / representante legal:** *Se completará antes de la publicación.*
    - **N.º de inscripción AAIP (Registro Nacional de Bases de Datos):** *Se completará antes de la publicación.*

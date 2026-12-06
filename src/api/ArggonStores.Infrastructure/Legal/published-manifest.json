@@ -161,7 +161,8 @@
     "sha": "e0bb7a2bfc555e1fec19cedd877273a390e1877cbd8b84de78eb2b02cd05e36a",
     "file": "es-AR_terms_2026-11-14-draft-4.md",
     "id": "8afa2c92-6a74-49e2-8476-2aa0585459dc",
-    "bytes": 7996
+    "bytes": 7996,
+    "superseded": true
   },
   {
     "name": "Terms",
@@ -171,7 +172,8 @@
     "sha": "6519770498c29aa0e98a9e9bb3c52355b5fae67ad8fc3cb06cbea02662d04e48",
     "file": "en_terms_2026-11-14-draft-4.md",
     "id": "5512f490-2986-4a45-b867-11fc04b9265a",
-    "bytes": 7134
+    "bytes": 7134,
+    "superseded": true
   },
   {
     "name": "Dpa",
@@ -214,5 +216,25 @@
     "file": "en_dpa_2026-12-05-draft-6.md",
     "id": "666ceae8-782d-42c9-a1f1-c92278907a16",
     "bytes": 16461
+  },
+  {
+    "name": "Terms",
+    "dtype": 1,
+    "locale": "es-AR",
+    "version": "2026-12-05-draft-5",
+    "sha": "3e2bfcbac7ba0e1374a2fd1915e2cc650fd17403ae6ed282f142e072f6eaddb3",
+    "file": "es-AR_terms_2026-12-05-draft-5.md",
+    "id": "d71080c4-27e7-4495-8f12-dda563e050bc",
+    "bytes": 8033
+  },
+  {
+    "name": "Terms",
+    "dtype": 1,
+    "locale": "en",
+    "version": "2026-12-05-draft-5",
+    "sha": "659bfd347362a94fa60b22a15cd1bd8d2e1ac8696e5b9625373fa5b343cdaea3",
+    "file": "en_terms_2026-12-05-draft-5.md",
+    "id": "f8db34ab-3a18-48a3-a4aa-d25dce7b58d0",
+    "bytes": 7223
   }
 ]

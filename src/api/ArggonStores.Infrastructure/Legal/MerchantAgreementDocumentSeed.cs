@@ -331,4 +331,40 @@ internal static class MerchantAgreementDocumentSeed
                 values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtcDraft3]);
         }
     }
+
+    private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] TermsDraft5 =
+    [
+        (new Guid("d71080c4-27e7-4495-8f12-dda563e050bc"), 1, "es-AR", "2026-12-05-draft-5", "3e2bfcbac7ba0e1374a2fd1915e2cc650fd17403ae6ed282f142e072f6eaddb3", "es-AR_terms_2026-12-05-draft-5.md"),
+        (new Guid("f8db34ab-3a18-48a3-a4aa-d25dce7b58d0"), 1, "en", "2026-12-05-draft-5", "659bfd347362a94fa60b22a15cd1bd8d2e1ac8696e5b9625373fa5b343cdaea3", "en_terms_2026-12-05-draft-5.md"),
+    ];
+
+    private static readonly DateTime PublishedAtUtcTermsDraft5 = new(2026, 12, 5, 12, 0, 0, DateTimeKind.Utc);
+
+    public static void InsertTermsDraft5(MigrationBuilder migrationBuilder)
+    {
+        var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
+        foreach (var row in TermsDraft5)
+        {
+            var resourceName = asm.GetManifestResourceNames()
+                .Single(n => n.EndsWith(row.File, StringComparison.Ordinal));
+            using var stream = asm.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {row.File}");
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var actual = MerchantAgreementDocument.ComputeSha256Hex(bytes);
+            if (!string.Equals(actual, row.Sha256, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
+            }
+
+            var body = Encoding.UTF8.GetString(bytes);
+
+            migrationBuilder.InsertData(
+                table: "MerchantAgreementDocuments",
+                columns: ["Id", "DocumentType", "Version", "Locale", "Sha256", "BodyText", "PublishedAtUtc"],
+                values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtcTermsDraft5]);
+        }
+    }
 }
