@@ -33,3 +33,5 @@ scripts/db/*.sha256 text eol=lf
 
 src/api/ArggonStores.Infrastructure/Legal/Published/** text eol=lf
 docs/*/legal/** text eol=lf
+THIRD-PARTY-NOTICES.md text eol=lf
+NOTICE text eol=lf

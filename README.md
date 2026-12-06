@@ -113,3 +113,6 @@ dotnet user-secrets --project src/api/ArggonStores.Api set "PosSettings:MercadoP
 - **Licencia Open Source:** [GNU AGPL-3.0](LICENSE)
 - **Licencia Comercial / Marca Blanca / Distribuidores:** [`COMMERCIAL-LICENSE.md`](COMMERCIAL-LICENSE.md)
 - **Política de Marca:** [`TRADEMARKS.md`](TRADEMARKS.md)
+- **Copyright:** © 2026 Gonzalo Matias Argañaraz. All rights reserved. — [`NOTICE`](NOTICE)
+
+**Componentes de terceros:** las imágenes publicadas incluyen paquetes y recursos de terceros, listados por licencia en [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md). La generación de PDF usa [QuestPDF](https://www.questpdf.com/), que **no es open source**: se distribuye bajo su propia [QuestPDF Community License](https://www.questpdf.com/license/) (source-available), gratuita para personas, proyectos open source con licencia aprobada por la OSI y organizaciones con ingresos brutos anuales menores a USD 1.000.000. Las organizaciones que no califiquen para esa licencia comunitaria necesitan su propia licencia de QuestPDF antes del uso en producción; obtener la Licencia Comercial de ArggonStores no cubre QuestPDF.
