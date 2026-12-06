@@ -6,7 +6,17 @@ Package names are listed without version numbers on purpose: Dependabot version 
 
 ArggonStores itself is licensed under GNU AGPL-3.0 or, alternatively, under the ArggonStores Commercial License; see `LICENSE`, `COMMERCIAL-LICENSE.md` and `NOTICE`.
 
-Build-time and design-time dependencies that are not shipped in the images are excluded from this list.
+Excluded from this list because nothing they carry is published into the images:
+
+- **Microsoft.AspNetCore.Components.Analyzers** — build-time only package (analyzers, tasks or dev middleware)
+- **Microsoft.AspNetCore.Components.WebAssembly.DevServer** — build-time only package (analyzers, tasks or dev middleware)
+- **Microsoft.DotNet.HotReload.WebAssembly.Browser** — browser hot-reload shim with runtime output that is never copied into the published wwwroot/_framework of the web image (verified against a publish of the project)
+- **Microsoft.EntityFrameworkCore.Analyzers** — build-time only package (analyzers, tasks or dev middleware)
+- **Microsoft.EntityFrameworkCore.Design** — development dependency (design-time only, not shipped)
+- **Microsoft.EntityFrameworkCore.Tools** — development dependency (design-time only, not shipped)
+- **Microsoft.Extensions.ApiDescription.Server** — development dependency (design-time only, not shipped)
+- **Microsoft.NET.ILLink.Tasks** — build-time only package (analyzers, tasks or dev middleware)
+- **Swashbuckle.AspNetCore** — build-time only package (analyzers, tasks or dev middleware)
 
 ## MIT
 
@@ -38,6 +48,7 @@ Packages under this license:
 - **BCrypt.Net-Next** — 2006-2021 Chris McKee, Ryan D. Emerl, Damien Miller
 - **ErrorOr** — license resolved from the repository: https://github.com/error-or/error-or (LICENSE) (the nuspec declares no license node; the repository LICENSE file is MIT)
 - **mercadopago-sdk** — license resolved from the repository: https://github.com/mercadopago/dx-dotnet/blob/master/LICENSE (the nuspec only carries a licenseUrl; the repository LICENSE file is MIT)
+- **Microsoft.AspNetCore.App.Internal.Assets** — © Microsoft Corporation. All rights reserved. (ships blazor.webassembly.js into wwwroot/_framework of the web image)
 - **Microsoft.AspNetCore.Authentication.JwtBearer** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.AspNetCore.Authorization** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.AspNetCore.Components** — © Microsoft Corporation. All rights reserved.
@@ -58,7 +69,6 @@ Packages under this license:
 - **Microsoft.AspNetCore.SignalR.Protocols.Json** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.AspNetCore.WebUtilities** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Bcl.Cryptography** — © Microsoft Corporation. All rights reserved.
-- **Microsoft.DotNet.HotReload.WebAssembly.Browser** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.EntityFrameworkCore** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.EntityFrameworkCore.Abstractions** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.EntityFrameworkCore.Relational** — © Microsoft Corporation. All rights reserved.
@@ -108,6 +118,7 @@ Packages under this license:
 - **Microsoft.JSInterop** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.JSInterop.WebAssembly** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Net.Http.Headers** — © Microsoft Corporation. All rights reserved.
+- **Microsoft.NET.Sdk.WebAssembly.Pack** — © Microsoft Corporation. All rights reserved. (provides the build targets and the Wasm web.config template the web image publishes as its web.config)
 - **Microsoft.OpenApi** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Win32.SystemEvents** — © Microsoft Corporation. All rights reserved.
 - **Newtonsoft.Json** — Copyright © James Newton-King 2008
@@ -374,6 +385,24 @@ Packages under this license:
 - **Npgsql.DependencyInjection** — Copyright 2025 © The Npgsql Development Team
 - **Npgsql.EntityFrameworkCore.PostgreSQL** — Copyright 2025 © The Npgsql Development Team
 - **Npgsql.OpenTelemetry** — Copyright 2025 © The Npgsql Development Team
+
+## Base images and bundled programs
+
+The published images are built on top of, and ship together with, the following components; each keeps its own license. The build stages of the Dockerfiles are declared in the generator but nothing from them ships.
+
+| Component | License | Ships in | Source |
+| --- | --- | --- | --- |
+| BusyBox (busybox:musl image) | GPL-2.0-only | the api image (/usr/bin/busybox, the healthcheck binary) | https://www.busybox.net/license.html |
+| .NET and ASP.NET Core runtime (aspnet:10.0-noble-chiseled-extra) | MIT | the api and db-scripts images | https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt and https://github.com/dotnet/runtime/blob/main/LICENSE.txt |
+| nginx (nginx:1.31-alpine) | BSD-2-Clause | the web image | https://nginx.org/LICENSE and https://github.com/nginx/nginx/blob/master/LICENSE |
+| PostgreSQL (postgres:16-bookworm) | PostgreSQL License | the backup image | https://www.postgresql.org/about/licence/ |
+| age | BSD-3-Clause | the backup image (installed with apt-get) | https://github.com/FiloSottile/age/blob/main/LICENSE |
+| rclone | MIT | the backup image (installed with apt-get) | https://github.com/rclone/rclone/blob/master/COPYING |
+| Blazor WebAssembly runtime (dotnet.js and the boot files in wwwroot/_framework) | MIT | the web image | https://github.com/dotnet/runtime/blob/main/LICENSE.txt |
+
+BusyBox is a separate, unmodified program inside the api image (mere aggregation): its GPL-2.0-only license covers BusyBox itself and does not extend to ArggonStores.
+
+The base images also contain a Linux distribution userland (Ubuntu, Debian or Alpine); those distributions ship their own package sets under their own licenses, as documented by each distribution.
 
 ## QuestPDF
 

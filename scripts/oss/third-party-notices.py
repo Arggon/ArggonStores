@@ -17,6 +17,15 @@ License resolution order per package:
      own section instead of a canonical license text.
   3. No license node, or only ``<licenseUrl>``: the package must appear in
      ``REPOSITORY_EXCEPTIONS`` with the license and the verified source.
+
+A package without a ``lib`` folder only enters the list when it is declared in
+``SHIPPED_CONTENT_PACKAGES`` with the content that the published images carry
+(verified by publishing the web image); every other excluded dependency is
+enumerated by name and reason in the generated file. The ``FROM`` lines of the
+published Dockerfiles and the programs installed with ``apt-get`` are checked
+against the ``BASE_IMAGES`` and ``BUNDLED_PROGRAMS`` tables, so an undeclared
+base image or program makes the generator fail until its license is verified
+and recorded.
 Anything else makes the script fail with a clear message. Expressions that are
 copyleft or otherwise incompatible with AGPL-3.0 also make the script fail
 unless they are listed as an exception, which keeps the distribution of the
@@ -86,6 +95,18 @@ CUSTOM_FILE_LICENSES = {
     }
 }
 
+VERIFIED_ABSENT_PACKAGES = {
+    "microsoft.dotnet.hotreload.webassembly.browser": (
+        "browser hot-reload shim with runtime output that is never copied into the published "
+        "wwwroot/_framework of the web image (verified against a publish of the project)"
+    ),
+}
+
+SHIPPED_CONTENT_PACKAGES = {
+    "microsoft.aspnetcore.app.internal.assets": "ships blazor.webassembly.js into wwwroot/_framework of the web image",
+    "microsoft.net.sdk.webassembly.pack": "provides the build targets and the Wasm web.config template the web image publishes as its web.config",
+}
+
 FRONTEND_ASSETS = [
     (
         "Tailwind CSS (v4, via @tailwindcss/cli)",
@@ -108,6 +129,70 @@ FRONTEND_ASSETS = [
         "src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-material-symbols.txt",
     ),
 ]
+
+BASE_IMAGES = {
+    "mcr.microsoft.com/dotnet/sdk": {
+        "component": ".NET SDK",
+        "license": "MIT",
+        "source": "https://github.com/dotnet/sdk/blob/main/LICENSE.txt",
+        "ships": False,
+        "role": "build stage of the api, web and db-scripts images; nothing of it ships",
+    },
+    "node": {
+        "component": "Node.js (node:25-alpine image)",
+        "license": "MIT",
+        "source": "https://github.com/nodejs/node/blob/main/LICENSE",
+        "ships": False,
+        "role": "build stage that compiles the Tailwind CSS of the web image; nothing of it ships",
+    },
+    "mcr.microsoft.com/dotnet/aspnet": {
+        "component": ".NET and ASP.NET Core runtime (aspnet:10.0-noble-chiseled-extra)",
+        "license": "MIT",
+        "source": "https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt and https://github.com/dotnet/runtime/blob/main/LICENSE.txt",
+        "ships": True,
+        "ships_in": "the api and db-scripts images",
+        "role": "base image of the api and db-scripts runtime stages",
+    },
+    "nginx": {
+        "component": "nginx (nginx:1.31-alpine)",
+        "license": "BSD-2-Clause",
+        "source": "https://nginx.org/LICENSE and https://github.com/nginx/nginx/blob/master/LICENSE",
+        "ships": True,
+        "ships_in": "the web image",
+        "role": "base image of the web runtime stage",
+    },
+    "busybox": {
+        "component": "BusyBox (busybox:musl image)",
+        "license": "GPL-2.0-only",
+        "source": "https://www.busybox.net/license.html",
+        "ships": True,
+        "ships_in": "the api image (/usr/bin/busybox, the healthcheck binary)",
+        "role": "provides the healthcheck binary copied into the api image",
+    },
+    "postgres": {
+        "component": "PostgreSQL (postgres:16-bookworm)",
+        "license": "PostgreSQL License",
+        "source": "https://www.postgresql.org/about/licence/",
+        "ships": True,
+        "ships_in": "the backup image",
+        "role": "base image of the backup tooling",
+    },
+}
+
+BUNDLED_PROGRAMS = {
+    "age": {
+        "component": "age",
+        "license": "BSD-3-Clause",
+        "source": "https://github.com/FiloSottile/age/blob/main/LICENSE",
+        "ships_in": "the backup image (installed with apt-get)",
+    },
+    "rclone": {
+        "component": "rclone",
+        "license": "MIT",
+        "source": "https://github.com/rclone/rclone/blob/master/COPYING",
+        "ships_in": "the backup image (installed with apt-get)",
+    },
+}
 
 QUESTPDF_SECTION = """## QuestPDF
 
@@ -543,10 +628,7 @@ def version_sort_key(version):
 
 
 def published_projects():
-    workflow = RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8")
-    dockerfiles = re.findall(r"^\s*dockerfile:\s*(\S+)\s*$", workflow, re.MULTILINE)
-    if not dockerfiles:
-        raise NoticeError(f"no dockerfile entries found in {RELEASE_WORKFLOW_PATH}")
+    dockerfiles = published_dockerfiles()
     projects = []
     for dockerfile in dockerfiles:
         path = ROOT / dockerfile
@@ -602,6 +684,7 @@ def match_entry(entries, package_id):
 def collect_packages(entries, roots):
     packages = {}
     excluded = {}
+    shipped_notes = {}
     pending = list(roots)
     visited = set()
     while pending:
@@ -619,14 +702,26 @@ def collect_packages(entries, roots):
         if info["missing"]:
             raise NoticeError(f"nuspec for {package_id} {version} not found in the NuGet cache ({NUGET_CACHE})")
         if info["development"]:
-            excluded[lowered] = "development dependency (design-time only, not shipped)"
+            excluded[lowered] = (package_id, "development dependency (design-time only, not shipped)")
+            continue
+        verified_absent = VERIFIED_ABSENT_PACKAGES.get(lowered)
+        if verified_absent is not None:
+            excluded[lowered] = (package_id, verified_absent)
             continue
         pending.extend(resolve_dependencies(entries, entry))
         if not package_has_runtime_lib(package_id, version):
-            excluded[lowered] = "build-time only package (no runtime lib output)"
+            shipped = SHIPPED_CONTENT_PACKAGES.get(lowered)
+            if shipped is None:
+                excluded[lowered] = (
+                    package_id,
+                    "build-time only package (analyzers, tasks or dev middleware)",
+                )
+                continue
+            packages[lowered] = (package_id, version, info)
+            shipped_notes[lowered] = shipped
             continue
         packages[lowered] = (package_id, version, info)
-    return packages, excluded
+    return packages, excluded, shipped_notes
 
 
 def resolve_dependencies(entries, entry):
@@ -643,7 +738,7 @@ def resolve_license(package_id, version, info):
     lowered = package_id.lower()
     if info["expression"]:
         expression = info["expression"]
-        if expression in REPOSITORY_EXCEPTIONS:
+        if lowered in REPOSITORY_EXCEPTIONS:
             exception = REPOSITORY_EXCEPTIONS[lowered]
             return exception["license"], exception
         if expression not in LICENSE_TEXTS:
@@ -697,19 +792,87 @@ def resolve_license(package_id, version, info):
 def build_inventory():
     packages = {}
     excluded = {}
+    shipped_notes = {}
     for project_dir in published_projects():
         entries, direct = load_dependency_graph(project_dir)
-        project_packages, project_excluded = collect_packages(entries, direct)
+        project_packages, project_excluded, project_shipped = collect_packages(entries, direct)
         for lowered, value in project_packages.items():
             occurrences = packages.setdefault(lowered, [])
             if any(existing[0].lower() == value[0].lower() and existing[1] == value[1] for existing in occurrences):
                 continue
             occurrences.append(value)
         excluded.update(project_excluded)
-    return packages, excluded
+        shipped_notes.update(project_shipped)
+    return packages, excluded, shipped_notes
 
 
-def render(packages, excluded):
+def published_dockerfiles():
+    workflow = RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8")
+    dockerfiles = re.findall(r"^\s*dockerfile:\s*(\S+)\s*$", workflow, re.MULTILINE)
+    if not dockerfiles:
+        raise NoticeError(f"no dockerfile entries found in {RELEASE_WORKFLOW_PATH}")
+    return dockerfiles
+
+
+def parse_from_images(dockerfiles):
+    images = []
+    for name in dockerfiles:
+        dockerfile = ROOT / name
+        for line in dockerfile.read_text(encoding="utf-8").splitlines():
+            if not line.startswith("FROM"):
+                continue
+            tokens = [token for token in line.split()[1:] if not token.startswith("--")]
+            if not tokens:
+                raise NoticeError(f"unparsable FROM line in {name}: {line}")
+            images.append((name, tokens[0]))
+    return images
+
+
+def parse_apt_programs(dockerfiles):
+    programs = []
+    for name in dockerfiles:
+        dockerfile = ROOT / name
+        for line in dockerfile.read_text(encoding="utf-8").splitlines():
+            match = re.search(r"apt-get(?:\s+\S+)*\s+install\s+(.+)$", line)
+            if match is None:
+                continue
+            for token in match.group(1).split():
+                if token in ("&&", "\\"):
+                    break
+                if token.startswith("-"):
+                    continue
+                programs.append((name, token.split("=", 1)[0]))
+    return programs
+
+
+def verify_base_components():
+    base_keys = set()
+    program_keys = set()
+    dockerfiles = published_dockerfiles()
+    for name, image in parse_from_images(dockerfiles):
+        repository = image.split("@", 1)[0]
+        if ":" in repository:
+            head, tail = repository.rsplit(":", 1)
+            if "/" not in tail:
+                repository = head
+        repository = repository.lower()
+        if repository not in BASE_IMAGES:
+            raise NoticeError(
+                f"base image {image} used by {name} is not declared in the BASE_IMAGES table of "
+                "scripts/oss/third-party-notices.py; verify its license and add it"
+            )
+        base_keys.add(repository)
+    for name, program in parse_apt_programs(dockerfiles):
+        if program not in BUNDLED_PROGRAMS:
+            raise NoticeError(
+                f"program {program} installed by {name} is not declared in the BUNDLED_PROGRAMS "
+                "table of scripts/oss/third-party-notices.py; verify its license and add it"
+            )
+        program_keys.add(program)
+    return base_keys, program_keys
+
+
+def render(packages, excluded, shipped_notes, base_keys, program_keys):
     license_packages = {name: [] for name in LICENSE_ORDER}
     questpdf_entries = []
     exception_entries = []
@@ -755,7 +918,11 @@ def render(packages, excluded):
     )
     lines.append("")
     if excluded:
-        lines.append("Build-time and design-time dependencies that are not shipped in the images are excluded from this list.")
+        lines.append("Excluded from this list because nothing they carry is published into the images:")
+        lines.append("")
+        for lowered in sorted(excluded):
+            package_id, reason = excluded[lowered]
+            lines.append(f"- **{package_id}** — {reason}")
         lines.append("")
     for license_name in LICENSE_ORDER:
         entries = sorted(license_packages[license_name], key=lambda item: item[0].lower())
@@ -768,16 +935,62 @@ def render(packages, excluded):
         lines.append("Packages under this license:")
         lines.append("")
         for package_id, info, extra in entries:
+            shipped = shipped_notes.get(package_id.lower())
             copyright_line = info["copyright"]
             if extra is not None:
                 lines.append(
                     f"- **{package_id}** — license resolved from the repository: {extra['source']} "
                     f"({extra['reason']})"
                 )
+            elif shipped and copyright_line:
+                lines.append(f"- **{package_id}** — {copyright_line} ({shipped})")
             elif copyright_line:
                 lines.append(f"- **{package_id}** — {copyright_line}")
+            elif shipped:
+                lines.append(f"- **{package_id}** ({shipped})")
             else:
                 lines.append(f"- **{package_id}**")
+        lines.append("")
+    base_lines = []
+    for repository in sorted(base_keys):
+        entry = BASE_IMAGES[repository]
+        if not entry["ships"]:
+            continue
+        base_lines.append(
+            f"| {entry['component']} | {entry['license']} | {entry['ships_in']} | {entry['source']} |"
+        )
+    for program in sorted(program_keys):
+        entry = BUNDLED_PROGRAMS[program]
+        base_lines.append(
+            f"| {entry['component']} | {entry['license']} | {entry['ships_in']} | {entry['source']} |"
+        )
+    if "nginx" in base_keys:
+        base_lines.append(
+            "| Blazor WebAssembly runtime (dotnet.js and the boot files in wwwroot/_framework) | MIT | the web image | https://github.com/dotnet/runtime/blob/main/LICENSE.txt |"
+        )
+    if base_lines:
+        lines.append("## Base images and bundled programs")
+        lines.append("")
+        lines.append(
+            "The published images are built on top of, and ship together with, the following "
+            "components; each keeps its own license. The build stages of the Dockerfiles are "
+            "declared in the generator but nothing from them ships."
+        )
+        lines.append("")
+        lines.append("| Component | License | Ships in | Source |")
+        lines.append("| --- | --- | --- | --- |")
+        lines.extend(base_lines)
+        lines.append("")
+        lines.append(
+            "BusyBox is a separate, unmodified program inside the api image (mere aggregation): "
+            "its GPL-2.0-only license covers BusyBox itself and does not extend to ArggonStores."
+        )
+        lines.append("")
+        lines.append(
+            "The base images also contain a Linux distribution userland (Ubuntu, Debian or "
+            "Alpine); those distributions ship their own package sets under their own licenses, "
+            "as documented by each distribution."
+        )
         lines.append("")
     if questpdf_entries:
         lines.append(QUESTPDF_SECTION.rstrip())
@@ -822,8 +1035,9 @@ def main(argv=None):
             print(f"unknown argument: {arg}", file=sys.stderr)
             return 2
     try:
-        packages, excluded = build_inventory()
-        content = render(packages, excluded)
+        packages, excluded, shipped_notes = build_inventory()
+        base_keys, program_keys = verify_base_components()
+        content = render(packages, excluded, shipped_notes, base_keys, program_keys)
     except NoticeError as error:
         print(f"third-party-notices: {error}", file=sys.stderr)
         return 1
