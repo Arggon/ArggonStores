@@ -14,7 +14,7 @@
 
 El responsable del tratamiento de las **bases propias** de la plataforma (cuentas de comprador del marketplace, cuentas de personal de tienda, datos de la tienda y de la suscripción SaaS) es el **titular del CUIT de ArggonStores**.
 
-- Titular del CUIT: persona humana, responsable monotributista. CUIT: **20-37956533-7**. Nombre y apellido y domicilio: *TODO (#739/#741) — se completarán antes de la publicación.*
+- Titular del CUIT: persona humana, responsable monotributista. CUIT: **20-37956533-7**. Nombre y apellido: **Gonzalo Matias Argañaraz**. Domicilio: **Manuel Mujica Lainez 1293, piso 1, La Calera (CP 5151), Córdoba**.
 - N.º de inscripción en el Registro Nacional de Bases de Datos (AAIP): *TODO (#741) — la inscripción es tarea administrativa del titular del CUIT vía TAD; no inventar número.*
 - Canal para ejercer derechos: `/contact` (se publicará una dirección de correo de privacidad cuando esté disponible).
 
@@ -104,4 +104,4 @@ Más información: https://www.argentina.gob.ar/aaip/datospersonales
 
 ## 8. Vigencia
 
-Este aviso es borrador hasta la revisión de abogado, la inscripción AAIP (#741), la definición del titular del CUIT (#739) y la implementación de los TODOs de producto citados. Español es la versión autoritativa frente a la traducción EN.
+Este aviso es borrador hasta la revisión de abogado, la inscripción AAIP (#741) y la implementación de los TODOs de producto citados. Español es la versión autoritativa frente a la traducción EN.

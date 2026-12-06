@@ -15,9 +15,9 @@ Spanish is authoritative if this translation conflicts with `docs/es-AR/legal/ac
 ## Parties
 
 1. **ArggonStores** (the "Platform"): the SaaS / marketplace provider, identified as the holder of the platform CUIT.
-   - **CUIT holder:** a natural person registered as a sole trader in the simplified tax regime (monotributista). **Full name:** *To be completed before publication.*
+   - **CUIT holder:** a natural person registered as a sole trader in the simplified tax regime (monotributista). **Full name:** **Gonzalo Matias Argañaraz**.
    - **CUIT:** **20-37956533-7**.
-   - **Legal domicile:** *To be completed before publication.*
+   - **Legal domicile:** **Manuel Mujica Lainez 1293, piso 1, La Calera (CP 5151), Córdoba**.
    - **Signatory / legal representative:** *To be completed before publication.*
    - **AAIP National Database Registry no.:** *To be completed before publication.*
    - Support channel: see `/contact` (email, WhatsApp and hours will be published when available; Disp. 954/2025 art. 6).

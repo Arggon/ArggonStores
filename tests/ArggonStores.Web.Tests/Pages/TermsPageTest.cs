@@ -22,6 +22,8 @@ public class TermsPageTest : BunitContext
         Assert.DoesNotContain("Gonzalo", chrome);
         Assert.DoesNotContain("PLACEHOLDER", cut.Markup);
         Assert.Contains("20-37956533-7", cut.Markup);
+        Assert.Contains("Gonzalo Matias Argañaraz", cut.Markup);
+        Assert.Contains("Manuel Mujica Lainez 1293, piso 1, La Calera (CP 5151), Córdoba", cut.Markup);
 
         Assert.Contains("href=\"/acuerdo\"", cut.Markup);
         Assert.Contains("href=\"/dpa\"", cut.Markup);

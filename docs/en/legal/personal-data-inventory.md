@@ -6,7 +6,7 @@
 >
 > Source: EF Core `PosDbContext` + `src/api/ArggonStores.Domain/Entities/` and `PosDbContextModelSnapshot.cs` on `dev` at this PR. Storage: see §Storage.
 
-**This is not legal advice.** Spanish text in `docs/es-AR/legal/inventario-bases-datos-personales.md` is authoritative on conflict. The CUIT holder is a natural person registered as a sole trader in the simplified tax regime (monotributista), CUIT 20-37956533-7. The AAIP registration number remains **TODO (#741)**.
+**This is not legal advice.** Spanish text in `docs/es-AR/legal/inventario-bases-datos-personales.md` is authoritative on conflict. The CUIT holder is Gonzalo Matias Argañaraz, a natural person registered as a sole trader in the simplified tax regime (monotributista), CUIT 20-37956533-7. The AAIP registration number remains **TODO (#741)**.
 
 ---
 
@@ -88,7 +88,7 @@ Recommended catalogue (not a substitute for art. 9). Honest status in [Annex A �
 
 ## Engineering surprises / gaps
 
-Same list as the Spanish inventory: Merchant export shipped (#1002 / #1023; follow-ups #1025 / #1029), click-wrap persistence shipped (#1004 / `MerchantAgreementAcceptances`), 90-day purge job present (#1003; `OperationalPurgeEnabled=false` / dry-run by default; Acceptances excluded), email provider (#1005), webhook payload retention, shopper export/delete (#742), AAIP number + CUIT holder (**TODO #741 / #739**).
+Same list as the Spanish inventory: Merchant export shipped (#1002 / #1023; follow-ups #1025 / #1029), click-wrap persistence shipped (#1004 / `MerchantAgreementAcceptances`), 90-day purge job present (#1003; `OperationalPurgeEnabled=false` / dry-run by default; Acceptances excluded), email provider (#1005), webhook payload retention, shopper export/delete (#742), AAIP number (**TODO #741**); the CUIT holder is defined (#739).
 
 ---
 

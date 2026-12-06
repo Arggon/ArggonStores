@@ -13,9 +13,9 @@
 ## Partes
 
 1. **ArggonStores** (la "Plataforma"): el prestador del servicio SaaS / marketplace, identificado como el titular del CUIT de la plataforma.
-   - **Titular del CUIT:** persona humana, responsable monotributista. **Nombre y apellido:** *Se completará antes de la publicación.*
+   - **Titular del CUIT:** persona humana, responsable monotributista. **Nombre y apellido:** **Gonzalo Matias Argañaraz**.
    - **CUIT:** **20-37956533-7**.
-   - **Domicilio legal:** *Se completará antes de la publicación.*
+   - **Domicilio legal:** **Manuel Mujica Lainez 1293, piso 1, La Calera (CP 5151), Córdoba**.
    - **Firmante / representante legal:** *Se completará antes de la publicación.*
    - **N.º de inscripción AAIP (Registro Nacional de Bases de Datos):** *Se completará antes de la publicación.*
    - Canal de soporte: ver `/contact` (correo, WhatsApp y horario se publicarán cuando estén disponibles; Disp. 954/2025 art. 6).

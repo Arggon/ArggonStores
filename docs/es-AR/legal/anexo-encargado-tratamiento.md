@@ -13,9 +13,9 @@
 ## A.1 Identificación del encargado
 
 - **Encargado:** ArggonStores (titular del CUIT de la plataforma).
-  - Titular del CUIT: persona humana, responsable monotributista. Nombre y apellido: *Se completará antes de la publicación.*
+  - Titular del CUIT: persona humana, responsable monotributista. Nombre y apellido: **Gonzalo Matias Argañaraz**.
   - CUIT: **20-37956533-7**.
-  - Domicilio: *Se completará antes de la publicación.*
+  - Domicilio: **Manuel Mujica Lainez 1293, piso 1, La Calera (CP 5151), Córdoba**.
   - Firmante: *Se completará antes de la publicación.*
   - Inscripción AAIP: *Se completará antes de la publicación.*
 - **Responsable (respecto de los datos del presente Anexo):** El Comercio.

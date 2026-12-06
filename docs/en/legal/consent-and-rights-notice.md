@@ -12,7 +12,7 @@
 
 The controller of ArggonStores' **own** databases (marketplace shopper accounts, store staff accounts, store and SaaS subscription data) is the **holder of the ArggonStores CUIT**.
 
-- CUIT holder: a natural person registered as a sole trader in the simplified tax regime (monotributista). CUIT: **20-37956533-7**. Full name and domicile: *TODO (#739/#741) — to be completed before publication.*
+- CUIT holder: a natural person registered as a sole trader in the simplified tax regime (monotributista). CUIT: **20-37956533-7**. Full name: **Gonzalo Matias Argañaraz**. Domicile: **Manuel Mujica Lainez 1293, piso 1, La Calera (CP 5151), Córdoba**.
 - National Database Registry (AAIP) number: *TODO (#741) — administrative filing by the CUIT holder via TAD; do not invent a number.*
 - Rights channel: `/contact` (a privacy email will be published when available).
 
@@ -98,4 +98,4 @@ More information: https://www.argentina.gob.ar/aaip/datospersonales
 
 ## 8. Status
 
-Draft until lawyer review, AAIP registration (#741), CUIT-holder identity (#739) and the product TODOs above ship.
+Draft until lawyer review, AAIP registration (#741) and the product TODOs above ship.

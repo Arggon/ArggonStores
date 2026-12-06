@@ -6,7 +6,7 @@
 >
 > Fuente: modelo EF Core `PosDbContext` + entidades en `src/api/ArggonStores.Domain/Entities/` y snapshot `PosDbContextModelSnapshot.cs` en `dev` @ este PR. Alojamientos: ver §Ubicación.
 
-**Esto no constituye asesoramiento legal.** El titular del CUIT es una persona humana, responsable monotributista (CUIT 20-37956533-7). El n.º de inscripción AAIP sigue **TODO (#741)**.
+**Esto no constituye asesoramiento legal.** El titular del CUIT es Gonzalo Matias Argañaraz, persona humana, responsable monotributista (CUIT 20-37956533-7). El n.º de inscripción AAIP sigue **TODO (#741)**.
 
 ---
 
@@ -95,7 +95,7 @@ Catálogo **recomendado** (no sustituto del art. 9). Estado honesto en el [Anexo
 4. No hay proveedor de email transaccional verificado (#1005) — avisos ARCO/borrado dependen de él.
 5. `WebhookEvents.RawPayload` puede retener PII sin política de purga.
 6. Export/delete de comprador marketplace incompleto (#742).
-7. N.º AAIP: **TODO (#741)**. Titular del CUIT: definido (persona humana, responsable monotributista, CUIT `20-37956533-7`); faltan nombre y apellido y domicilio (#739).
+7. N.º AAIP: **TODO (#741)**. Titular del CUIT: definido (#739: Gonzalo Matias Argañaraz, persona humana, responsable monotributista, CUIT `20-37956533-7`, domicilio Manuel Mujica Lainez 1293, piso 1, La Calera (CP 5151), Córdoba).
 
 ---
 

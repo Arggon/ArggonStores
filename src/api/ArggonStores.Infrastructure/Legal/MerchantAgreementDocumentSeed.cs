@@ -227,8 +227,8 @@ internal static class MerchantAgreementDocumentSeed
 
     private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] DpaDraft6 =
     [
-        (new Guid("e5b89c87-daef-4b6f-bd0d-137c6581f4f0"), 2, "es-AR", "2026-12-05-draft-6", "c7b9005d87b13ec17b7d6c6fe586f00c1031b8f13b4e70f9363326ec83360377", "es-AR_dpa_2026-12-05-draft-6.md"),
-        (new Guid("666ceae8-782d-42c9-a1f1-c92278907a16"), 2, "en", "2026-12-05-draft-6", "9e54c77dd5bcdb0ee4ce4af8d0d15e16141bab10a00c3a46836b4445d0eb9923", "en_dpa_2026-12-05-draft-6.md"),
+        (new Guid("e5b89c87-daef-4b6f-bd0d-137c6581f4f0"), 2, "es-AR", "2026-12-05-draft-6", "bb382944ef2f3bb782415de3f3fdebae81a8bcbc04dd17da1aad0455203e402a", "es-AR_dpa_2026-12-05-draft-6.md"),
+        (new Guid("666ceae8-782d-42c9-a1f1-c92278907a16"), 2, "en", "2026-12-05-draft-6", "d9ebe33dfa4a3948e347318792b36b0a1700e881b40bf9924bbfd2d74584ab2f", "en_dpa_2026-12-05-draft-6.md"),
     ];
 
     private static readonly DateTime PublishedAtUtcDpaDraft6 = new(2026, 12, 5, 12, 0, 0, DateTimeKind.Utc);
@@ -334,8 +334,8 @@ internal static class MerchantAgreementDocumentSeed
 
     private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] TermsDraft5 =
     [
-        (new Guid("d71080c4-27e7-4495-8f12-dda563e050bc"), 1, "es-AR", "2026-12-05-draft-5", "3e2bfcbac7ba0e1374a2fd1915e2cc650fd17403ae6ed282f142e072f6eaddb3", "es-AR_terms_2026-12-05-draft-5.md"),
-        (new Guid("f8db34ab-3a18-48a3-a4aa-d25dce7b58d0"), 1, "en", "2026-12-05-draft-5", "659bfd347362a94fa60b22a15cd1bd8d2e1ac8696e5b9625373fa5b343cdaea3", "en_terms_2026-12-05-draft-5.md"),
+        (new Guid("d71080c4-27e7-4495-8f12-dda563e050bc"), 1, "es-AR", "2026-12-05-draft-5", "f1a2ed8d56c1577ade881a1753db9652fa92b704f46a4327dc6e3bd72ac4e23b", "es-AR_terms_2026-12-05-draft-5.md"),
+        (new Guid("f8db34ab-3a18-48a3-a4aa-d25dce7b58d0"), 1, "en", "2026-12-05-draft-5", "10eca168720bb782c7691039e6227368db50438ed898abd79b3fb65a1fb1f260", "en_terms_2026-12-05-draft-5.md"),
     ];
 
     private static readonly DateTime PublishedAtUtcTermsDraft5 = new(2026, 12, 5, 12, 0, 0, DateTimeKind.Utc);

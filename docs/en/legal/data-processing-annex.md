@@ -13,9 +13,9 @@
 ## A.1 Processor identification
 
 - **Processor:** ArggonStores (platform CUIT holder).
-  - CUIT holder: a natural person registered as a sole trader in the simplified tax regime (monotributista). Full name: *To be completed before publication.*
+  - CUIT holder: a natural person registered as a sole trader in the simplified tax regime (monotributista). Full name: **Gonzalo Matias Argañaraz**.
   - CUIT: **20-37956533-7**.
-  - Domicile: *To be completed before publication.*
+  - Domicile: **Manuel Mujica Lainez 1293, piso 1, La Calera (CP 5151), Córdoba**.
   - Signatory: *To be completed before publication.*
   - AAIP registration: *To be completed before publication.*
 - **Controller (for data under this Annex):** the Merchant.
