@@ -1047,7 +1047,18 @@ def main(argv=None):
             return 1
         committed = normalize(OUTPUT_PATH.read_text(encoding="utf-8"))
         if committed != content:
+            import difflib
+            diff = list(
+                difflib.unified_diff(
+                    committed.splitlines(),
+                    content.splitlines(),
+                    fromfile="committed " + OUTPUT_NAME,
+                    tofile="generated " + OUTPUT_NAME,
+                    lineterm="",
+                )
+            )
             print(f"third-party-notices: {OUTPUT_NAME} is out of date; run 'python3 scripts/oss/third-party-notices.py' to regenerate", file=sys.stderr)
+            print("\n".join(diff[:40]), file=sys.stderr)
             return 1
         print(f"third-party-notices: {OUTPUT_NAME} is up to date")
         return 0
