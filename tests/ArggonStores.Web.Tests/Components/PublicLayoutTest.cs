@@ -278,6 +278,27 @@ public class PublicLayoutTest : BunitContext
     }
 
     [Fact]
+    public void Footer_LegalColumnLinksSourceAndLicenseNotices()
+    {
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+
+        var cut = Render<PublicLayout>();
+
+        var source = cut.Find("footer a[href=\"https://github.com/Arggon/ArggonStores\"]");
+        Assert.Equal("Código fuente", source.TextContent.Trim());
+        var notices = cut.Find("footer a[href=\"https://github.com/Arggon/ArggonStores/blob/master/NOTICE\"]");
+        Assert.Equal("Licencias", notices.TextContent.Trim());
+        Assert.Contains("text-sm", source.ClassList);
+        Assert.Contains("text-on-dark-muted", source.ClassList);
+        Assert.Contains("hover:text-white/80", source.ClassList);
+        Assert.Contains("transition-colors", source.ClassList);
+        Assert.Contains("text-sm", notices.ClassList);
+        Assert.Contains("text-on-dark-muted", notices.ClassList);
+        Assert.Contains("hover:text-white/80", notices.ClassList);
+        Assert.Contains("transition-colors", notices.ClassList);
+    }
+
+    [Fact]
     public void Footer_HasNoDeadAnchors()
     {
         Services.AddSingleton(FlagMock(enabled: true).Object);
