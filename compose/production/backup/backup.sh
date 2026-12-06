@@ -44,7 +44,10 @@ dump() {
     age --recipient "$BACKUP_AGE_RECIPIENT" --output "/backups/db-$stamp.age" "$work/db.dump"
     rm -f "$work/db.dump"
     if [ -d /keys ] && [ -n "$(ls -A /keys 2>/dev/null)" ]; then
-        tar -C /keys -cf - . | age --recipient "$BACKUP_AGE_RECIPIENT" --output "/backups/keys-$stamp.age"
+        {
+            tar -C /keys -cf - .
+            if [ -f /certs/certificate.pfx ]; then tar -C /certs -cf - certificate.pfx; fi
+        } | age --recipient "$BACKUP_AGE_RECIPIENT" --output "/backups/keys-$stamp.age"
     fi
     echo "backup: wrote /backups/db-$stamp.age ($(du -h "/backups/db-$stamp.age" | cut -f1))"
 }
