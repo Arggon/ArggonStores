@@ -58,6 +58,7 @@ Packages under this license:
 - **Microsoft.AspNetCore.SignalR.Protocols.Json** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.AspNetCore.WebUtilities** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Bcl.Cryptography** — © Microsoft Corporation. All rights reserved.
+- **Microsoft.DotNet.HotReload.WebAssembly.Browser** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.EntityFrameworkCore** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.EntityFrameworkCore.Abstractions** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.EntityFrameworkCore.Relational** — © Microsoft Corporation. All rights reserved.
