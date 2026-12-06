@@ -91,7 +91,29 @@ cat > "$T/bin/openssl" <<'SH'
 #!/usr/bin/env bash
 n=$(( $(cat "$T/rand" 2>/dev/null || echo 0) + 1 ))
 echo "$n" > "$T/rand"
-printf '%s%x\n' "$(printf 'f%.0s' $(seq 1 44))" "$n"
+case "$1" in
+  req)
+    key=""; cert=""
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        -keyout) key="$2"; shift 2 ;;
+        -out) cert="$2"; shift 2 ;;
+        *) shift ;;
+      esac
+    done
+    printf 'fake-key-%s\n' "$n" > "$key"
+    printf 'fake-cert-%s\n' "$n" > "$cert" ;;
+  pkcs12)
+    out=""
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        -out) out="$2"; shift 2 ;;
+        *) shift ;;
+      esac
+    done
+    printf 'fake-pfx-%s\n' "$n" > "$out" ;;
+  *) printf '%s%x\n' "$(printf 'f%.0s' $(seq 1 44))" "$n" ;;
+esac
 SH
 
 cat > "$T/bin/age-keygen" <<'SH'
@@ -194,8 +216,8 @@ if [ "$?" = 0 ]; then ok "init succeeds"; else ko "init: $(tail -n 2 "$out" | tr
 [ "$(stat -c %a "$T/stack/secrets/backup-age-identity")" = 400 ] && ok "the backup identity is created 0400" || ko "the backup identity mode is $(stat -c %a "$T/stack/secrets/backup-age-identity")"
 grep -qx "STACK_DIR=$T/stack" "$T/stack/env/stack.env" && ok "STACK_DIR points at this directory" || ko "STACK_DIR in the env file"
 grep -qx "APP_ENV_FILE=$T/stack/env/app.env" "$T/stack/env/stack.env" && ok "APP_ENV_FILE points at this directory" || ko "APP_ENV_FILE in the env file"
-[ "$(grep -c 'PASSWORD=f' "$T/stack/env/stack.env")" = 3 ] && ok "the three database passwords were generated" || ko "the database passwords were not generated"
-[ "$(grep 'PASSWORD=f' "$T/stack/env/stack.env" | sed 's/.*\(.\)$/\1/' | tr -d '\n')" = 123 ] && ok "the three passwords differ" || ko "the passwords repeat: $(grep 'PASSWORD=f' "$T/stack/env/stack.env" | tr '\n' ' ')"
+[ "$(grep -c 'PASSWORD=f' "$T/stack/env/stack.env")" = 4 ] && ok "the three database passwords and the certificate password were generated" || ko "the generated secrets are not four: $(grep -c 'PASSWORD=f' "$T/stack/env/stack.env")"
+[ "$(grep 'PASSWORD=f' "$T/stack/env/stack.env" | sed 's/.*\(.\)$/\1/' | tr -d '\n')" = 1234 ] && ok "the four secrets differ" || ko "the secrets repeat: $(grep 'PASSWORD=f' "$T/stack/env/stack.env" | tr '\n' ' ')"
 grep -qx 'BACKUP_AGE_RECIPIENT=age1testrecipient' "$T/stack/env/stack.env" && ok "the recipient of the new identity lands in the env file" || ko "the recipient is missing"
 grep -qx 'ACME_EMAIL=ops@arggonstores.com' "$T/stack/env/stack.env" && ok "the ACME email is set" || ko "ACME_EMAIL"
 [ "$(grep -c 'replace-with' "$T/stack/env/stack.env")" = 0 ] && ok "no example password is left" || ko "an example password is left in the env file"
@@ -215,6 +237,36 @@ chmod 400 "$T/stack/secrets/backup-age-identity"
 STACK_DIR="$T/stack-internal" STACK_TLS=internal ACME_EMAIL=ops@arggonstores.com bash "$root/scripts/deploy/stack.sh" init > "$out" 2>&1
 grep -qx 'local_certs' "$T/stack-internal/edge/Caddyfile" && ok "STACK_TLS=internal renders local_certs" || ko "STACK_TLS=internal was not honoured"
 refuses "init refuses a relative STACK_DIR" "absolute path" env STACK_DIR=relative/path bash "$root/scripts/deploy/stack.sh" init
+
+echo "== the Data Protection certificate"
+[ "$(stat -c %a "$T/stack/secrets/dataprotection")" = 755 ] && ok "the certificate directory is 0755 so the API user reads it through the mount" || ko "the certificate directory mode is $(stat -c %a "$T/stack/secrets/dataprotection")"
+[ "$(stat -c %a "$T/stack/secrets/dataprotection/certificate.pfx")" = 644 ] && ok "the certificate is 0644 inside a private directory" || ko "the certificate mode is $(stat -c %a "$T/stack/secrets/dataprotection/certificate.pfx")"
+cert_hash="$(sha256sum < "$T/stack/secrets/dataprotection/certificate.pfx")"
+cert_password="$(grep '^DATA_PROTECTION_CERT_PASSWORD=' "$T/stack/env/stack.env" | cut -d= -f2)"
+[ -n "$cert_password" ] && ok "init put the certificate password in the env file" || ko "the certificate password is missing from the env file"
+stack init > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "a third init succeeds"; else ko "a third init failed"; fi
+[ "$(sha256sum < "$T/stack/secrets/dataprotection/certificate.pfx")" = "$cert_hash" ] && ok "a second init keeps the certificate" || ko "a second init regenerated the certificate"
+[ "$(grep '^DATA_PROTECTION_CERT_PASSWORD=' "$T/stack/env/stack.env" | cut -d= -f2)" = "$cert_password" ] && ok "a second init keeps the certificate password" || ko "a second init changed the certificate password"
+grep -rqF "$cert_password" "$T" --include='*.log' 2>/dev/null && ko "the certificate password leaked into a log" || ok "the certificate password never reaches the output"
+stack doctor > "$out" 2>&1
+grep -q '^ok    the Data Protection key ring is protected with a certificate at rest$' "$out" && ok "doctor reports the key ring as protected" || ko "doctor does not report the protection: $(grep -i 'data protection' "$out" | tr '\n' '|' | cut -c1-160)"
+env_before="$(sha256sum < "$T/stack/env/stack.env")"
+mv "$T/stack/secrets/dataprotection" "$T/certificate-away"
+reset_log
+refuses "stage is refused without the certificate" "run init first, then stage again" stack stage --api "$API" --web "$WEB"
+[ ! -s "$LOG" ] && ok "a stage without a certificate changes nothing" || ko "docker ran without a certificate"
+[ "$(sha256sum < "$T/stack/env/stack.env")" = "$env_before" ] && ok "a stage without a certificate leaves the env file alone" || ko "a stage without a certificate changed the env file"
+stack doctor > "$out" 2>&1
+[ "$?" != 0 ] && grep -q '^FAIL  there is no Data Protection certificate' "$out" && ok "doctor fails without the certificate" || ko "doctor did not fail without the certificate"
+stack init > "$out" 2>&1
+[ "$(grep '^DATA_PROTECTION_CERT_PASSWORD=' "$T/stack/env/stack.env" | cut -d= -f2)" != "$cert_password" ] && ok "init generates a fresh certificate after the directory disappears" || ko "init did not regenerate the certificate password"
+rm -f "$T/stack/secrets/dataprotection/certificate.pfx"
+mkdir "$T/stack/secrets/dataprotection/certificate.pfx"
+refuses "init refuses a certificate path that is not a file" "not a usable file" stack init
+rm -rf "$T/stack/secrets/dataprotection/certificate.pfx" "$T/certificate-away"
+stack init > "$out" 2>&1
+if [ "$?" = 0 ] && [ -s "$T/stack/secrets/dataprotection/certificate.pfx" ]; then ok "init regenerates the certificate once the unusable path is gone"; else ko "init did not recover: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
 reset_log
 refuses "backup refuses before a backup image is recorded" "there is no backup image on this host yet" stack backup
 refuses "restore-verify refuses before a backup image is recorded" "there is no backup image on this host yet" stack restore-verify

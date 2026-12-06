@@ -10,6 +10,8 @@ template="$base/Caddyfile.template"
 env_file="$STACK_DIR/env/stack.env"
 app_env_file="$STACK_DIR/env/app.env"
 identity_file="$STACK_DIR/secrets/backup-age-identity"
+certificate_dir="$STACK_DIR/secrets/dataprotection"
+certificate_file="$certificate_dir/certificate.pfx"
 edge_dir="$STACK_DIR/edge"
 edge_file="$edge_dir/Caddyfile"
 history_file="$STACK_DIR/state/history.log"
@@ -190,11 +192,40 @@ init() {
   done
   if [ "$(env_get BACKUP_AGE_RECIPIENT)" != "$identity_recipient" ]; then env_set BACKUP_AGE_RECIPIENT "$identity_recipient"; fi
   if [ ! -e "$app_env_file" ]; then umask 077; : > "$app_env_file"; fi
+  certificate
   if [ ! -s "$edge_file" ]; then
     render_edge "$(live_colour)" "$(staged_colour "$(live_colour)")" > "$edge_file"
     chmod 644 "$edge_file"
   fi
   say "ready: $STACK_DIR"
+}
+
+certificate() {
+  mkdir -p "$certificate_dir"
+  chmod 755 "$certificate_dir"
+  if [ ! -e "$certificate_file" ]; then
+    password="$(new_secret)"
+    work="$(mktemp -d "$certificate_dir/.generate.XXXXXX")"
+    if ! DP_CERT_PASSWORD="$password" "$OPENSSL" req -x509 -newkey rsa:3072 -nodes -sha256 -days 3650 \
+      -subj /CN=arggonstores-dataprotection -keyout "$work/key.pem" -out "$work/cert.pem" > /dev/null 2>&1; then
+      rm -rf "$work"
+      die "openssl could not create the key material of the Data Protection certificate"
+    fi
+    if ! DP_CERT_PASSWORD="$password" "$OPENSSL" pkcs12 -export -inkey "$work/key.pem" -in "$work/cert.pem" \
+      -name arggonstores-dataprotection -passout env:DP_CERT_PASSWORD -out "$work/certificate.pfx" > /dev/null 2>&1; then
+      rm -rf "$work"
+      die "openssl could not write the Data Protection certificate"
+    fi
+    mv -f "$work/certificate.pfx" "$certificate_file"
+    rm -rf "$work"
+    chmod 644 "$certificate_file"
+    env_set DATA_PROTECTION_CERT_PASSWORD "$password"
+    say "created the Data Protection certificate in $certificate_dir; its password went into $env_file"
+  elif [ -f "$certificate_file" ] && [ -s "$certificate_file" ]; then
+    [ -n "$(env_get DATA_PROTECTION_CERT_PASSWORD)" ] || die "there is no DATA_PROTECTION_CERT_PASSWORD in $env_file for the certificate in $certificate_dir; put it back, or remove the certificate and run init again"
+  else
+    die "$certificate_file exists but is not a usable file; remove it and run init again"
+  fi
 }
 
 boot() { c up -d --wait --no-deps postgres edge > /dev/null; }
@@ -246,6 +277,11 @@ backup_tar() {
 
 require_env() { [ -f "$env_file" ] || die "$env_file does not exist; run init first"; }
 
+require_certificate() {
+  [ -f "$certificate_file" ] && [ -s "$certificate_file" ] || die "there is no certificate for the Data Protection key ring in $certificate_dir, so the API would start writing keys in the clear: run init first, then stage again"
+  [ -n "$(env_get DATA_PROTECTION_CERT_PASSWORD)" ] || die "there is no DATA_PROTECTION_CERT_PASSWORD in $env_file for the Data Protection certificate: run init first, then stage again"
+}
+
 require_backup_image() {
   require_env
   printf '%s' "$(env_get BACKUP_IMAGE)" | grep -Eq "$digest_ref_re" || die "there is no backup image on this host yet: run a dry run of deploy.yml for the commit, or record it with: stack.sh backup-image <name@sha256:...>"
@@ -272,6 +308,7 @@ stage() {
   done
   if [ -z "$expect_pending" ] && [ -n "$expect_last" ] || [ -n "$expect_pending" ] && [ -z "$expect_last" ]; then usage; fi
   require_env
+  require_certificate
   live="$(live_colour)"
   idle="$(other "$live")"
   say "live=$live; staging $idle"
@@ -467,6 +504,14 @@ doctor() {
     [ "$value" = 400 ] && check ok "the backup identity is 0400" || check warn "the backup identity is mode $value, want 400"
   else
     check fail "$identity_file is missing; run init"
+  fi
+  if [ -f "$certificate_file" ] && [ -s "$certificate_file" ] && [ -n "$(env_get DATA_PROTECTION_CERT_PASSWORD)" ]; then
+    check ok "the Data Protection key ring is protected with a certificate at rest"
+  else
+    check fail "there is no Data Protection certificate with its password in $certificate_dir; new keys would be written in the clear: run init"
+  fi
+  if [ -n "$(env_get DATA_PROTECTION_PREVIOUS_CERT_PASSWORD)" ]; then
+    check warn "a previous Data Protection certificate is configured for decryption only: the rotation is in progress"
   fi
   if printf '%s' "$(docker ps -q -f "name=^$PROJECT-postgres-1$")" | grep -q .; then
     check ok "postgres is up"
