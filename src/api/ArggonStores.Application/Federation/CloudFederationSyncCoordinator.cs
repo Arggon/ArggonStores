@@ -65,7 +65,7 @@ public sealed class CloudFederationSyncCoordinator : ICloudFederationSyncCoordin
         }
 
         var resolvedUrl = ResolvePublicStorefrontUrl(store, settings, null);
-        return BuildStatusDto(settings, resolvedUrl);
+        return BuildStatusDto(settings, resolvedUrl, store.MissingSellerIdentityFields());
     }
 
     public async Task<FederationStatusDto> RegisterOrSyncStoreAsync(
@@ -95,18 +95,29 @@ public sealed class CloudFederationSyncCoordinator : ICloudFederationSyncCoordin
             }
 
             var storefrontUrl = ResolvePublicStorefrontUrl(store, settings, publicStorefrontUrlOverride);
+            var missingSellerData = store.MissingSellerIdentityFields();
+
+            if (settings.FederationInstanceId is null
+                && missingSellerData.Count > 0)
+            {
+                settings.RecordFederationSyncFailure(
+                    $"La Res. SC 270/2020 exige mostrar los datos del vendedor antes de la compra. Completá: {string.Join(", ", missingSellerData)}.");
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+                return BuildStatusDto(settings, storefrontUrl, missingSellerData);
+            }
+
             if (string.IsNullOrWhiteSpace(storefrontUrl))
             {
                 settings.RecordFederationSyncFailure("PublicStorefrontUrl is not configured.");
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
-                return BuildStatusDto(settings, storefrontUrl);
+                return BuildStatusDto(settings, storefrontUrl, missingSellerData);
             }
 
             if (string.IsNullOrWhiteSpace(_options.Endpoint))
             {
                 settings.RecordFederationSyncFailure("CloudFederation:Endpoint is not configured.");
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
-                return BuildStatusDto(settings, storefrontUrl);
+                return BuildStatusDto(settings, storefrontUrl, missingSellerData);
             }
 
             try
@@ -126,6 +137,7 @@ public sealed class CloudFederationSyncCoordinator : ICloudFederationSyncCoordin
                             Address = store.Address,
                             Phone = store.Phone,
                             Email = store.Email,
+                            Cuit = store.Cuit ?? string.Empty,
                             Hours = store.Hours,
                             LogoUrl = store.LogoUrl,
                             Latitude = store.Latitude,
@@ -165,14 +177,14 @@ public sealed class CloudFederationSyncCoordinator : ICloudFederationSyncCoordin
                     : syncResponse.ReceivedAtUtc);
 
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
-                return BuildStatusDto(settings, storefrontUrl);
+                return BuildStatusDto(settings, storefrontUrl, missingSellerData);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogWarning(ex, "Cloud federation sync failed for store {StoreId}", storeId);
                 settings.RecordFederationSyncFailure(ex.Message);
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
-                return BuildStatusDto(settings, storefrontUrl);
+                return BuildStatusDto(settings, storefrontUrl, missingSellerData);
             }
         }
     }
@@ -262,7 +274,7 @@ public sealed class CloudFederationSyncCoordinator : ICloudFederationSyncCoordin
         return $"{baseUrl}/storefront/{store.Subdomain}";
     }
 
-    private FederationStatusDto BuildStatusDto(StoreSettings? settings, string? resolvedUrl)
+    private FederationStatusDto BuildStatusDto(StoreSettings? settings, string? resolvedUrl, IReadOnlyList<string> missingSellerData)
     {
         return new FederationStatusDto
         {
@@ -273,7 +285,8 @@ public sealed class CloudFederationSyncCoordinator : ICloudFederationSyncCoordin
             InstanceId = settings?.FederationInstanceId,
             IsRegistered = settings?.FederationInstanceId is not null && !string.IsNullOrWhiteSpace(settings.FederationApiKeyEncrypted),
             LastSyncedAtUtc = settings?.FederationLastSyncedAtUtc,
-            LastError = settings?.FederationLastError
+            LastError = settings?.FederationLastError,
+            MissingSellerData = missingSellerData
         };
     }
 }

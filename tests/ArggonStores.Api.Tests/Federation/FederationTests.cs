@@ -143,7 +143,9 @@ public sealed class FederationTests
             StoreName = "Almacén Federación",
             Subdomain = "almacen-fed",
             PublicStorefrontUrl = "https://fed.ejemplo.com/storefront/almacen-fed",
-            Address = "San Martín 250"
+            Address = "San Martín 250",
+            Email = "hola@almacen-fed.ejemplo.com",
+            Cuit = "30-71234567-1"
         });
 
         Assert.NotNull(stored);
@@ -204,7 +206,7 @@ public sealed class FederationTests
     public async Task SyncCoordinator_CloudOffline_RecordsErrorWithoutBreakingLocalOperations()
     {
         var storeId = Guid.NewGuid();
-        var store = new Store(storeId, "Despensa Local", "Belgrano 10", null, null, null, null, null, null, "despensa-local", DateTime.UtcNow);
+        var store = CompleteSellerData(new Store(storeId, "Despensa Local", "Belgrano 10", null, null, null, null, null, null, "despensa-local", DateTime.UtcNow));
         var settings = new StoreSettings(Guid.NewGuid(), storeId);
 
         var storeRepo = new Mock<IStoreRepository>();
@@ -250,5 +252,166 @@ public sealed class FederationTests
         Assert.True(status.IsSelfHosted);
         Assert.False(status.IsRegistered);
         Assert.Contains("Cloud unreachable", status.LastError);
+    }
+
+    [Fact]
+    public async Task SyncCoordinator_UnregisteredStoreWithoutSellerData_RecordsTheMissingFieldsAndSkipsTheCloud()
+    {
+        var storeId = Guid.NewGuid();
+        var store = new Store(storeId, "Despensa Incompleta", "Belgrano 10", null, null, null, null, null, null, "despensa-incompleta", DateTime.UtcNow);
+        var settings = new StoreSettings(Guid.NewGuid(), storeId);
+
+        var storeRepo = new Mock<IStoreRepository>();
+        storeRepo.Setup(r => r.GetByIdAsync(storeId, It.IsAny<CancellationToken>())).ReturnsAsync(store);
+
+        var settingsRepo = new Mock<IStoreSettingsRepository>();
+        settingsRepo.Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>())).ReturnsAsync(settings);
+
+        var client = new Mock<ICloudFederationClient>();
+
+        var status = await BuildCoordinator(storeRepo, settingsRepo, client).RegisterOrSyncStoreAsync(storeId);
+
+        Assert.False(status.IsRegistered);
+        Assert.Contains("CUIT", status.LastError, StringComparison.Ordinal);
+        Assert.Contains("Correo de contacto", status.LastError, StringComparison.Ordinal);
+        Assert.Contains("Res. SC 270/2020", status.LastError, StringComparison.Ordinal);
+        Assert.Equal(2, status.MissingSellerData.Count);
+        client.Verify(c => c.RegisterStoreAsync(
+            It.IsAny<string>(), It.IsAny<RegisterFederatedStoreRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        client.Verify(c => c.SyncCatalogAsync(
+            It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<SyncFederatedCatalogRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SyncCoordinator_RegisteredStoreWithoutSellerData_KeepsSyncingAndReportsTheGap()
+    {
+        var storeId = Guid.NewGuid();
+        var store = new Store(storeId, "Despensa Legacy", "Belgrano 10", null, null, null, null, null, null, "despensa-legacy", DateTime.UtcNow);
+        var settings = new StoreSettings(Guid.NewGuid(), storeId);
+        settings.UpdateFederationCredentials(Guid.NewGuid(), "encrypted-key", "https://legacy.ejemplo.com/storefront/despensa-legacy");
+
+        var storeRepo = new Mock<IStoreRepository>();
+        storeRepo.Setup(r => r.GetByIdAsync(storeId, It.IsAny<CancellationToken>())).ReturnsAsync(store);
+
+        var settingsRepo = new Mock<IStoreSettingsRepository>();
+        settingsRepo.Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>())).ReturnsAsync(settings);
+
+        var credentials = new Mock<IStoreCredentialProtector>();
+        credentials.Setup(p => p.DecryptAsync("encrypted-key", It.IsAny<CancellationToken>())).ReturnsAsync("raw-api-key");
+
+        var storefrontProducts = new Mock<IStorefrontProductRepository>();
+        storefrontProducts.Setup(p => p.GetActiveByStoreAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product>());
+
+        var client = new Mock<ICloudFederationClient>();
+        client.Setup(c => c.SyncCatalogAsync(
+                It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<SyncFederatedCatalogRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SyncFederatedCatalogResponse { SyncedCount = 0, ReceivedAtUtc = DateTime.UtcNow });
+
+        var status = await BuildCoordinator(storeRepo, settingsRepo, client, credentials.Object, storefrontProducts.Object)
+            .RegisterOrSyncStoreAsync(storeId);
+
+        Assert.True(status.IsRegistered);
+        Assert.Null(status.LastError);
+        Assert.Equal(2, status.MissingSellerData.Count);
+        client.Verify(c => c.RegisterStoreAsync(
+            It.IsAny<string>(), It.IsAny<RegisterFederatedStoreRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        client.Verify(c => c.SyncCatalogAsync(
+            It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<SyncFederatedCatalogRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public void DirectoryService_RegisterWithoutSellerData_ListsEveryMissingField()
+    {
+        var service = BuildDirectoryService(out _);
+
+        var ex = Assert.Throws<ArgumentException>(() => service.RegisterAsync(new RegisterFederatedStoreRequest
+        {
+            StoreName = "Almacén Incompleto",
+            Subdomain = "almacen-incompleto",
+            PublicStorefrontUrl = "https://incompleto.ejemplo.com/storefront/almacen-incompleto"
+        }).GetAwaiter().GetResult());
+
+        Assert.Contains("CUIT", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Domicilio", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Correo de contacto", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Res. SC 270/2020", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DirectoryService_RegisterWithInvalidCuit_IsRefused()
+    {
+        var service = BuildDirectoryService(out _);
+
+        var ex = Assert.Throws<ArgumentException>(() => service.RegisterAsync(new RegisterFederatedStoreRequest
+        {
+            StoreName = "Almacén Inválido",
+            Subdomain = "almacen-invalido",
+            PublicStorefrontUrl = "https://invalido.ejemplo.com/storefront/almacen-invalido",
+            Address = "San Martín 250",
+            Email = "hola@almacen-invalido.ejemplo.com",
+            Cuit = "30-71234567-9"
+        }).GetAwaiter().GetResult());
+
+        Assert.Contains("dígito verificador", ex.Message, StringComparison.Ordinal);
+    }
+
+    private static CloudFederationSyncCoordinator BuildCoordinator(
+        Mock<IStoreRepository> storeRepo,
+        Mock<IStoreSettingsRepository> settingsRepo,
+        Mock<ICloudFederationClient> client,
+        IStoreCredentialProtector? credentialProtector = null,
+        IStorefrontProductRepository? storefrontProductRepository = null)
+    {
+        var uow = new Mock<IUnitOfWork>();
+        uow.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var tenant = new Mock<ITenantContext>();
+        tenant.Setup(t => t.RunAs(It.IsAny<Guid>(), It.IsAny<string>())).Returns(Mock.Of<IDisposable>());
+
+        var policy = new Mock<IDeploymentModePolicy>();
+        policy.SetupGet(p => p.Mode).Returns(DeploymentMode.SelfHosted);
+
+        return new CloudFederationSyncCoordinator(
+            storeRepo.Object,
+            settingsRepo.Object,
+            storefrontProductRepository ?? Mock.Of<IStorefrontProductRepository>(),
+            Mock.Of<IStoreInventoryRepository>(),
+            Mock.Of<IStoreProductPriceRepository>(),
+            credentialProtector ?? Mock.Of<IStoreCredentialProtector>(),
+            client.Object,
+            uow.Object,
+            tenant.Object,
+            policy.Object,
+            Options.Create(new CloudFederationOptions
+            {
+                Endpoint = "https://api.arggonstores.com",
+                PublicStorefrontUrl = "https://local.ejemplo.com"
+            }),
+            TimeProvider.System,
+            NullLogger<CloudFederationSyncCoordinator>.Instance);
+    }
+
+    private static FederationDirectoryService BuildDirectoryService(out Mock<IFederatedStoreRepository> repo)
+    {
+        repo = new Mock<IFederatedStoreRepository>();
+        var uow = new Mock<IUnitOfWork>();
+        uow.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        return new FederationDirectoryService(
+            repo.Object,
+            Mock.Of<IProductRepository>(),
+            Mock.Of<IProductImageRepository>(),
+            uow.Object,
+            new Mock<ITenantContext>().Object,
+            Options.Create(new CloudFederationOptions()),
+            TimeProvider.System);
+    }
+
+    private static Store CompleteSellerData(Store store)
+    {
+        store.Update(null, null, null, "ventas@despensa.test", null, null, null, null, null);
+        store.UpdateFiscalData("20-12345678-6", "Despensa Local S.R.L.", null, null, null);
+        return store;
     }
 }

@@ -59,6 +59,8 @@ public class StoresControllerTypedErrorTests
             Subdomain = "typederr-new",
             OwnerUsername = "typederr-owner",
             OwnerPassword = "TypedErrPass123!",
+            Email = "store@example.com",
+            Cuit = "20-12345678-6",
             AcceptTerms = true,
             AcceptDpa = true,
         }, JsonOptions);
@@ -84,6 +86,8 @@ public class StoresControllerTypedErrorTests
             Subdomain = "typederr-register",
             OwnerUsername = "typederr-registrant",
             OwnerPassword = "TypedErrPass123!",
+            Email = "store@example.com",
+            Cuit = "20-12345678-6",
             AcceptTerms = true,
             AcceptDpa = true,
         }, JsonOptions);
@@ -109,6 +113,8 @@ public class StoresControllerTypedErrorTests
             Subdomain = "typederr-dup",
             OwnerUsername = "typederr-owner",
             OwnerPassword = "TypedErrPass123!",
+            Email = "store@example.com",
+            Cuit = "20-12345678-6",
             AcceptTerms = true,
             AcceptDpa = true,
         }, JsonOptions);

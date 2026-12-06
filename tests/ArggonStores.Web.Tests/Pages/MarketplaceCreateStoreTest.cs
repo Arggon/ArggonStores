@@ -59,15 +59,21 @@ public class MarketplaceCreateStoreTest : BunitContext
     private IRenderedComponent<CreateStore> RenderAndFillStep1()
     {
         var cut = Render<CreateStore>();
-        var inputs = cut.FindAll("input").ToList();
-        Assert.True(inputs.Count >= 7, $"Expected 7 form inputs on step 1, found {inputs.Count}");
-        inputs[0].Input("Mi Tienda");
-        inputs[1].Input(Subdomain);
-        inputs[2].Input("Calle Falsa 123");
-        inputs[5].Input("owner");
-        inputs[6].Input("Secreta123!");
+        FillInput(cut, "Nombre de la tienda", "Mi Tienda");
+        FillInput(cut, "Subdominio", Subdomain);
+        FillInput(cut, "Dirección", "Calle Falsa 123");
+        FillInput(cut, "CUIT", "20-12345678-6");
+        FillInput(cut, "Email de contacto", "dueno@mitienda.test");
+        FillInput(cut, "Usuario", "owner");
+        FillInput(cut, "Contraseña", "Secreta123!");
         return cut;
     }
+
+    private static void FillInput(IRenderedComponent<CreateStore> cut, string label, string value) =>
+        cut.FindComponents<ArggonStores.Web.Components.UI.Input>()
+            .First(c => c.Instance.Label == label)
+            .Find("input")
+            .Input(value);
 
     private void AdvanceToConfirm(IRenderedComponent<CreateStore> cut)
     {
@@ -294,6 +300,45 @@ public class MarketplaceCreateStoreTest : BunitContext
                     && d.AcceptTerms
                     && d.AcceptDpa
                     && d.Locale == "es-AR"),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public void Step1_MissingSellerData_BlocksAndListsWhatIsMissing()
+    {
+        var cut = Render<CreateStore>();
+        FillInput(cut, "Nombre de la tienda", "Mi Tienda");
+        FillInput(cut, "Subdominio", Subdomain);
+        FillInput(cut, "Usuario", "owner");
+        FillInput(cut, "Contraseña", "Secreta123!");
+
+        cut.Find("button").Click();
+
+        Assert.Contains("Res. SC 270/2020", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("domicilio", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("correo de contacto", cut.Markup, StringComparison.Ordinal);
+        Assert.Contains("CUIT", cut.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Tu banda", cut.Markup);
+        _storeService.Verify(
+            s => s.RegisterStoreAsync(It.IsAny<CreateStoreDto>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public void Step1_SendsTheSellerIdentityDataWithTheRegistration()
+    {
+        SetupSuccessfulRegistration();
+        var cut = RenderAndFillStep1();
+        AdvanceToConfirm(cut);
+
+        cut.FindAll("button").First(b => b.TextContent.Contains("Empezar mi prueba", StringComparison.Ordinal)).Click();
+
+        cut.WaitForAssertion(() =>
+            Assert.EndsWith(AppRoutes.MarketplaceStore(Subdomain), Services.GetRequiredService<NavigationManager>().Uri));
+        _storeService.Verify(
+            s => s.RegisterStoreAsync(
+                It.Is<CreateStoreDto>(d => d.Cuit == "20-12345678-6" && d.Email == "dueno@mitienda.test"),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
