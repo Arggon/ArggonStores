@@ -5,7 +5,7 @@ namespace ArggonStores.Web.Tests.Common;
 public sealed class TestFeatureFlags(
     bool marketplaceEnabled = true,
     bool taxesEnabled = true,
-    bool withdrawalRequestsEnabled = false,
+    bool withdrawalRequestsEnabled = true,
     bool storefrontEnabled = true,
     bool selfHosted = false) : IFeatureFlags
 {

@@ -25,6 +25,9 @@ public sealed record RegisterFederatedStoreRequest
     [MaxLength(255)]
     public string? Email { get; init; }
 
+    [MaxLength(20)]
+    public string Cuit { get; init; } = string.Empty;
+
     [MaxLength(200)]
     public string? Hours { get; init; }
 
@@ -89,6 +92,7 @@ public sealed record FederationStatusDto
     public bool IsRegistered { get; init; }
     public DateTime? LastSyncedAtUtc { get; init; }
     public string? LastError { get; init; }
+    public IReadOnlyList<string> MissingSellerData { get; init; } = [];
 }
 
 public sealed record TriggerFederationSyncRequest

@@ -126,6 +126,8 @@ public class AnonymousNoTenantTests
             Subdomain = subdomain,
             OwnerUsername = $"owner-{subdomain}",
             OwnerPassword = "RegisterPass123!",
+            Email = "store@example.com",
+            Cuit = "20-12345678-6",
             AcceptTerms = true,
             AcceptDpa = true,
         };
@@ -178,6 +180,8 @@ public class AnonymousNoTenantTests
             Subdomain = subdomain,
             OwnerUsername = $"owner-{subdomain}",
             OwnerPassword = "RegisterPass123!",
+            Email = "store@example.com",
+            Cuit = "20-12345678-6",
             AcceptTerms = true,
             AcceptDpa = true,
         });

@@ -142,6 +142,21 @@ public class StoreService : IStoreService
         if (ValidateOwnerCredentials(request) is { } ownerError)
             return ownerError;
 
+        var missingSellerData = new List<string>();
+        if (string.IsNullOrWhiteSpace(request.Cuit))
+            missingSellerData.Add("CUIT");
+        if (string.IsNullOrWhiteSpace(request.Email))
+            missingSellerData.Add("Correo de contacto");
+        if (missingSellerData.Count > 0)
+            return Error.Validation("Store.SellerData",
+                $"La Res. SC 270/2020 exige mostrar los datos del vendedor antes de la compra. Completá: {string.Join(", ", missingSellerData)}.");
+
+        if (!Cuit.IsValid(request.Cuit))
+            return Error.Validation("Store.Cuit", "El CUIT debe tener 11 dígitos y un dígito verificador válido.");
+
+        if (request.LegalName is { Length: > 200 })
+            return Error.Validation("Store.LegalName", "La razón social debe tener como máximo 200 caracteres.");
+
         var existingStore = await _storeRepository.GetBySubdomainAsync(request.Subdomain, cancellationToken);
         if (existingStore is not null)
             return Error.Validation("Store.Subdomain", "A store with this subdomain already exists.");
@@ -162,6 +177,8 @@ public class StoreService : IStoreService
             request.Longitude,
             request.Subdomain,
             _timeProvider.GetUtcNow().UtcDateTime);
+
+        store.UpdateFiscalData(request.Cuit, request.LegalName, null, null, null);
 
         await _storeRepository.AddAsync(store, cancellationToken);
 
@@ -231,6 +248,9 @@ public class StoreService : IStoreService
                 return Error.Validation("Store.IvaCondition", "Unknown IVA condition.");
             ivaCondition = parsedIva;
         }
+
+        if (!string.IsNullOrWhiteSpace(request.Email) && !MailAddress.TryCreate(request.Email.Trim(), out _))
+            return Error.Validation("Store.Email", "El email de contacto de la tienda no es válido.");
 
         if (request.Cuit is { } cuitText && cuitText.Trim().Length > 0 && !Cuit.IsValid(cuitText))
             return Error.Validation("Store.Cuit", "El CUIT debe tener 11 dígitos y un dígito verificador válido.");

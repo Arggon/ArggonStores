@@ -71,6 +71,10 @@ public record CreateStoreDto
     public string Address { get; set; } = string.Empty;
     public string? Phone { get; set; }
     public string? Email { get; set; }
+    [MaxLength(20)]
+    public string Cuit { get; set; } = string.Empty;
+    [MaxLength(200)]
+    public string? LegalName { get; set; }
     public string? Hours { get; set; }
     public string? LogoUrl { get; set; }
     public string? FooterMessage { get; set; }

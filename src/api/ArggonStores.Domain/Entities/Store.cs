@@ -57,6 +57,20 @@ public class Store
     public DateOnly? ActivityStartDate { get; private set; }
     public bool IsActive { get; private set; }
 
+    public IReadOnlyList<string> MissingSellerIdentityFields()
+    {
+        var missing = new List<string>();
+        if (string.IsNullOrWhiteSpace(Name) && string.IsNullOrWhiteSpace(LegalName))
+            missing.Add("Razón social o nombre del proveedor");
+        if (string.IsNullOrWhiteSpace(Cuit))
+            missing.Add("CUIT");
+        if (string.IsNullOrWhiteSpace(Address))
+            missing.Add("Domicilio");
+        if (string.IsNullOrWhiteSpace(Email))
+            missing.Add("Correo de contacto");
+        return missing;
+    }
+
     public bool LegalHold { get; private set; }
 
     public LegalHoldReasonCode? LegalHoldReasonCode { get; private set; }

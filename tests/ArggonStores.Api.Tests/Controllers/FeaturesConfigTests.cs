@@ -44,6 +44,32 @@ public class FeaturesConfigTests
         Assert.True(payload.GetProperty("taxesEnabled").GetBoolean());
     }
 
+    [Fact]
+    public async Task GetFeatures_WithDefaultConfiguration_ReportsWithdrawalRequestsEnabled()
+    {
+        using var factory = CreateFactory(taxesEnabled: null);
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync("/api/config/features");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var payload = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(payload.GetProperty("withdrawalRequestsEnabled").GetBoolean());
+    }
+
+    [Fact]
+    public async Task GetFeatures_WhenWithdrawalRequestsDisabled_ReportsIt()
+    {
+        using var factory = CreateFactory(taxesEnabled: null, withdrawalRequestsEnabled: false);
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync("/api/config/features");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var payload = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(payload.GetProperty("withdrawalRequestsEnabled").GetBoolean());
+    }
+
     private static async Task<bool> GetTaxesEnabledAsync(HttpClient client)
     {
         var response = await client.GetAsync("/api/config/features");
@@ -61,7 +87,8 @@ public class FeaturesConfigTests
 
     private static WebApplicationFactory<Program> CreateFactory(
         bool? taxesEnabled,
-        bool? subscriptionsEnabled = null)
+        bool? subscriptionsEnabled = null,
+        bool? withdrawalRequestsEnabled = null)
     {
         return new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
@@ -81,6 +108,11 @@ public class FeaturesConfigTests
                     if (subscriptionsEnabled is not null)
                     {
                         testConfig["Billing:SubscriptionsEnabled"] = subscriptionsEnabled.Value ? "true" : "false";
+                    }
+
+                    if (withdrawalRequestsEnabled is not null)
+                    {
+                        testConfig["Storefront:WithdrawalRequestsEnabled"] = withdrawalRequestsEnabled.Value ? "true" : "false";
                     }
 
                     config.AddInMemoryCollection(testConfig);
