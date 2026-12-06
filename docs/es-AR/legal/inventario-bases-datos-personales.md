@@ -95,7 +95,7 @@ Catálogo **recomendado** (no sustituto del art. 9). Estado honesto en el [Anexo
 4. No hay proveedor de email transaccional verificado (#1005) — avisos ARCO/borrado dependen de él.
 5. `WebhookEvents.RawPayload` puede retener PII sin política de purga.
 6. Export/delete de comprador marketplace incompleto (#742).
-7. N.º AAIP y titular CUIT: **TODO (#741 / #739)**.
+7. N.º AAIP: **TODO (#741)**. Titular del CUIT: definido (persona humana, responsable monotributista, CUIT `20-37956533-7`); faltan nombre y apellido y domicilio (#739).
 
 ---
 
