@@ -106,6 +106,7 @@ public class InternationalTransferConsentServiceTests
 
         Assert.Equal(DataTransferConsentErrorCodes.Missing, rejection?.Code);
         Assert.Equal(InternationalTransferConsentService.MissingConsentMessage, rejection?.Message);
+        Assert.Equal(InternationalTransferConsentService.MissingConsentDetailEn, rejection?.DetailEn);
     }
 
     [Theory]
@@ -120,6 +121,19 @@ public class InternationalTransferConsentServiceTests
 
         Assert.Equal(DataTransferConsentErrorCodes.Outdated, rejection?.Code);
         Assert.Equal(InternationalTransferConsentService.OutdatedConsentMessage, rejection?.Message);
+        Assert.Equal(InternationalTransferConsentService.OutdatedConsentDetailEn, rejection?.DetailEn);
+    }
+
+    [Fact]
+    public void Rejections_CarryAnEnglishDetail_DistinctFromTheSpanishMessage()
+    {
+        var missing = Create().Reject(null)!;
+        var outdated = Create().Reject("2026-11-30")!;
+
+        Assert.NotEqual(missing.Message, missing.DetailEn);
+        Assert.NotEqual(outdated.Message, outdated.DetailEn);
+        Assert.DoesNotContain("Tenés", missing.DetailEn, StringComparison.Ordinal);
+        Assert.All(new[] { missing.DetailEn, outdated.DetailEn }, detail => Assert.All(detail, c => Assert.True(c < 128)));
     }
 
     [Fact]

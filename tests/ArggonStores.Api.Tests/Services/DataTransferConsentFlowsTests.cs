@@ -507,6 +507,11 @@ public class StoreRegistrationDataTransferConsentTests
                 : InternationalTransferConsentService.OutdatedConsentMessage,
             result.FirstError.Description);
         Assert.Equal(code, result.FirstError.Metadata![CartErrorCodes.CodeKey]);
+        Assert.Equal(
+            code == DataTransferConsentErrorCodes.Missing
+                ? InternationalTransferConsentService.MissingConsentDetailEn
+                : InternationalTransferConsentService.OutdatedConsentDetailEn,
+            result.FirstError.Metadata![MerchantAgreementErrorCodes.DetailEnKey]);
         _stores.Verify(r => r.GetBySubdomainAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _users.Verify(r => r.GetByUsernameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _agreements.Verify(

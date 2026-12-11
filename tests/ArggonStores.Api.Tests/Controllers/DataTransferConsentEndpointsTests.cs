@@ -228,6 +228,11 @@ public class DataTransferConsentEndpointsTests
                 ? InternationalTransferConsentService.MissingConsentMessage
                 : InternationalTransferConsentService.OutdatedConsentMessage,
             await ReadDetailAsync(response));
+        Assert.Equal(
+            version is null
+                ? InternationalTransferConsentService.MissingConsentDetailEn
+                : InternationalTransferConsentService.OutdatedConsentDetailEn,
+            await ReadPropertyAsync(response, MerchantAgreementErrorCodes.DetailEnKey));
         Assert.Empty(await RowsAsync());
         await using (var context = _fixture.CreateContext())
         {

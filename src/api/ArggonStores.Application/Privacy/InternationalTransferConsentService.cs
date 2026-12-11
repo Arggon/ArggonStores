@@ -14,6 +14,14 @@ public sealed class InternationalTransferConsentService : IInternationalTransfer
         "El texto del consentimiento para transferir tus datos personales cambió. "
         + "Recargá la página, leelo de nuevo y volvé a marcar la casilla.";
 
+    public const string MissingConsentDetailEn =
+        "You have to consent to the transfer of your personal data to continue. "
+        + "Tick the box; if you cannot see it, reload the page.";
+
+    public const string OutdatedConsentDetailEn =
+        "The text of the consent to the transfer of your personal data changed. "
+        + "Reload the page, read it again and tick the box again.";
+
     private readonly bool _enabled;
     private readonly string _provider;
     private readonly string _country;
@@ -51,10 +59,10 @@ public sealed class InternationalTransferConsentService : IInternationalTransfer
             return null;
 
         if (string.IsNullOrWhiteSpace(consentedTextVersion))
-            return new DataTransferConsentRejection(DataTransferConsentErrorCodes.Missing, MissingConsentMessage);
+            return new DataTransferConsentRejection(DataTransferConsentErrorCodes.Missing, MissingConsentMessage, MissingConsentDetailEn);
 
         if (!string.Equals(consentedTextVersion.Trim(), _textVersion, StringComparison.Ordinal))
-            return new DataTransferConsentRejection(DataTransferConsentErrorCodes.Outdated, OutdatedConsentMessage);
+            return new DataTransferConsentRejection(DataTransferConsentErrorCodes.Outdated, OutdatedConsentMessage, OutdatedConsentDetailEn);
 
         return null;
     }

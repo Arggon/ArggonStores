@@ -131,7 +131,11 @@ public class StoreService : IStoreService
             return Error.Validation(
                 consentRejection.Code,
                 consentRejection.Message,
-                new Dictionary<string, object> { [CartErrorCodes.CodeKey] = consentRejection.Code });
+                new Dictionary<string, object>
+                {
+                    [CartErrorCodes.CodeKey] = consentRejection.Code,
+                    [MerchantAgreementErrorCodes.DetailEnKey] = consentRejection.DetailEn
+                });
         }
 
         if (string.IsNullOrWhiteSpace(request.Name))
