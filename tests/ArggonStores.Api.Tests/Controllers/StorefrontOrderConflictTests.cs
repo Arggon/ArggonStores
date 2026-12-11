@@ -27,7 +27,7 @@ public class StorefrontOrderConflictTests
     {
         var orderService = new Mock<IOrderService>();
         orderService
-            .Setup(s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new CartConcurrencyException(
                 "The cart was modified while creating the order. Please review your cart and try again."));
 
@@ -38,7 +38,7 @@ public class StorefrontOrderConflictTests
         Assert.Equal(ReviewYourCartMessage, conflict.Value);
 
         orderService.Verify(
-            s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
+            s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 

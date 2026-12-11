@@ -280,6 +280,78 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.ToTable("CustomerAddresses");
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.DataTransferConsent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ConsentedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Locale")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<short>("SubjectKind")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("TextSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<string>("TextVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("StoreId");
+
+                    b.ToTable("DataTransferConsents", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DataTransferConsents_Subject", "(\"SubjectKind\" = 1 AND \"CustomerId\" IS NOT NULL AND \"OrderId\" IS NULL AND \"StoreId\" IS NULL) OR (\"SubjectKind\" = 2 AND \"OrderId\" IS NOT NULL AND \"StoreId\" IS NOT NULL) OR (\"SubjectKind\" = 3 AND \"StoreId\" IS NOT NULL AND \"CustomerId\" IS NULL AND \"OrderId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_DataTransferConsents_SubjectKind", "\"SubjectKind\" IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("CK_DataTransferConsents_TextSha256", "\"TextSha256\" ~ '^[0-9a-f]{64}$'");
+                        });
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.EcommerceCart", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3892,6 +3964,24 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Customer");
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.DataTransferConsent", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("ArggonStores.Domain.Entities.EcommerceOrder", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.EcommerceCart", b =>

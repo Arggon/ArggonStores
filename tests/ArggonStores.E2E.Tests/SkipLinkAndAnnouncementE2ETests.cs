@@ -77,6 +77,7 @@ public sealed class SkipLinkAndAnnouncementE2ETests(E2EAppHostFixture fixture) :
         await Page.GetByTestId("checkout-customer-email").FillAsync("e2e-comprador@example.com");
         await Page.GetByTestId("checkout-fulfillment").SelectOptionAsync("Pickup");
         await ArmRouteAbortAsync(OrdersApiPattern);
+        await AcceptDataTransferConsentAsync();
         await Page.GetByTestId("checkout-confirm").ClickAsync();
 
         var error = Page.GetByTestId("checkout-error");

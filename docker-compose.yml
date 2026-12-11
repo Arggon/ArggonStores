@@ -51,6 +51,7 @@ services:
       Deployment__Mode: SelfHosted
       Features__Marketplace__Enabled: "false"
       Features__Storefront__Enabled: "true"
+      Privacy__InternationalTransfer__Enabled: "false"
       Billing__SubscriptionsEnabled: "false"
       CloudFederation__Enabled: "true"
       CloudFederation__Endpoint: ${CLOUD_FEDERATION_ENDPOINT:-https://api.arggonstores.com}

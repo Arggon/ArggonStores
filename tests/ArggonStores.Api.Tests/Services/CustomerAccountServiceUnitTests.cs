@@ -62,7 +62,9 @@ public class CustomerAccountServiceUnitTests
             _unitOfWork.Object,
             Mock.Of<ArggonStores.Application.Payments.IPaymentService>(),
             CreateNoOpTenantContext(),
-            Mock.Of<ILogger<CustomerAccountService>>());
+            Mock.Of<ILogger<CustomerAccountService>>(),
+            TestDataTransferConsent.Disabled,
+            new RecordingDataTransferConsentRepository());
     }
 
     private static ITenantContext CreateNoOpTenantContext()

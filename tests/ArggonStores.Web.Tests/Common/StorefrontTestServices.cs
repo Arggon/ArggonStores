@@ -27,5 +27,6 @@ public static class StorefrontTestServices
         services.AddSingleton(addressService ?? Mock.Of<IAddressService>());
         services.AddSingleton(toastService ?? Mock.Of<IToastService>());
         services.AddSingleton<IConfiguration>(configuration ?? new ConfigurationBuilder().Build());
+        services.AddSingleton(TestDataTransferConsent.Disabled);
     }
 }

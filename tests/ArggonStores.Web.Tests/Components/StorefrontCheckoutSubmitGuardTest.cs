@@ -43,6 +43,7 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
         Services.AddSingleton(_cartState.Object);
         Services.AddSingleton(_marketplaceClient.Object);
         Services.AddSingleton(Mock.Of<IAddressService>());
+        Services.AddSingleton(TestDataTransferConsent.Disabled);
         Services.AddSingleton(Mock.Of<ICustomerSessionState>());
     }
 

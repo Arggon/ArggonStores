@@ -786,7 +786,7 @@ public class WebhookEventProcessorUnitTests
             stockVersionService.Object,
             new Mock<IOrderChangedPublisher>().Object,
             new Mock<IDbExceptionInspector>().Object,
-            new TenantContext(NullLogger<TenantContext>.Instance));
+            new TenantContext(NullLogger<TenantContext>.Instance), TestDataTransferConsent.Disabled, new RecordingDataTransferConsentRepository());
 
         var processor = NewProcessor(paymentReader.Object, realOrderService, saleRepository.Object, webhookEventRepository.Object);
 
@@ -1226,7 +1226,7 @@ public class WebhookEventProcessorUnitTests
             new Mock<IStockVersionService>().Object,
             new Mock<IOrderChangedPublisher>().Object,
             new Mock<IDbExceptionInspector>().Object,
-            new TenantContext(NullLogger<TenantContext>.Instance));
+            new TenantContext(NullLogger<TenantContext>.Instance), TestDataTransferConsent.Disabled, new RecordingDataTransferConsentRepository());
         return (service, orderRepository, unitOfWork, saleService);
     }
 

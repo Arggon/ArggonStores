@@ -95,6 +95,8 @@ public record CreateStoreDto
     public bool AcceptDpa { get; set; }
 
     public string? Locale { get; set; }
+
+    public string? DataTransferConsentVersion { get; set; }
 }
 
 public record UpdateStoreDto

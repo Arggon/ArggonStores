@@ -19,6 +19,7 @@ public class AccountRegisterPageTest : BunitContext
 
         Services.AddSingleton(_customerSession.Object);
         Services.AddSingleton(_accountClient.Object);
+        Services.AddSingleton(TestDataTransferConsent.Disabled);
     }
 
     private static CustomerAuthResponse AuthResponse() => new()

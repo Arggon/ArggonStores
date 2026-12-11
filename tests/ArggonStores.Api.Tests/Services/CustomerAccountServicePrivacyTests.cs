@@ -34,7 +34,9 @@ public class CustomerAccountServicePrivacyTests
         _unitOfWork.Object,
         Mock.Of<IPaymentService>(),
         NoOpTenantContext(),
-        NullLogger<CustomerAccountService>.Instance);
+        NullLogger<CustomerAccountService>.Instance,
+        TestDataTransferConsent.Disabled,
+        new RecordingDataTransferConsentRepository());
 
     private static ITenantContext NoOpTenantContext()
     {

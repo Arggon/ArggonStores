@@ -54,7 +54,11 @@ public class AccountController : ControllerBase
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] CustomerRegisterRequest request)
     {
-        var result = await _accountService.RegisterAsync(request, cancellationToken: HttpContext.RequestAborted);
+        var result = await _accountService.RegisterAsync(
+            request,
+            ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
+            userAgent: Request.Headers.UserAgent.ToString(),
+            cancellationToken: HttpContext.RequestAborted);
         return ToAuthResult(result);
     }
 

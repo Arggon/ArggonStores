@@ -4,6 +4,7 @@ using Microsoft.JSInterop;
 using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Products;
 using ArggonStores.Web.Helpers;
+using ArggonStores.Web.Models;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 
@@ -33,6 +34,9 @@ public partial class StorefrontCheckout : ComponentBase
 
     [Inject]
     private ICustomerSessionState CustomerSession { get; set; } = default!;
+
+    [Inject]
+    private IInternationalTransferConsent DataTransferConsent { get; set; } = default!;
 
     [Parameter]
     public string Subdomain { get; set; } = string.Empty;
@@ -75,7 +79,7 @@ public partial class StorefrontCheckout : ComponentBase
         public string? PostalCode { get; set; }
         public string? Notes { get; set; }
 
-        public CreateOrderRequest ToRequest(Guid cartId) => new()
+        public CreateOrderRequest ToRequest(Guid cartId, string? dataTransferConsentVersion) => new()
         {
             CartId = cartId,
             CustomerName = CustomerName,
@@ -88,12 +92,17 @@ public partial class StorefrontCheckout : ComponentBase
             City = City,
             StateOrProvince = StateOrProvince,
             PostalCode = PostalCode,
-            Notes = Notes
+            Notes = Notes,
+            DataTransferConsentVersion = dataTransferConsentVersion
         };
     }
 
     private CheckoutFormModel model = new();
     private string? errorMessage;
+    private bool acceptDataTransferConsent;
+
+    internal const string MissingDataTransferConsentMessage =
+        "Tenés que consentir la transferencia de tus datos personales para confirmar el pedido.";
 
     private bool sessionExpired;
     private bool guestConfirmed;
@@ -275,6 +284,13 @@ public partial class StorefrontCheckout : ComponentBase
                 return;
             }
 
+            var dataTransferConsentRequired = DataTransferConsent.Current.Enabled;
+            if (dataTransferConsentRequired && !acceptDataTransferConsent)
+            {
+                errorMessage = MissingDataTransferConsentMessage;
+                return;
+            }
+
             await CartState.SyncCartWithServer();
             if (!CartState.CurrentCartId.HasValue)
             {
@@ -282,7 +298,9 @@ public partial class StorefrontCheckout : ComponentBase
                 return;
             }
 
-            var orderRequest = model.ToRequest(CartState.CurrentCartId.Value);
+            var orderRequest = model.ToRequest(
+                CartState.CurrentCartId.Value,
+                dataTransferConsentRequired ? DataTransferConsent.Current.TextVersion : null);
 
             string? orderBearerToken;
             if (string.IsNullOrEmpty(CustomerAccessToken) || guestConfirmed)
@@ -331,6 +349,11 @@ public partial class StorefrontCheckout : ComponentBase
             expiredForToken = null;
 
             await OnOrderCreated.InvokeAsync(new StorefrontCheckoutOrderCreated(order, initPoint, preferenceError));
+        }
+        catch (ApiException ex) when (DataTransferConsentRejection.Is(ex))
+        {
+            errorMessage = ex.Message;
+            Logger.LogWarning(ex, "Rejected order for storefront {Subdomain}: the data transfer consent is missing or outdated", Subdomain);
         }
         catch (Exception ex)
         {

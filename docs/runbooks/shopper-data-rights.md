@@ -36,13 +36,36 @@
   while there are obligations/third-party rights in flight (art. 16.5). Reply explaining that the
   account can be deleted after the order completes or is cancelled, and offer help to resolve it.
 - **What is erased:** account identity (email/name/phone/password), saved addresses, cart identity
-  (customer id/email), refresh tokens/sessions, and the buyer identity on past orders (name, email,
-  phone, shipping address, notes, guest order token).
+  (customer id/email), refresh tokens/sessions, the buyer identity on past orders (name, email,
+  phone, shipping address, notes, guest order token) and the shopper's consents to the
+  international transfer (see below), because those rows keep the IP address and the user agent.
 - **What is kept, anonymized:** order financial data (totals, items, status, payments) for accounting,
   claims and legal retention; click-wrap acceptance evidence (IP/User-Agent/version/hash) for 5 years
   per `/privacy`; merchant fiscal records for 10 years belong to the Merchant/Annex A.
 - **After deletion:** the account is an inactive tombstone; the buyer is notified that the account was
   deleted (no marketing). Do not recreate or re-link the identity.
+
+## International transfer consents (Ley 25.326 art. 12)
+
+- **What they are:** the express consent of each person whose personal data the platform sends
+  abroad (the hosted service runs in Brazil). The Web asks for it with an unticked, required
+  checkbox on the shopper registration, on every storefront order (guest or signed-in) and on the
+  store sign-up. The API answers 400 on those three operations when `dataTransferConsentVersion`
+  is missing or differs from `Privacy:InternationalTransfer:TextVersion`.
+- **Switch:** `Privacy:InternationalTransfer:Enabled`. It is on by default and on the hosted
+  service; the self-hosting base `docker-compose.yml` sets it to `false`. With it off, the Web shows
+  no checkbox and the API neither requires nor records anything.
+- **Record:** one row per registration, order and store in `DataTransferConsents`: subject kind
+  (account, order, store) and its id, provider, country, text version, SHA-256 of the shown text,
+  locale, UTC date, IP and user agent. The application role has no `UPDATE` on the table: a row is
+  never changed, and it is deleted only with its subject. Deleting the shopper account deletes the
+  consents of the account and of their orders; the operational purge deletes the consents of the
+  orders it deletes. The consent of a guest order stays as long as the order.
+- **Access:** the export lists each consent with date, text version, provider, country and subject
+  kind, never the IP address nor the user agent.
+- **Changing the text:** update `Provider`, `Country` or the template and raise `TextVersion` in the
+  same change. Open pages that still show the old text get the 400 above and ask the person to
+  reload; the rows already recorded keep the version and the hash of the text that person saw.
 
 ## Response templates (post-counsel review)
 
@@ -57,5 +80,8 @@
 
 - Self-service implementation: `GET /api/account/me/export`, `DELETE /api/account/me`,
   `/account/profile` sections “Mis datos” / “Eliminar mi cuenta” (#742).
+- International transfer consents: `src/api/ArggonStores.Application/Privacy/`, table
+  `DataTransferConsents` (migration `20261211130000_AddDataTransferConsents`) and the consent switch
+  described in `SELF_HOSTING.md`.
 - `/privacy` draft-2, `task-privacy-draft2-consent-notice`, `task-742-shopper-data-export-delete`.
 - Nothing here authorizes publication of any legal text; publication stays behind counsel.

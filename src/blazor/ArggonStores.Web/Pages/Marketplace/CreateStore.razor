@@ -4,6 +4,7 @@
 @inject IStoreCrudService StoreService
 @inject IMarketplaceClientService MarketplaceService
 @inject ISubscriptionBillingClient Billing
+@inject IInternationalTransferConsent DataTransferConsent
 @inject NavigationManager Navigation
 
 <PageTitle>@(_signupClosed ? ClosedHeading : "Crear tienda") - ArggonStores</PageTitle>
@@ -210,6 +211,7 @@
                         </span>
                     </label>
                 }
+                <DataTransferConsentCheckbox @bind-Accepted="_acceptDataTransfer" />
                 @if (_subscriptionsEnabled)
                 {
                     <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
@@ -256,6 +258,7 @@
     private int _step = 1;
     private bool _acceptTerms;
     private bool _acceptDpa;
+    private bool _acceptDataTransfer;
     private bool _consentTrial;
     private bool _subscriptionsEnabled;
     private bool _selfServiceCancelEnabled;
@@ -307,10 +310,13 @@
     private SubscriptionPlanDto? _b0 =>
         _plans.FirstOrDefault(p => string.Equals(p.Code, "B0", StringComparison.OrdinalIgnoreCase));
 
+    private bool CanRequestDataTransferConsent => DataTransferConsent.Current.Enabled;
+
     private bool CanSubmit =>
         _agreementVersions is not null
         && _acceptTerms
         && _acceptDpa
+        && (!CanRequestDataTransferConsent || _acceptDataTransfer)
         && (!_subscriptionsEnabled || _consentTrial);
 
     private void GoToStep2()
@@ -357,6 +363,7 @@
         _step = 3;
         _acceptTerms = false;
         _acceptDpa = false;
+        _acceptDataTransfer = false;
         _consentTrial = false;
         _ = LoadAgreementVersionsAsync();
     }
@@ -389,7 +396,9 @@
         {
             error = _agreementVersions is null
                 ? "Esperá a que carguen las versiones del Acuerdo y del DPA, o reintentá."
-                : "Marcá la aceptación de Términos y DPA para continuar.";
+                : CanRequestDataTransferConsent
+                    ? "Marcá la aceptación de Términos y DPA y el consentimiento de transferencia de datos para continuar."
+                    : "Marcá la aceptación de Términos y DPA para continuar.";
             return;
         }
 
@@ -401,6 +410,9 @@
             request.AcceptTerms = _acceptTerms;
             request.AcceptDpa = _acceptDpa;
             request.Locale = string.IsNullOrWhiteSpace(_agreementVersions?.Locale) ? "es-AR" : _agreementVersions.Locale;
+            request.DataTransferConsentVersion = CanRequestDataTransferConsent
+                ? DataTransferConsent.Current.TextVersion
+                : null;
             var response = await StoreService.RegisterStoreAsync(request);
             Navigation.NavigateTo(AppRoutes.MarketplaceStore(request.Subdomain));
         }

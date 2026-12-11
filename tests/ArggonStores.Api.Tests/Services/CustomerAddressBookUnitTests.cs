@@ -33,7 +33,9 @@ public class CustomerAddressBookUnitTests
             _unitOfWork.Object,
             Mock.Of<ArggonStores.Application.Payments.IPaymentService>(),
             CreateNoOpTenantContext(),
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<CustomerAccountService>.Instance);
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<CustomerAccountService>.Instance,
+            TestDataTransferConsent.Disabled,
+            new RecordingDataTransferConsentRepository());
     }
 
     private static ITenantContext CreateNoOpTenantContext()

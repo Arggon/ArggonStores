@@ -186,6 +186,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IStoreSettingsRepository, StoreSettingsRepository>();
         services.AddScoped<IMerchantAgreementAcceptanceRepository, MerchantAgreementAcceptanceRepository>();
         services.AddScoped<IMerchantAgreementDocumentRepository, MerchantAgreementDocumentRepository>();
+        services.AddScoped<IDataTransferConsentRepository, DataTransferConsentRepository>();
         services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
         services.AddScoped<IStockMovementRepository, StockMovementRepository>();
         services.AddScoped<IDashboardRepository, DashboardRepository>();

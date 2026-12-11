@@ -47,6 +47,7 @@ public class StorefrontCheckoutTest : BunitContext
         Services.AddSingleton(_marketplaceClient.Object);
         Services.AddSingleton<ICustomerSessionState>(_customerSession);
         Services.AddSingleton(Mock.Of<IAddressService>());
+        Services.AddSingleton(TestDataTransferConsent.Disabled);
     }
 
     private void SetupStoreCapabilities(bool deliveryEnabled, bool mercadoPagoEnabled)

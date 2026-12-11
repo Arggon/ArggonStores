@@ -73,6 +73,7 @@ public sealed class LogoutReloadSessionTests(E2EAppHostFixture fixture) : Playwr
         await Page.GetByTestId("account-register-email").FillAsync(email);
         await Page.GetByTestId("account-register-password").FillAsync(CustomerPassword);
         await Page.GetByTestId("account-register-password-confirm").FillAsync(CustomerPassword);
+        await AcceptDataTransferConsentAsync();
         await Page.GetByTestId("account-register-submit").ClickAsync();
 
         await Expect(Page.GetByTestId("account-profile-page")).ToBeVisibleAsync(new() { Timeout = timeout });
