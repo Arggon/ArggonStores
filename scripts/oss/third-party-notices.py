@@ -199,6 +199,12 @@ FRONTEND_ASSETS = [
         "Apache-2.0",
         "license file `src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-material-symbols.txt`",
     ),
+    (
+        "pdf.js (PDF rendering)",
+        "Apache-2.0",
+        "vendored as `src/blazor/ArggonStores.Web/wwwroot/lib/pdfjs/pdf.mjs` and `pdf.worker.mjs`, "
+        "which carry the Apache-2.0 notice in their headers",
+    ),
 ]
 
 BASE_IMAGES = {

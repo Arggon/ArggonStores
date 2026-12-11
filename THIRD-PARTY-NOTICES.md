@@ -444,4 +444,5 @@ The web image bundles the following assets with the web application. For each on
 - **Manrope font (manrope-latin.woff2, manrope-latin-ext.woff2)** — SIL Open Font License 1.1 — license file `src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-manrope.txt`
 - **Inter font (inter-latin.woff2, inter-latin-ext.woff2)** — SIL Open Font License 1.1 — license file `src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-inter.txt`
 - **Material Symbols font (material-symbols-outlined.woff2)** — Apache-2.0 — license file `src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-material-symbols.txt`
+- **pdf.js (PDF rendering)** — Apache-2.0 — vendored as `src/blazor/ArggonStores.Web/wwwroot/lib/pdfjs/pdf.mjs` and `pdf.worker.mjs`, which carry the Apache-2.0 notice in their headers
 
