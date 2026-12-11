@@ -35,6 +35,8 @@ Editá `.env` con tus valores:
 
 El web envía la misma `Content-Security-Policy` que la nube oficial. Toma el origen de la API de `PUBLIC_API_URL`; si tu storefront carga imágenes o llama a otros orígenes, agregalos al servicio `web` en `CSP_EXTRA_ORIGINS` (separados por espacios, cada uno con su esquema).
 
+El anillo de claves de Data Protection, que protege las credenciales de Mercado Pago de tus tiendas, se guarda en el volumen `dataprotection_keys` y aquí se escribe sin cifrar: protegerlo en reposo es opcional en el modo self-hosted. Para activarlo, generá un certificado PKCS#12 (por ejemplo con `openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -subj /CN=arggonstores-dataprotection -keyout key.pem -out cert.pem` y `openssl pkcs12 -export -inkey key.pem -in cert.pem -passout pass:<contraseña> -out dataprotection.pfx`), montalo de sólo lectura en el servicio `api` y configurale `DataProtection__CertificatePath` y `DataProtection__CertificatePassword`; la pila de producción de la nube oficial hace exactamente eso, y el procedimiento completo está en el runbook de despliegue.
+
 ## 3. Levantar los servicios
 
 Para usar las imágenes oficiales publicadas en GitHub Container Registry (`ghcr.io`):

@@ -23,6 +23,7 @@ using MercadoPago.Client.Payment;
 using MercadoPago.Client.Preference;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
@@ -121,6 +122,24 @@ public static class ServiceCollectionExtensions
         {
             Directory.CreateDirectory(dataProtectionFileSystemPath);
             dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionFileSystemPath));
+        }
+
+        var dataProtectionCertificatePath = dataProtectionOptions.CertificatePath;
+        if (!string.IsNullOrWhiteSpace(dataProtectionCertificatePath))
+        {
+            var certificate = X509CertificateLoader.LoadPkcs12FromFile(
+                dataProtectionCertificatePath,
+                dataProtectionOptions.CertificatePassword);
+            dataProtection.ProtectKeysWithCertificate(certificate);
+        }
+
+        var dataProtectionPreviousCertificatePath = dataProtectionOptions.PreviousCertificatePath;
+        if (!string.IsNullOrWhiteSpace(dataProtectionPreviousCertificatePath))
+        {
+            var previousCertificate = X509CertificateLoader.LoadPkcs12FromFile(
+                dataProtectionPreviousCertificatePath,
+                dataProtectionOptions.PreviousCertificatePassword);
+            dataProtection.UnprotectKeysWithAnyCertificate(previousCertificate);
         }
 
         services.AddSingleton<IStoreCredentialProtector, DataProtectionCredentialProtector>();
