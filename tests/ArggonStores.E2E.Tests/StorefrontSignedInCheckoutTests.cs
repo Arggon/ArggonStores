@@ -36,12 +36,24 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
 
         await Page.GetByTestId("checkout-fulfillment").SelectOptionAsync("Pickup");
 
+        var consent = Page.GetByTestId("data-transfer-consent");
+        await Expect(consent).ToBeVisibleAsync(new() { Timeout = timeout });
+        Assert.False(await consent.IsCheckedAsync(), "the data transfer consent must start unticked");
+        await Page.GetByTestId("checkout-confirm").ClickAsync();
+        await Expect(Page.GetByTestId("checkout-error"))
+            .ToContainTextAsync("Tenés que consentir la transferencia", new() { Timeout = timeout });
+
         var orderPosted = Page.WaitForResponseAsync(
             r => r.Url.Contains("/api/storefront/orders") && r.Request.Method == "POST",
             new() { Timeout = timeout });
+        await AcceptDataTransferConsentAsync();
         await Page.GetByTestId("checkout-confirm").ClickAsync();
         var orderResponse = await orderPosted;
         Assert.True(orderResponse.Ok, $"POST /api/storefront/orders failed: {orderResponse.Status}: {await orderResponse.TextAsync()}");
+        var postedBody = orderResponse.Request.PostData;
+        Assert.NotNull(postedBody);
+        var posted = JsonSerializer.Deserialize<PostedOrder>(postedBody, JsonSerializerOptions.Web);
+        Assert.Equal(await ReadDataTransferConsentVersionAsync(), posted?.DataTransferConsentVersion);
 
         var orderId = await ReadOrderIdAsync(orderResponse);
         await Expect(Page.GetByText("Pedido creado")).ToBeVisibleAsync(new() { Timeout = timeout });
@@ -78,6 +90,7 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
         var orderPosted = Page.WaitForResponseAsync(
             r => r.Url.Contains("/api/storefront/orders") && r.Request.Method == "POST",
             new() { Timeout = timeout });
+        await AcceptDataTransferConsentAsync();
         await Page.GetByTestId("checkout-confirm").ClickAsync();
         var orderResponse = await orderPosted;
         Assert.True(orderResponse.Ok, $"POST /api/storefront/orders failed: {orderResponse.Status}: {await orderResponse.TextAsync()}");
@@ -113,6 +126,12 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
         await Page.GetByTestId("account-register-password").FillAsync(CustomerPassword);
         await Page.GetByTestId("account-register-password-confirm").FillAsync(CustomerPassword);
         await Page.GetByTestId("account-register-submit").ClickAsync();
+        await Expect(Page.GetByTestId("account-register-error"))
+            .ToContainTextAsync("Tenés que consentir la transferencia", new() { Timeout = timeout });
+        await Expect(Page.GetByTestId("account-profile-page")).ToHaveCountAsync(0);
+
+        await AcceptDataTransferConsentAsync();
+        await Page.GetByTestId("account-register-submit").ClickAsync();
 
         await Expect(Page.GetByTestId("account-profile-page")).ToBeVisibleAsync(new() { Timeout = timeout });
     }
@@ -125,4 +144,6 @@ public sealed class StorefrontSignedInCheckoutTests(E2EAppHostFixture fixture) :
     }
 
     private sealed record OrderResponse(Guid Id);
+
+    private sealed record PostedOrder(string? DataTransferConsentVersion);
 }

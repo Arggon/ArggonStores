@@ -262,6 +262,7 @@ public sealed class OrdersReflowTests(E2EAppHostFixture fixture) : PlaywrightPag
                         customerName = "Cliente E2E",
                         customerEmail = "e2e-orders-reflow@example.com",
                         fulfillmentMethod = "Pickup",
+                        dataTransferConsentVersion = await ReadDataTransferConsentVersionAsync(),
                     },
                     options: JsonWeb),
             };
