@@ -241,6 +241,30 @@ public class DataTransferConsentEndpointsTests
         }
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("2026-11-30")]
+    public async Task StoreRegister_WithTheConsentOnButTheSignUpGateClosed_AnswersTheGateFirst_AndWritesNothing(string? version)
+    {
+        using var factory = CreateFactory(enabled: true, signUpOpen: false);
+        using var client = NewClient(factory);
+        Assert.True((await ReadConsentAsync(client)).Enabled);
+
+        var response = await client.PostAsJsonAsync("/api/stores/register", StoreRequest("consentgate", version));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosed, await ReadCodeAsync(response));
+        Assert.Equal(
+            MerchantAgreementErrorCodes.SelfSignupClosedDetailEn,
+            await ReadPropertyAsync(response, MerchantAgreementErrorCodes.DetailEnKey));
+        Assert.Empty(await RowsAsync());
+        await using (var context = _fixture.CreateContext())
+        {
+            Assert.False(await context.Stores.AnyAsync(s => s.Subdomain == "consentgate"));
+            Assert.False(await context.Users.AnyAsync(u => u.Username == "owner_consentgate"));
+        }
+    }
+
     [Fact]
     public async Task StoreRegister_WithTheCurrentVersion_WritesTheStoreConsent()
     {
@@ -283,12 +307,12 @@ public class DataTransferConsentEndpointsTests
         Assert.Empty(await RowsAsync());
     }
 
-    private WebApplicationFactory<Program> CreateFactory(bool enabled, string? connectionIp = null)
+    private WebApplicationFactory<Program> CreateFactory(bool enabled, string? connectionIp = null, bool signUpOpen = true)
     {
         var factory = new IntegrationTestFactory(_fixture.ConnectionString, new Dictionary<string, string?>
         {
             ["Privacy:InternationalTransfer:Enabled"] = enabled ? "true" : "false",
-            ["MerchantAgreement:Published"] = "true",
+            ["MerchantAgreement:Published"] = signUpOpen ? "true" : "false",
             ["Antiforgery:CookieSecurePolicy"] = "SameAsRequest",
             ["RateLimiting:Register:PermitLimit"] = "100"
         });
