@@ -50,8 +50,24 @@ published project whose graph contains a package of ``RUNTIME_PACK_MARKERS``
 places a runtime pack in its image and must have an entry in
 ``RUNTIME_COMPONENTS``; an undeclared base image, program or runtime makes the
 generator fail until its license is verified and recorded.
+
+The third-party notices bundled by a runtime pack are neither reproduced in the
+generated file nor summarised from memory. The image that ships the pack
+carries an exact copy of its ``THIRD-PARTY-NOTICES.TXT`` at the path declared
+as ``notices_in_image`` in ``RUNTIME_COMPONENTS``, and ``RUNTIME_PACK_PIN_PATH``
+pins what that file contains: the digest of its introduction and, for each
+notice, its title, the license identifier read from it and the digests of the
+text it has carried in the runtime versions seen so far, because the SDK bands
+in use restore different runtime versions of the same pack. ``since`` and
+``until`` record the runtime versions between which a notice is expected. A
+notice that appears or disappears, or whose text changes, makes the generator
+fail, in ``--check`` mode too. Running it with ``--refresh-runtime-pack``
+records the file of the pack on disk; a notice that appears that way gets no
+license identifier, and the generator keeps failing until one is written for
+it in the pinned file.
 """
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -283,8 +299,19 @@ RUNTIME_COMPONENTS = {
         "license": "MIT",
         "ships_in": "the web image",
         "source": "https://github.com/dotnet/runtime/blob/main/LICENSE.TXT",
+        "notices_in_image": "/usr/share/arggonstores/THIRD-PARTY-NOTICES.runtime-pack.txt",
     },
 }
+
+RUNTIME_PACK_ID = "Microsoft.NETCore.App.Runtime.Mono.browser-wasm"
+RUNTIME_PACK_NOTICES_FILE = "THIRD-PARTY-NOTICES.TXT"
+RUNTIME_PACK_PIN_PATH = Path(__file__).resolve().parent / "runtime-pack-notices.json"
+RUNTIME_PACK_HEADING = re.compile(r"^(?:License notice|Third party notice|License|Notice) for (.+)$")
+NOTICE_RULE = re.compile(r"-{3,}")
+RUNTIME_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?")
+LICENSE_IDENTIFIER = re.compile(r"[A-Za-z0-9.\-]+(?: WITH [A-Za-z0-9.\-]+)?")
+PUBLISH_COMMAND = re.compile(r"dotnet\s+publish\s+(\S+\.csproj)")
+ASSETS = {}
 
 QUESTPDF_SECTION = """## QuestPDF
 
@@ -694,17 +721,25 @@ def nuspec_info(package_id, version):
     }
 
 
+def dockerfile_projects(dockerfile):
+    path = ROOT / dockerfile
+    if not path.is_file():
+        raise NoticeError(f"dockerfile from release workflow not found: {dockerfile}")
+    projects = []
+    for csproj in PUBLISH_COMMAND.findall(path.read_text(encoding="utf-8")):
+        project_path = ROOT / csproj
+        if not project_path.is_file():
+            raise NoticeError(f"csproj published by {dockerfile} not found: {csproj}")
+        entry = str(project_path.parent.relative_to(ROOT)).replace("\\", "/")
+        if entry not in projects:
+            projects.append(entry)
+    return projects
+
+
 def published_projects():
     projects = []
     for dockerfile in published_dockerfiles():
-        path = ROOT / dockerfile
-        if not path.is_file():
-            raise NoticeError(f"dockerfile from release workflow not found: {dockerfile}")
-        for csproj in re.findall(r"dotnet\s+publish\s+(\S+\.csproj)", path.read_text(encoding="utf-8")):
-            project_path = ROOT / csproj
-            if not project_path.is_file():
-                raise NoticeError(f"csproj published by {dockerfile} not found: {csproj}")
-            entry = str(project_path.parent.relative_to(ROOT)).replace("\\", "/")
+        for entry in dockerfile_projects(dockerfile):
             if entry not in projects:
                 projects.append(entry)
     if not projects:
@@ -717,13 +752,19 @@ def matching_entries(entries, package_id):
     return [key for key in entries if key.lower().startswith(lowered)]
 
 
-def load_dependency_graph(project_dir):
+def assets_of(project_dir):
     assets_path = ROOT / project_dir / "obj" / "project.assets.json"
     if not assets_path.is_file():
         raise NoticeError(
             f"missing {assets_path.relative_to(ROOT)}; run 'dotnet restore ArggonStores.slnx' first"
         )
-    assets = json.loads(assets_path.read_text(encoding="utf-8"))
+    if project_dir not in ASSETS:
+        ASSETS[project_dir] = json.loads(assets_path.read_text(encoding="utf-8"))
+    return ASSETS[project_dir]
+
+
+def load_dependency_graph(project_dir):
+    assets = assets_of(project_dir)
     targets = assets.get("targets", {})
     framework = next((key for key in targets if "/" not in key and key.startswith("net")), None)
     if framework is None:
@@ -931,6 +972,341 @@ def verify_runtime_components(graphs):
     return rows
 
 
+def notice_name(title):
+    return re.sub(r"^.+? for (?=.+$)", "", title)
+
+
+def runtime_version_key(version):
+    match = RUNTIME_VERSION.fullmatch(str(version))
+    if match is None:
+        raise NoticeError(f"'{version}' is not a runtime pack version the generator can compare")
+    return tuple(int(part) for part in match.groups()[:3]) + (0 if match.group(4) else 1,)
+
+
+def is_runtime_version(version):
+    return isinstance(version, str) and RUNTIME_VERSION.fullmatch(version) is not None
+
+
+def runtime_pack_restore(project_dir):
+    assets = assets_of(project_dir)
+    for framework in assets.get("project", {}).get("frameworks", {}).values():
+        for download in framework.get("downloadDependencies", []):
+            if download.get("name", "").lower() != RUNTIME_PACK_ID.lower():
+                continue
+            match = re.fullmatch(r"\[(\S+), (\S+)\]", str(download.get("version", "")))
+            if match is None or match.group(1) != match.group(2):
+                raise NoticeError(
+                    f"the restore of {project_dir} downloads {RUNTIME_PACK_ID} as "
+                    f"'{download.get('version')}', which does not name one version"
+                )
+            return match.group(1), list(assets.get("packageFolders", {}))
+    return None
+
+
+def runtime_pack_notices_file(version, folders):
+    relative = Path(RUNTIME_PACK_ID.lower()) / version / RUNTIME_PACK_NOTICES_FILE
+    folders = list(dict.fromkeys([*folders, str(NUGET_CACHE)]))
+    for folder in folders:
+        candidate = Path(folder) / relative
+        if candidate.is_file():
+            return candidate
+    raise NoticeError(
+        f"{RUNTIME_PACK_ID} {version} is not in the NuGet cache (looked in "
+        + " and ".join(folders)
+        + "); run 'dotnet restore ArggonStores.slnx' first"
+    )
+
+
+def notice_digest(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def parse_notices(text):
+    lines = text.split("\n")
+    starts = []
+    index = 0
+    while index < len(lines):
+        if RUNTIME_PACK_HEADING.match(lines[index]):
+            if index + 1 < len(lines) and NOTICE_RULE.fullmatch(lines[index + 1]):
+                starts.append((index, 1))
+            elif (
+                index + 2 < len(lines)
+                and lines[index + 1].strip()
+                and not RUNTIME_PACK_HEADING.match(lines[index + 1])
+                and NOTICE_RULE.fullmatch(lines[index + 2])
+            ):
+                starts.append((index, 2))
+                index += 1
+        index += 1
+    first = starts[0][0] if starts else len(lines)
+    notices = {"preamble": notice_digest("\n".join(lines[:first])), "components": []}
+    for position, (start, title_lines) in enumerate(starts):
+        end = starts[position + 1][0] if position + 1 < len(starts) else len(lines)
+        title = " ".join(part.strip() for part in lines[start:start + title_lines])
+        notices["components"].append(
+            {
+                "title": title,
+                "name": notice_name(title),
+                "line": start + 1,
+                "digest": notice_digest("\n".join(lines[start:end])),
+            }
+        )
+    return notices
+
+
+def read_runtime_pack_notices(path):
+    try:
+        text = path.read_bytes().decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise NoticeError(f"{path} is not UTF-8 text: {error}") from None
+    return parse_notices(text.replace("\r\n", "\n"))
+
+
+def load_runtime_pack_pin(refresh):
+    pin_path = RUNTIME_PACK_PIN_PATH.relative_to(ROOT)
+    if not RUNTIME_PACK_PIN_PATH.is_file():
+        if refresh:
+            return {"preamble": "", "components": []}
+        raise NoticeError(f"{pin_path} is missing; it pins the notices of {RUNTIME_PACK_ID}")
+    try:
+        return json.loads(RUNTIME_PACK_PIN_PATH.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise NoticeError(f"{pin_path} is not valid JSON: {error}") from None
+
+
+def validate_runtime_pack_pin(pinned):
+    pin_path = RUNTIME_PACK_PIN_PATH.relative_to(ROOT)
+    if (
+        not isinstance(pinned, dict)
+        or not isinstance(pinned.get("preamble"), str)
+        or not isinstance(pinned.get("components"), list)
+    ):
+        raise NoticeError(
+            f"{pin_path} must hold the digest of the introduction of the file and a list of notices"
+        )
+    titles = set()
+    for component in pinned["components"]:
+        title = component.get("title") if isinstance(component, dict) else None
+        if not isinstance(title, str) or not title or title in titles:
+            raise NoticeError(f"every notice in {pin_path} needs a title of its own; check {title!r}")
+        titles.add(title)
+        for field in ("since", "until"):
+            if component.get(field) is not None and not is_runtime_version(component[field]):
+                raise NoticeError(f"the {field} of {title!r} in {pin_path} is not a runtime pack version")
+        notices = component.get("notices")
+        if not isinstance(notices, dict) or not notices or any(
+            not re.fullmatch(r"[0-9a-f]{64}", digest) or not is_runtime_version(version)
+            for digest, version in notices.items()
+        ):
+            raise NoticeError(
+                f"the notices of {title!r} in {pin_path} must map the SHA-256 of each known text to "
+                "the runtime version that carried it"
+            )
+        licenses = component.get("license", [])
+        if licenses is None:
+            continue
+        if not isinstance(licenses, list) or not licenses or any(
+            not isinstance(item, str) or not LICENSE_IDENTIFIER.fullmatch(item) for item in licenses
+        ):
+            raise NoticeError(f"the license of {title!r} in {pin_path} must be a list of SPDX identifiers")
+
+
+def expected_in_runtime_pack(component, version_key):
+    since = component.get("since")
+    until = component.get("until")
+    if since is not None and version_key < runtime_version_key(since):
+        return False
+    return until is None or version_key < runtime_version_key(until)
+
+
+def runtime_pack_differences(live, pinned, version_key):
+    problems = []
+    pinned_by_title = {component["title"]: component for component in pinned["components"]}
+    for component in live["components"]:
+        pin = pinned_by_title.get(component["title"])
+        where = f"{component['name']!r} (line {component['line']})"
+        if pin is None:
+            problems.append(f"added: {where}")
+        elif component["digest"] not in pin["notices"]:
+            problems.append(f"text changed: {where}")
+        elif pin.get("until") is not None and version_key >= runtime_version_key(pin["until"]):
+            problems.append(f"back after being recorded as gone: {where}")
+    live_titles = {component["title"] for component in live["components"]}
+    for pin in pinned["components"]:
+        if pin["title"] not in live_titles and expected_in_runtime_pack(pin, version_key):
+            problems.append(f"removed: {notice_name(pin['title'])!r}")
+    if live["preamble"] != pinned["preamble"]:
+        problems.append("the introduction of the file changed")
+    return problems
+
+
+def refresh_runtime_pack_pin(live, pinned, version, version_key):
+    recorded = [
+        runtime_version_key(recorded_version)
+        for component in pinned["components"]
+        for recorded_version in component["notices"].values()
+    ]
+    oldest = min(recorded) if recorded else None
+    newest = max(recorded) if recorded else None
+    report = []
+    pinned_by_title = {component["title"]: component for component in pinned["components"]}
+    for component in live["components"]:
+        pin = pinned_by_title.get(component["title"])
+        if pin is None:
+            pin = {"title": component["title"], "license": None, "notices": {}}
+            if oldest is not None and oldest < version_key:
+                pin["since"] = version
+            pinned["components"].append(pin)
+            report.append(
+                f"added, it needs a license identifier: {component['name']!r} (line {component['line']})"
+            )
+        if component["digest"] not in pin["notices"]:
+            if pin["notices"]:
+                report.append(
+                    f"text changed, the license identifier was kept: {component['name']!r} "
+                    f"(line {component['line']})"
+                )
+            pin["notices"][component["digest"]] = version
+        if pin.get("until") is not None and version_key >= runtime_version_key(pin["until"]):
+            del pin["until"]
+        if pin.get("since") is not None and version_key < runtime_version_key(pin["since"]):
+            pin["since"] = version
+    live_titles = {component["title"] for component in live["components"]}
+    for pin in pinned["components"]:
+        if pin["title"] in live_titles or not expected_in_runtime_pack(pin, version_key):
+            continue
+        if newest is not None and version_key < newest:
+            pin["since"] = min(pin["notices"].values(), key=runtime_version_key)
+        else:
+            pin["until"] = version
+        report.append(f"absent from {version}: {notice_name(pin['title'])!r}")
+    pinned["preamble"] = live["preamble"]
+    pinned["components"] = [
+        {key: component[key] for key in ("title", "license", "since", "until", "notices") if key in component}
+        for component in sorted(
+            pinned["components"], key=lambda component: notice_name(component["title"]).lower()
+        )
+    ]
+    for component in pinned["components"]:
+        component["notices"] = dict(
+            sorted(component["notices"].items(), key=lambda item: (runtime_version_key(item[1]), item[0]))
+        )
+    RUNTIME_PACK_PIN_PATH.write_text(
+        json.dumps(pinned, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+    )
+    return report
+
+
+def verify_runtime_pack_notices_in_image(dockerfile, image_path):
+    stages = []
+    copies = []
+    for line in (ROOT / dockerfile).read_text(encoding="utf-8").splitlines():
+        tokens = line.split()
+        if tokens and tokens[0].upper() == "FROM":
+            words = [token for token in tokens[1:] if not token.startswith("--")]
+            stages.append(words[-1] if len(words) > 2 and words[-2].upper() == "AS" else words[0])
+            copies = []
+        elif tokens and tokens[0].upper() == "COPY" and tokens[-1] == image_path:
+            copies.append(tokens)
+    earlier = set(stages[:-1])
+    for tokens in copies:
+        source = [token[len("--from="):].strip('"') for token in tokens if token.startswith("--from=")]
+        if source and source[0] in earlier:
+            return
+    raise NoticeError(
+        f"the final stage of {dockerfile} does not copy the notices of the runtime pack to {image_path} "
+        "from an earlier stage; the image has to carry the notices of the runtime pack it ships"
+    )
+
+
+def verify_runtime_pack(graphs, refresh):
+    restoring = {}
+    for project_dir in graphs:
+        found = runtime_pack_restore(project_dir)
+        if found is not None:
+            restoring[project_dir] = found
+    carrying = sorted(
+        project_dir for project_dir, entry in RUNTIME_COMPONENTS.items() if entry.get("notices_in_image")
+    )
+    undeclared = sorted(set(restoring) - set(carrying))
+    if undeclared:
+        raise NoticeError(
+            f"the restore of {', '.join(undeclared)} downloads {RUNTIME_PACK_ID}, so its image carries "
+            "the notices of that runtime pack, but no runtime component of RUNTIME_COMPONENTS declares "
+            "where in the image they are; verify the path and declare it"
+        )
+    stale = sorted(set(carrying) - set(restoring))
+    if stale:
+        raise NoticeError(
+            f"a runtime component with a path for the pack notices is declared for "
+            f"{', '.join(stale)} in RUNTIME_COMPONENTS, but its restore downloads no "
+            f"{RUNTIME_PACK_ID}; the declaration is stale"
+        )
+    if not carrying:
+        return {"paths": [], "components": []}
+    for project_dir in carrying:
+        dockerfiles = [
+            name for name in published_dockerfiles() if project_dir in dockerfile_projects(name)
+        ]
+        if not dockerfiles:
+            raise NoticeError(
+                f"no Dockerfile of the release workflow publishes {project_dir}, whose image carries "
+                f"the notices of {RUNTIME_PACK_ID}"
+            )
+        for name in dockerfiles:
+            verify_runtime_pack_notices_in_image(name, RUNTIME_COMPONENTS[project_dir]["notices_in_image"])
+    version, folders = restoring[carrying[0]]
+    path = runtime_pack_notices_file(version, folders)
+    live = read_runtime_pack_notices(path)
+    pinned = load_runtime_pack_pin(refresh)
+    validate_runtime_pack_pin(pinned)
+    version_key = runtime_version_key(version)
+    if refresh:
+        for line in refresh_runtime_pack_pin(live, pinned, version, version_key):
+            print(f"third-party-notices: {line}", file=sys.stderr)
+        print(
+            f"third-party-notices: pinned the notices of {RUNTIME_PACK_ID} {version} in "
+            f"{RUNTIME_PACK_PIN_PATH.relative_to(ROOT)}"
+        )
+    pin_path = RUNTIME_PACK_PIN_PATH.relative_to(ROOT)
+    problems = runtime_pack_differences(live, pinned, version_key)
+    if problems:
+        raise NoticeError(
+            f"the notices of {RUNTIME_PACK_ID} {version} in {path} do not match {pin_path}:\n  - "
+            + "\n  - ".join(problems)
+            + "\nRead each notice, run 'python3 scripts/oss/third-party-notices.py "
+            "--refresh-runtime-pack', give every added notice its license identifier in "
+            f"{pin_path} and run 'python3 scripts/oss/third-party-notices.py' to regenerate "
+            + OUTPUT_NAME
+        )
+    lines_of = {component["title"]: component["line"] for component in live["components"]}
+    unlicensed = [component for component in pinned["components"] if component.get("license") is None]
+    if unlicensed:
+        raise NoticeError(
+            "the license identifier of these notices of the runtime pack is not declared in "
+            f"{pin_path}: "
+            + ", ".join(
+                f"{notice_name(component['title'])!r} (line {lines_of.get(component['title'], '?')})"
+                for component in unlicensed
+            )
+            + f"; read each notice in {path}, write its SPDX identifier and run the generator again"
+        )
+    return {
+        "paths": [
+            (
+                RUNTIME_COMPONENTS[project_dir]["ships_in"],
+                RUNTIME_COMPONENTS[project_dir]["notices_in_image"],
+            )
+            for project_dir in carrying
+        ],
+        "components": [
+            (notice_name(component["title"]).replace("|", "\\|"), component["license"])
+            for component in pinned["components"]
+            if component.get("until") is None
+        ],
+    }
+
+
 def published_dockerfiles():
     workflow = RELEASE_WORKFLOW_PATH.read_text(encoding="utf-8")
     dockerfiles = re.findall(r"^\s*dockerfile:\s*(\S+)\s*$", workflow, re.MULTILINE)
@@ -993,7 +1369,7 @@ def verify_base_components():
     return base_keys, program_keys
 
 
-def render(packages, shipped_notes, base_keys, program_keys, runtime_rows):
+def render(packages, shipped_notes, base_keys, program_keys, runtime_rows, runtime_pack):
     license_packages = {name: [] for name in LICENSE_ORDER}
     questpdf_entries = []
     for lowered, occurrences in sorted(packages.items()):
@@ -1019,7 +1395,8 @@ def render(packages, shipped_notes, base_keys, program_keys, runtime_rows):
     lines.append(
         "This file lists the third-party .NET packages that the ArggonStores container images "
         "(api, web and db-scripts) carry, grouped by license, the base images and programs they "
-        "are built on, and the frontend assets bundled with the web image."
+        "are built on, the frontend assets bundled with the web image, and the third-party notices "
+        "of the WebAssembly runtime pack that the web image ships."
     )
     lines.append("")
     lines.append(
@@ -1109,12 +1486,31 @@ def render(packages, shipped_notes, base_keys, program_keys, runtime_rows):
             "its GPL-2.0-only license covers BusyBox itself and does not extend to ArggonStores."
         )
         lines.append("")
-        if runtime_rows:
+        if runtime_pack["paths"]:
             lines.append(
-                "The .NET runtime pack of the web image bundles third-party components of its own; "
-                "their notices ship inside the pack in `THIRD-PARTY-NOTICES.TXT` and are not "
-                "reproduced here."
+                "The .NET runtime pack bundles third-party components of its own. Their notices are "
+                "not reproduced here: each image that ships the pack carries an exact copy of its "
+                "`THIRD-PARTY-NOTICES.TXT`, outside the web root, taken from the pack that the Docker "
+                "build restores. CI checks the SHA-256 of each copy against the file of the pack "
+                "restored by the same SDK. The SDK bands in use restore different runtime versions of "
+                "the pack, so the copy lists the notices of the runtime version its image was built with."
             )
+            lines.append("")
+            for ships_in, path in runtime_pack["paths"]:
+                lines.append(f"- {ships_in}: `{path}`")
+            lines.append("")
+            lines.append(
+                f"The generator pins every notice of the pack in `{RUNTIME_PACK_PIN_PATH.relative_to(ROOT)}` "
+                "and fails when a notice appears, disappears or changes its text. The notices of the "
+                "pack, with the license identifier read from each, are:"
+            )
+            lines.append("")
+            lines.append("| Notice | License |")
+            lines.append("| --- | --- |")
+            for name, licenses in sorted(
+                runtime_pack["components"], key=lambda component: component[0].lower()
+            ):
+                lines.append(f"| {name} | {', '.join(licenses)} |")
             lines.append("")
         lines.append(
             "The base images also contain a Linux distribution userland (Ubuntu, Debian or "
@@ -1159,17 +1555,26 @@ def normalize(text):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     check = False
+    refresh = False
     for arg in argv:
         if arg == "--check":
             check = True
+        elif arg == "--refresh-runtime-pack":
+            refresh = True
         else:
             print(f"unknown argument: {arg}", file=sys.stderr)
             return 2
+    if check and refresh:
+        print("third-party-notices: --check and --refresh-runtime-pack exclude each other", file=sys.stderr)
+        return 2
     try:
         packages, shipped_notes, seen_exclusions, graphs = build_inventory()
         base_keys, program_keys = verify_base_components()
         runtime_rows = verify_runtime_components(graphs)
-        content = render(packages, shipped_notes, base_keys, program_keys, runtime_rows)
+        runtime_pack = verify_runtime_pack(graphs, refresh)
+        content = render(
+            packages, shipped_notes, base_keys, program_keys, runtime_rows, runtime_pack
+        )
     except NoticeError as error:
         print(f"third-party-notices: {error}", file=sys.stderr)
         return 1

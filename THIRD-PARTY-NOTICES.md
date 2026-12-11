@@ -1,6 +1,6 @@
 # Third-party notices
 
-This file lists the third-party .NET packages that the ArggonStores container images (api, web and db-scripts) carry, grouped by license, the base images and programs they are built on, and the frontend assets bundled with the web image.
+This file lists the third-party .NET packages that the ArggonStores container images (api, web and db-scripts) carry, grouped by license, the base images and programs they are built on, the frontend assets bundled with the web image, and the third-party notices of the WebAssembly runtime pack that the web image ships.
 
 Package names are listed without version numbers on purpose: Dependabot version bumps keep this file valid, and only structural dependency changes require regenerating it with `python3 scripts/oss/third-party-notices.py`. CI verifies the committed copy with the same script in `--check` mode.
 
@@ -401,7 +401,74 @@ The published images are built on top of, and ship together with, the following 
 
 BusyBox is a separate, unmodified program inside the api image (mere aggregation): its GPL-2.0-only license covers BusyBox itself and does not extend to ArggonStores.
 
-The .NET runtime pack of the web image bundles third-party components of its own; their notices ship inside the pack in `THIRD-PARTY-NOTICES.TXT` and are not reproduced here.
+The .NET runtime pack bundles third-party components of its own. Their notices are not reproduced here: each image that ships the pack carries an exact copy of its `THIRD-PARTY-NOTICES.TXT`, outside the web root, taken from the pack that the Docker build restores. CI checks the SHA-256 of each copy against the file of the pack restored by the same SDK. The SDK bands in use restore different runtime versions of the pack, so the copy lists the notices of the runtime version its image was built with.
+
+- the web image: `/usr/share/arggonstores/THIRD-PARTY-NOTICES.runtime-pack.txt`
+
+The generator pins every notice of the pack in `scripts/oss/runtime-pack-notices.json` and fails when a notice appears, disappears or changes its text. The notices of the pack, with the license identifier read from each, are:
+
+| Notice | License |
+| --- | --- |
+| "Faster Unsigned Division by Constants" | LicenseRef-Public-Domain |
+| Algorithm from RFC 4122 - A Universally Unique IDentifier (UUID) URN Namespace | LicenseRef-RFC-4122-UUID |
+| amd/aocl-libm-ose | BSD-3-Clause |
+| Apple header files | BSD-4-Clause |
+| ASP.NET | Apache-2.0 |
+| Avx512Vbmi base64 encoding / decoding | BSD-2-Clause |
+| Berkeley SoftFloat Release 3e | BSD-3-Clause |
+| Bit Twiddling Hacks | LicenseRef-Public-Domain |
+| Bob Jenkins | LicenseRef-Bob-Jenkins |
+| Brotli | MIT, BSD-3-Clause |
+| C# Implementation of Fast CRC Computation | Apache-2.0 |
+| code from The Practice of Programming | LicenseRef-Lucent |
+| DirectX Math Library | MIT |
+| Euclidean Affine Functions and Applications to Calendar Algorithms | NONE |
+| Fast CRC Computation | BSD-3-Clause |
+| FastFloat algorithm | MIT |
+| fastmod (https://github.com/lemire/fastmod), ibm-fpgen (https://github.com/nigeltao/parse-number-fxx-test-data) and fastrange (https://github.com/lemire/fastrange) | Apache-2.0 |
+| fmtlib/fmt | MIT |
+| FormatJS Intl.Segmenter grapheme segmentation algorithm | MIT |
+| Greg Parker | LicenseRef-Public-Domain |
+| ICU | Unicode-DFS-2016, X-ICU, LicenseRef-Public-Domain, BSD-3-Clause |
+| Intel | BSD-2-Clause |
+| International Organization for Standardization | LicenseRef-ISO-8879 |
+| JavaScript queues | CC0-1.0 |
+| Jb Evain | MIT |
+| Json.NET | MIT |
+| ldap4net | MIT |
+| libunwind based code | MIT |
+| LinuxTracepoints | MIT |
+| lz4net | BSD-2-Clause |
+| m-ou-se/floatconv | BSD-2-Clause |
+| MessagePack-CSharp | MIT |
+| mimalloc | MIT |
+| Mono | MIT |
+| MsQuic | MIT |
+| MurmurHash3 | LicenseRef-Public-Domain |
+| musl | MIT |
+| National Institute of Standards and Technology ACVP Data | LicenseRef-NIST |
+| Nerdbank.Streams | MIT |
+| opentelemetry-dotnet | Apache-2.0 |
+| Printing Floating-Point Numbers (Dragon4) | Zlib |
+| Printing Floating-point Numbers (Grisu3) | BSD-3-Clause |
+| RapidJSON | MIT |
+| remote stack unwind (https://github.com/llvm/llvm-project/blob/main/lldb/source/Symbol/CompactUnwindInfo.cpp) | Apache-2.0 WITH LLVM-exception |
+| RFC 3492 | LicenseRef-IETF-RFC-Notice |
+| SharpFuzz and related samples | MIT |
+| Slicing-by-8 | LicenseRef-BSD-Unspecified |
+| sse4-strstr (https://github.com/WojciechMula/sse4-strstr) | BSD-2-Clause |
+| The C++ REST SDK | MIT |
+| The LLVM Compiler Infrastructure | NCSA |
+| the Teddy multi-substring searching implementation | MIT |
+| Unicode data | Unicode-DFS-2016 |
+| vectorized base64 encoding / decoding | BSD-2-Clause |
+| vectorized hex parsing | BSD-2-Clause |
+| vectorized sorting code | MIT |
+| W3C | W3C-20150513 |
+| Xamarin and Novell | MIT |
+| xoshiro RNGs | CC0-1.0 |
+| xxHash | BSD-2-Clause |
+| zlib-ng | Zlib |
 
 The base images also contain a Linux distribution userland (Ubuntu, Debian or Alpine); those distributions ship their own package sets under their own licenses, as documented by each distribution.
 

@@ -1,0 +1,551 @@
+{
+  "preamble": "91d6dda9d5f36cf36488e2c7d00332cef3e51c65af3615162ad9eca62970c337",
+  "components": [
+    {
+      "title": "License notice for \"Faster Unsigned Division by Constants\"",
+      "license": [
+        "LicenseRef-Public-Domain"
+      ],
+      "notices": {
+        "bbffadbb61ebffd8e29d94a8883a05e6c54d1ef95aa2442c0465010dfe54702b": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Algorithm from RFC 4122 - A Universally Unique IDentifier (UUID) URN Namespace",
+      "license": [
+        "LicenseRef-RFC-4122-UUID"
+      ],
+      "notices": {
+        "46de91abc8dae2f9d724205bfbedc2c08be98c4d7a219330e9483926a8d2a4b3": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for amd/aocl-libm-ose",
+      "license": [
+        "BSD-3-Clause"
+      ],
+      "notices": {
+        "9b2e1f99f266e9a572c3e72aad1f739727fce9f1f6f55b1cd41ccb7ffb1dafd8": "10.0.14",
+        "089a4ab86e488e41e47c717dae3c749e826590a718d5e014fc460c0a495a83c4": "10.0.16"
+      }
+    },
+    {
+      "title": "License notice for Apple header files",
+      "license": [
+        "BSD-4-Clause"
+      ],
+      "notices": {
+        "3449c3cac3f26d44cc8dc2be163fd630f02e6afac73ac7d602219cd7596ce9a1": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for ASP.NET",
+      "license": [
+        "Apache-2.0"
+      ],
+      "notices": {
+        "8c09d5120d8e4b118af5fab49033d833c1b1b13174e513da4dcfdbf8cb699d3b": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Avx512Vbmi base64 encoding / decoding",
+      "license": [
+        "BSD-2-Clause"
+      ],
+      "notices": {
+        "94f3548c9bfa66e0a40d585233427a453f5e35e6c5c671cc33b0098787c9975f": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Berkeley SoftFloat Release 3e",
+      "license": [
+        "BSD-3-Clause"
+      ],
+      "notices": {
+        "fb8f3f7d6ebc2f5635234c2748c8a21ed1c8eaec6552e951b111c539d359dbbd": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Bit Twiddling Hacks",
+      "license": [
+        "LicenseRef-Public-Domain"
+      ],
+      "notices": {
+        "808cbcfa39650b537f2e56738173e977eb3a23e1d0e8123ed0e43a5edc4b4a31": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Bob Jenkins",
+      "license": [
+        "LicenseRef-Bob-Jenkins"
+      ],
+      "notices": {
+        "455bbdbb428b95d5c9e9dd013d52550e43c1e0524c67db5fe82fd6767af7d607": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Brotli",
+      "license": [
+        "MIT",
+        "BSD-3-Clause"
+      ],
+      "notices": {
+        "bedb56586e1aca0736e454057f99032a2b93aa4f318763c26b313e91f9f28ebc": "10.0.14"
+      }
+    },
+    {
+      "title": "License for C# Implementation of Fast CRC Computation",
+      "license": [
+        "Apache-2.0"
+      ],
+      "notices": {
+        "82efabb312f613c907df3879b67fe361afda5dddac5fb07c385617da53de4f6a": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for code from The Practice of Programming",
+      "license": [
+        "LicenseRef-Lucent"
+      ],
+      "notices": {
+        "9602d2508270b3c1a4ec1c48595db6a2115165fa57bcee919ebe103cf12dd9f3": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for DirectX Math Library",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "811381fd6c00c86e425b3c625179a52d7616b18b8a8f8ad5ef0ec3a95d7f5843": "10.0.14"
+      }
+    },
+    {
+      "title": "Notice for Euclidean Affine Functions and Applications to Calendar Algorithms",
+      "license": [
+        "NONE"
+      ],
+      "notices": {
+        "40be015aa02c575332c9509f153c5efe70742c8e707d48a573d3c24791203ab1": "10.0.14"
+      }
+    },
+    {
+      "title": "License for Fast CRC Computation",
+      "license": [
+        "BSD-3-Clause"
+      ],
+      "notices": {
+        "f82cb688c909057d88a46ff0399509af489f79f7eb1ab069af1bfb8e98fce2af": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for FastFloat algorithm",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "8199c04dc3cddcb0f62ab8a0db35d65fc7a0867818304c3813251cef9cf422f3": "10.0.14"
+      }
+    },
+    {
+      "title": "License for fastmod (https://github.com/lemire/fastmod), ibm-fpgen (https://github.com/nigeltao/parse-number-fxx-test-data) and fastrange (https://github.com/lemire/fastrange)",
+      "license": [
+        "Apache-2.0"
+      ],
+      "notices": {
+        "144cca6230d0cfa9460df72da0cda129793f3c41fdfa6898f82b3c07835f9954": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for fmtlib/fmt",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "33c804bbf07b48339bad5cc42a9e6ebd9af1673efa0b38eada962924679600ef": "10.0.14"
+      }
+    },
+    {
+      "title": "License for FormatJS Intl.Segmenter grapheme segmentation algorithm",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "2950a03d422770ceeef4c2e7ae0e1de19e9fbcb5b2030dcbbb8a13b09971c577": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Greg Parker",
+      "license": [
+        "LicenseRef-Public-Domain"
+      ],
+      "notices": {
+        "60ada95b87b9611504550d5b37d883c69f27a09f999ea87bb0389d2118b1241c": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for ICU",
+      "license": [
+        "Unicode-DFS-2016",
+        "X-ICU",
+        "LicenseRef-Public-Domain",
+        "BSD-3-Clause"
+      ],
+      "since": "10.0.16",
+      "notices": {
+        "73545cddce37392cc4fd9a374bad2fbc68b5ad5ea53a451b28d47a1dc010ae2b": "10.0.16"
+      }
+    },
+    {
+      "title": "License notice for Intel",
+      "license": [
+        "BSD-2-Clause"
+      ],
+      "notices": {
+        "6247ea6bd904a7e21ef208967c1658d13af53b6e335cb210c97b567ed67b1ffd": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for International Organization for Standardization",
+      "license": [
+        "LicenseRef-ISO-8879"
+      ],
+      "notices": {
+        "5a9b57740540c065ce2929a49f6f85eace120775b461a9aea975c95a5df9bcfb": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for JavaScript queues",
+      "license": [
+        "CC0-1.0"
+      ],
+      "notices": {
+        "e6fe458912b8f307748106366fe7be497dc652a733f6e139bb918dcd7bfe0f20": "10.0.14"
+      }
+    },
+    {
+      "title": "License for Jb Evain",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "8d84a5020ba0790e492f837a7c1cf3565d106ae24fdd530e263e9939f1c96fc8": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Json.NET",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "ae4d5370af54b80953010511b4a5dc8ea002db1c75b785f0833e545e85d4ff69": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for ldap4net",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "2d2e9d2ab9b2e3898061b70f1cfa3f6570e5c126f175b1e18b49659d392af945": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for libunwind based code",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "08117c59cd05579bde2952d7d14fd47b4abc034abae791bf361faac254315c24": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for LinuxTracepoints",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "e2e29135641165b58869657193913ed70ff71a37845ae59f312a4d34c4a9cd67": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for lz4net",
+      "license": [
+        "BSD-2-Clause"
+      ],
+      "notices": {
+        "f0084e05eba217173b54ffe61907d6d9b15f901c77938b5a15b7f662154323e4": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for m-ou-se/floatconv",
+      "license": [
+        "BSD-2-Clause"
+      ],
+      "notices": {
+        "7b5559ad9e0652bfb3ef2da38fd9b86b981c0a9c10d3e9aa110f7993b943a0c4": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for MessagePack-CSharp",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "5811b3db012839091a9ac9f53cdbb0380e234791a5b893b3cb38b3a8efedd548": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for mimalloc",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "adf6389a31adb7f6e54de6e7fab2de60c39764bc25efb500169284e3b216856a": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Mono",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "1c119047f84c7d58203b2b7ed0552e48a0c9b512c58434d8f6796e7738f5aebd": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for MsQuic",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "6d08dd796486b62d8b84482cbc24f799be43f85874783e4025f60b57ec7c3b22": "10.0.14"
+      }
+    },
+    {
+      "title": "License for MurmurHash3",
+      "license": [
+        "LicenseRef-Public-Domain"
+      ],
+      "notices": {
+        "c277e6ec8fdf0502f3d6cff78d085bea3f17072aa9dffd533fc02d488773b502": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for musl",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "39a548ef6ee35ed5e5211e6c209e88c084efe3e696f6202e4f353f586aa689d1": "10.0.14"
+      }
+    },
+    {
+      "title": "License for National Institute of Standards and Technology ACVP Data",
+      "license": [
+        "LicenseRef-NIST"
+      ],
+      "notices": {
+        "826d42a6048ef03dea55830b0b1dd732504c13e7a4b7713cbf340d9855cad96d": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Nerdbank.Streams",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "d20a8ff58638cd55312b5866f2dff4fba008654023d52d91444538f0de80be4b": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for opentelemetry-dotnet",
+      "license": [
+        "Apache-2.0"
+      ],
+      "notices": {
+        "e7abe666de57c959666079f5b558443a8dfe78d99847a0f487ee4803b0951ce8": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Printing Floating-Point Numbers (Dragon4)",
+      "license": [
+        "Zlib"
+      ],
+      "notices": {
+        "b40176c5ca4580a3335387c07ea8e6fae003ed8b294dc39f78312a76add1391a": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Printing Floating-point Numbers (Grisu3)",
+      "license": [
+        "BSD-3-Clause"
+      ],
+      "notices": {
+        "6f0dbf07f5b98a94eb3e8350af9c659660cce3fd4ec2aa85ecab285c24a91a12": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for RapidJSON",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "377a0d0405449662b4717a99c5a5717a50cf77a2627f94c1f0f963d4c3f676a9": "10.0.14"
+      }
+    },
+    {
+      "title": "License for remote stack unwind (https://github.com/llvm/llvm-project/blob/main/lldb/source/Symbol/CompactUnwindInfo.cpp)",
+      "license": [
+        "Apache-2.0 WITH LLVM-exception"
+      ],
+      "notices": {
+        "0135f871148a5b7e36e99b6eea42c04ec97992697c8daa8da56cf5e06824a2da": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for RFC 3492",
+      "license": [
+        "LicenseRef-IETF-RFC-Notice"
+      ],
+      "notices": {
+        "0cdfc273711fb42436f219deb2091e3b16c60e741630736d9c0301eb5548a98d": "10.0.14"
+      }
+    },
+    {
+      "title": "License for SharpFuzz and related samples",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "89e13671153e8e7e58db9c1c673d2215c59c89bed5e097f87453b9a6f1cf70da": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Slicing-by-8",
+      "license": [
+        "LicenseRef-BSD-Unspecified"
+      ],
+      "notices": {
+        "d0436a9058a95c1e99174be423816fc5e3989f7239b0390c9c231bb326f3076f": "10.0.14"
+      }
+    },
+    {
+      "title": "License for sse4-strstr (https://github.com/WojciechMula/sse4-strstr)",
+      "license": [
+        "BSD-2-Clause"
+      ],
+      "notices": {
+        "a783f59d55cf84136e3d898a3d66889c288d8ec226ab2ab63123750cdaf2cbc6": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for The C++ REST SDK",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "b5a1d9f503e3b2cf022daf166dbd7b0a0b9b49f8e47e01c8bd7cdee33f4bba31": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for The LLVM Compiler Infrastructure",
+      "license": [
+        "NCSA"
+      ],
+      "notices": {
+        "ad0ad34bbd5136585c6f5f8cc9bbc0ed9e7a6feebef6cdde897a456952cad0c3": "10.0.14"
+      }
+    },
+    {
+      "title": "License for the Teddy multi-substring searching implementation",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "38ec44c6bc1a26f079e75cc6945fff2f9ff3e23926b296ff4a92a9cf34faf294": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Unicode data",
+      "license": [
+        "Unicode-DFS-2016"
+      ],
+      "notices": {
+        "de4a44cff385b182f0059f797c8131afa1a3934baa6b725d1acb74f778ce47d3": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for vectorized base64 encoding / decoding",
+      "license": [
+        "BSD-2-Clause"
+      ],
+      "notices": {
+        "d451cdb1beb4cac6c0aed7dcf5d2c53fcb39846ed36fc1cc6e3d893ef10bc5c7": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for vectorized hex parsing",
+      "license": [
+        "BSD-2-Clause"
+      ],
+      "notices": {
+        "e1e8b6a8bd3e7e5d80941b74d60fb70f46d7397f4bcec7260e69e92688dd8589": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for vectorized sorting code",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "6a67046cad7c49002e8a67c5429bfa1ced4ee65cde8eb2d5d42e1984be4b05f9": "10.0.14"
+      }
+    },
+    {
+      "title": "Third party notice for W3C",
+      "license": [
+        "W3C-20150513"
+      ],
+      "notices": {
+        "50bb4787bd8fa77105b3ec9b5838c2c2125bb14e2c2365e1f2995a8174e8dd53": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Xamarin and Novell",
+      "license": [
+        "MIT"
+      ],
+      "notices": {
+        "9f1ae55874e3710a036b1ccad597ccfbf2045729dab647ea4d12228aa2121fbe": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for xoshiro RNGs",
+      "license": [
+        "CC0-1.0"
+      ],
+      "notices": {
+        "45ebbced040ac8bb5288dee826915632661de654596c95b2a6bba7925a9306ab": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for xxHash",
+      "license": [
+        "BSD-2-Clause"
+      ],
+      "notices": {
+        "c97118de337180c2cde39cefb7b04064bc605c181a9a246c7bc82c9aebb52fe7": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for zlib-ng",
+      "license": [
+        "Zlib"
+      ],
+      "notices": {
+        "aeacdb4777e6e3c664c1d0d8d0e9cf3676a633a0d9e3747498a2bae0680ae483": "10.0.14"
+      }
+    }
+  ]
+}

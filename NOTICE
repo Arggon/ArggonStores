@@ -18,3 +18,9 @@ licenses and copyright notices; the full inventory, grouped by license, is in
 THIRD-PARTY-NOTICES.md. QuestPDF, which ArggonStores uses for PDF generation,
 is source-available software under its own license and is not covered by the
 foregoing; see THIRD-PARTY-NOTICES.md and https://www.questpdf.com/license/.
+
+The third-party notices bundled by the WebAssembly runtime of the web image are
+not reproduced in THIRD-PARTY-NOTICES.md: the web image carries an exact copy of
+the runtime pack's own THIRD-PARTY-NOTICES.TXT at
+/usr/share/arggonstores/THIRD-PARTY-NOTICES.runtime-pack.txt, and
+THIRD-PARTY-NOTICES.md lists the components that file covers.
