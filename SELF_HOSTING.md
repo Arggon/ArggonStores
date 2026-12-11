@@ -63,6 +63,28 @@ Las migraciones de base de datos se aplican automáticamente (`Database__AutoMig
 
 En `/inventory/store-settings` podés vincular la cuenta de Mercado Pago de tu comercio. Los cobros del POS y del Storefront se acreditan directamente en tu cuenta de Mercado Pago.
 
+## 6. Consentimiento para transferir datos al exterior
+
+La Ley 25.326 (art. 12) exige el consentimiento expreso del titular antes de transferir sus datos personales a un país sin nivel adecuado de protección. El servicio oficial aloja todo en Brasil, así que les pide ese consentimiento a los compradores y a los comercios. Tu instancia puede estar en Argentina, y por eso `docker-compose.yml` la arranca con `Privacy__InternationalTransfer__Enabled: "false"` en el servicio `api`: con ese valor los formularios no muestran la casilla y la API no la exige.
+
+Si tu servidor, su base de datos o sus respaldos quedan fuera de Argentina, encendela con un archivo `docker-compose.override.yml` al lado de `docker-compose.yml` y completá quién aloja los datos y en qué país:
+
+```yaml
+services:
+  api:
+    environment:
+      Privacy__InternationalTransfer__Enabled: "true"
+      Privacy__InternationalTransfer__Provider: "Nombre de la empresa de hosting"
+      Privacy__InternationalTransfer__Country: "País del centro de datos"
+      Privacy__InternationalTransfer__TextVersion: "2026-12-11"
+```
+
+- `Provider` y `Country` se muestran dentro del texto de la casilla, así que tienen que decir la verdad sobre quién trata los datos y dónde.
+- `TextVersion` es la versión del texto que se muestra. Cambiala cada vez que cambies `Provider` o `Country`: la API sólo acepta el consentimiento con la versión vigente, y cada consentimiento queda registrado con la versión, el proveedor y el país que la persona vio.
+- Encendido, el registro de compradores, el checkout de tu tienda en línea y el alta de comercios exigen una casilla sin marcar y no avanzan sin ella.
+
+Levantá de nuevo la pila (`docker compose up -d`) para que la API tome los valores.
+
 ## Backups recomendados
 
 Respaldá periódicamente los dos volúmenes persistentes:
