@@ -118,7 +118,7 @@ ArggonStores will notify the Merchant **by a prominent in-app notice** and, when
 
 8.1. **Operational retention:** for as long as the Merchant keeps its account. If the Merchant asks to be removed, the operational data of the engagement (catalog, orders, configuration, account) is deleted, except what §§8.2 and 8.3 allow to be kept. Before asking to be removed, the Merchant can export its data (§8.5). ArggonStores does not run an automated purge of inactive accounts today.
 
-8.2. **Evidence of acceptances and consents:** the records of acceptance of this Agreement and this Annex (version, text fingerprint, locale, role, checkbox and date), together with the published texts accepted, are kept until **five (5) years after the commercial relationship ends**, and then destroyed. The records of the Merchant's transfer consents are destroyed when its store is deleted. IP address and user agent are stored only as evidence.
+8.2. **Evidence of acceptances and consents:** the records of acceptance of this Agreement and this Annex (version, text fingerprint, locale, role, checkbox and date), together with the published texts accepted, are kept until **five (5) years after the commercial relationship ends**, and then destroyed. The records of the Merchant's transfer consents are destroyed together with the data of its store. IP address and user agent are stored only as evidence.
 
 8.3. **Fiscal archive:** when a legal or fiscal duty obliges ArggonStores to keep records, it keeps them for the term that duty sets, in a separate archive with restricted access and only with the indispensable identification data.
 

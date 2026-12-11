@@ -116,7 +116,7 @@ ArggonStores avisará al Comercio **por aviso destacado en la aplicación** y, c
 
 8.1. **Conservación operativa:** mientras El Comercio mantenga su cuenta. Si pide la baja, los datos operativos del encargo (catálogo, pedidos, configuración, cuenta) se eliminan, salvo lo que los §§8.2 y 8.3 permitan conservar. Antes de pedir la baja, El Comercio puede exportar sus datos (§8.5). ArggonStores no ejecuta hoy un borrado automatizado de cuentas inactivas.
 
-8.2. **Evidencia de aceptación y de consentimientos:** los registros de aceptación de este Acuerdo y de este Anexo (versión, huella digital del texto, idioma, rol, casilla y fecha), junto con los textos publicados aceptados, se conservan hasta **cinco (5) años después de que termine la relación comercial**, y luego se destruyen. Los registros de los consentimientos de transferencia de El Comercio se destruyen cuando se elimina su tienda. La dirección IP y el agente de usuario se registran solo como evidencia.
+8.2. **Evidencia de aceptación y de consentimientos:** los registros de aceptación de este Acuerdo y de este Anexo (versión, huella digital del texto, idioma, rol, casilla y fecha), junto con los textos publicados aceptados, se conservan hasta **cinco (5) años después de que termine la relación comercial**, y luego se destruyen. Los registros de los consentimientos de transferencia de El Comercio se destruyen junto con los datos de su tienda. La dirección IP y el agente de usuario se registran solo como evidencia.
 
 8.3. **Archivo fiscal:** cuando una obligación legal o fiscal obligue a ArggonStores a conservar registros, los conserva por el plazo que esa obligación fije, en un archivo separado de acceso restringido y sólo con los datos de identificación indispensables.
 
