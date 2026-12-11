@@ -62,6 +62,8 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             trial,
             acceptance,
             tenant,
+            TestDataTransferConsent.Disabled,
+            new RecordingDataTransferConsentRepository(),
             timeProvider);
     }
 

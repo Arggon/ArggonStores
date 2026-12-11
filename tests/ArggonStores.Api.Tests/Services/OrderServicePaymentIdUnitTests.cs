@@ -50,7 +50,7 @@ public class OrderServicePaymentIdUnitTests
                 new Mock<IStockVersionService>().Object,
                 new Mock<IOrderChangedPublisher>().Object,
                 Inspector.Object,
-                new TenantContext(NullLogger<TenantContext>.Instance));
+                new TenantContext(NullLogger<TenantContext>.Instance), TestDataTransferConsent.Disabled, new RecordingDataTransferConsentRepository());
         }
     }
 

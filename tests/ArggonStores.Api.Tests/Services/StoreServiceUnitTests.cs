@@ -59,7 +59,9 @@ public class StoreServiceUnitTests
             (_lastActivityChecker = new Mock<IStoreActivityChecker>()).Object,
             new Mock<ITrialSubscriptionOnRegister>().Object,
             acceptance,
-            tenant.Object);
+            tenant.Object,
+            TestDataTransferConsent.Disabled,
+            new RecordingDataTransferConsentRepository());
     }
 
     private static CreateStoreDto BuildRequest(string? subdomain = "mystore", string? username = "owner", string? password = "secret123")
@@ -104,7 +106,9 @@ public class StoreServiceUnitTests
             new Mock<IStoreActivityChecker>().Object,
             new Mock<ITrialSubscriptionOnRegister>().Object,
             acceptance.Object,
-            new Mock<ITenantContext>().Object);
+            new Mock<ITenantContext>().Object,
+            TestDataTransferConsent.Disabled,
+            new RecordingDataTransferConsentRepository());
         var request = BuildRequest();
         request.Name = string.Empty;
 

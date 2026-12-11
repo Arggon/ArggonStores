@@ -149,6 +149,15 @@ namespace ArggonStores.Infrastructure.Migrations
             $$;
             """,
             """
+            DO $$
+            BEGIN
+                IF to_regclass('public."DataTransferConsents"') IS NOT NULL THEN
+                    GRANT SELECT, INSERT, DELETE ON TABLE public."DataTransferConsents" TO arggon_app;
+                END IF;
+            END
+            $$;
+            """,
+            """
             GRANT UPDATE ("ErrorCode", "ProviderMessageId", "Status", "UpdatedAt")
                 ON TABLE public."EmailSendRecords" TO arggon_app;
             GRANT UPDATE ("ConsumedAt", "RunId") ON TABLE public."OperationalPurgeAuthorizations" TO arggon_app;

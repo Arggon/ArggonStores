@@ -16,6 +16,10 @@ public class AccountDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatabase
 {
     private const string AntiforgeryHeader = "X-CSRF-TOKEN";
     private const string StrongPassword = "Passw0rd1!";
+    private const string ConsentIpAddress = "198.51.100.77";
+
+    private static readonly DateTime AccountConsentedAt = new(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime OrderConsentedAt = new(2026, 12, 11, 12, 5, 0, DateTimeKind.Utc);
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
@@ -74,6 +78,7 @@ public class AccountDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatabase
             await SeedWithdrawalAsync(context, order.Id, email);
             await SeedRefreshTokenAsync(context, customerId, "device-export-active", revoked: false);
             await SeedRefreshTokenAsync(context, customerId, "device-export-revoked", revoked: true);
+            SeedConsents(context, customerId, order.Id);
             await context.SaveChangesAsync();
         }
 
@@ -82,7 +87,7 @@ public class AccountDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var export = await response.Content.ReadFromJsonAsync<CustomerDataExportDto>(JsonOptions);
         Assert.NotNull(export);
-        Assert.Equal("arggonstores.customer-data-export.v2", export.SchemaVersion);
+        Assert.Equal("arggonstores.customer-data-export.v3", export.SchemaVersion);
         Assert.Equal(email, export.Account.Email);
         Assert.Equal("Data Rights Customer", export.Account.FullName);
 
@@ -115,6 +120,26 @@ public class AccountDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatabase
 
         Assert.Contains(export.Sessions, s => s.DeviceFingerprint == "device-export-active");
         Assert.Contains(export.Sessions, s => s.DeviceFingerprint == "device-export-revoked" && s.RevokedAt is not null);
+
+        Assert.Equal(2, export.DataTransferConsents.Count);
+        var accountConsent = export.DataTransferConsents[0];
+        Assert.Equal("Customer", accountConsent.SubjectKind);
+        Assert.Null(accountConsent.OrderId);
+        Assert.Equal(AccountConsentedAt, accountConsent.ConsentedAt);
+        var orderConsent = export.DataTransferConsents[1];
+        Assert.Equal("Order", orderConsent.SubjectKind);
+        Assert.Equal(orderRow.OrderId, orderConsent.OrderId);
+        Assert.Equal(OrderConsentedAt, orderConsent.ConsentedAt);
+        Assert.All(export.DataTransferConsents, consent =>
+        {
+            Assert.Equal("2026-12-11", consent.TextVersion);
+            Assert.Equal("Hostinger International Ltd.", consent.Provider);
+            Assert.Equal("Brasil", consent.Country);
+        });
+        var rawExport = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(ConsentIpAddress, rawExport, StringComparison.Ordinal);
+        Assert.DoesNotContain("consent-export-agent", rawExport, StringComparison.Ordinal);
+        Assert.DoesNotContain("TextSha256", rawExport, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -139,7 +164,13 @@ public class AccountDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatabase
             withdrawalId = withdrawal.Id;
             await SeedRefreshTokenAsync(context, customerId, "device-delete-active", revoked: false);
             await SeedRefreshTokenAsync(context, customerId, "device-delete-revoked", revoked: true);
+            SeedConsents(context, customerId, orderId);
             await context.SaveChangesAsync();
+        }
+
+        await using (var context = _fixture.CreateContext())
+        {
+            Assert.Equal(3, await context.DataTransferConsents.AsNoTracking().CountAsync());
         }
 
         var deleteRequest = new HttpRequestMessage(HttpMethod.Delete, "/api/account/me")
@@ -192,6 +223,10 @@ public class AccountDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatabase
             var tokens = await context.Set<RefreshToken>().AsNoTracking().Where(t => t.CustomerId == customerId).ToListAsync();
             Assert.All(tokens, t => Assert.NotNull(t.RevokedAt));
             Assert.All(tokens, t => Assert.Null(t.DeviceFingerprint));
+
+            Assert.False(await context.DataTransferConsents.AsNoTracking().AnyAsync(c => c.CustomerId == customerId));
+            Assert.False(await context.DataTransferConsents.AsNoTracking().AnyAsync(c => c.OrderId == orderId));
+            Assert.True(await context.DataTransferConsents.AsNoTracking().AnyAsync(c => c.CustomerId != customerId));
         }
 
         var blockedResponse = await SendAuthorizedAsync(HttpMethod.Get, "/api/account/me", auth.AccessToken);
@@ -213,6 +248,7 @@ public class AccountDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatabase
             var order = await SeedPaidOrderAsync(context, customerId, email, EcommerceOrderStatus.PendingPayment);
             var withdrawal = await SeedWithdrawalAsync(context, order.Id, email);
             withdrawalId = withdrawal.Id;
+            SeedConsents(context, customerId, order.Id);
             await context.SaveChangesAsync();
         }
 
@@ -237,6 +273,8 @@ public class AccountDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatabase
 
             var withdrawal = await context.Set<OrderWithdrawalRequest>().AsNoTracking().SingleAsync(w => w.Id == withdrawalId);
             Assert.Equal(email, withdrawal.BuyerEmail);
+
+            Assert.Equal(2, await context.DataTransferConsents.AsNoTracking().CountAsync(c => c.CustomerId == customerId));
         }
     }
 
@@ -250,7 +288,8 @@ public class AccountDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         {
             var customerId = await GetCustomerIdAsync(context, email);
             await SeedStoreAsync(context);
-            await SeedPaidOrderAsync(context, customerId, email, EcommerceOrderStatus.Fulfilled);
+            var order = await SeedPaidOrderAsync(context, customerId, email, EcommerceOrderStatus.Fulfilled);
+            SeedConsents(context, customerId, order.Id);
             await context.SaveChangesAsync();
         }
 
@@ -271,6 +310,7 @@ public class AccountDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         {
             var customer = await context.Customers.AsNoTracking().SingleAsync(c => c.Email == email);
             Assert.True(customer.IsActive);
+            Assert.Equal(2, await context.DataTransferConsents.AsNoTracking().CountAsync(c => c.CustomerId == customer.Id));
         }
 
         var stillAuthorized = await SendAuthorizedAsync(HttpMethod.Get, "/api/account/me", auth.AccessToken);
@@ -348,6 +388,22 @@ public class AccountDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatabase
         await context.Set<OrderWithdrawalRequest>().AddAsync(withdrawal);
         await context.SaveChangesAsync();
         return withdrawal;
+    }
+
+    private static void SeedConsents(PosDbContext context, Guid customerId, Guid orderId)
+    {
+        var otherCustomer = new Customer(Guid.NewGuid(), $"other_{Guid.NewGuid():N}@test.com", "hash", "Other Shopper", null);
+        context.Customers.Add(otherCustomer);
+        context.DataTransferConsents.AddRange(
+            DataTransferConsent.ForOrder(
+                orderId, StoreId, customerId, "Hostinger International Ltd.", "Brasil", "2026-12-11",
+                new string('b', 64), "es-AR", OrderConsentedAt, ConsentIpAddress, "consent-export-agent"),
+            DataTransferConsent.ForCustomer(
+                customerId, "Hostinger International Ltd.", "Brasil", "2026-12-11",
+                new string('a', 64), "es-AR", AccountConsentedAt, ConsentIpAddress, "consent-export-agent"),
+            DataTransferConsent.ForCustomer(
+                otherCustomer.Id, "Hostinger International Ltd.", "Brasil", "2026-12-11",
+                new string('c', 64), "es-AR", AccountConsentedAt, ConsentIpAddress, "consent-export-agent"));
     }
 
     private static async Task SeedRefreshTokenAsync(

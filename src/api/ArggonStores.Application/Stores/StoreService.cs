@@ -1,7 +1,9 @@
 using ArggonStores.Application.Auth;
 using ArggonStores.Application.Billing;
 using ArggonStores.Application.Legal;
+using ArggonStores.Application.Privacy;
 using ArggonStores.Application.Stores;
+using ArggonStores.Shared.Cart;
 using ArggonStores.Shared.Store;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
@@ -30,13 +32,17 @@ public class StoreService : IStoreService
     private readonly TimeProvider _timeProvider;
     private readonly IMerchantAgreementAcceptanceService _merchantAgreementAcceptance;
     private readonly ITenantContext _tenantContext;
+    private readonly IInternationalTransferConsentService _dataTransferConsent;
+    private readonly IDataTransferConsentRepository _dataTransferConsents;
 
-    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker, ITrialSubscriptionOnRegister trialOnRegister, IMerchantAgreementAcceptanceService merchantAgreementAcceptance, ITenantContext tenantContext, TimeProvider? timeProvider = null)
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker, ITrialSubscriptionOnRegister trialOnRegister, IMerchantAgreementAcceptanceService merchantAgreementAcceptance, ITenantContext tenantContext, IInternationalTransferConsentService dataTransferConsent, IDataTransferConsentRepository dataTransferConsents, TimeProvider? timeProvider = null)
     {
         _refreshTokenRepository = refreshTokenRepository;
         _storeActivityChecker = storeActivityChecker;
         _merchantAgreementAcceptance = merchantAgreementAcceptance;
         _tenantContext = tenantContext;
+        _dataTransferConsent = dataTransferConsent;
+        _dataTransferConsents = dataTransferConsents;
         _storeRepository = storeRepository;
         _userRepository = userRepository;
         _storeSettingsRepository = storeSettingsRepository;
@@ -120,6 +126,14 @@ public class StoreService : IStoreService
         if (!request.AcceptTerms || !request.AcceptDpa)
             return Error.Validation("MerchantAgreement.AcceptanceRequired", "You must accept the Merchant Agreement and the DPA to register a store.");
 
+        if (_dataTransferConsent.Reject(request.DataTransferConsentVersion) is { } consentRejection)
+        {
+            return Error.Validation(
+                consentRejection.Code,
+                consentRejection.Message,
+                new Dictionary<string, object> { [CartErrorCodes.CodeKey] = consentRejection.Code });
+        }
+
         if (string.IsNullOrWhiteSpace(request.Name))
             return Error.Validation("Store.Name", "Store name is required.");
 
@@ -199,6 +213,9 @@ public class StoreService : IStoreService
                 clientIpAddress,
                 clientUserAgent,
                 cancellationToken);
+
+            if (_dataTransferConsent.ForStore(store.Id, clientIpAddress, clientUserAgent) is { } dataTransferConsent)
+                _dataTransferConsents.Add(dataTransferConsent);
 
             await _trialOnRegister.EnsureTrialAsync(store.Id, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
 
