@@ -2,7 +2,7 @@
 
 > **Borrador — no vigente en producción.** Inventario técnico para la inscripción AAIP (#741) y el deber de información (art. 6). Sujeto a revisión de abogado. No sustituye la declaración jurada ante la AAIP.
 >
-> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 05/12/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 11/12/2026 (America/Buenos_Aires).
 >
 > Fuente: modelo EF Core `PosDbContext` + entidades en `src/api/ArggonStores.Domain/Entities/` y snapshot `PosDbContextModelSnapshot.cs` en `dev` @ este PR. Alojamientos: ver §Ubicación.
 
@@ -37,7 +37,7 @@
 
 | Tabla EF | Campos personales / sensibles (código) | Titular | Rol ArggonStores | Finalidad | Base jurídica (provisional) | Conservación | Notas |
 |---|---|---|---|---|---|---|---|
-| `Customers` | `Email`, `FullName`, `Phone?`, `PasswordHash`, tokens de reset | Comprador marketplace | **Responsable** | Cuenta de comprador, login, pedidos asociados | Contrato / prestación del servicio (hipótesis) | Mientras la cuenta esté activa + plazos de pedido/reclamo/ley (`/privacy` §5); **TODO (eng):** no hay job de borrado de cuenta (#742) | Marketplace `Customer`, no cliente POS |
+| `Customers` | `Email`, `FullName`, `Phone?`, `PasswordHash`, tokens de reset | Comprador marketplace | **Responsable** | Cuenta de comprador, login, pedidos asociados | Contrato / prestación del servicio (hipótesis) | Mientras la cuenta esté activa + plazos de pedido/reclamo/ley (`/privacy` §5); borrado desde el perfil (anonimiza la cuenta y cierra las sesiones) | Marketplace `Customer`, no cliente POS |
 | `CustomerAddresses` | `Label`, `Line1`, `Line2?`, `City`, `StateOrProvince`, `PostalCode?` | Comprador marketplace | **Responsable** | Direcciones de entrega de la cuenta | Idem | Idem cuenta | Ligado a `CustomerId` |
 | `EcommerceCarts` | `CustomerEmail?`, `CustomerId?` | Comprador / invitado | **Responsable** (carrito marketplace) | Carrito previo al checkout | Idem | **TODO:** retención de carritos abandonados no documentada en código | Puede existir sin cuenta |
 | `EcommerceOrders` | `CustomerName`, `CustomerEmail`, `CustomerPhone?`, domicilio de envío (`ShippingAddressLine1/2`, `City`, `StateOrProvince`, `PostalCode?`), `Notes?`, `CustomerId?`, `OrderToken?` | Comprador del storefront del Comercio | **Encargado** (pedido de tienda) | Cumplir pedido online de la tienda | Instrucciones del Comercio (art. 25) + Terms | Operativa del Comercio: 90 días post-suspensión (política); export Comercio disponible (#1002 / #1023); job de purge operativo a 90 días (#1003) **presente** (`OperationalPurgeEnabled=false`, dry-run true por defecto) | `StoreId` aísla por tienda |
@@ -94,7 +94,7 @@ Catálogo **recomendado** (no sustituto del art. 9). Estado honesto en el [Anexo
 3. Persistencia de aceptación Terms/DPA **implementada** (#1004 / `MerchantAgreementAcceptances`; migración `AddMerchantAgreementAcceptance`).
 4. No hay proveedor de email transaccional verificado (#1005) — avisos ARCO/borrado dependen de él.
 5. `WebhookEvents.RawPayload` puede retener PII sin política de purga.
-6. Export/delete de comprador marketplace incompleto (#742).
+6. Exportación y borrado de la cuenta de comprador marketplace implementados: exportación en JSON desde el perfil (cuenta, direcciones, pedidos con sus pagos, carritos, solicitudes de arrepentimiento y sesiones) y borrado con anonimización de la cuenta, los pedidos, los carritos y las solicitudes de arrepentimiento; los registros fiscales de pedidos y pagos se conservan anonimizados.
 7. N.º AAIP: **TODO (#741)**. Titular del CUIT: definido (#739: Gonzalo Matias Argañaraz, persona humana, responsable monotributista, CUIT `20-37956533-7`, domicilio Manuel Mujica Lainez 1293, piso 1, La Calera (CP 5151), Córdoba).
 
 ---
