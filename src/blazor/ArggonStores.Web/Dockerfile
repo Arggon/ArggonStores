@@ -21,10 +21,13 @@ COPY --from=css /web/wwwroot/css/app.css src/blazor/ArggonStores.Web/wwwroot/css
 
 RUN dotnet publish src/blazor/ArggonStores.Web/ArggonStores.Web.csproj -c Release -o /app/publish --no-restore
 
+RUN cp "${NUGET_PACKAGES:-$HOME/.nuget/packages}"/microsoft.netcore.app.runtime.mono.browser-wasm/*/THIRD-PARTY-NOTICES.TXT /app/THIRD-PARTY-NOTICES.runtime-pack.txt
+
 FROM nginx:1.31-alpine AS final
 COPY src/blazor/ArggonStores.Web/docker/templates/ /etc/nginx/arggonstores/
 COPY src/blazor/ArggonStores.Web/docker/entrypoint.sh /docker-entrypoint.d/40-arggonstores-config.sh
 COPY --from=build /app/publish/wwwroot /usr/share/nginx/html
+COPY --from=build /app/THIRD-PARTY-NOTICES.runtime-pack.txt /usr/share/arggonstores/THIRD-PARTY-NOTICES.runtime-pack.txt
 RUN chmod +x /docker-entrypoint.d/40-arggonstores-config.sh && rm /etc/nginx/conf.d/default.conf
 
 EXPOSE 8080

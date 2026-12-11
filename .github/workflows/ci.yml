@@ -285,6 +285,19 @@ jobs:
               --cache-from "type=gha,scope=$image" --cache-to "type=gha,scope=$image,mode=max" .
           done
 
+      - name: Check the runtime pack notices in the web image
+        run: |
+          set -euo pipefail
+          notices=/usr/share/arggonstores/THIRD-PARTY-NOTICES.runtime-pack.txt
+          docker run --rm --volume "$PWD:/src:ro" --workdir /src --entrypoint sh mcr.microsoft.com/dotnet/sdk:10.0 -c '
+            dotnet restore src/blazor/ArggonStores.Web/ArggonStores.Web.csproj --artifacts-path /artifacts > /dev/null &&
+            cat "${NUGET_PACKAGES:-$HOME/.nuget/packages}"/microsoft.netcore.app.runtime.mono.browser-wasm/*/THIRD-PARTY-NOTICES.TXT' > "$RUNNER_TEMP/runtime-pack-notices.txt"
+          pack="$(sha256sum "$RUNNER_TEMP/runtime-pack-notices.txt" | cut -d ' ' -f 1)"
+          image="$(docker run --rm --entrypoint sha256sum arggonstores-web:exercise "$notices" | cut -d ' ' -f 1)"
+          echo "runtime pack notices: $pack"
+          echo "inside the web image: $image"
+          test "$pack" = "$image"
+
       - name: Install the tools the exercise needs
         run: |
           set -euo pipefail
