@@ -1,15 +1,36 @@
 #!/usr/bin/env python3
 """Generate THIRD-PARTY-NOTICES.md for the ArggonStores container images.
-
 The generator is deterministic and dependency free (Python 3 standard library
-only). It discovers the .NET projects that are built into the images published
-by ``.github/workflows/release.yml`` (by reading the Dockerfiles the workflow
-references and collecting the ``.csproj`` files they copy), reads each
-project's ``obj/project.assets.json`` produced by ``dotnet restore``, walks the
-direct and transitive dependencies of the target framework and resolves one
-license per package from the nuspec stored in the local NuGet cache.
+only). It reads the Dockerfiles published by ``.github/workflows/release.yml``,
+takes the projects they publish with ``dotnet publish``, reads each project's
+``obj/project.assets.json`` produced by ``dotnet restore``, walks its direct
+dependencies (packages and project references alike) and everything below
+them for the target framework, and resolves one license per package from the
+nuspec stored in the local NuGet cache.
 
-License resolution order per package:
+What ships and what does not is declared in this script, never inferred from
+the machine, and the generator fails with a clear message when the restored
+graph or a package on disk contradicts the declaration:
+
+  - A package with a ``lib`` folder is listed. Its license is read from the
+    nuspec of the exact restored version; the generator never reads another
+    version.
+  - A package without a ``lib`` folder is listed only when it is declared in
+    ``SHIPPED_CONTENT_PACKAGES``, with the content the images carry.
+  - A package declared in ``DECLARED_EXCLUSIONS`` is not listed. The claim of
+    its declaration (no runtime library, development dependency, or runtime
+    output that a publish never carries) is verified against the restored
+    package. A development dependency is left out together with everything
+    that only it brings in; the dependencies of every other excluded package
+    are still walked, because a meta package without assemblies can bring in
+    components that do ship.
+
+The generated file enumerates the declared exclusions by name and reason, so
+the output does not change with the SDK band or the build configuration: the
+10.0.1xx band, for example, adds an implicit hot-reload package to Debug
+restores that later bands carry inside the SDK.
+
+License resolution order per listed package:
   1. ``<license type="expression">`` in the nuspec; the expression must be one
      of the canonical open-source licenses carried by this script.
   2. ``<license type="file">`` in the nuspec; only packages listed in
@@ -18,28 +39,19 @@ License resolution order per package:
   3. No license node, or only ``<licenseUrl>``: the package must appear in
      ``REPOSITORY_EXCEPTIONS`` with the license and the verified source.
 
-A package without a ``lib`` folder only enters the list when it is declared in
-``SHIPPED_CONTENT_PACKAGES`` with the content that the published images carry
-(verified by publishing the web image); every other excluded dependency is
-enumerated by name and reason in the generated file. The ``FROM`` lines of the
-published Dockerfiles and the programs installed with ``apt-get`` are checked
-against the ``BASE_IMAGES`` and ``BUNDLED_PROGRAMS`` tables, so an undeclared
-base image or program makes the generator fail until its license is verified
-and recorded.
 Anything else makes the script fail with a clear message. Expressions that are
 copyleft or otherwise incompatible with AGPL-3.0 also make the script fail
 unless they are listed as an exception, which keeps the distribution of the
 container images compatible with the AGPL-3.0 licensing of ArggonStores.
 
-Package names are written without versions on purpose so Dependabot version
-bumps do not invalidate the file; only structural dependency changes require
-regenerating it. The script never embeds timestamps so two runs over the same
-tree produce byte-identical output. Run ``python3
-scripts/oss/third-party-notices.py`` to (re)write the file and
-``python3 scripts/oss/third-party-notices.py --check`` to verify a committed
-copy without touching it.
+The ``FROM`` lines of the published Dockerfiles and the programs they install
+with ``apt-get`` are declared in ``BASE_IMAGES`` and ``BUNDLED_PROGRAMS``. A
+published project whose graph contains a package of ``RUNTIME_PACK_MARKERS``
+places a runtime pack in its image and must have an entry in
+``RUNTIME_COMPONENTS``; an undeclared base image, program or runtime makes the
+generator fail until its license is verified and recorded.
 """
-import glob
+import difflib
 import json
 import os
 import re
@@ -95,87 +107,143 @@ CUSTOM_FILE_LICENSES = {
     }
 }
 
-VERIFIED_ABSENT_PACKAGES = {
-    "microsoft.dotnet.hotreload.webassembly.browser": (
-        "browser hot-reload shim with runtime output that is never copied into the published "
-        "wwwroot/_framework of the web image (verified against a publish of the project)"
-    ),
+SHIPPED_CONTENT_PACKAGES = {
+    "microsoft.aspnetcore.app.internal.assets": {
+        "content": "ships blazor.webassembly.js into wwwroot/_framework of the web image",
+    },
 }
 
-SHIPPED_CONTENT_PACKAGES = {
-    "microsoft.aspnetcore.app.internal.assets": "ships blazor.webassembly.js into wwwroot/_framework of the web image",
-    "microsoft.net.sdk.webassembly.pack": "provides the build targets and the Wasm web.config template the web image publishes as its web.config",
+DECLARED_EXCLUSIONS = {
+    "microsoft.aspnetcore.components.analyzers": {
+        "id": "Microsoft.AspNetCore.Components.Analyzers",
+        "kind": "no-runtime-library",
+        "reason": "Roslyn analyzers: they run in the compiler and contribute no file to the published output",
+    },
+    "microsoft.aspnetcore.components.webassembly.devserver": {
+        "id": "Microsoft.AspNetCore.Components.WebAssembly.DevServer",
+        "kind": "no-runtime-library",
+        "reason": "development server used by dotnet run; its tools are not published",
+    },
+    "microsoft.dotnet.hotreload.webassembly.browser": {
+        "id": "Microsoft.DotNet.HotReload.WebAssembly.Browser",
+        "kind": "runtime-not-published",
+        "reason": (
+            "browser hot-reload shim that only Debug builds reference: the 10.0.1xx SDK band adds it "
+            "as an implicit package, later bands carry it inside the SDK, and a Release publish "
+            "copies none of it"
+        ),
+    },
+    "microsoft.entityframeworkcore.analyzers": {
+        "id": "Microsoft.EntityFrameworkCore.Analyzers",
+        "kind": "no-runtime-library",
+        "reason": "Roslyn analyzers: they run in the compiler and contribute no file to the published output",
+    },
+    "microsoft.entityframeworkcore.design": {
+        "id": "Microsoft.EntityFrameworkCore.Design",
+        "kind": "development-dependency",
+        "reason": (
+            "design-time components for the Entity Framework Core tools; the nuspec marks it as a "
+            "development dependency, so it and everything below it are design-time only"
+        ),
+    },
+    "microsoft.extensions.apidescription.server": {
+        "id": "Microsoft.Extensions.ApiDescription.Server",
+        "kind": "development-dependency",
+        "reason": (
+            "MSBuild tasks for build-time OpenAPI document generation; the nuspec marks it as a "
+            "development dependency, so it and everything below it are design-time only"
+        ),
+    },
+    "microsoft.net.illink.tasks": {
+        "id": "Microsoft.NET.ILLink.Tasks",
+        "kind": "no-runtime-library",
+        "reason": "MSBuild tasks that run the IL linker on the build machine",
+    },
+    "microsoft.net.sdk.webassembly.pack": {
+        "id": "Microsoft.NET.Sdk.WebAssembly.Pack",
+        "kind": "no-runtime-library",
+        "reason": (
+            "build targets of the Blazor WebAssembly SDK; the only file it adds to a publish is "
+            "web.config at the publish root, which the web image does not copy"
+        ),
+    },
+    "swashbuckle.aspnetcore": {
+        "id": "Swashbuckle.AspNetCore",
+        "kind": "no-runtime-library",
+        "reason": (
+            "meta package without assemblies; its components Swashbuckle.AspNetCore.Swagger, "
+            "Swashbuckle.AspNetCore.SwaggerGen and Swashbuckle.AspNetCore.SwaggerUI are listed "
+            "individually"
+        ),
+    },
 }
 
 FRONTEND_ASSETS = [
     (
-        "Tailwind CSS (v4, via @tailwindcss/cli)",
+        "Tailwind CSS (v4, compiled at build time by @tailwindcss/cli)",
         "MIT",
-        "src/blazor/ArggonStores.Web/package.json",
+        "declared in `src/blazor/ArggonStores.Web/package.json`; its output is published as `wwwroot/css/app.css`",
     ),
     (
         "Manrope font (manrope-latin.woff2, manrope-latin-ext.woff2)",
         "SIL Open Font License 1.1",
-        "src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-manrope.txt",
+        "license file `src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-manrope.txt`",
     ),
     (
         "Inter font (inter-latin.woff2, inter-latin-ext.woff2)",
         "SIL Open Font License 1.1",
-        "src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-inter.txt",
+        "license file `src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-inter.txt`",
     ),
     (
         "Material Symbols font (material-symbols-outlined.woff2)",
         "Apache-2.0",
-        "src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-material-symbols.txt",
+        "license file `src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-material-symbols.txt`",
     ),
 ]
 
 BASE_IMAGES = {
-    "mcr.microsoft.com/dotnet/sdk": {
+    "mcr.microsoft.com/dotnet/sdk:10.0": {
         "component": ".NET SDK",
         "license": "MIT",
         "source": "https://github.com/dotnet/sdk/blob/main/LICENSE.txt",
         "ships": False,
-        "role": "build stage of the api, web and db-scripts images; nothing of it ships",
     },
-    "node": {
-        "component": "Node.js (node:25-alpine image)",
+    "node:25-alpine": {
+        "component": "Node.js",
         "license": "MIT",
         "source": "https://github.com/nodejs/node/blob/main/LICENSE",
         "ships": False,
-        "role": "build stage that compiles the Tailwind CSS of the web image; nothing of it ships",
     },
-    "mcr.microsoft.com/dotnet/aspnet": {
-        "component": ".NET and ASP.NET Core runtime (aspnet:10.0-noble-chiseled-extra)",
+    "mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra": {
+        "component": ".NET runtime and ASP.NET Core",
         "license": "MIT",
-        "source": "https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt and https://github.com/dotnet/runtime/blob/main/LICENSE.txt",
+        "source": (
+            "https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt and "
+            "https://github.com/dotnet/runtime/blob/main/LICENSE.txt"
+        ),
         "ships": True,
         "ships_in": "the api and db-scripts images",
-        "role": "base image of the api and db-scripts runtime stages",
     },
-    "nginx": {
-        "component": "nginx (nginx:1.31-alpine)",
+    "nginx:1.31-alpine": {
+        "component": "nginx",
         "license": "BSD-2-Clause",
         "source": "https://nginx.org/LICENSE and https://github.com/nginx/nginx/blob/master/LICENSE",
         "ships": True,
         "ships_in": "the web image",
-        "role": "base image of the web runtime stage",
     },
-    "busybox": {
-        "component": "BusyBox (busybox:musl image)",
+    "busybox:musl": {
+        "component": "BusyBox",
         "license": "GPL-2.0-only",
         "source": "https://www.busybox.net/license.html",
         "ships": True,
-        "ships_in": "the api image (/usr/bin/busybox, the healthcheck binary)",
-        "role": "provides the healthcheck binary copied into the api image",
+        "ships_in": "the api image, as the /usr/bin/busybox healthcheck binary",
     },
-    "postgres": {
-        "component": "PostgreSQL (postgres:16-bookworm)",
+    "postgres:16-bookworm": {
+        "component": "PostgreSQL",
         "license": "PostgreSQL License",
         "source": "https://www.postgresql.org/about/licence/",
         "ships": True,
         "ships_in": "the backup image",
-        "role": "base image of the backup tooling",
     },
 }
 
@@ -191,6 +259,24 @@ BUNDLED_PROGRAMS = {
         "license": "MIT",
         "source": "https://github.com/rclone/rclone/blob/master/COPYING",
         "ships_in": "the backup image (installed with apt-get)",
+    },
+}
+
+RUNTIME_PACK_MARKERS = (
+    "microsoft.aspnetcore.components.webassembly",
+)
+
+RUNTIME_COMPONENTS = {
+    "src/blazor/ArggonStores.Web": {
+        "component": (
+            "Blazor WebAssembly runtime: the .NET runtime and base class libraries compiled to "
+            "WebAssembly (dotnet.native.wasm), the JavaScript glue (dotnet.js, dotnet.runtime.js) "
+            "and the ICU data, published under wwwroot/_framework by the "
+            "Microsoft.NETCore.App.Runtime.Mono.browser-wasm runtime pack"
+        ),
+        "license": "MIT",
+        "ships_in": "the web image",
+        "source": "https://github.com/dotnet/runtime/blob/main/LICENSE.txt",
     },
 }
 
@@ -546,59 +632,46 @@ def nuspec_elements(root, name):
             yield element
 
 
-def read_nuspec(package_id, version):
+def package_dir(package_id, version):
     base = NUGET_CACHE / package_id.lower() / version
     if not base.is_dir():
-        candidates = sorted(glob.glob(str(NUGET_CACHE / package_id.lower() / "*")))
-        candidates = [c for c in candidates if Path(c).is_dir()]
-        if not candidates:
-            return None
-        base = Path(candidates[-1])
-    direct = base / f"{package_id}.nuspec"
-    lowered = base / f"{package_id.lower()}.nuspec"
-    if direct.is_file():
-        return ET.parse(direct).getroot()
-    if lowered.is_file():
-        return ET.parse(lowered).getroot()
-    matches = sorted(glob.glob(str(base / "*.nuspec")))
-    if matches:
-        return ET.parse(matches[0]).getroot()
+        raise NoticeError(
+            f"{package_id} {version} is not in the NuGet cache at {base}; the generator reads the "
+            "exact restored version and never another one"
+        )
+    return base
+
+
+def read_nuspec(package_id, version):
+    base = package_dir(package_id, version)
+    for candidate in (base / f"{package_id}.nuspec", base / f"{package_id.lower()}.nuspec"):
+        if candidate.is_file():
+            return ET.parse(candidate).getroot()
     return None
 
 
 def package_has_runtime_lib(package_id, version):
-    base = NUGET_CACHE / package_id.lower() / version
-    if not base.is_dir():
-        candidates = [c for c in sorted(glob.glob(str(NUGET_CACHE / package_id.lower() / "*"))) if Path(c).is_dir()]
-        if not candidates:
-            return True
-        base = Path(candidates[-1])
-    return (base / "lib").is_dir()
+    return (package_dir(package_id, version) / "lib").is_dir()
 
 
 def nuspec_info(package_id, version):
     root = read_nuspec(package_id, version)
+    if root is None:
+        raise NoticeError(
+            f"the nuspec of {package_id} {version} is not in {package_dir(package_id, version)}"
+        )
     license_expression = None
     license_file = None
     license_url = None
     copyright_line = None
     development_dependency = False
-    if root is None:
-        return {
-            "expression": None,
-            "file": None,
-            "url": None,
-            "copyright": None,
-            "development": False,
-            "missing": True,
-        }
     for element in nuspec_elements(root, "license"):
         kind = element.get("type")
-        text = (element.text or "").strip()
+        content = (element.text or "").strip()
         if kind == "expression":
-            license_expression = text
+            license_expression = content
         elif kind == "file":
-            license_file = text
+            license_file = content
     for element in nuspec_elements(root, "licenseUrl"):
         license_url = (element.text or "").strip() or license_url
     for element in nuspec_elements(root, "copyright"):
@@ -612,41 +685,30 @@ def nuspec_info(package_id, version):
         "url": license_url,
         "copyright": copyright_line,
         "development": development_dependency,
-        "missing": False,
     }
 
 
-def version_sort_key(version):
-    parts = re.split(r"[.+-]", version)
-    key = []
-    for part in parts:
-        if part.isdigit():
-            key.append((1, int(part)))
-        else:
-            key.append((0, part))
-    return key
-
-
 def published_projects():
-    dockerfiles = published_dockerfiles()
     projects = []
-    for dockerfile in dockerfiles:
+    for dockerfile in published_dockerfiles():
         path = ROOT / dockerfile
         if not path.is_file():
             raise NoticeError(f"dockerfile from release workflow not found: {dockerfile}")
-        text = path.read_text(encoding="utf-8")
-        for csproj in re.findall(r"[A-Za-z0-9_.\-/]+\.csproj", text):
-            project_path = (path.parent / csproj).resolve()
+        for csproj in re.findall(r"dotnet\s+publish\s+(\S+\.csproj)", path.read_text(encoding="utf-8")):
+            project_path = ROOT / csproj
             if not project_path.is_file():
-                project_path = (ROOT / csproj).resolve()
-            if not project_path.is_file():
-                raise NoticeError(f"csproj referenced by {dockerfile} not found: {csproj}")
+                raise NoticeError(f"csproj published by {dockerfile} not found: {csproj}")
             entry = str(project_path.parent.relative_to(ROOT)).replace("\\", "/")
             if entry not in projects:
                 projects.append(entry)
     if not projects:
-        raise NoticeError("no .NET projects are published by the release workflow")
+        raise NoticeError("no .NET project is published by the Dockerfiles of the release workflow")
     return sorted(projects)
+
+
+def matching_entries(entries, package_id):
+    lowered = package_id.lower() + "/"
+    return [key for key in entries if key.lower().startswith(lowered)]
 
 
 def load_dependency_graph(project_dir):
@@ -661,30 +723,51 @@ def load_dependency_graph(project_dir):
     if framework is None:
         raise NoticeError(f"no target framework group found in {assets_path.relative_to(ROOT)}")
     entries = targets[framework]
+    groups = assets.get("projectFileDependencyGroups", {})
+    declared = groups.get(framework) or groups.get(framework.split("/")[0]) or []
+    if not declared:
+        raise NoticeError(
+            f"no direct dependencies found for {framework} in {assets_path.relative_to(ROOT)}"
+        )
     direct = set()
-    project_frameworks = assets.get("project", {}).get("frameworks", {}).get(framework, {})
-    for package_id, spec in project_frameworks.get("dependencies", {}).items():
-        if spec.get("target") == "Package":
-            key = match_entry(entries, package_id)
-            if key:
-                direct.add(key)
-            else:
-                raise NoticeError(f"package {package_id} of {project_dir} is missing from the restore targets")
+    for spec in declared:
+        package_id = spec.split()[0]
+        keys = matching_entries(entries, package_id)
+        if not keys:
+            raise NoticeError(
+                f"dependency {package_id} of {project_dir} is missing from the restore targets"
+            )
+        direct.update(keys)
     return entries, direct
 
 
-def match_entry(entries, package_id):
-    lowered = package_id.lower() + "/"
-    for key in entries:
-        if key.lower().startswith(lowered):
-            return key
-    return None
+def verify_exclusion(package_id, version, exclusion, info):
+    kind = exclusion["kind"]
+    has_lib = package_has_runtime_lib(package_id, version)
+    if kind == "development-dependency" and not info["development"]:
+        raise NoticeError(
+            f"{package_id} {version} is declared as a development dependency in DECLARED_EXCLUSIONS "
+            "but its nuspec no longer marks it as one; decide whether it ships and update its "
+            "declaration in scripts/oss/third-party-notices.py"
+        )
+    if kind == "no-runtime-library" and has_lib:
+        raise NoticeError(
+            f"{package_id} {version} is declared without a runtime library in DECLARED_EXCLUSIONS "
+            "but the restored package carries a lib folder; decide whether it ships and update its "
+            "declaration in scripts/oss/third-party-notices.py"
+        )
+    if kind == "runtime-not-published" and not has_lib:
+        raise NoticeError(
+            f"{package_id} {version} is declared as runtime output that is never published but the "
+            "restored package carries no lib folder; update its declaration in "
+            "scripts/oss/third-party-notices.py"
+        )
 
 
 def collect_packages(entries, roots):
     packages = {}
-    excluded = {}
     shipped_notes = {}
+    seen_exclusions = set()
     pending = list(roots)
     visited = set()
     while pending:
@@ -699,38 +782,50 @@ def collect_packages(entries, roots):
             pending.extend(resolve_dependencies(entries, entry))
             continue
         info = nuspec_info(package_id, version)
-        if info["missing"]:
-            raise NoticeError(f"nuspec for {package_id} {version} not found in the NuGet cache ({NUGET_CACHE})")
+        exclusion = DECLARED_EXCLUSIONS.get(lowered)
+        if exclusion is not None:
+            verify_exclusion(package_id, version, exclusion, info)
+            seen_exclusions.add(lowered)
+            if exclusion["kind"] != "development-dependency":
+                pending.extend(resolve_dependencies(entries, entry))
+            continue
         if info["development"]:
-            excluded[lowered] = (package_id, "development dependency (design-time only, not shipped)")
-            continue
-        verified_absent = VERIFIED_ABSENT_PACKAGES.get(lowered)
-        if verified_absent is not None:
-            excluded[lowered] = (package_id, verified_absent)
-            continue
+            raise NoticeError(
+                f"{package_id} {version} is a development dependency but is not declared in "
+                "DECLARED_EXCLUSIONS of scripts/oss/third-party-notices.py; declare it with its "
+                "reason"
+            )
         pending.extend(resolve_dependencies(entries, entry))
-        if not package_has_runtime_lib(package_id, version):
-            shipped = SHIPPED_CONTENT_PACKAGES.get(lowered)
-            if shipped is None:
-                excluded[lowered] = (
-                    package_id,
-                    "build-time only package (analyzers, tasks or dev middleware)",
-                )
-                continue
-            packages[lowered] = (package_id, version, info)
-            shipped_notes[lowered] = shipped
-            continue
+        has_lib = package_has_runtime_lib(package_id, version)
+        shipped = SHIPPED_CONTENT_PACKAGES.get(lowered)
+        if has_lib and shipped is not None:
+            raise NoticeError(
+                f"{package_id} {version} is declared in SHIPPED_CONTENT_PACKAGES as a package "
+                "without a runtime library but the restored package carries a lib folder; update "
+                "its declaration in scripts/oss/third-party-notices.py"
+            )
+        if not has_lib and shipped is None:
+            raise NoticeError(
+                f"{package_id} {version} carries no runtime library and is declared neither in "
+                "SHIPPED_CONTENT_PACKAGES nor in DECLARED_EXCLUSIONS of "
+                "scripts/oss/third-party-notices.py; check whether any of its files reaches the "
+                "published output and declare it accordingly"
+            )
         packages[lowered] = (package_id, version, info)
-    return packages, excluded, shipped_notes
+        if shipped is not None:
+            shipped_notes[lowered] = shipped["content"]
+    return packages, shipped_notes, seen_exclusions
 
 
 def resolve_dependencies(entries, entry):
     resolved = []
     for dependency in entry.get("dependencies", {}):
-        key = match_entry(entries, dependency)
-        if key is None:
-            raise NoticeError(f"dependency {dependency} was not restored into the target framework graph")
-        resolved.append(key)
+        keys = matching_entries(entries, dependency)
+        if not keys:
+            raise NoticeError(
+                f"dependency {dependency} was not restored into the target framework graph"
+            )
+        resolved.extend(keys)
     return resolved
 
 
@@ -762,18 +857,10 @@ def resolve_license(package_id, version, info):
                 "canonical open-source license; add the package to CUSTOM_FILE_LICENSES in "
                 "scripts/oss/third-party-notices.py with its own notice section"
             )
-        license_path = NUGET_CACHE / lowered / version / custom["file"]
+        license_path = package_dir(lowered, version) / custom["file"]
         if not license_path.is_file():
-            candidates = sorted(glob.glob(str(NUGET_CACHE / lowered / "*")))
-            license_path = None
-            for candidate in candidates:
-                path = Path(candidate) / custom["file"]
-                if path.is_file():
-                    license_path = path
-                    break
-            if license_path is None:
-                raise NoticeError(f"license file {custom['file']} not found for {package_id} {version}")
-        return custom, {"file": str(license_path)}
+            raise NoticeError(f"license file {custom['file']} not found for {package_id} {version}")
+        return custom, None
     exception = REPOSITORY_EXCEPTIONS.get(lowered)
     if exception:
         return exception["license"], exception
@@ -791,19 +878,51 @@ def resolve_license(package_id, version, info):
 
 def build_inventory():
     packages = {}
-    excluded = {}
     shipped_notes = {}
+    seen_exclusions = set()
+    graphs = {}
     for project_dir in published_projects():
         entries, direct = load_dependency_graph(project_dir)
-        project_packages, project_excluded, project_shipped = collect_packages(entries, direct)
+        graphs[project_dir] = entries
+        project_packages, project_shipped, project_exclusions = collect_packages(entries, direct)
         for lowered, value in project_packages.items():
             occurrences = packages.setdefault(lowered, [])
-            if any(existing[0].lower() == value[0].lower() and existing[1] == value[1] for existing in occurrences):
+            if any(existing[1] == value[1] for existing in occurrences):
                 continue
             occurrences.append(value)
-        excluded.update(project_excluded)
         shipped_notes.update(project_shipped)
-    return packages, excluded, shipped_notes
+        seen_exclusions.update(project_exclusions)
+    return packages, shipped_notes, seen_exclusions, graphs
+
+
+def verify_runtime_components(graphs):
+    undeclared = sorted(set(RUNTIME_COMPONENTS) - set(graphs))
+    if undeclared:
+        raise NoticeError(
+            "runtime components are declared in RUNTIME_COMPONENTS for projects that no Dockerfile "
+            "publishes: " + ", ".join(undeclared)
+        )
+    marker_list = ", ".join(RUNTIME_PACK_MARKERS)
+    rows = []
+    for project_dir in sorted(graphs):
+        names = {key.rsplit("/", 1)[0].lower() for key in graphs[project_dir]}
+        markers = [marker for marker in RUNTIME_PACK_MARKERS if marker in names]
+        declared = RUNTIME_COMPONENTS.get(project_dir)
+        if markers and declared is None:
+            raise NoticeError(
+                f"{project_dir} depends on {markers[0]}, so its publish output carries a runtime "
+                "pack, but no runtime component is declared for it in RUNTIME_COMPONENTS of "
+                "scripts/oss/third-party-notices.py; verify its license and declare it"
+            )
+        if declared is not None and not markers:
+            raise NoticeError(
+                f"{project_dir} has a runtime component declared in RUNTIME_COMPONENTS but its "
+                f"graph contains none of the packages that publish a runtime pack ({marker_list}); "
+                "the declaration is stale"
+            )
+        if declared is not None:
+            rows.append(declared)
+    return rows
 
 
 def published_dockerfiles():
@@ -850,18 +969,14 @@ def verify_base_components():
     program_keys = set()
     dockerfiles = published_dockerfiles()
     for name, image in parse_from_images(dockerfiles):
-        repository = image.split("@", 1)[0]
-        if ":" in repository:
-            head, tail = repository.rsplit(":", 1)
-            if "/" not in tail:
-                repository = head
-        repository = repository.lower()
-        if repository not in BASE_IMAGES:
+        reference = image.lower()
+        if reference not in BASE_IMAGES:
             raise NoticeError(
                 f"base image {image} used by {name} is not declared in the BASE_IMAGES table of "
-                "scripts/oss/third-party-notices.py; verify its license and add it"
+                "scripts/oss/third-party-notices.py; verify its license and declare that exact "
+                "reference"
             )
-        base_keys.add(repository)
+        base_keys.add(reference)
     for name, program in parse_apt_programs(dockerfiles):
         if program not in BUNDLED_PROGRAMS:
             raise NoticeError(
@@ -872,17 +987,15 @@ def verify_base_components():
     return base_keys, program_keys
 
 
-def render(packages, excluded, shipped_notes, base_keys, program_keys):
+def render(packages, shipped_notes, base_keys, program_keys, runtime_rows):
     license_packages = {name: [] for name in LICENSE_ORDER}
     questpdf_entries = []
-    exception_entries = []
     for lowered, occurrences in sorted(packages.items()):
         resolved = {}
         for package_id, version, info in occurrences:
             license_key, extra = resolve_license(package_id, version, info)
-            is_custom_file = isinstance(license_key, dict)
             resolved.setdefault(
-                "custom" if is_custom_file else license_key,
+                "custom" if isinstance(license_key, dict) else license_key,
                 (license_key, extra, package_id, version, info),
             )
             if len(resolved) > 1:
@@ -890,19 +1003,17 @@ def render(packages, excluded, shipped_notes, base_keys, program_keys):
                 raise NoticeError(f"{package_id} resolves to conflicting licenses across versions: {names}")
         license_key, extra, package_id, version, info = next(iter(resolved.values()))
         if isinstance(license_key, dict):
-            questpdf_entries.append((package_id, version, info))
+            questpdf_entries.append((package_id, info))
             continue
         license_packages[license_key].append((package_id, info, extra))
-        if extra is not None:
-            exception_entries.append((package_id, extra))
 
     lines = []
     lines.append("# Third-party notices")
     lines.append("")
     lines.append(
         "This file lists the third-party .NET packages that the ArggonStores container images "
-        "(api, web and db-scripts) carry, grouped by license, plus the frontend assets bundled "
-        "with the web image."
+        "(api, web and db-scripts) carry, grouped by license, the base images and programs they "
+        "are built on, and the frontend assets bundled with the web image."
     )
     lines.append("")
     lines.append(
@@ -917,12 +1028,18 @@ def render(packages, excluded, shipped_notes, base_keys, program_keys):
         "ArggonStores Commercial License; see `LICENSE`, `COMMERCIAL-LICENSE.md` and `NOTICE`."
     )
     lines.append("")
-    if excluded:
-        lines.append("Excluded from this list because nothing they carry is published into the images:")
+    if DECLARED_EXCLUSIONS:
+        lines.append(
+            "The following packages are deliberately not listed: none of their content is "
+            "published into the images. Each one is declared with its reason in "
+            "`scripts/oss/third-party-notices.py`, which fails when a restored package no longer "
+            "matches its declaration. A development dependency is left out together with "
+            "everything that only it brings in; the dependencies of the other excluded packages "
+            "are still checked and listed when they ship."
+        )
         lines.append("")
-        for lowered in sorted(excluded):
-            package_id, reason = excluded[lowered]
-            lines.append(f"- **{package_id}** — {reason}")
+        for lowered, exclusion in sorted(DECLARED_EXCLUSIONS.items()):
+            lines.append(f"- **{exclusion['id']}** — {exclusion['reason']}")
         lines.append("")
     for license_name in LICENSE_ORDER:
         entries = sorted(license_packages[license_name], key=lambda item: item[0].lower())
@@ -952,21 +1069,21 @@ def render(packages, excluded, shipped_notes, base_keys, program_keys):
                 lines.append(f"- **{package_id}**")
         lines.append("")
     base_lines = []
-    for repository in sorted(base_keys):
-        entry = BASE_IMAGES[repository]
-        if not entry["ships"]:
-            continue
-        base_lines.append(
-            f"| {entry['component']} | {entry['license']} | {entry['ships_in']} | {entry['source']} |"
-        )
+    for reference in sorted(base_keys):
+        entry = BASE_IMAGES[reference]
+        if entry["ships"]:
+            base_lines.append(
+                f"| {entry['component']} ({reference}) | {entry['license']} | {entry['ships_in']} "
+                f"| {entry['source']} |"
+            )
     for program in sorted(program_keys):
         entry = BUNDLED_PROGRAMS[program]
         base_lines.append(
             f"| {entry['component']} | {entry['license']} | {entry['ships_in']} | {entry['source']} |"
         )
-    if "nginx" in base_keys:
+    for entry in runtime_rows:
         base_lines.append(
-            "| Blazor WebAssembly runtime (dotnet.js and the boot files in wwwroot/_framework) | MIT | the web image | https://github.com/dotnet/runtime/blob/main/LICENSE.txt |"
+            f"| {entry['component']} | {entry['license']} | {entry['ships_in']} | {entry['source']} |"
         )
     if base_lines:
         lines.append("## Base images and bundled programs")
@@ -986,6 +1103,13 @@ def render(packages, excluded, shipped_notes, base_keys, program_keys):
             "its GPL-2.0-only license covers BusyBox itself and does not extend to ArggonStores."
         )
         lines.append("")
+        if runtime_rows:
+            lines.append(
+                "The .NET runtime pack of the web image bundles third-party components of its own; "
+                "their notices ship inside the pack in `THIRD-PARTY-NOTICES.TXT` and are not "
+                "reproduced here."
+            )
+            lines.append("")
         lines.append(
             "The base images also contain a Linux distribution userland (Ubuntu, Debian or "
             "Alpine); those distributions ship their own package sets under their own licenses, "
@@ -995,12 +1119,12 @@ def render(packages, excluded, shipped_notes, base_keys, program_keys):
     if questpdf_entries:
         lines.append(QUESTPDF_SECTION.rstrip())
         lines.append("")
-        for package_id, version, info in questpdf_entries:
+        for package_id, info in questpdf_entries:
             copyright_line = info["copyright"]
             if copyright_line:
-                lines.append(f"{package_id} {version} — {copyright_line}")
+                lines.append(f"{package_id} — {copyright_line}")
             else:
-                lines.append(f"{package_id} {version}")
+                lines.append(package_id)
         lines.append("")
         lines.append(
             "The QuestPDF package additionally bundles native dependencies (Skia, HarfBuzz, "
@@ -1011,12 +1135,13 @@ def render(packages, excluded, shipped_notes, base_keys, program_keys):
     lines.append("## Frontend assets")
     lines.append("")
     lines.append(
-        "The web image bundles the following assets with the web application; the license files "
-        "referenced below live in this repository and are distributed with it."
+        "The web image bundles the following assets with the web application. For each one the "
+        "license file, or the file that carries the notice, is in this repository and is "
+        "published with it."
     )
     lines.append("")
     for name, license_name, reference in FRONTEND_ASSETS:
-        lines.append(f"- **{name}** — {license_name} — `{reference}`")
+        lines.append(f"- **{name}** — {license_name} — {reference}")
     lines.append("")
     return "\n".join(lines) + "\n"
 
@@ -1035,9 +1160,10 @@ def main(argv=None):
             print(f"unknown argument: {arg}", file=sys.stderr)
             return 2
     try:
-        packages, excluded, shipped_notes = build_inventory()
+        packages, shipped_notes, seen_exclusions, graphs = build_inventory()
         base_keys, program_keys = verify_base_components()
-        content = render(packages, excluded, shipped_notes, base_keys, program_keys)
+        runtime_rows = verify_runtime_components(graphs)
+        content = render(packages, shipped_notes, base_keys, program_keys, runtime_rows)
     except NoticeError as error:
         print(f"third-party-notices: {error}", file=sys.stderr)
         return 1
@@ -1047,25 +1173,28 @@ def main(argv=None):
             return 1
         committed = normalize(OUTPUT_PATH.read_text(encoding="utf-8"))
         if committed != content:
-            import difflib
-            diff = list(
-                difflib.unified_diff(
-                    committed.splitlines(),
-                    content.splitlines(),
-                    fromfile="committed " + OUTPUT_NAME,
-                    tofile="generated " + OUTPUT_NAME,
-                    lineterm="",
-                )
+            diff = difflib.unified_diff(
+                committed.splitlines(),
+                content.splitlines(),
+                fromfile="committed " + OUTPUT_NAME,
+                tofile="generated " + OUTPUT_NAME,
+                lineterm="",
             )
             print(f"third-party-notices: {OUTPUT_NAME} is out of date; run 'python3 scripts/oss/third-party-notices.py' to regenerate", file=sys.stderr)
-            print("\n".join(diff[:40]), file=sys.stderr)
+            print("\n".join(list(diff)[:40]), file=sys.stderr)
             return 1
         print(f"third-party-notices: {OUTPUT_NAME} is up to date")
         return 0
     OUTPUT_PATH.write_text(content, encoding="utf-8", newline="\n")
     total = sum(len(occurrences) for occurrences in packages.values())
-    names = len(packages)
-    print(f"third-party-notices: wrote {OUTPUT_NAME} ({names} packages, {total} resolved versions)")
+    print(f"third-party-notices: wrote {OUTPUT_NAME} ({len(packages)} packages, {total} resolved versions)")
+    unseen = sorted(DECLARED_EXCLUSIONS[name]["id"] for name in set(DECLARED_EXCLUSIONS) - seen_exclusions)
+    if unseen:
+        print(
+            "third-party-notices: declared exclusions that the restored graph of this SDK does not "
+            "contain (kept on purpose, other SDK bands restore them): " + ", ".join(unseen),
+            file=sys.stderr,
+        )
     return 0
 
 

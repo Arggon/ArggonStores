@@ -1,22 +1,22 @@
 # Third-party notices
 
-This file lists the third-party .NET packages that the ArggonStores container images (api, web and db-scripts) carry, grouped by license, plus the frontend assets bundled with the web image.
+This file lists the third-party .NET packages that the ArggonStores container images (api, web and db-scripts) carry, grouped by license, the base images and programs they are built on, and the frontend assets bundled with the web image.
 
 Package names are listed without version numbers on purpose: Dependabot version bumps keep this file valid, and only structural dependency changes require regenerating it with `python3 scripts/oss/third-party-notices.py`. CI verifies the committed copy with the same script in `--check` mode.
 
 ArggonStores itself is licensed under GNU AGPL-3.0 or, alternatively, under the ArggonStores Commercial License; see `LICENSE`, `COMMERCIAL-LICENSE.md` and `NOTICE`.
 
-Excluded from this list because nothing they carry is published into the images:
+The following packages are deliberately not listed: none of their content is published into the images. Each one is declared with its reason in `scripts/oss/third-party-notices.py`, which fails when a restored package no longer matches its declaration. A development dependency is left out together with everything that only it brings in; the dependencies of the other excluded packages are still checked and listed when they ship.
 
-- **Microsoft.AspNetCore.Components.Analyzers** — build-time only package (analyzers, tasks or dev middleware)
-- **Microsoft.AspNetCore.Components.WebAssembly.DevServer** — build-time only package (analyzers, tasks or dev middleware)
-- **Microsoft.DotNet.HotReload.WebAssembly.Browser** — browser hot-reload shim with runtime output that is never copied into the published wwwroot/_framework of the web image (verified against a publish of the project)
-- **Microsoft.EntityFrameworkCore.Analyzers** — build-time only package (analyzers, tasks or dev middleware)
-- **Microsoft.EntityFrameworkCore.Design** — development dependency (design-time only, not shipped)
-- **Microsoft.EntityFrameworkCore.Tools** — development dependency (design-time only, not shipped)
-- **Microsoft.Extensions.ApiDescription.Server** — development dependency (design-time only, not shipped)
-- **Microsoft.NET.ILLink.Tasks** — build-time only package (analyzers, tasks or dev middleware)
-- **Swashbuckle.AspNetCore** — build-time only package (analyzers, tasks or dev middleware)
+- **Microsoft.AspNetCore.Components.Analyzers** — Roslyn analyzers: they run in the compiler and contribute no file to the published output
+- **Microsoft.AspNetCore.Components.WebAssembly.DevServer** — development server used by dotnet run; its tools are not published
+- **Microsoft.DotNet.HotReload.WebAssembly.Browser** — browser hot-reload shim that only Debug builds reference: the 10.0.1xx SDK band adds it as an implicit package, later bands carry it inside the SDK, and a Release publish copies none of it
+- **Microsoft.EntityFrameworkCore.Analyzers** — Roslyn analyzers: they run in the compiler and contribute no file to the published output
+- **Microsoft.EntityFrameworkCore.Design** — design-time components for the Entity Framework Core tools; the nuspec marks it as a development dependency, so it and everything below it are design-time only
+- **Microsoft.Extensions.ApiDescription.Server** — MSBuild tasks for build-time OpenAPI document generation; the nuspec marks it as a development dependency, so it and everything below it are design-time only
+- **Microsoft.NET.ILLink.Tasks** — MSBuild tasks that run the IL linker on the build machine
+- **Microsoft.NET.Sdk.WebAssembly.Pack** — build targets of the Blazor WebAssembly SDK; the only file it adds to a publish is web.config at the publish root, which the web image does not copy
+- **Swashbuckle.AspNetCore** — meta package without assemblies; its components Swashbuckle.AspNetCore.Swagger, Swashbuckle.AspNetCore.SwaggerGen and Swashbuckle.AspNetCore.SwaggerUI are listed individually
 
 ## MIT
 
@@ -118,7 +118,6 @@ Packages under this license:
 - **Microsoft.JSInterop** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.JSInterop.WebAssembly** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Net.Http.Headers** — © Microsoft Corporation. All rights reserved.
-- **Microsoft.NET.Sdk.WebAssembly.Pack** — © Microsoft Corporation. All rights reserved. (provides the build targets and the Wasm web.config template the web image publishes as its web.config)
 - **Microsoft.OpenApi** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Win32.SystemEvents** — © Microsoft Corporation. All rights reserved.
 - **Newtonsoft.Json** — Copyright © James Newton-King 2008
@@ -392,15 +391,17 @@ The published images are built on top of, and ship together with, the following 
 
 | Component | License | Ships in | Source |
 | --- | --- | --- | --- |
-| BusyBox (busybox:musl image) | GPL-2.0-only | the api image (/usr/bin/busybox, the healthcheck binary) | https://www.busybox.net/license.html |
-| .NET and ASP.NET Core runtime (aspnet:10.0-noble-chiseled-extra) | MIT | the api and db-scripts images | https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt and https://github.com/dotnet/runtime/blob/main/LICENSE.txt |
+| BusyBox (busybox:musl) | GPL-2.0-only | the api image, as the /usr/bin/busybox healthcheck binary | https://www.busybox.net/license.html |
+| .NET runtime and ASP.NET Core (mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra) | MIT | the api and db-scripts images | https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt and https://github.com/dotnet/runtime/blob/main/LICENSE.txt |
 | nginx (nginx:1.31-alpine) | BSD-2-Clause | the web image | https://nginx.org/LICENSE and https://github.com/nginx/nginx/blob/master/LICENSE |
 | PostgreSQL (postgres:16-bookworm) | PostgreSQL License | the backup image | https://www.postgresql.org/about/licence/ |
 | age | BSD-3-Clause | the backup image (installed with apt-get) | https://github.com/FiloSottile/age/blob/main/LICENSE |
 | rclone | MIT | the backup image (installed with apt-get) | https://github.com/rclone/rclone/blob/master/COPYING |
-| Blazor WebAssembly runtime (dotnet.js and the boot files in wwwroot/_framework) | MIT | the web image | https://github.com/dotnet/runtime/blob/main/LICENSE.txt |
+| Blazor WebAssembly runtime: the .NET runtime and base class libraries compiled to WebAssembly (dotnet.native.wasm), the JavaScript glue (dotnet.js, dotnet.runtime.js) and the ICU data, published under wwwroot/_framework by the Microsoft.NETCore.App.Runtime.Mono.browser-wasm runtime pack | MIT | the web image | https://github.com/dotnet/runtime/blob/main/LICENSE.txt |
 
 BusyBox is a separate, unmodified program inside the api image (mere aggregation): its GPL-2.0-only license covers BusyBox itself and does not extend to ArggonStores.
+
+The .NET runtime pack of the web image bundles third-party components of its own; their notices ship inside the pack in `THIRD-PARTY-NOTICES.TXT` and are not reproduced here.
 
 The base images also contain a Linux distribution userland (Ubuntu, Debian or Alpine); those distributions ship their own package sets under their own licenses, as documented by each distribution.
 
@@ -431,16 +432,16 @@ license texts prevail over any summary, including this one.
 - License: QuestPDF Community License (source-available)
 - Terms: https://www.questpdf.com/license/
 
-QuestPDF 2026.7.1 — Marcin Ziąbek, QuestPDF contributors
+QuestPDF — Marcin Ziąbek, QuestPDF contributors
 
 The QuestPDF package additionally bundles native dependencies (Skia, HarfBuzz, libpng, libjpeg-turbo, expat, zlib, libwebp, wuffs, libgrapheme, qpdf) whose licenses are shipped inside the package under `ExternalDependencyLicenses/`.
 
 ## Frontend assets
 
-The web image bundles the following assets with the web application; the license files referenced below live in this repository and are distributed with it.
+The web image bundles the following assets with the web application. For each one the license file, or the file that carries the notice, is in this repository and is published with it.
 
-- **Tailwind CSS (v4, via @tailwindcss/cli)** — MIT — `src/blazor/ArggonStores.Web/package.json`
-- **Manrope font (manrope-latin.woff2, manrope-latin-ext.woff2)** — SIL Open Font License 1.1 — `src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-manrope.txt`
-- **Inter font (inter-latin.woff2, inter-latin-ext.woff2)** — SIL Open Font License 1.1 — `src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-inter.txt`
-- **Material Symbols font (material-symbols-outlined.woff2)** — Apache-2.0 — `src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-material-symbols.txt`
+- **Tailwind CSS (v4, compiled at build time by @tailwindcss/cli)** — MIT — declared in `src/blazor/ArggonStores.Web/package.json`; its output is published as `wwwroot/css/app.css`
+- **Manrope font (manrope-latin.woff2, manrope-latin-ext.woff2)** — SIL Open Font License 1.1 — license file `src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-manrope.txt`
+- **Inter font (inter-latin.woff2, inter-latin-ext.woff2)** — SIL Open Font License 1.1 — license file `src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-inter.txt`
+- **Material Symbols font (material-symbols-outlined.woff2)** — Apache-2.0 — license file `src/blazor/ArggonStores.Web/wwwroot/fonts/LICENSE-material-symbols.txt`
 
