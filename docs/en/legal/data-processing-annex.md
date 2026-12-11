@@ -2,9 +2,9 @@
 
 > **Draft — not in force in production.** Subject to review by a licensed Argentine lawyer. Does not publish or bind until Legal reviews it and it is approved for publication.
 >
-> Draft version: `2026-11-24-draft-5`. Last updated: 24/11/2026 (America/Buenos_Aires).
+> Draft version: `2026-12-05-draft-6`. Last updated: 05/12/2026 (America/Buenos_Aires).
 >
-> Annex to the [Merchant Agreement](merchant-agreement.md). Sources: Ley 25.326 art. 25; Decree 1558/2001 art. 25; AAIP Res. 47/2018; AAIP Res. 198/2023.
+> Annex to the [Merchant Agreement](merchant-agreement.md). Sources: Ley 25.326 art. 25; Decree 1558/2001 art. 25; AAIP Res. 47/2018; AAIP Res. 198/2023; AAIP Res. 188/2026.
 
 **This is not legal advice.** Spanish text in `docs/es-AR/legal/anexo-encargado-tratamiento.md` is authoritative on conflict.
 
@@ -13,9 +13,9 @@
 ## A.1 Processor identification
 
 - **Processor:** ArggonStores (platform CUIT holder).
-  - Legal name: *To be completed before publication.*
-  - CUIT: *To be completed before publication.*
-  - Domicile: *To be completed before publication.*
+  - CUIT holder: a natural person registered as a sole trader in the simplified tax regime (monotributista). Full name: **Gonzalo Matias Argañaraz**.
+  - CUIT: **20-37956533-7**.
+  - Domicile: **Manuel Mujica Lainez 1293, piso 1, La Calera (CP 5151), Córdoba**.
   - Signatory: *To be completed before publication.*
   - AAIP registration: *To be completed before publication.*
 - **Controller (for data under this Annex):** the Merchant.
@@ -59,12 +59,13 @@ Field-by-field mandatory/optional detail for Ley 25.326 art. 6 lives in the Priv
 
 5.1. ArggonStores will apply technical and organizational security measures. Ley 25.326 **art. 9** security duties also bind the processor (Decree 1558/2001 art. 25 lit. b)). AAIP Res. 47/2018 is a **recommended** (referential) catalogue; it does not replace the legal duty. The table below describes implementation status honestly and does **not** claim full compliance:
 
-| Measure | Status (checked 31/10/2026) |
+| Measure | Status (checked 31/10/2026, except the rows that state another date) |
 |---|---|
 | Per-store data isolation | Every query is limited to the Merchant's store; further database-level isolation hardening remains ongoing |
 | No card data on own infrastructure | Payments run through Mercado Pago (redirect or tokenization); ArggonStores stores operation identifiers and amounts, not the card number or security code |
 | HttpOnly / Secure session cookies | Applied to shopper and staff sessions (see `/privacy`) |
-| Platform secrets and certificates | Custody via the cloud provider's secrets service; production deployment is confirmed before publication |
+| Platform secrets and certificates | Secrets live in environment files on the production server, readable by the deploy user and by the containers that use them; TLS certificates are issued by Let's Encrypt and kept by the edge in a volume of the server. No external secrets service is used (checked 05/12/2026) |
+| Data Protection keys at rest | Kept in a volume of the production server, not encrypted at rest; encrypting them at rest is pending (checked 05/12/2026) |
 | Audit logs | Partial (payment notices, payment-account linking); the inventory of required logs is completed in the security plan |
 | Environment separation | Development, continuous integration and production separated by the deployment process |
 
@@ -76,42 +77,41 @@ Field-by-field mandatory/optional detail for Ley 25.326 art. 6 lives in the Priv
 
 ## A.6 Sub-processors
 
-> **TODO (counsel): approve before publication — this revision is a draft and is NOT legally approved.** Technical change in this revision: the Microsoft Azure row names the public hosts `arggonstores.com` and `api.arggonstores.com`; Cloudflare Email Routing is added as a sub-processor and §A.7 adds the international-transfer table.
+> **TODO (counsel): approve before publication — this revision is a draft and is NOT legally approved.** Technical change in this revision: hosting moves to a Hostinger server in Campinas (Brazil), the text states the current status of keys at rest, backups, logs and email, and §A.7 now describes the transfer to Brazil.
 
 Current authorized sub-processors:
 
 | Sub-processor | Role | Location / note |
 |---|---|---|
 | **Mercado Pago** (MercadoLibre) | Processing of shopper payments into the Merchant's account; per-store linking; payment notices | Argentina / Mercado Pago infrastructure. ArggonStores does not store card numbers or security codes. |
-| **Microsoft Azure** | Hosting (application, database and containers). Public hosts: **https://arggonstores.com** (storefront / POS, Azure Static Web Apps) and **https://api.arggonstores.com** (public API, Azure Container Apps); the internal Container Apps hostname (`*.brazilsouth.azurecontainerapps.io`) is a technical detail only. Production regions: **Brazil South** (Brazil) for the application/containers, **Chile Central** (Chile) for the PostgreSQL database (ADR-0013) | Neither Brazil nor Chile is **on Argentina's list of adequate countries. International transfer (art. 12): AAIP Res. 198/2023 model clauses and/or Disp. 60-E/2016 Annex II, together with Microsoft's data processing terms for the hosting. Merchant acceptance of this Annex does not replace those clauses. |
+| **Hostinger** (Hostinger International Ltd., Cyprus) | Hosting of the edge, the web, the API and the PostgreSQL 16 database, all in containers. Public hosts: **https://arggonstores.com** (storefront / POS) and **https://api.arggonstores.com** (public API). One Linux server rented from Hostinger, in its data centre of **Campinas (Brazil)** (ADR-0019). The hosting provider changed on 04/12/2026 | Brazil is not on Argentina's list of adequate countries. International transfer (art. 12): see §A.7, together with Hostinger's data processing terms applicable to the hosting. Merchant acceptance of this Annex does not replace the clauses that §A.7 declares pending. |
 | **Cloudflare** (Email Routing) | Receives and forwards mail for the public aliases `hola@arggonstores.com` and `security@arggonstores.com` (not used for shopper email) | United States / Cloudflare infrastructure. International transfer (art. 12): AAIP Res. 198/2023 model clauses and/or Disp. 60-E/2016 Annex II, together with Cloudflare's data processing terms for the service. Merchant acceptance of this Annex does not replace those clauses. |
 
 If ArggonStores later adds a transactional email provider or another materially new sub-processor, it will add them to this list under the prior-notice rules of this section.
 
-No transactional email sending is enabled today. When it is enabled (ACS/Microsoft) it will be added as a sub-processor under the prior-notice rules of this section.
+No transactional email sending is enabled today and the provider has not been chosen. When it is enabled, the email provider will be added as a sub-processor under the prior-notice rules of this section.
 
-ArggonStores will notify the Merchant by email at the registered address —and, while the transactional sending channel is not available, by a **prominent in-app notice**— **at least fifteen (15) calendar days** before adding a materially new sub-processor, with a right to object on data-protection grounds. If the Merchant objects on founded grounds and no reasonable alternative exists, the Merchant may cancel without surcharge under the Terms.
+ArggonStores will notify the Merchant by email at the registered address —and, while the transactional sending channel is not available, by a **prominent in-app notice**— **at least fifteen (15) calendar days** before adding a materially new sub-processor, with a right to object on data-protection grounds. If the Merchant objects on founded grounds and no reasonable alternative exists, the Merchant may cancel without surcharge under the Terms. The hosting change of 04/12/2026 did not carry that prior notice: when it happened this Annex was a draft with no recorded acceptances and the transactional email channel was not available.
 
 ---
 
 ## A.7 International transfers
 
-7.1. Hosting in Azure (Brazil South for the application/containers; Chile Central for the PostgreSQL database since ADR-0013) implies an international transfer of Annex data.
+7.1. Hosting on a Hostinger server in Campinas (Brazil; ADR-0019) implies an international transfer of Annex data. The contracting entity, Hostinger International Ltd., is domiciled in Cyprus; the processing takes place in that data centre.
 
-7.2. Intended mechanisms (provisional, subject to professional review before publication): (a) standard contractual clauses under **Disp. DNPDP 60-E/2016 Annex II** (services) and/or model clauses under **AAIP Res. 198/2023** (which do not repeal Disp. 60-E/2016); (b) Microsoft's data processing terms applicable to the hosting; (c) Cloudflare's data processing terms applicable to Email Routing (USA). Merchant acceptance of this Annex is not sufficient by itself: art. 12 of Ley 25.326 allows transfer to non-adequate countries only through its listed exceptions.
+7.2. Intended mechanisms (provisional, subject to professional review before publication): (a) standard contractual clauses under **Disp. DNPDP 60-E/2016 Annex II** (services) and/or model clauses under **AAIP Res. 198/2023** (which do not repeal Disp. 60-E/2016) or under **AAIP Res. 188/2026** (clauses of Convention 108 of the Council of Europe); (b) Hostinger's data processing terms applicable to the hosting; (c) Cloudflare's data processing terms applicable to Email Routing (USA). Merchant acceptance of this Annex is not sufficient by itself: art. 12 of Ley 25.326 allows transfer to non-adequate countries only through its listed exceptions.
 
-7.2 bis. Adopting/signing the model clauses with each importer, and submitting them to the AAIP where applicable (Disp. 60-E/2016 art. 2), is a step pending professional review.
+7.2 bis. Adopting/signing the model clauses with each importer, and submitting them to the AAIP where applicable (Disp. 60-E/2016 art. 2), is a step pending professional review. As of 05/12/2026 Hostinger's data processing terms incorporate the European Union standard contractual clauses (Decision 2021/914) and do not include the Argentine model clauses.
 
 7.2 ter. Destinations and intended mechanism:
 
 | Destination country | Provider / service | Intended mechanism |
 |---|---|---|
-| **Brazil** | Microsoft Azure — application and containers | Disp. DNPDP 60-E/2016 Annex II and/or AAIP Res. 198/2023 + Microsoft data processing terms |
-| **Chile** | Microsoft Azure — PostgreSQL database | same |
+| **Brazil** | Hostinger — edge, web, application, PostgreSQL database, backups and logs | Disp. DNPDP 60-E/2016 Annex II and/or AAIP Res. 198/2023 or 188/2026 + Hostinger data processing terms |
 | **United States** | Cloudflare Email Routing (`hola@`/`security@`) | AAIP Res. 198/2023 and/or Disp. 60-E/2016 Annex II + Cloudflare terms |
-| *(future)* United States | ACS / Microsoft transactional email | to be defined before enabling |
+| *(future)* to be defined | Transactional email provider, once enabled | to be defined before enabling |
 
-7.3. Geo-redundant database backup in production is **not enabled**. The application/containers remain in **Brazil South**; the PostgreSQL database is in **Chile Central** (ADR-0013). If geo-backup is enabled later, it must be listed here before activation and notified to the Merchant as a sub-processor or transfer change.
+7.3. There is no automatic backup outside the server. Database and key backups are encrypted with `age` and kept for **thirty (30) days on the same server**; they are not sent to other storage. ArggonStores also keeps an **encrypted copy off the server, in Argentina, on equipment under its control**. Container logs stay on the server, bounded in size, and are not sent to any external service. If a backup in another location or an external log service is enabled later, it must be listed here before activation and notified to the Merchant as a sub-processor or transfer change.
 
 ---
 

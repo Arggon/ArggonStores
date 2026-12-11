@@ -107,6 +107,8 @@ public class StoresRegisterErrorSanitizationTests
         Subdomain = subdomain,
         OwnerUsername = $"owner_{subdomain.Replace("-", "_")}",
         OwnerPassword = "SanitizePass123!",
+        Email = "store@example.com",
+        Cuit = "20-12345678-6",
         AcceptTerms = true,
         AcceptDpa = true,
     };

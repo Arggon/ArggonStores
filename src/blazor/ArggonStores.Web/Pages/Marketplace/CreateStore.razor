@@ -73,9 +73,10 @@
                             <p class="text-xs text-on-surface-variant pl-1 break-words">Tu tienda estará en /marketplace/stores/@(request.Subdomain)</p>
                         </div>
                         <Input Label="Dirección" @bind-Value="request.Address" />
+                        <Input Label="CUIT" @bind-Value="request.Cuit" id="signup-cuit" inputmode="numeric" />
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
                             <Input Label="Teléfono" Type="tel" @bind-Value="request.Phone" />
-                            <Input Label="Email" Type="email" @bind-Value="request.Email" />
+                            <Input Label="Email de contacto" Type="email" @bind-Value="request.Email" />
                         </div>
                     </div>
                 </div>
@@ -319,6 +320,20 @@
             error = "Completá los datos de la tienda y de la cuenta para continuar.";
             return;
         }
+
+        var missingSellerData = new List<string>();
+        if (string.IsNullOrWhiteSpace(request.Address))
+            missingSellerData.Add("domicilio");
+        if (string.IsNullOrWhiteSpace(request.Email))
+            missingSellerData.Add("correo de contacto");
+        if (string.IsNullOrWhiteSpace(request.Cuit))
+            missingSellerData.Add("CUIT");
+        if (missingSellerData.Count > 0)
+        {
+            error = $"La Res. SC 270/2020 exige mostrar los datos del vendedor antes de la compra. Completá: {string.Join(", ", missingSellerData)}.";
+            return;
+        }
+
         _step = 2;
         _ = LoadCatalogAsync();
     }

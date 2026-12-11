@@ -2,11 +2,11 @@
 
 > **Draft — not in force in production.** Technical inventory for AAIP registration (#741) and art. 6 information duties. Subject to lawyer review. Does not replace the sworn AAIP filing.
 >
-> Draft version: `2026-10-28-draft-741`. Last updated: 13/11/2026 (America/Buenos_Aires).
+> Draft version: `2026-10-28-draft-741`. Last updated: 11/12/2026 (America/Buenos_Aires).
 >
 > Source: EF Core `PosDbContext` + `src/api/ArggonStores.Domain/Entities/` and `PosDbContextModelSnapshot.cs` on `dev` at this PR. Storage: see §Storage.
 
-**This is not legal advice.** Spanish text in `docs/es-AR/legal/inventario-bases-datos-personales.md` is authoritative on conflict. AAIP registration number and CUIT holder remain **TODO (#741 / #739)**.
+**This is not legal advice.** Spanish text in `docs/es-AR/legal/inventario-bases-datos-personales.md` is authoritative on conflict. The CUIT holder is Gonzalo Matias Argañaraz, a natural person registered as a sole trader in the simplified tax regime (monotributista), CUIT 20-37956533-7. The AAIP registration number remains **TODO (#741)**.
 
 ---
 
@@ -14,13 +14,14 @@
 
 | Resource | Repo evidence | Region / note |
 |---|---|---|
-| PostgreSQL Flexible Server (sole app DB) | `PosDbContext`; `prod-deploy-strategy.md`; `azure-deploy.md` | **Chile Central** (`ArggonStoresProd`, ADR-0013). Chile is **not** on Argentina's adequate-protection list → art. 12 international transfer, same mechanism as before (the application/containers remain in Brazil South). |
-| Azure Container Apps (API) + Azure Static Web Apps (Web / POS) | Public hosts: **https://api.arggonstores.com** (public API, Azure Container Apps) and **https://arggonstores.com** (storefront / POS, Azure Static Web Apps). Technical detail: the API's internal hostname is `*.brazilsouth.azurecontainerapps.io`. | Brazil South (API / containers) |
-| Postgres geo-redundant backup | #940 / `prod-deploy-strategy.md` | **Off**. No geo-restore to South Central US. |
+| PostgreSQL 16 (sole app DB) | `PosDbContext`; `compose/production/docker-compose.yml`; [`docs/runbooks/deploy-stack.md`](../../runbooks/deploy-stack.md) | **Campinas (Brazil)**, in a container on the Hostinger production server (ADR-0019). Brazil is **not** on Argentina's adequate-protection list → art. 12 international transfer. |
+| Hostinger Linux server: edge (Caddy), web and API in containers | Public hosts: **https://api.arggonstores.com** (public API) and **https://arggonstores.com** (storefront / POS). Production stack: `compose/production/` | Campinas (Brazil). The hosting provider changed on 04/12/2026. |
+| Database and Data Protection key backup | `compose/production/backup/`; [`docs/runbooks/deploy-stack.md`](../../runbooks/deploy-stack.md) | Encrypted with `age`, **30 days on the same server**; no automatic upload to external storage. ArggonStores also keeps an encrypted copy in Argentina, on equipment under its control. |
 | Mercado Pago | OAuth / Checkout / preapproval; no PAN/CVV on own infra | Mercado Pago infrastructure |
-| ACS Email logs → Log Analytics (#1005, **not yet deployed**; only if `enableDiagnostics=true`) | `infra/email/acs-email.bicep`; `docs/runbooks/acs-email-setup.md` | Holds **recipient email addresses** + delivery status (`ACSEmailSendMailOperational`, `ACSEmailStatusUpdateOperational`). Region = the existing workspace's region (**must be confirmed as Brazil South, or another documented approved region, before enabling**). Retention: workspace retention, target **30 days** (**TODO:** confirm the workspace setting before enabling). Access: platform admins only (Log Analytics Reader on the workspace / RG); no app or Merchant access. ACS itself (Microsoft) becomes a sub-processor (DPA §A.6). |
+| Container logs | `scripts/deploy/provision-host.sh` (rotation and bounded size) | They stay on the server; they are not sent to an external service. Transactional email: **no sending enabled**; the provider has not been chosen (#98) and will be listed here before enabling it. |
+| Microsoft Entra ID | `docs/runbooks/platformadmin-entra.md`; `PlatformAdmin` authentication scheme of the API | Sign-in of the platform administrators. It processes the data of those accounts (name, email and group); it holds no Merchant data and does not host the Platform. |
 
-**TODO (infra):** confirm whether App Insights / Log Analytics or other Azure sinks retain PII outside Brazil South.
+**Resolved (04/12/2026):** there are no external log or telemetry services any more; logs stay on the server. **TODO (infra):** review which personal data those logs and the server backups may contain.
 
 ---
 
@@ -36,7 +37,7 @@
 
 | EF table | Personal / sensitive fields (code) | Data subject | ArggonStores role | Purpose | Legal basis (provisional) | Retention | Notes |
 |---|---|---|---|---|---|---|---|
-| `Customers` | `Email`, `FullName`, `Phone?`, `PasswordHash`, reset tokens | Marketplace shopper | **Controller** | Shopper account, login, linked orders | Contract / service (hypothesis) | While account active + order/claim/legal (`/privacy` §5); **TODO (eng):** no account-delete job (#742) | Not POS `StoreCustomer` |
+| `Customers` | `Email`, `FullName`, `Phone?`, `PasswordHash`, reset tokens | Marketplace shopper | **Controller** | Shopper account, login, linked orders | Contract / service (hypothesis) | While account active + order/claim/legal (`/privacy` §5); deletion from the profile (anonymizes the account and closes the sessions) | Not POS `StoreCustomer` |
 | `CustomerAddresses` | Address lines, city, province, postal code | Marketplace shopper | **Controller** | Account shipping addresses | Idem | With account | |
 | `EcommerceCarts` | `CustomerEmail?`, `CustomerId?` | Shopper / guest | **Controller** | Pre-checkout cart | Idem | **TODO:** abandoned-cart retention undocumented | |
 | `EcommerceOrders` | `CustomerName`, `CustomerEmail`, `CustomerPhone?`, shipping address (`ShippingAddressLine1/2`, `City`, `StateOrProvince`, `PostalCode?`), `Notes?`, `CustomerId?`, `OrderToken?` | Merchant storefront buyer | **Processor** | Fulfil Merchant online order | Merchant instructions (art. 25) | Merchant ops: 90 days post-suspension (policy); Merchant export shipped (#1002 / #1023); 90-day purge job present (#1003; `OperationalPurgeEnabled=false` / dry-run by default) | `StoreId`-scoped |
@@ -53,8 +54,8 @@
 | `StoreSubscriptionEvents` | Events linked to `StoreId` / subscription | Merchant | **Controller** | Subscription audit trail | Contract / audit duty | **TODO:** event retention not fixed in code | |
 | `SubscriptionCancellationRequests` | `Note?` (Manager free-text ≤500), `RequestedByUserId?`, `TramiteId`, `StoreId` | Merchant Manager | **Controller** | Disp. 954/2025 art. 5 acuse / self-service cancel request log (#745) | Contract / legal duty (hypothesis) | **Excluded from 90-day operational purge** (#745 B2 / Legal); destroy only via audited long-retention path with related constancia | Never log `Note`; never copy `Note` into constancia `ContentBody`; future admin UI must HTML-encode on output |
 | `SubscriptionConstancias` | `TramiteId`, `StoreId`, `ContentBody` (template output only), `Kind`, channel/status, `DecidedAt`, `EffectiveAt`, `RetainUntil`, `LegalHold` | Merchant Manager (via cancel) — consumer contact is `RequestedByUserId` on the linked cancel request | **Controller** | Ley 24.240 art. 10 ter constancia fehaciente record (#745 B2) | Legal duty (hypothesis) | **RetainUntil** = ART(`CreatedAt`)+5y; may only move later to GREATEST with linked fiscal FYE+10y; **LegalHold** blocks destruction; **excluded from 90-day operational purge** | Delivery facts → #1180 SubscriptionConstanciaDeliveries (#1005 + counsel); `ContentBody` from controlled template only — never Manager `Note`; never invent legal prose in logs; masked contact when delivery is wired |
-| `SubscriptionConstanciaDeliveries` | `ConstanciaId`, `StoreId`, `Channel`, `Outcome`, `MessageType`, `OccurredAt`, optional `EmailSendRecordId` | Append-only delivery outcomes for art. 10 ter / acuse; no raw email | Billing / ACS delivery | Legal retention aligned with constancia; SELECT/INSERT only |
-| `EmailSendRecords` | `StoreId`, `IdempotencyKey`, `MessageType`, `MaskedTo`, `Status`, `ProviderMessageId`, `ErrorCode` | Masked recipient only — never free-text body or raw email | ACS send ledger (#1005b) | Operational; DELETE/TRUNCATE denied to app role |
+| `SubscriptionConstanciaDeliveries` | `ConstanciaId`, `StoreId`, `Channel`, `Outcome`, `MessageType`, `OccurredAt`, optional `EmailSendRecordId` | Merchant Manager (same data subject as the linked constancia) | **Controller** | Delivery outcomes of the acuse and of the constancia (append-only), by email or through the “Mi suscripción” view | Legal duty (hypothesis), that of the constancia (Ley 24.240 art. 10 ter) | Aligned with the linked constancia; SELECT/INSERT only for the application role | No raw email; when the channel is email, a reference to `EmailSendRecords` |
+| `EmailSendRecords` | `StoreId`, `IdempotencyKey`, `MessageType`, `MaskedTo`, `Status`, `ProviderMessageId`, `ErrorCode` | Recipient of the email, only as a masked address | **Controller** | Ledger of transactional email sends (idempotency and delivery status) | Contract / audit duty (hypothesis) | Operational; no DELETE or TRUNCATE for the application role; **TODO:** retention period not fixed in code | Never the body or a raw email; email sending is not enabled (#98) |
 | `SubscriptionCharges` / `SubscriptionInvoiceHooks` | Amounts, provider payment ids, `StoreId` | Merchant | **Controller** | SaaS charges / Factura C hook | Contract / tax (hypothesis) | 10-year fiscal archive (policy) | |
 | `PlatformSubscriptionInvoices` / `PlatformSubscriptionCreditNotes` | `DocNro` (receiver CUIT/DNI), `ReceiverName?`, `ReceiverIvaCondition?`, fiscal XML (`Arca*Xml`, `LastConsultResponseXml`), CAE | Merchant (receiver of platform Factura C / NC) | **Controller** | Platform Factura C / credit notes (**ARCA** recipient) | Ley 25.326 art. 5 inc. 2 b) (legal obligation) + tax (Ley 11.683 / RG ARCA) | FYE+10y (CCyC 328, Ley 11.683 art. 56, Dec. 1397/79 art. 48) | Tenant-scoped; XML sanitized before store (strip WSAA Token/Sign; `DtdProcessing.Prohibit`); never expose XML on tenant APIs |
 | `PlatformSubscriptionInvoiceAttempts` | Attempt XML (contains receiver CUIT/DNI + name via SOAP body), `ReasonCode`, `AttemptedCbteNro`, `AttemptKey`, `StoreId`, `RetainUntil`, `LegalHold` | Merchant (linked invoice) | **Controller** | Append-only ARCA issue/consult audit (#974 M1); **ARCA** is a recipient of the underlying WSFE traffic | Ley 25.326 art. 5 inc. 2 b) + tax (Ley 11.683 / RG ARCA) | FYE+10y (CCyC 328, Ley 11.683 art. 56, Dec. 1397/79 art. 48); never-reached attempts stay 10y with Rejected invoice as numbering audit | SELECT/INSERT only; excluded from 90-day store purge; long purge DEFINER-only (flags off); Token/Sign stripped + XXE-safe parse before store |
@@ -87,7 +88,7 @@ Recommended catalogue (not a substitute for art. 9). Honest status in [Annex A �
 
 ## Engineering surprises / gaps
 
-Same list as the Spanish inventory: Merchant export shipped (#1002 / #1023; follow-ups #1025 / #1029), click-wrap persistence shipped (#1004 / `MerchantAgreementAcceptances`), 90-day purge job present (#1003; `OperationalPurgeEnabled=false` / dry-run by default; Acceptances excluded), email provider (#1005), webhook payload retention, shopper export/delete (#742), AAIP number + CUIT holder (**TODO #741 / #739**).
+Same list as the Spanish inventory: Merchant export shipped (#1002 / #1023; follow-ups #1025 / #1029), click-wrap persistence shipped (#1004 / `MerchantAgreementAcceptances`), 90-day purge job present (#1003; `OperationalPurgeEnabled=false` / dry-run by default; Acceptances excluded), email provider (#1005), webhook payload retention, shopper export/delete shipped (JSON export from the profile; deletion anonymizes the account, the orders, the carts and the withdrawal requests, keeping fiscal records anonymized), AAIP number (**TODO #741**); the CUIT holder is defined (#739).
 
 ---
 

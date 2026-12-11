@@ -2,7 +2,7 @@
 
 > **Draft — not in force in production.** Framework text only; **subject to review by a licensed Argentine lawyer**. Does not publish or bind until Legal reviews it and publication is approved.
 >
-> Draft version: `2026-11-14-draft-4`. Last updated: 14/11/2026 (America/Buenos_Aires).
+> Draft version: `2026-12-05-draft-5`. Last updated: 05/12/2026 (America/Buenos_Aires).
 >
 > Annex A (data processing terms) is published at `/dpa`.
 
@@ -15,9 +15,9 @@ Spanish is authoritative if this translation conflicts with `docs/es-AR/legal/ac
 ## Parties
 
 1. **ArggonStores** (the "Platform"): the SaaS / marketplace provider, identified as the holder of the platform CUIT.
-   - **Legal name:** *To be completed before publication.*
-   - **CUIT:** *To be completed before publication.*
-   - **Legal domicile:** *To be completed before publication.*
+   - **CUIT holder:** a natural person registered as a sole trader in the simplified tax regime (monotributista). **Full name:** **Gonzalo Matias Argañaraz**.
+   - **CUIT:** **20-37956533-7**.
+   - **Legal domicile:** **Manuel Mujica Lainez 1293, piso 1, La Calera (CP 5151), Córdoba**.
    - **Signatory / legal representative:** *To be completed before publication.*
    - **AAIP National Database Registry no.:** *To be completed before publication.*
    - Support channel: see `/contact` (email, WhatsApp and hours will be published when available; Disp. 954/2025 art. 6).

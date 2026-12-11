@@ -41,11 +41,15 @@ public partial class StoreDetails
     private string? footerMessage;
     private string cuit = string.Empty;
     private string legalName = string.Empty;
+    private string email = string.Empty;
     private string ivaCondition = string.Empty;
     private string grossIncomeNumber = string.Empty;
     private string activityStartDate = string.Empty;
     private string? formError;
     private readonly Dictionary<string, string> validationErrors = new();
+
+    private static readonly System.Text.RegularExpressions.Regex EmailRegex =
+        new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     protected override async Task OnInitializedAsync()
     {
@@ -89,6 +93,7 @@ public partial class StoreDetails
         footerMessage = value.FooterMessage;
         cuit = value.Cuit ?? string.Empty;
         legalName = value.LegalName ?? string.Empty;
+        email = value.Email ?? string.Empty;
         ivaCondition = value.IvaCondition ?? string.Empty;
         grossIncomeNumber = value.GrossIncomeNumber ?? string.Empty;
         activityStartDate = value.ActivityStartDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
@@ -102,6 +107,7 @@ public partial class StoreDetails
 
     private void OnCuitChanged(string value) { cuit = value; validationErrors.Remove(nameof(cuit)); }
     private void OnLegalNameChanged(string value) { legalName = value; validationErrors.Remove(nameof(legalName)); }
+    private void OnEmailChanged(string value) { email = value; validationErrors.Remove(nameof(email)); }
     private void OnIvaConditionChanged(ChangeEventArgs e) { ivaCondition = e.Value?.ToString() ?? string.Empty; }
     private void OnGrossIncomeChanged(string value) { grossIncomeNumber = value; validationErrors.Remove(nameof(grossIncomeNumber)); }
     private void OnActivityStartChanged(string value) { activityStartDate = value; }
@@ -137,6 +143,7 @@ public partial class StoreDetails
                 Address = address.Trim(),
                 Subdomain = subdomain.Trim(),
                 FooterMessage = footerMessage,
+                Email = email.Trim(),
                 Cuit = CuitRules.Normalize(cuit.Trim()),
                 LegalName = legalName.Trim(),
                 IvaCondition = ivaCondition,
@@ -155,9 +162,15 @@ public partial class StoreDetails
             var footerError = ExtractValidationError(ex, "footer");
             var subdomainError = ExtractValidationError(ex, "subdomain");
             var cuitError = ExtractValidationError(ex, "cuit");
+            var emailError = ExtractValidationError(ex, "email");
             if (cuitError != null)
             {
                 validationErrors[nameof(cuit)] = cuitError;
+            }
+
+            if (emailError != null)
+            {
+                validationErrors[nameof(email)] = emailError;
             }
 
             if (footerError != null)
@@ -212,6 +225,11 @@ public partial class StoreDetails
             validationErrors[nameof(cuit)] = "El CUIT debe tener 11 dígitos y un dígito verificador válido.";
         }
 
+        if (!string.IsNullOrWhiteSpace(email) && !EmailRegex.IsMatch(email.Trim()))
+        {
+            validationErrors[nameof(email)] = "El email de contacto de la tienda no es válido.";
+        }
+
         if (legalName.Length > 200)
         {
             validationErrors[nameof(legalName)] = "La razón social debe tener como máximo 200 caracteres.";
@@ -234,6 +252,23 @@ public partial class StoreDetails
         => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
             ? date
             : null;
+
+    private List<string> MissingSellerData()
+    {
+        if (store is null)
+            return [];
+
+        var missing = new List<string>();
+        if (string.IsNullOrWhiteSpace(store.Name) && string.IsNullOrWhiteSpace(store.LegalName))
+            missing.Add("Razón social o nombre del proveedor");
+        if (string.IsNullOrWhiteSpace(store.Cuit))
+            missing.Add("CUIT");
+        if (string.IsNullOrWhiteSpace(store.Address))
+            missing.Add("Domicilio");
+        if (string.IsNullOrWhiteSpace(store.Email))
+            missing.Add("Correo de contacto");
+        return missing;
+    }
 
     private string? GetFieldError(string field)
     {

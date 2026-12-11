@@ -17,6 +17,25 @@ You need a commercial license (or royalty agreement) from ArggonStores if you wa
 - Bundle ArggonStores with proprietary modules, ERP/accounting connectors, or closed-source POS extensions.
 - Obtain a commercial **SLA, priority security patches, dedicated support, or indemnification**.
 
+## Third-party components
+
+ArggonStores depends on third-party components that are licensed on their own terms. The full
+inventory lives in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
+
+One of them deserves attention before you buy: **PDF generation uses [QuestPDF](https://www.questpdf.com/)**,
+which is not open source. QuestPDF is source-available software distributed under its own licenses
+(Community, Professional and Enterprise). Under the [QuestPDF Community License](https://www.questpdf.com/license/)
+it is free of charge for individuals, for learning and evaluation, for charitable organisations, for
+academic institutions, for open-source projects under an OSI-approved license, and for organisations
+with annual gross revenue under USD 1,000,000; the license guide bundled with the package states the
+exact eligibility rules.
+
+**Acquiring the ArggonStores Commercial License does not cover QuestPDF.** If your organisation does
+not qualify for the QuestPDF Community License, you must obtain your own QuestPDF Professional or
+Enterprise license before production use. The Community License also requires keeping QuestPDF's
+proprietary notices intact and does not grant a right to redistribute QuestPDF in source form; in
+case of any conflict, the license texts prevail over any summary.
+
 ## Free for Participating Stores
 
 Individual merchants and neighborhood stores can use:

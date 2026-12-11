@@ -70,6 +70,7 @@ public class StoreServiceUnitTests
             Address = "123 Main St",
             Phone = "555-123-4567",
             Email = "owner@example.com",
+            Cuit = "20-12345678-6",
             Subdomain = subdomain!,
             OwnerUsername = username,
             OwnerPassword = password,
@@ -268,6 +269,46 @@ public class StoreServiceUnitTests
         Assert.Equal("Store phone is invalid.", result.FirstError.Description);
     }
 
+    [Fact]
+    public async Task Register_MissingSellerData_ListsEveryMissingField()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+
+        var request = BuildRequest();
+        request.Email = null;
+        request.Cuit = "";
+
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.SellerData", result.FirstError.Code);
+        Assert.Contains("CUIT", result.FirstError.Description, StringComparison.Ordinal);
+        Assert.Contains("Correo de contacto", result.FirstError.Description, StringComparison.Ordinal);
+        Assert.Contains("Res. SC 270/2020", result.FirstError.Description, StringComparison.Ordinal);
+        storeRepository.Verify(r => r.GetBySubdomainAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("20123456787")]
+    [InlineData("20-12345678-7")]
+    [InlineData("2012345678")]
+    public async Task Register_InvalidCuit_ReturnsValidationError(string cuit)
+    {
+        var service = CreateService(out _, out _, out _, out _, out _);
+
+        var request = BuildRequest();
+        request.Cuit = cuit;
+
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.Cuit", result.FirstError.Code);
+        Assert.Equal("El CUIT debe tener 11 dígitos y un dígito verificador válido.", result.FirstError.Description);
+    }
+
     [Theory]
     [InlineData(null, "secret123", "Store.OwnerUsername", "Owner username is required.")]
     [InlineData("owner", null, "Store.OwnerPassword", "Owner password is required.")]
@@ -342,6 +383,7 @@ public class StoreServiceUnitTests
         Assert.NotNull(addedStore);
         Assert.Equal("my-store", addedStore.Subdomain);
         Assert.Equal(response.StoreId, addedStore.Id);
+        Assert.Equal("20123456786", addedStore.Cuit);
 
         userRepository.Verify(r => r.AddAsync(It.Is<User>(u =>
             u.Username == "owner" &&

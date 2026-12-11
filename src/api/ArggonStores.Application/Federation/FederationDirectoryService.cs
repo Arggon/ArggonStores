@@ -50,6 +50,21 @@ public sealed class FederationDirectoryService : IFederationDirectoryService
         if (string.IsNullOrWhiteSpace(request.Subdomain))
             throw new ArgumentException("Subdomain is required.", nameof(request));
 
+        var missingSellerData = new List<string>();
+        if (string.IsNullOrWhiteSpace(request.Cuit))
+            missingSellerData.Add("CUIT");
+        if (string.IsNullOrWhiteSpace(request.Address))
+            missingSellerData.Add("Domicilio");
+        if (string.IsNullOrWhiteSpace(request.Email))
+            missingSellerData.Add("Correo de contacto");
+        if (missingSellerData.Count > 0)
+            throw new ArgumentException(
+                $"La Res. SC 270/2020 exige mostrar los datos del vendedor antes de la compra. Faltan: {string.Join(", ", missingSellerData)}.",
+                nameof(request));
+
+        if (!Domain.ValueObjects.Cuit.IsValid(request.Cuit))
+            throw new ArgumentException("El CUIT debe tener 11 dígitos y un dígito verificador válido.", nameof(request));
+
         if (!FederatedUrlValidator.TryValidateStorefrontUrl(
                 request.PublicStorefrontUrl,
                 _options.AllowPrivateNetworkUrls,

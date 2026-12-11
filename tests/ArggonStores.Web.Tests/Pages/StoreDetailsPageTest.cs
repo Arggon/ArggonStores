@@ -31,6 +31,8 @@ public class StoreDetailsPageTest : BunitContext
         Name = "Tienda Central",
         Address = "Av. Siempreviva 742",
         Subdomain = "tienda-central",
+        Email = "hola@tiendacentral.test",
+        Cuit = "20123456786",
         FooterMessage = footerMessage,
         IsActive = true
     };
@@ -75,7 +77,8 @@ public class StoreDetailsPageTest : BunitContext
         Assert.Contains("Mensaje del pie de página", cut.Markup);
         Assert.Contains("Gracias por su compra", cut.Markup);
         Assert.Contains("Nombre de la tienda", cut.Markup);
-        Assert.Contains("Dirección (opcional)", cut.Markup);
+        Assert.Contains("Dirección", cut.Markup);
+        Assert.Contains("Email de contacto", cut.Markup);
         Assert.Contains("Subdominio", cut.Markup);
 
         Assert.Equal("Tienda Central", cut.FindComponent<Input>().Instance.Value);
@@ -85,13 +88,73 @@ public class StoreDetailsPageTest : BunitContext
     }
 
     [Fact]
-    public void RequiredFields_AreVisiblyMarked_AndAddressIsOptional()
+    public void RequiredFields_AreVisiblyMarked_AndContactFieldsAreNotForced()
     {
         var cut = RenderWithStore();
 
         Assert.Equal(2, cut.FindAll("input[aria-required='true']").Count);
         Assert.Contains("Campo obligatorio.", cut.Markup);
-        Assert.Contains("Dirección (opcional)", cut.Markup);
+        Assert.Contains("Dirección", cut.Markup);
+    }
+
+    [Fact]
+    public void SellerDataWarning_Hidden_WhenTheIdentityDataIsComplete()
+    {
+        var cut = RenderWithStore();
+
+        Assert.Empty(cut.FindAll("[data-testid='store-seller-data-warning']"));
+    }
+
+    [Fact]
+    public void SellerDataWarning_ListsEveryMissingField_WhenTheIdentityDataIsIncomplete()
+    {
+        var cut = RenderWithStore(SampleStore() with { Cuit = null, Email = null, Address = "" });
+
+        var warning = cut.Find("[data-testid='store-seller-data-warning']");
+        Assert.Contains("Res. SC 270/2020", warning.TextContent, StringComparison.Ordinal);
+        Assert.Contains("CUIT", warning.TextContent, StringComparison.Ordinal);
+        Assert.Contains("Domicilio", warning.TextContent, StringComparison.Ordinal);
+        Assert.Contains("Correo de contacto", warning.TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Save_SendsTheContactEmail()
+    {
+        _storeCrud
+            .Setup(s => s.UpdateStoreAsync(StoreId, It.IsAny<UpdateStoreDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SampleStore() with { Email = "ventas@tiendacentral.test" });
+
+        var cut = RenderWithStore();
+
+        cut.Find("#store-email").Input("ventas@tiendacentral.test");
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Detalles de la tienda guardados", cut.Markup));
+        _storeCrud.Verify(s => s.UpdateStoreAsync(
+            StoreId,
+            It.Is<UpdateStoreDto>(r => r.Email == "ventas@tiendacentral.test"),
+            It.IsAny<CancellationToken>()), Times.Once);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Save_ClearingTheContactEmail_IsSentAsEmpty()
+    {
+        _storeCrud
+            .Setup(s => s.UpdateStoreAsync(StoreId, It.IsAny<UpdateStoreDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SampleStore() with { Email = "" });
+
+        var cut = RenderWithStore();
+
+        cut.Find("#store-email").Input("");
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Detalles de la tienda guardados", cut.Markup));
+        _storeCrud.Verify(s => s.UpdateStoreAsync(
+            StoreId,
+            It.Is<UpdateStoreDto>(r => r.Email == ""),
+            It.IsAny<CancellationToken>()), Times.Once);
+        await Task.CompletedTask;
     }
 
     [Fact]
@@ -220,7 +283,7 @@ public class StoreDetailsPageTest : BunitContext
         var cut = RenderWithStore();
 
         cut.FindComponents<Input>()
-            .First(c => c.Instance.Label == "Dirección (opcional)")
+            .First(c => c.Instance.Label == "Dirección")
             .Find("input")
             .Change(string.Empty);
 

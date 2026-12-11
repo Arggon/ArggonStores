@@ -60,6 +60,7 @@ public class RegisterRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Re
         Phone = "+54 11 5555-1234",
         OwnerUsername = $"owner_{subdomain}",
         OwnerPassword = "RegisterPass123!",
+        Cuit = "20-12345678-6",
         AcceptTerms = true,
         AcceptDpa = true,
     };

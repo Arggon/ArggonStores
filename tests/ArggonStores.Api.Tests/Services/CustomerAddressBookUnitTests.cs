@@ -26,6 +26,7 @@ public class CustomerAddressBookUnitTests
             Mock.Of<IOrderRepository>(),
             Mock.Of<IStoreRepository>(),
             Mock.Of<ICartRepository>(),
+            Mock.Of<IWithdrawalRequestRepository>(),
             Mock.Of<IPasswordHasher>(),
             Mock.Of<ITokenGenerator>(),
             Mock.Of<IRefreshTokenService>(),

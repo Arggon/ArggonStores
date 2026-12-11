@@ -10,6 +10,10 @@ public interface IRefreshTokenRepository : IRepository<RefreshToken>
     Task RevokeAllForStoreUsersAsync(Guid storeId, CancellationToken ct = default);
     Task RevokeAllForCustomerAsync(Guid customerId, CancellationToken ct = default);
 
+    Task<List<RefreshToken>> GetByCustomerAsync(Guid customerId, CancellationToken ct = default);
+
+    Task ForgetDeviceFingerprintsForCustomerAsync(Guid customerId, CancellationToken ct = default);
+
     Task RevokeAllForCustomerExceptFamilyAsync(Guid customerId, string keepTokenHash, CancellationToken ct = default);
     Task<int> PruneExpiredAsync(CancellationToken ct = default);
 }
