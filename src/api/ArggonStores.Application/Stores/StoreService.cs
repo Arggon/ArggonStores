@@ -113,7 +113,7 @@ public class StoreService : IStoreService
         {
             return Error.Validation(
                 MerchantAgreementErrorCodes.SelfSignupClosed,
-                "El alta de tiendas está cerrada por ahora: el Acuerdo con el Comercio y su Anexo A (DPA) todavía son borradores no vigentes.",
+                "El alta de tiendas desde el sitio está cerrada por ahora.",
                 new Dictionary<string, object> { [MerchantAgreementErrorCodes.DetailEnKey] = MerchantAgreementErrorCodes.SelfSignupClosedDetailEn });
         }
 
