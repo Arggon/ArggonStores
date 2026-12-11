@@ -72,6 +72,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- With `MerchantAgreement:Published` off, the closed sign-up page and the errors of the gate no longer say that the Merchant Agreement and its Annex A (DPA) are drafts and not in force: both are published as in force. The page says that the sign-up from the site is not enabled, and links the published texts, the self-hosting page and Contact.
 - The API, `db-scripts` and the design-time factory connect with `GSS Encryption Mode=Disable` when the connection string authenticates with a password and does not name the mode. Since Npgsql 10.0 the default is `Prefer`, so the first connection of every start tried GSSAPI and printed `Cannot load library libgssapi_krb5.so.2` on an image without Kerberos. A connection string that names the mode keeps its choice, which is what a database authenticated with Kerberos needs. The CI job `stack` fails when the line appears.
 - The self-hosting `docker-compose.yml` started an API that refused to boot for lack of trusted proxies (`ForwardedHeaders`).
 - The webhooks of Mercado Pago for the card payments of the point of sale end as processed. They went to the dead letter with `references unknown order`, because the processor only resolved orders of the storefront. A refund, a chargeback, a mediation or a partial refund of such a payment is kept in the dead letter with `Review required` and logged as `AUDIT sale-payment-reversed`: the webhook never changes the sale.

@@ -169,10 +169,10 @@ public static class MerchantAgreementErrorCodes
     public const string DetailEnKey = "detailEn";
 
     public const string SelfSignupClosedDetailEn =
-        "Store signup is closed for now: the Merchant Agreement and its Annex A (DPA) are still drafts and not in force.";
+        "Store signup from the site is closed for now.";
 
     public const string AcceptanceClosedDetailEn =
-        "Acceptance of the Merchant Agreement and its Annex A (DPA) is closed: they are drafts and not in force.";
+        "Acceptance of the Merchant Agreement and its Annex A (DPA) is closed for now.";
 }
 
 public record MerchantAgreementAcceptanceStatusDto

@@ -127,10 +127,14 @@ public class MarketplaceCreateStoreTest : BunitContext
         Assert.Single(cut.FindAll("h1"));
         Assert.DoesNotContain("Creá tu tienda", cut.Markup);
         Assert.Contains(
-            "El Acuerdo con el Comercio y su Anexo A (DPA) son borradores y no están vigentes. No podés crear una tienda desde acá.",
+            "El alta desde este formulario no está habilitada por ahora.",
             cut.Find("[data-testid=signup-closed]").TextContent);
         Assert.DoesNotContain("Hasta que", cut.Markup);
-        Assert.DoesNotContain("todavía son borradores", cut.Markup);
+        Assert.DoesNotContain("borrador", cut.Markup);
+        Assert.Contains("textos publicados", cut.Find("[data-testid=signup-closed]").TextContent);
+        Assert.Contains(@"href=""/marketplace/planes""", cut.Markup);
+        Assert.Contains(@"href=""/contact""", cut.Markup);
+        Assert.Equal(3, cut.FindAll("[data-testid=signup-closed] a:not([target=_blank])").Count);
         Assert.Contains(@"href=""/acuerdo""", cut.Markup);
         Assert.Contains(@"href=""/dpa""", cut.Markup);
         foreach (var link in cut.FindAll("[data-testid=signup-closed] a[target=_blank]"))

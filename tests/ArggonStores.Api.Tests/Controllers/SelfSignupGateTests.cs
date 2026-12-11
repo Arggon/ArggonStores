@@ -65,7 +65,9 @@ public class SelfSignupGateTests : IClassFixture<PostgreSqlDatabaseFixture<SelfS
         using var doc = JsonDocument.Parse(body);
         Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosed, doc.RootElement.GetProperty(CartErrorCodes.CodeKey).GetString());
         Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosedDetailEn, doc.RootElement.GetProperty(MerchantAgreementErrorCodes.DetailEnKey).GetString());
-        Assert.Contains("borradores no vigentes", doc.RootElement.GetProperty("detail").GetString());
+        var detail = doc.RootElement.GetProperty("detail").GetString();
+        Assert.Contains("cerrada por ahora", detail);
+        Assert.DoesNotContain("borrador", detail);
         Assert.Equal(before, await CountRowsAsync(factory));
     }
 
