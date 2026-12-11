@@ -27,14 +27,15 @@ public class PublicSupportPagesTest : BunitContext
 
 
     [Fact]
-    public void Terms_RendersTitleKeySectionsAndFrameworkNotice()
+    public void Terms_RendersTitleAndKeySections()
     {
         var cut = Render<Terms>();
 
         Assert.Equal("Términos y condiciones", cut.Find("h1").TextContent.Trim());
         Assert.Contains("Pedidos, precios y pagos", cut.Markup);
         Assert.Contains("Entrega y retiro", cut.Markup);
-        Assert.Contains("sujeto a revisión legal", cut.Markup);
+        Assert.Contains("Botón de arrepentimiento", cut.Markup);
+        Assert.DoesNotContain("sujeto a revisión legal", cut.Markup);
     }
 
     [Fact]
