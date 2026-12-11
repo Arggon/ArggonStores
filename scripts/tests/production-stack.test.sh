@@ -106,6 +106,18 @@ for colour in ("blue", "green"):
     check(f"api-{colour} has a memory limit", limit(api) > 0)
     check(f"api-{colour} reads the application settings from the private file",
           api["environment"].get("Jwt__Secret") == "harness-only-value-with-more-than-32-characters")
+    cert_mounts = [volume for volume in api["volumes"]
+                   if volume.get("type") == "bind" and volume["target"] == "/var/lib/arggonstores/dataprotection-certificates"]
+    check(f"api-{colour} reads its certificate from the private directory of the host",
+          len(cert_mounts) == 1 and cert_mounts[0]["source"].endswith("/secrets/dataprotection")
+          and cert_mounts[0].get("read_only") is True and cert_mounts[0].get("bind", {}).get("create_host_path") is False,
+          ", ".join(str(volume) for volume in cert_mounts))
+    check(f"api-{colour} protects the key ring with the certificate of the stack",
+          api["environment"].get("DataProtection__CertificatePath") == "/var/lib/arggonstores/dataprotection-certificates/certificate.pfx"
+          and api["environment"].get("DataProtection__CertificatePassword") == "replace-with-the-generated-password")
+    check(f"api-{colour} takes the certificate of a rotation from the env file",
+          api["environment"].get("DataProtection__PreviousCertificatePath") == ""
+          and api["environment"].get("DataProtection__PreviousCertificatePassword") == "")
     web = services[f"web-{colour}"]
     check(f"web-{colour} serves the cloud",
           web["environment"].get("DEPLOYMENT_MODE") == "Cloud" and web["environment"].get("MARKETPLACE_ENABLED") == "true"
@@ -139,6 +151,12 @@ check("the backup container cannot gain privileges", backup.get("security_opt") 
 check("the backup container runs on a read-only filesystem", backup.get("read_only") is True)
 check("the backup container only writes to the backups volume and a tmpfs",
       [volume["target"] for volume in backup["volumes"] if not volume.get("read_only")] == ["/backups"] and [entry.partition(":")[0] for entry in backup.get("tmpfs", [])] == ["/tmp"])
+cert_mounts = [volume for volume in backup["volumes"]
+               if volume.get("type") == "bind" and volume["target"] == "/certs"]
+check("backup reads the certificate from the same private directory of the host",
+      len(cert_mounts) == 1 and cert_mounts[0]["source"].endswith("/secrets/dataprotection")
+      and cert_mounts[0].get("read_only") is True and cert_mounts[0].get("bind", {}).get("create_host_path") is False,
+      ", ".join(str(volume) for volume in cert_mounts))
 
 not_set_in_production = {
     "Billing__SubscriptionsEnabled", "CloudFederation__Enabled", "CloudFederation__Endpoint",
@@ -202,6 +220,9 @@ check("the passwords travel as psql variables",
 script = read("backup/backup.sh")
 check("backup.sh fails on the first error", script.startswith("#!/bin/bash\nset -euo pipefail"))
 check("backups are encrypted before they are written", 'age --recipient "$BACKUP_AGE_RECIPIENT" --output "/backups/db-' in script)
+check("the keys backup carries the certificate that decrypts the ring",
+      '[ -f /certs/certificate.pfx ]' in script and 'tar -C /certs -cf - certificate.pfx' in script)
+check("the keys backup never carries a password", "PASSWORD" not in script)
 check("a restore never takes the owners of the dump", "--no-owner --role" in script)
 check("a restore keeps the privileges and the live objects unless asked",
       '"${RESTORE_NO_PRIVILEGES:-0}" = "1" ] && options+=(--no-privileges)' in script

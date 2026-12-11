@@ -16,8 +16,18 @@ x-api: &api
     Database__AutoMigrate: "false"
     Database__SeedData: "false"
     DataProtection__FileSystemPath: /var/lib/arggonstores/dataprotection-keys
+    DataProtection__CertificatePath: /var/lib/arggonstores/dataprotection-certificates/certificate.pfx
+    DataProtection__CertificatePassword: ${DATA_PROTECTION_CERT_PASSWORD:?}
+    DataProtection__PreviousCertificatePath: ${DATA_PROTECTION_PREVIOUS_CERT_PATH:-}
+    DataProtection__PreviousCertificatePassword: ${DATA_PROTECTION_PREVIOUS_CERT_PASSWORD:-}
   volumes:
     - dataprotection_keys:/var/lib/arggonstores/dataprotection-keys
+    - type: bind
+      source: ${STACK_DIR:?}/secrets/dataprotection
+      target: /var/lib/arggonstores/dataprotection-certificates
+      read_only: true
+      bind:
+        create_host_path: false
   networks:
     - edge
     - data
@@ -176,6 +186,12 @@ services:
       - backups:/backups
       - dataprotection_keys:/keys:ro
       - ${STACK_DIR:?}/secrets/backup-age-identity:/run/secrets/backup-age-identity:ro
+      - type: bind
+        source: ${STACK_DIR:?}/secrets/dataprotection
+        target: /certs
+        read_only: true
+        bind:
+          create_host_path: false
     user: "0:0"
     cap_drop:
       - ALL

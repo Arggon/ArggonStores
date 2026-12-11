@@ -18,6 +18,7 @@ Everything is under `DEPLOY_STACK_DIR`, `/opt/arggonstores` unless the variable 
 | `env/stack.env` | The settings of the stack and the three database passwords that `init` generated; `0600` |
 | `env/app.env` | The settings of the API, written by every release; `0600` |
 | `secrets/backup-age-identity` | The `age` identity that decrypts the backups; `0400` |
+| `secrets/dataprotection/certificate.pfx` | The certificate that encrypts the key ring at rest; `0644` in a `0755` directory under the `0700` `secrets/` parent, with its password in `env/stack.env` |
 | `edge/Caddyfile` | The configuration of the edge, rendered from `stack.env` |
 | `state/history.log` | One line per stage, cutover, rollback, discard, seed and restore |
 
@@ -112,7 +113,7 @@ The database passwords are not settings of the environment: `stack.sh init` gene
 
 The run installs Docker with the Compose plugin, bounds the container logs, turns on the unattended upgrades, creates the deploy user with its key, initialises the stack directory with its database passwords and its backup identity, installs the daily backup timer, enables a firewall that only leaves ssh, HTTP and HTTPS open, and closes ssh to passwords: from then on every login is by key, and `root` only by the key that provisioned it. It ends by checking the host as the deploy user.
 
-Then, off the host and into a password manager, copy the two files that no backup contains: the database passwords and the identity that decrypts the backups.
+Then, off the host and into a password manager, copy the two files that no backup contains: `env/stack.env`, which holds the database passwords and the password of the Data Protection certificate, and the identity that decrypts the backups.
 
 ```bash
 ssh -i deploy_key -p 22 <deploy user>@<host> 'cat /opt/arggonstores/env/stack.env' > stack.env.copy
@@ -228,7 +229,7 @@ ssh -i deploy_key -p 22 <deploy user>@<host> 'STACK_DIR=/opt/arggonstores bash /
 ssh -i deploy_key -p 22 <deploy user>@<host> 'STACK_DIR=/opt/arggonstores bash /opt/arggonstores/current/stack.sh' start
 ```
 
-`latest` is the newest dump in the backups of the stack, `db-<stamp>.age` names one of them, and a path on the host works as well. The Data Protection keys are not in a dump: what the API protected after the dump was written stays readable, because the keys never left their volume. Run `doctor` afterwards, and a login.
+`latest` is the newest dump in the backups of the stack, `db-<stamp>.age` names one of them, and a path on the host works as well. The Data Protection keys are not in a dump: what the API protected after the dump was written stays readable, because the keys never left their volume, and neither did the certificate that encrypts them at rest. Run `doctor` afterwards, and a login.
 
 A restore runs in one transaction: when it fails, the database is left as it was. `--list /path/file.list` restores only the entries the list names: `pg_restore --list` writes that list for a dump, and a line that starts with a semicolon is left out.
 
@@ -243,7 +244,8 @@ A restore runs in one transaction: when it fails, the database is left as it was
    ssh -i deploy_key -p 22 <deploy user>@<host> 'STACK_DIR=/opt/arggonstores bash /opt/arggonstores/current/stack.sh' restore /home/<deploy user>/db-<stamp>.age
    ```
 
-5. Dispatch a release. Its first `stage` checks that the schema is what the commit expects.
+5. If the database holds credentials that the keys of the old host protected, bring the key ring and its certificate back the way [The keys at rest](#the-keys-at-rest) describes, before this host serves traffic.
+6. Dispatch a release. Its first `stage` checks that the schema is what the commit expects.
 
 When this host replaces one that is live, the order matters. Stop the API of the old host before taking the dump, so that nothing is written after it, and point the live names at the new host before dispatching the release. The edge starts with the first `stage` and asks at once for the certificates of every name it serves, and a validation from Let's Encrypt only passes when the name leads to this host. Let's Encrypt also limits the failed validations per name and hour, so a rehearsal whose live names still point at the old host ends with the edge stopped; the release that cuts over starts it again. Wait until the public resolvers give the new address of the live names, which takes as long as their records say a cached answer may live, before dispatching: a smoke that still reaches the old host fails there.
 
@@ -287,6 +289,89 @@ A dump carries the grants of the server that wrote it. `restore` keeps them and 
 
 `--no-privileges` restores the data without the grants of the dump. Only use it for a dump whose grants mean nothing here, and write the grants again with `stack.sh sql` before a release: `doctor` fails while the API role cannot read a table.
 
+## The keys at rest
+
+The key ring that protects the MercadoPago credentials of every store lives in the `dataprotection_keys` volume that both colours share, encrypted at rest: `init` generates a self-signed RSA 3072 certificate, valid ten years, in `secrets/dataprotection/certificate.pfx`, and puts its password in `DATA_PROTECTION_CERT_PASSWORD` inside `env/stack.env`. Neither value is ever printed. The colours mount the directory read-only, and the API protects every key it writes with the certificate, so a key file carries an `<encryptedSecret>` element instead of a clear `<masterKey>`. The keys written before the certificate keep working until they expire: the API decrypts them as it finds them and writes every new key encrypted. A host that ran before this existed gets its certificate the next time `init` runs: dispatch a dry run of the commit first, so the release that carries the new tooling is on the host, and run `init` from that release.
+
+The file is `0644` in a `0755` directory under the `0700` `secrets/` parent: the directory lets the container user open the certificate through its read-only mount, and the parent keeps every other local user away from the path, because the secret is the password, which lives in `env/stack.env`. Every command of `stack.sh` that would run the stack names `init` when the password or the certificate is missing, before anything changes. `stage` refuses to run, before its first change, on a host that has no certificate or no password for it; `doctor` reports whether the key ring is protected, without printing anything; and the API itself refuses to start in a deployment of the cloud when a persistent key ring has no certificate. A self-hosting deployment of the base `docker-compose.yml` needs none of this: protection is optional there, and `DataProtection:CertificatePath` with `DataProtection:CertificatePassword` turn it on. The certificate needs no setting of the `production` environment: `init` generates it on the host and no deploy run ever sees it.
+
+### A ring that is already in the clear
+
+The first release that carries the certificate lands on a ring whose keys are already on the volume in the clear, and the adoption is gradual by design: the key that is the default keeps protecting every credential the API stores until it expires, ninety days after its creation, and only then does the ring create its first encrypted key and make it the default. The keys of a ring are never rewritten, and a key file in the clear does not disappear by itself.
+
+Three consequences decide how to deploy it:
+
+- Until the clear key stops being the default, every credential the API protects is still encrypted with a key that sits in the volume without encryption. The certificate protects the keys written after it, not the payloads protected before it. The API never re-encrypts old payloads, so the clear key is needed to unprotect them for as long as they must decrypt: it only leaves the volume when nothing that has to stay readable was protected with it, not when a new key takes over.
+- Do not dispatch the first release that carries the certificate close to the expiry of the clear key while the other colour still runs a release without one. When the clear key expires, the colour with the certificate makes an encrypted key the default, and an API without a certificate cannot start on that ring: the stage fails its health checks and the run discards it, and a rollback to the release without the certificate stops being possible at the same moment. Bring the two colours onto releases that carry the certificate within one window, or dispatch away from the expiry date of the clear key.
+- While the default key is the one in the clear, a rollback to a release without the certificate still works; after an encrypted key is the default, it does not: the API of that release refuses to start, and the rollback stops before anything moves.
+
+To see where the ring stands, list its keys from an ephemeral container that mounts the volume read-only; this prints the dates of every key and whether its secret is in the clear, and no key material. On the host, with the backup image that `stack.sh plan` names as `BACKUP_IMAGE`:
+
+```bash
+docker run --rm --network none -v arggonstores_dataprotection_keys:/keys:ro \
+  --entrypoint sh "$BACKUP_IMAGE" -c '
+    for f in /keys/key-*.xml; do
+      printf "%s created %s active %s expires %s %s\n" \
+        "$(basename "$f")" \
+        "$(sed -n "s/.*<creationDate>\([^<]*\).*/\1/p" "$f")" \
+        "$(sed -n "s/.*<activationDate>\([^<]*\).*/\1/p" "$f")" \
+        "$(sed -n "s/.*<expirationDate>\([^<]*\).*/\1/p" "$f")" \
+        "$(grep -q masterKey "$f" && echo plaintext || echo encrypted)"
+    done'
+```
+
+### Rotating the certificate
+
+A rotation replaces the certificate that encrypts new keys and keeps the old one for decryption: the keys encrypted with it never re-encrypt themselves, so removing it would make every credential protected before the rotation unreadable. `doctor` warns while a previous certificate is configured, and the pair stays configured for good. On the host, as the deploy user:
+
+1. Plan the change for a moment that tolerates a restart: a colour reads the configuration at start, and `stack.sh stop` with `stack.sh start` applies it at once.
+2. Generate a new certificate the way `init` does, and keep the new password in the variable of the shell; nothing here prints it:
+
+```bash
+umask 077
+d=$(mktemp -d secrets/dataprotection/.new.XXXXXX)
+openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 3650 \
+  -subj /CN=arggonstores-dataprotection -keyout "$d/key.pem" -out "$d/cert.pem"
+pw=$(openssl rand -hex 24)
+DP_CERT_PASSWORD="$pw" openssl pkcs12 -export -inkey "$d/key.pem" -in "$d/cert.pem" \
+  -name arggonstores-dataprotection -passout env:DP_CERT_PASSWORD -out "$d/certificate.pfx"
+```
+
+3. Move the old certificate aside and the new one in its place:
+
+```bash
+mv secrets/dataprotection/certificate.pfx secrets/dataprotection/previous-certificate.pfx
+mv "$d/certificate.pfx" secrets/dataprotection/certificate.pfx
+rm -rf "$d"
+```
+
+4. Edit `env/stack.env`: `DATA_PROTECTION_CERT_PASSWORD` becomes the new password, and two lines are added, `DATA_PROTECTION_PREVIOUS_CERT_PATH=/var/lib/arggonstores/dataprotection-certificates/previous-certificate.pfx` and `DATA_PROTECTION_PREVIOUS_CERT_PASSWORD` with the password the old certificate had.
+5. Apply it with `stack.sh stop` and `stack.sh start`, or let the next stage carry it to the colours.
+
+### Recovering the ring on a new host
+
+The `keys-*.age` backup carries the key ring and the certificate together, and a database restore without them decrypts nothing that the keys of the old host protected. On a host that replaces one that is lost, after provisioning it and restoring the dump:
+
+1. Edit `env/stack.env` and put the `DATA_PROTECTION_CERT_PASSWORD` line of the old host's copy back, keeping the database passwords the new host generated.
+2. Bring the ring back from its backup, with the backup image that `stack.sh plan` names as `BACKUP_IMAGE`; this extracts the keys and the certificate together:
+
+```bash
+ssh -i deploy_key -p 22 <deploy user>@<host> '
+set -e
+STACK_DIR=/opt/arggonstores bash /opt/arggonstores/current/stack.sh backup-tar keys-<stamp>.age > /tmp/keys.age
+mkdir -p /tmp/ring /opt/arggonstores/secrets/dataprotection
+docker run --rm -i -v /opt/arggonstores/secrets/backup-age-identity:/id:ro -v /tmp/ring:/ring \
+  --entrypoint sh <BACKUP_IMAGE> -c "age -d -i /id - | tar -x -C /ring"
+cp /tmp/ring/certificate.pfx /opt/arggonstores/secrets/dataprotection/certificate.pfx
+chmod 644 /opt/arggonstores/secrets/dataprotection/certificate.pfx
+docker run --rm -v arggonstores_dataprotection_keys:/keys -v /tmp/ring:/ring:ro \
+  --entrypoint sh <BACKUP_IMAGE> -c "cp /ring/key-*.xml /keys/"
+rm -rf /tmp/keys.age /tmp/ring
+'
+```
+
+3. `doctor` then reports the ring as protected, and the first release of the host stages normally. The keys of the old host now decrypt what they protected there, and the API writes every new key with the certificate they came with.
+
 ## When a run fails
 
 | Where | Look at |
@@ -298,6 +383,8 @@ A dump carries the grants of the server that wrote it. `restore` keeps them and 
 | Stage the commit on the idle colour | The live colour was not touched. The log says whether a backup, a pull, a migration or a health check failed; a schema that is not what the commit expects prints the values of the next run |
 | Smoke the staged hosts | The new colour answers on the `rel.` host names but failed a smoke. The stage is discarded and the live colour never moved; the run log has the answer that failed |
 | Cut over under a poller on the live hosts | If the cutover itself refused, nothing moved. After it, the log lists every failed request to the live hosts: roll back with `mode=rollback`. When the live hosts were already failing before the cutover, the log says so and the job goes on: the smokes decide. A request that got no answer and answered when sent again is listed too, and ends with a warning: read the line and go on |
+| `stage` refuses before its first change | The host has no certificate for the key ring, or `env/stack.env` has no password for it: run `init` from the release of the commit and dispatch again |
+| A colour fails its health checks on a ring that already has an encrypted default key | The release that colour runs has no certificate, and its API refuses to start: the log of the container carries the validator message about `DataProtection:CertificatePath`. Run `init` on the host and dispatch a release that carries the certificate for every colour |
 | Discard the stage when the release did not get there | Its own message says whether a colour was discarded or nothing was staged. When it could not discard, run `stack.sh discard` on the host |
 
 After every run, the summary of the job shows the plan of the stack: which colour is live, the colour to roll back to, the image of each colour, the state of the schema and the last lines of the history.
