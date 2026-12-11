@@ -6,14 +6,31 @@ public class PublicSupportPagesTest : BunitContext
 {
 
     [Fact]
-    public void Privacy_RendersTitleKeySectionsAndFrameworkNotice()
+    public void Privacy_RendersTitleKeySectionsAndEffectiveDate()
     {
         var cut = Render<Privacy>();
 
         Assert.Equal("Política de privacidad", cut.Find("h1").TextContent.Trim());
         Assert.Contains("Datos que recopilamos", cut.Markup);
         Assert.Contains("Conservación y derechos", cut.Markup);
-        Assert.Contains("sujeto a revisión legal", cut.Markup);
+        Assert.Contains("Vigente desde 11/12/2026", cut.Find("section.max-w-4xl > div.rounded-3xl").TextContent);
+        Assert.DoesNotContain("sujeto a revisión legal", cut.Markup);
+        Assert.DoesNotContain("Borrador", cut.Markup);
+    }
+
+    [Fact]
+    public void Privacy_HasNoSubscriptionOrPendingText_AndExplainsTheTransferConsent()
+    {
+        var cut = Render<Privacy>();
+
+        Assert.DoesNotContain("suscripción", cut.Markup);
+        Assert.DoesNotContain("Suscripción", cut.Markup);
+        Assert.DoesNotContain("pendiente", cut.Markup);
+        Assert.DoesNotContain("PLACEHOLDER", cut.Markup);
+        Assert.Contains("consentimiento expreso", cut.Markup);
+        Assert.Contains("Campinas (Brasil)", cut.Markup);
+        Assert.Contains("revocar tu consentimiento", cut.Markup);
+        Assert.Contains("hola@@arggonstores.com".Replace("@@", "@"), cut.Markup);
     }
 
     [Fact]
