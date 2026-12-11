@@ -4,6 +4,7 @@
 @using ArggonStores.Web.Services.Abstractions
 @inject ICustomerAccountClient AccountClient
 @inject ICustomerSessionState CustomerSession
+@inject IInternationalTransferConsent DataTransferConsent
 @inject NavigationManager Navigation
 <div class="mx-auto max-w-md p-6">
     <h1 data-testid="account-register-page" class="mb-4 font-headline text-3xl font-bold tracking-tight text-on-surface">Crear cuenta</h1>
@@ -52,6 +53,8 @@
             <p data-testid="account-register-error" role="alert" class="rounded-xl bg-error/10 px-3 py-2 text-sm text-error">@error</p>
         }
 
+        <DataTransferConsentCheckbox @bind-Accepted="acceptDataTransferConsent" />
+
         <p class="text-xs text-on-surface-variant leading-relaxed" data-testid="account-register-privacy-notice">
             Al crear tu cuenta tratamos tus datos para gestionar tu cuenta, tus pedidos y la seguridad del servicio.
             Leé la <a href="/privacy" class="font-semibold text-primary hover:underline">Política de privacidad</a>
@@ -81,6 +84,7 @@
     private string passwordConfirm = "";
     private string? error;
     private string? successNotice;
+    private bool acceptDataTransferConsent;
 
 
     private async Task RegisterAsync()
@@ -111,6 +115,11 @@
             error = "Las contraseñas no coinciden.";
             return;
         }
+        if (DataTransferConsent.Current.Enabled && !acceptDataTransferConsent)
+        {
+            error = "Tenés que consentir la transferencia de tus datos personales para crear la cuenta.";
+            return;
+        }
 
         isRegistering = true;
         try
@@ -120,7 +129,10 @@
                 FullName = fullName.Trim(),
                 Email = email,
                 Phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim(),
-                Password = password
+                Password = password,
+                DataTransferConsentVersion = DataTransferConsent.Current.Enabled
+                    ? DataTransferConsent.Current.TextVersion
+                    : null
             });
             CustomerSession.ApplySignIn(auth.AccessToken, auth.Customer);
             Navigation.NavigateTo(AppRoutes.AccountProfile);

@@ -212,6 +212,8 @@ builder.Services.Configure<ArggonStores.Application.Orders.ReconcileOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Orders.ReconcileOptions.SectionName));
 builder.Services.Configure<ArggonStores.Application.Retention.RetentionOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Retention.RetentionOptions.SectionName));
+builder.Services.AddInternationalTransferOptions(builder.Configuration);
+builder.Services.AddScoped<ArggonStores.Application.Privacy.IInternationalTransferConsentService, ArggonStores.Application.Privacy.InternationalTransferConsentService>();
 builder.Services.AddSingleton<ArggonStores.Application.Billing.IStoreAccessEvaluator, ArggonStores.Application.Billing.StoreAccessEvaluator>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IStoreSubscriptionAccessCache, ArggonStores.Application.Billing.StoreSubscriptionAccessCache>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionPlanCatalog, ArggonStores.Application.Billing.SubscriptionPlanCatalog>();

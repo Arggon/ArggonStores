@@ -268,6 +268,7 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
                 customerName = "Cliente E2E",
                 customerEmail = "e2e-orders@example.com",
                 fulfillmentMethod = "Pickup",
+                dataTransferConsentVersion = await ReadDataTransferConsentVersionAsync(),
             }, options: JsonWeb),
         };
         using var orderResponse = await Fixture.ApiClient.SendAsync(order);

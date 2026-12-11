@@ -177,6 +177,22 @@ public abstract class PlaywrightPageTestBase : PageTest
     protected async Task DisarmRouteAbortAsync(string urlPattern) =>
         await Page.UnrouteAsync(urlPattern);
 
+    protected async Task<string?> ReadDataTransferConsentVersionAsync()
+    {
+        using var response = await Fixture.ApiClient.GetAsync("/api/config/features").ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync().ConfigureAwait(false));
+        return document.RootElement.TryGetProperty("internationalTransferConsent", out var consent)
+               && consent.TryGetProperty("enabled", out var enabled)
+               && enabled.ValueKind == JsonValueKind.True
+               && consent.TryGetProperty("textVersion", out var version)
+            ? version.GetString()
+            : null;
+    }
+
+    protected async Task AcceptDataTransferConsentAsync() =>
+        await Page.GetByTestId("data-transfer-consent").CheckAsync().ConfigureAwait(false);
+
     protected async Task ReloadToFreshQueryStateAsync()
     {
         await Page.ReloadAsync();

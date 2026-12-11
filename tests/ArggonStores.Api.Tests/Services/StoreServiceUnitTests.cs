@@ -1,5 +1,6 @@
 using ArggonStores.Domain.ValueObjects;
 using ArggonStores.Application.Auth;
+using ArggonStores.Application.Privacy;
 using ArggonStores.Application.Billing;
 using ArggonStores.Application.Legal;
 using ArggonStores.Application.Stores;
@@ -26,7 +27,9 @@ public class StoreServiceUnitTests
         out Mock<IStoreSettingsRepository> settingsRepository,
         out Mock<IUnitOfWork> unitOfWork,
         out Mock<IPasswordHasher> passwordHasher,
-        bool published = true)
+        bool published = true,
+        IInternationalTransferConsentService? dataTransferConsent = null,
+        IDataTransferConsentRepository? dataTransferConsents = null)
     {
         storeRepository = new Mock<IStoreRepository>();
         userRepository = new Mock<IUserRepository>();
@@ -59,7 +62,9 @@ public class StoreServiceUnitTests
             (_lastActivityChecker = new Mock<IStoreActivityChecker>()).Object,
             new Mock<ITrialSubscriptionOnRegister>().Object,
             acceptance,
-            tenant.Object);
+            tenant.Object,
+            dataTransferConsent ?? TestDataTransferConsent.Disabled,
+            dataTransferConsents ?? new RecordingDataTransferConsentRepository());
     }
 
     private static CreateStoreDto BuildRequest(string? subdomain = "mystore", string? username = "owner", string? password = "secret123")
@@ -104,7 +109,9 @@ public class StoreServiceUnitTests
             new Mock<IStoreActivityChecker>().Object,
             new Mock<ITrialSubscriptionOnRegister>().Object,
             acceptance.Object,
-            new Mock<ITenantContext>().Object);
+            new Mock<ITenantContext>().Object,
+            TestDataTransferConsent.Disabled,
+            new RecordingDataTransferConsentRepository());
         var request = BuildRequest();
         request.Name = string.Empty;
 
@@ -121,6 +128,30 @@ public class StoreServiceUnitTests
                 MerchantAgreementErrorCodes.SelfSignupClosedDetailEn,
                 result.FirstError.Metadata![MerchantAgreementErrorCodes.DetailEnKey]);
         }
+    }
+
+    [Fact]
+    public async Task Register_SelfSignupGateOff_WithTheDataTransferConsentOn_RefusesWithTheGate_BeforeTheConsent()
+    {
+        var consents = new Mock<IDataTransferConsentRepository>(MockBehavior.Strict);
+        var service = CreateService(
+            out var storeRepository, out var userRepository, out _, out _, out _,
+            published: false,
+            dataTransferConsent: TestDataTransferConsent.Enabled(),
+            dataTransferConsents: consents.Object);
+
+        var result = await service.RegisterAsync(BuildRequest());
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosed, result.FirstError.Code);
+        Assert.Equal(
+            MerchantAgreementErrorCodes.SelfSignupClosedDetailEn,
+            result.FirstError.Metadata![MerchantAgreementErrorCodes.DetailEnKey]);
+        storeRepository.Verify(r => r.GetBySubdomainAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        userRepository.Verify(r => r.GetByUsernameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Never);
+        consents.VerifyNoOtherCalls();
     }
 
     [Theory]

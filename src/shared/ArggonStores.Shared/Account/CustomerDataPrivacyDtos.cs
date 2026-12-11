@@ -2,7 +2,7 @@ namespace ArggonStores.Shared.Account;
 
 public sealed class CustomerDataExportDto
 {
-    public string SchemaVersion { get; set; } = "arggonstores.customer-data-export.v2";
+    public string SchemaVersion { get; set; } = "arggonstores.customer-data-export.v3";
     public DateTime GeneratedAt { get; set; }
     public CustomerDataExportAccountDto Account { get; set; } = new();
     public List<CustomerDataExportAddressDto> Addresses { get; set; } = [];
@@ -10,6 +10,17 @@ public sealed class CustomerDataExportDto
     public List<CustomerDataExportCartDto> Carts { get; set; } = [];
     public List<CustomerDataExportWithdrawalRequestDto> WithdrawalRequests { get; set; } = [];
     public List<CustomerDataExportSessionDto> Sessions { get; set; } = [];
+    public List<CustomerDataExportConsentDto> DataTransferConsents { get; set; } = [];
+}
+
+public sealed class CustomerDataExportConsentDto
+{
+    public string SubjectKind { get; set; } = string.Empty;
+    public Guid? OrderId { get; set; }
+    public DateTime ConsentedAt { get; set; }
+    public string TextVersion { get; set; } = string.Empty;
+    public string Provider { get; set; } = string.Empty;
+    public string Country { get; set; } = string.Empty;
 }
 
 public sealed class CustomerDataExportAccountDto

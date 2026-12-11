@@ -4,6 +4,7 @@ using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Application.Payments;
+using ArggonStores.Application.Privacy;
 using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Auth;
 using ArggonStores.Shared.Payment;
@@ -39,6 +40,8 @@ public class CustomerAccountService : ICustomerAccountService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPaymentService _paymentService;
     private readonly ITenantContext _tenantContext;
+    private readonly IInternationalTransferConsentService _dataTransferConsent;
+    private readonly IDataTransferConsentRepository _dataTransferConsents;
     private readonly ILogger<CustomerAccountService> _logger;
 
     public CustomerAccountService(
@@ -53,7 +56,9 @@ public class CustomerAccountService : ICustomerAccountService
         IUnitOfWork unitOfWork,
         IPaymentService paymentService,
         ITenantContext tenantContext,
-        ILogger<CustomerAccountService> logger)
+        ILogger<CustomerAccountService> logger,
+        IInternationalTransferConsentService dataTransferConsent,
+        IDataTransferConsentRepository dataTransferConsents)
     {
         _customerRepository = customerRepository;
         _orderRepository = orderRepository;
@@ -67,12 +72,22 @@ public class CustomerAccountService : ICustomerAccountService
         _paymentService = paymentService;
         _tenantContext = tenantContext;
         _logger = logger;
+        _dataTransferConsent = dataTransferConsent;
+        _dataTransferConsents = dataTransferConsents;
     }
 
-    public async Task<ErrorOr<CustomerAuthResult>> RegisterAsync(CustomerRegisterRequest request, string? deviceFingerprint = null, CancellationToken cancellationToken = default)
+    public async Task<ErrorOr<CustomerAuthResult>> RegisterAsync(
+        CustomerRegisterRequest request,
+        string? deviceFingerprint = null,
+        string? ipAddress = null,
+        string? userAgent = null,
+        CancellationToken cancellationToken = default)
     {
         var email = NormalizeEmail(request.Email);
         var fullName = request.FullName?.Trim() ?? string.Empty;
+
+        if (_dataTransferConsent.Reject(request.DataTransferConsentVersion) is { } consentRejection)
+            return Error.Validation(consentRejection.Code, consentRejection.Message);
 
         if (email.Length == 0 || !EmailRegex.IsMatch(email))
             return Error.Validation("Customer.Email", "A valid email address is required.");
@@ -96,6 +111,8 @@ public class CustomerAccountService : ICustomerAccountService
 
         await _customerRepository.AddAsync(customer, cancellationToken);
 
+        if (_dataTransferConsent.ForCustomer(customer.Id, ipAddress, userAgent) is { } dataTransferConsent)
+            _dataTransferConsents.Add(dataTransferConsent);
 
         var response = await IssueSessionAsync(customer, deviceFingerprint, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -578,6 +595,7 @@ public class CustomerAccountService : ICustomerAccountService
         }
 
         var sessions = await _refreshTokenService.GetSessionsForCustomerAsync(customerId, cancellationToken);
+        var dataTransferConsents = await _dataTransferConsents.ListByCustomerAsync(customerId, cancellationToken);
 
         var storeIds = orders.Select(o => o.StoreId)
             .Concat(carts.Select(c => c.StoreId))
@@ -692,9 +710,20 @@ public class CustomerAccountService : ICustomerAccountService
                 CreatedAt = s.CreatedAt,
                 ExpiresAt = s.ExpiresAt,
                 RevokedAt = s.RevokedAt
-            }).ToList()
+            }).ToList(),
+            DataTransferConsents = dataTransferConsents.Select(ToExportDto).ToList()
         };
     }
+
+    private static CustomerDataExportConsentDto ToExportDto(DataTransferConsent consent) => new()
+    {
+        SubjectKind = consent.SubjectKind.ToString(),
+        OrderId = consent.OrderId,
+        ConsentedAt = consent.ConsentedAtUtc,
+        TextVersion = consent.TextVersion,
+        Provider = consent.Provider,
+        Country = consent.Country
+    };
 
     public async Task<ErrorOr<Success>> DeleteAccountAsync(Guid customerId, CustomerDeleteAccountRequest request, CancellationToken cancellationToken = default)
     {
@@ -737,6 +766,7 @@ public class CustomerAccountService : ICustomerAccountService
             }
 
             await _customerRepository.RemoveAddressesAsync(customerId, ct);
+            await _dataTransferConsents.RemoveForCustomerAsync(customerId, ct);
 
             using (_tenantContext.RunAsPlatform("customer-account-delete"))
             {

@@ -49,6 +49,7 @@ public class MarketplaceCreateStoreTest : BunitContext
                 ],
             });
         Services.AddSingleton(_billing.Object);
+        Services.AddSingleton(TestDataTransferConsent.Disabled);
     }
 
     private void SetupSuccessfulRegistration() =>

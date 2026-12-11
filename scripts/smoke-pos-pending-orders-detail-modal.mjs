@@ -90,6 +90,12 @@ function parseMoney(text) {
 }
 
 
+async function acceptDataTransferConsent(page) {
+  const consent = page.getByTestId("data-transfer-consent");
+  await consent.waitFor({ state: "attached", timeout: 5_000 }).catch(() => {});
+  if (await consent.isVisible()) await consent.check();
+}
+
 const isCartUpsertPost = (req) =>
   req.method() === "POST" && req.url().includes("/api/storefront/carts");
 
@@ -177,6 +183,7 @@ async function driveJourney() {
     const orderPost = page.waitForResponse(
       (resp) => resp.url().includes("/api/storefront/orders") && resp.request().method() === "POST",
       { timeout });
+    await acceptDataTransferConsent(page);
     await page.getByTestId("checkout-confirm").click();
     const orderResponse = await orderPost;
     result.orderPostStatus = orderResponse.status();

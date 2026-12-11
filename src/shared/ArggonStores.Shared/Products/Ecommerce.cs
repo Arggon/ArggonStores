@@ -142,6 +142,7 @@ public record CreateOrderRequest
     public string? StateOrProvince { get; init; }
     public string? PostalCode { get; init; }
     public string? Notes { get; init; }
+    public string? DataTransferConsentVersion { get; init; }
 }
 
 public record PublicOrderDto

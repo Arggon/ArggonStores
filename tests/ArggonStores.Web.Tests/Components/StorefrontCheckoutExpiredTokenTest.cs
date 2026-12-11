@@ -50,6 +50,7 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
         Services.AddSingleton(_storefrontService.Object);
         Services.AddSingleton(_cartState.Object);
         Services.AddSingleton(_marketplaceClient.Object);
+        Services.AddSingleton(TestDataTransferConsent.Disabled);
         Services.AddSingleton(Mock.Of<IAddressService>());
     }
 

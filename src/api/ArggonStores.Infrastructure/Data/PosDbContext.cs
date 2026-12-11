@@ -62,6 +62,7 @@ public class PosDbContext : DbContext
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
     public DbSet<StoreCustomer> StoreCustomers => Set<StoreCustomer>();
     public DbSet<OrderWithdrawalRequest> OrderWithdrawalRequests => Set<OrderWithdrawalRequest>();
+    public DbSet<DataTransferConsent> DataTransferConsents => Set<DataTransferConsent>();
 
     public DbSet<SubscriptionPlan> SubscriptionPlans => Set<SubscriptionPlan>();
     public DbSet<StoreSubscription> StoreSubscriptions => Set<StoreSubscription>();
@@ -471,6 +472,54 @@ public class PosDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(w => w.OrderId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DataTransferConsent>(entity =>
+        {
+            entity.ToTable("DataTransferConsents", t =>
+            {
+                t.HasCheckConstraint(
+                    "CK_DataTransferConsents_SubjectKind",
+                    "\"SubjectKind\" IN (1, 2, 3)");
+                t.HasCheckConstraint(
+                    "CK_DataTransferConsents_Subject",
+                    "(\"SubjectKind\" = 1 AND \"CustomerId\" IS NOT NULL AND \"OrderId\" IS NULL AND \"StoreId\" IS NULL)"
+                    + " OR (\"SubjectKind\" = 2 AND \"OrderId\" IS NOT NULL AND \"StoreId\" IS NOT NULL)"
+                    + " OR (\"SubjectKind\" = 3 AND \"StoreId\" IS NOT NULL AND \"CustomerId\" IS NULL AND \"OrderId\" IS NULL)");
+                t.HasCheckConstraint(
+                    "CK_DataTransferConsents_TextSha256",
+                    "\"TextSha256\" ~ '^[0-9a-f]{64}$'");
+            });
+
+            entity.HasKey(c => c.Id);
+            entity.Property(c => c.Id).ValueGeneratedNever();
+            entity.Property(c => c.SubjectKind).HasConversion<short>();
+            entity.Property(c => c.Provider).IsRequired().HasMaxLength(DataTransferConsent.ProviderMaxLength);
+            entity.Property(c => c.Country).IsRequired().HasMaxLength(DataTransferConsent.CountryMaxLength);
+            entity.Property(c => c.TextVersion).IsRequired().HasMaxLength(DataTransferConsent.TextVersionMaxLength);
+            entity.Property(c => c.TextSha256).IsRequired().HasMaxLength(DataTransferConsent.Sha256HexLength).IsFixedLength();
+            entity.Property(c => c.Locale).IsRequired().HasMaxLength(DataTransferConsent.LocaleMaxLength);
+            entity.Property(c => c.ConsentedAtUtc).IsRequired();
+            entity.Property(c => c.IpAddress).HasMaxLength(DataTransferConsent.IpAddressMaxLength);
+            entity.Property(c => c.UserAgent).HasMaxLength(DataTransferConsent.UserAgentMaxLength);
+
+            entity.HasOne<Customer>()
+                .WithMany()
+                .HasForeignKey(c => c.CustomerId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<EcommerceOrder>()
+                .WithMany()
+                .HasForeignKey(c => c.OrderId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(c => c.StoreId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<CustomerAddress>(entity =>

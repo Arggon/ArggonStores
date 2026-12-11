@@ -1,0 +1,25 @@
+@namespace ArggonStores.Web.Components.UI
+@inject IInternationalTransferConsent DataTransferConsent
+
+@if (DataTransferConsent.Current.Enabled)
+{
+    var text = DataTransferConsent.Current.Text;
+    var linkAt = text.IndexOf(PrivacyPolicyLabel, StringComparison.Ordinal);
+    var before = linkAt < 0 ? text + " " : text[..linkAt];
+    var after = linkAt < 0 ? "." : text[(linkAt + PrivacyPolicyLabel.Length)..];
+    <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
+        <input data-testid="data-transfer-consent" type="checkbox" aria-required="true" class="mt-1 min-h-5 min-w-5"
+               checked="@Accepted" @onchange="HandleChange" />
+        <span class="min-w-0 break-words">@before<a class="underline" href="/privacy" target="_blank" rel="noopener">@PrivacyPolicyLabel<span class="sr-only"> (se abre en otra pestaña)</span></a>@after</span>
+    </label>
+}
+
+@code {
+    public const string PrivacyPolicyLabel = "Política de privacidad";
+
+    [Parameter] public bool Accepted { get; set; }
+
+    [Parameter] public EventCallback<bool> AcceptedChanged { get; set; }
+
+    private Task HandleChange(ChangeEventArgs args) => AcceptedChanged.InvokeAsync((bool)args.Value!);
+}

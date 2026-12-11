@@ -8,7 +8,7 @@ namespace ArggonStores.Application.Auth;
 
 public interface ICustomerAccountService
 {
-    Task<ErrorOr<CustomerAuthResult>> RegisterAsync(CustomerRegisterRequest request, string? deviceFingerprint = null, CancellationToken cancellationToken = default);
+    Task<ErrorOr<CustomerAuthResult>> RegisterAsync(CustomerRegisterRequest request, string? deviceFingerprint = null, string? ipAddress = null, string? userAgent = null, CancellationToken cancellationToken = default);
 
     Task<ErrorOr<CustomerAuthResult>> LoginAsync(CustomerLoginRequest request, string? deviceFingerprint = null, CancellationToken cancellationToken = default);
 
