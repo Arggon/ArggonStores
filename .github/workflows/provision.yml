@@ -71,7 +71,7 @@ jobs:
           printf '%s' "$PROVISION_SSH_PORT" | grep -Eq '^[0-9]+$' || { echo "ssh_port is not a port"; exit 1; }
 
       - name: Check out the tooling
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
