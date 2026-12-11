@@ -46,7 +46,7 @@ Packages under this license:
 
 - **Aspire.Npgsql.EntityFrameworkCore.PostgreSQL** — © Microsoft Corporation. All rights reserved.
 - **BCrypt.Net-Next** — 2006-2021 Chris McKee, Ryan D. Emerl, Damien Miller
-- **ErrorOr** — license resolved from the repository: https://github.com/error-or/error-or (LICENSE) (the nuspec declares no license node; the repository LICENSE file is MIT)
+- **ErrorOr** — license resolved from the repository: https://github.com/error-or/error-or/blob/main/LICENSE.md (the nuspec declares no license node; the repository LICENSE file is MIT)
 - **mercadopago-sdk** — license resolved from the repository: https://github.com/mercadopago/dx-dotnet/blob/master/LICENSE (the nuspec only carries a licenseUrl; the repository LICENSE file is MIT)
 - **Microsoft.AspNetCore.App.Internal.Assets** — © Microsoft Corporation. All rights reserved. (ships blazor.webassembly.js into wwwroot/_framework of the web image)
 - **Microsoft.AspNetCore.Authentication.JwtBearer** — © Microsoft Corporation. All rights reserved.
@@ -392,12 +392,12 @@ The published images are built on top of, and ship together with, the following 
 | Component | License | Ships in | Source |
 | --- | --- | --- | --- |
 | BusyBox (busybox:musl) | GPL-2.0-only | the api image, as the /usr/bin/busybox healthcheck binary | https://www.busybox.net/license.html |
-| .NET runtime and ASP.NET Core (mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra) | MIT | the api and db-scripts images | https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt and https://github.com/dotnet/runtime/blob/main/LICENSE.txt |
+| .NET runtime and ASP.NET Core (mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra) | MIT | the api and db-scripts images | https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt and https://github.com/dotnet/runtime/blob/main/LICENSE.TXT |
 | nginx (nginx:1.31-alpine) | BSD-2-Clause | the web image | https://nginx.org/LICENSE and https://github.com/nginx/nginx/blob/master/LICENSE |
 | PostgreSQL (postgres:16-bookworm) | PostgreSQL License | the backup image | https://www.postgresql.org/about/licence/ |
 | age | BSD-3-Clause | the backup image (installed with apt-get) | https://github.com/FiloSottile/age/blob/main/LICENSE |
 | rclone | MIT | the backup image (installed with apt-get) | https://github.com/rclone/rclone/blob/master/COPYING |
-| Blazor WebAssembly runtime: the .NET runtime and base class libraries compiled to WebAssembly (dotnet.native.wasm), the JavaScript glue (dotnet.js, dotnet.runtime.js) and the ICU data, published under wwwroot/_framework by the Microsoft.NETCore.App.Runtime.Mono.browser-wasm runtime pack | MIT | the web image | https://github.com/dotnet/runtime/blob/main/LICENSE.txt |
+| Blazor WebAssembly runtime: the .NET runtime and base class libraries compiled to WebAssembly (dotnet.native.wasm), the JavaScript glue (dotnet.js, dotnet.runtime.js) and the ICU data, published under wwwroot/_framework by the Microsoft.NETCore.App.Runtime.Mono.browser-wasm runtime pack | MIT | the web image | https://github.com/dotnet/runtime/blob/main/LICENSE.TXT |
 
 BusyBox is a separate, unmodified program inside the api image (mere aggregation): its GPL-2.0-only license covers BusyBox itself and does not extend to ArggonStores.
 

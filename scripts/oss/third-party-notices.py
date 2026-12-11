@@ -89,7 +89,7 @@ INCOMPATIBLE_EXPRESSIONS = (
 REPOSITORY_EXCEPTIONS = {
     "erroror": {
         "license": "MIT",
-        "source": "https://github.com/error-or/error-or (LICENSE)",
+        "source": "https://github.com/error-or/error-or/blob/main/LICENSE.md",
         "reason": "the nuspec declares no license node; the repository LICENSE file is MIT",
     },
     "mercadopago-sdk": {
@@ -205,7 +205,7 @@ BASE_IMAGES = {
     "mcr.microsoft.com/dotnet/sdk:10.0": {
         "component": ".NET SDK",
         "license": "MIT",
-        "source": "https://github.com/dotnet/sdk/blob/main/LICENSE.txt",
+        "source": "https://github.com/dotnet/sdk/blob/main/LICENSE.TXT",
         "ships": False,
     },
     "node:25-alpine": {
@@ -219,7 +219,7 @@ BASE_IMAGES = {
         "license": "MIT",
         "source": (
             "https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt and "
-            "https://github.com/dotnet/runtime/blob/main/LICENSE.txt"
+            "https://github.com/dotnet/runtime/blob/main/LICENSE.TXT"
         ),
         "ships": True,
         "ships_in": "the api and db-scripts images",
@@ -276,7 +276,7 @@ RUNTIME_COMPONENTS = {
         ),
         "license": "MIT",
         "ships_in": "the web image",
-        "source": "https://github.com/dotnet/runtime/blob/main/LICENSE.txt",
+        "source": "https://github.com/dotnet/runtime/blob/main/LICENSE.TXT",
     },
 }
 
