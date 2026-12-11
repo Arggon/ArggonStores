@@ -2,7 +2,7 @@
 
 > **Draft — not in force in production.** Technical inventory for AAIP registration (#741) and art. 6 information duties. Subject to lawyer review. Does not replace the sworn AAIP filing.
 >
-> Draft version: `2026-10-28-draft-741`. Last updated: 05/12/2026 (America/Buenos_Aires).
+> Draft version: `2026-10-28-draft-741`. Last updated: 11/12/2026 (America/Buenos_Aires).
 >
 > Source: EF Core `PosDbContext` + `src/api/ArggonStores.Domain/Entities/` and `PosDbContextModelSnapshot.cs` on `dev` at this PR. Storage: see §Storage.
 
@@ -37,7 +37,7 @@
 
 | EF table | Personal / sensitive fields (code) | Data subject | ArggonStores role | Purpose | Legal basis (provisional) | Retention | Notes |
 |---|---|---|---|---|---|---|---|
-| `Customers` | `Email`, `FullName`, `Phone?`, `PasswordHash`, reset tokens | Marketplace shopper | **Controller** | Shopper account, login, linked orders | Contract / service (hypothesis) | While account active + order/claim/legal (`/privacy` §5); **TODO (eng):** no account-delete job (#742) | Not POS `StoreCustomer` |
+| `Customers` | `Email`, `FullName`, `Phone?`, `PasswordHash`, reset tokens | Marketplace shopper | **Controller** | Shopper account, login, linked orders | Contract / service (hypothesis) | While account active + order/claim/legal (`/privacy` §5); deletion from the profile (anonymizes the account and closes the sessions) | Not POS `StoreCustomer` |
 | `CustomerAddresses` | Address lines, city, province, postal code | Marketplace shopper | **Controller** | Account shipping addresses | Idem | With account | |
 | `EcommerceCarts` | `CustomerEmail?`, `CustomerId?` | Shopper / guest | **Controller** | Pre-checkout cart | Idem | **TODO:** abandoned-cart retention undocumented | |
 | `EcommerceOrders` | `CustomerName`, `CustomerEmail`, `CustomerPhone?`, shipping address (`ShippingAddressLine1/2`, `City`, `StateOrProvince`, `PostalCode?`), `Notes?`, `CustomerId?`, `OrderToken?` | Merchant storefront buyer | **Processor** | Fulfil Merchant online order | Merchant instructions (art. 25) | Merchant ops: 90 days post-suspension (policy); Merchant export shipped (#1002 / #1023); 90-day purge job present (#1003; `OperationalPurgeEnabled=false` / dry-run by default) | `StoreId`-scoped |
@@ -88,7 +88,7 @@ Recommended catalogue (not a substitute for art. 9). Honest status in [Annex A �
 
 ## Engineering surprises / gaps
 
-Same list as the Spanish inventory: Merchant export shipped (#1002 / #1023; follow-ups #1025 / #1029), click-wrap persistence shipped (#1004 / `MerchantAgreementAcceptances`), 90-day purge job present (#1003; `OperationalPurgeEnabled=false` / dry-run by default; Acceptances excluded), email provider (#1005), webhook payload retention, shopper export/delete (#742), AAIP number (**TODO #741**); the CUIT holder is defined (#739).
+Same list as the Spanish inventory: Merchant export shipped (#1002 / #1023; follow-ups #1025 / #1029), click-wrap persistence shipped (#1004 / `MerchantAgreementAcceptances`), 90-day purge job present (#1003; `OperationalPurgeEnabled=false` / dry-run by default; Acceptances excluded), email provider (#1005), webhook payload retention, shopper export/delete shipped (JSON export from the profile; deletion anonymizes the account, the orders, the carts and the withdrawal requests, keeping fiscal records anonymized), AAIP number (**TODO #741**); the CUIT holder is defined (#739).
 
 ---
 

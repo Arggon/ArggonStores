@@ -2,7 +2,7 @@
 
 > **Draft — not in force in production.** Framework text for data subjects (shoppers, store staff and, where applicable, the Merchant as a person). Subject to licensed Argentine lawyer review. Complements `/privacy` and the [inventory](personal-data-inventory.md).
 >
-> Draft version: `2026-10-28-draft-741`. Last updated: 05/12/2026 (America/Buenos_Aires).
+> Draft version: `2026-10-28-draft-741`. Last updated: 11/12/2026 (America/Buenos_Aires).
 
 **This is not legal advice.** Spanish text in `docs/es-AR/legal/aviso-consentimiento-y-derechos.md` is authoritative on conflict.
 
@@ -56,9 +56,9 @@ Purposes necessary to provide the service and meet legal duties are disclosed in
 
 | Right | Statutory response time (toward the controller) | How to exercise (ArggonStores own databases) |
 |---|---|---|
-| **Access** (art. 14) | Within **ten (10) calendar days** | Account profile (edit today; **export: TODO #742**) or `/contact` |
+| **Access** (art. 14) | Within **ten (10) calendar days** | Account profile (edit and **JSON export** from the «Mis datos» section: account, addresses, orders with their payments, saved carts, withdrawal requests and sessions) or `/contact` |
 | **Rectification** (art. 16) | Within **five (5) business days** | Profile / `/contact` |
-| **Deletion / update** (art. 16) | Within **five (5) business days** | `/contact` (**account delete: TODO #742**; fiscal-archive limits) |
+| **Deletion / update** (art. 16) | Within **five (5) business days** | account deletion from the «Eliminar mi cuenta» section of the profile, or `/contact` (**deletion** anonymizes the account, the orders, the carts and the withdrawal requests, and closes every session; unavailable with orders in progress; fiscal-archive limits: purchase records are kept anonymized) |
 
 For Merchant customer data under Annex A, data subjects should contact the **Merchant** first. ArggonStores will assist within product capabilities (Annex A §A.9).
 
@@ -92,7 +92,7 @@ More information: https://www.argentina.gob.ar/aaip/datospersonales
 
 - Merchant operational data after suspension for end-of-trial without payment method: **90 days**, with ≥7 days' notice before operational deletion (Terms/Privacy policy; **TODO eng:** job #1003).
 - Platform Factura C / NC fiscal archive: **ten (10) years**.
-- Marketplace shopper data: while the account is active and for order, claim and legal periods; account deletion **TODO #742**.
+- Marketplace shopper data: while the account is active and for order, claim and legal periods; account deletion from the profile (anonymizes the account, the orders, the carts and the withdrawal requests; purchase records are kept anonymized).
 
 ---
 

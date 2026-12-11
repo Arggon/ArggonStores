@@ -2,7 +2,7 @@
 
 > **Borrador — no vigente en producción.** Texto marco para titulares de datos (compradores, personal de tienda y, en lo que corresponda, El Comercio como persona). Sujeto a revisión de abogado matriculado. Complementa `/privacy` y el [inventario](inventario-bases-datos-personales.md).
 >
-> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 05/12/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 11/12/2026 (America/Buenos_Aires).
 >
 > Redacción en tercera persona / neutra.
 
@@ -62,9 +62,9 @@ El titular puede solicitar:
 
 | Derecho | Plazo legal de respuesta (frente al responsable) | Cómo ejercerlo en ArggonStores (bases propias) |
 |---|---|---|
-| **Acceso** (art. 14) | Dentro de **diez (10) días** corridos | Perfil de cuenta (edición hoy; **exportación: TODO #742**) o `/contact` |
+| **Acceso** (art. 14) | Dentro de **diez (10) días** corridos | Perfil de cuenta (edición y **exportación en JSON** desde «Mis datos»: cuenta, direcciones, pedidos con sus pagos, carritos guardados, solicitudes de arrepentimiento y sesiones) o `/contact` |
 | **Rectificación** (art. 16) | Dentro de **cinco (5) días hábiles** | Perfil / `/contact` |
-| **Eliminación / actualización** (art. 16) | Dentro de **cinco (5) días hábiles** | `/contact` (**borrado de cuenta: TODO #742**; límites por archivo fiscal) |
+| **Eliminación / actualización** (art. 16) | Dentro de **cinco (5) días hábiles** | «Eliminar mi cuenta» en el perfil o `/contact` (**borrado de cuenta** con anonimización de la cuenta, los pedidos, los carritos y las solicitudes de arrepentimiento, y cierre de todas las sesiones; no disponible con pedidos en curso; límites por archivo fiscal: los registros de compra se conservan anonimizados) |
 
 Para datos de clientes del **Comercio** tratados bajo el Anexo A, el titular debe dirigirse en primer lugar al **Comercio** (responsable). ArggonStores asistirá al Comercio en la medida de las funciones del producto (Anexo A §A.9).
 
@@ -98,7 +98,7 @@ Más información: https://www.argentina.gob.ar/aaip/datospersonales
 
 - Datos operativos del Comercio tras suspensión por fin de prueba sin medio de pago: **90 días**, con aviso ≥7 días antes del borrado operativo (política en Terms/Privacy; **TODO eng:** job #1003).
 - Archivo fiscal de Facturas C / NC de la **Plataforma**: **diez (10) años**.
-- Datos de comprador marketplace: mientras la cuenta esté activa y los plazos de pedido, reclamo y ley; borrado de cuenta **TODO #742**.
+- Datos de comprador marketplace: mientras la cuenta esté activa y los plazos de pedido, reclamo y ley; borrado de cuenta desde el perfil (anonimiza la cuenta, los pedidos, los carritos y las solicitudes de arrepentimiento; los registros de compra se conservan anonimizados).
 
 ---
 
