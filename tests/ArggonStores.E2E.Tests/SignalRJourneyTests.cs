@@ -51,6 +51,7 @@ public sealed class SignalRJourneyTests(E2EAppHostFixture fixture) : PlaywrightP
             customerEmail = "e2e-signalr@example.com",
             customerPhone = "5550000000",
             fulfillmentMethod = "Pickup",
+            dataTransferConsentVersion = await ReadDataTransferConsentVersionAsync(),
         };
 
         using var response = await Fixture.ApiClient.PostAsJsonAsync(

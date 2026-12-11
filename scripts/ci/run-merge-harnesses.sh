@@ -33,42 +33,26 @@ else
     "./scripts/tests/no-comments-diff.test.sh"
     "./scripts/tests/webhook-replay.test.sh"
     "./scripts/tests/sigpipe-stops.test.sh"
-    "./scripts/tests/reuse-pr-result.test.sh"
     "./scripts/tests/classify-changes.test.sh"
     "./scripts/tests/playwright-chromium-ready.test.sh"
-    "./scripts/tests/ci-agent-scripts.test.sh"
-    "./scripts/tests/ci-diff-step.test.sh"
     "./scripts/tests/ci-local-workflow.test.sh"
+    "./scripts/tests/canonical-host.test.sh"
     "./scripts/tests/release-images-workflow.test.sh"
+    "./scripts/tests/third-party-notices.test.sh"
     "./scripts/tests/production-stack.test.sh"
+    "./scripts/tests/stack-scripts.test.sh"
     "./scripts/tests/deploy-workflow.test.sh"
     "./scripts/tests/local-ci-entrypoint.test.sh"
-    "./scripts/tests/apply-migrations.test.sh"
-    "./scripts/tests/check-table-owners.test.sh"
 
 
-    "SHARD=1 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
-    "SHARD=2 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
-    "SHARD=3 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
-    "SHARD=4 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
-    "SHARD=5 SHARD_TOTAL=5 ./scripts/tests/run-release-prechecks.test.sh"
-    "./scripts/tests/dayc-scan-parity.test.sh"
     "./scripts/tests/release-check-pins.test.sh"
     "./scripts/tests/deploy-gates-yaml.test.sh"
-    "./scripts/tests/deploy-env-guard.test.sh"
-    "./scripts/tests/deploy-local.test.sh"
     "./scripts/tests/post-deploy-smoke.test.sh"
-    "./scripts/tests/api-revision-rollout.test.sh"
     "./scripts/tests/wait-for-load.test.sh"
-    "./scripts/tests/pipeline-agent-demands.test.sh"
     "./scripts/tests/cleanup-testcontainers.test.sh"
     "./scripts/tests/e2e-trace-mode.test.sh"
     "./scripts/tests/coverage-trx-publish.test.sh"
     "./scripts/tests/merge-harness-runner.test.sh"
-    "./scripts/tests/run-host-network-image.test.sh"
-
-
-    "./scripts/ci/bicep-build-email.sh && ./scripts/ci/bicep-build-postgres-chile.sh"
   )
 fi
 
@@ -109,8 +93,6 @@ done
 label_of() {
   local cmd="$1"
   case "$cmd" in
-    *"&&"*) echo "bicep build/lint (email + postgres-chile)" ;;
-    *SHARD_TOTAL=*) echo "run-release-prechecks (shard $(sed -n 's/^SHARD=\([0-9]*\).*/\1/p' <<<"$cmd")/5)" ;;
     *) basename "$cmd" ;;
   esac
 }

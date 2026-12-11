@@ -2,6 +2,7 @@ using ArggonStores.Api.Extensions;
 using ArggonStores.Api.Middleware;
 using ArggonStores.Api.Filters;
 using ArggonStores.Application.Cart;
+using ArggonStores.Shared.Cart;
 using ArggonStores.Shared.Payment;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Sales;
@@ -15,6 +16,7 @@ using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Configuration;
+using ErrorOr;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
@@ -323,6 +325,8 @@ public class StorefrontController : ControllerBase
                 request,
                 storeId!.Value,
                 TryGetCustomerId(),
+                HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Request.Headers.UserAgent.ToString(),
                 HttpContext.RequestAborted);
 
             var response = new AnonymousOrderResponseDto
@@ -337,6 +341,17 @@ public class StorefrontController : ControllerBase
             };
 
             return CreatedAtAction(nameof(GetOrderById), new { id = response.Id }, response);
+        }
+        catch (DataTransferConsentRequiredException ex)
+        {
+            _logger.LogInformation(
+                "Rejected storefront order for subdomain {Subdomain}: the data transfer consent is missing or outdated ({Code})",
+                subdomain,
+                ex.Code);
+            return this.ToActionResult(Error.Validation(
+                ex.Code,
+                ex.Message,
+                new Dictionary<string, object> { [CartErrorCodes.CodeKey] = ex.Code }));
         }
         catch (CartNotFoundException ex)
         {

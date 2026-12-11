@@ -32,13 +32,21 @@
     else
     {
         <Card Hover="false">
+            @if (MissingSellerData() is { Count: > 0 } missingSellerData)
+            {
+                <div data-testid="store-seller-data-warning" role="status"
+                     class="mx-6 mt-6 rounded-2xl bg-warning-container px-4 py-3 text-sm text-on-warning-container">
+                    <p class="font-semibold">A tu tienda le faltan datos obligatorios del vendedor (Res. SC 270/2020):</p>
+                    <p class="mt-1 break-words">@string.Join(", ", missingSellerData). Completalos en esta página: son los datos que tu tienda en línea muestra a los compradores antes de que formalicen la compra.</p>
+                </div>
+            }
             <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Input Disabled="@(!CanMutateCatalog)" Label="Nombre de la tienda"
                        Required="true"
                        Value="@name"
                        ValueChanged="OnNameChanged"
                        Error="@GetFieldError(nameof(name))" />
-                <Input Disabled="@(!CanMutateCatalog)" Label="Dirección (opcional)"
+                <Input Disabled="@(!CanMutateCatalog)" Label="Dirección"
                        Value="@address"
                        ValueChanged="OnAddressChanged"
                        Error="@GetFieldError(nameof(address))" />
@@ -47,6 +55,12 @@
                        Value="@subdomain"
                        ValueChanged="OnSubdomainChanged"
                        Error="@GetFieldError(nameof(subdomain))" />
+                <Input Disabled="@(!CanMutateCatalog)" Label="Email de contacto"
+                       Type="email"
+                       Value="@email"
+                       ValueChanged="OnEmailChanged"
+                       Error="@GetFieldError(nameof(email))"
+                       id="store-email" />
 
                 <div class="flex flex-col gap-1 md:col-span-2">
                     <label for="store-footer-message" class="text-sm text-on-surface-variant">Mensaje del pie de página</label>

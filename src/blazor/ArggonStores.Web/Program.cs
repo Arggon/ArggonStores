@@ -85,6 +85,35 @@ try
             ["Deployment:Mode"] = deploymentModeElement.GetString()
         });
     }
+
+    if (features.RootElement.TryGetProperty("internationalTransferConsent", out var consentElement)
+        && consentElement.ValueKind == JsonValueKind.Object)
+    {
+        var consent = new Dictionary<string, string?>();
+        if (consentElement.TryGetProperty("enabled", out var consentEnabledElement)
+            && consentEnabledElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            consent["Features:InternationalTransferConsent:Enabled"] = consentEnabledElement.GetBoolean() ? "true" : "false";
+        }
+
+        foreach (var (property, key) in new[]
+                 {
+                     ("provider", "Provider"),
+                     ("country", "Country"),
+                     ("textVersion", "TextVersion"),
+                     ("text", "Text")
+                 })
+        {
+            if (consentElement.TryGetProperty(property, out var value)
+                && value.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(value.GetString()))
+            {
+                consent[$"Features:InternationalTransferConsent:{key}"] = value.GetString();
+            }
+        }
+
+        builder.Configuration.AddInMemoryCollection(consent);
+    }
 }
 catch (HttpRequestException)
 {
@@ -110,6 +139,7 @@ builder.Services.AddScoped<IApiClient, ApiClient>();
 builder.Services.AddScoped<IStoreAccessState, StoreAccessState>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IFeatureFlags, FeatureFlags>();
+builder.Services.AddSingleton<IInternationalTransferConsent, InternationalTransferConsent>();
 builder.Services.AddSingleton<IQueryCacheService, QueryCacheService>();
 builder.Services.AddScoped<IStockVersionService, StockVersionService>();
 builder.Services.AddScoped<StoreCacheService>();

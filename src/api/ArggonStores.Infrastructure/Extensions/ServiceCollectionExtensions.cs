@@ -4,6 +4,7 @@ using ArggonStores.Application.Auth;
 using ArggonStores.Application.Common;
 using ArggonStores.Application.Federation;
 using ArggonStores.Application.MercadoPago;
+using ArggonStores.Application.Orders;
 using ArggonStores.Application.Payments;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Tenancy;
@@ -17,12 +18,12 @@ using ArggonStores.Infrastructure.Payments;
 using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Infrastructure.Emailing;
 using ArggonStores.Infrastructure.Security;
-using Azure.Identity;
 using MercadoPago.Client.OAuth;
 using MercadoPago.Client.Payment;
 using MercadoPago.Client.Preference;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
@@ -52,7 +53,8 @@ public static class ServiceCollectionExtensions
             var maxRetryCount = poolSection.GetValue<int>("MaxRetryCount", 3);
             var maxRetryDelay = poolSection.GetValue<int>("MaxRetryDelaySeconds", 10);
 
-            var connBuilder = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            var connBuilder = new NpgsqlConnectionStringBuilder(
+                NpgsqlConnectionStrings.DisableGssEncryptionUnlessAsked(baseConnectionString))
             {
                 MaxPoolSize = maxPoolSize,
                 MinPoolSize = minPoolSize,
@@ -115,22 +117,29 @@ public static class ServiceCollectionExtensions
             .ValidateOnStart();
         services.AddSingleton<IValidateOptions<DataProtectionStoreOptions>, DataProtectionStoreValidator>();
 
-        var dataProtectionBlobUri = dataProtectionOptions.AzureBlobStorage?.Uri;
         var dataProtectionFileSystemPath = dataProtectionOptions.FileSystemPath;
-        if (!string.IsNullOrWhiteSpace(dataProtectionBlobUri))
-        {
-            dataProtection.PersistKeysToAzureBlobStorage(new Uri(dataProtectionBlobUri), new DefaultAzureCredential());
-        }
-        else if (!string.IsNullOrWhiteSpace(dataProtectionFileSystemPath))
+        if (!string.IsNullOrWhiteSpace(dataProtectionFileSystemPath))
         {
             Directory.CreateDirectory(dataProtectionFileSystemPath);
             dataProtection.PersistKeysToFileSystem(new DirectoryInfo(dataProtectionFileSystemPath));
         }
 
-        var dataProtectionKeyIdentifier = dataProtectionOptions.AzureKeyVault?.KeyIdentifier;
-        if (!string.IsNullOrWhiteSpace(dataProtectionKeyIdentifier))
+        var dataProtectionCertificatePath = dataProtectionOptions.CertificatePath;
+        if (!string.IsNullOrWhiteSpace(dataProtectionCertificatePath))
         {
-            dataProtection.ProtectKeysWithAzureKeyVault(new Uri(dataProtectionKeyIdentifier), new DefaultAzureCredential());
+            var certificate = X509CertificateLoader.LoadPkcs12FromFile(
+                dataProtectionCertificatePath,
+                dataProtectionOptions.CertificatePassword);
+            dataProtection.ProtectKeysWithCertificate(certificate);
+        }
+
+        var dataProtectionPreviousCertificatePath = dataProtectionOptions.PreviousCertificatePath;
+        if (!string.IsNullOrWhiteSpace(dataProtectionPreviousCertificatePath))
+        {
+            var previousCertificate = X509CertificateLoader.LoadPkcs12FromFile(
+                dataProtectionPreviousCertificatePath,
+                dataProtectionOptions.PreviousCertificatePassword);
+            dataProtection.UnprotectKeysWithAnyCertificate(previousCertificate);
         }
 
         services.AddSingleton<IStoreCredentialProtector, DataProtectionCredentialProtector>();
@@ -161,6 +170,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IMonotributoTripwireAuditRepository, MonotributoTripwireAuditRepository>();
         services.AddScoped<ISaleRepository, SaleRepository>();
         services.AddScoped<IOrderRepository, OrderRepository>();
+        services.AddScoped<IMercadoPagoReconcileStateStore, MercadoPagoReconcileStateStore>();
         services.AddScoped<IStoreRepository, StoreRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
@@ -176,6 +186,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IStoreSettingsRepository, StoreSettingsRepository>();
         services.AddScoped<IMerchantAgreementAcceptanceRepository, MerchantAgreementAcceptanceRepository>();
         services.AddScoped<IMerchantAgreementDocumentRepository, MerchantAgreementDocumentRepository>();
+        services.AddScoped<IDataTransferConsentRepository, DataTransferConsentRepository>();
         services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
         services.AddScoped<IStockMovementRepository, StockMovementRepository>();
         services.AddScoped<IDashboardRepository, DashboardRepository>();

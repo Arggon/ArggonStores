@@ -23,7 +23,7 @@ Ops checklist before enabling in any non-dev environment:
 
 1. Legal + counsel sign-off that the Mi suscripción channel counts as durable delivery.
 2. Confirm no pipeline / bicep / ACA env will flip the flag back to false.
-3. `Billing__PublicAppBaseUrl` must be the public origin — the apex `https://arggonstores.com` — whenever the constancia email or view flag is enabled. `deploy-prod.sh` now wires it from `POS_ORIGIN`; **before the apex cutover (`PUBLIC_ORIGIN` unset) `POS_ORIGIN` is the SWA default host**, so verify the read-back is the apex after the cutover. An empty value renders only the root-relative `/inventory/subscription` path, which is unusable in an email. Re-read it after every deploy (`az containerapp show -g ArggonStoresProd -n api --query "properties.template.containers[].env[]" -o json | jq -r '.[] | select(.name=="Billing__PublicAppBaseUrl") | .value'`).
+3. `Billing__PublicAppBaseUrl` must be the public origin — the apex `https://arggonstores.com` — whenever the constancia email or view flag is enabled. The stack wires it from `POS_ORIGIN` (`scripts/deploy/app-env.sh` writes it into the `app.env` of the host); it has been the apex since the 2026-11-12 cutover. An empty value renders only the root-relative `/inventory/subscription` path, which is unusable in an email. Re-read it after every release from the `app.env` of the host (`grep '^Billing__PublicAppBaseUrl=' /opt/arggonstores/env/app.env`).
 4. Set `Billing__ConstanciaViewEnabled=true` only via the durable config store for that env.
 5. Record the enablement date in the release notes; do not add a “disable” runbook step.
 

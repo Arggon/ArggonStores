@@ -53,27 +53,9 @@ public class MercadoPagoReconcileScheduleTests
     }
 
     [Fact]
-    public void MonitoringIaC_And_Runbook_Exist()
+    public void ReconcileRunbook_Exists()
     {
-        Assert.True(File.Exists(Path.Combine(RepoRoot, "infra/monitoring/mp-reconcile-alerts.bicep")));
-        Assert.True(File.Exists(Path.Combine(RepoRoot, "infra/monitoring/README.md")));
         Assert.True(File.Exists(Path.Combine(RepoRoot, "docs/runbooks/mp-order-reconcile.md")));
-    }
-
-    [Fact]
-    public void MonitoringIaC_DerivesWindowsFromPeriodMinutes_AndHasDoubleChargeAlert()
-    {
-        var text = File.ReadAllText(Path.Combine(RepoRoot, "infra/monitoring/mp-reconcile-alerts.bicep"));
-        Assert.Contains("param periodMinutes int = 15", text, StringComparison.Ordinal);
-        Assert.Contains("var evaluationFrequencyIso", text, StringComparison.Ordinal);
-        Assert.Contains("var heartbeatWindowIso", text, StringComparison.Ordinal);
-        Assert.Contains("mp-reconcile-double-charge", text, StringComparison.Ordinal);
-        Assert.Contains("raised DoubleCharge", text, StringComparison.Ordinal);
-        Assert.Contains("enableDoubleChargeAlert", text, StringComparison.Ordinal);
-        Assert.Contains("evaluationFrequency: evaluationFrequencyIso", text, StringComparison.Ordinal);
-        Assert.Contains("windowSize: heartbeatWindowIso", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("evaluationFrequency: 'PT15M'", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("windowSize: 'PT30M'", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -89,8 +71,5 @@ public class MercadoPagoReconcileScheduleTests
         Assert.Contains("pg_advisory_unlock", lockFile, StringComparison.Ordinal);
         Assert.Contains("Pooling = false", lockFile, StringComparison.Ordinal);
         Assert.Contains("Multiplexing = false", lockFile, StringComparison.Ordinal);
-        Assert.Contains("autoMitigate: true", File.ReadAllText(Path.Combine(RepoRoot, "infra/monitoring/mp-reconcile-alerts.bicep")), StringComparison.Ordinal);
-        Assert.Contains("format(", File.ReadAllText(Path.Combine(RepoRoot, "infra/monitoring/mp-reconcile-alerts.bicep")), StringComparison.Ordinal);
-        Assert.DoesNotContain("RaisedReason=DoubleCharge", File.ReadAllText(Path.Combine(RepoRoot, "infra/monitoring/mp-reconcile-alerts.bicep")), StringComparison.Ordinal);
     }
 }

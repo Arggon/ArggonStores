@@ -52,7 +52,7 @@ public class OrderAttentionPublishFailureUnitTests
             new Mock<IStockVersionService>().Object,
             publisher.Object,
             new Mock<IDbExceptionInspector>().Object,
-            new TenantContext(NullLogger<TenantContext>.Instance));
+            new TenantContext(NullLogger<TenantContext>.Instance), TestDataTransferConsent.Disabled, new RecordingDataTransferConsentRepository());
         return (service, publisher);
     }
 

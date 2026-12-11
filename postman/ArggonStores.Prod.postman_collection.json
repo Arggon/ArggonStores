@@ -30,6 +30,11 @@
       "key": "subdomain",
       "value": "mi-tienda",
       "type": "string"
+    },
+    {
+      "key": "dataTransferConsentVersion",
+      "value": "",
+      "type": "string"
     }
   ],
   "auth": {
@@ -157,6 +162,21 @@
           },
           "event": [
             {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const baseUrl = String(pm.variables.get('baseUrl') ?? '').replace(/\\/$/, '');",
+                  "pm.sendRequest(`${baseUrl}/api/config/features`, (error, response) => {",
+                  "  if (error || response.code !== 200) return;",
+                  "  const consent = response.json()?.internationalTransferConsent;",
+                  "  const version = consent?.enabled ? consent.textVersion : '';",
+                  "  pm.collectionVariables.set('dataTransferConsentVersion', version ?? '');",
+                  "});"
+                ]
+              }
+            },
+            {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
@@ -181,7 +201,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Tienda de Ropa Online\",\n  \"address\": \"Calle Falsa 742, Córdoba\",\n  \"phone\": \"+54 351 555 3333\",\n  \"email\": \"contacto@ropasonline.com\",\n  \"hours\": \"Lun-Vie 10:00-19:00\",\n  \"logoUrl\": null,\n  \"footerMessage\": null,\n  \"latitude\": -31.4201,\n  \"longitude\": -64.1888,\n  \"subdomain\": \"mi-tienda\",\n  \"ownerUsername\": \"dueno.tienda\",\n  \"ownerPassword\": \"Cambiar123!\"\n}",
+              "raw": "{\n  \"name\": \"Tienda de Ropa Online\",\n  \"address\": \"Calle Falsa 742, Córdoba\",\n  \"phone\": \"+54 351 555 3333\",\n  \"email\": \"contacto@ropasonline.com\",\n  \"hours\": \"Lun-Vie 10:00-19:00\",\n  \"logoUrl\": null,\n  \"footerMessage\": null,\n  \"latitude\": -31.4201,\n  \"longitude\": -64.1888,\n  \"subdomain\": \"mi-tienda\",\n  \"ownerUsername\": \"dueno.tienda\",\n  \"ownerPassword\": \"Cambiar123!\",\n  \"dataTransferConsentVersion\": \"{{dataTransferConsentVersion}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -199,7 +219,7 @@
                 "register"
               ]
             },
-            "description": "**Registra una tienda sin autenticación** (self-service / onboarding público). Requiere `ownerUsername` y `ownerPassword` — son **obligatorios**.\n\nValidaciones adicionales que sí aplican en este endpoint:\n\n- `subdomain`: obligatorio y debe cumplir `^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?$` (minúsculas, números, guiones, máx. 63 chars). Se normaliza a minúsculas.\n- `email`: formato válido si se envía.\n- `phone`: regex `^[0-9+() -]{7,20}$`.\n- Usuario owner: username único.\n\nRespuesta: `201 Created` con `RegisterStoreResponseDto` → `{ storeId, userId }`.\n\nRate limiting: `RegisterPolicy` (por defecto 10 intentos / 15 min por IP). Excedido → `429`."
+            "description": "**Registra una tienda sin autenticación** (self-service / onboarding público). Requiere `ownerUsername` y `ownerPassword` — son **obligatorios**.\n\nValidaciones adicionales que sí aplican en este endpoint:\n\n- `subdomain`: obligatorio y debe cumplir `^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?$` (minúsculas, números, guiones, máx. 63 chars). Se normaliza a minúsculas.\n- `email`: formato válido si se envía.\n- `phone`: regex `^[0-9+() -]{7,20}$`.\n- Usuario owner: username único.\n- `dataTransferConsentVersion`: con `Privacy:InternationalTransfer:Enabled` (el servicio oficial) tiene que ser igual a la versión publicada en `GET /api/config/features` → `internationalTransferConsent.textVersion`. El script de pre-request la lee y la guarda en la variable de colección del mismo nombre. Si falta o no coincide: `400` con `code` `DataTransferConsent.Missing` o `DataTransferConsent.Outdated`. Con la opción apagada la API lo ignora.\n\nRespuesta: `201 Created` con `RegisterStoreResponseDto` → `{ storeId, userId }`.\n\nRate limiting: `RegisterPolicy` (por defecto 10 intentos / 15 min por IP). Excedido → `429`."
           }
         },
         {

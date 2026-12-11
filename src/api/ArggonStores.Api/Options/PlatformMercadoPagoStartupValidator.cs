@@ -54,8 +54,8 @@ public sealed class PlatformMercadoPagoStartupValidator : IHostedService
         var detail =
             "Billing:SubscriptionsEnabled is true but platform Mercado Pago configuration is invalid. " +
             "Set PlatformMercadoPago:AccessToken (AppHost Parameters:mercadopago-platform-access-token / " +
-            "ADO MERCADOPAGO_PLATFORM_ACCESS_TOKEN) and PlatformMercadoPago:WebhookSecret " +
-            "(Parameters:mercadopago-webhook-secret / ADO MERCADOPAGO_WEBHOOK_SECRET). " +
+            "env MERCADOPAGO_PLATFORM_ACCESS_TOKEN) and PlatformMercadoPago:WebhookSecret " +
+            "(Parameters:mercadopago-webhook-secret / env MERCADOPAGO_WEBHOOK_SECRET). " +
             "In Production the AccessToken must not be a TEST-/sandbox token and UseSandbox must be false. " +
             "Never commit values. Invalid/missing: " +
             string.Join(", ", problems);

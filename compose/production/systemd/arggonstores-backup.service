@@ -1,0 +1,18 @@
+[Unit]
+Description=ArggonStores backup
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Environment=STACK_DIR=@STACK_DIR@
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+WorkingDirectory=/var/lib
+ExecStart=/usr/bin/env bash @STACK_DIR@/current/stack.sh backup
+TimeoutStartSec=1800
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true

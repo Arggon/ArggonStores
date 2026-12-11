@@ -26,13 +26,16 @@ public class CustomerAddressBookUnitTests
             Mock.Of<IOrderRepository>(),
             Mock.Of<IStoreRepository>(),
             Mock.Of<ICartRepository>(),
+            Mock.Of<IWithdrawalRequestRepository>(),
             Mock.Of<IPasswordHasher>(),
             Mock.Of<ITokenGenerator>(),
             Mock.Of<IRefreshTokenService>(),
             _unitOfWork.Object,
             Mock.Of<ArggonStores.Application.Payments.IPaymentService>(),
             CreateNoOpTenantContext(),
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<CustomerAccountService>.Instance);
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<CustomerAccountService>.Instance,
+            TestDataTransferConsent.Disabled,
+            new RecordingDataTransferConsentRepository());
     }
 
     private static ITenantContext CreateNoOpTenantContext()

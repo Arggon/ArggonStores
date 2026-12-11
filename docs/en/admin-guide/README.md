@@ -75,7 +75,6 @@ TODO: how the platform reviews events with no store.
 
 Not repeated here. Follow the runbooks:
 
-- [Migrations before a prod deploy](../../runbooks/migrate-before-deploy.md)
 - [Catalog ownership migration](../../runbooks/catalog-ownership-migration.md)
 - [Payment id backfill](../../runbooks/backfill-payment-ids.md)
 - [Support playbook](../support/playbook.md)

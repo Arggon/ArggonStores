@@ -71,6 +71,10 @@ public record CreateStoreDto
     public string Address { get; set; } = string.Empty;
     public string? Phone { get; set; }
     public string? Email { get; set; }
+    [MaxLength(20)]
+    public string Cuit { get; set; } = string.Empty;
+    [MaxLength(200)]
+    public string? LegalName { get; set; }
     public string? Hours { get; set; }
     public string? LogoUrl { get; set; }
     public string? FooterMessage { get; set; }
@@ -91,6 +95,8 @@ public record CreateStoreDto
     public bool AcceptDpa { get; set; }
 
     public string? Locale { get; set; }
+
+    public string? DataTransferConsentVersion { get; set; }
 }
 
 public record UpdateStoreDto
@@ -165,10 +171,10 @@ public static class MerchantAgreementErrorCodes
     public const string DetailEnKey = "detailEn";
 
     public const string SelfSignupClosedDetailEn =
-        "Store signup is closed for now: the Merchant Agreement and its Annex A (DPA) are still drafts and not in force.";
+        "Store signup from the site is closed for now.";
 
     public const string AcceptanceClosedDetailEn =
-        "Acceptance of the Merchant Agreement and its Annex A (DPA) is closed: they are drafts and not in force.";
+        "Acceptance of the Merchant Agreement and its Annex A (DPA) is closed for now.";
 }
 
 public record MerchantAgreementAcceptanceStatusDto

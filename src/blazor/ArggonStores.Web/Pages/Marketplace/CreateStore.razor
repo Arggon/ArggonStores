@@ -4,6 +4,7 @@
 @inject IStoreCrudService StoreService
 @inject IMarketplaceClientService MarketplaceService
 @inject ISubscriptionBillingClient Billing
+@inject IInternationalTransferConsent DataTransferConsent
 @inject NavigationManager Navigation
 
 <PageTitle>@(_signupClosed ? ClosedHeading : "Crear tienda") - ArggonStores</PageTitle>
@@ -24,11 +25,15 @@
                 <div class="w-10 h-10 rounded-xl bg-primary/6 flex items-center justify-center shrink-0">
                     <span class="material-symbols-outlined text-primary text-xl" aria-hidden="true">info</span>
                 </div>
-                <p class="text-sm text-on-surface break-words min-w-0">El Acuerdo con el Comercio y su Anexo A (DPA) son borradores y no están vigentes. No podés crear una tienda desde acá.</p>
+                <p class="text-sm text-on-surface break-words min-w-0">El alta desde este formulario no está habilitada por ahora.</p>
             </div>
             <p class="text-sm text-on-surface-variant break-words">
-                Podés leer los borradores: <a class="underline" href="/acuerdo" target="_blank" rel="noopener">Acuerdo con el Comercio<span class="sr-only"> (se abre en otra pestaña)</span></a>
+                Podés leer los textos publicados: <a class="underline" href="/acuerdo" target="_blank" rel="noopener">Acuerdo con el Comercio<span class="sr-only"> (se abre en otra pestaña)</span></a>
                 y <a class="underline" href="/dpa" target="_blank" rel="noopener">Anexo A (DPA)<span class="sr-only"> (se abre en otra pestaña)</span></a>.
+            </p>
+            <p class="text-sm text-on-surface-variant break-words">
+                Si querés usar ArggonStores en tu propio servidor, mirá <a class="underline" href="/marketplace/planes">Open Source y licencias</a>.
+                Para consultas, escribinos desde <a class="underline" href="/contact">Contacto</a>.
             </p>
             <a href="/@AppRoutes.Marketplace" class="inline-flex items-center text-sm font-semibold text-primary underline min-h-[44px]">Volver al marketplace</a>
         </div>
@@ -73,9 +78,10 @@
                             <p class="text-xs text-on-surface-variant pl-1 break-words">Tu tienda estará en /marketplace/stores/@(request.Subdomain)</p>
                         </div>
                         <Input Label="Dirección" @bind-Value="request.Address" />
+                        <Input Label="CUIT" @bind-Value="request.Cuit" id="signup-cuit" inputmode="numeric" />
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
                             <Input Label="Teléfono" Type="tel" @bind-Value="request.Phone" />
-                            <Input Label="Email" Type="email" @bind-Value="request.Email" />
+                            <Input Label="Email de contacto" Type="email" @bind-Value="request.Email" />
                         </div>
                     </div>
                 </div>
@@ -205,6 +211,7 @@
                         </span>
                     </label>
                 }
+                <DataTransferConsentCheckbox @bind-Accepted="_acceptDataTransfer" />
                 @if (_subscriptionsEnabled)
                 {
                     <label class="flex items-start gap-3 text-sm text-on-surface min-w-0">
@@ -251,6 +258,7 @@
     private int _step = 1;
     private bool _acceptTerms;
     private bool _acceptDpa;
+    private bool _acceptDataTransfer;
     private bool _consentTrial;
     private bool _subscriptionsEnabled;
     private bool _selfServiceCancelEnabled;
@@ -302,10 +310,13 @@
     private SubscriptionPlanDto? _b0 =>
         _plans.FirstOrDefault(p => string.Equals(p.Code, "B0", StringComparison.OrdinalIgnoreCase));
 
+    private bool CanRequestDataTransferConsent => DataTransferConsent.Current.Enabled;
+
     private bool CanSubmit =>
         _agreementVersions is not null
         && _acceptTerms
         && _acceptDpa
+        && (!CanRequestDataTransferConsent || _acceptDataTransfer)
         && (!_subscriptionsEnabled || _consentTrial);
 
     private void GoToStep2()
@@ -319,6 +330,20 @@
             error = "Completá los datos de la tienda y de la cuenta para continuar.";
             return;
         }
+
+        var missingSellerData = new List<string>();
+        if (string.IsNullOrWhiteSpace(request.Address))
+            missingSellerData.Add("domicilio");
+        if (string.IsNullOrWhiteSpace(request.Email))
+            missingSellerData.Add("correo de contacto");
+        if (string.IsNullOrWhiteSpace(request.Cuit))
+            missingSellerData.Add("CUIT");
+        if (missingSellerData.Count > 0)
+        {
+            error = $"La Res. SC 270/2020 exige mostrar los datos del vendedor antes de la compra. Completá: {string.Join(", ", missingSellerData)}.";
+            return;
+        }
+
         _step = 2;
         _ = LoadCatalogAsync();
     }
@@ -338,6 +363,7 @@
         _step = 3;
         _acceptTerms = false;
         _acceptDpa = false;
+        _acceptDataTransfer = false;
         _consentTrial = false;
         _ = LoadAgreementVersionsAsync();
     }
@@ -370,7 +396,9 @@
         {
             error = _agreementVersions is null
                 ? "Esperá a que carguen las versiones del Acuerdo y del DPA, o reintentá."
-                : "Marcá la aceptación de Términos y DPA para continuar.";
+                : CanRequestDataTransferConsent
+                    ? "Marcá la aceptación de Términos y DPA y el consentimiento de transferencia de datos para continuar."
+                    : "Marcá la aceptación de Términos y DPA para continuar.";
             return;
         }
 
@@ -382,6 +410,9 @@
             request.AcceptTerms = _acceptTerms;
             request.AcceptDpa = _acceptDpa;
             request.Locale = string.IsNullOrWhiteSpace(_agreementVersions?.Locale) ? "es-AR" : _agreementVersions.Locale;
+            request.DataTransferConsentVersion = CanRequestDataTransferConsent
+                ? DataTransferConsent.Current.TextVersion
+                : null;
             var response = await StoreService.RegisterStoreAsync(request);
             Navigation.NavigateTo(AppRoutes.MarketplaceStore(request.Subdomain));
         }

@@ -7,6 +7,7 @@ using ArggonStores.Domain.Tenancy;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Application.Privacy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -33,6 +34,8 @@ public class OrderService : IOrderService
     private readonly IDbExceptionInspector _dbExceptionInspector;
     private readonly ITaxPolicy? _taxPolicy;
     private readonly ITenantContext _tenantContext;
+    private readonly IInternationalTransferConsentService _dataTransferConsent;
+    private readonly IDataTransferConsentRepository _dataTransferConsents;
     private readonly ILogger<OrderService> _logger;
 
     private sealed record ProductAvailability(Guid ProductId, decimal AvailableStock);
@@ -49,12 +52,16 @@ public class OrderService : IOrderService
         IOrderChangedPublisher orderChangedPublisher,
         IDbExceptionInspector dbExceptionInspector,
         ITenantContext tenantContext,
+        IInternationalTransferConsentService dataTransferConsent,
+        IDataTransferConsentRepository dataTransferConsents,
         ITaxPolicy? taxPolicy = null,
         ILogger<OrderService>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(tenantContext);
         _logger = logger ?? NullLogger<OrderService>.Instance;
         _tenantContext = tenantContext;
+        _dataTransferConsent = dataTransferConsent;
+        _dataTransferConsents = dataTransferConsents;
         _orderRepository = orderRepository;
         _saleRepository = saleRepository;
         _storeInventoryRepository = storeInventoryRepository;
@@ -68,7 +75,13 @@ public class OrderService : IOrderService
         _taxPolicy = taxPolicy;
     }
 
-    public async Task<EcommerceOrderDto> CreateOrderAsync(CreateOrderRequest request, Guid storeId, Guid? customerId = null, CancellationToken cancellationToken = default)
+    public async Task<EcommerceOrderDto> CreateOrderAsync(
+        CreateOrderRequest request,
+        Guid storeId,
+        Guid? customerId = null,
+        string? ipAddress = null,
+        string? userAgent = null,
+        CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(request.CustomerName))
         {
@@ -80,11 +93,16 @@ public class OrderService : IOrderService
             throw new DomainValidationException("Customer email is required.");
         }
 
+        if (_dataTransferConsent.Reject(request.DataTransferConsentVersion) is { } consentRejection)
+        {
+            throw new DataTransferConsentRequiredException(consentRejection.Code, consentRejection.Message);
+        }
+
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                return await CreateOrderFromCartAsync(request, storeId, customerId, cancellationToken);
+                return await CreateOrderFromCartAsync(request, storeId, customerId, ipAddress, userAgent, cancellationToken);
             }
             catch (DbUpdateConcurrencyException) when (attempt < MaxCartSaveAttempts)
             {
@@ -99,7 +117,13 @@ public class OrderService : IOrderService
         }
     }
 
-    private async Task<EcommerceOrderDto> CreateOrderFromCartAsync(CreateOrderRequest request, Guid storeId, Guid? customerId, CancellationToken cancellationToken)
+    private async Task<EcommerceOrderDto> CreateOrderFromCartAsync(
+        CreateOrderRequest request,
+        Guid storeId,
+        Guid? customerId,
+        string? ipAddress,
+        string? userAgent,
+        CancellationToken cancellationToken)
     {
         var cart = await _cartRepository.GetWithItemsAsync(request.CartId, cancellationToken);
 
@@ -223,6 +247,10 @@ public class OrderService : IOrderService
             }
 
             await _orderRepository.AddAsync(order, ct);
+
+            if (_dataTransferConsent.ForOrder(order.Id, order.StoreId, customerId, ipAddress, userAgent) is { } dataTransferConsent)
+                _dataTransferConsents.Add(dataTransferConsent);
+
             _cartRepository.Remove(cart);
             await _unitOfWork.SaveChangesAsync(ct);
 

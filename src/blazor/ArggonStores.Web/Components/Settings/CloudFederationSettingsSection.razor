@@ -62,6 +62,15 @@
                         <p class="text-sm text-error" role="alert">@_status.LastError</p>
                     }
 
+                    @if (_status.MissingSellerData is { Count: > 0 } missingSellerData)
+                    {
+                        <div data-testid="federation-seller-data-warning" role="status"
+                             class="rounded-xl bg-warning-container px-4 py-3 text-sm text-on-warning-container">
+                            <p class="font-semibold">A tu tienda le faltan datos obligatorios del vendedor (Res. SC 270/2020):</p>
+                            <p class="mt-1 break-words">@string.Join(", ", missingSellerData). La nube oficial exige estos datos para que el marketplace pueda mostrar quién vende; completalos en Detalles de la tienda.</p>
+                        </div>
+                    }
+
                     <div>
                         <Button Variant="gradient" Size="md" Loading="_syncing" OnClick="SyncNowAsync">
                             Registrar / Sincronizar ahora

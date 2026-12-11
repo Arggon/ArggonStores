@@ -1,7 +1,6 @@
 * text=auto eol=crlf whitespace=cr-at-eol,blank-at-eol,blank-at-eof,space-before-tab
 *.sh text eol=lf
 .githooks/* text eol=lf
-scripts/ci-agent/box/* text eol=lf
 .gitattributes text eol=lf
 src/blazor/ArggonStores.Web/wwwroot/css/app.css linguist-generated=true
 src/blazor/ArggonStores.Web/IconFont/all-icon-names.txt linguist-generated=true
@@ -31,12 +30,8 @@ ArggonManager/docs/tracking.md text eol=lf
 templates/** text eol=lf
 scripts/db/*.sql text eol=lf
 scripts/db/*.sha256 text eol=lf
-scripts/db/dayc/*.sql text eol=lf
-scripts/db/dayc/*.sha256 text eol=lf
-scripts/db/dayc/*.exact text eol=lf
-scripts/db/dayc/*.shapes text eol=lf
-scripts/db/dayc/archive/* text eol=lf
-scripts/tests/fixtures/dayb-post/* text eol=lf
 
 src/api/ArggonStores.Infrastructure/Legal/Published/** text eol=lf
 docs/*/legal/** text eol=lf
+THIRD-PARTY-NOTICES.md text eol=lf
+NOTICE text eol=lf

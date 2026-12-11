@@ -1,0 +1,26 @@
+ArggonStores — Copyright © 2026 Gonzalo Matias Argañaraz. All rights reserved.
+
+ArggonStores is dual-licensed: you may use, modify and distribute it either
+
+- under the GNU Affero General Public License v3.0, as published by the Free
+  Software Foundation — see LICENSE, or
+- under the ArggonStores Commercial License — see COMMERCIAL-LICENSE.md.
+
+Your choice between the two applies to ArggonStores as a whole and is subject
+to the terms of the license you choose.
+
+The trademarks, service marks, logos and brand assets of ArggonStores are not
+licensed under AGPL-3.0; their permitted and restricted uses are described in
+TRADEMARKS.md.
+
+Third-party packages and assets distributed with ArggonStores keep their own
+licenses and copyright notices; the full inventory, grouped by license, is in
+THIRD-PARTY-NOTICES.md. QuestPDF, which ArggonStores uses for PDF generation,
+is source-available software under its own license and is not covered by the
+foregoing; see THIRD-PARTY-NOTICES.md and https://www.questpdf.com/license/.
+
+The third-party notices bundled by the WebAssembly runtime of the web image are
+not reproduced in THIRD-PARTY-NOTICES.md: the web image carries an exact copy of
+the runtime pack's own THIRD-PARTY-NOTICES.TXT at
+/usr/share/arggonstores/THIRD-PARTY-NOTICES.runtime-pack.txt, and
+THIRD-PARTY-NOTICES.md lists the components that file covers.

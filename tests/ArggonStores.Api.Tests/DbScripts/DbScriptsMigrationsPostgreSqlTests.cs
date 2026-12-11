@@ -2,6 +2,7 @@ using ArggonStores.DbScripts;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace ArggonStores.Tests.DbScripts;
@@ -47,6 +48,24 @@ public sealed class DbScriptsMigrationsPostgreSqlTests : IClassFixture<PostgreSq
         var (verifyCode, _, verifyError) = await RunAsync(empty, "verify", "--expect-last-applied", "none");
         Assert.Equal(SchemaMigrations.ExpectationFailed, verifyCode);
         Assert.Contains("migration(s) are pending", verifyError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ApplyTimeouts_GivesPostgresTheLockTimeoutAsGiven_AndTheStatementTimeoutInSeconds()
+    {
+        var connectionString = await CreateEmptyDatabaseAsync();
+
+        using var host = DbScriptsHost.Build([], DbScriptsHostTests.UseConnection(connectionString));
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+        await SchemaMigrations.ApplyTimeoutsAsync(db, "3s", 7);
+
+        var statementTimeout = await db.Database.SqlQueryRaw<string>("SELECT current_setting('statement_timeout') AS \"Value\"").SingleAsync();
+        var lockTimeout = await db.Database.SqlQueryRaw<string>("SELECT current_setting('lock_timeout') AS \"Value\"").SingleAsync();
+        Assert.Equal("7s", statementTimeout);
+        Assert.Equal("3s", lockTimeout);
+        Assert.Equal(7, db.Database.GetCommandTimeout());
     }
 
     [Fact]

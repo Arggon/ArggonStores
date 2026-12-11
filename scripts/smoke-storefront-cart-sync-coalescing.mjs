@@ -70,6 +70,12 @@ async function launchChromium() {
 }
 
 
+async function acceptDataTransferConsent(page) {
+  const consent = page.getByTestId("data-transfer-consent");
+  await consent.waitFor({ state: "attached", timeout: 5_000 }).catch(() => {});
+  if (await consent.isVisible()) await consent.check();
+}
+
 const isCartUpsertPost = (req) =>
   req.method() === "POST" && req.url().includes("/api/storefront/carts");
 const isOrderPost = (req) =>
@@ -148,6 +154,7 @@ async function driveJourney() {
     await page.getByTestId("account-register-email").fill(`smoke-cart-sync-${Date.now()}@example.com`);
     await page.getByTestId("account-register-password").fill("Passw0rd1!");
     await page.getByTestId("account-register-password-confirm").fill("Passw0rd1!");
+    await acceptDataTransferConsent(page);
     await page.getByTestId("account-register-submit").click();
     await page.getByTestId("account-profile-page").waitFor({ state: "visible", timeout });
     result.registered = true;
@@ -178,6 +185,7 @@ async function driveJourney() {
     await page.getByTestId("checkout-customer-name").fill("Smoke Shopper");
     await page.getByTestId("checkout-customer-email").fill(`smoke-cart-sync-${Date.now()}@example.com`);
     await page.getByTestId("checkout-fulfillment").selectOption("Pickup");
+    await acceptDataTransferConsent(page);
 
     await page.getByTestId("checkout-confirm").click();
     await page.getByText("Pedido Creado").waitFor({ state: "visible", timeout });

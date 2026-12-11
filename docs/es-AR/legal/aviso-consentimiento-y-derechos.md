@@ -2,7 +2,7 @@
 
 > **Borrador — no vigente en producción.** Texto marco para titulares de datos (compradores, personal de tienda y, en lo que corresponda, El Comercio como persona). Sujeto a revisión de abogado matriculado. Complementa `/privacy` y el [inventario](inventario-bases-datos-personales.md).
 >
-> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 29/10/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 11/12/2026 (America/Buenos_Aires).
 >
 > Redacción en tercera persona / neutra.
 
@@ -14,7 +14,7 @@
 
 El responsable del tratamiento de las **bases propias** de la plataforma (cuentas de comprador del marketplace, cuentas de personal de tienda, datos de la tienda y de la suscripción SaaS) es el **titular del CUIT de ArggonStores**.
 
-- Razón social / nombre, CUIT y domicilio: *TODO (titular del CUIT, #739/#741) — se completarán antes de la publicación.*
+- Titular del CUIT: persona humana, responsable monotributista. CUIT: **20-37956533-7**. Nombre y apellido: **Gonzalo Matias Argañaraz**. Domicilio: **Manuel Mujica Lainez 1293, piso 1, La Calera (CP 5151), Córdoba**.
 - N.º de inscripción en el Registro Nacional de Bases de Datos (AAIP): *TODO (#741) — la inscripción es tarea administrativa del titular del CUIT vía TAD; no inventar número.*
 - Canal para ejercer derechos: `/contact` (se publicará una dirección de correo de privacidad cuando esté disponible).
 
@@ -50,7 +50,7 @@ La negativa a suministrar datos necesarios impide completar el registro, el pedi
 2. acepta los [Términos del Servicio](/terms) (relación contractual);
 3. **solo si** alguna finalidad requiera consentimiento específico (p. ej. marketing propio de la Plataforma o una transferencia internacional fundada únicamente en consentimiento), marca una casilla **separada**, no pre-tildada, con el texto de esa finalidad.
 
-Las finalidades necesarias para prestar el servicio y cumplir deberes legales se informan en `/privacy` y no se condicionan a un “consentimiento” genérico único. ArggonStores **no** solicita hoy consentimiento para marketing propio hacia clientes del Comercio (Anexo A). **No** se usa una sola casilla «Acepto Privacy y Terms» como único consentimiento del art. 5 para las transferencias a Brazil South (aplicación/contenedores) y Chile Central (base de datos, ADR-0013).
+Las finalidades necesarias para prestar el servicio y cumplir deberes legales se informan en `/privacy` y no se condicionan a un “consentimiento” genérico único. ArggonStores **no** solicita hoy consentimiento para marketing propio hacia clientes del Comercio (Anexo A). **No** se usa una sola casilla «Acepto Privacy y Terms» como único consentimiento del art. 5 para la transferencia al alojamiento en Campinas (Brasil; ADR-0019).
 
 3.3. El consentimiento para finalidades distintas (p. ej. marketing propio de la Plataforma hacia clientes del Comercio) **no** se solicita hoy; ArggonStores declara no usar esos datos para marketing propio ajeno al servicio (Anexo A).
 
@@ -62,9 +62,9 @@ El titular puede solicitar:
 
 | Derecho | Plazo legal de respuesta (frente al responsable) | Cómo ejercerlo en ArggonStores (bases propias) |
 |---|---|---|
-| **Acceso** (art. 14) | Dentro de **diez (10) días** corridos | Perfil de cuenta (edición hoy; **exportación: TODO #742**) o `/contact` |
+| **Acceso** (art. 14) | Dentro de **diez (10) días** corridos | Perfil de cuenta (edición y **exportación en JSON** desde «Mis datos»: cuenta, direcciones, pedidos con sus pagos, carritos guardados, solicitudes de arrepentimiento y sesiones) o `/contact` |
 | **Rectificación** (art. 16) | Dentro de **cinco (5) días hábiles** | Perfil / `/contact` |
-| **Eliminación / actualización** (art. 16) | Dentro de **cinco (5) días hábiles** | `/contact` (**borrado de cuenta: TODO #742**; límites por archivo fiscal) |
+| **Eliminación / actualización** (art. 16) | Dentro de **cinco (5) días hábiles** | «Eliminar mi cuenta» en el perfil o `/contact` (**borrado de cuenta** con anonimización de la cuenta, los pedidos, los carritos y las solicitudes de arrepentimiento, y cierre de todas las sesiones; no disponible con pedidos en curso; límites por archivo fiscal: los registros de compra se conservan anonimizados) |
 
 Para datos de clientes del **Comercio** tratados bajo el Anexo A, el titular debe dirigirse en primer lugar al **Comercio** (responsable). ArggonStores asistirá al Comercio en la medida de las funciones del producto (Anexo A §A.9).
 
@@ -76,11 +76,12 @@ La exportación de datos del Comercio prometida en Terms sigue **sin endpoint/UI
 
 - **Tiendas** involucradas en un pedido (datos necesarios para cumplirlo).
 - **Mercado Pago** (pagos y preapproval de suscripción); sin PAN/CVV en infraestructura de ArggonStores.
-- **Microsoft Azure**, regiones de producción **Brazil South** (aplicación/contenedores) y **Chile Central** (base de datos PostgreSQL, ADR-0013). Ni Brasil ni Chile tienen nivel adecuado declarado por la AAIP. La transferencia internacional (art. 12) se cubre con cláusulas contractuales tipo Disp. **60-E/2016** Anexo II y/o Res. AAIP **198/2023**, junto al DPA de Microsoft, una vez ejecutadas por el abogado (**TODO abogado / bloquea prod:** ejecutar y, si el contrato difiere del modelo, presentar a la AAIP en 30 días corridos).
-  - **Clientes finales del Comercio** (POS / storefront): El Comercio (responsable) → ArggonStores (encargado, Anexo A) → Azure Brazil South (aplicación/contenedores) / Chile Central (base de datos) (subencargado); el Comercio autoriza esa ruta vía el DPA.
-  - **Bases propias de la Plataforma** (compradores marketplace, personal de tienda, facturación SaaS): el titular del CUIT (responsable) transfiere a Azure bajo las cláusulas / DPA de Microsoft de la Plataforma; el Anexo A del Comercio **no** cubre por sí solo esa ruta.
+- **Hostinger** (Hostinger International Ltd., Chipre), centro de datos en **Campinas (Brasil)**: alojamiento del borde, la web, la API y la base de datos PostgreSQL (ADR-0019). Brasil no tiene nivel adecuado declarado por la AAIP. La transferencia internacional (art. 12) se prevé cubrir con cláusulas contractuales tipo Disp. **60-E/2016** Anexo II y/o Res. AAIP **198/2023** o **188/2026**, junto al acuerdo de tratamiento de datos de Hostinger. Esas cláusulas deben ser revisadas por el abogado y adoptadas por ArggonStores con el proveedor (**TODO abogado / bloquea prod:** adoptarlas y, si el contrato difiere del modelo, presentar a la AAIP en 30 días corridos).
+  - **Clientes finales del Comercio** (POS / storefront): El Comercio (responsable) → ArggonStores (encargado, Anexo A) → Hostinger, Campinas (subencargado); el Comercio autoriza esa ruta vía el DPA.
+  - **Bases propias de la Plataforma** (compradores marketplace, personal de tienda, facturación SaaS): el titular del CUIT (responsable) transfiere a Hostinger bajo las cláusulas de transferencia y el acuerdo de tratamiento de datos de la Plataforma; el Anexo A del Comercio **no** cubre por sí solo esa ruta.
+- **Microsoft Entra ID**: inicio de sesión de los administradores de la plataforma. Trata los datos de esas cuentas (nombre, correo y grupo); no trata datos del encargo del Comercio ni aloja la Plataforma.
 
-Detalle técnico: [inventario](inventario-bases-datos-personales.md). Backup geo-redundante: **no habilitado** (#940).
+Detalle técnico: [inventario](inventario-bases-datos-personales.md). No hay respaldo automático fuera del servidor: los respaldos cifrados se conservan 30 días en el servidor y ArggonStores guarda además una copia cifrada en Argentina.
 
 ---
 
@@ -97,10 +98,10 @@ Más información: https://www.argentina.gob.ar/aaip/datospersonales
 
 - Datos operativos del Comercio tras suspensión por fin de prueba sin medio de pago: **90 días**, con aviso ≥7 días antes del borrado operativo (política en Terms/Privacy; **TODO eng:** job #1003).
 - Archivo fiscal de Facturas C / NC de la **Plataforma**: **diez (10) años**.
-- Datos de comprador marketplace: mientras la cuenta esté activa y los plazos de pedido, reclamo y ley; borrado de cuenta **TODO #742**.
+- Datos de comprador marketplace: mientras la cuenta esté activa y los plazos de pedido, reclamo y ley; borrado de cuenta desde el perfil (anonimiza la cuenta, los pedidos, los carritos y las solicitudes de arrepentimiento; los registros de compra se conservan anonimizados).
 
 ---
 
 ## 8. Vigencia
 
-Este aviso es borrador hasta la revisión de abogado, la inscripción AAIP (#741), la definición del titular del CUIT (#739) y la implementación de los TODOs de producto citados. Español es la versión autoritativa frente a la traducción EN.
+Este aviso es borrador hasta la revisión de abogado, la inscripción AAIP (#741) y la implementación de los TODOs de producto citados. Español es la versión autoritativa frente a la traducción EN.

@@ -152,6 +152,9 @@ if (!builder.Environment.IsEnvironment("Testing"))
     builder.Services.AddHostedService<PaymentIndexesStartupCheck>();
 }
 
+builder.Services.AddSingleton(ProcessStartTime.OfCurrentProcess());
+builder.Services.AddSingleton<ReconcileHealthEndpoint>();
+
 builder.Services.AddHealthChecks()
     .AddCheck<PostgreSqlHealthCheck>("PostgreSQL", timeout: TimeSpan.FromSeconds(4))
     .AddCheck<MercadoPagoHealthCheck>("mercado_pago", timeout: TimeSpan.FromSeconds(4))
@@ -209,6 +212,8 @@ builder.Services.Configure<ArggonStores.Application.Orders.ReconcileOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Orders.ReconcileOptions.SectionName));
 builder.Services.Configure<ArggonStores.Application.Retention.RetentionOptions>(
     builder.Configuration.GetSection(ArggonStores.Application.Retention.RetentionOptions.SectionName));
+builder.Services.AddInternationalTransferOptions(builder.Configuration);
+builder.Services.AddScoped<ArggonStores.Application.Privacy.IInternationalTransferConsentService, ArggonStores.Application.Privacy.InternationalTransferConsentService>();
 builder.Services.AddSingleton<ArggonStores.Application.Billing.IStoreAccessEvaluator, ArggonStores.Application.Billing.StoreAccessEvaluator>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.IStoreSubscriptionAccessCache, ArggonStores.Application.Billing.StoreSubscriptionAccessCache>();
 builder.Services.AddScoped<ArggonStores.Application.Billing.ISubscriptionPlanCatalog, ArggonStores.Application.Billing.SubscriptionPlanCatalog>();
@@ -341,7 +346,7 @@ builder.Services.AddInfrastructure(
 
 if (!builder.Environment.IsEnvironment("Testing"))
 {
-    builder.EnrichAzureNpgsqlDbContext<PosDbContext>();
+    builder.EnrichNpgsqlDbContext<PosDbContext>();
 }
 
 var jwtSecret = builder.Configuration["Jwt:Secret"];
@@ -665,15 +670,6 @@ builder.Services.AddHsts(options =>
 });
 
 
-if (builder.Environment.IsEnvironment("Testing")
-    && (Environment.GetEnvironmentVariable("CONTAINER_APP_NAME") is { Length: > 0 }
-        || Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME") is { Length: > 0 }
-        || Environment.GetEnvironmentVariable("CONTAINER_APP_HOSTNAME") is { Length: > 0 }))
-{
-    throw new InvalidOperationException(
-        "ASPNETCORE_ENVIRONMENT=Testing is not allowed on Azure Container Apps / App Service. " +
-        "The Testing environment enables diagnostic endpoints and relaxed auth for integration tests only.");
-}
 
 var app = builder.Build();
 
@@ -681,15 +677,14 @@ if (ArcaReceptorRegistration.IsEnabledButUnconfigured(builder.Configuration))
 {
     app.Logger.LogWarning(
         "Billing:Receptor:Arca:Enabled=true but the CUIT/certificate are not configured; " +
-        "keeping ConfigSeedReceptorConditionSource (fail-closed). Wire the Key Vault references first.");
+        "keeping ConfigSeedReceptorConditionSource (fail-closed). Configure the CUIT and certificate settings first.");
 }
 
 if (EmailDeliveryConfigWarning.Find(builder.Configuration) is { } emailDeliveryGap)
 {
     app.Logger.LogWarning(
         "Billing email delivery is enabled ({EnabledFlags}) but the email configuration is incomplete: " +
-        "missing {MissingKeys}. Acuse/constancia email will not be delivered until these are set in the " +
-        "arggonstores-prod variable group and deployed (the Aspire AppHost is authoritative).",
+        "missing {MissingKeys}. Acuse/constancia email will not be delivered until these are configured.",
         string.Join(", ", emailDeliveryGap.EnabledFlags),
         string.Join(", ", emailDeliveryGap.MissingKeys));
 }
@@ -764,6 +759,10 @@ app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks
     Predicate = check => check.Name is "api" or "PostgreSQL" or "mercado_pago" or "payment_indexes" or "pos",
     ResponseWriter = WriteSanitizedResponse
 });
+
+app.MapMethods("/health/reconcile", ["GET", "HEAD"],
+        (ReconcileHealthEndpoint endpoint, HttpContext context) => endpoint.WriteAsync(context))
+    .AllowAnonymous();
 
 if (app.Environment.IsEnvironment("Testing"))
 {

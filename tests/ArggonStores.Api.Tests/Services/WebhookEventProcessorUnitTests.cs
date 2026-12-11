@@ -50,11 +50,13 @@ public class WebhookEventProcessorUnitTests
     private static WebhookEventProcessor NewProcessor(
         IMercadoPagoPaymentReader paymentReader,
         IOrderService orderService,
+        ISaleRepository saleRepository,
         IWebhookEventRepository webhookEventRepository,
         IStoreMercadoPagoResolver? resolver = null) =>
         new(
             paymentReader,
             orderService,
+            saleRepository,
             webhookEventRepository,
             CreateVerifier(resolver),
             NullLogger<WebhookEventProcessor>.Instance);
@@ -63,13 +65,22 @@ public class WebhookEventProcessorUnitTests
         out Mock<IMercadoPagoPaymentReader> paymentReader,
         out Mock<IOrderService> orderService,
         out Mock<IWebhookEventRepository> webhookEventRepository,
+        IStoreMercadoPagoResolver? resolver = null) =>
+        CreateProcessor(out paymentReader, out orderService, out _, out webhookEventRepository, resolver);
+
+    private static WebhookEventProcessor CreateProcessor(
+        out Mock<IMercadoPagoPaymentReader> paymentReader,
+        out Mock<IOrderService> orderService,
+        out Mock<ISaleRepository> saleRepository,
+        out Mock<IWebhookEventRepository> webhookEventRepository,
         IStoreMercadoPagoResolver? resolver = null)
     {
         paymentReader = new Mock<IMercadoPagoPaymentReader>();
         orderService = new Mock<IOrderService>();
+        saleRepository = new Mock<ISaleRepository>();
         webhookEventRepository = new Mock<IWebhookEventRepository>();
 
-        return NewProcessor(paymentReader.Object, orderService.Object, webhookEventRepository.Object, resolver);
+        return NewProcessor(paymentReader.Object, orderService.Object, saleRepository.Object, webhookEventRepository.Object, resolver);
     }
 
     private static WebhookEvent BuildClaimedWebhookEvent(string providerReference = PaymentReference)
@@ -91,12 +102,14 @@ public class WebhookEventProcessorUnitTests
         decimal? amount = OrderTotal,
         string? currency = Currency,
         string? collectorId = StoreCollectorId,
-        string? id = PaymentReference) => new()
+        string? id = PaymentReference,
+        decimal? refunded = null) => new()
         {
             Id = id,
             Status = status,
             ExternalReference = orderId?.ToString(),
             TransactionAmount = amount,
+            TransactionAmountRefunded = refunded,
             CurrencyId = currency,
             CollectorId = collectorId
         };
@@ -163,6 +176,7 @@ public class WebhookEventProcessorUnitTests
         var processor = new WebhookEventProcessor(
             paymentReader.Object,
             orderService.Object,
+            new Mock<ISaleRepository>().Object,
             webhookEventRepository.Object,
             CreateVerifier(),
             logger);
@@ -223,6 +237,7 @@ public class WebhookEventProcessorUnitTests
         var processor = new WebhookEventProcessor(
             paymentReader.Object,
             orderService.Object,
+            new Mock<ISaleRepository>().Object,
             webhookEventRepository.Object,
             CreateVerifier(),
             NullLogger<WebhookEventProcessor>.Instance);
@@ -418,6 +433,149 @@ public class WebhookEventProcessorUnitTests
         Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
         Assert.Contains("external reference", webhookEvent.LastError);
         orderService.Verify(s => s.UpdatePaymentStatusAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private static Sale BuildPointOfSaleSale(Guid externalId, Guid? storeId = null, decimal total = OrderTotal) =>
+        new(
+            Guid.NewGuid(),
+            externalId,
+            storeId ?? StoreId,
+            "0001-00000001",
+            Guid.NewGuid(),
+            "Cashier",
+            total,
+            0m,
+            total,
+            0m,
+            0m,
+            SaleStatus.Completed,
+            DateTime.UtcNow,
+            source: null,
+            paymentMethod: PaymentMethod.Card);
+
+    private static void GivenPaymentOfPointOfSaleSale(
+        Mock<IMercadoPagoPaymentReader> paymentReader,
+        Mock<IOrderService> orderService,
+        Mock<ISaleRepository> saleRepository,
+        Guid externalId,
+        Sale sale,
+        string status,
+        decimal? amount = OrderTotal,
+        decimal? refunded = null)
+    {
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment(status, externalId, amount: amount, refunded: refunded));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(externalId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((EcommerceOrder?)null);
+        saleRepository
+            .Setup(r => r.GetByExternalIdAsync(externalId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(sale);
+    }
+
+    [Fact]
+    public async Task Process_ApprovedPaymentOfPointOfSaleSale_MarksProcessedWithoutTouchingAnOrder()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var saleRepository, out var webhookEventRepository);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var externalId = Guid.NewGuid();
+        var sale = BuildPointOfSaleSale(externalId);
+        GivenPaymentOfPointOfSaleSale(paymentReader, orderService, saleRepository, externalId, sale, "approved");
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(WebhookEventStatus.Processed, webhookEvent.Status);
+        Assert.Contains("approved", webhookEvent.LastProviderState);
+        Assert.Equal(SaleStatus.Completed, sale.Status);
+        orderService.Verify(s => s.GetOrderEntityByIdAsync(externalId, It.IsAny<CancellationToken>()), Times.Once);
+        orderService.VerifyNoOtherCalls();
+        webhookEventRepository.Verify(r => r.SaveOutcomeAsync(webhookEvent, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("in_process")]
+    [InlineData("pending")]
+    public async Task Process_PaymentStillPendingOfPointOfSaleSale_IsProcessed(string status)
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var saleRepository, out _);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var externalId = Guid.NewGuid();
+        var sale = BuildPointOfSaleSale(externalId);
+        GivenPaymentOfPointOfSaleSale(paymentReader, orderService, saleRepository, externalId, sale, status);
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(WebhookEventStatus.Processed, webhookEvent.Status);
+        Assert.Equal(SaleStatus.Completed, sale.Status);
+        orderService.Verify(s => s.GetOrderEntityByIdAsync(externalId, It.IsAny<CancellationToken>()), Times.Once);
+        orderService.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData("refunded", null)]
+    [InlineData("charged_back", null)]
+    [InlineData("in_mediation", null)]
+    [InlineData("approved", 50)]
+    public async Task Process_ReversalOfPointOfSaleCardPayment_IsKeptForReview(string status, int? refunded)
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var saleRepository, out var webhookEventRepository);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var externalId = Guid.NewGuid();
+        var sale = BuildPointOfSaleSale(externalId);
+        GivenPaymentOfPointOfSaleSale(paymentReader, orderService, saleRepository, externalId, sale, status, refunded: refunded);
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.False(result.Succeeded);
+        Assert.False(result.IsRetryableFailure);
+        Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
+        Assert.StartsWith("Review required:", webhookEvent.LastError);
+        Assert.Equal(SaleStatus.Completed, sale.Status);
+        orderService.Verify(
+            s => s.ApplyPaymentReversalAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<PaymentReversal>(), It.IsAny<string?>(), It.IsAny<decimal?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        webhookEventRepository.Verify(r => r.SaveOutcomeAsync(webhookEvent, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Process_PaymentOfPointOfSaleSaleOfAnotherStore_IsRejected()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var saleRepository, out _);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var externalId = Guid.NewGuid();
+        var sale = BuildPointOfSaleSale(externalId, Guid.NewGuid());
+        GivenPaymentOfPointOfSaleSale(paymentReader, orderService, saleRepository, externalId, sale, "approved");
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
+        Assert.StartsWith("Rejected:", webhookEvent.LastError);
+        Assert.Contains("another store", webhookEvent.LastError);
+        orderService.Verify(s => s.GetOrderEntityByIdAsync(externalId, It.IsAny<CancellationToken>()), Times.Once);
+        orderService.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Process_PaymentThatDoesNotEqualPointOfSaleSaleTotal_IsRejected()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var saleRepository, out _);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var externalId = Guid.NewGuid();
+        var sale = BuildPointOfSaleSale(externalId);
+        GivenPaymentOfPointOfSaleSale(paymentReader, orderService, saleRepository, externalId, sale, "approved", amount: OrderTotal - 1m);
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
+        Assert.StartsWith("Rejected:", webhookEvent.LastError);
+        Assert.Contains("does not equal sale total", webhookEvent.LastError);
+        orderService.Verify(s => s.GetOrderEntityByIdAsync(externalId, It.IsAny<CancellationToken>()), Times.Once);
+        orderService.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -628,9 +786,9 @@ public class WebhookEventProcessorUnitTests
             stockVersionService.Object,
             new Mock<IOrderChangedPublisher>().Object,
             new Mock<IDbExceptionInspector>().Object,
-            new TenantContext(NullLogger<TenantContext>.Instance));
+            new TenantContext(NullLogger<TenantContext>.Instance), TestDataTransferConsent.Disabled, new RecordingDataTransferConsentRepository());
 
-        var processor = NewProcessor(paymentReader.Object, realOrderService, webhookEventRepository.Object);
+        var processor = NewProcessor(paymentReader.Object, realOrderService, saleRepository.Object, webhookEventRepository.Object);
 
         var orderId = Guid.NewGuid();
         var order = BuildPendingPaymentOrder(orderId);
@@ -1068,7 +1226,7 @@ public class WebhookEventProcessorUnitTests
             new Mock<IStockVersionService>().Object,
             new Mock<IOrderChangedPublisher>().Object,
             new Mock<IDbExceptionInspector>().Object,
-            new TenantContext(NullLogger<TenantContext>.Instance));
+            new TenantContext(NullLogger<TenantContext>.Instance), TestDataTransferConsent.Disabled, new RecordingDataTransferConsentRepository());
         return (service, orderRepository, unitOfWork, saleService);
     }
 

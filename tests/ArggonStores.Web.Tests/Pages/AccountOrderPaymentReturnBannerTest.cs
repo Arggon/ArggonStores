@@ -149,6 +149,43 @@ public class AccountOrderPaymentReturnBannerTest : BunitContext
         Assert.DoesNotContain("paymentStatus", Services.GetRequiredService<NavigationManager>().Uri, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("Paid")]
+    [InlineData("Fulfilled")]
+    public void WithdrawalEnabled_PaidOrFulfilledOrder_ShowsTheArrepentimientoEntry(string status)
+    {
+        SetupOrder(Order(status: status, paymentStatus: "Paid", paidAt: DateTimeOffset.Parse("2026-10-11T09:00:00Z")));
+
+        var cut = RenderDetail();
+
+        var link = cut.Find("[data-testid='order-detail-withdrawal-link']");
+        Assert.Contains(
+            $"/arrepentimiento?orderId={OrderId}&email=jane%40test.com",
+            link.GetAttribute("href"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WithdrawalEnabled_PendingOrder_HidesTheArrepentimientoEntry()
+    {
+        SetupOrder(Order());
+
+        var cut = RenderDetail();
+
+        Assert.Empty(cut.FindAll("[data-testid='order-detail-withdrawal-link']"));
+    }
+
+    [Fact]
+    public void WithdrawalDisabled_PaidOrder_HidesTheArrepentimientoEntry()
+    {
+        Services.AddSingleton<IFeatureFlags>(new TestFeatureFlags(withdrawalRequestsEnabled: false));
+        SetupOrder(Order(status: "Paid", paymentStatus: "Paid", paidAt: DateTimeOffset.Parse("2026-10-11T09:00:00Z")));
+
+        var cut = RenderDetail();
+
+        Assert.Empty(cut.FindAll("[data-testid='order-detail-withdrawal-link']"));
+    }
+
     private static CustomerOrderDetailDto Order(
         string status = "PendingPayment",
         string paymentStatus = "Pending",

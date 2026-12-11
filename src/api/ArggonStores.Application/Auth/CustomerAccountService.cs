@@ -4,6 +4,7 @@ using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Application.Payments;
+using ArggonStores.Application.Privacy;
 using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Auth;
 using ArggonStores.Shared.Payment;
@@ -31,6 +32,7 @@ public class CustomerAccountService : ICustomerAccountService
     private readonly ICustomerRepository _customerRepository;
     private readonly IOrderRepository _orderRepository;
     private readonly ICartRepository _cartRepository;
+    private readonly IWithdrawalRequestRepository _withdrawalRepository;
     private readonly IStoreRepository _storeRepository;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenGenerator _tokenGenerator;
@@ -38,6 +40,8 @@ public class CustomerAccountService : ICustomerAccountService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPaymentService _paymentService;
     private readonly ITenantContext _tenantContext;
+    private readonly IInternationalTransferConsentService _dataTransferConsent;
+    private readonly IDataTransferConsentRepository _dataTransferConsents;
     private readonly ILogger<CustomerAccountService> _logger;
 
     public CustomerAccountService(
@@ -45,18 +49,22 @@ public class CustomerAccountService : ICustomerAccountService
         IOrderRepository orderRepository,
         IStoreRepository storeRepository,
         ICartRepository cartRepository,
+        IWithdrawalRequestRepository withdrawalRepository,
         IPasswordHasher passwordHasher,
         ITokenGenerator tokenGenerator,
         IRefreshTokenService refreshTokenService,
         IUnitOfWork unitOfWork,
         IPaymentService paymentService,
         ITenantContext tenantContext,
-        ILogger<CustomerAccountService> logger)
+        ILogger<CustomerAccountService> logger,
+        IInternationalTransferConsentService dataTransferConsent,
+        IDataTransferConsentRepository dataTransferConsents)
     {
         _customerRepository = customerRepository;
         _orderRepository = orderRepository;
         _storeRepository = storeRepository;
         _cartRepository = cartRepository;
+        _withdrawalRepository = withdrawalRepository;
         _passwordHasher = passwordHasher;
         _tokenGenerator = tokenGenerator;
         _refreshTokenService = refreshTokenService;
@@ -64,12 +72,22 @@ public class CustomerAccountService : ICustomerAccountService
         _paymentService = paymentService;
         _tenantContext = tenantContext;
         _logger = logger;
+        _dataTransferConsent = dataTransferConsent;
+        _dataTransferConsents = dataTransferConsents;
     }
 
-    public async Task<ErrorOr<CustomerAuthResult>> RegisterAsync(CustomerRegisterRequest request, string? deviceFingerprint = null, CancellationToken cancellationToken = default)
+    public async Task<ErrorOr<CustomerAuthResult>> RegisterAsync(
+        CustomerRegisterRequest request,
+        string? deviceFingerprint = null,
+        string? ipAddress = null,
+        string? userAgent = null,
+        CancellationToken cancellationToken = default)
     {
         var email = NormalizeEmail(request.Email);
         var fullName = request.FullName?.Trim() ?? string.Empty;
+
+        if (_dataTransferConsent.Reject(request.DataTransferConsentVersion) is { } consentRejection)
+            return Error.Validation(consentRejection.Code, consentRejection.Message);
 
         if (email.Length == 0 || !EmailRegex.IsMatch(email))
             return Error.Validation("Customer.Email", "A valid email address is required.");
@@ -93,6 +111,8 @@ public class CustomerAccountService : ICustomerAccountService
 
         await _customerRepository.AddAsync(customer, cancellationToken);
 
+        if (_dataTransferConsent.ForCustomer(customer.Id, ipAddress, userAgent) is { } dataTransferConsent)
+            _dataTransferConsents.Add(dataTransferConsent);
 
         var response = await IssueSessionAsync(customer, deviceFingerprint, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -565,13 +585,24 @@ public class CustomerAccountService : ICustomerAccountService
             return Error.NotFound("Customer.NotFound", "Customer not found.");
 
         List<EcommerceOrder> orders;
+        List<EcommerceCart> carts;
+        List<OrderWithdrawalRequest> withdrawalRequests;
         using (_tenantContext.RunAsPlatform("customer-data-export"))
         {
             orders = await _orderRepository.GetByCustomerForExportAsync(customerId, cancellationToken);
+            carts = await _cartRepository.GetByCustomerForExportAsync(customerId, cancellationToken);
+            withdrawalRequests = await _withdrawalRepository.GetByCustomerForExportAsync(customerId, cancellationToken);
         }
 
+        var sessions = await _refreshTokenService.GetSessionsForCustomerAsync(customerId, cancellationToken);
+        var dataTransferConsents = await _dataTransferConsents.ListByCustomerAsync(customerId, cancellationToken);
+
+        var storeIds = orders.Select(o => o.StoreId)
+            .Concat(carts.Select(c => c.StoreId))
+            .Concat(withdrawalRequests.Select(w => w.StoreId))
+            .Distinct();
         var storesById = new Dictionary<Guid, Store>();
-        foreach (var storeId in orders.Select(o => o.StoreId).Distinct())
+        foreach (var storeId in storeIds)
         {
             var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
             if (store is not null)
@@ -630,10 +661,69 @@ public class CustomerAccountService : ICustomerAccountService
                     Quantity = i.Quantity,
                     UnitPrice = i.UnitPrice,
                     LineTotal = i.LineTotal
+                }).ToList(),
+                Payments = o.PaymentTransactions
+                    .OrderBy(t => t.CreatedAt)
+                    .Select(t => new CustomerDataExportPaymentDto
+                    {
+                        Provider = t.Provider,
+                        ProviderPaymentId = t.ProviderPaymentId,
+                        Status = t.Status.ToString(),
+                        Amount = t.Amount,
+                        RefundedAmount = t.RefundedAmount,
+                        CreatedAt = t.CreatedAt,
+                        CompletedAt = t.CompletedAt
+                    }).ToList()
+            }).ToList(),
+            Carts = carts.Select(c => new CustomerDataExportCartDto
+            {
+                StoreId = c.StoreId,
+                StoreName = storesById.TryGetValue(c.StoreId, out var cartStore) ? cartStore.Name : string.Empty,
+                CreatedAt = c.CreatedAt,
+                UpdatedAt = c.UpdatedAt,
+                Items = c.Items.Select(i => new CustomerDataExportCartItemDto
+                {
+                    ProductName = i.ProductName,
+                    Quantity = i.Quantity,
+                    UnitPrice = i.UnitPrice,
+                    LineTotal = i.LineTotal
                 }).ToList()
-            }).ToList()
+            }).ToList(),
+            WithdrawalRequests = withdrawalRequests.Select(w => new CustomerDataExportWithdrawalRequestDto
+            {
+                OrderId = w.OrderId,
+                StoreName = storesById.TryGetValue(w.StoreId, out var withdrawalStore) ? withdrawalStore.Name : string.Empty,
+                Status = w.Status.ToString(),
+                BuyerName = w.BuyerName,
+                BuyerEmail = w.BuyerEmail,
+                ClaimCode = w.ClaimCode,
+                Reason = w.Reason,
+                RejectionReason = w.RejectionReason,
+                RequestedAt = w.RequestedAt,
+                MerchantResponseDeadlineAt = w.MerchantResponseDeadlineAt,
+                ResolvedAt = w.ResolvedAt,
+                RefundedAmount = w.RefundedAmount
+            }).ToList(),
+            Sessions = sessions.Select(s => new CustomerDataExportSessionDto
+            {
+                DeviceFingerprint = s.DeviceFingerprint,
+                CreatedAt = s.CreatedAt,
+                ExpiresAt = s.ExpiresAt,
+                RevokedAt = s.RevokedAt
+            }).ToList(),
+            DataTransferConsents = dataTransferConsents.Select(ToExportDto).ToList()
         };
     }
+
+    private static CustomerDataExportConsentDto ToExportDto(DataTransferConsent consent) => new()
+    {
+        SubjectKind = consent.SubjectKind.ToString(),
+        OrderId = consent.OrderId,
+        ConsentedAt = consent.ConsentedAtUtc,
+        TextVersion = consent.TextVersion,
+        Provider = consent.Provider,
+        Country = consent.Country
+    };
 
     public async Task<ErrorOr<Success>> DeleteAccountAsync(Guid customerId, CustomerDeleteAccountRequest request, CancellationToken cancellationToken = default)
     {
@@ -650,9 +740,11 @@ public class CustomerAccountService : ICustomerAccountService
             return Error.Validation("Customer.Confirmation", "Escribí el email de la cuenta para confirmar la eliminación.");
 
         List<EcommerceOrder> orders;
+        List<OrderWithdrawalRequest> withdrawalRequests;
         using (_tenantContext.RunAsPlatform("customer-account-delete"))
         {
             orders = await _orderRepository.GetByCustomerForAnonymizationAsync(customerId, cancellationToken);
+            withdrawalRequests = await _withdrawalRepository.GetByCustomerForAnonymizationAsync(customerId, cancellationToken);
         }
 
         if (orders.Any(o => o.Status is EcommerceOrderStatus.PendingPayment or EcommerceOrderStatus.Paid))
@@ -668,7 +760,13 @@ public class CustomerAccountService : ICustomerAccountService
                 order.AnonymizeCustomerData();
             }
 
+            foreach (var withdrawal in withdrawalRequests)
+            {
+                withdrawal.AnonymizeBuyer(DateTime.UtcNow);
+            }
+
             await _customerRepository.RemoveAddressesAsync(customerId, ct);
+            await _dataTransferConsents.RemoveForCustomerAsync(customerId, ct);
 
             using (_tenantContext.RunAsPlatform("customer-account-delete"))
             {
@@ -679,7 +777,7 @@ public class CustomerAccountService : ICustomerAccountService
             return true;
         }, cancellationToken);
 
-        await _refreshTokenService.RevokeAllForCustomerAsync(customerId, cancellationToken);
+        await _refreshTokenService.ForgetCustomerSessionsAsync(customerId, cancellationToken);
 
         _logger.LogInformation("Customer account deleted and anonymized (CustomerId {CustomerId}).", customerId);
         return Result.Success;

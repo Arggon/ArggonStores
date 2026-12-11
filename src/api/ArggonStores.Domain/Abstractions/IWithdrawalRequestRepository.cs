@@ -13,4 +13,8 @@ public interface IWithdrawalRequestRepository : IRepository<OrderWithdrawalReque
     Task<bool> ClaimCodeExistsAsync(Guid storeId, string claimCode, CancellationToken cancellationToken = default);
 
     Task<List<OrderWithdrawalRequest>> ListForStoreAsync(Guid storeId, CancellationToken cancellationToken = default);
+
+    Task<List<OrderWithdrawalRequest>> GetByCustomerForExportAsync(Guid customerId, CancellationToken cancellationToken = default);
+
+    Task<List<OrderWithdrawalRequest>> GetByCustomerForAnonymizationAsync(Guid customerId, CancellationToken cancellationToken = default);
 }

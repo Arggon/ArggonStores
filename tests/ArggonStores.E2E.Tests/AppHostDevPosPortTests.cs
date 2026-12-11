@@ -185,39 +185,4 @@ public sealed class AppHostDevPosPortTests
 
 
 
-    [Theory]
-    [InlineData("not-a-port")]
-    [InlineData("0")]
-    [InlineData("65536")]
-    public async Task Publish_IgnoresTheDevPortKnob_EvenWhenInvalid(string bad)
-    {
-        var outputPath = Path.Combine(Path.GetTempPath(), "arggon-devport-publish-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            var appHost = await DistributedApplicationTestingBuilder.CreateAsync<Projects.AppHost>(
-            [
-                "--operation", "publish",
-                "--step", "publish",
-                "--output-path", outputPath,
-                "--clear-cache", "true",
-                .. AppHostPublishAutoMigrateTests.ProdDeployParameters,
-                $"Parameters:pos-http-port={bad}",
-            ]);
-            await using var app = await appHost.BuildAsync();
-            await app.RunAsync().WaitAsync(TimeSpan.FromMinutes(3));
-
-            var apiBicep = await File.ReadAllTextAsync(Path.Combine(outputPath, "api", "api.bicep"));
-
-            Assert.DoesNotContain("pos-http-port", apiBicep, StringComparison.Ordinal);
-
-            Assert.Contains("pos_origin_value", apiBicep, StringComparison.Ordinal);
-        }
-        finally
-        {
-            if (Directory.Exists(outputPath))
-            {
-                Directory.Delete(outputPath, recursive: true);
-            }
-        }
-    }
 }

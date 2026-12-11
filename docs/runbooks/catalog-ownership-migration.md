@@ -15,10 +15,10 @@ The migration runs in one transaction and holds `ACCESS EXCLUSIVE` on `Products`
 
 ### Running `dotnet ef` with the timeout
 
-`dotnet ef` needs the connection in `ConnectionStrings__DefaultConnection` (the same setting the API reads). Passing `--connection` alone is not enough (QA on #799). Placeholders only; take the password from Key Vault and never paste it into notes or chat:
+`dotnet ef` needs the connection in `ConnectionStrings__DefaultConnection` (the same setting the API reads). Passing `--connection` alone is not enough (QA on #799). Placeholders only; read the password from the host secrets file (`/opt/arggonstores/env/stack.env`) and never paste it into notes or chat:
 
 ```bash
-export ConnectionStrings__DefaultConnection='Host=<db-host>;Database=<db>;Username=<user>;Password=<from Key Vault>;SSL Mode=Require;Command Timeout=0;Options=-c lock_timeout=5s'
+export ConnectionStrings__DefaultConnection='Host=<db-host>;Database=<db>;Username=<user>;Password=<from host secrets>;SSL Mode=Require;Command Timeout=0;Options=-c lock_timeout=5s'
 dotnet ef database update \
   --project src/api/ArggonStores.Infrastructure \
   --startup-project src/api/ArggonStores.Api \
@@ -30,7 +30,7 @@ unset ConnectionStrings__DefaultConnection
 
 ### REQUIRED for the automated D2 deploy
 
-This migration ships in the D2 release. Before the D2 deploy, Gonzalo sets `MIGRATION_COMMAND_TIMEOUT=0` in variable group `arggonstores-prod`, verifies it, and deletes it right after D2 (back to 900). Follow the set / verify / delete / verify steps in [migrate-before-deploy.md#timeouts](migrate-before-deploy.md#timeouts). If the migration hangs, find it in `pg_stat_activity`, run `pg_cancel_backend(pid)`, and re-run (same section, "If a migration is stuck").
+This migration shipped in the D2 release; its timeout was handled by hand on the Azure deployment, whose runbook is retired. If a migration hangs on the stack, find it in `pg_stat_activity`, run `pg_cancel_backend(pid)`, and re-run after fixing the blocker (`docs/runbooks/deploy-stack.md` covers the stage that applies it).
 
 ## Ownership rules applied by the backfill
 

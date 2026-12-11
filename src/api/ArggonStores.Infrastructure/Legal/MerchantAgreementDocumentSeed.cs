@@ -225,6 +225,77 @@ internal static class MerchantAgreementDocumentSeed
         }
     }
 
+    private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] DpaDraft6 =
+    [
+        (new Guid("e5b89c87-daef-4b6f-bd0d-137c6581f4f0"), 2, "es-AR", "2026-12-05-draft-6", "bb382944ef2f3bb782415de3f3fdebae81a8bcbc04dd17da1aad0455203e402a", "es-AR_dpa_2026-12-05-draft-6.md"),
+        (new Guid("666ceae8-782d-42c9-a1f1-c92278907a16"), 2, "en", "2026-12-05-draft-6", "d9ebe33dfa4a3948e347318792b36b0a1700e881b40bf9924bbfd2d74584ab2f", "en_dpa_2026-12-05-draft-6.md"),
+    ];
+
+    private static readonly DateTime PublishedAtUtcDpaDraft6 = new(2026, 12, 5, 12, 0, 0, DateTimeKind.Utc);
+
+    public static void InsertDpaDraft6(MigrationBuilder migrationBuilder)
+    {
+        var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
+        foreach (var row in DpaDraft6)
+        {
+            var resourceName = asm.GetManifestResourceNames()
+                .Single(n => n.EndsWith(row.File, StringComparison.Ordinal));
+            using var stream = asm.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {row.File}");
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var actual = MerchantAgreementDocument.ComputeSha256Hex(bytes);
+            if (!string.Equals(actual, row.Sha256, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
+            }
+
+            var body = Encoding.UTF8.GetString(bytes);
+
+            migrationBuilder.InsertData(
+                table: "MerchantAgreementDocuments",
+                columns: ["Id", "DocumentType", "Version", "Locale", "Sha256", "BodyText", "PublishedAtUtc"],
+                values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtcDpaDraft6]);
+        }
+    }
+
+    private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] Dpa20261211 =
+    [
+        (new Guid("13247d0a-43ba-4bb2-84a3-29a2f829ee8b"), 2, "es-AR", "2026-12-11", "eb7fc6ae4d7c99dd193d490ba48bf19a76ad5a34be05034f6ae1ba636a4f5ba5", "es-AR_dpa_2026-12-11.md"),
+        (new Guid("ba477cd4-9481-4d59-b824-cb08edbaf91a"), 2, "en", "2026-12-11", "844aa60d4c0b866b99b1f44557fab0f439612612979872958ac15e4088c69eff", "en_dpa_2026-12-11.md"),
+    ];
+
+    private static readonly DateTime PublishedAtUtcDpa20261211 = new(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
+
+    public static void InsertDpa20261211(MigrationBuilder migrationBuilder)
+    {
+        var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
+        foreach (var row in Dpa20261211)
+        {
+            var resourceName = asm.GetManifestResourceNames()
+                .Single(n => n.EndsWith(row.File, StringComparison.Ordinal));
+            using var stream = asm.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {row.File}");
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var actual = MerchantAgreementDocument.ComputeSha256Hex(bytes);
+            if (!string.Equals(actual, row.Sha256, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
+            }
+
+            var body = Encoding.UTF8.GetString(bytes);
+
+            migrationBuilder.InsertData(
+                table: "MerchantAgreementDocuments",
+                columns: ["Id", "DocumentType", "Version", "Locale", "Sha256", "BodyText", "PublishedAtUtc"],
+                values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtcDpa20261211]);
+        }
+    }
     private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] TermsDraft4 =
     [
         (new Guid("8afa2c92-6a74-49e2-8476-2aa0585459dc"), 1, "es-AR", "2026-11-14-draft-4", "e0bb7a2bfc555e1fec19cedd877273a390e1877cbd8b84de78eb2b02cd05e36a", "es-AR_terms_2026-11-14-draft-4.md"),
@@ -294,6 +365,78 @@ internal static class MerchantAgreementDocumentSeed
                 table: "MerchantAgreementDocuments",
                 columns: ["Id", "DocumentType", "Version", "Locale", "Sha256", "BodyText", "PublishedAtUtc"],
                 values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtcDraft3]);
+        }
+    }
+
+    private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] TermsDraft5 =
+    [
+        (new Guid("d71080c4-27e7-4495-8f12-dda563e050bc"), 1, "es-AR", "2026-12-05-draft-5", "f1a2ed8d56c1577ade881a1753db9652fa92b704f46a4327dc6e3bd72ac4e23b", "es-AR_terms_2026-12-05-draft-5.md"),
+        (new Guid("f8db34ab-3a18-48a3-a4aa-d25dce7b58d0"), 1, "en", "2026-12-05-draft-5", "10eca168720bb782c7691039e6227368db50438ed898abd79b3fb65a1fb1f260", "en_terms_2026-12-05-draft-5.md"),
+    ];
+
+    private static readonly DateTime PublishedAtUtcTermsDraft5 = new(2026, 12, 5, 12, 0, 0, DateTimeKind.Utc);
+
+    public static void InsertTermsDraft5(MigrationBuilder migrationBuilder)
+    {
+        var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
+        foreach (var row in TermsDraft5)
+        {
+            var resourceName = asm.GetManifestResourceNames()
+                .Single(n => n.EndsWith(row.File, StringComparison.Ordinal));
+            using var stream = asm.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {row.File}");
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var actual = MerchantAgreementDocument.ComputeSha256Hex(bytes);
+            if (!string.Equals(actual, row.Sha256, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
+            }
+
+            var body = Encoding.UTF8.GetString(bytes);
+
+            migrationBuilder.InsertData(
+                table: "MerchantAgreementDocuments",
+                columns: ["Id", "DocumentType", "Version", "Locale", "Sha256", "BodyText", "PublishedAtUtc"],
+                values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtcTermsDraft5]);
+        }
+    }
+
+    private static readonly (Guid Id, short Type, string Locale, string Version, string Sha256, string File)[] Terms20261211 =
+    [
+        (new Guid("2516723a-5dd3-4b4f-a09d-2fbfcb584231"), 1, "es-AR", "2026-12-11", "09dc0c8c75b0b82e59ccc4719057551390644f90e5b5de89e38e6af759d12d9c", "es-AR_terms_2026-12-11.md"),
+        (new Guid("353fbb44-bb2d-407e-8c83-491492971687"), 1, "en", "2026-12-11", "999eec87c673729973cedfd5d6b289ca24e29b23c8daf55f3f9a6f0eb8103771", "en_terms_2026-12-11.md"),
+    ];
+
+    private static readonly DateTime PublishedAtUtcTerms20261211 = new(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
+
+    public static void InsertTerms20261211(MigrationBuilder migrationBuilder)
+    {
+        var asm = typeof(MerchantAgreementDocumentSeed).Assembly;
+        foreach (var row in Terms20261211)
+        {
+            var resourceName = asm.GetManifestResourceNames()
+                .Single(n => n.EndsWith(row.File, StringComparison.Ordinal));
+            using var stream = asm.GetManifestResourceStream(resourceName)
+                ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {row.File}");
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            var bytes = ms.ToArray();
+            var actual = MerchantAgreementDocument.ComputeSha256Hex(bytes);
+            if (!string.Equals(actual, row.Sha256, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"Embedded snapshot {row.File} SHA-256 is {actual}, expected {row.Sha256}.");
+            }
+
+            var body = Encoding.UTF8.GetString(bytes);
+
+            migrationBuilder.InsertData(
+                table: "MerchantAgreementDocuments",
+                columns: ["Id", "DocumentType", "Version", "Locale", "Sha256", "BodyText", "PublishedAtUtc"],
+                values: [row.Id, row.Type, row.Version, row.Locale, row.Sha256, body, PublishedAtUtcTerms20261211]);
         }
     }
 }

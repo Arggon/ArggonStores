@@ -55,7 +55,7 @@ expect "5000 paths, web file first (SIGPIPE)"     $R "web=true gate=false tests=
 expect "5000 paths, gate file first (SIGPIPE)"    $R "web=false gate=true tests=true" < <({ echo scripts/merge-pr.sh; code 4999; })
 expect "root README.md runs tests"                $R "web=false gate=false tests=true" < <(echo README.md)
 expect "non-.md file under docs/ runs tests"      $R "web=false gate=false tests=true" < <(echo docs/diagram.png)
-expect "pipeline file runs everything"            $R "web=true gate=true tests=true" < <(echo azure-pipelines.yml)
+expect "web and gate files run everything"        $R "web=true gate=true tests=true" < <(printf '%s\n' src/blazor/ArggonStores.Web/Pages/Home.razor .github/workflows/deploy.yml)
 expect "rename out of src/ (both sides) runs"     $R "web=false gate=false tests=true" < <(printf '%s\n' ArggonManager/moved.cs src/api/moved.cs)
 expect "scripts/ci change runs harness"           $R "web=false gate=true tests=true" < <(echo scripts/ci/classify-changes.sh)
 expect "local CI workflow runs harness"           $R "web=false gate=true tests=true" < <(echo .github/workflows/ci-local.yml)
@@ -72,7 +72,7 @@ expect "guard: empty PR source sha"               $R "web=false gate=false tests
 expect "guard: unexpanded ADO macro as sha"       $R "web=false gate=false tests=true" '$(System.PullRequest.SourceCommitId)' "$BASE $PRH" < <(board 3)
 expect "guard: no parents given"                  $R "web=false gate=false tests=true" "$PRH" "" < <(board 3)
 expect "guard: old 1-arg call fails closed"       $R "web=false gate=false tests=true" "" "" < <(board 3)
-expect "guard: web/gate unaffected"               $R "web=true gate=true tests=true" "$PRH" "$BASE" < <(echo azure-pipelines.yml)
+expect "guard: web/gate unaffected"               $R "web=true gate=true tests=true" "$PRH" "$BASE" < <(printf '%s\n' src/blazor/ArggonStores.Web/Pages/Home.razor .github/workflows/deploy.yml)
 
 
 expect_format "format: code change needs the gate"      $R true  < <(code 1)

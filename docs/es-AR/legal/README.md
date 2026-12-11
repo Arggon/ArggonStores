@@ -8,12 +8,12 @@ Documentos legales en español (tercera persona «El Comercio» / neutro, como `
 | Anexo A — Encargado de tratamiento (Ley 25.326 art. 25) | [anexo-encargado-tratamiento.md](anexo-encargado-tratamiento.md) | #744 |
 | Inventario de bases / tablas con datos personales | [inventario-bases-datos-personales.md](inventario-bases-datos-personales.md) | #741 |
 | Aviso de consentimiento y derechos (arts. 14–16) | [aviso-consentimiento-y-derechos.md](aviso-consentimiento-y-derechos.md) | #741 |
-| Transfer instrument assessment (MCA + DPA Argentina SCCs) | [2026-11-12-mca-dpa-argentina-transfer-instrument.md](../../legal/transfers/2026-11-12-mca-dpa-argentina-transfer-instrument.md) | ADR-0013 |
-| Investigación legal (provisoria, no es asesoramiento) | [2026-11-12-base-legal-transferencia-chile-central.md](../../legal/research/2026-11-12-base-legal-transferencia-chile-central.md) | ADR-0013 |
+| Transfer instrument assessment (MCA + DPA Argentina SCCs) | [2026-11-12-mca-dpa-argentina-transfer-instrument.md](../../legal/transfers/2026-11-12-mca-dpa-argentina-transfer-instrument.md) | Histórico (ADR-0013, retirado; hoy rige ADR-0019) |
+| Investigación legal (provisoria, no es asesoramiento) | [2026-11-12-base-legal-transferencia-chile-central.md](../../legal/research/2026-11-12-base-legal-transferencia-chile-central.md) | Histórico (ADR-0013, retirado; hoy rige ADR-0019) |
 
 > Borradores sujetos a revisión de abogado. No vigentes en producción.
 > Traducción: `docs/en/legal/`.
-> Página pública relacionada: `/privacy` (AAIP + transferencia Azure).
+> Página pública relacionada: `/privacy` (AAIP + transferencia al alojamiento en Brasil).
 
 ## Retención de aceptaciones (#1004 / #1009)
 

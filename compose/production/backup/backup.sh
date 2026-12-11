@@ -5,7 +5,7 @@ identity=/run/secrets/backup-age-identity
 work=/backups/.work
 
 usage() {
-    echo "usage: arggonstores-backup dump | sync | prune | verify | restore-file <db-*.age | file.dump>" >&2
+    echo "usage: arggonstores-backup dump | sync | prune | verify | restore-file <db-*.age | file.dump> [file.list]" >&2
     exit 2
 }
 
@@ -44,7 +44,10 @@ dump() {
     age --recipient "$BACKUP_AGE_RECIPIENT" --output "/backups/db-$stamp.age" "$work/db.dump"
     rm -f "$work/db.dump"
     if [ -d /keys ] && [ -n "$(ls -A /keys 2>/dev/null)" ]; then
-        tar -C /keys -cf - . | age --recipient "$BACKUP_AGE_RECIPIENT" --output "/backups/keys-$stamp.age"
+        {
+            tar -C /keys -cf - .
+            if [ -f /certs/certificate.pfx ]; then tar -C /certs -cf - certificate.pfx; fi
+        } | age --recipient "$BACKUP_AGE_RECIPIENT" --output "/backups/keys-$stamp.age"
     fi
     echo "backup: wrote /backups/db-$stamp.age ($(du -h "/backups/db-$stamp.age" | cut -f1))"
 }
@@ -87,10 +90,15 @@ verify() {
 }
 
 restore_file() {
-    local file
+    local file list
     file="${1:?pass the dump to restore}"
+    list="${2:-}"
     if [ ! -f "$file" ]; then
         echo "backup restore-file: $file does not exist" >&2
+        return 1
+    fi
+    if [ -n "$list" ] && [ ! -f "$list" ]; then
+        echo "backup restore-file: $list does not exist" >&2
         return 1
     fi
     prepare
@@ -101,7 +109,8 @@ restore_file() {
     local options=()
     [ "${RESTORE_NO_PRIVILEGES:-0}" = "1" ] && options+=(--no-privileges)
     [ "${RESTORE_CLEAN:-0}" = "1" ] && options+=(--clean --if-exists)
-    pg_restore --dbname "${PGDATABASE:?}" --no-owner --role "${RESTORE_OWNER_ROLE:?}" "${options[@]}" --exit-on-error "$work/restore.dump"
+    [ -n "$list" ] && options+=(--use-list="$list")
+    pg_restore --dbname "${PGDATABASE:?}" --no-owner --role "${RESTORE_OWNER_ROLE:?}" --single-transaction "${options[@]}" --exit-on-error "$work/restore.dump"
     echo "restore-file: OK $file restored into ${PGDATABASE} owned by ${RESTORE_OWNER_ROLE}"
 }
 
@@ -110,6 +119,6 @@ case "${1:-}" in
     sync) sync ;;
     prune) prune ;;
     verify) verify ;;
-    restore-file) restore_file "${2:-}" ;;
+    restore-file) restore_file "${2:-}" "${3:-}" ;;
     *) usage ;;
 esac

@@ -45,6 +45,24 @@ public class RefreshTokenRepository : Repository<RefreshToken>, IRefreshTokenRep
         await RevokeAllActiveAsync(rt => rt.CustomerId == customerId, ct);
     }
 
+    public async Task<List<RefreshToken>> GetByCustomerAsync(Guid customerId, CancellationToken ct = default)
+    {
+        return await _context.Set<RefreshToken>()
+            .AsNoTracking()
+            .Where(rt => rt.CustomerId == customerId)
+            .OrderByDescending(rt => rt.CreatedAt)
+            .ToListAsync(ct);
+    }
+
+    public async Task ForgetDeviceFingerprintsForCustomerAsync(Guid customerId, CancellationToken ct = default)
+    {
+        await _context.Set<RefreshToken>()
+            .Where(rt => rt.CustomerId == customerId)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(rt => rt.DeviceFingerprint, (string?)null),
+                ct);
+    }
+
     public async Task RevokeAllForCustomerExceptFamilyAsync(Guid customerId, string keepTokenHash, CancellationToken ct = default)
     {
         var tokens = await _context.Set<RefreshToken>()

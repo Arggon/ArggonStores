@@ -1,7 +1,9 @@
 using ArggonStores.Application.Auth;
 using ArggonStores.Application.Billing;
 using ArggonStores.Application.Legal;
+using ArggonStores.Application.Privacy;
 using ArggonStores.Application.Stores;
+using ArggonStores.Shared.Cart;
 using ArggonStores.Shared.Store;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
@@ -30,13 +32,17 @@ public class StoreService : IStoreService
     private readonly TimeProvider _timeProvider;
     private readonly IMerchantAgreementAcceptanceService _merchantAgreementAcceptance;
     private readonly ITenantContext _tenantContext;
+    private readonly IInternationalTransferConsentService _dataTransferConsent;
+    private readonly IDataTransferConsentRepository _dataTransferConsents;
 
-    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker, ITrialSubscriptionOnRegister trialOnRegister, IMerchantAgreementAcceptanceService merchantAgreementAcceptance, ITenantContext tenantContext, TimeProvider? timeProvider = null)
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IRefreshTokenRepository refreshTokenRepository, IStoreActivityChecker storeActivityChecker, ITrialSubscriptionOnRegister trialOnRegister, IMerchantAgreementAcceptanceService merchantAgreementAcceptance, ITenantContext tenantContext, IInternationalTransferConsentService dataTransferConsent, IDataTransferConsentRepository dataTransferConsents, TimeProvider? timeProvider = null)
     {
         _refreshTokenRepository = refreshTokenRepository;
         _storeActivityChecker = storeActivityChecker;
         _merchantAgreementAcceptance = merchantAgreementAcceptance;
         _tenantContext = tenantContext;
+        _dataTransferConsent = dataTransferConsent;
+        _dataTransferConsents = dataTransferConsents;
         _storeRepository = storeRepository;
         _userRepository = userRepository;
         _storeSettingsRepository = storeSettingsRepository;
@@ -113,12 +119,24 @@ public class StoreService : IStoreService
         {
             return Error.Validation(
                 MerchantAgreementErrorCodes.SelfSignupClosed,
-                "El alta de tiendas está cerrada por ahora: el Acuerdo con el Comercio y su Anexo A (DPA) todavía son borradores no vigentes.",
+                "El alta de tiendas desde el sitio está cerrada por ahora.",
                 new Dictionary<string, object> { [MerchantAgreementErrorCodes.DetailEnKey] = MerchantAgreementErrorCodes.SelfSignupClosedDetailEn });
         }
 
         if (!request.AcceptTerms || !request.AcceptDpa)
             return Error.Validation("MerchantAgreement.AcceptanceRequired", "You must accept the Merchant Agreement and the DPA to register a store.");
+
+        if (_dataTransferConsent.Reject(request.DataTransferConsentVersion) is { } consentRejection)
+        {
+            return Error.Validation(
+                consentRejection.Code,
+                consentRejection.Message,
+                new Dictionary<string, object>
+                {
+                    [CartErrorCodes.CodeKey] = consentRejection.Code,
+                    [MerchantAgreementErrorCodes.DetailEnKey] = consentRejection.DetailEn
+                });
+        }
 
         if (string.IsNullOrWhiteSpace(request.Name))
             return Error.Validation("Store.Name", "Store name is required.");
@@ -142,6 +160,21 @@ public class StoreService : IStoreService
         if (ValidateOwnerCredentials(request) is { } ownerError)
             return ownerError;
 
+        var missingSellerData = new List<string>();
+        if (string.IsNullOrWhiteSpace(request.Cuit))
+            missingSellerData.Add("CUIT");
+        if (string.IsNullOrWhiteSpace(request.Email))
+            missingSellerData.Add("Correo de contacto");
+        if (missingSellerData.Count > 0)
+            return Error.Validation("Store.SellerData",
+                $"La Res. SC 270/2020 exige mostrar los datos del vendedor antes de la compra. Completá: {string.Join(", ", missingSellerData)}.");
+
+        if (!Cuit.IsValid(request.Cuit))
+            return Error.Validation("Store.Cuit", "El CUIT debe tener 11 dígitos y un dígito verificador válido.");
+
+        if (request.LegalName is { Length: > 200 })
+            return Error.Validation("Store.LegalName", "La razón social debe tener como máximo 200 caracteres.");
+
         var existingStore = await _storeRepository.GetBySubdomainAsync(request.Subdomain, cancellationToken);
         if (existingStore is not null)
             return Error.Validation("Store.Subdomain", "A store with this subdomain already exists.");
@@ -163,6 +196,8 @@ public class StoreService : IStoreService
             request.Subdomain,
             _timeProvider.GetUtcNow().UtcDateTime);
 
+        store.UpdateFiscalData(request.Cuit, request.LegalName, null, null, null);
+
         await _storeRepository.AddAsync(store, cancellationToken);
 
         using (_tenantContext.RunAs(store.Id, "store-register"))
@@ -182,6 +217,9 @@ public class StoreService : IStoreService
                 clientIpAddress,
                 clientUserAgent,
                 cancellationToken);
+
+            if (_dataTransferConsent.ForStore(store.Id, clientIpAddress, clientUserAgent) is { } dataTransferConsent)
+                _dataTransferConsents.Add(dataTransferConsent);
 
             await _trialOnRegister.EnsureTrialAsync(store.Id, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
 
@@ -231,6 +269,9 @@ public class StoreService : IStoreService
                 return Error.Validation("Store.IvaCondition", "Unknown IVA condition.");
             ivaCondition = parsedIva;
         }
+
+        if (!string.IsNullOrWhiteSpace(request.Email) && !MailAddress.TryCreate(request.Email.Trim(), out _))
+            return Error.Validation("Store.Email", "El email de contacto de la tienda no es válido.");
 
         if (request.Cuit is { } cuitText && cuitText.Trim().Length > 0 && !Cuit.IsValid(cuitText))
             return Error.Validation("Store.Cuit", "El CUIT debe tener 11 dígitos y un dígito verificador válido.");

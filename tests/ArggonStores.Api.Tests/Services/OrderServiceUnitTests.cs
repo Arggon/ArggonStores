@@ -84,6 +84,8 @@ public class OrderServiceUnitTests
             orderChangedPublisher.Object,
             new Mock<IDbExceptionInspector>().Object,
             new TenantContext(NullLogger<TenantContext>.Instance),
+            TestDataTransferConsent.Disabled,
+            new RecordingDataTransferConsentRepository(),
             taxPolicy);
 
         return (service, orderChangedPublisher);

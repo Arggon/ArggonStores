@@ -1,5 +1,6 @@
 using ArggonStores.Domain.ValueObjects;
 using ArggonStores.Application.Auth;
+using ArggonStores.Application.Privacy;
 using ArggonStores.Application.Billing;
 using ArggonStores.Application.Legal;
 using ArggonStores.Application.Stores;
@@ -26,7 +27,9 @@ public class StoreServiceUnitTests
         out Mock<IStoreSettingsRepository> settingsRepository,
         out Mock<IUnitOfWork> unitOfWork,
         out Mock<IPasswordHasher> passwordHasher,
-        bool published = true)
+        bool published = true,
+        IInternationalTransferConsentService? dataTransferConsent = null,
+        IDataTransferConsentRepository? dataTransferConsents = null)
     {
         storeRepository = new Mock<IStoreRepository>();
         userRepository = new Mock<IUserRepository>();
@@ -59,7 +62,9 @@ public class StoreServiceUnitTests
             (_lastActivityChecker = new Mock<IStoreActivityChecker>()).Object,
             new Mock<ITrialSubscriptionOnRegister>().Object,
             acceptance,
-            tenant.Object);
+            tenant.Object,
+            dataTransferConsent ?? TestDataTransferConsent.Disabled,
+            dataTransferConsents ?? new RecordingDataTransferConsentRepository());
     }
 
     private static CreateStoreDto BuildRequest(string? subdomain = "mystore", string? username = "owner", string? password = "secret123")
@@ -70,6 +75,7 @@ public class StoreServiceUnitTests
             Address = "123 Main St",
             Phone = "555-123-4567",
             Email = "owner@example.com",
+            Cuit = "20-12345678-6",
             Subdomain = subdomain!,
             OwnerUsername = username,
             OwnerPassword = password,
@@ -103,7 +109,9 @@ public class StoreServiceUnitTests
             new Mock<IStoreActivityChecker>().Object,
             new Mock<ITrialSubscriptionOnRegister>().Object,
             acceptance.Object,
-            new Mock<ITenantContext>().Object);
+            new Mock<ITenantContext>().Object,
+            TestDataTransferConsent.Disabled,
+            new RecordingDataTransferConsentRepository());
         var request = BuildRequest();
         request.Name = string.Empty;
 
@@ -120,6 +128,30 @@ public class StoreServiceUnitTests
                 MerchantAgreementErrorCodes.SelfSignupClosedDetailEn,
                 result.FirstError.Metadata![MerchantAgreementErrorCodes.DetailEnKey]);
         }
+    }
+
+    [Fact]
+    public async Task Register_SelfSignupGateOff_WithTheDataTransferConsentOn_RefusesWithTheGate_BeforeTheConsent()
+    {
+        var consents = new Mock<IDataTransferConsentRepository>(MockBehavior.Strict);
+        var service = CreateService(
+            out var storeRepository, out var userRepository, out _, out _, out _,
+            published: false,
+            dataTransferConsent: TestDataTransferConsent.Enabled(),
+            dataTransferConsents: consents.Object);
+
+        var result = await service.RegisterAsync(BuildRequest());
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosed, result.FirstError.Code);
+        Assert.Equal(
+            MerchantAgreementErrorCodes.SelfSignupClosedDetailEn,
+            result.FirstError.Metadata![MerchantAgreementErrorCodes.DetailEnKey]);
+        storeRepository.Verify(r => r.GetBySubdomainAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        userRepository.Verify(r => r.GetByUsernameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Never);
+        consents.VerifyNoOtherCalls();
     }
 
     [Theory]
@@ -140,7 +172,8 @@ public class StoreServiceUnitTests
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
         Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosed, result.FirstError.Code);
         Assert.NotNull(result.FirstError.Metadata);
-        Assert.Contains("borradores no vigentes", result.FirstError.Description);
+        Assert.Contains("cerrada por ahora", result.FirstError.Description);
+        Assert.DoesNotContain("borrador", result.FirstError.Description);
         storeRepository.Verify(r => r.GetBySubdomainAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         userRepository.Verify(r => r.GetByUsernameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -268,6 +301,46 @@ public class StoreServiceUnitTests
         Assert.Equal("Store phone is invalid.", result.FirstError.Description);
     }
 
+    [Fact]
+    public async Task Register_MissingSellerData_ListsEveryMissingField()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+
+        var request = BuildRequest();
+        request.Email = null;
+        request.Cuit = "";
+
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.SellerData", result.FirstError.Code);
+        Assert.Contains("CUIT", result.FirstError.Description, StringComparison.Ordinal);
+        Assert.Contains("Correo de contacto", result.FirstError.Description, StringComparison.Ordinal);
+        Assert.Contains("Res. SC 270/2020", result.FirstError.Description, StringComparison.Ordinal);
+        storeRepository.Verify(r => r.GetBySubdomainAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("20123456787")]
+    [InlineData("20-12345678-7")]
+    [InlineData("2012345678")]
+    public async Task Register_InvalidCuit_ReturnsValidationError(string cuit)
+    {
+        var service = CreateService(out _, out _, out _, out _, out _);
+
+        var request = BuildRequest();
+        request.Cuit = cuit;
+
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.Cuit", result.FirstError.Code);
+        Assert.Equal("El CUIT debe tener 11 dígitos y un dígito verificador válido.", result.FirstError.Description);
+    }
+
     [Theory]
     [InlineData(null, "secret123", "Store.OwnerUsername", "Owner username is required.")]
     [InlineData("owner", null, "Store.OwnerPassword", "Owner password is required.")]
@@ -342,6 +415,7 @@ public class StoreServiceUnitTests
         Assert.NotNull(addedStore);
         Assert.Equal("my-store", addedStore.Subdomain);
         Assert.Equal(response.StoreId, addedStore.Id);
+        Assert.Equal("20123456786", addedStore.Cuit);
 
         userRepository.Verify(r => r.AddAsync(It.Is<User>(u =>
             u.Username == "owner" &&

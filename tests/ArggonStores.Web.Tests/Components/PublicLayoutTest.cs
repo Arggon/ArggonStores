@@ -34,10 +34,11 @@ public class PublicLayoutTest : BunitContext
     private const string DrawerBackdrop = "[data-testid='public-drawer-backdrop']";
     private const string DrawerPanel = "#public-mobile-nav";
 
-    private static Mock<IFeatureFlags> FlagMock(bool enabled)
+    private static Mock<IFeatureFlags> FlagMock(bool enabled, bool withdrawalRequestsEnabled = false)
     {
         var flags = new Mock<IFeatureFlags>();
         flags.SetupGet(x => x.IsMarketplaceEnabled).Returns(enabled);
+        flags.SetupGet(x => x.IsWithdrawalRequestsEnabled).Returns(withdrawalRequestsEnabled);
         return flags;
     }
 
@@ -275,6 +276,49 @@ public class PublicLayoutTest : BunitContext
         Assert.NotEmpty(cut.FindAll("footer a[href=\"/terms\"]"));
         Assert.NotEmpty(cut.FindAll("footer a[href=\"/acuerdo\"]"));
         Assert.NotEmpty(cut.FindAll("footer a[href=\"/dpa\"]"));
+    }
+
+    [Fact]
+    public void Footer_WithdrawalEnabled_ShowsTheArrepentimientoButton()
+    {
+        Services.AddSingleton(FlagMock(enabled: true, withdrawalRequestsEnabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+
+        var button = cut.Find("[data-testid='footer-arrepentimiento']");
+        Assert.Equal("/arrepentimiento", button.GetAttribute("href"));
+        Assert.Contains("BOTÓN DE ARREPENTIMIENTO", button.TextContent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Footer_WithdrawalDisabled_HidesTheArrepentimientoButton()
+    {
+        Services.AddSingleton(FlagMock(enabled: true, withdrawalRequestsEnabled: false).Object);
+
+        var cut = Render<PublicLayout>();
+
+        Assert.Empty(cut.FindAll("[data-testid='footer-arrepentimiento']"));
+    }
+
+    [Fact]
+    public void Footer_LegalColumnLinksSourceAndLicenseNotices()
+    {
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+
+        var cut = Render<PublicLayout>();
+
+        var source = cut.Find("footer a[href=\"https://github.com/Arggon/ArggonStores\"]");
+        Assert.Equal("Código fuente", source.TextContent.Trim());
+        var notices = cut.Find("footer a[href=\"https://github.com/Arggon/ArggonStores/blob/master/NOTICE\"]");
+        Assert.Equal("Licencias", notices.TextContent.Trim());
+        Assert.Contains("text-sm", source.ClassList);
+        Assert.Contains("text-on-dark-muted", source.ClassList);
+        Assert.Contains("hover:text-white/80", source.ClassList);
+        Assert.Contains("transition-colors", source.ClassList);
+        Assert.Contains("text-sm", notices.ClassList);
+        Assert.Contains("text-on-dark-muted", notices.ClassList);
+        Assert.Contains("hover:text-white/80", notices.ClassList);
+        Assert.Contains("transition-colors", notices.ClassList);
     }
 
     [Fact]

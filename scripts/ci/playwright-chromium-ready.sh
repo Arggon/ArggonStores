@@ -34,10 +34,10 @@ json="${pos[0]:-}"; dir="${pos[1]:-}"
 no() {
   if [ "$VERIFY" = 1 ]; then
     local hint="Run 'playwright install chromium' for this Playwright version"
-    [ "${2:-}" = libs ] && hint="Install the Chromium apt deps in the agent image (ado-agent-arggon:1, see runbook)"
+    [ "${2:-}" = libs ] && hint="Run the Playwright install of CI with --with-deps chromium"
 
     local msg; msg="$(tr -d '#;]\r\n' <<<"${1:-unknown}" | sed 's/[ .]*$//')"
-    echo "##vso[task.logissue type=error]Chromium not launchable: $msg. $hint."
+    echo "Chromium not launchable: $msg. $hint."
     exit 1
   fi
   echo "ready=false"; [ -n "${1:-}" ] && echo "reason: $1" >&2; exit 0; }

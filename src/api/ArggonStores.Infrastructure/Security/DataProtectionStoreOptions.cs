@@ -4,22 +4,19 @@ public sealed class DataProtectionStoreOptions
 {
     public const string SectionName = "DataProtection";
 
-    public AzureBlobStorageOptions? AzureBlobStorage { get; set; }
-
     public string? FileSystemPath { get; set; }
 
-    public AzureKeyVaultOptions? AzureKeyVault { get; set; }
+    public string? CertificatePath { get; set; }
+
+    public string? CertificatePassword { get; set; }
+
+    public string? PreviousCertificatePath { get; set; }
+
+    public string? PreviousCertificatePassword { get; set; }
 
     public bool HasPersistentKeyRing =>
-        !string.IsNullOrWhiteSpace(AzureBlobStorage?.Uri) || !string.IsNullOrWhiteSpace(FileSystemPath);
-}
+        !string.IsNullOrWhiteSpace(FileSystemPath);
 
-public sealed class AzureBlobStorageOptions
-{
-    public string? Uri { get; set; }
-}
-
-public sealed class AzureKeyVaultOptions
-{
-    public string? KeyIdentifier { get; set; }
+    public bool HasCertificate =>
+        !string.IsNullOrWhiteSpace(CertificatePath);
 }

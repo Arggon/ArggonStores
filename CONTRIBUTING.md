@@ -66,13 +66,13 @@ git config core.hooksPath .githooks
 2. Create a topic branch (e.g., `feat/issue-123-short-slug` or `fix/issue-456-short-slug`).
 3. Keep pull requests focused and atomic, targeting `dev`. Fill out `.github/PULL_REQUEST_TEMPLATE.md`.
 4. Required checks (see [`docs/runbooks/ci-github-actions.md`](docs/runbooks/ci-github-actions.md)):
-   - `.github/workflows/ci.yml`, job `build-and-test` (Tailwind bundle freshness, `no-comments`, `dotnet build`, `dotnet format --verify-no-changes`, Static Web App header assertions, API + Web tests, coverage gates). The same workflow also runs `merge-harnesses` (the shell test battery) and `e2e` (Playwright).
+   - `.github/workflows/ci.yml`, job `build-and-test` (Tailwind bundle freshness, `no-comments`, `dotnet build`, `dotnet format --verify-no-changes`, API + Web tests, coverage gates). The same workflow also runs `merge-harnesses` (the shell test battery), `e2e` (Playwright) and `stack` (the real Compose stack exercise).
    - `.github/workflows/cla.yml` (signed CLA).
    - Code owner approval (`CODEOWNERS`).
 
 ## Releases and Deploys
 
-Production is deployed from GitHub Actions on demand, from `master` only, after an approval on the `production` environment. It always runs the container images that CI published for the commit. The procedure is in [`docs/runbooks/deploy-github-actions.md`](docs/runbooks/deploy-github-actions.md).
+Production is a Docker Compose stack on a Linux host, under [`compose/production/`](compose/production/). It is deployed from GitHub Actions on demand, from `master` only: `deploy.yml` verifies the container images that CI published for the commit, stages the commit on the idle colour and waits for the approval on the `production` environment before the cutover. The procedure is in [`docs/runbooks/deploy-stack.md`](docs/runbooks/deploy-stack.md).
 
 ## Commit Conventions
 

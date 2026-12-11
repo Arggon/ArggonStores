@@ -34,7 +34,9 @@ public class PosDbContextFactory : IDesignTimeDbContextFactory<PosDbContext>
 
     public static DbContextOptions<PosDbContext> CreateOptions(string connectionString) =>
         new DbContextOptionsBuilder<PosDbContext>()
-            .UseNpgsql(connectionString, npgsql => npgsql.CommandTimeout(DesignTimeCommandTimeout(connectionString)))
+            .UseNpgsql(
+                NpgsqlConnectionStrings.DisableGssEncryptionUnlessAsked(connectionString),
+                npgsql => npgsql.CommandTimeout(DesignTimeCommandTimeout(connectionString)))
             .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))
             .Options;
 

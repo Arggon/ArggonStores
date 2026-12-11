@@ -135,6 +135,7 @@ public class MerchantAgreementPageTest : BunitContext
         Assert.DoesNotContain("TODO", body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("MerchantAgreementDocument", body);
         Assert.DoesNotContain("Evidencia en código", body);
-        Assert.DoesNotContain("Gonzalo", body);
+        Assert.Contains("**Nombre y apellido:** **Gonzalo Matias Argañaraz**.", body);
+        Assert.Equal(1, body.Split("Gonzalo").Length - 1);
     }
 }

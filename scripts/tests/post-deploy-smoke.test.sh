@@ -1,47 +1,11 @@
 #!/usr/bin/env bash
-
-
-
-
 set -uo pipefail
 
-if [ -z "${ADO_SAFE_HARNESS_CHILD:-}" ]; then
-  _ado_f=(); [[ $- == *e* ]] && _ado_f+=(-e); [ -o pipefail ] && _ado_f+=(-o pipefail)
-  _ado_cap="$(mktemp)"
-  ADO_SAFE_HARNESS_CHILD=1 bash "${_ado_f[@]}" "${BASH_SOURCE[0]}" "$@" > "$_ado_cap" 2>&1 && _ado_rc=0 || _ado_rc=$?
-  sed -e 's/##vso/#\\#vso/Ig' -e 's/##\[/#\\#[/g' "$_ado_cap"
-  if grep -qiE '##vso\[|##\[' "$_ado_cap"; then
-    echo "FAIL meta: this suite printed a raw ADO logging command prefix (shown neutralized above)"; _ado_rc=1
-  else
-    echo "ok   meta: no raw ##vso[ or ##[ in this suite's output" | sed -e 's/##vso/#\\#vso/g' -e 's/##\[/#\\#[/g'
-  fi
-  rm -f "$_ado_cap"; exit "$_ado_rc"
-fi
 ROOT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 fail=0; pass=0
 MARK="JWTxSECRETxMARK"
 mkdir -p "$T/bin"
-
-
-cat > "$T/bin/az" <<'SH'
-#!/usr/bin/env bash
-echo "az $*" >> "$LOG"
-case "$*" in
-  "containerapp job execution show"*)
-    n=$(( $(cat "$T_STATE" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$T_STATE"
-    set -- ${EXEC_STATUSES:-Succeeded}; i=$n; [ "$i" -le $# ] || i=$#; eval echo "\${$i}"; exit 0 ;;
-  *"PosSettings__MercadoPago__FallbackEnabled"*)
-    [ "${AZ_FAIL-}" = 1 ] && exit 1
-    case "$*" in
-      *secretRef*) printf '%s\n' "${FALLBACK_SECRET_REF-}"; exit 0 ;;
-      *) printf '%s\n' "${FALLBACK_VALUE-}"; exit 0 ;;
-    esac ;;
-  "containerapp show"*) printf '%s\n%s\n' "${LATEST-api--0000020}" "${READY-api--0000020}"; exit 0 ;;
-  "containerapp revision show"*) printf '%s\n%s\n%s\n%s\n' "${ACTIVE-true}" "${HEALTH-Healthy}" "${PROV-Provisioned}" "${RUNNING-Running}"; exit 0 ;;
-esac
-exit 1
-SH
 
 cat > "$T/bin/curl" <<'SH'
 #!/usr/bin/env bash
@@ -74,9 +38,9 @@ chmod +x "$T/bin/"*
 
 ok() { pass=$((pass+1)); echo "ok   $1"; }
 ko() { fail=$((fail+1)); echo "FAIL $1"; sed 's/^/     /' "$T/out"; }
-run() { : > "$T/log"; : > "$T/hdr"; rm -f "$T/state"; local input="$1"; shift
-  (cd "$ROOT" && printf '%s' "$input" | env -i PATH="/usr/bin:/bin" LOG="$T/log" T_STATE="$T/state" T_HDR="$T/hdr" \
-    AZ="$T/bin/az" CURL="$T/bin/curl" SLEEP="$T/bin/sleep" AZURE_RESOURCE_GROUP=rg "$@" scripts/deploy/post-deploy-smoke.sh $ARGS) >"$T/stdout" 2>&1
+run() { : > "$T/log"; : > "$T/hdr"; local input="$1"; shift
+  (cd "$ROOT" && printf '%s' "$input" | env -i PATH="/usr/bin:/bin" LOG="$T/log" T_HDR="$T/hdr" \
+    CURL="$T/bin/curl" SLEEP="$T/bin/sleep" "$@" scripts/deploy/post-deploy-smoke.sh $ARGS) >"$T/stdout" 2>&1
   local rc=$?; cat "$T/stdout" "$T/log" > "$T/out"; echo $rc; }
 check() {
   local name="$1" want="$2"; shift 2; local rc; rc="$(run "${IN:-}" "$@")"; local good=1
@@ -84,31 +48,6 @@ check() {
   [ -z "${MUST:-}" ] || grep -qE -- "$MUST" "$T/out" || good=0
   [ -z "${MUSTNOT:-}" ] || ! grep -qE -- "$MUSTNOT" "$T/out" || good=0
   [ $good = 1 ] && ok "$name" || ko "$name (exit $rc, want $want)"; MUST=""; MUSTNOT=""; IN=""; }
-
-
-ARGS="db-scripts db-scripts-abc12" MUST='Succeeded' check "db-scripts: Succeeded passes" 0
-ARGS="db-scripts db-scripts-abc12" MUST='Running \(waited 0s\).*|Succeeded' check "db-scripts: polls Running until Succeeded" 0 "EXEC_STATUSES=Running Running Succeeded"
-[ "$(grep -c 'job execution show' "$T/log")" = 3 ] && ok "db-scripts: polled 3 times" || ko "db-scripts: poll count"
-ARGS="db-scripts db-scripts-abc12" MUST='ended Failed' check "db-scripts: Failed fails the deploy" 1 "EXEC_STATUSES=Running Failed"
-ARGS="db-scripts db-scripts-abc12" MUST='ended Stopped' check "db-scripts: Stopped fails" 1 "EXEC_STATUSES=Stopped"
-ARGS="db-scripts db-scripts-abc12" MUST='still .Running. after 30s' check "db-scripts: timeout fails" 1 "EXEC_STATUSES=Running" DB_SCRIPTS_TIMEOUT=30 SMOKE_POLL_SECONDS=10
-ARGS="db-scripts" MUST='missing or invalid' MUSTNOT='execution show' check "db-scripts: missing execution name exits 2" 2
-ARGS='db-scripts x;rm' MUST='missing or invalid' MUSTNOT='execution show' check "db-scripts: invalid execution name exits 2" 2
-ARGS="db-scripts e1" MUST='DB_SCRIPTS_TIMEOUT is invalid' check "db-scripts: invalid timeout exits 2" 2 DB_SCRIPTS_TIMEOUT=15m
-ARGS="db-scripts e1" MUST='still .vsotask.setvariable.' MUSTNOT='##vso\[task.setvariable' check "db-scripts: Azure text is sanitized (no ##vso injection)" 1 'EXEC_STATUSES=##vso[task.setvariable' DB_SCRIPTS_TIMEOUT=0
-
-
-ARGS="revision" MUST='api revision check passed' check "revision: active, Healthy, Provisioned, Running passes" 0
-ARGS="revision" MUST='not the latest ready revision.*after 6 attempts.*section 8' check "revision: latest != ready fails after retries, with rollback hint" 1 LATEST=api--0000021 READY=api--0000020
-[ "$(grep -c '^sleep' "$T/log")" = 5 ] && ok "revision: 5 sleeps between 6 attempts" || ko "revision: retry count"
-ARGS="revision" MUST='after 2 attempts' check "revision: REVISION_RETRIES honoured" 1 ACTIVE=false REVISION_RETRIES=2
-ARGS="revision" MUST='REVISION_RETRIES is invalid' check "revision: invalid REVISION_RETRIES exits 2" 2 REVISION_RETRIES=x
-ARGS="revision" MUST='is not active' check "revision: inactive fails" 1 ACTIVE=false
-ARGS="revision" MUST="health is 'Unhealthy'" check "revision: Unhealthy fails" 1 HEALTH=Unhealthy
-ARGS="revision" MUST="provisioning is 'Failed'" check "revision: provisioning Failed fails" 1 PROV=Failed
-ARGS="revision" MUST="running state is 'Stopped'" check "revision: Stopped fails" 1 RUNNING=Stopped
-ARGS="revision" MUST='passed' check "revision: RunningAtMaxScale passes" 0 RUNNING=RunningAtMaxScale
-ARGS="revision" MUST='Could not read' check "revision: no revision name fails" 1 LATEST= READY=
 
 
 ARGS="auth-read api.example.io" IN="$MARK" MUST='Logged-in read passed' check "auth-read: 200 + Items passes" 0 'BODY={"items":[],"page":1,"pageSize":1,"totalCount":0}'
@@ -127,9 +66,8 @@ grep -q -- '-X GET https://api.example.io/api/products?page=1&pageSize=1' "$T/lo
 grep -qE -- 'Authorization| -d | --data|-H @-' "$T/log" && ko "anon-api: sends credentials or a body" || ok "anon-api: no credentials, no body"
 
 
-ARGS="anon-api api.example.io" MUST='previous revision keeps 100% of traffic, nothing to roll back' MUSTNOT='already live' check "rollout at 0%: failure hint says the previous revision keeps 100%" 1 CODE=200 SMOKE_REVISION_AT_ZERO=1
 ARGS="anon-api api.example.io" MUST='already live' check "default: failure hint says the new version is live" 1 CODE=200
-ARGS="anon-api api.example.io" MUST='SPA fallback.*section 8' check "anon-api: 200 (fallback or auth off) fails with rollback hint" 1 CODE=200
+ARGS="anon-api api.example.io" MUST='SPA fallback.*rollback mode of deploy\.yml' check "anon-api: 200 (fallback or auth off) fails with rollback hint" 1 CODE=200
 ARGS="anon-api api.example.io" MUST='HTTP 502' check "anon-api: 5xx fails" 1 CODE=502
 ARGS="anon-api api.example.io" MUST='HTTP 000' check "anon-api: no answer fails" 1 CODE=000
 ARGS='anon-api evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "anon-api: invalid FQDN exits 2" 2
@@ -139,7 +77,7 @@ ARGS="ready-mp api.example.io" MUST='mercado_pago=Healthy' check "ready-mp: 200 
 grep -q 'https://api.example.io/health/ready' "$T/log" && ok "ready-mp: GET /health/ready" || ko "ready-mp: url"
 ARGS="ready-mp api.example.io" MUST='returned HTTP 503' check "ready-mp: non-200 fails" 1 'CODE=503 BODY={"status":"Unhealthy","entries":{}}'
 ARGS="ready-mp api.example.io" MUST='missing entries.mercado_pago' check "ready-mp: missing mercado_pago fails" 1 'BODY={"status":"Healthy","entries":{"PostgreSQL":{"status":"Healthy"}}}'
-ARGS="ready-mp api.example.io" MUST='type=warning' MUSTNOT='type=error' check "ready-mp: Degraded warns (exit 0)" 0 'BODY={"status":"Degraded","entries":{"mercado_pago":{"status":"Degraded"}}}'
+ARGS="ready-mp api.example.io" MUST='Degraded.*warning' MUSTNOT='type=warning' check "ready-mp: Degraded warns (exit 0)" 0 'BODY={"status":"Degraded","entries":{"mercado_pago":{"status":"Degraded"}}}'
 ARGS="ready-mp api.example.io" MUST="mercado_pago status is 'Unhealthy'" check "ready-mp: Unhealthy fails" 1 'BODY={"status":"Unhealthy","entries":{"mercado_pago":{"status":"Unhealthy"}}}'
 ARGS='ready-mp evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "ready-mp: invalid FQDN exits 2" 2
 
@@ -163,28 +101,24 @@ ARGS="webhook-reject api.example.io" MUST='must be a GUID' check "webhook-reject
 ARGS='webhook-reject evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "webhook-reject: invalid FQDN exits 2" 2
 
 
-ARGS="fallback-off" MUST='fallback is off' check "fallback-off: absent passes" 0
-ARGS="fallback-off" MUST='fallback is off' check "fallback-off: false passes" 0 FALLBACK_VALUE=false
-ARGS="fallback-off" MUST="want false/absent" check "fallback-off: true fails" 1 FALLBACK_VALUE=true
-ARGS="fallback-off" MUST='secretRef' check "fallback-off: secretRef fails closed" 1 FALLBACK_SECRET_REF=mp-fallback-secret
-ARGS="fallback-off" MUST='az containerapp show failed' check "fallback-off: az failure fails closed" 1 AZ_FAIL=1
-
-
 ARGS="hsts api.example.io" MUST='HSTS ok' check "hsts: max-age 31536000 passes" 0 'STS_HEADER=max-age=31536000; includeSubDomains'
 grep -q 'https://api.example.io/health' "$T/log" && ok "hsts: default path /health" || ko "hsts: url"
 ARGS="hsts api.example.io /api/products" MUST='HSTS ok' check "hsts: custom path passes" 0 'STS_HEADER=max-age=31536000'
 grep -q 'https://api.example.io/api/products' "$T/log" && ok "hsts: custom path url" || ko "hsts: custom url"
 ARGS="hsts api.example.io" MUST='missing Strict-Transport-Security' check "hsts: missing header fails" 1 HEADERS=$'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n'
 ARGS="hsts api.example.io" MUST='below 31536000' check "hsts: short max-age fails" 1 'STS_HEADER=max-age=3600'
-ARGS="hsts api.example.io" MUST='HSTS SWA ok' check "hsts: optional SWA edge passes" 0 'STS_HEADER=max-age=31536000' SMOKE_SWA_FQDN=swa.example.io
+ARGS="hsts api.example.io" MUST='HSTS site ok' check "hsts: optional site host passes" 0 'STS_HEADER=max-age=31536000' SMOKE_SITE_FQDN=site.example.io
 ARGS='hsts evil.io/x?' MUST='FQDN is invalid' MUSTNOT='^curl' check "hsts: invalid FQDN exits 2" 2
 
 ARGS="bogus" check "usage error exits 2" 2
+ARGS="db-scripts x" check "retired db-scripts subcommand prints the usage" 2
+ARGS="revision" check "retired revision subcommand prints the usage" 2
+ARGS="fallback-off" check "retired fallback-off subcommand prints the usage" 2
 
 
-for s in 'apply-migrations.sh verify' 'post-deploy-smoke.sh revision' 'post-deploy-smoke.sh auth-read' 'post-deploy-smoke.sh anon-api' 'post-deploy-smoke.sh hsts' 'post-deploy-smoke.sh ready-mp' 'post-deploy-smoke.sh oauth-callback' 'post-deploy-smoke.sh webhook-reject' 'post-deploy-smoke.sh fallback-off' 'post-deploy-smoke.sh db-scripts "\$db_exec"'; do
-  grep -qF -- "${s//\\/}" "$ROOT/scripts/deploy/deploy-prod.sh" && ok "deploy-prod.sh calls $s" || { fail=$((fail+1)); echo "FAIL deploy-prod.sh does not call $s"; }
-done
+grep -qE '##vso|AZURE_RESOURCE_GROUP|SWA|azurestaticapps|azurecontainerapps' "$ROOT/scripts/deploy/post-deploy-smoke.sh" \
+  && { fail=$((fail+1)); echo "FAIL post-deploy-smoke.sh still carries Azure-only text"; } \
+  || ok "post-deploy-smoke.sh carries no Azure-only text"
 
 echo "post-deploy-smoke harness: $pass passed, $fail failed"
 [ "$fail" = 0 ]

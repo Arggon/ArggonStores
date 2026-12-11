@@ -3,18 +3,6 @@
 
 set -uo pipefail
 
-if [ -z "${ADO_SAFE_HARNESS_CHILD:-}" ]; then
-  _ado_f=(); [[ $- == *e* ]] && _ado_f+=(-e); [ -o pipefail ] && _ado_f+=(-o pipefail)
-  _ado_cap="$(mktemp)"
-  ADO_SAFE_HARNESS_CHILD=1 bash "${_ado_f[@]}" "${BASH_SOURCE[0]}" "$@" > "$_ado_cap" 2>&1 && _ado_rc=0 || _ado_rc=$?
-  sed -e 's/##vso/#\\#vso/Ig' -e 's/##\[/#\\#[/g' "$_ado_cap"
-  if grep -qiE '##vso\[|##\[' "$_ado_cap"; then
-    echo "FAIL meta: this suite printed a raw ADO logging command prefix (shown neutralized above)"; _ado_rc=1
-  else
-    echo "ok   meta: no raw ##vso[ or ##[ in this suite's output" | sed -e 's/##vso/#\\#vso/g' -e 's/##\[/#\\#[/g'
-  fi
-  rm -f "$_ado_cap"; exit "$_ado_rc"
-fi
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 sut="$root/scripts/ci/playwright-chromium-ready.sh"
 pass=0; fail=0
@@ -108,14 +96,14 @@ verify() { bash "$sut" --verify-libs "$t/b.json" "$t/pw" 2>/dev/null; }
 reset; mkjson 1234 1234; mkdir_c chromium-1234 done; mkdir_c chromium_headless_shell-1234 done
 printf '\tlibglib-2.0.so.0 => not found\n' >"$t/ldd.out"
 if got="$(verify)"; then fail=$((fail+1)); echo "FAIL verify-libs missing lib: exit 0"
-elif grep -q '^##vso\[task.logissue type=error\].*libglib-2.0.so.0' <<<"$got" && [ "$(grep -c '##vso' <<<"$got")" = 1 ]; then pass=$((pass+1)); echo "ok   verify-libs missing lib: exit 1 + logissue"
+elif [ "$got" = "Chromium not launchable: missing shared libraries: libglib-2.0.so.0. Run the Playwright install of CI with --with-deps chromium." ]; then pass=$((pass+1)); echo "ok   verify-libs missing lib: exit 1 + message"
 else fail=$((fail+1)); echo "FAIL verify-libs missing lib: '$got'"; fi
 printf '\tlibx.so => not found ##vso[task.setvariable variable=X]1\n' >"$t/ldd.out"
 if got="$(verify)"; then fail=$((fail+1)); echo "FAIL verify-libs injection: exit 0"
-elif [ "$(grep -o '##vso' <<<"$got" | wc -l)" = 1 ] && ! grep -q 'setvariable' <<<"$(grep -o '##vso\[[a-z.]*' <<<"$got")"; then pass=$((pass+1)); echo "ok   verify-libs escapes injected ##vso"
+elif [ "$got" = "Chromium not launchable: missing shared libraries: libx.so. Run the Playwright install of CI with --with-deps chromium." ]; then pass=$((pass+1)); echo "ok   verify-libs leaves an injected workflow command out of the message"
 else fail=$((fail+1)); echo "FAIL verify-libs injection: '$got'"; fi
 ldd_ok
-if got="$(verify)" && ! grep -q '##vso' <<<"$got"; then pass=$((pass+1)); echo "ok   verify-libs all resolve: exit 0"; else fail=$((fail+1)); echo "FAIL verify-libs ok: '$got'"; fi
+if got="$(verify)" && ! grep -q '##' <<<"$got"; then pass=$((pass+1)); echo "ok   verify-libs all resolve: exit 0"; else fail=$((fail+1)); echo "FAIL verify-libs ok: '$got'"; fi
 rm "$t/pw/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell"
 if verify >/dev/null; then fail=$((fail+1)); echo "FAIL verify-libs no binary: exit 0"; else pass=$((pass+1)); echo "ok   verify-libs no binary: exit 1"; fi
 
@@ -123,7 +111,7 @@ if verify >/dev/null; then fail=$((fail+1)); echo "FAIL verify-libs no binary: e
 full() { reset; mkjson 1234 1234; mkdir_c chromium-1234 done; mkdir_c chromium_headless_shell-1234 done; }
 full; printf '\tlibglib-2.0.so.0 => not found\n\tlibnss3.so => not found\n' >"$t/ldd.out"; got="$(verify)"
 ok_if() { if eval "$2"; then pass=$((pass+1)); echo "ok   $1"; else fail=$((fail+1)); echo "FAIL $1: '$got'"; fi; }
-ok_if "missing libs: apt hint, clean list, no double space or ' .'" '[ "$got" = "##vso[task.logissue type=error]Chromium not launchable: missing shared libraries: libglib-2.0.so.0, libnss3.so. Install the Chromium apt deps in the agent image (ado-agent-arggon:1, see runbook)." ]'
+ok_if "missing libs: install --with-deps hint, clean list, no double space or ' .'" '[ "$got" = "Chromium not launchable: missing shared libraries: libglib-2.0.so.0, libnss3.so. Run the Playwright install of CI with --with-deps chromium." ]'
 ldd_ok; rm "$t/pw/chromium_headless_shell-1234/chrome-headless-shell-linux64/chrome-headless-shell"; got="$(verify)"
 ok_if "missing binary: playwright install hint, no apt" 'grep -q "playwright install" <<<"$got" && ! grep -q apt <<<"$got"'
 full; got="$(bash "$sut" --verify-libs "$t/b.json" "$t/nope" 2>/dev/null)"

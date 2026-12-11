@@ -178,4 +178,5 @@ action.
   `NeedsReceptor`/`NotInvoiceable` transition.
 - **Migration rollback:** `20261112002853_AddNeedsReceptorOpsResolution1266` Down is refused once a
   `NotInvoiceable` hook or an audit override exists (Postgres `55000`) — keep the migration and roll
-  back only the app; see `docs/runbooks/migrate-before-deploy.md`.
+  back only the app (the read-back runbook that carried the Down procedure was retired with the
+  Azure deployment).

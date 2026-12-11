@@ -16,7 +16,6 @@ public static class EmailMetrics
         "send-failed",
         "missing-idempotency-key",
         "retries-exhausted",
-        "acs-failed",
         "start-failed",
         "provider-off",
         "provider-log",

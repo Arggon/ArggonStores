@@ -44,7 +44,7 @@ public class OrderAttentionResolveUnitTests
                 new Mock<IStockVersionService>().Object,
                 Publisher.Object,
                 new Mock<IDbExceptionInspector>().Object,
-            new TenantContext(NullLogger<TenantContext>.Instance));
+            new TenantContext(NullLogger<TenantContext>.Instance), TestDataTransferConsent.Disabled, new RecordingDataTransferConsentRepository());
         }
     }
 

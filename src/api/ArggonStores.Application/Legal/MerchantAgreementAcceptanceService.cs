@@ -114,7 +114,7 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         {
             return Error.Validation(
                 MerchantAgreementErrorCodes.AcceptanceClosed,
-                "La aceptación del Acuerdo con el Comercio y su Anexo A (DPA) está cerrada: son borradores y no están vigentes.",
+                "La aceptación del Acuerdo con el Comercio y su Anexo A (DPA) está cerrada por ahora.",
                 new Dictionary<string, object> { [MerchantAgreementErrorCodes.DetailEnKey] = MerchantAgreementErrorCodes.AcceptanceClosedDetailEn });
         }
 

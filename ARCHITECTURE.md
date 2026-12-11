@@ -19,7 +19,7 @@ Hard constraints: money and stock must never drift (atomic stock deduction, opti
 - **POS sale:** the Blazor WASM POS calls `Controllers` → an `Application` use-case/service validates stock and price → `Infrastructure` persists via EF Core / Npgsql with atomic stock deduction under optimistic concurrency → receipt/shift aggregates update and UI refreshes (polling + SignalR `OrdersHub` server push for online orders).
 - **Storefront order:** public storefront endpoints apply rate limiting and store resolution → cart mutations are serialized per cart (upsert atomicity) → checkout creates the order and starts Mercado Pago payment → webhooks land in an inbox table and are processed idempotently (`WebhookEventProcessingService`), deducting stock only for paid orders.
 - **Deployment modes & federation (ADR-0018):** `IDeploymentModePolicy` (`ConfiguredDeploymentModePolicy`) switches between `Cloud` (Marketplace + Storefront) and `SelfHosted` (Storefront + POS only, Marketplace routes return 404). Self-hosted instances run via [`docker-compose.yml`](docker-compose.yml) with local filesystem Data Protection keys (`DataProtection:FileSystemPath`), register with `POST /api/federation/register`, and periodically sync public catalog snapshots to `PUT /api/federation/stores/{instanceId}/catalog` via `CloudFederationSyncService` / `CloudFederationSyncCoordinator`.
-- **Orchestration:** `aspire/ArggonStores.AppHost` (Aspire 17) orchestrates local development (PostgreSQL + pgAdmin + Mailpit + `ArggonStores.DbScripts` + API + Blazor Web) and provisions the official cloud on Azure Container Apps (Brazil South) + Azure Database for PostgreSQL Flexible Server (Chile Central, Entra ID auth) + Azure Static Web Apps.
+- **Orchestration:** `aspire/ArggonStores.AppHost` (Aspire 17) orchestrates local development (PostgreSQL + pgAdmin + Mailpit + `ArggonStores.DbScripts` + API + Blazor Web). The official cloud runs the production Compose stack under [`compose/production/`](compose/production/) on a Linux host (ADR-0019): a Caddy edge, blue and green API and Web colours, PostgreSQL 16 and one-shot `migrate` and `backup` services, deployed over SSH by `.github/workflows/deploy.yml`.
 
 ## Code map
 
@@ -27,13 +27,13 @@ Hard constraints: money and stock must never drift (atomic stock deduction, opti
 ArggonStores/
   ArggonStores.slnx                    # ROOT SOURCE OF TRUTH (12 .NET 10 projects)
   aspire/
-    ArggonStores.AppHost/              # Aspire orchestrator (local dev & Azure deploy)
+    ArggonStores.AppHost/              # Aspire orchestrator (local development)
     ArggonStores.ServiceDefaults/      # OpenTelemetry, service discovery, health endpoints
   src/
     api/
       ArggonStores.Domain/             # Pure domain model (entities, Money, rules; zero project refs)
       ArggonStores.Application/        # Feature services/use cases, federation, billing, legal
-      ArggonStores.Infrastructure/     # EF Core + Npgsql, migrations, MP/ACS/federation adapters
+      ArggonStores.Infrastructure/     # EF Core + Npgsql, migrations, MP/SMTP/federation adapters
       ArggonStores.Api/                # Composition root, 26 controllers, SignalR hub, hosted services, Dockerfile
     blazor/
       ArggonStores.Web/                # Blazor WASM SPA (POS, Manager, Storefront, Marketplace), Tailwind v4, Dockerfile
@@ -46,7 +46,7 @@ ArggonStores/
   scripts/
     ArggonStores.DbScripts/            # C# + SQL DB maintenance/backfill utilities (in ArggonStores.slnx)
     ci/ db/ deploy/ tests/             # Local CI, release pre/post SQL checks, deploy gates, shell tests
-  infra/                               # Azure Bicep templates (PostgreSQL Chile, ACS Email, Entra PlatformAdmin, Alerts)
+  infra/                               # Microsoft Entra Bicep templates for PlatformAdmin
   formal/                              # Python state-space model checkers (sale-void-stock, webhook-replay)
   docs/                                # Public ADRs (docs/adr/), runbooks, bilingual user/admin/API guides, legal, security
   .github/                             # CI, Release Container Images (GHCR), CodeQL, Scorecard, CLA, Dependabot

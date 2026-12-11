@@ -55,13 +55,16 @@ public class CustomerAccountServiceUnitTests
             _orderRepository.Object,
             Mock.Of<ArggonStores.Domain.Abstractions.IStoreRepository>(),
             Mock.Of<ArggonStores.Domain.Abstractions.ICartRepository>(),
+            Mock.Of<ArggonStores.Domain.Abstractions.IWithdrawalRequestRepository>(),
             _passwordHasher.Object,
             _tokenGenerator.Object,
             _refreshTokenService.Object,
             _unitOfWork.Object,
             Mock.Of<ArggonStores.Application.Payments.IPaymentService>(),
             CreateNoOpTenantContext(),
-            Mock.Of<ILogger<CustomerAccountService>>());
+            Mock.Of<ILogger<CustomerAccountService>>(),
+            TestDataTransferConsent.Disabled,
+            new RecordingDataTransferConsentRepository());
     }
 
     private static ITenantContext CreateNoOpTenantContext()

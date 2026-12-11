@@ -4,7 +4,6 @@ public static class EmailDeliveryConfigWarning
 {
     public const string ProviderKey = "Email:Provider";
     public const string FromAddressKey = "Email:FromAddress";
-    public const string AcsEndpointKey = "Email:Acs:Endpoint";
 
     public static EmailDeliveryConfigGap? Find(IConfiguration configuration)
     {
@@ -24,7 +23,7 @@ public static class EmailDeliveryConfigWarning
             return null;
         }
 
-        var missing = new List<string>(3);
+        var missing = new List<string>(2);
         var provider = configuration[ProviderKey]?.Trim();
         var providerUsable = !string.IsNullOrEmpty(provider)
             && !string.Equals(provider, "Off", StringComparison.OrdinalIgnoreCase);
@@ -36,12 +35,6 @@ public static class EmailDeliveryConfigWarning
         if (string.IsNullOrWhiteSpace(configuration[FromAddressKey]))
         {
             missing.Add(FromAddressKey);
-        }
-
-        if (string.Equals(provider, "Acs", StringComparison.OrdinalIgnoreCase)
-            && string.IsNullOrWhiteSpace(configuration[AcsEndpointKey]))
-        {
-            missing.Add(AcsEndpointKey);
         }
 
         return missing.Count == 0 ? null : new EmailDeliveryConfigGap(flags, missing);

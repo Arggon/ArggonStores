@@ -62,6 +62,8 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             trial,
             acceptance,
             tenant,
+            TestDataTransferConsent.Disabled,
+            new RecordingDataTransferConsentRepository(),
             timeProvider);
     }
 
@@ -91,6 +93,8 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Subdomain = "teststore",
             OwnerUsername = "teststore-owner",
             OwnerPassword = "Test123!",
+            Email = "store@example.test",
+            Cuit = "20-12345678-6",
             AcceptTerms = true,
             AcceptDpa = true,
         };
@@ -102,6 +106,8 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
         Assert.NotNull(store);
         Assert.Equal("Test Store", store.Name);
         Assert.Equal("teststore", store.Subdomain);
+        Assert.Equal("20123456786", store.Cuit);
+        Assert.Equal("store@example.test", store.Email);
     }
 
     [Fact]
@@ -122,6 +128,8 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Subdomain = "gatestore",
             OwnerUsername = "gatestore-owner",
             OwnerPassword = "Test123!",
+            Email = "store@example.test",
+            Cuit = "20-12345678-6",
             AcceptTerms = true,
             AcceptDpa = true,
         });
@@ -162,6 +170,8 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Subdomain = "billing-trial",
             OwnerUsername = "billing-trial-owner",
             OwnerPassword = "Test123!",
+            Email = "store@example.test",
+            Cuit = "20-12345678-6",
             AcceptTerms = true,
             AcceptDpa = true,
         });
@@ -196,6 +206,8 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Subdomain = "duplicate",
             OwnerUsername = "duplicate-owner",
             OwnerPassword = "Test123!",
+            Email = "store@example.test",
+            Cuit = "20-12345678-6",
             AcceptTerms = true,
             AcceptDpa = true,
         };
@@ -226,6 +238,8 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Subdomain = "tenant-owner",
             OwnerUsername = "admin",
             OwnerPassword = "Test123!",
+            Email = "store@example.test",
+            Cuit = "20-12345678-6",
             AcceptTerms = true,
             AcceptDpa = true,
         };
@@ -265,6 +279,8 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Subdomain = "tenant-owner-existing",
             OwnerUsername = "admin",
             OwnerPassword = "Test123!",
+            Email = "store@example.test",
+            Cuit = "20-12345678-6",
             AcceptTerms = true,
             AcceptDpa = true,
         };
@@ -292,6 +308,8 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Subdomain = "footer-store",
             OwnerUsername = "footer-store-owner",
             OwnerPassword = "Test123!",
+            Email = "store@example.test",
+            Cuit = "20-12345678-6",
             AcceptTerms = true,
             AcceptDpa = true,
         });
@@ -324,6 +342,8 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Subdomain = "footer-keep-store",
             OwnerUsername = "footer-keep-store-owner",
             OwnerPassword = "Test123!",
+            Email = "store@example.test",
+            Cuit = "20-12345678-6",
             AcceptTerms = true,
             AcceptDpa = true,
         });
@@ -351,6 +371,8 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Subdomain = "footer-limit-store",
             OwnerUsername = "footer-limit-store-owner",
             OwnerPassword = "Test123!",
+            Email = "store@example.test",
+            Cuit = "20-12345678-6",
             AcceptTerms = true,
             AcceptDpa = true,
         });
@@ -378,6 +400,8 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Subdomain = "fiscal-store",
             OwnerUsername = "fiscal-store-owner",
             OwnerPassword = "Test123!",
+            Email = "store@example.test",
+            Cuit = "20-12345678-6",
             AcceptTerms = true,
             AcceptDpa = true,
         });
