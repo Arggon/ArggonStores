@@ -68,7 +68,9 @@ public class AgreementAcceptanceGateTests
         using var doc = JsonDocument.Parse(body);
         Assert.Equal(MerchantAgreementErrorCodes.AcceptanceClosed, doc.RootElement.GetProperty(CartErrorCodes.CodeKey).GetString());
         Assert.Equal(MerchantAgreementErrorCodes.AcceptanceClosedDetailEn, doc.RootElement.GetProperty(MerchantAgreementErrorCodes.DetailEnKey).GetString());
-        Assert.Contains("borradores", doc.RootElement.GetProperty("detail").GetString());
+        var detail = doc.RootElement.GetProperty("detail").GetString();
+        Assert.Contains("cerrada por ahora", detail);
+        Assert.DoesNotContain("borrador", detail);
         Assert.Equal(before, await CountAcceptanceRowsAsync());
     }
 

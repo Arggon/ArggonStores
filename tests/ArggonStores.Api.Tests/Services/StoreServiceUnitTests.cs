@@ -141,7 +141,8 @@ public class StoreServiceUnitTests
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
         Assert.Equal(MerchantAgreementErrorCodes.SelfSignupClosed, result.FirstError.Code);
         Assert.NotNull(result.FirstError.Metadata);
-        Assert.Contains("borradores no vigentes", result.FirstError.Description);
+        Assert.Contains("cerrada por ahora", result.FirstError.Description);
+        Assert.DoesNotContain("borrador", result.FirstError.Description);
         storeRepository.Verify(r => r.GetBySubdomainAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         userRepository.Verify(r => r.GetByUsernameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Never);
