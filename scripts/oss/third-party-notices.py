@@ -230,7 +230,7 @@ BASE_IMAGES = {
         "source": "https://github.com/dotnet/sdk/blob/main/LICENSE.TXT",
         "ships": False,
     },
-    "node:25-alpine": {
+    "node:26-alpine": {
         "component": "Node.js",
         "license": "MIT",
         "source": "https://github.com/nodejs/node/blob/main/LICENSE",
