@@ -1,5 +1,6 @@
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -77,6 +78,11 @@ public class StoreInventoryRepository : Repository<StoreInventory>, IStoreInvent
 
     public virtual async Task<bool> TryDeductStockAtomicallyAsync(Guid storeId, Guid productId, decimal quantity, CancellationToken cancellationToken = default)
     {
+        if (quantity <= 0)
+        {
+            throw new DomainValidationException("Quantity must be greater than zero.");
+        }
+
         var newRowVersion = Guid.NewGuid().ToByteArray();
         var affected = await _context.StoreInventories
             .Where(si => si.StoreId == storeId && si.ProductId == productId && si.Stock >= quantity)
@@ -92,6 +98,11 @@ public class StoreInventoryRepository : Repository<StoreInventory>, IStoreInvent
 
     public virtual async Task<bool> TryRestoreStockAtomicallyAsync(Guid storeId, Guid productId, decimal quantity, CancellationToken cancellationToken = default)
     {
+        if (quantity <= 0)
+        {
+            throw new DomainValidationException("Quantity must be greater than zero.");
+        }
+
         var newRowVersion = Guid.NewGuid().ToByteArray();
         var affected = await _context.StoreInventories
             .Where(si => si.StoreId == storeId && si.ProductId == productId)
