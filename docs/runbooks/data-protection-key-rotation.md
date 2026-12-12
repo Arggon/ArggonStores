@@ -35,7 +35,7 @@ ssh -i deploy_key -p 22 <deploy user>@<host> 'STACK_DIR=/opt/arggonstores bash /
 
 ## What it does, in order
 
-1. **Refuses, before anything changes**, when the stack cannot be rotated now: no env file, no certificate or no password for it, no backup image recorded, a colour staged, the live colour not healthy, or a migration to apply.
+1. **Refuses, before anything changes**, when the stack cannot be rotated now: no env file, no certificate or no password for it, no backup image recorded, no `jq` on the host, a colour staged, the live colour not healthy, or a migration to apply.
 2. **Asks the live colour where the ring stands.** `inspect` lists the keys, which one protects new values, and whether each sits in the clear or encrypted with the certificate. `verify` reports which stored values decrypt and asks MercadoPago whether the access token of each store with MercadoPago enabled still works. Both reports are printed and kept. A stored value that does not decrypt before the rotation stops the command here: the rotation cannot bring it back.
 3. **Takes a backup** of the database and the key ring.
 4. **Creates the new key** on the live colour, protected with the certificate and valid ninety days. When the ring already holds a key that the certificate protects and that can protect now, the phase reuses it: that is what a run interrupted after `create` finds, and what a later run finds when it retires a key that was kept.
@@ -122,12 +122,13 @@ These are the keys of the report, with the names they come out with:
 | `keys` | Every key of the ring: `id`, `file`, `createdAtUtc`, `activatedAtUtc`, `expiresAtUtc`, `revoked` and `atRest`, which is `certificate`, `clear` or `unknown` |
 | `unloadedKeyFiles` | Key files on the volume that the API did not load: `file`, `id` and `atRest` |
 | `protectingKeyId`, `protectingKeyAtRest` | The key the process protects new values with, and how it sits at rest |
-| `clearKeyIds` | The keys of the ring that are in the clear |
+| `clearKeyIds` | The keys whose file is in the clear, loaded by the API or not |
 | `createdKeyId`, `reusedKeyId`, `newKeyLifetimeDays` | `create` only |
 | `values` | Per column (`mercadoPagoAccessTokenEncrypted`, `mercadoPagoWebhookSecretEncrypted`, `mercadoPagoRefreshTokenEncrypted`, `federationApiKeyEncrypted`) and in `total`: `nonEmpty`, `decrypt`, `notDecrypting`, `onProtectingKey`, `onCertificateKeys`, and `keyIds`, a count per key that the values name |
 | `failures` | `count`, `storeIds`, and `items` of `storeId`, `column` and `reason`, which is `doesNotDecrypt`, `unparseable`, `namesClearKey` or `namesUnknownKey` |
 | `reprotected`, `compareAndSwapRetries` | `reprotect` only: how many values were stored again, and how many of them needed more than one attempt |
-| `retire`, `removedFiles`, `clearKeysLeft`, `clearKeysStillNamed` | `reprotect` only: whether it set out to delete, what it deleted, which keys in the clear are left, and which of those still name a stored value |
+| `retire`, `removedFiles`, `clearKeysLeft` | `reprotect` only: whether it set out to delete, what it deleted, and which keys in the clear are left |
+| `clearKeysStillNamed` | The keys in the clear that still name a stored value |
 | `mercadoPago` | `verify` only: `checked`, `skipped`, and `stores`, one per store with MercadoPago enabled and an access token, each with `storeId`, `httpStatus`, `idMatches` and `error` |
 | `antiforgery` | `verify` only: `checked`, `roundTrip` and the `keyId` of the token it issued |
 
