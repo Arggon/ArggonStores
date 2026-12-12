@@ -139,7 +139,7 @@ public class WebhookRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Web
     private async Task<HttpResponseMessage> SendSignedWebhookAsync(string clientIp, string paymentId)
     {
         var body = $"{{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{{\"id\":\"{paymentId}\"}}}}";
-        var (ts, signature) = ComputeSignature(body, dataId: paymentId);
+        var (ts, signature) = ComputeSignature(dataId: paymentId);
 
         var request = new HttpRequestMessage(
             HttpMethod.Post,
@@ -154,7 +154,7 @@ public class WebhookRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<Web
         return await _client.SendAsync(request);
     }
 
-    private static (string ts, string signature) ComputeSignature(string rawBody, string dataId)
+    private static (string ts, string signature) ComputeSignature(string dataId)
     {
         var ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
         var requestId = $"req-{dataId}";

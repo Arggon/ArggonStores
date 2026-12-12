@@ -57,7 +57,7 @@ public class BillingSandboxHarnessTests
 
         var good = h.ValidSignatureHeader(dataId);
         Assert.True(h.VerifySignature(good, dataId));
-        Assert.False(h.VerifySignature(h.BadSignatureHeader(dataId), dataId));
+        Assert.False(h.VerifySignature(h.BadSignatureHeader(), dataId));
 
         var oldSecret = h.PlatformWebhookSecret;
         h.PreviousPlatformWebhookSecret = oldSecret;

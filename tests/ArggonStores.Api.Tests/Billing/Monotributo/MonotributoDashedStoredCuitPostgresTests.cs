@@ -33,7 +33,7 @@ public sealed class MonotributoDashedStoredCuitPostgresTests
         var tenant = NewTenant();
         await using var db = _fixture.CreateContext(tenant);
         var (prodIssuer, _) = await SeedIssuersAsync(db, tenant, now);
-        var storeId = await SeedStoreAsync(db, now);
+        var storeId = await SeedStoreAsync(now);
         using (tenant.RunAs(storeId, "seed-stored-dash"))
         {
             var (subId, c, h, p) = await SeedSubChargeHookAsync(db, storeId, now, 10_000m);
@@ -152,7 +152,7 @@ public sealed class MonotributoDashedStoredCuitPostgresTests
         }
     }
 
-    private async Task<Guid> SeedStoreAsync(ArggonStores.Infrastructure.Data.PosDbContext db, DateTime now, string? tag = null)
+    private async Task<Guid> SeedStoreAsync(DateTime now, string? tag = null)
     {
         var storeId = Guid.NewGuid();
         var slug = $"m{(tag ?? "t")}{storeId:N}"[..20];

@@ -65,7 +65,7 @@ public class MercadoPagoWebhookNoTenantTests
     public async Task Webhook_ClientePath_WithProductionTenant_ReturnsOk()
     {
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"90001\"}}";
-        var (ts, signature) = ComputeSignature(body, dataId: "90001");
+        var (ts, signature) = ComputeSignature(dataId: "90001");
 
         var request = new HttpRequestMessage(
             HttpMethod.Post,
@@ -95,7 +95,7 @@ public class MercadoPagoWebhookNoTenantTests
     {
         var body =
             "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"90002\"},\"user_id\":\"111222333\"}";
-        var (ts, signature) = ComputeSignature(body, dataId: "90002");
+        var (ts, signature) = ComputeSignature(dataId: "90002");
 
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/mercadopago?data.id=90002");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -117,7 +117,7 @@ public class MercadoPagoWebhookNoTenantTests
         }
     }
 
-    private (string ts, string signature) ComputeSignature(string rawBody, string dataId)
+    private (string ts, string signature) ComputeSignature(string dataId)
     {
         var ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
         const string requestId = "req-123";

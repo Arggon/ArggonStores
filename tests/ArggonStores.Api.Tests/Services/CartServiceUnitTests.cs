@@ -130,7 +130,7 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_MultipleProducts_AggregatesTotals()
     {
-        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var milk = BuildProduct(ProductId);
         var bread = BuildProduct(OtherProductId, name: "Bread");
@@ -195,7 +195,7 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_MergesInventoryRowsForSameProduct_WhenCheckingStock()
     {
-        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId);
         SetupAvailability(inventoryRepo, productRepo, priceRepo,
@@ -287,7 +287,7 @@ public class CartServiceUnitTests
     [InlineData(-3)]
     public async Task UpsertCart_NonPositiveQuantity_ReturnsValidationError(decimal quantity)
     {
-        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId);
         SetupAvailability(inventoryRepo, productRepo, priceRepo,
@@ -310,7 +310,7 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_InsufficientStock_ReturnsValidationError()
     {
-        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId);
         SetupAvailability(inventoryRepo, productRepo, priceRepo,
@@ -337,7 +337,7 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_InsufficientStock_ReportsAdjustToQuantityAsMinOfAvailableAndRequested()
     {
-        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId);
         SetupAvailability(inventoryRepo, productRepo, priceRepo,
@@ -364,7 +364,7 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_InsufficientStock_WeightProduct_ReportsAdjustToQuantity()
     {
-        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId, unitType: global::ArggonStores.Domain.Enums.UnitType.Weight, name: "Bananas");
         SetupAvailability(inventoryRepo, productRepo, priceRepo,
@@ -388,7 +388,7 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_StockSuffices_IsAccepted()
     {
-        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId);
         SetupAvailability(inventoryRepo, productRepo, priceRepo,
@@ -411,7 +411,7 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_QuantityExactlyAtStock_IsAccepted()
     {
-        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId);
         SetupAvailability(inventoryRepo, productRepo, priceRepo,
@@ -434,7 +434,7 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_QuantityAtCap_IsAccepted()
     {
-        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId);
         SetupAvailability(inventoryRepo, productRepo, priceRepo,
@@ -457,7 +457,7 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_QuantityOverCap_ReturnsCodedValidationErrorBeforeStockCheck()
     {
-        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId);
         SetupAvailability(inventoryRepo, productRepo, priceRepo,
@@ -484,7 +484,7 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_ProductWithoutPrice_ReturnsValidationError()
     {
-        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId);
         SetupAvailability(inventoryRepo, productRepo, priceRepo,
@@ -507,7 +507,7 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_MixedPurchasableAndUnpurchasableLines_DropsUnpurchasableOnly()
     {
-        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var purchasable = BuildProduct(ProductId, taxRate: 0.08m);
         var stale = BuildProduct(OtherProductId, taxRate: 0.08m);
@@ -538,7 +538,7 @@ public class CartServiceUnitTests
     [Fact]
     public async Task UpsertCart_ProductNotAvailableInStore_ReturnsValidationError()
     {
-        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
         var product = BuildProduct(ProductId);
         SetupAvailability(inventoryRepo, productRepo, priceRepo,

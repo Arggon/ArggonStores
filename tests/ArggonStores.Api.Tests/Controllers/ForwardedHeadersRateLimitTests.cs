@@ -97,7 +97,7 @@ public class ForwardedHeadersRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
         ]
     };
 
-    private static HttpRequestMessage CartRequest(HttpClient client, string? forwardedFor)
+    private static HttpRequestMessage CartRequest(string? forwardedFor)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/storefront/carts?subdomain={StoreSubdomain}");
         if (forwardedFor is not null)
@@ -114,7 +114,7 @@ public class ForwardedHeadersRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
         for (var i = 0; i <= PermitLimit; i++)
         {
             var response = await _untrustedProxyClient.SendAsync(
-                CartRequest(_untrustedProxyClient, $"203.0.113.{50 + i}"));
+                CartRequest($"203.0.113.{50 + i}"));
 
             if (i < PermitLimit)
             {
@@ -128,7 +128,7 @@ public class ForwardedHeadersRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
         }
 
         var stillLimited = await _untrustedProxyClient.SendAsync(
-            CartRequest(_untrustedProxyClient, "203.0.113.200"));
+            CartRequest("203.0.113.200"));
         Assert.Equal(HttpStatusCode.TooManyRequests, stillLimited.StatusCode);
     }
 
@@ -137,17 +137,17 @@ public class ForwardedHeadersRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     {
         for (var i = 0; i < PermitLimit; i++)
         {
-            var response = await _trustedProxyClient.SendAsync(CartRequest(_trustedProxyClient, "203.0.113.60"));
+            var response = await _trustedProxyClient.SendAsync(CartRequest("203.0.113.60"));
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         }
 
-        var otherIp = await _trustedProxyClient.SendAsync(CartRequest(_trustedProxyClient, "203.0.113.61"));
+        var otherIp = await _trustedProxyClient.SendAsync(CartRequest("203.0.113.61"));
         Assert.Equal(HttpStatusCode.Created, otherIp.StatusCode);
 
-        var sameIp = await _trustedProxyClient.SendAsync(CartRequest(_trustedProxyClient, "203.0.113.60"));
+        var sameIp = await _trustedProxyClient.SendAsync(CartRequest("203.0.113.60"));
         Assert.Equal(HttpStatusCode.TooManyRequests, sameIp.StatusCode);
 
-        var noHeader = await _trustedProxyClient.SendAsync(CartRequest(_trustedProxyClient, null));
+        var noHeader = await _trustedProxyClient.SendAsync(CartRequest(null));
         Assert.Equal(HttpStatusCode.Created, noHeader.StatusCode);
     }
 
