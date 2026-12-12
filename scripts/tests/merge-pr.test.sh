@@ -146,15 +146,15 @@ run() {
   fi
 }
 
-PASS_ALL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pass","name":"css-bundle","state":"SUCCESS","workflow":"css-bundle","link":"l"}]'
-CSS_FAIL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"fail","name":"css-bundle","state":"FAILURE","workflow":"css-bundle","link":"l"}]'
-CSS_PENDING='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pending","name":"css-bundle","state":"","workflow":"css-bundle","link":"l"}]'
+PASS_ALL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pass","name":"build-and-test","state":"SUCCESS","workflow":"build-and-test","link":"l"}]'
+CSS_FAIL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"fail","name":"build-and-test","state":"FAILURE","workflow":"build-and-test","link":"l"}]'
+CSS_PENDING='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pending","name":"build-and-test","state":"","workflow":"build-and-test","link":"l"}]'
 NO_CSS='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"}]'
 TRACKER_FAIL='[{"bucket":"fail","name":"tasks-validate","state":"FAILURE","workflow":"arggon","link":"l"}]'
 RELEASE_OK='[{"bucket":"pass","name":"ci","state":"SUCCESS","workflow":"ci","link":"l"},{"bucket":"skipping","name":"deploy","state":"SKIPPED","workflow":"ci","link":"l"}]'
-HARNESS_PASS_ALL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pass","name":"merge-pr-harness","state":"SUCCESS","workflow":"merge-pr-harness","link":"l"}]'
-HARNESS_FAIL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"fail","name":"merge-pr-harness","state":"FAILURE","workflow":"merge-pr-harness","link":"l"}]'
-HARNESS_PENDING='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pending","name":"merge-pr-harness","state":"","workflow":"merge-pr-harness","link":"l"}]'
+HARNESS_PASS_ALL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pass","name":"merge-harnesses","state":"SUCCESS","workflow":"merge-harnesses","link":"l"}]'
+HARNESS_FAIL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"fail","name":"merge-harnesses","state":"FAILURE","workflow":"merge-harnesses","link":"l"}]'
+HARNESS_PENDING='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pending","name":"merge-harnesses","state":"","workflow":"merge-harnesses","link":"l"}]'
 pr_open_web() {
   printf '{"number":900,"title":"web change","url":"u","state":"OPEN","isDraft":false,"baseRefName":"dev","headRefName":"feat/x","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","files":[{"path":"src/blazor/ArggonStores.Web/Pages/Inventory.razor"}]}'
 }
@@ -275,6 +275,19 @@ if grep -qE 'Azure|azure-pipelines|arggonstores-prod-azure|arggonstores-prod:' "
   FAILED_CASES+=("no-azure-text")
 else
   printf '\n=== no-azure-text (static) ===\n  PASS\n'
+  PASSED=$((PASSED + 1))
+fi
+
+TOTAL=$((TOTAL + 1))
+missing_checks=""
+while IFS= read -r check; do
+  tr -d '\r' <"$ROOT/.github/workflows/ci.yml" | grep -qxF "  ${check}:" || missing_checks="$missing_checks $check"
+done < <(sed -n 's/^readonly [A-Z_]*CHECK="\([^"]*\)"$/\1/p' "$GATE")
+if [ -n "$missing_checks" ]; then
+  printf '\n=== checks-exist (static) ===\n  FAIL: no job of ci.yml has the name%s\n' "$missing_checks"
+  FAILED_CASES+=("checks-exist")
+else
+  printf '\n=== checks-exist (static) ===\n  PASS\n'
   PASSED=$((PASSED + 1))
 fi
 
