@@ -57,8 +57,17 @@ public sealed record FederatedCatalogItemDto
     public bool IsActive { get; init; } = true;
 }
 
+public static class FederatedCatalogSync
+{
+    public const int SchemaVersion = 1;
+
+    public const string ProductsSection = "products";
+}
+
 public sealed record SyncFederatedCatalogRequest
 {
+    public int SchemaVersion { get; init; } = 1;
+
     public string? StoreName { get; init; }
     public string? Address { get; init; }
     public string? PublicStorefrontUrl { get; init; }
@@ -71,6 +80,7 @@ public sealed record SyncFederatedCatalogResponse
 {
     public int SyncedCount { get; init; }
     public DateTime ReceivedAtUtc { get; init; }
+    public IReadOnlyList<string>? StoredSections { get; init; }
 }
 
 public sealed record MasterCatalogItemDto

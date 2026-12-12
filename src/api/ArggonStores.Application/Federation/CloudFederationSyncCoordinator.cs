@@ -163,6 +163,7 @@ public sealed class CloudFederationSyncCoordinator : ICloudFederationSyncCoordin
                     apiKey,
                     new SyncFederatedCatalogRequest
                     {
+                        SchemaVersion = FederatedCatalogSync.SchemaVersion,
                         StoreName = store.Name,
                         Address = store.Address,
                         PublicStorefrontUrl = storefrontUrl,

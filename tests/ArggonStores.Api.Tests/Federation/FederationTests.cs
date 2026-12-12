@@ -181,6 +181,7 @@ public sealed class FederationTests
 
         Assert.Equal(FederationSyncOutcome.Ok, okSync.Outcome);
         Assert.Equal(1, okSync.Response!.SyncedCount);
+        Assert.Equal("products", Assert.Single(okSync.Response.StoredSections!));
 
         var activeStores = await service.GetActiveFederatedStoresAsync();
         var activeStore = Assert.Single(activeStores);
@@ -318,6 +319,17 @@ public sealed class FederationTests
             It.IsAny<string>(), It.IsAny<RegisterFederatedStoreRequest>(), It.IsAny<CancellationToken>()), Times.Never);
         client.Verify(c => c.SyncCatalogAsync(
             It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<SyncFederatedCatalogRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public void SyncRequest_WithoutASchemaVersion_ReadsAsVersionOne()
+    {
+        var request = JsonSerializer.Deserialize<SyncFederatedCatalogRequest>(
+            """{"storeName":"Despensa Local","address":"Belgrano 10","items":[]}""",
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        Assert.NotNull(request);
+        Assert.Equal(1, request.SchemaVersion);
     }
 
     [Fact]
