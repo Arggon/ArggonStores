@@ -28,7 +28,7 @@ ArggonStores/
   ArggonStores.slnx                    # ROOT SOURCE OF TRUTH (12 .NET 10 projects)
   aspire/
     ArggonStores.AppHost/              # Aspire orchestrator (local development)
-    ArggonStores.ServiceDefaults/      # OpenTelemetry, service discovery, health endpoints
+    ArggonStores.ServiceDefaults/      # OpenTelemetry, health checks, service discovery
   src/
     api/
       ArggonStores.Domain/             # Pure domain model (entities, Money, rules; zero project refs)
