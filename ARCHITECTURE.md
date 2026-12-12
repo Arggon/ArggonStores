@@ -69,5 +69,5 @@ Do **not** put DTOs in Blazor `Models/` — extend `ArggonStores.Shared`.
 - **Cart atomicity:** cart upserts are atomic and serialized per cart with optimistic concurrency.
 - **Webhook idempotency:** Mercado Pago webhooks are stored in an inbox table and processed idempotently (`WebhookEventProcessingService`), verified by `formal/webhook-replay/webhook_replay.py`.
 - **Money formatting:** all currency display goes through shared formatting helpers in `ArggonStores.Shared` — no ad-hoc currency formatting.
-- **Health checks:** `/health`, `/health/live`, and `/health/ready` remain orchestration-grade via `ArggonStores.ServiceDefaults`.
+- **Health checks:** `/health`, `/health/live`, and `/health/ready` remain orchestration-grade. `ArggonStores.Api` maps all three itself in `Program.cs` with `MapHealthChecks`.
 - **Design & accessibility:** WCAG 2.1 AA token contrast is enforced automatically by `tests/ArggonStores.Web.Tests/DesignTokenContrastTest.cs` against `src/blazor/ArggonStores.Web/Styles/app.css` (see [`DESIGN.md`](DESIGN.md)).
