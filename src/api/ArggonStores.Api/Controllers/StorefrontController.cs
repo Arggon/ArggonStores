@@ -128,7 +128,7 @@ public class StorefrontController : ControllerBase
     [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     public async Task<ActionResult<PublicCartDto>> GetCartById(Guid id, [FromQuery] string subdomain)
     {
-        var (storeId, normalizedSubdomain, error) = await ResolveRequiredStoreAsync(subdomain);
+        var (storeId, _, error) = await ResolveRequiredStoreAsync(subdomain);
         if (error is not null)
         {
             return error;

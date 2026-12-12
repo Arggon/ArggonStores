@@ -183,7 +183,7 @@ public class EcommerceOrder : ITenantScoped
         UpdatedAt = DateTime.UtcNow;
     }
 
-    public void ApplyPaymentStatus(PaymentStatus paymentStatus, DateTime? completedAt = null, string? providerReference = null, string? providerInitPoint = null)
+    public void ApplyPaymentStatus(PaymentStatus paymentStatus, DateTime? completedAt = null)
     {
         if (Status is EcommerceOrderStatus.Cancelled or EcommerceOrderStatus.Fulfilled)
         {
