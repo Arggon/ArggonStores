@@ -62,7 +62,6 @@ Packages under this license:
 - **Microsoft.AspNetCore.Http.Connections.Client** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.AspNetCore.Http.Connections.Common** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.AspNetCore.Metadata** — © Microsoft Corporation. All rights reserved.
-- **Microsoft.AspNetCore.OpenApi** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.AspNetCore.SignalR.Client** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.AspNetCore.SignalR.Client.Core** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.AspNetCore.SignalR.Common** — © Microsoft Corporation. All rights reserved.
@@ -342,7 +341,6 @@ Packages under this license:
 
 Packages under this license:
 
-- **AspNetCore.HealthChecks.NpgSql**
 - **OpenTelemetry** — Copyright The OpenTelemetry Authors
 - **OpenTelemetry.Api** — Copyright The OpenTelemetry Authors
 - **OpenTelemetry.Api.ProviderBuilderExtensions** — Copyright The OpenTelemetry Authors
