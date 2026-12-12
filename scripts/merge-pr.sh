@@ -32,9 +32,9 @@
 
 set -euo pipefail
 
-readonly CSS_BUNDLE_CHECK="css-bundle"
+readonly CSS_BUNDLE_CHECK="build-and-test"
 readonly WEB_PATH_PREFIX="src/blazor/ArggonStores.Web/"
-readonly HARNESS_CHECK="merge-pr-harness"
+readonly HARNESS_CHECK="merge-harnesses"
 readonly MERGE_PR_SCRIPT="scripts/merge-pr.sh"
 
 
@@ -342,7 +342,7 @@ regenerate the bundle and push it:
   fi
   echo "drift gate: ${CSS_BUNDLE_CHECK} passed for a web change."
 elif [ -z "$css_bucket" ]; then
-  echo "drift gate: no web files changed, so '${CSS_BUNDLE_CHECK}' is path-filtered out (expected)."
+  echo "drift gate: no web files changed, so '${CSS_BUNDLE_CHECK}' is not required."
 fi
 
 
