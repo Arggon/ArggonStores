@@ -95,7 +95,7 @@ check "the rollback never touches the schema" 0 "$(printf '%s\n' "$rollback" | g
 check "the rollback only passes a colour" 1 "$(printf '%s\n' "$rollback" | grep -cF '[ "$ROLLBACK_COLOUR" = auto ] || args+=("$ROLLBACK_COLOUR")')"
 
 check "every action is pinned by sha" 0 "$(n "$deploy" 'uses: [^ ]+@v[0-9]')"
-check "the only action is the pinned checkout" 3 "$(n "$deploy" 'uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262$')"
+check "the only action is the pinned checkout" 3 "$(n "$deploy" 'uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1$')"
 check "secrets reach the jobs only as environment variables" 0 "$(lines "$deploy" | grep 'secrets\.' | grep -vcE "$secrets_line" || true)"
 check "the deploy key is a secret of the environment" 1 "$(n "$deploy" '^  DEPLOY_SSH_KEY: \$\{\{ secrets\.DEPLOY_SSH_KEY \}\}$')"
 check "the token of the Mercado Pago application is a secret of the environment" 1 "$(n "$deploy" '^  MERCADOPAGO_APPLICATION_ACCESS_TOKEN: \$\{\{ secrets\.MERCADOPAGO_APPLICATION_ACCESS_TOKEN \}\}$')"
