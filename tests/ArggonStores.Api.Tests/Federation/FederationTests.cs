@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using ArggonStores.Application.Common;
 using ArggonStores.Application.Federation;
@@ -9,6 +10,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Extensions;
+using ArggonStores.Infrastructure.Federation;
 using ArggonStores.Shared.Federation;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -270,7 +272,7 @@ public sealed class FederationTests
 
         var client = new Mock<ICloudFederationClient>();
 
-        var status = await BuildCoordinator(storeRepo, settingsRepo, client).RegisterOrSyncStoreAsync(storeId);
+        var status = await BuildCoordinator(storeRepo, settingsRepo, client.Object).RegisterOrSyncStoreAsync(storeId);
 
         Assert.False(status.IsRegistered);
         Assert.Contains("CUIT", status.LastError, StringComparison.Ordinal);
@@ -307,9 +309,9 @@ public sealed class FederationTests
         var client = new Mock<ICloudFederationClient>();
         client.Setup(c => c.SyncCatalogAsync(
                 It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<SyncFederatedCatalogRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new SyncFederatedCatalogResponse { SyncedCount = 0, ReceivedAtUtc = DateTime.UtcNow });
+            .ReturnsAsync(new SyncFederatedCatalogResponse { SyncedCount = 0, ReceivedAtUtc = DateTime.UtcNow, StoredSections = ["products"] });
 
-        var status = await BuildCoordinator(storeRepo, settingsRepo, client, credentials.Object, storefrontProducts.Object)
+        var status = await BuildCoordinator(storeRepo, settingsRepo, client.Object, credentials.Object, storefrontProducts.Object)
             .RegisterOrSyncStoreAsync(storeId);
 
         Assert.True(status.IsRegistered);
@@ -319,6 +321,36 @@ public sealed class FederationTests
             It.IsAny<string>(), It.IsAny<RegisterFederatedStoreRequest>(), It.IsAny<CancellationToken>()), Times.Never);
         client.Verify(c => c.SyncCatalogAsync(
             It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<SyncFederatedCatalogRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("""{"syncedCount":0,"receivedAtUtc":"2026-12-12T10:00:00Z","storedSections":["products"]}""", null)]
+    [InlineData("""{"syncedCount":0,"receivedAtUtc":"2026-12-12T10:00:00Z","storedSections":["other"]}""", "products")]
+    [InlineData("""{"syncedCount":0,"receivedAtUtc":"2026-12-12T10:00:00Z","storedSections":[]}""", "products")]
+    [InlineData("""{"syncedCount":0,"receivedAtUtc":"2026-12-12T10:00:00Z"}""", "receipt")]
+    public async Task SyncCoordinator_RecordsSuccessOnlyWhenTheCloudReceiptNamesEverySectionSent(
+        string cloudBody,
+        string? expectedError)
+    {
+        var cloud = new StubCloud(cloudBody);
+        var client = new HttpCloudFederationClient(new HttpClient(cloud));
+
+        var status = await SyncRegisteredStoreAsync(client);
+
+        using var sent = JsonDocument.Parse(Assert.Single(cloud.RequestBodies));
+        Assert.Equal(1, sent.RootElement.GetProperty("schemaVersion").GetInt32());
+
+        Assert.True(status.IsRegistered);
+        if (expectedError is null)
+        {
+            Assert.Null(status.LastError);
+            Assert.Equal(new DateTime(2026, 12, 12, 10, 0, 0, DateTimeKind.Utc), status.LastSyncedAtUtc);
+            return;
+        }
+
+        Assert.NotNull(status.LastError);
+        Assert.Contains(expectedError, status.LastError, StringComparison.Ordinal);
+        Assert.Null(status.LastSyncedAtUtc);
     }
 
     [Fact]
@@ -368,10 +400,34 @@ public sealed class FederationTests
         Assert.Contains("dígito verificador", ex.Message, StringComparison.Ordinal);
     }
 
+    private static async Task<FederationStatusDto> SyncRegisteredStoreAsync(ICloudFederationClient client)
+    {
+        var storeId = Guid.NewGuid();
+        var store = CompleteSellerData(new Store(storeId, "Despensa Federada", "Belgrano 10", null, null, null, null, null, null, "despensa-federada", DateTime.UtcNow));
+        var settings = new StoreSettings(Guid.NewGuid(), storeId);
+        settings.UpdateFederationCredentials(Guid.NewGuid(), "encrypted-key", "https://federada.ejemplo.com/storefront/despensa-federada");
+
+        var storeRepo = new Mock<IStoreRepository>();
+        storeRepo.Setup(r => r.GetByIdAsync(storeId, It.IsAny<CancellationToken>())).ReturnsAsync(store);
+
+        var settingsRepo = new Mock<IStoreSettingsRepository>();
+        settingsRepo.Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>())).ReturnsAsync(settings);
+
+        var credentials = new Mock<IStoreCredentialProtector>();
+        credentials.Setup(p => p.DecryptAsync("encrypted-key", It.IsAny<CancellationToken>())).ReturnsAsync("raw-api-key");
+
+        var storefrontProducts = new Mock<IStorefrontProductRepository>();
+        storefrontProducts.Setup(p => p.GetActiveByStoreAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Product>());
+
+        return await BuildCoordinator(storeRepo, settingsRepo, client, credentials.Object, storefrontProducts.Object)
+            .RegisterOrSyncStoreAsync(storeId);
+    }
+
     private static CloudFederationSyncCoordinator BuildCoordinator(
         Mock<IStoreRepository> storeRepo,
         Mock<IStoreSettingsRepository> settingsRepo,
-        Mock<ICloudFederationClient> client,
+        ICloudFederationClient client,
         IStoreCredentialProtector? credentialProtector = null,
         IStorefrontProductRepository? storefrontProductRepository = null)
     {
@@ -391,7 +447,7 @@ public sealed class FederationTests
             Mock.Of<IStoreInventoryRepository>(),
             Mock.Of<IStoreProductPriceRepository>(),
             credentialProtector ?? Mock.Of<IStoreCredentialProtector>(),
-            client.Object,
+            client,
             uow.Object,
             tenant.Object,
             policy.Object,
@@ -425,5 +481,28 @@ public sealed class FederationTests
         store.Update(null, null, null, "ventas@despensa.test", null, null, null, null, null);
         store.UpdateFiscalData("20-12345678-6", "Despensa Local S.R.L.", null, null, null);
         return store;
+    }
+
+    private sealed class StubCloud : HttpMessageHandler
+    {
+        private readonly string _body;
+
+        public List<string> RequestBodies { get; } = [];
+
+        public StubCloud(string body)
+        {
+            _body = body;
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            RequestBodies.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(_body, Encoding.UTF8, "application/json")
+            };
+        }
     }
 }

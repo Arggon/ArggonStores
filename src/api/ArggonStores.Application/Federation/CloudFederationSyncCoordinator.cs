@@ -173,6 +173,15 @@ public sealed class CloudFederationSyncCoordinator : ICloudFederationSyncCoordin
                     },
                     cancellationToken);
 
+                var unconfirmed = DescribeUnconfirmedSections(syncResponse.StoredSections);
+                if (unconfirmed is not null)
+                {
+                    _logger.LogWarning("Cloud federation sync for store {StoreId} is not confirmed: {Reason}", storeId, unconfirmed);
+                    settings.RecordFederationSyncFailure(unconfirmed);
+                    await _unitOfWork.SaveChangesAsync(cancellationToken);
+                    return BuildStatusDto(settings, storefrontUrl, missingSellerData);
+                }
+
                 settings.RecordFederationSyncSuccess(syncResponse.ReceivedAtUtc == default
                     ? _timeProvider.GetUtcNow().UtcDateTime
                     : syncResponse.ReceivedAtUtc);
@@ -211,6 +220,19 @@ public sealed class CloudFederationSyncCoordinator : ICloudFederationSyncCoordin
         }
 
         return synced;
+    }
+
+    private static string? DescribeUnconfirmedSections(IReadOnlyList<string>? storedSections)
+    {
+        if (storedSections is null)
+            return "The cloud returned no catalog receipt, so the sync is not confirmed.";
+
+        string[] sentSections = [FederatedCatalogSync.ProductsSection];
+        var missing = sentSections.Where(section => !storedSections.Contains(section, StringComparer.Ordinal)).ToList();
+
+        return missing.Count == 0
+            ? null
+            : $"The cloud did not confirm these catalog sections: {string.Join(", ", missing)}.";
     }
 
     private async Task<List<FederatedCatalogItemDto>> BuildCatalogItemsAsync(Guid storeId, CancellationToken cancellationToken)
