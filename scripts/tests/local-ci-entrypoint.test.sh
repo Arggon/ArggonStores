@@ -140,6 +140,82 @@ LOCAL_CI_REPO="$repo" LOCAL_CI_PR_HEAD="$head1" bash "$runner" --verify-manifest
 check "malformed manifest rejected" 1 "$([ $? -ne 0 ] && echo 1 || echo 0)"
 check "malformed reason logged" 1 "$(grep -c 'not readable JSON' "$tmp/verify-malformed.log")"
 
+real="$tmp/real"
+stubs="$tmp/stubs"
+calls="$tmp/calls.log"
+export LOCAL_CI_TEST_CALLS="$calls"
+: > "$calls"
+mkdir -p "$stubs" "$real/scripts/ci" "$real/src/blazor/ArggonStores.Web/wwwroot/css" \
+  "$real/tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package"
+git -C "$real" init -q
+git -C "$real" config user.email maker@invalid
+git -C "$real" config user.name maker
+cp "$runner" "$real/scripts/ci/run-local-ci.sh"
+printf '* text=auto eol=crlf\n*.sh text eol=lf\n.gitattributes text eol=lf\n' > "$real/.gitattributes"
+printf 'a\r\nb\r\n' > "$real/src/blazor/ArggonStores.Web/wwwroot/css/app.css"
+cat > "$stubs/dotnet" <<'STUB'
+#!/usr/bin/env bash
+echo "dotnet $*" >> "$LOCAL_CI_TEST_CALLS"
+dir=""
+while [ "$#" -gt 1 ]; do
+  [ "$1" = --results-directory ] && { dir="$2"; break; }
+  shift
+done
+if [ -n "$dir" ]; then
+  mkdir -p "$dir/stub"
+  printf '%s\n' '<coverage><packages><package><classes>' \
+    '<class name="ArggonStores.Domain.Stub"><lines><line number="1" hits="1" /></lines></class>' \
+    '<class name="ArggonStores.Application.Stub"><lines><line number="1" hits="1" /></lines></class>' \
+    '</classes></package></packages></coverage>' > "$dir/stub/coverage.cobertura.xml"
+fi
+STUB
+printf '#!/usr/bin/env bash\nif [ "$1" = --version ]; then echo v0; exit 0; fi\necho "node $*" >> "$LOCAL_CI_TEST_CALLS"\n' > "$stubs/node"
+printf '#!/usr/bin/env bash\necho "npm $*" >> "$LOCAL_CI_TEST_CALLS"\n[ "$1 $2" = "run build:css" ] && printf "a\\nb\\n" > wwwroot/css/app.css\n' > "$stubs/npm"
+for tool in arggon docker; do
+  printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOCAL_CI_TEST_CALLS"\n' "$tool" > "$stubs/$tool"
+done
+chmod +x "$stubs/"*
+printf '#!/usr/bin/env bash\n[ "$1" = --verify-libs ] && exit 0\necho ready=false\n' > "$real/scripts/ci/playwright-chromium-ready.sh"
+printf '#!/usr/bin/env bash\ntouch "$LOCAL_CI_TEST_CALLS.battery"\n' > "$real/scripts/ci/run-merge-harnesses.sh"
+: > "$real/tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package/cli.js"
+chmod +x "$real/scripts/ci/"*.sh
+git -C "$real" add -A
+git -C "$real" commit -qm tooling
+head_real="$(git -C "$real" rev-parse HEAD)"
+bundle="$real/src/blazor/ArggonStores.Web/wwwroot/css/app.css"
+check "the checked out bundle has CRLF line endings" 1 "$(od -An -c "$bundle" | grep -c '\\r')"
+unset ARGGON_MSBUILD_MAXCPU
+PATH="$stubs:$PATH" LOCAL_CI_REPO="$real" LOCAL_CI_PR_HEAD="$head_real" \
+  bash "$real/scripts/ci/run-local-ci.sh" --pr 42 --out "$tmp/out-real" > "$tmp/real.log" 2>&1
+check "real path exits zero without a steps file" 0 "$?"
+real_manifest="$tmp/out-real/$head_real/manifest.json"
+check "real path manifest written" 1 "$([ -f "$real_manifest" ] && echo 1 || echo 0)"
+real_steps="$(summary "$real_manifest" 2>/dev/null | sed -n 's/^steps=//p')"
+check "real path passes every step" "$step_count" "$(printf '%s\n' "$real_steps" | tr ',' '\n' | grep -c ':pass$')"
+check "real path runs both test projects" 2 "$(grep -c '^dotnet test ' "$calls")"
+while IFS= read -r call; do
+  check "real path ran '$call'" 1 "$(grep -cxF "$call" "$calls")"
+done <<'CALLS'
+dotnet build ArggonStores.slnx
+arggon validate --json
+dotnet format ArggonStores.slnx --verify-no-changes --no-restore
+npm ci
+npm run build:css
+CALLS
+check "real path runs the merge harness battery" 1 "$([ -f "$calls.battery" ] && echo 1 || echo 0)"
+check "real path leaves the tree clean" "" "$(git -C "$real" status --porcelain)"
+check "real path puts the checked out bundle back" 1 "$(od -An -c "$bundle" | grep -c '\\r')"
+
+: > "$calls"
+PATH="$stubs:$PATH" LOCAL_CI_REPO="$real" LOCAL_CI_PR_HEAD="$head_real" PLAYWRIGHT_BROWSERS_PATH="$tmp/browsers" \
+  bash "$real/scripts/ci/run-local-ci.sh" --pr 42 --out "$tmp/out-real-e2e" --include-e2e > "$tmp/real-e2e.log" 2>&1
+check "real path with E2E exits zero" 0 "$?"
+real_e2e_manifest="$tmp/out-real-e2e/$head_real/manifest.json"
+check "real path records E2E as passed" pass "$(summary "$real_e2e_manifest" 2>/dev/null | sed -n 's/^e2e=//p')"
+check "E2E installs chromium through the Playwright driver" 1 \
+  "$(grep -cxF 'node tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package/cli.js install chromium' "$calls")"
+check "E2E pulls the database image" 1 "$(grep -cxF 'docker pull postgres:18.3' "$calls")"
+
 check "battery registers entrypoint test" 1 "$(grep -Fc 'scripts/tests/local-ci-entrypoint.test.sh' "$battery")"
 verdict="$(printf '%s\n' scripts/ci/run-local-ci.sh scripts/tests/local-ci-entrypoint.test.sh | bash "$classifier" PullRequest "$head1" '')"
 check "classifier triggers gate for entrypoint" true "$(sed -n 's/^gate=//p' <<<"$verdict")"
