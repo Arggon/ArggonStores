@@ -16,6 +16,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using ArggonStores.Api.HealthChecks;
+using ArggonStores.Api.Maintenance;
 using ArggonStores.Api.Auth;
 using ArggonStores.Api.Auth.PlatformAdmin;
 using ArggonStores.Api.Controllers;
@@ -36,6 +37,7 @@ using MercadoPago.Config;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -43,9 +45,26 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using OpenTelemetry.Trace;
+using Microsoft.Extensions.Logging;
 QuestPDF.Settings.License = LicenseType.Community;
 
-var builder = WebApplication.CreateBuilder(args);
+var commandLine = DataProtectionKeyRotationCommandLine.Parse(Environment.GetCommandLineArgs().Skip(1).ToArray());
+if (commandLine.UsageError is { } usageError)
+{
+    Console.Error.WriteLine($"ArggonStores.Api: {usageError}");
+    Console.Error.WriteLine(DataProtectionKeyRotationCommandLine.Usage);
+    Environment.ExitCode = 2;
+    return;
+}
+
+var builder = WebApplication.CreateBuilder(commandLine.IsMaintenance ? [] : args);
+
+if (commandLine.IsMaintenance)
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
+    builder.Services.Configure<KeyManagementOptions>(options => options.AutoGenerateKeys = false);
+}
 
 builder.AddServiceDefaults();
 
@@ -672,6 +691,13 @@ builder.Services.AddHsts(options =>
 
 
 var app = builder.Build();
+
+if (commandLine.Command is { } keyRotation)
+{
+    Environment.ExitCode = await DataProtectionKeyRotation.RunAsync(app, keyRotation, Console.Out, Console.Error);
+    await app.DisposeAsync();
+    return;
+}
 
 if (ArcaReceptorRegistration.IsEnabledButUnconfigured(builder.Configuration))
 {
