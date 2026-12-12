@@ -7,11 +7,8 @@ public class PosSettings
     public const string DefaultCurrencyCode = "ARS";
 
     public string StoreName { get; set; } = string.Empty;
-    public string StoreAddress { get; set; } = string.Empty;
     public string CurrencySymbol { get; set; } = DefaultCurrencySymbol;
     public string CurrencyCode { get; set; } = DefaultCurrencyCode;
-    public decimal DefaultTaxRate { get; set; } = 0.08m;
-    public string TerminalId { get; set; } = "T001";
     public string ApiBaseUrl { get; set; } = "http://localhost:5000";
 
     public string? StorefrontBaseUrl { get; set; }

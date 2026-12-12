@@ -19,12 +19,4 @@ public sealed class MerchantAgreementOptions
     public const string PublishedConfigKey = SectionName + ":" + nameof(Published);
 
     public bool Published { get; set; }
-
-    public string VersionFor(Enums.MerchantAgreementDocumentType documentType) =>
-        documentType switch
-        {
-            Enums.MerchantAgreementDocumentType.Terms => TermsVersion,
-            Enums.MerchantAgreementDocumentType.Dpa => DpaVersion,
-            _ => throw new ArgumentOutOfRangeException(nameof(documentType), documentType, null),
-        };
 }
