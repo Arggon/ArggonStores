@@ -339,6 +339,7 @@ step_tailwind() {
     npm ci
     npm run build:css
     git diff --quiet -- wwwroot/css/app.css
+    git checkout -- wwwroot/css/app.css
   )
 }
 
