@@ -64,6 +64,12 @@ out="$(MERGE_HARNESS_JOBS=1 bash "$script" "bash $tmp/ok.sh" "bash $tmp/ok2.sh" 
 [ "$rc" -eq 0 ] && grep -q "2/2 passed, 0 failed" <<<"$out" \
   && ok "serial mode (jobs=1) still runs the whole battery" || { ko "serial mode"; echo "$out"; }
 
+
+listed="$(sed -n '/^  entries=($/,/^  )$/p' "$script" | grep -o 'scripts/tests/[A-Za-z0-9._-]*\.test\.sh' | sort -u)"
+present="$(cd "$root" && ls scripts/tests/*.test.sh | sort)"
+[ -n "$listed" ] && [ "$listed" = "$present" ] \
+  && ok "default battery lists every test script" || { ko "default battery lists every test script"; diff <(printf '%s\n' "$listed") <(printf '%s\n' "$present") >&2; }
+
 echo
 echo "merge-harness-runner: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
