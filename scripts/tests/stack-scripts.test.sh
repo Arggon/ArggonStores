@@ -65,6 +65,34 @@ case "$args" in
   rm\ * | image\ rm*) ;;
   compose\ *)
     case "$args" in
+      *"--rotate-data-protection-keys "*)
+        phase="${args#*--rotate-data-protection-keys }"
+        phase="${phase%% *}"
+        file="$T/rotate-$phase.json"
+        if [ "$phase" = verify ]; then
+          if [ -e "$T/rotate-verified" ]; then file="$T/rotate-after.json"; else : > "$T/rotate-verified"; fi
+        fi
+        printf 'info: a line the API wrote to stdout that is not the report\r\n  ROTATION-REPORT: {"phase":"indented"}\r\ndecoy\rROTATION-REPORT: {"phase":"glued"}\r\n'
+        [ -z "${FAKE_ROTATE_SILENT:-}" ] || { echo 'Unhandled exception. System.Exception: the container died before its report' >&2; exit 1; }
+        [ -z "${FAKE_ROTATE_JUNK:-}" ] || { printf 'ROTATION-REPORT: not the report\n'; exit 1; }
+        printf 'ROTATION-REPORT: '
+        cat "$file"
+        printf '\r\n'
+        [ -z "${FAKE_ROTATE_TWICE:-}" ] || { printf 'ROTATION-REPORT: '; cat "$file"; printf '\r\n'; }
+        exit "$(jq -r .exitCode "$file")" ;;
+      *" stop "*)
+        stopped=""
+        for service in $args; do
+          case "$service" in api-blue | api-green | web-blue | web-green) ;; *) continue ;; esac
+          case " ${FAKE_STOP_IGNORES:-} " in *" $service "*) continue ;; esac
+          if case " ${FAKE_STOP_IGNORES_ONCE:-} " in *" $service "*) ! grep -qx "$service" "$T/stop-ignored-once" 2>/dev/null ;; *) false ;; esac; then
+            echo "$service" >> "$T/stop-ignored-once"
+            continue
+          fi
+          stopped="$stopped $service"
+        done
+        [ -n "$stopped" ] || exit 0
+        awk -v s="$stopped" 'BEGIN { n = split(s, a, " "); for (i = 1; i <= n; i++) if (a[i] != "") gone[a[i]] = 1 } { if ($1 in gone) print $1, "exited"; else print }' "$T/state" > "$T/state.next" && mv "$T/state.next" "$T/state" ;;
       *" config --quiet") ;;
       *"count(*) FROM pg_roles"*) echo 3 ;;
       *"pg_default_acl"*) echo "${FAKE_GRANTS:-0|1}" ;;
@@ -80,8 +108,13 @@ case "$args" in
         printf 'head: H\nlast-applied: %s\napplied: A\n' "${FAKE_LAST_APPLIED:-A}"
         if [ -n "${FAKE_VERIFY_RC:-}" ]; then printf 'pending: B\npending: C\npending-count: 2\n'; else printf 'pending: none\npending-count: 0\n'; fi ;;
       *"run --rm --no-deps migrate migrate"*) exit "${FAKE_MIGRATE_RC:-0}" ;;
+      *"ls -1 /backups 2>/dev/null | grep -E"*) sort "$T/backups" 2>/dev/null ;;
       *"--entrypoint sh backup"*) echo /backups/db-test.age ;;
-      *"run --rm --no-deps backup dump") echo "backup: wrote /backups/db-test.age (1.2M)" ;;
+      *"run --rm --no-deps backup dump")
+        echo "backup: wrote /backups/db-test.age (1.2M)"
+        n=$(( $(cat "$T/dumps" 2>/dev/null || echo 0) + 1 ))
+        echo "$n" > "$T/dumps"
+        printf 'db-%s.age\nkeys-%s.age\n' "$n" "$n" >> "$T/backups" ;;
     esac ;;
 esac
 exit 0
@@ -611,6 +644,281 @@ stack > "$out" 2>&1
 stack frobnicate > "$out" 2>&1
 [ "$?" = 2 ] && ok "stack.sh with an unknown command prints the usage" || ko "stack.sh with an unknown command"
 
+echo "== stack.sh rotate-keys"
+usage_of_stack="$(stack 2>&1)"
+[ "$(printf '%s\n' "$usage_of_stack" | grep -c '^ *| rotate-keys \[--keep-clear-key\]$')" = 1 ] && ok "the usage lists rotate-keys with --keep-clear-key" || ko "the usage does not list rotate-keys"
+if printf '%s\n' "$usage_of_stack" | grep -q 'antiforgery token before the clear key' && printf '%s\n' "$usage_of_stack" | grep -q 'stack.sh cutover, or stack.sh discard' && printf '%s\n' "$usage_of_stack" | grep -q 'keys-<stamp>.age'; then ok "the usage says what a token fetched before the key file is deleted can cost, what to do after each stop, and where a deleted key file comes back from"; else ko "the usage does not say what to do after a stop"; fi
+stack rotate-keys --keep-clear-key --keep-clear-key > "$out" 2>&1
+[ "$?" = 2 ] && ok "rotate-keys takes --keep-clear-key once" || ko "rotate-keys with --keep-clear-key twice"
+stack rotate-keys --retire > "$out" 2>&1
+[ "$?" = 2 ] && ok "rotate-keys prints the usage for an unknown option" || ko "rotate-keys with an unknown option"
+reset_log
+refuses "rotate-keys refuses while a colour is staged" "staged and waiting for its cutover" stack rotate-keys
+lacks "--rotate-data-protection-keys" "a rotation refused for a staged colour asks the API nothing"
+stack discard > "$out" 2>&1
+env_with_password="$(cat "$T/stack/env/stack.env")"
+grep -v '^DATA_PROTECTION_CERT_PASSWORD=' "$T/stack/env/stack.env" > "$T/stack/env/stack.stripped" && mv "$T/stack/env/stack.stripped" "$T/stack/env/stack.env"
+chmod 600 "$T/stack/env/stack.env"
+reset_log
+refuses "rotate-keys names init without the certificate password" "run init first" stack rotate-keys
+[ ! -s "$LOG" ] && ok "nothing reached docker without the certificate password" || ko "docker ran without the certificate password"
+printf '%s\n' "$env_with_password" > "$T/stack/env/stack.env"
+chmod 600 "$T/stack/env/stack.env"
+mv "$T/stack/secrets/dataprotection" "$T/certificate-away"
+reset_log
+refuses "rotate-keys is refused without the certificate" "run init first" stack rotate-keys
+lacks "--rotate-data-protection-keys" "a rotation without the certificate asks the API nothing"
+mv "$T/certificate-away" "$T/stack/secrets/dataprotection"
+sed -i 's#^BACKUP_IMAGE=.*#BACKUP_IMAGE=#' "$T/stack/env/stack.env"
+reset_log
+refuses "rotate-keys is refused before a backup image is recorded" "there is no backup image on this host yet" stack rotate-keys
+lacks "--rotate-data-protection-keys" "a rotation without a backup image asks the API nothing"
+sed -i "s#^BACKUP_IMAGE=.*#BACKUP_IMAGE=$(digest backup 4)#" "$T/stack/env/stack.env"
+printf 'api-green absent absent\nweb-green running healthy\napi-blue absent absent\nweb-blue absent absent\nedge running healthy\n' > "$T/state"
+reset_log
+refuses "rotate-keys refuses an unhealthy live colour" "api-green is 'absent absent'" stack rotate-keys
+lacks "--rotate-data-protection-keys" "a rotation on an unhealthy live colour asks the API nothing"
+all_healthy
+reset_log
+FAKE_VERIFY_RC=3 stack rotate-keys > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q 'has a migration to apply' "$out"; then ok "rotate-keys refuses while a migration is pending"; else ko "rotate-keys with a pending migration: $(tr '\n' '|' < "$out" | cut -c1-200)"; fi
+lacks "--rotate-data-protection-keys" "a rotation with a pending migration asks the API nothing"
+
+old_key=11111111-1111-1111-1111-111111111111
+new_key=22222222-2222-2222-2222-222222222222
+store=33333333-3333-3333-3333-333333333333
+other_store=44444444-4444-4444-4444-444444444444
+rotation_counts() {
+  if [ -z "$1" ]; then echo '{"nonEmpty":0,"decrypt":0,"notDecrypting":0,"onProtectingKey":0,"onCertificateKeys":0,"keyIds":{}}'
+  else printf '{"nonEmpty":%s,"decrypt":%s,"notDecrypting":0,"onProtectingKey":%s,"onCertificateKeys":%s,"keyIds":{"%s":%s}}' "$2" "$2" "$2" "$2" "$1" "$2"; fi
+}
+rotation_values() {
+  printf '{"mercadoPagoAccessTokenEncrypted":%s,"mercadoPagoWebhookSecretEncrypted":%s,"mercadoPagoRefreshTokenEncrypted":%s,"federationApiKeyEncrypted":%s,"total":%s}' \
+    "$(rotation_counts "$1" 2)" "$(rotation_counts "$1" 1)" "$(rotation_counts "" 0)" "$(rotation_counts "" 0)" "$(rotation_counts "$1" 3)"
+}
+rotation_key() { printf '{"id":"%s","file":"key-%s.xml","createdAtUtc":"2026-01-01T00:00:00Z","activatedAtUtc":"2026-01-01T00:00:00Z","expiresAtUtc":"2026-04-01T00:00:00Z","revoked":false,"atRest":"%s"}' "$1" "$1" "$2"; }
+rotation_head() {
+  printf '{"phase":"%s","outcome":"%s","exitCode":%s,"verified":%s,"generatedAtUtc":"2026-12-11T00:00:00Z","error":null,"keyDirectory":"/var/lib/arggonstores/dataprotection-keys","certificateConfigured":true,"keys":[%s],"unloadedKeyFiles":[],"protectingKeyId":"%s","protectingKeyAtRest":"%s","clearKeyIds":[%s],"createdKeyId":null,"reusedKeyId":null,"newKeyLifetimeDays":null,"values":%s,"reprotected":null,"compareAndSwapRetries":null,"failures":{"count":0,"storeIds":[],"items":[]},"clearKeysStillNamed":[],"retire":null,"removedFiles":[],"clearKeysLeft":[],"mercadoPago":{"checked":false,"skipped":true,"stores":[]},"antiforgery":{"checked":false,"roundTrip":null,"keyId":null}}' "$@"
+}
+rotation_head inspect inspected 0 false "$(rotation_key "$old_key" clear)" "$old_key" clear "\"$old_key\"" "$(rotation_values "$old_key")" > "$T/rotate-base-inspect.json"
+rotation_head verify notVerified 1 false "$(rotation_key "$old_key" clear)" "$old_key" clear "\"$old_key\"" "$(rotation_values "$old_key")" \
+  | jq -c --arg store "$store" --arg other "$other_store" --arg old "$old_key" '.failures = {"count":3,"storeIds":[$other,$store],"items":[{"storeId":$other,"column":"MercadoPagoAccessTokenEncrypted","reason":"namesClearKey"},{"storeId":$other,"column":"MercadoPagoWebhookSecretEncrypted","reason":"namesClearKey"},{"storeId":$store,"column":"MercadoPagoAccessTokenEncrypted","reason":"namesClearKey"}]} | .mercadoPago = {"checked":true,"skipped":false,"stores":[{"storeId":$store,"httpStatus":200,"idMatches":true,"error":null},{"storeId":$other,"httpStatus":null,"idMatches":null,"error":"requestFailed"}]} | .antiforgery = {"checked":true,"roundTrip":true,"keyId":$old}' \
+  > "$T/rotate-base-verify.json"
+rotation_head create created 0 false "$(rotation_key "$old_key" clear),$(rotation_key "$new_key" certificate)" "$old_key" clear "\"$old_key\"" "$(rotation_values "$old_key")" \
+  | jq -c --arg new "$new_key" '.createdKeyId = $new | .newKeyLifetimeDays = 90' > "$T/rotate-base-create.json"
+rotation_head reprotect reprotected 0 true "$(rotation_key "$old_key" clear),$(rotation_key "$new_key" certificate)" "$new_key" certificate "\"$old_key\"" "$(rotation_values "$new_key")" \
+  | jq -c --arg old "$old_key" '.reprotected = 3 | .compareAndSwapRetries = 1 | .retire = true | .removedFiles = ["key-" + $old + ".xml"]' > "$T/rotate-base-reprotect.json"
+rotation_head verify verified 0 true "$(rotation_key "$new_key" certificate)" "$new_key" certificate '' "$(rotation_values "$new_key")" \
+  | jq -c --arg store "$store" --arg other "$other_store" --arg new "$new_key" '.mercadoPago = {"checked":true,"skipped":false,"stores":[{"storeId":$store,"httpStatus":200,"idMatches":true,"error":null},{"storeId":$other,"httpStatus":null,"idMatches":null,"error":"requestFailed"}]} | .antiforgery = {"checked":true,"roundTrip":true,"keyId":$new}' > "$T/rotate-base-after.json"
+for phase in inspect verify create reprotect after; do jq -e '.clearKeyIds | type == "array" and all(type == "string")' "$T/rotate-base-$phase.json" > /dev/null 2>&1 || ko "the report of $phase that the harness wrote names its clear keys wrongly"; done
+rotation_use() {
+  local phase
+  for phase in inspect verify create reprotect after; do cp "$T/rotate-base-$phase.json" "$T/rotate-$phase.json"; done
+  rm -f "$T/rotate-verified"
+}
+in_order_at() {
+  local file="$1" label="$2" spec at last=0
+  shift 2
+  for spec in "$@"; do
+    at="$(grep -nF -- "${spec#*:}" "$file" | sed -n "${spec%%:*}p" | cut -d: -f1)"
+    if [ -z "$at" ]; then ko "$label (missing: ${spec#*:})"; return; fi
+    if [ "$at" -le "$last" ]; then ko "$label (out of order at: ${spec#*:})"; return; fi
+    last="$at"
+  done
+  ok "$label"
+}
+in_order() { in_order_at "$LOG" "$@"; }
+printed_report() { sed -n "s/^stack: $1: //p" "$out" | head -n 1; }
+rotations_done="$(grep -c 'rotate-keys done' "$T/stack/state/history.log")"
+asked() { printf '%s' "$(grep -c -- '--rotate-data-protection-keys' "$LOG")"; }
+
+rotation_use
+reset_log
+FAKE_ROTATE_SILENT=1 stack rotate-keys > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^stack: the inspect of the key rotation printed 0 report line(s) and exited with 1; the logs of the API above say why$' "$out" && grep -q 'the container died before its report' "$out"; then ok "a phase that prints no report line stops the rotation and keeps the logs of the API"; else ko "a phase without a report line: $(tr '\n' '|' < "$out" | cut -c1-240)"; fi
+lacks "backup dump" "nothing is backed up or changed when a phase prints no report"
+rotation_use
+reset_log
+FAKE_ROTATE_TWICE=1 stack rotate-keys > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^stack: the inspect of the key rotation printed 2 report line(s) and exited with 0; the logs of the API above say why$' "$out"; then ok "two report lines from one phase stop the rotation"; else ko "a phase with two report lines: $(tr '\n' '|' < "$out" | cut -c1-240)"; fi
+lacks "backup dump" "nothing is backed up or changed when a phase prints two report lines"
+rotation_use
+reset_log
+FAKE_ROTATE_JUNK=1 stack rotate-keys > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^stack: the inspect of the key rotation printed a line after ROTATION-REPORT: that is not the JSON report of that phase: not the report$' "$out"; then ok "a line after ROTATION-REPORT: that is not the JSON report of its phase stops the rotation"; else ko "a report line that is not the report: $(tr '\n' '|' < "$out" | cut -c1-240)"; fi
+lacks "backup dump" "nothing is backed up or changed when a report line is not the report"
+rotation_use
+jq -c '.outcome = "failed" | .exitCode = 1 | .error = {"type":"CryptographicException","message":"The key ring could not be read"}' "$T/rotate-base-inspect.json" > "$T/rotate-inspect.json"
+reset_log
+stack rotate-keys > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^stack: inspect exited with 1 and reported failed: nothing was changed$' "$out"; then ok "a failed inspect stops the rotation before anything changes"; else ko "a failed inspect: $(tr '\n' '|' < "$out" | cut -c1-240)"; fi
+lacks "backup dump" "no backup is taken when inspect fails"
+lacks "--rotate-data-protection-keys create" "no key is created when inspect fails"
+rotation_use
+jq -c --arg store "$store" '.failures = {"count":1,"storeIds":[$store],"items":[{"storeId":$store,"column":"MercadoPagoWebhookSecretEncrypted","reason":"doesNotDecrypt"}]} | .values.mercadoPagoWebhookSecretEncrypted.decrypt = 0 | .values.mercadoPagoWebhookSecretEncrypted.notDecrypting = 1 | .values.total.decrypt = 2 | .values.total.notDecrypting = 1' "$T/rotate-base-verify.json" > "$T/rotate-verify.json"
+reset_log
+stack rotate-keys > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "^stack: 1 stored value(s) of store(s) $store do not decrypt before the rotation: the rotation cannot bring them back, so nothing was changed; have those stores save their credentials again$" "$out"; then ok "rotate-keys refuses when a stored value does not decrypt before the rotation"; else ko "a value that does not decrypt before the rotation: $(tr '\n' '|' < "$out" | cut -c1-240)"; fi
+lacks "backup dump" "no backup is taken when a value does not decrypt before the rotation"
+lacks "--rotate-data-protection-keys create" "no key is created when a value does not decrypt before the rotation"
+rotation_use
+jq -c '.outcome = "failed" | .exitCode = 1 | .createdKeyId = null | .newKeyLifetimeDays = null | .error = {"type":"IOException","message":"Permission denied"}' "$T/rotate-base-create.json" > "$T/rotate-create.json"
+env_before="$(sha256sum < "$T/stack/env/stack.env")"
+reset_log
+stack rotate-keys > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^stack: create exited with 1 and reported failed: no colour was touched$' "$out"; then ok "a failed create stops the rotation before a colour is touched"; else ko "a failed create: $(tr '\n' '|' < "$out" | cut -c1-240)"; fi
+has "run --rm --no-deps backup dump" "the backup is taken before create"
+lacks "pull --quiet" "no image is pulled when create fails"
+lacks "caddy reload" "the edge is left alone when create fails"
+[ "$(sha256sum < "$T/stack/env/stack.env")" = "$env_before" ] && ok "a failed create leaves the env file alone" || ko "a failed create changed the env file"
+
+rotation_use
+all_healthy
+dumps="$(cat "$T/dumps" 2>/dev/null || echo 0)"
+reset_log
+stack rotate-keys > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "rotate-keys rotates the keys of a stack whose protecting key is in the clear"; else ko "rotate-keys: $(tail -n 3 "$out" | tr '\n' ' ' | cut -c1-300)"; fi
+in_order "rotate-keys inspects, verifies, backs up, creates, stages, cuts over, re-protects, verifies and runs doctor, in that order" \
+  "1:migrate list" "1:--rotate-data-protection-keys inspect" "1:--rotate-data-protection-keys verify" "1:--entrypoint sh backup -c ls -1 /backups" \
+  "1:run --rm --no-deps backup dump" "1:run --rm --no-deps backup prune" "1:--rotate-data-protection-keys create" "1:pull --quiet api-blue web-blue migrate backup" \
+  "1:up -d --wait --no-deps api-blue web-blue" "1:stop api-green web-green" "1:--rotate-data-protection-keys reprotect" "2:--rotate-data-protection-keys verify" "1:pg_default_acl"
+[ "$(asked)" = 5 ] && ok "the API is asked five times: inspect, verify, create, reprotect, verify" || ko "the API was asked $(asked) times"
+has "compose -p arggonstores -f $root/compose/production/docker-compose.yml --env-file $T/stack/env/stack.env --profile green run --rm --no-deps -T api-green --rotate-data-protection-keys inspect" "inspect runs as a one-off container of the live colour, without a TTY"
+has "compose -p arggonstores -f $root/compose/production/docker-compose.yml --env-file $T/stack/env/stack.env --profile green run --rm --no-deps -T api-green --rotate-data-protection-keys verify" "the verify before the rotation runs on the live colour"
+has "compose -p arggonstores -f $root/compose/production/docker-compose.yml --env-file $T/stack/env/stack.env --profile green run --rm --no-deps -T api-green --rotate-data-protection-keys create" "the key is created on the live colour"
+has "compose -p arggonstores -f $root/compose/production/docker-compose.yml --env-file $T/stack/env/stack.env --profile blue run --rm --no-deps -T api-blue --rotate-data-protection-keys reprotect" "reprotect runs as a one-off container of the colour that is live after the cutover"
+has "compose -p arggonstores -f $root/compose/production/docker-compose.yml --env-file $T/stack/env/stack.env --profile blue run --rm --no-deps -T api-blue --rotate-data-protection-keys verify" "the verify after the rotation runs on the colour that is live"
+lacks "--use-aliases" "the one-off container never receives the aliases of the service: the edge keeps routing to the long-lived API"
+lacks "--service-ports" "the one-off container publishes no port"
+lacks "--no-retire" "the clear key is retired unless --keep-clear-key is given"
+in_order_at "$out" "what rotate-keys prints comes in the order of its steps, with the summary after doctor" \
+  "1:stack: rotating the Data Protection keys: live=green" "1:stack: inspect: " "1:stack: verify before the rotation: " "1:stack: backups taken: " "1:stack: create: " \
+  "1:stack: reprotect: " "1:stack: verify after the rotation: " "1:stack: the keys are rotated and the rotation is verified" "1:ok    the API role can read every table" \
+  "1:stack: rotate-keys summary" "1:stack:   key files removed: key-$old_key.xml"
+for step in inspect create reprotect; do
+  [ "$(printed_report "$step")" = "$(cat "$T/rotate-$step.json")" ] && ok "rotate-keys prints the report of $step, and only that" || ko "rotate-keys does not print the report of $step alone: $(head -n 4 "$out" | cut -c1-120 | tr '\n' '|')"
+done
+[ "$(printed_report "verify before the rotation")" = "$(cat "$T/rotate-verify.json")" ] && ok "rotate-keys prints the report of the verify before the rotation, and only that" || ko "rotate-keys does not print the verify before the rotation alone"
+[ "$(printed_report "verify after the rotation")" = "$(cat "$T/rotate-after.json")" ] && ok "rotate-keys prints the report of the verify after the rotation, and only that" || ko "rotate-keys does not print the verify after the rotation alone"
+if grep -q 'glued\|indented\|not the report' "$out"; then ko "a line of stdout that is not the report reached the output"; else ok "of what the API prints, only the JSON after ROTATION-REPORT: reaches the output"; fi
+reports="$(ls -d "$T"/stack/state/rotate-keys/*/ | tail -n 1)"
+[ "$(ls "$reports" | paste -sd' ' -)" = "1-inspect.json 2-verify.json 3-create.json 4-reprotect.json 5-verify.json" ] && ok "the five reports of the run are kept under state/rotate-keys" || ko "the reports kept: $(ls "$reports" | paste -sd' ' -) in $(ls -d "$T"/stack/state/rotate-keys/*/ | wc -l) directories"
+[ "$(cat "$reports/1-inspect.json")" = "$(cat "$T/rotate-inspect.json")" ] && ok "the report kept on disk is the JSON of the ROTATION-REPORT line, alone" || ko "the report kept on disk differs from the ROTATION-REPORT line: $(cut -c1-100 "$reports/1-inspect.json")"
+[ "$(cat "$reports/5-verify.json")" = "$(cat "$T/rotate-after.json")" ] && ok "the report kept for the second verify is the one of after the cutover" || ko "the second verify kept another report"
+grep -q "^stack:   protecting key: $old_key (clear) before, $new_key (certificate) after$" "$out" && ok "the summary names the protecting key before and after" || ko "the summary does not name the protecting keys"
+grep -q '^stack:   values re-protected: 3, with 1 compare-and-swap retries$' "$out" && ok "the summary counts the values re-protected and the retries" || ko "the summary does not count the values re-protected"
+grep -q '^stack:   values that decrypt: 3 of 3 before, 3 of 3 after$' "$out" && ok "the summary counts the values that decrypt before and after" || ko "the summary does not count the values that decrypt"
+grep -q "^stack:   key files removed: key-$old_key.xml$" "$out" && ok "the summary names the key file that was removed" || ko "the summary does not name the removed key file"
+grep -q "^stack:   backups taken: db-$((dumps + 1)).age keys-$((dumps + 1)).age$" "$out" && ok "the summary names the backups the rotation took" || ko "the summary does not name the backups: $(grep 'backups taken' "$out")"
+if grep -q "^stack:   Mercado Pago before, store $store: HTTP 200, the id matches$" "$out" && grep -q "^stack:   Mercado Pago before, store $other_store: HTTP no answer, requestFailed$" "$out"; then ok "the summary reports what Mercado Pago answered before the rotation"; else ko "the summary does not report Mercado Pago before: $(grep 'Mercado Pago' "$out" | tr '\n' '|' | cut -c1-200)"; fi
+if grep -q "^stack:   Mercado Pago after, store $store: HTTP 200, the id matches$" "$out" && grep -q "^stack:   Mercado Pago after, store $other_store: HTTP no answer, requestFailed$" "$out"; then ok "the summary reports what Mercado Pago answered after the rotation"; else ko "the summary does not report Mercado Pago after: $(grep 'Mercado Pago after' "$out" | tr '\n' '|' | cut -c1-200)"; fi
+[ "$(upstreams)" = "$blue_upstreams" ] && ok "the colour that was idle before the rotation is live after it" || ko "the upstreams after rotate-keys: $(upstreams)"
+grep -q '^ROLLBACK_TO=green$' "$T/stack/env/stack.env" && ok "the cutover of the rotation records the colour to roll back to" || ko "ROLLBACK_TO after rotate-keys"
+grep -Eq "^$(date -u +%Y-%m-%d)T[0-9:]+Z rotate-keys begin live=green$" "$T/stack/state/history.log" && ok "the history says that a rotation began and from which colour" || ko "the history has no rotate-keys begin"
+grep -q "rotate-keys backup db-$((dumps + 1)).age keys-$((dumps + 1)).age" "$T/stack/state/history.log" && ok "the history names the backups taken for the rotation" || ko "the history does not name the backups of the rotation"
+grep -q "rotate-keys cutover green -> blue" "$T/stack/state/history.log" && ok "the history names the cutover of the rotation" || ko "the history does not name the cutover of the rotation"
+grep -Eq "^$(date -u +%Y-%m-%d)T[0-9:]+Z rotate-keys done live=blue protecting=$new_key reprotected=3 removed=key-$old_key.xml$" "$T/stack/state/history.log" && ok "the history closes the rotation with its protecting key, its count and its removed file" || ko "the history has no rotate-keys done: $(tail -n 1 "$T/stack/state/history.log")"
+[ "$(grep -c 'rotate-keys done' "$T/stack/state/history.log")" = "$((rotations_done + 1))" ] && ok "one rotation was closed in the history" || ko "the history closed $(grep -c 'rotate-keys done' "$T/stack/state/history.log") rotations, expected $((rotations_done + 1))"
+
+rotation_use
+all_healthy
+jq -c --arg old "$old_key" '.retire = false | .removedFiles = [] | .clearKeysLeft = ["key-" + $old + ".xml"]' "$T/rotate-base-reprotect.json" > "$T/rotate-reprotect.json"
+jq -c --arg old "$old_key" --argjson old_key "$(rotation_key "$old_key" clear)" '.keys = [$old_key] + .keys | .clearKeyIds = [$old]' "$T/rotate-base-after.json" > "$T/rotate-after.json"
+reset_log
+stack rotate-keys --keep-clear-key > "$out" 2>&1
+if [ "$?" = 0 ]; then ok "rotate-keys --keep-clear-key succeeds"; else ko "rotate-keys --keep-clear-key: $(tail -n 3 "$out" | tr '\n' ' ' | cut -c1-300)"; fi
+has "compose -p arggonstores -f $root/compose/production/docker-compose.yml --env-file $T/stack/env/stack.env --profile green run --rm --no-deps -T api-green --rotate-data-protection-keys reprotect --no-retire" "--keep-clear-key reaches reprotect as --no-retire"
+[ "$(upstreams)" = "$green_upstreams" ] && ok "--keep-clear-key cuts over like the rotation that retires" || ko "the upstreams after --keep-clear-key: $(upstreams)"
+if grep -q '^stack:   key files removed: none, as asked with --keep-clear-key$' "$out" && grep -q "^stack:   the clear key file is still on disk: key-$old_key.xml; another run of stack.sh rotate-keys without --keep-clear-key is needed to remove it$" "$out"; then ok "the summary of --keep-clear-key says that the clear key file is still on disk and which run removes it"; else ko "the summary of --keep-clear-key: $(grep 'key file\|clear key' "$out" | tr '\n' '|' | cut -c1-220)"; fi
+lacks "the clear key file is still on disk" "the rotation that retires does not say that a key file is still on disk"
+
+rotation_use
+all_healthy
+jq -c --arg other "$other_store" '.outcome = "notVerified" | .exitCode = 1 | .verified = false | .reprotected = 2 | .retire = false | .removedFiles = [] | .failures = {"count":1,"storeIds":[$other],"items":[{"storeId":$other,"column":"MercadoPagoAccessTokenEncrypted","reason":"updateFailed"}]}' "$T/rotate-base-reprotect.json" > "$T/rotate-reprotect.json"
+reset_log
+stack rotate-keys > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^stack: reprotect exited with 1 and reported notVerified: blue is live with the new key, every value it could re-protect is on it and nothing was deleted; the report above names what is missing: fix it and run rotate-keys again, which reuses the key$' "$out"; then ok "a reprotect that is not verified stops the rotation and deletes nothing"; else ko "a reprotect that is not verified: $(tr '\n' '|' < "$out" | cut -c1-240)"; fi
+[ "$(asked)" = 4 ] && ok "no verify runs after a reprotect that is not verified" || ko "the API was asked $(asked) times after a reprotect that was not verified"
+lacks "pg_default_acl" "doctor does not run after a reprotect that is not verified"
+[ "$(grep -c 'rotate-keys done' "$T/stack/state/history.log")" = "$((rotations_done + 2))" ] && ok "the history does not close a rotation that stopped at reprotect" || ko "the history closed a rotation that stopped at reprotect"
+[ "$(upstreams)" = "$blue_upstreams" ] && ok "the cutover that came before a reprotect that is not verified stands" || ko "the upstreams after a reprotect that is not verified: $(upstreams)"
+
+rotation_use
+all_healthy
+jq -c '.outcome = "notVerified" | .exitCode = 1 | .verified = false' "$T/rotate-base-after.json" > "$T/rotate-after.json"
+reset_log
+stack rotate-keys > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^stack: verify exited with 1 and reported notVerified: green is live and the clear key file was deleted if reprotect retired it, but the rotation is not verified; the report above names what is missing: fix it and run rotate-keys again, which reuses the key, or bring the key file back from the backup the command took as the runbook describes$' "$out"; then ok "a verify that is not verified stops the rotation"; else ko "a verify that is not verified: $(tr '\n' '|' < "$out" | cut -c1-240)"; fi
+lacks "pg_default_acl" "doctor does not run after a verify that is not verified"
+[ "$(grep -c 'rotate-keys done' "$T/stack/state/history.log")" = "$((rotations_done + 2))" ] && ok "the history does not close a rotation that stopped at verify" || ko "the history closed a rotation that stopped at verify"
+[ "$(upstreams)" = "$green_upstreams" ] && ok "the colour that protects the keys is live after a verify that is not verified" || ko "the upstreams after a verify that is not verified: $(upstreams)"
+
+rotation_use
+all_healthy
+FAKE_GRANTS="x" stack rotate-keys > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^stack: doctor found 1 blocking problem(s)$' "$out" && grep -q '^stack: the rotation is done; what doctor found above is something else of the stack$' "$out" && grep -q '^stack: rotate-keys summary$' "$out" && grep -q '^stack:   key files removed: key-'"$old_key"'.xml$' "$out"; then ok "a failing doctor still prints the summary of the finished rotation, and ends it with a failure"; else ko "a failing doctor after a rotation: $(tail -n 3 "$out" | tr '\n' '|' | cut -c1-240)"; fi
+[ "$(upstreams)" = "$blue_upstreams" ] && ok "a failing doctor does not undo the rotation" || ko "the upstreams after a failing doctor: $(upstreams)"
+[ "$(grep -c 'rotate-keys done' "$T/stack/state/history.log")" = "$((rotations_done + 3))" ] && ok "the history closes the rotation before doctor runs" || ko "the history closed $(grep -c 'rotate-keys done' "$T/stack/state/history.log") rotations, expected $((rotations_done + 3))"
+
+rotation_use
+all_healthy
+rm -f "$T/stop-ignored-once"
+reset_log
+FAKE_STOP_IGNORES="web-blue" stack rotate-keys > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^stack: blue is still alive after the cutover; stopping it before any value is re-protected$' "$out" && grep -q '^stack: blue is still alive: its API keeps the old key in memory' "$out"; then ok "a Web of the colour it just left that is still alive stops the rotation too"; else ko "a Web of the previous colour still alive: $(tr '\n' '|' < "$out" | cut -c1-240)"; fi
+lacks "--rotate-data-protection-keys reprotect" "no value is re-protected while a Web of the previous colour is alive"
+
+rotation_use
+all_healthy
+rm -f "$T/stop-ignored-once"
+reset_log
+FAKE_STOP_IGNORES="api-green web-green" stack rotate-keys > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q '^stack: green is still alive after the cutover; stopping it before any value is re-protected$' "$out" && grep -q '^stack: green is still alive: its API keeps the old key in memory and would go on protecting with it once the clear key file is deleted' "$out"; then ok "rotate-keys gives up before reprotect while the colour it just left is still alive"; else ko "a previous colour that is still alive: $(tr '\n' '|' < "$out" | cut -c1-240)"; fi
+[ "$(grep -c 'stop api-green web-green' "$LOG")" = 2 ] && ok "that colour is stopped a second time before the command gives up" || ko "the previous colour was asked to stop $(grep -c 'stop api-green web-green' "$LOG") time(s), want 2"
+lacks "--rotate-data-protection-keys reprotect" "no value is re-protected while the previous colour is alive"
+lacks "pg_default_acl" "doctor does not run while the previous colour is alive"
+[ "$(grep -c 'rotate-keys done' "$T/stack/state/history.log")" = "$((rotations_done + 3))" ] && ok "the history does not close a rotation that stopped before reprotect" || ko "the history closed a rotation that stopped before reprotect"
+[ "$(upstreams)" = "$blue_upstreams" ] && ok "the cutover before it stands: blue is live" || ko "the upstreams after the guard: $(upstreams)"
+
+rotation_use
+all_healthy
+rm -f "$T/stop-ignored-once"
+reset_log
+FAKE_STOP_IGNORES_ONCE="api-blue web-blue" stack rotate-keys > "$out" 2>&1
+if [ "$?" = 0 ] && [ "$(grep -c 'stop api-blue web-blue' "$LOG")" = 2 ] && grep -q '^stack: blue is still alive after the cutover; stopping it before any value is re-protected$' "$out"; then ok "a stop of the previous colour that silently failed is done again, and the rotation goes on"; else ko "a stop that silently failed: $(tr '\n' '|' < "$out" | cut -c1-240)"; fi
+[ "$(upstreams)" = "$green_upstreams" ] && ok "that rotation ends with the other colour live" || ko "the upstreams after the repeated stop: $(upstreams)"
+
+rotation_use
+all_healthy
+jq -c '.protectingKeyAtRest = "clear"' "$T/rotate-base-after.json" > "$T/rotate-after.json"
+reset_log
+stack rotate-keys > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "^stack: the rotation is not finished: in the verify the key that protects new values is 'clear' at rest, so a credential saved now would not be protected with the certificate; blue is live and nothing was deleted after the reprotect: read the report above, then run rotate-keys again$" "$out"; then ok "rotate-keys fails when the verify shows a protecting key that is not protected with the certificate"; else ko "a protecting key in the clear after the rotation: $(tr '\n' '|' < "$out" | cut -c1-240)"; fi
+lacks "pg_default_acl" "doctor does not run when the protecting key is not protected with the certificate"
+[ "$(grep -c 'rotate-keys done' "$T/stack/state/history.log")" = "$((rotations_done + 4))" ] && ok "the history does not close a rotation whose protecting key is in the clear" || ko "the history closed a rotation whose protecting key is in the clear"
+
+rotation_use
+all_healthy
+jq -c --arg old "$old_key" '.clearKeyIds = [$old] | .unloadedKeyFiles = [{"file":"key-99999999-9999-9999-9999-999999999999.xml","id":"99999999-9999-9999-9999-999999999999","atRest":"clear"}]' "$T/rotate-base-after.json" > "$T/rotate-after.json"
+reset_log
+stack rotate-keys > "$out" 2>&1
+if [ "$?" != 0 ] && grep -q "^stack: the rotation is not finished: after the verify these key files are still in the clear on the volume: key-$old_key.xml, key-99999999-9999-9999-9999-999999999999.xml. green is live and every stored value is on a key protected with the certificate, so the reprotect did not delete them: read the reports above (clearKeysStillNamed, unloadedKeyFiles), then run rotate-keys again$" "$out"; then ok "rotate-keys fails when the verify still finds key files in the clear, loaded or not"; else ko "key files in the clear after the rotation: $(tr '\n' '|' < "$out" | cut -c1-260)"; fi
+lacks "pg_default_acl" "doctor does not run while key files are in the clear"
+
+rotation_use
+all_healthy
+jq -c '.phase = "inspect" | .outcome = "inspected" | .verified = false' "$T/rotate-base-after.json" > "$T/rotate-inspect.json"
+jq -c '.phase = "create" | .outcome = "nothingToDo" | .verified = false | .reprotected = null | .compareAndSwapRetries = null' "$T/rotate-base-after.json" > "$T/rotate-create.json"
+reset_log
+stack rotate-keys > "$out" 2>&1
+if [ "$?" = 0 ] && grep -q '^stack: nothing to rotate: the key that protects the stored credentials is already protected with the certificate, and the ring holds no key in the clear$' "$out"; then ok "a second rotate-keys says that there is nothing to rotate"; else ko "a second rotate-keys: $(tail -n 3 "$out" | tr '\n' '|' | cut -c1-240)"; fi
+[ "$(asked)" = 3 ] && ok "when there is nothing to rotate the API is asked inspect, verify and create only" || ko "with nothing to rotate the API was asked $(asked) times"
+lacks "pull --quiet" "nothing is staged when there is nothing to rotate"
+lacks "caddy reload" "the edge is left alone when there is nothing to rotate"
+lacks "--rotate-data-protection-keys reprotect" "no value is re-protected when there is nothing to rotate"
+[ "$(upstreams)" = "$blue_upstreams" ] && live_now=blue || live_now=green
+grep -Eq "^$(date -u +%Y-%m-%d)T[0-9:]+Z rotate-keys nothing-to-do live=$live_now protecting=$new_key$" "$T/stack/state/history.log" && ok "the history says that there was nothing to rotate" || ko "the history has no nothing-to-do"
+
 echo "== release.sh over ssh"
 reset_log
 release remote stage --api "$API" --web "$WEB" --expect-pending a,b --expect-last-applied none > "$out" 2>&1
@@ -618,6 +926,9 @@ if [ "$?" = 0 ]; then ok "remote runs stack.sh on the host"; else ko "remote fai
 has "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -p 22 deploy@stack.example.com" "remote connects in batch mode with strict host key checking"
 has "STACK_DIR='/opt/arggonstores' STACK_TLS='acme' bash '/opt/arggonstores/current/stack.sh' stage --api $API --web $WEB --expect-pending a\,b --expect-last-applied none" "remote passes the arguments to stack.sh on the host"
 lacks " -i " "no key file is passed when none is configured"
+reset_log
+release remote rotate-keys --keep-clear-key > "$out" 2>&1
+if [ "$?" = 0 ]; then has "STACK_DIR='/opt/arggonstores' STACK_TLS='acme' bash '/opt/arggonstores/current/stack.sh' rotate-keys --keep-clear-key" "remote passes rotate-keys and its option to stack.sh on the host"; else ko "remote rotate-keys: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
 : > "$T/deploy_key"
 : > "$T/known_hosts"
 reset_log
