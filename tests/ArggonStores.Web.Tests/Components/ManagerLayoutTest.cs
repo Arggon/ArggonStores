@@ -117,7 +117,7 @@ public class ManagerLayoutTest : BunitContext
             : new StoreDto { Id = Guid.NewGuid(), Name = "Test Store", Subdomain = subdomain };
         store
             .Setup(s => s.GetStoreAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<StoreDto>(data, isLoading: false, isError: false, error: null, isStale: false));
+            .ReturnsAsync(new QueryResult<StoreDto>(data, isLoading: false, isError: false, error: null));
         return store;
     }
 
@@ -245,7 +245,7 @@ public class ManagerLayoutTest : BunitContext
             .ThrowsAsync(new HttpRequestException("API unreachable"))
             .ReturnsAsync(new QueryResult<StoreDto>(
                 new StoreDto { Id = Guid.NewGuid(), Name = "Test Store", Subdomain = Subdomain },
-                isLoading: false, isError: false, error: null, isStale: false));
+                isLoading: false, isError: false, error: null));
 
         Services.AddSingleton(AuthMock().Object);
         Services.AddSingleton(store.Object);

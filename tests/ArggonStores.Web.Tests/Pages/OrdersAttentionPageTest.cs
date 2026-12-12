@@ -43,7 +43,7 @@ public class OrdersAttentionPageTest : BunitContext
             Page = 1,
             PageSize = 10,
             TotalCount = orders.Length,
-        }, false, false, null, false);
+        }, false, false, null);
 
     private static EcommerceOrderDto CancelledPaidOrder() => new()
     {

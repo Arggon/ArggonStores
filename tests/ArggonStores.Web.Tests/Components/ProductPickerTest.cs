@@ -37,7 +37,7 @@ public class ProductPickerTest : BunitContext
                     Page = 1,
                     PageSize = 100,
                     TotalCount = products.Length,
-                }, false, false, null, false));
+                }, false, false, null));
     }
 
     private IRenderedComponent<ProductPicker> RenderOpen(Action? onClose = null)

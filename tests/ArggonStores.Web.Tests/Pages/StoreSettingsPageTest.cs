@@ -61,7 +61,7 @@ public class StoreSettingsPageTest : BunitContext
                 It.IsAny<Func<Task<StoreSettingsDto>>>(),
                 It.IsAny<QueryOptions>(),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<StoreSettingsDto>(dto, isLoading: false, isError: false, error: null, isStale: false));
+            .ReturnsAsync(new QueryResult<StoreSettingsDto>(dto, isLoading: false, isError: false, error: null));
 
         Services.AddSingleton(_apiClient.Object);
         Services.AddSingleton(_cache.Object);
@@ -469,9 +469,9 @@ public class StoreSettingsPageTest : BunitContext
                 It.IsAny<Func<Task<StoreSettingsDto>>>(),
                 It.IsAny<QueryOptions>(),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<StoreSettingsDto>(initial, isLoading: false, isError: false, error: null, isStale: false))
-            .ReturnsAsync(new QueryResult<StoreSettingsDto>(reloaded, isLoading: false, isError: false, error: null, isStale: false))
-            .ReturnsAsync(new QueryResult<StoreSettingsDto>(reloaded, isLoading: false, isError: false, error: null, isStale: false));
+            .ReturnsAsync(new QueryResult<StoreSettingsDto>(initial, isLoading: false, isError: false, error: null))
+            .ReturnsAsync(new QueryResult<StoreSettingsDto>(reloaded, isLoading: false, isError: false, error: null))
+            .ReturnsAsync(new QueryResult<StoreSettingsDto>(reloaded, isLoading: false, isError: false, error: null));
         _apiClient
             .Setup(a => a.PutAsync<StoreSettingsDto>(
                 It.IsAny<string>(),

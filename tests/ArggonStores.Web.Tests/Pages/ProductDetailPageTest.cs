@@ -34,14 +34,14 @@ public class ProductDetailPageTest : BunitContext
     {
         _storefrontService
             .Setup(s => s.GetStorefrontProductAsync(product.Id, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<StorefrontProductDto>(product, false, false, null, false));
+            .ReturnsAsync(new QueryResult<StorefrontProductDto>(product, false, false, null));
     }
 
     private void SetupProductNotFound(Guid id)
     {
         _storefrontService
             .Setup(s => s.GetStorefrontProductAsync(id, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<StorefrontProductDto>(null, false, true, null, false, 0, (int)System.Net.HttpStatusCode.NotFound));
+            .ReturnsAsync(new QueryResult<StorefrontProductDto>(null, false, true, null, 0, (int)System.Net.HttpStatusCode.NotFound));
     }
 
     private IRenderedComponent<ProductDetail> RenderDetail(Guid productId)

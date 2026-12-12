@@ -24,7 +24,7 @@ public class StorefrontPageTest : BunitContext
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(
                 new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain },
-                false, false, null, false));
+                false, false, null));
 
         _storefrontService = new Mock<IStorefrontService>();
         _storefrontService
@@ -97,7 +97,7 @@ public class StorefrontPageTest : BunitContext
         _categories.AddRange(categories);
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(_categories, false, false, null, false));
+            .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(_categories, false, false, null));
     }
 
     private void VerifyProductsCalledOnce(Guid? categoryId) =>
@@ -380,7 +380,7 @@ public class StorefrontPageTest : BunitContext
     {
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(null, true, false, "categories failed", false));
+            .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(null, true, false, "categories failed"));
         _storefrontService.SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
@@ -519,7 +519,7 @@ public class StorefrontPageTest : BunitContext
     private void SetupStore(PublicStoreDto store) =>
         _marketplaceService
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PublicStoreDto>(store, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PublicStoreDto>(store, false, false, null));
 
     [Fact]
     public void Footer_ShowsMerchantLegalIdentification_WhenStoreHasIt()
@@ -716,7 +716,7 @@ public class StorefrontPageTest : BunitContext
                 async (_, _) =>
                 {
                     await categoriesGate.Task;
-                    return new QueryResult<List<StorefrontCategoryDto>>(_categories, false, false, null, false);
+                    return new QueryResult<List<StorefrontCategoryDto>>(_categories, false, false, null);
                 }));
 
         _marketplaceService
@@ -728,7 +728,7 @@ public class StorefrontPageTest : BunitContext
                     await storeGate.Task;
                     return new QueryResult<PublicStoreDto>(
                         new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain },
-                        false, false, null, false);
+                        false, false, null);
                 }));
 
         _cartState

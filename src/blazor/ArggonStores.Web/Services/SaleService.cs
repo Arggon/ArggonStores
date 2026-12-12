@@ -53,7 +53,7 @@ public class SaleService : ISaleService
             var data = await _apiClient.PostAsync<CreateSaleResponse>("/api/sales", request, ct);
             _stockVersionService.Invalidate(CurrentStoreId);
             await _broadcastChannel.PostMessageAsync("stock-changed");
-            return QueryResult<CreateSaleResponse>.FromCache(data, isStale: false);
+            return QueryResult<CreateSaleResponse>.FromCache(data);
         }
         catch (Exception ex)
         {
@@ -111,7 +111,7 @@ public class SaleService : ISaleService
             _stockVersionService.Invalidate(CurrentStoreId);
             _cache.InvalidateByPrefix("sales");
             await _broadcastChannel.PostMessageAsync("stock-changed");
-            return QueryResult<CardPaymentResponse>.FromCache(data, isStale: false);
+            return QueryResult<CardPaymentResponse>.FromCache(data);
         }
         catch (Exception ex)
         {

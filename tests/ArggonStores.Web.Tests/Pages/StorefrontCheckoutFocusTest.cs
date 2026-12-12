@@ -27,7 +27,7 @@ public class StorefrontCheckoutFocusTest : BunitContext
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(
                 new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain },
-                false, false, null, false));
+                false, false, null));
 
         _storefrontService
             .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
@@ -41,7 +41,7 @@ public class StorefrontCheckoutFocusTest : BunitContext
                     TotalCount = 1,
                     PageSize = 24,
                 },
-                false, false, null, false));
+                false, false, null));
 
         _cartState.Setup(c => c.Items).Returns(new List<CartItem>().AsReadOnly());
         _cartState.Setup(c => c.GetSubTotal()).Returns(0m);

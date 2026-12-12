@@ -160,7 +160,7 @@ public class DashboardPageTest : BunitContext
         var stats = MakeStats();
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(stats, false, false, null, false));
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(stats, false, false, null));
 
         var cut = Render<Dashboard>();
 
@@ -181,7 +181,7 @@ public class DashboardPageTest : BunitContext
         var stats = MakeStats();
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(stats, false, false, null, false));
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(stats, false, false, null));
 
         var cut = Render<Dashboard>();
 
@@ -237,7 +237,7 @@ public class DashboardPageTest : BunitContext
     {
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(new DashboardStatsResponse(), false, false, null, false));
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(new DashboardStatsResponse(), false, false, null));
 
         var cut = Render<Dashboard>();
 
@@ -252,7 +252,7 @@ public class DashboardPageTest : BunitContext
     {
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(new DashboardStatsResponse(), false, false, null, false));
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(new DashboardStatsResponse(), false, false, null));
 
         var cut = Render<Dashboard>();
 
@@ -296,7 +296,7 @@ public class DashboardPageTest : BunitContext
         };
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(stats, false, false, null, false));
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(stats, false, false, null));
 
         var cut = Render<Dashboard>();
 
@@ -322,7 +322,7 @@ public class DashboardPageTest : BunitContext
         };
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(stats, false, false, null, false));
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(stats, false, false, null));
 
         var cut = Render<Dashboard>();
 

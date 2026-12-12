@@ -68,7 +68,7 @@ public class StorefrontCartStateTest : IDisposable
 
         _mockStorefrontService
             .Setup(s => s.GetStorefrontProductAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<StorefrontProductDto>(null, false, false, null, false));
+            .ReturnsAsync(new QueryResult<StorefrontProductDto>(null, false, false, null));
 
         _logger = new Mock<ILogger<StorefrontCartState>>();
         _cart = new StorefrontCartState(new LocalStorage(_jsRuntime.Object), _mockStorefrontService.Object, _logger.Object, new TestFeatureFlags(), _fakeTime);
@@ -1228,7 +1228,7 @@ public class StorefrontCartStateTest : IDisposable
         _mockStorefrontService
             .Setup(s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Guid cartId, string? subdomain, CancellationToken ct) => new QueryResult<PublicCartDto>(
-                remaining.Dequeue(), false, false, null, false));
+                remaining.Dequeue(), false, false, null));
     }
 
     [Fact]
@@ -2652,7 +2652,7 @@ public class StorefrontCartStateTest : IDisposable
         _mockStorefrontService
             .Setup(s => s.GetStorefrontProductAsync(productId, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<StorefrontProductDto>(
-                MakeStorefrontProduct(id: productId, price: 12m, taxRate: 0.10m, stock: 50), false, false, null, false));
+                MakeStorefrontProduct(id: productId, price: 12m, taxRate: 0.10m, stock: 50), false, false, null));
 
         await _cart.UndoRemoveAsync();
 
@@ -2679,7 +2679,7 @@ public class StorefrontCartStateTest : IDisposable
             .Setup(s => s.GetStorefrontProductAsync(productId, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .Returns(() => lookupGate.Task.ContinueWith(
                 _ => new QueryResult<StorefrontProductDto>(
-                    MakeStorefrontProduct(id: productId, price: 14m, stock: 40), false, false, null, false),
+                    MakeStorefrontProduct(id: productId, price: 14m, stock: 40), false, false, null),
                 TaskScheduler.Default));
 
         var undoTask = _cart.UndoRemoveAsync();
@@ -2734,7 +2734,7 @@ public class StorefrontCartStateTest : IDisposable
             .Setup(s => s.GetStorefrontProductAsync(productId, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .Returns(() => lookupGate.Task.ContinueWith(
                 _ => new QueryResult<StorefrontProductDto>(
-                    MakeStorefrontProduct(id: productId, price: 10m, stock: 100), false, false, null, false),
+                    MakeStorefrontProduct(id: productId, price: 10m, stock: 100), false, false, null),
                 TaskScheduler.Default));
 
         var undoTask = _cart.UndoRemoveAsync();

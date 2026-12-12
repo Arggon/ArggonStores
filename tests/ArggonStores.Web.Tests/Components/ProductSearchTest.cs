@@ -92,7 +92,7 @@ public class ProductSearchTest : BunitContext
         var products = new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct() }.AsReadOnly() };
         _productService
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null));
 
         var cut = Render<ProductSearch>();
         var input = cut.Find("#pos-product-search");
@@ -113,7 +113,7 @@ public class ProductSearchTest : BunitContext
             .Callback<int, int, string?, string?, CancellationToken>((_, _, search, _, _) => searchedTerms.Add(search))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(
                 new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct() }.AsReadOnly() },
-                false, false, null, false));
+                false, false, null));
 
         var cut = Render<ProductSearch>();
         var input = cut.Find("#pos-product-search");
@@ -172,7 +172,7 @@ public class ProductSearchTest : BunitContext
         };
         _productService
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null));
 
         var cut = Render<ProductSearch>();
         var input = cut.Find("#pos-product-search");
@@ -193,7 +193,7 @@ public class ProductSearchTest : BunitContext
         };
         _productService
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null));
 
         var cut = Render<ProductSearch>();
         var input = cut.Find("#pos-product-search");
@@ -214,7 +214,7 @@ public class ProductSearchTest : BunitContext
         };
         _productService
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null));
 
         var cut = Render<ProductSearch>();
         var input = cut.Find("#pos-product-search");
@@ -236,7 +236,7 @@ public class ProductSearchTest : BunitContext
         };
         _productService
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null));
 
         var cut = Render<ProductSearch>();
         var input = cut.Find("#pos-product-search");
@@ -263,7 +263,7 @@ public class ProductSearchTest : BunitContext
         };
         _productService
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null));
 
         var cut = Render<ProductSearch>(p => p
             .Add(c => c.OnProductSelect, EventCallback.Factory.Create<ProductDto>(this, (ProductDto p) => selectedProduct = p)));
@@ -297,7 +297,7 @@ public class ProductSearchTest : BunitContext
         };
         _productService
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null));
 
         var cut = Render<ProductSearch>(p => p
             .Add(c => c.OnProductSelect, EventCallback.Factory.Create<ProductDto>(this, (ProductDto p) => selectedProduct = p))
@@ -331,7 +331,7 @@ public class ProductSearchTest : BunitContext
         };
         _productService
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null));
 
         var cut = Render<ProductSearch>(p => p
             .Add(c => c.OnProductSelect, EventCallback.Factory.Create<ProductDto>(this, (ProductDto p) => selectedProduct = p)));
@@ -371,7 +371,7 @@ public class ProductSearchTest : BunitContext
         };
         _productService
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null));
 
         var cut = Render<ProductSearch>(p => p
             .Add(c => c.OnProductSelect, EventCallback.Factory.Create<ProductDto>(this, (ProductDto pr) => selectedProduct = pr))
@@ -399,7 +399,7 @@ public class ProductSearchTest : BunitContext
         var empty = new PaginatedResponse<ProductDto> { Items = new List<ProductDto>().AsReadOnly() };
         _productService
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(empty, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(empty, false, false, null));
 
         var cut = Render<ProductSearch>();
         var input = cut.Find("#pos-product-search");
@@ -420,7 +420,7 @@ public class ProductSearchTest : BunitContext
         };
         _productService
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null));
 
         var cut = Render<ProductSearch>();
         var input = cut.Find("#pos-product-search");
@@ -456,7 +456,7 @@ public class ProductSearchTest : BunitContext
                     {
                         Items = new List<ProductDto> { MakeProduct() }.AsReadOnly()
                     },
-                    false, false, null, false);
+                    false, false, null);
             });
 
         var cut = Render<ProductSearch>();
@@ -508,7 +508,7 @@ public class ProductSearchTest : BunitContext
         var empty = new PaginatedResponse<ProductDto> { Items = new List<ProductDto>().AsReadOnly() };
         _productService
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(empty, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(empty, false, false, null));
 
         var cut = Render<ProductSearch>();
         var input = cut.Find("#pos-product-search");
@@ -555,7 +555,7 @@ public class ProductSearchTest : BunitContext
 
         tcs.SetResult(new QueryResult<PaginatedResponse<ProductDto>>(
             new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct() }.AsReadOnly() },
-            false, false, null, false));
+            false, false, null));
         await cut.Instance.SearchDebounceTaskForTests.AwaitSeam();
 
         cut.WaitForAssertion(
@@ -906,7 +906,7 @@ public class ProductSearchTest : BunitContext
 
         _productService
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null));
 
         var cut = Render<ProductSearch>(p => p
             .Add(c => c.OnProductSelect, EventCallback.Factory.Create<ProductDto>(this, (ProductDto p) => selectedProduct = p)));
@@ -931,7 +931,7 @@ public class ProductSearchTest : BunitContext
 
         _productService
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null));
 
         var cut = Render<ProductSearch>(p => p
             .Add(c => c.OnWeightRequired, EventCallback.Factory.Create<ProductDto>(this, (ProductDto p) => selectedProduct = p)));
@@ -975,7 +975,7 @@ public class ProductSearchTest : BunitContext
             .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(
                 new PaginatedResponse<ProductDto> { Items = items.ToList().AsReadOnly() },
-                false, false, null, false));
+                false, false, null));
     }
 
 

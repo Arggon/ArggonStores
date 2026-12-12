@@ -63,7 +63,7 @@ public class CashReconciliationPageTest : BunitContext
                     Page = 1,
                     PageSize = 20,
                     TotalCount = 1,
-                }, false, false, null, false));
+                }, false, false, null));
         Services.AddSingleton<ICashShiftService>(new CashShiftService(new Mock<IApiClient>().Object, _cache.Object));
     }
 
@@ -154,7 +154,7 @@ public class CashReconciliationPageTest : BunitContext
                 It.IsAny<Func<Task<PaginatedResponse<CashShiftSummary>>>>(),
                 It.IsAny<QueryOptions?>(),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<CashShiftSummary>>(ShiftsPage(page, totalPages), false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<CashShiftSummary>>(ShiftsPage(page, totalPages), false, false, null));
     }
 
     private void SetupDelayedShiftsPage(int page, TaskCompletionSource gate, int totalPages)
@@ -168,7 +168,7 @@ public class CashReconciliationPageTest : BunitContext
             .Returns(async () =>
             {
                 await gate.Task;
-                return new QueryResult<PaginatedResponse<CashShiftSummary>>(ShiftsPage(page, totalPages), false, false, null, false);
+                return new QueryResult<PaginatedResponse<CashShiftSummary>>(ShiftsPage(page, totalPages), false, false, null);
             });
     }
 

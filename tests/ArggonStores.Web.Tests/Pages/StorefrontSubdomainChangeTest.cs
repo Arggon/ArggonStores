@@ -22,24 +22,24 @@ public class StorefrontSubdomainChangeTest : BunitContext
             .Setup(s => s.GetPublicStoreAsync(StoreA, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(
                 new PublicStoreDto { Id = Guid.NewGuid(), Name = "Tienda Alfa", Subdomain = StoreA },
-                false, false, null, false));
+                false, false, null));
         _marketplaceService
             .Setup(s => s.GetPublicStoreAsync(StoreB, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(
                 new PublicStoreDto { Id = Guid.NewGuid(), Name = "Tienda Beta", Subdomain = StoreB },
-                false, false, null, false));
+                false, false, null));
 
         _storefrontService = new Mock<IStorefrontService>();
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(StoreA, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(
                 new List<StorefrontCategoryDto> { StorefrontTestFixtures.MakeCategory(name: "Frutas") },
-                false, false, null, false));
+                false, false, null));
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(StoreB, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(
                 new List<StorefrontCategoryDto> { StorefrontTestFixtures.MakeCategory(name: "Verduras") },
-                false, false, null, false));
+                false, false, null));
         _storefrontService
             .Setup(s => s.GetStorefrontProductsAsync(StoreA, It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ProductsPage(StorefrontTestFixtures.MakeProduct(name: "Manzanas")));
@@ -63,18 +63,18 @@ public class StorefrontSubdomainChangeTest : BunitContext
             Items = products.ToList().AsReadOnly(),
             TotalCount = products.Length,
             PageSize = 24,
-        }, false, false, null, false);
+        }, false, false, null);
 
     private void SetupStoreANotFound()
     {
         _storefrontService
             .Setup(s => s.GetStorefrontProductsAsync(StoreA, It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
-                null, false, true, "Store not found.", false, 0, 404));
+                null, false, true, "Store not found.", 0, 404));
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(StoreA, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(
-                null, false, true, "Store not found.", false, 0, 404));
+                null, false, true, "Store not found.", 0, 404));
     }
 
     private IRenderedComponent<Storefront> RenderStoreA() =>
@@ -155,7 +155,7 @@ public class StorefrontSubdomainChangeTest : BunitContext
             .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
                 new EcommerceOrderDto { Id = orderId, OrderToken = "tok-123", PaymentStatus = "approved" },
-                false, false, null, false));
+                false, false, null));
 
         var cut = RenderStoreA();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));

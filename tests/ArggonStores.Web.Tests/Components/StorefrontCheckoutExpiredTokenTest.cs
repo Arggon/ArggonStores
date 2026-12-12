@@ -45,7 +45,7 @@ public class StorefrontCheckoutExpiredTokenTest : BunitContext
                 Subdomain = "mi-tienda",
                 DeliveryEnabled = true,
                 MercadoPagoEnabled = false
-            }, isStale: false));
+            }));
 
         Services.AddSingleton(_storefrontService.Object);
         Services.AddSingleton(_cartState.Object);

@@ -73,7 +73,7 @@ public class CloseShiftScreenTest : BunitContext
                     OpenedAt = OpenedAtUtc,
                     ExpectedBalance = 100m,
                 },
-                false, false, null, false));
+                false, false, null));
         Services.AddSingleton<ICashShiftService>(new CashShiftService(_api.Object, _cache.Object));
         Services.AddSingleton<IShiftActionService, ShiftActionService>();
     }

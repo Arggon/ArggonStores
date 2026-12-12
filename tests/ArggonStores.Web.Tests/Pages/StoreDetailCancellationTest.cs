@@ -19,7 +19,7 @@ public class StoreDetailCancellationTest : BunitContext
 
     private static QueryResult<PublicStoreDto> StoreResult(string subdomain) =>
         new(new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = subdomain },
-            false, false, null, false);
+            false, false, null);
 
     [Fact]
     public async Task DisposeMidFlight_CancelsFetch_NoStateWriteAfterDispose_NoLog()

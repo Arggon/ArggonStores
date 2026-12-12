@@ -34,7 +34,7 @@ public class CheckoutFacadeTest
             ReceiptNumber = "0001-000123",
             PaymentMethod = "Cash",
             Items = [new SaleItemResponse { ProductId = Guid.NewGuid(), ProductName = "Test Product" }]
-        }, false, false, null, false);
+        }, false, false, null);
 
     [Fact]
     public async Task CompleteCashSaleAsync_Success_ClearsCartAndRefreshesShiftInOrder()
@@ -45,7 +45,7 @@ public class CheckoutFacadeTest
             .ReturnsAsync(SuccessfulSale());
         _cashShiftService
             .Setup(s => s.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<CashShiftResponse>(new CashShiftResponse(), false, false, null, false));
+            .ReturnsAsync(new QueryResult<CashShiftResponse>(new CashShiftResponse(), false, false, null));
 
         var result = await _facade.CompleteCashSaleAsync(50m, "Cash");
 
@@ -69,7 +69,7 @@ public class CheckoutFacadeTest
         orderedCart.SetupGet(c => c.Items).Returns(new List<CartItem>());
         orderedShifts.InSequence(sequence)
             .Setup(s => s.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<CashShiftResponse>(new CashShiftResponse(), false, false, null, false));
+            .ReturnsAsync(new QueryResult<CashShiftResponse>(new CashShiftResponse(), false, false, null));
         var orderedFacade = new CheckoutFacade(orderedCart.Object, orderedSales.Object, orderedShifts.Object, _apiClient.Object);
 
         await orderedFacade.CompleteCashSaleAsync(50m, "Cash");
@@ -85,7 +85,7 @@ public class CheckoutFacadeTest
         SetupCart(MakePosItem(qty: 3, stock: 0m, lineTotal: 30m));
         _saleService
             .Setup(s => s.CreateSaleAsync(It.IsAny<CreateSaleRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<CreateSaleResponse>(null, false, true, "stock error", false));
+            .ReturnsAsync(new QueryResult<CreateSaleResponse>(null, false, true, "stock error"));
 
         var result = await _facade.CompleteCashSaleAsync(50m, "Cash");
 
@@ -108,7 +108,7 @@ public class CheckoutFacadeTest
             .ReturnsAsync(SuccessfulSale());
         _cashShiftService
             .Setup(s => s.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<CashShiftResponse>(new CashShiftResponse(), false, false, null, false));
+            .ReturnsAsync(new QueryResult<CashShiftResponse>(new CashShiftResponse(), false, false, null));
 
         await _facade.CompleteCashSaleAsync(50m, "Cash");
 
@@ -132,7 +132,7 @@ public class CheckoutFacadeTest
             {
                 Success = true,
                 Sale = new SaleResponse { Id = Guid.NewGuid(), ReceiptNumber = "0001-000124" }
-            }, false, false, null, false));
+            }, false, false, null));
 
         var result = await _facade.ProcessCardPaymentAsync(new CardPaymentInput("tok", "visa", 1, null, "p@test.com"));
 
@@ -157,7 +157,7 @@ public class CheckoutFacadeTest
             {
                 Success = false,
                 ErrorMessage = "declined"
-            }, false, false, null, false));
+            }, false, false, null));
 
         var result = await _facade.ProcessCardPaymentAsync(new CardPaymentInput("tok", "visa", 1, null, null));
 
@@ -210,7 +210,7 @@ public class CheckoutFacadeTest
     [Fact]
     public async Task GetCurrentShiftAsync_DelegatesToCashShiftService()
     {
-        var shiftResult = new QueryResult<CashShiftResponse>(new CashShiftResponse(), false, false, null, false);
+        var shiftResult = new QueryResult<CashShiftResponse>(new CashShiftResponse(), false, false, null);
         _cashShiftService
             .Setup(s => s.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(shiftResult);
@@ -229,7 +229,7 @@ public class CheckoutFacadeTest
             .Callback<CreateSaleRequest, CancellationToken>((r, _) => sent = r)
             .ReturnsAsync(SuccessfulSale());
         _cashShiftService.Setup(s => s.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<ArggonStores.Shared.CashShift.CashShiftResponse>(null, false, false, null, false));
+            .ReturnsAsync(new QueryResult<ArggonStores.Shared.CashShift.CashShiftResponse>(null, false, false, null));
         var state = new PosCustomerState();
         var customerId = Guid.NewGuid();
         state.Select(new ArggonStores.Shared.Customers.StoreCustomerLookupDto { Id = customerId, FullName = "Lucía" });
@@ -247,7 +247,7 @@ public class CheckoutFacadeTest
     {
         SetupCart(MakePosItem(qty: 1, stock: 0m, lineTotal: 10m));
         _saleService.Setup(s => s.CreateSaleAsync(It.IsAny<CreateSaleRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<CreateSaleResponse>(null, true, false, "boom", false));
+            .ReturnsAsync(new QueryResult<CreateSaleResponse>(null, true, false, "boom"));
         var state = new PosCustomerState();
         state.Select(new ArggonStores.Shared.Customers.StoreCustomerLookupDto { Id = Guid.NewGuid(), FullName = "Lucía" });
         var facade = new CheckoutFacade(_cartState.Object, _saleService.Object, _cashShiftService.Object, _apiClient.Object, state);

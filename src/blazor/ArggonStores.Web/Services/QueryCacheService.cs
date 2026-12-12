@@ -40,7 +40,7 @@ public class QueryCacheService : IQueryCacheService
                 {
                     _ = RefreshInBackgroundAsync(key, fetchFn, options);
                 }
-                return QueryResult<T>.FromCache(cached.Value, isStale: false);
+                return QueryResult<T>.FromCache(cached.Value);
             }
             else
             {
@@ -48,7 +48,7 @@ public class QueryCacheService : IQueryCacheService
                 {
                     _ = RefreshInBackgroundAsync(key, fetchFn, options);
                 }
-                return QueryResult<T>.FromCache(cached.Value, isStale: true);
+                return QueryResult<T>.FromCache(cached.Value);
             }
         }
 
@@ -80,7 +80,6 @@ public class QueryCacheService : IQueryCacheService
             false,
             !result.Success,
             result.Error,
-            false,
             statusCode: result.StatusCode
         );
     }
@@ -224,28 +223,26 @@ public class QueryResult<T>
     public bool IsLoading { get; init; }
     public bool IsError { get; init; }
     public string? Error { get; init; }
-    public bool IsStale { get; init; }
     public int TotalPages { get; init; }
 
     public int? StatusCode { get; init; }
 
-    public QueryResult(T? data, bool isLoading, bool isError, string? error, bool isStale, int totalPages = 0, int? statusCode = null)
+    public QueryResult(T? data, bool isLoading, bool isError, string? error, int totalPages = 0, int? statusCode = null)
     {
         Data = data;
         IsLoading = isLoading;
         IsError = isError;
         Error = error;
-        IsStale = isStale;
         TotalPages = totalPages;
         StatusCode = statusCode;
     }
 
-    public static QueryResult<T> FromCache(T data, bool isStale)
-        => new(data, isLoading: false, isError: false, error: null, isStale: isStale);
+    public static QueryResult<T> FromCache(T data)
+        => new(data, isLoading: false, isError: false, error: null);
 
     public static QueryResult<T> Loading()
-        => new(default, isLoading: true, isError: false, error: null, isStale: false);
+        => new(default, isLoading: true, isError: false, error: null);
 
     public static QueryResult<T> FromError(string error)
-        => new(default, isLoading: false, isError: true, error: error, isStale: false);
+        => new(default, isLoading: false, isError: true, error: error);
 }

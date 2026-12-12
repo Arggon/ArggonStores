@@ -22,13 +22,13 @@ public class StorefrontPaymentReturnTest : BunitContext
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(
                 new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain },
-                false, false, null, false));
+                false, false, null));
 
         _storefrontService = new Mock<IStorefrontService>();
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(
-                new List<StorefrontCategoryDto>(), false, false, null, false));
+                new List<StorefrontCategoryDto>(), false, false, null));
         _storefrontService
             .Setup(s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PublicCartDto { Id = Guid.NewGuid() });
@@ -54,7 +54,7 @@ public class StorefrontPaymentReturnTest : BunitContext
                     PageSize = 24,
                     TotalCount = 10 * 24,
                 },
-                false, false, null, false));
+                false, false, null));
     }
 
     private NavigationManager Nav => Services.GetRequiredService<NavigationManager>();
@@ -286,7 +286,7 @@ public class StorefrontPaymentReturnTest : BunitContext
             .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
                 new EcommerceOrderDto { Id = orderId, OrderToken = "tok-123", PaymentStatus = "approved" },
-                false, false, null, false));
+                false, false, null));
 
         var cut = RenderStorefront();
 
@@ -321,7 +321,7 @@ public class StorefrontPaymentReturnTest : BunitContext
             .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
                 new EcommerceOrderDto { Id = orderId, OrderToken = "tok-123", PaymentStatus = "Paid" },
-                false, false, null, false));
+                false, false, null));
 
         NavigateTo($"/?orderId={orderId}&paymentStatus=approved");
         var cut = RenderStorefront();
@@ -350,7 +350,7 @@ public class StorefrontPaymentReturnTest : BunitContext
             .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
                 new EcommerceOrderDto { Id = orderId, OrderToken = "tok-123", PaymentStatus = paymentStatus },
-                false, false, null, false));
+                false, false, null));
 
         NavigateTo($"/?orderId={orderId}&paymentStatus=pending");
         var cut = RenderStorefront();
@@ -377,7 +377,7 @@ public class StorefrontPaymentReturnTest : BunitContext
             .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
                 new EcommerceOrderDto { Id = orderId, OrderToken = "tok-123", PaymentStatus = paymentStatus },
-                false, false, null, false));
+                false, false, null));
 
         NavigateTo($"/?orderId={orderId}&paymentStatus=failed");
         var cut = RenderStorefront();
@@ -423,7 +423,7 @@ public class StorefrontPaymentReturnTest : BunitContext
         JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
         _storefrontService
             .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(null, false, false, null, false));
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(null, false, false, null));
         var logger = new Mock<ILogger<Storefront>>();
         Services.AddSingleton<ILogger<Storefront>>(logger.Object);
 
@@ -495,7 +495,7 @@ public class StorefrontPaymentReturnTest : BunitContext
                     PaymentStatus = "Paid",
                     Total = 150m,
                 },
-                false, false, null, false));
+                false, false, null));
 
         NavigateTo($"/?orderId={orderId}&paymentStatus=success");
         var cut = RenderStorefront();
@@ -519,7 +519,7 @@ public class StorefrontPaymentReturnTest : BunitContext
             .Setup(s => s.GetOrderStatusAsync("tok-885", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
                 new EcommerceOrderDto { Id = orderId, Status = "Failed", PaymentStatus = "Failed", Total = 10m },
-                false, false, null, false));
+                false, false, null));
         _storefrontService
             .Setup(s => s.CreatePaymentPreferenceAsync(orderId, "tok-885", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PaymentPreferenceResponse
@@ -552,7 +552,7 @@ public class StorefrontPaymentReturnTest : BunitContext
             .Setup(s => s.GetOrderStatusAsync("tok-885", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
                 new EcommerceOrderDto { Id = orderId, Status = "PendingPayment", PaymentStatus = "Pending", Total = 10m },
-                false, false, null, false));
+                false, false, null));
 
         NavigateTo($"/?orderId={orderId}&paymentStatus=pending");
         var cut = RenderStorefront();
@@ -577,7 +577,7 @@ public class StorefrontPaymentReturnTest : BunitContext
                     PaymentStatus = "Paid",
                     Total = 10m,
                 },
-                false, false, null, false));
+                false, false, null));
 
         NavigateTo(
             $"/?orderId={orderId}&paymentStatus=success&page=2"
@@ -628,7 +628,7 @@ public class StorefrontPaymentReturnTest : BunitContext
                     PaymentStatus = dbPaymentStatus!,
                     Total = 10m,
                 },
-                false, false, null, false));
+                false, false, null));
 
         NavigateTo($"/?orderId={orderId}&paymentStatus=success");
         var cut = RenderStorefront();
@@ -660,7 +660,7 @@ public class StorefrontPaymentReturnTest : BunitContext
                     PaymentStatus = "Pending",
                     Total = 10m,
                 },
-                false, false, null, false));
+                false, false, null));
 
         NavigateTo($"/?orderId={orderId}&paymentStatus=success");
         var cut = RenderStorefront();
@@ -690,7 +690,7 @@ public class StorefrontPaymentReturnTest : BunitContext
                     Status = "Paid",
                     Total = 10m,
                 },
-                false, false, null, false));
+                false, false, null));
 
         NavigateTo("/");
         var cut = RenderStorefront();
