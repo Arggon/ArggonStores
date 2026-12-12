@@ -30,6 +30,6 @@ Rules:
 - Never add a comment inside the `.sql` or `.sha256` files: it changes the bytes (and the one-line
   pin rule).
 - LF only (`.gitattributes` covers `scripts/db/*.sql` and `scripts/db/*.sha256`).
-- `check-app-role.sql`, `d1-prechecks.sql`, `restore-verify.sql` and
-  `verify-revoke-create-public.sql` are the provider-neutral audit and restore kits; the C#
-  migration tests execute them against a scratch PostgreSQL and pin their behaviour.
+- `check-app-role.sql`, `d1-prechecks.sql` and `restore-verify.sql` are the provider-neutral
+  audit and restore kits; the C# migration tests execute them against a scratch PostgreSQL and
+  pin their behaviour.

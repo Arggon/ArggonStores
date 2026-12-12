@@ -39,7 +39,7 @@ It verifies that `HEAD` matches the pull request head, runs the same battery and
 
 ## Adding a check
 
-1. Add the step to `ci.yml` (or a script under `scripts/ci/` plus its test under `scripts/tests/`, which the `merge-harnesses` job runs automatically).
+1. Add the step to `ci.yml` (or a script under `scripts/ci/` plus its test under `scripts/tests/` and an entry for it in `scripts/ci/run-merge-harnesses.sh`, whose entries the `merge-harnesses` job runs).
 2. Pin any new action by SHA.
 3. If the check must block merges, add its job name to the "Protect master and dev" ruleset.
 
