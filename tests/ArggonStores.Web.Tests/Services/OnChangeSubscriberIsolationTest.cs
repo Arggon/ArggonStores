@@ -192,7 +192,7 @@ public class OnChangeSubscriberIsolationTest
     {
         private readonly FakeJsObjectReference _module = new();
 
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, JsonSerializerOptions jsonSerializerOptions, CancellationToken cancellationToken, object?[]? args)
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, JsonSerializerOptions _, CancellationToken cancellationToken, object?[]? args)
             => InvokeAsync<TValue>(identifier, cancellationToken, args);
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
@@ -204,7 +204,7 @@ public class OnChangeSubscriberIsolationTest
 
     private sealed class FakeJsObjectReference : IJSObjectReference
     {
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, JsonSerializerOptions jsonSerializerOptions, CancellationToken cancellationToken, object?[]? args) => default;
+        public ValueTask<TValue> InvokeAsync<TValue>(string _, JsonSerializerOptions _1, CancellationToken _2, object?[]? _3) => default;
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => default;
 
