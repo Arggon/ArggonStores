@@ -159,7 +159,7 @@ gh auth status >/dev/null 2>&1 || fail_env "gh is not authenticated (gh auth log
 
 
 
-pr_json="$(gh pr view "$pr" --json number,title,url,state,isDraft,baseRefName,headRefName,headRefOid,files ${repo:+--repo "$repo"})" \
+pr_json="$(gh pr view "$pr" --json number,title,url,state,isDraft,baseRefName,baseRefOid,headRefName,headRefOid,files ${repo:+--repo "$repo"})" \
   || fail_env "cannot read PR '$pr'"
 
 
@@ -199,6 +199,7 @@ title="$(echo "$pr_json" | jq -r '.title')"
 state="$(echo "$pr_json" | jq -r '.state')"
 is_draft="$(echo "$pr_json" | jq -r '.isDraft')"
 base="$(echo "$pr_json" | jq -r '.baseRefName')"
+base_sha="$(echo "$pr_json" | jq -r '.baseRefOid')"
 head_branch="$(echo "$pr_json" | jq -r '.headRefName')"
 head_sha="$(echo "$pr_json" | jq -r '.headRefOid')"
 url="$(echo "$pr_json" | jq -r '.url')"
@@ -208,6 +209,14 @@ gh_api_commit() {
     GH_REPO="$repo" gh api "repos/{owner}/{repo}/git/commits/$1"
   else
     gh api "repos/{owner}/{repo}/git/commits/$1"
+  fi
+}
+
+gh_api_compare() {
+  if [ -n "$repo" ]; then
+    GH_REPO="$repo" gh api "repos/{owner}/{repo}/compare/$1...$2" --jq '.behind_by'
+  else
+    gh api "repos/{owner}/{repo}/compare/$1...$2" --jq '.behind_by'
   fi
 }
 
@@ -271,6 +280,20 @@ if [ "$state" != "OPEN" ]; then
 fi
 if [ "$is_draft" = "true" ]; then
   blocked "PR #${number} is still a draft."
+fi
+
+[ -n "$base_sha" ] || fail_env "the base commit of PR #${number} could not be read; refusing to merge on an unknown state"
+behind_by="$(gh_api_compare "$base_sha" "$head_sha")" \
+  || fail_env "cannot compare the head of PR #${number} with ${base}; refusing to merge on an unknown state"
+case "$behind_by" in
+  '' | *[!0-9]*) fail_env "the comparison of the head of PR #${number} with ${base} has no commit count; refusing to merge on an unknown state" ;;
+esac
+if [ "$behind_by" -ne 0 ]; then
+  blocked "PR #${number} is behind ${base}:
+  commits on ${base} that the head does not have: ${behind_by}
+  its checks ran on an older tree and say nothing about what the merge produces
+  (PR #162 merged 49 behind master with every check green, and master failed).
+Update the branch from ${base}, wait for the checks on the new head and re-run."
 fi
 
 
