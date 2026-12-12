@@ -41,6 +41,8 @@ HEAD_WEB='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 HEAD_STALE='3333333333333333333333333333333333333333'
 TREE_OK='1111111111111111111111111111111111111111'
 TREE_STALE='2222222222222222222222222222222222222222'
+BASE_DEV='f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1'
+BASE_MASTER='f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2'
 
 if [ ! -x "$GATE" ]; then
   echo "merge-pr.test.sh: $GATE is missing or not executable" >&2
@@ -80,7 +82,18 @@ case "$1 $2" in
     exit 0
     ;;
   api\ *)
-    cat "$CASE_DIR/tree.json"
+    case "$*" in
+      *"/compare/"*)
+        [ -f "$CASE_DIR/compare.json" ] || exit 1
+        filter=""
+        while [ "$#" -gt 0 ]; do
+          [ "$1" = "--jq" ] && { filter="$2"; break; }
+          shift
+        done
+        if [ -n "$filter" ]; then jq -r "$filter" "$CASE_DIR/compare.json"; else cat "$CASE_DIR/compare.json"; fi
+        ;;
+      *) cat "$CASE_DIR/tree.json" ;;
+    esac
     exit 0
     ;;
 esac
@@ -102,6 +115,7 @@ mk_case() {
   printf '%s\n' "$rc" >"$CASE_DIR/checks.exit"
   printf '%s' "$stderr" >"$CASE_DIR/checks.stderr"
   printf '{"tree":{"sha":"%s"}}\n' "$TREE_OK" >"$CASE_DIR/tree.json"
+  printf '{"status":"ahead","ahead_by":1,"behind_by":0}\n' >"$CASE_DIR/compare.json"
 }
 
 mk_local_manifest() {
@@ -156,19 +170,19 @@ HARNESS_PASS_ALL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","w
 HARNESS_FAIL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"fail","name":"merge-harnesses","state":"FAILURE","workflow":"merge-harnesses","link":"l"}]'
 HARNESS_PENDING='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pending","name":"merge-harnesses","state":"","workflow":"merge-harnesses","link":"l"}]'
 pr_open_web() {
-  printf '{"number":900,"title":"web change","url":"u","state":"OPEN","isDraft":false,"baseRefName":"dev","headRefName":"feat/x","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","files":[{"path":"src/blazor/ArggonStores.Web/Pages/Inventory.razor"}]}'
+  printf '{"number":900,"title":"web change","url":"u","state":"OPEN","isDraft":false,"baseRefName":"dev","baseRefOid":"%s","headRefName":"feat/x","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","files":[{"path":"src/blazor/ArggonStores.Web/Pages/Inventory.razor"}]}' "$BASE_DEV"
 }
 pr_open_tracker() {
-  printf '{"number":901,"title":"tracker only","url":"u","state":"OPEN","isDraft":false,"baseRefName":"dev","headRefName":"chore/y","headRefOid":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","files":[{"path":"ArggonManager/docs/engineering.md"}]}'
+  printf '{"number":901,"title":"tracker only","url":"u","state":"OPEN","isDraft":false,"baseRefName":"dev","baseRefOid":"%s","headRefName":"chore/y","headRefOid":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","files":[{"path":"ArggonManager/docs/engineering.md"}]}' "$BASE_DEV"
 }
 pr_open_release() {
-  printf '{"number":902,"title":"release dev -> master","url":"u","state":"OPEN","isDraft":false,"baseRefName":"master","headRefName":"dev","headRefOid":"cccccccccccccccccccccccccccccccccccccccc","files":[{"path":"src/api/x.cs"}]}'
+  printf '{"number":902,"title":"release dev -> master","url":"u","state":"OPEN","isDraft":false,"baseRefName":"master","baseRefOid":"%s","headRefName":"dev","headRefOid":"cccccccccccccccccccccccccccccccccccccccc","files":[{"path":"src/api/x.cs"}]}' "$BASE_MASTER"
 }
 pr_draft() {
-  printf '{"number":903,"title":"draft","url":"u","state":"OPEN","isDraft":true,"baseRefName":"dev","headRefName":"feat/z","headRefOid":"dddddddddddddddddddddddddddddddddddddddd","files":[{"path":"README.md"}]}'
+  printf '{"number":903,"title":"draft","url":"u","state":"OPEN","isDraft":true,"baseRefName":"dev","baseRefOid":"%s","headRefName":"feat/z","headRefOid":"dddddddddddddddddddddddddddddddddddddddd","files":[{"path":"README.md"}]}' "$BASE_DEV"
 }
 pr_open_script() {
-  printf '{"number":904,"title":"gate change","url":"u","state":"OPEN","isDraft":false,"baseRefName":"dev","headRefName":"feat/g","headRefOid":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","files":[{"path":"scripts/merge-pr.sh"}]}'
+  printf '{"number":904,"title":"gate change","url":"u","state":"OPEN","isDraft":false,"baseRefName":"dev","baseRefOid":"%s","headRefName":"feat/g","headRefOid":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","files":[{"path":"scripts/merge-pr.sh"}]}' "$BASE_DEV"
 }
 
 
@@ -260,6 +274,22 @@ run read-garbage-web 3 --check-only
 run read-empty-web 3 --check-only
 run read-500-tracker 3
 run read-401-tracker 3
+
+
+mk_case behind-base "$(pr_open_web)" "$PASS_ALL" 0 ""
+printf '{"status":"diverged","ahead_by":1,"behind_by":49}\n' >"$TMPROOT/cases/behind-base/compare.json"
+run behind-base 2 --check-only
+run behind-base 2
+
+mk_case compare-unreadable "$(pr_open_web)" "$PASS_ALL" 0 ""
+rm "$TMPROOT/cases/compare-unreadable/compare.json"
+run compare-unreadable 3 --check-only
+run compare-unreadable 3
+
+mk_case compare-garbage "$(pr_open_web)" "$PASS_ALL" 0 ""
+printf '{"status":"ahead"}\n' >"$TMPROOT/cases/compare-garbage/compare.json"
+run compare-garbage 3 --check-only
+run compare-garbage 3
 
 
 run green-web 0
