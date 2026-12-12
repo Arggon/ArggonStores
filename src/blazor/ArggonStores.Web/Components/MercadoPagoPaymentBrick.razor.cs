@@ -149,7 +149,7 @@ public partial class MercadoPagoPaymentBrick
     }
 
     [JSInvokable]
-    public async Task HandleBrickSubmit(string paymentMethodId, object formData)
+    public async Task HandleBrickSubmit(string _, object formData)
     {
         IsSubmitting = true;
         await InvokeAsync(StateHasChanged);
