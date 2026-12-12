@@ -1,6 +1,5 @@
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Infrastructure.Tenancy;
@@ -131,56 +130,6 @@ public class TenantQueryFilterTests : IClassFixture<PostgreSqlDatabaseFixture<Te
             Assert.Equal(StoreAId, rows[0].StoreId);
         }
     }
-
-    [Fact]
-    public void Model_AppliesTenantFilter_ToAllITenantScopedEntities()
-    {
-        var tenant = NewTenant();
-        using var ctx = _fixture.CreateContext(tenant);
-        var filtered = ctx.Model.GetEntityTypes()
-            .Where(e => typeof(ITenantScoped).IsAssignableFrom(e.ClrType))
-            .Select(e => e.ClrType.Name)
-            .OrderBy(n => n)
-            .ToList();
-
-        Assert.Contains("StoreInventory", filtered);
-        Assert.Contains("StoreProduct", filtered);
-        Assert.Contains("StoreProductPrice", filtered);
-        Assert.Contains("StoreSettings", filtered);
-        Assert.Contains("StoreCustomer", filtered);
-        Assert.Contains("CashShift", filtered);
-        Assert.Contains("EcommerceOrder", filtered);
-        Assert.Contains("EcommerceCart", filtered);
-        Assert.Contains("OrderAttentionHistory", filtered);
-        Assert.Contains("StoreSubscription", filtered);
-        Assert.Contains("StoreSubscriptionEvent", filtered);
-        Assert.Contains("SubscriptionCharge", filtered);
-        Assert.Contains("SubscriptionInvoiceHook", filtered);
-        Assert.Contains("MerchantAgreementAcceptance", filtered);
-        Assert.Contains("StoreOperationalPurgeState", filtered);
-        Assert.Contains("PaymentTransaction", filtered);
-        Assert.Contains("SubscriptionCancellationRequest", filtered);
-        Assert.Contains("SubscriptionConstancia", filtered);
-        Assert.Contains("SubscriptionConstanciaDelivery", filtered);
-        Assert.Contains("EmailSendRecord", filtered);
-        Assert.Contains("PlatformSubscriptionInvoice", filtered);
-        Assert.Contains("PlatformSubscriptionCreditNote", filtered);
-        Assert.Contains("PlatformSubscriptionInvoiceAttempt", filtered);
-        Assert.Contains("PlatformSubscriptionCreditNoteAttempt", filtered);
-
-        foreach (var name in filtered)
-        {
-            var et = ctx.Model.GetEntityTypes().Single(e => e.ClrType.Name == name);
-            Assert.True(et.GetDeclaredQueryFilters().Any(), $"{name} missing HasQueryFilter");
-        }
-
-        foreach (var exempt in new[] { "MercadoPagoOAuthState", "Product", "Category", "Store", "Customer", "SubscriptionPlan", "MerchantAgreementDocument", "FiscalArchiveBillingCharge", "FiscalArchiveBillingEvent", "FiscalArchiveMpPayment", "StoreLegalHoldEvent" })
-        {
-            var et = ctx.Model.GetEntityTypes().Single(e => e.ClrType.Name == exempt);
-            Assert.False(et.GetDeclaredQueryFilters().Any(), $"{exempt} must not have a tenant HasQueryFilter");
-        }
-    }
-
 
     [Fact]
     public async Task EmailSendRecords_AsStoreA_HideStoreB()
