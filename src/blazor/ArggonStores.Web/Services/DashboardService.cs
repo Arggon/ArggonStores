@@ -36,14 +36,4 @@ public class DashboardService : IDashboardService
             DashboardOptions,
             ct);
     }
-
-    public async Task<QueryResult<DashboardStatsResponse>> RefreshStatsAsync(CancellationToken ct = default)
-    {
-        var version = await _stockVersionService.GetAsync(CurrentStoreId, ct);
-        var key = QueryKeys.Dashboard(CurrentStoreId, version);
-        return await _cache.InvalidateAndFetchAsync(key,
-            () => _apiClient.GetAsync<DashboardStatsResponse>("/api/dashboard/stats", ct),
-            DashboardOptions,
-            ct);
-    }
 }

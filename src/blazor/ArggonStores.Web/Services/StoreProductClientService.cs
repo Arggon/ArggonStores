@@ -14,21 +14,6 @@ public class StoreProductClientService : IStoreProductClientService
         _cache = cache;
     }
 
-    private static readonly QueryOptions StoreProductsOptions = new()
-    {
-        StaleTime = TimeSpan.FromMinutes(2),
-        RetryCount = 2,
-    };
-
-    public async Task<QueryResult<List<ProductDto>>> GetStoreProductsAsync(Guid storeId, CancellationToken ct = default)
-    {
-        var key = await _cache.GetStockVersionedKeyAsync("store-products", storeId, ct);
-        return await _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<List<ProductDto>>($"/api/stores/{storeId}/products", ct),
-            StoreProductsOptions,
-            ct);
-    }
-
     public async Task AddStoreProductAsync(Guid storeId, Guid productId, CancellationToken ct = default)
     {
         await _apiClient.PostAsync<object>($"/api/stores/{storeId}/products",
@@ -44,11 +29,5 @@ public class StoreProductClientService : IStoreProductClientService
             ct);
         await _cache.InvalidateStockAsync(storeId);
         return result;
-    }
-
-    public async Task RemoveStoreProductAsync(Guid storeId, Guid productId, CancellationToken ct = default)
-    {
-        await _apiClient.DeleteAsync($"/api/stores/{storeId}/products/{productId}", ct);
-        await _cache.InvalidateStockAsync(storeId);
     }
 }

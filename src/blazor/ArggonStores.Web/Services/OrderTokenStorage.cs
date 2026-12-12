@@ -36,8 +36,6 @@ public static class OrderTokenStorage
     }
 
 
-    public static string BuildKey(Guid orderId) => $"order_token_{orderId}";
-
     public static string ToStorageValue(string token, DateTimeOffset createdAt) =>
         JsonSerializer.Serialize(new OrderTokenEnvelope(token, createdAt), JsonOptions);
 

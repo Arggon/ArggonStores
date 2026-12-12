@@ -8,9 +8,6 @@ public static class CategoryFailureMessage
 {
     private const int ConflictStatusCode = 409;
 
-    public const string LoadFailed =
-        "No se pudieron cargar las categorías. Revisá la conexión y volvé a intentarlo.";
-
     public const string SaveFailed =
         "No se pudo guardar la categoría. Revisá los datos e intentá de nuevo.";
 

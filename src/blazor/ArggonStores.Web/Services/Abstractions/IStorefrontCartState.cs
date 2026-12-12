@@ -29,7 +29,6 @@ public interface IStorefrontCartState
     decimal GetSubTotal();
     bool AreTaxesEnabled { get; }
     decimal GetTaxTotal();
-    decimal GetEffectiveLineAmount(CartItem item);
     decimal GetTotal();
     Task SyncCartWithServer();
     void SetCustomerToken(string? accessToken);

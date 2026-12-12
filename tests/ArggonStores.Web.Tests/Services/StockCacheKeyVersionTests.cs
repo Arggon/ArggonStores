@@ -219,33 +219,6 @@ public class StockCacheKeyVersionTests
     }
 
     [Fact]
-    public async Task GetStoreProductsAsync_EmbedsStockVersionInCacheKey()
-    {
-        var storeId = Guid.NewGuid();
-        var version = new Mock<IStockVersionService>();
-        version.Setup(v => v.GetAsync(It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync("v123");
-
-        var cache = new Mock<IQueryCacheService>();
-        cache.Setup(c => c.GetOrFetchAsync(
-                It.IsAny<string>(),
-                It.IsAny<Func<Task<List<ProductDto>>>>(),
-                It.IsAny<QueryOptions?>(),
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync(QueryResult<List<ProductDto>>.FromCache(new List<ProductDto>(), isStale: false));
-
-        var storeCache = new StoreCacheService(cache.Object, version.Object, new Mock<IBroadcastChannelService>().Object);
-        var service = new StoreProductClientService(new Mock<IApiClient>().Object, storeCache);
-
-        await service.GetStoreProductsAsync(storeId);
-
-        cache.Verify(c => c.GetOrFetchAsync(
-            It.Is<string>(k => k.Contains("v123")),
-            It.IsAny<Func<Task<List<ProductDto>>>>(),
-            It.IsAny<QueryOptions?>(),
-            It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
     public async Task GetStoreInventoryAsync_EmbedsStockVersionInCacheKey()
     {
         var storeId = Guid.NewGuid();

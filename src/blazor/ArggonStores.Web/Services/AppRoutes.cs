@@ -9,11 +9,7 @@ public static class AppRoutes
 
     public const string Marketplace = "marketplace";
 
-    public const string MarketplacePlanes = "marketplace/planes";
-
     public const string InventorySubscription = "inventory/subscription";
-
-    public const string CashReconciliation = "inventory/cash-reconciliation";
 
     public const string MarketplaceStores = "marketplace/stores";
 
