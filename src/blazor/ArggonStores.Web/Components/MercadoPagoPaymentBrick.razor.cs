@@ -30,12 +30,6 @@ public partial class MercadoPagoPaymentBrick
     [Parameter]
     public int MaxInstallments { get; set; } = 12;
 
-    [Parameter]
-    public string? PayerEmail { get; set; }
-
-    [Parameter]
-    public EventCallback<string> OnBinChange { get; set; }
-
     private bool IsLoading { get; set; } = true;
     private bool IsBrickReady { get; set; }
     private bool IsSubmitting { get; set; }
@@ -102,8 +96,7 @@ public partial class MercadoPagoPaymentBrick
                 BrickContainerId,
                 PublicKey,
                 Amount,
-                MaxInstallments,
-                PayerEmail
+                MaxInstallments
             );
 
             if (result is { Success: false })
@@ -135,8 +128,7 @@ public partial class MercadoPagoPaymentBrick
             _dotNetRef,
             "HandleBrickReady",
             "HandleBrickSubmit",
-            "HandleBrickError",
-            "HandleBinChange"
+            "HandleBrickError"
         );
     }
 
@@ -184,24 +176,6 @@ public partial class MercadoPagoPaymentBrick
     {
         ErrorMessage = errorMessage;
         OnError.InvokeAsync(errorMessage);
-    }
-
-    [JSInvokable]
-    public void HandleBinChange(string bin)
-    {
-        OnBinChange.InvokeAsync(bin);
-    }
-
-    public async Task UpdateAmountAsync(decimal newAmount)
-    {
-        if (newAmount != Amount)
-        {
-            Amount = newAmount;
-            if (IsBrickReady)
-            {
-                await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.updateAmount", newAmount);
-            }
-        }
     }
 
     public async ValueTask DisposeAsync()
