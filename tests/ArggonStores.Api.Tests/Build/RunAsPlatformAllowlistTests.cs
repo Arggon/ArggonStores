@@ -24,6 +24,7 @@ public class RunAsPlatformAllowlistTests
         "src/api/ArggonStores.Api/Services/RefreshTokenCleanupService.cs",
         "src/api/ArggonStores.Api/Services/TrialLifecycleGapService.cs",
         "src/api/ArggonStores.Api/Services/WebhookEventProcessingService.cs",
+        "src/api/ArggonStores.Api/Maintenance/DataProtectionKeyRotation.cs",
         "src/api/ArggonStores.Application/Auth/CustomerAccountService.cs",
         "src/api/ArggonStores.Application/Billing/Invoicing/Ops/PlatformInvoiceOpsService.cs",
         "src/api/ArggonStores.Application/Federation/CloudFederationSyncCoordinator.cs",

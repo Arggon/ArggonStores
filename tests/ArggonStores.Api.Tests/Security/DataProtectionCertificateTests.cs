@@ -146,7 +146,7 @@ public class DataProtectionCertificateTests
         return new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
     }
 
-    private static (string Path, string Password) WritePkcs12(string directory, string fileName)
+    internal static (string Path, string Password) WritePkcs12(string directory, string fileName)
     {
         Directory.CreateDirectory(directory);
         var password = "password-" + Guid.NewGuid().ToString("N");

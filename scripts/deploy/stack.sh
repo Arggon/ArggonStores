@@ -30,6 +30,17 @@ usage: stack.sh init | seed | doctor | plan | backup | restore-verify | retire |
                      | restore [--clean] [--no-privileges] [--list /path/file.list] <latest | db-*.age | /path/db-*.age | /path/file.dump>
                      | stop | start
                      | discard
+                     | rotate-keys [--keep-clear-key]
+                     |     backs up, creates a key protected with the certificate, stages the idle colour
+                     |     and cuts over to it, re-protects every stored credential, then deletes the key
+                     |     file in the clear; --keep-clear-key leaves that file on disk until a run
+                     |     without it
+                     |     A request that fetched its antiforgery token before the clear key
+                     |     file is deleted can be refused once; its next one works
+                     |     Stopped with a colour staged: stack.sh cutover, or stack.sh discard, then
+                     |     rotate-keys again. Stopped at reprotect or verify: fix what the report
+                     |     names and run rotate-keys again. A deleted key file comes back from the
+                     |     backup the command took, keys-<stamp>.age: docs/runbooks/data-protection-key-rotation.md
                      | stage --api <name@sha256:...> --web <name@sha256:...> [--dbscripts <name@sha256:...>]
                              [--backup <name@sha256:...>]
                              [--expect-pending <id,...|none> --expect-last-applied <id|none> [--target <id>]]
@@ -655,6 +666,158 @@ backup_image() {
   say "the backups and the restores of this host use $1"
 }
 
+rotation_report=""
+
+rotation_phase() {
+  local colour="$1" phase="$2" output rc=0 lines
+  shift 2
+  output="$(c --profile "$colour" run --rm --no-deps -T "api-$colour" --rotate-data-protection-keys "$phase" "$@")" || rc=$?
+  rotation_report="$(printf '%s\n' "$output" | tr -d '\r' | sed -n 's/^ROTATION-REPORT: //p')"
+  lines="$(printf '%s\n' "$rotation_report" | grep -c . || true)"
+  [ "$lines" = 1 ] || die "the $phase of the key rotation printed $lines report line(s) and exited with $rc; the logs of the API above say why"
+  printf '%s' "$rotation_report" | jq -e --arg phase "$phase" 'type == "object" and .phase == $phase' > /dev/null 2>&1 || die "the $phase of the key rotation printed a line after ROTATION-REPORT: that is not the JSON report of that phase: $(printf '%s' "$rotation_report" | head -c 120)"
+  rotation_step=$((rotation_step + 1))
+  printf '%s\n' "$rotation_report" > "$rotation_reports/$rotation_step-$phase.json"
+  return "$rc"
+}
+
+rotation_field() { printf '%s' "$1" | jq -r "$2"; }
+
+backup_names() {
+  c --profile ops run --rm --no-deps -T --entrypoint sh backup -c 'ls -1 /backups 2>/dev/null | grep -E "\.age$" | sort' 2>/dev/null | tr -d '\r' | sort
+}
+
+mp_lines() {
+  printf '%s' "$1" | jq -r '.mercadoPago.stores[] | "\(.storeId)\t\(.httpStatus // "no answer")\(if .idMatches == true then ", the id matches" elif .idMatches == false then ", the id differs" else "" end)\(if .error then ", " + .error else "" end)"' | sort
+}
+
+colour_alive() {
+  local service
+  for service in "api-$1" "web-$1"; do
+    case "$(status_of "$service")" in running* | paused* | restarting*) return 0 ;; esac
+  done
+  return 1
+}
+
+rotate_keys() {
+  local keep="" live idle previous api web schema before baseline reprotected after taken rc=0 undecryptable at_rest clear_left args=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --keep-clear-key) [ -z "$keep" ] || usage; keep=1; shift ;;
+      *) usage ;;
+    esac
+  done
+  require_env
+  require_certificate
+  require_backup_image
+  command -v jq > /dev/null || die "jq is not installed: the summary of the key rotation reads the reports of the API with it"
+  live="$(live_colour)"
+  idle="$(other "$live")"
+  [ "$(staged_colour "$live")" != "$idle" ] || die "$idle is staged and waiting for its cutover; run cutover, or discard to abandon it"
+  require_healthy "api-$live"
+  schema="$(schema_summary)"
+  case "$schema" in
+    *"pending-count: 0"*) ;;
+    *) die "the database has a migration to apply, or its schema cannot be listed (${schema:-nothing was listed}); bring the schema to what the release of the live colour expects, then try again" ;;
+  esac
+  say "rotating the Data Protection keys: live=$live"
+  history "rotate-keys begin live=$live"
+  rotation_reports="$STACK_DIR/state/rotate-keys/$(date -u +%Y%m%dT%H%M%SZ)"
+  rotation_step=0
+  mkdir -p "$rotation_reports"
+  rotation_phase "$live" inspect || die "inspect exited with $? and reported $(rotation_field "$rotation_report" .outcome): nothing was changed"
+  say "inspect: $rotation_report"
+  before="$rotation_report"
+  rotation_phase "$live" verify || true
+  say "verify before the rotation: $rotation_report"
+  baseline="$rotation_report"
+  undecryptable="$(rotation_field "$baseline" '[.failures.items[] | select(.reason == "doesNotDecrypt" or .reason == "unparseable")] | length')"
+  case "$undecryptable" in
+    0) ;;
+    *) die "$undecryptable stored value(s) of store(s) $(rotation_field "$baseline" '[.failures.items[] | select(.reason == "doesNotDecrypt" or .reason == "unparseable") | .storeId] | unique | join(", ")') do not decrypt before the rotation: the rotation cannot bring them back, so nothing was changed; have those stores save their credentials again" ;;
+  esac
+  say "taking a backup of the database and the key ring; if it fails, the rotation stops here and nothing was changed"
+  taken="$(backup_names)"
+  backup
+  taken="$(comm -13 <(printf '%s\n' "$taken" | sort) <(backup_names) | paste -sd' ' -)"
+  say "backups taken: ${taken:-the backup ran, but their names could not be listed}"
+  history "rotate-keys backup ${taken:-unlisted}"
+  rotation_phase "$live" create || rc=$?
+  [ "$rc" = 0 ] || die "create exited with $rc and reported $(rotation_field "$rotation_report" .outcome): no colour was touched"
+  say "create: $rotation_report"
+  case "$(rotation_field "$rotation_report" .outcome)" in
+    nothingToDo)
+      say "nothing to rotate: the key that protects the stored credentials is already protected with the certificate, and the ring holds no key in the clear"
+      history "rotate-keys nothing-to-do live=$live protecting=$(rotation_field "$rotation_report" .protectingKeyId)"
+      return 0 ;;
+    created | reused) ;;
+    *) die "create reported $(rotation_field "$rotation_report" .outcome): no colour was touched" ;;
+  esac
+  api="$(env_get "API_IMAGE_$(upper "$live")")"
+  web="$(env_get "WEB_IMAGE_$(upper "$live")")"
+  for image in "$api" "$web"; do
+    printf '%s' "$image" | grep -Eq "$digest_ref_re" || die "the env file does not record an image of $live by digest: '$image'"
+  done
+  say "staging the images of $live on $idle and cutting over to it, so that every API process loads the new key; if the stage or the cutover stops, $idle is staged: stack.sh discard abandons it, or stack.sh cutover finishes it, and rotate-keys runs again"
+  stage --api "$api" --web "$web"
+  cutover
+  history "rotate-keys cutover $live -> $idle"
+  previous="$live"
+  live="$idle"
+  idle="$(other "$live")"
+  if colour_alive "$previous"; then
+    say "$previous is still alive after the cutover; stopping it before any value is re-protected"
+    c --profile "$previous" stop "api-$previous" "web-$previous" > /dev/null 2>&1 || true
+    colour_alive "$previous" && die "$previous is still alive: its API keeps the old key in memory and would go on protecting with it once the clear key file is deleted, which leaves values that no fresh process can decrypt. Nothing was re-protected and nothing was deleted; $live is live: run stack.sh stop, then stack.sh start, then rotate-keys again"
+  fi
+  args=()
+  [ -z "$keep" ] || args+=(--no-retire)
+  rotation_phase "$live" reprotect "${args[@]}" || rc=$?
+  say "reprotect: $rotation_report"
+  [ "$rc" = 0 ] || die "reprotect exited with $rc and reported $(rotation_field "$rotation_report" .outcome): $live is live with the new key, every value it could re-protect is on it and nothing was deleted; the report above names what is missing: fix it and run rotate-keys again, which reuses the key"
+  reprotected="$rotation_report"
+  rotation_phase "$live" verify || rc=$?
+  say "verify after the rotation: $rotation_report"
+  [ "$rc" = 0 ] || die "verify exited with $rc and reported $(rotation_field "$rotation_report" .outcome): $live is live and the clear key file was deleted if reprotect retired it, but the rotation is not verified; the report above names what is missing: fix it and run rotate-keys again, which reuses the key, or bring the key file back from the backup the command took as the runbook describes"
+  after="$rotation_report"
+  at_rest="$(rotation_field "$after" '.protectingKeyAtRest // "unknown"')" || die "the verify after the rotation could not be read: $(printf '%s' "$after" | jq -r '.protectingKeyAtRest // "unknown"' 2>&1 | head -n 1 | cut -c1-160)"
+  [ "$at_rest" = certificate ] || die "the rotation is not finished: in the verify the key that protects new values is '$at_rest' at rest, so a credential saved now would not be protected with the certificate; $live is live and nothing was deleted after the reprotect: read the report above, then run rotate-keys again"
+  clear_left="$(rotation_field "$after" '[((.clearKeyIds[] | "key-" + . + ".xml"), (.unloadedKeyFiles[] | select(.atRest == "clear") | .file))] | unique | join(", ")')" || die "the verify after the rotation names its keys in the clear in a form this script cannot read; nothing was deleted after the reprotect: read the report above"
+  if [ -z "$keep" ]; then
+    [ -z "$clear_left" ] || die "the rotation is not finished: after the verify these key files are still in the clear on the volume: $clear_left. $live is live and every stored value is on a key protected with the certificate, so the reprotect did not delete them: read the reports above (clearKeysStillNamed, unloadedKeyFiles), then run rotate-keys again"
+  fi
+  history "rotate-keys done live=$live protecting=$(rotation_field "$after" .protectingKeyId) reprotected=$(rotation_field "$reprotected" .reprotected) removed=$(rotation_field "$reprotected" '.removedFiles | join(",")')"
+  say "the keys are rotated and the rotation is verified"
+  rc=0
+  ( doctor ) || rc=$?
+  say "rotate-keys summary"
+  say "  protecting key: $(rotation_field "$before" '.protectingKeyId // "none"') ($(rotation_field "$before" '.protectingKeyAtRest // "unknown"')) before, $(rotation_field "$after" '.protectingKeyId // "none"') ($(rotation_field "$after" '.protectingKeyAtRest // "unknown"')) after"
+  say "  values re-protected: $(rotation_field "$reprotected" .reprotected), with $(rotation_field "$reprotected" .compareAndSwapRetries) compare-and-swap retries"
+  say "  values that decrypt: $(rotation_field "$baseline" '.values.total | "\(.decrypt) of \(.nonEmpty)"') before, $(rotation_field "$after" '.values.total | "\(.decrypt) of \(.nonEmpty)"') after"
+  if [ -n "$keep" ]; then
+    say "  key files removed: none, as asked with --keep-clear-key"
+    if [ -n "$clear_left" ]; then
+      say "  the clear key file is still on disk: $clear_left; another run of stack.sh rotate-keys without --keep-clear-key is needed to remove it"
+    else
+      say "  no key file is in the clear on the volume"
+    fi
+  else
+    say "  key files removed: $(rotation_field "$reprotected" '.removedFiles | if length == 0 then "none" else join(", ") end')"
+  fi
+  say "  backups taken: ${taken:-their names could not be listed}"
+  say "  reports kept in $rotation_reports"
+  if [ -z "$(mp_lines "$baseline")$(mp_lines "$after")" ]; then
+    say "  Mercado Pago: no store has Mercado Pago enabled with an access token"
+  fi
+  while IFS="$(printf '\t')" read -r store answer; do
+    say "  Mercado Pago before, store $store: HTTP $answer"
+  done < <(mp_lines "$baseline")
+  while IFS="$(printf '\t')" read -r store answer; do
+    say "  Mercado Pago after, store $store: HTTP $answer"
+  done < <(mp_lines "$after")
+  [ "$rc" = 0 ] || die "the rotation is done; what doctor found above is something else of the stack"
+}
+
 cmd="${1:-}"
 [ "$#" -gt 0 ] && shift
 case "$cmd" in
@@ -674,6 +837,7 @@ case "$cmd" in
   restore-verify) restore_verify ;;
   restore) restore "$@" ;;
   backup-image) backup_image "$@" ;;
+  rotate-keys) rotate_keys "$@" ;;
   stop) stop ;;
   start) start ;;
   sql) sql "$@" ;;

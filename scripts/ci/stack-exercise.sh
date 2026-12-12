@@ -204,6 +204,89 @@ keys_script='ls -1 /keys/key-*.xml | wc -l'
 keys_files="$(ssh_stack "docker run --rm --network none -v '${PROJECT}_dataprotection_keys:/keys:ro' --entrypoint sh '$BACKUP' -c '$keys_script'")"
 case "$keys_files" in *[!0-9\ ]*) ko "the ring could not be listed: $keys_files" ;; 0) ko "the ring has no key file on the shared volume" ;; *) ok "the ring has $keys_files key file(s) on the shared volume" ;; esac
 
+step "rotate the keys of a stack that had them in the clear before the certificate"
+rotation_report() { ssh_stack "$compose_cmd --profile '$1' run --rm --no-deps -T 'api-$1' --rotate-data-protection-keys '$2'" 2>/dev/null | tr -d '\r' | sed -n 's/^ROTATION-REPORT: //p'; }
+ring_of() { ssh_stack "docker run --rm --network none -v '${PROJECT}_dataprotection_keys:/keys:ro' --entrypoint sh '$BACKUP' -c '$1'"; }
+report_of() { sed -n "s/^stack: $1: //p" "$work/rotate-keys.log" | head -n 1; }
+legacy=http://127.0.0.1:18080
+rotation_report green inspect > "$work/rotate-inspect-0.json"
+if jq -e '.exitCode == 0 and .protectingKeyAtRest == "certificate" and .values.total.nonEmpty == 0' "$work/rotate-inspect-0.json" > /dev/null; then ok "inspect before: the protecting key is encrypted with the certificate and nothing is protected yet"; else ko "inspect before the rotation: $(head -c 300 "$work/rotate-inspect-0.json")"; fi
+remote stop > "$work/rotate-stop.log"
+check $? "stack.sh stop: no API keeps the ring in memory while it goes back to what a stack without a certificate has"
+ssh_stack "docker run --rm --network none -v '${PROJECT}_dataprotection_keys:/keys' --entrypoint sh '$BACKUP' -c 'rm -f /keys/key-*.xml && ls -A /keys | wc -l'" > "$work/rotate-wipe.log" 2>&1
+[ "$?" = 0 ] && [ "$(tr -d '\r' < "$work/rotate-wipe.log" | tail -n 1)" = 0 ] && ok "the ring is emptied through the backup image, which can write the volume of the keys" || ko "the ring could not be emptied: $(tail -n 2 "$work/rotate-wipe.log" | tr '\n' '|' | cut -c1-200)"
+ssh_stack "$compose_cmd --profile green run -d --rm --no-deps --name '$PROJECT-legacy' -p 127.0.0.1:18080:8080 -e DataProtection__CertificatePath= -e Deployment__Mode=SelfHosted -e CloudFederation__Enabled=false api-green" > "$work/rotate-legacy.log" 2>&1
+check $? "an API of this stack starts as a self-hoster without certificate, the way a stack that had keys before the certificate wrote them"
+legacy_up=""
+for _ in $(seq 1 60); do
+  [ "$("$CURL" -s -o /dev/null --max-time 5 -w '%{http_code}' "$legacy/health/live" 2>/dev/null)" = 200 ] && { legacy_up=1; break; }
+  sleep 2
+done
+[ -n "$legacy_up" ] && ok "the API without certificate is up" || ko "the API without certificate did not answer: $(docker logs "$PROJECT-legacy" 2>&1 | tail -n 5 | tr '\n' '|' | cut -c1-300)"
+jq -cn --arg u "$ADMIN_USERNAME" --arg p "$ADMIN_PASSWORD" '{username:$u,password:$p}' \
+  | "$CURL" -sS --max-time 20 -o "$work/rotate-login.json" -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data-binary @- "$legacy/api/auth/login" > "$work/rotate-login.code"
+token="$(jq -r '.accessToken // empty' "$work/rotate-login.json" 2>/dev/null)"
+[ "$(cat "$work/rotate-login.code")" = 200 ] && [ -n "$token" ] && ok "the administrator logs in on the API without certificate" || ko "the login on the API without certificate answered $(cat "$work/rotate-login.code")"
+printf 'Authorization: Bearer %s\n' "$token" > "$work/rotate-auth.hdr"
+store="$(sql_count 'SELECT "StoreId" FROM "StoreSettings" LIMIT 1')"
+code="$("$CURL" -sS --max-time 20 -o "$work/rotate-settings.json" -w '%{http_code}' -H @"$work/rotate-auth.hdr" "$legacy/api/stores/$store/settings")"
+[ "$code" = 200 ] && ok "the administrator reads the settings of the store" || ko "GET /api/stores/<id>/settings answered $code"
+jq -c '{requireIndependentApprover, timezone, mercadoPagoWebhookSecret: "exercise-webhook-secret-1"}' "$work/rotate-settings.json" > "$work/rotate-settings-put.json"
+code="$("$CURL" -sS --max-time 20 -o "$work/rotate-put.json" -w '%{http_code}' -X PUT -H 'Content-Type: application/json' -H @"$work/rotate-auth.hdr" --data-binary @"$work/rotate-settings-put.json" "$legacy/api/stores/$store/settings")"
+[ "$code" = 200 ] && ok "the store saves a webhook secret through the API, which protects it with a key of its ring" || ko "PUT /api/stores/<id>/settings answered $code: $(head -c 200 "$work/rotate-put.json")"
+ring="$(ring_of 'n=0; for f in /keys/key-*.xml; do [ -e "$f" ] || continue; n=$((n + 1)); grep -q masterKey "$f" || exit 4; grep -q encryptedSecret "$f" && exit 5; done; echo "$n"')"
+rc=$?
+if [ "$rc" = 0 ] && [ "$ring" = 1 ]; then ok "the ring holds one key and it is in the clear: a stack that had keys before the certificate"; else ko "the ring without certificate (rc=$rc): $ring"; fi
+[ "$(sql_count 'SELECT count(*) FROM "StoreSettings" WHERE "MercadoPagoWebhookSecretEncrypted" IS NOT NULL')" = 1 ] && ok "the webhook secret is stored in the database, protected" || ko "the webhook secret is not stored"
+docker rm -f "$PROJECT-legacy" > /dev/null 2>&1
+remote start > "$work/rotate-start.log"
+check $? "stack.sh start: the live colour comes back with the certificate over a ring in the clear"
+rotation_report green inspect > "$work/rotate-inspect.json"
+if jq -e '.exitCode == 0 and .certificateConfigured and .protectingKeyAtRest == "clear" and (.keys | length) == 1 and .values.mercadoPagoWebhookSecretEncrypted.decrypt == 1 and (.clearKeyIds | length) == 1' "$work/rotate-inspect.json" > /dev/null; then ok "inspect: the ring holds one key in the clear, the certificate is configured and the webhook secret decrypts with that key"; else ko "inspect on the ring in the clear: $(head -c 400 "$work/rotate-inspect.json")"; fi
+clear_id="$(jq -r '.clearKeyIds[0] // empty' "$work/rotate-inspect.json")"
+
+release poll-start "$work/poll-rotate.log" > "$work/poll-rotate-start.log"
+check $? "the poller started before the rotations"
+sleep 2
+remote rotate-keys --keep-clear-key > "$work/rotate-keys.log"
+check $? "stack.sh rotate-keys --keep-clear-key"
+reprotected="$(report_of reprotect)"
+verified="$(report_of "verify after the rotation")"
+if jq -e --arg clear "$clear_id" '.outcome == "reprotected" and .verified == true and .reprotected == 1 and .retire == false and .removedFiles == [] and .clearKeysLeft == [$clear]' <<< "$reprotected" > /dev/null; then ok "reprotect moves the webhook secret to the new key and leaves the clear key on disk, as asked"; else ko "reprotect with --keep-clear-key: $(head -c 400 <<< "$reprotected")"; fi
+new_id="$(jq -r '.protectingKeyId // empty' <<< "$verified")"
+ring="$(ring_of 'for f in /keys/key-*.xml; do if grep -q masterKey "$f"; then echo clear; else grep -q encryptedSecret "$f" && echo encrypted || exit 5; fi; done' | sort | paste -sd' ' -)"
+[ "$ring" = "clear encrypted" ] && ok "with --keep-clear-key the ring holds the clear key and the new key encrypted with the certificate" || ko "the ring after --keep-clear-key: $ring"
+if has_state api-blue running && has_state api-green exited; then ok "the rotation cut over to blue"; else ko "after the first rotation: $(host_state)"; fi
+
+remote rotate-keys > "$work/rotate-keys.log"
+check $? "stack.sh rotate-keys"
+created="$(report_of create)"
+reprotected="$(report_of reprotect)"
+verified="$(report_of "verify after the rotation")"
+if jq -e --arg new "$new_id" '.outcome == "reused" and .reusedKeyId == $new' <<< "$created" > /dev/null; then ok "create finds nothing to create: the key of the first rotation is reused"; else ko "create on the second rotation: $(head -c 400 <<< "$created")"; fi
+if jq -e --arg clear "$clear_id" '.outcome == "alreadyOnProtectingKey" and .verified == true and .reprotected == 0 and .retire == true and .removedFiles == ["key-" + $clear + ".xml"] and .clearKeysLeft == []' <<< "$reprotected" > /dev/null; then ok "reprotect re-protects nothing and retires the clear key that was kept"
+else
+  echo "the lines of the log of the second rotation that mention reprotect, as the capture has them:"
+  grep -a reprotect "$work/rotate-keys.log" | cat -A | cut -c1-400
+  ko "reprotect on the second rotation: $(head -c 400 <<< "$reprotected")"
+fi
+if jq -e --arg new "$new_id" '.outcome == "verified" and .verified == true and .protectingKeyId == $new and .protectingKeyAtRest == "certificate" and .values.total.nonEmpty == 1 and .values.total.decrypt == 1 and .values.mercadoPagoWebhookSecretEncrypted.decrypt == 1 and .antiforgery.roundTrip == true' <<< "$verified" > /dev/null; then ok "verify after: the webhook secret decrypts with the key that is encrypted with the certificate, and an antiforgery token round-trips"; else ko "verify after the rotation: $(head -c 400 <<< "$verified")"; fi
+release poll-stop "$work/poll-rotate.log" > "$work/poll-rotate-stop.log"
+check $? "two rotations pass under the poller: $(tail -n 1 "$work/poll-rotate-stop.log")"
+ring="$(ring_of 'for f in /keys/key-*.xml; do [ -e "$f" ] || exit 3; grep -q masterKey "$f" && { echo clear; exit 4; }; grep -q encryptedSecret "$f" || exit 5; done; ls -1 /keys/key-*.xml | wc -l')"
+rc=$?
+if [ "$rc" = 0 ] && [ "$ring" = 1 ]; then ok "the clear key file is gone and the one key file left has encryptedSecret and no masterKey"; else ko "the ring after the rotation (rc=$rc): $ring"; fi
+code="$(code_of https://api.arggonstores.com/health/ready)"
+[ "$code" = 200 ] && ok "the API is ready on the live host after the rotation" || ko "GET /health/ready answered $code, want 200"
+code="$("$CURL" -sS --max-time 20 -o "$work/rotate-antiforgery.json" -w '%{http_code}' https://api.arggonstores.com/api/account/antiforgery/token)"
+[ "$code" = 200 ] && [ "$(jq -r '.token // empty' "$work/rotate-antiforgery.json" | wc -c)" -gt 1 ] && ok "the live API issues antiforgery tokens with the ring as it is now" || ko "the antiforgery token after the rotation answered $code"
+state="$(host_state)"
+remote rotate-keys > "$work/rotate-keys-again.log"
+if [ $? = 0 ] && grep -q '^stack: nothing to rotate: the key that protects the stored credentials is already protected with the certificate' "$work/rotate-keys-again.log" && [ "$(host_state)" = "$state" ]; then ok "a rotate-keys after that reports nothing to rotate and touches no colour"; else ko "rotate-keys with nothing to rotate: $(tail -n 2 "$work/rotate-keys-again.log" | tr '\n' '|' | cut -c1-200)"; fi
+release smoke live > "$work/smoke-rotate.log"
+check $? "smokes on the live hosts after the rotations"
+if has_state api-green running && has_state web-green running && has_state api-blue exited && has_state web-blue exited; then ok "the two cut overs leave green live and blue stopped"; else ko "after the rotations: $(host_state)"; fi
+
 step "a staged colour is never a rollback target"
 remote stage --api "$API" --web "$WEB" --expect-pending none --expect-last-applied "$last" > "$work/stage3.log"
 check $? "stage the idle colour (blue)"
