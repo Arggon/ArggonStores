@@ -20,7 +20,8 @@ Everything is under `DEPLOY_STACK_DIR`, `/opt/arggonstores` unless the variable 
 | `secrets/backup-age-identity` | The `age` identity that decrypts the backups; `0400` |
 | `secrets/dataprotection/certificate.pfx` | The certificate that encrypts the key ring at rest; `0644` in a `0755` directory under the `0700` `secrets/` parent, with its password in `env/stack.env` |
 | `edge/Caddyfile` | The configuration of the edge, rendered from `stack.env` |
-| `state/history.log` | One line per stage, cutover, rollback, discard, seed and restore |
+| `state/history.log` | One line per stage, cutover, rollback, discard, seed, restore and key rotation |
+| `state/rotate-keys/<stamp>/` | The report of each phase of a key rotation, as `rotate-keys` ran it |
 
 `env/stack.env` is the source of truth of the stack: which image each colour runs, where the edge routes, the database passwords. `stack.sh` changes it; nothing else does, except the backup settings described below.
 
@@ -39,6 +40,7 @@ The stack runs two colours, `blue` and `green`, each one an API and a Web contai
 | `pending` | Lists the migrations a commit would apply and prints the expectations its `stage` needs. It starts PostgreSQL when it is down and changes nothing else |
 | `stop`, `start` | Stop and start the API and the Web of the live colour, around a restore |
 | `backup-image` | Records the backup image of a commit, by digest, on a host that has staged nothing yet. `backup` and `restore` need it, and a dry run records it |
+| `rotate-keys` | Moves every stored credential onto a Data Protection key that the certificate protects, by staging the idle colour and cutting over to it, and deletes the key file in the clear. `--keep-clear-key` leaves that file until a run without it |
 
 A stage replaces the release that the idle colour held, so it clears the rollback target as soon as it starts. After a failed or a discarded stage there is nothing to roll back to: the way back to the previous release is to release its commit again.
 
@@ -304,6 +306,8 @@ Three consequences decide how to deploy it:
 - Until the clear key stops being the default, every credential the API protects is still encrypted with a key that sits in the volume without encryption. The certificate protects the keys written after it, not the payloads protected before it. The API never re-encrypts old payloads, so the clear key is needed to unprotect them for as long as they must decrypt: it only leaves the volume when nothing that has to stay readable was protected with it, not when a new key takes over.
 - Do not dispatch the first release that carries the certificate close to the expiry of the clear key while the other colour still runs a release without one. When the clear key expires, the colour with the certificate makes an encrypted key the default, and an API without a certificate cannot start on that ring: the stage fails its health checks and the run discards it, and a rollback to the release without the certificate stops being possible at the same moment. Bring the two colours onto releases that carry the certificate within one window, or dispatch away from the expiry date of the clear key.
 - While the default key is the one in the clear, a rollback to a release without the certificate still works; after an encrypted key is the default, it does not: the API of that release refuses to start, and the rollback stops before anything moves.
+
+`stack.sh rotate-keys` does not wait for the clear key to expire: it moves every stored credential onto a key that the certificate protects, verifies the move, and deletes the clear key file. [data-protection-key-rotation.md](data-protection-key-rotation.md) says when and how.
 
 To see where the ring stands, list its keys from an ephemeral container that mounts the volume read-only; this prints the dates of every key and whether its secret is in the clear, and no key material. On the host, with the backup image that `stack.sh plan` names as `BACKUP_IMAGE`:
 
