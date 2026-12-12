@@ -259,8 +259,6 @@ public class WebhookEventProcessor : IWebhookEventProcessor
 
 
 
-    internal static decimal RoundMoney(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
-
     private async Task MarkFailedPermanentlyAsync(WebhookEvent webhookEvent, string reason, CancellationToken cancellationToken)
     {
         _logger.LogWarning(

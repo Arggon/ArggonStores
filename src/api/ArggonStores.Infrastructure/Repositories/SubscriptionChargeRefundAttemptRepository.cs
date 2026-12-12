@@ -13,12 +13,6 @@ public sealed class SubscriptionChargeRefundAttemptRepository : ISubscriptionCha
 
     public SubscriptionChargeRefundAttemptRepository(PosDbContext db) => _db = db;
 
-    public Task AddAsync(SubscriptionChargeRefundAttempt attempt, CancellationToken cancellationToken = default)
-    {
-        _db.SubscriptionChargeRefundAttempts.Add(attempt);
-        return Task.CompletedTask;
-    }
-
     public async Task<SubscriptionChargeRefundAttempt> AddOrGetByIdempotencyKeyAsync(
         SubscriptionChargeRefundAttempt attempt,
         CancellationToken cancellationToken = default)

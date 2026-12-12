@@ -12,9 +12,6 @@ public sealed class SubscriptionConstanciaDeliveryRepository : ISubscriptionCons
 
     public SubscriptionConstanciaDeliveryRepository(PosDbContext db) => _db = db;
 
-    public async Task AddAsync(SubscriptionConstanciaDelivery delivery, CancellationToken cancellationToken = default) =>
-        await _db.SubscriptionConstanciaDeliveries.AddAsync(delivery, cancellationToken);
-
     public async Task<bool> TryAddAsync(SubscriptionConstanciaDelivery delivery, CancellationToken cancellationToken = default)
     {
         try

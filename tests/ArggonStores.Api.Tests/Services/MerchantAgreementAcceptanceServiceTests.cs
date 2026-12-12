@@ -82,7 +82,6 @@ public class MerchantAgreementAcceptanceServiceTests
         var status = await sut.GetStatusAsync(storeId);
 
         Assert.True(status.AllCurrent);
-        Assert.True(await sut.HasAcceptedCurrentAsync(storeId));
     }
 
     [Fact]
@@ -128,7 +127,6 @@ public class MerchantAgreementAcceptanceServiceTests
         Assert.False(status.TermsCurrent);
         Assert.False(status.DpaCurrent);
         Assert.False(status.AllCurrent);
-        Assert.False(await sut.HasAcceptedCurrentAsync(storeId));
     }
 
     [Fact]
@@ -153,7 +151,6 @@ public class MerchantAgreementAcceptanceServiceTests
         Assert.False(status.DpaCurrent);
         Assert.False(status.TermsCurrent);
         Assert.False(status.AllCurrent);
-        Assert.False(await sut.HasAcceptedCurrentAsync(storeId));
     }
 
     [Fact]

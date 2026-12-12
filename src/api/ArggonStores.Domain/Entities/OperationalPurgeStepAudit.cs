@@ -73,7 +73,6 @@ public sealed class OperationalPurgeStepAudit
         public const string NotSuspended = "not_suspended";
         public const string DestructiveDenied = "destructive_denied";
         public const string ArchiveVerifyFailed = "archive_verify_failed";
-        public const string FeatureDisabled = "feature_disabled";
         public const string AuthorizationMissing = "authorization_missing";
         public const string AuthorizationConsumed = "authorization_consumed";
     }

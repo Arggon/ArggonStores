@@ -89,7 +89,7 @@ public class MercadoPagoWebhookController : ControllerBase
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
-        if (!IsValidSignature(webhookSecret, rawBody, out var signedTimestamp))
+        if (!IsValidSignature(webhookSecret, out var signedTimestamp))
         {
             return Forbid();
         }
@@ -241,7 +241,7 @@ public class MercadoPagoWebhookController : ControllerBase
         return age.Duration() <= SignatureMaxAge;
     }
 
-    private bool IsValidSignature(string webhookSecret, string rawBody, out string signedTimestamp)
+    private bool IsValidSignature(string webhookSecret, out string signedTimestamp)
     {
         signedTimestamp = string.Empty;
         var signatureHeader = Request.Headers["x-signature"].ToString();

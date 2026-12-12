@@ -4,7 +4,6 @@ namespace ArggonStores.Application.Payments;
 
 public interface IPaymentService
 {
-    string GetPublicKey();
     Task<(string InitPoint, string PreferenceId)> CreatePaymentPreferenceAsync(Guid orderId, EcommerceOrder order, string? storeSubdomain = null, CancellationToken cancellationToken = default);
     Task<(string InitPoint, string PreferenceId)> CreateAccountPaymentPreferenceAsync(Guid orderId, EcommerceOrder order, CancellationToken cancellationToken = default);
     Task<bool> HasPaymentInReviewAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default);

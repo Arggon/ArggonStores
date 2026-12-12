@@ -55,14 +55,6 @@ public class StoreInventoryRepository : Repository<StoreInventory>, IStoreInvent
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<List<StoreInventory>> GetAvailabilityAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default)
-    {
-        return await _context.StoreInventories
-            .AsNoTracking()
-            .Where(si => si.StoreId == storeId && productIds.Contains(si.ProductId) && si.Stock > 0)
-            .ToListAsync(cancellationToken);
-    }
-
     public async Task<List<StoreInventory>> GetStockForProductIdsAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default)
     {
         if (productIds.Count == 0)
