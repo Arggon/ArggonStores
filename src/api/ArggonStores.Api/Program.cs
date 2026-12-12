@@ -215,11 +215,9 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSettings"));
-builder.Services.Configure<ArggonStores.Application.Billing.BillingOptions>(
-    builder.Configuration.GetSection(ArggonStores.Application.Billing.BillingOptions.SectionName));
-
-builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<ArggonStores.Application.Billing.BillingOptions>, ArggonStores.Api.Options.BillingOptionsValidator>();
-builder.Services.AddOptions<ArggonStores.Application.Billing.BillingOptions>().ValidateOnStart();
+builder.Services.AddValidatedOptions<ArggonStores.Application.Billing.BillingOptions, ArggonStores.Api.Options.BillingOptionsValidator>(
+    builder.Configuration,
+    ArggonStores.Application.Billing.BillingOptions.SectionName);
 builder.Services.AddOptions<ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions>()
     .PostConfigure<Microsoft.Extensions.Options.IOptions<ArggonStores.Application.Billing.BillingOptions>>((mp, billing) =>
     {
