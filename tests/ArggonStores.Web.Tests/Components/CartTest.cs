@@ -82,6 +82,26 @@ public class CartTest : BunitContext
     }
 
     [Fact]
+    public void CartWithItems_ShowsWeightAndUnitQuantitySummary()
+    {
+        var items = new[]
+        {
+            MakePosItem(name: "Test Weight Product", unitType: CartItem.UnitTypeWeight, price: 20m, weight: 0.5m, taxRate: 0m, barcode: null),
+            MakePosItem(name: "Test Unit Product", price: 10m, qty: 3, taxRate: 0m, barcode: null),
+        }.ToList().AsReadOnly();
+        var cartState = new Mock<ICartState>();
+        cartState.SetupGet(x => x.Items).Returns(items);
+        cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
+
+        Assert.Contains("0.5 kg × $20,00/kg", cut.Markup);
+        Assert.Contains("×3 @ $10,00", cut.Markup);
+    }
+
+    [Fact]
     public void SelectedItem_HasHighlightClass()
     {
         var items = new List<CartItem> { MakePosItem(), MakePosItem(id: Guid.NewGuid()) }.AsReadOnly();
