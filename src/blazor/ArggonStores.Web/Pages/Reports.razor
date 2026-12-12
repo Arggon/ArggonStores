@@ -5,7 +5,6 @@
 @using ArggonStores.Web.Components.UI
 @using ArggonStores.Web.Models
 @inject IReportService ReportService
-@inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
 
 <PageTitle>Reportes - ArggonStores Manager</PageTitle>
@@ -185,14 +184,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        try
-        {
-            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
-            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
-        }
-        catch
-        {
-        }
+        displayZone = await DateTimeZone.GetTargetZoneAsync();
         await Load();
         if (report != null)
         {

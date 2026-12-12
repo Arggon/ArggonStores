@@ -8,6 +8,7 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
 {
     private static readonly TimeSpan ZoneCacheTtl = TimeSpan.FromMinutes(5);
 
+    private readonly IAuthState _authState;
     private readonly IStoreSettingsService _storeSettings;
     private readonly IJSRuntime _jsRuntime;
     private readonly TimeProvider _timeProvider;
@@ -18,17 +19,21 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
     private Task<string?>? _browserZoneTask;
     private bool _browserZoneResolved;
 
-    public DateTimeZoneService(IStoreSettingsService storeSettings, IJSRuntime jsRuntime, TimeProvider timeProvider)
+    public DateTimeZoneService(IAuthState authState, IStoreSettingsService storeSettings, IJSRuntime jsRuntime, TimeProvider timeProvider)
     {
+        _authState = authState;
         _storeSettings = storeSettings;
         _jsRuntime = jsRuntime;
         _timeProvider = timeProvider;
     }
 
-    public async Task<TimeZoneInfo> GetTargetZoneAsync(Guid storeId, CancellationToken ct = default)
+    private Guid? CurrentStoreId => Guid.TryParse(_authState.StoreId, out var storeId) ? storeId : null;
+
+    public async Task<TimeZoneInfo> GetTargetZoneAsync(CancellationToken ct = default)
     {
         var now = _timeProvider.GetUtcNow();
-        if (_zoneCache.TryGetValue(storeId, out var cached) && now - cached.CachedAt < ZoneCacheTtl)
+        var storeId = CurrentStoreId;
+        if (storeId is Guid id && _zoneCache.TryGetValue(id, out var cached) && now - cached.CachedAt < ZoneCacheTtl)
         {
             _lastResolvedZone = cached.Zone;
             return cached.Zone;
@@ -38,7 +43,10 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
                    ?? await ResolveBrowserZoneAsync(ct).ConfigureAwait(false)
                    ?? TimeZoneInfo.Utc;
 
-        _zoneCache[storeId] = (zone, now);
+        if (storeId is Guid key)
+        {
+            _zoneCache[key] = (zone, now);
+        }
         _lastResolvedZone = zone;
         return zone;
     }
@@ -57,7 +65,7 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
             var timezone = settings.Data?.Timezone;
             return string.IsNullOrWhiteSpace(timezone) ? null : TryFindZone(timezone!);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or TaskCanceledException)
+        catch
         {
             return null;
         }

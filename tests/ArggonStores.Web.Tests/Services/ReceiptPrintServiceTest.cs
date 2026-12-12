@@ -39,6 +39,7 @@ public class ReceiptPrintServiceTest
             .ReturnsAsync(new QueryResult<StoreSettingsDto>(settings, false, false, null));
 
         var dateTimeZone = new DateTimeZoneService(
+            _authState.Object,
             new StoreSettingsService(_apiClient.Object, _queryCache.Object, _authState.Object),
             _jsRuntime.Object,
             TimeProvider.System);
