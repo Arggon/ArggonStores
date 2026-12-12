@@ -34,7 +34,7 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
             return cached.Zone;
         }
 
-        var zone = await ResolveStoreZoneAsync(storeId, ct).ConfigureAwait(false)
+        var zone = await ResolveStoreZoneAsync(ct).ConfigureAwait(false)
                    ?? await ResolveBrowserZoneAsync(ct).ConfigureAwait(false)
                    ?? TimeZoneInfo.Utc;
 
@@ -49,7 +49,7 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
     public string Format(DateTimeOffset utc, string? format = null, TimeZoneInfo? zone = null)
         => Convert(utc, zone).ToString(format ?? DateTimeFormats.ListDateTime, CultureInfo.InvariantCulture);
 
-    private async Task<TimeZoneInfo?> ResolveStoreZoneAsync(Guid storeId, CancellationToken ct)
+    private async Task<TimeZoneInfo?> ResolveStoreZoneAsync(CancellationToken ct)
     {
         try
         {

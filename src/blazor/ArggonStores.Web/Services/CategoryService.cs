@@ -30,15 +30,6 @@ public class CategoryService : ICategoryService
             ct);
     }
 
-    public Task<QueryResult<CategoryListDto>> GetCategoryAsync(Guid id, CancellationToken ct = default)
-    {
-        var key = QueryKeys.Category(id);
-        return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<CategoryListDto>($"/api/categories/{id}", ct),
-            CategoryListOptions,
-            ct);
-    }
-
     public Task<CategoryListDto> CreateCategoryAsync(CreateCategoryRequest request, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("categories");

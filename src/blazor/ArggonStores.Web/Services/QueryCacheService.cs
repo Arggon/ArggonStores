@@ -9,7 +9,7 @@ public class QueryCacheService : IQueryCacheService
 {
     private readonly IMemoryCache _cache;
     private readonly ILogger<QueryCacheService> _logger;
-    private readonly Dictionary<string, CacheEntry> _metadata = new();
+    private readonly HashSet<string> _metadata = new();
 
     private static readonly TimeSpan DefaultStaleTime = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan DefaultAbsoluteExpiration = TimeSpan.FromMinutes(5);
@@ -72,7 +72,7 @@ public class QueryCacheService : IQueryCacheService
                 DateTime.UtcNow
             );
             _cache.Set(key, cachedValue, options.AbsoluteExpirationRelativeToNow ?? DefaultAbsoluteExpiration);
-            _metadata[key] = new CacheEntry(key, DateTime.UtcNow);
+            _metadata.Add(key);
         }
 
         return new QueryResult<T>(
@@ -85,19 +85,9 @@ public class QueryCacheService : IQueryCacheService
         );
     }
 
-    public async Task<QueryResult<T>> InvalidateAndFetchAsync<T>(
-        string key,
-        Func<Task<T>> fetchFn,
-        QueryOptions? options = null,
-        CancellationToken ct = default)
-    {
-        Remove(key);
-        return await FetchAndCacheAsync(key, fetchFn, options, ct);
-    }
-
     public void InvalidateByPrefix(string prefix)
     {
-        var keysToRemove = _metadata.Keys.Where(k => k.StartsWith(prefix)).ToList();
+        var keysToRemove = _metadata.Where(k => k.StartsWith(prefix)).ToList();
         foreach (var key in keysToRemove)
         {
             Remove(key);
@@ -112,7 +102,7 @@ public class QueryCacheService : IQueryCacheService
 
     public void ClearAll()
     {
-        foreach (var key in _metadata.Keys.ToList())
+        foreach (var key in _metadata.ToList())
         {
             Remove(key);
         }
@@ -129,11 +119,11 @@ public class QueryCacheService : IQueryCacheService
         {
             await Task.Yield();
             var result = await ExecuteWithRetryAsync(fetchFn, options.RetryCount, options.RetryDelay, CancellationToken.None);
-            if (result.Success && _metadata.ContainsKey(key))
+            if (result.Success && _metadata.Contains(key))
             {
                 _cache.Set(key, new CachedValue<T>(result.Data!, DateTime.UtcNow),
                     options.AbsoluteExpirationRelativeToNow ?? DefaultAbsoluteExpiration);
-                _metadata[key] = new CacheEntry(key, DateTime.UtcNow);
+                _metadata.Add(key);
             }
         }
         catch (Exception ex)
@@ -193,18 +183,6 @@ public class QueryCacheService : IQueryCacheService
 
     private static bool IsDeterministicClientError(int statusCode) =>
         statusCode is 400 or 401 or 403 or 404 or 429;
-
-    private class CacheEntry
-    {
-        public string Key { get; }
-        public DateTime CachedAt { get; }
-
-        public CacheEntry(string key, DateTime cachedAt)
-        {
-            Key = key;
-            CachedAt = cachedAt;
-        }
-    }
 
     private class CachedValue<T>(T value, DateTime fetchedAt)
     {

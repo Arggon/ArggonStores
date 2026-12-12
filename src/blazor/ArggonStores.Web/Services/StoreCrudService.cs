@@ -65,11 +65,4 @@ public class StoreCrudService : IStoreCrudService
         _cache.Remove(QueryKeys.Store(id));
         return _apiClient.PutAsync<StoreDto>($"/api/stores/{id}", request, ct);
     }
-
-    public Task DeleteStoreAsync(Guid id, CancellationToken ct = default)
-    {
-        _cache.InvalidateByPrefix("stores");
-        _cache.Remove(QueryKeys.Store(id));
-        return _apiClient.DeleteAsync($"/api/stores/{id}", ct);
-    }
 }
