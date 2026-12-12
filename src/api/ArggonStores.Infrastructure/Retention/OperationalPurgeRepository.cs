@@ -716,13 +716,6 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         }
     }
 
-    public Task<int> DeleteBatchAsync(
-        Guid storeId,
-        string tableKey,
-        int batchSize,
-        CancellationToken cancellationToken = default) =>
-        DeleteBatchCoreAsync(storeId, tableKey, batchSize, cancellationToken);
-
     public async Task TombstoneStoreAsync(Guid storeId, CancellationToken cancellationToken = default)
     {
         var store = await _db.Stores.FirstOrDefaultAsync(s => s.Id == storeId, cancellationToken);

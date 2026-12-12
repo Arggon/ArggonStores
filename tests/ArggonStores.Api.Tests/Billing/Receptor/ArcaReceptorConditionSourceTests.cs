@@ -234,7 +234,7 @@ public class ArcaReceptorConditionSourceTests
     {
         var options = ArcaTestOptions.Valid(o => o.ConditionMap =
         [
-            new ArcaConditionMapEntry { ArcaId = 20, Key = ReceptorDocRules.ConsumidorFinal, Description = "contador table" },
+            new ArcaConditionMapEntry { ArcaId = 20, Key = ReceptorDocRules.ConsumidorFinal },
         ]);
         var rows = new List<ArcaCondicionIvaReceptorRow>
         {

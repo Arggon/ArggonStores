@@ -31,12 +31,4 @@ public sealed class MerchantAgreementAcceptanceRepository : IMerchantAgreementAc
             .GroupBy(a => a.DocumentType)
             .ToDictionary(g => g.Key, g => g.First());
     }
-
-    public Task<List<MerchantAgreementAcceptance>> ListByStoreAsync(
-        Guid storeId,
-        CancellationToken cancellationToken = default) =>
-        _context.MerchantAgreementAcceptances.AsNoTracking()
-            .Where(a => a.StoreId == storeId)
-            .OrderByDescending(a => a.AcceptedAtUtc)
-            .ToListAsync(cancellationToken);
 }

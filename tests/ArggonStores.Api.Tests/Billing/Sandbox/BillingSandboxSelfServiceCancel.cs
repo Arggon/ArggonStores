@@ -225,7 +225,6 @@ public sealed class BillingSandboxSelfServiceCancel
             Task.FromResult(false);
         public Task<Store?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default) =>
             Task.FromResult<Store?>(null);
-        public Task<bool> ExistsAnyAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
     }
 
     private sealed class HarnessConstanciaRepository : ISubscriptionConstanciaRepository
@@ -237,11 +236,6 @@ public sealed class BillingSandboxSelfServiceCancel
             Items.Add(constancia);
             return Task.CompletedTask;
         }
-
-        public Task<SubscriptionConstancia?> FindByCancellationRequestIdAsync(
-            Guid cancellationRequestId,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Items.FirstOrDefault(c => c.CancellationRequestId == cancellationRequestId));
 
         public Task<SubscriptionConstancia?> FindByTramiteIdAsync(
             string tramiteId,

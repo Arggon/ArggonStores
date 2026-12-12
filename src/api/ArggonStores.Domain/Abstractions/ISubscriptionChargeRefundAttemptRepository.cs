@@ -4,8 +4,6 @@ namespace ArggonStores.Domain.Abstractions;
 
 public interface ISubscriptionChargeRefundAttemptRepository
 {
-    Task AddAsync(SubscriptionChargeRefundAttempt attempt, CancellationToken cancellationToken = default);
-
     Task<SubscriptionChargeRefundAttempt> AddOrGetByIdempotencyKeyAsync(
         SubscriptionChargeRefundAttempt attempt, CancellationToken cancellationToken = default);
 

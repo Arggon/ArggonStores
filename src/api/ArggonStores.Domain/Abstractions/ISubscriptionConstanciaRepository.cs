@@ -6,10 +6,6 @@ public interface ISubscriptionConstanciaRepository
 {
     Task AddAsync(SubscriptionConstancia constancia, CancellationToken cancellationToken = default);
 
-    Task<SubscriptionConstancia?> FindByCancellationRequestIdAsync(
-        Guid cancellationRequestId,
-        CancellationToken cancellationToken = default);
-
     Task<SubscriptionConstancia?> FindByTramiteIdAsync(
         string tramiteId,
         CancellationToken cancellationToken = default);

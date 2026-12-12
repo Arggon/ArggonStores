@@ -193,7 +193,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IMarketplaceSearchRepository, MarketplaceSearchRepository>();
         services.AddScoped<IFederatedStoreRepository, FederatedStoreRepository>();
         services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
-        services.AddScoped<ISaleItemRepository, SaleItemRepository>();
         services.AddScoped<ICashShiftRepository, CashShiftRepository>();
         services.AddScoped<ICashTransactionRepository, CashTransactionRepository>();
         services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
