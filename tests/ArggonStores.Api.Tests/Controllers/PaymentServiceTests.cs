@@ -264,25 +264,6 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
         Assert.Contains("rejected", errorMessage, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public async Task GetPublicKey_ReturnsConfiguredKey()
-    {
-        await _fixture.ResetDatabaseAsync();
-        await using var context = _fixture.CreateContext();
-
-        var gateway = new FakeMercadoPagoGateway { PublicKey = "MY_PUBLIC_KEY_123" };
-
-        var service = new PaymentService(
-            new PaymentTransactionRepository(context),
-            new UserRepository(context),
-            new UnitOfWork(context),
-            gateway);
-
-        var publicKey = service.GetPublicKey();
-
-        Assert.Equal("MY_PUBLIC_KEY_123", publicKey);
-    }
-
     private static FakeMercadoPagoGateway CreateSuccessGateway(string preferenceId, string initPoint, string sandboxInitPoint = "")
     {
         return new FakeMercadoPagoGateway
@@ -316,8 +297,6 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
         public bool ThrowOnPreference { get; set; }
         public string ThrowMessage { get; set; } = string.Empty;
         public MercadoPagoCardPaymentResult CardResult { get; set; } = new();
-
-        public string GetPublicKey() => PublicKey;
 
         public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(Guid storeId, MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
         {

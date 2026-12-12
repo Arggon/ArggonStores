@@ -36,11 +36,6 @@ public class StoreProductPriceService : IStoreProductPriceService
         _stockVersionService = stockVersionService;
     }
 
-    public async Task<StoreProductPrice?> GetStoreProductPriceAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default)
-    {
-        return await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId, productId, cancellationToken);
-    }
-
     public async Task<ErrorOr<StoreProductPrice>> UpdateStoreProductPriceAsync(
         Guid storeId,
         Guid productId,

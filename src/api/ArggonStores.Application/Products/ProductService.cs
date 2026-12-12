@@ -463,21 +463,6 @@ public class ProductService : IProductService
         }).ToList();
     }
 
-    public async Task<List<PriceHistoryDto>> GetPriceHistoryAsync(Guid productId, Guid storeId, CancellationToken cancellationToken = default)
-    {
-        var history = await _storeProductPriceRepository.GetPriceHistoryAsync(storeId, productId, cancellationToken);
-
-        return history.Select(h => new PriceHistoryDto
-        {
-            Id = h.Id,
-            ProductId = h.ProductId,
-            StoreId = h.StoreId,
-            Price = h.Price,
-            ChangedAt = h.ChangedAt,
-            ChangedByUserName = null
-        }).ToList();
-    }
-
     private async Task<Dictionary<Guid, IReadOnlyList<ProductImageDto>>> GetImagesByProductAsync(
         List<Guid> productIds,
         CancellationToken cancellationToken)

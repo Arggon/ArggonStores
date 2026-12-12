@@ -122,8 +122,6 @@ public class MercadoPagoGatewayFailureTests : IClassFixture<PostgreSqlDatabaseFi
 
     private sealed class ThrowingMercadoPagoGateway : IMercadoPagoGateway
     {
-        public string GetPublicKey() => "TEST_PUBLIC_KEY";
-
         public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(Guid storeId, MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
         {
             throw new InvalidOperationException("MercadoPago access token is not configured.");

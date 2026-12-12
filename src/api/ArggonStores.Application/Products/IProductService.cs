@@ -12,6 +12,5 @@ public interface IProductService
     Task<ProductDetailDto?> UpdateAsync(Guid id, UpdateProductRequest request, Guid? changedByUserId = null, Guid? storeId = null, CancellationToken cancellationToken = default);
     Task<bool> SoftDeleteAsync(Guid id, Guid? storeId = null, CancellationToken cancellationToken = default);
     Task<PaginatedResponse<ProductCatalogDto>> GetCatalogAsync(int page = 1, int pageSize = 20, CancellationToken cancellationToken = default);
-    Task<List<PriceHistoryDto>> GetPriceHistoryAsync(Guid productId, Guid storeId, CancellationToken cancellationToken = default);
     Task<List<ProductDto>> GetTopSellingAsync(Guid? storeId, int count = 9, CancellationToken cancellationToken = default);
 }

@@ -405,8 +405,6 @@ public class CardPaymentControllerTests : IClassFixture<PostgreSqlDatabaseFixtur
     {
         public MercadoPagoCardPaymentResult? CardPaymentResult { get; set; }
 
-        public string GetPublicKey() => "TEST_PUBLIC_KEY";
-
         public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(Guid storeId, MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
         {
             throw new NotImplementedException();

@@ -36,10 +36,6 @@ public class MercadoPagoGateway : IMercadoPagoGateway
         _logger = logger;
     }
 
-#pragma warning disable CS0618
-    public string GetPublicKey() => _posSettings.MercadoPago.PublicKey ?? string.Empty;
-#pragma warning restore CS0618
-
     public async Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(
         Guid storeId,
         MercadoPagoPreferenceRequest request,
