@@ -145,12 +145,14 @@ stubs="$tmp/stubs"
 calls="$tmp/calls.log"
 export LOCAL_CI_TEST_CALLS="$calls"
 : > "$calls"
-mkdir -p "$stubs" "$real/scripts/ci" "$real/src/blazor/ArggonStores.Web" \
+mkdir -p "$stubs" "$real/scripts/ci" "$real/src/blazor/ArggonStores.Web/wwwroot/css" \
   "$real/tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package"
 git -C "$real" init -q
 git -C "$real" config user.email maker@invalid
 git -C "$real" config user.name maker
 cp "$runner" "$real/scripts/ci/run-local-ci.sh"
+printf '* text=auto eol=crlf\n*.sh text eol=lf\n.gitattributes text eol=lf\n' > "$real/.gitattributes"
+printf 'a\r\nb\r\n' > "$real/src/blazor/ArggonStores.Web/wwwroot/css/app.css"
 cat > "$stubs/dotnet" <<'STUB'
 #!/usr/bin/env bash
 echo "dotnet $*" >> "$LOCAL_CI_TEST_CALLS"
@@ -168,7 +170,8 @@ if [ -n "$dir" ]; then
 fi
 STUB
 printf '#!/usr/bin/env bash\nif [ "$1" = --version ]; then echo v0; exit 0; fi\necho "node $*" >> "$LOCAL_CI_TEST_CALLS"\n' > "$stubs/node"
-for tool in arggon docker npm; do
+printf '#!/usr/bin/env bash\necho "npm $*" >> "$LOCAL_CI_TEST_CALLS"\n[ "$1 $2" = "run build:css" ] && printf "a\\nb\\n" > wwwroot/css/app.css\n' > "$stubs/npm"
+for tool in arggon docker; do
   printf '#!/usr/bin/env bash\necho "%s $*" >> "$LOCAL_CI_TEST_CALLS"\n' "$tool" > "$stubs/$tool"
 done
 chmod +x "$stubs/"*
@@ -179,6 +182,8 @@ chmod +x "$real/scripts/ci/"*.sh
 git -C "$real" add -A
 git -C "$real" commit -qm tooling
 head_real="$(git -C "$real" rev-parse HEAD)"
+bundle="$real/src/blazor/ArggonStores.Web/wwwroot/css/app.css"
+check "the checked out bundle has CRLF line endings" 1 "$(od -An -c "$bundle" | grep -c '\\r')"
 unset ARGGON_MSBUILD_MAXCPU
 PATH="$stubs:$PATH" LOCAL_CI_REPO="$real" LOCAL_CI_PR_HEAD="$head_real" \
   bash "$real/scripts/ci/run-local-ci.sh" --pr 42 --out "$tmp/out-real" > "$tmp/real.log" 2>&1
@@ -198,6 +203,8 @@ npm ci
 npm run build:css
 CALLS
 check "real path runs the merge harness battery" 1 "$([ -f "$calls.battery" ] && echo 1 || echo 0)"
+check "real path leaves the tree clean" "" "$(git -C "$real" status --porcelain)"
+check "real path puts the checked out bundle back" 1 "$(od -An -c "$bundle" | grep -c '\\r')"
 
 : > "$calls"
 PATH="$stubs:$PATH" LOCAL_CI_REPO="$real" LOCAL_CI_PR_HEAD="$head_real" PLAYWRIGHT_BROWSERS_PATH="$tmp/browsers" \
