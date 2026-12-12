@@ -31,7 +31,7 @@ public class StoreSettingsPageTest : BunitContext
         _storeAccess.SetupGet(a => a.CanMutateCatalog).Returns(true);
         Services.AddSingleton(_storeAccess.Object);
         _dateTimeZone
-            .Setup(d => d.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(d => d.GetTargetZoneAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(TimeZoneInfo.Utc);
         _dateTimeZone
             .Setup(d => d.Format(It.IsAny<DateTimeOffset>(), It.IsAny<string?>(), It.IsAny<TimeZoneInfo?>()))
@@ -231,7 +231,7 @@ public class StoreSettingsPageTest : BunitContext
     {
         var buenosAires = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
         _dateTimeZone
-            .Setup(d => d.GetTargetZoneAsync(StoreId, It.IsAny<CancellationToken>()))
+            .Setup(d => d.GetTargetZoneAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(buenosAires);
         RegisterSettingsService(ConfiguredSettings());
 
@@ -251,7 +251,7 @@ public class StoreSettingsPageTest : BunitContext
         cut.WaitForAssertion(() =>
             Assert.Equal("America/Santiago", cut.Find("#timezone-select").GetAttribute("value")));
         _dateTimeZone.Verify(
-            d => d.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            d => d.GetTargetZoneAsync(It.IsAny<CancellationToken>()),
             Times.Never);
     }
 

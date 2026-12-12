@@ -32,7 +32,7 @@ public class DashboardPageTest : BunitContext
         Services.AddSingleton(_storeAccess.Object);
 
         _dateTimeZoneService
-            .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuenosAires);
         _dateTimeZoneService
             .Setup(s => s.Format(It.IsAny<DateTimeOffset>(), It.IsAny<string?>(), It.IsAny<TimeZoneInfo>()))
@@ -78,7 +78,7 @@ public class DashboardPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
 
         _dateTimeZoneService.Verify(
-            s => s.GetTargetZoneAsync(_storeId, It.IsAny<CancellationToken>()),
+            s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()),
             Times.Once);
     }
 

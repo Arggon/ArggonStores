@@ -101,7 +101,7 @@ public class PosLayoutTest : BunitContext
 
         var dateTimeZone = new Mock<IDateTimeZoneService>();
         dateTimeZone
-            .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(TimeZoneInfo.Utc);
         Services.AddSingleton(dateTimeZone.Object);
 

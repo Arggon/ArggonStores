@@ -198,16 +198,7 @@ public partial class PendingOrdersSidebar
         : "flex-1 min-h-[44px] py-2 rounded-xl bg-primary text-on-primary hover:bg-primary-container text-sm font-medium transition-colors";
 
     private async Task ResolveDisplayZoneAsync()
-    {
-        try
-        {
-            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
-            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
-        }
-        catch
-        {
-        }
-    }
+        => displayZone = await DateTimeZone.GetTargetZoneAsync();
 
     private string FormatTime(DateTimeOffset dateTime)
     {

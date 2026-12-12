@@ -73,7 +73,7 @@
                 return;
             }
 
-            var zone = await DateTimeZone.GetTargetZoneAsync(storeId);
+            var zone = await DateTimeZone.GetTargetZoneAsync();
             _acceptedDateLabel = DateTimeZone.Format(_document.AcceptedAtUtc, "dd/MM/yyyy", zone);
         }
         catch (OperationCanceledException)
