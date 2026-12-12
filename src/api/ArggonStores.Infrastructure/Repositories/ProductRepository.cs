@@ -281,7 +281,7 @@ public class ProductRepository : Repository<Product>, IProductRepository
 
         var items = await query
             .Skip(Pagination.ToSkip(page, pageSize))
-            .Take(pageSize)
+            .Take(Pagination.ClampSize(pageSize))
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);

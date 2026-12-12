@@ -365,14 +365,16 @@ public class SaleService : ISaleService
 
         var (fromUtc, toUtcExclusive) = ResolveSalesHistoryBounds(fromDate, toDate, storeTimeZone);
 
+        var clampedPageSize = Pagination.ClampSize(pageSize);
+
         var (items, total) = await _saleRepository.GetSalesPaginatedAsync(
-            search, page, pageSize, fromUtc, toUtcExclusive, storeId, cancellationToken);
+            search, page, clampedPageSize, fromUtc, toUtcExclusive, storeId, cancellationToken);
 
         return new PaginatedResponse<SaleResponse>
         {
             Items = items.Select(MapSaleResponse).ToList(),
             Page = page,
-            PageSize = pageSize,
+            PageSize = clampedPageSize,
             TotalCount = total
         };
     }

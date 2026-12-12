@@ -47,7 +47,7 @@ public class StorefrontProductRepository : Repository<Product>, IStorefrontProdu
             .OrderBy(p => p.Name)
             .ThenBy(p => p.Id)
             .Skip(Pagination.ToSkip(page, pageSize))
-            .Take(pageSize)
+            .Take(Pagination.ClampSize(pageSize))
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);

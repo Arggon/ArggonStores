@@ -28,7 +28,7 @@ public class CashShiftRepository : Repository<CashShift>, ICashShiftRepository
                 && (!toUtcExclusive.HasValue || cs.OpenedAt < toUtcExclusive.Value))
             .OrderByDescending(cs => cs.OpenedAt)
             .Skip(Pagination.ToSkip(page, pageSize))
-            .Take(pageSize)
+            .Take(Pagination.ClampSize(pageSize))
             .ToListAsync(cancellationToken);
     }
 
@@ -50,7 +50,7 @@ public class CashShiftRepository : Repository<CashShift>, ICashShiftRepository
                 && cs.ReconciliationStatus == CashReconciliationStatus.Pending)
             .OrderByDescending(cs => cs.OpenedAt)
             .Skip(Pagination.ToSkip(page, pageSize))
-            .Take(pageSize)
+            .Take(Pagination.ClampSize(pageSize))
             .ToListAsync(cancellationToken);
     }
 

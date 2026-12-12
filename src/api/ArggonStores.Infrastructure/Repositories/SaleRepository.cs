@@ -39,7 +39,7 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
         var items = await query
             .OrderByDescending(s => s.CreatedAt)
             .Skip(Pagination.ToSkip(page, pageSize))
-            .Take(pageSize)
+            .Take(Pagination.ClampSize(pageSize))
             .ToListAsync(cancellationToken);
 
         return (items, totalCount);

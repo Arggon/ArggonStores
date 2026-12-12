@@ -37,6 +37,18 @@ public class PaginationTests
     }
 
     [Theory]
+    [InlineData(0, 20)]
+    [InlineData(-7, 20)]
+    [InlineData(1, 1)]
+    [InlineData(50, 50)]
+    [InlineData(100, 100)]
+    [InlineData(1000000, 100)]
+    public void ClampSize_AppliesDefaultAndMaxBound(int pageSize, int expectedPageSize)
+    {
+        Assert.Equal(expectedPageSize, Pagination.ClampSize(pageSize));
+    }
+
+    [Theory]
     [InlineData(2147483647)]
     [InlineData(999999)]
     [InlineData(10_001)]
