@@ -348,7 +348,7 @@ step_e2e() {
   verdict="$(./scripts/ci/playwright-chromium-ready.sh "$pw/.playwright/package/browsers.json" "$browsers")"
   printf '%s\n' "$verdict"
   if [ "$verdict" != "ready=true" ]; then
-    pwsh "$pw/playwright.ps1" install --with-deps chromium
+    node "$pw/.playwright/package/cli.js" install chromium
   fi
   ./scripts/ci/playwright-chromium-ready.sh --verify-libs "$pw/.playwright/package/browsers.json" "$browsers"
   docker pull postgres:18.3
@@ -380,7 +380,7 @@ for i in "${!names[@]}"; do
       rc=1
     fi
   else
-    "step_$name" >"$log" 2>&1 || rc=$?
+    "step_${name//-/_}" >"$log" 2>&1 || rc=$?
   fi
   durations[$i]=$((SECONDS - start))
   if [ "$rc" -eq 0 ]; then statuses[$i]=pass; else statuses[$i]=fail; overall=fail; fi
