@@ -211,7 +211,6 @@ public sealed class StoreAccessState : IStoreAccessState
         public bool CanMutateCatalog { get; set; }
         public bool CanCreatePosSale { get; set; }
         public bool CanUseBilling { get; set; }
-        public bool CanUseSupport { get; set; }
         public bool CanExport { get; set; }
         public bool CanStaffCashierLogin { get; set; }
     }

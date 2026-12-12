@@ -50,15 +50,6 @@ public class QueryKeysFreeTextEscapingTests
     }
 
     [Fact]
-    public void StoreBySubdomain_SubdomainContainingColon_CollidesWithPublicStoreNoMore()
-    {
-        var a = QueryKeys.StoreBySubdomain("x:y");
-        var b = QueryKeys.StoreBySubdomain("x:y");
-        Assert.Equal(a, b);
-        Assert.DoesNotContain("x:y", a);
-    }
-
-    [Fact]
     public void PublicStore_SubdomainContainingColon_IsEscaped()
     {
         var key = QueryKeys.PublicStore("a:b");
@@ -94,7 +85,6 @@ public class QueryKeysFreeTextEscapingTests
         Assert.Equal("storefront:products:tienda:leche:" + categoryId + ":p3",
             QueryKeys.StorefrontProducts("tienda", "leche", 3, categoryId));
         Assert.Equal("marketplace:search:leche:page1:size20", QueryKeys.MarketplaceSearch("leche"));
-        Assert.Equal("store:subdomain:tienda", QueryKeys.StoreBySubdomain("tienda"));
         Assert.Equal("store:public:tienda", QueryKeys.PublicStore("tienda"));
         Assert.Equal("storefront:categories:tienda", QueryKeys.StorefrontCategories("tienda"));
         Assert.Equal("product:barcode:750123", QueryKeys.ProductByBarcode("750123"));

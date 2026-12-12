@@ -63,8 +63,6 @@ public static class QueryKeys
 
     public static string Store(Guid id) => $"store:{id}";
 
-    public static string StoreBySubdomain(string subdomain) => $"store:subdomain:{Esc(subdomain)}";
-
     public static string StoreProducts(Guid storeId, string? version = null)
         => !string.IsNullOrEmpty(version) ? $"store:{storeId}:products:{version}" : $"store:{storeId}:products";
 
