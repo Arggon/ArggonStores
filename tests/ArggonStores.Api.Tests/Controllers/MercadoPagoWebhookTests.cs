@@ -110,7 +110,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     public async Task Webhook_WithValidSignature_UnsupportedAction_Returns200()
     {
         var body = "{\"topic\":\"payment\",\"action\":\"payment.refunded\",\"data\":{\"id\":\"12345\"}}";
-        var (ts, signature) = ComputeSignature(body, dataId: "12345");
+        var (ts, signature) = ComputeSignature(dataId: "12345");
 
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=12345&cliente={StoreId}");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -126,7 +126,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     public async Task Webhook_WithValidSignature_WithoutSignedDataId_Returns403AndStoresNothing()
     {
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"12345\"}}";
-        var (ts, signature) = ComputeSignature(body, dataId: null);
+        var (ts, signature) = ComputeSignature(dataId: null);
 
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?cliente={StoreId}");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -144,7 +144,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     public async Task Webhook_ReplayedSignatureWithDifferentBodyPaymentId_Returns403AndStoresNothing()
     {
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"99999\"}}";
-        var (ts, signature) = ComputeSignature(body, dataId: "54321");
+        var (ts, signature) = ComputeSignature(dataId: "54321");
 
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=54321&cliente={StoreId}");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -165,7 +165,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     public async Task Webhook_SignatureTimestampOutsideWindow_Returns403AndStoresNothing(int minutesFromNow)
     {
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"54321\"}}";
-        var (ts, signature) = ComputeSignature(body, signedAt: DateTimeOffset.UtcNow.AddMinutes(minutesFromNow));
+        var (ts, signature) = ComputeSignature(signedAt: DateTimeOffset.UtcNow.AddMinutes(minutesFromNow));
 
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=54321&cliente={StoreId}");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -186,7 +186,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     public async Task Webhook_SignatureTimestampWithinWindow_Returns200(int minutesFromNow)
     {
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"54321\"}}";
-        var (ts, signature) = ComputeSignature(body, signedAt: DateTimeOffset.UtcNow.AddMinutes(minutesFromNow));
+        var (ts, signature) = ComputeSignature(signedAt: DateTimeOffset.UtcNow.AddMinutes(minutesFromNow));
 
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=54321&cliente={StoreId}");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -202,7 +202,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     public async Task Webhook_TwoHourOldRetry_IsStoredForProcessing()
     {
         var body = "{\"topic\":\"payment\",\"action\":\"payment.updated\",\"data\":{\"id\":\"54321\"}}";
-        var (ts, signature) = ComputeSignature(body, signedAt: DateTimeOffset.UtcNow.AddHours(-2));
+        var (ts, signature) = ComputeSignature(signedAt: DateTimeOffset.UtcNow.AddHours(-2));
 
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=54321&cliente={StoreId}");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -598,7 +598,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     public async Task Webhook_WithValidSignatureAndNotification_Returns200AndPersistsWebhookEventWithStoreId()
     {
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"54321\"}}";
-        var (ts, signature) = ComputeSignature(body);
+        var (ts, signature) = ComputeSignature();
 
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=54321&cliente={StoreId}");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -624,7 +624,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     public async Task Webhook_StoreResolvedFromUserIdFallback_Returns200AndPersistsWithStoreId()
     {
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"778899\"},\"user_id\":\"987654321\"}";
-        var (ts, signature) = ComputeSignature(body, dataId: "778899");
+        var (ts, signature) = ComputeSignature(dataId: "778899");
 
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/mercadopago?data.id=778899");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -646,7 +646,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     public async Task Webhook_ResolvedStore_SignatureWithDifferentSecret_Returns403()
     {
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"112233\"},\"user_id\":\"987654321\"}";
-        var (ts, signature) = ComputeSignature(body, dataId: "112233", secret: "wrong_store_secret");
+        var (ts, signature) = ComputeSignature(dataId: "112233", secret: "wrong_store_secret");
 
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/mercadopago?data.id=112233");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -666,7 +666,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     public async Task Webhook_UnknownUserIdFallback_Returns503()
     {
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"445566\"},\"user_id\":\"999999999\"}";
-        var (ts, signature) = ComputeSignature(body, dataId: "445566");
+        var (ts, signature) = ComputeSignature(dataId: "445566");
 
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/mercadopago?data.id=445566");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -684,7 +684,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"54321\"}}";
-            var (ts, signature) = ComputeSignature(body);
+            var (ts, signature) = ComputeSignature();
 
             var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=54321&cliente={StoreId}");
             request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -710,7 +710,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         const string paymentReference = "889900";
 
         var bodyA = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"889900\"}}";
-        var (tsA, signatureA) = ComputeSignature(bodyA, dataId: paymentReference, secret: TestWebhookSecret);
+        var (tsA, signatureA) = ComputeSignature(dataId: paymentReference, secret: TestWebhookSecret);
 
         var requestA = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id={paymentReference}&cliente={StoreId}");
         requestA.Content = new StringContent(bodyA, Encoding.UTF8, "application/json");
@@ -721,7 +721,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         Assert.Equal(HttpStatusCode.OK, responseA.StatusCode);
 
         var bodyB = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"889900\"}}";
-        var (tsB, signatureB) = ComputeSignature(bodyB, dataId: paymentReference, secret: StoreBWebhookSecret);
+        var (tsB, signatureB) = ComputeSignature(dataId: paymentReference, secret: StoreBWebhookSecret);
 
         var requestB = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id={paymentReference}&cliente={StoreBId}");
         requestB.Content = new StringContent(bodyB, Encoding.UTF8, "application/json");
@@ -754,7 +754,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             .Select(async _ =>
             {
                 var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"54321\"}}";
-                var (ts, signature) = ComputeSignature(body);
+                var (ts, signature) = ComputeSignature();
 
                 var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=54321&cliente={StoreId}");
                 request.Content = new StringContent(body, Encoding.UTF8, "application/json");
@@ -804,7 +804,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             NullLogger<MercadoPagoWebhookController>.Instance);
 
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"99999\"}}";
-        var (ts, signature) = ComputeSignature(body, dataId: "99999");
+        var (ts, signature) = ComputeSignature(dataId: "99999");
 
         var httpContext = new DefaultHttpContext();
         httpContext.Request.Method = HttpMethods.Post;
@@ -851,7 +851,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             logger);
 
         var body = "{\"topic\":\"payment\",\"action\":\"payment.updated\",\"data\":{\"id\":\"99999\"}}";
-        var (ts, signature) = ComputeSignature(body, dataId: "99999");
+        var (ts, signature) = ComputeSignature(dataId: "99999");
         var httpContext = new DefaultHttpContext();
         httpContext.Request.Method = HttpMethods.Post;
         httpContext.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body));
@@ -872,7 +872,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         }
     }
 
-    private (string ts, string signature) ComputeSignature(string rawBody, string? dataId = "54321", string secret = TestWebhookSecret, DateTimeOffset? signedAt = null)
+    private (string ts, string signature) ComputeSignature(string? dataId = "54321", string secret = TestWebhookSecret, DateTimeOffset? signedAt = null)
     {
         var ts = (signedAt ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds().ToString();
         var requestId = "req-123";
