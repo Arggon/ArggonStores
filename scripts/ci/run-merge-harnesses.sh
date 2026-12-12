@@ -32,6 +32,7 @@ else
     "./scripts/tests/no-comments-hook.test.sh"
     "./scripts/tests/no-comments-diff.test.sh"
     "./scripts/tests/webhook-replay.test.sh"
+    "./scripts/tests/sale-void-stock.test.sh"
     "./scripts/tests/sigpipe-stops.test.sh"
     "./scripts/tests/classify-changes.test.sh"
     "./scripts/tests/playwright-chromium-ready.test.sh"
@@ -53,6 +54,7 @@ else
     "./scripts/tests/e2e-trace-mode.test.sh"
     "./scripts/tests/coverage-trx-publish.test.sh"
     "./scripts/tests/merge-harness-runner.test.sh"
+    "./scripts/tests/test-with-trx-guard.test.sh"
   )
 fi
 
