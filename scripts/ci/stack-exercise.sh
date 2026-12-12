@@ -56,16 +56,8 @@ ssh_stack() {
 noise='/^ Container\|^ Volume\|^ Network\|^ Image /d'
 compose_cmd="cd '$STACK_DIR/current/compose' && docker compose -p '$PROJECT' --profile blue --profile green --profile ops --env-file '$STACK_DIR/env/stack.env'"
 sql_count() { printf '%s\n' "$1" | ssh_stack "$compose_cmd exec -T postgres sh -c 'psql -X -U postgres -d \"\$POSTGRES_DB\" -At -f -'" 2>/dev/null | tr -d '\r'; }
-untangle() {
-  local raw glued
-  raw="$(tr -d '\r')"
-  [ -n "$raw" ] || return 0
-  glued="$(printf '%s\n' "$raw" | grep -c '.stack: ' || true)"
-  [ "$glued" = 0 ] || echo "stack-exercise: $glued line(s) of stack.sh arrived glued to the end of a line that came without a newline; the capture splits them. The first, as it arrived: $(printf '%s\n' "$raw" | grep -m1 -o '.\{0,80\}stack: ')" >&2
-  printf '%s\n' "$raw" | sed 's/\(.\)stack: /\1\nstack: /g' | sed "$noise"
-}
-remote() { bash "$repo/scripts/deploy/release.sh" remote "$@" 2>&1 | untangle; }
-release() { bash "$repo/scripts/deploy/release.sh" "$@" 2>&1 | untangle; }
+remote() { bash "$repo/scripts/deploy/release.sh" remote "$@" 2>&1 | sed "$noise" | tr -d '\r'; }
+release() { bash "$repo/scripts/deploy/release.sh" "$@" 2>&1 | sed "$noise" | tr -d '\r'; }
 host_state() { ssh_stack "cd '$STACK_DIR/current/compose' && docker compose -p '$PROJECT' --profile blue --profile green --profile ops --env-file '$STACK_DIR/env/stack.env' ps -a --format '{{.Service}} {{.State}}'" 2>/dev/null | sort | tr '\n' ';'; }
 env_hash() { ssh_stack "sha256sum < '$STACK_DIR/env/stack.env'"; }
 env_hash_sans_backup() { ssh_stack "grep -v '^BACKUP_IMAGE=' '$STACK_DIR/env/stack.env' | sha256sum"; }
@@ -269,10 +261,15 @@ if has_state api-blue running && has_state api-green exited; then ok "the rotati
 remote rotate-keys > "$work/rotate-keys.log"
 check $? "stack.sh rotate-keys"
 created="$(report_of create)"
-reprotected="$(report_of reprotected)"
+reprotected="$(report_of reprotect)"
 verified="$(report_of "verify after the rotation")"
 if jq -e --arg new "$new_id" '.outcome == "reused" and .reusedKeyId == $new' <<< "$created" > /dev/null; then ok "create finds nothing to create: the key of the first rotation is reused"; else ko "create on the second rotation: $(head -c 400 <<< "$created")"; fi
-if jq -e --arg clear "$clear_id" '.outcome == "alreadyOnProtectingKey" and .verified == true and .reprotected == 0 and .retire == true and .removedFiles == ["key-" + $clear + ".xml"] and .clearKeysLeft == []' <<< "$reprotected" > /dev/null; then ok "reprotect re-protects nothing and retires the clear key that was kept"; else ko "reprotect on the second rotation: $(head -c 400 <<< "$reprotected")"; fi
+if jq -e --arg clear "$clear_id" '.outcome == "alreadyOnProtectingKey" and .verified == true and .reprotected == 0 and .retire == true and .removedFiles == ["key-" + $clear + ".xml"] and .clearKeysLeft == []' <<< "$reprotected" > /dev/null; then ok "reprotect re-protects nothing and retires the clear key that was kept"
+else
+  echo "the lines of the log of the second rotation that mention reprotect, as the capture has them:"
+  grep -a reprotect "$work/rotate-keys.log" | cat -A | cut -c1-400
+  ko "reprotect on the second rotation: $(head -c 400 <<< "$reprotected")"
+fi
 if jq -e --arg new "$new_id" '.outcome == "verified" and .verified == true and .protectingKeyId == $new and .protectingKeyAtRest == "certificate" and .values.total.nonEmpty == 1 and .values.total.decrypt == 1 and .values.mercadoPagoWebhookSecretEncrypted.decrypt == 1 and .antiforgery.roundTrip == true' <<< "$verified" > /dev/null; then ok "verify after: the webhook secret decrypts with the key that is encrypted with the certificate, and an antiforgery token round-trips"; else ko "verify after the rotation: $(head -c 400 <<< "$verified")"; fi
 release poll-stop "$work/poll-rotate.log" > "$work/poll-rotate-stop.log"
 check $? "two rotations pass under the poller: $(tail -n 1 "$work/poll-rotate-stop.log")"
