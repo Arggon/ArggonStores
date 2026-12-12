@@ -291,7 +291,6 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
 
     private sealed class FakeMercadoPagoGateway : IMercadoPagoGateway
     {
-        public string PublicKey { get; set; } = string.Empty;
         public string InitId { get; set; } = string.Empty;
         public string PreferenceId { get; set; } = string.Empty;
         public bool ThrowOnPreference { get; set; }
