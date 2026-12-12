@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The production stack runs the Mercado Pago order reconcile job. `compose/production/app.env.example` now ships `Reconcile__Enabled=true`, so from this release `/health/reconcile` answers `ok` while the job runs and no alert holds, instead of `disabled`. The sweep keeps its defaults: every 15 minutes, over orders pending for at least 30 minutes and at most 14 days, with no dry run.
 - Annex A (DPA) is published in its first final version, `2026-12-11`, which supersedes `2026-12-05-draft-6`. It drops the draft banner, the internal review notes and the subscription retention, states the status of the keys at rest, and bases the international transfer on the express consent of the data subject and on the Merchant's express authorization of the hosting. `/privacy` becomes final too and explains the consent, how it is recorded and how to revoke it.
 - The merchant agreement is published in its first final version, `2026-12-11`, which supersedes `2026-12-05-draft-5`: it describes the free service, the seller data required to list a store, the data export, the marketplace listing and the network of instances, and it no longer sets a liability cap or mentions a subscription. `/terms` drops the subscription section and the draft banner, and explains the buyer withdrawal channel.
 - The consent notices and the personal data inventories of both locales describe the shopper data export and the account deletion that the product ships.

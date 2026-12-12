@@ -2,7 +2,7 @@
 
 Background reconciliation job (`src/api/ArggonStores.Api/Services/MercadoPagoOrderReconcileService.cs`) that checks pending Mercado Pago orders against the Mercado Pago API when webhooks are delayed or missed.
 
-- **Feature flag:** `Reconcile:Enabled` defaults to **`false`** across environments until explicitly enabled for production by the platform owner.
+- **Feature flag:** `Reconcile:Enabled` defaults to **`false`**. Whether production runs the job is the decision of the platform owner, and `compose/production/app.env.example` has it on: every release of the production stack ships it enabled.
 - **Webhook recovery:** for failed webhook inbox items, see [`requeue-failed-webhook-event.md`](requeue-failed-webhook-event.md).
 
 ## Alerts
