@@ -487,11 +487,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             ? RoundMoney(SaturatingMath.Sum(MutableItems.Select(i => SaturatingMath.Multiply(LineAmount(i), i.TaxRate))))
             : 0m;
 
-    public decimal GetEffectiveLineAmount(CartItem item) =>
-        RoundMoney(AreTaxesEnabled
-            ? SaturatingMath.Add(LineAmount(item), SaturatingMath.Multiply(LineAmount(item), item.TaxRate))
-            : LineAmount(item));
-
     public decimal GetTotal() => RoundMoney(SaturatingMath.Add(GetSubTotal(), GetTaxTotal()));
 
     public async Task SyncCartWithServer()

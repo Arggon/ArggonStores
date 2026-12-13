@@ -63,7 +63,7 @@ public class StorefrontCustomerSessionTest : BunitContext
                 .Build());
     }
 
-    private void SetupAuthenticated(string accountsBaseUrl = AccountsBaseUrl)
+    private void SetupAuthenticated()
     {
         _customerSession.SetupGet(s => s.IsAuthenticated).Returns(true);
         _customerSession.SetupGet(s => s.Customer).Returns(new CustomerDto
@@ -114,7 +114,7 @@ public class StorefrontCustomerSessionTest : BunitContext
     public void Authenticated_HidesAccountLinks_WhenAccountsHostNotConfigured()
     {
         Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-        SetupAuthenticated(accountsBaseUrl: "");
+        SetupAuthenticated();
         var cut = RenderStorefront();
 
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='customer-session']")));

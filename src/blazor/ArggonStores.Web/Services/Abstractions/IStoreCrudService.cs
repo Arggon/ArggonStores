@@ -10,5 +10,4 @@ public interface IStoreCrudService
     Task<MerchantAgreementAcceptanceStatusDto> GetAgreementAcceptanceAsync(Guid storeId, CancellationToken ct = default);
     Task<MerchantAgreementAcceptedDocumentDto?> GetAcceptedTermsDocumentAsync(Guid storeId, CancellationToken ct = default);
     Task<StoreDto> UpdateStoreAsync(Guid id, UpdateStoreDto request, CancellationToken ct = default);
-    Task DeleteStoreAsync(Guid id, CancellationToken ct = default);
 }

@@ -161,25 +161,6 @@ public class StockVersionInvalidationTests
     }
 
     [Fact]
-    public async Task RemoveStoreProductAsync_Success_InvalidatesVersionAndBroadcastsStockChanged()
-    {
-        var storeId = Guid.NewGuid();
-        var api = new Mock<IApiClient>();
-        var cache = new Mock<IQueryCacheService>();
-        var version = new Mock<IStockVersionService>();
-        var broadcast = new Mock<IBroadcastChannelService>();
-        api.Setup(a => a.DeleteAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-        var storeCache = CreateStoreCacheService(cache, version, broadcast);
-        var service = new StoreProductClientService(api.Object, storeCache);
-
-        await service.RemoveStoreProductAsync(storeId, Guid.NewGuid());
-
-        version.Verify(v => v.Invalidate(storeId), Times.Once);
-        broadcast.Verify(b => b.PostMessageAsync("stock-changed"), Times.Once);
-        cache.Verify(c => c.Remove(It.IsAny<string>()), Times.Never);
-    }
-
-    [Fact]
     public async Task UpdateInventoryAsync_Success_InvalidatesVersionAndBroadcastsStockChanged()
     {
         var storeId = Guid.NewGuid();

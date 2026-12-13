@@ -4,8 +4,6 @@ namespace ArggonStores.Domain.Abstractions;
 
 public interface ISubscriptionConstanciaDeliveryRepository
 {
-    Task AddAsync(SubscriptionConstanciaDelivery delivery, CancellationToken cancellationToken = default);
-
     Task<bool> TryAddAsync(SubscriptionConstanciaDelivery delivery, CancellationToken cancellationToken = default);
 
     Task<SubscriptionConstanciaDelivery?> FindLatestAsync(

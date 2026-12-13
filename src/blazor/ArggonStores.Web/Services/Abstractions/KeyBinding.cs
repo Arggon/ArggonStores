@@ -23,20 +23,6 @@ public record KeyBinding
         Modifiers = modifiers;
     }
 
-    public bool Matches(KeyboardEventArgs e)
-    {
-        if (!string.Equals(e.Key, Key, StringComparison.OrdinalIgnoreCase))
-            return false;
-
-        var actual = KeyModifiers.None;
-        if (e.CtrlKey) actual |= KeyModifiers.Ctrl;
-        if (e.ShiftKey) actual |= KeyModifiers.Shift;
-        if (e.AltKey) actual |= KeyModifiers.Alt;
-        if (e.MetaKey) actual |= KeyModifiers.Meta;
-
-        return actual == Modifiers;
-    }
-
     public static KeyBinding FromEventArgs(KeyboardEventArgs e)
     {
         var modifiers = KeyModifiers.None;

@@ -66,11 +66,6 @@ public class ReceiptService : IReceiptService
         return pdf;
     }
 
-    public void InvalidateCache(Guid saleId)
-    {
-        _cache.Remove($"receipt-pdf-{saleId}");
-    }
-
     private static byte[] BuildReceiptPdf(Domain.Entities.Sale sale, Domain.Entities.Store store, string currencySymbol)
     {
         var isPreview = sale.ReceiptNumber == "PREVIEW";

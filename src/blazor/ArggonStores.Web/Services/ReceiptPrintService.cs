@@ -12,7 +12,6 @@ public class ReceiptPrintService : IReceiptPrintService
     private readonly IDateTimeZoneService _dateTimeZone;
     private readonly ILogger<ReceiptPrintService> _logger;
     private IJSObjectReference? _module;
-    private bool _webUsbSupported;
 
     public ReceiptPrintService(IJSRuntime js, IDateTimeZoneService dateTimeZone, ILogger<ReceiptPrintService> logger)
     {
@@ -21,19 +20,14 @@ public class ReceiptPrintService : IReceiptPrintService
         _logger = logger;
     }
 
-    public bool CanPrintThermally()
-    {
-        return _webUsbSupported;
-    }
-
     public async Task PrintThermalAsync(SaleResponse sale, StoreDto store)
     {
         try
         {
             _module = await _js.InvokeAsync<IJSObjectReference>("import", "./js/receipt-print.js");
 
-            _webUsbSupported = await _module.InvokeAsync<bool>("isWebUsbSupported");
-            if (!_webUsbSupported)
+            var webUsbSupported = await _module.InvokeAsync<bool>("isWebUsbSupported");
+            if (!webUsbSupported)
                 throw new InvalidOperationException("WebUSB no está disponible en este navegador. Usá Chrome o Edge.");
 
             object? device = null;

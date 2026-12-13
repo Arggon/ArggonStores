@@ -739,8 +739,6 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         public const string DefaultInitPoint = "https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=account-pref";
         public const string DefaultPreferenceId = "account-pref-id";
 
-        public string GetPublicKey() => "TEST_PUBLIC_KEY";
-
         public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(Guid storeId, MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
             => Task.FromResult(new MercadoPagoPreferenceResult
             {

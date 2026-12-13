@@ -82,9 +82,6 @@ public static class ReceptorCopy
 
 public static class ReceptorDocFormat
 {
-    public static string Digits(string? value) =>
-        string.IsNullOrEmpty(value) ? string.Empty : new string(value.Where(char.IsAsciiDigit).ToArray());
-
     public static string Normalize(string? value) =>
         string.IsNullOrEmpty(value)
             ? string.Empty

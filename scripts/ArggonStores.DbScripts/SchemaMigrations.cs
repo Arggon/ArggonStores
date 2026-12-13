@@ -29,7 +29,7 @@ internal sealed partial class SchemaMigrations
 
     internal static async Task<int> ListAsync(PosDbContext db, string[] args, TextWriter output, TextWriter error)
     {
-        if (Parse(args, requireExpectations: false, error) is not { } options)
+        if (Parse(args, requireExpectations: false, error) is not { })
             return 2;
 
         Write(output, await ReadAsync(db));

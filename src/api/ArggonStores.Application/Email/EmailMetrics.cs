@@ -65,11 +65,6 @@ public static class EmailMetrics
             new KeyValuePair<string, object?>("outcome", "failed"),
             new KeyValuePair<string, object?>("error_code", BoundErrorCode(errorCode)));
 
-    public static void RecordUnknown(string messageType, string errorCode) =>
-        Sends.Add(1, new KeyValuePair<string, object?>("message_type", messageType),
-            new KeyValuePair<string, object?>("outcome", "unknown"),
-            new KeyValuePair<string, object?>("error_code", BoundErrorCode(errorCode)));
-
     public static void RecordRetried(string messageType, string errorCode) =>
         Retries.Add(1, new KeyValuePair<string, object?>("message_type", messageType),
             new KeyValuePair<string, object?>("outcome", "retried"),

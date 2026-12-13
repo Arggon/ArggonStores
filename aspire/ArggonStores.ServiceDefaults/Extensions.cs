@@ -1,7 +1,5 @@
 using ArggonStores.Shared.Billing;
 using ArggonStores.Shared.Retention;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
@@ -71,20 +69,5 @@ public static class Extensions
         });
 
         return builder;
-    }
-
-    public static WebApplication MapDefaultEndpoints(this WebApplication app)
-    {
-        app.MapHealthChecks("/health");
-        app.MapHealthChecks("/health/ready", new HealthCheckOptions
-        {
-            Predicate = _ => true
-        });
-        app.MapHealthChecks("/health/live", new HealthCheckOptions
-        {
-            Predicate = _ => false
-        });
-
-        return app;
     }
 }

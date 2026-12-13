@@ -113,7 +113,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task ManualMode_ParksPendingManualInvoice_AndNeverCallsGateway()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
+        var (processor, outbox, store, gateway, _, _, _) =
             NewHarness(PlatformIssuingMode.ManualComprobantesEnLinea);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 
@@ -185,7 +185,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task ManualMode_ExistingInvoice_IsIdempotent_AndDoesNotIssueAgain()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
+        var (processor, outbox, store, gateway, _, _, _) =
             NewHarness(PlatformIssuingMode.ManualComprobantesEnLinea);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
         await processor.ProcessAsync(claimed);
@@ -252,7 +252,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_SecondWorkerAfterLeaseExpiry_DoesNotIssueTwice()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, resolver, pdfRenderer, pdfStore) =
+        var (processor, outbox, store, gateway, resolver, _, _) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
         await processor.ProcessAsync(claimed);
@@ -283,7 +283,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_ConcurrentWorkerWonInsert_DoesNotCallGateway()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
+        var (processor, outbox, store, gateway, _, _, _) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         store.TryAddResult = false;
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
@@ -299,7 +299,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_GatewayThrows_MarksHookFailedAndInvoiceUnknown_WithoutThrowing()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
+        var (processor, outbox, store, gateway, _, _, _) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         gateway.ThrowOnRequest = true;
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
@@ -321,7 +321,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_Rejected_MarksRejected_ReleasesNumber_AndWritesAttempt()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
+        var (processor, outbox, store, gateway, _, _, _) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         gateway.Outcome = PlatformCaeOutcome.Rejected;
         gateway.ResultCode = "R";
@@ -344,7 +344,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task AutomatedMode_ExplicitUnknown_KeepsNumber_ForReconcile()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
+        var (processor, outbox, store, gateway, _, _, _) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         gateway.Outcome = PlatformCaeOutcome.Unknown;
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
@@ -448,7 +448,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task MissingIssuer_FailsClosed_WithoutGatewayCall()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, resolver, pdfRenderer, pdfStore) =
+        var (processor, outbox, store, gateway, resolver, _, _) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         resolver.Clear(PlatformFiscalEnvironment.Homologacion);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
@@ -467,7 +467,7 @@ public class PlatformSubscriptionInvoiceProcessorTests
     public async Task InvalidAmountFromClaim_FailsClosed_WithoutGatewayCall()
     {
         var claim = NewClaim();
-        var (processor, outbox, store, gateway, _, pdfRenderer, pdfStore) =
+        var (processor, outbox, store, gateway, _, _, _) =
             NewHarness(PlatformIssuingMode.AutomatedRece);
         var claimed = await EnqueueAndClaimAsync(outbox, claim);
 

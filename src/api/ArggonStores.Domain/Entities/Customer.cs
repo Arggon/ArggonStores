@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
@@ -99,56 +98,10 @@ public class Customer
         ClearPasswordResetToken();
     }
 
-    public void SetPasswordResetToken(string tokenHash, DateTime expiresAt, DateTime utcNow)
-    {
-        if (string.IsNullOrWhiteSpace(tokenHash))
-        {
-            throw new DomainValidationException("Password reset token hash is required.");
-        }
-
-        if (expiresAt <= utcNow)
-        {
-            throw new DomainValidationException("Password reset token expiry must be in the future.");
-        }
-
-        PasswordResetTokenHash = tokenHash;
-        PasswordResetTokenExpiresAt = expiresAt;
-    }
-
     public void ClearPasswordResetToken()
     {
         PasswordResetTokenHash = null;
         PasswordResetTokenExpiresAt = null;
-    }
-
-    public bool IsPasswordResetTokenValid(string tokenHash, DateTime utcNow)
-    {
-        if (string.IsNullOrWhiteSpace(PasswordResetTokenHash)
-            || string.IsNullOrWhiteSpace(tokenHash)
-            || PasswordResetTokenExpiresAt is not { } expiresAt
-            || expiresAt <= utcNow)
-        {
-            return false;
-        }
-
-        return FixedTimeHexEquals(PasswordResetTokenHash, tokenHash);
-    }
-
-    private static bool FixedTimeHexEquals(string left, string right)
-    {
-        if (left.Length != right.Length)
-            return false;
-
-        try
-        {
-            return CryptographicOperations.FixedTimeEquals(
-                Convert.FromHexString(left),
-                Convert.FromHexString(right));
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
     }
 
     public void UpdateProfile(string fullName, string? phone)

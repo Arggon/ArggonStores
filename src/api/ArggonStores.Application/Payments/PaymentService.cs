@@ -30,13 +30,6 @@ public class PaymentService : IPaymentService
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-    public string GetPublicKey() => _mercadoPagoGateway.GetPublicKey();
-
-    public async Task<PaymentTransaction?> GetTransactionByOrderIdAsync(Guid orderId, Guid storeId, CancellationToken cancellationToken = default)
-    {
-        return await _paymentTransactionRepository.GetByOrderIdAsync(orderId, storeId, cancellationToken);
-    }
-
     public async Task<(string InitPoint, string PreferenceId)> CreatePaymentPreferenceAsync(
         Guid orderId,
         EcommerceOrder order,

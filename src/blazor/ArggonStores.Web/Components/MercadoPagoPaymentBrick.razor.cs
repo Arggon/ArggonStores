@@ -28,9 +28,6 @@ public partial class MercadoPagoPaymentBrick
     public EventCallback<string> OnError { get; set; }
 
     [Parameter]
-    public EventCallback OnBrickReady { get; set; }
-
-    [Parameter]
     public int MaxInstallments { get; set; } = 12;
 
     [Parameter]
@@ -149,11 +146,10 @@ public partial class MercadoPagoPaymentBrick
         IsLoading = false;
         IsBrickReady = true;
         InvokeAsync(StateHasChanged);
-        OnBrickReady.InvokeAsync();
     }
 
     [JSInvokable]
-    public async Task HandleBrickSubmit(string paymentMethodId, object formData)
+    public async Task HandleBrickSubmit(string _, object formData)
     {
         IsSubmitting = true;
         await InvokeAsync(StateHasChanged);
@@ -162,7 +158,6 @@ public partial class MercadoPagoPaymentBrick
         {
             var result = new PaymentSubmitResult
             {
-                SelectedPaymentMethod = paymentMethodId,
                 FormData = (System.Text.Json.JsonElement)formData,
                 Success = true
             };
@@ -230,7 +225,6 @@ public partial class MercadoPagoPaymentBrick
 
     public class PaymentSubmitResult
     {
-        public string SelectedPaymentMethod { get; set; } = "card";
         public System.Text.Json.JsonElement? FormData { get; set; }
         public bool Success { get; set; }
     }

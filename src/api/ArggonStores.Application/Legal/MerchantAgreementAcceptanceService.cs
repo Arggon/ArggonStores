@@ -95,12 +95,6 @@ public sealed class MerchantAgreementAcceptanceService : IMerchantAgreementAccep
         };
     }
 
-    public async Task<bool> HasAcceptedCurrentAsync(Guid storeId, CancellationToken cancellationToken = default)
-    {
-        var status = await GetStatusAsync(storeId, cancellationToken);
-        return status.AllCurrent;
-    }
-
     public async Task<ErrorOr<MerchantAgreementAcceptanceStatusDto>> AcceptCurrentAsync(
         Guid storeId,
         Guid userId,

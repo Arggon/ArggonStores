@@ -60,7 +60,7 @@ public sealed class BillingSandboxHarness
         return (active, decline);
     }
 
-    public string BadSignatureHeader(string dataId = "pay-1") =>
+    public string BadSignatureHeader() =>
         PlatformWebhookSignature.FormatHeader("1234567890", "deadbeef");
 
     public string ValidSignatureHeader(string dataId, DateTimeOffset? signedAt = null)

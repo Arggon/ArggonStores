@@ -360,33 +360,6 @@ public class PaymentServiceUnitTests
             r.ExternalReference == "sale-ref-42")), Times.Once);
     }
 
-
-    [Fact]
-    public void GetPublicKey_ReturnsGatewayPublicKey()
-    {
-        var service = CreateService(out _, out _, out _, out var gateway);
-
-        gateway.Setup(g => g.GetPublicKey()).Returns("APP_USR-123");
-
-        Assert.Equal("APP_USR-123", service.GetPublicKey());
-    }
-
-    [Fact]
-    public async Task GetTransactionByOrderId_ReturnsRepositoryResult()
-    {
-        var service = CreateService(out var transactionRepository, out _, out _, out _);
-
-        var transaction = new PaymentTransaction(Guid.NewGuid(), StoreId, OrderId, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow);
-        transactionRepository
-            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(transaction);
-
-        var result = await service.GetTransactionByOrderIdAsync(OrderId, StoreId);
-
-        Assert.Same(transaction, result);
-    }
-
-
     private static readonly DateTime RetryNow = new(2026, 10, 24, 15, 0, 0, DateTimeKind.Utc);
 
     private static PaymentService CreateRetryService(
