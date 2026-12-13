@@ -1,6 +1,12 @@
+using ArggonStores.Application.Retention;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Infrastructure.Data;
+using ArggonStores.Infrastructure.Retention;
+using ArggonStores.Infrastructure.Tenancy;
+using ArggonStores.Tests.Common;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Domain;
 
@@ -96,27 +102,79 @@ public class OperationalPurgeStateAndRetainUntilTests
 }
 
 public class OperationalPurgeAuthorizationTests
+    : IClassFixture<PostgreSqlDatabaseFixture<OperationalPurgeAuthorizationTests>>
 {
+    private readonly PostgreSqlDatabaseFixture<OperationalPurgeAuthorizationTests> _fixture;
+
+    public OperationalPurgeAuthorizationTests(
+        PostgreSqlDatabaseFixture<OperationalPurgeAuthorizationTests> fixture) =>
+        _fixture = fixture;
+
     [Fact]
-    public void CreateForTestsOrOutOfBand_ExpiresAt_IsApprovedAtPlus24h()
+    public async Task Mint_ExpiresAt_IsApprovedAtPlus24h()
     {
-        var approved = new DateTime(2026, 10, 30, 12, 0, 0, DateTimeKind.Utc);
-        var auth = OperationalPurgeAuthorization.CreateForTestsOrOutOfBand(
-            Guid.NewGuid(), Guid.NewGuid(), approved, "decision-A");
-        Assert.Equal(approved.AddHours(24), auth.ExpiresAt);
-        Assert.True(auth.IsAvailable(approved.AddHours(23)));
-        Assert.False(auth.IsAvailable(approved.AddHours(24)));
+        await _fixture.ResetDatabaseAsync();
+        var storeId = await SeedStoreAsync();
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(storeId, "purge-authorization-test"))
+        {
+            var repo = new OperationalPurgeRepository(ctx);
+            var minted = await MintAsync(ctx, storeId, "decision-A");
+
+            Assert.Equal(minted.ApprovedAt.AddHours(24), minted.ExpiresAt);
+            var beforeExpiry = await repo.FindAvailableAuthorizationAsync(storeId, minted.ApprovedAt.AddHours(23));
+            Assert.Equal(minted.AuthorizationId, beforeExpiry!.Id);
+            Assert.Null(await repo.FindAvailableAuthorizationAsync(storeId, minted.ExpiresAt));
+        }
     }
 
     [Fact]
-    public void Consume_IsSingleUse()
+    public async Task Consume_IsSingleUse()
     {
-        var approved = DateTime.UtcNow;
-        var auth = OperationalPurgeAuthorization.CreateForTestsOrOutOfBand(
-            Guid.NewGuid(), Guid.NewGuid(), approved, "once");
-        var runId = Guid.NewGuid();
-        auth.Consume(runId, approved.AddMinutes(1));
-        Assert.Equal(runId, auth.RunId);
-        Assert.Throws<DomainValidationException>(() => auth.Consume(Guid.NewGuid(), approved.AddMinutes(2)));
+        await _fixture.ResetDatabaseAsync();
+        var storeId = await SeedStoreAsync();
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(storeId, "purge-authorization-test"))
+        {
+            var repo = new OperationalPurgeRepository(ctx);
+            await MintAsync(ctx, storeId, "once");
+            var auth = await repo.FindAvailableAuthorizationAsync(storeId, DateTime.UtcNow);
+            var runId = Guid.NewGuid();
+            auth!.Consume(runId, auth.ApprovedAt.AddMinutes(1));
+            Assert.Equal(runId, auth.RunId);
+            Assert.Throws<DomainValidationException>(() => auth.Consume(Guid.NewGuid(), auth.ApprovedAt.AddMinutes(2)));
+        }
+    }
+
+    private async Task<Guid> SeedStoreAsync()
+    {
+        var storeId = Guid.NewGuid();
+        await new TestDataBuilder()
+            .WithStore(storeId, "Purge Authorization Store", "Calle 1", $"pa-{storeId:N}"[..16])
+            .SaveAsync(_fixture.ConnectionString);
+        return storeId;
+    }
+
+    private static async Task<OperationalPurgeAuthorizationMintResult> MintAsync(
+        PosDbContext ctx,
+        Guid storeId,
+        string reason)
+    {
+        await using var tx = await ctx.Database.BeginTransactionAsync();
+        var minted = await new OperationalPurgeRepository(ctx).MintAuthorizationAsync(
+            storeId,
+            reason,
+            Guid.NewGuid().ToString(),
+            "purge-authorization-test",
+            null,
+            null,
+            null,
+            Guid.NewGuid());
+        await tx.CommitAsync();
+        return minted;
     }
 }
