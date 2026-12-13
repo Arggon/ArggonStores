@@ -101,9 +101,10 @@ public class PlatformInvoiceOpsApiPostgreSqlTests
         await using var db = _fixture.CreateContext();
         var subscription = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
         var hook = SubscriptionInvoiceHook.CreatePending(StoreId, subscription.Id, paymentId, 500.00m, created);
-        hook.MarkNeedsReceptor(code, created);
         db.SubscriptionInvoiceHooks.Add(hook);
         await db.SaveChangesAsync();
+        await SubscriptionInvoiceHookSeeder.ParkNeedsReceptorAsync(
+            _fixture.ConnectionString, StoreId, hook.Id, code, created);
         return hook.Id;
     }
 

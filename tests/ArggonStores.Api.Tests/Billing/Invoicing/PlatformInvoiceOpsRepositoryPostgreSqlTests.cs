@@ -5,6 +5,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Billing.Invoicing;
+using ArggonStores.Infrastructure.Billing.Receptor;
 using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
@@ -151,6 +152,8 @@ public class PlatformInvoiceOpsRepositoryPostgreSqlTests
         Assert.Equal(SubscriptionInvoiceHookStatus.Pending, hook.Status);
         Assert.Equal(InvoiceDate, hook.InvoiceDateOverride);
         Assert.Null(hook.LastErrorCode);
+        Assert.Equal(Now, hook.ReceptorRequeuedAt);
+        Assert.Equal(Now, hook.UpdatedAt);
     }
 
     private async Task<Guid> SeedParkedHookAsync(string authorizedPaymentId)
@@ -158,18 +161,18 @@ public class PlatformInvoiceOpsRepositoryPostgreSqlTests
         await using var db = _fixture.CreateContext();
         var subscription = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
         var hook = SubscriptionInvoiceHook.CreatePending(StoreId, subscription.Id, authorizedPaymentId, 500.00m, Now);
-        hook.MarkNeedsReceptor(PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, Now);
         db.SubscriptionInvoiceHooks.Add(hook);
         await db.SaveChangesAsync();
+        await SubscriptionInvoiceHookSeeder.ParkNeedsReceptorAsync(
+            _fixture.ConnectionString, StoreId, hook.Id, PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, Now);
         return hook.Id;
     }
 
     private async Task TransitionToPendingAsync(Guid hookId)
     {
         await using var db = _fixture.CreateContext();
-        var hook = await db.SubscriptionInvoiceHooks.SingleAsync(h => h.Id == hookId);
-        hook.PromoteFromNeedsReceptor(Now);
-        await db.SaveChangesAsync();
+        var promoted = await new ReceptorProfileRepository(db).TryPromoteAsync(StoreId, hookId, Now);
+        Assert.True(promoted);
     }
 
     private static PlatformInvoiceOpsRepository NewRepository(

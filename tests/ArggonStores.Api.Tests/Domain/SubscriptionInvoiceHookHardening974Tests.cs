@@ -35,29 +35,4 @@ public class SubscriptionInvoiceHookHardening974Tests
         Assert.Throws<DomainValidationException>(() => hook.MarkIssued(Guid.NewGuid(), Now));
     }
 
-    [Fact]
-    public void RenewLease_ExtendsUpdatedAt_WhilePending()
-    {
-        var hook = Pending();
-        hook.MarkClaimed(Now, TimeSpan.FromMinutes(5));
-        var before = hook.UpdatedAt;
-
-        hook.RenewLease(Now.AddMinutes(1), TimeSpan.FromMinutes(10));
-
-        Assert.True(hook.UpdatedAt > before);
-        Assert.Equal(Now.AddMinutes(1) + TimeSpan.FromMinutes(10), hook.UpdatedAt);
-    }
-
-    [Fact]
-    public void RenewLease_DoesNotShortenExistingLease()
-    {
-        var hook = Pending();
-        hook.MarkClaimed(Now, TimeSpan.FromMinutes(30));
-        var held = hook.UpdatedAt;
-
-        hook.RenewLease(Now.AddMinutes(1), TimeSpan.FromMinutes(5));
-
-        Assert.Equal(held, hook.UpdatedAt);
-    }
-
 }

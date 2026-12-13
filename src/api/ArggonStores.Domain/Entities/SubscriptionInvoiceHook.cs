@@ -83,19 +83,6 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-    public void RenewLease(DateTime utcNow, TimeSpan leaseDuration)
-    {
-        if (Status != SubscriptionInvoiceHookStatus.Pending)
-            throw new DomainValidationException("Only Pending hooks can renew a claim lease.");
-        if (leaseDuration <= TimeSpan.Zero)
-            throw new DomainValidationException("Claim lease must be positive.");
-
-        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        var candidate = TruncateToMicroseconds(now + leaseDuration);
-        if (candidate > UpdatedAt)
-            UpdatedAt = candidate;
-    }
-
     public void MarkFailed(string errorCode, DateTime utcNow)
     {
         if (Status != SubscriptionInvoiceHookStatus.Pending)
@@ -110,34 +97,6 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         Status = SubscriptionInvoiceHookStatus.Failed;
         LastErrorCode = code;
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-    }
-
-    public void MarkNeedsReceptor(string errorCode, DateTime utcNow)
-    {
-        if (Status != SubscriptionInvoiceHookStatus.Pending)
-            throw new DomainValidationException($"Only Pending hooks can enter NeedsReceptor (was {Status}).");
-        if (string.IsNullOrWhiteSpace(errorCode))
-            throw new DomainValidationException("LastErrorCode is required.");
-        var code = errorCode.Trim();
-        if (code.Length > LastErrorCodeMaxLength)
-            throw new DomainValidationException(
-                $"LastErrorCode must be at most {LastErrorCodeMaxLength} characters.");
-
-        Status = SubscriptionInvoiceHookStatus.NeedsReceptor;
-        LastErrorCode = code;
-        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-    }
-
-    public void PromoteFromNeedsReceptor(DateTime utcNow)
-    {
-        if (Status != SubscriptionInvoiceHookStatus.NeedsReceptor)
-            throw new DomainValidationException($"Only NeedsReceptor hooks can be promoted to Pending (was {Status}).");
-
-        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        Status = SubscriptionInvoiceHookStatus.Pending;
-        LastErrorCode = null;
-        ReceptorRequeuedAt = now;
-        UpdatedAt = now;
     }
 
     public void FlagManualReview(string manualReviewCode, DateTime utcNow)
@@ -155,32 +114,6 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         LastErrorCode = code;
         ReceptorRequeuedAt = now;
         UpdatedAt = now;
-    }
-
-    public void RequeueWithInvoiceDate(DateOnly invoiceDate, DateTime utcNow)
-    {
-        if (Status != SubscriptionInvoiceHookStatus.NeedsReceptor)
-            throw new DomainValidationException(
-                $"Only NeedsReceptor hooks can be re-dated to Pending (was {Status}).");
-        if (invoiceDate == default)
-            throw new DomainValidationException("InvoiceDate is required.");
-
-        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        Status = SubscriptionInvoiceHookStatus.Pending;
-        LastErrorCode = null;
-        InvoiceDateOverride = invoiceDate;
-        ReceptorRequeuedAt = now;
-        UpdatedAt = now;
-    }
-
-    public void CloseAsNotInvoiceable(DateTime utcNow)
-    {
-        if (Status != SubscriptionInvoiceHookStatus.NeedsReceptor)
-            throw new DomainValidationException(
-                $"Only NeedsReceptor hooks can be closed as NotInvoiceable (was {Status}).");
-
-        Status = SubscriptionInvoiceHookStatus.NotInvoiceable;
-        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
 }

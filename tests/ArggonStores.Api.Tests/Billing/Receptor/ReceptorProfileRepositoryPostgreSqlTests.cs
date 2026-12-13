@@ -142,9 +142,10 @@ public class ReceptorProfileRepositoryPostgreSqlTests
         await using var db = _fixture.CreateContext();
         var subscriptionId = await db.StoreSubscriptions.Where(s => s.StoreId == StoreId).Select(s => s.Id).SingleAsync();
         var hook = SubscriptionInvoiceHook.CreatePending(StoreId, subscriptionId, paymentId, 19999m, createdAtUtc);
-        hook.MarkNeedsReceptor(lastErrorCode ?? "RECEIVER_CUIT_MISSING", createdAtUtc);
         db.SubscriptionInvoiceHooks.Add(hook);
         await db.SaveChangesAsync();
+        await SubscriptionInvoiceHookSeeder.ParkNeedsReceptorAsync(
+            _fixture.ConnectionString, StoreId, hook.Id, lastErrorCode ?? "RECEIVER_CUIT_MISSING", createdAtUtc);
         return hook.Id;
     }
 
