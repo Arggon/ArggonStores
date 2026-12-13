@@ -97,7 +97,7 @@ public class PublishedLegalSnapshotDriftTests
                     diskBytes.AsSpan().SequenceEqual(publicBytes),
                     $"Embedded snapshot {row.File} differs from public {publicPath}. " +
                     "Bump MerchantAgreementOptions version, copy the public text into Legal/Published, " +
-                    "update published-manifest.json + seed SHAs, then re-seed.");
+                    "add the rows to published-manifest.json, then re-seed.");
                 Assert.Equal(row.Sha256, MerchantAgreementDocument.ComputeSha256Hex(publicBytes));
             }
 
