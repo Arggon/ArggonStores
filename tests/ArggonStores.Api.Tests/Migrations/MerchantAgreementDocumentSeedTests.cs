@@ -1,4 +1,6 @@
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Infrastructure.Legal;
 using ArggonStores.Tests.Common;
 using Npgsql;
 
@@ -68,6 +70,12 @@ public class MerchantAgreementDocumentSeedTests
             Assert.Equal(sha256, MerchantAgreementDocument.ComputeSha256Hex(File.ReadAllBytes(Path.Combine(publishedDir, file))));
         }
     }
+
+    [Theory]
+    [InlineData("2000-01-01", null)]
+    [InlineData("2026-10-29-draft-1017", MerchantAgreementDocumentType.Dpa)]
+    public void Pick_ThatMatchesNoManifestRow_Throws(string version, MerchantAgreementDocumentType? documentType) =>
+        Assert.Throws<InvalidOperationException>(() => PublishedManifest.ReadEmbedded(version, documentType));
 
     private async Task<Dictionary<Guid, (short DocumentType, string Version, string Locale, string Sha256, string BodyText, DateTime PublishedAtUtc)>>
         ReadDocumentsAsync()
