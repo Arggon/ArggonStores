@@ -99,21 +99,4 @@ public sealed class SubscriptionInvoiceHook : ITenantScoped
         UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-    public void FlagManualReview(string manualReviewCode, DateTime utcNow)
-    {
-        if (Status != SubscriptionInvoiceHookStatus.NeedsReceptor)
-            throw new DomainValidationException($"Only NeedsReceptor hooks can be flagged for manual review (was {Status}).");
-        if (string.IsNullOrWhiteSpace(manualReviewCode))
-            throw new DomainValidationException("LastErrorCode is required.");
-        var code = manualReviewCode.Trim();
-        if (code.Length > LastErrorCodeMaxLength)
-            throw new DomainValidationException(
-                $"LastErrorCode must be at most {LastErrorCodeMaxLength} characters.");
-
-        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        LastErrorCode = code;
-        ReceptorRequeuedAt = now;
-        UpdatedAt = now;
-    }
-
 }
