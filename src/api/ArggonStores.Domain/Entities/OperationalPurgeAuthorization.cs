@@ -43,16 +43,4 @@ public sealed class OperationalPurgeAuthorization : ITenantScoped
             Reason = reason.Trim(),
         };
     }
-
-    public void Consume(Guid runId, DateTime nowUtc)
-    {
-        if (ConsumedAt is not null)
-            throw new DomainValidationException("Authorization already consumed.");
-        if (ExpiresAt <= DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc))
-            throw new DomainValidationException("Authorization expired.");
-        if (runId == Guid.Empty)
-            throw new DomainValidationException("RunId is required.");
-        ConsumedAt = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
-        RunId = runId;
-    }
 }

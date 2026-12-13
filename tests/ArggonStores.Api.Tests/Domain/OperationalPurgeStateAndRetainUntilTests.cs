@@ -231,7 +231,7 @@ public class OperationalPurgeAuthorizationTests
     }
 
     [Fact]
-    public async Task Consume_IsSingleUse()
+    public async Task TryConsume_IsSingleUse()
     {
         await _fixture.ResetDatabaseAsync();
         var storeId = await SeedStoreAsync();
@@ -241,12 +241,13 @@ public class OperationalPurgeAuthorizationTests
         using (tenant.RunAs(storeId, "purge-authorization-test"))
         {
             var repo = new OperationalPurgeRepository(ctx);
-            await MintAsync(ctx, storeId, "once");
-            var auth = await repo.FindAvailableAuthorizationAsync(storeId, DateTime.UtcNow);
+            var minted = await MintAsync(ctx, storeId, "once");
             var runId = Guid.NewGuid();
-            auth!.Consume(runId, auth.ApprovedAt.AddMinutes(1));
-            Assert.Equal(runId, auth.RunId);
-            Assert.Throws<DomainValidationException>(() => auth.Consume(Guid.NewGuid(), auth.ApprovedAt.AddMinutes(2)));
+
+            Assert.True(await repo.TryConsumeAuthorizationAsync(minted.AuthorizationId, storeId, runId, DateTime.UtcNow));
+            Assert.False(await repo.TryConsumeAuthorizationAsync(minted.AuthorizationId, storeId, Guid.NewGuid(), DateTime.UtcNow));
+            var row = await ctx.OperationalPurgeAuthorizations.AsNoTracking().SingleAsync(a => a.Id == minted.AuthorizationId);
+            Assert.Equal(runId, row.RunId);
         }
     }
 
