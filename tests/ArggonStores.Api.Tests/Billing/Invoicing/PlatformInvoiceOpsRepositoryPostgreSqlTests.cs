@@ -89,6 +89,54 @@ public class PlatformInvoiceOpsRepositoryPostgreSqlTests
     }
 
     [Fact]
+    public async Task TryClose_OnPendingAndFailedHooks_ReturnsFalse_AndLeavesRowUntouched()
+    {
+        var pendingId = await SeedPendingHookAsync("pay-ops-repo-close-pending");
+        var failedId = await SeedFailedHookAsync("pay-ops-repo-close-failed");
+
+        await using var context = _fixture.CreateContext();
+        var repository = NewRepository(context, out _);
+
+        Assert.False(await repository.TryCloseAsNotInvoiceableAsync(
+            pendingId, StoreId, PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, Now));
+        Assert.False(await repository.TryCloseAsNotInvoiceableAsync(failedId, StoreId, "ARCA_REJECTED", Now));
+
+        await using var verify = _fixture.CreateContext();
+        var hooks = await verify.SubscriptionInvoiceHooks.AsNoTracking()
+            .Where(h => h.Id == pendingId || h.Id == failedId)
+            .ToDictionaryAsync(h => h.Id);
+        Assert.Equal(SubscriptionInvoiceHookStatus.Pending, hooks[pendingId].Status);
+        Assert.Null(hooks[pendingId].LastErrorCode);
+        Assert.Equal(SubscriptionInvoiceHookStatus.Failed, hooks[failedId].Status);
+        Assert.Equal("ARCA_REJECTED", hooks[failedId].LastErrorCode);
+    }
+
+    [Fact]
+    public async Task TryClose_AfterRequeueWithDate_ReturnsTrue_AndKeepsInvoiceDateOverride()
+    {
+        var hookId = await SeedParkedHookAsync("pay-ops-repo-close-keeps-override");
+
+        await using var requeueContext = _fixture.CreateContext();
+        var redated = await NewRepository(requeueContext, out _).TryRequeueWithInvoiceDateAsync(
+            hookId, StoreId, PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, InvoiceDate, Now);
+        Assert.True(redated);
+
+        await SubscriptionInvoiceHookSeeder.ParkNeedsReceptorAsync(
+            _fixture.ConnectionString, StoreId, hookId, PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, Now);
+
+        await using var context = _fixture.CreateContext();
+        var closed = await NewRepository(context, out _).TryCloseAsNotInvoiceableAsync(
+            hookId, StoreId, PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, Now);
+        Assert.True(closed);
+
+        await using var verify = _fixture.CreateContext();
+        var hook = await verify.SubscriptionInvoiceHooks.AsNoTracking().SingleAsync(h => h.Id == hookId);
+        Assert.Equal(SubscriptionInvoiceHookStatus.NotInvoiceable, hook.Status);
+        Assert.Equal(InvoiceDate, hook.InvoiceDateOverride);
+        Assert.Null(hook.FiscalDocumentId);
+    }
+
+    [Fact]
     public async Task TryRequeue_WithStaleParkCode_ReturnsFalse_AndLeavesRowUntouched()
     {
         var hookId = await SeedParkedHookAsync("pay-ops-repo-stale-code");
@@ -156,16 +204,33 @@ public class PlatformInvoiceOpsRepositoryPostgreSqlTests
         Assert.Equal(Now, hook.UpdatedAt);
     }
 
-    private async Task<Guid> SeedParkedHookAsync(string authorizedPaymentId)
+    private async Task<Guid> SeedPendingHookAsync(string authorizedPaymentId)
     {
         await using var db = _fixture.CreateContext();
         var subscription = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
         var hook = SubscriptionInvoiceHook.CreatePending(StoreId, subscription.Id, authorizedPaymentId, 500.00m, Now);
         db.SubscriptionInvoiceHooks.Add(hook);
         await db.SaveChangesAsync();
-        await SubscriptionInvoiceHookSeeder.ParkNeedsReceptorAsync(
-            _fixture.ConnectionString, StoreId, hook.Id, PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, Now);
         return hook.Id;
+    }
+
+    private async Task<Guid> SeedFailedHookAsync(string authorizedPaymentId)
+    {
+        await using var db = _fixture.CreateContext();
+        var subscription = await db.StoreSubscriptions.SingleAsync(s => s.StoreId == StoreId);
+        var hook = SubscriptionInvoiceHook.CreatePending(StoreId, subscription.Id, authorizedPaymentId, 500.00m, Now);
+        hook.MarkFailed("ARCA_REJECTED", Now);
+        db.SubscriptionInvoiceHooks.Add(hook);
+        await db.SaveChangesAsync();
+        return hook.Id;
+    }
+
+    private async Task<Guid> SeedParkedHookAsync(string authorizedPaymentId)
+    {
+        var hookId = await SeedPendingHookAsync(authorizedPaymentId);
+        await SubscriptionInvoiceHookSeeder.ParkNeedsReceptorAsync(
+            _fixture.ConnectionString, StoreId, hookId, PlatformCbteFchWindow.ErrorOutsideCbteFchWindow, Now);
+        return hookId;
     }
 
     private async Task TransitionToPendingAsync(Guid hookId)
