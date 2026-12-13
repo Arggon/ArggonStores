@@ -209,6 +209,28 @@ public class OperationalPurgeAuthorizationTests
     }
 
     [Fact]
+    public async Task TryConsume_RejectsEmptyRunId_AndLeavesAuthorizationUnconsumed()
+    {
+        await _fixture.ResetDatabaseAsync();
+        var storeId = await SeedStoreAsync();
+
+        var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
+        await using var ctx = _fixture.CreateContext(tenant);
+        using (tenant.RunAs(storeId, "purge-authorization-test"))
+        {
+            var repo = new OperationalPurgeRepository(ctx);
+            var minted = await MintAsync(ctx, storeId, "empty-run-id");
+
+            await Assert.ThrowsAsync<DomainValidationException>(() =>
+                repo.TryConsumeAuthorizationAsync(minted.AuthorizationId, storeId, Guid.Empty, DateTime.UtcNow));
+
+            var row = await ctx.OperationalPurgeAuthorizations.AsNoTracking().SingleAsync(a => a.Id == minted.AuthorizationId);
+            Assert.Null(row.ConsumedAt);
+            Assert.Null(row.RunId);
+        }
+    }
+
+    [Fact]
     public async Task Consume_IsSingleUse()
     {
         await _fixture.ResetDatabaseAsync();
