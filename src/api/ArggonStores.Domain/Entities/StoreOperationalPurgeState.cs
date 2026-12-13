@@ -21,29 +21,6 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
     public DateTime UpdatedAt { get; private set; }
     public Guid? ConsumedAuthorizationId { get; private set; }
 
-    public static StoreOperationalPurgeState CreatePending(
-        Guid storeId,
-        DateTime suspendedAtUtc,
-        DateTime purgeEligibleAtUtc,
-        DateTime utcNow)
-    {
-        if (storeId == Guid.Empty)
-            throw new DomainValidationException("StoreId is required.");
-        if (purgeEligibleAtUtc < suspendedAtUtc)
-            throw new DomainValidationException("PurgeEligibleAt must be on or after SuspendedAt.");
-
-        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
-        return new StoreOperationalPurgeState
-        {
-            StoreId = storeId,
-            SuspendedAt = DateTime.SpecifyKind(suspendedAtUtc, DateTimeKind.Utc),
-            PurgeEligibleAt = DateTime.SpecifyKind(purgeEligibleAtUtc, DateTimeKind.Utc),
-            Status = OperationalPurgeStatus.Pending,
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
-    }
-
     public void RecordAuthorizationConsumed(Guid authorizationId, DateTime utcNow)
     {
         if (authorizationId == Guid.Empty)
@@ -56,32 +33,6 @@ public sealed class StoreOperationalPurgeState : ITenantScoped
     {
         var episode = DateTime.SpecifyKind(suspendedSinceUtc, DateTimeKind.Utc);
         return SuspendedAt == episode;
-    }
-
-    public void RearmForNewEpisode(DateTime suspendedAtUtc, DateTime purgeEligibleAtUtc, DateTime utcNow)
-    {
-        if (Status == OperationalPurgeStatus.Purged)
-            throw new DomainValidationException("Cannot re-arm a purged episode.");
-        if (purgeEligibleAtUtc < suspendedAtUtc)
-            throw new DomainValidationException("PurgeEligibleAt must be on or after SuspendedAt.");
-
-        SuspendedAt = DateTime.SpecifyKind(suspendedAtUtc, DateTimeKind.Utc);
-        PurgeEligibleAt = DateTime.SpecifyKind(purgeEligibleAtUtc, DateTimeKind.Utc);
-        ExportCompletedAt = null;
-        ConsumedAuthorizationId = null;
-        Status = OperationalPurgeStatus.Pending;
-        LastCompletedStep = null;
-        CountsJson = null;
-        Touch(utcNow);
-    }
-
-    public void MarkExportCompleted(DateTime completedAtUtc, DateTime utcNow)
-    {
-        if (ExportCompletedAt is not null)
-            return;
-
-        ExportCompletedAt = DateTime.SpecifyKind(completedAtUtc, DateTimeKind.Utc);
-        UpdatedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
     public void BeginArchiving(DateTime utcNow)

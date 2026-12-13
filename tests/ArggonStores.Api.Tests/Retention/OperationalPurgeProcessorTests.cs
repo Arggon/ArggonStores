@@ -192,11 +192,10 @@ public class OperationalPurgeProcessorTests
         await using (var ctx = _fixture.CreateContext(tenant))
         using (tenant.RunAs(storeId, "seed-stale-export"))
         {
-            var state = StoreOperationalPurgeState.CreatePending(
-                storeId, episode1, episode1.AddDays(90), now);
-            state.MarkExportCompleted(now.AddDays(-100), now.AddDays(-100));
-            ctx.StoreOperationalPurgeStates.Add(state);
-            await ctx.SaveChangesAsync();
+            var repo = new OperationalPurgeRepository(ctx);
+            await repo.EnsurePendingAsync(storeId, episode1, episode1.AddDays(90));
+            await repo.MarkExportCompletedAsync(
+                storeId, episode1, episode1.AddDays(90), Guid.NewGuid().ToString(), "seed-stale-export", Guid.NewGuid());
         }
 
         var opts = Options.Create(new RetentionOptions
@@ -645,11 +644,10 @@ public class OperationalPurgeProcessorTests
             await using var ctx = _fixture.CreateContext(tenant);
             using (tenant.RunAs(storeId, "seed-export"))
             {
-                var state = StoreOperationalPurgeState.CreatePending(
-                    storeId, suspendedAt, suspendedAt.AddDays(90), now);
-                state.MarkExportCompleted(now, now);
-                ctx.StoreOperationalPurgeStates.Add(state);
-                await ctx.SaveChangesAsync();
+                var repo = new OperationalPurgeRepository(ctx);
+                await repo.EnsurePendingAsync(storeId, suspendedAt, suspendedAt.AddDays(90));
+                await repo.MarkExportCompletedAsync(
+                    storeId, suspendedAt, suspendedAt.AddDays(90), Guid.NewGuid().ToString(), "seed-export", Guid.NewGuid());
             }
         }
 
