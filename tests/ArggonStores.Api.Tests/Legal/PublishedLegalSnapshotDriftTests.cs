@@ -1,14 +1,20 @@
-using System.Reflection;
 using System.Text;
-using System.Text.Json;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
-using ArggonStores.Infrastructure.Data;
+using ArggonStores.Infrastructure.Legal;
 
 namespace ArggonStores.Tests.Legal;
 
 public class PublishedLegalSnapshotDriftTests
 {
+    private static readonly (string Locale, string Name, string File)[] PublicDocuments =
+    [
+        ("es-AR", "Terms", Path.Combine("docs", "es-AR", "legal", "acuerdo-con-el-comercio.md")),
+        ("es-AR", "Dpa", Path.Combine("docs", "es-AR", "legal", "anexo-encargado-tratamiento.md")),
+        ("en", "Terms", Path.Combine("docs", "en", "legal", "merchant-agreement.md")),
+        ("en", "Dpa", Path.Combine("docs", "en", "legal", "data-processing-annex.md")),
+    ];
+
     private static string FindRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -22,14 +28,7 @@ public class PublishedLegalSnapshotDriftTests
     }
 
     private static string PublicDocPath(string repoRoot, string locale, string name) =>
-        (locale, name) switch
-        {
-            ("es-AR", "Terms") => Path.Combine(repoRoot, "docs", "es-AR", "legal", "acuerdo-con-el-comercio.md"),
-            ("es-AR", "Dpa") => Path.Combine(repoRoot, "docs", "es-AR", "legal", "anexo-encargado-tratamiento.md"),
-            ("en", "Terms") => Path.Combine(repoRoot, "docs", "en", "legal", "merchant-agreement.md"),
-            ("en", "Dpa") => Path.Combine(repoRoot, "docs", "en", "legal", "data-processing-annex.md"),
-            _ => throw new ArgumentOutOfRangeException(nameof(name), $"{locale}/{name}"),
-        };
+        Path.Combine(repoRoot, PublicDocuments.Single(document => document.Locale == locale && document.Name == name).File);
 
     private static string ExpectedOptionsVersion(string name) =>
         name switch
@@ -39,56 +38,39 @@ public class PublishedLegalSnapshotDriftTests
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),
         };
 
-    private static byte[] ReadEmbeddedResourceBytes(string file)
-    {
-        var asm = typeof(PosDbContext).Assembly;
-        var resourceName = asm.GetManifestResourceNames()
-            .Single(n => n.EndsWith(file, StringComparison.Ordinal));
-        using var stream = asm.GetManifestResourceStream(resourceName)
-            ?? throw new InvalidOperationException($"Missing embedded legal snapshot: {file}");
-        using var ms = new MemoryStream();
-        stream.CopyTo(ms);
-        return ms.ToArray();
-    }
-
     [Fact]
     public void EmbeddedSnapshots_MatchPublicDocs_AndManifestSha_UnlessVersionBumped()
     {
         var root = FindRepoRoot();
         var manifestPath = Path.Combine(
-            root, "src", "api", "ArggonStores.Infrastructure", "Legal", "published-manifest.json");
+            root, "src", "api", "ArggonStores.Infrastructure", "Legal", PublishedManifest.FileName);
         var publishedDir = Path.Combine(
             root, "src", "api", "ArggonStores.Infrastructure", "Legal", "Published");
 
         Assert.True(File.Exists(manifestPath), $"missing manifest at {manifestPath}");
         Assert.True(Directory.Exists(publishedDir), $"missing Published dir at {publishedDir}");
 
-        using var doc = JsonDocument.Parse(File.ReadAllText(manifestPath));
-        Assert.Equal(JsonValueKind.Array, doc.RootElement.ValueKind);
+        var rows = PublishedManifest.ReadEmbedded();
+        Assert.True(
+            rows.SequenceEqual(PublishedManifest.Read(File.ReadAllBytes(manifestPath))),
+            "On-disk published-manifest.json differs from the embedded copy the seed reads.");
+
+        var current = rows.Where(row => !row.Superseded).Select(row => (row.Locale, row.Name)).Order();
+        Assert.Equal(
+            PublicDocuments.Select(document => (document.Locale, document.Name)).Order().ToList(),
+            current.ToList());
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var currentCount = 0;
-        var supersededCount = 0;
-        foreach (var entry in doc.RootElement.EnumerateArray())
+        foreach (var row in rows)
         {
-            var name = entry.GetProperty("name").GetString()!;
-            var locale = entry.GetProperty("locale").GetString()!;
-            var version = entry.GetProperty("version").GetString()!;
-            var sha = entry.GetProperty("sha").GetString()!;
-            var file = entry.GetProperty("file").GetString()!;
-            var superseded = entry.TryGetProperty("superseded", out var s) && s.ValueKind == JsonValueKind.True;
+            Assert.Equal(64, row.Sha256.Length);
 
-            Assert.Equal(64, sha.Length);
-
-            var embeddedPath = Path.Combine(publishedDir, file);
-            Assert.True(File.Exists(embeddedPath), $"missing embedded snapshot {file}");
-
-            var diskBytes = File.ReadAllBytes(embeddedPath);
-            var resourceBytes = ReadEmbeddedResourceBytes(file);
+            var diskBytes = File.ReadAllBytes(Path.Combine(publishedDir, row.File));
+            var resourceBytes = PublishedManifest.ReadEmbeddedFile(row.File);
 
             Assert.True(
                 diskBytes.AsSpan().SequenceEqual(resourceBytes),
-                $"On-disk {file} differs from the embedded resource bytes the seed hashes.");
+                $"On-disk {row.File} differs from the embedded resource bytes the seed hashes.");
 
             Assert.DoesNotContain(diskBytes, b => b == (byte)'\r');
 
@@ -96,36 +78,36 @@ public class PublishedLegalSnapshotDriftTests
             var resourceSha = MerchantAgreementDocument.ComputeSha256Hex(resourceBytes);
             var stringSha = MerchantAgreementDocument.ComputeSha256Hex(Encoding.UTF8.GetString(diskBytes));
 
-            Assert.Equal(sha, diskSha);
-            Assert.Equal(sha, resourceSha);
-            Assert.Equal(sha, stringSha);
+            Assert.Equal(row.Sha256, diskSha);
+            Assert.Equal(row.Sha256, resourceSha);
+            Assert.Equal(row.Sha256, stringSha);
 
-            if (superseded)
+            if (row.Superseded)
             {
-                Assert.NotEqual(ExpectedOptionsVersion(name), version);
-                supersededCount++;
+                Assert.NotEqual(ExpectedOptionsVersion(row.Name), row.Version);
             }
             else
             {
-                Assert.Equal(ExpectedOptionsVersion(name), version);
+                Assert.Equal(ExpectedOptionsVersion(row.Name), row.Version);
 
-                var publicPath = PublicDocPath(root, locale, name);
+                var publicPath = PublicDocPath(root, row.Locale, row.Name);
                 Assert.True(File.Exists(publicPath), $"missing public doc {publicPath}");
                 var publicBytes = File.ReadAllBytes(publicPath);
                 Assert.True(
                     diskBytes.AsSpan().SequenceEqual(publicBytes),
-                    $"Embedded snapshot {file} differs from public {publicPath}. " +
+                    $"Embedded snapshot {row.File} differs from public {publicPath}. " +
                     "Bump MerchantAgreementOptions version, copy the public text into Legal/Published, " +
                     "update published-manifest.json + seed SHAs, then re-seed.");
-                Assert.Equal(sha, MerchantAgreementDocument.ComputeSha256Hex(publicBytes));
-                currentCount++;
+                Assert.Equal(row.Sha256, MerchantAgreementDocument.ComputeSha256Hex(publicBytes));
             }
 
-            Assert.True(seen.Add($"{locale}:{name}:{version}"), $"duplicate manifest entry {locale}/{name}/{version}");
+            Assert.True(seen.Add($"{row.Locale}:{row.Name}:{row.Version}"), $"duplicate manifest entry {row.Locale}/{row.Name}/{row.Version}");
         }
 
-        Assert.Equal(4, currentCount);
-        Assert.Equal(22, supersededCount);
-        Assert.Equal(26, seen.Count);
+        var catalogued = rows.Select(row => row.File).ToHashSet(StringComparer.Ordinal);
+        var orphan = Directory.EnumerateFiles(publishedDir)
+            .Select(Path.GetFileName)
+            .FirstOrDefault(file => !catalogued.Contains(file!));
+        Assert.True(orphan is null, $"{orphan} sits under Legal/Published with no row in published-manifest.json.");
     }
 }
