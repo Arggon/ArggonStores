@@ -23,7 +23,7 @@ Self-hosted deployments let stores run their own POS, backoffice, and online sto
 2. **Federated Registration & Catalog Sync Protocol (`Self-Hosted → Official Cloud`):**
    - **Cloud endpoints (`FederationController`, `/api/federation/*`, enabled only when Marketplace is enabled):**
      - `POST /api/federation/register`: validates `PublicStorefrontUrl` (HTTPS/HTTP rules + SSRF protection against private/loopback IPs unless explicitly allowed for local testing), upserts a `FederatedStore` row, and issues an `InstanceId` + secret `ApiKey` (stored as SHA-256 hash on the cloud).
-     - `PUT /api/federation/stores/{instanceId}/catalog`: authenticates via `X-Federation-Key` (constant-time hash comparison), updates heartbeat and public `FederatedCatalogItem` availability snapshot.
+     - `PUT /api/federation/stores/{instanceId}/catalog`: authenticates via `X-Federation-Key` (constant-time hash comparison), updates heartbeat and public `FederatedCatalogItem` availability snapshot. The body carries `schemaVersion` (1 today). The response carries `storedSections`, the sections the cloud saved, and a sender records a sync as confirmed only when the receipt names every section it sent.
      - `GET /api/federation/catalog/master`: returns shared master catalog entries (`Product` master fields + barcode + image URLs) for self-hosted enrichment.
    - **Marketplace integration (`MarketplaceSearchService` & `PublicController`):**
      - Active federated stores (recent heartbeat) appear alongside cloud stores in product search and store listings, carrying `IsFederated = true` and `ExternalStorefrontUrl` so buyers navigate directly to the merchant's self-hosted storefront.
