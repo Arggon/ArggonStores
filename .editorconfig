@@ -28,6 +28,9 @@ csharp_style_expression_bodied_properties = true:suggestion
 csharp_style_expression_bodied_indexers = true:suggestion
 csharp_style_expression_bodied_accessors = true:suggestion
 csharp_space_around_binary_operators = before_and_after
+dotnet_diagnostic.BL0010.severity = none
+dotnet_diagnostic.BL0012.severity = none
+dotnet_diagnostic.BL0016.severity = none
 
 [*.{xml,config,props,targets}]
 indent_size = 2
