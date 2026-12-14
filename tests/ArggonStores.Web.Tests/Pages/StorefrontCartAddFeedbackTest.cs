@@ -23,7 +23,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(
                 new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain },
-                false, false, null, false));
+                false, false, null));
 
         _cartState = new Mock<IStorefrontCartState>();
         _cartState.Setup(c => c.Items).Returns(_trackedItems.AsReadOnly());
@@ -90,7 +90,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
                     TotalCount = products.Length,
                     PageSize = 24,
                 },
-                false, false, null, false));
+                false, false, null));
     }
 
     private IRenderedComponent<Storefront> RenderWithProducts(params StorefrontProductDto[] products)

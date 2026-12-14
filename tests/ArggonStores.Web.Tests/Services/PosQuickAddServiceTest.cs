@@ -40,7 +40,7 @@ public class PosQuickAddServiceTest
     {
         _productService
             .Setup(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<List<ProductDto>>(products.ToList(), false, false, null, false));
+            .ReturnsAsync(new QueryResult<List<ProductDto>>(products.ToList(), false, false, null));
     }
 
     [Fact]
@@ -241,8 +241,8 @@ public class PosQuickAddServiceTest
         var refetchedList = new List<ProductDto> { MakeProduct() };
         _productService
             .SetupSequence(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<List<ProductDto>>(cachedList, false, false, null, false))
-            .ReturnsAsync(new QueryResult<List<ProductDto>>(refetchedList, false, false, null, false));
+            .ReturnsAsync(new QueryResult<List<ProductDto>>(cachedList, false, false, null))
+            .ReturnsAsync(new QueryResult<List<ProductDto>>(refetchedList, false, false, null));
 
         await _service.AddByIndexAsync(1);
         _stockVersion = "v2";
@@ -260,8 +260,8 @@ public class PosQuickAddServiceTest
         var replenished = CatalogTestFixtures.MakeProduct(id: productId, stock: 40m, taxRate: 0.21m);
         _productService
             .SetupSequence(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<List<ProductDto>>(new List<ProductDto> { staleLow }, false, false, null, false))
-            .ReturnsAsync(new QueryResult<List<ProductDto>>(new List<ProductDto> { replenished }, false, false, null, false));
+            .ReturnsAsync(new QueryResult<List<ProductDto>>(new List<ProductDto> { staleLow }, false, false, null))
+            .ReturnsAsync(new QueryResult<List<ProductDto>>(new List<ProductDto> { replenished }, false, false, null));
 
         await _service.AddByIndexAsync(1);
         _cartState.Verify(c => c.AddItem(staleLow, null, 1), Times.Once);
@@ -313,7 +313,7 @@ public class PosQuickAddServiceTest
         _productService
             .SetupSequence(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("network down"))
-            .ReturnsAsync(new QueryResult<List<ProductDto>>(new List<ProductDto> { product }, false, false, null, false));
+            .ReturnsAsync(new QueryResult<List<ProductDto>>(new List<ProductDto> { product }, false, false, null));
 
         await _service.AddByIndexAsync(1);
         _cartState.Verify(c => c.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()), Times.Never);
@@ -331,7 +331,7 @@ public class PosQuickAddServiceTest
         _productService
             .SetupSequence(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResult<List<ProductDto>>.FromError("top-selling endpoint down"))
-            .ReturnsAsync(new QueryResult<List<ProductDto>>(new List<ProductDto> { product }, false, false, null, false));
+            .ReturnsAsync(new QueryResult<List<ProductDto>>(new List<ProductDto> { product }, false, false, null));
 
         await _service.AddByIndexAsync(1);
         _cartState.Verify(c => c.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()), Times.Never);
@@ -352,7 +352,7 @@ public class PosQuickAddServiceTest
             .Returns(async () =>
             {
                 await gate.Task;
-                return new QueryResult<List<ProductDto>>(products, false, false, null, false);
+                return new QueryResult<List<ProductDto>>(products, false, false, null);
             });
 
         var firstCall = _service.AddByIndexAsync(1);

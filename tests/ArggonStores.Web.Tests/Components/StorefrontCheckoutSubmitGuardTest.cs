@@ -37,7 +37,7 @@ public class StorefrontCheckoutSubmitGuardTest : BunitContext
                 Subdomain = "mi-tienda",
                 DeliveryEnabled = true,
                 MercadoPagoEnabled = true
-            }, isStale: false));
+            }));
 
         Services.AddSingleton(_storefrontService.Object);
         Services.AddSingleton(_cartState.Object);

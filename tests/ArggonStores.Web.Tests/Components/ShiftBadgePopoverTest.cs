@@ -40,7 +40,7 @@ public class ShiftBadgePopoverTest : BunitContext
 
         _checkoutFacade
             .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<CashShiftResponse>(null, false, true, "no shift", false));
+            .ReturnsAsync(new QueryResult<CashShiftResponse>(null, false, true, "no shift"));
         Services.AddSingleton(_checkoutFacade.Object);
 
         Services.AddSingleton(new Mock<IShiftActionService>().Object);

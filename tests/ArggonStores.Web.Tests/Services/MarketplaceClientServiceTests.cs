@@ -56,7 +56,6 @@ public class MarketplaceClientServiceTests
         var second = await service.GetPublicStoresAsync();
 
         Assert.Same(first.Data, second.Data);
-        Assert.False(second.IsStale);
         Assert.True(cache.IsCached(QueryKeys.PublicStores()));
         api.Verify(a => a.PublicGetAsync<List<StoreSummaryDto>>(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
     }

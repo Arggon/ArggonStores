@@ -61,7 +61,7 @@ public class StorefrontCheckoutTest : BunitContext
                 Subdomain = "mi-tienda",
                 DeliveryEnabled = deliveryEnabled,
                 MercadoPagoEnabled = mercadoPagoEnabled
-            }, isStale: false));
+            }));
     }
 
     private IRenderedComponent<StorefrontCheckout> RenderCheckout(

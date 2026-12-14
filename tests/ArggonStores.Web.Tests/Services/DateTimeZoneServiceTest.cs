@@ -35,7 +35,7 @@ public class DateTimeZoneServiceTest
                     It.IsAny<QueryOptions?>(),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new QueryResult<StoreSettingsDto>(
-                    new StoreSettingsDto { Timezone = storeTimezone }, false, false, null, false));
+                    new StoreSettingsDto { Timezone = storeTimezone }, false, false, null));
         }
         else
         {
@@ -46,9 +46,9 @@ public class DateTimeZoneServiceTest
                     It.IsAny<QueryOptions?>(),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new QueryResult<StoreSettingsDto>(
-                    new StoreSettingsDto { Timezone = storeTimezone }, false, false, null, false))
+                    new StoreSettingsDto { Timezone = storeTimezone }, false, false, null))
                 .ReturnsAsync(new QueryResult<StoreSettingsDto>(
-                    new StoreSettingsDto { Timezone = timezoneAfterExpiry }, false, false, null, false));
+                    new StoreSettingsDto { Timezone = timezoneAfterExpiry }, false, false, null));
         }
 
         return new DateTimeZoneService(

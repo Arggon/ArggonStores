@@ -25,7 +25,7 @@ public class ProductFormModalCultureTest : BunitContext
             .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<CategoryListDto>>(
                 new List<CategoryListDto> { new() { Id = _categoryId, Name = "Frutas" } },
-                false, false, null, false));
+                false, false, null));
         _keyboardShortcutService
             .Setup(s => s.RegisterAsync(
                 It.IsAny<KeyBinding>(),

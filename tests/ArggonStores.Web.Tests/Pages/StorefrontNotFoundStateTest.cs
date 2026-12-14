@@ -23,13 +23,13 @@ public class StorefrontNotFoundStateTest : BunitContext
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(
                 new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain },
-                false, false, null, false));
+                false, false, null));
 
         _storefrontService = new Mock<IStorefrontService>();
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(
-                new List<StorefrontCategoryDto>(), false, false, null, false));
+                new List<StorefrontCategoryDto>(), false, false, null));
 
         _cartState = new Mock<IStorefrontCartState>();
         _cartState.Setup(c => c.Items).Returns(new List<CartItem>().AsReadOnly());
@@ -52,7 +52,7 @@ public class StorefrontNotFoundStateTest : BunitContext
                     TotalCount = products.Length,
                     PageSize = 24,
                 },
-                false, false, null, false));
+                false, false, null));
     }
 
     private void SetupCategories(params StorefrontCategoryDto[] categories)
@@ -60,14 +60,14 @@ public class StorefrontNotFoundStateTest : BunitContext
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(
-                categories.ToList(), false, false, null, false));
+                categories.ToList(), false, false, null));
     }
 
     private void SetupProductsError(int statusCode) =>
         _storefrontService
             .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
-                null, false, true, "Store not found.", false, 0, statusCode));
+                null, false, true, "Store not found.", 0, statusCode));
 
     [Fact]
     public void ProductsResult404_RendersNotFoundEmptyState_WithoutGridChipsPagerOrError()
@@ -94,7 +94,7 @@ public class StorefrontNotFoundStateTest : BunitContext
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(
-                null, false, true, "Store not found.", false, 0, 404));
+                null, false, true, "Store not found.", 0, 404));
         SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));

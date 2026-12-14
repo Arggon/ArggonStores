@@ -108,7 +108,7 @@ public class PosLayoutTest : BunitContext
         var checkout = new Mock<ICheckoutFacade>();
         checkout
             .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<CashShiftResponse>(null, false, true, "no shift", false));
+            .ReturnsAsync(new QueryResult<CashShiftResponse>(null, false, true, "no shift"));
         Services.AddSingleton(checkout.Object);
         Services.AddSingleton(new Mock<IShiftActionService>().Object);
 

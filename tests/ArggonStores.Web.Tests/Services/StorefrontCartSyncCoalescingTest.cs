@@ -298,7 +298,7 @@ public class StorefrontCartSyncCoalescingTest : IDisposable
                     Id = _serverCart.Id,
                     Items = [new EcommerceCartItemDto { ProductId = Guid.NewGuid(), ProductName = "ServerLine", Quantity = 4 }]
                 },
-                false, false, null, false));
+                false, false, null));
 
         await _cart.SyncCartWithServer();
 

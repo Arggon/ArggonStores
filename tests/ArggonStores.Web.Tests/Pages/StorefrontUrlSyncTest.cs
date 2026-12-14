@@ -25,13 +25,13 @@ public class StorefrontUrlSyncTest : BunitContext
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(
                 new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain },
-                false, false, null, false));
+                false, false, null));
 
         _storefrontService = new Mock<IStorefrontService>();
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(
-                new List<StorefrontCategoryDto>(), false, false, null, false));
+                new List<StorefrontCategoryDto>(), false, false, null));
 
         _cartState = new Mock<IStorefrontCartState>();
         _cartState.Setup(c => c.Items).Returns(new List<CartItem>().AsReadOnly());
@@ -55,7 +55,7 @@ public class StorefrontUrlSyncTest : BunitContext
                     PageSize = 24,
                     TotalCount = totalPages * 24,
                 },
-                false, false, null, false));
+                false, false, null));
     }
 
     private void SetupPagedProductsForPage(int page, int totalPages, params StorefrontProductDto[] items)
@@ -69,7 +69,7 @@ public class StorefrontUrlSyncTest : BunitContext
                     PageSize = 24,
                     TotalCount = totalPages * 24,
                 },
-                false, false, null, false));
+                false, false, null));
     }
 
     private void VerifyProductsCalledWithPage(int page, Times times) =>
@@ -196,7 +196,7 @@ public class StorefrontUrlSyncTest : BunitContext
             .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(
                 new List<StorefrontCategoryDto> { new() { Id = categoryId, Name = "Lácteos" } },
-                false, false, null, false));
+                false, false, null));
         SetupPagedProductsForPage(1, totalPages: 3, MakeProduct("Manzanas"));
         SetupPagedProductsForPage(2, totalPages: 3, MakeProduct("Plátanos Página 2"));
 

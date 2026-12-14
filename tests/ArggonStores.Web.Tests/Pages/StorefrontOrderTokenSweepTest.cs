@@ -27,13 +27,13 @@ public class StorefrontOrderTokenSweepTest : BunitContext
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(
                 new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain },
-                false, false, null, false));
+                false, false, null));
 
         _storefrontService = new Mock<IStorefrontService>();
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(
-                new List<StorefrontCategoryDto>(), false, false, null, false));
+                new List<StorefrontCategoryDto>(), false, false, null));
         _storefrontService
             .Setup(s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PublicCartDto { Id = Guid.NewGuid() });
@@ -46,7 +46,7 @@ public class StorefrontOrderTokenSweepTest : BunitContext
                     PageSize = 24,
                     TotalCount = 1,
                 },
-                false, false, null, false));
+                false, false, null));
 
         _cartState = new Mock<IStorefrontCartState>();
         _cartState.Setup(c => c.Items).Returns(new List<CartItem>().AsReadOnly());
@@ -127,7 +127,7 @@ public class StorefrontOrderTokenSweepTest : BunitContext
             .Setup(s => s.GetOrderStatusAsync("tok-env", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
                 new EcommerceOrderDto { Id = orderId, OrderToken = "tok-env", PaymentStatus = "Failed" },
-                false, false, null, false));
+                false, false, null));
 
         Nav_NavigateTo($"/?orderId={orderId}&paymentStatus=failed");
         var cut = RenderStorefront();
@@ -152,7 +152,7 @@ public class StorefrontOrderTokenSweepTest : BunitContext
             .Setup(s => s.GetOrderStatusAsync("tok-env", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
                 new EcommerceOrderDto { Id = orderId, OrderToken = "tok-env", PaymentStatus = "Paid" },
-                false, false, null, false));
+                false, false, null));
 
         Nav_NavigateTo($"/?orderId={orderId}&paymentStatus=approved");
         var cut = RenderStorefront();
@@ -172,7 +172,7 @@ public class StorefrontOrderTokenSweepTest : BunitContext
             .Setup(s => s.GetOrderStatusAsync("tok-legacy", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
                 new EcommerceOrderDto { Id = orderId, OrderToken = "tok-legacy", PaymentStatus = "Approved" },
-                false, false, null, false));
+                false, false, null));
 
         Nav_NavigateTo($"/?orderId={orderId}&paymentStatus=approved");
         var cut = RenderStorefront();

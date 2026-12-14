@@ -536,7 +536,7 @@ public class PendingOrdersSidebarTest : BunitContext
         var saleService = new Mock<ISaleService>();
         saleService
             .Setup(s => s.GetSaleByExternalIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<SaleResponse>(new SaleResponse(), false, false, null, false));
+            .ReturnsAsync(new QueryResult<SaleResponse>(new SaleResponse(), false, false, null));
         Services.AddSingleton(saleService.Object);
 
         var cut = Render<PendingOrdersSidebar>();
@@ -562,7 +562,7 @@ public class PendingOrdersSidebarTest : BunitContext
         var saleService = new Mock<ISaleService>();
         saleService
             .Setup(s => s.GetSaleByExternalIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<SaleResponse>(null, false, false, null, false));
+            .ReturnsAsync(new QueryResult<SaleResponse>(null, false, false, null));
         Services.AddSingleton(saleService.Object);
 
         var cut = Render<PendingOrdersSidebar>();

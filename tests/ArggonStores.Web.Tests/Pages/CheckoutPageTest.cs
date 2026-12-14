@@ -49,7 +49,7 @@ public class CheckoutPageTest : BunitContext
             .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<CashShiftResponse>(
                 new CashShiftResponse { OpenedAt = ShiftOpenedAtUtc, Status = "Open" },
-                false, false, null, false));
+                false, false, null));
         Services.AddSingleton(_checkoutFacade.Object);
         Services.AddSingleton(new Mock<ISaleService>().Object);
         Services.AddSingleton(new Mock<IPaymentPreferenceService>().Object);
@@ -380,7 +380,7 @@ public class CheckoutPageTest : BunitContext
             .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<CashShiftResponse>(
                 new CashShiftResponse { OpenedAt = ShiftOpenedAtUtc, Status = "Open" },
-                false, false, null, false));
+                false, false, null));
         Services.AddSingleton(facade.Object);
 
         var cut = Render<Checkout>();
@@ -470,7 +470,7 @@ public class CheckoutPageTest : BunitContext
         var productService = new Mock<IProductService>();
         productService
             .Setup(p => p.GetProductByBarcodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<ProductDto>(product, false, false, null, false));
+            .ReturnsAsync(new QueryResult<ProductDto>(product, false, false, null));
         Services.AddSingleton(productService.Object);
         _cartState.Setup(x => x.HasAvailableStock(product)).Returns(false);
 
@@ -491,7 +491,7 @@ public class CheckoutPageTest : BunitContext
         var productService = new Mock<IProductService>();
         productService
             .Setup(p => p.GetProductByBarcodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<ProductDto>(product, false, false, null, false));
+            .ReturnsAsync(new QueryResult<ProductDto>(product, false, false, null));
         Services.AddSingleton(productService.Object);
         _cartState.Setup(x => x.HasAvailableStock(product)).Returns(false);
 
@@ -512,7 +512,7 @@ public class CheckoutPageTest : BunitContext
         var productService = new Mock<IProductService>();
         productService
             .Setup(p => p.GetProductByBarcodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<ProductDto>(product, false, false, null, false));
+            .ReturnsAsync(new QueryResult<ProductDto>(product, false, false, null));
         Services.AddSingleton(productService.Object);
 
         var cut = Render<Checkout>();
@@ -548,7 +548,7 @@ public class CheckoutPageTest : BunitContext
             p => p.GetProductByBarcodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Once);
 
-        lookup.SetResult(new QueryResult<ProductDto>(product, false, false, null, false));
+        lookup.SetResult(new QueryResult<ProductDto>(product, false, false, null));
         cut.WaitForAssertion(() => _cartState.Verify(
             x => x.AddItem(product, null, 1),
             Times.Once));
@@ -599,7 +599,7 @@ public class CheckoutPageTest : BunitContext
     {
         _checkoutFacade
             .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<CashShiftResponse>(null, false, false, null, false));
+            .ReturnsAsync(new QueryResult<CashShiftResponse>(null, false, false, null));
 
         var cut = Render<Checkout>();
 
