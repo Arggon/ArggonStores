@@ -82,6 +82,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<ITaxPolicy, ConfiguredTaxPolicy>();
         services.AddSingleton<IDeploymentModePolicy, ConfiguredDeploymentModePolicy>();
+        services.AddSingleton<ICapabilityPolicy, CapabilityPolicy>();
         services.AddHttpClient<ICloudFederationClient, HttpCloudFederationClient>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(15);
