@@ -1,15 +1,18 @@
+using ArggonStores.Api.RateLimiting;
 using ArggonStores.Application.Common;
 using ArggonStores.Application.Orders;
 using ArggonStores.Application.Privacy;
 using ArggonStores.Shared.Privacy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
 [ApiController]
 [AllowAnonymous]
+[EnableRateLimiting(RateLimitPolicies.PublicRead)]
 [Route("api/config")]
 public class FeaturesConfigController : ControllerBase
 {

@@ -205,6 +205,28 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
         Assert.Equal(HttpStatusCode.TooManyRequests, limited!.StatusCode);
     }
 
+    [Fact]
+    public async Task FeaturesConfig_RateLimit_Returns429()
+    {
+        HttpResponseMessage? limited = null;
+
+        for (var i = 0; i <= AntiforgeryPermitLimit; i++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/config/features");
+            request.Headers.Add("X-Forwarded-For", "203.0.113.118");
+            var response = await _client.SendAsync(request);
+
+            if (i < AntiforgeryPermitLimit)
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            else
+                limited = response;
+        }
+
+        Assert.NotNull(limited);
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited!.StatusCode);
+        Assert.True(limited.Headers.Contains("Retry-After"));
+    }
+
     private async Task<HttpResponseMessage> PostJsonAsync<T>(string url, T payload, string? clientIp = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, url)

@@ -802,6 +802,7 @@ if (app.Environment.IsEnvironment("Testing"))
 }
 
 app.MapControllers();
+ArggonStores.Api.Startup.AnonymousRouteRateLimitCheck.EnsureAnonymousRoutesAreLimited(app);
 app.MapHub<OrdersHub>("/hubs/orders");
 app.MapFallbackToFile("index.html");
 
