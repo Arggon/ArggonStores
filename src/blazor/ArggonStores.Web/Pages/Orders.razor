@@ -585,16 +585,7 @@
     }
 
     private async Task ResolveDisplayZoneAsync()
-    {
-        try
-        {
-            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
-            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
-        }
-        catch
-        {
-        }
-    }
+        => displayZone = await DateTimeZone.GetTargetZoneAsync();
 
     private string FormatCreatedAt(DateTimeOffset utc)
         => DateTimeZone.Format(utc, DateTimeFormats.ListDateTime, displayZone);

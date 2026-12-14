@@ -25,7 +25,7 @@ public class CheckoutShiftStatusTest : BunitContext
         Services.AddSingleton(_dateTimeZone.Object);
 
         _dateTimeZone
-            .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuenosAires);
         _dateTimeZone
             .Setup(s => s.Format(It.IsAny<DateTimeOffset>(), It.IsAny<string?>(), It.IsAny<TimeZoneInfo>()))
@@ -54,7 +54,7 @@ public class CheckoutShiftStatusTest : BunitContext
         Assert.Contains("Esperado: $1.500,50", cut.Markup);
 
         _dateTimeZone.Verify(
-            s => s.GetTargetZoneAsync(_storeId, It.IsAny<CancellationToken>()),
+            s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()),
             Times.Once);
     }
 

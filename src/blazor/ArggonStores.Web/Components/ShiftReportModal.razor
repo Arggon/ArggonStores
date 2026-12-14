@@ -1,5 +1,4 @@
 @using ArggonStores.Shared.CashShift
-@inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
 
 <ModalSheet Show="@(Report is not null)"
@@ -98,14 +97,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        try
-        {
-            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
-            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
-        }
-        catch
-        {
-        }
+        displayZone = await DateTimeZone.GetTargetZoneAsync();
     }
 
     private string FormatShiftTime(DateTime value, string format)

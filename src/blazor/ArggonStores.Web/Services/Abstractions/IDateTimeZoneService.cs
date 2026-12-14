@@ -11,7 +11,7 @@ public static class DateTimeFormats
 
 public interface IDateTimeZoneService
 {
-    Task<TimeZoneInfo> GetTargetZoneAsync(Guid storeId, CancellationToken ct = default);
+    Task<TimeZoneInfo> GetTargetZoneAsync(CancellationToken ct = default);
     DateTimeOffset Convert(DateTimeOffset utc, TimeZoneInfo? zone = null);
     string Format(DateTimeOffset utc, string? format = null, TimeZoneInfo? zone = null);
 }

@@ -115,19 +115,12 @@ public partial class StoreSettings
             return;
         }
 
-        try
-        {
-            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
-            var zone = await DateTimeZone.GetTargetZoneAsync(storeId);
-            displayZone = zone;
+        var zone = await DateTimeZone.GetTargetZoneAsync();
+        displayZone = zone;
 
-            if (TimezoneCatalog.ContainsId(zone.Id))
-            {
-                selectedTimezone = zone.Id;
-            }
-        }
-        catch
+        if (TimezoneCatalog.ContainsId(zone.Id))
         {
+            selectedTimezone = zone.Id;
         }
     }
 
@@ -447,7 +440,7 @@ public partial class StoreSettings
                     }
                 }
 
-                displayZone ??= await DateTimeZone.GetTargetZoneAsync(storeId);
+                displayZone ??= await DateTimeZone.GetTargetZoneAsync();
             }
         }
         catch (OperationCanceledException)
