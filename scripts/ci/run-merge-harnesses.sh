@@ -55,6 +55,7 @@ else
     "./scripts/tests/coverage-trx-publish.test.sh"
     "./scripts/tests/merge-harness-runner.test.sh"
     "./scripts/tests/test-with-trx-guard.test.sh"
+    "./scripts/tests/deploy-settings.test.sh"
   )
 fi
 
