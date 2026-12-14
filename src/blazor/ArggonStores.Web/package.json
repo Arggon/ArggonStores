@@ -12,13 +12,7 @@
   "license": "ISC",
   "description": "",
   "devDependencies": {
-    "@tailwindcss/cli": "^4.3.5",
-    "autoprefixer": "^10.7.1",
-    "postcss": "^8.5.34",
-    "tailwindcss": "^4.3.5"
-  },
-  "dependencies": {
-    "pdfjs-dist": "^6.5.438"
+    "@tailwindcss/cli": "^4.3.5"
   },
   "overrides": {
     "@parcel/watcher": "^2.6.0"
