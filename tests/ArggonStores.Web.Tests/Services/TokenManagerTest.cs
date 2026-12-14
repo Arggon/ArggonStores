@@ -96,7 +96,7 @@ public class TokenManagerTest
         handler.ReleaseRequest();
         var refreshed = await refresh;
         await invalidate;
-        authState.Logout();
+        await authState.Logout();
 
         Assert.True(refreshed);
         Assert.Null(authState.AccessToken);

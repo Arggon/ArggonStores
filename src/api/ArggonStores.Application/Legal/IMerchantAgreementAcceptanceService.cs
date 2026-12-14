@@ -18,8 +18,6 @@ public interface IMerchantAgreementAcceptanceService
         Guid storeId,
         CancellationToken cancellationToken = default);
 
-    Task<bool> HasAcceptedCurrentAsync(Guid storeId, CancellationToken cancellationToken = default);
-
     Task<ErrorOr<MerchantAgreementAcceptanceStatusDto>> AcceptCurrentAsync(
         Guid storeId,
         Guid userId,

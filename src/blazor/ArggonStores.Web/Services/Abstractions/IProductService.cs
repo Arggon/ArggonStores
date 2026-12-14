@@ -18,7 +18,6 @@ public interface IProductService
 public interface ICategoryService
 {
     Task<QueryResult<List<CategoryListDto>>> GetCategoriesAsync(CancellationToken ct = default);
-    Task<QueryResult<CategoryListDto>> GetCategoryAsync(Guid id, CancellationToken ct = default);
     Task<CategoryListDto> CreateCategoryAsync(CreateCategoryRequest request, CancellationToken ct = default);
     Task<CategoryListDto> UpdateCategoryAsync(Guid id, UpdateCategoryRequest request, CancellationToken ct = default);
     Task DeleteCategoryAsync(Guid id, CancellationToken ct = default);

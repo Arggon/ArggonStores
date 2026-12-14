@@ -12,17 +12,6 @@ public class StockMovementRepository : Repository<StockMovement>, IStockMovement
     {
     }
 
-    public async Task<List<StockMovement>> GetRecentForStoreAsync(Guid storeId, int count, CancellationToken cancellationToken = default)
-    {
-        return await _context.StockMovements
-            .AsNoTracking()
-            .Where(sm => sm.StoreId == storeId)
-            .Include(sm => sm.Product)
-            .OrderByDescending(sm => sm.CreatedAt)
-            .Take(count)
-            .ToListAsync(cancellationToken);
-    }
-
     public async Task<int> AssignUserToReservationMovementsAsync(Guid? storeId, string? orderToken, Guid userId, CancellationToken cancellationToken = default)
     {
         var note = $"Order {orderToken} reserved";

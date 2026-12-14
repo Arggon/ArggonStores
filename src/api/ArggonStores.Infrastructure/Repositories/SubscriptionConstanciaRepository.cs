@@ -17,14 +17,6 @@ public sealed class SubscriptionConstanciaRepository : ISubscriptionConstanciaRe
         await _db.SubscriptionConstancias.AddAsync(constancia, cancellationToken);
     }
 
-    public Task<SubscriptionConstancia?> FindByCancellationRequestIdAsync(
-        Guid cancellationRequestId,
-        CancellationToken cancellationToken = default) =>
-        _db.SubscriptionConstancias
-            .AsNoTracking()
-            .OrderByDescending(c => c.Version)
-            .FirstOrDefaultAsync(c => c.CancellationRequestId == cancellationRequestId, cancellationToken);
-
     public Task<SubscriptionConstancia?> FindByTramiteIdAsync(
         string tramiteId,
         CancellationToken cancellationToken = default) =>

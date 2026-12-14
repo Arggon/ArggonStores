@@ -95,7 +95,7 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
                 document.CashShifts.Count,
                 document.Staff.Count);
 
-            await MarkExportCompletedForPurgeAsync(storeId, now, actorOid, cancellationToken).ConfigureAwait(false);
+            await MarkExportCompletedForPurgeAsync(storeId, actorOid, cancellationToken).ConfigureAwait(false);
 
             return format switch
             {
@@ -138,7 +138,6 @@ public sealed class MerchantDataExportService : IMerchantDataExportService
 
     private async Task MarkExportCompletedForPurgeAsync(
         Guid storeId,
-        DateTime nowUtc,
         string actorOid,
         CancellationToken cancellationToken)
     {

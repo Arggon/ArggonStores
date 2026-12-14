@@ -102,18 +102,6 @@ public class Product
 
     public bool IsOwnedBy(Guid storeId) => OwnerType == OwnerType.Store && OwnerStoreId == storeId;
 
-    public void ChangeCategory(Guid categoryId)
-    {
-        CategoryId = categoryId;
-        UpdatedAt = DateTime.UtcNow;
-    }
-
-    public void Activate()
-    {
-        IsActive = true;
-        UpdatedAt = DateTime.UtcNow;
-    }
-
     public void Deactivate()
     {
         IsActive = false;

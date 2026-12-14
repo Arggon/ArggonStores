@@ -170,7 +170,7 @@ public class StorefrontCartStateStockGateTest
         await _cartState.FlushPendingPersistAsync();
         var writesAfterAdd = _localStorage.SetItemWrites.Count;
 
-        _cartState.RemoveItem(product.Id);
+        await _cartState.RemoveItem(product.Id);
         Assert.NotNull(_cartState.PendingUndo);
 
         var changes = 0;

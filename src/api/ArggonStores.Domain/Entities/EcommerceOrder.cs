@@ -183,7 +183,7 @@ public class EcommerceOrder : ITenantScoped
         UpdatedAt = DateTime.UtcNow;
     }
 
-    public void ApplyPaymentStatus(PaymentStatus paymentStatus, DateTime? completedAt = null, string? providerReference = null, string? providerInitPoint = null)
+    public void ApplyPaymentStatus(PaymentStatus paymentStatus, DateTime? completedAt = null)
     {
         if (Status is EcommerceOrderStatus.Cancelled or EcommerceOrderStatus.Fulfilled)
         {
@@ -424,9 +424,6 @@ public class PaymentTransaction : ITenantScoped
 
     public const string ProviderPaymentIdUniqueIndexName = "UX_PaymentTransactions_Provider_ProviderPaymentId";
 
-    public const string OrderStoreMatchForeignKeyName = "FK_PaymentTransactions_EcommerceOrders_Id_StoreId";
-
-    public const string EcommerceOrdersIdStoreIdUniqueIndexName = "UQ_EcommerceOrders_Id_StoreId";
     public string? ProviderInitPoint { get; private set; }
     public decimal Amount { get; private set; }
     public PaymentStatus Status { get; private set; }

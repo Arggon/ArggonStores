@@ -157,7 +157,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
                 issuer,
                 receiver,
                 chargeId,
-                context,
                 fiscalYearEnd,
                 retainUntil,
                 now,
@@ -189,7 +188,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         PlatformFiscalIssuerSnapshot issuer,
         PlatformInvoiceReceiver receiver,
         Guid chargeId,
-        PlatformSubscriptionInvoiceContext context,
         DateOnly fiscalYearEnd,
         DateOnly retainUntil,
         DateTime now,
@@ -373,7 +371,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
 
 
                 return await PersistAuthorizedAsync(
-                    claim, issuer, receiver, invoice, request, result, now, cancellationToken);
+                    claim, issuer, receiver, invoice, request, result, cancellationToken);
 
             case PlatformCaeOutcome.Rejected:
 
@@ -402,7 +400,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         PlatformSubscriptionInvoice invoice,
         PlatformCaeRequest request,
         PlatformCaeRequestResult result,
-        DateTime now,
         CancellationToken cancellationToken)
     {
 
@@ -464,7 +461,7 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
         var observations = result.Observations;
 
 
-        var (qrJson, qrUrl) = TryBuildQr(issuer, receiver, request, cae);
+        var (qrJson, qrUrl) = TryBuildQr(issuer, request, cae);
         var pdfBlobUri = await TryRenderAndStorePdfAsync(
             issuer,
             receiver,
@@ -660,14 +657,13 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
 
     private (string? QrJson, string? QrUrl) TryBuildQr(
         PlatformFiscalIssuerSnapshot issuer,
-        PlatformInvoiceReceiver receiver,
         PlatformCaeRequest request,
         string cae)
     {
         try
         {
             var built = PlatformArcaQrPayloadBuilder.Build(
-                BuildQrPayload(issuer, receiver, request, cae),
+                BuildQrPayload(issuer, request, cae),
                 _options.PlatformInvoicingQrBaseUrl);
             return (built.QrJson, built.QrUrl);
         }
@@ -684,7 +680,6 @@ public sealed class PlatformSubscriptionInvoiceProcessor : IPlatformSubscription
 
     private static PlatformArcaQrPayload BuildQrPayload(
         PlatformFiscalIssuerSnapshot issuer,
-        PlatformInvoiceReceiver receiver,
         PlatformCaeRequest request,
         string cae) =>
         new(

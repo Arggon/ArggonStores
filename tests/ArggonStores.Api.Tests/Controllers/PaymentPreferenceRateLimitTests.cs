@@ -145,8 +145,6 @@ public class PaymentPreferenceRateLimitTests : IClassFixture<PostgreSqlDatabaseF
 
     private sealed class FakeMercadoPagoGateway : IMercadoPagoGateway
     {
-        public string GetPublicKey() => "TEST_PUBLIC_KEY";
-
         public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(Guid storeId, MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(new MercadoPagoPreferenceResult

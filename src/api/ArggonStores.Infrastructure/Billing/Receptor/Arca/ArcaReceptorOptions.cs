@@ -71,21 +71,10 @@ public sealed class ArcaReceptorOptions
 
     public static string NormalizeCuit(string? cuit) =>
         cuit is null ? string.Empty : new string(cuit.Where(char.IsAsciiDigit).ToArray());
-
-    internal static void ThrowIfInvalidEnvironment(string? environment)
-    {
-        if (!string.Equals(environment?.Trim(), Homologacion, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(environment?.Trim(), Production, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException(
-                $"{SectionName}:Environment must be '{Homologacion}' or '{Production}'.");
-        }
-    }
 }
 
 public sealed class ArcaConditionMapEntry
 {
     public int ArcaId { get; set; }
     public string Key { get; set; } = string.Empty;
-    public string? Description { get; set; }
 }

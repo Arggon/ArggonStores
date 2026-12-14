@@ -75,8 +75,7 @@ public class StoreProductServiceUnitTests
 
     private static void SetupGetProductsPath(
         Mock<IStoreProductRepository> storeProductRepository,
-        Product product,
-        decimal price)
+        Product product)
     {
         storeProductRepository
             .Setup(r => r.GetActiveProductIdsAsync(StoreId, It.IsAny<CancellationToken>()))
@@ -146,7 +145,7 @@ public class StoreProductServiceUnitTests
 
         var product = BuildProduct(ProductId);
         SetupStoreAndProducts(storeRepository, productRepository, [product]);
-        SetupGetProductsPath(storeProductRepository, product, 9.99m);
+        SetupGetProductsPath(storeProductRepository, product);
 
         storeProductRepository
             .Setup(r => r.GetByStoreAndProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
@@ -196,7 +195,7 @@ public class StoreProductServiceUnitTests
 
         var product = BuildProduct(ProductId);
         SetupStoreAndProducts(storeRepository, productRepository, [product]);
-        SetupGetProductsPath(storeProductRepository, product, 5m);
+        SetupGetProductsPath(storeProductRepository, product);
 
         var links = new List<StoreProduct> { BuildLink(ProductId) };
         storeProductRepository
@@ -227,7 +226,7 @@ public class StoreProductServiceUnitTests
 
         var product = BuildProduct(ProductId);
         SetupStoreAndProducts(storeRepository, productRepository, [product]);
-        SetupGetProductsPath(storeProductRepository, product, 3m);
+        SetupGetProductsPath(storeProductRepository, product);
 
         var inactiveLink = BuildLink(ProductId, isActive: false);
         var links = new List<StoreProduct> { inactiveLink };

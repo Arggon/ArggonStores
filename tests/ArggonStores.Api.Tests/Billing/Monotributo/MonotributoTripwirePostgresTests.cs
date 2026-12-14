@@ -38,7 +38,7 @@ public sealed class MonotributoTripwirePostgresTests
         await using var db = _fixture.CreateContext(tenant);
 
         var (prodIssuer, _) = await SeedIssuersAsync(db, tenant, now);
-        var storeId = await SeedStoreAsync(db, now);
+        var storeId = await SeedStoreAsync(now);
         Guid invId;
         using (tenant.RunAs(storeId, "seed-fc"))
         {
@@ -103,7 +103,7 @@ public sealed class MonotributoTripwirePostgresTests
             await db.SaveChangesAsync();
         }
 
-        var storeId = await SeedStoreAsync(db, now);
+        var storeId = await SeedStoreAsync(now);
         using (tenant.RunAs(storeId, "seed-mixed"))
         {
             var (subId, c1, h1, p1) = await SeedSubChargeHookAsync(db, storeId, now, 10_000m, "p");
@@ -138,7 +138,7 @@ public sealed class MonotributoTripwirePostgresTests
         var tenant = NewTenant();
         await using var db = _fixture.CreateContext(tenant);
         var (prodIssuer, _) = await SeedIssuersAsync(db, tenant, now);
-        var storeId = await SeedStoreAsync(db, now);
+        var storeId = await SeedStoreAsync(now);
         var eval = new DateOnly(2026, 11, 9);
         var (from, to) = MonotributoArtCalendar.Rolling12MonthWindow(eval);
         Assert.Equal(new DateOnly(2025, 11, 10), from);
@@ -263,7 +263,7 @@ public sealed class MonotributoTripwirePostgresTests
 
         async Task<Guid> SeedSub(SubscriptionStatus status, DateTime? graceStarted, string tag)
         {
-            var storeId = await SeedStoreAsync(db, now, tag);
+            var storeId = await SeedStoreAsync(now, tag);
             using (tenant.RunAs(storeId, $"sub-{tag}"))
             {
                 var sub = StoreSubscription.CreateTrial(storeId, now.AddDays(-40), SubscriptionPlan.SeedIds.B0);
@@ -332,7 +332,7 @@ public sealed class MonotributoTripwirePostgresTests
         var tenant = NewTenant();
         await using var db = _fixture.CreateContext(tenant);
         var (prodIssuer, _) = await SeedIssuersAsync(db, tenant, now);
-        var storeId = await SeedStoreAsync(db, now);
+        var storeId = await SeedStoreAsync(now);
         using (tenant.RunAs(storeId, "seed-empty-cuit"))
         {
             var (subId, c, h, p) = await SeedSubChargeHookAsync(db, storeId, now, 10_000m);
@@ -359,7 +359,7 @@ public sealed class MonotributoTripwirePostgresTests
         var tenant = NewTenant();
         await using var db = _fixture.CreateContext(tenant);
         var (prodIssuer, _) = await SeedIssuersAsync(db, tenant, now);
-        var storeId = await SeedStoreAsync(db, now);
+        var storeId = await SeedStoreAsync(now);
         using (tenant.RunAs(storeId, "seed-dash-cuit"))
         {
             var (subId, c, h, p) = await SeedSubChargeHookAsync(db, storeId, now, 10_000m);
@@ -385,7 +385,7 @@ public sealed class MonotributoTripwirePostgresTests
         var tenant = NewTenant();
         await using var db = _fixture.CreateContext(tenant);
         var (prodIssuer, _) = await SeedIssuersAsync(db, tenant, now);
-        var storeId = await SeedStoreAsync(db, now);
+        var storeId = await SeedStoreAsync(now);
         using (tenant.RunAs(storeId, "seed-unknown-cuit"))
         {
             var (subId, c, h, p) = await SeedSubChargeHookAsync(db, storeId, now, 10_000m);
@@ -412,7 +412,7 @@ public sealed class MonotributoTripwirePostgresTests
         var tenant = NewTenant();
         await using var db = _fixture.CreateContext(tenant);
         var (prodIssuer, _) = await SeedIssuersAsync(db, tenant, now);
-        var storeId = await SeedStoreAsync(db, now);
+        var storeId = await SeedStoreAsync(now);
         using (tenant.RunAs(storeId, "seed-unknown-sweep"))
         {
             var (subId, c, h, p) = await SeedSubChargeHookAsync(db, storeId, now, 10_000m);
@@ -503,7 +503,7 @@ public sealed class MonotributoTripwirePostgresTests
             await db.SaveChangesAsync();
         }
 
-        var storeId = await SeedStoreAsync(db, now);
+        var storeId = await SeedStoreAsync(now);
         using (tenant.RunAs(storeId, "seed-inactive-inv"))
         {
             var (subId, c1, h1, p1) = await SeedSubChargeHookAsync(db, storeId, now, 10_000m, "act");
@@ -532,8 +532,8 @@ public sealed class MonotributoTripwirePostgresTests
         var tenant = NewTenant();
         await using var db = _fixture.CreateContext(tenant);
         var (prodIssuer, _) = await SeedIssuersAsync(db, tenant, now);
-        var storeA = await SeedStoreAsync(db, now, "sa");
-        var storeB = await SeedStoreAsync(db, now, "sb");
+        var storeA = await SeedStoreAsync(now, "sa");
+        var storeB = await SeedStoreAsync(now, "sb");
 
         using (tenant.RunAs(storeA, "seed-exclusions"))
         {
@@ -591,7 +591,7 @@ public sealed class MonotributoTripwirePostgresTests
 
         async Task SeedPastDue(TimeSpan age, string tag)
         {
-            var storeId = await SeedStoreAsync(db, now, tag);
+            var storeId = await SeedStoreAsync(now, tag);
             using (tenant.RunAs(storeId, $"sub-{tag}"))
             {
                 var sub = StoreSubscription.CreateTrial(storeId, now.AddDays(-40), SubscriptionPlan.SeedIds.B0);
@@ -712,7 +712,7 @@ public sealed class MonotributoTripwirePostgresTests
         }
     }
 
-    private async Task<Guid> SeedStoreAsync(Infrastructure.Data.PosDbContext db, DateTime now, string? tag = null)
+    private async Task<Guid> SeedStoreAsync(DateTime now, string? tag = null)
     {
         var storeId = Guid.NewGuid();
         var slug = $"m{(tag ?? "t")}{storeId:N}"[..20];

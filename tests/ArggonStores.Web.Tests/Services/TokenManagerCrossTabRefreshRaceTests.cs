@@ -24,7 +24,7 @@ public class TokenManagerCrossTabRefreshRaceTests
     public async Task SimultaneousRefreshes_WithoutCrossTabMutex_BothTabsPostSameUnrotatedHead()
     {
         var handler = new RotatingRefreshHandler(gateRequests: true);
-        var (tabs, storage) = await CreateTabsAsync(2, handler, FakeCrossTabLock.Mode.Inline);
+        var (tabs, _) = await CreateTabsAsync(2, handler, FakeCrossTabLock.Mode.Inline);
 
         var tab1 = tabs[0].TokenManager.RefreshAsync();
         await handler.WaitForRefreshBodiesAsync(1).WaitAsync(TestTimeout);

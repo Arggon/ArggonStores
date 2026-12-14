@@ -17,9 +17,4 @@ public class StoreRepository : Repository<Store>, IStoreRepository
             .AsNoTracking()
             .FirstOrDefaultAsync(s => s.Subdomain == subdomain, cancellationToken);
     }
-
-    public async Task<bool> ExistsAnyAsync(CancellationToken cancellationToken = default)
-    {
-        return await _context.Stores.AnyAsync(cancellationToken);
-    }
 }

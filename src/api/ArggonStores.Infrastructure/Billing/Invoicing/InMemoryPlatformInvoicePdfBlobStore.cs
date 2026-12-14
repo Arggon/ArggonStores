@@ -13,20 +13,6 @@ public sealed class InMemoryPlatformInvoicePdfBlobStore : IPlatformInvoicePdfBlo
 
     public int PersistedBlobCount => _blobs.Count;
 
-    public bool TryGet(Guid invoiceId, out byte[] bytes, out string contentType)
-    {
-        if (_blobs.TryGetValue(invoiceId, out var row))
-        {
-            bytes = row.Bytes;
-            contentType = row.ContentType;
-            return true;
-        }
-
-        bytes = [];
-        contentType = string.Empty;
-        return false;
-    }
-
     public Task<string> StoreAsync(
         Guid invoiceId,
         byte[] pdfBytes,

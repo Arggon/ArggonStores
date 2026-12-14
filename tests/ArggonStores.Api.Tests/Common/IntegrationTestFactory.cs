@@ -93,7 +93,6 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
             services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
             services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
             services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
-            services.AddScoped<ISaleItemRepository, SaleItemRepository>();
             services.AddScoped<ICashShiftRepository, CashShiftRepository>();
             services.AddScoped<ICashTransactionRepository, CashTransactionRepository>();
             services.AddScoped<IStoreSettingsRepository, StoreSettingsRepository>();

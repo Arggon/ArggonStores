@@ -5,29 +5,14 @@
 src/blazor/ArggonStores.Web/wwwroot/css/app.css linguist-generated=true
 src/blazor/ArggonStores.Web/IconFont/all-icon-names.txt linguist-generated=true
 
-.agents/** text eol=lf
-.opencode/** text eol=lf
-opencode.jsonc text eol=lf
-.mcp.json text eol=lf
 .editorconfig text eol=lf
-AGENTS.md text eol=lf
 ARCHITECTURE.md text eol=lf
 CHANGELOG.md text eol=lf
-CLAUDE.md text eol=lf
 CONTRIBUTING.md text eol=lf
 SECURITY.md text eol=lf
 SUPPORT.md text eol=lf
 .github/CODEOWNERS text eol=lf
 .github/PULL_REQUEST_TEMPLATE.md text eol=lf
-.github/copilot-instructions.md text eol=lf
-.github/workflows/arggon.yml text eol=lf
-ArggonManager/.convention.yml text eol=lf
-ArggonManager/docs/convention.md text eol=lf
-ArggonManager/docs/deploy.md text eol=lf
-ArggonManager/docs/engineering.md text eol=lf
-ArggonManager/docs/runbooks/README.md text eol=lf
-ArggonManager/docs/tracking.md text eol=lf
-templates/** text eol=lf
 scripts/db/*.sql text eol=lf
 scripts/db/*.sha256 text eol=lf
 

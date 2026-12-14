@@ -64,15 +64,6 @@ public class StorefrontCartStateDisabledTaxesTest
     }
 
     [Fact]
-    public void GetEffectiveLineAmount_WhenTaxesDisabled_DropsTaxTerm()
-    {
-        var line = TaxedLine();
-        var cart = CreateCart(taxesEnabled: false, line);
-
-        Assert.Equal(20m, cart.GetEffectiveLineAmount(line));
-    }
-
-    [Fact]
     public void GetTaxTotal_WhenTaxesEnabled_StillComputesIva()
     {
         var line = TaxedLine();
@@ -80,6 +71,5 @@ public class StorefrontCartStateDisabledTaxesTest
 
         Assert.Equal(4.20m, cart.GetTaxTotal());
         Assert.Equal(24.20m, cart.GetTotal());
-        Assert.Equal(24.20m, cart.GetEffectiveLineAmount(line));
     }
 }

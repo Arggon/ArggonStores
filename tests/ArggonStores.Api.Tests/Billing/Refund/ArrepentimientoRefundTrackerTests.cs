@@ -686,7 +686,7 @@ public sealed class ArrepentimientoRefundTrackerTests
     [Fact]
     public async Task Sweep_InFlight40ThenApproved_NextSweepPosts60_AndSettles()
     {
-        var (charge, fakeMp, attempts, attemptBox, sut, constancias, appended) =
+        var (charge, fakeMp, _, attemptBox, sut, _, appended) =
             CreateInFlight40Fixture();
 
         await sut.SweepAsync();

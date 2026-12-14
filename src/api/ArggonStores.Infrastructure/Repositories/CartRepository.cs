@@ -26,14 +26,6 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
     }
 
-    public async Task<List<EcommerceCart>> GetByStoreIdAsync(Guid storeId, CancellationToken cancellationToken = default)
-    {
-        return await _context.EcommerceCarts
-            .AsNoTracking()
-            .Where(c => c.StoreId == storeId)
-            .ToListAsync(cancellationToken);
-    }
-
     public void RemoveItems(IEnumerable<EcommerceCartItem> items)
     {
         _context.EcommerceCartItems.RemoveRange(items);

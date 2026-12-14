@@ -147,7 +147,7 @@ public class PosCartStateStockGateTest
     {
         var changes = 0;
         _cartState.OnChange += () => changes++;
-        _cartState.AddItem(Unit(stock: 3m));
+        await _cartState.AddItem(Unit(stock: 3m));
 
         var outcome = await _cartState.AddItem(Unit(stock: 0m));
 
@@ -368,7 +368,7 @@ public class PosCartStateStockGateTest
     {
         var changes = 0;
         _cartState.OnChange += () => changes++;
-        _cartState.AddItem(Unit(stock: 3m));
+        await _cartState.AddItem(Unit(stock: 3m));
 
         await _cartState.RefreshStockSnapshot(Unit(stock: 0m, id: Guid.NewGuid()));
 

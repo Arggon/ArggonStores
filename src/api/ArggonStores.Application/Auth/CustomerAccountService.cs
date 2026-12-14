@@ -19,8 +19,6 @@ public class CustomerAccountService : ICustomerAccountService
     public const int MaxFailedAccessCount = 5;
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
 
-    public static readonly TimeSpan PasswordResetTokenLifetime = TimeSpan.FromMinutes(15);
-
     private const string GenericInvalidCredentialsError = "Invalid email or password.";
     private const string AccountLockedError = "This account is temporarily locked. Please try again later.";
 
