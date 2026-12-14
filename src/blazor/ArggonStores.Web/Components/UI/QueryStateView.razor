@@ -1,0 +1,41 @@
+@namespace ArggonStores.Web.Components.UI
+@typeparam TItem
+
+@if (Result.IsLoading)
+{
+    @if (LoadingTemplate is not null)
+    {
+        @LoadingTemplate
+    }
+    else
+    {
+        <LoadingSpinner />
+    }
+}
+else if (Result.IsError)
+{
+    @if (ErrorTemplate is not null)
+    {
+        @ErrorTemplate(Result.Error)
+    }
+    else
+    {
+        <EmptyState Icon="error" Title="Error de carga" Description="@Result.Error" />
+    }
+}
+else if (Result.Data is null)
+{
+    @EmptyTemplate
+}
+else
+{
+    @ChildContent(Result.Data)
+}
+
+@code {
+    [Parameter] public QueryResult<TItem> Result { get; set; } = default!;
+    [Parameter] public RenderFragment? LoadingTemplate { get; set; }
+    [Parameter] public RenderFragment<string?>? ErrorTemplate { get; set; }
+    [Parameter] public RenderFragment? EmptyTemplate { get; set; }
+    [Parameter] public RenderFragment<TItem> ChildContent { get; set; } = default!;
+}

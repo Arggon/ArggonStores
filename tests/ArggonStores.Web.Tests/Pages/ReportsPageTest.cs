@@ -39,7 +39,7 @@ public class ReportsPageTest : BunitContext
     [Fact]
     public void RendersAllSections_InArgentineFormat()
     {
-        _service.Setup(s => s.GetAsync(It.IsAny<DateOnly?>(), It.IsAny<DateOnly?>(), It.IsAny<CancellationToken>())).ReturnsAsync(Sample());
+        _service.Setup(s => s.GetAsync(It.IsAny<DateOnly?>(), It.IsAny<DateOnly?>(), It.IsAny<CancellationToken>())).ReturnsAsync(QueryResult<StoreReportResponse>.FromCache(Sample()));
         var cut = Render<Reports>();
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid=reports-kpis]")));
         Assert.Contains("$12.345,50", cut.Markup);
@@ -54,7 +54,7 @@ public class ReportsPageTest : BunitContext
     {
         var empty = Sample();
         empty.SaleCount = 0; empty.TotalSales = 0; empty.TopProducts = []; empty.Stock.LowStockItems = [];
-        _service.Setup(s => s.GetAsync(It.IsAny<DateOnly?>(), It.IsAny<DateOnly?>(), It.IsAny<CancellationToken>())).ReturnsAsync(empty);
+        _service.Setup(s => s.GetAsync(It.IsAny<DateOnly?>(), It.IsAny<DateOnly?>(), It.IsAny<CancellationToken>())).ReturnsAsync(QueryResult<StoreReportResponse>.FromCache(empty));
         var cut = Render<Reports>();
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid=reports-no-sales]")));
         Assert.Contains("No tenés productos con stock bajo.", cut.Markup);
@@ -63,7 +63,7 @@ public class ReportsPageTest : BunitContext
     [Fact]
     public void LoadError_ShowsError()
     {
-        _service.Setup(s => s.GetAsync(It.IsAny<DateOnly?>(), It.IsAny<DateOnly?>(), It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException());
+        _service.Setup(s => s.GetAsync(It.IsAny<DateOnly?>(), It.IsAny<DateOnly?>(), It.IsAny<CancellationToken>())).ReturnsAsync(QueryResult<StoreReportResponse>.FromError("Probá de nuevo en unos segundos."));
         var cut = Render<Reports>();
         cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid=reports-load-error]")));
     }
