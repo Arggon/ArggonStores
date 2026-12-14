@@ -1,3 +1,4 @@
+using ArggonStores.Api.Auth;
 using ArggonStores.Api.Extensions;
 using ArggonStores.Application.Categories;
 using ArggonStores.Domain.Exceptions;
@@ -9,7 +10,7 @@ namespace ArggonStores.Api.Controllers;
 
 [ApiController]
 [Route("api/categories")]
-[Authorize]
+[Authorize(Policy = StaffAuthDefaults.StoreScopePolicy)]
 public class CategoriesController : ControllerBase
 {
     private readonly ICategoryService _categoryService;
@@ -34,8 +35,7 @@ public class CategoriesController : ControllerBase
     {
         try
         {
-            if (User.GetStoreId() is not { } storeId)
-                return Forbid();
+            var storeId = User.GetRequiredStoreId();
             var created = await _categoryService.CreateAsync(request, storeId, HttpContext.RequestAborted);
             return CreatedAtAction(nameof(GetCategoryById), new { id = created.Id }, created);
         }
@@ -66,8 +66,7 @@ public class CategoriesController : ControllerBase
     {
         try
         {
-            if (User.GetStoreId() is not { } storeId)
-                return Forbid();
+            var storeId = User.GetRequiredStoreId();
             var updated = await _categoryService.UpdateAsync(id, request, storeId, HttpContext.RequestAborted);
             if (updated is null)
                 return NotFound();
@@ -95,8 +94,7 @@ public class CategoriesController : ControllerBase
     {
         try
         {
-            if (User.GetStoreId() is not { } storeId)
-                return Forbid();
+            var storeId = User.GetRequiredStoreId();
             if (!await _categoryService.DeleteAsync(id, storeId, HttpContext.RequestAborted))
                 return NotFound();
 

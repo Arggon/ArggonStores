@@ -1,3 +1,4 @@
+using ArggonStores.Api.Auth;
 using ArggonStores.Api.Extensions;
 using ArggonStores.Api.Filters;
 using ArggonStores.Api.RateLimiting;
@@ -14,6 +15,7 @@ namespace ArggonStores.Api.Controllers;
 [ApiController]
 [Route("api/storefront/withdrawal-requests")]
 [RequireCapability(Capability.WithdrawalRequests)]
+[Authorize(Policy = StaffAuthDefaults.StoreScopePolicy)]
 public class WithdrawalController : ControllerBase
 {
     private readonly IWithdrawalService _withdrawalService;
@@ -45,9 +47,7 @@ public class WithdrawalController : ControllerBase
     [HttpGet("merchant")]
     public async Task<IActionResult> ListForStore(CancellationToken cancellationToken)
     {
-        if (User.GetStoreId() is not { } storeId)
-            return Unauthorized(new { error = "Missing store scope." });
-
+        var storeId = User.GetRequiredStoreId();
         var result = await _withdrawalService.ListForStoreAsync(storeId, cancellationToken);
         return result.IsError ? MapError(result.FirstError) : Ok(result.Value);
     }
@@ -56,9 +56,7 @@ public class WithdrawalController : ControllerBase
     [HttpPost("merchant/{id:guid}/accept")]
     public async Task<IActionResult> Accept(Guid id, CancellationToken cancellationToken)
     {
-        if (User.GetStoreId() is not { } storeId)
-            return Unauthorized(new { error = "Missing store scope." });
-
+        var storeId = User.GetRequiredStoreId();
         var result = await _withdrawalService.AcceptAsync(storeId, id, cancellationToken);
         return result.IsError ? MapError(result.FirstError) : Ok(result.Value);
     }
@@ -67,9 +65,7 @@ public class WithdrawalController : ControllerBase
     [HttpPost("merchant/{id:guid}/reject")]
     public async Task<IActionResult> Reject(Guid id, [FromBody] WithdrawalRejectRequest request, CancellationToken cancellationToken)
     {
-        if (User.GetStoreId() is not { } storeId)
-            return Unauthorized(new { error = "Missing store scope." });
-
+        var storeId = User.GetRequiredStoreId();
         var result = await _withdrawalService.RejectAsync(storeId, id, request, cancellationToken);
         return result.IsError ? MapError(result.FirstError) : Ok(result.Value);
     }
@@ -78,9 +74,7 @@ public class WithdrawalController : ControllerBase
     [HttpPost("merchant/{id:guid}/refunded")]
     public async Task<IActionResult> MarkRefunded(Guid id, [FromBody] WithdrawalRefundedRequest request, CancellationToken cancellationToken)
     {
-        if (User.GetStoreId() is not { } storeId)
-            return Unauthorized(new { error = "Missing store scope." });
-
+        var storeId = User.GetRequiredStoreId();
         var result = await _withdrawalService.MarkRefundedAsync(storeId, id, request, cancellationToken);
         return result.IsError ? MapError(result.FirstError) : Ok(result.Value);
     }
