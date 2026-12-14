@@ -124,18 +124,6 @@ public sealed class StoreSubscription : ITenantScoped
         Touch(nowUtc);
     }
 
-    public void TransitionToActiveClearingAccessMode(DateTime nowUtc)
-    {
-        EnsureUtc(nowUtc);
-        if (Status != SubscriptionStatus.AwaitingPaymentMethod)
-            throw new DomainValidationException("Only AwaitingPaymentMethod can transition to Active in this path.");
-
-        Status = SubscriptionStatus.Active;
-        ClearAccessModeOnLeaveAwaiting();
-        GraceKind = null;
-        Touch(nowUtc);
-    }
-
     public StoreSubscriptionEvent EnterReadOnly(DateTime nowUtc)
     {
         EnsureUtc(nowUtc);

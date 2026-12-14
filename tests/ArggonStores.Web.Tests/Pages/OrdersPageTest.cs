@@ -36,7 +36,7 @@ public class OrdersPageTest : BunitContext
         Services.AddSingleton(_storeAccess.Object);
 
         _dateTimeZoneService
-            .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuenosAires);
         _dateTimeZoneService
             .Setup(s => s.Format(It.IsAny<DateTimeOffset>(), It.IsAny<string?>(), It.IsAny<TimeZoneInfo>()))
@@ -64,7 +64,7 @@ public class OrdersPageTest : BunitContext
                     Page = 1,
                     PageSize = 10,
                     TotalCount = 1,
-                }, false, false, null, false));
+                }, false, false, null));
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public class OrdersPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
 
         _dateTimeZoneService.Verify(
-            s => s.GetTargetZoneAsync(_storeId, It.IsAny<CancellationToken>()),
+            s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -150,7 +150,7 @@ public class OrdersPageTest : BunitContext
                     Page = 1,
                     PageSize = 10,
                     TotalCount = 1,
-                }, false, false, null, false));
+                }, false, false, null));
 
     [Fact]
     public void DesktopTable_IsFixedLayout_AndTruncatesClienteAndPedido()
@@ -357,7 +357,7 @@ public class OrdersPageTest : BunitContext
                     Page = page,
                     PageSize = 10,
                     TotalCount = totalCount ?? totalPages * 10,
-                }, false, false, null, false));
+                }, false, false, null));
     }
 
     private void SetupDelayedOrdersPage(int page, TaskCompletionSource gate, int totalPages)
@@ -375,7 +375,7 @@ public class OrdersPageTest : BunitContext
                         Page = page,
                         PageSize = 10,
                         TotalCount = totalPages * 10,
-                    }, false, false, null, false);
+                    }, false, false, null);
             });
     }
 

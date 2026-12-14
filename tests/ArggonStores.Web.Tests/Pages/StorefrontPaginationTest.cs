@@ -23,13 +23,13 @@ public class StorefrontPaginationTest : BunitContext
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(
                 new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain },
-                false, false, null, false));
+                false, false, null));
 
         _storefrontService = new Mock<IStorefrontService>();
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(
-                new List<StorefrontCategoryDto>(), false, false, null, false));
+                new List<StorefrontCategoryDto>(), false, false, null));
 
         _cartState = new Mock<IStorefrontCartState>();
         _cartState.Setup(c => c.Items).Returns(new List<CartItem>().AsReadOnly());

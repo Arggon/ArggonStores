@@ -36,9 +36,10 @@ public class ReceiptPrintServiceTest
                 It.IsAny<Func<Task<StoreSettingsDto>>>(),
                 It.IsAny<QueryOptions?>(),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<StoreSettingsDto>(settings, false, false, null, false));
+            .ReturnsAsync(new QueryResult<StoreSettingsDto>(settings, false, false, null));
 
         var dateTimeZone = new DateTimeZoneService(
+            _authState.Object,
             new StoreSettingsService(_apiClient.Object, _queryCache.Object, _authState.Object),
             _jsRuntime.Object,
             TimeProvider.System);

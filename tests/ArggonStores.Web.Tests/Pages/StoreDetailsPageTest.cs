@@ -39,7 +39,7 @@ public class StoreDetailsPageTest : BunitContext
 
     private void SetupGetStore(StoreDto store) => _storeCrud
         .Setup(s => s.GetStoreAsync(StoreId, It.IsAny<CancellationToken>()))
-        .ReturnsAsync(new QueryResult<StoreDto>(store, isLoading: false, isError: false, error: null, isStale: false));
+        .ReturnsAsync(new QueryResult<StoreDto>(store, isLoading: false, isError: false, error: null));
 
     private IRenderedComponent<StoreDetails> RenderWithStore(StoreDto? store = null)
     {
@@ -348,7 +348,7 @@ public class StoreDetailsPageTest : BunitContext
     {
         _storeCrud
             .Setup(s => s.GetStoreAsync(StoreId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<StoreDto>(null, isLoading: false, isError: true, error: "boom", isStale: false));
+            .ReturnsAsync(new QueryResult<StoreDto>(null, isLoading: false, isError: true, error: "boom"));
 
         var cut = Render<StoreDetails>();
 

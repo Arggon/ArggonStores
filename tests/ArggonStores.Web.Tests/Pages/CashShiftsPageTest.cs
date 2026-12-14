@@ -31,7 +31,7 @@ public class CashShiftsPageTest : BunitContext
         Services.AddSingleton(_dateTimeZoneService.Object);
 
         _dateTimeZoneService
-            .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuenosAires);
         _dateTimeZoneService
             .Setup(s => s.Format(It.IsAny<DateTimeOffset>(), It.IsAny<string?>(), It.IsAny<TimeZoneInfo>()))
@@ -62,7 +62,7 @@ public class CashShiftsPageTest : BunitContext
                     Page = 1,
                     PageSize = 20,
                     TotalCount = 1,
-                }, false, false, null, false));
+                }, false, false, null));
         Services.AddSingleton<ICashShiftService>(new CashShiftService(new Mock<IApiClient>().Object, _cache.Object));
     }
 
@@ -74,7 +74,7 @@ public class CashShiftsPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("cajero", cut.Markup));
 
         _dateTimeZoneService.Verify(
-            s => s.GetTargetZoneAsync(_storeId, It.IsAny<CancellationToken>()),
+            s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -118,7 +118,7 @@ public class CashShiftsPageTest : BunitContext
     {
         var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
         _dateTimeZoneService
-            .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(zone);
 
         var cut = Render<CashShifts>();
@@ -152,7 +152,7 @@ public class CashShiftsPageTest : BunitContext
                 It.IsAny<Func<Task<PaginatedResponse<CashShiftSummary>>>>(),
                 It.IsAny<QueryOptions?>(),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<CashShiftSummary>>(ShiftsPage(page, totalPages), false, false, null, false));
+            .ReturnsAsync(new QueryResult<PaginatedResponse<CashShiftSummary>>(ShiftsPage(page, totalPages), false, false, null));
     }
 
     private void SetupDelayedShiftsPage(int page, TaskCompletionSource gate, int totalPages)
@@ -166,7 +166,7 @@ public class CashShiftsPageTest : BunitContext
             .Returns(async () =>
             {
                 await gate.Task;
-                return new QueryResult<PaginatedResponse<CashShiftSummary>>(ShiftsPage(page, totalPages), false, false, null, false);
+                return new QueryResult<PaginatedResponse<CashShiftSummary>>(ShiftsPage(page, totalPages), false, false, null);
             });
     }
 
@@ -283,10 +283,10 @@ public class CashShiftsPageTest : BunitContext
             Page = 1,
             PageSize = 20,
             TotalCount = 1,
-        }, false, false, null, false);
+        }, false, false, null);
 
     private static QueryResult<PaginatedResponse<CashShiftSummary>> ErrorResult() =>
-        new(default, false, true, "boom", false);
+        new(default, false, true, "boom");
 
     private void SetupShiftsSequence(
         QueryResult<PaginatedResponse<CashShiftSummary>> first,

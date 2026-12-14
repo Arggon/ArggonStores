@@ -11,14 +11,18 @@ public static class Pagination
     public static (int Page, int PageSize) Normalize(int page, int pageSize)
     {
         var normalizedPage = Math.Clamp(page, 1, MaxPage);
-        var normalizedPageSize = pageSize <= 0 ? DefaultPageSize : Math.Clamp(pageSize, 1, MaxPageSize);
-        return (normalizedPage, normalizedPageSize);
+        return (normalizedPage, ClampSize(pageSize));
+    }
+
+    public static int ClampSize(int pageSize)
+    {
+        return pageSize <= 0 ? DefaultPageSize : Math.Clamp(pageSize, 1, MaxPageSize);
     }
 
     public static int ToSkip(int page, int pageSize)
     {
         var normalizedPage = Math.Clamp(page, 1, MaxPage);
-        var normalizedPageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+        var normalizedPageSize = ClampSize(pageSize);
         var skip = (long)(normalizedPage - 1) * normalizedPageSize;
         return (int)Math.Min(skip, int.MaxValue);
     }

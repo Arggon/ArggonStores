@@ -26,7 +26,7 @@ public class OrdersAttentionPageTest : BunitContext
         Services.AddSingleton(_storeAccess.Object);
 
         var zone = new Mock<IDateTimeZoneService>();
-        zone.Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+        zone.Setup(s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(TimeZoneInfo.Utc);
         zone.Setup(s => s.Format(It.IsAny<DateTimeOffset>(), It.IsAny<string?>(), It.IsAny<TimeZoneInfo>()))
             .Returns<DateTimeOffset, string?, TimeZoneInfo?>((utc, format, _) =>
@@ -43,7 +43,7 @@ public class OrdersAttentionPageTest : BunitContext
             Page = 1,
             PageSize = 10,
             TotalCount = orders.Length,
-        }, false, false, null, false);
+        }, false, false, null);
 
     private static EcommerceOrderDto CancelledPaidOrder() => new()
     {

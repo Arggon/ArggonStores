@@ -4,22 +4,24 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "5"
 
+x-api-environment: &api-environment
+  ASPNETCORE_ENVIRONMENT: Production
+  ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:?};Username=arggonstores_app;Password=${POSTGRES_APP_PASSWORD:?}
+  ForwardedHeaders__KnownNetworks__0: 172.16.0.0/12
+  Database__AutoMigrate: "false"
+  Database__SeedData: "false"
+  DataProtection__FileSystemPath: /var/lib/arggonstores/dataprotection-keys
+  DataProtection__CertificatePath: /var/lib/arggonstores/dataprotection-certificates/certificate.pfx
+  DataProtection__CertificatePassword: ${DATA_PROTECTION_CERT_PASSWORD:?}
+  DataProtection__PreviousCertificatePath: ${DATA_PROTECTION_PREVIOUS_CERT_PATH:-}
+  DataProtection__PreviousCertificatePassword: ${DATA_PROTECTION_PREVIOUS_CERT_PASSWORD:-}
+
 x-api: &api
   restart: unless-stopped
   logging: *default-logging
   env_file:
     - ${APP_ENV_FILE:?}
-  environment:
-    ASPNETCORE_ENVIRONMENT: Production
-    ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:?};Username=arggonstores_app;Password=${POSTGRES_APP_PASSWORD:?}
-    ForwardedHeaders__KnownNetworks__0: 172.16.0.0/12
-    Database__AutoMigrate: "false"
-    Database__SeedData: "false"
-    DataProtection__FileSystemPath: /var/lib/arggonstores/dataprotection-keys
-    DataProtection__CertificatePath: /var/lib/arggonstores/dataprotection-certificates/certificate.pfx
-    DataProtection__CertificatePassword: ${DATA_PROTECTION_CERT_PASSWORD:?}
-    DataProtection__PreviousCertificatePath: ${DATA_PROTECTION_PREVIOUS_CERT_PATH:-}
-    DataProtection__PreviousCertificatePassword: ${DATA_PROTECTION_PREVIOUS_CERT_PASSWORD:-}
+  environment: *api-environment
   volumes:
     - dataprotection_keys:/var/lib/arggonstores/dataprotection-keys
     - type: bind
@@ -125,12 +127,18 @@ services:
   api-blue:
     <<: *api
     image: ${API_IMAGE_BLUE:?}
+    environment:
+      <<: *api-environment
+      Jobs__Enabled: ${API_JOBS_BLUE:-true}
     profiles:
       - blue
 
   api-green:
     <<: *api
     image: ${API_IMAGE_GREEN:?}
+    environment:
+      <<: *api-environment
+      Jobs__Enabled: ${API_JOBS_GREEN:-true}
     profiles:
       - green
 

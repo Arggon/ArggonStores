@@ -20,7 +20,7 @@ public class MarketplaceHomepageTest : BunitContext
                 {
                     new() { Id = Guid.NewGuid(), Name = "Tienda Alpha", Subdomain = "tienda-alpha", Address = "Calle 1" },
                 },
-                false, false, null, false));
+                false, false, null));
 
         Services.AddSingleton(_marketplaceService.Object);
         Services.AddSingleton<ILogger<Homepage>>(NullLogger<Homepage>.Instance);

@@ -2,7 +2,6 @@
 @layout Layouts.ManagerLayout
 @using ArggonStores.Shared.CashShift
 @inject ICashShiftService CashShiftService
-@inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
 @using Microsoft.Extensions.Logging
 @inject ILogger<CashShifts> Logger
@@ -222,16 +221,7 @@
     }
 
     private async Task ResolveDisplayZoneAsync()
-    {
-        try
-        {
-            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
-            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
-        }
-        catch
-        {
-        }
-    }
+        => displayZone = await DateTimeZone.GetTargetZoneAsync();
 
     private string FormatShiftTime(DateTime value, string format)
         => DateTimeZone.Format(ToUtc(value), format, displayZone);

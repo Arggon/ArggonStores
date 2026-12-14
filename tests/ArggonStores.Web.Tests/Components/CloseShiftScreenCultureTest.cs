@@ -29,7 +29,7 @@ public class CloseShiftScreenCultureTest : BunitContext
                     OpenedAt = new DateTime(2026, 8, 1, 3, 0, 0, 0, DateTimeKind.Utc),
                     ExpectedBalance = 100m,
                 },
-                false, false, null, false));
+                false, false, null));
         _shortcuts
             .Setup(s => s.RegisterAsync(
                 It.IsAny<KeyBinding>(),

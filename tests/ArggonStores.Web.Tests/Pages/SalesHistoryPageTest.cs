@@ -65,7 +65,7 @@ public class SalesHistoryPageTest : BunitContext
         Services.AddSingleton(_shortcuts.Object);
 
         _dateTimeZoneService
-            .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuenosAires);
         _dateTimeZoneService
             .Setup(s => s.Format(It.IsAny<DateTimeOffset>(), It.IsAny<string?>(), It.IsAny<TimeZoneInfo>()))
@@ -75,7 +75,7 @@ public class SalesHistoryPageTest : BunitContext
 
         _saleService
             .Setup(s => s.GetSalesStatsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<SalesStatsResponse>(new SalesStatsResponse(), false, false, null, false));
+            .ReturnsAsync(new QueryResult<SalesStatsResponse>(new SalesStatsResponse(), false, false, null));
         _saleService
             .Setup(s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
                 It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
@@ -96,7 +96,7 @@ public class SalesHistoryPageTest : BunitContext
                     Page = 1,
                     PageSize = 10,
                     TotalCount = 1,
-                }, false, false, null, false));
+                }, false, false, null));
         Services.AddSingleton(_saleService.Object);
     }
 
@@ -141,7 +141,7 @@ public class SalesHistoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
 
         _dateTimeZoneService.Verify(
-            s => s.GetTargetZoneAsync(_storeId, It.IsAny<CancellationToken>()),
+            s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -232,7 +232,7 @@ public class SalesHistoryPageTest : BunitContext
     {
         var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
         _dateTimeZoneService
-            .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(zone);
 
         var cut = Render<SalesHistory>();
@@ -266,7 +266,7 @@ public class SalesHistoryPageTest : BunitContext
                     Page = 1,
                     PageSize = 10,
                     TotalCount = 1,
-                }, false, false, null, false));
+                }, false, false, null));
 
         var cut = Render<SalesHistory>();
 
@@ -404,7 +404,7 @@ public class SalesHistoryPageTest : BunitContext
                     Page = 1,
                     PageSize = 10,
                     TotalCount = 1,
-                }, false, false, null, false));
+                }, false, false, null));
 
         var cut = RenderWithSale();
         var card = MobileCardList(cut).QuerySelector(".cursor-pointer");
@@ -461,7 +461,7 @@ public class SalesHistoryPageTest : BunitContext
                     Page = 1,
                     PageSize = 10,
                     TotalCount = 1,
-                }, false, false, null, false));
+                }, false, false, null));
 
         var cut = RenderWithSale();
         var card = MobileCardList(cut).QuerySelector(".cursor-pointer")!;
@@ -788,7 +788,7 @@ public class SalesHistoryPageTest : BunitContext
                     Page = page,
                     PageSize = 10,
                     TotalCount = totalPages * 10,
-                }, false, false, null, false));
+                }, false, false, null));
     }
 
     private void SetupDelayedSalesPage(int page, TaskCompletionSource gate, int totalPages)
@@ -806,7 +806,7 @@ public class SalesHistoryPageTest : BunitContext
                         Page = page,
                         PageSize = 10,
                         TotalCount = totalPages * 10,
-                    }, false, false, null, false);
+                    }, false, false, null);
             });
     }
 

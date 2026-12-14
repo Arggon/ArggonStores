@@ -44,7 +44,7 @@ public class ReceiptPrintService : IReceiptPrintService
             if (device is null)
                 throw new InvalidOperationException("No se encontró ninguna impresora térmica compatible.");
 
-            var displayZone = await ResolveZoneAsync(store.Id);
+            var displayZone = await _dateTimeZone.GetTargetZoneAsync();
 
             var receiptData = new
             {
@@ -93,18 +93,6 @@ public class ReceiptPrintService : IReceiptPrintService
                 {
                 }
             }
-        }
-    }
-
-    private async Task<TimeZoneInfo> ResolveZoneAsync(Guid storeId)
-    {
-        try
-        {
-            return await _dateTimeZone.GetTargetZoneAsync(storeId);
-        }
-        catch
-        {
-            return TimeZoneInfo.Utc;
         }
     }
 

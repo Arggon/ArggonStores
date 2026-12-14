@@ -18,28 +18,22 @@ public sealed class FederationController : ControllerBase
 {
     private readonly IFederationDirectoryService _directoryService;
     private readonly ICloudFederationSyncCoordinator _syncCoordinator;
-    private readonly IDeploymentModePolicy _deploymentModePolicy;
 
     public FederationController(
         IFederationDirectoryService directoryService,
-        ICloudFederationSyncCoordinator syncCoordinator,
-        IDeploymentModePolicy deploymentModePolicy)
+        ICloudFederationSyncCoordinator syncCoordinator)
     {
         _directoryService = directoryService;
         _syncCoordinator = syncCoordinator;
-        _deploymentModePolicy = deploymentModePolicy;
     }
 
     [HttpPost("register")]
     [AllowAnonymous]
-    [RequireMarketplaceEnabled]
+    [RequireCapability(Capability.Marketplace)]
     [EnableRateLimiting(RateLimitPolicies.Register)]
     public async Task<ActionResult<RegisterFederatedStoreResponse>> Register(
         [FromBody] RegisterFederatedStoreRequest request)
     {
-        if (!_deploymentModePolicy.IsMarketplaceEnabled)
-            return NotFound();
-
         try
         {
             var response = await _directoryService.RegisterAsync(request, HttpContext.RequestAborted);
@@ -53,15 +47,12 @@ public sealed class FederationController : ControllerBase
 
     [HttpPut("stores/{instanceId:guid}/catalog")]
     [AllowAnonymous]
-    [RequireMarketplaceEnabled]
+    [RequireCapability(Capability.Marketplace)]
     [EnableRateLimiting(RateLimitPolicies.Webhook)]
     public async Task<ActionResult<SyncFederatedCatalogResponse>> SyncCatalog(
         Guid instanceId,
         [FromBody] SyncFederatedCatalogRequest request)
     {
-        if (!_deploymentModePolicy.IsMarketplaceEnabled)
-            return NotFound();
-
         var apiKey = Request.Headers[HttpCloudFederationClient.FederationKeyHeader].ToString();
         var result = await _directoryService.SyncCatalogAsync(
             instanceId,
@@ -81,15 +72,12 @@ public sealed class FederationController : ControllerBase
 
     [HttpGet("catalog/master")]
     [AllowAnonymous]
-    [RequireMarketplaceEnabled]
+    [RequireCapability(Capability.Marketplace)]
     [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     public async Task<ActionResult<PaginatedResponse<MasterCatalogItemDto>>> GetMasterCatalog(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 100)
     {
-        if (!_deploymentModePolicy.IsMarketplaceEnabled)
-            return NotFound();
-
         var response = await _directoryService.GetMasterCatalogAsync(page, pageSize, HttpContext.RequestAborted);
         return Ok(response);
     }

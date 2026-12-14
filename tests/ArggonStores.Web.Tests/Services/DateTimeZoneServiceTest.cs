@@ -35,7 +35,7 @@ public class DateTimeZoneServiceTest
                     It.IsAny<QueryOptions?>(),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new QueryResult<StoreSettingsDto>(
-                    new StoreSettingsDto { Timezone = storeTimezone }, false, false, null, false));
+                    new StoreSettingsDto { Timezone = storeTimezone }, false, false, null));
         }
         else
         {
@@ -46,12 +46,13 @@ public class DateTimeZoneServiceTest
                     It.IsAny<QueryOptions?>(),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new QueryResult<StoreSettingsDto>(
-                    new StoreSettingsDto { Timezone = storeTimezone }, false, false, null, false))
+                    new StoreSettingsDto { Timezone = storeTimezone }, false, false, null))
                 .ReturnsAsync(new QueryResult<StoreSettingsDto>(
-                    new StoreSettingsDto { Timezone = timezoneAfterExpiry }, false, false, null, false));
+                    new StoreSettingsDto { Timezone = timezoneAfterExpiry }, false, false, null));
         }
 
         return new DateTimeZoneService(
+            _authState.Object,
             new StoreSettingsService(_apiClient.Object, _queryCache.Object, _authState.Object),
             _jsRuntime.Object,
             timeProvider ?? TimeProvider.System);
@@ -69,7 +70,7 @@ public class DateTimeZoneServiceTest
     {
         var service = CreateService(storeTimezone: "America/Argentina/Buenos_Aires");
 
-        var zone = await service.GetTargetZoneAsync(StoreId);
+        var zone = await service.GetTargetZoneAsync();
 
         Assert.Equal("America/Argentina/Buenos_Aires", zone.Id);
     }
@@ -80,7 +81,7 @@ public class DateTimeZoneServiceTest
         SetupBrowserTimeZone("Europe/Madrid");
         var service = CreateService(storeTimezone: null);
 
-        var zone = await service.GetTargetZoneAsync(StoreId);
+        var zone = await service.GetTargetZoneAsync();
 
         Assert.Equal("Europe/Madrid", zone.Id);
     }
@@ -91,7 +92,7 @@ public class DateTimeZoneServiceTest
         SetupBrowserTimeZone(null);
         var service = CreateService(storeTimezone: null);
 
-        var zone = await service.GetTargetZoneAsync(StoreId);
+        var zone = await service.GetTargetZoneAsync();
 
         Assert.Equal(TimeZoneInfo.Utc.Id, zone.Id);
     }
@@ -104,11 +105,33 @@ public class DateTimeZoneServiceTest
             .ThrowsAsync(new JSException("Intl not supported"));
         var service = CreateService(storeTimezone: null);
 
-        var exception = await Record.ExceptionAsync(() => service.GetTargetZoneAsync(StoreId));
+        var exception = await Record.ExceptionAsync(() => service.GetTargetZoneAsync());
 
         Assert.Null(exception);
-        var zone = await service.GetTargetZoneAsync(StoreId);
+        var zone = await service.GetTargetZoneAsync();
         Assert.Equal(TimeZoneInfo.Utc.Id, zone.Id);
+    }
+
+    [Fact]
+    public async Task GetTargetZoneAsync_StoreSettingsLookupThrows_ReturnsBrowserZone()
+    {
+        SetupBrowserTimeZone("Europe/Madrid");
+        _queryCache
+            .Setup(c => c.GetOrFetchAsync<StoreSettingsDto>(
+                It.IsAny<string>(),
+                It.IsAny<Func<Task<StoreSettingsDto>>>(),
+                It.IsAny<QueryOptions?>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Exception("store settings lookup failed"));
+        var service = new DateTimeZoneService(
+            _authState.Object,
+            new StoreSettingsService(_apiClient.Object, _queryCache.Object, _authState.Object),
+            _jsRuntime.Object,
+            TimeProvider.System);
+
+        var zone = await service.GetTargetZoneAsync();
+
+        Assert.Equal("Europe/Madrid", zone.Id);
     }
 
     [Fact]
@@ -117,7 +140,7 @@ public class DateTimeZoneServiceTest
         SetupBrowserTimeZone("America/Sao_Paulo");
         var service = CreateService(storeTimezone: "Not/A_Real_Zone");
 
-        var zone = await service.GetTargetZoneAsync(StoreId);
+        var zone = await service.GetTargetZoneAsync();
 
         Assert.Equal("America/Sao_Paulo", zone.Id);
     }
@@ -128,7 +151,7 @@ public class DateTimeZoneServiceTest
         SetupBrowserTimeZone("Europe/Madrid");
         var service = CreateService(storeTimezone: "America/Argentina/Buenos_Aires");
 
-        var zone = await service.GetTargetZoneAsync(StoreId);
+        var zone = await service.GetTargetZoneAsync();
 
         Assert.Equal("America/Argentina/Buenos_Aires", zone.Id);
     }
@@ -140,9 +163,9 @@ public class DateTimeZoneServiceTest
         SetupBrowserTimeZone("Europe/Madrid");
         var service = CreateService(storeTimezone: null, timeProvider: timeProvider);
 
-        await service.GetTargetZoneAsync(StoreId);
+        await service.GetTargetZoneAsync();
         timeProvider.Advance(TimeSpan.FromMinutes(4));
-        await service.GetTargetZoneAsync(StoreId);
+        await service.GetTargetZoneAsync();
 
         _queryCache.Verify(
             c => c.GetOrFetchAsync<StoreSettingsDto>(
@@ -165,9 +188,9 @@ public class DateTimeZoneServiceTest
             timezoneAfterExpiry: "Europe/Madrid",
             timeProvider: timeProvider);
 
-        await service.GetTargetZoneAsync(StoreId);
+        await service.GetTargetZoneAsync();
         timeProvider.Advance(TimeSpan.FromMinutes(5));
-        var zone = await service.GetTargetZoneAsync(StoreId);
+        var zone = await service.GetTargetZoneAsync();
 
         Assert.Equal("Europe/Madrid", zone.Id);
         _queryCache.Verify(
@@ -183,7 +206,7 @@ public class DateTimeZoneServiceTest
     public async Task Convert_StoreZoneUtcMinusThree_ShiftsFixedInstantByOffset()
     {
         var service = CreateService(storeTimezone: "America/Argentina/Buenos_Aires");
-        var zone = await service.GetTargetZoneAsync(StoreId);
+        var zone = await service.GetTargetZoneAsync();
 
         var converted = service.Convert(UtcInstant, zone);
 
@@ -195,7 +218,7 @@ public class DateTimeZoneServiceTest
     public async Task Format_DefaultPattern_RendersListDateTimeInTargetZone()
     {
         var service = CreateService(storeTimezone: "America/Argentina/Buenos_Aires");
-        await service.GetTargetZoneAsync(StoreId);
+        await service.GetTargetZoneAsync();
 
         var formatted = service.Format(UtcInstant);
 
@@ -206,7 +229,7 @@ public class DateTimeZoneServiceTest
     public async Task Format_TimeOnlyPattern_RendersLocalClockTimeOnly()
     {
         var service = CreateService(storeTimezone: "America/Argentina/Buenos_Aires");
-        await service.GetTargetZoneAsync(StoreId);
+        await service.GetTargetZoneAsync();
 
         var formatted = service.Format(UtcInstant, DateTimeFormats.TimeOnly);
 
@@ -218,7 +241,7 @@ public class DateTimeZoneServiceTest
     {
         SetupBrowserTimeZone(null);
         var service = CreateService(storeTimezone: null);
-        await service.GetTargetZoneAsync(StoreId);
+        await service.GetTargetZoneAsync();
 
         var formatted = service.Format(UtcInstant, DateTimeFormats.DateOnly);
 
@@ -230,7 +253,7 @@ public class DateTimeZoneServiceTest
     {
         SetupBrowserTimeZone("Europe/Madrid");
         var service = CreateService(storeTimezone: null);
-        await service.GetTargetZoneAsync(StoreId);
+        await service.GetTargetZoneAsync();
 
         var formatted = service.Format(UtcInstant);
 

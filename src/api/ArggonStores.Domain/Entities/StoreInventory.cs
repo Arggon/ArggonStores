@@ -32,33 +32,6 @@ public class StoreInventory : ITenantScoped
     public DateTime UpdatedAt { get; private set; }
     public byte[] RowVersion { get; private set; } = Array.Empty<byte>();
 
-    public void DeductStock(decimal quantity)
-    {
-        if (quantity <= 0)
-        {
-            throw new DomainValidationException("Quantity must be greater than zero.");
-        }
-
-        if (quantity > Stock)
-        {
-            throw new InsufficientStockException("Insufficient stock.");
-        }
-
-        Stock -= quantity;
-        UpdatedAt = DateTime.UtcNow;
-    }
-
-    public void RestoreStock(decimal quantity)
-    {
-        if (quantity <= 0)
-        {
-            throw new DomainValidationException("Quantity must be greater than zero.");
-        }
-
-        Stock += quantity;
-        UpdatedAt = DateTime.UtcNow;
-    }
-
     public void SetStock(decimal stock, int minStock)
     {
         if (stock < 0)

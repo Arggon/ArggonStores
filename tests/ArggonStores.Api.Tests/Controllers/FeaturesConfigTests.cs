@@ -70,6 +70,28 @@ public class FeaturesConfigTests
         Assert.False(payload.GetProperty("withdrawalRequestsEnabled").GetBoolean());
     }
 
+    [Fact]
+    public async Task GetFeatures_ReturnsTheJsonTheWebClientReads()
+    {
+        using var factory = CreateFactory(taxesEnabled: null, sampleSettings: true);
+        using var client = factory.CreateClient();
+
+        var body = await client.GetStringAsync("/api/config/features");
+
+        Assert.Equal(File.ReadAllText(SamplePath()), body);
+    }
+
+    private static string SamplePath()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "ArggonStores.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        return Path.Combine(directory!.FullName, "tests", "ArggonStores.Web.Tests", "Fixtures", "features-config.json");
+    }
+
     private static async Task<bool> GetTaxesEnabledAsync(HttpClient client)
     {
         var response = await client.GetAsync("/api/config/features");
@@ -88,7 +110,8 @@ public class FeaturesConfigTests
     private static WebApplicationFactory<Program> CreateFactory(
         bool? taxesEnabled,
         bool? subscriptionsEnabled = null,
-        bool? withdrawalRequestsEnabled = null)
+        bool? withdrawalRequestsEnabled = null,
+        bool sampleSettings = false)
     {
         return new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
@@ -113,6 +136,13 @@ public class FeaturesConfigTests
                     if (withdrawalRequestsEnabled is not null)
                     {
                         testConfig["Storefront:WithdrawalRequestsEnabled"] = withdrawalRequestsEnabled.Value ? "true" : "false";
+                    }
+
+                    if (sampleSettings)
+                    {
+                        testConfig["Features:Taxes:Enabled"] = "false";
+                        testConfig["Features:Marketplace:Enabled"] = "false";
+                        testConfig["Privacy:InternationalTransfer:Enabled"] = "true";
                     }
 
                     config.AddInMemoryCollection(testConfig);

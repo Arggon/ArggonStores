@@ -3,6 +3,7 @@ using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Shared.Formatting;
 using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Application.Payments;
@@ -85,7 +86,7 @@ public sealed class MercadoPagoPaymentVerifier : IMercadoPagoPaymentVerifier
 
     private string? AmountDoesNotEqual(MercadoPagoPaymentDetails payment, decimal expected, string expectedName)
     {
-        if (payment.TransactionAmount is { } amount && RoundMoney(amount) == RoundMoney(expected))
+        if (payment.TransactionAmount is { } amount && MoneyMath.Round(amount) == MoneyMath.Round(expected))
         {
             return null;
         }
@@ -142,6 +143,4 @@ public sealed class MercadoPagoPaymentVerifier : IMercadoPagoPaymentVerifier
             _ => null
         };
     }
-
-    public decimal RoundMoney(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 }

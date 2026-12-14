@@ -21,6 +21,4 @@ public interface IMercadoPagoPaymentVerifier
     string? VerifyAgainstSale(Guid storeId, MercadoPagoPaymentDetails payment, Sale sale);
 
     PaymentReversal? ClassifyReversal(MercadoPagoPaymentDetails payment, Sale sale);
-
-    decimal RoundMoney(decimal value);
 }

@@ -35,6 +35,11 @@
       "key": "dataTransferConsentVersion",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "ownerPassword",
+      "value": "",
+      "type": "string"
     }
   ],
   "auth": {
@@ -201,7 +206,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Tienda de Ropa Online\",\n  \"address\": \"Calle Falsa 742, Córdoba\",\n  \"phone\": \"+54 351 555 3333\",\n  \"email\": \"contacto@ropasonline.com\",\n  \"hours\": \"Lun-Vie 10:00-19:00\",\n  \"logoUrl\": null,\n  \"footerMessage\": null,\n  \"latitude\": -31.4201,\n  \"longitude\": -64.1888,\n  \"subdomain\": \"mi-tienda\",\n  \"ownerUsername\": \"dueno.tienda\",\n  \"ownerPassword\": \"Cambiar123!\",\n  \"dataTransferConsentVersion\": \"{{dataTransferConsentVersion}}\"\n}",
+              "raw": "{\n  \"name\": \"Tienda de Ropa Online\",\n  \"address\": \"Calle Falsa 742, Córdoba\",\n  \"phone\": \"+54 351 555 3333\",\n  \"email\": \"contacto@ropasonline.com\",\n  \"hours\": \"Lun-Vie 10:00-19:00\",\n  \"logoUrl\": null,\n  \"footerMessage\": null,\n  \"latitude\": -31.4201,\n  \"longitude\": -64.1888,\n  \"subdomain\": \"mi-tienda\",\n  \"ownerUsername\": \"dueno.tienda\",\n  \"ownerPassword\": \"{{ownerPassword}}\",\n  \"dataTransferConsentVersion\": \"{{dataTransferConsentVersion}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

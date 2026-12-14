@@ -3,7 +3,6 @@ using ArggonStores.Application.Orders;
 using ArggonStores.Shared.Store;
 using ErrorOr;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
 using Moq;
 
 namespace ArggonStores.Tests.Controllers;
@@ -11,22 +10,8 @@ namespace ArggonStores.Tests.Controllers;
 public class WithdrawalControllerTests
 {
     private readonly Mock<IWithdrawalService> _service = new();
-    private readonly WithdrawalOptions _options = new();
 
-    private WithdrawalController CreateController() => new(
-        _service.Object,
-        Options.Create(_options));
-
-    [Fact]
-    public async Task Create_when_the_channel_is_disabled_returns_not_found_without_calling_the_service()
-    {
-        _options.WithdrawalRequestsEnabled = false;
-
-        var result = await CreateController().Create(new WithdrawalRequestCreateRequest(), CancellationToken.None);
-
-        Assert.IsType<NotFoundResult>(result);
-        _service.Verify(s => s.CreateAsync(It.IsAny<WithdrawalRequestCreateRequest>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
+    private WithdrawalController CreateController() => new(_service.Object);
 
     [Fact]
     public async Task Create_when_the_channel_is_enabled_returns_the_created_request()
@@ -68,27 +53,5 @@ public class WithdrawalControllerTests
         var result = await CreateController().Create(new WithdrawalRequestCreateRequest(), CancellationToken.None);
 
         Assert.IsType<NotFoundObjectResult>(result);
-    }
-
-    [Fact]
-    public async Task GetStatus_when_the_channel_is_disabled_returns_not_found()
-    {
-        _options.WithdrawalRequestsEnabled = false;
-
-        var result = await CreateController().GetStatus(Guid.NewGuid(), "ABCD2345", CancellationToken.None);
-
-        Assert.IsType<NotFoundResult>(result);
-    }
-
-    [Fact]
-    public async Task Merchant_actions_when_the_channel_is_disabled_return_not_found()
-    {
-        _options.WithdrawalRequestsEnabled = false;
-        var controller = CreateController();
-
-        Assert.IsType<NotFoundResult>(await controller.ListForStore(CancellationToken.None));
-        Assert.IsType<NotFoundResult>(await controller.Accept(Guid.NewGuid(), CancellationToken.None));
-        Assert.IsType<NotFoundResult>(await controller.Reject(Guid.NewGuid(), new WithdrawalRejectRequest(), CancellationToken.None));
-        Assert.IsType<NotFoundResult>(await controller.MarkRefunded(Guid.NewGuid(), new WithdrawalRefundedRequest(), CancellationToken.None));
     }
 }

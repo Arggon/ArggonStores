@@ -9,6 +9,12 @@ public static class ClaimsPrincipalExtensions
         return TryParseGuidClaim(user, "StoreId");
     }
 
+    public static Guid GetRequiredStoreId(this ClaimsPrincipal user)
+    {
+        return user.GetStoreId()
+            ?? throw new InvalidOperationException("The StoreId claim is missing or is not a valid GUID.");
+    }
+
     public static Guid? GetUserId(this ClaimsPrincipal user)
     {
         return TryParseGuidClaim(user, "UserId");

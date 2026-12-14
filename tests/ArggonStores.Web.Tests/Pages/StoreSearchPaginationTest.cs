@@ -17,7 +17,7 @@ public class StoreSearchPaginationTest : BunitContext
         _marketplaceService = new Mock<IMarketplaceClientService>();
         _marketplaceService
             .Setup(s => s.GetPublicStoresAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<List<StoreSummaryDto>>(new List<StoreSummaryDto>(), false, false, null, false));
+            .ReturnsAsync(new QueryResult<List<StoreSummaryDto>>(new List<StoreSummaryDto>(), false, false, null));
 
         Services.AddSingleton(_marketplaceService.Object);
         Services.AddSingleton<ILogger<StoreSearch>>(NullLogger<StoreSearch>.Instance);
@@ -46,7 +46,7 @@ public class StoreSearchPaginationTest : BunitContext
             Items = items.ToList().AsReadOnly(),
             PageSize = 20,
             TotalCount = totalPages * 20,
-        }, false, false, null, false);
+        }, false, false, null);
 
     private void SetupPagedSearch(int totalPages, params SearchResult[] items) =>
         _marketplaceService

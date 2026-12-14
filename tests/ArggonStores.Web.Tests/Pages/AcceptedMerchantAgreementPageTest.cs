@@ -35,7 +35,7 @@ public class AcceptedMerchantAgreementPageTest : BunitContext
         auth.SetupGet(a => a.StoreId).Returns(StoreId.ToString());
 
         var zones = new Mock<IDateTimeZoneService>();
-        zones.Setup(z => z.GetTargetZoneAsync(StoreId, It.IsAny<CancellationToken>()))
+        zones.Setup(z => z.GetTargetZoneAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(TimeZoneInfo.Utc);
         zones.Setup(z => z.Format(It.IsAny<DateTimeOffset>(), It.IsAny<string?>(), It.IsAny<TimeZoneInfo?>()))
             .Returns("01/11/2026");

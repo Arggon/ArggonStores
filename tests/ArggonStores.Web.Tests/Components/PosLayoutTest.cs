@@ -101,14 +101,14 @@ public class PosLayoutTest : BunitContext
 
         var dateTimeZone = new Mock<IDateTimeZoneService>();
         dateTimeZone
-            .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(TimeZoneInfo.Utc);
         Services.AddSingleton(dateTimeZone.Object);
 
         var checkout = new Mock<ICheckoutFacade>();
         checkout
             .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<CashShiftResponse>(null, false, true, "no shift", false));
+            .ReturnsAsync(new QueryResult<CashShiftResponse>(null, false, true, "no shift"));
         Services.AddSingleton(checkout.Object);
         Services.AddSingleton(new Mock<IShiftActionService>().Object);
 

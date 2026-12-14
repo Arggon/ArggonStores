@@ -12,13 +12,12 @@
     pinnedSdkUrl: PINNED_SDK_URL
   };
 
-  mp.setCallbacks = function(dotNetRef, onReadyMethod, onSubmitMethod, onErrorMethod, onBinChangeMethod) {
+  mp.setCallbacks = function(dotNetRef, onReadyMethod, onSubmitMethod, onErrorMethod) {
     mp.dotNetRef = dotNetRef;
     mp.callbacks = {
       onReady: onReadyMethod,
       onSubmit: onSubmitMethod,
-      onError: onErrorMethod,
-      onBinChange: onBinChangeMethod
+      onError: onErrorMethod
     };
   };
 
@@ -43,7 +42,7 @@
     });
   };
 
-  mp.init = async function (containerId, publicKey, amount, maxInstallments, payerEmail) {
+  mp.init = async function (containerId, publicKey, amount, maxInstallments) {
     try {
       await mp.loadSdk();
 
@@ -56,10 +55,6 @@
       var initialization = {
         amount: amount
       };
-
-      if (payerEmail) {
-        initialization.payer = { email: payerEmail };
-      }
 
       mp.brickController = await mpInstance.bricks().create('cardPayment', containerId, {
         initialization: initialization,
@@ -93,11 +88,6 @@
             if (mp.dotNetRef && mp.callbacks.onError) {
               mp.dotNetRef.invokeMethodAsync(mp.callbacks.onError, error.message || String(error));
             }
-          },
-          onBinChange: function(bin) {
-            if (mp.dotNetRef && mp.callbacks.onBinChange) {
-              mp.dotNetRef.invokeMethodAsync(mp.callbacks.onBinChange, bin || '');
-            }
           }
         }
       });
@@ -113,14 +103,6 @@
       mp._submitResolve(success);
       mp._submitResolve = null;
     }
-  };
-
-  mp.updateAmount = function(newAmount) {
-    if (mp.brickController && mp.brickController.update) {
-      mp.brickController.update({ amount: newAmount });
-      return { success: true };
-    }
-    return { success: false, error: 'Brick not ready' };
   };
 
   mp.unmount = function() {

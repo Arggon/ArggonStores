@@ -37,6 +37,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Legal\Published\*.md" />
+    <EmbeddedResource Include="Legal\published-manifest.json" />
   </ItemGroup>
 
   <ItemGroup>

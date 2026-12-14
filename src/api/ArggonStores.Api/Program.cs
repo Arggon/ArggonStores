@@ -215,11 +215,9 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSettings"));
-builder.Services.Configure<ArggonStores.Application.Billing.BillingOptions>(
-    builder.Configuration.GetSection(ArggonStores.Application.Billing.BillingOptions.SectionName));
-
-builder.Services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<ArggonStores.Application.Billing.BillingOptions>, ArggonStores.Api.Options.BillingOptionsValidator>();
-builder.Services.AddOptions<ArggonStores.Application.Billing.BillingOptions>().ValidateOnStart();
+builder.Services.AddValidatedOptions<ArggonStores.Application.Billing.BillingOptions, ArggonStores.Api.Options.BillingOptionsValidator>(
+    builder.Configuration,
+    ArggonStores.Application.Billing.BillingOptions.SectionName);
 builder.Services.AddOptions<ArggonStores.Infrastructure.Billing.PlatformMercadoPagoOptions>()
     .PostConfigure<Microsoft.Extensions.Options.IOptions<ArggonStores.Application.Billing.BillingOptions>>((mp, billing) =>
     {
@@ -446,99 +444,109 @@ builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("Customer", policy => policy.RequireClaim(CustomClaims.SubjectType, CustomClaims.CustomerSubjectType));
 
+    options.AddPolicy(StaffAuthDefaults.StoreScopePolicy, policy => policy
+        .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme)
+        .RequireAuthenticatedUser()
+        .RequireAssertion(ctx => ctx.User.FindFirst(CustomClaims.SubjectType)?.Value != CustomClaims.CustomerSubjectType)
+        .RequireAssertion(ctx => ctx.User.GetStoreId() is not null));
+
     options.DefaultPolicy = new AuthorizationPolicyBuilder(JwtBearerDefaults.AuthenticationScheme)
         .RequireAuthenticatedUser()
         .RequireAssertion(ctx => ctx.User.FindFirst(CustomClaims.SubjectType)?.Value != CustomClaims.CustomerSubjectType)
         .Build();
 });
 
-builder.Services.AddHostedService(sp => new RefreshTokenCleanupService(
-    sp.GetRequiredService<IServiceScopeFactory>(),
-    sp.GetRequiredService<ILogger<RefreshTokenCleanupService>>(),
-    timeProvider: sp.GetRequiredService<TimeProvider>()));
-
-var oauthRefreshSection = builder.Configuration.GetSection("OAuthTokenRefresh");
-builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService(
-    sp.GetRequiredService<IServiceScopeFactory>(),
-    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService>>(),
-    initialDelay: TimeSpan.FromSeconds(oauthRefreshSection.GetValue("InitialDelaySeconds", 60)),
-    period: TimeSpan.FromSeconds(oauthRefreshSection.GetValue("RefreshIntervalSeconds", 3600)),
-    refreshBeforeDays: oauthRefreshSection.GetValue("RefreshBeforeDays", 150)));
-
+var jobsEnabled = builder.Configuration.GetValue("Jobs:Enabled", true);
+builder.Services.AddHostedService<ArggonStores.Api.Services.MonotributoIssuerCuitWarningService>();
+builder.Services.AddSingleton<ArggonStores.Api.Services.IMercadoPagoReconcileSweepLock,
+    ArggonStores.Api.Services.PostgresMercadoPagoReconcileSweepLock>();
 var reservationSection = builder.Configuration.GetSection("Orders:Reservation");
 var paymentRetryPolicy = new PaymentRetryPolicy(
     TimeSpan.FromMinutes(reservationSection.GetValue("CardTtlMinutes", PaymentRetryPolicy.DefaultCardTtlMinutes)));
-if (reservationSection.GetValue("ExpiryEnabled", true))
+
+if (jobsEnabled)
 {
-    builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.OrderReservationExpiryService(
+    builder.Services.AddHostedService(sp => new RefreshTokenCleanupService(
         sp.GetRequiredService<IServiceScopeFactory>(),
-        sp.GetRequiredService<ILogger<ArggonStores.Api.Services.OrderReservationExpiryService>>(),
-        cardTtl: paymentRetryPolicy.Window,
-        cashTtl: TimeSpan.FromMinutes(reservationSection.GetValue("CashPickupTtlMinutes", 1440)),
-        period: TimeSpan.FromMinutes(reservationSection.GetValue("SweepIntervalMinutes", 5)),
+        sp.GetRequiredService<ILogger<RefreshTokenCleanupService>>(),
         timeProvider: sp.GetRequiredService<TimeProvider>()));
+
+    var oauthRefreshSection = builder.Configuration.GetSection("OAuthTokenRefresh");
+    builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService(
+        sp.GetRequiredService<IServiceScopeFactory>(),
+        sp.GetRequiredService<ILogger<ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService>>(),
+        initialDelay: TimeSpan.FromSeconds(oauthRefreshSection.GetValue("InitialDelaySeconds", 60)),
+        period: TimeSpan.FromSeconds(oauthRefreshSection.GetValue("RefreshIntervalSeconds", 3600)),
+        refreshBeforeDays: oauthRefreshSection.GetValue("RefreshBeforeDays", 150)));
+
+    if (reservationSection.GetValue("ExpiryEnabled", true))
+    {
+        builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.OrderReservationExpiryService(
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            sp.GetRequiredService<ILogger<ArggonStores.Api.Services.OrderReservationExpiryService>>(),
+            cardTtl: paymentRetryPolicy.Window,
+            cashTtl: TimeSpan.FromMinutes(reservationSection.GetValue("CashPickupTtlMinutes", 1440)),
+            period: TimeSpan.FromMinutes(reservationSection.GetValue("SweepIntervalMinutes", 5)),
+            timeProvider: sp.GetRequiredService<TimeProvider>()));
+    }
+    var webhookWorkerSection = builder.Configuration.GetSection("WebhookWorker");
+    builder.Services.AddHostedService(sp => new WebhookEventProcessingService(
+        sp.GetRequiredService<IServiceScopeFactory>(),
+        sp.GetRequiredService<ILogger<WebhookEventProcessingService>>(),
+        pollInterval: TimeSpan.FromSeconds(webhookWorkerSection.GetValue("PollIntervalSeconds", 3)),
+        leaseDuration: TimeSpan.FromMinutes(webhookWorkerSection.GetValue("LeaseDurationMinutes", 5)),
+        baseBackoff: TimeSpan.FromSeconds(webhookWorkerSection.GetValue("BaseBackoffSeconds", 30)),
+        maxBackoff: TimeSpan.FromMinutes(webhookWorkerSection.GetValue("MaxBackoffMinutes", 15)),
+        retentionCheckInterval: TimeSpan.FromHours(webhookWorkerSection.GetValue("RetentionCheckIntervalHours", 24)),
+        batchSize: webhookWorkerSection.GetValue("BatchSize", 10),
+        maxAttempts: webhookWorkerSection.GetValue("MaxAttempts", 10),
+        retentionDays: webhookWorkerSection.GetValue("RetentionDays", 30)));
+
+    var gapJobSection = builder.Configuration.GetSection("Billing:GapJob");
+    builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.BandEvaluationService(
+        sp.GetRequiredService<IServiceScopeFactory>(),
+        sp.GetRequiredService<ILogger<ArggonStores.Api.Services.BandEvaluationService>>(),
+        timeProvider: sp.GetRequiredService<TimeProvider>()));
+    builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.TrialLifecycleGapService(
+        sp.GetRequiredService<IServiceScopeFactory>(),
+        sp.GetRequiredService<ILogger<ArggonStores.Api.Services.TrialLifecycleGapService>>(),
+        initialDelay: TimeSpan.FromSeconds(gapJobSection.GetValue("InitialDelaySeconds", 120)),
+        period: TimeSpan.FromSeconds(gapJobSection.GetValue("PeriodSeconds", 3600)),
+        timeProvider: sp.GetRequiredService<TimeProvider>()));
+
+    var constanciaJobSection = builder.Configuration.GetSection("Billing:ConstanciaJob");
+    builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.ConstanciaOverdueService(
+        sp.GetRequiredService<IServiceScopeFactory>(),
+        sp.GetRequiredService<ILogger<ArggonStores.Api.Services.ConstanciaOverdueService>>(),
+        initialDelay: TimeSpan.FromSeconds(constanciaJobSection.GetValue("InitialDelaySeconds", 180)),
+        period: TimeSpan.FromSeconds(constanciaJobSection.GetValue("PeriodSeconds", 3600)),
+        timeProvider: sp.GetRequiredService<TimeProvider>()));
+    builder.Services.AddHostedService<ArggonStores.Api.Services.ArrepentimientoRefundService>();
+    var monotributoJobSection = builder.Configuration.GetSection("Billing:MonotributoTripwireJob");
+    builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MonotributoTripwireService(
+        sp.GetRequiredService<IServiceScopeFactory>(),
+        sp.GetRequiredService<ILogger<ArggonStores.Api.Services.MonotributoTripwireService>>(),
+        initialDelay: TimeSpan.FromSeconds(monotributoJobSection.GetValue("InitialDelaySeconds", 420)),
+        period: TimeSpan.FromSeconds(monotributoJobSection.GetValue("PeriodSeconds", 86400)),
+        timeProvider: sp.GetRequiredService<TimeProvider>()));
+    builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.EmailAcuseReconcileService(
+        sp.GetRequiredService<IServiceScopeFactory>(),
+        sp.GetRequiredService<ILogger<ArggonStores.Api.Services.EmailAcuseReconcileService>>()));
+    builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.OperationalPurgeService(
+        sp.GetRequiredService<IServiceScopeFactory>(),
+        sp.GetRequiredService<ILogger<ArggonStores.Api.Services.OperationalPurgeService>>(),
+        timeProvider: sp.GetRequiredService<TimeProvider>()));
+
+    var invoicingJobSection = builder.Configuration.GetSection("Billing:InvoicingJob");
+    builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.PlatformSubscriptionInvoiceService(
+        sp.GetRequiredService<IServiceScopeFactory>(),
+        sp.GetRequiredService<ILogger<ArggonStores.Api.Services.PlatformSubscriptionInvoiceService>>(),
+        initialDelay: TimeSpan.FromSeconds(invoicingJobSection.GetValue("InitialDelaySeconds", 120)),
+        period: TimeSpan.FromSeconds(invoicingJobSection.GetValue("PeriodSeconds", 60)),
+        timeProvider: sp.GetRequiredService<TimeProvider>()));
+
+    builder.Services.AddHostedService<ArggonStores.Api.Services.MercadoPagoOrderReconcileService>();
 }
-
-var webhookWorkerSection = builder.Configuration.GetSection("WebhookWorker");
-builder.Services.AddHostedService(sp => new WebhookEventProcessingService(
-    sp.GetRequiredService<IServiceScopeFactory>(),
-    sp.GetRequiredService<ILogger<WebhookEventProcessingService>>(),
-    pollInterval: TimeSpan.FromSeconds(webhookWorkerSection.GetValue("PollIntervalSeconds", 3)),
-    leaseDuration: TimeSpan.FromMinutes(webhookWorkerSection.GetValue("LeaseDurationMinutes", 5)),
-    baseBackoff: TimeSpan.FromSeconds(webhookWorkerSection.GetValue("BaseBackoffSeconds", 30)),
-    maxBackoff: TimeSpan.FromMinutes(webhookWorkerSection.GetValue("MaxBackoffMinutes", 15)),
-    retentionCheckInterval: TimeSpan.FromHours(webhookWorkerSection.GetValue("RetentionCheckIntervalHours", 24)),
-    batchSize: webhookWorkerSection.GetValue("BatchSize", 10),
-    maxAttempts: webhookWorkerSection.GetValue("MaxAttempts", 10),
-    retentionDays: webhookWorkerSection.GetValue("RetentionDays", 30)));
-
-var gapJobSection = builder.Configuration.GetSection("Billing:GapJob");
-builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.BandEvaluationService(
-    sp.GetRequiredService<IServiceScopeFactory>(),
-    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.BandEvaluationService>>(),
-    timeProvider: sp.GetRequiredService<TimeProvider>()));
-builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.TrialLifecycleGapService(
-    sp.GetRequiredService<IServiceScopeFactory>(),
-    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.TrialLifecycleGapService>>(),
-    initialDelay: TimeSpan.FromSeconds(gapJobSection.GetValue("InitialDelaySeconds", 120)),
-    period: TimeSpan.FromSeconds(gapJobSection.GetValue("PeriodSeconds", 3600)),
-    timeProvider: sp.GetRequiredService<TimeProvider>()));
-
-var constanciaJobSection = builder.Configuration.GetSection("Billing:ConstanciaJob");
-builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.ConstanciaOverdueService(
-    sp.GetRequiredService<IServiceScopeFactory>(),
-    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.ConstanciaOverdueService>>(),
-    initialDelay: TimeSpan.FromSeconds(constanciaJobSection.GetValue("InitialDelaySeconds", 180)),
-    period: TimeSpan.FromSeconds(constanciaJobSection.GetValue("PeriodSeconds", 3600)),
-    timeProvider: sp.GetRequiredService<TimeProvider>()));
-builder.Services.AddHostedService<ArggonStores.Api.Services.ArrepentimientoRefundService>();
-builder.Services.AddHostedService<ArggonStores.Api.Services.MonotributoIssuerCuitWarningService>();
-var monotributoJobSection = builder.Configuration.GetSection("Billing:MonotributoTripwireJob");
-builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MonotributoTripwireService(
-    sp.GetRequiredService<IServiceScopeFactory>(),
-    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.MonotributoTripwireService>>(),
-    initialDelay: TimeSpan.FromSeconds(monotributoJobSection.GetValue("InitialDelaySeconds", 420)),
-    period: TimeSpan.FromSeconds(monotributoJobSection.GetValue("PeriodSeconds", 86400)),
-    timeProvider: sp.GetRequiredService<TimeProvider>()));
-builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.EmailAcuseReconcileService(
-    sp.GetRequiredService<IServiceScopeFactory>(),
-    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.EmailAcuseReconcileService>>()));
-builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.OperationalPurgeService(
-    sp.GetRequiredService<IServiceScopeFactory>(),
-    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.OperationalPurgeService>>(),
-    timeProvider: sp.GetRequiredService<TimeProvider>()));
-
-var invoicingJobSection = builder.Configuration.GetSection("Billing:InvoicingJob");
-builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.PlatformSubscriptionInvoiceService(
-    sp.GetRequiredService<IServiceScopeFactory>(),
-    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.PlatformSubscriptionInvoiceService>>(),
-    initialDelay: TimeSpan.FromSeconds(invoicingJobSection.GetValue("InitialDelaySeconds", 120)),
-    period: TimeSpan.FromSeconds(invoicingJobSection.GetValue("PeriodSeconds", 60)),
-    timeProvider: sp.GetRequiredService<TimeProvider>()));
-
-builder.Services.AddSingleton<ArggonStores.Api.Services.IMercadoPagoReconcileSweepLock,
-    ArggonStores.Api.Services.PostgresMercadoPagoReconcileSweepLock>();
-builder.Services.AddHostedService<ArggonStores.Api.Services.MercadoPagoOrderReconcileService>();
 
 builder.Services.AddScoped<IStoreActivityChecker, StoreActivityChecker>();
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -574,7 +582,7 @@ builder.Services.Configure<ArggonStores.Application.Federation.CloudFederationOp
     builder.Configuration.GetSection(ArggonStores.Application.Federation.CloudFederationOptions.SectionName));
 builder.Services.AddScoped<ArggonStores.Application.Federation.IFederationDirectoryService, ArggonStores.Application.Federation.FederationDirectoryService>();
 builder.Services.AddScoped<ArggonStores.Application.Federation.ICloudFederationSyncCoordinator, ArggonStores.Application.Federation.CloudFederationSyncCoordinator>();
-if (!builder.Environment.IsEnvironment("Testing"))
+if (jobsEnabled && !builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddHostedService<ArggonStores.Api.Services.CloudFederationSyncService>();
 }
@@ -804,6 +812,7 @@ if (app.Environment.IsEnvironment("Testing"))
 }
 
 app.MapControllers();
+ArggonStores.Api.Startup.AnonymousRouteRateLimitCheck.EnsureAnonymousRoutesAreLimited(app);
 app.MapHub<OrdersHub>("/hubs/orders");
 app.MapFallbackToFile("index.html");
 

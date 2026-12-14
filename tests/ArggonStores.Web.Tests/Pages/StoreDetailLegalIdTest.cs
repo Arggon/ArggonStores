@@ -20,7 +20,7 @@ public class StoreDetailLegalIdTest : BunitContext
     private void SetupStore(PublicStoreDto store) =>
         _marketplaceService
             .Setup(s => s.GetPublicStoreAsync(store.Subdomain, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PublicStoreDto>(store, false, false, null, false));
+            .ReturnsAsync(new QueryResult<PublicStoreDto>(store, false, false, null));
 
     private static PublicStoreDto Store(string subdomain) => new()
     {

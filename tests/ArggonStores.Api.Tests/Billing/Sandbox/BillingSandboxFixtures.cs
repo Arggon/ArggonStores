@@ -49,7 +49,8 @@ public static class BillingSandboxFixtures
         ArgumentException.ThrowIfNullOrWhiteSpace(preapprovalId);
         var sub = Trial(trialStartedAtUtc, storeId);
         sub.EnterAwaitingPaymentMethodEndOfTrial(sub.TrialEndsAt);
-        sub.TransitionToActiveClearingAccessMode(sub.TrialEndsAt.AddDays(1));
+        var activatedAt = sub.TrialEndsAt.AddDays(1);
+        sub.ActivateFromAwaitingWithPeriod(activatedAt, activatedAt, activatedAt.AddMonths(1));
         SetProp(sub, nameof(StoreSubscription.MpPreapprovalId), preapprovalId);
         return sub;
     }

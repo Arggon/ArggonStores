@@ -5,7 +5,6 @@
 @implements IAsyncDisposable
 @inject ICashShiftService CashShiftService
 @inject NavigationManager Navigation
-@inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
 @inject IShiftActionService ShiftActionService
 @inject IKeyboardShortcutService KeyboardShortcutService
@@ -192,16 +191,7 @@
     }
 
     private async Task ResolveDisplayZoneAsync()
-    {
-        try
-        {
-            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
-            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
-        }
-        catch
-        {
-        }
-    }
+        => displayZone = await DateTimeZone.GetTargetZoneAsync();
 
     private string FormatShiftTime(DateTime value, string format)
         => DateTimeZone.Format(ToUtc(value), format, displayZone);

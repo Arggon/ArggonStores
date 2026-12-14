@@ -55,7 +55,7 @@ public class PendingOrdersSidebarTest : BunitContext
         Services.AddSingleton(_shortcuts.Object);
 
         _dateTimeZoneService
-            .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuenosAires);
         _dateTimeZoneService
             .Setup(s => s.Format(It.IsAny<DateTimeOffset>(), It.IsAny<string?>(), It.IsAny<TimeZoneInfo>()))
@@ -84,7 +84,7 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
 
         _dateTimeZoneService.Verify(
-            s => s.GetTargetZoneAsync(_storeId, It.IsAny<CancellationToken>()),
+            s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -118,7 +118,7 @@ public class PendingOrdersSidebarTest : BunitContext
     {
         var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
         _dateTimeZoneService
-            .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetTargetZoneAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(zone);
 
         var cut = Render<PendingOrdersSidebar>();
@@ -536,7 +536,7 @@ public class PendingOrdersSidebarTest : BunitContext
         var saleService = new Mock<ISaleService>();
         saleService
             .Setup(s => s.GetSaleByExternalIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<SaleResponse>(new SaleResponse(), false, false, null, false));
+            .ReturnsAsync(new QueryResult<SaleResponse>(new SaleResponse(), false, false, null));
         Services.AddSingleton(saleService.Object);
 
         var cut = Render<PendingOrdersSidebar>();
@@ -562,7 +562,7 @@ public class PendingOrdersSidebarTest : BunitContext
         var saleService = new Mock<ISaleService>();
         saleService
             .Setup(s => s.GetSaleByExternalIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<SaleResponse>(null, false, false, null, false));
+            .ReturnsAsync(new QueryResult<SaleResponse>(null, false, false, null));
         Services.AddSingleton(saleService.Object);
 
         var cut = Render<PendingOrdersSidebar>();

@@ -130,7 +130,7 @@ public class StockCacheKeyVersionTests
                 It.IsAny<Func<Task<PaginatedResponse<ProductDto>>>>(),
                 It.IsAny<QueryOptions?>(),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(QueryResult<PaginatedResponse<ProductDto>>.FromCache(PageWith("X"), isStale: false));
+            .ReturnsAsync(QueryResult<PaginatedResponse<ProductDto>>.FromCache(PageWith("X")));
 
         var service = new ProductService(new Mock<IApiClient>().Object, cache.Object, version.Object, auth.Object, new Mock<IBroadcastChannelService>().Object);
 
@@ -205,7 +205,7 @@ public class StockCacheKeyVersionTests
                 It.IsAny<Func<Task<DashboardStatsResponse>>>(),
                 It.IsAny<QueryOptions?>(),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(QueryResult<DashboardStatsResponse>.FromCache(new DashboardStatsResponse(), isStale: false));
+            .ReturnsAsync(QueryResult<DashboardStatsResponse>.FromCache(new DashboardStatsResponse()));
 
         var service = new DashboardService(new Mock<IApiClient>().Object, cache.Object, version.Object, auth.Object);
 
@@ -231,7 +231,7 @@ public class StockCacheKeyVersionTests
                 It.IsAny<Func<Task<List<InventoryDto>>>>(),
                 It.IsAny<QueryOptions?>(),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(QueryResult<List<InventoryDto>>.FromCache(new List<InventoryDto>(), isStale: false));
+            .ReturnsAsync(QueryResult<List<InventoryDto>>.FromCache(new List<InventoryDto>()));
 
         var storeCache = new StoreCacheService(cache.Object, version.Object, new Mock<IBroadcastChannelService>().Object);
         var service = new StoreInventoryClientService(new Mock<IApiClient>().Object, storeCache);

@@ -22,6 +22,13 @@ tr -d '\r' < "$stack/.env.example" \
 docker compose -p stacktest -f "$stack/docker-compose.yml" --env-file "$tmp/stack.env" \
   --profile blue --profile green --profile ops config --format json > "$tmp/config.json" 2> "$tmp/config.err" \
   || { echo "FAIL docker compose config rejects the production stack: $(head -n 3 "$tmp/config.err")"; exit 1; }
+grep -v '^API_JOBS_' "$tmp/stack.env" > "$tmp/jobs.env"
+for jobs in default green-off; do
+  [ "$jobs" = default ] || printf 'API_JOBS_GREEN=false\n' >> "$tmp/jobs.env"
+  docker compose -p stacktest -f "$stack/docker-compose.yml" --env-file "$tmp/jobs.env" \
+    --profile blue --profile green config --format json > "$tmp/config-$jobs.json" 2> "$tmp/jobs.err" \
+    || { echo "FAIL docker compose config rejects the production stack with the jobs $jobs: $(head -n 3 "$tmp/jobs.err")"; exit 1; }
+done
 JWT_SECRET=harness-only-value-with-more-than-32-characters docker compose -p basetest -f "$root/docker-compose.yml" \
   config --format json > "$tmp/base.json" 2> "$tmp/base.err" \
   || { echo "FAIL docker compose config rejects the self-hosting base: $(head -n 3 "$tmp/base.err")"; exit 1; }
@@ -46,7 +53,7 @@ if command -v envsubst >/dev/null 2>&1; then
   fi
 fi
 
-python3 -I - "$tmp/config.json" "$tmp/base.json" "$stack" "$tmp/Caddyfile" "$(cat "$tmp/caddy.status")" <<'PY'
+python3 -I - "$tmp/config.json" "$tmp/base.json" "$stack" "$tmp/Caddyfile" "$(cat "$tmp/caddy.status")" "$tmp/config-default.json" "$tmp/config-green-off.json" <<'PY'
 import json, re, sys
 
 config = json.load(open(sys.argv[1]))
@@ -125,6 +132,23 @@ for colour in ("blue", "green"):
     check(f"web-{colour} belongs to the {colour} profile only", web.get("profiles") == [colour])
     check(f"web-{colour} has a memory limit and never sees the application secrets",
           limit(web) > 0 and "Jwt__Secret" not in web["environment"])
+
+def api_jobs(path):
+    with open(path) as handle:
+        return {name: service["environment"].get("Jobs__Enabled")
+                for name, service in json.load(handle)["services"].items() if name.startswith("api-")}
+
+for jobs, path, expected in ((
+        "default", sys.argv[6], {"api-blue": "true", "api-green": "true"}),
+        ("green-off", sys.argv[7], {"api-blue": "true", "api-green": "false"})):
+    rendered = api_jobs(path)
+    check(f"with the jobs {jobs} each colour reads its own Jobs__Enabled", rendered == expected,
+          ", ".join(f"{name}={value}" for name, value in sorted(rendered.items())))
+green_off = json.load(open(sys.argv[7]))["services"]
+check("switching the jobs of one colour off changes no other setting of it",
+      {key: value for key, value in green_off["api-green"]["environment"].items() if key != "Jobs__Enabled"}
+      == {key: value for key, value in services["api-green"]["environment"].items() if key != "Jobs__Enabled"}
+      and green_off["api-blue"]["environment"] == services["api-blue"]["environment"])
 
 for name in ("api-blue", "api-green", "web-blue", "web-green", "migrate", "backup"):
     check(f"{name} is pinned by digest", "@sha256:" in services[name]["image"], services[name]["image"])

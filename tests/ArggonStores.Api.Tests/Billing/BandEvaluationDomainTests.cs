@@ -12,7 +12,8 @@ public class BandEvaluationDomainTests
         var now = new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc);
         var sub = StoreSubscription.CreateTrial(Guid.NewGuid(), now, SubscriptionPlan.SeedIds.B0);
         sub.EnterAwaitingPaymentMethodEndOfTrial(sub.TrialEndsAt);
-        sub.TransitionToActiveClearingAccessMode(sub.TrialEndsAt.AddDays(1));
+        var activatedAt = sub.TrialEndsAt.AddDays(1);
+        sub.ActivateFromAwaitingWithPeriod(activatedAt, activatedAt, activatedAt.AddMonths(1));
 
         var first = sub.NoticeHigherBand(
             SubscriptionPlan.SeedIds.B1, now, now.AddDays(15));
@@ -30,7 +31,8 @@ public class BandEvaluationDomainTests
         var now = new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc);
         var sub = StoreSubscription.CreateTrial(Guid.NewGuid(), now, SubscriptionPlan.SeedIds.B0);
         sub.EnterAwaitingPaymentMethodEndOfTrial(sub.TrialEndsAt);
-        sub.TransitionToActiveClearingAccessMode(sub.TrialEndsAt.AddDays(1));
+        var activatedAt = sub.TrialEndsAt.AddDays(1);
+        sub.ActivateFromAwaitingWithPeriod(activatedAt, activatedAt, activatedAt.AddMonths(1));
         sub.NoticeHigherBand(SubscriptionPlan.SeedIds.B1, now, now.AddDays(15));
 
         Assert.Throws<DomainValidationException>(() =>

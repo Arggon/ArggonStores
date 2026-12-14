@@ -56,11 +56,11 @@ public class InventoryPageTest : BunitContext
             .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<CategoryListDto>>(
                 new List<CategoryListDto> { new() { Id = _categoryId, Name = "Frutas" } },
-                isLoading: false, isError: false, error: null, isStale: false));
+                isLoading: false, isError: false, error: null));
 
         _inventoryService
             .Setup(s => s.GetStoreInventoryAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<List<InventoryDto>>(new List<InventoryDto>(), false, false, null, false));
+            .ReturnsAsync(new QueryResult<List<InventoryDto>>(new List<InventoryDto>(), false, false, null));
 
         Services.AddSingleton(_inventoryService.Object);
         Services.AddSingleton(_productClientService.Object);
@@ -87,7 +87,7 @@ public class InventoryPageTest : BunitContext
                     TotalCount = products.Length,
                     PageSize = 20,
                 },
-                isLoading: false, isError: false, error: null, isStale: false));
+                isLoading: false, isError: false, error: null));
     }
 
     private void SetupSearchableProducts(ProductDto[] initialPage, params ProductDto[] catalog)
@@ -109,7 +109,7 @@ public class InventoryPageTest : BunitContext
                         TotalCount = items.Count,
                         PageSize = pageSize,
                     },
-                    isLoading: false, isError: false, error: null, isStale: false);
+                    isLoading: false, isError: false, error: null);
             });
     }
 
@@ -124,7 +124,7 @@ public class InventoryPageTest : BunitContext
                     TotalCount = totalPages * 20,
                     PageSize = 20,
                 },
-                isLoading: false, isError: false, error: null, isStale: false));
+                isLoading: false, isError: false, error: null));
     }
 
     private void SetupPagedProductsForPage(int page, int totalPages, params ProductDto[] items)
@@ -138,7 +138,7 @@ public class InventoryPageTest : BunitContext
                     TotalCount = totalPages * 20,
                     PageSize = 20,
                 },
-                isLoading: false, isError: false, error: null, isStale: false));
+                isLoading: false, isError: false, error: null));
     }
 
     private void NavigateTo(string uri)
@@ -357,7 +357,7 @@ public class InventoryPageTest : BunitContext
             .Setup(s => s.GetCatalogAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductCatalogDto>>(
                 new PaginatedResponse<ProductCatalogDto> { Items = new List<ProductCatalogDto>() },
-                false, false, null, false));
+                false, false, null));
         _productService
             .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ProductDetailDto { Id = createdId, Name = "Nuevo Producto" });
@@ -438,7 +438,7 @@ public class InventoryPageTest : BunitContext
 
         _productService
             .Setup(s => s.GetProductAsync(target.Id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<ProductDto>(target, false, false, null, false));
+            .ReturnsAsync(new QueryResult<ProductDto>(target, false, false, null));
 
         NavigateTo($"/inventory/products?productId={target.Id}");
 
@@ -457,7 +457,7 @@ public class InventoryPageTest : BunitContext
 
         _productService
             .Setup(s => s.GetProductAsync(target.Id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<ProductDto>(target, false, false, null, false));
+            .ReturnsAsync(new QueryResult<ProductDto>(target, false, false, null));
 
         NavigateTo($"/inventory/products?productId={target.Id}");
 
@@ -833,7 +833,7 @@ public class InventoryPageTest : BunitContext
                         TotalCount = totalPages * 20,
                         PageSize = 20,
                     },
-                    isLoading: false, isError: false, error: null, isStale: false);
+                    isLoading: false, isError: false, error: null);
             });
     }
 

@@ -373,6 +373,8 @@ public sealed class OperationalPurgeRepository : IOperationalPurgeRepository
         DateTime nowUtc,
         CancellationToken cancellationToken = default)
     {
+        if (runId == Guid.Empty)
+            throw new DomainValidationException("RunId is required.");
         var utc = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
         var updated = await _db.OperationalPurgeAuthorizations
             .Where(a =>

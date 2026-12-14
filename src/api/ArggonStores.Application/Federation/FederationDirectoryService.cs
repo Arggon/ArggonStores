@@ -172,7 +172,8 @@ public sealed class FederationDirectoryService : IFederationDirectoryService
             new SyncFederatedCatalogResponse
             {
                 SyncedCount = items.Count,
-                ReceivedAtUtc = nowUtc
+                ReceivedAtUtc = nowUtc,
+                StoredSections = [FederatedCatalogSync.ProductsSection]
             });
     }
 
