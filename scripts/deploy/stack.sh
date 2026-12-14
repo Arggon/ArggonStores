@@ -332,6 +332,7 @@ stage() {
   printf '%s' "$(env_get BACKUP_IMAGE)" | grep -Eq "$digest_ref_re" || die "there is no backup image yet; stage with --backup <name@sha256:...>"
   env_set "API_IMAGE_$(upper "$idle")" "$api"
   env_set "WEB_IMAGE_$(upper "$idle")" "$web"
+  env_set "API_JOBS_$(upper "$idle")" false
   env_set ROLLBACK_TO ""
   c --profile "$live" --profile "$idle" --profile ops pull --quiet "api-$idle" "web-$idle" migrate backup
   boot
@@ -396,6 +397,9 @@ cutover() {
   require_healthy "web-$staged"
   previous=""
   case "$(status_of "api-$live")" in running*) previous="$live" ;; esac
+  env_set "API_JOBS_$(upper "$staged")" true
+  c --profile "$staged" up -d --wait --no-deps "api-$staged" > /dev/null \
+    || die "$staged did not come back with its jobs on; the edge was not moved and still points at $live"
   apply_edge "$staged" "$staged"
   env_set ROLLBACK_TO "$previous"
   if [ -n "$previous" ]; then

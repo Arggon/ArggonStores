@@ -33,8 +33,8 @@ The stack runs two colours, `blue` and `green`, each one an API and a Web contai
 
 | Operation | What changes |
 |---|---|
-| `stage` | Deploys a commit on the idle colour by digest, after a backup and the migrations the release expects. The staged host names point at it. The live colour does not move |
-| `cutover` | Routes every host name to the staged colour, stops the previous one and records it as the rollback target |
+| `stage` | Deploys a commit on the idle colour by digest, after a backup and the migrations the release expects. The staged host names point at it. The live colour does not move. The staged colour starts with its recurring workers off, so the release processes no webhooks and changes no data until the cutover |
+| `cutover` | Restarts the staged colour with its workers on, routes every host name to it, stops the previous one and records it as the rollback target |
 | `rollback` | Starts the colour that was live before the last cutover and routes to it. It never reverts a migration, and it refuses a colour that was only staged |
 | `discard` | Stops a staged colour that will not be cut over and points the staged host names at the live colour again. With nothing staged it changes nothing |
 | `pending` | Lists the migrations a commit would apply and prints the expectations its `stage` needs. It starts PostgreSQL when it is down and changes nothing else |

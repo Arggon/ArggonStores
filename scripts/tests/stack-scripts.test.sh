@@ -16,6 +16,20 @@ ko() { fail=$((fail + 1)); echo "FAIL $*"; }
 has() { grep -qF -- "$1" "$LOG" && ok "$2" || ko "$2 (missing: $1)"; }
 lacks() { grep -qF -- "$1" "$LOG" && ko "$2 (found: $1)" || ok "$2"; }
 reset_log() { : > "$LOG"; }
+
+in_order_at() {
+  local file="$1" label="$2" spec at last=0
+  shift 2
+  for spec in "$@"; do
+    at="$(grep -nF -- "${spec#*:}" "$file" | sed -n "${spec%%:*}p" | cut -d: -f1)"
+    if [ -z "$at" ]; then ko "$label (missing: ${spec#*:})"; return; fi
+    if [ "$at" -le "$last" ]; then ko "$label (out of order at: ${spec#*:})"; return; fi
+    last="$at"
+  done
+  ok "$label"
+}
+in_order() { in_order_at "$LOG" "$@"; }
+
 refuses() {
   local label="$1" pattern="$2" rc
   shift 2
@@ -33,6 +47,7 @@ mkdir -p "$T/bin"
 
 cat > "$T/bin/docker" <<'SH'
 #!/usr/bin/env bash
+case "$*" in compose\ *\ up\ *) set -- "$@" "jobs=$(grep -E '^API_JOBS_' "$T/stack/env/stack.env" 2>/dev/null | sort | paste -sd, -)";; esac
 printf '%s\n' "docker $*" >> "$LOG"
 args="$*"
 h() { printf "$1%.0s" $(seq 1 64); }
@@ -386,6 +401,7 @@ grep -qx "BACKUP_IMAGE=$(digest backup 4)" "$T/stack/env/stack.env" && ok "the b
 [ "$(upstreams)" = "API_UPSTREAM=api-blue:8080 STAGED_API_UPSTREAM=api-green:8080 STAGED_WEB_UPSTREAM=web-green:8080 WEB_UPSTREAM=web-blue:8080" ] && ok "the live colour did not change and the staged hosts point at the idle colour" || ko "the upstreams after stage: $(upstreams)"
 if grep -q "reverse_proxy api-blue:8080" "$T/stack/edge/Caddyfile" && grep -q "reverse_proxy api-green:8080" "$T/stack/edge/Caddyfile" && grep -q "reverse_proxy web-green:8080" "$T/stack/edge/Caddyfile"; then ok "the edge routes the live hosts to blue and the staged hosts to green"; else ko "the rendered edge routes"; fi
 grep -Eq "^$(date -u +%Y-%m-%d)T[0-9:]+Z stage green api=111111111111 web=222222222222$" "$T/stack/state/history.log" && ok "the stage is written to the history" || ko "the history line: $(tail -n 1 "$T/stack/state/history.log")"
+has "up -d --wait --no-deps api-green web-green jobs=API_JOBS_BLUE=true,API_JOBS_GREEN=false" "stage starts the idle colour without its jobs, and the live colour keeps its own"
 reset_log
 stack stage --api "$API" --web "$WEB" --expect-pending a,b --expect-last-applied none --target b > "$out" 2>&1
 if [ "$?" = 0 ]; then has "run --rm --no-deps migrate migrate --expect-pending a,b --expect-last-applied none --target b" "stage applies the migrations with the expectation"; else ko "stage with expectations failed: $(tail -n 2 "$out" | tr '\n' ' ')"; fi
@@ -519,6 +535,8 @@ stack cutover > "$out" 2>&1
 if [ "$?" = 0 ]; then ok "cutover succeeds"; else ko "cutover failed: $(tail -n 3 "$out" | tr '\n' ' ')"; fi
 [ "$(upstreams)" = "$green_upstreams" ] && ok "green is live and the staged hosts follow it" || ko "the upstreams after cutover: $(upstreams)"
 has "stop api-blue web-blue" "cutover stops the previous colour"
+in_order "cutover starts the staged colour with its jobs back on before the edge moves to it" \
+  "1:up -d --wait --no-deps api-green jobs=API_JOBS_BLUE=true,API_JOBS_GREEN=true" "1:caddy reload"
 lacks "rm -sf" "cutover keeps the previous colour for a rollback"
 grep -q "cutover blue -> green" "$T/stack/state/history.log" && ok "the cutover is written to the history" || ko "the cutover is not in the history"
 grep -q "^ROLLBACK_TO=blue$" "$T/stack/env/stack.env" && ok "the cutover records the colour to roll back to" || ko "ROLLBACK_TO after the cutover: $(grep ^ROLLBACK_TO "$T/stack/env/stack.env")"
@@ -716,18 +734,6 @@ rotation_use() {
   for phase in inspect verify create reprotect after; do cp "$T/rotate-base-$phase.json" "$T/rotate-$phase.json"; done
   rm -f "$T/rotate-verified"
 }
-in_order_at() {
-  local file="$1" label="$2" spec at last=0
-  shift 2
-  for spec in "$@"; do
-    at="$(grep -nF -- "${spec#*:}" "$file" | sed -n "${spec%%:*}p" | cut -d: -f1)"
-    if [ -z "$at" ]; then ko "$label (missing: ${spec#*:})"; return; fi
-    if [ "$at" -le "$last" ]; then ko "$label (out of order at: ${spec#*:})"; return; fi
-    last="$at"
-  done
-  ok "$label"
-}
-in_order() { in_order_at "$LOG" "$@"; }
 printed_report() { sed -n "s/^stack: $1: //p" "$out" | head -n 1; }
 rotations_done="$(grep -c 'rotate-keys done' "$T/stack/state/history.log")"
 asked() { printf '%s' "$(grep -c -- '--rotate-data-protection-keys' "$LOG")"; }
