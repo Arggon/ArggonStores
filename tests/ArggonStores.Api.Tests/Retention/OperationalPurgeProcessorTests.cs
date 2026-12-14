@@ -152,7 +152,7 @@ public class OperationalPurgeProcessorTests
         await _fixture.ResetDatabaseAsync();
         var now = DateTime.UtcNow;
         var storeId = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: false, legalHold: false, withInventory: true);
-        await SeedAuthorizationAsync(storeId, now);
+        await SeedAuthorizationAsync(storeId);
 
         var opts = Options.Create(new RetentionOptions
         {
@@ -192,11 +192,10 @@ public class OperationalPurgeProcessorTests
         await using (var ctx = _fixture.CreateContext(tenant))
         using (tenant.RunAs(storeId, "seed-stale-export"))
         {
-            var state = StoreOperationalPurgeState.CreatePending(
-                storeId, episode1, episode1.AddDays(90), now);
-            state.MarkExportCompleted(now.AddDays(-100), now.AddDays(-100));
-            ctx.StoreOperationalPurgeStates.Add(state);
-            await ctx.SaveChangesAsync();
+            var repo = new OperationalPurgeRepository(ctx);
+            await repo.EnsurePendingAsync(storeId, episode1, episode1.AddDays(90));
+            await repo.MarkExportCompletedAsync(
+                storeId, episode1, episode1.AddDays(90), Guid.NewGuid().ToString(), "seed-stale-export", Guid.NewGuid());
         }
 
         var opts = Options.Create(new RetentionOptions
@@ -292,7 +291,7 @@ public class OperationalPurgeProcessorTests
         var now = DateTime.UtcNow;
         var storeA = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false, withInventory: true, subdomainPrefix: "pa");
         var storeB = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false, withInventory: true, subdomainPrefix: "pb");
-        await SeedAuthorizationAsync(storeA, now);
+        await SeedAuthorizationAsync(storeA);
 
         var opts = Options.Create(new RetentionOptions
         {
@@ -331,7 +330,7 @@ public class OperationalPurgeProcessorTests
         await _fixture.ResetDatabaseAsync();
         var now = DateTime.UtcNow;
         var storeId = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false, withInventory: true);
-        await SeedAuthorizationAsync(storeId, now);
+        await SeedAuthorizationAsync(storeId);
 
         var opts = Options.Create(new RetentionOptions
         {
@@ -375,7 +374,7 @@ public class OperationalPurgeProcessorTests
         await _fixture.ResetDatabaseAsync();
         var now = DateTime.UtcNow;
         var storeId = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false);
-        await SeedAuthorizationAsync(storeId, now);
+        await SeedAuthorizationAsync(storeId);
 
         var orderWithOah = Guid.NewGuid();
         var orderWithout = Guid.NewGuid();
@@ -433,7 +432,7 @@ public class OperationalPurgeProcessorTests
         await _fixture.ResetDatabaseAsync();
         var now = DateTime.UtcNow;
         var storeId = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false, withInventory: false);
-        var authId = await SeedAuthorizationAsync(storeId, now);
+        var authId = await SeedAuthorizationAsync(storeId);
 
         await using (var seed = _fixture.CreateContext())
         {
@@ -459,8 +458,8 @@ public class OperationalPurgeProcessorTests
                 state.BeginPurging(now);
                 state.Checkpoint(OperationalPurgeStepAudit.Steps.DeleteBatchPrefix + "StoreProductPrices", "{}", now);
                 state.RecordAuthorizationConsumed(authId, now);
-                var auth = await ctx.OperationalPurgeAuthorizations.SingleAsync(a => a.Id == authId);
-                auth.Consume(Guid.NewGuid(), now);
+                Assert.True(await new OperationalPurgeRepository(ctx).TryConsumeAuthorizationAsync(
+                    authId, storeId, Guid.NewGuid(), now));
                 await ctx.SaveChangesAsync();
             }
         }
@@ -520,7 +519,7 @@ public class OperationalPurgeProcessorTests
         await _fixture.ResetDatabaseAsync();
         var now = DateTime.UtcNow;
         var storeId = await SeedSuspendedStoreAsync(now.AddDays(-91), now, exportCompleted: true, legalHold: false, withInventory: true);
-        var authId = await SeedAuthorizationAsync(storeId, now);
+        var authId = await SeedAuthorizationAsync(storeId);
 
         var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
         await using (var ctx = _fixture.CreateContext(tenant))
@@ -531,8 +530,8 @@ public class OperationalPurgeProcessorTests
                 state.BeginArchiving(now);
                 state.MarkArchived("ArchiveVerify", "{}", now);
                 state.RecordAuthorizationConsumed(authId, now);
-                var auth = await ctx.OperationalPurgeAuthorizations.SingleAsync(a => a.Id == authId);
-                auth.Consume(Guid.NewGuid(), now);
+                Assert.True(await new OperationalPurgeRepository(ctx).TryConsumeAuthorizationAsync(
+                    authId, storeId, Guid.NewGuid(), now));
                 await ctx.SaveChangesAsync();
             }
         }
@@ -568,17 +567,24 @@ public class OperationalPurgeProcessorTests
         }
     }
 
-    private async Task<Guid> SeedAuthorizationAsync(Guid storeId, DateTime now)
+    private async Task<Guid> SeedAuthorizationAsync(Guid storeId)
     {
         var tenant = new TenantContext(NullLogger<TenantContext>.Instance);
         await using var ctx = _fixture.CreateContext(tenant);
         using (tenant.RunAs(storeId, "seed-auth"))
         {
-            var auth = OperationalPurgeAuthorization.CreateForTestsOrOutOfBand(
-                storeId, Guid.NewGuid(), now, "test-1003b");
-            ctx.OperationalPurgeAuthorizations.Add(auth);
-            await ctx.SaveChangesAsync();
-            return auth.Id;
+            await using var tx = await ctx.Database.BeginTransactionAsync();
+            var minted = await new OperationalPurgeRepository(ctx).MintAuthorizationAsync(
+                storeId,
+                "test-1003b",
+                Guid.NewGuid().ToString(),
+                "seed-auth",
+                null,
+                null,
+                null,
+                Guid.NewGuid());
+            await tx.CommitAsync();
+            return minted.AuthorizationId;
         }
     }
 
@@ -638,11 +644,10 @@ public class OperationalPurgeProcessorTests
             await using var ctx = _fixture.CreateContext(tenant);
             using (tenant.RunAs(storeId, "seed-export"))
             {
-                var state = StoreOperationalPurgeState.CreatePending(
-                    storeId, suspendedAt, suspendedAt.AddDays(90), now);
-                state.MarkExportCompleted(now, now);
-                ctx.StoreOperationalPurgeStates.Add(state);
-                await ctx.SaveChangesAsync();
+                var repo = new OperationalPurgeRepository(ctx);
+                await repo.EnsurePendingAsync(storeId, suspendedAt, suspendedAt.AddDays(90));
+                await repo.MarkExportCompletedAsync(
+                    storeId, suspendedAt, suspendedAt.AddDays(90), Guid.NewGuid().ToString(), "seed-export", Guid.NewGuid());
             }
         }
 

@@ -20,9 +20,6 @@ public sealed class OperationalPurgeAuthorization : ITenantScoped
     public DateTime? ConsumedAt { get; private set; }
     public Guid? RunId { get; private set; }
 
-    public bool IsAvailable(DateTime nowUtc) =>
-        ConsumedAt is null && ExpiresAt > DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
-
     public static OperationalPurgeAuthorization Create(
         Guid storeId,
         Guid approvedBy,
@@ -45,24 +42,5 @@ public sealed class OperationalPurgeAuthorization : ITenantScoped
             ExpiresAt = expires,
             Reason = reason.Trim(),
         };
-    }
-
-    public static OperationalPurgeAuthorization CreateForTestsOrOutOfBand(
-        Guid storeId,
-        Guid approvedBy,
-        DateTime approvedAtUtc,
-        string reason) =>
-        Create(storeId, approvedBy, approvedAtUtc, reason);
-
-    public void Consume(Guid runId, DateTime nowUtc)
-    {
-        if (ConsumedAt is not null)
-            throw new DomainValidationException("Authorization already consumed.");
-        if (ExpiresAt <= DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc))
-            throw new DomainValidationException("Authorization expired.");
-        if (runId == Guid.Empty)
-            throw new DomainValidationException("RunId is required.");
-        ConsumedAt = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc);
-        RunId = runId;
     }
 }

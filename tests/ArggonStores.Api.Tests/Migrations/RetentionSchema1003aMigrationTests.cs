@@ -1,6 +1,7 @@
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Tenancy;
+using ArggonStores.Infrastructure.Retention;
 using ArggonStores.Infrastructure.Tenancy;
 using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
@@ -118,10 +119,7 @@ public class RetentionSchema1003aMigrationTests
         await using var storeCtx = _fixture.CreateContext(tenant);
         using (tenant.RunAs(storeId, "test-1003a-purge-state"))
         {
-            var state = StoreOperationalPurgeState.CreatePending(
-                storeId, now.AddDays(-90), now, now);
-            storeCtx.StoreOperationalPurgeStates.Add(state);
-            await storeCtx.SaveChangesAsync();
+            await new OperationalPurgeRepository(storeCtx).EnsurePendingAsync(storeId, now.AddDays(-90), now);
 
             var loaded = await storeCtx.StoreOperationalPurgeStates.SingleAsync(s => s.StoreId == storeId);
             Assert.Equal(OperationalPurgeStatus.Pending, loaded.Status);
