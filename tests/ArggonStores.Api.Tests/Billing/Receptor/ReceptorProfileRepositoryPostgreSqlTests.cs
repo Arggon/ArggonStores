@@ -68,6 +68,17 @@ public class ReceptorProfileRepositoryPostgreSqlTests
     }
 
     [Fact]
+    public async Task TryPromote_IssuedHook_NeverRevived()
+    {
+        var hookId = await SeedIssuedAsync("pay-cas-issued", Now);
+        await using var db = _fixture.CreateContext();
+        var repo = new ReceptorProfileRepository(db);
+
+        Assert.False(await repo.TryPromoteAsync(StoreId, hookId, Now));
+        Assert.Equal(SubscriptionInvoiceHookStatus.Issued, await StatusOfAsync(hookId));
+    }
+
+    [Fact]
     public async Task TryPromote_ConcurrentCalls_ExactlyOneSucceeds()
     {
         var hookId = await SeedNeedsReceptorAsync("pay-cas-race", Now);
@@ -142,9 +153,10 @@ public class ReceptorProfileRepositoryPostgreSqlTests
         await using var db = _fixture.CreateContext();
         var subscriptionId = await db.StoreSubscriptions.Where(s => s.StoreId == StoreId).Select(s => s.Id).SingleAsync();
         var hook = SubscriptionInvoiceHook.CreatePending(StoreId, subscriptionId, paymentId, 19999m, createdAtUtc);
-        hook.MarkNeedsReceptor(lastErrorCode ?? "RECEIVER_CUIT_MISSING", createdAtUtc);
         db.SubscriptionInvoiceHooks.Add(hook);
         await db.SaveChangesAsync();
+        await SubscriptionInvoiceHookSeeder.ParkNeedsReceptorAsync(
+            _fixture.ConnectionString, StoreId, hook.Id, lastErrorCode ?? "RECEIVER_CUIT_MISSING", createdAtUtc);
         return hook.Id;
     }
 
@@ -156,6 +168,17 @@ public class ReceptorProfileRepositoryPostgreSqlTests
         {
             return await db.SubscriptionInvoiceHooks.AsNoTracking().SingleAsync(h => h.Id == hookId);
         }
+    }
+
+    private async Task<Guid> SeedIssuedAsync(string paymentId, DateTime createdAtUtc)
+    {
+        await using var db = _fixture.CreateContext();
+        var subscriptionId = await db.StoreSubscriptions.Where(s => s.StoreId == StoreId).Select(s => s.Id).SingleAsync();
+        var hook = SubscriptionInvoiceHook.CreatePending(StoreId, subscriptionId, paymentId, 19999m, createdAtUtc);
+        hook.MarkIssued(Guid.NewGuid(), createdAtUtc);
+        db.SubscriptionInvoiceHooks.Add(hook);
+        await db.SaveChangesAsync();
+        return hook.Id;
     }
 
     private async Task<Guid> SeedFailedAsync(string paymentId, DateTime createdAtUtc)

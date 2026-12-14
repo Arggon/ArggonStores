@@ -2,6 +2,7 @@ using ArggonStores.Application.Billing;
 using ArggonStores.Application.Billing.Invoicing;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Domain.Tenancy;
 using ArggonStores.Infrastructure.Billing.Invoicing;
 using ArggonStores.Infrastructure.Tenancy;
@@ -465,16 +466,30 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
 
 
     [Fact]
-    public async Task ClaimPendingAsync_DoesNotClaimNeedsReceptorHooks()
+    public async Task Pending_MarkNeedsReceptor_IsNotClaimable_AndFailedStaysTerminal()
     {
-        var pendingId = await SeedHookAsync("pay-outbox-pending", 30.00m);
-        var needsId = await SeedHookAsync("pay-outbox-needs-receptor", 40.00m);
+        var needsId = await SeedHookAsync("pay-outbox-needs-receptor-terminal", 40.00m);
+        await SubscriptionInvoiceHookSeeder.ParkNeedsReceptorAsync(
+            _fixture.ConnectionString, StoreId, needsId, "RECEIVER_CUIT_MISSING", Now);
+
         await using (var db = _fixture.CreateContext())
         {
-            var hook = await db.SubscriptionInvoiceHooks.SingleAsync(h => h.Id == needsId);
-            hook.MarkNeedsReceptor("RECEIVER_CUIT_MISSING", Now);
-            await db.SaveChangesAsync();
+            var parked = await db.SubscriptionInvoiceHooks.AsNoTracking().SingleAsync(h => h.Id == needsId);
+            Assert.Equal(SubscriptionInvoiceHookStatus.NeedsReceptor, parked.Status);
+            Assert.Equal("RECEIVER_CUIT_MISSING", parked.LastErrorCode);
+            Assert.Throws<DomainValidationException>(() => parked.MarkClaimed(Now, TimeSpan.FromMinutes(5)));
+            Assert.Throws<DomainValidationException>(() => parked.MarkIssued(Guid.NewGuid(), Now));
+            Assert.Throws<DomainValidationException>(() => parked.MarkFailed("ARCA_REJECTED", Now));
         }
+    }
+
+    [Fact]
+    public async Task ClaimPendingAsync_DoesNotClaimNeedsReceptorHooks()
+    {
+        var needsId = await SeedHookAsync("pay-outbox-needs-receptor", 40.00m);
+        await SubscriptionInvoiceHookSeeder.ParkNeedsReceptorAsync(
+            _fixture.ConnectionString, StoreId, needsId, "RECEIVER_CUIT_MISSING", Now);
+        var pendingId = await SeedHookAsync("pay-outbox-pending", 30.00m);
 
         await using var context = CreateTenantContext(out var tenant);
         var outbox = NewOutbox(context, new FakeTimeProvider(Now), tenant);
@@ -489,15 +504,8 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
     [Fact]
     public async Task ClaimPendingAsync_DoesNotClaimNotInvoiceableHooks()
     {
+        var closedId = await SeedClosedHookAsync("pay-outbox-closed");
         var pendingId = await SeedHookAsync("pay-outbox-pending-closed-pair", 30.00m);
-        var closedId = await SeedHookAsync("pay-outbox-closed", 40.00m);
-        await using (var db = _fixture.CreateContext())
-        {
-            var hook = await db.SubscriptionInvoiceHooks.SingleAsync(h => h.Id == closedId);
-            hook.MarkNeedsReceptor("OUTSIDE_CBTEFCH_WINDOW", Now);
-            hook.CloseAsNotInvoiceable(Now);
-            await db.SaveChangesAsync();
-        }
 
         await using var context = CreateTenantContext(out var tenant);
         var outbox = NewOutbox(context, new FakeTimeProvider(Now), tenant);
@@ -510,16 +518,37 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
     }
 
     [Fact]
+    public async Task CloseAsNotInvoiceable_KeepsParkCode_AndIsTerminal()
+    {
+        var closedId = await SeedClosedHookAsync("pay-outbox-closed-terminal");
+
+        await using (var db = _fixture.CreateContext())
+        {
+            var closed = await db.SubscriptionInvoiceHooks.AsNoTracking().SingleAsync(h => h.Id == closedId);
+            Assert.Equal(SubscriptionInvoiceHookStatus.NotInvoiceable, closed.Status);
+            Assert.Equal("OUTSIDE_CBTEFCH_WINDOW", closed.LastErrorCode);
+            Assert.Equal(Now, closed.UpdatedAt);
+            Assert.Null(closed.InvoiceDateOverride);
+            Assert.Throws<DomainValidationException>(() => closed.MarkClaimed(Now, TimeSpan.FromMinutes(5)));
+            Assert.Throws<DomainValidationException>(() => closed.MarkIssued(Guid.NewGuid(), Now));
+            Assert.Throws<DomainValidationException>(() => closed.MarkFailed("ARCA_REJECTED", Now));
+        }
+    }
+
+    [Fact]
     public async Task ClaimPendingAsync_CarriesAuditedInvoiceDateOverride()
     {
         var overrideDate = new DateOnly(2026, 11, 6);
         var hookId = await SeedHookAsync("pay-outbox-redated", 40.00m);
-        await using (var db = _fixture.CreateContext())
+        await SubscriptionInvoiceHookSeeder.ParkNeedsReceptorAsync(
+            _fixture.ConnectionString, StoreId, hookId, "OUTSIDE_CBTEFCH_WINDOW", Now);
+
+        await using (var ops = CreateTenantContext(out var opsTenant))
         {
-            var hook = await db.SubscriptionInvoiceHooks.SingleAsync(h => h.Id == hookId);
-            hook.MarkNeedsReceptor("OUTSIDE_CBTEFCH_WINDOW", Now);
-            hook.RequeueWithInvoiceDate(overrideDate, Now);
-            await db.SaveChangesAsync();
+            var repository = new PlatformInvoiceOpsRepository(ops, opsTenant);
+            using (opsTenant.RunAs(StoreId, "test-outbox-redates"))
+                Assert.True(await repository.TryRequeueWithInvoiceDateAsync(
+                    hookId, StoreId, "OUTSIDE_CBTEFCH_WINDOW", overrideDate, Now));
         }
 
         await using var context = CreateTenantContext(out var tenant);
@@ -530,6 +559,19 @@ public class PlatformSubscriptionInvoiceOutboxPostgreSqlTests
             Assert.Equal(hookId, claim.HookId);
             Assert.Equal(overrideDate, claim.InvoiceDateOverride);
         }
+    }
+
+    private async Task<Guid> SeedClosedHookAsync(string authorizedPaymentId)
+    {
+        var hookId = await SeedHookAsync(authorizedPaymentId, 40.00m);
+        await SubscriptionInvoiceHookSeeder.ParkNeedsReceptorAsync(
+            _fixture.ConnectionString, StoreId, hookId, "OUTSIDE_CBTEFCH_WINDOW", Now);
+
+        await using var ops = CreateTenantContext(out var tenant);
+        using (tenant.RunAs(StoreId, "test-outbox-closes"))
+            Assert.True(await new PlatformInvoiceOpsRepository(ops, tenant).TryCloseAsNotInvoiceableAsync(
+                hookId, StoreId, "OUTSIDE_CBTEFCH_WINDOW", Now));
+        return hookId;
     }
 
     private async Task SeedB0PlanAsync()
