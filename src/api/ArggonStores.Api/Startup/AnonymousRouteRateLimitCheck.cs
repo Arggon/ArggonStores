@@ -38,10 +38,15 @@ public static class AnonymousRouteRateLimitCheck
 
     private static bool IsAnonymousControllerRoute(RouteEndpoint endpoint) =>
         endpoint.RoutePattern.RawText is { } route
-        && route.StartsWith(ApiRoutePrefix, StringComparison.OrdinalIgnoreCase)
+        && route.TrimStart('/').StartsWith(ApiRoutePrefix, StringComparison.OrdinalIgnoreCase)
         && endpoint.Metadata.GetMetadata<ActionDescriptor>() is not null
-        && endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
+        && (endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null
+            || endpoint.Metadata.GetMetadata<IAuthorizeData>() is null);
 
-    private static string Describe(RouteEndpoint endpoint) =>
-        $"{string.Join(", ", endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods)} {endpoint.RoutePattern.RawText}";
+    private static string Describe(RouteEndpoint endpoint)
+    {
+        var methods = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods;
+        var verb = methods is { Count: > 0 } ? string.Join(", ", methods) : "ANY";
+        return $"{verb} {endpoint.RoutePattern.RawText}";
+    }
 }

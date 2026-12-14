@@ -85,6 +85,47 @@ public class AnonymousRouteRateLimitCheckTests
         AnonymousRouteRateLimitCheck.EnsureAnonymousRoutesAreLimited(endpoints);
     }
 
+    [Fact]
+    public void UnannotatedControllerRoute_UnderApi_WithoutLimiter_Throws()
+    {
+        Endpoint[] endpoints = [Route("GET", "api/public/open", Controller)];
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => AnonymousRouteRateLimitCheck.EnsureAnonymousRoutesAreLimited(endpoints));
+
+        Assert.Contains("GET api/public/open", error.Message);
+    }
+
+    [Fact]
+    public void AnonymousApiRoute_WithLeadingSlash_WithoutLimiter_Throws()
+    {
+        Endpoint[] endpoints = [Route("GET", "/api/public/leading", Controller, Anonymous)];
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => AnonymousRouteRateLimitCheck.EnsureAnonymousRoutesAreLimited(endpoints));
+
+        Assert.Contains("GET /api/public/leading", error.Message);
+    }
+
+    [Fact]
+    public void AnonymousApiRoute_WithoutHttpMethodMetadata_ThrowsInvalidOperationException()
+    {
+        Endpoint[] endpoints =
+        [
+            new RouteEndpoint(
+                _ => Task.CompletedTask,
+                RoutePatternFactory.Parse("api/public/any"),
+                order: 0,
+                new EndpointMetadataCollection(Controller, Anonymous),
+                displayName: null)
+        ];
+
+        var error = Assert.Throws<InvalidOperationException>(
+            () => AnonymousRouteRateLimitCheck.EnsureAnonymousRoutesAreLimited(endpoints));
+
+        Assert.Contains("ANY api/public/any", error.Message);
+    }
+
     private static Endpoint Route(string method, string pattern, params object[] metadata) =>
         new RouteEndpoint(
             _ => Task.CompletedTask,
