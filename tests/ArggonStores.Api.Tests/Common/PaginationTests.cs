@@ -84,4 +84,13 @@ public class PaginationTests
         Assert.Equal(0, Pagination.ToSkip(0, 24));
         Assert.Equal((Pagination.MaxPage - 1) * Pagination.MaxPageSize, Pagination.ToSkip(Pagination.MaxPage, Pagination.MaxPageSize));
     }
+
+    [Theory]
+    [InlineData(2, 0, Pagination.DefaultPageSize)]
+    [InlineData(2, -5, Pagination.DefaultPageSize)]
+    [InlineData(3, 0, Pagination.DefaultPageSize * 2)]
+    public void ToSkip_UsesDefaultPageSizeWhenNonPositive(int page, int pageSize, int expectedSkip)
+    {
+        Assert.Equal(expectedSkip, Pagination.ToSkip(page, pageSize));
+    }
 }

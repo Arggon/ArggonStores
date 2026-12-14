@@ -22,7 +22,7 @@ public static class Pagination
     public static int ToSkip(int page, int pageSize)
     {
         var normalizedPage = Math.Clamp(page, 1, MaxPage);
-        var normalizedPageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+        var normalizedPageSize = ClampSize(pageSize);
         var skip = (long)(normalizedPage - 1) * normalizedPageSize;
         return (int)Math.Min(skip, int.MaxValue);
     }
