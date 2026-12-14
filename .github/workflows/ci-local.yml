@@ -33,7 +33,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: src/blazor/ArggonStores.Web/package-lock.json
 
@@ -132,9 +132,9 @@ jobs:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
         run: |
           set -euo pipefail
-          curl -sSL https://aspire.dev/install.sh | bash -s -- --version 17.0.0 --skip-path -i "$HOME/.aspire/bin"
-          "$HOME/.aspire/bin/aspire" --version | grep -q '^17\.0\.0'
-          pw=tests/ArggonStores.E2E.Tests/bin/Debug/net10.0
+          curl -sSL https://aspire.dev/install.sh | bash -s -- --version 17.0.1 --skip-path -i "$HOME/.aspire/bin"
+          "$HOME/.aspire/bin/aspire" --version | grep -q '^17\.0\.1'
+          pw=tests/ArggonStores.E2E.Tests/bin/Debug/net11.0
           pwsh "$pw/playwright.ps1" install --with-deps chromium
           docker pull postgres:18.3
           find tests -type d -name TestResults -prune -exec rm -rf {} +

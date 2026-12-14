@@ -97,7 +97,6 @@ public class MercadoPagoReconcileSweepLockPostgresTests
             "src", "api", "ArggonStores.Api", "Services", "MercadoPagoReconcileSweepLock.cs"));
         var text = await File.ReadAllTextAsync(path);
         Assert.Contains("Pooling = false", text, StringComparison.Ordinal);
-        Assert.Contains("Multiplexing = false", text, StringComparison.Ordinal);
         Assert.Contains("pg_try_advisory_lock", text, StringComparison.Ordinal);
         Assert.Contains("748_1089L", text, StringComparison.Ordinal);
     }

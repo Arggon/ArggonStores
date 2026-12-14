@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 COPY Directory.Build.props Directory.Packages.props global.json nuget.config ./
@@ -19,7 +19,7 @@ COPY docs/legal/ docs/legal/
 
 RUN dotnet publish scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj -c Release -o /app/publish --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled-extra AS final
 WORKDIR /app
 
 COPY --from=build /app/publish ./

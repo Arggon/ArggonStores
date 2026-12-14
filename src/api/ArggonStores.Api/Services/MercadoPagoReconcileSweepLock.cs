@@ -26,7 +26,6 @@ public sealed class PostgresMercadoPagoReconcileSweepLock(IServiceScopeFactory s
         var csb = new NpgsqlConnectionStringBuilder(baseConnectionString)
         {
             Pooling = false,
-            Multiplexing = false,
         };
         var connection = new NpgsqlConnection(csb.ConnectionString);
         await connection.OpenAsync(cancellationToken);

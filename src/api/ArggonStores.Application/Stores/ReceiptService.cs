@@ -76,7 +76,7 @@ public class ReceiptService : IReceiptService
             {
                 page.Size(PageSizes.A6);
                 page.Margin(5, Unit.Millimetre);
-                page.DefaultTextStyle(x => x.FontSize(8).FontFamily("Arial"));
+                page.DefaultTextStyle(x => x.FontSize(8).FontFamily("Lato"));
 
                 page.Content().Column(col =>
                 {

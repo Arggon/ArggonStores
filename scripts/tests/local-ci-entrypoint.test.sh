@@ -146,7 +146,7 @@ calls="$tmp/calls.log"
 export LOCAL_CI_TEST_CALLS="$calls"
 : > "$calls"
 mkdir -p "$stubs" "$real/scripts/ci" "$real/src/blazor/ArggonStores.Web/wwwroot/css" \
-  "$real/tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package"
+  "$real/tests/ArggonStores.E2E.Tests/bin/Debug/net11.0/.playwright/package"
 git -C "$real" init -q
 git -C "$real" config user.email maker@invalid
 git -C "$real" config user.name maker
@@ -177,7 +177,7 @@ done
 chmod +x "$stubs/"*
 printf '#!/usr/bin/env bash\n[ "$1" = --verify-libs ] && exit 0\necho ready=false\n' > "$real/scripts/ci/playwright-chromium-ready.sh"
 printf '#!/usr/bin/env bash\ntouch "$LOCAL_CI_TEST_CALLS.battery"\n' > "$real/scripts/ci/run-merge-harnesses.sh"
-: > "$real/tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package/cli.js"
+: > "$real/tests/ArggonStores.E2E.Tests/bin/Debug/net11.0/.playwright/package/cli.js"
 chmod +x "$real/scripts/ci/"*.sh
 git -C "$real" add -A
 git -C "$real" commit -qm tooling
@@ -213,7 +213,7 @@ check "real path with E2E exits zero" 0 "$?"
 real_e2e_manifest="$tmp/out-real-e2e/$head_real/manifest.json"
 check "real path records E2E as passed" pass "$(summary "$real_e2e_manifest" 2>/dev/null | sed -n 's/^e2e=//p')"
 check "E2E installs chromium through the Playwright driver" 1 \
-  "$(grep -cxF 'node tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/.playwright/package/cli.js install chromium' "$calls")"
+  "$(grep -cxF 'node tests/ArggonStores.E2E.Tests/bin/Debug/net11.0/.playwright/package/cli.js install chromium' "$calls")"
 check "E2E pulls the database image" 1 "$(grep -cxF 'docker pull postgres:18.3' "$calls")"
 
 check "battery registers entrypoint test" 1 "$(grep -Fc 'scripts/tests/local-ci-entrypoint.test.sh' "$battery")"

@@ -19,6 +19,8 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.OpenApi"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Bcl.Cryptography"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: "/src/blazor/ArggonStores.Web"
@@ -89,3 +91,7 @@ updates:
     labels:
       - dependencies
       - ci
+    groups:
+      codeql:
+        patterns:
+          - "github/codeql-action*"

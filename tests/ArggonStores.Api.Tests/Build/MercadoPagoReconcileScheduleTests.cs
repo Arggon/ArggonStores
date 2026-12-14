@@ -70,6 +70,5 @@ public class MercadoPagoReconcileScheduleTests
         Assert.Contains("748_1089L", lockFile, StringComparison.Ordinal);
         Assert.Contains("pg_advisory_unlock", lockFile, StringComparison.Ordinal);
         Assert.Contains("Pooling = false", lockFile, StringComparison.Ordinal);
-        Assert.Contains("Multiplexing = false", lockFile, StringComparison.Ordinal);
     }
 }

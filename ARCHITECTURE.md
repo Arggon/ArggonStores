@@ -25,7 +25,7 @@ Hard constraints: money and stock must never drift (atomic stock deduction, opti
 
 ```text
 ArggonStores/
-  ArggonStores.slnx                    # ROOT SOURCE OF TRUTH (12 .NET 10 projects)
+  ArggonStores.slnx                    # ROOT SOURCE OF TRUTH (12 .NET 11 projects)
   aspire/
     ArggonStores.AppHost/              # Aspire orchestrator (local development)
     ArggonStores.ServiceDefaults/      # OpenTelemetry, health checks, service discovery

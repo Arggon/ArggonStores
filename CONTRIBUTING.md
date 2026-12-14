@@ -1,6 +1,6 @@
 # Contributing to ArggonStores
 
-Thank you for contributing to **ArggonStores**, an open-source (AGPL-3.0 + Commercial dual-licensed) grocery POS, e-commerce storefront, and neighborhood marketplace monorepo built on .NET 10 (Clean Architecture + Aspire) and Blazor WebAssembly.
+Thank you for contributing to **ArggonStores**, an open-source (AGPL-3.0 + Commercial dual-licensed) grocery POS, e-commerce storefront, and neighborhood marketplace monorepo built on .NET 11 (Clean Architecture + Aspire) and Blazor WebAssembly.
 
 ## Contributor License Agreement (CLA)
 
@@ -22,7 +22,7 @@ The repository is a single .NET solution, `ArggonStores.slnx`, at the root — i
 
 ### Prerequisites
 
-- .NET SDK 10.0+ (pinned in `global.json`).
+- .NET SDK 11.0+ (pinned in `global.json`).
 - Docker (required for `aspire start`, `docker compose`, and `ArggonStores.Api.Tests` via Testcontainers).
 - Aspire CLI 17.0.0 (for full-stack Aspire dev) or Docker Compose (for self-hosted mode; see [`SELF_HOSTING.md`](SELF_HOSTING.md)).
 - Node.js 22+ (if modifying Tailwind CSS).

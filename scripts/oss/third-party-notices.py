@@ -224,7 +224,7 @@ FRONTEND_ASSETS = [
 ]
 
 BASE_IMAGES = {
-    "mcr.microsoft.com/dotnet/sdk:10.0": {
+    "mcr.microsoft.com/dotnet/sdk:11.0": {
         "component": ".NET SDK",
         "license": "MIT",
         "source": "https://github.com/dotnet/sdk/blob/main/LICENSE.TXT",
@@ -236,7 +236,7 @@ BASE_IMAGES = {
         "source": "https://github.com/nodejs/node/blob/main/LICENSE",
         "ships": False,
     },
-    "mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra": {
+    "mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled-extra": {
         "component": ".NET runtime and ASP.NET Core",
         "license": "MIT",
         "source": (
