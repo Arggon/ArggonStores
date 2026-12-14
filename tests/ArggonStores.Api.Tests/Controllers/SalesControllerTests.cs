@@ -6,6 +6,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ArggonStores.Shared;
 using ArggonStores.Shared.Sales;
+using ArggonStores.Application.Common;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
@@ -205,6 +206,30 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
 
         var cashierName = foundSale.GetProperty("cashierName").GetString();
         Assert.Equal("Cashier One", cashierName);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task GetSales_WithPageSizeAboveMax_ClampsToMaxPageSize()
+    {
+        await using var context = _fixture.CreateContext();
+        var cashier = await context.Users.FirstAsync(u => u.Role == UserRole.Cashier);
+        var now = DateTime.UtcNow;
+        context.Sales.AddRange(Enumerable.Range(1, Pagination.MaxPageSize + 5)
+            .Select(i => new Sale(Guid.NewGuid(), Guid.NewGuid(), StoreId, $"CLAMP-{i:000}", cashier.Id, null, 1m, 0m, 1m, 5m, 4m, SaleStatus.Completed, now.AddMinutes(i), null, null) { Items = [] }));
+        await context.SaveChangesAsync();
+
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var getResponse = await _client.GetAsync("/api/sales?page=1&pageSize=1000000");
+        Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
+
+        var result = await getResponse.Content.ReadFromJsonAsync<PaginatedResponse<SaleResponse>>(JsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(Pagination.MaxPageSize, result.PageSize);
+        Assert.Equal(Pagination.MaxPageSize, result.Items.Count);
 
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
     }

@@ -37,6 +37,18 @@ public class PaginationTests
     }
 
     [Theory]
+    [InlineData(0, 20)]
+    [InlineData(-7, 20)]
+    [InlineData(1, 1)]
+    [InlineData(50, 50)]
+    [InlineData(100, 100)]
+    [InlineData(1000000, 100)]
+    public void ClampSize_AppliesDefaultAndMaxBound(int pageSize, int expectedPageSize)
+    {
+        Assert.Equal(expectedPageSize, Pagination.ClampSize(pageSize));
+    }
+
+    [Theory]
     [InlineData(2147483647)]
     [InlineData(999999)]
     [InlineData(10_001)]
@@ -71,5 +83,14 @@ public class PaginationTests
         Assert.Equal(0, Pagination.ToSkip(1, 24));
         Assert.Equal(0, Pagination.ToSkip(0, 24));
         Assert.Equal((Pagination.MaxPage - 1) * Pagination.MaxPageSize, Pagination.ToSkip(Pagination.MaxPage, Pagination.MaxPageSize));
+    }
+
+    [Theory]
+    [InlineData(2, 0, Pagination.DefaultPageSize)]
+    [InlineData(2, -5, Pagination.DefaultPageSize)]
+    [InlineData(3, 0, Pagination.DefaultPageSize * 2)]
+    public void ToSkip_UsesDefaultPageSizeWhenNonPositive(int page, int pageSize, int expectedSkip)
+    {
+        Assert.Equal(expectedSkip, Pagination.ToSkip(page, pageSize));
     }
 }
