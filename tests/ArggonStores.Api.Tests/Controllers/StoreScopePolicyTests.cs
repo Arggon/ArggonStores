@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
 using ArggonStores.Api.Auth;
 using ArggonStores.Api.Controllers;
 using ArggonStores.Domain.Enums;
@@ -17,12 +18,21 @@ namespace ArggonStores.Tests.Controllers;
 
 public class StoreScopePolicyTests : IClassFixture<PostgreSqlDatabaseFixture<StoreScopePolicyTests>>, IAsyncLifetime
 {
-    private const string Route = "/api/storefront/withdrawal-requests";
+    private const string WithdrawalsRoute = "/api/storefront/withdrawal-requests";
+    private const string CategoriesRoute = "/api/categories";
     private const string NoClaim = "none";
     private const string UnparseableClaim = "not-a-guid";
+    private const string OwnRoot = "C0B00005-0000-4000-8000-000000000005";
+    private const string ForeignRoot = "C0B00007-0000-4000-8000-000000000007";
+    private const string MissingCategory = "C0B00009-0000-4000-8000-000000000009";
     private static readonly Guid StoreId = Guid.Parse("C0B00001-0000-4000-8000-000000000001");
     private static readonly Guid ManagerId = Guid.Parse("C0B00002-0000-4000-8000-000000000002");
     private static readonly Guid RequestId = Guid.Parse("C0B00003-0000-4000-8000-000000000003");
+    private static readonly Guid OtherStoreId = Guid.Parse("C0B00004-0000-4000-8000-000000000004");
+    private static readonly Guid OwnRootCategoryId = Guid.Parse(OwnRoot);
+    private static readonly Guid OwnChildCategoryId = Guid.Parse("C0B00006-0000-4000-8000-000000000006");
+    private static readonly Guid ForeignRootCategoryId = Guid.Parse(ForeignRoot);
+    private static readonly Guid ForeignChildCategoryId = Guid.Parse("C0B00008-0000-4000-8000-000000000008");
 
     private readonly PostgreSqlDatabaseFixture<StoreScopePolicyTests> _fixture;
 
@@ -36,7 +46,12 @@ public class StoreScopePolicyTests : IClassFixture<PostgreSqlDatabaseFixture<Sto
         await _fixture.ResetDatabaseAsync();
         await new TestDataBuilder()
             .WithStore(StoreId, "Store Scope Store", "1 Scope Ave", "store-scope")
+            .WithStore(OtherStoreId, "Other Scope Store", "2 Scope Ave", "other-scope")
             .WithUser(ManagerId, "scope-manager", "Test123!", "Scope Manager", UserRole.Manager, StoreId)
+            .WithCategory(OwnRootCategoryId, "Own root", ownerStoreId: StoreId)
+            .WithCategory(OwnChildCategoryId, "Own child", OwnRootCategoryId, StoreId)
+            .WithCategory(ForeignRootCategoryId, "Foreign root", ownerStoreId: OtherStoreId)
+            .WithCategory(ForeignChildCategoryId, "Foreign child", ForeignRootCategoryId, OtherStoreId)
             .SaveAsync(_fixture.ConnectionString);
     }
 
@@ -45,30 +60,32 @@ public class StoreScopePolicyTests : IClassFixture<PostgreSqlDatabaseFixture<Sto
     [Fact]
     public void Every_action_that_is_not_anonymous_selects_the_store_scope_policy()
     {
-        var endpoints = Factory(channelOn: true)
+        var anonymousByController = new Dictionary<Type, string[]>
+        {
+            [typeof(WithdrawalController)] = [nameof(WithdrawalController.Create), nameof(WithdrawalController.GetStatus)],
+            [typeof(CategoriesController)] = []
+        };
+        var actions = Factory(channelOn: true)
             .Services
             .GetRequiredService<EndpointDataSource>()
             .Endpoints
-            .Where(endpoint => endpoint.Metadata.GetMetadata<ControllerActionDescriptor>() is { } action
-                && action.ControllerTypeInfo.AsType() == typeof(WithdrawalController))
+            .Select(endpoint => (Endpoint: endpoint, Action: endpoint.Metadata.GetMetadata<ControllerActionDescriptor>()))
+            .Where(item => item.Action is not null)
+            .Select(item => (item.Endpoint, Action: item.Action!))
             .ToList();
 
-        var anonymous = endpoints.Where(IsAnonymous).Select(Name).Order().ToList();
-        var guarded = endpoints.Where(endpoint => !IsAnonymous(endpoint)).ToList();
+        foreach (var (controller, anonymousActions) in anonymousByController)
+        {
+            var ofController = actions.Where(item => item.Action.ControllerTypeInfo.AsType() == controller).ToList();
 
-        Assert.Equal(new[] { nameof(WithdrawalController.Create), nameof(WithdrawalController.GetStatus) }, anonymous);
-        Assert.Equal(
-            new[]
-            {
-                nameof(WithdrawalController.Accept),
-                nameof(WithdrawalController.ListForStore),
-                nameof(WithdrawalController.MarkRefunded),
-                nameof(WithdrawalController.Reject)
-            },
-            guarded.Select(Name).Order());
-        Assert.All(guarded, endpoint => Assert.Contains(
-            endpoint.Metadata.GetOrderedMetadata<AuthorizeAttribute>(),
-            attribute => attribute.Policy == StaffAuthDefaults.StoreScopePolicy));
+            Assert.NotEmpty(ofController);
+            Assert.Equal(
+                anonymousActions.Order(),
+                ofController.Where(item => IsAnonymous(item.Endpoint)).Select(item => item.Action.ActionName).Order());
+            Assert.All(ofController.Where(item => !IsAnonymous(item.Endpoint)), item => Assert.Contains(
+                item.Endpoint.Metadata.GetOrderedMetadata<AuthorizeAttribute>(),
+                attribute => attribute.Policy == StaffAuthDefaults.StoreScopePolicy));
+        }
     }
 
     [Theory]
@@ -89,7 +106,7 @@ public class StoreScopePolicyTests : IClassFixture<PostgreSqlDatabaseFixture<Sto
     {
         using var client = Client(channelOn, NoClaim);
 
-        using var response = await client.SendAsync(Request(action, body));
+        using var response = await client.SendAsync(WithdrawalRequest(action, body));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -103,7 +120,7 @@ public class StoreScopePolicyTests : IClassFixture<PostgreSqlDatabaseFixture<Sto
     {
         using var client = Client(channelOn: true, UnparseableClaim);
 
-        using var response = await client.SendAsync(Request(action, "valid"));
+        using var response = await client.SendAsync(WithdrawalRequest(action, "valid"));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -113,7 +130,7 @@ public class StoreScopePolicyTests : IClassFixture<PostgreSqlDatabaseFixture<Sto
     {
         using var client = Client(channelOn: true, StoreId.ToString());
 
-        using var response = await client.GetAsync($"{Route}/merchant");
+        using var response = await client.GetAsync($"{WithdrawalsRoute}/merchant");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -123,10 +140,79 @@ public class StoreScopePolicyTests : IClassFixture<PostgreSqlDatabaseFixture<Sto
     {
         using var client = Factory(channelOn: true).CreateClient();
 
-        using var response = await client.GetAsync($"{Route}/merchant");
+        using var response = await client.GetAsync($"{WithdrawalsRoute}/merchant");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
+
+    [Theory]
+    [InlineData("getCategories", NoClaim)]
+    [InlineData("getCategoryById", ForeignRoot)]
+    [InlineData("getCategoryById", MissingCategory)]
+    public async Task Staff_token_with_no_store_claim_is_refused_by_the_category_reads(string action, string id)
+    {
+        using var client = Client(channelOn: true, NoClaim);
+
+        using var response = await client.SendAsync(CategoryRequest(action, id, "absent"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("postCategory", NoClaim)]
+    [InlineData("putCategory", OwnRoot)]
+    public async Task Malformed_body_on_a_category_write_is_refused_before_model_binding(string action, string id)
+    {
+        using var client = Client(channelOn: true, NoClaim);
+
+        using var response = await client.SendAsync(CategoryRequest(action, id, "invalidJson"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("postCategory", NoClaim)]
+    [InlineData("putCategory", OwnRoot)]
+    [InlineData("deleteCategory", OwnRoot)]
+    public async Task Staff_token_with_no_store_claim_is_still_refused_by_the_category_writes(string action, string id)
+    {
+        using var client = Client(channelOn: true, NoClaim);
+
+        using var response = await client.SendAsync(CategoryRequest(action, id, "valid"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Staff_token_with_a_store_claim_still_reads_the_rows_of_both_stores()
+    {
+        using var client = Client(channelOn: true, StoreId.ToString());
+
+        using var response = await client.GetAsync(CategoriesRoute);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(
+            new[] { OwnChildCategoryId, OwnRootCategoryId, ForeignChildCategoryId, ForeignRootCategoryId }.Order(),
+            CategoryIds(await response.Content.ReadAsStringAsync()).Order());
+    }
+
+    [Fact]
+    public async Task Staff_token_with_a_store_claim_still_creates_updates_and_deletes_its_categories()
+    {
+        using var client = Client(channelOn: true, StoreId.ToString());
+        using var created = await client.PostAsync(CategoriesRoute, Json("{\"name\":\"Scoped category\"}"));
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetGuid();
+        using var updated = await client.PutAsync($"{CategoriesRoute}/{id}", Json("{\"name\":\"Renamed\"}"));
+        using var deleted = await client.DeleteAsync($"{CategoriesRoute}/{id}");
+
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+    }
+
+    private static IEnumerable<Guid> CategoryIds(string json) =>
+        JsonDocument.Parse(json).RootElement.EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ToList();
 
     private IntegrationTestFactory Factory(bool channelOn) => _fixture.GetOrCreateFactory(
         channelOn ? "channel-on" : "channel-off",
@@ -146,19 +232,16 @@ public class StoreScopePolicyTests : IClassFixture<PostgreSqlDatabaseFixture<Sto
 
     private static bool IsAnonymous(Endpoint endpoint) => endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
 
-    private static string Name(Endpoint endpoint) =>
-        endpoint.Metadata.GetMetadata<ControllerActionDescriptor>()!.ActionName;
-
-    private static HttpRequestMessage Request(string action, string body)
+    private static HttpRequestMessage WithdrawalRequest(string action, string body)
     {
         var request = new HttpRequestMessage(
             action == "listForStore" ? HttpMethod.Get : HttpMethod.Post,
             action switch
             {
-                "listForStore" => $"{Route}/merchant",
-                "accept" => $"{Route}/merchant/{RequestId}/accept",
-                "reject" => $"{Route}/merchant/{RequestId}/reject",
-                "markRefunded" => $"{Route}/merchant/{RequestId}/refunded",
+                "listForStore" => $"{WithdrawalsRoute}/merchant",
+                "accept" => $"{WithdrawalsRoute}/merchant/{RequestId}/accept",
+                "reject" => $"{WithdrawalsRoute}/merchant/{RequestId}/reject",
+                "markRefunded" => $"{WithdrawalsRoute}/merchant/{RequestId}/refunded",
                 _ => throw new ArgumentOutOfRangeException(nameof(action), action, "Unknown action.")
             });
 
@@ -167,6 +250,29 @@ public class StoreScopePolicyTests : IClassFixture<PostgreSqlDatabaseFixture<Sto
             "valid" => Json(action == "reject" ? "{\"reason\":\"Changed his mind\"}" : "{}"),
             "invalidJson" => Json("{not json"),
             _ => throw new ArgumentOutOfRangeException(nameof(body), body, "Unknown body.")
+        };
+
+        return request;
+    }
+
+    private static HttpRequestMessage CategoryRequest(string action, string id, string body)
+    {
+        var request = new HttpRequestMessage(
+            action switch
+            {
+                "getCategories" or "getCategoryById" => HttpMethod.Get,
+                "postCategory" => HttpMethod.Post,
+                "putCategory" => HttpMethod.Put,
+                "deleteCategory" => HttpMethod.Delete,
+                _ => throw new ArgumentOutOfRangeException(nameof(action), action, "Unknown action.")
+            },
+            action is "getCategories" or "postCategory" ? CategoriesRoute : $"{CategoriesRoute}/{id}");
+
+        request.Content = body switch
+        {
+            "valid" => Json(action == "postCategory" ? "{\"name\":\"Scoped category\"}" : "{\"name\":\"Renamed\"}"),
+            "invalidJson" => Json("{not json"),
+            _ => null
         };
 
         return request;
