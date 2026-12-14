@@ -27,7 +27,8 @@ public class BandEvaluationProcessorTests
         var sub = StoreSubscription.CreateTrial(StoreId, now.AddDays(-120), SubscriptionPlan.SeedIds.B0);
         sub.EnterAwaitingPaymentMethodEndOfTrial(sub.TrialEndsAt);
         sub.LinkMpPreapproval(preId, sub.TrialEndsAt.AddHours(1));
-        sub.TransitionToActiveClearingAccessMode(sub.TrialEndsAt.AddDays(1));
+        var activatedAt = sub.TrialEndsAt.AddDays(1);
+        sub.ActivateFromAwaitingWithPeriod(activatedAt, activatedAt, activatedAt.AddMonths(1));
         sub.RefreshCurrentPeriod(now, now.AddDays(-5), now.AddDays(25));
         return sub;
     }

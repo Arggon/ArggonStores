@@ -78,7 +78,8 @@ public class StoreSubscriptionDomainTests
         sub.EnterAwaitingPaymentMethodEndOfTrial(Now.AddMonths(3));
         Assert.NotNull(sub.AccessMode);
         Assert.Equal(SubscriptionStatus.AwaitingPaymentMethod, sub.Status);
-        sub.TransitionToActiveClearingAccessMode(Now.AddMonths(3).AddDays(1));
+        var activatedAt = Now.AddMonths(3).AddDays(1);
+        sub.ActivateFromAwaitingWithPeriod(activatedAt, activatedAt, activatedAt.AddMonths(1));
         Assert.Equal(SubscriptionStatus.Active, sub.Status);
         Assert.Null(sub.AccessMode);
     }
@@ -147,7 +148,8 @@ public class StoreSubscriptionDomainTests
         var sub = StoreSubscription.CreateTrial(StoreId, Now, SubscriptionPlan.SeedIds.B0);
         sub.EnterAwaitingPaymentMethodEndOfTrial(Now.AddMonths(3));
         Assert.Equal(SubscriptionGraceKind.EndOfTrial, sub.GraceKind);
-        sub.TransitionToActiveClearingAccessMode(Now.AddMonths(3).AddDays(1));
+        var activatedAt = Now.AddMonths(3).AddDays(1);
+        sub.ActivateFromAwaitingWithPeriod(activatedAt, activatedAt, activatedAt.AddMonths(1));
         Assert.Null(sub.GraceKind);
     }
 
