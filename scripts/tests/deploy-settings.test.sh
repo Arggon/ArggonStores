@@ -11,15 +11,28 @@ fi
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+stack="$root/compose/production"
+mkdir -p "$tmp/edge" "$tmp/secrets" "$tmp/env"
+: > "$tmp/edge/Caddyfile"
+: > "$tmp/secrets/backup-age-identity"
+: > "$tmp/env/app.env"
+tr -d '\r' < "$stack/.env.example" \
+  | sed "s#^STACK_DIR=.*#STACK_DIR=$tmp#; s#^APP_ENV_FILE=.*#APP_ENV_FILE=$tmp/env/app.env#" > "$tmp/stack.env"
+
 JWT_SECRET=harness-only-value-with-more-than-32-characters docker compose -p deploysettingstest -f "$root/docker-compose.yml" \
   config --format json > "$tmp/base.json" 2> "$tmp/base.err" \
   || { echo "FAIL docker compose config rejects the self-hosting compose file: $(head -n 3 "$tmp/base.err")"; exit 1; }
 
-python3 -I - "$tmp/base.json" "$root" <<'PY'
+docker compose -p deploysettingstest-prod -f "$stack/docker-compose.yml" --env-file "$tmp/stack.env" \
+  --profile blue --profile green config --format json > "$tmp/prod.json" 2> "$tmp/prod.err" \
+  || { echo "FAIL docker compose config rejects the production compose file: $(head -n 3 "$tmp/prod.err")"; exit 1; }
+
+python3 -I - "$tmp/base.json" "$tmp/prod.json" "$root" <<'PY'
 import json, os, re, sys
 
 base = json.load(open(sys.argv[1]))
-root = sys.argv[2]
+prod = json.load(open(sys.argv[2]))
+root = sys.argv[3]
 passed = failed = 0
 
 def check(name, condition, detail=""):
@@ -48,17 +61,30 @@ if "api" not in services:
     print("FAIL the compose file has an api service")
     sys.exit(1)
 
+prod_services = prod.get("services", {})
+for name in ("api-blue", "api-green"):
+    if name not in prod_services:
+        print(f"FAIL the production compose file has an {name} service")
+        sys.exit(1)
+
 compose_keys = {key for key in services["api"].get("environment", {}) if "__" in key}
+prod_keys = {
+    key
+    for svc in ("api-blue", "api-green")
+    for key in prod_services[svc].get("environment", {})
+    if "__" in key
+}
 app_env_keys = set()
 with open(os.path.join(root, "compose/production/app.env.example"), encoding="utf-8", newline="") as handle:
     for line in handle.read().replace("\r\n", "\n").splitlines():
         if line.strip() and "__" in line.partition("=")[0]:
             app_env_keys.add(line.partition("=")[0])
-keys = sorted(compose_keys | app_env_keys)
+keys = sorted(compose_keys | prod_keys | app_env_keys)
 
-check("the compose file keeps its api settings", len(compose_keys) >= 15, ", ".join(sorted(compose_keys)[:5]))
+check("the self-hosting compose file keeps its api settings", len(compose_keys) >= 15, ", ".join(sorted(compose_keys)[:5]))
+check("the production compose file keeps its api settings", len(prod_keys) >= 10, ", ".join(sorted(prod_keys)[:5]))
 check("app.env.example keeps its api settings", len(app_env_keys) >= 15, ", ".join(sorted(app_env_keys)[:5]))
-check("the deploy files keep their settings", len(keys) >= 30, f"found {len(keys)}")
+check("the deploy files keep their settings", len(keys) >= 35, f"found {len(keys)}")
 
 sources = {}
 for dirpath, dirnames, filenames in os.walk(os.path.join(root, "src", "api")):
