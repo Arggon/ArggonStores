@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Microsoft.Extensions.Caching.Memory;
+using ArggonStores.Shared.Features;
 using ArggonStores.Web;
 using ArggonStores.Web.Serialization;
 using ArggonStores.Web.Services;
@@ -36,84 +37,11 @@ var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl")
     ?? Environment.GetEnvironmentVariable("services__api__http__0")
     ?? builder.HostEnvironment.BaseAddress;
 
+FeaturesConfigResponse? features = null;
 try
 {
     var featuresBytes = await bootstrapHttpClient.GetByteArrayAsync($"{apiBaseUrl.TrimEnd('/')}/api/config/features");
-    using var features = JsonDocument.Parse(featuresBytes);
-    if (features.RootElement.TryGetProperty("taxesEnabled", out var taxesEnabledElement)
-        && taxesEnabledElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
-    {
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Features:Taxes:Enabled"] = taxesEnabledElement.GetBoolean() ? "true" : "false"
-        });
-    }
-
-    if (features.RootElement.TryGetProperty("withdrawalRequestsEnabled", out var withdrawalEnabledElement)
-        && withdrawalEnabledElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
-    {
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Features:WithdrawalRequests:Enabled"] = withdrawalEnabledElement.GetBoolean() ? "true" : "false"
-        });
-    }
-
-    if (features.RootElement.TryGetProperty("marketplaceEnabled", out var marketplaceEnabledElement)
-        && marketplaceEnabledElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
-    {
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Features:Marketplace:Enabled"] = marketplaceEnabledElement.GetBoolean() ? "true" : "false"
-        });
-    }
-
-    if (features.RootElement.TryGetProperty("storefrontEnabled", out var storefrontEnabledElement)
-        && storefrontEnabledElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
-    {
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Features:Storefront:Enabled"] = storefrontEnabledElement.GetBoolean() ? "true" : "false"
-        });
-    }
-
-    if (features.RootElement.TryGetProperty("deploymentMode", out var deploymentModeElement)
-        && deploymentModeElement.ValueKind == JsonValueKind.String
-        && !string.IsNullOrWhiteSpace(deploymentModeElement.GetString()))
-    {
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Deployment:Mode"] = deploymentModeElement.GetString()
-        });
-    }
-
-    if (features.RootElement.TryGetProperty("internationalTransferConsent", out var consentElement)
-        && consentElement.ValueKind == JsonValueKind.Object)
-    {
-        var consent = new Dictionary<string, string?>();
-        if (consentElement.TryGetProperty("enabled", out var consentEnabledElement)
-            && consentEnabledElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
-        {
-            consent["Features:InternationalTransferConsent:Enabled"] = consentEnabledElement.GetBoolean() ? "true" : "false";
-        }
-
-        foreach (var (property, key) in new[]
-                 {
-                     ("provider", "Provider"),
-                     ("country", "Country"),
-                     ("textVersion", "TextVersion"),
-                     ("text", "Text")
-                 })
-        {
-            if (consentElement.TryGetProperty(property, out var value)
-                && value.ValueKind == JsonValueKind.String
-                && !string.IsNullOrWhiteSpace(value.GetString()))
-            {
-                consent[$"Features:InternationalTransferConsent:{key}"] = value.GetString();
-            }
-        }
-
-        builder.Configuration.AddInMemoryCollection(consent);
-    }
+    features = FeaturesConfigReader.Parse(featuresBytes, builder.Configuration);
 }
 catch (HttpRequestException)
 {
@@ -138,7 +66,7 @@ builder.Services.AddSingleton<ProactiveTokenRefresher>();
 builder.Services.AddScoped<IApiClient, ApiClient>();
 builder.Services.AddScoped<IStoreAccessState, StoreAccessState>();
 builder.Services.AddMemoryCache();
-builder.Services.AddSingleton<IFeatureFlags, FeatureFlags>();
+builder.Services.AddSingleton<IFeatureFlags>(new FeatureFlags(features, builder.Configuration));
 builder.Services.AddSingleton<IInternationalTransferConsent, InternationalTransferConsent>();
 builder.Services.AddSingleton<IQueryCacheService, QueryCacheService>();
 builder.Services.AddScoped<IStockVersionService, StockVersionService>();

@@ -1,3 +1,5 @@
+using ArggonStores.Shared.Features;
+using ArggonStores.Shared.Privacy;
 using Microsoft.Extensions.Configuration;
 
 namespace ArggonStores.Web.Tests.Services;
@@ -5,116 +7,103 @@ namespace ArggonStores.Web.Tests.Services;
 public class FeatureFlagsTest
 {
     [Fact]
-    public void IsMarketplaceEnabled_KeyAbsent_DefaultsToTrue()
+    public void Record_WinsOverEveryConfigurationValue()
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>())
-            .Build();
+        var configuration = Configuration(new Dictionary<string, string?>
+        {
+            ["Features:Marketplace:Enabled"] = "false",
+            ["Features:Storefront:Enabled"] = "true",
+            ["Features:Taxes:Enabled"] = "false",
+            ["Features:WithdrawalRequests:Enabled"] = "true",
+            ["Deployment:Mode"] = "SelfHosted"
+        });
 
-        var flags = new FeatureFlags(configuration);
+        var flags = new FeatureFlags(
+            Record(marketplaceEnabled: true, storefrontEnabled: false, taxesEnabled: true, withdrawalRequestsEnabled: false),
+            configuration);
 
         Assert.True(flags.IsMarketplaceEnabled);
+        Assert.False(flags.IsStorefrontEnabled);
+        Assert.True(flags.AreTaxesEnabled);
+        Assert.False(flags.IsWithdrawalRequestsEnabled);
+        Assert.False(flags.IsSelfHosted);
     }
 
     [Fact]
-    public void IsMarketplaceEnabled_Disabled_ReturnsFalse()
+    public void NullRecord_NoConfiguration_GivesTheServerDefaults()
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Features:Marketplace:Enabled"] = "false"
-            })
-            .Build();
+        var flags = new FeatureFlags(null, Configuration(new Dictionary<string, string?>()));
 
-        var flags = new FeatureFlags(configuration);
+        Assert.True(flags.IsMarketplaceEnabled);
+        Assert.True(flags.IsStorefrontEnabled);
+        Assert.True(flags.AreTaxesEnabled);
+        Assert.True(flags.IsWithdrawalRequestsEnabled);
+        Assert.False(flags.IsSelfHosted);
+    }
+
+    [Fact]
+    public void NullRecord_SelfHostedConfiguration_TurnsOffOnlyTheMarketplace()
+    {
+        var flags = new FeatureFlags(null, Configuration(new Dictionary<string, string?> { ["Deployment:Mode"] = "SelfHosted" }));
 
         Assert.False(flags.IsMarketplaceEnabled);
+        Assert.True(flags.IsStorefrontEnabled);
+        Assert.True(flags.AreTaxesEnabled);
+        Assert.True(flags.IsWithdrawalRequestsEnabled);
+        Assert.True(flags.IsSelfHosted);
     }
 
     [Fact]
-    public void IsMarketplaceEnabled_Enabled_ReturnsTrue()
+    public void NullRecord_ProductionFile_KeepsTheMarketplaceOn()
     {
         var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Features:Marketplace:Enabled"] = "true"
-            })
+            .AddJsonFile(FindConfigFile("appsettings.Production.json"))
             .Build();
 
-        var flags = new FeatureFlags(configuration);
+        var flags = new FeatureFlags(null, configuration);
 
         Assert.True(flags.IsMarketplaceEnabled);
     }
 
     [Fact]
-    public void IsMarketplaceEnabled_ProductionConfig_ReturnsFalse()
+    public void NullRecord_WebContainerDefaults_KeepWithdrawalRequestsOn()
     {
-        var productionFile = FindConfigFile("appsettings.Production.json");
+        var configuration = Configuration(new Dictionary<string, string?>
+        {
+            ["Deployment:Mode"] = "SelfHosted",
+            ["Features:Marketplace:Enabled"] = "false",
+            ["Features:Storefront:Enabled"] = "true",
+            ["Features:Taxes:Enabled"] = "true",
+            ["Features:WithdrawalRequests:Enabled"] = "false"
+        });
 
-        var configuration = new ConfigurationBuilder()
-            .AddJsonFile(productionFile)
-            .Build();
+        var flags = new FeatureFlags(null, configuration);
 
-        var flags = new FeatureFlags(configuration);
-
-        Assert.False(flags.IsMarketplaceEnabled);
+        Assert.True(flags.IsWithdrawalRequestsEnabled);
     }
 
-    [Fact]
-    public void IsMarketplaceEnabled_DevelopmentConfig_DefaultsToTrue()
+    [Theory]
+    [InlineData("SelfHosted", true)]
+    [InlineData("selfhosted", true)]
+    [InlineData("Cloud", false)]
+    public void IsSelfHosted_IgnoresCaseOnTheRecordAndOnTheNullPath(string deploymentMode, bool expected)
     {
-        var developmentFile = FindConfigFile("appsettings.Development.json");
+        var configuration = Configuration(new Dictionary<string, string?> { ["Deployment:Mode"] = deploymentMode });
 
-        var configuration = new ConfigurationBuilder()
-            .AddJsonFile(developmentFile)
-            .Build();
-
-        var flags = new FeatureFlags(configuration);
-
-        Assert.True(flags.IsMarketplaceEnabled);
+        Assert.Equal(expected, new FeatureFlags(Record(deploymentMode: deploymentMode), configuration).IsSelfHosted);
+        Assert.Equal(expected, new FeatureFlags(null, configuration).IsSelfHosted);
     }
 
-    [Fact]
-    public void AreTaxesEnabled_KeyAbsent_DefaultsToTrue()
-    {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>())
-            .Build();
+    private static IConfiguration Configuration(Dictionary<string, string?> values) =>
+        new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
-        var flags = new FeatureFlags(configuration);
-
-        Assert.True(flags.AreTaxesEnabled);
-    }
-
-    [Fact]
-    public void AreTaxesEnabled_Disabled_ReturnsFalse()
-    {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Features:Taxes:Enabled"] = "false"
-            })
-            .Build();
-
-        var flags = new FeatureFlags(configuration);
-
-        Assert.False(flags.AreTaxesEnabled);
-    }
-
-    [Fact]
-    public void AreTaxesEnabled_Enabled_ReturnsTrue()
-    {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Features:Taxes:Enabled"] = "true"
-            })
-            .Build();
-
-        var flags = new FeatureFlags(configuration);
-
-        Assert.True(flags.AreTaxesEnabled);
-    }
+    private static FeaturesConfigResponse Record(
+        bool marketplaceEnabled = true,
+        bool storefrontEnabled = true,
+        bool taxesEnabled = true,
+        bool withdrawalRequestsEnabled = true,
+        string deploymentMode = "Cloud") =>
+        new(taxesEnabled, withdrawalRequestsEnabled, marketplaceEnabled, storefrontEnabled, deploymentMode, new InternationalTransferConsentConfig());
 
     private static string FindConfigFile(string fileName)
     {
