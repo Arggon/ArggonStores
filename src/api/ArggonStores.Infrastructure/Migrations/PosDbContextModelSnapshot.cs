@@ -12,7 +12,7 @@ namespace ArggonStores.Infrastructure.Migrations;
 [DbContext(typeof(PosDbContext))]
 partial class PosDbContextModelSnapshot : ModelSnapshot
 {
-    public override string LastMigrationId => "20261215170427_AddEcommerceOrderFulfilledAt";
+    public override string LastMigrationId => "20261215172829_AddFederatedStoreCuit";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -763,6 +763,10 @@ partial class PosDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(64)
                     .HasColumnType("character varying(64)");
+
+                b.Property<string>("Cuit")
+                    .HasMaxLength(11)
+                    .HasColumnType("character varying(11)");
 
                 b.Property<string>("Email")
                     .HasMaxLength(255)

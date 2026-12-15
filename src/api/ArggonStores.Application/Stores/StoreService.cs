@@ -66,6 +66,7 @@ public class StoreService : IStoreService
             FooterMessage = store.FooterMessage,
             Address = store.Address,
             Subdomain = store.Subdomain,
+            Cuit = string.IsNullOrWhiteSpace(store.Cuit) ? null : store.Cuit.Trim(),
             IsActive = store.IsActive
         };
     }
@@ -84,6 +85,7 @@ public class StoreService : IStoreService
                 FooterMessage = s.FooterMessage,
                 Address = s.Address,
                 Subdomain = s.Subdomain,
+                Cuit = string.IsNullOrWhiteSpace(s.Cuit) ? null : s.Cuit.Trim(),
                 IsActive = s.IsActive
             })
             .ToList();

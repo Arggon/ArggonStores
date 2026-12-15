@@ -1,7 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
 using ArggonStores.Application.Common;
+using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Tenancy;
@@ -93,7 +95,8 @@ public sealed class FederationDirectoryService : IFederationDirectoryService
             hours: request.Hours?.Trim(),
             logoUrl: request.LogoUrl?.Trim(),
             latitude: request.Latitude,
-            longitude: request.Longitude);
+            longitude: request.Longitude,
+            cuit: Domain.ValueObjects.Cuit.Normalize(request.Cuit));
 
         await _federatedStoreRepository.AddAsync(federatedStore, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -137,6 +140,17 @@ public sealed class FederationDirectoryService : IFederationDirectoryService
             validatedUrl = normalizedUrl;
         }
 
+        string? normalizedCuit = null;
+        if (!string.IsNullOrWhiteSpace(request.Cuit))
+        {
+            if (!Domain.ValueObjects.Cuit.IsValid(request.Cuit))
+                return new FederationSyncResult(
+                    FederationSyncOutcome.InvalidCuit,
+                    Error: "El CUIT debe tener 11 dígitos y un dígito verificador válido.");
+
+            normalizedCuit = Domain.ValueObjects.Cuit.Normalize(request.Cuit);
+        }
+
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         store.UpdateProfileAndHeartbeat(
             request.StoreName,
@@ -144,7 +158,8 @@ public sealed class FederationDirectoryService : IFederationDirectoryService
             validatedUrl,
             request.Latitude,
             request.Longitude,
-            nowUtc);
+            nowUtc,
+            normalizedCuit);
 
         var items = (request.Items ?? [])
             .Where(i => i.ExternalProductId != Guid.Empty && !string.IsNullOrWhiteSpace(i.Name))
@@ -240,11 +255,33 @@ public sealed class FederationDirectoryService : IFederationDirectoryService
                 LogoUrl = s.LogoUrl,
                 Address = s.Address,
                 Subdomain = s.Subdomain,
+                Cuit = string.IsNullOrWhiteSpace(s.Cuit) ? null : s.Cuit.Trim(),
                 IsActive = true,
                 IsFederated = true,
                 ExternalStorefrontUrl = s.PublicStorefrontUrl
             })
             .ToList();
+    }
+
+    public async Task<PublicStoreDto?> GetActiveFederatedStoreBySubdomainAsync(
+        string subdomain,
+        PosSettings posSettings,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(posSettings);
+        if (string.IsNullOrWhiteSpace(subdomain))
+            return null;
+
+        var normalized = subdomain.Trim().ToLowerInvariant();
+        var minHeartbeatUtc = GetMinActiveHeartbeatUtc();
+        var store = await _federatedStoreRepository.GetActiveStoreBySubdomainAsync(
+            normalized,
+            minHeartbeatUtc,
+            cancellationToken);
+
+        return store is null
+            ? null
+            : PublicStoreMapper.ToPublicStoreDto(store, posSettings);
     }
 
     public async Task<List<SearchResult>> SearchFederatedProductsAsync(

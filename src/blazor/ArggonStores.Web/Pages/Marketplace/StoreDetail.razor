@@ -137,7 +137,15 @@
                     </div>
                     <h2 class="font-headline text-2xl font-bold text-on-surface mb-2">Ver catálogo</h2>
                     <p class="text-on-surface-variant text-sm mb-8 max-w-xs">Explorá los productos disponibles en esta tienda.</p>
-                    <a href="/marketplace/stores/@store.Subdomain"
+                    @{
+                        var isExternalFederated = store.IsFederated && !string.IsNullOrWhiteSpace(store.ExternalStorefrontUrl);
+                        var catalogHref = isExternalFederated
+                            ? store.ExternalStorefrontUrl!
+                            : $"/marketplace/stores/{store.Subdomain}";
+                    }
+                    <a href="@catalogHref"
+                       target="@(isExternalFederated ? "_blank" : null)"
+                       rel="@(isExternalFederated ? "noopener" : null)"
                        class="inline-flex items-center gap-2.5 px-8 py-4 rounded-full bg-gradient-to-br from-primary to-primary-container text-on-dark font-bold text-base transition-all duration-300 hover:-translate-y-1 hover:scale-[1.03] hover:shadow-xl group">
                         Explorar productos
                         <span class="material-symbols-outlined text-xl group-hover:translate-x-0.5 transition-transform">arrow_forward</span>

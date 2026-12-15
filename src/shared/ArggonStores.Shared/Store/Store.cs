@@ -33,6 +33,7 @@ public record StoreSummaryDto
     public string? FooterMessage { get; init; }
     public string? Address { get; init; }
     public string Subdomain { get; init; } = string.Empty;
+    public string? Cuit { get; init; }
     public bool IsActive { get; init; }
     public bool IsFederated { get; init; }
     public string? ExternalStorefrontUrl { get; init; }
@@ -59,6 +60,8 @@ public record PublicStoreDto
 
     public bool DeliveryEnabled { get; init; } = true;
     public bool MercadoPagoEnabled { get; init; } = true;
+    public bool IsFederated { get; init; }
+    public string? ExternalStorefrontUrl { get; init; }
 }
 
 public record CreateStoreDto
