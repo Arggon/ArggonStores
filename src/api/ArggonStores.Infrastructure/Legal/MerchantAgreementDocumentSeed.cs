@@ -31,6 +31,9 @@ internal static class MerchantAgreementDocumentSeed
     public static void InsertDpa20261211(MigrationBuilder migrationBuilder) =>
         InsertPublished(PublishedManifest.ReadEmbedded("2026-12-11", MerchantAgreementDocumentType.Dpa), new(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc), migrationBuilder);
 
+    public static void InsertDpa20261215(MigrationBuilder migrationBuilder) =>
+        InsertPublished(PublishedManifest.ReadEmbedded("2026-12-15", MerchantAgreementDocumentType.Dpa), new(2026, 12, 15, 12, 0, 0, DateTimeKind.Utc), migrationBuilder);
+
     public static void InsertTermsDraft4(MigrationBuilder migrationBuilder) =>
         InsertPublished(PublishedManifest.ReadEmbedded("2026-11-14-draft-4", MerchantAgreementDocumentType.Terms), new(2026, 11, 14, 12, 0, 0, DateTimeKind.Utc), migrationBuilder);
 

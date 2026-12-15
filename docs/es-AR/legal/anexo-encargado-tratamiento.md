@@ -1,6 +1,6 @@
 # Anexo A — Encargado de tratamiento (Ley 25.326 art. 25)
 
-> Versión `2026-12-11`. Vigente desde el 11/12/2026 (America/Buenos_Aires).
+> Versión `2026-12-15`. Vigente desde el 15/12/2026 (America/Buenos_Aires).
 >
 > Anexo del Acuerdo con el Comercio. Normas: Ley 25.326 art. 25; Decreto 1558/2001 art. 25; Res. AAIP 47/2018 (medidas de seguridad recomendadas).
 
@@ -79,10 +79,9 @@ El Comercio autoriza los siguientes subencargados actuales:
 | **Mercado Pago** (MercadoLibre) | Procesamiento de pagos de compradores hacia la cuenta del Comercio; vinculación por tienda; avisos de pago | Argentina / infraestructura de Mercado Pago. ArggonStores no almacena número de tarjeta ni código de seguridad. |
 | **Hostinger** (Hostinger International Ltd., Chipre) | Alojamiento del borde, la web, la API y la base de datos PostgreSQL 16, todos en contenedores. Sitios públicos: **https://arggonstores.com** (tienda / POS) y **https://api.arggonstores.com** (API pública). Un servidor Linux alquilado a Hostinger, en su centro de datos de **Campinas (Brasil)** | Brasil no figura en la lista argentina de países con nivel adecuado. Transferencia internacional (art. 12): la del §A.7. |
 | **Cloudflare** (Email Routing) | Recepción y reenvío del correo enviado a las direcciones públicas de contacto de ArggonStores | Estados Unidos / infraestructura de Cloudflare. No forma parte del encargo: sólo trata el correo que El Comercio o sus clientes decidan enviar a esas direcciones. |
+| **Resend** (Plus Five Five, Inc., Estados Unidos) | Envío de correo transaccional saliente desde `noreply@mail.arggonstores.com` (dominio `mail.arggonstores.com`) | Infraestructura de Resend en región **sa-east-1 (San Pablo, Brasil)**; proveedor radicado en Estados Unidos. Brasil y Estados Unidos no figuran en la lista argentina de países con nivel adecuado. Transferencia internacional (art. 12): la del §A.7. |
 
-Si en el futuro ArggonStores incorpora un proveedor de correo transaccional u otro subencargado materialmente nuevo, lo agregará a esta lista con el aviso previo de este apartado.
-
-Hoy no hay envío de correo transaccional habilitado y el proveedor no fue elegido. Cuando se habilite, el proveedor de correo se incorporará como subencargado con el aviso previo de este apartado.
+Si en el futuro ArggonStores incorpora otro subencargado materialmente nuevo, lo agregará a esta lista con el aviso previo de este apartado.
 
 ArggonStores avisará al Comercio **por aviso destacado en la aplicación** y, cuando el envío de correo esté habilitado, **por correo electrónico** a la dirección registrada, con una antelación de **al menos quince (15) días corridos**, antes de incorporar un subencargado materialmente nuevo, con derecho a oponerse por motivos fundados en protección de datos. Si El Comercio se opone de forma fundada y no hay alternativa razonable, podrá dejar de usar la Plataforma sin costo.
 
@@ -98,7 +97,7 @@ ArggonStores avisará al Comercio **por aviso destacado en la aplicación** y, c
 
    (b) respecto de los datos tratados por cuenta de El Comercio, la **autorización expresa de El Comercio** de este Anexo (§A.4.4), quien responde frente a los titulares por su propia base legítima.
 
-7.3. Contratos con los importadores: el acuerdo de tratamiento de datos de Hostinger aplicable al alojamiento incorpora las cláusulas contractuales tipo de la Unión Europea (Decisión 2021/914). Los términos de tratamiento de datos de Cloudflare se aplican al servicio de Email Routing.
+7.3. Contratos con los importadores: el acuerdo de tratamiento de datos de Hostinger aplicable al alojamiento incorpora las cláusulas contractuales tipo de la Unión Europea (Decisión 2021/914). Los términos de tratamiento de datos de Cloudflare se aplican al servicio de Email Routing, y los términos de tratamiento de datos de Resend (Plus Five Five, Inc.) se aplican al correo transaccional saliente.
 
 7.4. Destinos:
 
@@ -106,7 +105,7 @@ ArggonStores avisará al Comercio **por aviso destacado en la aplicación** y, c
 |---|---|---|
 | **Brasil** | Hostinger — borde, web, aplicación, base de datos PostgreSQL, respaldos y registros | Todos los datos del encargo |
 | **Estados Unidos** | Cloudflare Email Routing (direcciones públicas de contacto) | Sólo el correo que se envíe a esas direcciones |
-| *(a definir)* | Proveedor de correo transaccional, cuando se habilite | Se listará aquí antes de habilitarlo |
+| **Brasil** / **Estados Unidos** | Resend (Plus Five Five, Inc., Estados Unidos; región de envío `sa-east-1`, San Pablo, Brasil) — correo transaccional saliente desde `noreply@mail.arggonstores.com` | Dirección de correo del destinatario y contenido del mensaje transaccional saliente |
 
 7.5. Los respaldos de la base de datos, de las claves y del certificado se cifran con `age` y se conservan **treinta (30) días en el mismo servidor**; no se envían a otro almacenamiento en forma automática. ArggonStores guarda además una **copia cifrada fuera del servidor, en Argentina, en un equipo bajo su control**. Los registros (logs) de los contenedores permanecen en el servidor, con tamaño acotado, y no se envían a ningún servicio externo. Si en el futuro se habilita un respaldo en otra ubicación o un servicio externo de registros, se lo listará aquí antes de activarlo y se avisará a El Comercio como cambio de subencargado o de transferencia.
 

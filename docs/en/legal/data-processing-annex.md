@@ -1,6 +1,6 @@
 # Annex A — Data processing terms (Ley 25.326 art. 25)
 
-> Version `2026-12-11`. In force since 11/12/2026 (America/Buenos_Aires).
+> Version `2026-12-15`. In force since 15/12/2026 (America/Buenos_Aires).
 >
 > Annex to the Merchant Agreement. Rules: Ley 25.326 art. 25; Decree 1558/2001 art. 25; AAIP Res. 47/2018 (recommended security measures).
 
@@ -81,10 +81,9 @@ The Merchant authorizes the following current sub-processors:
 | **Mercado Pago** (MercadoLibre) | Processing of shopper payments into the Merchant's account; per-store linking; payment notices | Argentina / Mercado Pago infrastructure. ArggonStores does not store card numbers or security codes. |
 | **Hostinger** (Hostinger International Ltd., Cyprus) | Hosting of the edge, the web, the API and the PostgreSQL 16 database, all in containers. Public hosts: **https://arggonstores.com** (storefront / POS) and **https://api.arggonstores.com** (public API). One Linux server rented from Hostinger, in its data centre of **Campinas (Brazil)** | Brazil is not on Argentina's list of adequate countries. International transfer (art. 12): the one in §A.7. |
 | **Cloudflare** (Email Routing) | Receipt and forwarding of mail sent to ArggonStores' public contact addresses | United States / Cloudflare infrastructure. Not part of the engagement: it only processes the mail that the Merchant or its customers choose to send to those addresses. |
+| **Resend** (Plus Five Five, Inc., United States) | Outbound transactional email sending from `noreply@mail.arggonstores.com` (domain `mail.arggonstores.com`) | Resend infrastructure in region **sa-east-1 (São Paulo, Brazil)**; provider established in the United States. Brazil and the United States are not on Argentina's list of adequate countries. International transfer (art. 12): the one in §A.7. |
 
-If ArggonStores later adds a transactional email provider or another materially new sub-processor, it will add them to this list under the prior notice of this section.
-
-No transactional email sending is enabled today and the provider has not been chosen. When it is enabled, the email provider will be added as a sub-processor under the prior notice of this section.
+If ArggonStores later adds another materially new sub-processor, it will add them to this list under the prior notice of this section.
 
 ArggonStores will notify the Merchant **by a prominent in-app notice** and, when email sending is enabled, **by email** to the registered address, **at least fifteen (15) calendar days** before adding a materially new sub-processor, with a right to object on data-protection grounds. If the Merchant objects on founded grounds and no reasonable alternative exists, the Merchant may stop using the Platform at no cost.
 
@@ -100,7 +99,7 @@ ArggonStores will notify the Merchant **by a prominent in-app notice** and, when
 
    (b) for the data processed on the Merchant's behalf, the **Merchant's express authorization** of this Annex (§A.4.4); the Merchant is answerable to data subjects for its own lawful basis.
 
-7.3. Contracts with the importers: Hostinger's data processing agreement applicable to the hosting incorporates the European Union standard contractual clauses (Decision 2021/914). Cloudflare's data processing terms apply to the Email Routing service.
+7.3. Contracts with the importers: Hostinger's data processing agreement applicable to the hosting incorporates the European Union standard contractual clauses (Decision 2021/914). Cloudflare's data processing terms apply to the Email Routing service, and Resend's (Plus Five Five, Inc.) data processing terms apply to outbound transactional email.
 
 7.4. Destinations:
 
@@ -108,7 +107,7 @@ ArggonStores will notify the Merchant **by a prominent in-app notice** and, when
 |---|---|---|
 | **Brazil** | Hostinger — edge, web, application, PostgreSQL database, backups and logs | All the data of the engagement |
 | **United States** | Cloudflare Email Routing (public contact addresses) | Only the mail sent to those addresses |
-| *(to be defined)* | Transactional email provider, when enabled | It will be listed here before enabling it |
+| **Brazil** / **United States** | Resend (Plus Five Five, Inc., United States; sending region `sa-east-1`, São Paulo, Brazil) — outbound transactional email from `noreply@mail.arggonstores.com` | Recipient email address and outbound transactional message content |
 
 7.5. Database, key and certificate backups are encrypted with `age` and kept for **thirty (30) days on the same server**; they are not sent to other storage automatically. ArggonStores also keeps an **encrypted copy off the server, in Argentina, on equipment under its control**. Container logs stay on the server, bounded in size, and are not sent to any external service. If a backup in another location or an external log service is enabled later, it will be listed here before activation and the Merchant will be notified as a sub-processor or transfer change.
 

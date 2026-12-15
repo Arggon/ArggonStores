@@ -269,7 +269,8 @@
     "sha": "eb7fc6ae4d7c99dd193d490ba48bf19a76ad5a34be05034f6ae1ba636a4f5ba5",
     "file": "es-AR_dpa_2026-12-11.md",
     "id": "13247d0a-43ba-4bb2-84a3-29a2f829ee8b",
-    "bytes": 16170
+    "bytes": 16170,
+    "superseded": true
   },
   {
     "name": "Dpa",
@@ -279,6 +280,27 @@
     "sha": "844aa60d4c0b866b99b1f44557fab0f439612612979872958ac15e4088c69eff",
     "file": "en_dpa_2026-12-11.md",
     "id": "ba477cd4-9481-4d59-b824-cb08edbaf91a",
-    "bytes": 14862
+    "bytes": 14862,
+    "superseded": true
+  },
+  {
+    "name": "Dpa",
+    "dtype": 2,
+    "locale": "es-AR",
+    "version": "2026-12-15",
+    "sha": "847f40a8525b706a06cd08cb777d0a728b70e8dfead8f23c7753d672f48de08e",
+    "file": "es-AR_dpa_2026-12-15.md",
+    "id": "0cc203fd-1c25-473a-9634-1bb0c70e8f6d",
+    "bytes": 16648
+  },
+  {
+    "name": "Dpa",
+    "dtype": 2,
+    "locale": "en",
+    "version": "2026-12-15",
+    "sha": "be2846efd170c51cf852ff24d705be29ccdef136eebaaa01c2455b06bcf72c93",
+    "file": "en_dpa_2026-12-15.md",
+    "id": "22d268a4-0191-46dd-9b8c-5ef5a50cd014",
+    "bytes": 15291
   }
 ]

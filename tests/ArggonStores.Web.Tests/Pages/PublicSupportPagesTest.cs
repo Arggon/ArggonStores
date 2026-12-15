@@ -13,7 +13,7 @@ public class PublicSupportPagesTest : BunitContext
         Assert.Equal("Política de privacidad", cut.Find("h1").TextContent.Trim());
         Assert.Contains("Datos que recopilamos", cut.Markup);
         Assert.Contains("Conservación y derechos", cut.Markup);
-        Assert.Contains("Vigente desde 11/12/2026", cut.Find("section.max-w-4xl > div.rounded-3xl").TextContent);
+        Assert.Contains("Vigente desde 15/12/2026", cut.Find("section.max-w-4xl > div.rounded-3xl").TextContent);
         Assert.DoesNotContain("sujeto a revisión legal", cut.Markup);
         Assert.DoesNotContain("Borrador", cut.Markup);
     }
@@ -31,6 +31,8 @@ public class PublicSupportPagesTest : BunitContext
         Assert.Contains("Campinas (Brasil)", cut.Markup);
         Assert.Contains("revocar tu consentimiento", cut.Markup);
         Assert.Contains("hola@@arggonstores.com".Replace("@@", "@"), cut.Markup);
+        Assert.Contains("Resend", cut.Markup);
+        Assert.Contains("noreply@mail.arggonstores.com", cut.Markup);
     }
 
     [Fact]

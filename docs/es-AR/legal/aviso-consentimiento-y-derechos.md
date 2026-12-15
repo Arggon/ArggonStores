@@ -2,7 +2,7 @@
 
 > **Borrador — no vigente en producción.** Texto marco para titulares de datos (compradores, personal de tienda y, en lo que corresponda, El Comercio como persona). Sujeto a revisión de abogado matriculado. Complementa `/privacy` y el [inventario](inventario-bases-datos-personales.md).
 >
-> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 11/12/2026 (America/Buenos_Aires).
+> Versión de borrador: `2026-10-28-draft-741`. Última actualización: 15/12/2026 (America/Buenos_Aires).
 >
 > Redacción en tercera persona / neutra.
 
@@ -80,6 +80,7 @@ La exportación de datos del Comercio prometida en Terms sigue **sin endpoint/UI
   - **Clientes finales del Comercio** (POS / storefront): El Comercio (responsable) → ArggonStores (encargado, Anexo A) → Hostinger, Campinas (subencargado); el Comercio autoriza esa ruta vía el DPA.
   - **Bases propias de la Plataforma** (compradores marketplace, personal de tienda, facturación SaaS): el titular del CUIT (responsable) transfiere a Hostinger bajo las cláusulas de transferencia y el acuerdo de tratamiento de datos de la Plataforma; el Anexo A del Comercio **no** cubre por sí solo esa ruta.
 - **Microsoft Entra ID**: inicio de sesión de los administradores de la plataforma. Trata los datos de esas cuentas (nombre, correo y grupo); no trata datos del encargo del Comercio ni aloja la Plataforma.
+- **Resend** (Plus Five Five, Inc., Estados Unidos; región de envío `sa-east-1`, San Pablo, Brasil): envío de correo transaccional saliente desde `noreply@mail.arggonstores.com` (dominio `mail.arggonstores.com`). Trata la dirección del destinatario y el contenido del mensaje transaccional.
 
 Detalle técnico: [inventario](inventario-bases-datos-personales.md). No hay respaldo automático fuera del servidor: los respaldos cifrados se conservan 30 días en el servidor y ArggonStores guarda además una copia cifrada en Argentina.
 
