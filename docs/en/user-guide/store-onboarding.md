@@ -6,7 +6,8 @@ Follow the steps in order. When you're done, your store can sell at the counter 
 
 ## 1. Create your account and store
 - [ ] Go to **Comenzá a vender** (`/marketplace/start-selling`) and tap **Crear mi tienda**.
-- [ ] Fill in **Nombre de la tienda**, **Subdominio**, **Dirección**, **Teléfono**, **Email**, **Usuario** and **Contraseña**, and tap **Crear tienda**.
+- [ ] Fill in **Nombre de la tienda**, **Subdominio**, **Dirección**, **Teléfono**, **Email**, **CUIT**, **Usuario** and **Contraseña**.
+- [ ] On the confirmation step, accept the **Acuerdo con el Comercio** (`/acuerdo`), the **Anexo A — Encargado de tratamiento (DPA / Ley 25.326)** (`/dpa`), and—when enabled by the deployment—the international data transfer consent checkbox (linking to `/privacy`), then submit. If the consent text changes while the page is open, reload the page, read it again, and tick the box again.
 - [ ] The store is published right away and your account becomes the **Manager**.
 
 Details and subdomain rules: [chapter 1, step 1](getting-started.md).

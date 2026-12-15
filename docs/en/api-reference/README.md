@@ -297,7 +297,7 @@ Endpoints with `[ValidateCustomerAntiforgery]` return 400 with `{ "error": "Miss
 
 | Endpoint | Request | Response | Success | Errors |
 |---|---|---|---|---|
-| POST /api/account/register | `CustomerRegisterRequest` (`Email`, `Password`, `FullName`, `Phone?`) | `CustomerAuthResponse` (`AccessToken`, `Customer: CustomerDto`) | 200 | 400 validation; 409 conflict |
+| POST /api/account/register | `CustomerRegisterRequest` (`Email`, `Password`, `FullName`, `Phone?`, `DataTransferConsentVersion?`) | `CustomerAuthResponse` (`AccessToken`, `Customer: CustomerDto`) | 200 | 400 validation (incl. missing/outdated `dataTransferConsentVersion`, returned as `{ "error": "..." }`); 409 conflict |
 | POST /api/account/login | `CustomerLoginRequest` (`Email`, `Password`) | `CustomerAuthResponse` | 200 | 401 invalid credentials |
 | GET /api/account/antiforgery/token | no body | `AntiforgeryTokenResponse` (`Token`, `HeaderName`) | 200 | — |
 | POST /api/account/refresh | no body or `CustomerRefreshRequest` (`RefreshToken?`); also reads the cookie | `CustomerRefreshResponse` (`AccessToken`, `Customer`) | 200 | 401 invalid refresh, with `{ "error": "Invalid refresh token" }` |
@@ -405,7 +405,7 @@ Endpoints with `[ValidateCustomerAntiforgery]` return 400 with `{ "error": "Miss
 | GET /api/stores/subdomain/{subdomain} | no body | `StoreDto` | 200 | 404 when it is not your store |
 | GET /api/stores/agreement-versions?locale= | `query`: `locale?` | `MerchantAgreementCurrentVersionsDto` (includes `TermsSha256`, `DpaSha256` and `selfSignupOpen`) | 200 | 400 invalid locale |
 | POST /api/stores/{id}/agreement-acceptance | `AcceptMerchantAgreementDto` (`AcceptTerms`, `AcceptDpa`, `Locale?`) | `MerchantAgreementAcceptanceStatusDto` | 200 | 400 `MerchantAgreement.AcceptanceClosed` or other validation; 404 |
-| POST /api/stores/register | `CreateStoreDto` (`Name`, `Address` required; fiscal fields optional) | `RegisterStoreResponseDto` (`StoreId`, `UserId`) | 201 | 400 `MerchantAgreement.SelfSignupClosed` or other validation; 409 |
+| POST /api/stores/register | `CreateStoreDto` (`Name`, `Address`, `Subdomain`, `OwnerUsername`, `OwnerPassword`, `Email`, `Cuit`, `AcceptTerms`, `AcceptDpa`, `DataTransferConsentVersion?`; optional `Phone?`, `LegalName?`, `Hours?`, `LogoUrl?`, `FooterMessage?`, `Latitude?`, `Longitude?`, `Locale?`) | `RegisterStoreResponseDto` (`StoreId`, `UserId`) | 201 | 400 `MerchantAgreement.SelfSignupClosed`, `MerchantAgreement.AcceptanceRequired`, `DataTransferConsent.Missing`, `DataTransferConsent.Outdated` or other validation; 409 |
 | PUT /api/stores/{id} | `UpdateStoreDto` (optional fields) | `StoreDto` | 200 | 400 or 404 by domain |
 | DELETE /api/stores/{id} | no body | no body | 204 | 404 |
 | GET /api/stores/{storeId}/version | no body | `{ "stockVersion": <string> }` | 200 | — |
@@ -430,7 +430,7 @@ Endpoints with `[ValidateCustomerAntiforgery]` return 400 with `{ "error": "Miss
 | GET /api/storefront/carts/{id}?subdomain= | no body | `PublicCartDto` (`Items: EcommerceCartItemDto`) | 200 | 400; 404 |
 | POST /api/storefront/carts | `CreateOrUpdateCartRequest` (`CartId?`, `CustomerEmail?`, `Items: CartLineRequest[]`) | `PublicCartDto` | 201 new, 200 existing | 400; 404 |
 | DELETE /api/storefront/carts/{id}?subdomain= | no body | no body | 204 | 400; 404 |
-| POST /api/storefront/orders?subdomain= | `CreateOrderRequest` (`CartId`, `CustomerName`, `CustomerEmail`, `CustomerPhone?`, `FulfillmentMethod`, `PaymentMethod`, address and `Notes?`) | `AnonymousOrderResponseDto` (`Id`, `OrderToken`, `Status`, `PaymentStatus`, `Total`, `CreatedAt`) | 201 | 400; 401; 404; 409 |
+| POST /api/storefront/orders?subdomain= | `CreateOrderRequest` (`CartId`, `CustomerName`, `CustomerEmail`, `CustomerPhone?`, `FulfillmentMethod`, `PaymentMethod`, address, `Notes?`, `DataTransferConsentVersion?`) | `AnonymousOrderResponseDto` (`Id`, `OrderToken`, `Status`, `PaymentStatus`, `Total`, `CreatedAt`) | 201 | 400 (incl. `DataTransferConsent.Missing` / `DataTransferConsent.Outdated`); 401; 404; 409 |
 | GET /api/storefront/orders/status | header `X-Order-Token` | `PublicOrderDto` | 200 | 400 missing header; 404 unknown token |
 | POST /api/storefront/orders/{orderId}/payment-preference | header `X-Order-Token` | `PaymentPreferenceResponse` | 200 | 400 missing token, foreign token or ID mismatch |
 | GET /api/storefront/orders | `query`: `page`, `pageSize` | `PaginatedResponse<EcommerceOrderDto>` | 200 | 403 no store |
@@ -450,7 +450,41 @@ Endpoints with `[ValidateCustomerAntiforgery]` return 400 with `{ "error": "Miss
 | GET /api/public/stores/{subdomain} | no body | `PublicStoreDto` (public fields only, no fiscal data) | 200 | 404 |
 | GET /api/marketplace/search?query&lat&lng&page=1&pageSize=20 | `query`: `query`, `lat?`, `lng?`, `page`, `pageSize` | `PaginatedResponse<SearchResult>` (`Stores: StoreProductResult[]`) | 200 | 400 missing `query` |
 | GET /api/marketplace/products/{productId}/stores | no body | `List<StoreProductResult>` (`Stock`, `Price`, `Distance?`) | 200 | — |
-| GET /api/config/features | no body | `FeaturesConfigResponse` (`TaxesEnabled`, `WithdrawalRequestsEnabled`, `MarketplaceEnabled`, `StorefrontEnabled`, `DeploymentMode`) | 200 | — |
+| GET /api/config/features | no body | `FeaturesConfigResponse` (`TaxesEnabled`, `WithdrawalRequestsEnabled`, `MarketplaceEnabled`, `StorefrontEnabled`, `DeploymentMode`, `InternationalTransferConsent`) | 200 | — |
+
+### International data transfer consent
+
+`GET /api/config/features` returns `internationalTransferConsent` (`InternationalTransferConsentConfig`):
+
+```json
+{
+  "enabled": true,
+  "provider": "Hostinger International Ltd.",
+  "country": "Brasil",
+  "textVersion": "2026-12-11",
+  "text": "Consiento expresamente que mis datos personales se transfieran a Hostinger International Ltd., que aloja ArggonStores en Brasil, para que el servicio pueda funcionar (Ley 25.326, art. 12). Podés leer más en la Política de privacidad."
+}
+```
+
+When `Privacy:InternationalTransfer:Enabled` is `true` (`internationalTransferConsent.enabled: true`), clients must display `internationalTransferConsent.text` with an unchecked required consent checkbox and send `dataTransferConsentVersion` equal to `internationalTransferConsent.textVersion` on:
+
+- `POST /api/account/register` (`CustomerRegisterRequest`)
+- `POST /api/storefront/orders?subdomain=` (`CreateOrderRequest`)
+- `POST /api/stores/register` (`CreateStoreDto`, evaluated after the `MerchantAgreement:Published` self-signup gate and `acceptTerms` / `acceptDpa` checks)
+
+If `dataTransferConsentVersion` is missing/blank or does not match `internationalTransferConsent.textVersion`, all three endpoints reject the request with **400 Bad Request** without persisting the customer, order (the cart is preserved), or store:
+
+| Code | Cause | `detail` / `error` (Spanish) | `detailEn` (English, store sign-up only) |
+|---|---|---|---|
+| `DataTransferConsent.Missing` | `dataTransferConsentVersion` omitted, `null`, or blank | `Tenés que consentir la transferencia de tus datos personales para continuar. Marcá la casilla; si no la ves, recargá la página.` | `You have to consent to the transfer of your personal data to continue. Tick the box; if you cannot see it, reload the page.` |
+| `DataTransferConsent.Outdated` | `dataTransferConsentVersion` differs from `internationalTransferConsent.textVersion` | `El texto del consentimiento para transferir tus datos personales cambió. Recargá la página, leelo de nuevo y volvé a marcar la casilla.` | `The text of the consent to the transfer of your personal data changed. Reload the page, read it again and tick the box again.` |
+
+Payload shape per endpoint:
+- `POST /api/stores/register`: RFC 9457 `ProblemDetails` (`status: 400`, `code`, `detail`, `detailEn`).
+- `POST /api/storefront/orders?subdomain=`: RFC 9457 `ProblemDetails` (`status: 400`, `code`, `detail`).
+- `POST /api/account/register`: `{ "error": "<Spanish message>" }` (`AccountController` maps validation errors to `error` rather than `ProblemDetails`).
+
+When `Privacy:InternationalTransfer:Enabled` is `false` (for example, on self-hosted instances that keep personal data in-country), `GET /api/config/features` returns `internationalTransferConsent.enabled: false` (the remaining fields still carry configured metadata), and the three endpoints ignore `dataTransferConsentVersion` (it may be omitted, `null`, or any string) and record no consent row.
 
 ### Mercado Pago webhooks
 
