@@ -7,9 +7,12 @@ Con una cuenta podés guardar tus datos y direcciones y ver tus pedidos de todas
 ## 1. Creá tu cuenta (`/account/register`)
 1. En **Iniciar sesión** tocá **Registrate**, o entrá a `/account/register`.
 2. En **Crear cuenta** completá **Nombre completo**, **Email**, **Teléfono (opcional)**, **Contraseña** y **Confirmar contraseña**. La contraseña necesita "Mínimo 8 caracteres, con al menos una letra y un dígito.".
-3. Tocá **Crear cuenta**. Entrás directo a **Mi perfil**.
+3. Marcá la casilla de consentimiento de transferencia internacional de datos (empieza con "Consiento expresamente que mis datos personales se transfieran a...", con un enlace a **Política de privacidad** en `/privacy`). Esta casilla solo aparece cuando la instancia transfiere datos personales al exterior (`Privacy:InternationalTransfer:Enabled` activado).
+4. Tocá **Crear cuenta**. Entrás directo a **Mi perfil**.
 
-Mensajes posibles: "El nombre completo es obligatorio.", "Ingresá un email válido." y "Las contraseñas no coinciden.".
+Mensajes posibles: "El nombre completo es obligatorio.", "Ingresá un email válido.", "Las contraseñas no coinciden." y "Tenés que consentir la transferencia de tus datos personales para crear la cuenta.".
+
+Si el texto del consentimiento cambia mientras tenés abierta la página `/account/register`, al enviar se rechaza la versión anterior con: "El texto del consentimiento para transferir tus datos personales cambió. Recargá la página, leelo de nuevo y volvé a marcar la casilla.". Recargá la página, leé el nuevo texto, volvé a marcar la casilla y enviá de nuevo.
 
 ## 2. Iniciá sesión (`/login`)
 1. Entrá a `/login` (la dirección vieja `/account/login` te lleva ahí) o tocá **Iniciá sesión** en el carrito de una tienda.

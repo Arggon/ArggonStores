@@ -338,6 +338,11 @@ jobs:
           set -euo pipefail
           STACK_IMAGES="$RUNNER_TEMP/images.env" STACK_DIR="$RUNNER_TEMP/arggonstores" scripts/ci/stack-exercise.sh
 
+      - name: Recover the key ring into a fresh stack directory
+        run: |
+          set -euo pipefail
+          STACK_IMAGES="$RUNNER_TEMP/images.env" scripts/ci/key-ring-recovery-exercise.sh
+
       - name: Show the stack on failure
         if: failure()
         run: |

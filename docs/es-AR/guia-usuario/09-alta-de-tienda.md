@@ -6,7 +6,8 @@ Seguí los pasos en orden. Cuando termines, tu tienda puede vender en el mostrad
 
 ## 1. Creá tu cuenta y tu tienda
 - [ ] Entrá a **Comenzá a vender** (`/marketplace/start-selling`) y tocá **Crear mi tienda**.
-- [ ] Completá **Nombre de la tienda**, **Subdominio**, **Dirección**, **Teléfono**, **Email**, **Usuario** y **Contraseña**, y tocá **Crear tienda**.
+- [ ] Completá **Nombre de la tienda**, **Subdominio**, **Dirección**, **Teléfono**, **Email**, **CUIT**, **Usuario** y **Contraseña**.
+- [ ] En el paso de confirmación, aceptá el **Acuerdo con el Comercio** (`/acuerdo`), el **Anexo A — Encargado de tratamiento (DPA / Ley 25.326)** (`/dpa`) y —cuando la instancia lo solicita— la casilla de consentimiento de transferencia internacional de datos (con enlace a `/privacy`), y confirmá. Si el texto del consentimiento cambia mientras la página está abierta, recargá la página, leelo de nuevo y volvé a marcar la casilla.
 - [ ] La tienda queda publicada al instante y tu cuenta queda como **Manager** (encargado).
 
 Detalle y reglas del subdominio: [capítulo 1, paso 1](01-primeros-pasos-duenio.md).
