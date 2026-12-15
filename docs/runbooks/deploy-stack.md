@@ -309,18 +309,26 @@ Three consequences decide how to deploy it:
 
 `stack.sh rotate-keys` does not wait for the clear key to expire: it moves every stored credential onto a key that the certificate protects, verifies the move, and deletes the clear key file. [data-protection-key-rotation.md](data-protection-key-rotation.md) says when and how.
 
-To see where the ring stands, list its keys from an ephemeral container that mounts the volume read-only; this prints the dates of every key and whether its secret is in the clear, and no key material. On the host, with the backup image that `stack.sh plan` names as `BACKUP_IMAGE`:
+To see where the ring stands, list its keys from an ephemeral container that mounts the volume read-only; this prints the dates of every key and whether its secret is in the clear, and no key material. The container runs as root because the key files are `0600` and belong to the user of the API: a backup image published before `a9cf9c8d` starts as `postgres` and cannot read them, and a file that the container cannot read is listed as `unreadable`, never as `encrypted`. On the host, with the backup image that `stack.sh plan` names as `BACKUP_IMAGE`:
 
 ```bash
-docker run --rm --network none -v arggonstores_dataprotection_keys:/keys:ro \
+docker run --rm --network none --user 0:0 -v arggonstores_dataprotection_keys:/keys:ro \
   --entrypoint sh "$BACKUP_IMAGE" -c '
     for f in /keys/key-*.xml; do
+      [ -e "$f" ] || continue
+      if [ ! -r "$f" ]; then
+        printf "%s unreadable\n" "$(basename "$f")"
+        continue
+      fi
+      if grep -q masterKey "$f"; then state=plaintext
+      elif grep -q encryptedSecret "$f"; then state=encrypted
+      else state=unknown; fi
       printf "%s created %s active %s expires %s %s\n" \
         "$(basename "$f")" \
         "$(sed -n "s/.*<creationDate>\([^<]*\).*/\1/p" "$f")" \
         "$(sed -n "s/.*<activationDate>\([^<]*\).*/\1/p" "$f")" \
         "$(sed -n "s/.*<expirationDate>\([^<]*\).*/\1/p" "$f")" \
-        "$(grep -q masterKey "$f" && echo plaintext || echo encrypted)"
+        "$state"
     done'
 ```
 
@@ -357,20 +365,21 @@ rm -rf "$d"
 The `keys-*.age` backup carries the key ring and the certificate together, and a database restore without them decrypts nothing that the keys of the old host protected. On a host that replaces one that is lost, after provisioning it and restoring the dump:
 
 1. Edit `env/stack.env` and put the `DATA_PROTECTION_CERT_PASSWORD` line of the old host's copy back, keeping the database passwords the new host generated.
-2. Bring the ring back from its backup, with the backup image that `stack.sh plan` names as `BACKUP_IMAGE`; this extracts the keys and the certificate together:
+2. Bring the ring back from its backup, with the backup image that `stack.sh plan` names as `BACKUP_IMAGE`; this extracts the keys and the certificate together. `backup-tar` wraps the `.age` file in a tar, so the file comes out of that tar before `age` reads it, and the decrypted archive is extracted with `tar -xi`: the certificate follows a zeroed block that a plain `tar -x` stops at. The first container runs as the deploy user, the only one that can read the identity of the backups, which is `0400`. The second runs as root because the volume belongs to the user of the API: if no API container has populated the volume yet, `/keys` still belongs to root and gets `1654:1654` (the `app` user of the API image), and every key file then takes the owner of `/keys` (`chown --reference=/keys`):
 
 ```bash
 ssh -i deploy_key -p 22 <deploy user>@<host> '
 set -e
-STACK_DIR=/opt/arggonstores bash /opt/arggonstores/current/stack.sh backup-tar keys-<stamp>.age > /tmp/keys.age
-mkdir -p /tmp/ring /opt/arggonstores/secrets/dataprotection
-docker run --rm -i -v /opt/arggonstores/secrets/backup-age-identity:/id:ro -v /tmp/ring:/ring \
-  --entrypoint sh <BACKUP_IMAGE> -c "age -d -i /id - | tar -x -C /ring"
+STACK_DIR=/opt/arggonstores bash /opt/arggonstores/current/stack.sh backup-tar keys-<stamp>.age > /tmp/keys.tar
+mkdir -m 700 /tmp/ring
+mkdir -p /opt/arggonstores/secrets/dataprotection
+docker run --rm -i --user "$(id -u):$(id -g)" -v /opt/arggonstores/secrets/backup-age-identity:/id:ro -v /tmp/ring:/ring \
+  --entrypoint bash <BACKUP_IMAGE> -c "set -o pipefail; tar -xOf - keys-<stamp>.age | age -d -i /id - | tar -xi --no-overwrite-dir -C /ring" < /tmp/keys.tar
 cp /tmp/ring/certificate.pfx /opt/arggonstores/secrets/dataprotection/certificate.pfx
 chmod 644 /opt/arggonstores/secrets/dataprotection/certificate.pfx
-docker run --rm -v arggonstores_dataprotection_keys:/keys -v /tmp/ring:/ring:ro \
-  --entrypoint sh <BACKUP_IMAGE> -c "cp /ring/key-*.xml /keys/"
-rm -rf /tmp/keys.age /tmp/ring
+docker run --rm --user 0:0 -v arggonstores_dataprotection_keys:/keys -v /tmp/ring:/ring:ro \
+  --entrypoint sh <BACKUP_IMAGE> -c "if [ -O /keys ]; then chown 1654:1654 /keys; fi && cp /ring/key-*.xml /keys/ && chown --reference=/keys /keys/key-*.xml && chmod 600 /keys/key-*.xml"
+rm -rf /tmp/keys.tar /tmp/ring
 '
 ```
 
