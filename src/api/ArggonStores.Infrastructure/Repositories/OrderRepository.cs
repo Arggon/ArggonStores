@@ -192,6 +192,24 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
             .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
     }
 
+    public async Task<EcommerceOrder?> GetByIdForGuestExportAsync(
+        Guid orderId, CancellationToken cancellationToken = default)
+    {
+        return await _context.EcommerceOrders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .Include(o => o.PaymentTransactions)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+    }
+
+    public async Task<EcommerceOrder?> GetByIdForGuestAnonymizationAsync(
+        Guid orderId, CancellationToken cancellationToken = default)
+    {
+        return await _context.EcommerceOrders
+            .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+    }
+
     public async Task<List<EcommerceOrder>> GetByCustomerForAnonymizationAsync(
         Guid customerId, CancellationToken cancellationToken = default)
     {

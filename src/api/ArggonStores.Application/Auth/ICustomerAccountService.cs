@@ -40,4 +40,8 @@ public interface ICustomerAccountService
     Task<ErrorOr<CustomerDataExportDto>> ExportDataAsync(Guid customerId, CancellationToken cancellationToken = default);
 
     Task<ErrorOr<Success>> DeleteAccountAsync(Guid customerId, CustomerDeleteAccountRequest request, CancellationToken cancellationToken = default);
+
+    Task<ErrorOr<GuestOrderDataExportDto>> ExportGuestOrderDataAsync(GuestOrderDataRequest request, CancellationToken cancellationToken = default);
+
+    Task<ErrorOr<Success>> AnonymizeGuestOrderAsync(GuestOrderDataRequest request, CancellationToken cancellationToken = default);
 }

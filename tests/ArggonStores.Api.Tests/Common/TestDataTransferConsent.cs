@@ -42,6 +42,8 @@ public sealed class RecordingDataTransferConsentRepository : IDataTransferConsen
 
     public List<Guid> RemovedForCustomerIds { get; } = [];
 
+    public List<Guid> RemovedForOrderIds { get; } = [];
+
     public List<string> Calls { get; }
 
     public void Add(DataTransferConsent consent)
@@ -64,5 +66,21 @@ public sealed class RecordingDataTransferConsentRepository : IDataTransferConsen
         Calls.Add("consents-removed");
         RemovedForCustomerIds.Add(customerId);
         return Task.FromResult(Seeded.RemoveAll(c => c.CustomerId == customerId));
+    }
+
+    public Task<List<DataTransferConsent>> ListByOrderAsync(
+        Guid orderId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Seeded
+            .Where(c => c.OrderId == orderId)
+            .OrderBy(c => c.ConsentedAtUtc)
+            .ThenBy(c => c.Id)
+            .ToList());
+
+    public Task<int> RemoveForOrderAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        Calls.Add("order-consents-removed");
+        RemovedForOrderIds.Add(orderId);
+        return Task.FromResult(Seeded.RemoveAll(c => c.OrderId == orderId));
     }
 }

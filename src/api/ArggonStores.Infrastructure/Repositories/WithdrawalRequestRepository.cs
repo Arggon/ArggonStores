@@ -78,4 +78,23 @@ public class WithdrawalRequestRepository : Repository<OrderWithdrawalRequest>, I
             .OrderByDescending(w => w.RequestedAt)
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<List<OrderWithdrawalRequest>> GetByOrderForExportAsync(
+        Guid orderId, CancellationToken cancellationToken = default)
+    {
+        return await _context.OrderWithdrawalRequests
+            .AsNoTracking()
+            .Where(w => w.OrderId == orderId)
+            .OrderByDescending(w => w.RequestedAt)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<List<OrderWithdrawalRequest>> GetByOrderForAnonymizationAsync(
+        Guid orderId, CancellationToken cancellationToken = default)
+    {
+        return await _context.OrderWithdrawalRequests
+            .Where(w => w.OrderId == orderId)
+            .OrderByDescending(w => w.RequestedAt)
+            .ToListAsync(cancellationToken);
+    }
 }

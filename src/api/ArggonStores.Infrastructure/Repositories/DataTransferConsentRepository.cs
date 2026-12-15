@@ -29,4 +29,18 @@ public sealed class DataTransferConsentRepository : IDataTransferConsentReposito
         _context.DataTransferConsents
             .Where(c => c.CustomerId == customerId)
             .ExecuteDeleteAsync(cancellationToken);
+
+    public Task<List<DataTransferConsent>> ListByOrderAsync(
+        Guid orderId,
+        CancellationToken cancellationToken = default) =>
+        _context.DataTransferConsents.AsNoTracking()
+            .Where(c => c.OrderId == orderId)
+            .OrderBy(c => c.ConsentedAtUtc)
+            .ThenBy(c => c.Id)
+            .ToListAsync(cancellationToken);
+
+    public Task<int> RemoveForOrderAsync(Guid orderId, CancellationToken cancellationToken = default) =>
+        _context.DataTransferConsents
+            .Where(c => c.OrderId == orderId)
+            .ExecuteDeleteAsync(cancellationToken);
 }
