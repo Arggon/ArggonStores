@@ -53,11 +53,14 @@ public static class SharedPostgreSqlContainer
         return builder.ConnectionString;
     }
 
-    internal static string GetUnpooledConnectionString(string databaseName)
+    internal static string GetUnpooledConnectionString(string databaseName) =>
+        GetUnpooledConnectionString(Container, databaseName);
+
+    internal static string GetUnpooledConnectionString(PostgreSqlContainer container, string databaseName)
     {
         var builder = new DbConnectionStringBuilder
         {
-            ConnectionString = Container.GetConnectionString(),
+            ConnectionString = container.GetConnectionString(),
             ["Database"] = databaseName,
             ["Pooling"] = "false",
             ["Timeout"] = "30",
@@ -98,6 +101,7 @@ public static class SharedPostgreSqlContainer
             return;
         }
 
+        MigratedTemplateDatabase.Invalidate(toDispose);
         await DisposeContainerAsync(toDispose).ConfigureAwait(false);
     }
 
@@ -120,6 +124,7 @@ public static class SharedPostgreSqlContainer
             return;
         }
 
+        MigratedTemplateDatabase.Invalidate(container);
         await DisposeContainerAsync(container).ConfigureAwait(false);
     }
 
