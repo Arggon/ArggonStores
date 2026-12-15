@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ArggonStores.Api.Auth;
 using ArggonStores.Api.RateLimiting;
 using ArggonStores.Application.Auth;
 using ArggonStores.Shared.Account;
@@ -22,6 +23,7 @@ public class GuestOrderDataRightsController : ControllerBase
 
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.GuestDataRights)]
+    [ValidateCustomerAntiforgery]
     [HttpPost("export")]
     public async Task<IActionResult> Export(
         [FromBody] GuestOrderDataRequest request,
@@ -41,6 +43,7 @@ public class GuestOrderDataRightsController : ControllerBase
 
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.GuestDataRights)]
+    [ValidateCustomerAntiforgery]
     [HttpPost("anonymize")]
     public async Task<IActionResult> Anonymize(
         [FromBody] GuestOrderDataRequest request,

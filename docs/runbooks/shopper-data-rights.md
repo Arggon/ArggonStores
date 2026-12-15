@@ -56,6 +56,12 @@
   `RateLimitPolicies.GuestDataRights` (`RateLimiting:GuestDataRights`, default `5` requests per
   `15` minutes per IP, shared across export and anonymization) to prevent order enumeration and
   brute-force lookups (`429 Too Many Requests` with `Retry-After`).
+- **Antiforgery protection:** both endpoints enforce `[ValidateCustomerAntiforgery]`. Callers must
+  first fetch a token and antiforgery cookie via `GET /api/account/antiforgery/token` (guarded by
+  `RateLimitPolicies.Antiforgery`, default `60` requests per `60` seconds per IP) and send the
+  token in the `X-CSRF-TOKEN` request header. Missing or invalid tokens return `400 Bad Request`
+  (`{ "error": "Missing or invalid antiforgery token." }`) after rate limiting and before any
+  service execution or data mutation.
 - **Guest export (`POST /api/storefront/orders/guest/export`):** receives `{ "orderId", "email" }`
   in the JSON body (keeping email out of URLs and access logs) and returns a downloadable JSON file
   (`arggonstores-pedido-<orderId>.json`, `Cache-Control: no-store`) using

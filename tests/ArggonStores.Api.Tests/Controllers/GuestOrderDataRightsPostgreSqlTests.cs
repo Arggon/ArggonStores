@@ -5,6 +5,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Shared.Account;
+using ArggonStores.Shared.Auth;
 using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -15,6 +16,7 @@ namespace ArggonStores.Tests.Controllers;
 
 public class GuestOrderDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<GuestOrderDataRightsPostgreSqlTests>>, IAsyncLifetime
 {
+    private const string AntiforgeryHeader = "X-CSRF-TOKEN";
     private const string ExportRoute = "/api/storefront/orders/guest/export";
     private const string AnonymizeRoute = "/api/storefront/orders/guest/anonymize";
     private const string ConsentIpAddress = "198.51.100.77";
@@ -41,6 +43,7 @@ public class GuestOrderDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatab
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
+                        ["Antiforgery:CookieSecurePolicy"] = "SameAsRequest",
                         ["RateLimiting:GuestDataRights:PermitLimit"] = "100",
                         ["RateLimiting:GuestDataRights:WindowMinutes"] = "1"
                     });
@@ -76,7 +79,7 @@ public class GuestOrderDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatab
             await context.SaveChangesAsync();
         }
 
-        var response = await _client.PostAsJsonAsync(ExportRoute, new GuestOrderDataRequest
+        var response = await PostWithFreshAntiforgeryTokenAsync(ExportRoute, new GuestOrderDataRequest
         {
             OrderId = orderId,
             Email = $"  {email.ToUpperInvariant()}  "
@@ -150,7 +153,7 @@ public class GuestOrderDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatab
             await context.SaveChangesAsync();
         }
 
-        var response = await _client.PostAsJsonAsync(AnonymizeRoute, new GuestOrderDataRequest
+        var response = await PostWithFreshAntiforgeryTokenAsync(AnonymizeRoute, new GuestOrderDataRequest
         {
             OrderId = orderId,
             Email = $" {email.ToUpperInvariant()} "
@@ -202,21 +205,21 @@ public class GuestOrderDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatab
             Assert.True(await context.DataTransferConsents.AsNoTracking().AnyAsync(c => c.OrderId == otherOrderId));
         }
 
-        var postAnonymizeExport = await _client.PostAsJsonAsync(ExportRoute, new GuestOrderDataRequest
+        var postAnonymizeExport = await PostWithFreshAntiforgeryTokenAsync(ExportRoute, new GuestOrderDataRequest
         {
             OrderId = orderId,
             Email = email
         });
         Assert.Equal(HttpStatusCode.NotFound, postAnonymizeExport.StatusCode);
 
-        var postAnonymizeSyntheticExport = await _client.PostAsJsonAsync(ExportRoute, new GuestOrderDataRequest
+        var postAnonymizeSyntheticExport = await PostWithFreshAntiforgeryTokenAsync(ExportRoute, new GuestOrderDataRequest
         {
             OrderId = orderId,
             Email = syntheticEmail
         });
         Assert.Equal(HttpStatusCode.NotFound, postAnonymizeSyntheticExport.StatusCode);
 
-        var secondAnonymize = await _client.PostAsJsonAsync(AnonymizeRoute, new GuestOrderDataRequest
+        var secondAnonymize = await PostWithFreshAntiforgeryTokenAsync(AnonymizeRoute, new GuestOrderDataRequest
         {
             OrderId = orderId,
             Email = email
@@ -238,7 +241,7 @@ public class GuestOrderDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatab
             await context.SaveChangesAsync();
         }
 
-        var response = await _client.PostAsJsonAsync(AnonymizeRoute, new GuestOrderDataRequest
+        var response = await PostWithFreshAntiforgeryTokenAsync(AnonymizeRoute, new GuestOrderDataRequest
         {
             OrderId = orderId,
             Email = email
@@ -275,7 +278,7 @@ public class GuestOrderDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatab
             await context.SaveChangesAsync();
         }
 
-        var response = await _client.PostAsJsonAsync(AnonymizeRoute, new GuestOrderDataRequest
+        var response = await PostWithFreshAntiforgeryTokenAsync(AnonymizeRoute, new GuestOrderDataRequest
         {
             OrderId = orderId,
             Email = email
@@ -335,7 +338,7 @@ public class GuestOrderDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatab
         {
             foreach (var route in new[] { ExportRoute, AnonymizeRoute })
             {
-                var response = await _client.PostAsJsonAsync(route, probe);
+                var response = await PostWithFreshAntiforgeryTokenAsync(route, probe);
                 Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
                 var body = await response.Content.ReadAsStringAsync();
                 expectedBody ??= body;
@@ -352,6 +355,69 @@ public class GuestOrderDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatab
             Assert.NotNull(accountOrder.CustomerId);
             Assert.True(await context.DataTransferConsents.AsNoTracking().AnyAsync(c => c.OrderId == accountOrderId));
         }
+    }
+
+    [Fact]
+    public async Task ExportAndAnonymize_WithoutAntiforgeryToken_Return400_AndLeaveOrderUntouched()
+    {
+        var email = $"guest_no_csrf_{Guid.NewGuid():N}@test.com";
+        Guid orderId;
+        Guid withdrawalId;
+
+        await using (var context = _fixture.CreateContext())
+        {
+            await SeedStoreAsync(context);
+            var order = await SeedGuestOrderAsync(context, email, EcommerceOrderStatus.Fulfilled);
+            orderId = order.Id;
+            var withdrawal = await SeedWithdrawalAsync(context, orderId, email);
+            withdrawalId = withdrawal.Id;
+            SeedOrderConsent(context, orderId, customerId: null);
+            await context.SaveChangesAsync();
+        }
+
+        var payload = new GuestOrderDataRequest
+        {
+            OrderId = orderId,
+            Email = email
+        };
+
+        var exportResponse = await _client.PostAsJsonAsync(ExportRoute, payload);
+        Assert.Equal(HttpStatusCode.BadRequest, exportResponse.StatusCode);
+        var exportBody = await exportResponse.Content.ReadAsStringAsync();
+        Assert.Contains("Missing or invalid antiforgery token.", exportBody, StringComparison.Ordinal);
+
+        var anonymizeResponse = await _client.PostAsJsonAsync(AnonymizeRoute, payload);
+        Assert.Equal(HttpStatusCode.BadRequest, anonymizeResponse.StatusCode);
+        var anonymizeBody = await anonymizeResponse.Content.ReadAsStringAsync();
+        Assert.Contains("Missing or invalid antiforgery token.", anonymizeBody, StringComparison.Ordinal);
+
+        await using (var context = _fixture.CreateContext())
+        {
+            var order = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == orderId);
+            Assert.Equal(email, order.CustomerEmail);
+            Assert.Equal("Guest Buyer", order.CustomerName);
+            Assert.NotNull(order.OrderToken);
+
+            var withdrawal = await context.Set<OrderWithdrawalRequest>().AsNoTracking().SingleAsync(w => w.Id == withdrawalId);
+            Assert.Equal(email, withdrawal.BuyerEmail);
+
+            Assert.True(await context.DataTransferConsents.AsNoTracking().AnyAsync(c => c.OrderId == orderId));
+        }
+    }
+
+    private async Task<HttpResponseMessage> PostWithFreshAntiforgeryTokenAsync<T>(string route, T payload)
+    {
+        using var tokenResponse = await _client.GetAsync("/api/account/antiforgery/token");
+        tokenResponse.EnsureSuccessStatusCode();
+        var tokenBody = await tokenResponse.Content.ReadFromJsonAsync<AntiforgeryTokenResponse>(JsonOptions);
+        Assert.NotNull(tokenBody);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, route)
+        {
+            Content = JsonContent.Create(payload)
+        };
+        request.Headers.Add(AntiforgeryHeader, tokenBody.Token);
+        return await _client.SendAsync(request);
     }
 
     private static async Task SeedStoreAsync(PosDbContext context)
@@ -414,6 +480,7 @@ public class GuestOrderDataRightsPostgreSqlTests : IClassFixture<PostgreSqlDatab
 public class GuestOrderDataRightsRateLimitPostgreSqlTests
     : IClassFixture<PostgreSqlDatabaseFixture<GuestOrderDataRightsRateLimitPostgreSqlTests>>, IAsyncLifetime
 {
+    private const string AntiforgeryHeader = "X-CSRF-TOKEN";
     private const string ExportRoute = "/api/storefront/orders/guest/export";
     private const string AnonymizeRoute = "/api/storefront/orders/guest/anonymize";
     private const int ConfiguredPermitLimit = 2;
@@ -436,12 +503,23 @@ public class GuestOrderDataRightsRateLimitPostgreSqlTests
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
+                        ["Antiforgery:CookieSecurePolicy"] = "SameAsRequest",
                         ["RateLimiting:GuestDataRights:PermitLimit"] = ConfiguredPermitLimit.ToString(),
                         ["RateLimiting:GuestDataRights:WindowSeconds"] = "60"
                     });
                 });
             });
-        _defaultFactory = new IntegrationTestFactory(_fixture.ConnectionString);
+        _defaultFactory = new IntegrationTestFactory(_fixture.ConnectionString)
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["Antiforgery:CookieSecurePolicy"] = "SameAsRequest"
+                    });
+                });
+            });
     }
 
     public async Task InitializeAsync()
@@ -470,15 +548,38 @@ public class GuestOrderDataRightsRateLimitPostgreSqlTests
 
         for (var i = 0; i < ConfiguredPermitLimit; i++)
         {
-            var response = await _configuredClient.PostAsJsonAsync(ExportRoute, probe);
+            var response = await PostWithFreshAntiforgeryTokenAsync(_configuredClient, ExportRoute, probe);
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
 
-        var blockedExport = await _configuredClient.PostAsJsonAsync(ExportRoute, probe);
+        var blockedExport = await PostWithFreshAntiforgeryTokenAsync(_configuredClient, ExportRoute, probe);
         await RateLimitAssertions.AssertTooManyRequestsAsync(blockedExport, assertErrorField: true);
 
-        var blockedAnonymize = await _configuredClient.PostAsJsonAsync(AnonymizeRoute, probe);
+        var blockedAnonymize = await PostWithFreshAntiforgeryTokenAsync(_configuredClient, AnonymizeRoute, probe);
         await RateLimitAssertions.AssertTooManyRequestsAsync(blockedAnonymize, assertErrorField: true);
+    }
+
+    [Fact]
+    public async Task GuestEndpoints_WithoutAntiforgeryToken_Return400_AndDoNotBypassRateLimit()
+    {
+        using var client = _configuredFactory.CreateClient();
+        var probe = new GuestOrderDataRequest
+        {
+            OrderId = Guid.NewGuid(),
+            Email = "probe-no-csrf@test.com"
+        };
+
+        for (var i = 0; i < ConfiguredPermitLimit; i++)
+        {
+            var response = await client.PostAsJsonAsync(i % 2 == 0 ? ExportRoute : AnonymizeRoute, probe);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+
+        var blockedWithToken = await PostWithFreshAntiforgeryTokenAsync(client, ExportRoute, probe);
+        await RateLimitAssertions.AssertTooManyRequestsAsync(blockedWithToken, assertErrorField: true);
+
+        var blockedWithoutToken = await client.PostAsJsonAsync(AnonymizeRoute, probe);
+        await RateLimitAssertions.AssertTooManyRequestsAsync(blockedWithoutToken, assertErrorField: true);
     }
 
     [Fact]
@@ -492,12 +593,28 @@ public class GuestOrderDataRightsRateLimitPostgreSqlTests
 
         for (var i = 0; i < DefaultPermitLimit; i++)
         {
-            var response = await _defaultClient.PostAsJsonAsync(ExportRoute, probe);
+            var response = await PostWithFreshAntiforgeryTokenAsync(_defaultClient, ExportRoute, probe);
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
 
-        var limited = await _defaultClient.PostAsJsonAsync(AnonymizeRoute, probe);
+        var limited = await PostWithFreshAntiforgeryTokenAsync(_defaultClient, AnonymizeRoute, probe);
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
         Assert.True(limited.Headers.Contains("Retry-After"));
+    }
+
+    private static async Task<HttpResponseMessage> PostWithFreshAntiforgeryTokenAsync<T>(
+        HttpClient client, string route, T payload)
+    {
+        using var tokenResponse = await client.GetAsync("/api/account/antiforgery/token");
+        tokenResponse.EnsureSuccessStatusCode();
+        var tokenBody = await tokenResponse.Content.ReadFromJsonAsync<AntiforgeryTokenResponse>();
+        Assert.NotNull(tokenBody);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, route)
+        {
+            Content = JsonContent.Create(payload)
+        };
+        request.Headers.Add(AntiforgeryHeader, tokenBody.Token);
+        return await client.SendAsync(request);
     }
 }
