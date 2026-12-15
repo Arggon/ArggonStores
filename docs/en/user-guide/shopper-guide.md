@@ -26,9 +26,12 @@ This guide is for people buying from an ArggonStores online store. Your account 
 2. Under **Datos del pedido**, fill in **Nombre** and **Email** (required) and **Teléfono**.
 3. Under **Entrega**, choose **Envío a domicilio** (home delivery) or **Retiro en tienda** (in-store pickup). If the store doesn't deliver, this choice isn't shown and the order is for pickup.
 4. For **Envío a domicilio**, fill in **Dirección**, **Ciudad** and **Provincia** (required), plus **Dirección línea 2** and **Código postal** if you like. If you're signed in, you can pick a saved address or tick **Guardar esta dirección en mi perfil**.
-5. Tap **Confirmar pedido** (or **Cancelar** to go back to the cart).
+5. Tick the international data transfer consent checkbox ("Consiento expresamente que mis datos personales se transfieran a...", linking to **Política de privacidad** at `/privacy`), when shown by the deployment (`Privacy:InternationalTransfer:Enabled` is on).
+6. Tap **Confirmar pedido** (or **Cancelar** to go back to the cart).
 
-If something is missing, the app tells you: "El nombre y email del cliente son requeridos." or "Para envío a domicilio necesitamos dirección, ciudad y provincia.".
+If something is missing, the app tells you: "El nombre y email del cliente son requeridos.", "Para envío a domicilio necesitamos dirección, ciudad y provincia.", or "Tenés que consentir la transferencia de tus datos personales para confirmar el pedido.".
+
+If the consent text changes while you have checkout open, the order is rejected and your cart stays intact with the message: "El texto del consentimiento para transferir tus datos personales cambió. Recargá la página, leelo de nuevo y volvé a marcar la casilla.". Reload the page, read the updated text, tick the checkbox again, and confirm the order.
 
 TODO: delivery cost and times. The app doesn't calculate or show them; each store sets its own.
 
