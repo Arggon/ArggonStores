@@ -12,7 +12,7 @@ namespace ArggonStores.Infrastructure.Migrations;
 [DbContext(typeof(PosDbContext))]
 partial class PosDbContextModelSnapshot : ModelSnapshot
 {
-    public override string LastMigrationId => "20261215172829_AddFederatedStoreCuit";
+    public override string LastMigrationId => "20261215195230_SeedMerchantAgreementDpa20261215";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {

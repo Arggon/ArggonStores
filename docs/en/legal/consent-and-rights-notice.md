@@ -2,7 +2,7 @@
 
 > **Draft — not in force in production.** Framework text for data subjects (shoppers, store staff and, where applicable, the Merchant as a person). Subject to licensed Argentine lawyer review. Complements `/privacy` and the [inventory](personal-data-inventory.md).
 >
-> Draft version: `2026-10-28-draft-741`. Last updated: 11/12/2026 (America/Buenos_Aires).
+> Draft version: `2026-10-28-draft-741`. Last updated: 15/12/2026 (America/Buenos_Aires).
 
 **This is not legal advice.** Spanish text in `docs/es-AR/legal/aviso-consentimiento-y-derechos.md` is authoritative on conflict.
 
@@ -74,6 +74,7 @@ Merchant data export promised in Terms still has **no endpoint/UI on `dev`** (#1
   - **Merchant end-customers** (POS / storefront): Merchant (controller) → ArggonStores (processor, Annex A) → Hostinger, Campinas (sub-processor); the Merchant authorizes that path via the DPA.
   - **Platform-own databases** (marketplace shoppers, store staff, SaaS billing): the CUIT holder (controller) transfers to Hostinger under the Platform's transfer clauses and data processing terms; the Merchant Annex A does **not** by itself cover that path.
 - **Microsoft Entra ID**: sign-in of the platform administrators. It processes the data of those accounts (name, email and group); it does not process data entrusted by the Merchant and does not host the Platform.
+- **Resend** (Plus Five Five, Inc., United States; sending region `sa-east-1`, São Paulo, Brazil): outbound transactional email from `noreply@mail.arggonstores.com` (domain `mail.arggonstores.com`). Processes the recipient address and the outbound transactional message content.
 
 See the [inventory](personal-data-inventory.md). There is no automatic backup outside the server: encrypted backups are kept for 30 days on the server and ArggonStores also keeps an encrypted copy in Argentina.
 
