@@ -49,6 +49,41 @@ public class EcommerceOrderBehaviorTests
         order.TransitionTo(EcommerceOrderStatus.Fulfilled);
 
         Assert.Equal(EcommerceOrderStatus.Fulfilled, order.Status);
+        Assert.NotNull(order.FulfilledAt);
+    }
+
+    [Fact]
+    public void TransitionTo_FulfilledToFulfilled_DoesNotOverwriteFulfilledAt()
+    {
+        var fulfilledAt = new DateTime(2026, 1, 10, 9, 0, 0, DateTimeKind.Utc);
+        var order = new EcommerceOrder(
+            Guid.NewGuid(),
+            StoreId,
+            Guid.NewGuid(),
+            "order-token",
+            "Jane Doe",
+            "jane@example.com",
+            null,
+            FulfillmentMethod.Delivery,
+            "123 Main St",
+            null,
+            "Springfield",
+            "IL",
+            "62701",
+            null,
+            100m,
+            10m,
+            110m,
+            new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            EcommerceOrderStatus.Fulfilled,
+            PaymentStatus.Paid,
+            new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc),
+            fulfilledAt: fulfilledAt);
+
+        order.TransitionTo(EcommerceOrderStatus.Fulfilled);
+
+        Assert.Equal(EcommerceOrderStatus.Fulfilled, order.Status);
+        Assert.Equal(fulfilledAt, order.FulfilledAt);
     }
 
     [Fact]

@@ -40,7 +40,8 @@ public class EcommerceOrder : ITenantScoped
         PaymentStatus paymentStatus = PaymentStatus.Pending,
         DateTime? paidAt = null,
         DateTime? updatedAt = null,
-        PaymentMethod paymentMethod = PaymentMethod.Card)
+        PaymentMethod paymentMethod = PaymentMethod.Card,
+        DateTime? fulfilledAt = null)
     {
         Id = id;
         StoreId = storeId;
@@ -64,6 +65,7 @@ public class EcommerceOrder : ITenantScoped
         Status = status;
         PaymentStatus = paymentStatus;
         PaidAt = paidAt;
+        FulfilledAt = fulfilledAt;
         PaymentMethod = paymentMethod;
     }
 
@@ -91,6 +93,7 @@ public class EcommerceOrder : ITenantScoped
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
     public DateTime? PaidAt { get; private set; }
+    public DateTime? FulfilledAt { get; private set; }
     public string? ProcessedBy { get; private set; }
     public Guid? CustomerId { get; private set; }
     public Customer? Customer { get; set; }
@@ -171,6 +174,11 @@ public class EcommerceOrder : ITenantScoped
         {
             PaymentStatus = PaymentStatus.Paid;
             PaidAt = DateTime.UtcNow;
+        }
+
+        if (newStatus == EcommerceOrderStatus.Fulfilled && Status != EcommerceOrderStatus.Fulfilled)
+        {
+            FulfilledAt = DateTime.UtcNow;
         }
 
         if (newStatus == EcommerceOrderStatus.Cancelled
