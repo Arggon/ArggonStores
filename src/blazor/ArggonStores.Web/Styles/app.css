@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not "../wwwroot/lib";
 
 @layer base {
   button:not(:disabled) {
