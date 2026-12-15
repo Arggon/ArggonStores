@@ -30,6 +30,16 @@
       }
     },
     {
+      "title": "License notice for ANTLR 4",
+      "license": [
+        "BSD-3-Clause"
+      ],
+      "since": "11.0.1",
+      "notices": {
+        "98aaff344d76c9bfe8450fb84ee14c15d007dab6d8c4b579563f7f7fc216e780": "11.0.1"
+      }
+    },
+    {
       "title": "License notice for Apple header files",
       "license": [
         "BSD-4-Clause"
@@ -44,7 +54,8 @@
         "Apache-2.0"
       ],
       "notices": {
-        "8c09d5120d8e4b118af5fab49033d833c1b1b13174e513da4dcfdbf8cb699d3b": "10.0.14"
+        "8c09d5120d8e4b118af5fab49033d833c1b1b13174e513da4dcfdbf8cb699d3b": "10.0.14",
+        "1fe5a733521788dba49b0150f2fd9ab0c774bc598dde0bfb909a1331ce090244": "11.0.1"
       }
     },
     {
@@ -193,7 +204,8 @@
       ],
       "since": "10.0.16",
       "notices": {
-        "73545cddce37392cc4fd9a374bad2fbc68b5ad5ea53a451b28d47a1dc010ae2b": "10.0.16"
+        "73545cddce37392cc4fd9a374bad2fbc68b5ad5ea53a451b28d47a1dc010ae2b": "10.0.16",
+        "b01250868bd27360aa0b8f9a799a5bd874bc2a67be0d74155f722fd5882a83d3": "11.0.1"
       }
     },
     {
@@ -203,6 +215,16 @@
       ],
       "notices": {
         "6247ea6bd904a7e21ef208967c1658d13af53b6e335cb210c97b567ed67b1ffd": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for Intel Decimal Floating-Point Math Library",
+      "license": [
+        "BSD-3-Clause"
+      ],
+      "since": "11.0.1",
+      "notices": {
+        "ab6afc8db84e42a662de38e0f1b85ea6a2940e2041788557e81347352d1d93b3": "11.0.1"
       }
     },
     {
@@ -264,6 +286,7 @@
       "license": [
         "MIT"
       ],
+      "until": "11.0.1",
       "notices": {
         "e2e29135641165b58869657193913ed70ff71a37845ae59f312a4d34c4a9cd67": "10.0.14"
       }
@@ -346,7 +369,8 @@
         "LicenseRef-NIST"
       ],
       "notices": {
-        "826d42a6048ef03dea55830b0b1dd732504c13e7a4b7713cbf340d9855cad96d": "10.0.14"
+        "826d42a6048ef03dea55830b0b1dd732504c13e7a4b7713cbf340d9855cad96d": "10.0.14",
+        "d2ed3be6d1a1c1f7103ecfa3b385a0d6623c787690ae8092b533f5eb822bcee5": "11.0.1"
       }
     },
     {
@@ -383,6 +407,16 @@
       ],
       "notices": {
         "6f0dbf07f5b98a94eb3e8350af9c659660cce3fd4ec2aa85ecab285c24a91a12": "10.0.14"
+      }
+    },
+    {
+      "title": "License for Project Wycheproof",
+      "license": [
+        "Apache-2.0"
+      ],
+      "since": "11.0.1",
+      "notices": {
+        "22ac4c5273441f4b200c0e3bb36da41e0475c6ae9e9e45ea0cbbde2085bad0eb": "11.0.1"
       }
     },
     {
@@ -545,6 +579,16 @@
       ],
       "notices": {
         "aeacdb4777e6e3c664c1d0d8d0e9cf3676a633a0d9e3747498a2bae0680ae483": "10.0.14"
+      }
+    },
+    {
+      "title": "License notice for zstd",
+      "license": [
+        "BSD-3-Clause"
+      ],
+      "since": "11.0.1",
+      "notices": {
+        "35ebc36c2efcb508d756c0d7bc89ae9dcd182b8f808a1f7658f5de105a1b0ba6": "11.0.1"
       }
     }
   ]

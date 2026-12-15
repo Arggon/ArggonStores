@@ -1,6 +1,6 @@
 {
-  "name": "ArggonStores (.NET 10 + Blazor WASM + Docker)",
-  "image": "mcr.microsoft.com/devcontainers/dotnet:1-10.0-noble",
+  "name": "ArggonStores (.NET 11 + Blazor WASM + Docker)",
+  "image": "mcr.microsoft.com/devcontainers/dotnet:11.0-resolute",
   "features": {
     "ghcr.io/devcontainers/features/node:1": {
       "version": "22"

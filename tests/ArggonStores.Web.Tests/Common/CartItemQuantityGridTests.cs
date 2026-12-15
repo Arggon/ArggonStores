@@ -41,22 +41,41 @@ public class CartItemQuantityGridTests
         Assert.Equal(1m, CartItem.QuantityGridFor(string.Empty));
     }
 
+    public static TheoryData<decimal> WeightWithinTwoDecimalsData =>
+    [
+        0.01m,
+        0.05m,
+        0.12m,
+        1.55m,
+        1.75m,
+    ];
+
+    public static TheoryData<decimal> WeightThreeDecimalsData =>
+    [
+        0.001m,
+        1.555m,
+        1.735m,
+        0.333m,
+    ];
+
+    public static TheoryData<decimal, decimal> SnapToGridWeightData => new()
+    {
+        { 1.555m, 1.56m },
+        { 1.554m, 1.55m },
+        { 1.55m, 1.55m },
+        { 0.005m, 0.01m },
+        { 0.004m, 0m },
+    };
+
     [Theory]
-    [InlineData(0.01)]
-    [InlineData(0.05)]
-    [InlineData(0.12)]
-    [InlineData(1.55)]
-    [InlineData(1.75)]
+    [MemberData(nameof(WeightWithinTwoDecimalsData))]
     public void IsWithinDecimalPlaces_Weight_AcceptsUpToTwoDecimals(decimal quantity)
     {
         Assert.True(CartItem.IsWithinDecimalPlaces(quantity, CartItem.UnitTypeWeight));
     }
 
     [Theory]
-    [InlineData(0.001)]
-    [InlineData(1.555)]
-    [InlineData(1.735)]
-    [InlineData(0.333)]
+    [MemberData(nameof(WeightThreeDecimalsData))]
     public void IsWithinDecimalPlaces_Weight_RejectsThreeDecimals(decimal quantity)
     {
         Assert.False(CartItem.IsWithinDecimalPlaces(quantity, CartItem.UnitTypeWeight));
@@ -70,11 +89,7 @@ public class CartItemQuantityGridTests
     }
 
     [Theory]
-    [InlineData(1.555, 1.56)]
-    [InlineData(1.554, 1.55)]
-    [InlineData(1.55, 1.55)]
-    [InlineData(0.005, 0.01)]
-    [InlineData(0.004, 0)]
+    [MemberData(nameof(SnapToGridWeightData))]
     public void SnapToGrid_Weight_RoundsToTwoDecimalsAwayFromZero(decimal quantity, decimal expected)
     {
         Assert.Equal(expected, CartItem.SnapToGrid(quantity, CartItem.UnitTypeWeight));

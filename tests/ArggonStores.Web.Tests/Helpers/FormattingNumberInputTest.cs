@@ -48,14 +48,19 @@ public class FormattingNumberInputTest
         Assert.Equal(expected, value);
     }
 
+    public static TheoryData<decimal, string> FormatNumberInputCases => new()
+    {
+        { 10.5m, "10.5" },
+        { 0.01m, "0.01" },
+        { 1234.56m, "1234.56" },
+        { 85m, "85" },
+        { 85.50m, "85.5" },
+        { 0m, "0" },
+        { -2.5m, "-2.5" },
+    };
+
     [Theory]
-    [InlineData(10.5, "10.5")]
-    [InlineData(0.01, "0.01")]
-    [InlineData(1234.56, "1234.56")]
-    [InlineData(85, "85")]
-    [InlineData(85.50, "85.5")]
-    [InlineData(0, "0")]
-    [InlineData(-2.5, "-2.5")]
+    [MemberData(nameof(FormatNumberInputCases))]
     public void FormatNumberInput_RendersInvariantDomText(decimal value, string expected)
     {
         Assert.Equal(expected, Formatting.FormatNumberInput(value));

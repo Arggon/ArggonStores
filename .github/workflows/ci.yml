@@ -35,7 +35,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: src/blazor/ArggonStores.Web/package-lock.json
 
@@ -189,7 +189,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: src/blazor/ArggonStores.Web/package-lock.json
 
@@ -211,11 +211,11 @@ jobs:
           path: ${{ runner.temp }}/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('Directory.Packages.props') }}
 
-      - name: Install Aspire CLI 17.0.0
+      - name: Install Aspire CLI 17.0.1
         run: |
           set -euo pipefail
-          curl -sSL https://aspire.dev/install.sh | bash -s -- --version 17.0.0 --skip-path -i "$HOME/.aspire/bin"
-          "$HOME/.aspire/bin/aspire" --version | grep -q '^17\.0\.0'
+          curl -sSL https://aspire.dev/install.sh | bash -s -- --version 17.0.1 --skip-path -i "$HOME/.aspire/bin"
+          "$HOME/.aspire/bin/aspire" --version | grep -q '^17\.0\.1'
 
       - name: Restore and Build
         run: dotnet build ArggonStores.slnx
@@ -225,7 +225,7 @@ jobs:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
         run: |
           set -euo pipefail
-          pw=tests/ArggonStores.E2E.Tests/bin/Debug/net10.0
+          pw=tests/ArggonStores.E2E.Tests/bin/Debug/net11.0
           pwsh "$pw/playwright.ps1" install --with-deps chromium
           scripts/ci/playwright-chromium-ready.sh --verify-libs "$pw/.playwright/package/browsers.json" "$PLAYWRIGHT_BROWSERS_PATH"
 
@@ -289,7 +289,7 @@ jobs:
         run: |
           set -euo pipefail
           notices=/usr/share/arggonstores/THIRD-PARTY-NOTICES.runtime-pack.txt
-          docker run --rm --volume "$PWD:/src:ro" --workdir /src --entrypoint sh mcr.microsoft.com/dotnet/sdk:10.0 -c '
+          docker run --rm --volume "$PWD:/src:ro" --workdir /src --entrypoint sh mcr.microsoft.com/dotnet/sdk:11.0 -c '
             dotnet restore src/blazor/ArggonStores.Web/ArggonStores.Web.csproj --artifacts-path /artifacts > /dev/null &&
             cat "${NUGET_PACKAGES:-$HOME/.nuget/packages}"/microsoft.netcore.app.runtime.mono.browser-wasm/*/THIRD-PARTY-NOTICES.TXT' > "$RUNNER_TEMP/runtime-pack-notices.txt"
           pack="$(sha256sum "$RUNNER_TEMP/runtime-pack-notices.txt" | cut -d ' ' -f 1)"

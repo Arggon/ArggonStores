@@ -4,22 +4,32 @@ namespace ArggonStores.Web.Tests.Helpers;
 
 public class StorefrontPricingTest
 {
+    public static TheoryData<decimal, decimal, bool, decimal> FinalPriceCases => new()
+    {
+        { 4850m, 0.21m, true, 5868.50m },
+        { 4850m, 0.21m, false, 4850m },
+        { 4.9m, 0.21m, true, 5.93m },
+        { 100m, 0.105m, true, 110.50m },
+        { 100m, 0m, true, 100m },
+        { 0.05m, 0.21m, true, 0.06m },
+    };
+
+    public static TheoryData<decimal, decimal> OneUnitCases => new()
+    {
+        { 4850m, 0.21m },
+        { 1290m, 0.21m },
+        { 399.99m, 0.105m },
+    };
+
     [Theory]
-    [InlineData(4850, 0.21, true, 5868.50)]
-    [InlineData(4850, 0.21, false, 4850)]
-    [InlineData(4.9, 0.21, true, 5.93)]
-    [InlineData(100, 0.105, true, 110.50)]
-    [InlineData(100, 0, true, 100)]
-    [InlineData(0.05, 0.21, true, 0.06)]
+    [MemberData(nameof(FinalPriceCases))]
     public void FinalPrice_AppliesIvaOnlyWhenTaxesEnabled(decimal net, decimal rate, bool enabled, decimal expected)
     {
         Assert.Equal(expected, StorefrontPricing.FinalPrice(net, rate, enabled));
     }
 
     [Theory]
-    [InlineData(4850, 0.21)]
-    [InlineData(1290, 0.21)]
-    [InlineData(399.99, 0.105)]
+    [MemberData(nameof(OneUnitCases))]
     public void FinalPrice_ForOneUnit_MatchesServerChargedLineTotal(decimal net, decimal rate)
     {
         static decimal R(decimal v) => Math.Round(v, 2, MidpointRounding.AwayFromZero);

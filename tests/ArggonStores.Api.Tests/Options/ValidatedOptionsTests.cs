@@ -44,9 +44,12 @@ public class ValidatedOptionsTests
             ["Billing:ArrepentimientoRefundMaxFailures"] = "0",
         });
 
-        var error = Assert.Throws<OptionsValidationException>(() => factory.Services);
+        var thrown = Assert.ThrowsAny<Exception>(() => factory.Services);
+        var errors = thrown is AggregateException aggregate
+            ? aggregate.Flatten().InnerExceptions.OfType<OptionsValidationException>().ToList()
+            : [Assert.IsType<OptionsValidationException>(thrown)];
 
-        Assert.Equal(typeof(BillingOptions), error.OptionsType);
+        Assert.Contains(errors, error => error.OptionsType == typeof(BillingOptions));
     }
 
     private static WebApplicationFactory<Program> CreateFactory(Dictionary<string, string?> settings)

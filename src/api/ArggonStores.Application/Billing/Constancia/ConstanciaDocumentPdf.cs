@@ -36,7 +36,7 @@ public static class ConstanciaDocumentPdf
             {
                 page.Size(PageSizes.A4);
                 page.Margin(2, Unit.Centimetre);
-                page.DefaultTextStyle(x => x.FontSize(11).FontFamily("Arial"));
+                page.DefaultTextStyle(x => x.FontSize(11).FontFamily("Lato"));
 
                 page.Header().Column(h =>
                 {

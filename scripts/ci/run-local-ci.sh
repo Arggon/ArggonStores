@@ -344,7 +344,7 @@ step_tailwind() {
 }
 
 step_e2e() {
-  pw=tests/ArggonStores.E2E.Tests/bin/Debug/net10.0
+  pw=tests/ArggonStores.E2E.Tests/bin/Debug/net11.0
   browsers="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
   verdict="$(./scripts/ci/playwright-chromium-ready.sh "$pw/.playwright/package/browsers.json" "$browsers")"
   printf '%s\n' "$verdict"

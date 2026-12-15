@@ -45,7 +45,7 @@ SOFTWARE.
 Packages under this license:
 
 - **Aspire.Npgsql.EntityFrameworkCore.PostgreSQL** — © Microsoft Corporation. All rights reserved.
-- **BCrypt.Net-Next** — 2006-2021 Chris McKee, Ryan D. Emerl, Damien Miller
+- **BCrypt.Net-Next** — 2006-2026 Chris McKee, Ryan D. Emerl, Damien Miller
 - **ErrorOr** — license resolved from the repository: https://github.com/error-or/error-or/blob/main/LICENSE.md (the nuspec declares no license node; the repository LICENSE file is MIT)
 - **mercadopago-sdk** — license resolved from the repository: https://github.com/mercadopago/dx-dotnet/blob/master/LICENSE (the nuspec only carries a licenseUrl; the repository LICENSE file is MIT)
 - **Microsoft.AspNetCore.App.Internal.Assets** — © Microsoft Corporation. All rights reserved. (ships blazor.webassembly.js into wwwroot/_framework of the web image)
@@ -71,10 +71,8 @@ Packages under this license:
 - **Microsoft.EntityFrameworkCore** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.EntityFrameworkCore.Abstractions** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.EntityFrameworkCore.Relational** — © Microsoft Corporation. All rights reserved.
-- **Microsoft.Extensions.Caching.Abstractions** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Caching.Memory** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Configuration** — © Microsoft Corporation. All rights reserved.
-- **Microsoft.Extensions.Configuration.Abstractions** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Configuration.Binder** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Configuration.CommandLine** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Configuration.EnvironmentVariables** — © Microsoft Corporation. All rights reserved.
@@ -82,29 +80,23 @@ Packages under this license:
 - **Microsoft.Extensions.Configuration.Json** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Configuration.UserSecrets** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.DependencyInjection** — © Microsoft Corporation. All rights reserved.
-- **Microsoft.Extensions.DependencyInjection.Abstractions** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Diagnostics** — © Microsoft Corporation. All rights reserved.
-- **Microsoft.Extensions.Diagnostics.Abstractions** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Diagnostics.HealthChecks** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Diagnostics.HealthChecks.Abstractions** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Features** — © Microsoft Corporation. All rights reserved.
-- **Microsoft.Extensions.FileProviders.Abstractions** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.FileProviders.Physical** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.FileSystemGlobbing** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Hosting** — © Microsoft Corporation. All rights reserved.
-- **Microsoft.Extensions.Hosting.Abstractions** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Http** — © Microsoft Corporation. All rights reserved.
+- **Microsoft.Extensions.Localization.Abstractions** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Logging** — © Microsoft Corporation. All rights reserved.
-- **Microsoft.Extensions.Logging.Abstractions** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Logging.Configuration** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Logging.Console** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Logging.Debug** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Logging.EventLog** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Logging.EventSource** — © Microsoft Corporation. All rights reserved.
-- **Microsoft.Extensions.Options** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Options.ConfigurationExtensions** — © Microsoft Corporation. All rights reserved.
-- **Microsoft.Extensions.Primitives** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.ServiceDiscovery** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.ServiceDiscovery.Abstractions** — © Microsoft Corporation. All rights reserved.
 - **Microsoft.Extensions.Validation** — © Microsoft Corporation. All rights reserved.
@@ -131,8 +123,6 @@ Packages under this license:
 - **System.Security.Cryptography.Pkcs** — © Microsoft Corporation. All rights reserved.
 - **System.Security.Cryptography.ProtectedData** — © Microsoft Corporation. All rights reserved.
 - **System.Security.Cryptography.Xml** — © Microsoft Corporation. All rights reserved.
-- **System.Security.Permissions** — © Microsoft Corporation. All rights reserved.
-- **System.Windows.Extensions** — © Microsoft Corporation. All rights reserved.
 - **TimeZoneConverter**
 
 ## Apache-2.0
@@ -378,10 +368,9 @@ MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
 Packages under this license:
 
-- **Npgsql** — Copyright 2025 © The Npgsql Development Team
-- **Npgsql.DependencyInjection** — Copyright 2025 © The Npgsql Development Team
+- **Npgsql** — Copyright 2026 © The Npgsql Development Team
 - **Npgsql.EntityFrameworkCore.PostgreSQL** — Copyright 2025 © The Npgsql Development Team
-- **Npgsql.OpenTelemetry** — Copyright 2025 © The Npgsql Development Team
+- **Npgsql.OpenTelemetry** — Copyright 2026 © The Npgsql Development Team
 
 ## Base images and bundled programs
 
@@ -390,7 +379,7 @@ The published images are built on top of, and ship together with, the following 
 | Component | License | Ships in | Source |
 | --- | --- | --- | --- |
 | BusyBox (busybox:musl) | GPL-2.0-only | the api image, as the /usr/bin/busybox healthcheck binary | https://www.busybox.net/license.html |
-| .NET runtime and ASP.NET Core (mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled-extra) | MIT | the api and db-scripts images | https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt and https://github.com/dotnet/runtime/blob/main/LICENSE.TXT |
+| .NET runtime and ASP.NET Core (mcr.microsoft.com/dotnet/aspnet:11.0-resolute-chiseled-extra) | MIT | the api and db-scripts images | https://github.com/dotnet/aspnetcore/blob/main/LICENSE.txt and https://github.com/dotnet/runtime/blob/main/LICENSE.TXT |
 | nginx (nginx:1.31-alpine) | BSD-2-Clause | the web image | https://nginx.org/LICENSE and https://github.com/nginx/nginx/blob/master/LICENSE |
 | PostgreSQL (postgres:16-bookworm) | PostgreSQL License | the backup image | https://www.postgresql.org/about/licence/ |
 | age | BSD-3-Clause | the backup image (installed with apt-get) | https://github.com/FiloSottile/age/blob/main/LICENSE |
@@ -410,6 +399,7 @@ The generator pins every notice of the pack in `scripts/oss/runtime-pack-notices
 | "Faster Unsigned Division by Constants" | LicenseRef-Public-Domain |
 | Algorithm from RFC 4122 - A Universally Unique IDentifier (UUID) URN Namespace | LicenseRef-RFC-4122-UUID |
 | amd/aocl-libm-ose | BSD-3-Clause |
+| ANTLR 4 | BSD-3-Clause |
 | Apple header files | BSD-4-Clause |
 | ASP.NET | Apache-2.0 |
 | Avx512Vbmi base64 encoding / decoding | BSD-2-Clause |
@@ -429,13 +419,13 @@ The generator pins every notice of the pack in `scripts/oss/runtime-pack-notices
 | Greg Parker | LicenseRef-Public-Domain |
 | ICU | Unicode-DFS-2016, X-ICU, LicenseRef-Public-Domain, BSD-3-Clause |
 | Intel | BSD-2-Clause |
+| Intel Decimal Floating-Point Math Library | BSD-3-Clause |
 | International Organization for Standardization | LicenseRef-ISO-8879 |
 | JavaScript queues | CC0-1.0 |
 | Jb Evain | MIT |
 | Json.NET | MIT |
 | ldap4net | MIT |
 | libunwind based code | MIT |
-| LinuxTracepoints | MIT |
 | lz4net | BSD-2-Clause |
 | m-ou-se/floatconv | BSD-2-Clause |
 | MessagePack-CSharp | MIT |
@@ -449,6 +439,7 @@ The generator pins every notice of the pack in `scripts/oss/runtime-pack-notices
 | opentelemetry-dotnet | Apache-2.0 |
 | Printing Floating-Point Numbers (Dragon4) | Zlib |
 | Printing Floating-point Numbers (Grisu3) | BSD-3-Clause |
+| Project Wycheproof | Apache-2.0 |
 | RapidJSON | MIT |
 | remote stack unwind (https://github.com/llvm/llvm-project/blob/main/lldb/source/Symbol/CompactUnwindInfo.cpp) | Apache-2.0 WITH LLVM-exception |
 | RFC 3492 | LicenseRef-IETF-RFC-Notice |
@@ -467,6 +458,7 @@ The generator pins every notice of the pack in `scripts/oss/runtime-pack-notices
 | xoshiro RNGs | CC0-1.0 |
 | xxHash | BSD-2-Clause |
 | zlib-ng | Zlib |
+| zstd | BSD-3-Clause |
 
 The base images also contain a Linux distribution userland (Ubuntu, Debian or Alpine); those distributions ship their own package sets under their own licenses, as documented by each distribution.
 

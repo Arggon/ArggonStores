@@ -5,7 +5,7 @@
 [![Commercial License](https://img.shields.io/badge/License-Commercial-green.svg)](COMMERCIAL-LICENSE.md)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Arggon/ArggonStores/badge)](https://scorecard.dev/viewer/?uri=github.com/Arggon/ArggonStores)
 
-**ArggonStores** es una plataforma Open Source de **Punto de Venta (POS) + Tienda Online (E-Commerce) + Marketplace vecinal** diseñada para almacenes, autoservicios, verdulerías y comercios de cercanía. Construida con **.NET 10** (Clean Architecture + Aspire) y **Blazor WebAssembly**.
+**ArggonStores** es una plataforma Open Source de **Punto de Venta (POS) + Tienda Online (E-Commerce) + Marketplace vecinal** diseñada para almacenes, autoservicios, verdulerías y comercios de cercanía. Construida con **.NET 11** (Clean Architecture + Aspire) y **Blazor WebAssembly**.
 
 - **100% gratis para comercios adheridos** en la nube oficial ([arggonstores.com](https://arggonstores.com)): sin mensualidades ni comisión por venta.
 - **Self-Hosting Open Source (AGPL-3.0) federado:** desplegá tu propio POS + Storefront (e-commerce) con Docker Compose y registrá tu comercio automáticamente en el Marketplace oficial de `arggonstores.com` para recibir tráfico y catálogo maestro compartido.
@@ -40,13 +40,13 @@ docker compose up -d
 
 ---
 
-## Desarrollo local (Aspire + .NET 10)
+## Desarrollo local (Aspire + .NET 11)
 
 ### Prerrequisitos
 
 | Herramienta | Versión | Instalación |
 | --- | --- | --- |
-| **.NET SDK** | 10.0+ | [dotnet.microsoft.com](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) (pinneado en `global.json`) |
+| **.NET SDK** | 11.0+ | [dotnet.microsoft.com](https://dotnet.microsoft.com/en-us/download/dotnet/11.0) (pinneado en `global.json`) |
 | **Docker** | Última | [docker.com](https://www.docker.com/products/docker-desktop/) |
 | **Aspire CLI** | 17.0.0 | `curl -sSL https://aspire.dev/install.sh \| bash -s -- --version 17.0.0 --skip-path -i "$HOME/.aspire/bin"` |
 | **Node.js** | 22+ | Para compilar Tailwind CSS v4 (`src/blazor/ArggonStores.Web`) |

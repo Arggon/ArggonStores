@@ -608,16 +608,21 @@ public class CartServiceUnitTests
         Assert.Equal($"Invalid quantity for Tomatoes: at most {CartItem.MaxWeightDecimalPlaces} decimal places for weight products.", result.FirstError.Description);
     }
 
+    public static TheoryData<decimal> WeightWithinTwoDecimalsData =>
+    [
+        0.1m,
+        0.5m,
+        1.5m,
+        1.7m,
+        1.9m,
+        1.1m,
+        0.05m,
+        0.12m,
+        1.75m,
+    ];
+
     [Theory]
-    [InlineData(0.1)]
-    [InlineData(0.5)]
-    [InlineData(1.5)]
-    [InlineData(1.7)]
-    [InlineData(1.9)]
-    [InlineData(1.1)]
-    [InlineData(0.05)]
-    [InlineData(0.12)]
-    [InlineData(1.75)]
+    [MemberData(nameof(WeightWithinTwoDecimalsData))]
     public async Task UpsertCart_WeightProductWithinTwoDecimals_Succeeds(decimal quantity)
     {
         var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
@@ -1040,9 +1045,14 @@ public class CartServiceUnitTests
         return cart;
     }
 
+    public static TheoryData<bool, decimal, decimal, decimal, decimal> StaleTaxedCartCases => new()
+    {
+        { false, 0m, 9700m, 0m, 9700m },
+        { true, 2037m, 11737m, 0.21m, 11737m },
+    };
+
     [Theory]
-    [InlineData(false, 0, 9700, 0, 9700)]
-    [InlineData(true, 2037, 11737, 0.21, 11737)]
+    [MemberData(nameof(StaleTaxedCartCases))]
     public async Task GetCartById_StaleTaxedCart_FollowsTaxFlag(bool taxesEnabled, decimal expectedTax, decimal expectedTotal, decimal expectedRate, decimal expectedLineTotal)
     {
         var service = CreateService(out var cartRepo, out _, out var productRepo, out _, out _, new EnabledTaxPolicyStub(taxesEnabled));
