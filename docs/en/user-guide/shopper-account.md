@@ -7,9 +7,12 @@ An account saves your details and addresses and shows your orders from every sto
 ## 1. Create your account (`/account/register`)
 1. On **Iniciar sesión**, tap **Registrate**, or go to `/account/register`.
 2. Under **Crear cuenta**, fill in **Nombre completo**, **Email**, **Teléfono (opcional)**, **Contraseña** and **Confirmar contraseña**. The password needs "Mínimo 8 caracteres, con al menos una letra y un dígito." (at least 8 characters, with a letter and a digit).
-3. Tap **Crear cuenta**. You land on **Mi perfil**.
+3. Tick the international data transfer consent checkbox (starting with "Consiento expresamente que mis datos personales se transfieran a...", with a link to **Política de privacidad** at `/privacy`). This checkbox only appears when the deployment transfers personal data abroad (`Privacy:InternationalTransfer:Enabled` is on).
+4. Tap **Crear cuenta**. You land on **Mi perfil**.
 
-Possible messages: "El nombre completo es obligatorio.", "Ingresá un email válido." and "Las contraseñas no coinciden.".
+Possible messages: "El nombre completo es obligatorio.", "Ingresá un email válido.", "Las contraseñas no coinciden.", and "Tenés que consentir la transferencia de tus datos personales para crear la cuenta.".
+
+If the consent text changes while you have `/account/register` open, submitting sends the previous version and fails with: "El texto del consentimiento para transferir tus datos personales cambió. Recargá la página, leelo de nuevo y volvé a marcar la casilla.". Reload the page, read the new text, tick the box again, and submit.
 
 ## 2. Sign in (`/login`)
 1. Go to `/login` (the old `/account/login` address redirects there) or tap **Iniciá sesión** in a store's cart.
