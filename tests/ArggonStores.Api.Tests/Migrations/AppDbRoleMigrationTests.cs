@@ -22,6 +22,17 @@ public class AppDbRoleMigrationTests : IClassFixture<IsolatedPostgreSqlDatabaseF
         await ExecAsync(app, "UPDATE \"Stores\" SET \"Name\" = \"Name\" WHERE false;");
         await ExecAsync(app, "DELETE FROM \"Stores\" WHERE false;");
 
+        Assert.True(await ScalarAsync<long>(app, "SELECT count(*) FROM \"FederatedStores\";") >= 0);
+        await ExecAsync(app, "UPDATE \"FederatedStores\" SET \"Cuit\" = \"Cuit\" WHERE false;");
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."FederatedStores"', 'Cuit', 'SELECT');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."FederatedStores"', 'Cuit', 'INSERT');"""));
+        Assert.True(await ScalarAsync<bool>(app,
+            """SELECT has_column_privilege(current_user, 'public."FederatedStores"', 'Cuit', 'UPDATE');"""));
+        await AssertDeniedAsync(app, "DELETE FROM \"FederatedStores\" WHERE false;");
+        await AssertDeniedAsync(app, "TRUNCATE \"FederatedStores\";");
+
         await AssertDeniedAsync(app, "CREATE TABLE app_ddl_853 (id int);");
         await AssertDeniedAsync(app, "ALTER TABLE \"Stores\" ADD COLUMN x int;");
         await AssertDeniedAsync(app, "TRUNCATE \"Stores\";");

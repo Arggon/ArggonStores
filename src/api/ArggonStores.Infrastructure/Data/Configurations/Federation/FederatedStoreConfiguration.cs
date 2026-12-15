@@ -44,6 +44,9 @@ public sealed class FederatedStoreConfiguration : IEntityTypeConfiguration<Feder
         entity.Property(x => x.LogoUrl)
             .HasMaxLength(500);
 
+        entity.Property(x => x.Cuit)
+            .HasMaxLength(11);
+
         entity.Property(x => x.ApiKeyHash)
             .IsRequired()
             .HasMaxLength(64);

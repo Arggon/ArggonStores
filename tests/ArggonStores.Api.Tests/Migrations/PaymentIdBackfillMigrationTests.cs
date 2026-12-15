@@ -497,6 +497,58 @@ public class PaymentIdBackfillMigrationTests : IAsyncLifetime
 
         await using (var probe = await OpenAsync())
         {
+            if (!await ColumnExistsAsync(probe, "EcommerceOrders", "FulfilledAt"))
+            {
+                var cartId = Guid.NewGuid();
+                var paidSql = paid ? $"'{now:O}'" : "NULL";
+                await ExecAsync(probe, $"""
+                    INSERT INTO "EcommerceOrders"
+                        ("Id", "StoreId", "SourceCartId", "OrderToken", "CustomerName", "CustomerEmail", "CustomerPhone",
+                         "FulfillmentMethod", "ShippingAddressLine1", "ShippingAddressLine2", "City", "StateOrProvince",
+                         "PostalCode", "Notes", "SubTotal", "TaxTotal", "Total", "CreatedAt", "UpdatedAt", "Status",
+                         "PaymentStatus", "PaidAt", "PaymentMethod", "StockReserved")
+                    VALUES
+                        ('{orderId}', '{StoreId}', '{cartId}', NULL, 'Jane', 'jane@test.com', NULL,
+                         {(int)FulfillmentMethod.Pickup}, NULL, NULL, NULL, NULL,
+                         NULL, NULL, 30, 0, 30, '{now:O}', '{now:O}', {(int)(paid ? EcommerceOrderStatus.Paid : EcommerceOrderStatus.PendingPayment)},
+                         {(int)status}, {paidSql}, '{PaymentMethod.Card}', FALSE);
+                    """);
+
+                if (withItems)
+                {
+                    await ExecAsync(probe, $"""
+                        INSERT INTO "EcommerceOrderItems"
+                            ("Id", "EcommerceOrderId", "ProductId", "ProductName", "Barcode", "UnitPrice", "Quantity",
+                             "TaxRate", "LineSubTotal", "LineTaxTotal", "LineTotal")
+                        VALUES
+                            ('{Guid.NewGuid()}', '{orderId}', '{ProductA}', 'A', '', 10, 1, 0, 10, 0, 10),
+                            ('{Guid.NewGuid()}', '{orderId}', '{ProductB}', 'B', '', 10, 2, 0, 20, 0, 20);
+                        """);
+                }
+
+                var oldPrefSql = providerReference is null ? "NULL" : $"'{providerReference.Replace("'", "''")}'";
+                if (!await ColumnExistsAsync(probe, "PaymentTransactions", "StoreId"))
+                {
+                    await ExecAsync(probe, $"""
+                        INSERT INTO "PaymentTransactions"
+                            ("Id", "EcommerceOrderId", "Provider", "ProviderReference", "Amount", "Status", "CreatedAt", "CompletedAt")
+                        VALUES
+                            ('{rowId}', '{orderId}', 'MercadoPago', {oldPrefSql}, 30, {(int)status}, '{now:O}', {paidSql});
+                        """);
+                }
+                else
+                {
+                    await ExecAsync(probe, $"""
+                        INSERT INTO "PaymentTransactions"
+                            ("Id", "StoreId", "EcommerceOrderId", "Provider", "ProviderReference", "Amount", "Status", "CreatedAt", "CompletedAt")
+                        VALUES
+                            ('{rowId}', '{StoreId}', '{orderId}', 'MercadoPago', {oldPrefSql}, 30, {(int)status}, '{now:O}', {paidSql});
+                        """);
+                }
+
+                return rowId;
+            }
+
             if (!await ColumnExistsAsync(probe, "PaymentTransactions", "StoreId"))
             {
                 var order = new EcommerceOrder(orderId, StoreId, Guid.NewGuid(), null!, "Jane", "jane@test.com", null, FulfillmentMethod.Pickup,

@@ -158,6 +158,20 @@ namespace ArggonStores.Infrastructure.Migrations
             $$;
             """,
             """
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                      AND table_name = 'FederatedStores'
+                      AND column_name = 'Cuit'
+                ) THEN
+                    GRANT UPDATE ON TABLE public."FederatedStores" TO arggon_app;
+                END IF;
+            END
+            $$;
+            """,
+            """
             GRANT UPDATE ("ErrorCode", "ProviderMessageId", "Status", "UpdatedAt")
                 ON TABLE public."EmailSendRecords" TO arggon_app;
             GRANT UPDATE ("ConsumedAt", "RunId") ON TABLE public."OperationalPurgeAuthorizations" TO arggon_app;

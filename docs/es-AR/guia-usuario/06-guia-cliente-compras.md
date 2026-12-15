@@ -26,9 +26,12 @@ Esta guía es para quien compra en una tienda online de ArggonStores. Tu cuenta 
 2. En **Datos del pedido** completá **Nombre** y **Email** (obligatorios) y **Teléfono**.
 3. En **Entrega** elegí **Envío a domicilio** o **Retiro en tienda**. Si la tienda no hace envíos, no ves esta opción: el pedido es para retirar.
 4. Para **Envío a domicilio** completá **Dirección**, **Ciudad** y **Provincia** (obligatorias), y si querés **Dirección línea 2** y **Código postal**. Si iniciaste sesión, podés elegir una dirección guardada o tildar **Guardar esta dirección en mi perfil**.
-5. Tocá **Confirmar pedido** (o **Cancelar** para volver al carrito).
+5. Marcá la casilla de consentimiento de transferencia internacional de datos ("Consiento expresamente que mis datos personales se transfieran a...", con enlace a **Política de privacidad** en `/privacy`), cuando la instancia la muestra (`Privacy:InternationalTransfer:Enabled` activado).
+6. Tocá **Confirmar pedido** (o **Cancelar** para volver al carrito).
 
-Si falta algo, la app te avisa: "El nombre y email del cliente son requeridos." o "Para envío a domicilio necesitamos dirección, ciudad y provincia.".
+Si falta algo, la app te avisa: "El nombre y email del cliente son requeridos.", "Para envío a domicilio necesitamos dirección, ciudad y provincia." o "Tenés que consentir la transferencia de tus datos personales para confirmar el pedido.".
+
+Si el texto del consentimiento cambia mientras tenés abierto el checkout, el pedido se rechaza sin perder tu carrito y ves: "El texto del consentimiento para transferir tus datos personales cambió. Recargá la página, leelo de nuevo y volvé a marcar la casilla.". Recargá la página, leé el texto actualizado, volvé a marcar la casilla y confirmá el pedido.
 
 TODO: costo y plazos de envío. La app no los calcula ni los muestra; los define cada tienda.
 

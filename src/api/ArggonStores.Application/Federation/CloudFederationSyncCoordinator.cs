@@ -169,6 +169,7 @@ public sealed class CloudFederationSyncCoordinator : ICloudFederationSyncCoordin
                         PublicStorefrontUrl = storefrontUrl,
                         Latitude = store.Latitude,
                         Longitude = store.Longitude,
+                        Cuit = store.Cuit,
                         Items = items
                     },
                     cancellationToken);

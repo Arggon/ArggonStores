@@ -490,6 +490,9 @@ partial class PosDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(50)
                     .HasColumnType("character varying(50)");
 
+                b.Property<DateTime?>("FulfilledAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<int>("FulfillmentMethod")
                     .HasColumnType("integer");
 
@@ -760,6 +763,10 @@ partial class PosDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(64)
                     .HasColumnType("character varying(64)");
+
+                b.Property<string>("Cuit")
+                    .HasMaxLength(11)
+                    .HasColumnType("character varying(11)");
 
                 b.Property<string>("Email")
                     .HasMaxLength(255)

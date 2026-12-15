@@ -54,18 +54,31 @@ public class PublicController : ControllerBase
     {
         var store = await _storeService.GetBySubdomainAsync(subdomain, HttpContext.RequestAborted);
 
-        if (store is null)
-            return NotFound();
-
-        StoreSettingsDto? settings;
-        using (_tenantContext.RunAs(store.Id, "public-store-by-subdomain"))
+        if (store is not null)
         {
-            settings = await _storeSettingsService.GetAsync(store.Id, HttpContext.RequestAborted);
+            StoreSettingsDto? settings;
+            using (_tenantContext.RunAs(store.Id, "public-store-by-subdomain"))
+            {
+                settings = await _storeSettingsService.GetAsync(store.Id, HttpContext.RequestAborted);
+            }
+
+            var publicStore = PublicStoreMapper.ToPublicStoreDto(store, _posSettings, settings);
+
+            return Ok(publicStore);
         }
 
-        var publicStore = PublicStoreMapper.ToPublicStoreDto(store, _posSettings, settings);
+        var marketplaceEnabled = _deploymentModePolicy?.IsMarketplaceEnabled ?? true;
+        if (marketplaceEnabled && _federationDirectoryService is not null)
+        {
+            var federatedStore = await _federationDirectoryService.GetActiveFederatedStoreBySubdomainAsync(
+                subdomain,
+                _posSettings,
+                HttpContext.RequestAborted);
+            if (federatedStore is not null)
+                return Ok(federatedStore);
+        }
 
-        return Ok(publicStore);
+        return NotFound();
     }
 
     [HttpGet]
