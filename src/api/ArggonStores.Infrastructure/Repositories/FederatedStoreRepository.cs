@@ -21,6 +21,17 @@ public sealed class FederatedStoreRepository : IFederatedStoreRepository
             .FirstOrDefaultAsync(x => x.InstanceId == instanceId, cancellationToken);
     }
 
+    public Task<FederatedStore?> GetActiveStoreBySubdomainAsync(string subdomain, DateTime minHeartbeatUtc, CancellationToken cancellationToken = default)
+    {
+        return _context.FederatedStores
+            .AsNoTracking()
+            .Where(x => x.Subdomain == subdomain
+                && x.Status == FederatedStoreStatus.Active
+                && x.LastHeartbeatUtc >= minHeartbeatUtc)
+            .OrderByDescending(x => x.LastHeartbeatUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public Task<List<FederatedStore>> GetActiveStoresAsync(DateTime minHeartbeatUtc, CancellationToken cancellationToken = default)
     {
         return _context.FederatedStores

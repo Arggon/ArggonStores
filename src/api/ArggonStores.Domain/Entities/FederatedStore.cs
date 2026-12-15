@@ -22,7 +22,8 @@ public class FederatedStore
         string? hours = null,
         string? logoUrl = null,
         double? latitude = null,
-        double? longitude = null)
+        double? longitude = null,
+        string? cuit = null)
     {
         Id = id;
         InstanceId = instanceId;
@@ -37,6 +38,7 @@ public class FederatedStore
         LogoUrl = logoUrl;
         Latitude = latitude;
         Longitude = longitude;
+        Cuit = NormalizeOptionalCuit(cuit);
         Status = FederatedStoreStatus.Active;
         RegisteredAtUtc = nowUtc;
         LastHeartbeatUtc = nowUtc;
@@ -55,6 +57,7 @@ public class FederatedStore
     public string? LogoUrl { get; private set; }
     public double? Latitude { get; private set; }
     public double? Longitude { get; private set; }
+    public string? Cuit { get; private set; }
     public string ApiKeyHash { get; private set; } = string.Empty;
     public FederatedStoreStatus Status { get; private set; }
     public DateTime RegisteredAtUtc { get; private set; }
@@ -69,7 +72,8 @@ public class FederatedStore
         string? publicStorefrontUrl,
         double? latitude,
         double? longitude,
-        DateTime nowUtc)
+        DateTime nowUtc,
+        string? cuit = null)
     {
         if (!string.IsNullOrWhiteSpace(storeName))
             StoreName = storeName.Trim();
@@ -81,6 +85,9 @@ public class FederatedStore
             Latitude = latitude;
         if (longitude.HasValue)
             Longitude = longitude;
+        var normalizedCuit = NormalizeOptionalCuit(cuit);
+        if (normalizedCuit is not null)
+            Cuit = normalizedCuit;
 
         if (Status == FederatedStoreStatus.Stale)
             Status = FederatedStoreStatus.Active;
@@ -93,5 +100,14 @@ public class FederatedStore
     {
         Status = FederatedStoreStatus.Revoked;
         UpdatedAtUtc = nowUtc;
+    }
+
+    private static string? NormalizeOptionalCuit(string? cuit)
+    {
+        if (string.IsNullOrWhiteSpace(cuit))
+            return null;
+
+        var normalized = ValueObjects.Cuit.Normalize(cuit.Trim());
+        return normalized.Length == 0 ? null : normalized;
     }
 }

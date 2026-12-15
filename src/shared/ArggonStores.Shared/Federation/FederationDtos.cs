@@ -73,6 +73,8 @@ public sealed record SyncFederatedCatalogRequest
     public string? PublicStorefrontUrl { get; init; }
     public double? Latitude { get; init; }
     public double? Longitude { get; init; }
+    [MaxLength(20)]
+    public string? Cuit { get; init; }
     public List<FederatedCatalogItemDto> Items { get; init; } = [];
 }
 

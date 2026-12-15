@@ -65,7 +65,7 @@ public sealed class FederationController : ControllerBase
             FederationSyncOutcome.Ok => Ok(result.Response),
             FederationSyncOutcome.NotFound => NotFound(new { error = result.Error }),
             FederationSyncOutcome.Unauthorized => Unauthorized(new { error = result.Error }),
-            FederationSyncOutcome.InvalidUrl => BadRequest(new { error = result.Error }),
+            FederationSyncOutcome.InvalidUrl or FederationSyncOutcome.InvalidCuit => BadRequest(new { error = result.Error }),
             _ => BadRequest(new { error = result.Error })
         };
     }

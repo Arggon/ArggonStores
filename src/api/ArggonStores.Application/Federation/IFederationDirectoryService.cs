@@ -1,3 +1,4 @@
+using ArggonStores.Domain.Configuration;
 using ArggonStores.Shared.Federation;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Store;
@@ -9,7 +10,8 @@ public enum FederationSyncOutcome
     Ok,
     NotFound,
     Unauthorized,
-    InvalidUrl
+    InvalidUrl,
+    InvalidCuit
 }
 
 public sealed record FederationSyncResult(
@@ -35,6 +37,11 @@ public interface IFederationDirectoryService
         CancellationToken cancellationToken = default);
 
     Task<List<StoreSummaryDto>> GetActiveFederatedStoresAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<PublicStoreDto?> GetActiveFederatedStoreBySubdomainAsync(
+        string subdomain,
+        PosSettings posSettings,
         CancellationToken cancellationToken = default);
 
     Task<List<SearchResult>> SearchFederatedProductsAsync(
