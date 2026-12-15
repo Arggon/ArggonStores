@@ -4,7 +4,7 @@ The repository's continuous integration runs entirely on GitHub-hosted runners (
 
 ## Triggers
 
-`ci.yml` runs on every push and pull request targeting `master` or `dev`. Runs for the same ref cancel the previous one in progress (`concurrency` with `cancel-in-progress`).
+`ci.yml` runs on every push and pull request targeting `master`. Runs for the same ref cancel the previous one in progress (`concurrency` with `cancel-in-progress`).
 
 ## Jobs
 
@@ -41,7 +41,7 @@ It verifies that `HEAD` matches the pull request head, runs the same battery and
 
 1. Add the step to `ci.yml` (or a script under `scripts/ci/` plus its test under `scripts/tests/` and an entry for it in `scripts/ci/run-merge-harnesses.sh`, whose entries the `merge-harnesses` job runs).
 2. Pin any new action by SHA.
-3. If the check must block merges, add its job name to the "Protect master and dev" ruleset.
+3. If the check must block merges, add its job name to the "Protect master" ruleset.
 
 ## Container images
 
