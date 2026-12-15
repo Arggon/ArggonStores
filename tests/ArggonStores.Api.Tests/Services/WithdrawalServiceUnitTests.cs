@@ -43,21 +43,25 @@ public class WithdrawalServiceUnitTests
         Guid storeId,
         EcommerceOrderStatus status = EcommerceOrderStatus.Paid,
         DateTime? paidAt = null,
-        string email = "buyer@test.com")
+        string email = "buyer@test.com",
+        DateTime? createdAt = null,
+        DateTime? updatedAt = null,
+        DateTime? fulfilledAt = null)
     {
-        var createdAt = DateTime.UtcNow.AddDays(-2);
-        var paid = paidAt ?? createdAt;
+        var created = createdAt ?? DateTime.UtcNow.AddDays(-2);
+        var paid = paidAt ?? created;
         return new EcommerceOrder(
             Guid.NewGuid(), storeId, Guid.NewGuid(), "guest-token",
             "Buyer Test", email, "555",
             FulfillmentMethod.Delivery, "Calle 1", null, "CABA", "CABA", "1000", null,
-            10m, 1.3m, 11.3m, createdAt,
+            10m, 1.3m, 11.3m, created,
             status: status,
             paymentStatus: status == EcommerceOrderStatus.PendingPayment
                 ? PaymentStatus.Pending
                 : PaymentStatus.Paid,
             paidAt: status == EcommerceOrderStatus.PendingPayment ? null : paid,
-            updatedAt: createdAt);
+            updatedAt: updatedAt ?? created,
+            fulfilledAt: fulfilledAt);
     }
 
     private void SetupOrder(EcommerceOrder order)
@@ -126,7 +130,14 @@ public class WithdrawalServiceUnitTests
     [Fact]
     public async Task Create_outside_the_ten_day_window_is_rejected()
     {
-        var order = Order(Guid.NewGuid(), paidAt: DateTime.UtcNow.AddDays(-15));
+        var fifteenDaysAgo = DateTime.UtcNow.AddDays(-15);
+        var order = Order(
+            Guid.NewGuid(),
+            EcommerceOrderStatus.Fulfilled,
+            paidAt: fifteenDaysAgo,
+            createdAt: fifteenDaysAgo,
+            updatedAt: fifteenDaysAgo,
+            fulfilledAt: fifteenDaysAgo);
         SetupOrder(order);
 
         var result = await CreateService().CreateAsync(new WithdrawalRequestCreateRequest
@@ -137,7 +148,167 @@ public class WithdrawalServiceUnitTests
 
         Assert.True(result.IsError);
         Assert.Equal(ErrorOr.ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Withdrawal.OutOfWindow", result.FirstError.Code);
         _withdrawals.Verify(w => w.AddAsync(It.IsAny<OrderWithdrawalRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Create_late_delivery_inside_window_is_accepted()
+    {
+        var paidAt = DateTime.UtcNow.AddDays(-20);
+        var fulfilledAt = DateTime.UtcNow.AddDays(-3);
+        var order = Order(
+            Guid.NewGuid(),
+            EcommerceOrderStatus.Fulfilled,
+            paidAt: paidAt,
+            createdAt: paidAt,
+            updatedAt: fulfilledAt,
+            fulfilledAt: fulfilledAt);
+        SetupOrder(order);
+        _withdrawals.Setup(w => w.GetOpenByOrderAsync(order.StoreId, order.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((OrderWithdrawalRequest?)null);
+        _withdrawals.Setup(w => w.ClaimCodeExistsAsync(order.StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var result = await CreateService().CreateAsync(new WithdrawalRequestCreateRequest
+        {
+            OrderId = order.Id,
+            Email = order.CustomerEmail
+        });
+
+        Assert.False(result.IsError);
+        Assert.Equal("MerchantNotified", result.Value.Status);
+        _withdrawals.Verify(w => w.AddAsync(It.IsAny<OrderWithdrawalRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Create_late_delivery_past_window_is_rejected()
+    {
+        var paidAt = DateTime.UtcNow.AddDays(-20);
+        var fulfilledAt = DateTime.UtcNow.AddDays(-11);
+        var order = Order(
+            Guid.NewGuid(),
+            EcommerceOrderStatus.Fulfilled,
+            paidAt: paidAt,
+            createdAt: paidAt,
+            updatedAt: fulfilledAt,
+            fulfilledAt: fulfilledAt);
+        SetupOrder(order);
+
+        var result = await CreateService().CreateAsync(new WithdrawalRequestCreateRequest
+        {
+            OrderId = order.Id,
+            Email = order.CustomerEmail
+        });
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorOr.ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Withdrawal.OutOfWindow", result.FirstError.Code);
+        _withdrawals.Verify(w => w.AddAsync(It.IsAny<OrderWithdrawalRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Create_paid_and_never_fulfilled_after_ten_days_is_accepted()
+    {
+        var paidAt = DateTime.UtcNow.AddDays(-30);
+        var order = Order(
+            Guid.NewGuid(),
+            EcommerceOrderStatus.Paid,
+            paidAt: paidAt,
+            createdAt: paidAt,
+            updatedAt: paidAt,
+            fulfilledAt: null);
+        SetupOrder(order);
+        _withdrawals.Setup(w => w.GetOpenByOrderAsync(order.StoreId, order.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((OrderWithdrawalRequest?)null);
+        _withdrawals.Setup(w => w.ClaimCodeExistsAsync(order.StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var result = await CreateService().CreateAsync(new WithdrawalRequestCreateRequest
+        {
+            OrderId = order.Id,
+            Email = order.CustomerEmail
+        });
+
+        Assert.False(result.IsError);
+        Assert.Equal("MerchantNotified", result.Value.Status);
+        _withdrawals.Verify(w => w.AddAsync(It.IsAny<OrderWithdrawalRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Create_legacy_fulfilled_without_fulfilled_at_falls_back_to_updated_at()
+    {
+        var paidAt = DateTime.UtcNow.AddDays(-20);
+        var updatedAtInside = DateTime.UtcNow.AddDays(-3);
+        var insideOrder = Order(
+            Guid.NewGuid(),
+            EcommerceOrderStatus.Fulfilled,
+            paidAt: paidAt,
+            createdAt: paidAt,
+            updatedAt: updatedAtInside,
+            fulfilledAt: null);
+        SetupOrder(insideOrder);
+        _withdrawals.Setup(w => w.GetOpenByOrderAsync(insideOrder.StoreId, insideOrder.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((OrderWithdrawalRequest?)null);
+        _withdrawals.Setup(w => w.ClaimCodeExistsAsync(insideOrder.StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var insideResult = await CreateService().CreateAsync(new WithdrawalRequestCreateRequest
+        {
+            OrderId = insideOrder.Id,
+            Email = insideOrder.CustomerEmail
+        });
+
+        Assert.False(insideResult.IsError);
+
+        var updatedAtExpired = DateTime.UtcNow.AddDays(-11);
+        var expiredOrder = Order(
+            Guid.NewGuid(),
+            EcommerceOrderStatus.Fulfilled,
+            paidAt: paidAt,
+            createdAt: paidAt,
+            updatedAt: updatedAtExpired,
+            fulfilledAt: null);
+        SetupOrder(expiredOrder);
+
+        var expiredResult = await CreateService().CreateAsync(new WithdrawalRequestCreateRequest
+        {
+            OrderId = expiredOrder.Id,
+            Email = expiredOrder.CustomerEmail
+        });
+
+        Assert.True(expiredResult.IsError);
+        Assert.Equal("Withdrawal.OutOfWindow", expiredResult.FirstError.Code);
+    }
+
+    [Fact]
+    public async Task Create_when_paid_at_is_later_than_fulfilled_at_takes_the_later_date()
+    {
+        var createdAt = DateTime.UtcNow.AddDays(-20);
+        var fulfilledAt = DateTime.UtcNow.AddDays(-15);
+        var paidAt = DateTime.UtcNow.AddDays(-3);
+        var order = Order(
+            Guid.NewGuid(),
+            EcommerceOrderStatus.Fulfilled,
+            paidAt: paidAt,
+            createdAt: createdAt,
+            updatedAt: fulfilledAt,
+            fulfilledAt: fulfilledAt);
+        SetupOrder(order);
+        _withdrawals.Setup(w => w.GetOpenByOrderAsync(order.StoreId, order.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((OrderWithdrawalRequest?)null);
+        _withdrawals.Setup(w => w.ClaimCodeExistsAsync(order.StoreId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var result = await CreateService().CreateAsync(new WithdrawalRequestCreateRequest
+        {
+            OrderId = order.Id,
+            Email = order.CustomerEmail
+        });
+
+        Assert.False(result.IsError);
+        Assert.Equal("MerchantNotified", result.Value.Status);
+        _withdrawals.Verify(w => w.AddAsync(It.IsAny<OrderWithdrawalRequest>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

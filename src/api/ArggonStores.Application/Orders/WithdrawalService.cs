@@ -70,12 +70,15 @@ public sealed class WithdrawalService : IWithdrawalService
 
         var now = DateTime.UtcNow;
         var windowDays = Math.Max(1, _options.WithdrawalWindowDays);
-        var windowStart = order.Status == EcommerceOrderStatus.Fulfilled
-            ? order.UpdatedAt
-            : order.PaidAt ?? order.CreatedAt;
-        if (now > windowStart.AddDays(windowDays))
-            return Error.Validation("Withdrawal.OutOfWindow",
-                $"El plazo de {windowDays} días para arrepentirte de esta compra ya venció.");
+        if (order.Status == EcommerceOrderStatus.Fulfilled)
+        {
+            var contractDate = order.PaidAt ?? order.CreatedAt;
+            var deliveryDate = order.FulfilledAt ?? order.UpdatedAt;
+            var windowStart = deliveryDate > contractDate ? deliveryDate : contractDate;
+            if (now > windowStart.AddDays(windowDays))
+                return Error.Validation("Withdrawal.OutOfWindow",
+                    $"El plazo de {windowDays} días para arrepentirte de esta compra ya venció.");
+        }
 
         using (_tenantContext.RunAsPlatform("withdrawal-public-create"))
         {
